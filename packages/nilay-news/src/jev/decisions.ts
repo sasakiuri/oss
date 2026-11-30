@@ -15,7 +15,7 @@ export const ROUTING_POLICY = {
   locationComparisonOverlap: 0.1,
   locationRelationThreshold: 0.6,
   locationExtraLimit: 1,
-  retrievalVersion: "2",
+  retrievalVersion: "3",
 } as const;
 
 /** Routing groups of the classification labels, in tie-break order. */

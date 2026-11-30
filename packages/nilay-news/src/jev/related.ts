@@ -2,7 +2,7 @@
 /** Bounded lexical and location retrieval; Jev decides the relationship. */
 import { chronological } from "../article-order.ts";
 import type { Article } from "../domain.ts";
-import { tagEvidence } from "../tag-evidence.ts";
+import { headline, tagEvidence } from "../tag-evidence.ts";
 
 import { ROUTING_POLICY } from "./decisions.ts";
 import { modelEvidence } from "./evidence.ts";
@@ -73,13 +73,16 @@ const bigrams = (chars: string[]) =>
   new Set(chars.slice(1).map((char, index) => `${chars[index] ?? ""}${char}`));
 const signature = (item: RelatedArticle) => {
   const content = modelEvidence(item);
-  const title = normalized(item.title);
+  // A publisher label such as "(日本経済新聞)" says who reported, not what
+  // happened; counting it shortlisted unrelated short headlines.
+  const text = headline(item);
+  const title = normalized(text);
   // Search snippets and stale bodies are already excluded from model evidence.
   const lead = (content.excerpt || content.body || "").slice(0, 600);
   return {
     title,
     grams: bigrams(title),
-    context: bigrams(normalized(`${item.title} ${lead}`)),
+    context: bigrams(normalized(`${text} ${lead}`)),
   };
 };
 const overlap = (left: Set<string>, right: Set<string>) => {
