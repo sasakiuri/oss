@@ -59,10 +59,10 @@ describe("location comparisons", () => {
   it("does not select a place supplied only by an attribution label", () => {
     const attributed = {
       ...target,
-      title: "学校周辺の安全対策を発表 (北海道文化放送)",
+      title: "学校周辺の安全対策とカメラ設置を発表 (北海道文化放送)",
     };
     const other = { ...local, title: "北海道でカメラ検証" };
-    expect(lexicalOverlap(attributed, other)).toBeCloseTo(0.154, 3);
+    expect(lexicalOverlap(attributed, other)).toBeCloseTo(0.16, 3);
     expect(relatedCandidates(attributed, [other])).toEqual([]);
   });
 
@@ -79,7 +79,7 @@ describe("location comparisons", () => {
     });
   });
 
-  it("keeps attribution and the full lead in lexical comparisons and model input", async () => {
+  it("keeps attribution and the full lead in model input", async () => {
     const article = {
       ...target,
       title: "学校周辺の安全対策を発表 (北海道文化放送)",

@@ -177,20 +177,37 @@ function without(text: string, names: (string | null)[]): string {
   return result;
 }
 
+const sourceOf = (article: Partial<Pick<Article, "sourceName">>) =>
+  (article.sourceName ?? "").split(/[｜|]/)[0]?.trim() ?? "";
+
+function attributionOf(
+  article: Partial<Pick<Article, "title" | "url" | "sourceName">>,
+): Attribution {
+  // Control characters stay in a label, so a disguised name is never a token.
+  return attribution(
+    (article.title ?? "").normalize("NFKC"),
+    ATTRIBUTED.has(sourceOf(article)) ||
+      ATTRIBUTED_HOSTS.has(hostname(article.url ?? "")),
+  );
+}
+
+/** The headline without a trailing publisher attribution, NFKC-normalized. */
+export function headline(
+  article: Partial<Pick<Article, "title" | "url" | "sourceName">>,
+): string {
+  return attributionOf(article).headline;
+}
+
 /** Prepare stored fields once, in the same order for both consumers. */
 export function tagEvidence(
   article: Partial<
     Pick<Article, "title" | "url" | "excerpt" | "sourceName" | "metadata">
   >,
 ) {
-  const source = (article.sourceName ?? "").split(/[｜|]/)[0]?.trim() ?? "";
+  const source = sourceOf(article);
   const url = article.url ?? "";
   const aggregated = !source || AGGREGATORS.has(source);
-  // Control characters stay in a label, so a disguised name is never a token.
-  const attributed = attribution(
-    (article.title ?? "").normalize("NFKC"),
-    ATTRIBUTED.has(source) || ATTRIBUTED_HOSTS.has(hostname(url)),
-  );
+  const attributed = attributionOf(article);
   const headline = normalize(attributed.headline);
   const { label } = attributed;
   const cited = !!article.metadata && citationOnly(article.metadata);

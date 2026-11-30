@@ -961,6 +961,40 @@ describe("related candidates", () => {
     expect(relatedCandidates(article, [other])).toEqual([other]);
   });
 
+  test("ignores a publisher attribution shared by unrelated headlines", () => {
+    const article = {
+      id: "new",
+      title:
+        "狩猟者育成の拠点「射撃場」、設備不足や老朽化 環境省が改修支援へ (日本経済新聞)",
+      sourceName: "CEEK｜鳥獣被害",
+    };
+    const schedule = {
+      id: "schedule",
+      title: "28日のスポーツ (日本経済新聞)",
+      sourceName: "CEEK｜射撃",
+    };
+    expect(relatedCandidates(article, [schedule])).toEqual([]);
+    // Aggregators also attribute with " - 名"; other sources keep that text.
+    const dashed = <T extends { title: string }>(item: T): T => ({
+      ...item,
+      title: item.title.replace(/ \((.+)\)$/u, " - $1"),
+    });
+    expect(relatedCandidates(dashed(article), [dashed(schedule)])).toEqual([]);
+    expect(
+      relatedCandidates({ ...dashed(article), sourceName: "地元紙" }, [
+        { ...dashed(schedule), sourceName: "地元紙" },
+      ]),
+    ).toHaveLength(1);
+    // The same story from another outlet is still compared.
+    const coverage = {
+      id: "coverage",
+      title: "射撃場の設備不足や老朽化 環境省が改修支援へ (共同通信)",
+    };
+    expect(relatedCandidates(article, [schedule, coverage])).toEqual([
+      coverage,
+    ]);
+  });
+
   test("uses sanitized leads when the headlines share too little wording", () => {
     const article = {
       id: "new",
