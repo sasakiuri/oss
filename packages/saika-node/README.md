@@ -457,6 +457,14 @@ directory is created. Without a separately held checkpoint, verification checks
 the archive's internal consistency. If both nodes and all checkpoints roll back
 together, those copies alone cannot establish which records are missing.
 
+To check which issued rulings a backup contains, keep the full JSON responses from
+`GET /api/v3/resources/decisions/{id}` in separate private storage. Pass each saved
+response to `verify` or `restore` with `--decision FILE`. The check compares the
+case, version and full record of each supplied decision. A missing or different
+ruling stops recovery before it creates the destination. The restore receipt's
+`verifiedDecisions` lists the IDs compared. Rulings without an independent copy
+and later service or application records require separate reconciliation.
+
 ## Exchange venue case registers
 
 An ACTIVE Node can replicate case register revisions to enrolled venues in the same

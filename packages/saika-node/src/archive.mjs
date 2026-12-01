@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { sqliteRuntime } from './sqlite-runtime.mjs';
 import { localLedgerPath } from './ledger-location.mjs';
 import { execFile } from 'node:child_process';
@@ -23,6 +24,7 @@ import { pipeline } from 'node:stream/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual, parseArgs, promisify } from 'node:util';
 import { inspectLedger } from './ledger-format.mjs';
+import { validateRecord } from './wire.mjs';
 
 const databaseName = 'ledger.sqlite3';
 const manifestName = 'manifest.json';
@@ -37,7 +39,28 @@ async function digestFile(file) {
   return { sha256: hash.digest('hex'), bytes };
 }
 
-function inspectDatabase(file) {
+function checkDecisions(db, workspaceId, decisions) {
+  if (!decisions.length) return;
+  if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='procedure_records'").get())
+    throw new Error('Expected decision is missing from the archive');
+  const lookup = db.prepare(
+    "SELECT record FROM procedure_records WHERE workspace=? AND kind='decisions' AND id=? AND version=? AND case_id=?",
+  );
+  for (const decision of decisions) {
+    validateRecord('DecisionRecord', decision);
+    const row = lookup.get(
+      workspaceId,
+      decision.decisionId,
+      BigInt(decision.decisionRevision),
+      decision.proposal.caseId,
+    );
+    if (!row) throw new Error('Expected decision is missing from the archive: ' + decision.decisionId);
+    if (!isDeepStrictEqual(JSON.parse(row.record), decision))
+      throw new Error('Decision differs from the independent record: ' + decision.decisionId);
+  }
+}
+
+function inspectDatabase(file, expectedDecisions = []) {
   // The snapshot is standalone and checkpointed. Immutable access also avoids creating WAL sidecars on read-only media.
   const uri = pathToFileURL(file);
   uri.searchParams.set('immutable', '1');
@@ -46,6 +69,7 @@ function inspectDatabase(file) {
   try {
     db.exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON');
     const identity = inspectLedger(db);
+    checkDecisions(db, identity.workspaceId, expectedDecisions);
     const integrity = db.prepare('PRAGMA integrity_check').all();
     if (integrity.length !== 1 || integrity[0].integrity_check !== 'ok')
       throw new Error('SQLite integrity check failed');
@@ -229,7 +253,7 @@ export async function createArchive(database, destination) {
   });
 }
 
-export async function verifyArchive(archive, expectedSha256) {
+export async function verifyArchive(archive, expectedSha256, expectedDecisions = []) {
   if (expectedSha256 !== undefined && (typeof expectedSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(expectedSha256)))
     throw new Error('Invalid expected archive digest');
   const snapshot = join(resolve(archive), 'snapshot');
@@ -256,19 +280,22 @@ export async function verifyArchive(archive, expectedSha256) {
   if (!isDeepStrictEqual(actual, manifest.file)) throw new Error('Archive database checksum mismatch');
   if (expectedSha256 !== undefined && actual.sha256 !== expectedSha256)
     throw new Error('Snapshot does not match the expected archive digest');
-  if (!isDeepStrictEqual(inspectDatabase(file), manifest.metadata))
+  if (!isDeepStrictEqual(inspectDatabase(file, expectedDecisions), manifest.metadata))
     throw new Error('Archive database metadata mismatch');
+  // An external comparison is an observation by this verifier, never an assertion from the archive.
+  delete manifest.verifiedDecisions;
+  if (expectedDecisions.length) manifest.verifiedDecisions = expectedDecisions.map((record) => record.decisionId);
   return manifest;
 }
 
-export async function restoreArchive(archive, destination, expectedSha256) {
+export async function restoreArchive(archive, destination, expectedSha256, expectedDecisions = []) {
   const source = await realpath(archive);
   const target = join(await realpath(dirname(resolve(destination))), basename(resolve(destination)));
   const relation = relative(source, target);
   if (!relation || (relation !== '..' && !relation.startsWith('..' + sep) && !isAbsolute(relation))) {
     throw new Error('Restore destination must be outside the archive');
   }
-  const original = await verifyArchive(source, expectedSha256);
+  const original = await verifyArchive(source, expectedSha256, expectedDecisions);
   return publishDirectory(localLedgerPath(target), 'recovery', async (stage) => {
     const data = join(stage, databaseName);
     // Copy bytes into a newly created file so an imported archive's ACL cannot be copied onto the recovered ledger.
@@ -300,6 +327,7 @@ export async function restoreArchive(archive, destination, expectedSha256) {
       format: 'saika-node-restore-v1',
       state: 'RECOVERY_HOLD',
       archiveSha256: original.file.sha256,
+      ...(original.verifiedDecisions && { verifiedDecisions: original.verifiedDecisions }),
       restoredAt,
       metadata,
       file,
@@ -315,16 +343,25 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       positionals: [command, ...args],
       values,
     } = parseArgs({
-      options: { sha256: { type: 'string' } },
+      options: { sha256: { type: 'string' }, decision: { type: 'string', multiple: true, default: [] } },
       allowPositionals: true,
     });
     let result;
-    if (command === 'create' && args.length === 2 && values.sha256 === undefined) result = await createArchive(...args);
-    else if (command === 'verify' && args.length === 1) result = await verifyArchive(args[0], values.sha256);
-    else if (command === 'restore' && args.length === 2) result = await restoreArchive(args[0], args[1], values.sha256);
-    else
+    if (command === 'create' && args.length === 2 && values.sha256 === undefined && !values.decision.length) {
+      result = await createArchive(...args);
+    } else if ((command === 'verify' && args.length === 1) || (command === 'restore' && args.length === 2)) {
+      const decisions = [];
+      for (const file of values.decision) {
+        const bytes = await readFile(file);
+        decisions.push(parseWireJson(bytes));
+      }
+      result =
+        command === 'verify'
+          ? await verifyArchive(args[0], values.sha256, decisions)
+          : await restoreArchive(args[0], args[1], values.sha256, decisions);
+    } else
       throw new Error(
-        'Usage: archive.mjs create DATABASE NEW_DIRECTORY | verify ARCHIVE [--sha256 DIGEST] | restore ARCHIVE NEW_DIRECTORY [--sha256 DIGEST]',
+        'Usage: archive.mjs create DATABASE NEW_DIRECTORY | verify ARCHIVE [--sha256 DIGEST] [--decision FILE] | restore ARCHIVE NEW_DIRECTORY [--sha256 DIGEST] [--decision FILE]',
       );
     console.log(JSON.stringify(result, null, 2));
   } catch (error) {

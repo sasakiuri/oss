@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes, randomUUID, X509Certificate } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:https';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -269,6 +270,9 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
     (await call('GET', '/resources/procedure-bundles/' + approvedBundle.bundleId)).body.activation,
     'UNVERIFIED',
   );
+  const beforeRulings = join(dir, 'before-rulings');
+  const beforeManifest = await createArchive(join(dir, config.database), beforeRulings);
+  assert.ok(beforeManifest.metadata.verifiedBlobs > 0);
   let handover;
   await t.test('individual ruling, panel challenge, appeal, handover and manual reconciliation over mTLS', async () => {
     handover = await verifyReferralHearing({ call, command, send, grant, saveGrants, approve, refs, config });
@@ -285,7 +289,39 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
       for (const secret of [token, read('server.key'), read('ca.key'), read('client.key')])
         assert.equal(bytes.includes(secret), false);
     }
-    await restoreArchive(backup, restored, manifest.file.sha256);
+    const [decisionFile, nextFile] = handover.decisions.map((decision) => {
+      const file = join(dir, decision.decisionId + '.json');
+      writeFileSync(file, JSON.stringify(decision), { mode: 0o600 });
+      return file;
+    });
+    const cli = fileURLToPath(new URL('../src/archive.mjs', import.meta.url));
+    const compare = (...args) =>
+      JSON.parse(execFileSync(process.execPath, [cli, ...args], { stdio: 'pipe', encoding: 'utf8' }));
+    assert.throws(
+      () =>
+        compare('restore', beforeRulings, restored, '--sha256', beforeManifest.file.sha256, '--decision', decisionFile),
+      /Expected decision is missing/,
+    );
+    assert.equal(existsSync(restored), false);
+    const expected = ['--decision', decisionFile, '--decision', nextFile];
+    const checked = compare('verify', backup, '--sha256', manifest.file.sha256, ...expected);
+    assert.deepEqual(
+      checked.verifiedDecisions,
+      handover.decisions.map((d) => d.decisionId),
+    );
+    const changed = structuredClone(handover.decisions[1]);
+    changed.proposal.reasoning += ' Contradictory external copy.';
+    const changedFile = join(dir, 'different-ruling.json');
+    writeFileSync(changedFile, JSON.stringify(changed), { mode: 0o600 });
+    assert.throws(
+      () => compare('verify', backup, '--decision', decisionFile, '--decision', changedFile),
+      /Decision differs/,
+    );
+    const receipt = compare('restore', backup, restored, '--sha256', manifest.file.sha256, ...expected);
+    assert.deepEqual(receipt.verifiedDecisions, checked.verifiedDecisions);
+    assert.equal(receipt.state, 'RECOVERY_HOLD');
+    assert.deepEqual(JSON.parse(readFileSync(join(restored, 'recovery', 'restore.json'))), receipt);
+
     config.database = join(restored, 'recovery', 'ledger.sqlite3');
     await assert.rejects(start('ACTIVE'), /requires recovery mode/);
     clientDirectory = join(dir, 'inspection');
