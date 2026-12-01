@@ -4,6 +4,7 @@ import { createServer } from 'node:https';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { identify } from './auth.mjs';
+import { bindServiceIdentity } from './ledger-format.mjs';
 import { ApiError, problem, resourceRef, validateRecord } from './wire.mjs';
 
 async function readBody(req, type, limit) {
@@ -219,6 +220,7 @@ export function createNodeServer(config, tls, store) {
       }
     },
   );
+  bindServiceIdentity(store.db, config, tls.cert);
   server.requestTimeout = 30000;
   server.headersTimeout = 15000;
   return server;

@@ -352,6 +352,7 @@ test(
     for (const [name, cn, usage] of [
       ['broker', 'localhost', 'serverAuth'],
       ['api', 'localhost', 'serverAuth'],
+      ['inspection', 'localhost', 'serverAuth'],
       ['clerk', f.clerk.principalId, 'clientAuth'],
       ['a', f.A.id, 'clientAuth'],
       ['b', f.B.id, 'clientAuth'],
@@ -567,7 +568,14 @@ test(
       for (const mode of ['RECOVERY', 'REPLAY']) {
         writeFileSync(
           nodePaths[1],
-          JSON.stringify({ ...readOnly, mode, venueSync: 'missing-production-credentials.json' }),
+          JSON.stringify({
+            ...readOnly,
+            mode,
+            profileId: randomUUID(),
+            key: 'inspection.key',
+            cert: 'inspection.pem',
+            venueSync: 'missing-production-credentials.json',
+          }),
         );
         const server = startNode(nodePaths[1]);
         servers.push(server);

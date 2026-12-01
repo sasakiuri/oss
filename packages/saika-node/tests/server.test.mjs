@@ -2,15 +2,17 @@
 import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID, X509Certificate } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:https';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { verifyReferralHearing } from './support/referral-hearing.mjs';
 import { certificates } from './support/certificates.mjs';
+import { createArchive, restoreArchive } from '../src/archive.mjs';
 import { authorityPayloadDigest } from '../src/authority-registry.mjs';
 import { startNode } from '../src/main.mjs';
+import { NodeStore } from '../src/node-store.mjs';
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
 
 const sha = (data) => createHash('sha256').update(data).digest('hex');
@@ -31,6 +33,8 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
   certificates(dir);
   const read = (name) => readFileSync(join(dir, name));
   const token = randomBytes(32).toString('hex');
+  let clientDirectory = dir;
+  let bearer = token;
   const workspaceId = randomUUID(),
     meetId = randomUUID();
   const filename = join(dir, 'node.json');
@@ -84,9 +88,14 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
           hostname: '127.0.0.1',
           port: server.address().port,
           path: '/api/v3' + path,
-          ca: read('ca.pem'),
-          ...(cert ? { key: read('client.key'), cert: read('client.pem') } : {}),
-          headers: { authorization: 'Bearer ' + token, ...headers },
+          ca: readFileSync(join(clientDirectory, 'ca.pem')),
+          ...(cert
+            ? {
+                key: readFileSync(join(clientDirectory, 'client.key')),
+                cert: readFileSync(join(clientDirectory, 'client.pem')),
+              }
+            : {}),
+          headers: { authorization: 'Bearer ' + bearer, ...headers },
         },
         (res) => {
           const data = [];
@@ -264,20 +273,104 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
   await t.test('individual ruling, panel challenge, appeal, handover and manual reconciliation over mTLS', async () => {
     handover = await verifyReferralHearing({ call, command, send, grant, saveGrants, approve, refs, config });
   });
-  saveGrants(grant);
   await stop();
-  await start('RECOVERY');
-  saveGrants(handover.official);
-  const recovered = await call('GET', '/resources/cases/' + handover.caseId + '?deskActions=1');
-  assert.equal(recovered.status, 200);
-  assert.equal(recovered.body.closureRecord.closure, 'REFERRED');
-  assert.deepEqual(recovered.body.relatedCaseIds, []);
-  assert.equal(recovered.body.deskActions.canCloseHandover, false);
-  saveGrants(grant);
-  assert.deepEqual((await call('GET', '/capabilities')).body.supportedCommands, []);
-  assert.equal((await send(final)).body.code, 'CAPABILITY_UNAVAILABLE');
-  assert.equal((await chunk(content, 'bytes 0-5/6')).status, 503);
-  assert.deepEqual((await call('GET', '/blobs/' + digest)).body, content);
-  saveGrants();
-  assert.equal((await call('GET', '/blobs/' + digest)).status, 403);
+  await t.test('a restored host requires a separate identity and exposes only private reads', async () => {
+    const backup = join(dir, 'backup'),
+      restored = join(dir, 'restored');
+    const manifest = await createArchive(join(dir, config.database), backup);
+    const snapshot = join(backup, 'snapshot');
+    assert.deepEqual(readdirSync(snapshot).sort(), ['ledger.sqlite3', 'manifest.json']);
+    for (const name of readdirSync(snapshot)) {
+      const bytes = readFileSync(join(snapshot, name));
+      for (const secret of [token, read('server.key'), read('ca.key'), read('client.key')])
+        assert.equal(bytes.includes(secret), false);
+    }
+    await restoreArchive(backup, restored, manifest.file.sha256);
+    config.database = join(restored, 'recovery', 'ledger.sqlite3');
+    await assert.rejects(start('ACTIVE'), /requires recovery mode/);
+    clientDirectory = join(dir, 'inspection');
+    mkdirSync(clientDirectory);
+    certificates(clientDirectory);
+    config.grants = join(clientDirectory, 'grants.json');
+    config.venueSync = join(dir, 'unavailable-production-venue.json');
+    bearer = randomBytes(32).toString('hex');
+    const inspectionGrant = {
+      ...handover.official,
+      certificateFingerprint256: new X509Certificate(readFileSync(join(clientDirectory, 'client.pem'))).fingerprint256,
+      tokenSha256: sha(bearer),
+    };
+    const inspectionGrants = (...grants) => writeFileSync(config.grants, JSON.stringify(grants));
+    inspectionGrants(inspectionGrant);
+    const inspectionEvidence = {
+      ...grant,
+      certificateFingerprint256: inspectionGrant.certificateFingerprint256,
+      tokenSha256: inspectionGrant.tokenSha256,
+    };
+    const activeProfile = config.profileId;
+    config.profileId = randomUUID();
+    await assert.rejects(start('REPLAY'), /separate.*identity/i);
+    for (const [field, name] of [
+      ['ca', 'ca.pem'],
+      ['cert', 'server.pem'],
+      ['key', 'server.key'],
+    ])
+      config[field] = join(clientDirectory, name);
+    config.profileId = activeProfile;
+    await assert.rejects(start('RECOVERY'), /separate.*identity/i);
+    config.profileId = randomUUID();
+    for (const mode of ['RECOVERY', 'REPLAY']) {
+      inspectionGrants(inspectionGrant);
+      await start(mode);
+      assert.equal((await call('GET', '/capabilities', null, { authorization: 'Bearer ' + token })).status, 403);
+      const capabilities = (await call('GET', '/capabilities')).body;
+      assert.equal(capabilities.profileId, config.profileId);
+      assert.equal(capabilities.mode, mode);
+      assert.deepEqual(capabilities.supportedCommands, []);
+      const path = '/resources/cases/' + handover.caseId + '?deskActions=1';
+      const before = (await call('GET', path)).body;
+      assert.equal(before.closureRecord.closure, 'REFERRED');
+      assert.deepEqual(before.relatedCaseIds, []);
+      assert.equal(before.deskActions.canCloseHandover, false);
+      for (const operation of ['IssueDecision', 'BeginResourceRelease']) {
+        const cmd = structuredClone(fixtures.find((row) => row.operation === operation).value);
+        cmd.workspaceId = workspaceId;
+        cmd.commandId = randomUUID();
+        assert.equal((await send(cmd)).body.code, 'CAPABILITY_UNAVAILABLE');
+        assert.equal((await call('GET', '/commands/' + cmd.commandId)).status, 404);
+      }
+      assert.deepEqual((await call('GET', path)).body, before);
+      inspectionGrants(inspectionEvidence);
+      assert.deepEqual((await call('GET', '/capabilities')).body.supportedCommands, []);
+      assert.equal((await send(final)).body.code, 'CAPABILITY_UNAVAILABLE');
+      assert.equal((await chunk(content, 'bytes 0-5/6')).status, 503);
+      assert.deepEqual((await call('GET', '/blobs/' + digest)).body, content);
+      inspectionGrants();
+      assert.equal((await call('GET', '/blobs/' + digest)).status, 403);
+      await stop();
+    }
+    const legacy = join(dir, 'legacy.sqlite3');
+    new NodeStore({ ...config, mode: 'ACTIVE', database: legacy, venueSync: undefined }).close();
+    const oldBackup = join(dir, 'old-backup'),
+      oldRestore = join(dir, 'old-restore');
+    const oldManifest = await createArchive(legacy, oldBackup);
+    await restoreArchive(oldBackup, oldRestore, oldManifest.file.sha256);
+    config.database = join(oldRestore, 'recovery', 'ledger.sqlite3');
+    await assert.rejects(start('RECOVERY'), /no active service identity history/);
+    config.recoverySourceIdentity = {
+      profileId: activeProfile,
+      publicKeySha256: sha(new X509Certificate(read('server.pem')).publicKey.export({ type: 'spki', format: 'der' })),
+    };
+    const sourceIdentity = config.recoverySourceIdentity;
+    config.recoverySourceIdentity = { ...sourceIdentity, publicKeySha256: [sourceIdentity.publicKeySha256] };
+    await assert.rejects(start('RECOVERY'), /no active service identity history/);
+    config.recoverySourceIdentity = sourceIdentity;
+    const inspectionProfile = config.profileId;
+    config.profileId = activeProfile;
+    await assert.rejects(start('RECOVERY'), /separate.*identity/i);
+    config.profileId = inspectionProfile;
+    inspectionGrants(inspectionGrant);
+    await start('RECOVERY');
+    assert.deepEqual((await call('GET', '/capabilities')).body.supportedCommands, []);
+    await stop();
+  });
 });
