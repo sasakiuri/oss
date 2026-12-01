@@ -183,7 +183,11 @@ relative to their enrollment file.
 Prepare a v3 `RecordPartySubmission` command. Use the existing case ID for `targetId`
 and `payload.caseId`, and enter the case revision you reviewed. Set `submissionKind` to
 `EVIDENCE`. Identify the submitting party, describe the origin in `text`, and supply the
-receipt time evidence in `received`. Include one `DOCUMENT` in `evidenceRefs` with the
+receipt time evidence in `received`. For a scan, copy the paper reference, collector,
+collection time, page, side, orientation, storage location and known handovers into
+`text`. Identify both parties and the time of each handover. Record any unknown details
+as unknown. The receipt desk displays this statement with the evidence entry.
+Include one `DOCUMENT` in `evidenceRefs` with the
 `sha256:`-prefixed SHA-256 of the exact source file. Keep the command file private.
 
 For a witness account of an external decision, prepare a
