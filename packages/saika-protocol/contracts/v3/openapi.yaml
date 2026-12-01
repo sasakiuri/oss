@@ -1292,6 +1292,34 @@ paths:
         '422': *id009
         '429': *id010
         '503': *id011
+  /blobs/{digest}/cases/{caseId}:
+    get:
+      operationId: getScopedEvidenceBlob
+      description: Read verified bytes owned by the evidence submitter and covering a case owned by the same account in this meet.
+      parameters:
+      - name: digest
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Digest
+      - name: caseId
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Verified original covering the case.
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '422': *id009
+        '503': *id011
   /blobs/{digest}:
     get:
       operationId: getAuthorizedBlob

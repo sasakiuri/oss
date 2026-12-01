@@ -156,16 +156,20 @@ export function createNodeServer(config, tls, store) {
             res.setHeader('etag', '"' + createHash('sha256').update(JSON.stringify(value)).digest('hex') + '"');
             return json(res, 200, value);
           }
+          const scopedBlob = path.length === 7 && suffix === 'cases' && principal.permission === 'evidence-submitter';
           if (
             route === 'blobs' &&
-            path.length === 5 &&
+            (path.length === 5 || scopedBlob) &&
             ['case-clerk', 'evidence-submitter'].includes(principal.permission)
           ) {
             validateRecord('Digest', id);
+            const scope = scopedBlob
+              ? store.cases.evidenceScope(workspaceId, principal, validateRecord('Id', path[6]))
+              : undefined;
             const file =
               principal.permission === 'case-clerk'
                 ? store.entries.content(workspaceId, principal, id)
-                : store.blobs.content(workspaceId, principalId, id);
+                : store.blobs.content(workspaceId, principalId, id, scope);
             res.writeHead(200, {
               'content-type': 'application/octet-stream',
               'content-length': file.size,

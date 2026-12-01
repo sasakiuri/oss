@@ -182,6 +182,14 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
   assert.equal(received.status, 200, JSON.stringify(received.body));
   assert.equal(received.body.resultRef.kind, 'cases');
   const record = (await call('GET', '/resources/cases/' + fixture.caseId)).body;
+  const scopedDocument = '/blobs/' + digest + '/cases/' + fixture.caseId;
+  assert.equal((await call('GET', scopedDocument)).status, 404);
+  saveGrants(grant);
+  assert.deepEqual((await call('GET', scopedDocument)).body, content);
+  assert.equal((await call('GET', '/blobs/' + digest + '/cases/' + randomUUID())).status, 404);
+  saveGrants({ ...grant, principalId: randomUUID() });
+  assert.equal((await call('GET', scopedDocument)).status, 404);
+  saveGrants({ ...grant, permission: 'case-clerk' });
   assert.equal(record.admissibility, 'UNDECIDED');
   assert.equal(record.lifecycle, 'OPEN');
   assert.equal((await send(filing)).body.replayed, true);

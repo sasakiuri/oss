@@ -215,6 +215,60 @@ test('preserve and reconcile private paper records against a selected receipt ov
   assert.equal((await receiptEvidence('compare', { ...compare, entry: historicalId })).comparison, 'MATCH');
   assert.deepEqual(Buffer.from(store.entries.content(workspaceId, grants[0], oldDigest).chunks[0]), oldBytes);
 
+  const externalSource = Buffer.from('An oral decision recorded by a witness.');
+  const sourceDigest = digest(externalSource);
+  const external = cmd('RecordExternalDecisionEvidence', {
+    caseId,
+    documentDigest: sourceDigest,
+    claimedDeciders: [randomUUID()],
+    claimedDecisionTime: {
+      occurredAt: null,
+      recordedAt: new Date().toISOString(),
+      basis: 'UNKNOWN',
+      uncertaintyMs: null,
+      evidenceRefs: [],
+    },
+    summary: 'The witness recalled that the request was deferred.',
+  });
+  const narrowScope = { ...receipt.scope, coverage: 'EVENTS', eventIds: [randomUUID()] };
+  const unrelated = {
+    uploadId: randomUUID(),
+    expectedSize: String(externalSource.length),
+    expectedDigest: sourceDigest,
+    scope: narrowScope,
+    mediaType: 'text/plain',
+  };
+  store.blobs.begin(workspaceId, principalId, unrelated, external.expiresAt);
+  store.blobs.put(workspaceId, principalId, unrelated.uploadId, 0, externalSource.length, externalSource);
+  store.blobs.complete(workspaceId, principalId, unrelated);
+  assert.throws(() => store.blobs.content(workspaceId, principalId, sourceDigest, receipt.scope), {
+    code: 'NOT_FOUND',
+  });
+  write('document', externalSource);
+  json('external.json', external);
+  const externalOptions = { ...common, command: join(dir, 'external.json') };
+  const externalArgs = [
+    cli,
+    'submit',
+    ...Object.entries(externalOptions).flatMap(([key, value]) => ['--' + key, value]),
+  ];
+  const externalResult = JSON.parse((await promisify(execFile)(process.execPath, externalArgs)).stdout);
+  assert.equal(externalResult.documentDigest, sourceDigest);
+  assert.deepEqual(await receiptEvidence('submit', externalOptions), externalResult);
+  const evidence = store.entries.get(workspaceId, grants[0], externalResult.entryId);
+  assert.equal(evidence.state, 'UNVERIFIED_EXTERNAL_FACT');
+  assert.equal(store.entries.getCase(workspaceId, grants[0], caseId).decisionHeadId, null);
+  assert.equal(
+    (await receiptEvidence('compare', { ...common, case: caseId, entry: externalResult.entryId })).comparison,
+    'MATCH',
+  );
+  write('document', 'Different witness report.');
+  assert.equal(
+    (await receiptEvidence('compare', { ...common, case: caseId, entry: externalResult.entryId })).comparison,
+    'DIFFERENT_BYTES',
+  );
+  write('document', file);
+
   const otherCase = { ...receipt, caseId: randomUUID() };
   store.submit(grants[0], Buffer.from(JSON.stringify(cmd('RecordCaseReceipt', otherCase))));
   await assert.rejects(receiptEvidence('compare', { ...compare, case: otherCase.caseId }), /for this case/);

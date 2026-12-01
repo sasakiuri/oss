@@ -148,10 +148,14 @@ function stepId(id, step) {
   return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
 }
 
+function verifyDocument(submitter, caseId, digest) {
+  return submitter.exchange('blobs/' + digest + '/cases/' + caseId, { content: 'digest', expectedDigest: digest });
+}
+
 async function preserve(submitter, file, source, submission, scope) {
   const { expectedDigest, expectedSize } = source;
   try {
-    await submitter.exchange('blobs/' + expectedDigest, { content: 'digest', expectedDigest });
+    await verifyDocument(submitter, submission.payload.caseId, expectedDigest);
     return;
   } catch (error) {
     if (error.status !== 404 || error.code !== 'NOT_FOUND') throw error;
@@ -215,7 +219,8 @@ async function preserve(submitter, file, source, submission, scope) {
   }
 }
 
-function documentRef(payload) {
+function documentRef(operation, payload) {
+  if (operation === 'RecordExternalDecisionEvidence') return validateRecord('Digest', payload.documentDigest);
   const references = payload.evidenceRefs;
   if (
     payload.submissionKind !== 'EVIDENCE' ||
@@ -239,8 +244,17 @@ export async function receiptEvidence(action, options) {
     if (clerk[field] !== submitter[field])
       throw new Error('Both grants must belong to the same Node, workspace, meet and person.');
   }
+  const submission = action === 'submit' ? readCommand(await readLocalRecord(options.command)) : null;
+  const caseId = validateRecord('Id', submission?.payload.caseId ?? options.case);
+  if (
+    submission &&
+    (!['RecordPartySubmission', 'RecordExternalDecisionEvidence'].includes(submission.operation) ||
+      submission.workspaceId !== clerk.workspaceId ||
+      submission.targetId !== caseId)
+  )
+    throw new Error('The submission must address the enrolled case and workspace.');
   for (const [reader, required] of [
-    [clerk, ['RecordPartySubmission']],
+    [clerk, submission ? [submission.operation] : []],
     [submitter, ['BeginBlobUpload', 'CompleteBlobUpload']],
   ]) {
     const caps = await reader.exchange('capabilities');
@@ -257,15 +271,6 @@ export async function receiptEvidence(action, options) {
     )
       throw new Error('The Node has not granted the required commands.');
   }
-  const submission = action === 'submit' ? readCommand(await readLocalRecord(options.command)) : null;
-  const caseId = validateRecord('Id', submission?.payload.caseId ?? options.case);
-  if (
-    submission &&
-    (submission.operation !== 'RecordPartySubmission' ||
-      submission.workspaceId !== clerk.workspaceId ||
-      submission.targetId !== caseId)
-  )
-    throw new Error('The submission must address the enrolled case and workspace.');
   const receipt = validateRecord(
     'ProcedureCase',
     readClerkAttribution(await clerk.exchange('resources/cases/' + caseId), 'enteredBy'),
@@ -280,7 +285,7 @@ export async function receiptEvidence(action, options) {
   try {
     const source = await measure(file);
     if (submission) {
-      if (documentRef(submission.payload) !== source.expectedDigest)
+      if (documentRef(submission.operation, submission.payload) !== source.expectedDigest)
         throw new Error('The supplied original does not match the document reference.');
       await preserve(submitter, file, source, submission, receipt.scope);
       try {
@@ -295,12 +300,16 @@ export async function receiptEvidence(action, options) {
     }
     const entryId = validateRecord('Id', options.entry);
     const entry = validateRecord('LedgerOutcome', await clerk.exchange('resources/ledger-outcomes/' + entryId));
+    const operation = {
+      PARTY_SUBMISSION: 'RecordPartySubmission',
+      EXTERNAL_DECISION_EVIDENCE: 'RecordExternalDecisionEvidence',
+    }[entry.resourceKind];
     if (
       entry.resourceId !== entryId ||
-      entry.resourceKind !== 'PARTY_SUBMISSION' ||
+      !operation ||
       !isDeepStrictEqual(entry.relatedRefs, [resourceRef('cases', caseId)])
     )
-      throw new Error('The entry is not a party submission for this case.');
+      throw new Error('The document entry is not for this case.');
     const record = readClerkAttribution(
       await clerk.exchange('blobs/' + entry.recordDigest, {
         content: 'record',
@@ -313,15 +322,15 @@ export async function receiptEvidence(action, options) {
       record.caseId !== caseId ||
       record.entryId !== entryId ||
       record.recordedByPrincipalId !== clerk.principalId ||
-      record.operation !== 'RecordPartySubmission'
+      record.operation !== operation
     )
       throw new Error('The archived entry does not match the case.');
     validateRecord('CaseEntryRecorder', {
       recordedByPrincipalId: record.recordedByPrincipalId,
       recordedByPersonId: record.recordedByPersonId,
     });
-    const documentDigest = documentRef(record);
-    await submitter.exchange('blobs/' + documentDigest, { content: 'digest', expectedDigest: documentDigest });
+    const documentDigest = documentRef(operation, record);
+    await verifyDocument(submitter, caseId, documentDigest);
     return {
       caseId,
       entryId,
