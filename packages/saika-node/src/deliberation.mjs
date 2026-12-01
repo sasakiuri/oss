@@ -38,6 +38,21 @@ function hashRecord(record, field) {
 function appealInformation({ review, correctionAuthority }) {
   return { ...review, correctionAuthority };
 }
+function routingPin(manifest, policy) {
+  return { manifestDigest: digest(manifest), policyRevision: policy.policyRevision };
+}
+function offerHearing(actions, manifest, policy) {
+  actions.routePolicyIds.push(policy.policyId);
+  (actions.hearingPolicies ??= []).push({
+    policyId: policy.policyId,
+    method: policy.method,
+    authorityRoles: policy.authorityRoles,
+    policyPin: routingPin(manifest, policy),
+  });
+}
+function pendingHearing(current) {
+  return current.caseKind !== 'APPEAL' && current.lifecycle === 'ROUTED' && current.admissibility === 'UNDECIDED';
+}
 function hearingEligible({ current, finalityReview }) {
   return current.admissibility === 'ADMISSIBLE' || (finalityReview && current.admissibility === 'UNDECIDED');
 }
@@ -769,6 +784,8 @@ export class DeliberationStore {
     requireValue(current.decisionHeadId === null, 'CASE_ALREADY_DECIDED');
     if (op === 'RouteCase') {
       requireValue(current.caseRevision === x.expectedCaseRevision, 'CASE_REVISION_MISMATCH');
+      requireValue(!x.policyPin || isDeepStrictEqual(x.policyPin, routingPin(manifest, policy)), 'ROUTING_STALE');
+      requireValue(x.routeReason.trim(), 'ROUTE_REASON_REQUIRED', 422);
       if (ctx.appeal)
         requireValue(
           x.admissibility === 'UNDECIDED' && x.bodyId === null && x.routeReason.trim(),
@@ -1339,6 +1356,42 @@ export class DeliberationStore {
       )
       .get(w, meetId, decisionId);
   }
+  #routeOptions(w, actor, current) {
+    const id = current.caseId;
+    const actions = { routePolicyIds: [] };
+    let policies;
+    if (current.caseKind === 'APPEAL') {
+      try {
+        policies = [this.#appealBasis(w, actor, current).authority];
+      } catch (error) {
+        if (!(error instanceof ApiError) || ![403, 409].includes(error.status)) throw error;
+        return actions;
+      }
+    } else {
+      policies = this.db
+        .prepare(
+          `SELECT DISTINCT json_extract(p.value,'$.policyId') AS policyId
+        FROM authority_registry a,json_each(a.record,'$.authorityPolicyPins') p WHERE a.workspace=? AND a.meet=?
+        AND a.kind='rules' AND NOT EXISTS(SELECT 1 FROM authority_registry n WHERE n.workspace=a.workspace
+          AND n.kind=a.kind AND n.id=a.id AND n.version>a.version) ORDER BY policyId`,
+        )
+        .all(w, actor.meetId);
+    }
+    for (const { policyId } of policies) {
+      try {
+        const { policy, appeal, manifest } = this.#context(w, actor, id, 'RouteCase', policyId);
+        if (appeal) {
+          actions.appealReview = appealInformation(appeal);
+          actions.routePolicyIds.push(policyId);
+        } else if (policy.method !== 'EXTERNAL_RECORD_ONLY') offerHearing(actions, manifest, policy);
+        else if (current.lifecycle === 'OPEN' && policy.referralAuthorities?.length)
+          actions.routePolicyIds.push(policyId);
+      } catch (error) {
+        if (!(error instanceof ApiError) || ![403, 409].includes(error.status)) throw error;
+      }
+    }
+    return actions;
+  }
   caseDesk(w, actor, id) {
     const current = this.get(w, actor, 'cases', id);
     const actions = {
@@ -1354,38 +1407,9 @@ export class DeliberationStore {
     };
     if (this.readOnly || current.lifecycle === 'CLOSED' || this.#unresolved(w, id, actor.personId))
       return { ...current, deskActions: actions };
-    if (current.lifecycle === 'OPEN') {
-      let policies;
-      if (current.caseKind === 'APPEAL') {
-        try {
-          policies = [this.#appealBasis(w, actor, current).authority];
-        } catch (error) {
-          if (!(error instanceof ApiError) || ![403, 409].includes(error.status)) throw error;
-          return { ...current, deskActions: actions };
-        }
-      } else {
-        policies = this.db
-          .prepare(
-            `SELECT DISTINCT json_extract(p.value,'$.policyId') AS policyId
-        FROM authority_registry a,json_each(a.record,'$.authorityPolicyPins') p WHERE a.workspace=? AND a.meet=?
-        AND a.kind='rules' AND NOT EXISTS(SELECT 1 FROM authority_registry n WHERE n.workspace=a.workspace
-          AND n.kind=a.kind AND n.id=a.id AND n.version>a.version) ORDER BY policyId`,
-          )
-          .all(w, actor.meetId);
-      }
-      for (const { policyId } of policies) {
-        try {
-          const { policy, appeal } = this.#context(w, actor, id, 'RouteCase', policyId);
-          if (appeal) {
-            actions.appealReview = appealInformation(appeal);
-            actions.routePolicyIds.push(policyId);
-          } else if (policy.method === 'EXTERNAL_RECORD_ONLY' && policy.referralAuthorities?.length)
-            actions.routePolicyIds.push(policyId);
-        } catch (error) {
-          if (!(error instanceof ApiError) || ![403, 409].includes(error.status)) throw error;
-        }
-      }
-    } else {
+    if (current.lifecycle === 'OPEN' || pendingHearing(current))
+      Object.assign(actions, this.#routeOptions(w, actor, current));
+    if (current.lifecycle !== 'OPEN') {
       let policy, bundle, appeal;
       try {
         ({ policy, bundle, appeal } = this.#context(w, actor, id, 'ReadCase'));
@@ -1474,7 +1498,15 @@ export class DeliberationStore {
       );
       return current;
     }
-    const context = this.#context(w, actor, item.caseId, kind === 'cases' ? 'ReadCase' : null);
+    let context;
+    try {
+      context = this.#context(w, actor, item.caseId, kind === 'cases' ? 'ReadCase' : null);
+    } catch (error) {
+      if (kind !== 'cases' || !(error instanceof ApiError) || ![403, 409].includes(error.status)) throw error;
+      const { current } = this.#receipt(w, actor, item.caseId);
+      if (!pendingHearing(current) || !this.#routeOptions(w, actor, current).hearingPolicies?.length) throw error;
+      return current;
+    }
     const { current, policy } = context;
     if (kind === 'deliberations') return this.#viewer(w, actor, context, item.value);
     if (kind === 'application-receipts')

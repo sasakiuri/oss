@@ -208,6 +208,14 @@ The decision records the official's identity and the evidence used. Enter a writ
 challenge as a separate receipt, route it under the adopted review procedure and link
 the cases. A panel deciding the challenge must record its own votes.
 
+In Director, open **Manage assigned cases** and inspect the case kind and filing
+before selecting **Route case for hearing**. The listed procedures match the
+filed issue, the event scope and your active appointment. Choose the authority,
+record the reason and review the admission status before confirming. An undecided
+filing can later be admitted with **Review admissibility**. Director submits the
+observed case revision, policy revision and manifest digest with each choice.
+Reopen the case if the event procedure has changed.
+
 In a panel hearing, route the case, record the admissibility finding, freeze its
 evidence and constitute the panel from the verified appointments. The proposal identifies
 the frozen records, the event's policy and the proposed effects. Open deliberations

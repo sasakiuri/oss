@@ -321,6 +321,8 @@ Director の「Championships」から「Receipt desk」を開きます。接続�
 
 外部機関に案件を引き継ぐ役員は「Ballot desk」に接続し、「Manage assigned cases」から担当案件を開きます。同じ事象への申告をまとめて確認するには「Link cases」で案件を関連付けてください。各申告の受付番号、当事者、受付時刻は個別に残ります。
 
+申告を審理に回すには、「Manage assigned cases」で受付の種類と申告内容を確認し、「Route case for hearing」を選びます。「Adopted case procedure」には、その案件を担当できる役職と規則の ID が表示されます。受理を保留するときは「Leave undecided」のまま理由を入力し、「Review operation」で内容を確かめて「Confirm operation」を押してください。後から受理を決めるときは、案件を開き直し、「Review admissibility」で「Admit for hearing」を選びます。大会の規則が変わった場合は、最新の担当機関と規則を確認してから確定してください。
+
 上訴の担当者は「Manage assigned cases」で上訴案件を開き、元の裁定の版、通常上訴に関する条項、受理の可否を判断する機関を確認します。元の裁定がある案件の閲覧権限も必要です。「Route appeal for admissibility review」で理由を入力し、「Review operation」「Confirm operation」の順に押してください。振り分けた後も、受理の可否は未決です。
 
 通常上訴を認めない条項に基づいて受理不能とする提案は、「Ballot desk」で確認できます。委員は元の裁定 ID、認定した事実、理由、根拠条項を読んでから投票します。裁定の発行後、担当者が上訴案件に結果を適用すると、受理状態が「INADMISSIBLE」に変わります。申立人への送達は別に記録してください。上訴の受付番号と元の裁定は保持されます。

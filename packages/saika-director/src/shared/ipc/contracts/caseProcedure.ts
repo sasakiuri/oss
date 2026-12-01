@@ -2,6 +2,10 @@
 import { z } from 'zod';
 import { caseHandover, deskReceipt, receiptDeskId as id } from './receiptDesk.contract';
 
+const routingPin = z.object({
+  policyRevision: deskReceipt.shape.caseRevision,
+  manifestDigest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+});
 export const procedureView = deskReceipt.extend({
   decisionHeadId: id.nullable(),
   deskActions: z.object({
@@ -28,6 +32,16 @@ export const procedureView = deskReceipt.extend({
       })
       .optional(),
     routePolicyIds: z.array(id),
+    hearingPolicies: z
+      .array(
+        z.object({
+          policyId: id,
+          method: z.enum(['INDIVIDUAL', 'PANEL']),
+          authorityRoles: z.array(z.string().min(1)).min(1),
+          policyPin: routingPin,
+        }),
+      )
+      .optional(),
     canLink: z.boolean(),
     referralAuthorities: z.array(z.string().min(1).max(200)).max(128),
     canCloseHandover: z.boolean(),
@@ -48,7 +62,8 @@ export const procedureAction = z.discriminatedUnion('operation', [
       expectedCaseRevision,
       policyId: id,
       bodyId: z.null(),
-      admissibility: z.literal('UNDECIDED'),
+      admissibility: z.enum(['UNDECIDED', 'ADMISSIBLE']),
+      policyPin: routingPin.optional(),
       routeReason: reason,
     }),
   }),

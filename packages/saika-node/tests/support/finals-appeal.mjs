@@ -54,30 +54,71 @@ export async function registerFinalsProcedure({ policy, individual, appointment,
 
 export async function issueFinalsDecision({ procedure, panelTools, scope, grant, official, draft, previousAuthority }) {
   const { jury, members } = procedure;
-  const { actOn, saveGrants, example, read, refs } = panelTools;
+  const { actOn, saveGrants, example, read, refs, desk, command, send, policy: scoringPolicy } = panelTools;
   const caseId = randomUUID(),
     act = actOn(caseId);
   saveGrants({ ...grant, permission: 'case-clerk' });
-  await act('RecordCaseReceipt', {
-    ...example('RecordCaseReceipt'),
-    caseId,
-    scope,
-    caseKind: jury.decisionKind,
-    facts: 'The finals protest jury received a written complaint about the official record.',
-    evidenceRefs: refs,
-  });
-  const chair = { ...official, caseIds: [caseId], personId: members[0].personId };
-  saveGrants(chair);
-  const routed = await read(
-    await act('RouteCase', {
-      ...example('RouteCase'),
+  const received = await read(
+    await act('RecordCaseReceipt', {
+      ...example('RecordCaseReceipt'),
       caseId,
-      expectedCaseRevision: '1',
-      policyId: jury.policyId,
-      bodyId: null,
-      admissibility: 'ADMISSIBLE',
+      scope,
+      caseKind: jury.decisionKind,
+      facts:
+        'The applicant reports a discrepancy in the finals electronic display and requests review of the device record.',
+      evidenceRefs: refs,
     }),
   );
+  const route = {
+    ...example('RouteCase'),
+    caseId,
+    expectedCaseRevision: '1',
+    policyId: jury.policyId,
+    bodyId: null,
+    admissibility: 'UNDECIDED',
+  };
+  const tryRoute = (changes) => send({ ...command('RouteCase', { ...route, ...changes }), targetId: caseId });
+  saveGrants({ ...official, caseIds: [caseId] });
+  assert.deepEqual((await desk(caseId)).deskActions.routePolicyIds, []);
+  assert.equal((await tryRoute({ policyId: scoringPolicy.policyId })).body.code, 'JURISDICTION_MISMATCH');
+  const chair = { ...official, caseIds: [caseId], personId: members[0].personId };
+  saveGrants(chair);
+  const first = await desk(caseId);
+  assert.deepEqual(first.deskActions.routePolicyIds, [jury.policyId]);
+  const [hearing] = first.deskActions.hearingPolicies;
+  assert.deepEqual(hearing.authorityRoles, ['FINALS_PROTEST_JURY']);
+  assert.equal(hearing.method, 'PANEL');
+  assert.equal(
+    (await tryRoute({ policyPin: { ...hearing.policyPin, manifestDigest: digest('older rule edition') } })).body.code,
+    'ROUTING_STALE',
+  );
+  assert.equal(
+    (await tryRoute({ policyPin: { ...hearing.policyPin, policyRevision: '999' } })).body.code,
+    'ROUTING_STALE',
+  );
+  assert.equal((await desk(caseId)).caseRevision, received.caseRevision);
+  const pending = await read(
+    await act('RouteCase', {
+      ...route,
+      policyPin: hearing.policyPin,
+      routeReason: 'Refer the device complaint to the finals protest jury for examination.',
+    }),
+  );
+  assert.equal(pending.admissibility, 'UNDECIDED');
+  assert.deepEqual((await desk(caseId)).deskActions.hearingPolicies, [hearing]);
+  const routed = await read(
+    await act('RouteCase', {
+      ...route,
+      expectedCaseRevision: pending.caseRevision,
+      policyPin: hearing.policyPin,
+      admissibility: 'ADMISSIBLE',
+      routeReason: 'The assigned jury examined the complaint and admitted it for hearing.',
+    }),
+  );
+  assert.equal(routed.admissibility, 'ADMISSIBLE');
+  assert.equal(routed.receiptNumber, received.receiptNumber);
+  assert.equal(routed.facts, received.facts);
+  assert.deepEqual((await desk(caseId)).deskActions.routePolicyIds, []);
   const cut = await read(
     await act('FreezeCaseRecord', {
       scope,

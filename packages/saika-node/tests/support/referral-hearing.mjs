@@ -28,6 +28,11 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
     assert.equal(reply.status, 200, JSON.stringify(reply.body));
     return reply.body;
   };
+  const desk = async (id) => {
+    const reply = await call('GET', '/resources/cases/' + id + '?deskActions=1');
+    assert.equal(reply.status, 200, JSON.stringify(reply.body));
+    return reply.body;
+  };
   const actOn = (targetId) => (op, payload) => acted({ ...command(op, payload), targetId });
   const act = actOn(caseId);
   const registrar = { ...grant, permission: 'authority-registrar' };
@@ -386,7 +391,7 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
       partySubmissionIds: [],
     }),
   );
-  const panelTools = { example, seal, actOn, read, send, command, acted, saveGrants, refs, policy };
+  const panelTools = { example, seal, actOn, read, desk, send, command, acted, saveGrants, refs, policy };
   const { decision, issue } = await issuePanelRuling({
     ...panelTools,
     caseId,
@@ -592,6 +597,28 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
     draft,
     previousAuthority: decision.authority,
   });
+  const pendingId = randomUUID();
+  saveGrants({ ...grant, permission: 'case-clerk' });
+  await actOn(pendingId)('RecordCaseReceipt', {
+    ...example('RecordCaseReceipt'),
+    caseId: pendingId,
+    caseKind: policy.decisionKind,
+    scope,
+    evidenceRefs: refs,
+  });
+  const reviewingOfficial = { ...official, caseIds: [pendingId] };
+  saveGrants(reviewingOfficial);
+  const originalOption = (await desk(pendingId)).deskActions.hearingPolicies[0];
+  const pendingRoute = {
+    ...example('RouteCase'),
+    caseId: pendingId,
+    expectedCaseRevision: '1',
+    bodyId: null,
+    admissibility: 'UNDECIDED',
+    policyPin: originalOption.policyPin,
+    policyId: originalOption.policyId,
+  };
+  const pendingCase = await read(await actOn(pendingId)('RouteCase', pendingRoute));
   saveGrants(registrar);
   const specialist = {
     ...policy,
@@ -630,6 +657,16 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
       },
     ],
   });
+  saveGrants(reviewingOfficial);
+  const refreshed = await desk(pendingId);
+  assert.equal(refreshed.receiptNumber, pendingCase.receiptNumber);
+  assert.equal(refreshed.admissibility, 'UNDECIDED');
+  const reviewPin = refreshed.deskActions.hearingPolicies[0].policyPin;
+  assert.equal(reviewPin.manifestDigest, digest(updated));
+  const admission = { ...pendingRoute, expectedCaseRevision: pendingCase.caseRevision, admissibility: 'ADMISSIBLE' };
+  assert.equal((await send({ ...command('RouteCase', admission), targetId: pendingId })).body.code, 'ROUTING_STALE');
+  const admitted = await read(await actOn(pendingId)('RouteCase', { ...admission, policyPin: reviewPin }));
+  assert.equal(admitted.admissibility, 'ADMISSIBLE');
   const privateIds = [randomUUID(), randomUUID()];
   saveGrants({ ...grant, permission: 'case-clerk' });
   for (const id of privateIds) {
@@ -646,11 +683,7 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
     });
   }
   saveGrants({ ...official, caseIds: privateIds });
-  const desk = async (id) => {
-    const reply = await call('GET', '/resources/cases/' + id + '?deskActions=1');
-    assert.equal(reply.status, 200, JSON.stringify(reply.body));
-    return reply.body;
-  };
+
   for (const id of privateIds) {
     assert.deepEqual((await desk(id)).deskActions.routePolicyIds, [specialist.policyId]);
     await acted({
