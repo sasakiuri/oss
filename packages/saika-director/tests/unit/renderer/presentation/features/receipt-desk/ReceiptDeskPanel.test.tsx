@@ -75,3 +75,53 @@ it('records the cited decision only for an appeal', async () => {
   await screen.findByText('Offline');
   expect(service.receive.mock.calls[0]![0].payload).toMatchObject({ caseKind: 'APPEAL', appealedDecisionId: id });
 });
+
+it('preserves independent paper and oral time evidence on a late entry, including an unknown incident time', async () => {
+  arrange('ACTIVE');
+  fireEvent.change(await screen.findByLabelText('Original statement'), {
+    target: { value: 'Reported at the local desk on the previous day.' },
+  });
+  fireEvent.change(screen.getByLabelText('Scope'), { target: { value: 'MEET' } });
+  fireEvent.change(screen.getByLabelText('Submission medium'), { target: { value: 'ORAL' } });
+  const set = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  const digest = 'sha256:' + '6'.repeat(64);
+  set('Reported at (local time)', '2026-11-13T09:25');
+  set('Report time basis', 'OFFICIAL_ATTESTATION');
+  set('Report uncertainty (ms)', '60000');
+  set('Report time evidence', 'SIGNED_MINUTES ' + digest);
+  set('Receipt time basis', 'RECEIPT');
+  set('Receipt uncertainty (ms)', '0');
+  set('Receipt time evidence', 'NOTICE_PROOF ' + digest);
+  set('Original record entered at (local time)', '2026-11-13T09:27');
+  set('Incident time basis', 'DOCUMENT');
+  set('Incident time evidence', 'DOCUMENT ' + digest);
+  set('Report uncertainty (ms)', '9223372036854775808');
+  fireEvent.click(screen.getByRole('button', { name: 'Record receipt' }));
+  expect(await screen.findByText(/reportedTime.uncertaintyMs/)).toBeInTheDocument();
+  expect(service.receive).not.toHaveBeenCalled();
+  set('Report uncertainty (ms)', '60000');
+  service.receive.mockRejectedValueOnce(new Error('Unacknowledged'));
+  fireEvent.click(screen.getByRole('button', { name: 'Record receipt' }));
+  await screen.findByText('Unacknowledged');
+  const { payload } = service.receive.mock.calls[0]![0];
+  expect(payload.reportedTime).toMatchObject({
+    occurredAt: new Date('2026-11-13T09:25').toISOString(),
+    basis: 'OFFICIAL_ATTESTATION',
+    uncertaintyMs: '60000',
+    evidenceRefs: [{ kind: 'SIGNED_MINUTES', digest }],
+  });
+  expect(payload.receiptEvidence).toMatchObject({
+    occurredAt: null,
+    recordedAt: new Date('2026-11-13T09:27').toISOString(),
+    basis: 'RECEIPT',
+    uncertaintyMs: '0',
+    evidenceRefs: [{ kind: 'NOTICE_PROOF', digest }],
+  });
+  expect(payload.incidentTime).toMatchObject({
+    occurredAt: null,
+    basis: 'DOCUMENT',
+    uncertaintyMs: null,
+    evidenceRefs: [{ kind: 'DOCUMENT', digest }],
+  });
+  expect(payload.synchronizedAt).toBeNull();
+});

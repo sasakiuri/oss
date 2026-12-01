@@ -9,3 +9,21 @@ export function readEvidenceRefs(text: string) {
       return { kind, digest };
     });
 }
+
+export function readTimeEvidence(data: FormData, key: string, now: string, required = false) {
+  const field = (name: string) => String(data.get(name) ?? '').trim();
+  const occurred = field(key);
+  const recorded = field(key + 'RecordedAt');
+  const basis = field(key + 'Basis') || 'UNKNOWN';
+  const uncertaintyMs = field(key + 'Uncertainty') || null;
+  const evidenceRefs = readEvidenceRefs(field(key + 'Evidence'));
+  if (!required && !occurred && !recorded && basis === 'UNKNOWN' && uncertaintyMs === null && !evidenceRefs.length)
+    return null;
+  return {
+    occurredAt: occurred ? new Date(occurred).toISOString() : null,
+    recordedAt: recorded ? new Date(recorded).toISOString() : now,
+    basis,
+    uncertaintyMs,
+    evidenceRefs,
+  };
+}
