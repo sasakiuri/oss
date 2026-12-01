@@ -1,3 +1,5 @@
+const nodeTransport = '^src/vista-node(?:\\.ts$|/)';
+
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
   extends: 'dependency-cruiser/configs/recommended',
@@ -6,21 +8,21 @@ module.exports = {
       name: 'protocol-dependencies',
       comment: 'Wire contracts may depend only on other contracts and Zod, never on application or runtime code.',
       severity: 'error',
-      from: { path: '^src/', pathNot: '^src/vista-node\\.ts$' },
+      from: { path: '^src/', pathNot: nodeTransport },
       to: { pathNot: ['^src/', '(^|/)node_modules/zod/'] },
     },
     {
       name: 'node-transport-dependencies',
       comment: 'The explicit Node transport subpath uses only Node builtins and wire schemas.',
       severity: 'error',
-      from: { path: '^src/vista-node\\.ts$' },
-      to: { pathNot: '^src/Vista\\.ts$', dependencyTypesNot: ['core'] },
+      from: { path: nodeTransport },
+      to: { pathNot: ['^src/Vista\\.ts$', nodeTransport], dependencyTypesNot: ['core'] },
     },
     {
       name: 'wire-contracts-stay-portable',
       severity: 'error',
-      from: { path: '^src/', pathNot: '^src/vista-node\\.ts$' },
-      to: { path: '^src/vista-node\\.ts$' },
+      from: { path: '^src/', pathNot: nodeTransport },
+      to: { path: nodeTransport },
     },
   ],
   options: {

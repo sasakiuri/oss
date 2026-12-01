@@ -7,6 +7,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./vista-node/*": null,
     "./*": "./src/*.ts"
   },
   "scripts": {
