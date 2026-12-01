@@ -8,6 +8,17 @@ export const procedureView = deskReceipt.extend({
     decisionEffectStatus: z
       .enum(['PENDING', 'PARTIALLY_APPLIED', 'APPLIED', 'MANUAL_RECONCILIATION_REQUIRED'])
       .optional(),
+    appealReview: z
+      .object({
+        decisionId: id,
+        decisionRevision: deskReceipt.shape.caseRevision,
+        issuedManifestDigest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+        appealPolicyId: id,
+        admissibilityAuthorityPolicyId: id,
+        ordinaryAppealAllowed: z.boolean(),
+        finalityRuleRefs: z.array(z.object({ edition: z.string(), clause: z.string() })),
+      })
+      .optional(),
     routePolicyIds: z.array(id),
     canLink: z.boolean(),
     referralAuthorities: z.array(z.string().min(1).max(200)).max(128),

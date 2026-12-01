@@ -12395,6 +12395,47 @@
         },
         "canCloseResolved": {
           "type": "boolean"
+        },
+        "appealReview": {
+          "type": "object",
+          "properties": {
+            "decisionId": {
+              "$ref": "#/$defs/Id"
+            },
+            "decisionRevision": {
+              "$ref": "#/$defs/Counter"
+            },
+            "issuedManifestDigest": {
+              "$ref": "#/$defs/Digest"
+            },
+            "appealPolicyId": {
+              "$ref": "#/$defs/Id"
+            },
+            "admissibilityAuthorityPolicyId": {
+              "$ref": "#/$defs/Id"
+            },
+            "ordinaryAppealAllowed": {
+              "type": "boolean"
+            },
+            "finalityRuleRefs": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/RuleRef"
+              },
+              "minItems": 1,
+              "maxItems": 32
+            }
+          },
+          "required": [
+            "decisionId",
+            "decisionRevision",
+            "issuedManifestDigest",
+            "appealPolicyId",
+            "admissibilityAuthorityPolicyId",
+            "ordinaryAppealAllowed",
+            "finalityRuleRefs"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
