@@ -35,6 +35,7 @@ export const evidenceKinds = [
 const evidence = z.object({ kind: z.enum(evidenceKinds), digest: z.string().regex(/^sha256:[0-9a-f]{64}$/) });
 const text = z.string().min(1).max(2000);
 const timestamp = z.iso.datetime();
+export const timeEvidenceBases = ['OFFICIAL_ATTESTATION', 'DEVICE', 'DOCUMENT', 'RECEIPT', 'UNKNOWN'] as const;
 const revision = z
   .string()
   .regex(/^(0|[1-9]\d{0,18})$/)
@@ -42,11 +43,8 @@ const revision = z
 const time = z.object({
   occurredAt: timestamp.nullable(),
   recordedAt: timestamp,
-  uncertaintyMs: z
-    .string()
-    .regex(/^\d{1,19}$/)
-    .nullable(),
-  basis: z.enum(['OFFICIAL_ATTESTATION', 'DEVICE', 'DOCUMENT', 'RECEIPT', 'UNKNOWN']),
+  uncertaintyMs: revision.nullable(),
+  basis: z.enum(timeEvidenceBases),
   evidenceRefs: z.array(evidence).max(64),
 });
 const scope = z.object({

@@ -29,6 +29,21 @@ export function ReceiptHistoryItem({ entry }: { entry: ReceiptHistoryEntry }) {
         <>
           <p className="text-xs">Party {record.partyId}</p>
           {record.received.occurredAt && <p className="text-xs">Received {record.received.occurredAt}</p>}
+          <details className="break-all text-xs">
+            <summary>Receipt time evidence</summary>
+            <p>
+              Basis {record.received.basis} · Recorded {record.received.recordedAt}
+            </p>
+            <p>
+              Time uncertainty{' '}
+              {record.received.uncertaintyMs === null ? 'Unknown' : record.received.uncertaintyMs + ' ms'}
+            </p>
+            {record.received.evidenceRefs.map((ref, i) => (
+              <p key={i}>
+                {ref.kind} · {ref.digest}
+              </p>
+            ))}
+          </details>
           {record.submissionKind === 'TRANSLATION' && (
             <p className="break-all text-xs">
               {record.translation.sourceLanguage} to {record.translation.targetLanguage} · Translator{' '}

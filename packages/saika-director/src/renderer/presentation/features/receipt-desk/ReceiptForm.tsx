@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-import { readEvidenceRefs } from './receiptEvidence';
+import { readEvidenceRefs, readTimeEvidence } from './receiptEvidence';
+import { TimeEvidenceFields } from './TimeEvidenceFields';
 import { useState } from 'react';
 import {
   caseKinds,
@@ -22,16 +23,6 @@ function buildReceipt(form: HTMLFormElement, context: DeskContext, caseId: strin
       .split(/[\s,]+/)
       .filter(Boolean);
   const now = new Date().toISOString();
-  const temporal = (key: string) => {
-    const raw = value(key);
-    return {
-      occurredAt: raw ? new Date(raw).toISOString() : null,
-      recordedAt: key === 'received' && value('sourceRecorded') ? new Date(value('sourceRecorded')).toISOString() : now,
-      uncertaintyMs: null,
-      basis: 'UNKNOWN',
-      evidenceRefs: [],
-    };
-  };
   const evidenceRefs = readEvidenceRefs(value('evidence'));
   const eventIds = ids('eventIds'),
     roundIds = ids('roundIds'),
@@ -68,9 +59,9 @@ function buildReceipt(form: HTMLFormElement, context: DeskContext, caseId: strin
     reportedByRef: nullable('reporterId'),
     representation: relationship ? { representativeRef, relationship } : null,
     receivedByPersonId: nullable('receiver'),
-    receiptEvidence: temporal('received'),
-    incidentTime: value('incident') ? temporal('incident') : null,
-    reportedTime: value('reported') ? temporal('reported') : null,
+    receiptEvidence: readTimeEvidence(data, 'received', now, true),
+    incidentTime: readTimeEvidence(data, 'incident', now),
+    reportedTime: readTimeEvidence(data, 'reported', now),
     synchronizedAt: value('sourceSynchronized') ? new Date(value('sourceSynchronized')).toISOString() : null,
     medium: value('medium'),
     language: nullable('language'),
@@ -186,9 +177,6 @@ export function ReceiptForm({
                 <input className={blockInputClass} name={key} />
               </Field>
             ))}
-            <Field label="Original record entered at (local time)">
-              <input name="sourceRecorded" type="datetime-local" step="any" className={blockInputClass} />
-            </Field>
             <Field label="Original synchronized at (local time)">
               <input name="sourceSynchronized" type="datetime-local" step="any" className={blockInputClass} />
             </Field>
@@ -199,6 +187,12 @@ export function ReceiptForm({
           <p className="mt-2 text-xs">
             Enter IDs for the selected scope. Leave unknown times and unidentified persons blank.
           </p>
+        </details>
+        <details>
+          <summary>Time sources and uncertainty</summary>
+          <TimeEvidenceFields name="reported" label="Report" />
+          <TimeEvidenceFields name="received" label="Receipt" />
+          <TimeEvidenceFields name="incident" label="Incident" />
         </details>
         <details>
           <summary>Evidence references</summary>

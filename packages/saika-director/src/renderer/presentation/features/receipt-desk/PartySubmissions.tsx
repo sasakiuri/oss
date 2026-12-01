@@ -15,7 +15,8 @@ import { Field } from '../shared/common/Field';
 import { InlineError } from '../shared/common/InlineError';
 import { blockInputClass } from '../shared/common/formClasses';
 import { ReceiptHistoryItem } from './ReceiptHistoryItem';
-import { readEvidenceRefs } from './receiptEvidence';
+import { readEvidenceRefs, readTimeEvidence } from './receiptEvidence';
+import { TimeEvidenceFields } from './TimeEvidenceFields';
 
 function createCommand(payload: PartyCommand['payload']): PartyCommand {
   return { commandId: crypto.randomUUID(), expiresAt: new Date(Date.now() + 60_000).toISOString(), payload };
@@ -139,7 +140,6 @@ export function PartySubmissions({ session, receipt }: { session: DeskSession; r
   function send(element: HTMLFormElement) {
     const data = new FormData(element),
       field = (key: string) => String(data.get(key) ?? '');
-    const occurred = field('receivedAt');
     const translation =
       kind === 'TRANSLATION'
         ? {
@@ -160,13 +160,7 @@ export function PartySubmissions({ session, receipt }: { session: DeskSession; r
       submissionKind: kind,
       text: field('text'),
       evidenceRefs: readEvidenceRefs(field('evidence')),
-      received: {
-        recordedAt: new Date().toISOString(),
-        occurredAt: occurred ? new Date(occurred).toISOString() : null,
-        uncertaintyMs: null,
-        basis: 'UNKNOWN',
-        evidenceRefs: [],
-      },
+      received: readTimeEvidence(data, 'receivedAt', new Date().toISOString(), true),
       ...translation,
     });
     if (!payload.success)
@@ -232,6 +226,10 @@ export function PartySubmissions({ session, receipt }: { session: DeskSession; r
             <Field label="Submission received at (local time)">
               <input className={blockInputClass} name="receivedAt" type="datetime-local" step="any" />
             </Field>
+            <details>
+              <summary>Submission time evidence</summary>
+              <TimeEvidenceFields name="receivedAt" label="Submission receipt" />
+            </details>
             <Field label="Submission evidence (kind and SHA-256 digest, one per line)">
               <textarea className={blockInputClass} name="evidence" rows={2} />
             </Field>
