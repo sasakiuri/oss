@@ -14,6 +14,7 @@ export interface ResultListCertification {
   readonly protestEndsAt: string | null;
   readonly approvalOfficialName: string | null;
   readonly publicationCurrent: boolean;
+  readonly protestPending?: boolean;
 }
 
 interface ResultsListSheetProps {
@@ -72,6 +73,9 @@ export function ResultsListSheet({
           <h1>{eventName}</h1>
           {relayNumber !== undefined && <h2>Relay {relayNumber}</h2>}
           <div className="text-xs">{publicationLabel(certification)}</div>
+          {certification.publicationCurrent && certification.protestPending && (
+            <div className="text-xs">Protest pending</div>
+          )}
         </div>
         <div className="header-date">
           {formattedDate}
@@ -141,7 +145,9 @@ export function ResultsListSheet({
       </table>
 
       <div className="mt-3 space-y-1 text-xs">
-        {certification.postedAt && <div>Posted: {new Date(certification.postedAt).toLocaleString()}</div>}
+        {certification.publicationCurrent && certification.postedAt && (
+          <div>Posted: {new Date(certification.postedAt).toLocaleString()}</div>
+        )}
         {certification.status === 'OFFICIAL' && (
           <div>RTS Jury verification: {certification.approvalOfficialName ?? 'Recorded electronically'}</div>
         )}
@@ -164,6 +170,8 @@ function resolveClassification(
 }
 
 function publicationLabel(certification: ResultListCertification): string {
+  if (!certification.publicationCurrent && certification.status !== 'OFFICIAL' && certification.status !== 'DRAFT')
+    return 'WORKING COPY — PUBLICATION UNDER REVIEW';
   switch (certification.status) {
     case 'OFFICIAL':
       return certification.publicationCurrent ? 'OFFICIAL RESULTS' : 'OFFICIAL PUBLICATION — REVIEW REQUIRED';

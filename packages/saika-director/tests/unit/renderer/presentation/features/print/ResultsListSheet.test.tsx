@@ -83,6 +83,32 @@ describe('ResultsListSheet', () => {
     },
   );
 
+  it('labels a printed preliminary bulletin with a pending protest and withdraws the prior posting on a changed revision', () => {
+    const props = {
+      eventName: 'Meet',
+      results: [result()],
+      participants: [],
+      policy: createResultListDisplayPolicy({ scoringPrecision: 0, totalSeries: 3 }),
+      certification: {
+        status: 'DEADLINE_REVIEW' as const,
+        protestPending: true,
+        publicationCurrent: true,
+        postedAt: '2026-11-13T01:00:00Z',
+        protestEndsAt: null,
+        approvalOfficialName: null,
+      },
+    };
+    const { rerender } = render(<ResultsListSheet {...props} />);
+    expect(screen.getByText(/PROTEST DEADLINE UNDER REVIEW/)).toBeVisible();
+    expect(screen.getByText('Protest pending')).toBeVisible();
+    expect(screen.getByText(/Posted:/)).toBeVisible();
+    rerender(<ResultsListSheet {...props} certification={{ ...props.certification, publicationCurrent: false }} />);
+    expect(screen.getByText('WORKING COPY — PUBLICATION UNDER REVIEW')).toBeVisible();
+    expect(screen.queryByText('Protest pending')).toBeNull();
+    expect(screen.queryByText(/Posted:/)).toBeNull();
+    expect(screen.queryByText(/PROTEST DEADLINE UNDER REVIEW/)).toBeNull();
+  });
+
   it('uses event precision, dynamic series columns and official metadata', () => {
     render(
       <ResultsListSheet

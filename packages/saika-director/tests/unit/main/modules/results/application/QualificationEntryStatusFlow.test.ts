@@ -207,6 +207,7 @@ describe('Qualification entry status projection', () => {
           resultScope: 'QUALIFICATION',
           currentSnapshotRevision: null,
           publicationCurrent: false,
+          openProtestReferences: [],
           status: 'DRAFT',
           approvalId: null,
           postedAt: null,

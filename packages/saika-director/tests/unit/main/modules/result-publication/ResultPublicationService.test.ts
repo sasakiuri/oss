@@ -263,6 +263,29 @@ describe('ResultPublicationService', () => {
     expect(view.canRegisterProtest).toBe(false);
   });
 
+  it('keeps an approved preliminary bulletin available while its sole remaining blocker is the unresolved filing', async () => {
+    const first = await service.publishPreliminary(confirmedPosting);
+    await service.registerProtest({ ...confirmedPosting, protestReference: 'P-17' });
+    now = new Date('2026-08-29T01:11:00Z');
+    readiness = { ...readiness, approvalId: 'approval', approvalSnapshotRevision: REVISION, verificationIssues: [] };
+    const pending = await service.getStatus('event-1', 'QUALIFICATION');
+    expect(pending).toMatchObject({
+      preliminaryId: first.preliminaryId,
+      publicationCurrent: true,
+      status: 'PROTEST_PENDING',
+      canPublishOfficial: false,
+      issues: ['At least one score protest is unresolved'],
+    });
+    await expect(service.publishOfficial(confirmedPosting)).rejects.toThrow('unresolved');
+    const resolved = await service.resolveProtest({
+      ...confirmedPosting,
+      protestReference: 'P-17',
+      resolution: 'Signed ruling recorded',
+    });
+    expect(resolved.canPublishOfficial).toBe(true);
+    expect((await service.publishOfficial(confirmedPosting)).status).toBe('OFFICIAL');
+  });
+
   it('rejects official publication while an independent verification blocker remains', async () => {
     await service.publishPreliminary(confirmedPosting);
     now = new Date('2026-08-29T01:10:00.000Z');

@@ -25,6 +25,7 @@ export interface IResultBoardPublication {
     resultScope: Scope;
     currentSnapshotRevision: string | null;
     publicationCurrent: boolean;
+    openProtestReferences: readonly string[];
     status: 'DRAFT' | 'PRELIMINARY' | 'DEADLINE_REVIEW' | 'PROTEST_PENDING' | 'PROTEST_CLOSED' | 'OFFICIAL';
     approvalId: string | null;
     postedAt: Date | null;
@@ -102,6 +103,9 @@ export class ResultBoardSnapshotService {
         resultScope: scope,
         snapshotRevision: after.snapshotRevision,
         checkedAt: this.now().toISOString(),
+        ...((state === 'DEADLINE_REVIEW' || state === 'PROTEST_PENDING') && qualification?.openProtestReferences.length
+          ? { protestPending: true as const }
+          : {}),
         state,
         postedAt,
         protestEndsAt,

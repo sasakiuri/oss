@@ -554,6 +554,7 @@ describe('Director Vista source', () => {
           resultScope,
           currentSnapshotRevision: null,
           publicationCurrent: false,
+          openProtestReferences: [],
           status: 'DRAFT',
           approvalId: null,
           postedAt: null,
