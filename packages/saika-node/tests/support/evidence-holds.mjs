@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
+import { copyFileSync, existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { createArchive, verifyArchive } from '../../src/archive.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { BlobStore } from '../../src/blob-store.mjs';
 import { authorityPayloadDigest } from '../../src/authority-registry.mjs';
@@ -58,7 +61,8 @@ export async function verifyEvidenceHolds({
     const store = new BlobStore(db, { clock: () => expiredAt - 1000, quotaBytes });
     const input = makeUpload(expected.length);
     store.begin(grant.workspaceId, grant.principalId, input, new Date(expiredAt).toISOString());
-    store.put(grant.workspaceId, grant.principalId, input.uploadId, 0, expected.length, prefix);
+    store.put(grant.workspaceId, grant.principalId, input.uploadId, 0, expected.length, prefix.subarray(0, 4));
+    store.put(grant.workspaceId, grant.principalId, input.uploadId, 4, expected.length, prefix.subarray(4));
     return input.uploadId;
   };
   let partial, archived, unheld;
@@ -184,7 +188,9 @@ export async function verifyEvidenceHolds({
   assert.equal((await send(release)).body.replayed, true);
   assert.equal((await call('GET', path + '/uploads/' + partial + '/received')).status, 404);
   saveGrants(grant);
-  assert.equal((await begin(makeUpload(0))).status, 200);
+  const cut = join(dirname(database), 'before-last-release');
+  const [manifest, cleanup] = await Promise.all([createArchive(database, cut), begin(makeUpload(0))]);
+  assert.equal(cleanup.status, 200);
   assert.deepEqual((await call('GET', blobPath + partial)).body, retained);
   const inspection = new DatabaseSync(database, { readOnly: true });
   let used;
@@ -223,5 +229,44 @@ export async function verifyEvidenceHolds({
   assert.equal((await call('GET', blobPath + uploadId)).body.state, 'VERIFIED');
   saveGrants(custodian);
   assert.deepEqual((await call('GET', prefixPath)).body, prefix);
-  return { custodian, path, released, activePath: '/resources/evidence-holds/' + archivedId, cmd, prefixPath, prefix };
+  const preserved = await verifyArchive(cut, manifest.file.sha256);
+  assert.equal(preserved.state, 'COMPLETE');
+  const copy = new DatabaseSync(join(cut, 'snapshot', 'ledger.sqlite3'), { readOnly: true });
+  try {
+    const reader = new BlobStore(copy, { readOnly: true });
+    assert.deepEqual(Buffer.concat([...reader.receivedPrefix(custodian, overlapId, partial).chunks]), prefix);
+  } finally {
+    copy.close();
+  }
+  return {
+    archived,
+    custodian,
+    path,
+    released,
+    activePath: '/resources/evidence-holds/' + archivedId,
+    cmd,
+    prefixPath,
+    prefix,
+  };
+}
+
+export async function verifyHeldArchiveIntegrity(snapshot, root, workspaceId, uploadId) {
+  const damaged = join(root, 'damaged-ledger.sqlite3');
+  const target = join(root, 'incomplete-archive');
+  for (const damage of [
+    'DELETE FROM blob_chunks WHERE workspace=? AND upload_id=? AND start_byte=4',
+    'UPDATE blob_chunks SET start_byte=start_byte+1 WHERE workspace=? AND upload_id=?',
+    'DELETE FROM evidence_hold_items WHERE workspace=? AND upload_id=?',
+    "UPDATE blob_uploads SET state='CANCELLED' WHERE workspace=? AND upload_id=?",
+  ]) {
+    copyFileSync(snapshot, damaged);
+    const db = new DatabaseSync(damaged);
+    try {
+      assert.ok(db.prepare(damage).run(workspaceId, uploadId).changes > 0);
+    } finally {
+      db.close();
+    }
+    await assert.rejects(createArchive(damaged, target), /held upload|hold membership/i);
+    assert.equal(existsSync(target), false);
+  }
 }

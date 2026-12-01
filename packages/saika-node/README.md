@@ -486,6 +486,11 @@ the backup and the restored ledger for inspection.
 The archive includes a consistent SQLite snapshot and a manifest of its identity,
 schema and digest. Blob content lives in the same snapshot. Use separate storage for
 the archive, and keep the server's credentials under independent custody.
+Archive creation, verification and restore check each active hold against the upload
+IDs protected from expiry. Every received range must be present and contiguous up to
+the recorded offset. A missing upload, range or protection entry stops publication.
+For an unfinished upload this check covers the received length. The SHA-256 of the
+declared complete original is checked when the upload is verified.
 
 ```sh
 node packages/saika-node/src/archive.mjs create data/ledger.sqlite3 /archives/meet-01

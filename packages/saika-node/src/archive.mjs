@@ -74,6 +74,48 @@ function checkReceipts(db, workspaceId, receipts) {
   }
 }
 
+function checkHeldUploads(db) {
+  if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='evidence_holds'").get()) return;
+  // The recorded hold names the evidence. The expiry worker uses the indexed membership.
+  const difference = db
+    .prepare(
+      `
+    WITH declared(workspace,hold_id,upload_id) AS (
+      SELECT h.workspace,h.id,item.value FROM evidence_holds h, json_each(h.record,'$.evidenceIds') item
+      WHERE h.revision=1 AND NOT EXISTS (
+        SELECT 1 FROM evidence_holds r WHERE r.workspace=h.workspace AND r.id=h.id AND r.revision=2)
+    ), indexed AS (SELECT workspace,hold_id,upload_id FROM active_evidence_hold_items),
+    missing AS (SELECT * FROM declared EXCEPT SELECT * FROM indexed),
+    unexpected AS (SELECT * FROM indexed EXCEPT SELECT * FROM declared)
+    SELECT 1 FROM missing UNION ALL SELECT 1 FROM unexpected LIMIT 1`,
+    )
+    .get();
+  if (difference) throw new Error('Evidence hold membership differs from the recorded hold');
+
+  const uploads = db.prepare(`
+    SELECT h.workspace,h.upload_id,u.state,u.accepted_offset,u.expected_size
+    FROM (SELECT DISTINCT workspace,upload_id FROM active_evidence_hold_items) h
+    LEFT JOIN blob_uploads u ON u.workspace=h.workspace AND u.upload_id=h.upload_id`);
+  const ranges = db.prepare(
+    'SELECT start_byte,length(bytes) AS size FROM blob_chunks WHERE workspace=? AND upload_id=? ORDER BY start_byte',
+  );
+  for (const item of uploads.iterate()) {
+    if (!item.state || item.state === 'CANCELLED') throw new Error('Held upload is missing or was discarded');
+    if (item.state === 'VERIFIED') {
+      // The original's size and SHA-256 are checked independently.
+      if (item.accepted_offset !== item.expected_size)
+        throw new Error('Held upload receipt differs from its verified size');
+      continue;
+    }
+    let end = 0;
+    for (const chunk of ranges.iterate(item.workspace, item.upload_id)) {
+      if (chunk.start_byte !== end) throw new Error('Held upload range is incomplete');
+      end += chunk.size;
+    }
+    if (end !== item.accepted_offset) throw new Error('Held upload range differs from the recorded offset');
+  }
+}
+
 function inspectDatabase(file, expectedDecisions = [], expectedReceipts = []) {
   // The snapshot is standalone and checkpointed. Immutable access also avoids creating WAL sidecars on read-only media.
   const uri = pathToFileURL(file);
@@ -91,6 +133,7 @@ function inspectDatabase(file, expectedDecisions = [], expectedReceipts = []) {
     if (db.prepare('PRAGMA foreign_key_check').get()) throw new Error('SQLite foreign key check failed');
     const schema = db.prepare('SELECT type,name,tbl_name,sql FROM sqlite_schema ORDER BY type,name').all();
 
+    checkHeldUploads(db);
     let verifiedBlobs = 0;
     const originals = db.prepare(
       "SELECT workspace,upload_id,expected_size,expected_digest FROM blob_uploads WHERE state='VERIFIED'",
