@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { randomUUID } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
 
-import { getLogger } from '@/main/shared-infra/logging';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
-import { toError } from '@/shared/errors/toError';
 import {
   AppSettingsSchema,
   type AppSettingsInputDto,
@@ -18,38 +13,13 @@ import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 
 import type { IAppSettingsStore } from '../application/IAppSettingsStore';
 import {
-  isRecord,
   mergeLegacyUserPreferences,
   normalizeSettingsDraft,
   toLegacyConnectionSettings,
 } from '../application/SettingsDocument';
 
+import { AppSettingsFile } from './AppSettingsFile';
 import { LegacySettingsBridge } from './LegacySettingsBridge';
-
-/** Pauses between rename attempts while Windows holds the new file (antivirus, indexer); 150 ms in total. */
-const RENAME_RETRY_DELAYS_MS = [10, 20, 40, 80] as const;
-const TRANSIENT_RENAME_ERRORS = new Set(['EPERM', 'EBUSY', 'EACCES']);
-
-function sleepSync(milliseconds: number): void {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds);
-}
-
-/** Renames over `target`, retrying briefly on Windows when another process still holds the source. */
-function replaceFile(source: string, target: string): void {
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      renameSync(source, target);
-      return;
-    } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code;
-      const delay = RENAME_RETRY_DELAYS_MS[attempt];
-      if (process.platform !== 'win32' || delay === undefined || !code || !TRANSIENT_RENAME_ERRORS.has(code)) {
-        throw error;
-      }
-      sleepSync(delay);
-    }
-  }
-}
 
 interface AppSettingsStoreOptions {
   filePath: string;
@@ -57,11 +27,11 @@ interface AppSettingsStoreOptions {
 }
 
 export class AppSettingsStore implements IAppSettingsStore {
-  private readonly filePath: string;
+  private readonly file: AppSettingsFile;
   private readonly legacy: LegacySettingsBridge;
 
   constructor(options: AppSettingsStoreOptions) {
-    this.filePath = options.filePath;
+    this.file = new AppSettingsFile(options.filePath);
     this.legacy = new LegacySettingsBridge(options.storage);
   }
 
@@ -78,7 +48,7 @@ export class AppSettingsStore implements IAppSettingsStore {
 
   replaceAll(settings: AppSettingsInputDto): AppSettingsDto {
     const normalized = this.normalizeDraft(settings, this.getPersistedLaneId() ?? this.legacy.getValidLegacyLaneId());
-    this.writeSettings(normalized);
+    this.file.write(normalized);
     this.legacy.syncLegacyStorage(normalized);
     return normalized;
   }
@@ -152,78 +122,14 @@ export class AppSettingsStore implements IAppSettingsStore {
   }
 
   getFilePath(): string {
-    return this.filePath;
+    return this.file.path;
   }
 
   private loadSettings(): AppSettingsDto {
-    if (!existsSync(this.filePath)) {
-      const settings = this.buildInitialSettings();
-      this.writeSettings(settings);
-      return settings;
-    }
-
-    try {
-      const raw = readFileSync(this.filePath, 'utf8');
-      if (!raw.trim()) {
-        const settings = this.buildInitialSettings();
-        this.writeSettings(settings);
-        return settings;
-      }
-
-      let parsed: unknown;
-
-      try {
-        parsed = JSON.parse(raw);
-      } catch (error) {
-        return this.recoverCorruptedSettings(raw, error);
-      }
-
-      if (!isRecord(parsed)) {
-        return this.recoverCorruptedSettings(raw, new Error('settings.json root must be an object'));
-      }
-
-      const normalized = this.normalizeDraft(this.legacy.mergeMissingSectionsFromLegacy(parsed));
-      const normalizedText = this.serialize(normalized);
-      if (raw !== normalizedText) {
-        this.writeSettings(normalized);
-      }
-
-      return normalized;
-    } catch (error) {
-      this.tryLog('error', '[AppSettingsStore] Failed to load settings.json', {
-        path: this.filePath,
-        error,
-      });
-      throw ErrorCatalog.createError('STORAGE_DATA_CORRUPTED', { path: this.filePath }, toError(error));
-    }
-  }
-
-  private writeSettings(settings: AppSettingsDto): void {
-    // Replace the file in one rename so a crash mid-write leaves the previous document intact.
-    const temporaryPath = `${this.filePath}.tmp`;
-    try {
-      mkdirSync(dirname(this.filePath), { recursive: true });
-      const existingMode = statSync(this.filePath, { throwIfNoEntry: false })?.mode;
-      writeFileSync(temporaryPath, this.serialize(settings), { encoding: 'utf8', flush: true });
-      // The rename replaces the file, so carry over the permissions of the one it replaces.
-      if (existingMode !== undefined) chmodSync(temporaryPath, existingMode & 0o7777);
-      replaceFile(temporaryPath, this.filePath);
-    } catch (error) {
-      try {
-        rmSync(temporaryPath, { force: true });
-      } catch {
-        // Report the write failure; a leftover temporary file is replaced by the next write.
-      }
-      this.tryLog('error', '[AppSettingsStore] Failed to write settings.json', {
-        path: this.filePath,
-        error,
-      });
-      throw ErrorCatalog.createError('STORAGE_WRITE_ERROR', { key: this.filePath }, toError(error));
-    }
-  }
-
-  private buildInitialSettings(): AppSettingsDto {
-    return this.normalizeDraft(this.legacy.readInitialDraft());
+    return this.file.read(
+      () => this.normalizeDraft(this.legacy.readInitialDraft()),
+      (document) => this.normalizeDraft(this.legacy.mergeMissingSectionsFromLegacy(document)),
+    );
   }
 
   private normalizeDraft(draft: unknown, preferredLaneId?: string | null): AppSettingsDto {
@@ -235,51 +141,7 @@ export class AppSettingsStore implements IAppSettingsStore {
     });
   }
 
-  private recoverCorruptedSettings(raw: string, error: unknown): AppSettingsDto {
-    const backupPath = `${this.filePath}.corrupted-${Date.now()}.json`;
-    let backupSucceeded = false;
-
-    try {
-      mkdirSync(dirname(backupPath), { recursive: true });
-      writeFileSync(backupPath, raw, 'utf8');
-      backupSucceeded = true;
-    } catch (backupError) {
-      this.tryLog('warn', '[AppSettingsStore] Failed to back up corrupted settings.json', {
-        path: this.filePath,
-        backupPath,
-        error: backupError,
-      });
-    }
-
-    const recovered = this.buildInitialSettings();
-    this.writeSettings(recovered);
-
-    this.tryLog('error', '[AppSettingsStore] Recovered from corrupted settings.json', {
-      path: this.filePath,
-      backupPath: backupSucceeded ? backupPath : null,
-      error,
-    });
-
-    return recovered;
-  }
-
   private getPersistedLaneId(): string | null {
-    if (!existsSync(this.filePath)) {
-      return null;
-    }
-
-    return this.loadSettings().mqtt.laneId;
-  }
-
-  private tryLog(level: 'warn' | 'error', message: string, metadata: Record<string, unknown>): void {
-    try {
-      getLogger()[level](message, 'module', metadata);
-    } catch {
-      // Logger may not be initialized yet during early startup and unit tests.
-    }
-  }
-
-  private serialize(settings: AppSettingsDto): string {
-    return `${JSON.stringify(settings, null, 2)}\n`;
+    return this.file.exists() ? this.loadSettings().mqtt.laneId : null;
   }
 }
