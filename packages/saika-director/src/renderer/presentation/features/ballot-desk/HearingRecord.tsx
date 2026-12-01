@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
-import type { BallotHearing } from '@/shared/ipc/contracts/ballotDesk.contract';
-export function HearingRecord({ detail }: { detail: BallotHearing }) {
-  const { hearing: view, filing } = detail;
+import type { BallotHearing, IndividualDetail } from '@/shared/ipc/contracts/ballotDesk.contract';
+export function HearingRecord({ detail }: { detail: BallotHearing | IndividualDetail }) {
+  const panel = 'hearing' in detail ? detail.hearing : null;
+  const view = 'review' in detail ? detail.review : detail.hearing;
+  const { filing } = detail;
   const sources = [
     ...filing.evidenceRefs,
     ...[filing.received, filing.reportedTime, filing.incidentTime].flatMap((time) => time?.evidenceRefs ?? []),
@@ -9,8 +11,7 @@ export function HearingRecord({ detail }: { detail: BallotHearing }) {
   const attachments = [...new Map(sources.map((ref) => [ref.kind + ref.digest, ref])).values()];
   return (
     <>
-      {' '}
-      <h2 className="font-semibold">Referral hearing</h2>
+      <h2 className="font-semibold">{panel ? 'Referral hearing' : 'Individual referral decision'}</h2>
       <p>
         Case {view.caseId} · {detail.filing.caseKind} · Current revision {detail.filing.caseRevision}
       </p>
@@ -35,9 +36,11 @@ export function HearingRecord({ detail }: { detail: BallotHearing }) {
       <p>Rule references · {detail.proposal.ruleRefs.map((ref) => ref.edition + ' ' + ref.clause).join(', ')}</p>
       <div className="space-y-1 break-all text-sm">
         <p>Proposal digest {view.proposalDigest}</p>
-        <p>
-          Panel {view.panelId} · Revision {view.panelRevision}
-        </p>
+        {panel && (
+          <p>
+            Panel {panel.panelId} · Revision {panel.panelRevision}
+          </p>
+        )}
         <p>
           Evidence cut {detail.evidence.cutId} · Case revision {detail.evidence.caseRevision}
         </p>
@@ -50,7 +53,7 @@ export function HearingRecord({ detail }: { detail: BallotHearing }) {
         <p>Evidence IDs · {detail.evidence.evidenceIds.join(', ') || 'None'}</p>
         <p>Party submission IDs · {detail.evidence.partySubmissionIds.join(', ') || 'None'}</p>
         <p>Consultation IDs · {detail.evidence.consultationIds.join(', ') || 'None'}</p>
-        <p>Ballot revision {view.ballotRevision}</p>
+        {panel && <p>Ballot revision {panel.ballotRevision}</p>}
       </div>
     </>
   );

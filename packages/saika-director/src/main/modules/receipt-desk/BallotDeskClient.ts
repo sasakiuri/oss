@@ -6,6 +6,9 @@ import { isDeepStrictEqual } from 'node:util';
 import { canonicalizeWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import {
   ballotContext,
+  consultation,
+  individualReview,
+  type IndividualIssue,
   ballotCase,
   hearingState,
   proposalDetails,
@@ -119,15 +122,17 @@ export class BallotDeskClient {
     );
     return { items, next: refs.next };
   }
-  async get(id: string) {
-    const [hearing, proposal] = await Promise.all([
-      this.state(id),
-      this.connection
-        .exchange('/api/v3/resources/decision-proposals/' + id)
-        .then((value) => proposalDetails.parse(verifyDigest(value, 'proposalDigest'))),
-    ]);
+  private proposal(id: string) {
+    return this.connection
+      .exchange('/api/v3/resources/decision-proposals/' + id)
+      .then((value) => proposalDetails.parse(verifyDigest(value, 'proposalDigest')));
+  }
+  private async materials(
+    hearing: { proposalId: string; caseId: string; proposalDigest: string; evidenceCutDigest: string },
+    proposal: z.infer<typeof proposalDetails>,
+  ) {
     if (
-      proposal.proposalId !== id ||
+      proposal.proposalId !== hearing.proposalId ||
       proposal.caseId !== hearing.caseId ||
       proposal.scope.meetId !== this.connection.context.meetId ||
       proposal.proposalDigest !== hearing.proposalDigest ||
@@ -150,7 +155,111 @@ export class BallotDeskClient {
       evidence.caseRevision !== proposal.expectedCaseRevision
     )
       throw new Error('The selected case and evidence do not match the proposal.');
-    return { hearing, proposal, filing, evidence };
+    return { proposal, filing, evidence };
+  }
+  async get(id: string) {
+    const [hearing, proposal] = await Promise.all([this.state(id), this.proposal(id)]);
+    return { hearing, ...(await this.materials(hearing, proposal)) };
+  }
+  async individualProposals(after: string | null) {
+    const refs = page
+      .extend({ items: z.array(resourceRef('individual-reviews', 'IndividualReview')).max(8) })
+      .parse(
+        await this.connection.exchange(
+          '/api/v3/resources/individual-reviews?limit=8' + (after ? '&after=' + after : ''),
+        ),
+      );
+    return { items: refs.items.map((ref) => ref.id), next: refs.next };
+  }
+  async individualReview(proposalId: string) {
+    const [review, proposal] = await Promise.all([
+      this.connection
+        .exchange('/api/v3/resources/individual-reviews/' + proposalId)
+        .then((value) => individualReview.parse(value)),
+      this.proposal(proposalId),
+    ]);
+    if (review.proposalId !== proposalId || review.personId !== this.connection.personId)
+      throw new Error('The individual review belongs to another official or proposal.');
+    const [materials, advice] = await Promise.all([
+      this.materials(review, proposal),
+      Promise.all(
+        (review.state === 'CONSULTATION_LIMIT' ? [] : review.consultationIds).map(async (id) => {
+          const item = consultation.parse(await this.connection.exchange('/api/v3/resources/consultations/' + id));
+          if (
+            item.consultationId !== id ||
+            item.proposalId !== proposalId ||
+            item.caseId !== review.caseId ||
+            item.proposalDigest !== review.proposalDigest ||
+            item.evidenceCutDigest !== review.evidenceCutDigest
+          )
+            throw new Error('The consultation belongs to a different review.');
+          return item;
+        }),
+      ),
+    ]);
+    if (review.state === 'READY' && materials.filing.caseRevision !== proposal.expectedCaseRevision)
+      throw new Error('The case changed while loading the individual review.');
+    return { review, advice, ...materials };
+  }
+  async issueIndividual(input: IndividualIssue) {
+    const {
+      commandId,
+      caseId,
+      expiresAt,
+      proposalId,
+      proposalDigest,
+      expectedCaseRevision,
+      policyId,
+      policyRevision,
+      appointmentId,
+      generation,
+      consultationIds,
+    } = input;
+    const reply = await this.connection
+      .exchange('/api/v3/commands', {
+        schemaVersion: '3.0',
+        workspaceId: this.connection.context.workspaceId,
+        commandId,
+        targetId: caseId,
+        expiresAt,
+        operation: 'IssueDecision',
+        payload: {
+          proposalId,
+          proposalDigest,
+          expectedCaseRevision,
+          expectedDecisionHeadId: null,
+          authority: {
+            policyId,
+            policyRevision,
+            appointmentIds: [appointmentId],
+            individualAppointmentGeneration: generation,
+            panelSnapshotId: null,
+            ballotIds: [],
+            castingVoteId: null,
+            consultationIds,
+            externalVerificationId: null,
+          },
+        },
+      })
+      .catch((error: unknown) => {
+        if (error instanceof NodeProblem)
+          throw new Error(
+            'The Node declined this decision (' + error.code + '). Reload the proposal to review its current state.',
+          );
+        throw error;
+      });
+    const ack = z
+      .object({
+        commandId: id,
+        targetId: id,
+        phase: z.literal('COMMITTED'),
+        operation: z.literal('IssueDecision'),
+        resultRef: resourceRef('decisions', 'DecisionRecord'),
+      })
+      .parse(reply);
+    if (ack.commandId !== commandId || ack.targetId !== caseId || ack.resultRef.id !== commandId)
+      throw new Error('The decision acknowledgement does not match this review.');
+    return ack.resultRef.id;
   }
   private async submit(operation: RecordBallotCommand | CloseBallotCommand) {
     let response: unknown;

@@ -264,6 +264,11 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
     proposalId: firstProposal.proposalId,
   });
   assert.deepEqual(await read(review), firstProposal);
+  assert.equal((await call('GET', '/resources/individual-reviews')).body.items[0].id, firstProposal.proposalId);
+  const individualReviewRef = { kind: 'individual-reviews', id: firstProposal.proposalId };
+  const personalReview = await read(individualReviewRef);
+  assert.equal(personalReview.state, 'READY');
+  assert.equal(personalReview.personId, official.personId);
   const firstIssue = {
     ...command('IssueDecision', {
       proposalId: firstProposal.proposalId,
@@ -286,6 +291,7 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
   };
   const firstDecisionRef = await acted(firstIssue);
   const firstDecision = await read(firstDecisionRef);
+  assert.equal((await read(individualReviewRef)).state, 'CASE_DECIDED');
   assert.deepEqual(firstDecision.decidedByPersonIds, [official.personId]);
   assert.deepEqual(firstDecision.authority.ballotIds, []);
   await applyAndServe(firstId, firstDecision, firstCase);

@@ -65,6 +65,7 @@ function visibleResources(store, kind, principal) {
       'decision-proposals',
       'deliberations',
       'ballot-cuts',
+      'individual-reviews',
       'decisions',
       'decision-status',
       'consultations',

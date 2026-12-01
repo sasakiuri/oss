@@ -5,6 +5,7 @@ import { request } from 'node:https';
 import { dirname, resolve } from 'node:path';
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import type {
+  IssueDecisionCommand,
   RecordBallotCommand,
   CloseBallotCommand,
   RecordCaseReceiptCommand,
@@ -113,6 +114,7 @@ export class DeskConnection {
   exchange(
     path: string,
     command?:
+      | IssueDecisionCommand
       | RecordBallotCommand
       | CloseBallotCommand
       | RecordCaseReceiptCommand

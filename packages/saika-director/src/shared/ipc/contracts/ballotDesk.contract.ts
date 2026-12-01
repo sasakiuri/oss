@@ -99,7 +99,66 @@ export type BallotChoice = z.infer<typeof choice>;
 export type BallotRequest = z.infer<typeof vote>;
 export type BallotCloseRequest = z.infer<typeof close>;
 
+export const individualReview = z.object({
+  proposalId: id,
+  caseId: id,
+  personId: id,
+  proposalDigest: digest,
+  evidenceCutDigest: digest,
+  policyId: id,
+  policyRevision: revision,
+  appointments: z.array(z.object({ appointmentId: id, generation: revision, role: z.string() })),
+  consultationIds: z.array(id),
+  missingConsultationRoles: z.array(z.string()),
+  state: z.enum([
+    'READY',
+    'READ_ONLY',
+    'CASE_DECIDED',
+    'CASE_STALE',
+    'CONFLICT_REVIEW_REQUIRED',
+    'MANDATE_REQUIRED',
+    'CONSULTATION_REQUIRED',
+    'CONSULTATION_LIMIT',
+    'OWNER_UNAVAILABLE',
+  ]),
+});
+export const consultation = z.object({
+  consultationId: id,
+  consultedRole: z.string(),
+  consultedPersonId: id,
+  proposalDigest: digest,
+  caseId: id,
+  proposalId: id,
+  evidenceCutDigest: digest,
+  response: z.string(),
+});
+const individualDetail = hearing
+  .omit({ hearing: true })
+  .extend({ review: individualReview, advice: z.array(consultation) });
+export type IndividualDetail = z.infer<typeof individualDetail>;
+const issueIndividual = z.object({
+  context: ballotContext,
+  commandId: id,
+  expiresAt: z.iso.datetime(),
+  caseId: id,
+  proposalId: id,
+  proposalDigest: digest,
+  expectedCaseRevision: revision,
+  policyId: id,
+  policyRevision: revision,
+  appointmentId: id,
+  generation: revision,
+  consultationIds: z.array(id).max(64),
+});
+export type IndividualIssue = z.infer<typeof issueIndividual>;
+
 export const ballotDeskContract = defineContract('ballotDesk', {
+  individualProposals: query(
+    z.object({ context: ballotContext, after: id.nullable() }),
+    queryResponseSchema(z.object({ items: z.array(id).max(8), next: id.nullable() })),
+  ),
+  individualReview: query(z.object({ context: ballotContext, proposalId: id }), queryResponseSchema(individualDetail)),
+  issueIndividual: command(issueIndividual, commandDataResponseSchema(id)),
   cases: query(
     z.object({ context: ballotContext, after: id.nullable() }),
     queryResponseSchema(z.object({ items: z.array(id).max(8), next: id.nullable() })),

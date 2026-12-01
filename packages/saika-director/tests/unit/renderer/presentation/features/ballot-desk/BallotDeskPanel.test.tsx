@@ -3,7 +3,16 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { BallotDeskPanel } from '@/renderer/presentation/features/ballot-desk/BallotDeskPanel';
 
-const service = vi.hoisted(() => ({ connect: vi.fn(), list: vi.fn(), get: vi.fn(), vote: vi.fn(), close: vi.fn() }));
+const service = vi.hoisted(() => ({
+  connect: vi.fn(),
+  list: vi.fn(),
+  get: vi.fn(),
+  vote: vi.fn(),
+  close: vi.fn(),
+  individualProposals: vi.fn(),
+  individualReview: vi.fn(),
+  issueIndividual: vi.fn(),
+}));
 vi.mock('@/renderer/services', () => ({ ballotDeskService: service }));
 const context = {
   origin: 'https://desk.test',
@@ -120,4 +129,56 @@ it('clears private content on an operator change and ignores responses still in 
   });
   expect(screen.queryByText(/private/)).toBeNull();
   expect(screen.getByRole('button', { name: 'Connect to ballot desk' })).toBeInTheDocument();
+});
+
+it('shows the consulted official’s response and retries the same reviewed individual decision after a lost acknowledgement', async () => {
+  await open();
+  const base = detail();
+  const item = {
+    ...base,
+    proposal: { ...base.proposal, expectedCaseRevision: '2' },
+    review: {
+      ...pins,
+      personId: context.personId,
+      policyId: 'policy',
+      policyRevision: '1',
+      appointments: [{ appointmentId: 'appointment', generation: '4', role: 'COMPETITION_JURY' }],
+      consultationIds: ['advice'],
+      missingConsultationRoles: [],
+      state: 'READY',
+    },
+    advice: [
+      {
+        consultationId: 'advice',
+        consultedRole: 'TECHNICAL_DELEGATE',
+        consultedPersonId: 'adviser',
+        response: 'Review completed.',
+      },
+    ],
+  };
+  service.individualProposals.mockResolvedValue(wrap({ items: ['proposal'], next: null }));
+  service.individualReview.mockResolvedValue(wrap(item));
+  service.issueIndividual
+    .mockRejectedValueOnce(new Error('Acknowledgement interrupted'))
+    .mockResolvedValueOnce(wrap('decision'));
+  fireEvent.click(screen.getByRole('button', { name: 'Review individual decisions' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Review proposal proposal' }));
+  expect(await screen.findByText(/TECHNICAL_DELEGATE · adviser · Review completed/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Issue individual decision' }));
+  expect(service.issueIndividual).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm individual decision' }));
+  await screen.findByText('Acknowledgement interrupted');
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm individual decision' }));
+  await screen.findByText('Issued decision decision');
+  const [first, retry] = service.issueIndividual.mock.calls;
+  expect(first).toEqual(retry);
+  expect(first?.[0]).toMatchObject({
+    context,
+    proposalId: 'proposal',
+    policyId: 'policy',
+    expectedCaseRevision: '2',
+    appointmentId: 'appointment',
+    generation: '4',
+    consultationIds: ['advice'],
+  });
 });
