@@ -196,6 +196,10 @@ test('retains every generation and the raw enrollment, ends once and allows retr
     effectiveAt: '2026-07-01T00:00:00Z',
     reason: 'Reassigned',
   });
+  const unexplained = { ...finish, payload: { ...finish.payload, reason: '　' } };
+  f.approve(unexplained);
+  assert.throws(() => f.apply(unexplained), { code: 'APPOINTMENT_END_REASON_REQUIRED' });
+  assert.deepEqual(f.registry.get(f.workspace, f.registrar, 'appointments', id), c.payload.appointment);
   f.approve(finish);
   assert.equal(f.apply(finish).id, id);
   assert.equal(f.apply({ ...finish, commandId: randomUUID() }).id, id);
