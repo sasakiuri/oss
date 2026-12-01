@@ -5,10 +5,16 @@ import type { ResultPublicationEntry } from '../domain/ResultPublicationEntry';
 import type { ResultPublicationView } from './ResultPublicationService';
 
 export function toResultPublicationStatusDto(view: ResultPublicationView): ResultPublicationStatusDto {
+  const posting = view.history.find(
+    (entry) => entry.id === view.preliminaryId && entry.type === 'PRELIMINARY_PUBLISHED',
+  );
   return {
+    currentRows: view.currentRows,
+    publishedRows: posting?.type === 'PRELIMINARY_PUBLISHED' ? (posting.rows ?? null) : null,
     eventId: view.eventId,
     resultScope: view.resultScope,
     status: view.status,
+    publicationRevision: String(view.history.length),
     preliminaryId: view.preliminaryId,
     publicationSnapshotRevision: view.publicationSnapshotRevision,
     currentSnapshotRevision: view.currentSnapshotRevision,

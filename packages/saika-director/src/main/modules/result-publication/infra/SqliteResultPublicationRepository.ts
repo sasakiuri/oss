@@ -1,3 +1,5 @@
+import { DomainError, ErrorCatalog } from '@/shared/errors';
+import { publicationRowsSchema } from '@/shared/ipc/contracts/resultPublication.contract';
 import type { ResultScope } from '@/shared/ipc/contracts';
 import type Database from 'better-sqlite3';
 
@@ -17,16 +19,20 @@ interface ResultPublicationEntryRow {
 export class SqliteResultPublicationRepository implements IResultPublicationRepository {
   constructor(private readonly db: Database.Database) {}
 
-  append(entry: ResultPublicationEntry): void {
-    this.db
+  append(entry: ResultPublicationEntry, expectedPublicationRevision: string): void {
+    const result = this.db
       .prepare(
         `INSERT INTO result_publication_entries (
            id, event_id, result_scope, entry_type, preliminary_id, payload_json, recorded_at
-         ) VALUES (
-           @id, @eventId, @resultScope, @entryType, @preliminaryId, @payloadJson, @recordedAt
+         )
+         SELECT @id, @eventId, @resultScope, @entryType, @preliminaryId, @payloadJson, @recordedAt
+         WHERE @expectedPublicationRevision = (
+           SELECT CAST(COUNT(*) AS TEXT) FROM result_publication_entries
+           WHERE event_id = @eventId AND result_scope = @resultScope
          )`,
       )
       .run({
+        expectedPublicationRevision,
         id: entry.id,
         eventId: entry.eventId,
         resultScope: entry.resultScope,
@@ -35,6 +41,7 @@ export class SqliteResultPublicationRepository implements IResultPublicationRepo
         payloadJson: JSON.stringify(toPayload(entry)),
         recordedAt: entry.recordedAt.toISOString(),
       });
+    if (result.changes === 0) throw DomainError.from(ErrorCatalog.PUBLICATION.REVISION_CONFLICT);
   }
 
   findByEvent(eventId: string, resultScope: ResultScope): ResultPublicationEntry[] {
@@ -49,10 +56,11 @@ export class SqliteResultPublicationRepository implements IResultPublicationRepo
   }
 }
 
-function toPayload(entry: ResultPublicationEntry): Record<string, string | null> {
+function toPayload(entry: ResultPublicationEntry): Record<string, unknown> {
   switch (entry.type) {
     case 'PRELIMINARY_PUBLISHED':
       return {
+        rows: entry.rows,
         snapshotRevision: entry.snapshotRevision,
         postedAt: entry.postedAt.toISOString(),
         protestEndsAt: entry.protestEndsAt?.toISOString() ?? null,
@@ -101,6 +109,7 @@ function toEntry(row: ResultPublicationEntryRow): ResultPublicationEntry {
       return reconstructResultPublicationEntry({
         ...base,
         type: row.entry_type,
+        ...(payload.rows !== undefined ? { rows: publicationRowsSchema.parse(payload.rows) } : {}),
         snapshotRevision: requiredString(payload, 'snapshotRevision'),
         postedAt: parseDate(requiredString(payload, 'postedAt'), 'postedAt'),
         protestEndsAt:

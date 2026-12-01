@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 
+import { counterSchema } from './counter.schema';
 import { participantEntryStatusSchema } from './championship.contract';
 import { resultScopeSchema } from './resultScope.schema';
 
@@ -32,6 +33,20 @@ const deadlineRulingFacts = {
   evidenceReference: z.string().trim().min(1).max(1000),
   recordedBy: z.string().trim().min(1).max(200),
 };
+
+export const publicationRowsSchema = z.array(
+  z.object({
+    resultId: uuidSchema,
+    rank: z.number().int().nonnegative(),
+    entryStatus: participantEntryStatusSchema.nullable(),
+    playerName: z.string(),
+    affiliation: z.string(),
+    totalScore: z.number().nonnegative(),
+    classificationCode: z.enum(['DSQ', 'DQB', 'AD_DSQ']).nullable(),
+  }),
+);
+
+export type PublicationRow = z.infer<typeof publicationRowsSchema>[number];
 
 const ResultPublicationEntryDtoSchema = z.discriminatedUnion('type', [
   z.object({
@@ -75,6 +90,9 @@ const ResultPublicationStatusDtoSchema = z.object({
   eventId: uuidSchema,
   resultScope: resultScopeSchema,
   status: statusSchema,
+  publicationRevision: counterSchema,
+  currentRows: publicationRowsSchema,
+  publishedRows: publicationRowsSchema.nullable(),
   preliminaryId: uuidSchema.nullable(),
   publicationSnapshotRevision: revisionSchema.nullable(),
   currentSnapshotRevision: revisionSchema.nullable(),
@@ -134,17 +152,7 @@ const ResultBoardSnapshotDtoSchema = z.object({
   ]),
   postedAt: z.string().datetime().nullable(),
   protestEndsAt: z.string().datetime().nullable(),
-  results: z.array(
-    z.object({
-      resultId: uuidSchema,
-      rank: z.number().int().nonnegative(),
-      entryStatus: participantEntryStatusSchema.nullable(),
-      playerName: z.string(),
-      affiliation: z.string(),
-      totalScore: z.number().nonnegative(),
-      classificationCode: z.enum(['DSQ', 'DQB', 'AD_DSQ']).nullable(),
-    }),
-  ),
+  results: publicationRowsSchema,
 });
 export type ResultBoardSnapshotDto = z.infer<typeof ResultBoardSnapshotDtoSchema>;
 
@@ -158,8 +166,11 @@ export type FinalResultDeclarationDto = z.infer<typeof FinalResultDeclarationDto
 export type FinalResultDeclarationStatusDto = z.infer<typeof FinalResultDeclarationStatusDtoSchema>;
 export type DeclareFinalResultsPayload = z.infer<typeof DeclareFinalResultsInputSchema>;
 
-const PublishPreliminaryResultsInputSchema = eventScopeInput.extend({
+const PublishOfficialResultsInputSchema = eventScopeInput.extend({
   officialName: officialNameSchema,
+  expectedPublicationRevision: counterSchema,
+});
+const PublishPreliminaryResultsInputSchema = PublishOfficialResultsInputSchema.extend({
   posting: z.object({
     snapshotRevision: revisionSchema,
     postedAt: z.string().datetime().optional(),
@@ -176,7 +187,6 @@ const ResolveResultProtestInputSchema = RegisterResultProtestInputSchema.extend(
   resolution: z.string().trim().min(1).max(2000),
   officialName: officialNameSchema,
 });
-const PublishOfficialResultsInputSchema = eventScopeInput.extend({ officialName: officialNameSchema });
 const DeclareFinalResultsInputSchema = z.object({
   eventId: uuidSchema,
   finalProtestsResolved: z.boolean(),

@@ -3,10 +3,12 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 
 import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
 import { resultPublicationService } from '@/renderer/services';
-import { errorMessage, unwrap, unwrapData } from '@/renderer/services/serviceError';
+import { errorMessage, ServiceError, unwrap, unwrapData } from '@/renderer/services/serviceError';
+import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 import type { ResultPublicationStatusDto } from '@/shared/ipc/contracts';
 
 import { ObservationReviewsPanel } from '../observation-reviews/ObservationReviewsPanel';
+import { PublicationRowChanges } from './PublicationRowChanges';
 import { RevisedPostingRulingForm } from './RevisedPostingRulingForm';
 import { Button } from '../shared/common/Button';
 import { Modal } from '../shared/common/Modal';
@@ -32,21 +34,43 @@ export function ResultPublicationPanel({ eventId, eventName, onClose }: ResultPu
   const [selectedProtest, setSelectedProtest] = useState<string | null>(null);
   const [resolution, setResolution] = useState('');
 
-  const loadStatus = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const response = await resultPublicationService.getStatus({
-        eventId,
-        resultScope: 'QUALIFICATION',
-      });
-      setStatus(unwrap(response));
-    } catch (caught) {
-      setError(errorMessage(caught, 'Failed to load result publication status'));
-    } finally {
-      setLoading(false);
-    }
-  }, [eventId]);
+  const [conflict, setConflict] = useState<{
+    revision: string;
+    historyLength: number;
+    snapshot: string;
+    rows: ResultPublicationStatusDto['currentRows'];
+    official: string;
+    posting?: string;
+  } | null>(null);
+
+  const loadStatus = useCallback(
+    async (atDeadline?: string) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const response = await resultPublicationService.getStatus({
+          eventId,
+          resultScope: 'QUALIFICATION',
+        });
+        const latest = unwrap(response);
+        // A timer may refresh deadline eligibility, but only an operator can accept a new journal revision.
+        if (atDeadline === undefined || latest.publicationRevision === atDeadline) {
+          setStatus((previous) =>
+            atDeadline !== undefined &&
+            (previous?.publicationRevision !== atDeadline ||
+              previous.currentSnapshotRevision !== latest.currentSnapshotRevision)
+              ? previous
+              : latest,
+          );
+        }
+      } catch (caught) {
+        setError(errorMessage(caught, 'Failed to load result publication status'));
+      } finally {
+        setLoading(false);
+      }
+    },
+    [eventId],
+  );
 
   useEffect(() => {
     void loadStatus();
@@ -58,12 +82,12 @@ export function ResultPublicationPanel({ eventId, eventName, onClose }: ResultPu
     let timeout: number;
     const scheduleRefresh = () => {
       const remaining = deadline - Date.now() + 50;
-      if (remaining <= 0) void loadStatus();
+      if (remaining <= 0) void loadStatus(status.publicationRevision);
       else timeout = window.setTimeout(scheduleRefresh, Math.min(remaining, 2_147_483_647));
     };
     scheduleRefresh();
     return () => window.clearTimeout(timeout);
-  }, [loadStatus, status?.canRegisterProtest, status?.protestEndsAt]);
+  }, [loadStatus, status?.canRegisterProtest, status?.protestEndsAt, status?.publicationRevision]);
 
   const run = useCallback(
     (operation: () => ReturnType<typeof resultPublicationService.publishOfficial>): Promise<boolean> =>
@@ -73,12 +97,38 @@ export function ResultPublicationPanel({ eventId, eventName, onClose }: ResultPu
     [perform],
   );
 
-  const publishPreliminary = useCallback(
-    () =>
-      run(() =>
+  const recordPublication = async (
+    operation: () => ReturnType<typeof resultPublicationService.publishOfficial>,
+    posting?: string,
+  ) => {
+    if (!status?.currentSnapshotRevision || conflict) return;
+    await perform(async () => {
+      try {
+        setStatus(unwrapData(await operation(), 'Publication command failed'));
+      } catch (caught) {
+        if (caught instanceof ServiceError && caught.code === ErrorCatalog.PUBLICATION.REVISION_CONFLICT.code) {
+          setConflict({
+            revision: status.publicationRevision,
+            historyLength: status.history.length,
+            snapshot: status.currentSnapshotRevision!,
+            official: officialName,
+            rows: status.currentRows,
+            posting,
+          });
+          setStatus(unwrap(await resultPublicationService.getStatus({ eventId, resultScope: 'QUALIFICATION' })));
+        }
+        throw caught;
+      }
+    }, 'Publication command failed');
+  };
+
+  const publishPreliminary = () =>
+    recordPublication(
+      () =>
         resultPublicationService.publishPreliminary({
           eventId,
           resultScope: 'QUALIFICATION',
+          expectedPublicationRevision: status!.publicationRevision,
           officialName,
           posting: {
             snapshotRevision: status!.currentSnapshotRevision!,
@@ -87,9 +137,10 @@ export function ResultPublicationPanel({ eventId, eventName, onClose }: ResultPu
             ...(postingTimeMode === 'EARLIER' ? { postedAt: new Date(postingTime).toISOString() } : {}),
           },
         }),
-      ),
-    [eventId, officialName, run, status, postingLocation, postingReference, postingTimeMode, postingTime],
-  );
+      [postingLocation, postingReference, postingTimeMode === 'EARLIER' ? postingTime : 'Displayed now']
+        .filter(Boolean)
+        .join(' · '),
+    );
 
   const registerProtest = useCallback(
     async (event: FormEvent) => {
@@ -123,17 +174,15 @@ export function ResultPublicationPanel({ eventId, eventName, onClose }: ResultPu
     }
   }, [eventId, officialName, resolution, run, selectedProtest]);
 
-  const publishOfficial = useCallback(
-    () =>
-      run(() =>
-        resultPublicationService.publishOfficial({
-          eventId,
-          resultScope: 'QUALIFICATION',
-          officialName,
-        }),
-      ),
-    [eventId, officialName, run],
-  );
+  const publishOfficial = () =>
+    recordPublication(() =>
+      resultPublicationService.publishOfficial({
+        eventId,
+        resultScope: 'QUALIFICATION',
+        expectedPublicationRevision: status!.publicationRevision,
+        officialName,
+      }),
+    );
 
   return (
     <Modal isOpen onClose={onClose} title={`Result publication${eventName ? ` — ${eventName}` : ''}`} size="xl">
@@ -161,6 +210,36 @@ export function ResultPublicationPanel({ eventId, eventName, onClose }: ResultPu
               </div>
             )}
 
+            {conflict && (
+              <section
+                aria-label="Publication conflict"
+                className="space-y-2 border-l-2 border-vscode-warning pl-3 text-xs"
+              >
+                <h3 className="font-semibold">Review competing publication entries</h3>
+                <p>
+                  Reviewed journal revision {conflict.revision} · Current revision {status.publicationRevision}
+                </p>
+                <p className="break-all">
+                  Your {conflict.posting ? 'preliminary posting' : 'official publication'} · {conflict.official} ·{' '}
+                  {conflict.snapshot}
+                  {conflict.posting && ` · ${conflict.posting}`}
+                </p>
+                {status.publicationRevision === conflict.revision ? (
+                  <Button size="sm" disabled={saving} onClick={() => void loadStatus()}>
+                    Reload journal
+                  </Button>
+                ) : (
+                  <>
+                    <PublicationRowChanges draft={conflict.rows} published={status.publishedRows} />
+                    {status.currentSnapshotRevision !== conflict.snapshot &&
+                      status.currentSnapshotRevision !== status.publicationSnapshotRevision && (
+                        <PublicationRowChanges draft={status.currentRows} published={status.publishedRows} current />
+                      )}
+                  </>
+                )}
+              </section>
+            )}
+
             <label className="block text-xs text-vscode-text-muted">
               Responsible official
               <input
@@ -177,6 +256,9 @@ export function ResultPublicationPanel({ eventId, eventName, onClose }: ResultPu
                 <p className="text-xs text-vscode-text-muted">
                   Record when and where this revision was posted. A corrected posting requires a deadline review.
                 </p>
+                {status.currentSnapshotRevision && (
+                  <p className="break-all text-xs">Current result list revision · {status.currentSnapshotRevision}</p>
+                )}
                 <label className="block text-xs">
                   Posting destination
                   <input
@@ -227,6 +309,7 @@ export function ResultPublicationPanel({ eventId, eventName, onClose }: ResultPu
                 variant="secondary"
                 disabled={
                   saving ||
+                  conflict !== null ||
                   !officialName.trim() ||
                   !postingLocation.trim() ||
                   !status.currentSnapshotRevision ||
@@ -241,7 +324,7 @@ export function ResultPublicationPanel({ eventId, eventName, onClose }: ResultPu
               </Button>
               <Button
                 size="sm"
-                disabled={saving || !officialName.trim() || !status.canPublishOfficial}
+                disabled={saving || conflict !== null || !officialName.trim() || !status.canPublishOfficial}
                 onClick={publishOfficial}
               >
                 <FileCheck2 size={14} aria-hidden="true" />
@@ -350,13 +433,16 @@ export function ResultPublicationPanel({ eventId, eventName, onClose }: ResultPu
                 <p className="text-xs text-vscode-text-muted">No publication entries yet.</p>
               ) : (
                 <ol className="space-y-1 text-xs text-vscode-text-muted">
-                  {status.history.map((entry) => (
+                  {status.history.map((entry, index) => (
                     <li key={entry.id}>
+                      {conflict && index === conflict.historyLength && (
+                        <strong className="block text-vscode-warning">Added since your review</strong>
+                      )}
                       {formatDate(entry.recordedAt)} · {entry.type.replaceAll('_', ' ')}
                       {entry.type === 'PRELIMINARY_PUBLISHED' && (
                         <span>
                           {' '}
-                          · Posted {formatDate(entry.postedAt)}
+                          · {entry.officialName} · Posted {formatDate(entry.postedAt)}
                           {entry.postingLocation ? ` · ${entry.postingLocation}` : ''}
                           {entry.protestEndsAt
                             ? ` · Recorded deadline ${entry.protestEndsAt} (UTC)`
@@ -364,6 +450,17 @@ export function ResultPublicationPanel({ eventId, eventName, onClose }: ResultPu
                           {entry.postingReference ? ` · ${entry.postingReference}` : ''}
                         </span>
                       )}
+                      {(entry.type === 'PRELIMINARY_PUBLISHED' || entry.type === 'OFFICIAL_PUBLISHED') && (
+                        <span className="break-all">
+                          {entry.type === 'OFFICIAL_PUBLISHED' &&
+                            ` · ${entry.officialName} · Approval ${entry.approvalId}`}
+                          {' · Result revision '}
+                          {entry.snapshotRevision}
+                        </span>
+                      )}
+                      {entry.type === 'PROTEST_REGISTERED' && ` · ${entry.protestReference}`}
+                      {entry.type === 'PROTEST_RESOLVED' &&
+                        ` · ${entry.protestReference} · ${entry.officialName} · ${entry.resolution}`}
                       {entry.type === 'DEADLINE_RULING_RECORDED' && (
                         <span>
                           {' '}
@@ -374,6 +471,18 @@ export function ResultPublicationPanel({ eventId, eventName, onClose }: ResultPu
                     </li>
                   ))}
                 </ol>
+              )}
+              {conflict && status.publicationRevision !== conflict.revision && (
+                <Button
+                  size="sm"
+                  disabled={saving}
+                  onClick={() => {
+                    setConflict(null);
+                    setError(null);
+                  }}
+                >
+                  Use reviewed journal
+                </Button>
               )}
             </section>
           </>

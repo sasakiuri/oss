@@ -17,6 +17,7 @@ const confirmedPosting = {
   eventId: 'event-1',
   resultScope: 'QUALIFICATION' as const,
   officialName: 'RTS Officer',
+  expectedPublicationRevision: '0',
   posting: { snapshotRevision: REVISION, location: 'Main board' },
 };
 
@@ -43,6 +44,7 @@ describe('ResultPublicationService', () => {
     repository = new MemoryRepository();
     readiness = {
       supported: true,
+      rows: [],
       resultCount: 8,
       snapshotRevision: REVISION,
       approvalId: null,
@@ -55,6 +57,53 @@ describe('ResultPublicationService', () => {
     };
     const clock: PublicationClock = { now: () => new Date(now.getTime()) };
     service = new ResultPublicationService(repository, readinessPort, policyPort, clock);
+  });
+
+  it('arbitrates concurrent candidates with distinct result lists and permits a reviewed correction', async () => {
+    const otherRevision = 'b'.repeat(64);
+    const other = new ResultPublicationService(
+      repository,
+      { getCurrent: async () => ({ ...readiness, snapshotRevision: otherRevision }) },
+      { resolve: async () => ({ scoreProtestWindowMs: 600_000 }) },
+      { now: () => now },
+    );
+    const competing = {
+      ...confirmedPosting,
+      officialName: 'Second clerk',
+      posting: { snapshotRevision: otherRevision, location: 'Board B' },
+    };
+    const outcomes = await Promise.allSettled([
+      service.publishPreliminary(confirmedPosting),
+      other.publishPreliminary(competing),
+    ]);
+    expect(outcomes.map((outcome) => outcome.status)).toEqual(['fulfilled', 'rejected']);
+    expect(outcomes[1]).toMatchObject({ reason: { code: 'PUBLICATION_001' } });
+    const reviewed = await other.getStatus(competing.eventId, competing.resultScope);
+    expect(reviewed.history).toHaveLength(1);
+    expect(reviewed.history[0]).toMatchObject({ snapshotRevision: REVISION, officialName: 'RTS Officer' });
+    await expect(other.publishPreliminary(competing)).rejects.toMatchObject({ code: 'PUBLICATION_001' });
+    const revised = await other.publishPreliminary({
+      ...competing,
+      expectedPublicationRevision: String(reviewed.history.length),
+    });
+    expect(revised.history).toHaveLength(2);
+    expect(revised.history[0]).toEqual(reviewed.history[0]);
+    expect(revised.history[1]).toMatchObject({ snapshotRevision: otherRevision, officialName: 'Second clerk' });
+  });
+
+  it('requires a canonical publication counter for both commands', () => {
+    const input = { ...confirmedPosting, eventId: crypto.randomUUID() };
+    for (const command of [
+      resultPublicationContract.procedures.publishPreliminary,
+      resultPublicationContract.procedures.publishOfficial,
+    ]) {
+      for (const value of [undefined, 0, '-1', '00', '9223372036854775808']) {
+        expect(command.input.safeParse({ ...input, expectedPublicationRevision: value }).success).toBe(false);
+      }
+      expect(command.input.safeParse({ ...input, expectedPublicationRevision: '9223372036854775807' }).success).toBe(
+        true,
+      );
+    }
   });
 
   it('keeps the deadline unset when an old client omits the posting confirmation', async () => {
@@ -75,12 +124,15 @@ describe('ResultPublicationService', () => {
     const input = {
       eventId: 'event-1',
       resultScope: 'QUALIFICATION' as const,
+      expectedPublicationRevision: '0',
       officialName: 'Clerk',
       posting: { snapshotRevision: REVISION, location: 'Main board' },
     };
     const first = await service.publishPreliminary(input);
     now = new Date('2026-08-29T01:04:00Z');
-    await expect(service.publishPreliminary(input)).rejects.toThrow('already published');
+    await expect(
+      service.publishPreliminary({ ...input, expectedPublicationRevision: String(first.history.length) }),
+    ).rejects.toThrow('already published');
     const current = await service.getStatus(input.eventId, input.resultScope);
     expect(current.preliminaryId).toBe(first.preliminaryId);
     expect(current.postedAt).toEqual(first.postedAt);
@@ -112,6 +164,7 @@ describe('ResultPublicationService', () => {
       };
       const corrected = await service.publishPreliminary({
         ...confirmedPosting,
+        expectedPublicationRevision: String(first.history.length),
         posting: { snapshotRevision: revision, location: 'Board' },
       });
       const ruling = {
@@ -147,7 +200,14 @@ describe('ResultPublicationService', () => {
         /already/i,
       );
       now = new Date('2026-08-29T01:40:00Z');
-      expect((await service.publishOfficial(confirmedPosting)).status).toBe('OFFICIAL');
+      expect(
+        (
+          await service.publishOfficial({
+            ...confirmedPosting,
+            expectedPublicationRevision: String(reviewed.history.length),
+          })
+        ).status,
+      ).toBe('OFFICIAL');
     },
   );
 
@@ -164,6 +224,7 @@ describe('ResultPublicationService', () => {
     now = new Date('2026-08-29T01:12:00Z');
     const corrected = await service.publishPreliminary({
       ...confirmedPosting,
+      expectedPublicationRevision: String(original.history.length),
       posting: { snapshotRevision: revision, location: 'Printed correction board' },
     });
     expect(corrected.protestEndsAt).toBeNull();
@@ -172,7 +233,9 @@ describe('ResultPublicationService', () => {
     now = new Date('2026-08-30T01:00:00Z');
     const status = await service.getStatus('event-1', 'QUALIFICATION');
     expect(status).toMatchObject({ status: 'DEADLINE_REVIEW', canPublishOfficial: false, canRegisterProtest: true });
-    await expect(service.publishOfficial(confirmedPosting)).rejects.toThrow(/deadline.*review/i);
+    await expect(
+      service.publishOfficial({ ...confirmedPosting, expectedPublicationRevision: String(status.history.length) }),
+    ).rejects.toThrow(/deadline.*review/i);
     const receipt = await service.registerProtest({ ...confirmedPosting, protestReference: 'P-17' });
     expect(receipt.openProtestReferences).toEqual(['P-17']);
     expect(receipt.protestEndsAt).toBeNull();
@@ -182,6 +245,7 @@ describe('ResultPublicationService', () => {
     const view = await service.publishPreliminary({
       eventId: 'event-1',
       resultScope: 'QUALIFICATION',
+      expectedPublicationRevision: '0',
       officialName: 'RTS Officer',
       posting: {
         snapshotRevision: REVISION,
@@ -209,6 +273,7 @@ describe('ResultPublicationService', () => {
       service.publishPreliminary({
         eventId: 'event-1',
         resultScope: 'QUALIFICATION',
+        expectedPublicationRevision: '0',
         officialName: 'RTS Officer',
         posting,
       }),
@@ -242,6 +307,24 @@ describe('ResultPublicationService', () => {
     expect(view.issues).toContain('The result list changed after preliminary publication');
   });
 
+  it('records one official bulletin when two clerks confirm the same preliminary journal', async () => {
+    const posted = await service.publishPreliminary(confirmedPosting);
+    now = new Date('2026-08-29T02:00:00Z');
+    readiness = { ...readiness, approvalId: 'approval', approvalSnapshotRevision: REVISION, verificationIssues: [] };
+    const commands = ['First clerk', 'Second clerk'].map((officialName) =>
+      service.publishOfficial({
+        ...confirmedPosting,
+        officialName,
+        expectedPublicationRevision: String(posted.history.length),
+      }),
+    );
+    const [first, second] = await Promise.allSettled(commands);
+    expect(first).toMatchObject({ status: 'fulfilled', value: { status: 'OFFICIAL' } });
+    expect(second).toMatchObject({ status: 'rejected', reason: { code: 'PUBLICATION_001' } });
+    expect(repository.entries).toHaveLength(2);
+    expect(repository.entries[1]).toMatchObject({ type: 'OFFICIAL_PUBLISHED', officialName: 'First clerk' });
+  });
+
   it('publishes official results after the deadline when the same revision is approved', async () => {
     await service.publishPreliminary(confirmedPosting);
     now = new Date('2026-08-29T01:10:00.000Z');
@@ -255,6 +338,7 @@ describe('ResultPublicationService', () => {
     const view = await service.publishOfficial({
       eventId: 'event-1',
       resultScope: 'QUALIFICATION',
+      expectedPublicationRevision: '1',
       officialName: 'RTS Jury Member',
     });
 
@@ -276,14 +360,23 @@ describe('ResultPublicationService', () => {
       canPublishOfficial: false,
       issues: ['At least one score protest is unresolved'],
     });
-    await expect(service.publishOfficial(confirmedPosting)).rejects.toThrow('unresolved');
+    await expect(
+      service.publishOfficial({ ...confirmedPosting, expectedPublicationRevision: String(pending.history.length) }),
+    ).rejects.toThrow('unresolved');
     const resolved = await service.resolveProtest({
       ...confirmedPosting,
       protestReference: 'P-17',
       resolution: 'Signed ruling recorded',
     });
     expect(resolved.canPublishOfficial).toBe(true);
-    expect((await service.publishOfficial(confirmedPosting)).status).toBe('OFFICIAL');
+    expect(
+      (
+        await service.publishOfficial({
+          ...confirmedPosting,
+          expectedPublicationRevision: String(resolved.history.length),
+        })
+      ).status,
+    ).toBe('OFFICIAL');
   });
 
   it('rejects official publication while an independent verification blocker remains', async () => {
@@ -300,6 +393,7 @@ describe('ResultPublicationService', () => {
       service.publishOfficial({
         eventId: 'event-1',
         resultScope: 'QUALIFICATION',
+        expectedPublicationRevision: '1',
         officialName: 'RTS Jury Member',
       }),
     ).rejects.toThrow('Irregular shot case is unresolved');
@@ -318,6 +412,7 @@ describe('ResultPublicationService', () => {
     await service.publishOfficial({
       eventId: 'event-1',
       resultScope: 'QUALIFICATION',
+      expectedPublicationRevision: '1',
       officialName: 'RTS Jury Member',
     });
     readiness = { ...readiness, snapshotRevision: 'b'.repeat(64) };
@@ -340,6 +435,7 @@ describe('ResultPublicationService', () => {
     await service.publishOfficial({
       eventId: 'event-1',
       resultScope: 'QUALIFICATION',
+      expectedPublicationRevision: '1',
       officialName: 'RTS Jury Member',
     });
     readiness = { ...readiness, verificationIssues: ['Irregular shot case is unresolved'] };
@@ -362,6 +458,7 @@ describe('ResultPublicationService', () => {
     await service.publishOfficial({
       eventId: 'event-1',
       resultScope: 'QUALIFICATION',
+      expectedPublicationRevision: '1',
       officialName: 'RTS Jury Member',
     });
     readiness = { ...readiness, approvalId: 'approval-2' };

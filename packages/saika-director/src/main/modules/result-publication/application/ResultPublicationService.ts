@@ -1,6 +1,9 @@
+import { DomainError, ErrorCatalog } from '@/shared/errors';
 import type { ResultScope } from '@/shared/ipc/contracts';
 import { OfficialSigningPolicy, type IOfficialSigningPolicy } from '../../official-signing';
 import type {
+  PublicationRow,
+  PublishOfficialResultsPayload,
   PublishPreliminaryResultsPayload,
   RecordDeadlineRulingPayload,
 } from '@/shared/ipc/contracts/resultPublication.contract';
@@ -31,6 +34,7 @@ export interface ResultPublicationView {
   readonly canRegisterProtest: boolean;
   readonly canPublishOfficial: boolean;
   readonly issues: readonly string[];
+  readonly currentRows: PublicationRow[];
   readonly history: readonly ResultPublicationEntry[];
 }
 
@@ -78,6 +82,7 @@ export class ResultPublicationService {
           (state.protestEndsAt !== null && now.getTime() < state.protestEndsAt.getTime())),
       canPublishOfficial: state.status !== 'OFFICIAL' && issues.length === 0,
       issues,
+      currentRows: readiness.rows,
       history: publication.entries,
     };
   }
@@ -92,6 +97,7 @@ export class ResultPublicationService {
     const policy = await this.policies.resolve(input.eventId, input.resultScope);
     // Re-read after asynchronous policy resolution so a prepared posting cannot silently change revisions.
     const current = await this.readiness.getCurrent(input.eventId, input.resultScope);
+    const publication = this.loadForPublication(input);
     if (
       current.snapshotRevision !== readiness.snapshotRevision ||
       input.posting.snapshotRevision !== current.snapshotRevision
@@ -101,9 +107,9 @@ export class ResultPublicationService {
       );
     }
     const recordedAt = this.clock.now();
-    const publication = this.load(input.eventId, input.resultScope);
     const entry = publication.publishPreliminary({
       snapshotRevision: readiness.snapshotRevision,
+      rows: current.rows,
       postedAt: input.posting.postedAt ? new Date(input.posting.postedAt) : recordedAt,
       recordedAt,
       postingLocation: input.posting.location,
@@ -111,7 +117,7 @@ export class ResultPublicationService {
       protestWindowMs: policy.scoreProtestWindowMs,
       officialName: input.officialName,
     });
-    this.repository.append(entry);
+    this.repository.append(entry, String(publication.entries.length));
     return this.getStatus(input.eventId, input.resultScope);
   }
 
@@ -130,7 +136,7 @@ export class ResultPublicationService {
       protestEndsAt: new Date(input.protestEndsAt),
       recordedAt: this.clock.now(),
     });
-    if (entry) this.repository.append(entry);
+    if (entry) this.repository.append(entry, String(publication.entries.length));
     return this.getStatus(input.eventId, input.resultScope);
   }
 
@@ -144,7 +150,7 @@ export class ResultPublicationService {
       protestReference: input.protestReference,
       registeredAt: this.clock.now(),
     });
-    this.repository.append(entry);
+    this.repository.append(entry, String(publication.entries.length));
     return this.getStatus(input.eventId, input.resultScope);
   }
 
@@ -162,22 +168,18 @@ export class ResultPublicationService {
       officialName: input.officialName,
       resolvedAt: this.clock.now(),
     });
-    this.repository.append(entry);
+    this.repository.append(entry, String(publication.entries.length));
     return this.getStatus(input.eventId, input.resultScope);
   }
 
-  async publishOfficial(input: {
-    eventId: string;
-    resultScope: ResultScope;
-    officialName: string;
-  }): Promise<ResultPublicationView> {
+  async publishOfficial(input: PublishOfficialResultsPayload): Promise<ResultPublicationView> {
     const readiness = await this.readiness.getCurrent(input.eventId, input.resultScope);
+    const publication = this.loadForPublication(input);
     if (!readiness.supported) throw new Error(`Result publication is not supported for ${input.resultScope}`);
     if (!readiness.snapshotRevision) throw new Error('No current result-list revision is available');
     if (!readiness.approvalId || !readiness.approvalSnapshotRevision) {
       throw new Error('A current RTS result-list approval is required');
     }
-    const publication = this.load(input.eventId, input.resultScope);
     const publishedAt = this.clock.now();
     const issues = buildOfficialPublicationIssues(publication.stateAt(publishedAt), readiness, publishedAt);
     if (issues.length > 0) {
@@ -190,8 +192,16 @@ export class ResultPublicationService {
       officialName: input.officialName,
       publishedAt,
     });
-    this.repository.append(entry);
+    this.repository.append(entry, String(publication.entries.length));
     return this.getStatus(input.eventId, input.resultScope);
+  }
+
+  private loadForPublication(input: PublishOfficialResultsPayload): ResultPublication {
+    const publication = this.load(input.eventId, input.resultScope);
+    if (String(publication.entries.length) !== input.expectedPublicationRevision) {
+      throw DomainError.from(ErrorCatalog.PUBLICATION.REVISION_CONFLICT);
+    }
+    return publication;
   }
 
   private load(eventId: string, resultScope: ResultScope): ResultPublication {

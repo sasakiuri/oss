@@ -13,6 +13,7 @@ describe('FinalResultDeclarationService', () => {
   it('requires a current RTS approval and explicit Final confirmations', async () => {
     let readiness: ResultPublicationReadiness = {
       supported: true,
+      rows: [],
       resultCount: 8,
       snapshotRevision: REVISION,
       approvalId: null,
@@ -92,6 +93,7 @@ describe('FinalResultDeclarationService', () => {
     const readiness: IResultPublicationReadiness = {
       getCurrent: async () => ({
         supported: true,
+        rows: [],
         resultCount: 8,
         snapshotRevision: revision,
         approvalId: APPROVAL_ID,

@@ -206,6 +206,7 @@ describe('Equipment publication review', () => {
       {
         getCurrent: async () => ({
           supported: true,
+          rows: [],
           resultCount: 1,
           snapshotRevision: revision,
           approvalId: 'approval',
@@ -222,16 +223,22 @@ describe('Equipment publication review', () => {
       { now: () => publicationNow },
     );
     const input = { eventId: 'event', resultScope: 'QUALIFICATION' as const, officialName: 'RTS' };
-    await publication.publishPreliminary({ ...input, posting: { snapshotRevision: revision, location: 'Main board' } });
+    await publication.publishPreliminary({
+      ...input,
+      expectedPublicationRevision: '0',
+      posting: { snapshotRevision: revision, location: 'Main board' },
+    });
     publicationNow = new Date(now.getTime() + 600_000);
     select();
-    await expect(publication.publishOfficial(input)).rejects.toThrow('Equipment check');
+    await expect(publication.publishOfficial({ ...input, expectedPublicationRevision: '1' })).rejects.toThrow(
+      'Equipment check',
+    );
     expect((await readiness.getCurrent('event', 'FINAL')).verificationIssues).toHaveLength(1);
     required = false;
     expect((await publication.getStatus('event', 'QUALIFICATION')).canPublishOfficial).toBe(true);
     required = true;
     test('PASSED');
-    await publication.publishOfficial(input);
+    await publication.publishOfficial({ ...input, expectedPublicationRevision: '1' });
     select('second-check');
     expect((await publication.getStatus('event', 'QUALIFICATION')).publicationCurrent).toBe(false);
   });
