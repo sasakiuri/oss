@@ -25,7 +25,8 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
     assert.equal(reply.status, 200, JSON.stringify(reply.body));
     return reply.body;
   };
-  const act = (op, payload) => acted({ ...command(op, payload), targetId: caseId });
+  const actOn = (targetId) => (op, payload) => acted({ ...command(op, payload), targetId });
+  const act = actOn(caseId);
   const registrar = { ...grant, permission: 'authority-registrar' };
   const register = async (op, payload, targetId, extra = {}) => {
     approve({
@@ -79,10 +80,22 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
     qualificationEvidenceRefs: refs,
     compatibilityEvidenceRefs: refs,
   });
+  const secondMember = {
+    ...appointment,
+    appointmentId: randomUUID(),
+    personId: randomUUID(),
+    eligibleFunctions: ['RecordBallot'],
+  };
+  await register('RegisterOfficialAppointment', { appointment: secondMember }, secondMember.appointmentId, {
+    qualificationEvidenceRefs: refs,
+    compatibilityEvidenceRefs: refs,
+  });
   Object.assign(policy, {
     scope,
-    decisionKind: 'OTHER',
+    decisionKind: 'GENERAL_PROTEST',
     method: 'PANEL',
+    minimumDistinctMembers: 2,
+    quorumRequired: 2,
     requiredSeats: [{ role: appointment.role, count: 1 }],
     authorityRoles: [appointment.role],
     ruleRefs: [doc],
@@ -91,6 +104,15 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
     permittedEffectKinds: ['REFERRAL_ONLY'],
   });
   await register('RegisterAuthorityPolicy', { policy, approvalEvidence: refs }, policy.policyId);
+  const individual = {
+    ...policy,
+    policyId: randomUUID(),
+    method: 'INDIVIDUAL',
+    minimumDistinctMembers: 1,
+    quorumRequired: 1,
+    decisionKind: 'OTHER',
+  };
+  await register('RegisterAuthorityPolicy', { policy: individual, approvalEvidence: refs }, individual.policyId);
   Object.assign(bundle, {
     scope,
     deadlinePolicies: [],
@@ -141,9 +163,13 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
         participantCategory: 'All participants',
       },
     ],
-    authorityPolicyPins: [
-      { policyId: policy.policyId, policyRevision: policy.policyRevision, policyDigest: digest(policy) },
-    ],
+    authorityPolicyPins: [individual, policy]
+      .map((p) => ({
+        policyId: p.policyId,
+        policyRevision: p.policyRevision,
+        policyDigest: digest(p),
+      }))
+      .sort((a, b) => a.policyId.localeCompare(b.policyId)),
     procedureBundleDigest: bundle.bundleDigest,
     calculationBundleDigest: refs[0].digest,
     verifiedByAppointmentIds: [appointment.appointmentId],
@@ -158,15 +184,123 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
       },
     ],
   });
+  async function draft(caseId, routed, cut, policy) {
+    const { proposal } = example('DraftDecision');
+    const target = {
+      targetId: caseId,
+      targetKind: 'PROCEDURE',
+      ownerNodeId: nodeId,
+      ownerEpoch,
+      expectedRevision: routed.caseRevision,
+    };
+    Object.assign(proposal, {
+      proposalId: randomUUID(),
+      caseId,
+      expectedCaseRevision: routed.caseRevision,
+      procedurePolicyId: policy.policyId,
+      ruleManifestDigest: digest(manifest),
+      factsDigest: routed.caseDigest,
+      evidenceCutId: cut.cutId,
+      evidenceCutDigest: cut.cutDigest,
+      ruleRefs: [doc],
+      scope,
+      affectedTargets: [target],
+      effects: [
+        {
+          effectId: randomUUID(),
+          kind: 'REFERRAL_ONLY',
+          target,
+          payload: { externalAuthorityName: 'Meet records office', referralId: randomUUID() },
+        },
+      ],
+      noticePolicyId: policy.noticePolicyId,
+      appealPolicyId: policy.appealPolicyId,
+    });
+    seal(proposal, 'proposalDigest');
+    await actOn(caseId)('DraftDecision', { proposal });
+    return proposal;
+  }
+  saveGrants({ ...grant, permission: 'case-clerk' });
+  const firstId = randomUUID();
+  const firstAct = actOn(firstId);
+  const firstRef = await firstAct('RecordCaseReceipt', {
+    ...example('RecordCaseReceipt'),
+    caseId: firstId,
+    caseKind: individual.decisionKind,
+    scope,
+    evidenceRefs: refs,
+  });
+  const official = {
+    ...grant,
+    permission: 'procedure-official',
+    personId: appointment.personId,
+    caseIds: [firstId, caseId],
+  };
+  saveGrants(official);
+  await firstAct('RouteCase', {
+    ...example('RouteCase'),
+    caseId: firstId,
+    expectedCaseRevision: '1',
+    bodyId: null,
+    policyId: individual.policyId,
+    admissibility: 'ADMISSIBLE',
+  });
+  const firstCase = await read(firstRef);
+  const firstCut = await read(
+    await firstAct('FreezeCaseRecord', {
+      scope,
+      caseId: firstId,
+      expectedCaseRevision: firstCase.caseRevision,
+      evidenceIds: [],
+      partySubmissionIds: [],
+    }),
+  );
+  const firstProposal = await draft(firstId, firstCase, firstCut, individual);
+  const review = await firstAct('OpenDeliberation', {
+    caseId: firstId,
+    panelId: null,
+    authorityPolicyId: individual.policyId,
+    evidenceCutDigest: firstCut.cutDigest,
+    proposalId: firstProposal.proposalId,
+  });
+  assert.deepEqual(await read(review), firstProposal);
+  const firstIssue = {
+    ...command('IssueDecision', {
+      proposalId: firstProposal.proposalId,
+      proposalDigest: firstProposal.proposalDigest,
+      expectedCaseRevision: firstCase.caseRevision,
+      expectedDecisionHeadId: null,
+      authority: {
+        policyId: individual.policyId,
+        policyRevision: individual.policyRevision,
+        appointmentIds: [appointment.appointmentId],
+        individualAppointmentGeneration: appointment.generation,
+        panelSnapshotId: null,
+        ballotIds: [],
+        castingVoteId: null,
+        consultationIds: [],
+        externalVerificationId: null,
+      },
+    }),
+    targetId: firstId,
+  };
+  const firstDecisionRef = await acted(firstIssue);
+  const firstDecision = await read(firstDecisionRef);
+  assert.deepEqual(firstDecision.decidedByPersonIds, [official.personId]);
+  assert.deepEqual(firstDecision.authority.ballotIds, []);
+  await applyAndServe(firstId, firstDecision, firstCase);
+  assert.equal((await send(firstIssue)).body.replayed, true);
+
   saveGrants({ ...grant, permission: 'case-clerk' });
   const caseRef = await act('RecordCaseReceipt', {
     ...example('RecordCaseReceipt'),
     caseId,
-    caseKind: 'OTHER',
+    caseKind: policy.decisionKind,
+    medium: 'PAPER',
+    facts: 'Written challenge to individual decision ' + firstDecision.decisionId,
     scope,
     evidenceRefs: refs,
   });
-  const official = { ...grant, permission: 'procedure-official', personId: appointment.personId, caseIds: [caseId] };
   saveGrants(official);
   assert.equal((await call('GET', '/capabilities', null, { 'If-Saika-Person': randomUUID() })).status, 412);
   const capabilities = await call('GET', '/capabilities', null, { 'If-Saika-Person': official.personId });
@@ -180,6 +314,12 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
     policyId: policy.policyId,
     admissibility: 'ADMISSIBLE',
   });
+  await act('LinkCases', {
+    caseIds: [caseId, firstId],
+    relation: 'SAME_INCIDENT',
+    reason: 'Written challenge to the individual ruling.',
+  });
+  assert.deepEqual((await read(firstRef)).relatedCaseIds, [caseId]);
   const routed = await read(caseRef);
   const cut = await read(
     await act('FreezeCaseRecord', {
@@ -194,48 +334,20 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
   Object.assign(snapshot, {
     caseId,
     procedurePolicyId: policy.policyId,
-    memberAppointmentIds: [appointment.appointmentId],
-    presentPersonIds: [appointment.personId],
+    memberAppointmentIds: [appointment.appointmentId, secondMember.appointmentId],
+    presentPersonIds: [appointment.personId, secondMember.personId],
     chairPersonId: appointment.personId,
-    conflictReviewedPersonIds: [appointment.personId],
+    conflictReviewedPersonIds: [appointment.personId, secondMember.personId],
     evidenceCutDigest: cut.cutDigest,
     policyRevision: policy.policyRevision,
-    appointmentGenerations: [{ appointmentId: appointment.appointmentId, generation: appointment.generation }],
+    appointmentGenerations: [appointment, secondMember].map(({ appointmentId, generation }) => ({
+      appointmentId,
+      generation,
+    })),
   });
   seal(snapshot, 'panelDigest');
   await act('ConstitutePanel', { snapshot, constitutionEvidence: refs });
-  const { proposal } = example('DraftDecision');
-  const target = {
-    targetId: caseId,
-    targetKind: 'PROCEDURE',
-    ownerNodeId: nodeId,
-    ownerEpoch,
-    expectedRevision: routed.caseRevision,
-  };
-  Object.assign(proposal, {
-    caseId,
-    expectedCaseRevision: routed.caseRevision,
-    procedurePolicyId: policy.policyId,
-    ruleManifestDigest: digest(manifest),
-    factsDigest: routed.caseDigest,
-    evidenceCutId: cut.cutId,
-    evidenceCutDigest: cut.cutDigest,
-    ruleRefs: [doc],
-    scope,
-    affectedTargets: [target],
-    effects: [
-      {
-        effectId: randomUUID(),
-        kind: 'REFERRAL_ONLY',
-        target,
-        payload: { externalAuthorityName: 'Meet records office', referralId: randomUUID() },
-      },
-    ],
-    noticePolicyId: policy.noticePolicyId,
-    appealPolicyId: policy.appealPolicyId,
-  });
-  seal(proposal, 'proposalDigest');
-  await act('DraftDecision', { proposal });
+  const proposal = await draft(caseId, routed, cut, policy);
   await act('OpenDeliberation', {
     caseId,
     panelId: snapshot.panelId,
@@ -254,6 +366,10 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
   await act('RecordBallot', { ballot });
   const yes = { ...ballot, ballotId: randomUUID(), choice: 'YES', replacesBallotId: ballot.ballotId };
   await act('RecordBallot', { ballot: yes });
+  saveGrants({ ...official, principalId: randomUUID(), personId: secondMember.personId, caseIds: [caseId] });
+  const secondVote = { ...ballot, ballotId: randomUUID(), choice: 'YES' };
+  await act('RecordBallot', { ballot: secondVote });
+  saveGrants(official);
   const closing = {
     ...example('CloseBallot'),
     proposalId: proposal.proposalId,
@@ -261,13 +377,10 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
     panelRevision: snapshot.panelRevision,
     proposalDigest: proposal.proposalDigest,
     evidenceCutDigest: cut.cutDigest,
-    expectedBallotRevision: '2',
+    expectedBallotRevision: '3',
   };
   const ballotCut = await read(await act('CloseBallot', closing));
-  assert.deepEqual(
-    ballotCut.ballots.map((b) => b.ballotId),
-    [yes.ballotId],
-  );
+  assert.deepEqual(ballotCut.ballots.map((b) => b.ballotId).sort(), [yes.ballotId, secondVote.ballotId].sort());
   assert.equal(
     (
       await send({
@@ -285,9 +398,9 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
     authority: {
       policyId: policy.policyId,
       policyRevision: policy.policyRevision,
-      appointmentIds: [appointment.appointmentId],
+      appointmentIds: snapshot.memberAppointmentIds,
       panelSnapshotId: snapshot.panelId,
-      ballotIds: [yes.ballotId],
+      ballotIds: [yes.ballotId, secondVote.ballotId],
       ballotCutId: ballotCut.cutId,
       ballotCutDigest: ballotCut.cutDigest,
       castingVoteId: null,
@@ -296,92 +409,108 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
     },
   });
   issue.targetId = caseId;
+  const reusedAuthority = await send({
+    ...issue,
+    commandId: randomUUID(),
+    payload: { ...issue.payload, authority: firstDecision.authority },
+  });
+  assert.equal(reusedAuthority.body.code, 'AUTHORITY_CUT_INVALID');
   const decision = await read(await acted(issue));
+  assert.deepEqual(decision.decidedByPersonIds.toSorted(), [appointment.personId, secondMember.personId].toSorted());
   assert.equal(decision.authority.ballotCutDigest, ballotCut.cutDigest);
-  const receipt = {
-    decisionId: decision.decisionId,
-    decisionRevision: decision.decisionRevision,
-    proposalDigest: proposal.proposalDigest,
-    targetSetDigest: digest(proposal.affectedTargets),
-    effectId: proposal.effects[0].effectId,
-    targetId: caseId,
-    ownerNodeId: nodeId,
-    ownerEpoch,
-    applicationRevision: '1',
-    resultingRevision: String(BigInt(target.expectedRevision) + 2n),
-    status: 'APPLIED',
-    evidenceRefs: [],
-  };
-  const recordReferral = { ...command('RecordDecisionApplication', { receipt }), targetId: caseId };
-  assert.equal((await send(recordReferral)).status, 503);
-  saveGrants({ ...official, referralOwner: { nodeId, epoch: ownerEpoch } });
-  const applied = await acted(recordReferral);
-  assert.deepEqual(await read(applied), receipt);
-  const statusRef = { kind: 'decision-status', id: decision.decisionId };
-  assert.equal((await read(statusRef)).effectStatus, 'PENDING');
-  saveGrants(official);
-  await act('ConfirmDecisionApplication', {
-    decisionId: decision.decisionId,
-    decisionRevision: decision.decisionRevision,
-    targetSetDigest: receipt.targetSetDigest,
-    receiptIds: [applied.id],
-  });
-  assert.equal((await read(statusRef)).effectStatus, 'APPLIED');
+  const proofDigest = await applyAndServe(caseId, decision, routed);
+  assert.deepEqual(await read(firstDecisionRef), firstDecision);
+  async function applyAndServe(caseId, decision, routed) {
+    const act = actOn(caseId);
+    const proposal = decision.proposal;
+    const target = proposal.affectedTargets[0];
+    const receipt = {
+      decisionId: decision.decisionId,
+      decisionRevision: decision.decisionRevision,
+      proposalDigest: proposal.proposalDigest,
+      targetSetDigest: digest(proposal.affectedTargets),
+      effectId: proposal.effects[0].effectId,
+      targetId: caseId,
+      ownerNodeId: nodeId,
+      ownerEpoch,
+      applicationRevision: '1',
+      resultingRevision: String(BigInt(target.expectedRevision) + 2n),
+      status: 'APPLIED',
+      evidenceRefs: [],
+    };
+    const recordReferral = { ...command('RecordDecisionApplication', { receipt }), targetId: caseId };
+    assert.equal((await send(recordReferral)).status, 503);
+    saveGrants({ ...official, referralOwner: { nodeId, epoch: ownerEpoch } });
+    const applied = await acted(recordReferral);
+    assert.deepEqual(await read(applied), receipt);
+    const statusRef = { kind: 'decision-status', id: decision.decisionId };
+    assert.equal((await read(statusRef)).effectStatus, 'PENDING');
+    saveGrants(official);
+    await act('ConfirmDecisionApplication', {
+      decisionId: decision.decisionId,
+      decisionRevision: decision.decisionRevision,
+      targetSetDigest: receipt.targetSetDigest,
+      receiptIds: [applied.id],
+    });
+    assert.equal((await read(statusRef)).effectStatus, 'APPLIED');
 
-  assert.equal((await read(caseRef)).decisionHeadId, decision.decisionId);
-  saveGrants({ ...grant, permission: 'evidence-submitter' });
-  const proofBytes = Buffer.from('Synthetic personal delivery record for ' + decision.decisionId);
-  const proofId = randomUUID(),
-    proofDigest = 'sha256:' + createHash('sha256').update(proofBytes).digest('hex');
-  const evidencePayload = { uploadId: proofId, expectedSize: String(proofBytes.length), expectedDigest: proofDigest };
-  await acted(command('BeginBlobUpload', { ...evidencePayload, scope, mediaType: 'text/plain' }));
-  assert.equal(
-    (
-      await call('PUT', '/blob-uploads/' + proofId + '/content', proofBytes, {
-        'content-type': 'application/octet-stream',
-        'content-range': `bytes 0-${proofBytes.length - 1}/${proofBytes.length}`,
-      })
-    ).status,
-    200,
-  );
-  await acted(command('CompleteBlobUpload', evidencePayload));
-  saveGrants(official);
-  const serviceNotice = example('RecordDecisionNotice').notice,
-    recipient = routed.reportedByRef,
-    servedContentDigest = digest(decision);
-  Object.assign(serviceNotice, {
-    caseId,
-    decisionId: decision.decisionId,
-    servedContentDigest,
-    recipientRefs: [recipient],
-    channel: 'PERSONAL_DELIVERY',
-    fact: {
-      occurredAt: decision.issuedAt.occurredAt,
-      recordedAt: decision.issuedAt.recordedAt,
-      uncertaintyMs: null,
-      basis: 'OFFICIAL_ATTESTATION',
-      evidenceRefs: [{ kind: 'NOTICE_PROOF', digest: proofDigest }],
-    },
-  });
-  Object.assign(serviceNotice.service, {
-    event: 'DISPATCHED',
-    decisionRevision: decision.decisionRevision,
-    decisionDigest: servedContentDigest,
-    recordingAppointmentId: appointment.appointmentId,
-    appointmentGeneration: appointment.generation,
-  });
-  const sent = await read(await act('RecordDecisionNotice', { notice: serviceNotice }));
-  const decisionStatus = { kind: 'decision-status', id: decision.decisionId };
-  assert.equal((await read(decisionStatus)).noticeState, 'PENDING');
-  const receivedNotice = {
-    ...serviceNotice,
-    noticeId: randomUUID(),
-    service: { ...serviceNotice.service, event: 'RECEIVED', sourceNoticeId: sent.noticeId, receivedByRef: recipient },
-  };
-  await read(await act('RecordDecisionNotice', { notice: receivedNotice }));
-  const confirmedStatus = await read(decisionStatus);
-  assert.equal(confirmedStatus.noticeState, 'RECIPIENTS_CONFIRMED');
-  assert.equal(confirmedStatus.effectStatus, 'APPLIED');
+    assert.equal((await read({ kind: 'cases', id: caseId })).decisionHeadId, decision.decisionId);
+    saveGrants({ ...grant, permission: 'evidence-submitter' });
+    const proofBytes = Buffer.from('Synthetic personal delivery record for ' + decision.decisionId);
+    const proofId = randomUUID(),
+      proofDigest = 'sha256:' + createHash('sha256').update(proofBytes).digest('hex');
+    const evidencePayload = { uploadId: proofId, expectedSize: String(proofBytes.length), expectedDigest: proofDigest };
+    await acted(command('BeginBlobUpload', { ...evidencePayload, scope, mediaType: 'text/plain' }));
+    assert.equal(
+      (
+        await call('PUT', '/blob-uploads/' + proofId + '/content', proofBytes, {
+          'content-type': 'application/octet-stream',
+          'content-range': `bytes 0-${proofBytes.length - 1}/${proofBytes.length}`,
+        })
+      ).status,
+      200,
+    );
+    await acted(command('CompleteBlobUpload', evidencePayload));
+    saveGrants(official);
+    const serviceNotice = example('RecordDecisionNotice').notice,
+      recipient = routed.reportedByRef,
+      servedContentDigest = digest(decision);
+    Object.assign(serviceNotice, {
+      caseId,
+      noticeId: randomUUID(),
+      decisionId: decision.decisionId,
+      servedContentDigest,
+      recipientRefs: [recipient],
+      channel: 'PERSONAL_DELIVERY',
+      fact: {
+        occurredAt: decision.issuedAt.occurredAt,
+        recordedAt: decision.issuedAt.recordedAt,
+        uncertaintyMs: null,
+        basis: 'OFFICIAL_ATTESTATION',
+        evidenceRefs: [{ kind: 'NOTICE_PROOF', digest: proofDigest }],
+      },
+    });
+    Object.assign(serviceNotice.service, {
+      event: 'DISPATCHED',
+      decisionRevision: decision.decisionRevision,
+      decisionDigest: servedContentDigest,
+      recordingAppointmentId: appointment.appointmentId,
+      appointmentGeneration: appointment.generation,
+    });
+    const sent = await read(await act('RecordDecisionNotice', { notice: serviceNotice }));
+    const decisionStatus = { kind: 'decision-status', id: decision.decisionId };
+    assert.equal((await read(decisionStatus)).noticeState, 'PENDING');
+    const receivedNotice = {
+      ...serviceNotice,
+      noticeId: randomUUID(),
+      service: { ...serviceNotice.service, event: 'RECEIVED', sourceNoticeId: sent.noticeId, receivedByRef: recipient },
+    };
+    await read(await act('RecordDecisionNotice', { notice: receivedNotice }));
+    const confirmedStatus = await read(decisionStatus);
+    assert.equal(confirmedStatus.noticeState, 'RECIPIENTS_CONFIRMED');
+    assert.equal(confirmedStatus.effectStatus, 'APPLIED');
+    return proofDigest;
+  }
   saveGrants({ ...grant, permission: 'case-clerk' });
   const appealId = randomUUID();
   const appealCommand = {

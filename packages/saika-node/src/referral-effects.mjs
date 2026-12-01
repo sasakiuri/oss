@@ -85,7 +85,7 @@ export function applyReferralEffect({
   const resultingRevision = String(issuedRevision + 1n);
   const issuedDigest = digest({
     previous: proposal.factsDigest,
-    event: { decisionId, cutDigest: authority.ballotCutDigest, proposalDigest },
+    event: { decisionId, cutDigest: authority.ballotCutDigest ?? proposal.evidenceCutDigest, proposalDigest },
   });
   const { referralId, externalAuthorityName } = effect.payload;
   const event = {

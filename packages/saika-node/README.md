@@ -199,7 +199,16 @@ per verifying appointment, with `appointmentId`, `personId`, `generation` and
 event. The immutable registered policy and procedure records become applicable through
 that specific manifest. Templates and examples in the contracts carry no event authority.
 
-In a referral hearing, route the case, record the admissibility finding, freeze its
+For an adopted `INDIVIDUAL` referral procedure, route the case, freeze the evidence and
+draft the proposal. Collect any advice the policy requires for that proposal. The deciding
+official submits `IssueDecision` for their own appointment, with its current generation
+in `authority.individualAppointmentGeneration` and the reviewed consultation IDs.
+Use an empty ballot list and null panel, casting-vote and external-verification IDs.
+The decision records the official's identity and the evidence used. Enter a written
+challenge as a separate receipt, route it under the adopted review procedure and link
+the cases. A panel deciding the challenge must record its own votes.
+
+In a panel referral hearing, route the case, record the admissibility finding, freeze its
 evidence and constitute the panel from the verified appointments. The proposal identifies
 the frozen records, the event's policy and the referral destination. Open deliberations
 against that proposal. Each official casts their own ballot. An allowed replacement

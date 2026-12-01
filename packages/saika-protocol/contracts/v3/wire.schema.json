@@ -1781,6 +1781,10 @@
           "minItems": 1,
           "maxItems": 32
         },
+        "individualAppointmentGeneration": {
+          "$ref": "#/$defs/Counter",
+          "description": "Current generation of the sole authenticated deciding appointment for individual issuance."
+        },
         "panelSnapshotId": {
           "anyOf": [
             {
