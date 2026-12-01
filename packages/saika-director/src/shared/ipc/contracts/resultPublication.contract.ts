@@ -128,14 +128,12 @@ export type DeclareFinalResultsPayload = z.infer<typeof DeclareFinalResultsInput
 
 const PublishPreliminaryResultsInputSchema = eventScopeInput.extend({
   officialName: officialNameSchema,
-  posting: z
-    .object({
-      snapshotRevision: revisionSchema,
-      postedAt: z.string().datetime().optional(),
-      location: z.string().trim().min(1).max(300),
-      reference: z.string().trim().min(1).max(1000).optional(),
-    })
-    .optional(),
+  posting: z.object({
+    snapshotRevision: revisionSchema,
+    postedAt: z.string().datetime().optional(),
+    location: z.string().trim().min(1).max(300),
+    reference: z.string().trim().min(1).max(1000).optional(),
+  }),
 });
 const RegisterResultProtestInputSchema = eventScopeInput.extend({
   protestReference: z.string().trim().min(1).max(200),
