@@ -105,6 +105,7 @@ test("site archives retain generated assets, omit other applications, and tolera
   };
   for (const site of ["nilay-knowledge", "nilay-about"]) {
     put(`packages/${site}/.next/BUILD_ID`);
+    put(`packages/${site}/next-env.d.ts`);
     put(`packages/${site}/.next/cache/data`);
     put(`packages/${site}/public/checkout-asset.pdf`);
   }
@@ -121,6 +122,7 @@ test("site archives retain generated assets, omit other applications, and tolera
     })
       .trim()
       .split("\n");
+    assert.ok(files.includes(`packages/${site}/next-env.d.ts`));
     assert.ok(files.includes(`packages/${site}/.next/BUILD_ID`));
     assert.ok(files.every((file) => file.startsWith(`packages/${site}/`)));
     assert.ok(

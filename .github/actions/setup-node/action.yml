@@ -18,6 +18,10 @@ inputs:
     description: "Skip dependency lifecycle scripts for browser-only checks"
     required: false
     default: "false"
+  install-workspace:
+    description: "Limit npm ci to one workspace and its dependencies"
+    required: false
+    default: ""
   registry-url:
     description: "npm registry URL (for publish workflows)"
     required: false
@@ -68,6 +72,7 @@ runs:
       run: npm ci
       env:
         NPM_CONFIG_IGNORE_SCRIPTS: ${{ inputs.ignore-install-scripts }}
+        NPM_CONFIG_WORKSPACE: ${{ inputs.install-workspace }}
       shell: bash
 
     - name: Verify concurrent setup behavior
