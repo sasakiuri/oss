@@ -598,12 +598,13 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
     previousAuthority: decision.authority,
   });
   const pendingId = randomUUID();
+  const eventScope = { ...scope, coverage: 'EVENTS', eventIds: [randomUUID()] };
   saveGrants({ ...grant, permission: 'case-clerk' });
   await actOn(pendingId)('RecordCaseReceipt', {
     ...example('RecordCaseReceipt'),
     caseId: pendingId,
     caseKind: policy.decisionKind,
-    scope,
+    scope: eventScope,
     evidenceRefs: refs,
   });
   const reviewingOfficial = { ...official, caseIds: [pendingId] };
@@ -618,7 +619,34 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
     policyPin: originalOption.policyPin,
     policyId: originalOption.policyId,
   };
+  saveGrants(registrar);
+  const otherJury = {
+    ...appointment,
+    appointmentId: randomUUID(),
+    personId: randomUUID(),
+    scope: { ...eventScope, eventIds: [randomUUID()] },
+  };
+  await register('RegisterOfficialAppointment', { appointment: otherJury }, otherJury.appointmentId, {
+    qualificationEvidenceRefs: refs,
+    compatibilityEvidenceRefs: refs,
+  });
+  saveGrants({ ...reviewingOfficial, personId: otherJury.personId });
+  const unrelatedDesk = await call('GET', '/resources/cases/' + pendingId + '?deskActions=1');
+  assert.equal(unrelatedDesk.body.code, 'MANDATE_REQUIRED');
+  assert.equal(
+    (await send({ ...command('RouteCase', pendingRoute), targetId: pendingId })).body.code,
+    'MANDATE_REQUIRED',
+  );
+  saveGrants({ ...grant, permission: 'case-clerk' });
+  const stillPending = await read({ kind: 'cases', id: pendingId });
+  assert.equal(stillPending.caseRevision, '1');
+  assert.equal(stillPending.lifecycle, 'OPEN');
+  assert.equal(stillPending.decisionHeadId, null);
+  saveGrants(reviewingOfficial);
   const pendingCase = await read(await actOn(pendingId)('RouteCase', pendingRoute));
+  assert.equal(pendingCase.receiptNumber, stillPending.receiptNumber);
+  assert.equal(pendingCase.lifecycle, 'ROUTED');
+  assert.deepEqual(pendingCase.scope, eventScope);
   saveGrants(registrar);
   const specialist = {
     ...policy,

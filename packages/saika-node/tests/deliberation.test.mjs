@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID as id } from 'node:crypto';
 import test from 'node:test';
-import { setup, sample } from './support/deliberation.mjs';
+import { authorityPayloadDigest as digest } from '../src/procedure-validation.mjs';
+import { fixtureTime, setup, sample } from './support/deliberation.mjs';
 
 test('assigned officials route a private receipt, replace one ordinary vote, close independently and issue the pinned administrative decision', (t) => {
   const f = setup(t);
@@ -199,6 +200,89 @@ test('replacement records the vacancy without guessing attendance and a prior pa
   });
   assert.deepEqual(changed.conflictReviewedPersonIds, [f.officials[0].personId]);
   assert.throws(() => v.issue(seal, votes), { code: 'PANEL_REVISION_STALE' });
+});
+
+test('the successor reviews the pending case after a term expires and issues only on newly cast ballots', (t) => {
+  const f = setup(t, { tiePolicy: 'NO_DECISION' });
+  const [chair, outgoing, incoming] = f.officials;
+  const ends = fixtureTime + 1000;
+  const expiring = { ...f.appointments[1], generation: '1', validUntil: new Date(ends).toISOString() };
+  f.register(expiring);
+  f.appointments[1] = expiring;
+  const hearing = f.open();
+  const oldBallots = [hearing.vote(chair, 'YES'), hearing.vote(outgoing, 'NO')];
+  const oldSeal = hearing.close(2);
+  assert.throws(() => hearing.casting(oldSeal), { code: 'CASTING_VOTE_DENIED' });
+  assert.throws(() => hearing.issue(oldSeal, oldBallots), { code: 'DECISION_NOT_APPROVED' });
+  const current = () => f.entries.getCase(f.workspace, f.clerk, f.caseId);
+  const pending = current();
+  f.store.clock = () => ends;
+  assert.throws(() => f.store.get(f.workspace, outgoing, 'cases', f.caseId), { code: 'MANDATE_REQUIRED' });
+  assert.throws(() => hearing.issue(oldSeal, oldBallots), { code: 'APPOINTMENT_GENERATION_STALE' });
+  assert.deepEqual(current(), pending);
+  assert.equal(pending.decisionHeadId, null);
+  assert.deepEqual(f.store.get(f.workspace, incoming, 'cases', f.caseId), pending);
+  const replacement = {
+    panelId: hearing.snapshot.panelId,
+    expectedPanelRevision: hearing.snapshot.panelRevision,
+    oldAppointmentId: expiring.appointmentId,
+    newAppointmentId: f.appointments[2].appointmentId,
+    reason: 'Original term expired before a ruling. The new appointee will review the pending referral.',
+    evidenceRefs: [f.evidence],
+  };
+  const elsewhere = {
+    ...f.appointments[2],
+    appointmentId: id(),
+    scope: { ...f.scope, coverage: 'EVENTS', eventIds: [id()] },
+  };
+  f.register(elsewhere);
+  assert.throws(() => f.apply('ReplacePanelMember', { ...replacement, newAppointmentId: elsewhere.appointmentId }), {
+    code: 'APPOINTMENT_GENERATION_STALE',
+  });
+  // A later register entry for the same office cannot change who attended the old panel.
+  f.register({
+    ...expiring,
+    generation: '2',
+    personId: id(),
+    validFrom: expiring.validUntil,
+    validUntil: f.appointments[2].validUntil,
+  });
+  const changed = f.get(f.apply('ReplacePanelMember', replacement));
+  assert.equal(changed.presentPersonIds.includes(incoming.personId), false);
+  assert.throws(() => hearing.issue(oldSeal, oldBallots), { code: 'PANEL_REVISION_STALE' });
+  const people = [chair.personId, incoming.personId];
+  const { panelDigest, ...attended } = {
+    ...changed,
+    panelRevision: '3',
+    conflictReviewedPersonIds: people,
+    presentPersonIds: people,
+  };
+  const affirmed = f.get(
+    f.apply('ConstitutePanel', {
+      snapshot: { ...attended, panelDigest: digest(attended) },
+      constitutionEvidence: [f.evidence],
+    }),
+  );
+  const proposal = f.proposal(hearing.cut);
+  const renewed = f.convene(hearing.cut, proposal, affirmed);
+  const view = f.store.get(f.workspace, incoming, 'deliberations', proposal.proposalId).viewer;
+  assert.equal(view.myBallot, null);
+  assert.equal(view.canVote, true);
+  assert.equal(view.attendance.panelRevision, '3');
+  assert.throws(() => renewed.close(0), { code: 'BALLOTS_OUTSTANDING' });
+  const fresh = [renewed.vote(chair, 'YES'), renewed.vote(incoming, 'YES')];
+  const cut = renewed.close(2);
+  assert.throws(() => renewed.issue(cut, oldBallots), { code: 'AUTHORITY_CUT_INVALID' });
+  const ruling = renewed.issue(cut, fresh);
+  assert.deepEqual(ruling.decidedByPersonIds.toSorted(), people.toSorted());
+  assert.deepEqual(ruling.authority.ballotIds.toSorted(), fresh.toSorted());
+  assert.equal(ruling.proposal.evidenceCutDigest, hearing.cut.cutDigest);
+  assert.equal(current().receiptNumber, pending.receiptNumber);
+  assert.deepEqual(f.store.get(f.workspace, chair, 'ballot-cuts', oldSeal.cutId), oldSeal);
+  assert.deepEqual(
+    f.store.get(f.workspace, chair, 'panels', changed.panelId, hearing.snapshot.panelRevision),
+    hearing.snapshot,
+  );
 });
 
 test('failed pending-work persistence rolls back decision and status, while immutable evidence and the sealed votes survive', (t) => {
