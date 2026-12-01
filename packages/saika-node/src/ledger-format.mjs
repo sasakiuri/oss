@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { createHash, X509Certificate } from 'node:crypto';
 import { existsSync, realpathSync, statSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
@@ -62,6 +63,44 @@ function inspectInstallation(db, { workspaceId, meetId, mode }) {
   if (mode === 'ACTIVE' && db.prepare("SELECT 1 FROM sqlite_schema WHERE name='saika_recovery_hold'").get()) {
     throw new Error('A restored archive requires recovery mode.');
   }
+}
+
+/** A read-only HTTPS host must not advertise a profile or public key used by the active service. */
+export function bindServiceIdentity(db, { mode, profileId, recoverySourceIdentity }, certificate) {
+  if (typeof profileId !== 'string' || !uuid.test(profileId)) throw new Error('Invalid service profile.');
+  const publicKey = new X509Certificate(certificate).publicKey.export({ type: 'spki', format: 'der' });
+  const keyDigest = createHash('sha256').update(publicKey).digest('hex');
+  if (mode === 'ACTIVE') {
+    db.exec(`CREATE TABLE IF NOT EXISTS saika_active_service_identities (
+      profile_id TEXT NOT NULL, key_sha256 TEXT NOT NULL, PRIMARY KEY(profile_id,key_sha256)
+    ) STRICT`);
+    db.prepare('INSERT OR IGNORE INTO saika_active_service_identities VALUES(?,?)').run(profileId, keyDigest);
+    return;
+  }
+  const hasTable = db
+    .prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='saika_active_service_identities'")
+    .get();
+  const hasHistory = hasTable && db.prepare('SELECT 1 FROM saika_active_service_identities LIMIT 1').get();
+  if (hasHistory) {
+    if (
+      !db
+        .prepare('SELECT 1 FROM saika_active_service_identities WHERE profile_id=? OR key_sha256=? LIMIT 1')
+        .get(profileId, keyDigest)
+    )
+      return;
+  } else {
+    if (
+      typeof recoverySourceIdentity?.profileId !== 'string' ||
+      !uuid.test(recoverySourceIdentity.profileId) ||
+      typeof recoverySourceIdentity.publicKeySha256 !== 'string' ||
+      !/^[a-f0-9]{64}$/.test(recoverySourceIdentity.publicKeySha256)
+    )
+      throw new Error(
+        'This ledger has no active service identity history. Supply the independently retained recoverySourceIdentity.',
+      );
+    if (recoverySourceIdentity.profileId !== profileId && recoverySourceIdentity.publicKeySha256 !== keyDigest) return;
+  }
+  throw new Error('Use a separate service identity with a different profile ID and TLS key for read-only access.');
 }
 
 /** Reject foreign files before taking a writer lease or opening their journals. */

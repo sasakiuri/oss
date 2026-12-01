@@ -279,6 +279,10 @@ test('preserve and reconcile private paper records against a selected receipt ov
   store.close();
   store = null;
   config.mode = 'RECOVERY';
+  config.profileId = randomUUID();
+  certificates(dir);
+  for (const grant of grants) grant.certificateFingerprint256 = new X509Certificate(read('client.pem')).fingerprint256;
+  json('grants.json', grants);
   await start();
   for (const { permission } of grants) {
     const filename = permission + '.json';

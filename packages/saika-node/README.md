@@ -416,9 +416,29 @@ node packages/saika-node/src/archive.mjs restore /archives/meet-01 /recovery/mee
 
 Create and restore require new destination directories. To inspect the restored data,
 point a separate configuration at `/recovery/meet-01/recovery/ledger.sqlite3`, use the
-original workspace and meet IDs, and set `mode` to `RECOVERY`. Both `RECOVERY` and
-`REPLAY` open the database read-only. A restored ledger carries a recovery hold that
-prevents active startup.
+original workspace and meet IDs, and set `mode` to `RECOVERY`. Provision the inspection
+host with a new `profileId`, a separate TLS key and certificate, and its own client
+enrollments. An active service records its profile ID and SHA-256 digest of the TLS
+public key in its ledger. Both `RECOVERY` and `REPLAY` check these records before
+listening, open the database read-only, and omit venue exchange. A restored ledger
+carries a recovery hold that prevents active startup.
+
+For a ledger that predates this identity history, supply `recoverySourceIdentity`
+in the inspection configuration. Use the original service's independently retained
+`profileId` and `publicKeySha256` (64 lowercase hex digits). To obtain the digest
+from the original public server certificate, run:
+
+```sh
+node --input-type=module -e '
+  import { readFileSync } from "node:fs";
+  import { createHash, X509Certificate } from "node:crypto";
+  const cert = new X509Certificate(readFileSync(process.argv[1]));
+  const key = cert.publicKey.export({ type: "spki", format: "der" });
+  console.log(createHash("sha256").update(key).digest("hex"));
+' /path/to/original-server.pem
+```
+
+If the original identity is unknown, the archive can still be verified locally.
 
 Keep the `file.sha256` from each completed backup with its workspace, meet and time
 on an independent system. Supply that digest with `--sha256` to verify or restore a
