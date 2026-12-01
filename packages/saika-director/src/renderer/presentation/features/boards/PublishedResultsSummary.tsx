@@ -82,7 +82,13 @@ export function PublishedResultsSummary({
       {current && (
         <>
           <p className="text-sm text-vscode-dimmed">
-            {error ? 'Last successful update' : 'Updated'}: {new Date(current.checkedAt).toLocaleString()}
+            {error ? 'Last successful update' : 'Updated'}{' '}
+            <time dateTime={current.checkedAt}>
+              {new Date(current.checkedAt).toLocaleString(undefined, { timeZoneName: 'short' })}
+            </time>
+          </p>
+          <p className="break-all text-sm text-vscode-dimmed">
+            Result list revision <code>{current.snapshotRevision}</code>
           </p>
           {!error && current.postedAt && (
             <p className="text-sm">

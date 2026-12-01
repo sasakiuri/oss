@@ -111,6 +111,8 @@ describe('PublishedResultsSummary', () => {
   it('withdraws the official label on failure while retaining the last rows, then recovers', async () => {
     render(<PublishedResultsSummary eventId="event" resultScope="QUALIFICATION" />);
     await flush();
+    const firstRevision = response().data.snapshotRevision;
+    expect(screen.getByText(firstRevision)).toBeVisible();
     getBoardSnapshot.mockRejectedValue(new Error('Offline'));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2000);
@@ -119,12 +121,23 @@ describe('PublishedResultsSummary', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(screen.getByText('625.4')).toBeInTheDocument();
     expect(screen.queryByText(/Protest deadline:/)).not.toBeInTheDocument();
-    getBoardSnapshot.mockResolvedValue(response());
+    expect(screen.getByText(firstRevision)).toBeVisible();
+    expect(screen.getByText(/Last successful update/).querySelector('time')).toHaveAttribute(
+      'datetime',
+      response().data.checkedAt,
+    );
+    const nextRevision = 'b'.repeat(64);
+    getBoardSnapshot.mockResolvedValue(
+      response({ snapshotRevision: nextRevision, checkedAt: '2026-09-10T03:00:00.000Z' }),
+    );
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2000);
     });
     expect(screen.getByRole('status')).toHaveTextContent('Official');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByText(firstRevision)).toBeNull();
+    expect(screen.getByText(nextRevision)).toBeVisible();
+    expect(screen.getByText(/Updated/).querySelector('time')).toHaveAttribute('datetime', '2026-09-10T03:00:00.000Z');
   });
 
   it('times out a stalled update and ignores its later response', async () => {
