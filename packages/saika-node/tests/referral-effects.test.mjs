@@ -4,10 +4,10 @@ import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { officialGrantTerms } from '../src/auth.mjs';
 import { authorityPayloadDigest as digest } from '../src/procedure-validation.mjs';
-import { setup, sample } from './support/deliberation.mjs';
+import { fixtureTime, setup, sample } from './support/deliberation.mjs';
 
-function issued(t) {
-  const f = setup(t);
+function issued(t, { manual = false } = {}) {
+  const f = setup(t, manual ? { permittedEffectKinds: ['MANUAL_OUTCOME_ONLY'] } : {});
   const { ownerNodeId, ownerEpoch } = f.store;
   f.db.exec(
     'CREATE TABLE procedure_owner(singleton INTEGER PRIMARY KEY,node TEXT NOT NULL,epoch TEXT NOT NULL) STRICT',
@@ -15,10 +15,24 @@ function issued(t) {
   f.db.prepare('INSERT INTO procedure_owner VALUES(1,?,?)').run(ownerNodeId, ownerEpoch);
   const appeal = f.store.resolvePolicy(f.workspace, f.scope.meetId, f.policy.policyId).bundle.appealPolicies[0];
   appeal.automaticStay = 'NONE';
-  const v = f.open(),
+  const v = f.open(
+      manual
+        ? (proposal) => {
+            proposal.effects = ['Countersign the revised minutes', 'File the signed addendum'].map((description) => ({
+              effectId: randomUUID(),
+              target: proposal.affectedTargets[0],
+              kind: 'MANUAL_OUTCOME_ONLY',
+              payload: { description, automaticApplication: false, evidenceRefs: [f.evidence] },
+            }));
+          }
+        : undefined,
+    ),
     votes = [v.vote(f.officials[0], 'YES'), v.vote(f.officials[1], 'YES')];
   const decision = v.issue(v.close(2), votes);
-  const actor = { ...f.officials[2], referralOwner: { nodeId: ownerNodeId, epoch: ownerEpoch } };
+  const actor = {
+    ...f.officials[2],
+    [manual ? 'manualOutcomeOwner' : 'referralOwner']: { nodeId: ownerNodeId, epoch: ownerEpoch },
+  };
   f.register({
     ...f.appointments[2],
     generation: String(BigInt(f.appointments[2].generation) + 1n),
@@ -35,9 +49,16 @@ function issued(t) {
     ownerNodeId,
     ownerEpoch,
     applicationRevision: '1',
-    resultingRevision: String(BigInt(p.affectedTargets[0].expectedRevision) + 2n),
+    resultingRevision: String(BigInt(p.affectedTargets[0].expectedRevision) + (manual ? 1n : 2n)),
     status: 'APPLIED',
-    evidenceRefs: [],
+    evidenceRefs: manual ? [f.evidence] : [],
+    ...(manual && {
+      manualReconciliation: {
+        personId: actor.personId,
+        observedAt: new Date(fixtureTime).toISOString(),
+        statement: 'I checked the signed copy against the approved minutes.',
+      },
+    }),
   };
   const record = (r = receipt, a = actor) => f.apply('RecordDecisionApplication', { receipt: r }, a);
   const confirm = (ids, extra = {}) =>
@@ -171,4 +192,91 @@ test('a failed receipt insertion rolls back the local referral and case update t
   f.db.exec('DROP TRIGGER fail_referral_receipt');
   record();
   assert.equal(f.entries.getCase(f.workspace, f.clerk, f.caseId).caseRevision, receipt.resultingRevision);
+});
+
+test('manual outcomes retain their restrictions until the designated owner attests to every effect on the same case head', (t) => {
+  const { f, decision, actor, receipt, record, confirm, status } = issued(t, { manual: true });
+  const before = f.entries.getCase(f.workspace, f.clerk, f.caseId);
+  const desk = () => f.store.caseDesk(f.workspace, actor, f.caseId).deskActions;
+  assert.equal(desk().decisionEffectStatus, 'MANUAL_RECONCILIATION_REQUIRED');
+  const { manualOutcomeOwner, ...ordinary } = actor;
+  assert.throws(() => record(receipt, { ...ordinary, referralOwner: manualOutcomeOwner }), {
+    code: 'TARGET_OWNER_MANDATE_REQUIRED',
+  });
+  for (const change of [
+    { manualReconciliation: undefined },
+    { evidenceRefs: [] },
+    { status: 'STORED' },
+    { manualReconciliation: { ...receipt.manualReconciliation, personId: randomUUID() } },
+    {
+      manualReconciliation: { ...receipt.manualReconciliation, observedAt: new Date(fixtureTime + 1000).toISOString() },
+    },
+    { evidenceRefs: [{ kind: 'DOCUMENT', digest: digest('unavailable') }] },
+    { resultingRevision: String(BigInt(before.caseRevision) + 1n) },
+    { proposalDigest: digest('stale') },
+  ])
+    assert.throws(() => record({ ...receipt, ...change }));
+  assert.throws(() => confirm([]), { code: 'APPLICATION_RECEIPT_SET_MISMATCH' });
+  const first = record();
+  assert.deepEqual(record(), first);
+  assert.deepEqual(f.store.get(f.workspace, actor, 'application-receipts', first.id), receipt);
+  assert.throws(
+    () =>
+      record({
+        ...receipt,
+        manualReconciliation: { ...receipt.manualReconciliation, statement: 'Different conclusion.' },
+      }),
+    { code: 'APPLICATION_RECEIPT_CONFLICT' },
+  );
+  assert.throws(() => confirm([first.id]), { code: 'APPLICATION_RECEIPT_SET_MISMATCH' });
+  const second = record({ ...receipt, effectId: decision.proposal.effects[1].effectId });
+  assert.throws(() => confirm([first.id, first.id]), { code: 'APPLICATION_RECEIPT_SET_MISMATCH' });
+  assert.equal(status().effectStatus, 'MANUAL_RECONCILIATION_REQUIRED');
+  assert.deepEqual(status().pendingTargetIds, [f.caseId]);
+  assert.equal(confirm([second.id, first.id]).id, decision.decisionId);
+  assert.deepEqual(confirm([first.id, second.id]), confirm([second.id, first.id]));
+  assert.equal(desk().decisionEffectStatus, 'APPLIED');
+  assert.deepEqual(status().pendingTargetIds, []);
+  assert.equal(status().noticeState, 'PENDING');
+  assert.deepEqual(f.entries.getCase(f.workspace, f.clerk, f.caseId), before);
+  assert.equal(f.db.prepare("SELECT count(*) AS n FROM procedure_records WHERE kind='referral-register'").get().n, 0);
+});
+test('manual reconciliation remains pending when the case changes after attestation', (t) => {
+  const { decision, receipt, record, confirm, newEvidence, status } = issued(t, { manual: true });
+  const ids = decision.proposal.effects.map(({ effectId }) => record({ ...receipt, effectId }).id);
+  newEvidence();
+  assert.throws(() => confirm(ids), { code: 'APPLICATION_HEAD_STALE' });
+  assert.equal(status().effectStatus, 'MANUAL_RECONCILIATION_REQUIRED');
+});
+test('a manual proposal requires an adopted effect, a description and accessible source evidence', (t) => {
+  for (const withPolicy of [true, false]) {
+    const f = setup(t, withPolicy ? { permittedEffectKinds: ['MANUAL_OUTCOME_ONLY'] } : {});
+    f.route();
+    const cut = f.freeze();
+    const propose = (payload) =>
+      f.proposal(cut, (p) => {
+        p.effects[0] = {
+          ...p.effects[0],
+          kind: 'MANUAL_OUTCOME_ONLY',
+          payload: {
+            description: 'Record paper addendum',
+            automaticApplication: false,
+            evidenceRefs: [f.evidence],
+            ...payload,
+          },
+        };
+      });
+    if (!withPolicy) {
+      assert.throws(() => propose({}), { code: 'EFFECT_UNAVAILABLE' });
+      continue;
+    }
+    for (const payload of [
+      { automaticApplication: true },
+      { description: ' ' },
+      { evidenceRefs: [] },
+      { evidenceRefs: [{ kind: 'DOCUMENT', digest: digest('absent') }] },
+    ])
+      assert.throws(() => propose(payload));
+    assert.equal(propose({}).effects[0].payload.automaticApplication, false);
+  }
 });

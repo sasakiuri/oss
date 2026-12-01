@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
+import { verifyManualOutcome } from './manual-outcome.mjs';
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
 import { authorityPayloadDigest as digest } from '../../src/procedure-validation.mjs';
 
@@ -111,6 +112,7 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
     minimumDistinctMembers: 1,
     quorumRequired: 1,
     decisionKind: 'OTHER',
+    permittedEffectKinds: ['REFERRAL_ONLY', 'MANUAL_OUTCOME_ONLY'],
   };
   await register('RegisterAuthorityPolicy', { policy: individual, approvalEvidence: refs }, individual.policyId);
   Object.assign(bundle, {
@@ -184,7 +186,7 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
       },
     ],
   });
-  async function draft(caseId, routed, cut, policy) {
+  async function draft(caseId, routed, cut, policy, manualOutcome) {
     const { proposal } = example('DraftDecision');
     const target = {
       targetId: caseId,
@@ -216,6 +218,8 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
       noticePolicyId: policy.noticePolicyId,
       appealPolicyId: policy.appealPolicyId,
     });
+    if (manualOutcome)
+      proposal.effects = [{ effectId: randomUUID(), target, kind: 'MANUAL_OUTCOME_ONLY', payload: manualOutcome }];
     seal(proposal, 'proposalDigest');
     await actOn(caseId)('DraftDecision', { proposal });
     return proposal;
@@ -581,6 +585,24 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
   assert.equal((await read({ kind: 'cases', id: appealId })).lifecycle, 'OPEN');
   saveGrants({ ...official, caseIds: [randomUUID()] });
   assert.equal((await call('GET', '/commands/' + issue.commandId)).status, 404);
+  await verifyManualOutcome({
+    call,
+    command,
+    send,
+    acted,
+    read,
+    actOn,
+    draft,
+    saveGrants,
+    grant,
+    official,
+    config,
+    refs,
+    individual,
+    scope,
+    filing: example('RecordCaseReceipt'),
+    authority: firstIssue.payload.authority,
+  });
   saveGrants(registrar);
   const specialist = {
     ...policy,

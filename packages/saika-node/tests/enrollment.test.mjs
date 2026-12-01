@@ -226,34 +226,35 @@ test('operator-verified enrollment and revocation', async (t) => {
       assert.equal(ledger()[0].revocationAuthorizationRef, revoke.authorizationRef);
     },
   );
-  await t.test('reissuing an official grant requires the same referral owner and epoch', () => {
-    const referralOwner = { nodeId: randomUUID(), epoch: randomUUID() };
-    json('official-node.json', {
-      ...config,
-      nodeId: referralOwner.nodeId,
-      ownerEpoch: referralOwner.epoch,
-      grants: 'official-grants.json',
+  for (const field of ['referralOwner', 'manualOutcomeOwner'])
+    await t.test('reissuing an official grant requires the same ' + field + ' and epoch', () => {
+      const referralOwner = { nodeId: randomUUID(), epoch: randomUUID() };
+      json('official-node.json', {
+        ...config,
+        nodeId: referralOwner.nodeId,
+        ownerEpoch: referralOwner.epoch,
+        grants: 'official-grants.json',
+      });
+      json('official-grants.json', []);
+      const official = { ...request, grantId: randomUUID(), permission: 'procedure-official', caseIds: [randomUUID()] };
+      const issued = { ...official, [field]: referralOwner };
+      const options = {
+        ...opts,
+        config: file('official-node.json'),
+        request: file('official.json'),
+        tokenFile: file(field + '.token'),
+      };
+      json('official.json', issued);
+      assert.equal(enroll('issue', options), 'issued');
+      assert.equal(enroll('issue', options), 'already-issued');
+      const saved = readFileSync(file('official-grants.json'));
+      assert.deepEqual(JSON.parse(saved)[0][field], referralOwner);
+      json('official.json', official);
+      assert.throws(() => enroll('issue', options), {
+        message: 'Grant ID has already been used with revoked or different terms',
+      });
+      assert.deepEqual(readFileSync(file('official-grants.json')), saved);
     });
-    json('official-grants.json', []);
-    const official = { ...request, grantId: randomUUID(), permission: 'procedure-official', caseIds: [randomUUID()] };
-    const issued = { ...official, referralOwner };
-    const options = {
-      ...opts,
-      config: file('official-node.json'),
-      request: file('official.json'),
-      tokenFile: file('official.token'),
-    };
-    json('official.json', issued);
-    assert.equal(enroll('issue', options), 'issued');
-    assert.equal(enroll('issue', options), 'already-issued');
-    const saved = readFileSync(file('official-grants.json'));
-    assert.deepEqual(JSON.parse(saved)[0].referralOwner, referralOwner);
-    json('official.json', official);
-    assert.throws(() => enroll('issue', options), {
-      message: 'Grant ID has already been used with revoked or different terms',
-    });
-    assert.deepEqual(readFileSync(file('official-grants.json')), saved);
-  });
   await t.test('independent parallel issuances preserve each other and malformed ledgers stay untouched', async () => {
     const terms = ['case-clerk', 'evidence-submitter', 'authority-registrar'].map((permission, i) => ({
       ...request,

@@ -2,7 +2,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
 import { historicalNoticePolicy, pinNoticePolicy, recordDecisionNotice } from './decision-notices.mjs';
-import { applyReferralEffect } from './referral-effects.mjs';
+import { applyDecisionEffects } from './decision-application.mjs';
 import { recordCaseDisposition } from './case-disposition.mjs';
 import { containsScope } from './rule-manifest.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
@@ -527,7 +527,7 @@ export class DeliberationStore {
       now: this.clock(),
     });
   }
-  #referral(w, actor, cmd, bytes) {
+  #applyDecision(w, actor, cmd, bytes) {
     const rid = cmd.payload.decisionId ?? cmd.payload.receipt.decisionId;
     const { caseId, value: decision } = this.#row(w, 'decisions', rid);
     requireValue(cmd.targetId === caseId || cmd.targetId === rid, 'COMMAND_TARGET_MISMATCH', 422);
@@ -544,7 +544,7 @@ export class DeliberationStore {
       return row.value;
     };
     const now = new Date(this.clock()).toISOString();
-    return applyReferralEffect({
+    return applyDecisionEffects({
       db: this.db,
       cmd,
       actor,
@@ -613,7 +613,7 @@ export class DeliberationStore {
     requireValue(w === cmd.workspaceId, 'NOT_FOUND', 404);
     const { operation: op, payload: x, commandId } = cmd;
     if (op === 'RecordDecisionApplication' || op === 'ConfirmDecisionApplication')
-      return this.#referral(w, actor, cmd, bytes);
+      return this.#applyDecision(w, actor, cmd, bytes);
     if (op === 'RecordDecisionNotice') return this.#notice(w, actor, cmd, bytes);
     if (op === 'LinkCases') return this.#linkCases(w, actor, cmd, bytes);
     let id = x.caseId ?? x.snapshot?.caseId ?? x.proposal?.caseId;
@@ -874,9 +874,21 @@ export class DeliberationStore {
               t.ownerEpoch === this.ownerEpoch &&
               t.expectedRevision === current.caseRevision,
           ) &&
-          p.effects.every((e) => e.kind === 'REFERRAL_ONLY' && policy.permittedEffectKinds.includes(e.kind)),
+          p.effects.every((e) => policy.permittedEffectKinds.includes(e.kind)) &&
+          ((p.effects.length === 1 && p.effects[0].kind === 'REFERRAL_ONLY') ||
+            p.effects.every((e) => e.kind === 'MANUAL_OUTCOME_ONLY')),
         'EFFECT_UNAVAILABLE',
       );
+      for (const effect of p.effects) {
+        if (effect.kind !== 'MANUAL_OUTCOME_ONLY') continue;
+        requireValue(
+          effect.payload.description.trim() && effect.payload.evidenceRefs.length,
+          'MANUAL_OUTCOME_EVIDENCE_REQUIRED',
+          422,
+        );
+        for (const ref of effect.payload.evidenceRefs)
+          this.blobs.content(w, actor.principalId, ref.digest, current.scope);
+      }
       return save('decision-proposals', p.proposalId, 1, p);
     }
     if (op === 'RecordConsultation') {
@@ -1171,6 +1183,8 @@ export class DeliberationStore {
       recordOrigin: 'NATIVE_ISSUANCE',
     };
     const ref = save('decisions', commandId, 1, validateRecord('DecisionRecord', decision));
+    const effectStatus =
+      proposal.effects[0].kind === 'MANUAL_OUTCOME_ONLY' ? 'MANUAL_RECONCILIATION_REQUIRED' : 'PENDING';
     const noticePin = pinNoticePolicy(this.db, w, decision, current, policy, bundle);
     save('decision-notice-policy', commandId, 1, noticePin);
     save(
@@ -1181,7 +1195,7 @@ export class DeliberationStore {
         decisionId: commandId,
         statusRevision: '1',
         currentHeadId: commandId,
-        effectStatus: 'PENDING',
+        effectStatus,
         reviewStatus: 'CURRENT',
         stayedEffectIds: [],
         pendingTargetIds: proposal.affectedTargets.map((t) => t.targetId),
@@ -1196,7 +1210,7 @@ export class DeliberationStore {
       noticePolicyId: proposal.noticePolicyId,
       reportState: 'PENDING_REVIEW',
       noticeState: 'PENDING',
-      applicationState: 'PENDING',
+      applicationState: effectStatus,
     });
     this.#change(
       w,
@@ -1227,6 +1241,9 @@ export class DeliberationStore {
   caseDesk(w, actor, id) {
     const current = this.get(w, actor, 'cases', id);
     const actions = {
+      ...(current.decisionHeadId && {
+        decisionEffectStatus: this.#row(w, 'decision-status', current.decisionHeadId).value.effectStatus,
+      }),
       routePolicyIds: [],
       canLink: false,
       referralAuthorities: [],

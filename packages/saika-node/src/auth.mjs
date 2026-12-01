@@ -18,10 +18,14 @@ export function officialGrantTerms(grant) {
   for (const id of caseIds) validateRecord('Id', id);
   validateRecord('Id', personId);
   const terms = { personId, caseIds: [...caseIds].sort() };
-  if (grant.referralOwner !== undefined) {
-    const binding = grant.referralOwner;
-    if (!binding || Object.keys(binding).length !== 2) throw new ApiError(403, 'INVALID_REFERRAL_OWNER_BINDING');
-    terms.referralOwner = { nodeId: validateRecord('Id', binding.nodeId), epoch: validateRecord('Id', binding.epoch) };
+  for (const [field, error] of [
+    ['referralOwner', 'INVALID_REFERRAL_OWNER_BINDING'],
+    ['manualOutcomeOwner', 'INVALID_MANUAL_OWNER_BINDING'],
+  ]) {
+    const binding = grant[field];
+    if (binding === undefined) continue;
+    if (!binding || Object.keys(binding).length !== 2) throw new ApiError(403, error);
+    terms[field] = { nodeId: validateRecord('Id', binding.nodeId), epoch: validateRecord('Id', binding.epoch) };
   }
   return terms;
 }

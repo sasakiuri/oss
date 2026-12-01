@@ -139,7 +139,7 @@ export class BallotDeskClient {
       proposal.evidenceCutDigest !== hearing.evidenceCutDigest ||
       proposal.effects.some((e) => e.target.targetId !== hearing.caseId)
     )
-      throw new Error('The referral proposal does not match this hearing.');
+      throw new Error('The decision proposal does not match this hearing.');
     const [filing, evidence] = await Promise.all([
       this.connection.exchange('/api/v3/resources/cases/' + hearing.caseId).then((value) => ballotCase.parse(value)),
       this.connection

@@ -1,0 +1,300 @@
+// SPDX-License-Identifier: MIT
+import { isDeepStrictEqual } from 'node:util';
+import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
+import { ApiError, resourceRef, validateRecord } from './wire.mjs';
+
+function requireValue(value, code, status = 409) {
+  if (!value) throw new ApiError(status, code);
+}
+
+/** Each command runs in the target owner's SQLite transaction, after the case, mandate and conflict checks. */
+export function applyDecisionEffects(context) {
+  const { db, cmd, actor, decision, current, status, outbox, policy, ownerNodeId, ownerEpoch, save, recordActor } =
+    context;
+  const { operation, payload } = cmd;
+  const confirming = operation === 'ConfirmDecisionApplication';
+  const request = confirming ? payload : payload.receipt;
+  const { proposal, authority, decisionId, decisionRevision } = decision;
+  const { proposalDigest, ...proposalBody } = proposal;
+  const target = proposal.affectedTargets[0],
+    effect = proposal.effects[0];
+  requireValue(
+    decision.statusAtRecord === 'ISSUED' &&
+      decision.recordOrigin === 'NATIVE_ISSUANCE' &&
+      current.decisionHeadId === decisionId &&
+      current.lifecycle === 'DECIDED' &&
+      current.admissibility === 'ADMISSIBLE' &&
+      status.currentHeadId === decisionId &&
+      status.reviewStatus === 'CURRENT' &&
+      !status.stayedEffectIds.length &&
+      request.decisionRevision === decisionRevision &&
+      request.decisionId === decisionId,
+    'DECISION_NOT_CURRENT',
+  );
+  requireValue(
+    digest(proposalBody) === proposalDigest &&
+      proposal.affectedTargets.length === 1 &&
+      target.targetKind === 'PROCEDURE' &&
+      target.targetId === current.caseId &&
+      proposal.effects.every(
+        (e) => isDeepStrictEqual(e.target, target) && policy.permittedEffectKinds.includes(e.kind),
+      ) &&
+      target.expectedRevision === proposal.expectedCaseRevision,
+    'EFFECT_UNAVAILABLE',
+  );
+  requireValue(
+    outbox.decisionId === decisionId &&
+      isDeepStrictEqual(
+        outbox.effects,
+        proposal.effects.map((e) => e.effectId),
+      ),
+    'APPLICATION_OUTBOX_MISMATCH',
+  );
+  const registered =
+    db.prepare("SELECT 1 FROM sqlite_schema WHERE name='procedure_owner'").get() &&
+    db.prepare('SELECT node,epoch FROM procedure_owner WHERE singleton=1').get();
+  requireValue(
+    registered &&
+      registered.node === ownerNodeId &&
+      registered.epoch === ownerEpoch &&
+      target.ownerNodeId === ownerNodeId &&
+      target.ownerEpoch === ownerEpoch,
+    'TARGET_OWNER_STALE',
+  );
+  const manual = proposal.effects.every((e) => e.kind === 'MANUAL_OUTCOME_ONLY');
+  requireValue(manual || (proposal.effects.length === 1 && effect.kind === 'REFERRAL_ONLY'), 'EFFECT_UNAVAILABLE');
+  const binding = manual ? actor.manualOutcomeOwner : actor.referralOwner;
+  if (!confirming)
+    requireValue(binding?.nodeId === ownerNodeId && binding.epoch === ownerEpoch, 'TARGET_OWNER_MANDATE_REQUIRED', 403);
+  const targetSetDigest = digest(proposal.affectedTargets);
+  requireValue(request.targetSetDigest === targetSetDigest, 'TARGET_SET_MISMATCH');
+  const issuedRevision = BigInt(target.expectedRevision) + 1n;
+  const issuedDigest = digest({
+    previous: proposal.factsDigest,
+    event: { decisionId, cutDigest: authority.ballotCutDigest ?? proposal.evidenceCutDigest, proposalDigest },
+  });
+  const state = { issuedRevision, issuedDigest, targetSetDigest };
+  const result = manual ? manualOutcome(context, state) : referral(context, state);
+  if (!confirming) return result;
+  const receiptIds = result;
+  const pending = manual ? 'MANUAL_RECONCILIATION_REQUIRED' : 'PENDING';
+  if (
+    status.effectStatus === 'APPLIED' &&
+    status.pendingTargetIds.length === 0 &&
+    outbox.applicationState === 'APPLIED' &&
+    isDeepStrictEqual(outbox.applicationReceiptIds, receiptIds)
+  )
+    return resourceRef('decision-status', decisionId);
+  requireValue(
+    outbox.applicationState === pending &&
+      status.effectStatus === pending &&
+      isDeepStrictEqual(status.pendingTargetIds, [current.caseId]),
+    'APPLICATION_STATUS_STALE',
+  );
+  recordActor();
+  const next = String(BigInt(status.statusRevision) + 1n);
+  const outboxVersion = db
+    .prepare(
+      "SELECT CAST(MAX(version) AS TEXT) AS n FROM procedure_records WHERE workspace=? AND kind='decision-outbox' AND id=?",
+    )
+    .get(cmd.workspaceId, decisionId).n;
+  save('decision-outbox', decisionId, BigInt(outboxVersion) + 1n, {
+    ...outbox,
+    applicationState: 'APPLIED',
+    applicationReceiptIds: receiptIds,
+  });
+  return save('decision-status', decisionId, next, {
+    ...status,
+    statusRevision: next,
+    effectStatus: 'APPLIED',
+    pendingTargetIds: [],
+  });
+}
+
+function referral(
+  {
+    db,
+    cmd,
+    actor,
+    decision,
+    current,
+    status,
+    outbox,
+    ownerNodeId,
+    ownerEpoch,
+    get,
+    save,
+    change,
+    verifyEvidence,
+    recordActor,
+    now,
+  },
+  { issuedRevision, issuedDigest, targetSetDigest },
+) {
+  const { operation, payload, commandId } = cmd;
+  const confirming = operation === 'ConfirmDecisionApplication';
+  const request = confirming ? payload : payload.receipt;
+  const { proposal, decisionId, decisionRevision } = decision;
+  const { proposalDigest } = proposal;
+  const target = proposal.affectedTargets[0],
+    effect = proposal.effects[0];
+  const resultingRevision = String(issuedRevision + 1n);
+  const { referralId, externalAuthorityName } = effect.payload;
+  const event = {
+    decisionId,
+    decisionRevision,
+    proposalDigest,
+    targetSetDigest,
+    effectId: effect.effectId,
+    referralId,
+    externalAuthorityName,
+  };
+  const appliedDigest = digest({ previous: issuedDigest, event });
+  const existing = db
+    .prepare("SELECT case_id,record FROM procedure_records WHERE workspace=? AND kind='referral-register' AND id=?")
+    .get(cmd.workspaceId, referralId);
+  const entry = existing && JSON.parse(existing.record);
+  if (entry)
+    requireValue(existing.case_id === current.caseId && isDeepStrictEqual(entry.event, event), 'REFERRAL_ID_CONFLICT');
+  if (!confirming) {
+    requireValue(request.status === 'APPLIED', 'APPLICATION_STATUS_UNAVAILABLE', 422);
+    const receipt = validateRecord('ApplicationReceipt', {
+      decisionId,
+      decisionRevision,
+      proposalDigest,
+      targetSetDigest,
+      effectId: effect.effectId,
+      targetId: target.targetId,
+      ownerNodeId,
+      ownerEpoch,
+      applicationRevision: '1',
+      resultingRevision,
+      status: 'APPLIED',
+      evidenceRefs: request.evidenceRefs,
+    });
+    requireValue(isDeepStrictEqual(request, receipt), 'APPLICATION_RECEIPT_MISMATCH');
+    if (entry) {
+      requireValue(
+        isDeepStrictEqual(get('application-receipts', entry.receiptId), receipt),
+        'APPLICATION_RECEIPT_CONFLICT',
+      );
+      return resourceRef('application-receipts', entry.receiptId);
+    }
+    requireValue(
+      outbox.applicationState === 'PENDING' &&
+        status.effectStatus === 'PENDING' &&
+        isDeepStrictEqual(status.pendingTargetIds, [current.caseId]) &&
+        current.caseRevision === String(issuedRevision) &&
+        current.caseDigest === issuedDigest,
+      'TARGET_REVISION_STALE',
+    );
+    for (const ref of receipt.evidenceRefs) verifyEvidence(ref);
+    recordActor();
+    save('referral-register', referralId, 1, {
+      event,
+      receiptId: commandId,
+      ownerNodeId,
+      ownerEpoch,
+      appliedByPersonId: actor.personId,
+      appliedAt: now,
+      caseRevision: resultingRevision,
+      caseDigest: appliedDigest,
+    });
+    change(event);
+    return save('application-receipts', commandId, 1, receipt);
+  }
+  requireValue(entry && isDeepStrictEqual(payload.receiptIds, [entry.receiptId]), 'APPLICATION_RECEIPT_SET_MISMATCH');
+  const receipt = get('application-receipts', entry.receiptId);
+  requireValue(
+    receipt.status === 'APPLIED' &&
+      receipt.decisionId === decisionId &&
+      receipt.decisionRevision === decisionRevision &&
+      receipt.effectId === effect.effectId &&
+      receipt.targetId === current.caseId &&
+      receipt.proposalDigest === proposalDigest &&
+      receipt.ownerNodeId === ownerNodeId &&
+      receipt.ownerEpoch === ownerEpoch &&
+      receipt.targetSetDigest === targetSetDigest &&
+      receipt.resultingRevision === resultingRevision &&
+      entry.caseRevision === resultingRevision &&
+      entry.caseDigest === appliedDigest &&
+      current.caseRevision === resultingRevision &&
+      current.caseDigest === appliedDigest,
+    'APPLICATION_HEAD_STALE',
+  );
+  return [entry.receiptId];
+}
+
+function manualOutcome(
+  { db, cmd, actor, decision, current, status, outbox, save, verifyEvidence, recordActor, now },
+  { issuedRevision, issuedDigest },
+) {
+  const { decisionId, decisionRevision, proposal } = decision;
+  const { effects, proposalDigest } = proposal;
+  const target = proposal.affectedTargets[0];
+  const confirming = cmd.operation === 'ConfirmDecisionApplication';
+  requireValue(
+    current.caseRevision === String(issuedRevision) && current.caseDigest === issuedDigest,
+    confirming ? 'APPLICATION_HEAD_STALE' : 'TARGET_REVISION_STALE',
+  );
+  const entries = db
+    .prepare(
+      `SELECT id,record FROM procedure_records WHERE workspace=? AND case_id=? AND kind='application-receipts'
+    AND json_extract(record,'$.decisionId')=?`,
+    )
+    .all(cmd.workspaceId, current.caseId, decisionId);
+  const receipts = new Map(
+    entries.map(({ id, record }) => {
+      const receipt = JSON.parse(record);
+      return [receipt.effectId, { id, receipt }];
+    }),
+  );
+  if (confirming) {
+    const receiptIds = effects.map((effect) => receipts.get(effect.effectId)?.id);
+    requireValue(
+      receiptIds.every(Boolean) &&
+        receiptIds.length === cmd.payload.receiptIds.length &&
+        isDeepStrictEqual([...receiptIds].sort(), [...cmd.payload.receiptIds].sort()),
+      'APPLICATION_RECEIPT_SET_MISMATCH',
+    );
+    return receiptIds;
+  }
+  const receipt = cmd.payload.receipt;
+  const attestation = receipt.manualReconciliation;
+  requireValue(
+    attestation &&
+      attestation.personId === actor.personId &&
+      attestation.statement.trim() &&
+      Date.parse(attestation.observedAt) >= Date.parse(decision.issuedAt.recordedAt) &&
+      Date.parse(attestation.observedAt) <= Date.parse(now) &&
+      receipt.evidenceRefs.length,
+    'MANUAL_RECONCILIATION_PROOF_REQUIRED',
+    422,
+  );
+  requireValue(
+    receipt.status === 'APPLIED' &&
+      receipt.decisionRevision === decisionRevision &&
+      receipt.proposalDigest === proposalDigest &&
+      receipt.targetId === target.targetId &&
+      receipt.ownerNodeId === target.ownerNodeId &&
+      receipt.ownerEpoch === target.ownerEpoch &&
+      receipt.applicationRevision === '1' &&
+      receipt.resultingRevision === current.caseRevision &&
+      effects.some((effect) => effect.effectId === receipt.effectId),
+    'APPLICATION_RECEIPT_MISMATCH',
+  );
+  const existing = receipts.get(receipt.effectId);
+  if (existing) {
+    requireValue(isDeepStrictEqual(existing.receipt, receipt), 'APPLICATION_RECEIPT_CONFLICT');
+    return resourceRef('application-receipts', existing.id);
+  }
+  requireValue(
+    status.effectStatus === 'MANUAL_RECONCILIATION_REQUIRED' &&
+      outbox.applicationState === status.effectStatus &&
+      isDeepStrictEqual(status.pendingTargetIds, [current.caseId]),
+    'APPLICATION_STATUS_STALE',
+  );
+  for (const ref of receipt.evidenceRefs) verifyEvidence(ref);
+  recordActor();
+  return save('application-receipts', cmd.commandId, 1, receipt);
+}

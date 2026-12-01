@@ -11,7 +11,7 @@ export function HearingRecord({ detail }: { detail: BallotHearing | IndividualDe
   const attachments = [...new Map(sources.map((ref) => [ref.kind + ref.digest, ref])).values()];
   return (
     <>
-      <h2 className="font-semibold">{panel ? 'Referral hearing' : 'Individual referral decision'}</h2>
+      <h2 className="font-semibold">{panel ? 'Panel hearing' : 'Individual decision'}</h2>
       <p>
         Case {view.caseId} · {detail.filing.caseKind} · Current revision {detail.filing.caseRevision}
       </p>
@@ -32,7 +32,21 @@ export function HearingRecord({ detail }: { detail: BallotHearing | IndividualDe
       <h3 className="font-semibold">Proposal {view.proposalId}</h3>
       <p>Findings · {detail.proposal.findings}</p>
       <p>Reasoning · {detail.proposal.reasoning}</p>
-      <p>Referral to {detail.proposal.effects.map((effect) => effect.payload.externalAuthorityName).join(', ')}</p>
+      {detail.proposal.effects.map((effect) =>
+        effect.kind === 'REFERRAL_ONLY' ? (
+          <p key={effect.effectId}>Referral to {effect.payload.externalAuthorityName}</p>
+        ) : (
+          <div key={effect.effectId}>
+            <p>Manual outcome · {effect.payload.description}</p>
+            <p>The designated official must reconcile this outcome with the source records.</p>
+            {effect.payload.evidenceRefs.map((source) => (
+              <p className="break-all" key={source.kind + source.digest}>
+                Outcome evidence · {source.kind} · {source.digest}
+              </p>
+            ))}
+          </div>
+        ),
+      )}
       <p>Rule references · {detail.proposal.ruleRefs.map((ref) => ref.edition + ' ' + ref.clause).join(', ')}</p>
       <div className="space-y-1 break-all text-sm">
         <p>Proposal digest {view.proposalDigest}</p>

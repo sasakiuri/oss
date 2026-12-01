@@ -34,6 +34,7 @@ export const hearingState = ballotPins.extend({
     closedBallotIds: z.array(id).max(32),
   }),
 });
+const procedureTarget = z.object({ targetKind: z.literal('PROCEDURE'), targetId: id });
 export const proposalDetails = z.object({
   proposalId: id,
   caseId: id,
@@ -47,11 +48,24 @@ export const proposalDetails = z.object({
   ruleRefs: z.array(z.object({ edition: z.string(), clause: z.string() })),
   effects: z
     .array(
-      z.object({
-        kind: z.literal('REFERRAL_ONLY'),
-        target: z.object({ targetKind: z.literal('PROCEDURE'), targetId: id }),
-        payload: z.object({ externalAuthorityName: z.string(), referralId: id }),
-      }),
+      z.discriminatedUnion('kind', [
+        z.object({
+          effectId: id,
+          kind: z.literal('REFERRAL_ONLY'),
+          target: procedureTarget,
+          payload: z.object({ externalAuthorityName: z.string(), referralId: id }),
+        }),
+        z.object({
+          effectId: id,
+          kind: z.literal('MANUAL_OUTCOME_ONLY'),
+          target: procedureTarget,
+          payload: z.object({
+            description: z.string(),
+            evidenceRefs: deskReceipt.shape.evidenceRefs,
+            automaticApplication: z.literal(false),
+          }),
+        }),
+      ]),
     )
     .min(1),
 });

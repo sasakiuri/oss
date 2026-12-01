@@ -239,10 +239,10 @@ export function setup(t, overrides = {}, noticeOptions = {}) {
     edit(p);
     return get(apply('DraftDecision', { proposal: { ...p, proposalDigest: digest(p) } }));
   }
-  function open() {
+  function open(edit) {
     route();
     const cut = freeze(),
-      p = proposal(cut),
+      p = proposal(cut, edit),
       snapshot = panel(cut);
     const key = {
       proposalId: p.proposalId,

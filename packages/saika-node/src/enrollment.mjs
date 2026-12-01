@@ -233,10 +233,11 @@ export function enroll(action, { config: configFile, request: requestFile, certi
     );
     Object.assign(terms, officialGrantTerms(request), clerkGrantTerms(request));
     if (
-      terms.referralOwner &&
-      (terms.referralOwner.nodeId !== config.nodeId || terms.referralOwner.epoch !== config.ownerEpoch)
+      [terms.referralOwner, terms.manualOutcomeOwner].some(
+        (binding) => binding && (binding.nodeId !== config.nodeId || binding.epoch !== config.ownerEpoch),
+      )
     )
-      throw new Error('The requested referral owner differs from the registered local Node or epoch');
+      throw new Error('The requested target owner differs from the registered local Node or epoch');
   } else if (action === 'revoke') {
     if (certificate || tokenFile || (request.grantId !== undefined) === (request.tokenSha256 !== undefined)) {
       throw new Error('Revoke by one grant ID or legacy bearer hash');
@@ -278,6 +279,7 @@ export function enroll(action, { config: configFile, request: requestFile, certi
       if (
         entry.revokedAt ||
         !isDeepStrictEqual(entry.referralOwner, terms.referralOwner) ||
+        !isDeepStrictEqual(entry.manualOutcomeOwner, terms.manualOutcomeOwner) ||
         Object.entries(terms).some(([key, value]) => !isDeepStrictEqual(storedTerms[key], value))
       ) {
         throw new Error('Grant ID has already been used with revoked or different terms');

@@ -5,6 +5,9 @@ import { caseHandover, deskReceipt, receiptDeskId as id } from './receiptDesk.co
 export const procedureView = deskReceipt.extend({
   decisionHeadId: id.nullable(),
   deskActions: z.object({
+    decisionEffectStatus: z
+      .enum(['PENDING', 'PARTIALLY_APPLIED', 'APPLIED', 'MANUAL_RECONCILIATION_REQUIRED'])
+      .optional(),
     routePolicyIds: z.array(id),
     canLink: z.boolean(),
     referralAuthorities: z.array(z.string().min(1).max(200)).max(128),

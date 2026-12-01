@@ -253,12 +253,9 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
     'UNVERIFIED',
   );
   let handover;
-  await t.test(
-    'individual ruling, written challenge with fresh panel votes, appeal and documented handover over mTLS',
-    async () => {
-      handover = await verifyReferralHearing({ call, command, send, grant, saveGrants, approve, refs, config });
-    },
-  );
+  await t.test('individual ruling, panel challenge, appeal, handover and manual reconciliation over mTLS', async () => {
+    handover = await verifyReferralHearing({ call, command, send, grant, saveGrants, approve, refs, config });
+  });
   saveGrants(grant);
   await stop();
   await start('RECOVERY');

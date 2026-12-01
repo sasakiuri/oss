@@ -276,6 +276,14 @@ export function CaseProcedures({ session }: { session: BallotSession }) {
         <>
           <ReceiptDetails record={record} />
           <p>Case revision {record.caseRevision}</p>
+          {available?.decisionEffectStatus && (
+            <p role="status">
+              Decision effects ·{' '}
+              {available.decisionEffectStatus === 'MANUAL_RECONCILIATION_REQUIRED'
+                ? 'Manual reconciliation required'
+                : available.decisionEffectStatus.replaceAll('_', ' ').toLowerCase()}
+            </p>
+          )}
           <Button variant="secondary" size="sm" disabled={busy} onClick={() => void run(() => select(record.caseId))}>
             Reload case
           </Button>
