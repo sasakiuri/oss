@@ -221,6 +221,34 @@ entry and original bytes using the current grants. Its exit status is 0 for iden
 bytes, 2 for different bytes and 1 for an error. A digest comparison establishes byte
 identity. The clerk records the source and physical custody separately.
 
+### Preserve an upload for a case
+
+Enroll the custodian with permission `evidence-custodian`, their `personId`, assigned
+`caseIds`, `appointmentId` and `appointmentGeneration`. The current appointment must
+cover the case and authorize the requested operation. To place a hold, submit
+`HoldEvidence` with a new `holdId` as the command target, the `caseId`, a reason and
+the upload IDs in `evidenceIds`. All uploads must belong to the submitting account
+and cover the case. Read the record at `GET /api/v3/resources/evidence-holds/{id}`.
+
+If an unfinished upload expires under a hold, its status becomes `CANCELLED`.
+`retainedByHold: true` identifies the retained bytes. Read `acceptedOffset` for the
+number received and `expectedSize` for the number declared. An assigned custodian
+can read the received prefix at `GET /api/v3/resources/evidence-holds/{id}/uploads/{uploadId}/received`.
+The response gives its length and the original `Saika-Expected-Size`. The same route
+is available on a restored ledger. The retained bytes count against the quota.
+A new reservation that would exceed it returns HTTP 413 with `BLOB_QUOTA_EXCEEDED`.
+
+To release a hold, submit `ReleaseEvidenceHold` with the same target and `holdId`,
+`expectedHoldRevision: "1"`, the deciding authority's `authorityDecisionId` and a reason.
+The local operator must verify that decision and the clearance of retention obligations
+and pending proceedings. In the exact-payload approval, include the same
+`authorityDecisionId`, the decision's `evidenceRefs`, `clearanceEvidenceRefs`,
+`retentionCleared: true` and `proceedingsCleared: true`. The referenced documents must
+already be verified uploads of the releasing account covering the case.
+The record retains both the placement and the release. Normal expiry cleanup can
+reclaim the unfinished upload after its last hold is released. Verified originals
+and quarantined bytes keep their existing retention.
+
 ### Register an appointment or draft procedure bundle
 
 The operator may set `authorityApprovals` in the node configuration to the path of a

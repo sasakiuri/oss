@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { createHash } from 'node:crypto';
+import { EvidenceHolds } from './evidence-holds.mjs';
 import { containsScope } from './rule-manifest.mjs';
 
 const maximumChunkBytes = 1024 * 1024;
@@ -16,13 +17,14 @@ function storageSize(counter) {
   return Number(counter);
 }
 
-function session(row, now) {
+function session(row, now, retained = false) {
   const expired = row.state === 'OPEN' && row.expires_ms <= now;
   return {
     uploadId: row.upload_id,
     expectedDigest: row.expected_digest,
     expectedSize: String(row.expected_size),
-    acceptedOffset: String(expired ? 0 : row.accepted_offset),
+    acceptedOffset: String(expired && !retained ? 0 : row.accepted_offset),
+    ...(retained ? { retainedByHold: true } : {}),
     maximumChunkBytes,
     state: expired ? 'CANCELLED' : row.state,
     expiresAt: row.expires_at,
@@ -39,6 +41,7 @@ export class BlobStore {
     this.quotaBytes = quotaBytes;
     this.clock = clock;
     this.readOnly = readOnly;
+    this.holds = new EvidenceHolds(db, readOnly);
     if (readOnly) return;
     db.exec(`
       CREATE TABLE IF NOT EXISTS blob_uploads (
@@ -111,26 +114,25 @@ export class BlobStore {
     const now = this.clock();
     if (!Number.isFinite(expiresMs) || expiresMs <= now) throw failure(410, 'UPLOAD_EXPIRED');
     return this.#write(() => {
-      // Only unverified staging data expires. Quarantined bytes and verified originals remain in storage.
+      const expired = `state='OPEN' AND expires_ms <= ? AND NOT EXISTS (
+        SELECT 1 FROM active_evidence_hold_items h WHERE h.workspace=blob_uploads.workspace AND h.upload_id=blob_uploads.upload_id)`;
       this.db
         .prepare(
-          `DELETE FROM blob_chunks WHERE (workspace, upload_id) IN
-        (SELECT workspace, upload_id FROM blob_uploads WHERE state='OPEN' AND expires_ms <= ?)`,
+          `DELETE FROM blob_chunks WHERE (workspace,upload_id) IN
+        (SELECT workspace,upload_id FROM blob_uploads WHERE ${expired})`,
         )
         .run(now);
-      this.db
-        .prepare("UPDATE blob_uploads SET state='CANCELLED', accepted_offset=0 WHERE state='OPEN' AND expires_ms <= ?")
-        .run(now);
+      this.db.prepare(`UPDATE blob_uploads SET state='CANCELLED', accepted_offset=0 WHERE ${expired}`).run(now);
       const existing = this.db
         .prepare('SELECT owner FROM blob_uploads WHERE workspace=? AND upload_id=?')
         .get(workspace, payload.uploadId);
       if (existing) throw existing.owner === owner ? failure(409, 'UPLOAD_ID_CONFLICT') : failure(404, 'NOT_FOUND');
       const { used } = this.db
         .prepare(
-          `SELECT COALESCE(SUM(CASE WHEN state='OPEN' THEN expected_size ELSE accepted_offset END), 0) AS used
+          `SELECT COALESCE(SUM(CASE WHEN state='OPEN' AND expires_ms > ? THEN expected_size ELSE accepted_offset END), 0) AS used
         FROM blob_uploads`,
         )
-        .get();
+        .get(now);
       if (size > this.quotaBytes - used) throw failure(413, 'BLOB_QUOTA_EXCEEDED');
       this.db
         .prepare(
@@ -154,7 +156,9 @@ export class BlobStore {
   }
 
   get(workspace, owner, id) {
-    return session(this.#owned(workspace, owner, id), this.clock());
+    const row = this.#owned(workspace, owner, id);
+    const now = this.clock();
+    return session(row, now, row.state === 'OPEN' && row.expires_ms <= now && this.holds.retains(workspace, id));
   }
 
   list(workspace, owner, afterId, limit) {
@@ -266,6 +270,20 @@ export class BlobStore {
         .run(workspace, uploadId);
       return this.get(workspace, owner, uploadId);
     });
+  }
+
+  receivedPrefix(principal, holdId, uploadId) {
+    const hold = this.holds.get(principal, holdId);
+    if (hold.state !== 'ACTIVE' || !hold.evidenceIds.includes(uploadId)) throw failure(404, 'NOT_FOUND');
+    const row = this.db
+      .prepare('SELECT state,accepted_offset,expected_size FROM blob_uploads WHERE workspace=? AND upload_id=?')
+      .get(principal.workspaceId, uploadId);
+    if (!row || row.state !== 'OPEN') throw failure(409, 'OPEN_UPLOAD_REQUIRED');
+    return {
+      size: row.accepted_offset,
+      expectedSize: row.expected_size,
+      chunks: this.#download(principal.workspaceId, uploadId, row.accepted_offset),
+    };
   }
 
   content(workspace, owner, digest, requiredScope) {

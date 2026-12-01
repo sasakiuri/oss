@@ -21,6 +21,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
 import operations from '@sasakiuri/saika-protocol/v3/contracts/operation-registry.json' with { type: 'json' };
+import { permissions } from '../src/auth.mjs';
 import { NodeStore } from '../src/node-store.mjs';
 import { acquireWriterLease } from '../src/writer-lease.mjs';
 
@@ -330,13 +331,7 @@ test('every operation marked implemented is reachable under the scoped records-s
       validFrom: new Date(Date.now() - 60000).toISOString(),
       validUntil: new Date(Date.now() + 60000).toISOString(),
     }));
-    const grants = [
-      'procedure-official',
-      'case-clerk',
-      'authority-registrar',
-      'evidence-submitter',
-      'meeting-recorder',
-    ].flatMap((permission) =>
+    const grants = [...permissions].flatMap((permission) =>
       store.supportedCommands({
         ...principal,
         permission,

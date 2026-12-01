@@ -14,6 +14,7 @@ import { acquireWriterLease } from './writer-lease.mjs';
 import { ApiError, problem, readCommand, resourceRef } from './wire.mjs';
 
 const operationsByPermission = {
+  'evidence-custodian': ['HoldEvidence', 'ReleaseEvidenceHold'],
   'meeting-recorder': ['RecordTechnicalMeeting'],
   'procedure-official': [
     'RecordConflictDeclaration',
@@ -129,6 +130,7 @@ export class NodeStore {
   }
 
   checkResultAccess(principal, result) {
+    if (principal.permission === 'evidence-custodian') this.blobs.holds.get(principal, result.targetId);
     if (principal.permission === 'meeting-recorder') this.meetings.get(principal, result.targetId);
     if (principal.permission === 'procedure-official') {
       if (!result.resultRef) throw new ApiError(404, 'NOT_FOUND');
@@ -169,7 +171,9 @@ export class NodeStore {
       }
       if (Date.parse(cmd.expiresAt) <= Date.now()) throw new ApiError(410, 'COMMAND_EXPIRED');
       let ref;
-      if (principal.permission === 'meeting-recorder') {
+      if (principal.permission === 'evidence-custodian') {
+        ref = this.blobs.holds.apply(principal, cmd, bytes, this.blobs);
+      } else if (principal.permission === 'meeting-recorder') {
         ref = this.meetings.record(principal, cmd, bytes);
       } else if (principal.permission === 'procedure-official') {
         ref = this.deliberations.apply(workspaceId, principal, cmd, bytes);

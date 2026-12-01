@@ -89,6 +89,12 @@ function visibleResources(store, kind, principal) {
       get: (id, revision) => store.deliberations.get(workspaceId, principal, kind, id, revision),
     };
   }
+  if (permission === 'evidence-custodian' && kind === 'evidence-holds') {
+    return {
+      list: (after, limit) => store.blobs.holds.list(principal, after, limit),
+      get: (id) => store.blobs.holds.get(principal, id),
+    };
+  }
   if (permission === 'meeting-recorder' && kind === 'technical-meetings') {
     return {
       list: (after, limit) => store.meetings.list(principal, after, limit),
@@ -139,7 +145,7 @@ export function createNodeServer(config, tls, store) {
           if (route === 'capabilities' && path.length === 4)
             return json(res, 200, {
               wireMajor: 3,
-              ...(['procedure-official', 'meeting-recorder'].includes(principal.permission)
+              ...(['procedure-official', 'meeting-recorder', 'evidence-custodian'].includes(principal.permission)
                 ? { personId: principal.personId }
                 : {}),
               workspaceId,
@@ -189,6 +195,23 @@ export function createNodeServer(config, tls, store) {
           ) {
             const record = store.meetings.get(principal, validateRecord('Id', suffix));
             await sendFile(res, store.blobs.content(workspaceId, principalId, record.minutesDigest, record.scope));
+            return;
+          }
+          if (
+            route === 'resources' &&
+            id === 'evidence-holds' &&
+            path.length === 9 &&
+            path[6] === 'uploads' &&
+            path[8] === 'received' &&
+            principal.permission === 'evidence-custodian'
+          ) {
+            const file = store.blobs.receivedPrefix(
+              principal,
+              validateRecord('Id', suffix),
+              validateRecord('Id', path[7]),
+            );
+            res.setHeader('Saika-Expected-Size', String(file.expectedSize));
+            await sendFile(res, file);
             return;
           }
           const scopedBlob = path.length === 7 && suffix === 'cases' && principal.permission === 'evidence-submitter';

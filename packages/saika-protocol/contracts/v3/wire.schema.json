@@ -4510,6 +4510,9 @@
         "contentPath": {
           "type": "string",
           "pattern": "^/api/v3/blob-uploads/[0-9a-f-]{36}/content$"
+        },
+        "retainedByHold": {
+          "const": true
         }
       },
       "required": [
@@ -12746,6 +12749,187 @@
         "recordedAt"
       ],
       "additionalProperties": false
+    },
+    "EvidenceHoldRecord": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "holdId": {
+              "$ref": "#/$defs/Id"
+            },
+            "caseId": {
+              "$ref": "#/$defs/Id"
+            },
+            "evidenceIds": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Id"
+              },
+              "minItems": 1,
+              "maxItems": 10000
+            },
+            "reason": {
+              "$ref": "#/$defs/Reason"
+            },
+            "placedAt": {
+              "$ref": "#/$defs/Timestamp"
+            },
+            "placedByPersonId": {
+              "$ref": "#/$defs/Id"
+            },
+            "placedByPrincipalId": {
+              "$ref": "#/$defs/Id"
+            },
+            "appointmentId": {
+              "$ref": "#/$defs/Id"
+            },
+            "appointmentGeneration": {
+              "$ref": "#/$defs/Counter"
+            },
+            "revision": {
+              "const": "1"
+            },
+            "state": {
+              "const": "ACTIVE"
+            }
+          },
+          "required": [
+            "holdId",
+            "caseId",
+            "evidenceIds",
+            "reason",
+            "placedAt",
+            "placedByPersonId",
+            "placedByPrincipalId",
+            "appointmentId",
+            "appointmentGeneration",
+            "revision",
+            "state"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "holdId": {
+              "$ref": "#/$defs/Id"
+            },
+            "caseId": {
+              "$ref": "#/$defs/Id"
+            },
+            "evidenceIds": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Id"
+              },
+              "minItems": 1,
+              "maxItems": 10000
+            },
+            "reason": {
+              "$ref": "#/$defs/Reason"
+            },
+            "placedAt": {
+              "$ref": "#/$defs/Timestamp"
+            },
+            "placedByPersonId": {
+              "$ref": "#/$defs/Id"
+            },
+            "placedByPrincipalId": {
+              "$ref": "#/$defs/Id"
+            },
+            "appointmentId": {
+              "$ref": "#/$defs/Id"
+            },
+            "appointmentGeneration": {
+              "$ref": "#/$defs/Counter"
+            },
+            "revision": {
+              "const": "2"
+            },
+            "state": {
+              "const": "RELEASED"
+            },
+            "release": {
+              "type": "object",
+              "properties": {
+                "authorityDecisionId": {
+                  "$ref": "#/$defs/Id"
+                },
+                "reason": {
+                  "$ref": "#/$defs/Reason"
+                },
+                "releasedByPersonId": {
+                  "$ref": "#/$defs/Id"
+                },
+                "releasedByPrincipalId": {
+                  "$ref": "#/$defs/Id"
+                },
+                "appointmentId": {
+                  "$ref": "#/$defs/Id"
+                },
+                "appointmentGeneration": {
+                  "$ref": "#/$defs/Counter"
+                },
+                "releasedAt": {
+                  "$ref": "#/$defs/Timestamp"
+                },
+                "authorityId": {
+                  "$ref": "#/$defs/Id"
+                },
+                "verifiedByPersonId": {
+                  "$ref": "#/$defs/Id"
+                },
+                "decisionEvidenceRefs": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/EvidenceRef"
+                  },
+                  "minItems": 1,
+                  "maxItems": 64
+                },
+                "clearanceEvidenceRefs": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/EvidenceRef"
+                  },
+                  "minItems": 1,
+                  "maxItems": 64
+                }
+              },
+              "required": [
+                "authorityDecisionId",
+                "reason",
+                "releasedByPersonId",
+                "releasedByPrincipalId",
+                "appointmentId",
+                "appointmentGeneration",
+                "releasedAt",
+                "authorityId",
+                "verifiedByPersonId",
+                "decisionEvidenceRefs",
+                "clearanceEvidenceRefs"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "holdId",
+            "caseId",
+            "evidenceIds",
+            "reason",
+            "placedAt",
+            "placedByPersonId",
+            "placedByPrincipalId",
+            "appointmentId",
+            "appointmentGeneration",
+            "revision",
+            "state",
+            "release"
+          ],
+          "additionalProperties": false
+        }
+      ]
     }
   }
 }

@@ -27,5 +27,6 @@
   "deliberations": "Deliberation",
   "ballot-cuts": "BallotCut",
   "individual-reviews": "IndividualReview",
-  "technical-meetings": "TechnicalMeetingRecord"
+  "technical-meetings": "TechnicalMeetingRecord",
+  "evidence-holds": "EvidenceHoldRecord"
 }

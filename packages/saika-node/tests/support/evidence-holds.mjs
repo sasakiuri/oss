@@ -1,0 +1,227 @@
+// SPDX-License-Identifier: MIT
+import assert from 'node:assert/strict';
+import { createHash, randomUUID } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { BlobStore } from '../../src/blob-store.mjs';
+import { authorityPayloadDigest } from '../../src/authority-registry.mjs';
+
+export async function verifyEvidenceHolds({
+  call,
+  send,
+  command,
+  grant,
+  caseId,
+  uploadId,
+  refs,
+  saveGrants,
+  register,
+  registrar,
+  appointment,
+  approve,
+  database,
+  quotaBytes,
+}) {
+  const holdId = randomUUID();
+  const mandate = {
+    ...appointment,
+    appointmentId: randomUUID(),
+    personId: randomUUID(),
+    eligibleFunctions: ['HoldEvidence', 'ReleaseEvidenceHold'],
+  };
+  saveGrants(registrar);
+  await register('RegisterOfficialAppointment', { appointment: mandate }, mandate.appointmentId, {
+    qualificationEvidenceRefs: refs,
+    compatibilityEvidenceRefs: refs,
+  });
+  const custodian = {
+    ...grant,
+    permission: 'evidence-custodian',
+    caseIds: [caseId],
+    personId: mandate.personId,
+    appointmentId: mandate.appointmentId,
+    appointmentGeneration: mandate.generation,
+  };
+  // Write with a fixed pre-expiry clock; all subsequent HTTPS requests see the real expired deadline.
+  const db = new DatabaseSync(database);
+  const expiredAt = Date.now() - 3600000;
+  const expected = Buffer.from('A diagnostic document that was only partly received.');
+  const prefix = expected.subarray(0, 11);
+  const expectedDigest = 'sha256:' + createHash('sha256').update(expected).digest('hex');
+  const makeUpload = (size) => ({
+    uploadId: randomUUID(),
+    expectedDigest,
+    expectedSize: String(size),
+    scope: appointment.scope,
+    mediaType: 'application/octet-stream',
+  });
+  const receive = () => {
+    const store = new BlobStore(db, { clock: () => expiredAt - 1000, quotaBytes });
+    const input = makeUpload(expected.length);
+    store.begin(grant.workspaceId, grant.principalId, input, new Date(expiredAt).toISOString());
+    store.put(grant.workspaceId, grant.principalId, input.uploadId, 0, expected.length, prefix);
+    return input.uploadId;
+  };
+  let partial, archived, unheld;
+  try {
+    [partial, archived, unheld] = [receive(), receive(), receive()];
+  } finally {
+    db.close();
+  }
+  saveGrants(custodian);
+  const place = (id, evidenceIds) => ({
+    ...command('HoldEvidence', {
+      holdId: id,
+      caseId,
+      evidenceIds,
+      reason: 'Preserve the intake exhibit during review.',
+    }),
+    targetId: id,
+  });
+  const cmd = place(holdId, [uploadId, partial]);
+  assert.ok((await call('GET', '/capabilities')).body.supportedCommands?.includes('HoldEvidence'));
+  assert.equal((await send(place(randomUUID(), [uploadId, randomUUID()]))).status, 404);
+  assert.deepEqual((await call('GET', '/resources/evidence-holds')).body.items, []);
+  for (const change of [{ appointmentGeneration: '999' }, { personId: randomUUID() }]) {
+    saveGrants({ ...custodian, ...change });
+    assert.equal((await send(cmd)).body.code, 'CUSTODIAN_MANDATE_REQUIRED');
+  }
+  saveGrants(custodian);
+  const filed = await send(cmd);
+  assert.equal(filed.status, 200, JSON.stringify(filed.body));
+  const path = '/resources/evidence-holds/' + holdId;
+  const current = (await call('GET', path)).body;
+  assert.equal(current.state, 'ACTIVE');
+  assert.equal(current.placedByPersonId, mandate.personId);
+  assert.deepEqual(current.evidenceIds, [uploadId, partial]);
+  const overlapId = randomUUID(),
+    archivedId = randomUUID();
+  assert.equal((await send(place(overlapId, [partial]))).status, 200);
+  assert.equal((await send(place(archivedId, [archived]))).status, 200);
+  const prefixPath = '/resources/evidence-holds/' + archivedId + '/uploads/' + archived + '/received';
+  const inspect = await call('GET', prefixPath);
+  assert.equal(inspect.headers['saika-expected-size'], String(expected.length));
+  assert.deepEqual(inspect.body, prefix);
+  assert.equal((await call('GET', path + '/uploads/' + archived + '/received')).status, 404);
+  saveGrants(grant);
+  const blobPath = '/resources/blob-uploads/';
+  const begin = (payload) => send(command('BeginBlobUpload', payload));
+  assert.equal((await begin(makeUpload(0))).status, 200);
+  const retained = (await call('GET', blobPath + partial)).body;
+  assert.equal(retained.state, 'CANCELLED');
+  assert.equal(retained.retainedByHold, true);
+  assert.equal(retained.acceptedOffset, String(prefix.length));
+  assert.equal(retained.expectedSize, String(expected.length));
+  assert.equal((await call('GET', blobPath + unheld)).body.acceptedOffset, '0');
+  assert.equal((await call('GET', '/blobs/' + expectedDigest)).status, 404);
+  assert.equal(
+    (
+      await call('PUT', '/blob-uploads/' + partial + '/content', expected.subarray(prefix.length), {
+        'content-type': 'application/octet-stream',
+        'content-range': 'bytes ' + prefix.length + '-' + (expected.length - 1) + '/' + expected.length,
+      })
+    ).status,
+    410,
+  );
+  saveGrants(custodian);
+  assert.equal((await send(place(randomUUID(), [unheld]))).status, 410);
+  assert.equal((await send(cmd)).body.replayed, true);
+  assert.equal((await send(place(holdId, [randomUUID()]))).status, 409);
+  saveGrants({ ...custodian, caseIds: [randomUUID()] });
+  assert.equal((await call('GET', path)).status, 404);
+  assert.equal((await call('GET', prefixPath)).status, 404);
+  assert.equal((await call('GET', '/commands/' + cmd.commandId)).status, 404);
+  assert.equal((await send(cmd)).status, 404);
+  saveGrants(custodian);
+  const decisionId = randomUUID();
+  const release = {
+    ...command('ReleaseEvidenceHold', {
+      holdId,
+      expectedHoldRevision: '1',
+      authorityDecisionId: decisionId,
+      reason:
+        'The case authority released this exhibit after reviewing the retention obligations and pending proceedings.',
+    }),
+    targetId: holdId,
+  };
+  const approval = {
+    workspaceId: grant.workspaceId,
+    meetId: grant.meetId,
+    principalId: grant.principalId,
+    operation: release.operation,
+    payloadDigest: authorityPayloadDigest(release.payload),
+    validFrom: grant.validFrom,
+    validUntil: grant.validUntil,
+    authorityId: randomUUID(),
+    verifiedByPersonId: randomUUID(),
+    verificationMethod: 'Matched the external release instrument to this hold and the signed retention review.',
+    evidenceRefs: refs,
+    authorityDecisionId: decisionId,
+    retentionCleared: true,
+    proceedingsCleared: true,
+    clearanceEvidenceRefs: refs,
+  };
+  assert.notEqual((await send(release)).status, 200);
+  for (const change of [
+    { proceedingsCleared: false },
+    { retentionCleared: false },
+    { authorityDecisionId: randomUUID() },
+    { clearanceEvidenceRefs: [] },
+    { clearanceEvidenceRefs: [{ ...refs[0], digest: 'sha256:' + '3'.repeat(64) }] },
+  ]) {
+    approve({ ...approval, ...change });
+    assert.notEqual((await send(release)).status, 200);
+    assert.deepEqual((await call('GET', path)).body, current);
+  }
+  approve(approval);
+  const result = await send(release);
+  assert.equal(result.status, 200, JSON.stringify(result.body));
+  const released = (await call('GET', path)).body;
+  assert.equal(released.state, 'RELEASED');
+  assert.equal(released.revision, '2');
+  assert.equal(released.release.authorityDecisionId, decisionId);
+  assert.equal(released.release.releasedByPersonId, mandate.personId);
+  assert.deepEqual(released.release.clearanceEvidenceRefs, refs);
+  assert.equal((await send(release)).body.replayed, true);
+  assert.equal((await call('GET', path + '/uploads/' + partial + '/received')).status, 404);
+  saveGrants(grant);
+  assert.equal((await begin(makeUpload(0))).status, 200);
+  assert.deepEqual((await call('GET', blobPath + partial)).body, retained);
+  const inspection = new DatabaseSync(database, { readOnly: true });
+  let used;
+  try {
+    used = inspection
+      .prepare(
+        "SELECT SUM(CASE WHEN state='OPEN' AND expires_ms>? THEN expected_size ELSE accepted_offset END) AS total FROM blob_uploads",
+      )
+      .get(Date.now()).total;
+  } finally {
+    inspection.close();
+  }
+  const reservation = makeUpload(quotaBytes - used + 1);
+  const capacity = await begin(reservation);
+  assert.equal(capacity.status, 413);
+  assert.equal(capacity.body.code, 'BLOB_QUOTA_EXCEEDED');
+  saveGrants(custodian);
+  const overlapPath = '/resources/evidence-holds/' + overlapId + '/uploads/' + partial + '/received';
+  assert.deepEqual((await call('GET', overlapPath)).body, prefix);
+  const lastDecision = randomUUID();
+  const lastRelease = {
+    ...release,
+    commandId: randomUUID(),
+    targetId: overlapId,
+    payload: { ...release.payload, holdId: overlapId, authorityDecisionId: lastDecision },
+  };
+  approve({
+    ...approval,
+    authorityDecisionId: lastDecision,
+    payloadDigest: authorityPayloadDigest(lastRelease.payload),
+  });
+  assert.equal((await send(lastRelease)).status, 200);
+  saveGrants(grant);
+  assert.equal((await begin(reservation)).status, 200);
+  assert.equal((await call('GET', blobPath + partial)).body.acceptedOffset, '0');
+  assert.equal((await call('GET', blobPath + uploadId)).body.state, 'VERIFIED');
+  saveGrants(custodian);
+  assert.deepEqual((await call('GET', prefixPath)).body, prefix);
+  return { custodian, path, released, activePath: '/resources/evidence-holds/' + archivedId, cmd, prefixPath, prefix };
+}
