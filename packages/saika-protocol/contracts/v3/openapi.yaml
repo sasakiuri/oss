@@ -238,6 +238,13 @@ paths:
         required: true
         schema:
           $ref: ./wire.schema.json#/$defs/Id
+      - name: revision
+        in: query
+        required: false
+        description: The filing clerk can request revision 1 to read the immutable intake receipt. Omit to read the current case. Incompatible with deskActions.
+        schema:
+          type: string
+          enum: ['1']
       - name: deskActions
         in: query
         required: false
