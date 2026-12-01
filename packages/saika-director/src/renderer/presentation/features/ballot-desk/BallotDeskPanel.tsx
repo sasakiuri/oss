@@ -10,6 +10,7 @@ import type {
 } from '@/shared/ipc/contracts/ballotDesk.contract';
 import { Button } from '../shared/common/Button';
 import { InlineError } from '../shared/common/InlineError';
+import { IndividualDecisions } from './IndividualDecisions';
 import { HearingRecord } from './HearingRecord';
 import { CaseProcedures } from './CaseProcedures';
 import { PageHeader } from '../shared/layout/PageHeader';
@@ -139,6 +140,7 @@ export function BallotDeskPanel({ onBack }: { onBack: () => void }) {
               </Button>
             </section>
             <CaseProcedures session={session} />
+            <IndividualDecisions session={session} />
             <section className={deskClass}>
               <h2 className="font-semibold">Assigned hearings</h2>
               {!items.length && <p>No hearings are visible for this account.</p>}

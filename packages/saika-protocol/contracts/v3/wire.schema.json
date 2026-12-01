@@ -12311,6 +12311,94 @@
         "applicationBarrierId"
       ],
       "additionalProperties": false
+    },
+    "IndividualReview": {
+      "type": "object",
+      "properties": {
+        "proposalId": {
+          "$ref": "#/$defs/Id"
+        },
+        "caseId": {
+          "$ref": "#/$defs/Id"
+        },
+        "personId": {
+          "$ref": "#/$defs/Id"
+        },
+        "proposalDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "policyId": {
+          "$ref": "#/$defs/Id"
+        },
+        "policyRevision": {
+          "$ref": "#/$defs/Counter"
+        },
+        "appointments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "appointmentId": {
+                "$ref": "#/$defs/Id"
+              },
+              "generation": {
+                "$ref": "#/$defs/Counter"
+              },
+              "role": {
+                "$ref": "#/$defs/OfficialRole"
+              }
+            },
+            "required": [
+              "appointmentId",
+              "generation",
+              "role"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "consultationIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          }
+        },
+        "missingConsultationRoles": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/OfficialRole"
+          }
+        },
+        "state": {
+          "enum": [
+            "READY",
+            "READ_ONLY",
+            "CASE_DECIDED",
+            "CASE_STALE",
+            "CONFLICT_REVIEW_REQUIRED",
+            "MANDATE_REQUIRED",
+            "CONSULTATION_REQUIRED",
+            "OWNER_UNAVAILABLE",
+            "CONSULTATION_LIMIT"
+          ]
+        },
+        "evidenceCutDigest": {
+          "$ref": "#/$defs/Digest"
+        }
+      },
+      "required": [
+        "proposalId",
+        "caseId",
+        "personId",
+        "proposalDigest",
+        "policyId",
+        "policyRevision",
+        "appointments",
+        "consultationIds",
+        "missingConsultationRoles",
+        "state",
+        "evidenceCutDigest"
+      ],
+      "additionalProperties": false
     }
   }
 }

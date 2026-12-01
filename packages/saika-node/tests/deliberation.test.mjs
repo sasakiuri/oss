@@ -299,7 +299,17 @@ function individualReview(t, overrides) {
 }
 
 test('individual issuance binds the authenticated person and current generation without any panel or proxy votes', (t) => {
-  const { f, cut, issue } = individualReview(t);
+  const { f, cut, p, issue } = individualReview(t);
+  const reviewRef = { kind: 'individual-reviews', id: p.proposalId, schemaId: 'IndividualReview' };
+  const review = f.get(reviewRef);
+  assert.equal(review.state, 'READY');
+  assert.equal(review.personId, f.officials[0].personId);
+  assert.deepEqual(
+    review.appointments.map((a) => a.appointmentId),
+    [f.appointments[0].appointmentId],
+  );
+  assert.deepEqual(f.store.list(f.workspace, f.officials[0], 'individual-reviews', null, 8), [p.proposalId]);
+  assert.deepEqual(f.store.list(f.workspace, { ...f.officials[0], caseIds: [] }, 'individual-reviews', null, 8), []);
   assert.throws(() => f.panel(cut), { code: 'JURISDICTION_MISMATCH' });
   assert.throws(() => issue({}, f.officials[1]), { code: 'INDIVIDUAL_MANDATE_REQUIRED' });
   for (const field of ['panelSnapshotId', 'castingVoteId', 'externalVerificationId', 'ballotCutId']) {
@@ -323,6 +333,9 @@ test('individual issuance binds the authenticated person and current generation 
 
 test('an individual decision includes all required advice, and a received submission makes the reviewed proposal stale', (t) => {
   const { f, cut, p, issue } = individualReview(t, { requiredConsultationRoles: ['TECHNICAL_DELEGATE'] });
+  const review = () => f.store.get(f.workspace, f.officials[0], 'individual-reviews', p.proposalId);
+  assert.deepEqual(review().missingConsultationRoles, ['TECHNICAL_DELEGATE']);
+  assert.equal(review().state, 'CONSULTATION_REQUIRED');
   assert.throws(() => issue(), { code: 'CONSULTATION_MISSING' });
   const adviser = f.officials[1];
   const appointment = {
@@ -345,6 +358,8 @@ test('an individual decision includes all required advice, and a received submis
     },
     adviser,
   );
+  assert.deepEqual(review().consultationIds, [consultation.id]);
+  assert.equal(review().state, 'READY');
   assert.throws(() => issue(), { code: 'AUTHORITY_CUT_INVALID' });
   const newEvidence = {
     commandId: id(),
@@ -352,6 +367,7 @@ test('an individual decision includes all required advice, and a received submis
     payload: { ...sample('RecordPartySubmission'), caseId: f.caseId, expectedCaseRevision: p.expectedCaseRevision },
   };
   f.entries.append(f.workspace, f.clerk, newEvidence, Buffer.from(JSON.stringify(newEvidence)));
+  assert.equal(review().state, 'CASE_STALE');
   assert.throws(() => issue({ consultationIds: [consultation.id] }), { code: 'PROPOSAL_STALE' });
   assert.equal(f.entries.getCase(f.workspace, f.clerk, f.caseId).decisionHeadId, null);
 });

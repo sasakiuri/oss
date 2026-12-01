@@ -298,6 +298,33 @@ paths:
         '422': *id009
         '429': *id010
         '503': *id011
+  /resources/individual-reviews/{id}:
+    get:
+      operationId: getIndividualReviewById
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Current individual mandate, consultation references and issuance status for the authenticated official.
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/IndividualReview
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
   /resources/ballot-cuts/{id}:
     get:
       operationId: getBallotCutById
@@ -1035,6 +1062,7 @@ paths:
           - panels
           - deliberations
           - ballot-cuts
+          - individual-reviews
           - decision-proposals
           - decisions
           - decision-status

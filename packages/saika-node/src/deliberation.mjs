@@ -15,6 +15,7 @@ const publicKinds = [
   'decision-proposals',
   'deliberations',
   'ballot-cuts',
+  'individual-reviews',
   'decisions',
   'decision-status',
   'consultations',
@@ -292,7 +293,7 @@ export class DeliberationStore {
     const { panel, proposal, present, eligible } = this.#panelFor(w, ctx, deliberation);
     return { panel, proposal, present, eligible, advice: this.#advice(w, ctx, proposal) };
   }
-  #advice(w, ctx, proposal) {
+  #consultations(w, ctx, proposal) {
     const advice = this.db
       .prepare(
         `SELECT id, record FROM procedure_records WHERE workspace=? AND case_id=? AND kind='consultations'
@@ -300,11 +301,72 @@ export class DeliberationStore {
       )
       .all(w, ctx.current.caseId, proposal.proposalDigest);
     const advisedRoles = new Set(advice.map((row) => JSON.parse(row.record).consultedRole));
-    requireValue(
-      ctx.policy.requiredConsultationRoles.every((role) => advisedRoles.has(role)),
-      'CONSULTATION_MISSING',
-    );
+    return { advice, missing: ctx.policy.requiredConsultationRoles.filter((role) => !advisedRoles.has(role)) };
+  }
+  #advice(w, ctx, proposal) {
+    const { advice, missing } = this.#consultations(w, ctx, proposal);
+    requireValue(!missing.length, 'CONSULTATION_MISSING');
     return advice;
+  }
+  #individualMandates(w, actor, { current, policy }) {
+    if (
+      policy.minimumDistinctMembers !== 1 ||
+      policy.quorumRequired !== 1 ||
+      policy.approvalMethod === 'DOCUMENTED_EXTERNAL'
+    )
+      return [];
+    return this.#assignments(w, actor.meetId).filter(
+      (app) =>
+        app.personId === actor.personId &&
+        this.#active(app, current.scope) &&
+        app.eligibleFunctions.includes('IssueDecision') &&
+        policy.authorityRoles.includes(app.role) &&
+        policy.requiredSeats.every((seat) => seat.count === 1 && seat.role === app.role),
+    );
+  }
+  #individualReview(w, actor, id) {
+    const { caseId, value: proposal } = this.#row(w, 'decision-proposals', id);
+    const ctx = this.#context(w, actor, caseId, 'IssueDecision');
+    const { current, policy, manifest } = ctx;
+    requireValue(policy.method === 'INDIVIDUAL' && policy.policyId === proposal.procedurePolicyId, 'NOT_FOUND', 404);
+    const { advice, missing } = this.#consultations(w, ctx, proposal);
+    const appointments = this.#individualMandates(w, actor, ctx).map(({ appointmentId, generation, role }) => ({
+      appointmentId,
+      generation,
+      role,
+    }));
+    let state = 'READY';
+    if (this.readOnly) state = 'READ_ONLY';
+    else if (current.decisionHeadId) state = 'CASE_DECIDED';
+    else if (
+      current.admissibility !== 'ADMISSIBLE' ||
+      current.lifecycle !== 'ROUTED' ||
+      proposal.expectedCaseRevision !== current.caseRevision ||
+      proposal.factsDigest !== current.caseDigest ||
+      proposal.ruleManifestDigest !== digest(manifest)
+    )
+      state = 'CASE_STALE';
+    else if (this.#unresolved(w, caseId, actor.personId)) state = 'CONFLICT_REVIEW_REQUIRED';
+    else if (!appointments.length) state = 'MANDATE_REQUIRED';
+    else if (missing.length) state = 'CONSULTATION_REQUIRED';
+    else if (advice.length > 64) state = 'CONSULTATION_LIMIT';
+    else if (
+      !proposal.affectedTargets.every((t) => t.ownerNodeId === this.ownerNodeId && t.ownerEpoch === this.ownerEpoch)
+    )
+      state = 'OWNER_UNAVAILABLE';
+    return {
+      proposalId: id,
+      caseId,
+      personId: actor.personId,
+      proposalDigest: proposal.proposalDigest,
+      evidenceCutDigest: proposal.evidenceCutDigest,
+      policyId: policy.policyId,
+      policyRevision: policy.policyRevision,
+      appointments,
+      consultationIds: advice.map((row) => row.id),
+      missingConsultationRoles: missing,
+      state,
+    };
   }
   #votes(w, meeting) {
     const events = this.db
@@ -878,19 +940,9 @@ export class DeliberationStore {
         return resourceRef('decision-proposals', proposal.proposalId);
       }
       const auth = x.authority;
-      const [appointmentId] = auth.appointmentIds;
-      const app = this.#assignments(w, actor.meetId, appointmentId)[0];
+      const app = this.#individualMandates(w, actor, ctx).find((a) => a.appointmentId === auth.appointmentIds[0]);
       requireValue(
-        auth.appointmentIds.length === 1 &&
-          this.#active(app, current.scope) &&
-          app.personId === actor.personId &&
-          app.generation === auth.individualAppointmentGeneration &&
-          app.eligibleFunctions.includes(op) &&
-          policy.authorityRoles.includes(app.role) &&
-          policy.minimumDistinctMembers === 1 &&
-          policy.quorumRequired === 1 &&
-          policy.requiredSeats.every((seat) => seat.count === 1 && seat.role === app.role) &&
-          policy.approvalMethod !== 'DOCUMENTED_EXTERNAL',
+        auth.appointmentIds.length === 1 && app && app.generation === auth.individualAppointmentGeneration,
         'INDIVIDUAL_MANDATE_REQUIRED',
         403,
       );
@@ -1242,6 +1294,7 @@ export class DeliberationStore {
   #get(w, actor, kind, id, revision) {
     requireValue(this.available && publicKinds.includes(kind), 'NOT_FOUND', 404);
     requireValue(revision === undefined || kind === 'panels', 'INVALID_REVISION', 422);
+    if (kind === 'individual-reviews') return this.#individualReview(w, actor, id);
     const item =
       kind === 'cases'
         ? { caseId: id }
@@ -1311,13 +1364,14 @@ export class DeliberationStore {
     );
     const ids = [];
     if (!this.available || !actor.caseIds?.length) return ids;
+    const storedKind = kind === 'individual-reviews' ? 'decision-proposals' : kind;
     const query =
       kind === 'cases'
         ? 'SELECT case_id AS id FROM case_receipts WHERE workspace=? AND meet_id=? AND case_id>? AND case_id IN (SELECT value FROM json_each(?)) ORDER BY case_id'
         : 'SELECT DISTINCT id FROM procedure_records WHERE workspace=? AND kind=? AND id>? AND case_id IN (SELECT value FROM json_each(?)) ORDER BY id';
     for (const { id } of this.db
       .prepare(query)
-      .iterate(w, kind === 'cases' ? actor.meetId : kind, after ?? '', JSON.stringify(actor.caseIds))) {
+      .iterate(w, kind === 'cases' ? actor.meetId : storedKind, after ?? '', JSON.stringify(actor.caseIds))) {
       try {
         this.get(w, actor, kind, id);
         ids.push(id);

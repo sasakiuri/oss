@@ -54,6 +54,11 @@ export const receiptDeskModule = defineModule({
         action,
       );
     ipcRouter.register(ballotDeskContract, {
+      individualProposals: ({ context, after }, event) =>
+        ballot(event, context, (client) => client.individualProposals(after)),
+      individualReview: ({ context, proposalId }, event) =>
+        ballot(event, context, (client) => client.individualReview(proposalId)),
+      issueIndividual: (input, event) => ballot(event, input.context, (client) => client.issueIndividual(input)),
       cases: ({ context, after }, event) => ballot(event, context, (client) => client.cases(after)),
       procedure: ({ context, caseId }, event) => ballot(event, context, (client) => client.procedure(caseId)),
       recordProcedure: ({ context, request }, event) =>

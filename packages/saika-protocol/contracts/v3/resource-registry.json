@@ -25,5 +25,6 @@
   "advancements": "AdvancementRecord",
   "schedule-proposals": "ScheduleProposal",
   "deliberations": "Deliberation",
-  "ballot-cuts": "BallotCut"
+  "ballot-cuts": "BallotCut",
+  "individual-reviews": "IndividualReview"
 }
