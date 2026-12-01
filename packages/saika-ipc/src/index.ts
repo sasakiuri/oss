@@ -180,12 +180,12 @@ export type InferEventPayload<E> = E extends EventDef<infer T> ? z.infer<T> : ne
  * Generate the client-side (renderer -> preload) bridge API type.
  *
  * - Procedures with `z.void()` input produce `() => Promise<Output>`
- * - Procedures with input produce `(input: Input) => Promise<Output>`
+ * - Procedures with input accept the payload before the main process parses it.
  */
 export type InferBridge<C extends Contract<string, ProcedureMap>> = {
   [K in keyof C['procedures']]: C['procedures'][K]['input'] extends z.ZodVoid
     ? () => Promise<InferOutput<C['procedures'][K]>>
-    : (input: InferInput<C['procedures'][K]>) => Promise<InferOutput<C['procedures'][K]>>;
+    : (input: z.input<C['procedures'][K]['input']>) => Promise<InferOutput<C['procedures'][K]>>;
 };
 
 /** Procedure namespaces exposed on an application's preload API. */
