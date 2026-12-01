@@ -399,6 +399,8 @@ Director の「Championships」から「Receipt desk」を開きます。接続�
 
 大会が外部機関への紹介を役員個人の判断に委ねている場合は、任命された本人が「Ballot desk」の「Review individual decisions」を開きます。「Review proposal」で提案を選び、事実、理由、紹介先、適用条項と証拠を確認してください。大会が協議を求めている場合は、回答がそろってから裁定を発行できます。
 
+担当の技術代表が不在になった場合は、大会の手続に従って代行者の任命を登録し、その人に案件を割り当てます。代行者は元の受付番号と審理資料を照合してください。
+
 「Deciding appointment」で今回の任命を選び、「Issue individual decision」を押します。紹介先を確認して「Confirm individual decision」を押すと、裁定 ID が表示されます。確認中に任命や案件が変わったときは、提案を開き直してください。書面で異議が届いたら別の案件として登録し、元の案件に関連付けます。合議で審理する場合は、新しい提案について委員が投票します。
 
 専門機関に判断を委ねる案件では、「Select referral procedure」で大会が採用した手続を選び、「Record external referral」で紹介先と理由を記録します。紹介状や資料は大会が指定した方法で届けてください。引継ぎ後は「Close with handover」で引き受けた人の ID、次の作業、受領と通知の証拠を記録します。未了事項があれば「Closed with outstanding work」を選び、残っている作業を1行に1件ずつ入力してください。「Review operation」で内容を確認し、「Confirm operation」で確定します。
