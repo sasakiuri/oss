@@ -44,6 +44,12 @@ file. The example reserves 1 GiB for blobs and allows one hour to finish each up
 npm start --workspace=@sasakiuri/saika-node -- --config /path/to/node.json
 ```
 
+This command runs the service in the foreground. Keep the terminal
+and its login session open while the office accepts filings. Closing a Director
+window leaves the independently running Node available to other desks. Enroll each
+desk with its own account and certificate against the same Node. Clerks see the
+originals filed under their own accounts.
+
 For Linux service management, the [systemd unit](./deploy/saika-node.service) runs the
 checkout from `/opt/saika` as `saika-node`. With that unit, configure an absolute database
 path under `/var/lib/saika-node`, make Node.js 24.16.0 available on the service account’s PATH,
