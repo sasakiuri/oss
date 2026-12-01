@@ -5,6 +5,7 @@ import { AuthorityRegistry } from './authority-registry.mjs';
 import { DeliberationStore } from './deliberation.mjs';
 import { CaseEntries } from './case-entries.mjs';
 import { CaseStore } from './case-store.mjs';
+import { localLedgerPath } from './ledger-location.mjs';
 import { checkLedgerFile, openLedger } from './ledger-format.mjs';
 import { BlobStore } from './blob-store.mjs';
 import { VenueStore } from './venue-sync/store.mjs';
@@ -46,6 +47,7 @@ const operationsByPermission = {
 
 export class NodeStore {
   constructor(config) {
+    config = { ...config, database: localLedgerPath(config.database) };
     this.config = config;
     checkLedgerFile(config);
     this.lease = config.mode === 'ACTIVE' ? acquireWriterLease(config.database) : null;

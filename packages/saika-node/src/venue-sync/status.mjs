@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { localLedgerPath } from '../ledger-location.mjs';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -9,7 +10,7 @@ import { validateRecord } from '../wire.mjs';
 
 export function venueStatus(filename, { peer, after = '0', limit = '50' } = {}) {
   const config = JSON.parse(readFileSync(filename, 'utf8'));
-  const database = resolve(dirname(resolve(filename)), config.database);
+  const database = localLedgerPath(resolve(dirname(resolve(filename)), config.database));
   if (peer !== undefined) validateRecord('Id', peer);
   validateRecord('Counter', after);
   if (!/^[1-9][0-9]{0,2}$/.test(limit) || Number(limit) > 200) throw new Error('Specify a limit of 1 to 200');
