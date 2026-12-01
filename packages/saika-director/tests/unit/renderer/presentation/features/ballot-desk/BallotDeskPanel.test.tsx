@@ -9,6 +9,9 @@ const service = vi.hoisted(() => ({
   get: vi.fn(),
   vote: vi.fn(),
   close: vi.fn(),
+  cases: vi.fn(),
+  procedure: vi.fn(),
+  recordProcedure: vi.fn(),
   individualProposals: vi.fn(),
   individualReview: vi.fn(),
   issueIndividual: vi.fn(),
@@ -236,4 +239,42 @@ it('shows the consulted official’s response and retries the same reviewed indi
     generation: '4',
     consultationIds: ['advice'],
   });
+});
+
+it('requires a readable receipt for every case before confirming a link', async () => {
+  const current = {
+    ...detail().filing,
+    caseId: crypto.randomUUID(),
+    receiptNumber: crypto.randomUUID(),
+    deskActions: { canLink: true, routePolicyIds: [], referralAuthorities: [] },
+  };
+  const other = {
+    ...current,
+    caseId: crypto.randomUUID(),
+    receiptNumber: crypto.randomUUID(),
+    sourceReceiptNumber: 'Desk B-18',
+    facts: 'Independent report from the second office',
+  };
+  service.cases.mockResolvedValue(wrap({ items: [current.caseId], next: null }));
+  service.procedure
+    .mockResolvedValueOnce(wrap(current))
+    .mockResolvedValueOnce({ success: false, error: { message: 'Case unavailable' } })
+    .mockResolvedValueOnce(wrap(other));
+  await open();
+  fireEvent.click(screen.getByRole('button', { name: 'Manage assigned cases' }));
+  fireEvent.click(await screen.findByRole('button', { name: current.caseId }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Link cases' }));
+  fireEvent.change(screen.getByLabelText('Related case IDs'), { target: { value: other.caseId } });
+  fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Both reports describe the same register' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Review operation' }));
+  expect(await screen.findByText('Case unavailable')).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Confirm operation' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Review operation' }));
+  const review = await screen.findByRole('region', { name: 'Cases to link' });
+  for (const identifier of [current.receiptNumber, other.receiptNumber, other.sourceReceiptNumber, other.facts])
+    expect(review).toHaveTextContent(identifier);
+  expect(service.procedure).toHaveBeenLastCalledWith({ context, caseId: other.caseId });
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(screen.queryByRole('button', { name: 'Confirm operation' })).not.toBeInTheDocument();
+  expect(service.recordProcedure).not.toHaveBeenCalled();
 });

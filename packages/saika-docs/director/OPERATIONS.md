@@ -429,7 +429,7 @@ Director の「Championships」から「Receipt desk」を開きます。接続�
 
 ## 案件を関連付けて外部機関に引き継ぐ
 
-外部機関に案件を引き継ぐ役員は「Ballot desk」に接続し、「Manage assigned cases」から担当案件を開きます。同じ事象への申告をまとめて確認するには「Link cases」で案件を関連付けてください。各申告の受付番号、当事者、受付時刻は個別に残ります。
+外部機関に案件を引き継ぐ役員は「Ballot desk」に接続し、「Manage assigned cases」から担当案件を開きます。同じ事象への申告をまとめて確認するには「Link cases」で案件を関連付けてください。「Review operation」を押し、各申告の受付番号と申告内容を照合してください。対象が違う場合は「Cancel」で入力に戻れます。「Confirm operation」で関連付けた後も、各申告の受付番号、当事者、受付時刻は個別に残ります。
 
 申告を審理に回すには、「Manage assigned cases」で受付の種類と申告内容を確認し、「Route case for hearing」を選びます。「Adopted case procedure」には、その案件を担当できる役職と規則の ID が表示されます。受理を保留するときは「Leave undecided」のまま理由を入力し、「Review operation」で内容を確かめて「Confirm operation」を押してください。後から受理を決めるときは、案件を開き直し、「Review admissibility」で「Admit for hearing」を選びます。大会の規則が変わった場合は、最新の担当機関と規則を確認してから確定してください。
 
