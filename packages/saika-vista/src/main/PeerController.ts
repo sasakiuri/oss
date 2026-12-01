@@ -7,6 +7,7 @@ import { NodeStateSchema, type NodeState, type PeerView, type ScreenConfig } fro
 import type { DisplayOwner, DisplayState } from './DisplayState';
 import { Endpoint, messageOf, snapshotKey, type Document } from './document';
 import { peerView } from './peerView';
+import { SerialQueue } from './SerialQueue';
 
 type Peer = Document['peers'][number];
 
@@ -20,7 +21,7 @@ export class PeerController {
   private screenErrors = new Map<string, Map<string, string>>();
   private signatures = new Map<string, string>();
   private frameAt = new Map<string, number>();
-  private queues = new Map<string, Promise<unknown>>();
+  private readonly queues = new Map<string, SerialQueue>();
 
   constructor(
     private readonly state: DisplayState,
@@ -151,11 +152,9 @@ export class PeerController {
   /** Removes a screen from a display PC and returns its storage warning. */
   async removeScreen(id: string, screenId: string): Promise<string | null> {
     this.assertControllerRole();
-    let warning: string | null = null;
-    await this.enqueue(id, async () => {
+    return this.queueFor(id).run(async () => {
       const peer = this.peer(id);
       const removed = await this.request(peer, 'POST', VISTA_DISPLAY_PATH.remove, { ...this.owner(), screenId });
-      warning = removed.persistenceError;
       await this.state.transact((document) => ({
         ...document,
         peers: document.peers.map((saved) =>
@@ -164,8 +163,8 @@ export class PeerController {
             : { ...saved, desired: saved.desired.filter((screen) => screen.id !== screenId) },
         ),
       }));
+      return removed.persistenceError;
     });
-    return warning;
   }
 
   /** The current state reported by a display PC. */
@@ -175,7 +174,7 @@ export class PeerController {
 
   /** Queues delivery of the requested screens and selected data to a display PC. */
   sync(id: string): Promise<void> {
-    return this.enqueue(id, () => this.push(id));
+    return this.queueFor(id).run(() => this.push(id));
   }
 
   /** Sends one authenticated request to a display PC and validates the state it reports. */
@@ -192,10 +191,13 @@ export class PeerController {
     return { controllerId: this.localId, controllerGeneration: this.state.document.generation };
   }
 
-  private enqueue(id: string, action: () => Promise<void>): Promise<void> {
-    const operation = (this.queues.get(id) ?? Promise.resolve()).catch(() => undefined).then(action);
-    this.queues.set(id, operation);
-    return operation;
+  private queueFor(id: string): SerialQueue {
+    let queue = this.queues.get(id);
+    if (!queue) {
+      queue = new SerialQueue();
+      this.queues.set(id, queue);
+    }
+    return queue;
   }
 
   private async push(id: string): Promise<void> {

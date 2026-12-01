@@ -5,6 +5,8 @@ import { dirname } from 'node:path';
 
 import type { z } from 'zod';
 
+import { SerialQueue } from './SerialQueue';
+
 /** The file was replaced, but the following storage confirmation failed. */
 export class AtomicStoreSyncError extends Error {
   constructor(cause: unknown) {
@@ -19,7 +21,7 @@ export type StoreWriteResult = { durable: true } | { durable: false; error: Atom
 
 /** Failures before rename preserve the previous file; later failures report that replacement occurred. */
 export class AtomicStore<T> {
-  private queue: Promise<unknown> = Promise.resolve();
+  private readonly writes = new SerialQueue();
 
   constructor(
     private readonly path: string,
@@ -41,43 +43,41 @@ export class AtomicStore<T> {
 
   write(value: T): Promise<StoreWriteResult> {
     const content = JSON.stringify(this.schema.parse(value));
-    const operation = this.queue
-      .catch(() => undefined)
-      .then(async (): Promise<StoreWriteResult> => {
-        await mkdir(dirname(this.path), { recursive: true });
-        const temporary = `${this.path}.${randomUUID()}.tmp`;
-        let replaced = false;
+    return this.writes.run(() => this.replace(content));
+  }
+
+  private async replace(content: string): Promise<StoreWriteResult> {
+    await mkdir(dirname(this.path), { recursive: true });
+    const temporary = `${this.path}.${randomUUID()}.tmp`;
+    let replaced = false;
+    try {
+      const handle = await open(temporary, 'wx', 0o600);
+      try {
+        await handle.writeFile(content, 'utf8');
+        await handle.sync();
+      } finally {
+        await handle.close();
+      }
+      await rename(temporary, this.path);
+      replaced = true;
+      // POSIX directory sync makes the rename durable; Windows does not support it.
+      if (process.platform !== 'win32') {
+        const directory = await open(dirname(this.path), 'r');
         try {
-          const handle = await open(temporary, 'wx', 0o600);
-          try {
-            await handle.writeFile(content, 'utf8');
-            await handle.sync();
-          } finally {
-            await handle.close();
-          }
-          await rename(temporary, this.path);
-          replaced = true;
-          // POSIX directory sync makes the rename durable; Windows does not support it.
-          if (process.platform !== 'win32') {
-            const directory = await open(dirname(this.path), 'r');
-            try {
-              await directory.sync();
-            } finally {
-              await directory.close();
-            }
-          }
-          return { durable: true };
-        } catch (error) {
-          if (replaced) return { durable: false, error: new AtomicStoreSyncError(error) };
-          throw error;
+          await directory.sync();
         } finally {
-          if (!replaced)
-            await unlink(temporary).catch((error: NodeJS.ErrnoException) => {
-              if (error.code !== 'ENOENT') throw error;
-            });
+          await directory.close();
         }
-      });
-    this.queue = operation;
-    return operation;
+      }
+      return { durable: true };
+    } catch (error) {
+      if (replaced) return { durable: false, error: new AtomicStoreSyncError(error) };
+      throw error;
+    } finally {
+      if (!replaced)
+        await unlink(temporary).catch((error: NodeJS.ErrnoException) => {
+          if (error.code !== 'ENOENT') throw error;
+        });
+    }
   }
 }
