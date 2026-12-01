@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
+import { problem } from '../src/wire.mjs';
 import { BlobStore } from '../src/blob-store.mjs';
 
 const workspace = randomUUID();
@@ -91,6 +92,42 @@ test('resumes after restart, retries identical bytes, then exposes only the veri
   assert.equal(size, 6);
   assert.equal(Buffer.concat([...chunks]).toString(), 'abcdef');
   assert.throws(() => readOnly.begin(workspace, owner, upload('z'), expiresAt), { code: 'READ_ONLY_MODE' });
+});
+
+test('reports a storage fault on a full or read-only ledger and resumes from the committed offset', (t) => {
+  const open = diskFixture(t);
+  const { db, store } = open();
+  const bytes = Buffer.alloc(65536, 65);
+  const payload = upload(bytes);
+  const { uploadId, expectedDigest } = payload;
+  store.begin(workspace, owner, payload, expiresAt);
+  store.put(workspace, owner, uploadId, 0, bytes.length, bytes.subarray(0, 8));
+  const { page_count: pages } = db.prepare('PRAGMA page_count').get();
+  for (const [pragma, expectedCode] of [
+    ['PRAGMA query_only=ON', 8],
+    ['PRAGMA query_only=OFF; PRAGMA max_page_count=' + pages, 13],
+  ]) {
+    db.exec(pragma);
+    assert.throws(
+      () => store.put(workspace, owner, uploadId, 8, bytes.length, bytes.subarray(8)),
+      (error) => {
+        assert.equal(error.errcode, expectedCode);
+        const failure = problem(error);
+        assert.equal(failure.status, 503);
+        assert.equal(failure.body.code, 'STORAGE_FAULT');
+        assert.equal(failure.body.retryable, true);
+        return true;
+      },
+    );
+    assert.equal(store.get(workspace, owner, uploadId).acceptedOffset, '8');
+    assert.throws(() => store.content(workspace, owner, expectedDigest), { code: 'NOT_FOUND' });
+  }
+  db.close();
+  const resumed = open().store;
+  assert.equal(resumed.get(workspace, owner, uploadId).acceptedOffset, '8');
+  resumed.put(workspace, owner, uploadId, 8, bytes.length, bytes.subarray(8));
+  assert.equal(resumed.complete(workspace, owner, payload).state, 'VERIFIED');
+  assert.deepEqual(Buffer.concat([...resumed.content(workspace, owner, expectedDigest).chunks]), bytes);
 });
 
 test('quarantines same-range conflicts and content digest mismatches, including inside a command transaction', (t) => {

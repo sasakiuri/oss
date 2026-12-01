@@ -46,7 +46,11 @@ export class NodeProblem extends Error {
     readonly status: number,
     readonly code: string,
   ) {
-    super('Records desk request was declined (HTTP ' + status + ').');
+    super(
+      status === 503 && code === 'STORAGE_FAULT'
+        ? 'Ledger storage is unavailable (STORAGE_FAULT). Check the saved record after storage is restored.'
+        : 'Records desk request was declined (HTTP ' + status + ').',
+    );
   }
 }
 
