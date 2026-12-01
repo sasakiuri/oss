@@ -1,4 +1,5 @@
 import type { ResultScope } from '@/shared/ipc/contracts';
+import type { PublishPreliminaryResultsPayload } from '@/shared/ipc/contracts/resultPublication.contract';
 import type { IResultPublicationRepository } from '../domain/IResultPublicationRepository';
 import { ResultPublication, type ResultPublicationStatus } from '../domain/ResultPublication';
 import type { ResultPublicationEntry } from '../domain/ResultPublicationEntry';
@@ -76,13 +77,8 @@ export class ResultPublicationService {
     };
   }
 
-  async publishPreliminary(input: {
-    eventId: string;
-    resultScope: ResultScope;
-    officialName: string;
-    /** Optional external posting facts; absent for legacy record-at-operation-time callers. */
-    posting?: { snapshotRevision: string; postedAt?: string; location: string; reference?: string };
-  }): Promise<ResultPublicationView> {
+  async publishPreliminary(input: PublishPreliminaryResultsPayload): Promise<ResultPublicationView> {
+    if (!input.posting) throw new Error('Confirm the actual posting before starting the protest period');
     const readiness = await this.readiness.getCurrent(input.eventId, input.resultScope);
     if (!readiness.supported) throw new Error(`Result publication is not supported for ${input.resultScope}`);
     if (readiness.resultCount === 0 || readiness.snapshotRevision === null) {
@@ -93,7 +89,7 @@ export class ResultPublicationService {
     const current = await this.readiness.getCurrent(input.eventId, input.resultScope);
     if (
       current.snapshotRevision !== readiness.snapshotRevision ||
-      (input.posting && input.posting.snapshotRevision !== current.snapshotRevision)
+      input.posting.snapshotRevision !== current.snapshotRevision
     ) {
       throw new Error(
         'The result list changed; reload and confirm the displayed revision before recording its posting',
@@ -103,10 +99,10 @@ export class ResultPublicationService {
     const publication = this.load(input.eventId, input.resultScope);
     const entry = publication.publishPreliminary({
       snapshotRevision: readiness.snapshotRevision,
-      postedAt: input.posting?.postedAt ? new Date(input.posting.postedAt) : recordedAt,
+      postedAt: input.posting.postedAt ? new Date(input.posting.postedAt) : recordedAt,
       recordedAt,
-      postingLocation: input.posting?.location,
-      postingReference: input.posting?.reference,
+      postingLocation: input.posting.location,
+      postingReference: input.posting.reference,
       protestWindowMs: policy.scoreProtestWindowMs,
       officialName: input.officialName,
     });

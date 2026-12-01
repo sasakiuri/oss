@@ -106,7 +106,7 @@ describe('Protest publication review', () => {
       { now: () => now },
     );
     const input = { eventId, resultScope: 'QUALIFICATION' as const, officialName: 'RTS Jury' };
-    await service.publishPreliminary(input);
+    await service.publishPreliminary({ ...input, posting: { snapshotRevision: revision, location: 'Main board' } });
     now = new Date('2026-09-08T00:10:00Z');
     const value = open();
     await expect(service.publishOfficial(input)).rejects.toThrow(value.id);

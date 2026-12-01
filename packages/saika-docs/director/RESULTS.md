@@ -41,6 +41,8 @@ description: Director の成績確認・公表、得点修正、事故報告・�
 4. 「Score protest ends」で受付期限を確認する。受付期間は実際の掲示時刻から始まる。得点への抗議は「Score protests」で参照番号を入力して「Register」を押す。裁定後は「Resolve」を開き、担当者と裁定内容を入力して「Append resolution」で記録する。
 5. 「Official publication blockers」を確認し、必要な確認・承認・抗議処理を完了する。受付期間の終了後、「Publish official results」を押し、状態を確認する。
 
+掲示の記録が済むまでは、抗議の受付期限は未設定です。同じ版を再配布したときは、最初の掲示時刻と期限が引き続き有効です。
+
 暫定掲示後に成績が変わった場合は、現在の一覧を掲示し直して「Record revised posting」で記録します。公式公表後に要再確認の表示が出た場合は、大会の訂正手順に従ってください。過去の公表履歴は残ります。
 
 決勝は「Results final」を開きます。順位、RTS 承認、即時抗議の裁定、氏名・国名などを確認し、「Declare RESULTS ARE FINAL」で宣言を記録します。予選の暫定掲示・受付期間とは別の手順です。

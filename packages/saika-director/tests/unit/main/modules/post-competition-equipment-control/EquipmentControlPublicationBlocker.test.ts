@@ -222,7 +222,7 @@ describe('Equipment publication review', () => {
       { now: () => publicationNow },
     );
     const input = { eventId: 'event', resultScope: 'QUALIFICATION' as const, officialName: 'RTS' };
-    await publication.publishPreliminary(input);
+    await publication.publishPreliminary({ ...input, posting: { snapshotRevision: revision, location: 'Main board' } });
     publicationNow = new Date(now.getTime() + 600_000);
     select();
     await expect(publication.publishOfficial(input)).rejects.toThrow('Equipment check');

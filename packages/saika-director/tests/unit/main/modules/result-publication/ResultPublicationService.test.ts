@@ -1,4 +1,5 @@
 import type { ResultScope } from '@/shared/ipc/contracts';
+import { resultPublicationContract } from '@/shared/ipc/contracts/resultPublication.contract';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import type {
@@ -12,6 +13,12 @@ import type { IResultPublicationRepository } from '@/main/modules/result-publica
 import type { ResultPublicationEntry } from '@/main/modules/result-publication/domain/ResultPublicationEntry';
 
 const REVISION = 'a'.repeat(64);
+const confirmedPosting = {
+  eventId: 'event-1',
+  resultScope: 'QUALIFICATION' as const,
+  officialName: 'RTS Officer',
+  posting: { snapshotRevision: REVISION, location: 'Main board' },
+};
 
 class MemoryRepository implements IResultPublicationRepository {
   readonly entries: ResultPublicationEntry[] = [];
@@ -50,12 +57,39 @@ describe('ResultPublicationService', () => {
     service = new ResultPublicationService(repository, readinessPort, policyPort, clock);
   });
 
-  it('uses the injected policy to publish a preliminary result list', async () => {
-    const view = await service.publishPreliminary({
-      eventId: 'event-1',
-      resultScope: 'QUALIFICATION',
-      officialName: 'RTS Officer',
+  it('keeps the deadline unset when an old client omits the posting confirmation', async () => {
+    const input = { eventId: crypto.randomUUID(), resultScope: 'QUALIFICATION' as const, officialName: 'Clerk' };
+    expect(resultPublicationContract.procedures.publishPreliminary.input.safeParse(input).success).toBe(false);
+    // @ts-expect-error Simulate a client that predates the required posting confirmation.
+    await expect(service.publishPreliminary(input)).rejects.toThrow('Confirm the actual posting');
+    expect(repository.entries).toEqual([]);
+    now = new Date('2026-08-30T01:00:00Z');
+    expect(await service.getStatus(input.eventId, input.resultScope)).toMatchObject({
+      status: 'DRAFT',
+      protestEndsAt: null,
+      canPublishOfficial: false,
     });
+  });
+
+  it('preserves the original posting and deadline when the same revision is submitted again', async () => {
+    const input = {
+      eventId: 'event-1',
+      resultScope: 'QUALIFICATION' as const,
+      officialName: 'Clerk',
+      posting: { snapshotRevision: REVISION, location: 'Main board' },
+    };
+    const first = await service.publishPreliminary(input);
+    now = new Date('2026-08-29T01:04:00Z');
+    await expect(service.publishPreliminary(input)).rejects.toThrow('already published');
+    const current = await service.getStatus(input.eventId, input.resultScope);
+    expect(current.preliminaryId).toBe(first.preliminaryId);
+    expect(current.postedAt).toEqual(first.postedAt);
+    expect(current.protestEndsAt).toEqual(first.protestEndsAt);
+    expect(current.history).toHaveLength(1);
+  });
+
+  it('uses the injected policy to publish a preliminary result list', async () => {
+    const view = await service.publishPreliminary(confirmedPosting);
 
     expect(view.status).toBe('PRELIMINARY');
     expect(view.protestEndsAt).toEqual(new Date('2026-08-29T01:10:00.000Z'));
@@ -113,18 +147,12 @@ describe('ResultPublicationService', () => {
       },
       { now: () => now },
     );
-    await expect(
-      service.publishPreliminary({ eventId: 'event-1', resultScope: 'QUALIFICATION', officialName: 'RTS Officer' }),
-    ).rejects.toThrow('result list changed');
+    await expect(service.publishPreliminary(confirmedPosting)).rejects.toThrow('result list changed');
     expect(repository.entries).toEqual([]);
   });
 
   it('marks a preliminary publication stale when the result revision changes', async () => {
-    await service.publishPreliminary({
-      eventId: 'event-1',
-      resultScope: 'QUALIFICATION',
-      officialName: 'RTS Officer',
-    });
+    await service.publishPreliminary(confirmedPosting);
     readiness = { ...readiness, snapshotRevision: 'b'.repeat(64) };
 
     const view = await service.getStatus('event-1', 'QUALIFICATION');
@@ -134,11 +162,7 @@ describe('ResultPublicationService', () => {
   });
 
   it('publishes official results after the deadline when the same revision is approved', async () => {
-    await service.publishPreliminary({
-      eventId: 'event-1',
-      resultScope: 'QUALIFICATION',
-      officialName: 'RTS Officer',
-    });
+    await service.publishPreliminary(confirmedPosting);
     now = new Date('2026-08-29T01:10:00.000Z');
     readiness = {
       ...readiness,
@@ -159,11 +183,7 @@ describe('ResultPublicationService', () => {
   });
 
   it('rejects official publication while an independent verification blocker remains', async () => {
-    await service.publishPreliminary({
-      eventId: 'event-1',
-      resultScope: 'QUALIFICATION',
-      officialName: 'RTS Officer',
-    });
+    await service.publishPreliminary(confirmedPosting);
     now = new Date('2026-08-29T01:10:00.000Z');
     readiness = {
       ...readiness,
@@ -183,11 +203,7 @@ describe('ResultPublicationService', () => {
   });
 
   it('reports an official publication that no longer matches current results', async () => {
-    await service.publishPreliminary({
-      eventId: 'event-1',
-      resultScope: 'QUALIFICATION',
-      officialName: 'RTS Officer',
-    });
+    await service.publishPreliminary(confirmedPosting);
     now = new Date('2026-08-29T01:10:00.000Z');
     readiness = {
       ...readiness,
@@ -209,11 +225,7 @@ describe('ResultPublicationService', () => {
   });
 
   it('reports a blocker that is raised after Official publication', async () => {
-    await service.publishPreliminary({
-      eventId: 'event-1',
-      resultScope: 'QUALIFICATION',
-      officialName: 'RTS Officer',
-    });
+    await service.publishPreliminary(confirmedPosting);
     now = new Date('2026-08-29T01:10:00.000Z');
     readiness = {
       ...readiness,
@@ -235,11 +247,7 @@ describe('ResultPublicationService', () => {
   });
 
   it('reports an Official publication whose RTS approval was replaced for the same revision', async () => {
-    await service.publishPreliminary({
-      eventId: 'event-1',
-      resultScope: 'QUALIFICATION',
-      officialName: 'RTS Officer',
-    });
+    await service.publishPreliminary(confirmedPosting);
     now = new Date('2026-08-29T01:10:00.000Z');
     readiness = {
       ...readiness,
