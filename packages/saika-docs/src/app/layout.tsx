@@ -8,8 +8,7 @@ import type { Metadata } from 'next';
 import localFont from 'next/font/local';
 import type { ReactNode } from 'react';
 
-import { createNavigation } from '@/entities/document/navigation';
-import { getDocuments } from '@/entities/document/server/repository';
+import { navigationGroups } from '@/entities/document/server/repository';
 import { Sidebar, SiteHeader } from '@/features/navigation/site-navigation';
 import { pageMetadata } from '@/shared/config/metadata';
 import { site, withBasePath } from '@/shared/config/site';
@@ -37,7 +36,6 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
-  const groups = createNavigation(getDocuments());
   return (
     <html lang="ja" data-scroll-behavior="smooth" suppressHydrationWarning>
       <body className={`${readingFont.variable} font-sans antialiased`}>
@@ -61,11 +59,11 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           >
             本文へスキップ
           </a>
-          <SiteHeader groups={groups} />
+          <SiteHeader groups={navigationGroups} />
           <div className="docs-layout">
             <aside className="docs-sidebar">
               <div className="docs-sidebar-content">
-                <Sidebar groups={groups} />
+                <Sidebar groups={navigationGroups} />
               </div>
             </aside>
             <div className="docs-content">{children}</div>

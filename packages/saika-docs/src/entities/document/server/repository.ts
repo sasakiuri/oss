@@ -3,13 +3,17 @@ import 'server-only';
 
 import records from '../../../../.generated/documents.json';
 import type { DocumentRecord, SearchDocument } from '../model';
+import { createNavigation } from '../navigation';
+
+const bySlug = new Map<string, DocumentRecord>(records.map((doc) => [doc.slug.join('/'), doc]));
+export const { groups: navigationGroups, adjacentDocuments } = createNavigation(records);
 
 export function getDocuments(): DocumentRecord[] {
   return records;
 }
 
 export function getDocument(slug: string[]): DocumentRecord | undefined {
-  return getDocuments().find((document) => document.slug.join('/') === slug.join('/'));
+  return bySlug.get(slug.join('/'));
 }
 
 export function getSearchDocuments(): SearchDocument[] {

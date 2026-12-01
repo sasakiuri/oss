@@ -12,32 +12,36 @@ const featured = [
   ['/common/glossary/', '用語集'],
 ] as const;
 
-export function createNavigation(documents: DocumentRecord[]): NavigationGroup[] {
-  const guides = new Set<string>(featured.map(([href]) => href));
+export function createNavigation(documents: readonly DocumentRecord[]) {
+  const guideUrls = new Set<string>(featured.map(([href]) => href));
+  const technical: NavigationGroup = { title: '管理・技術資料', items: [] };
+  const devices: NavigationGroup = { title: '機器の受信互換仕様', items: [] };
+  const about: NavigationGroup = { title: 'この文書について', items: [] };
+
+  for (const doc of documents) {
+    if (guideUrls.has(doc.href)) continue;
+    const group = doc.sourcePath.includes('/devices/') ? devices : doc.sourcePath.includes('/') ? technical : about;
+    group.items.push({ href: doc.href, title: doc.title });
+  }
   const groups: NavigationGroup[] = [
     { title: '操作マニュアル', items: featured.map(([href, title]) => ({ href, title })) },
-    { title: '管理・技術資料', items: [] },
-    { title: '機器の受信互換仕様', items: [] },
-    { title: 'この文書について', items: [] },
+    technical,
+    devices,
+    about,
   ];
-  for (const doc of documents) {
-    if (guides.has(doc.href)) continue;
-    const group = doc.sourcePath.includes('/devices/')
-      ? groups[2]
-      : doc.sourcePath.includes('/')
-        ? groups[1]
-        : groups[3];
-    group?.items.push({ href: doc.href, title: doc.title });
-  }
-  return groups;
-}
 
-/** The documents before and after one document in the navigation order. */
-export function adjacentDocuments(documents: DocumentRecord[], href: string) {
-  const order = createNavigation(documents).flatMap((group) => group.items.map((item) => item.href));
-  const index = order.indexOf(href);
-  return {
-    previous: documents.find((doc) => doc.href === order[index - 1]),
-    next: documents.find((doc) => doc.href === order[index + 1]),
-  };
+  const byHref = new Map(documents.map((doc) => [doc.href, doc]));
+  const positions = new Map<string, number>();
+  const ordered = groups
+    .flatMap((group) => group.items)
+    .map(({ href }, index) => {
+      positions.set(href, index);
+      return byHref.get(href);
+    });
+
+  function adjacentDocuments(href: string) {
+    const index = positions.get(href) ?? -1;
+    return { previous: ordered[index - 1], next: ordered[index + 1] };
+  }
+  return { groups, adjacentDocuments };
 }
