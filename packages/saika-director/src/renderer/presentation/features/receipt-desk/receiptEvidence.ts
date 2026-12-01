@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+import { resolveSourceTime } from '@sasakiuri/saika-protocol/v3/source-time';
+
 export function readEvidenceRefs(text: string) {
   return text
     .split(/\r?\n/)
@@ -10,6 +12,15 @@ export function readEvidenceRefs(text: string) {
     });
 }
 
+export function readSourceTime(data: FormData, name: string) {
+  const localTime = String(data.get(name) ?? '').trim();
+  if (!localTime) return undefined;
+  return resolveSourceTime(
+    localTime + String(data.get(name + 'Offset') ?? ''),
+    String(data.get('sourceZone') ?? '').trim(),
+  );
+}
+
 export function readTimeEvidence(data: FormData, key: string, now: string, required = false) {
   const field = (name: string) => String(data.get(name) ?? '').trim();
   const occurred = field(key);
@@ -19,9 +30,13 @@ export function readTimeEvidence(data: FormData, key: string, now: string, requi
   const evidenceRefs = readEvidenceRefs(field(key + 'Evidence'));
   if (!required && !occurred && !recorded && basis === 'UNKNOWN' && uncertaintyMs === null && !evidenceRefs.length)
     return null;
+  const occurrence = readSourceTime(data, key);
+  const recording = readSourceTime(data, key + 'RecordedAt');
   return {
-    occurredAt: occurred ? new Date(occurred).toISOString() : null,
-    recordedAt: recorded ? new Date(recorded).toISOString() : now,
+    occurredAt: occurrence?.instant ?? null,
+    recordedAt: recording?.instant ?? now,
+    ...(occurrence && { occurredSource: occurrence.source }),
+    ...(recording && { recordedSource: recording.source }),
     basis,
     uncertaintyMs,
     evidenceRefs,

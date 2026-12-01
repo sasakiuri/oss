@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: MIT
 import type { DeskReceipt } from '@/shared/ipc/contracts/receiptDesk.contract';
 
+function displayTime(instant?: string | null, source?: DeskReceipt['received']['occurredSource']) {
+  return instant && source
+    ? instant + ' · ' + source.localTime + source.offset + ' (' + source.timeZone + ')'
+    : instant;
+}
+
 export function ReceiptDetails({ record }: { record: DeskReceipt }) {
   const { scope, representation } = record;
   const facts = [
@@ -17,11 +23,11 @@ export function ReceiptDetails({ record }: { record: DeskReceipt }) {
     ['Language', record.language],
     ['Original medium', record.medium],
     ['Requested remedy', record.requestedRelief],
-    ['Incident time', record.incidentTime?.occurredAt],
-    ['Reported at', record.reportedTime?.occurredAt],
-    ['Received at', record.received.occurredAt],
+    ['Incident time', displayTime(record.incidentTime?.occurredAt, record.incidentTime?.occurredSource)],
+    ['Reported at', displayTime(record.reportedTime?.occurredAt, record.reportedTime?.occurredSource)],
+    ['Received at', displayTime(record.received.occurredAt, record.received.occurredSource)],
     ['Entered at', record.enteredAt],
-    ['Synchronized at', record.synchronizedAt],
+    ['Synchronized at', displayTime(record.synchronizedAt, record.synchronizedSource)],
     ['Scope', scope.coverage],
     ['Meet', scope.meetId],
     ['Events', scope.eventIds.join(', ')],

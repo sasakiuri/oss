@@ -49,7 +49,14 @@ const revision = z
   .string()
   .regex(/^(0|[1-9]\d{0,18})$/)
   .refine((value) => value.length < 19 || (value.length === 19 && value <= '9223372036854775807'));
+const sourceLocalTime = z.object({
+  localTime: z.string().min(1),
+  timeZone: z.string().min(1).max(100),
+  offset: z.string().min(1),
+});
 const time = z.object({
+  occurredSource: sourceLocalTime.optional(),
+  recordedSource: sourceLocalTime.optional(),
   occurredAt: timestamp.nullable(),
   recordedAt: timestamp,
   uncertaintyMs: revision.nullable(),
@@ -76,6 +83,7 @@ const facts = z.object({
   incidentTime: time.nullable(),
   reportedTime: time.nullable(),
   synchronizedAt: timestamp.nullable(),
+  synchronizedSource: sourceLocalTime.optional(),
   language: z.string().min(1).max(120).nullable(),
   medium: z.enum(['ORAL', 'PAPER', 'ELECTRONIC', 'UNKNOWN']),
   sourceReceiptNumber: z.string().min(1).max(200).nullable(),
