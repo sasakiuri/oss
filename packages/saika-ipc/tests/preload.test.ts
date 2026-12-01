@@ -1,8 +1,15 @@
 // SPDX-License-Identifier: MIT
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { z } from 'zod';
 
-import { command, CommandResponseSchema, defineContract, query, queryResponseSchema } from '../src/index';
+import {
+  command,
+  CommandResponseSchema,
+  defineContract,
+  query,
+  queryResponseSchema,
+  type InferHandlers,
+} from '../src/index';
 import { createProcedureBridge, createProcedureBridges } from '../src/preload';
 
 const mockInvoke = vi.fn();
@@ -38,6 +45,18 @@ describe('createProcedureBridge', () => {
     await bridge.save({ name: 'test' });
 
     expect(mockInvoke).toHaveBeenCalledWith('ns:save', { name: 'test' });
+  });
+
+  it('forwards the original archive number and types the handler with the parsed number', async () => {
+    const contract = defineContract('archives', {
+      lookup: query(z.string().transform(Number), queryResponseSchema(z.string())),
+    });
+    const bridge = createProcedureBridge(ipcRenderer, contract);
+
+    expectTypeOf(bridge.lookup).parameter(0).toEqualTypeOf<string>();
+    expectTypeOf<InferHandlers<typeof contract>['lookup']>().parameter(0).toEqualTypeOf<number>();
+    await bridge.lookup('0042');
+    expect(mockInvoke).toHaveBeenCalledExactlyOnceWith('archives:lookup', '0042');
   });
 
   it('should call invoke with channel only for void input procedures', async () => {

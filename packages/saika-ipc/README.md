@@ -27,7 +27,9 @@ calls the `ipcRenderer` the application passes in. `/main` converts thrown value
 errors that `isDomainError` accepts keep their code and metadata, others get `UNKNOWN_ERROR`, and packaged builds
 omit stack traces.
 
-`createProcedureBridges` builds the renderer namespaces from the application's contract map. Event subscriptions
+`createProcedureBridges` builds the renderer namespaces from the application's contract map. A procedure bridge takes the
+input accepted by the Zod schema. Its main-process handler receives the parsed value, including defaults and
+transformations. Event subscriptions
 validate payloads and remove their own listener on unsubscribe. Lane selects the received object after validation.
 Director selects the parsed value, including schema transformations. The main-process registry checks each contract before installing its channels and removes any
 channels installed by that attempt if Electron rejects a registration. Each application's router owns its error
