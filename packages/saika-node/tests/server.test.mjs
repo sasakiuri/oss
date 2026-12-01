@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { verifyEvidenceHolds, verifyHeldArchiveIntegrity } from './support/evidence-holds.mjs';
+import { verifyRetentionReview } from './support/retention-review.mjs';
 import { verifyMeetingMinutes } from './support/meeting-minutes.mjs';
 import { verifyReferralHearing } from './support/referral-hearing.mjs';
 import { certificates } from './support/certificates.mjs';
@@ -312,6 +313,20 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
       ...handover.meetingContext,
     });
   });
+  let retentionReview;
+  await t.test('a private deletion request is referred with both case holds still active', async () => {
+    retentionReview = await verifyRetentionReview({
+      call,
+      command,
+      send,
+      grant,
+      saveGrants,
+      held,
+      handover,
+      uploadId,
+      refs,
+    });
+  });
   await stop();
   await t.test('a restored host requires a separate identity and exposes only private reads', async (recovery) => {
     const backup = join(dir, 'backup'),
@@ -456,6 +471,20 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
       assert.equal((await call('GET', held.activePath)).body.state, 'ACTIVE');
       assert.deepEqual((await call('GET', held.prefixPath)).body, held.prefix);
       assert.equal((await send(held.cmd)).status, 503);
+      assert.equal((await call('GET', retentionReview.listPath)).status, 404);
+      inspectionGrants({
+        ...held.custodian,
+        caseIds: [retentionReview.caseId],
+        tokenSha256: inspectionGrant.tokenSha256,
+        certificateFingerprint256: inspectionGrant.certificateFingerprint256,
+      });
+      assert.deepEqual(
+        (await call('GET', retentionReview.listPath)).body.items.map((h) => h.id),
+        retentionReview.holds,
+      );
+      inspectionGrants({ ...inspectionEvidence, permission: 'case-clerk' });
+      assert.deepEqual((await call('GET', '/blobs/' + retentionReview.statementDigest)).body, retentionReview.bytes);
+
       inspectionGrants(inspectionEvidence);
       assert.deepEqual((await call('GET', '/capabilities')).body.supportedCommands, []);
       assert.equal((await send(final)).body.code, 'CAPABILITY_UNAVAILABLE');

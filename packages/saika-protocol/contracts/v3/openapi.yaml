@@ -1206,7 +1206,7 @@ paths:
           - schedule-proposals
       - name: caseId
         in: query
-        description: For ledger-outcomes, list only this clerk's entries for the given case, in revision order.
+        description: For ledger-outcomes, list the clerk's entries for this case in revision order. For evidence-holds, list the custodian's visible hold records for this assigned case.
         schema:
           $ref: ./wire.schema.json#/$defs/Id
       - name: after

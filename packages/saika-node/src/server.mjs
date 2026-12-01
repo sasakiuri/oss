@@ -47,7 +47,8 @@ function resourcePage(list, kind, params) {
   if (after !== null) validateRecord('Id', after);
   const limit = Number(rawLimit);
   const caseId = params.get('caseId');
-  if (caseId !== null && kind !== 'ledger-outcomes') throw new ApiError(400, 'INVALID_CASE_FILTER');
+  if (caseId !== null && !['ledger-outcomes', 'evidence-holds'].includes(kind))
+    throw new ApiError(400, 'INVALID_CASE_FILTER');
   if (caseId !== null) validateRecord('Id', caseId);
   const ids = list(after, limit + 1, caseId);
   return {
@@ -91,7 +92,7 @@ function visibleResources(store, kind, principal) {
   }
   if (permission === 'evidence-custodian' && kind === 'evidence-holds') {
     return {
-      list: (after, limit) => store.blobs.holds.list(principal, after, limit),
+      list: (after, limit, caseId) => store.blobs.holds.list(principal, after, limit, caseId),
       get: (id) => store.blobs.holds.get(principal, id),
     };
   }
