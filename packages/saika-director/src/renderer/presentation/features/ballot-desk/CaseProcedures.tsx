@@ -296,6 +296,18 @@ export function CaseProcedures({ session }: { session: BallotSession }) {
                     ? 'The adopted procedure permits ordinary appeals.'
                     : 'The adopted procedure restricts ordinary appeals.'}
                 </p>
+                {available.appealReview.correctionAuthority ? (
+                  <p>
+                    Separate clerical correction authority ·{' '}
+                    {available.appealReview.correctionAuthority.authorityRoles.join(', ')}
+                    {' · Policy '}
+                    {available.appealReview.correctionAuthority.policyId}
+                    {' · Revision '}
+                    {available.appealReview.correctionAuthority.policyRevision}
+                  </p>
+                ) : available.appealReview.correctionAuthority === null ? (
+                  <p>The original appeal procedure names no separate clerical correction authority.</p>
+                ) : null}
                 <p>Admissibility authority policy · {available.appealReview.admissibilityAuthorityPolicyId}</p>
                 <p>
                   Finality rules ·{' '}

@@ -16,6 +16,14 @@ export const procedureView = deskReceipt.extend({
         appealPolicyId: id,
         admissibilityAuthorityPolicyId: id,
         ordinaryAppealAllowed: z.boolean(),
+        correctionAuthority: z
+          .object({
+            policyId: id,
+            policyRevision: deskReceipt.shape.caseRevision,
+            authorityRoles: z.array(z.string().min(1)).min(1),
+          })
+          .nullable()
+          .optional(),
         finalityRuleRefs: z.array(z.object({ edition: z.string(), clause: z.string() })),
       })
       .optional(),

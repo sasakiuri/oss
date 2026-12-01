@@ -2818,6 +2818,9 @@
             "NATIVE_ISSUANCE",
             "VERIFIED_EXTERNAL_FACT"
           ]
+        },
+        "appealReview": {
+          "$ref": "#/$defs/AppealReview"
         }
       },
       "required": [
@@ -12397,45 +12400,7 @@
           "type": "boolean"
         },
         "appealReview": {
-          "type": "object",
-          "properties": {
-            "decisionId": {
-              "$ref": "#/$defs/Id"
-            },
-            "decisionRevision": {
-              "$ref": "#/$defs/Counter"
-            },
-            "issuedManifestDigest": {
-              "$ref": "#/$defs/Digest"
-            },
-            "appealPolicyId": {
-              "$ref": "#/$defs/Id"
-            },
-            "admissibilityAuthorityPolicyId": {
-              "$ref": "#/$defs/Id"
-            },
-            "ordinaryAppealAllowed": {
-              "type": "boolean"
-            },
-            "finalityRuleRefs": {
-              "type": "array",
-              "items": {
-                "$ref": "#/$defs/RuleRef"
-              },
-              "minItems": 1,
-              "maxItems": 32
-            }
-          },
-          "required": [
-            "decisionId",
-            "decisionRevision",
-            "issuedManifestDigest",
-            "appealPolicyId",
-            "admissibilityAuthorityPolicyId",
-            "ordinaryAppealAllowed",
-            "finalityRuleRefs"
-          ],
-          "additionalProperties": false
+          "$ref": "#/$defs/AppealReview"
         }
       },
       "required": [
@@ -12533,6 +12498,79 @@
         "missingConsultationRoles",
         "state",
         "evidenceCutDigest"
+      ],
+      "additionalProperties": false
+    },
+    "AppealReview": {
+      "type": "object",
+      "properties": {
+        "decisionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "decisionRevision": {
+          "$ref": "#/$defs/Counter"
+        },
+        "issuedManifestDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "appealPolicyId": {
+          "$ref": "#/$defs/Id"
+        },
+        "admissibilityAuthorityPolicyId": {
+          "$ref": "#/$defs/Id"
+        },
+        "ordinaryAppealAllowed": {
+          "type": "boolean"
+        },
+        "finalityRuleRefs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RuleRef"
+          },
+          "minItems": 1,
+          "maxItems": 32
+        },
+        "correctionAuthority": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "policyId": {
+                  "$ref": "#/$defs/Id"
+                },
+                "policyRevision": {
+                  "$ref": "#/$defs/Counter"
+                },
+                "authorityRoles": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/OfficialRole"
+                  },
+                  "minItems": 1,
+                  "maxItems": 16
+                }
+              },
+              "required": [
+                "policyId",
+                "policyRevision",
+                "authorityRoles"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "decisionId",
+        "decisionRevision",
+        "issuedManifestDigest",
+        "appealPolicyId",
+        "admissibilityAuthorityPolicyId",
+        "ordinaryAppealAllowed",
+        "finalityRuleRefs"
       ],
       "additionalProperties": false
     }

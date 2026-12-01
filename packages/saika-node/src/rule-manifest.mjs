@@ -165,6 +165,14 @@ export function verifyManifest(db, blobs, workspace, principal, manifest, approv
   }
 }
 
+export function resolveManifestPolicy(db, workspace, meet, manifest, policyId) {
+  const pin = manifest.authorityPolicyPins.find((item) => item.policyId === policyId);
+  requireVerified(pin, 'RULE_REFERENCES_INCOMPLETE');
+  const policy = snapshot(db, workspace, meet, 'authority-policies', pin.policyId, BigInt(pin.policyRevision));
+  requireVerified(authorityPayloadDigest(policy) === pin.policyDigest);
+  return policy;
+}
+
 /** Resolve the current adoption of an immutable policy. Historical manifests cannot authorize new decisions. */
 export function resolveAdoptedPolicy(db, workspace, meet, policyId) {
   const row = db
@@ -177,9 +185,7 @@ export function resolveAdoptedPolicy(db, workspace, meet, policyId) {
   requireVerified(row.length === 1, 'RULE_ADOPTION_REQUIRED');
   const manifest = JSON.parse(row[0].record);
   requireVerified(manifest.activation === 'VERIFIED_FOR_EVENT', 'RULE_ADOPTION_REQUIRED');
-  const pin = manifest.authorityPolicyPins.find((item) => item.policyId === policyId);
-  const policy = snapshot(db, workspace, meet, 'authority-policies', pin.policyId, BigInt(pin.policyRevision));
-  requireVerified(authorityPayloadDigest(policy) === pin.policyDigest);
+  const policy = resolveManifestPolicy(db, workspace, meet, manifest, policyId);
   return { manifest, policy, bundle: readBundle(db, workspace, meet, manifest.procedureBundleDigest) };
 }
 
