@@ -46,6 +46,13 @@ describe('Rule Pack selection', () => {
     }
   });
 
+  it('keeps the first registered definition when effective dates tie', () => {
+    const first = pack('first', '2026-07-01');
+    const second = pack('second', '2026-07-01');
+    expect(new RulePackRegistry([first, second]).findForEvent('AR60', '2026-07-01')).toBe(first);
+    expect(new RulePackRegistry([second, first]).findForEvent('AR60', '2026-07-01')).toBe(second);
+  });
+
   it('includes both effective boundaries and excludes dates outside them', () => {
     const bounded = pack('bounded', '2026-07-01', '2026-12-31');
     const registry = new RulePackRegistry([bounded]);
