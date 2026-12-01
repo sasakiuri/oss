@@ -693,6 +693,17 @@ the backup and the restored ledger for inspection.
 The archive includes a consistent SQLite snapshot and a manifest of its identity,
 schema and digest. Blob content lives in the same snapshot. Use separate storage for
 the archive, and keep the server's credentials under independent custody.
+
+If electronic intake is unavailable and no administrator with valid credentials
+can restore it, use the event's designated paper intake and retain the original receipt numbers.
+Record the interruption time and contact the custodian named in the local recovery
+procedure. A custodian with authorized filesystem access can create an offline
+archive of the existing ledger and check it against independently held receipts.
+If filesystem access is also unavailable, preserve the original media for that
+custodian. An archive preserves records but supplies no user grants or private
+keys. Electronic service cannot resume until an authorized administrator can
+establish valid credentials. Keep outstanding paper filings for reconciliation.
+
 Archive creation, verification and restore check each active hold against the upload
 IDs protected from expiry. Every received range must be present and contiguous up to
 the recorded offset. A missing upload, range or protection entry stops publication.

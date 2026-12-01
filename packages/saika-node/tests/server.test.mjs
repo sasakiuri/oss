@@ -417,6 +417,44 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
     });
   });
   await stop();
+  await t.test(
+    'a records desk without usable credentials can preserve the original while service access is unavailable',
+    async (loss) => {
+      const grantFile = join(dir, config.grants);
+      const originalGrants = readFileSync(grantFile);
+      loss.after(() => writeFileSync(grantFile, originalGrants));
+      saveGrants();
+      await start('ACTIVE');
+      try {
+        assert.equal((await call('GET', originalPath)).body.code, 'ACCESS_DENIED');
+        assert.equal((await send(receipt)).body.code, 'ACCESS_DENIED');
+      } finally {
+        await stop();
+      }
+
+      const key = join(dir, config.key);
+      renameSync(key, key + '.unavailable');
+      loss.after(() => renameSync(key + '.unavailable', key));
+      const ledger = join(dir, config.database);
+      const originalDigest = sha(readFileSync(ledger));
+      await assert.rejects(start('ACTIVE'), {
+        code: 'ENOENT',
+        message: /TLS private key.*unavailable[\s\S]*archive\.mjs[\s\S]*authorized/i,
+      });
+      const backup = join(dir, 'key-loss-archive');
+      const cli = fileURLToPath(new URL('../src/archive.mjs', import.meta.url));
+      const run = (...args) =>
+        JSON.parse(execFileSync(process.execPath, [cli, ...args], { stdio: 'pipe', encoding: 'utf8' }));
+      const manifest = run('create', ledger, backup);
+      const copy = join(dir, 'key-loss-receipt.json');
+      writeFileSync(copy, JSON.stringify(record));
+      const verified = run('verify', backup, '--sha256', manifest.file.sha256, '--receipt', copy);
+      assert.deepEqual(verified.verifiedReceipts, [record.receiptNumber]);
+      assert.equal(sha(readFileSync(ledger)), originalDigest);
+      assert.deepEqual(JSON.parse(readFileSync(grantFile)), []);
+      assert.equal(existsSync(key), false);
+    },
+  );
   await t.test('a restored host requires a separate identity and exposes only private reads', async (recovery) => {
     const backup = join(dir, 'backup'),
       restored = join(dir, 'restored');
