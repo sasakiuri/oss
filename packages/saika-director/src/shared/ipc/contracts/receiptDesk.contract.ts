@@ -177,13 +177,21 @@ const provenance = z.object({
   recordedByPrincipalId: id,
   recordedByPersonId: id.nullable(),
   enteredAt: timestamp,
-  operation: z.literal('RecordPartySubmission'),
 });
+const partyProvenance = provenance.extend({ operation: z.literal('RecordPartySubmission') });
 export const partyRecord = z.discriminatedUnion('submissionKind', [
-  ordinary.extend(provenance.shape),
-  translated.extend(provenance.shape),
+  ordinary.extend(partyProvenance.shape),
+  translated.extend(partyProvenance.shape),
 ]);
-const historyEntry = z.object({ revision, record: partyRecord });
+export const externalDecisionEvidence = provenance.extend({
+  operation: z.literal('RecordExternalDecisionEvidence'),
+  caseId: id,
+  claimedDeciders: z.array(id).min(1).max(32),
+  claimedDecisionTime: time,
+  documentDigest: evidence.shape.digest,
+  summary: text,
+});
+const historyEntry = z.object({ revision, record: z.union([partyRecord, externalDecisionEvidence]) });
 const partyPage = z.object({ items: z.array(historyEntry), next: id.nullable() });
 const partyResult = z.discriminatedUnion('status', [
   z.object({ status: z.literal('RECORDED'), entryId: id }),
@@ -191,7 +199,7 @@ const partyResult = z.discriminatedUnion('status', [
   z.object({ status: z.literal('EXPIRED') }),
 ]);
 export type PartyCommand = z.infer<typeof partyCommand>;
-export type PartyHistoryEntry = z.infer<typeof historyEntry>;
+export type ReceiptHistoryEntry = z.infer<typeof historyEntry>;
 export type PartyResult = z.infer<typeof partyResult>;
 export const receiptDeskContract = defineContract('receiptDesk', {
   history: query(

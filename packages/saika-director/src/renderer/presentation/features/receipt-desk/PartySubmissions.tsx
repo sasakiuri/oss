@@ -8,12 +8,13 @@ import {
   type DeskReceipt,
   type DeskSession,
   type PartyCommand,
-  type PartyHistoryEntry,
+  type ReceiptHistoryEntry,
 } from '@/shared/ipc/contracts/receiptDesk.contract';
 import { Button } from '../shared/common/Button';
 import { Field } from '../shared/common/Field';
 import { InlineError } from '../shared/common/InlineError';
 import { blockInputClass } from '../shared/common/formClasses';
+import { ReceiptHistoryItem } from './ReceiptHistoryItem';
 import { readEvidenceRefs } from './receiptEvidence';
 
 function createCommand(payload: PartyCommand['payload']): PartyCommand {
@@ -24,7 +25,7 @@ export function PartySubmissions({ session, receipt }: { session: DeskSession; r
   const { context } = session;
   const { caseId, caseRevision } = receipt;
   const [revision, setRevision] = useState(caseRevision);
-  const [history, setHistory] = useState<PartyHistoryEntry[]>([]);
+  const [history, setHistory] = useState<ReceiptHistoryEntry[]>([]);
   const [next, setNext] = useState<string | null>(null);
   const [pending, setPending] = useState<PartyCommand | null>(null);
   const [failure, setFailure] = useState<'REVISION_CHANGED' | 'EXPIRED' | null>(null);
@@ -176,8 +177,8 @@ export function PartySubmissions({ session, receipt }: { session: DeskSession; r
   const canConfirm =
     needsReview && !next && !error && (failure === 'EXPIRED' || revision !== pending.payload.expectedCaseRevision);
   return (
-    <section className="space-y-3 border-t border-vscode-border pt-4" aria-label="Party submissions">
-      <h2 className="text-sm font-semibold">Party submissions</h2>
+    <section className="space-y-3 border-t border-vscode-border pt-4" aria-label="Case history">
+      <h2 className="text-sm font-semibold">Case history</h2>
       <p className="text-sm">
         Case revision {revision}. Statements, responses and requests for withdrawal are received for review.
       </p>
@@ -187,36 +188,11 @@ export function PartySubmissions({ session, receipt }: { session: DeskSession; r
         Refresh case history
       </Button>
       <ol className="space-y-2">
-        {history.map(({ revision: version, record: item }) => (
-          <li key={item.entryId} className="border-l-2 border-vscode-border pl-3">
-            <p className="text-sm font-medium">
-              {version} · {item.submissionKind.replaceAll('_', ' ')} · Pending review
-            </p>
-            <p className="whitespace-pre-wrap">{item.text}</p>
-            <p className="text-xs">
-              Party {item.partyId} · Entered {item.enteredAt}
-            </p>
-            <p className="break-all text-xs">
-              Entry account {item.recordedByPrincipalId} · Entry clerk (person){' '}
-              {item.recordedByPersonId ?? 'Not recorded'}
-            </p>
-            {item.received.occurredAt && <p className="text-xs">Received {item.received.occurredAt}</p>}
-            {item.evidenceRefs.map((ref, i) => (
-              <p key={i} className="break-all text-xs">
-                {ref.kind} · {ref.digest}
-              </p>
-            ))}
-            {item.submissionKind === 'TRANSLATION' && (
-              <p className="break-all text-xs">
-                {item.translation.sourceLanguage} to {item.translation.targetLanguage} · Translator{' '}
-                {item.translation.translatorPersonId} · Translation revision {item.translation.translationRevision} ·{' '}
-                {item.translation.confirmation} · Original {item.translation.originalDigest}
-              </p>
-            )}
-          </li>
+        {history.map((entry) => (
+          <ReceiptHistoryItem key={entry.record.entryId} entry={entry} />
         ))}
       </ol>
-      {history.length === 0 && !error && !busy && <p className="text-sm">No party submissions on this page.</p>}
+      {history.length === 0 && !error && !busy && <p className="text-sm">No entries on this page.</p>}
       {next && (
         <Button size="sm" variant="secondary" disabled={busy} onClick={() => void run(() => refresh(next))}>
           Load more history
