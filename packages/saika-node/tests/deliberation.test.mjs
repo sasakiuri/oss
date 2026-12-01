@@ -769,3 +769,48 @@ test('a corrected translation keeps both versions and requires an available orig
   const final = freeze(first, correction, originalEntry.id, nativeTranslation);
   assert.deepEqual(final.partySubmissionIds, [first, correction, originalEntry.id, nativeTranslation].sort());
 });
+
+test('routes an office case across large SQLite revision numbers and leaves the ledger intact at exhaustion', (t) => {
+  const f = setup(t);
+  const first = f.route();
+  const max = 9223372036854775807n;
+  const seedRoute = f.db
+    .prepare(`INSERT INTO procedure_records(workspace,case_id,kind,id,version,actor,entered_at,record)
+    SELECT workspace,case_id,kind,id,?,actor,entered_at,record FROM procedure_records
+    WHERE workspace=? AND kind='routing' AND id=? AND version=1`);
+  const versions = () =>
+    f.db
+      .prepare(
+        "SELECT CAST(version AS TEXT) AS n FROM procedure_records WHERE workspace=? AND kind='routing' AND id=? ORDER BY version DESC",
+      )
+      .all(f.workspace, f.caseId)
+      .map((row) => row.n);
+  const seedCase = (revision, previous) =>
+    f.db
+      .prepare('INSERT INTO procedure_case_changes VALUES(?,?,?,?)')
+      .run(f.workspace, f.caseId, revision, JSON.stringify({ ...previous, caseRevision: String(revision) }));
+  const route = (expectedCaseRevision) =>
+    f.apply('RouteCase', {
+      caseId: f.caseId,
+      expectedCaseRevision,
+      policyId: f.policy.policyId,
+      bodyId: null,
+      routeReason: 'Recorded office referral',
+      admissibility: 'ADMISSIBLE',
+    });
+  const exact = 9007199254740993n;
+  seedRoute.run(exact, f.workspace, f.caseId);
+  seedCase(exact, first);
+  assert.equal(f.get(route(String(exact))).caseRevision, String(exact + 1n));
+  assert.deepEqual(versions().slice(0, 2), [String(exact + 1n), String(exact)]);
+  seedRoute.run(max - 1n, f.workspace, f.caseId);
+  assert.equal(f.get(route(String(exact + 1n))).caseRevision, String(exact + 2n));
+  assert.equal(versions()[0], String(max));
+  const before = f.entries.getCase(f.workspace, f.clerk, f.caseId);
+  const count = () => f.db.prepare('SELECT COUNT(*) AS n FROM procedure_commands').get().n;
+  const commands = count();
+  assert.throws(() => route(before.caseRevision), { code: 'REVISION_EXHAUSTED' });
+  assert.deepEqual(f.entries.getCase(f.workspace, f.clerk, f.caseId), before);
+  assert.equal(count(), commands);
+  assert.equal(versions()[0], String(max));
+});

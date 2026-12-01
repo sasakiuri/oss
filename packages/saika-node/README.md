@@ -641,6 +641,11 @@ select the adopted procedure, then the receiving authority. A specialist referra
 leaves admissibility undecided. For a panel decision, the receiving authority
 comes from its confirmed local referral effect.
 
+Case and routing revisions are decimal strings on the wire. Keep them as strings when
+copying a saved revision into a command. If a routing change returns
+`REVISION_EXHAUSTED`, the case or its routing history has reached the signed 64-bit
+limit. The last saved record remains available and the attempted change was rolled back.
+
 If a successor takes custody after the event, enter the successor's person ID in
 the handover record and list each outstanding obligation. Give the successor a
 separate client certificate and grant for the assigned cases. Record the new

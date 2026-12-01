@@ -241,15 +241,14 @@ export class DeliberationStore {
     });
   }
   #save(w, caseId, kind, id, version, body, actor) {
+    const revision = BigInt(version);
+    requireValue(revision <= 9223372036854775807n, 'REVISION_EXHAUSTED');
     const head = this.db
       .prepare(
         'SELECT case_id,CAST(version AS TEXT) AS rev FROM procedure_records WHERE workspace=? AND kind=? AND id=? ORDER BY version DESC LIMIT 1',
       )
       .get(w, kind, id);
-    requireValue(
-      !head || (head.case_id === caseId && BigInt(head.rev) + 1n === BigInt(version)),
-      'RECORD_VERSION_CONFLICT',
-    );
+    requireValue(!head || (head.case_id === caseId && BigInt(head.rev) + 1n === revision), 'RECORD_VERSION_CONFLICT');
     const ref = publicKinds.includes(kind) ? resourceRef(kind, id) : null;
     if (ref)
       validateRecord(
@@ -258,16 +257,7 @@ export class DeliberationStore {
       );
     this.db
       .prepare('INSERT INTO procedure_records VALUES (?,?,?,?,?,?,?,?)')
-      .run(
-        w,
-        caseId,
-        kind,
-        id,
-        BigInt(version),
-        actor.personId,
-        new Date(this.clock()).toISOString(),
-        JSON.stringify(body),
-      );
+      .run(w, caseId, kind, id, revision, actor.personId, new Date(this.clock()).toISOString(), JSON.stringify(body));
     return ref;
   }
   #unresolved(w, caseId, personId) {
@@ -849,7 +839,7 @@ export class DeliberationStore {
       const last =
         this.db
           .prepare(
-            "SELECT MAX(version) AS version FROM procedure_records WHERE workspace=? AND kind='routing' AND id=?",
+            "SELECT CAST(MAX(version) AS TEXT) AS version FROM procedure_records WHERE workspace=? AND kind='routing' AND id=?",
           )
           .get(w, id).version ?? 0;
       const routing = {
@@ -859,7 +849,7 @@ export class DeliberationStore {
         manifestDigest: digest(manifest),
         issuedBy: actor.personId,
       };
-      save('routing', id, last + 1, routing);
+      save('routing', id, BigInt(last) + 1n, routing);
       this.#change(w, current, { lifecycle: 'ROUTED', admissibility: x.admissibility }, routing);
       return resourceRef('cases', id);
     }
