@@ -168,10 +168,9 @@ describe('createEventBridge', () => {
           listener({}, payload);
 
           expect(callback).not.toHaveBeenCalled();
-          expect(consoleError).toHaveBeenCalledExactlyOnceWith(
-            '[IPC] Ignored invalid event payload for "evt:update"',
-            expect.any(Array),
-          );
+          expect(consoleError).toHaveBeenCalledExactlyOnceWith('[IPC] Ignored invalid event payload for "evt:update"', {
+            issueCount: 1,
+          });
         } finally {
           consoleError.mockRestore();
         }

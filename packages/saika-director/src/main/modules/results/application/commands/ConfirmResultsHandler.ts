@@ -13,8 +13,7 @@ export class ConfirmResultsHandler {
 
   execute(command: ConfirmResultsCommand): ConfirmResultsResponse {
     const endTimer = logger.startTimer('ConfirmResults');
-    logger.info('ConfirmResults executed', { eventId: command.eventId, resultIds: command.resultIds });
-    logger.debug('Starting with command:', JSON.stringify(command));
+    logger.info('ConfirmResults executed', { resultCount: command.resultIds.length });
 
     try {
       if (command.resultIds.length === 0) {

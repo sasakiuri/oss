@@ -6,10 +6,11 @@ import { BrowserWindow, dialog } from 'electron';
 
 import { writeFileAtomic } from '@/main/shared-infra/files/writeFileAtomic';
 
-import type {
-  IResultsBookDocumentExporter,
-  ResultsBookDocumentFormat,
-  ResultsBookExportResult,
+import {
+  ResultsBookPdfRenderError,
+  type IResultsBookDocumentExporter,
+  type ResultsBookDocumentFormat,
+  type ResultsBookExportResult,
 } from '../application/IResultsBookDocumentExporter';
 import { renderResultsBookHtml } from '../domain/renderResultsBookHtml';
 
@@ -61,6 +62,8 @@ async function renderPdf(html: string): Promise<Buffer> {
       footerTemplate:
         '<div style="font-size:9px;text-align:center;width:100%"><span class="pageNumber"></span> / <span class="totalPages"></span></div>',
     });
+  } catch (error) {
+    throw new ResultsBookPdfRenderError(error);
   } finally {
     window.destroy();
   }

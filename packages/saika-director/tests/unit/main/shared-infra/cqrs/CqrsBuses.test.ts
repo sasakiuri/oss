@@ -1,10 +1,33 @@
 // SPDX-License-Identifier: MIT
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { CommandBus, defineCommand } from '@/main/shared-infra/cqrs/CommandBus';
+import {
+  CommandLoggingMiddleware,
+  QueryLoggingMiddleware,
+} from '@/main/shared-infra/cqrs/middleware/LoggingMiddleware';
 import { defineQuery, QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
+import { Logger } from '@/shared/logging';
 
 describe('CQRS buses', () => {
+  it.each([
+    ['Command', new CommandLoggingMiddleware()],
+    ['Query', new QueryLoggingMiddleware()],
+  ] as const)('logs a failed %s without copying the request or error to diagnostics', async (kind, middleware) => {
+    const error = new Error('Private case reference');
+    const output = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
+    try {
+      await expect(
+        middleware.execute('Review', { statement: 'Private filing' }, async () => {
+          throw error;
+        }),
+      ).rejects.toBe(error);
+      expect(output.mock.calls).toEqual([[`[${kind}:Review] failed`]]);
+    } finally {
+      output.mockRestore();
+    }
+  });
+
   it('rejects a second command handler and keeps the first', async () => {
     const bus = new CommandBus();
     const token = defineCommand<number, string>('Example');
