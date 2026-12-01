@@ -28,5 +28,6 @@
   "ballot-cuts": "BallotCut",
   "individual-reviews": "IndividualReview",
   "technical-meetings": "TechnicalMeetingRecord",
-  "evidence-holds": "EvidenceHoldRecord"
+  "evidence-holds": "EvidenceHoldRecord",
+  "fee-movements": "FeeMovementRecord"
 }

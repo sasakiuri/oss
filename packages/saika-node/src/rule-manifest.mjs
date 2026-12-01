@@ -71,8 +71,12 @@ function checkClosure(manifest, policies, bundle) {
     ...bundle.appealPolicies,
     ...bundle.noticePolicies,
     ...bundle.publicationPolicies,
+    ...(bundle.feePolicies ?? []),
   ];
-  const ruleRefs = [...policies, ...procedures].flatMap((item) => item.ruleRefs ?? item.finalityRuleRefs ?? []);
+  const ruleRefs = [...policies, ...procedures].flatMap((item) => [
+    ...(item.ruleRefs ?? item.finalityRuleRefs ?? []),
+    ...(item.waiverRuleRefs ?? []),
+  ]);
   for (const ref of ruleRefs) {
     const source = adopted.get(ref.documentId);
     requireVerified(
@@ -82,6 +86,14 @@ function checkClosure(manifest, policies, bundle) {
         ref.applicabilityId === source.applicabilityId,
     );
   }
+  const fees = bundle.feePolicies ?? [];
+  for (const fee of fees)
+    requireVerified(
+      containsScope(bundle.scope, fee.scope) &&
+        [...fee.ruleRefs, ...fee.waiverRuleRefs].every(
+          (ref) => ref.verification === 'EVENT_ADOPTED' && ref.clause.trim(),
+        ),
+    );
   const deadlines = new Set(bundle.deadlinePolicies.map((item) => item.policyId));
   for (const policy of policies) {
     requireVerified(containsScope(manifest.scope, policy.scope));
@@ -107,9 +119,17 @@ function checkClosure(manifest, policies, bundle) {
         id === null || policies.some((policy) => policy.policyId === id && containsScope(policy.scope, appeal.scope)),
       );
     }
-    // Stay-scope and fee instruments do not have a verified registry in this service yet.
+    // A stay requires its own verified scope instrument.
     requireVerified(
-      appeal.automaticStay === 'NONE' && appeal.stayScopePolicyId === null && appeal.feePolicyRef === null,
+      appeal.automaticStay === 'NONE' &&
+        appeal.stayScopePolicyId === null &&
+        (appeal.feePolicyRef === null ||
+          fees.some(
+            (fee) =>
+              fee.policyId === appeal.feePolicyRef &&
+              fee.caseKind === 'APPEAL' &&
+              containsScope(fee.scope, appeal.scope),
+          )),
     );
   }
 }
@@ -191,23 +211,20 @@ export function resolveAdoptedPolicy(db, workspace, meet, policyId) {
 
 /** Retrieve the adopted procedure that governed an issued decision, even after later event revisions. */
 export function resolveIssuedProcedure(db, workspace, meet, decision) {
-  const authority = snapshot(
-    db,
-    workspace,
-    meet,
-    'authority-policies',
-    decision.authority.policyId,
-    BigInt(decision.authority.policyRevision),
-  );
+  return resolveRecordedProcedure(db, workspace, meet, {
+    ...decision.authority,
+    manifestDigest: decision.proposal.ruleManifestDigest,
+  });
+}
+
+export function resolveRecordedProcedure(db, workspace, meet, { policyId, policyRevision, manifestDigest }) {
+  const authority = snapshot(db, workspace, meet, 'authority-policies', policyId, BigInt(policyRevision));
   const rows = db
     .prepare("SELECT record FROM authority_registry WHERE workspace=? AND meet=? AND kind='rules' AND id=?")
     .all(workspace, meet, authority.eventRuleManifestId);
   const manifest = rows
     .map((row) => JSON.parse(row.record))
-    .find(
-      (m) =>
-        m.activation === 'VERIFIED_FOR_EVENT' && authorityPayloadDigest(m) === decision.proposal.ruleManifestDigest,
-    );
+    .find((m) => m.activation === 'VERIFIED_FOR_EVENT' && authorityPayloadDigest(m) === manifestDigest);
   requireVerified(
     manifest?.authorityPolicyPins.some(
       (pin) =>
@@ -218,4 +235,65 @@ export function resolveIssuedProcedure(db, workspace, meet, decision) {
     'ISSUED_PROCEDURE_UNAVAILABLE',
   );
   return { manifest, policy: authority, bundle: readBundle(db, workspace, meet, manifest.procedureBundleDigest) };
+}
+
+/** Resolve the fee schedule for a filing without changing its admission or ruling. */
+export function resolveCaseFee(db, workspace, filing, currency, policyId, prior) {
+  const meet = filing.scope.meetId;
+  let editions;
+  let requiredId;
+  if (prior) {
+    const manifest = snapshot(db, workspace, meet, 'rules', prior.manifestId, BigInt(prior.manifestRevision));
+    requireVerified(authorityPayloadDigest(manifest) === prior.manifestDigest, 'FEE_POLICY_UNAVAILABLE');
+    editions = [manifest];
+    requiredId = prior.policyId;
+  } else if (filing.caseKind === 'APPEAL') {
+    const row = db
+      .prepare(
+        `SELECT d.record FROM procedure_records d JOIN case_receipts r
+      ON d.workspace=r.workspace AND d.case_id=r.case_id WHERE d.workspace=? AND r.meet_id=? AND d.kind='decisions' AND d.id=?`,
+      )
+      .get(workspace, meet, filing.appealedDecisionId ?? null);
+    requireVerified(row, 'FEE_POLICY_UNAVAILABLE');
+    const decision = JSON.parse(row.record);
+    requireVerified(containsScope(decision.proposal.scope, filing.scope), 'FEE_POLICY_UNAVAILABLE');
+    const { manifest, bundle } = resolveIssuedProcedure(db, workspace, meet, decision);
+    const appeal = bundle.appealPolicies.find(
+      (item) => item.policyId === decision.proposal.appealPolicyId && containsScope(item.scope, filing.scope),
+    );
+    requireVerified(appeal?.feePolicyRef, 'FEE_POLICY_UNAVAILABLE');
+    requiredId = appeal.feePolicyRef;
+    editions = [manifest];
+  } else {
+    const route = db
+      .prepare(
+        "SELECT record FROM procedure_records WHERE workspace=? AND case_id=? AND kind='routing' ORDER BY version DESC LIMIT 1",
+      )
+      .get(workspace, filing.caseId);
+    if (route) editions = [resolveRecordedProcedure(db, workspace, meet, JSON.parse(route.record)).manifest];
+    else
+      editions = db
+        .prepare(
+          `SELECT r.record FROM authority_registry r WHERE workspace=? AND meet=? AND kind='rules'
+      AND NOT EXISTS(SELECT 1 FROM authority_registry n WHERE n.workspace=r.workspace AND n.kind=r.kind AND n.id=r.id AND n.version>r.version)`,
+        )
+        .all(workspace, meet)
+        .map((row) => JSON.parse(row.record));
+  }
+  const matches = [];
+  for (const manifest of editions) {
+    if (manifest.activation !== 'VERIFIED_FOR_EVENT' || !containsScope(manifest.scope, filing.scope)) continue;
+    const bundle = readBundle(db, workspace, meet, manifest.procedureBundleDigest);
+    for (const fee of bundle.feePolicies ?? []) {
+      if (
+        fee.caseKind === filing.caseKind &&
+        fee.currency === currency &&
+        containsScope(fee.scope, filing.scope) &&
+        (!requiredId || fee.policyId === requiredId)
+      )
+        matches.push({ manifest, fee });
+    }
+  }
+  requireVerified(matches.length === 1 && matches[0].fee.policyId === policyId, 'FEE_POLICY_UNAVAILABLE');
+  return matches[0];
 }

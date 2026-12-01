@@ -33,7 +33,13 @@ export function manifestPoliciesMatch(manifest, policies) {
 
 function validBundleReferences(bundle, requireClosure = bundle.activation !== 'UNVERIFIED') {
   const { noticePolicies, deadlinePolicies, appealPolicies, publicationPolicies } = bundle;
-  for (const policies of [noticePolicies, deadlinePolicies, appealPolicies, publicationPolicies]) {
+  for (const policies of [
+    noticePolicies,
+    deadlinePolicies,
+    appealPolicies,
+    publicationPolicies,
+    bundle.feePolicies ?? [],
+  ]) {
     if (new Set(policies.map((policy) => policy.policyId)).size !== policies.length) return false;
   }
   if (!requireClosure) return true;

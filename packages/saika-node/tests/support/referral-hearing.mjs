@@ -635,6 +635,17 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
     meritsAuthorityPolicyId: individual.policyId,
     admissibilityAuthorityPolicyId: individual.policyId,
   });
+  const appealFee = {
+    policyId: randomUUID(),
+    scope,
+    caseKind: 'APPEAL',
+    currency: 'EUR',
+    liabilityMinorUnits: '8500',
+    ruleRefs: [doc],
+    waiverRuleRefs: [],
+  };
+  newBundle.feePolicies = [appealFee];
+  newBundle.appealPolicies[0].feePolicyRef = appealFee.policyId;
   newBundle.appealPolicies[1].correctionAuthorityPolicyId = null;
   newBundle.appealPolicies[1].standing = ['TEAM_REPRESENTATIVE'];
   seal(newBundle, 'bundleDigest');
@@ -936,6 +947,6 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
     official: { ...official, caseIds: [primary] },
     decisions: [firstDecision, nextDecision],
     specialist,
-    meetingContext: { register, registrar, appointment, manifest: updated },
+    meetingContext: { register, registrar, appointment, manifest: updated, bundle: newBundle },
   };
 }

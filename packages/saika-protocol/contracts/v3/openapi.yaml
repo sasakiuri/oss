@@ -332,6 +332,33 @@ paths:
         '422': *id009
         '429': *id010
         '503': *id011
+  /resources/fee-movements/{id}:
+    get:
+      operationId: getFeeMovementById
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Documented fee movement and the edition that governs it.
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/FeeMovementRecord
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
   /resources/evidence-holds/{id}:
     get:
       operationId: getEvidenceHoldById
@@ -1180,6 +1207,7 @@ paths:
           - ballot-cuts
           - individual-reviews
           - technical-meetings
+          - fee-movements
           - evidence-holds
           - decision-proposals
           - decisions
@@ -1206,7 +1234,7 @@ paths:
           - schedule-proposals
       - name: caseId
         in: query
-        description: For ledger-outcomes, list the clerk's entries for this case in revision order. For evidence-holds, list the custodian's visible hold records for this assigned case.
+        description: For ledger-outcomes, list the clerk's entries for this case in revision order. For evidence-holds or fee-movements, list the records visible to the assigned custodian or cashier for this case.
         schema:
           $ref: ./wire.schema.json#/$defs/Id
       - name: after

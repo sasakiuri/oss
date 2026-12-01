@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { verifyEvidenceHolds, verifyHeldArchiveIntegrity } from './support/evidence-holds.mjs';
+import { verifyFeeRegister } from './support/fee-register.mjs';
 import { verifyRetentionReview } from './support/retention-review.mjs';
 import { verifyMeetingMinutes } from './support/meeting-minutes.mjs';
 import { verifyReferralHearing } from './support/referral-hearing.mjs';
@@ -327,6 +328,21 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
       refs,
     });
   });
+  let fees;
+  await t.test('an offline filing survives fee failures and each documented fee movement stays separate', async () => {
+    fees = await verifyFeeRegister({
+      call,
+      send,
+      command,
+      grant,
+      saveGrants,
+      approve,
+      refs,
+      filing: fixture,
+      meetingContext: handover.meetingContext,
+      decisions: handover.decisions,
+    });
+  });
   await stop();
   await t.test('a restored host requires a separate identity and exposes only private reads', async (recovery) => {
     const backup = join(dir, 'backup'),
@@ -485,6 +501,14 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
       inspectionGrants({ ...inspectionEvidence, permission: 'case-clerk' });
       assert.deepEqual((await call('GET', '/blobs/' + retentionReview.statementDigest)).body, retentionReview.bytes);
 
+      inspectionGrants({
+        ...fees.cashier,
+        tokenSha256: inspectionGrant.tokenSha256,
+        certificateFingerprint256: inspectionGrant.certificateFingerprint256,
+      });
+      assert.deepEqual((await call('GET', fees.registerPath)).body, fees.list);
+      assert.deepEqual((await call('GET', fees.feePath)).body, fees.movement);
+      assert.equal((await send(fees.liability)).status, 503);
       inspectionGrants(inspectionEvidence);
       assert.deepEqual((await call('GET', '/capabilities')).body.supportedCommands, []);
       assert.equal((await send(final)).body.code, 'CAPABILITY_UNAVAILABLE');
