@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: MIT
 import { VISTA_PROTOCOL_VERSION } from '@sasakiuri/saika-protocol/Vista';
 import { requestVista } from '@sasakiuri/saika-protocol/vista-node';
-import { z } from 'zod';
 
 import { VISTA_DISPLAY_PATH } from '../shared/displayPaths';
 import { NodeStateSchema, type NodeState, type PeerView, type ScreenConfig } from '../shared/model';
 
-import type { DisplayState, OwnerSchema } from './DisplayState';
+import type { DisplayOwner, DisplayState } from './DisplayState';
 import { Endpoint, messageOf, snapshotKey, type Document } from './document';
 
 type Peer = Document['peers'][number];
@@ -235,7 +234,7 @@ export class PeerController {
     return NodeStateSchema.parse(await requestVista(peer.endpoint, peer.secret, method, path, body, peer.id));
   }
 
-  private owner(): z.infer<typeof OwnerSchema> {
+  private owner(): DisplayOwner {
     return { controllerId: this.localId, controllerGeneration: this.state.document.generation };
   }
 

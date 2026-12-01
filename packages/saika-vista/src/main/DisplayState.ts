@@ -19,6 +19,7 @@ export const OwnerSchema = z.object({
   controllerId: z.string().min(1),
   controllerGeneration: z.number().int().nonnegative().safe(),
 });
+export type DisplayOwner = z.infer<typeof OwnerSchema>;
 const FrameSchema = OwnerSchema.extend({
   sequence: z.number().int().nonnegative().safe(),
   configs: z.array(z.object({ id: z.string(), revision: z.number().int().positive() })),
@@ -131,7 +132,7 @@ export class DisplayState {
     if (pending || this.document.releasing) throw new Error('Display control is being released');
   }
 
-  assertOwner(owner: z.infer<typeof OwnerSchema>): void {
+  assertOwner(owner: DisplayOwner): void {
     this.assertNotReleasing();
     const current = this.document.controller;
     if (!current || current.id !== owner.controllerId || current.generation !== owner.controllerGeneration)
@@ -170,7 +171,7 @@ export class DisplayState {
   async apply(
     configInput: unknown,
     monitors: Monitor[],
-    owner?: z.infer<typeof OwnerSchema>,
+    owner?: DisplayOwner,
     secret?: string,
   ): Promise<StoreWriteResult> {
     const config = ScreenConfigSchema.parse(configInput);
@@ -194,7 +195,7 @@ export class DisplayState {
     });
   }
 
-  async remove(screenId: string, owner?: z.infer<typeof OwnerSchema>, secret?: string): Promise<StoreWriteResult> {
+  async remove(screenId: string, owner?: DisplayOwner, secret?: string): Promise<StoreWriteResult> {
     return this.transact((document) => {
       this.assertSecret(secret);
       if (owner) this.assertOwner(owner);
