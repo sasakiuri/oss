@@ -82,6 +82,11 @@ export function readVenueConfig(filename, { workspaceId, meetId, nodeId }) {
   const peers = new Map();
   const keys = new Set([self.keyFingerprint]);
   for (const p of cfg.peers) {
+    if (
+      (p.workspaceId !== undefined && p.workspaceId !== workspaceId) ||
+      (p.meetId !== undefined && p.meetId !== meetId)
+    )
+      throw new Error('Venue peer belongs to another workspace or meet');
     const peer = identity(p, createPublicKey(read(p.publicKeyFile)));
     if (
       peer.id === self.id ||

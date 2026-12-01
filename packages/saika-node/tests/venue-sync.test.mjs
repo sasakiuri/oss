@@ -10,7 +10,7 @@ import {
   X509Certificate,
 } from 'node:crypto';
 import { EventEmitter, once } from 'node:events';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { request } from 'node:https';
 import { join } from 'node:path';
@@ -25,7 +25,7 @@ import { VenueExchange } from '../src/venue-sync/exchange.mjs';
 import { startVenueSync } from '../src/venue-sync/service.mjs';
 import { startNode } from '../src/main.mjs';
 import { venueStatus } from '../src/venue-sync/status.mjs';
-import { decodeFrame, digest, encodeFrame, streamId } from '../src/venue-sync/wire.mjs';
+import { decodeFrame, digest, encodeFrame, readVenueConfig, streamId } from '../src/venue-sync/wire.mjs';
 
 function directory() {
   const root = process.env.SAIKA_TEST_WORKDIR ?? fileURLToPath(new URL('../../../.local/', import.meta.url));
@@ -688,6 +688,22 @@ test(
             venueSync: filename,
           }),
         );
+        if (i === 0) {
+          const venue = JSON.parse(readFileSync(filename, 'utf8'));
+          for (const conflict of [{ workspaceId: randomUUID() }, { meetId: randomUUID() }]) {
+            writeFileSync(filename, JSON.stringify({ ...venue, peers: [{ ...venue.peers[0], ...conflict }] }));
+            assert.throws(() => readVenueConfig(filename, f.configs[i]), /peer belongs to another workspace or meet/i);
+            assert.throws(() => startNode(nodePaths[i]), /peer belongs to another workspace or meet/i);
+            assert.equal(existsSync(f.configs[i].database), false);
+          }
+          writeFileSync(
+            filename,
+            JSON.stringify({
+              ...venue,
+              peers: [{ ...venue.peers[0], workspaceId: f.workspaceId, meetId: f.meetId }],
+            }),
+          );
+        }
         const server = startNode(nodePaths[i]);
         servers.push(server);
         await once(server, 'listening');
