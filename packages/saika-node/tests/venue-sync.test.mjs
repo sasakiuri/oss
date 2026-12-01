@@ -200,9 +200,48 @@ test('an application receipt follows durable storage; redelivery after restart p
     ['2'],
   );
   assert.deepEqual(status.holds, []);
+  const stream = status.streams.find((row) => row.node === f.A.id);
+  assert.equal(stream.persistedThrough, '2');
+  assert.equal(stream.highestStoredSeq, '2');
   const altered = { ...second.body, checkpointDigest: digest('conflicting signed statement') };
   m.route({ i: 1, ...encodeFrame(f.configs[1].venueSync, f.A, 'receipt', altered) });
   assert.equal(f.stores[0].venue.held(f.A, f.B), true);
+});
+
+test('a missing range in the retained register holds delivery and reports only the contiguous markers', (t) => {
+  const f = context(t);
+  const source = f.stores[0].venue;
+  f.submit('RecordCaseReceipt');
+  const first = JSON.parse(source.event(f.A, 1n).record);
+  // A partially retained register contains the first and fourth markers, with neither intervening marker.
+  const fourth = { ...first, caseId: randomUUID(), receiptNumber: 'R-FOUR' };
+  source.insert(f.A, 4n, fourth, digest(fourth));
+  const n = network(f);
+  n.start();
+  assert.equal(n.pop('record').body.seq, '1');
+  n.pop('receipt');
+  assert.equal(source.held(f.A, f.B), true);
+  assert.equal(source.ack(f.A, f.B).persistedThrough, '1');
+  assert.deepEqual(n.frames, []);
+  f.reopen();
+  const resumed = network(f);
+  resumed.advance(3000);
+  assert.deepEqual(resumed.frames, []);
+  const statusPath = join(f.dir, 'retained-status.json');
+  writeFileSync(statusPath, JSON.stringify({ ...f.configs[0], venueSync: undefined }));
+  const status = venueStatus(statusPath);
+  const stream = status.streams.find((row) => row.node === f.A.id);
+  assert.equal(stream.persistedThrough, '1');
+  assert.equal(stream.highestStoredSeq, '4');
+  const empty = status.streams.find((row) => row.node === f.B.id);
+  assert.equal(empty.persistedThrough, '0');
+  assert.equal(empty.highestStoredSeq, '0');
+  assert.equal(status.holds[0].reason, 'UNRECOVERABLE_RANGE');
+  assert.equal(status.receipts[0].persistedThrough, '1');
+  f.stores[0].venue.insert(f.B, 4n, fourth, digest(fourth));
+  const tailOnly = venueStatus(statusPath).streams.find((row) => row.node === f.B.id);
+  assert.equal(tailOnly.persistedThrough, '0');
+  assert.equal(tailOnly.highestStoredSeq, '4');
 });
 
 test('local filing continues through thirty simulated offline minutes and during register catch-up', (t) => {

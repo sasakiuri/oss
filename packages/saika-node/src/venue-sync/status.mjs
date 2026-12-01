@@ -24,9 +24,18 @@ export function venueStatus(filename, { peer, after = '0', limit = '50' } = {}) 
       return { workspaceId, meetId, streams: [], receipts: [], holds: [], records: [] };
     const streams = db
       .prepare(
-        `SELECT i.node,i.epoch,i.active,i.is_local AS isLocal,
-      CAST(COALESCE(MAX(e.seq),0) AS TEXT) AS persistedThrough FROM venue_identities i LEFT JOIN venue_events e ON
-      e.sender=i.node AND e.epoch=i.epoch GROUP BY i.node,i.epoch ORDER BY i.node,i.epoch`,
+        `WITH markers AS (
+          SELECT sender,epoch,seq,ROW_NUMBER() OVER (PARTITION BY sender,epoch ORDER BY seq) AS position
+          FROM venue_events
+        ), ranges AS (
+          SELECT sender,epoch,MAX(CASE WHEN seq=position THEN seq END) AS contiguous,MAX(seq) AS highest
+          FROM markers GROUP BY sender,epoch
+        )
+        SELECT i.node,i.epoch,i.active,i.is_local AS isLocal,
+          CAST(COALESCE(r.contiguous,0) AS TEXT) AS persistedThrough,
+          CAST(COALESCE(r.highest,0) AS TEXT) AS highestStoredSeq
+        FROM venue_identities i LEFT JOIN ranges r ON r.sender=i.node AND r.epoch=i.epoch
+        ORDER BY i.node,i.epoch`,
       )
       .all();
     const receipts = db
