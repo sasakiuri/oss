@@ -1,7 +1,8 @@
 import { ipcMain, type IpcMainInvokeEvent } from 'electron';
 import { z } from 'zod';
 import type { Contract, ProcedureDef, ProcedureMap, InferHandlers, IpcErrorDto } from '@sasakiuri/saika-ipc';
-import { toIpcError } from '@sasakiuri/saika-ipc/main';
+import { validationIssues } from '@sasakiuri/saika-ipc';
+import { failedResponse, toIpcError } from '@sasakiuri/saika-ipc/main';
 import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 import { Logger } from '@/shared/logging';
 import { isDomainError } from '@/shared/utils/typeGuards';
@@ -14,11 +15,6 @@ type ProcedureKind = ProcedureDef['kind'];
 /** The Electron invocation a handler receives as its last argument. */
 export function ipcInvokeEvent(event: unknown): IpcMainInvokeEvent {
   return event as IpcMainInvokeEvent;
-}
-
-/** A failed response: queries also carry `data: null`. */
-function failure(kind: ProcedureKind, error: IpcErrorDto) {
-  return kind === 'query' ? { success: false, data: null, error } : { success: false, error };
 }
 
 /**
@@ -61,9 +57,8 @@ export class IpcRouter {
         if (!isVoidInput) {
           const parseResult = proc.input.safeParse(payload);
           if (!parseResult.success) {
-            const zodErrors = parseResult.error.issues
-              .map((issue: z.ZodIssue) => `${issue.path.join('.')}: ${issue.message}`)
-              .join(', ');
+            const issues = validationIssues(parseResult.error);
+            const zodErrors = issues.map(({ path, message }) => `${path}: ${message}`).join(', ');
             const errorMessage = `[${key}] ${ErrorCatalog.IPC.INVALID_PAYLOAD.message}: ${zodErrors}`;
 
             logger.warn(`Validation failed for "${channel}"`, {
@@ -76,14 +71,11 @@ export class IpcRouter {
               message: errorMessage,
               metadata: {
                 context: key,
-                validationErrors: parseResult.error.issues.map((issue: z.ZodIssue) => ({
-                  path: issue.path.join('.'),
-                  message: issue.message,
-                })),
+                validationErrors: issues,
               },
             };
 
-            return this.validateOutput(failure(proc.kind, validationError), proc.output, key, proc.kind);
+            return this.validateOutput(failedResponse(proc.kind, validationError), proc.output, key, proc.kind);
           }
 
           return this.wrap(() => invoke(() => handler(parseResult.data, event)), key, proc.output, proc.kind);
@@ -112,7 +104,7 @@ export class IpcRouter {
     } catch (err) {
       logger.logError(kind === 'query' ? 'Query failed' : 'Command failed', err, { operation: operationName });
       return this.validateOutput(
-        failure(kind, toIpcError(err, { isDomainError, metadata: { operation: operationName } })),
+        failedResponse(kind, toIpcError(err, { isDomainError, metadata: { operation: operationName } })),
         outputSchema,
         operationName,
         kind,
@@ -124,10 +116,7 @@ export class IpcRouter {
     const parseResult = schema.safeParse(response);
     if (parseResult.success) return parseResult.data;
 
-    const validationErrors = parseResult.error.issues.map((issue: z.ZodIssue) => ({
-      path: issue.path.join('.'),
-      message: issue.message,
-    }));
+    const validationErrors = validationIssues(parseResult.error);
     logger.error('IPC response validation failed', {
       operation: operationName,
       validationErrors,
@@ -140,6 +129,6 @@ export class IpcRouter {
         validationErrors,
       },
     };
-    return failure(kind, error);
+    return failedResponse(kind, error);
   }
 }

@@ -2,7 +2,7 @@
 /** Main-process conversion of thrown values into the IPC error DTO. */
 import { app } from 'electron';
 
-import type { IpcErrorDto } from './index';
+import type { IpcErrorDto, ProcedureDef } from './index';
 
 /** The fields of an application's domain error that reach the renderer. */
 interface DomainErrorFields {
@@ -58,4 +58,9 @@ export function toIpcError(error: unknown, { isDomainError, metadata }: ToIpcErr
   }
 
   return ipcError;
+}
+
+/** Failed queries have an explicit null result, while failed commands omit data. */
+export function failedResponse(kind: ProcedureDef['kind'], error: IpcErrorDto) {
+  return kind === 'query' ? ({ success: false, data: null, error } as const) : ({ success: false, error } as const);
 }

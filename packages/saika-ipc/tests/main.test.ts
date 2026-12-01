@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { toIpcError } from '../src/main';
+import { failedResponse, toIpcError } from '../src/main';
 
 // Development by default (stack traces included); 'unavailable' makes `app.isPackaged` throw.
 const electronApp = vi.hoisted(() => ({ packaged: false as boolean | 'unavailable' }));
@@ -188,4 +188,10 @@ describe('toIpcError', () => {
       expect(received[0]!.message).toBe('string error');
     });
   });
+});
+
+it('preserves the distinct command and query error envelopes', () => {
+  const error = { code: 'INVALID', message: 'Invalid' };
+  expect(failedResponse('command', error)).toStrictEqual({ success: false, error });
+  expect(failedResponse('query', error)).toStrictEqual({ success: false, data: null, error });
 });

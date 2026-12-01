@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
-import type { Contract, InferHandlers, IpcErrorDto, ProcedureMap } from '@sasakiuri/saika-ipc';
-import { toIpcError } from '@sasakiuri/saika-ipc/main';
+import type { Contract, InferHandlers, IpcErrorDto, ProcedureDef, ProcedureMap } from '@sasakiuri/saika-ipc';
+import { validationIssues } from '@sasakiuri/saika-ipc';
+import { failedResponse, toIpcError } from '@sasakiuri/saika-ipc/main';
 import { ipcMain } from 'electron';
 import { z } from 'zod';
 
@@ -9,39 +10,18 @@ import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 import { errorMessage } from '@/shared/errors/errorMessage';
 import { isDomainError } from '@/shared/errors/isDomainError';
 
-/** Command response shape */
-interface CommandResponse {
-  success: boolean;
-  error?: IpcErrorDto;
-}
-
-/** Query error response shape */
-interface QueryErrorResponse {
-  success: false;
-  data: null;
-  error: IpcErrorDto;
-}
-
-/** Validation error code constant */
-const VALIDATION_ERROR_CODE = 'VALIDATION_ERROR';
-
-/** Type-safe Object.keys for known-shape objects */
-function typedKeys<T extends object>(obj: T): (keyof T & string)[] {
-  return Object.keys(obj) as (keyof T & string)[];
-}
-
 /** Registers IPC handlers with Zod validation, response wrapping, and duplicate-channel checks. */
 export class IpcRouter {
-  private registeredChannels = new Set<string>();
+  private readonly registeredChannels = new Set<string>();
 
   /**
    * Register all procedures from a contract with their handlers.
    */
   register<C extends Contract<string, ProcedureMap>>(contract: C, handlers: InferHandlers<C>): void {
-    for (const key of typedKeys(contract.procedures)) {
+    for (const key of Object.keys(contract.procedures)) {
       const channel = contract.channels[key]!;
       const proc = contract.procedures[key]!;
-      const handler = handlers[key] as (...args: unknown[]) => Promise<unknown>;
+      const handler = handlers[key as keyof typeof handlers] as (...args: unknown[]) => Promise<unknown>;
 
       // Fail-fast: handler must exist for every procedure in the contract
       if (!handler) {
@@ -60,133 +40,34 @@ export class IpcRouter {
       }
       this.registeredChannels.add(channel);
 
-      // Zod v4: use instanceof z.ZodVoid (NOT _def.typeName)
       const isVoidInput = proc.input instanceof z.ZodVoid;
-      const isQuery = proc.kind === 'query';
-
-      const outputSchema = proc.output;
-
       ipcMain.handle(channel, async (event, payload) => {
-        const logger = getLogger();
+        if (isVoidInput) return this.wrap(() => handler(event), key, proc);
 
-        // 1. Validate input (skip for z.void())
-        if (!isVoidInput) {
-          const parseResult = proc.input.safeParse(payload);
-          if (!parseResult.success) {
-            const zodErrors = parseResult.error.issues
-              .map((issue: z.ZodIssue) => `${issue.path.join('.')}: ${issue.message}`)
-              .join(', ');
-            const message = `[${key}] Invalid IPC payload: ${zodErrors}`;
+        const parsed = proc.input.safeParse(payload);
+        if (parsed.success) return this.wrap(() => handler(parsed.data, event), key, proc);
 
-            logger.warn(`Validation failed for "${channel}"`, 'main', {
-              operation: key,
-              errors: zodErrors,
-            });
-
-            const validationError: IpcErrorDto = {
-              code: VALIDATION_ERROR_CODE,
-              message,
-              metadata: {
-                context: key,
-                validationErrors: parseResult.error.issues.map((issue: z.ZodIssue) => ({
-                  path: issue.path.join('.'),
-                  message: issue.message,
-                })),
-              },
-            };
-
-            if (isQuery) {
-              return this.validateOutput(
-                { success: false, data: null, error: validationError } satisfies QueryErrorResponse,
-                outputSchema,
-                key,
-                true,
-              );
-            }
-            return this.validateOutput(
-              { success: false, error: validationError } satisfies CommandResponse,
-              outputSchema,
-              key,
-              false,
-            );
-          }
-
-          // 2. Call handler with validated data, wrap result/error
-          if (isQuery) {
-            return this.wrapQuery(() => handler(parseResult.data, event), key, outputSchema);
-          }
-          return this.wrapCommand(() => handler(parseResult.data, event), key, outputSchema);
-        }
-
-        // Void input -- call handler with no args
-        if (isQuery) {
-          return this.wrapQuery(() => handler(event), key, outputSchema);
-        }
-        return this.wrapCommand(() => handler(event), key, outputSchema);
+        const issues = validationIssues(parsed.error);
+        const errors = issues.map(({ path, message }) => `${path}: ${message}`).join(', ');
+        getLogger().warn(`Validation failed for "${channel}"`, 'main', { operation: key, errors });
+        const response = failedResponse(proc.kind, {
+          code: 'VALIDATION_ERROR',
+          message: `[${key}] Invalid IPC payload: ${errors}`,
+          metadata: { context: key, validationErrors: issues },
+        });
+        return this.validateOutput(response, key, proc);
       });
     }
   }
 
-  /**
-   * Wrap a handler's result in command response format:
-   * success -> { success: true, data?: result }
-   * failure -> { success: false, error: ... }
-   */
-  private async wrapCommand(
-    fn: () => Promise<unknown>,
-    operationName: string,
-    outputSchema: z.ZodType,
-  ): Promise<unknown> {
+  private async wrap(invoke: () => Promise<unknown>, key: string, proc: ProcedureDef): Promise<unknown> {
     try {
-      const result = await fn();
-      return this.validateOutput({ success: true, data: result }, outputSchema, operationName, false);
+      return this.validateOutput({ success: true, data: await invoke() }, key, proc);
     } catch (err) {
-      const logger = getLogger();
-      logger.error(`Command failed: ${operationName}`, 'main', {
-        operation: operationName,
-        error: errorMessage(err),
-      });
-      return this.validateOutput(
-        {
-          success: false,
-          error: toIpcError(err, { isDomainError, metadata: { operation: operationName } }),
-        } satisfies CommandResponse,
-        outputSchema,
-        operationName,
-        false,
-      );
-    }
-  }
-
-  /**
-   * Wrap a handler's result in query response format:
-   * success -> { success: true, data: result }
-   * failure -> { success: false, data: null, error: ... }
-   */
-  private async wrapQuery(
-    fn: () => Promise<unknown>,
-    operationName: string,
-    outputSchema: z.ZodType,
-  ): Promise<unknown> {
-    try {
-      const result = await fn();
-      return this.validateOutput({ success: true, data: result }, outputSchema, operationName, true);
-    } catch (err) {
-      const logger = getLogger();
-      logger.error(`Query failed: ${operationName}`, 'main', {
-        operation: operationName,
-        error: errorMessage(err),
-      });
-      return this.validateOutput(
-        {
-          success: false,
-          data: null,
-          error: toIpcError(err, { isDomainError, metadata: { operation: operationName } }),
-        } satisfies QueryErrorResponse,
-        outputSchema,
-        operationName,
-        true,
-      );
+      const kind = proc.kind === 'query' ? 'Query' : 'Command';
+      getLogger().error(`${kind} failed: ${key}`, 'main', { operation: key, error: errorMessage(err) });
+      const error = toIpcError(err, { isDomainError, metadata: { operation: key } });
+      return this.validateOutput(failedResponse(proc.kind, error), key, proc);
     }
   }
 
@@ -194,14 +75,11 @@ export class IpcRouter {
    * Lets a response reach the renderer only when it matches the contract. A response that does not is logged and
    * replaced by an IPC_INVALID_RESPONSE error; a valid one is sent as the handler built it.
    */
-  private validateOutput(response: unknown, schema: z.ZodType, operationName: string, isQuery: boolean): unknown {
-    const validated = schema.safeParse(response);
+  private validateOutput(response: unknown, operationName: string, proc: ProcedureDef): unknown {
+    const validated = proc.output.safeParse(response);
     if (validated.success) return response;
 
-    const validationErrors = validated.error.issues.map((issue: z.ZodIssue) => ({
-      path: issue.path.join('.'),
-      message: issue.message,
-    }));
+    const validationErrors = validationIssues(validated.error);
     getLogger().error(`Output validation failed: ${operationName}`, 'main', {
       operation: operationName,
       errors: validationErrors.map(({ path, message }) => `${path}: ${message}`).join(', '),
@@ -212,8 +90,6 @@ export class IpcRouter {
       message: `[${operationName}] ${invalid.message}`,
       metadata: { context: operationName, validationErrors },
     };
-    return isQuery
-      ? ({ success: false, data: null, error } satisfies QueryErrorResponse)
-      : ({ success: false, error } satisfies CommandResponse);
+    return failedResponse(proc.kind, error);
   }
 }
