@@ -52,7 +52,24 @@ export function startNode(filename) {
     if (typeof config[key] !== 'string' || !config[key]) throw new Error(`Missing ${key}.`);
     return resolve(base, config[key]);
   };
-  const tls = Object.fromEntries(['cert', 'key', 'ca'].map((key) => [key, readFileSync(localFile(key))]));
+  const tls = {};
+  for (const [field, label] of [
+    ['cert', 'TLS certificate'],
+    ['key', 'TLS private key'],
+    ['ca', 'TLS CA certificate'],
+  ]) {
+    const path = localFile(field);
+    try {
+      tls[field] = readFileSync(path);
+    } catch (error) {
+      if (error.code !== 'ENOENT' && error.code !== 'EACCES') throw error;
+      error.message =
+        `${label} is unavailable. ${error.message}\n` +
+        'Preserve the existing ledger with node packages/saika-node/src/archive.mjs create DATABASE NEW_DIRECTORY. ' +
+        'Follow the local recovery procedure. Service access requires an authorized administrator and valid credentials.';
+      throw error;
+    }
+  }
   config.database = localFile('database');
   config.grants = localFile('grants');
   if (config.authorityApprovals !== undefined) config.authorityApprovals = localFile('authorityApprovals');
