@@ -33,7 +33,8 @@ td { white-space: pre-wrap; } tr { break-inside: avoid; } thead { display: table
 </style></head><body>
 <header><p class="muted">Certified Results Book · Version ${escape(version.number)}</p>
 <h1>${escape(championship.name)}</h1><p>${escape(championship.date)} · ${escape(championship.venue)}</p>
-<p class="revision">${escape(document.ruleReference)} · Certified ${escape(certification.finalizedAt)}</p></header>
+<p class="revision">${escape(document.ruleReference)} · Certified <time datetime="${escape(certification.finalizedAt)}">${escape(certification.finalizedAt)}</time></p>
+<p class="muted">For corrections issued after certification, check the edition with the event office.</p></header>
 <nav aria-label="Contents"><h2>Contents</h2><ol>${sections.map(([id, name]) => `<li><a href="#${id}">${name}</a></li>`).join('')}</ol></nav>
 <section id="certification"><h2>Results Certification</h2>
 <p>Certified by ${escape(certification.finalizedBy)} · ${escape(certification.finalizedAt)}</p>

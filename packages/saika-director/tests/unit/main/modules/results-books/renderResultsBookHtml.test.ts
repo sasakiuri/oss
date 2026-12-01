@@ -48,6 +48,8 @@ describe('readable certified Results Book', () => {
     expect(document.body.textContent).toContain('AD-DSQ');
     expect(document.body.textContent).toContain('Official A');
     expect(document.body.textContent).toContain('Version 2');
+    expect(document.querySelector('header time')?.getAttribute('datetime')).toBe('2026-09-07T12:00:00Z');
+    expect(document.querySelector('header')?.textContent).toContain('check the edition with the event office');
     expect(document.body.textContent).toContain('b'.repeat(64));
   });
 
