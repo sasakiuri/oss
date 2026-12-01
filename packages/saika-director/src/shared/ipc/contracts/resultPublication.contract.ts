@@ -121,6 +121,7 @@ const ResultBoardSnapshotDtoSchema = z.object({
   resultScope: resultScopeSchema,
   snapshotRevision: revisionSchema,
   checkedAt: z.string().datetime(),
+  protestPending: z.literal(true).optional(),
   state: z.enum([
     'DRAFT',
     'PRELIMINARY',

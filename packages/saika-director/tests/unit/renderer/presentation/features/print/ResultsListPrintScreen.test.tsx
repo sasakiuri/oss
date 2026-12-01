@@ -23,7 +23,13 @@ function mockQualificationResponses() {
   vi.mocked(championshipService.getFiringPointAssignments).mockResolvedValue(ok({ assignments: [] }));
   vi.mocked(championshipService.getCompetitionTypes).mockResolvedValue(ok({ types: [] }));
   vi.mocked(resultPublicationService.getStatus).mockResolvedValue(
-    ok({ status: 'DRAFT', postedAt: null, protestEndsAt: null, publicationCurrent: false }) as never,
+    ok({
+      status: 'DRAFT',
+      openProtestReferences: [],
+      postedAt: null,
+      protestEndsAt: null,
+      publicationCurrent: false,
+    }) as never,
   );
   vi.mocked(resultVerificationService.getStatus).mockResolvedValue(ok({ currentApproval: null }) as never);
 }

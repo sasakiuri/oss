@@ -73,6 +73,18 @@ describe('PublishedResultsSummary', () => {
     },
   );
 
+  it('shows the pending protest alongside the unresolved posting deadline', async () => {
+    getBoardSnapshot.mockResolvedValue(
+      response({ state: 'DEADLINE_REVIEW', protestEndsAt: null, protestPending: true }),
+    );
+    render(<PublishedResultsSummary eventId="event" resultScope="QUALIFICATION" />);
+    await flush();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Preliminary · Protest deadline under review · Protest pending',
+    );
+    expect(screen.queryByText(/Protest deadline:/)).toBeNull();
+  });
+
   it('updates publication state together with scores and removes obsolete deadlines', async () => {
     render(<PublishedResultsSummary eventId="event" resultScope="QUALIFICATION" />);
     await flush();

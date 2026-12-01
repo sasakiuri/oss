@@ -9,7 +9,7 @@ const labels: Record<ResultBoardSnapshotDto['state'], string> = {
   DRAFT: 'Draft',
   PRELIMINARY: 'Preliminary',
   DEADLINE_REVIEW: 'Preliminary · Protest deadline under review',
-  PROTEST_PENDING: 'Protest pending',
+  PROTEST_PENDING: 'Preliminary · Protest pending',
   PROTEST_CLOSED: 'Protest period closed · Official publication pending',
   OFFICIAL: 'Official',
   FINAL: 'RESULTS ARE FINAL',
@@ -76,6 +76,7 @@ export function PublishedResultsSummary({
       ) : (
         <p role="status" className="text-2xl font-semibold">
           {current ? labels[current.state] : 'Loading results…'}
+          {current?.protestPending && current.state === 'DEADLINE_REVIEW' && ' · Protest pending'}
         </p>
       )}
       {current && (

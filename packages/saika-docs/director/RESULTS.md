@@ -43,7 +43,7 @@ description: Director の成績確認・公表、得点修正、事故報告・�
 
 掲示の記録が済むまでは、抗議の受付期限は未設定です。同じ版を再配布したときは、最初の掲示時刻と期限が引き続き有効です。
 
-暫定掲示後に成績が変わったら、訂正版を掲示し、「Record revised posting」で掲示先と時刻を記録します。「Score protest ends」が「Under review」の間も届いた申告を記録できます。公式公表は期限の判断が済むまで保留します。
+暫定掲示後に成績が変わったら、訂正版を掲示し、「Record revised posting」で掲示先と時刻を記録します。「Score protest ends」が「Under review」の間も届いた申告を記録できます。未決の抗議があると、掲示画面と印刷用の成績一覧に「Protest pending」と表示されます。公式公表は期限の判断が済むまで保留します。
 
 署名済みの裁定書を受け取ったら、「Deadline ruling for this posting」に期限を UTC で入力します。裁定した機関、採用規則の条項、判断理由、文書の参照番号、記録者を転記し、「Record signed ruling」を押します。元の期限を維持する裁定も同じ手順です。「Append-only history」で初回の期限、訂正の掲示時刻、裁定の内容を確認できます。公式公表後の訂正は大会の訂正手順に従ってください。
 

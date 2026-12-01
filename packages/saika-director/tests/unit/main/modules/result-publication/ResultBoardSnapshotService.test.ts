@@ -34,6 +34,7 @@ function setup(scope: ResultScope = 'QUALIFICATION') {
     resultScope: 'QUALIFICATION',
     currentSnapshotRevision: revision,
     publicationCurrent: true,
+    openProtestReferences: [],
     status: 'OFFICIAL',
     approvalId: 'approval',
     postedAt: new Date('2026-09-09T01:00:00Z'),
@@ -83,6 +84,20 @@ describe('ResultBoardSnapshotService', () => {
       expect((await context.service.getSnapshot('event', 'QUALIFICATION')).state).toBe(status);
     },
   );
+
+  it('publishes only the pending-protest annotation for the current bulletin during deadline review', async () => {
+    const context = setup();
+    context.publication.status = 'DEADLINE_REVIEW';
+    context.publication.protestEndsAt = null;
+    context.publication.openProtestReferences = ['Private filing 17'];
+    const board = await context.service.getSnapshot('event', 'QUALIFICATION');
+    expect(board).toMatchObject({ state: 'DEADLINE_REVIEW', protestPending: true, protestEndsAt: null });
+    expect(JSON.stringify(board)).not.toContain('Private filing 17');
+    context.publication.publicationCurrent = false;
+    const stale = await context.service.getSnapshot('event', 'QUALIFICATION');
+    expect(stale.state).toBe('REVIEW_REQUIRED');
+    expect(stale.protestPending).toBeUndefined();
+  });
 
   it('retries a revision change while assembling the board and withdraws the old publication label', async () => {
     const context = setup();
