@@ -349,6 +349,14 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
     }),
     targetId: firstId,
   };
+  const unappointedPerson = randomUUID();
+  saveGrants({ ...official, personId: unappointedPerson });
+  const deniedIssue = await send({ ...firstIssue, commandId: randomUUID() });
+  assert.equal(deniedIssue.status, 403);
+  assert.equal(deniedIssue.body.code, 'MANDATE_REQUIRED');
+  saveGrants({ ...grant, permission: 'case-clerk' });
+  assert.equal((await read({ kind: 'cases', id: firstId })).decisionHeadId, null);
+  saveGrants(official);
   const firstDecisionRef = await acted(firstIssue);
   const firstDecision = await read(firstDecisionRef);
   assert.equal((await read(individualReviewRef)).state, 'CASE_DECIDED');
@@ -461,7 +469,16 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
       assert.equal((await send(recordReferral)).body.code, 'TARGET_OWNER_MANDATE_REQUIRED');
       assert.equal((await read({ kind: 'cases', id: caseId })).admissibility, 'UNDECIDED');
     }
-    saveGrants({ ...assignee, [finality ? 'admissibilityOwner' : 'referralOwner']: { nodeId, epoch: ownerEpoch } });
+    const ownerGrant = {
+      ...assignee,
+      [finality ? 'admissibilityOwner' : 'referralOwner']: { nodeId, epoch: ownerEpoch },
+    };
+    saveGrants({ ...ownerGrant, personId: unappointedPerson });
+    const deniedApplication = await send({ ...recordReferral, commandId: randomUUID() });
+    assert.equal(deniedApplication.status, 403);
+    assert.equal(deniedApplication.body.code, 'MANDATE_REQUIRED');
+    saveGrants(ownerGrant);
+    assert.equal((await read({ kind: 'decision-status', id: decision.decisionId })).effectStatus, 'PENDING');
     const applied = await acted(recordReferral);
     assert.deepEqual(await read(applied), receipt);
     const statusRef = { kind: 'decision-status', id: decision.decisionId };
