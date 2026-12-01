@@ -353,7 +353,8 @@ This creates a markdown file in `.changeset/` that should be committed with your
 Lane, Director, Vista, and Docs form a Changesets fixed group. A change to any suite
 package advances all four to the same version. The shared `v<version>` release contains
 the three desktop applications and documentation. Shared configuration packages are
-versioned separately. `scripts/saika-suite.json` lists the suite applications for the
+versioned separately. The npm publish workflow selects public workspaces from their
+package manifests. Turbo builds their prerequisites before Changesets publishes. `scripts/saika-suite.json` lists the suite applications for the
 release scripts; `scripts/saika-suite.test.mjs` keeps it equal to the fixed group.
 
 ## Pull Request Process
