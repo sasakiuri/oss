@@ -1,6 +1,8 @@
 import type Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { allMigrations } from '@/main/infrastructure/database/migrations';
+import { MigrationRunner } from '@/main/infrastructure/database/migrations/MigrationRunner';
 import { ResultPublication } from '@/main/modules/result-publication/domain/ResultPublication';
 import { createProtestRegisteredEntry } from '@/main/modules/result-publication/domain/ResultPublicationEntry';
 import { SqliteResultPublicationRepository } from '@/main/modules/result-publication/infra/SqliteResultPublicationRepository';
@@ -14,8 +16,8 @@ describe('SqliteResultPublicationRepository', () => {
 
   afterEach(() => database?.close());
 
-  function setup() {
-    database = migratedDatabase();
+  function setup(version?: number) {
+    database = migratedDatabase(version);
     database.pragma('foreign_keys = ON');
     seedChampionship(database, { id: 'championship-1', name: 'Meet', date: '2026-08-29', venue: 'Range' });
     seedEvent(database, {
@@ -74,6 +76,54 @@ describe('SqliteResultPublicationRepository', () => {
     });
     repository.append(entry);
     expect(repository.findByEvent('event-1', 'QUALIFICATION')).toEqual([entry]);
+  });
+
+  it('retains old posting payloads and append order through migration, and distinguishes an unreviewed revision from an issued official result', () => {
+    const repository = setup(91);
+    const db = database!;
+    const posting = ResultPublication.empty('event-1', 'QUALIFICATION').publishPreliminary({
+      snapshotRevision: REVISION,
+      postedAt: new Date('2026-08-29T01:00:00Z'),
+      protestWindowMs: 600_000,
+      officialName: 'Clerk',
+    });
+    const revisedId = crypto.randomUUID();
+    const revised = {
+      ...posting,
+      id: revisedId,
+      preliminaryId: revisedId,
+      snapshotRevision: 'b'.repeat(64),
+      postedAt: new Date('2026-08-29T01:12:00Z'),
+      recordedAt: new Date('2026-08-29T01:13:00Z'),
+      protestEndsAt: new Date('2026-08-29T01:22:00Z'),
+    };
+    repository.append(posting);
+    repository.append(revised);
+    const rows = () => db.prepare('SELECT rowid, * FROM result_publication_entries ORDER BY rowid').all();
+    const before = rows();
+    new MigrationRunner(db).run(allMigrations);
+    expect(rows()).toEqual(before);
+    const read = () =>
+      ResultPublication.reconstruct('event-1', 'QUALIFICATION', repository.findByEvent('event-1', 'QUALIFICATION'));
+    expect(read().stateAt(revised.recordedAt)).toMatchObject({ status: 'DEADLINE_REVIEW', protestEndsAt: null });
+    // A journal already finalized in the previous version must still replay.
+    repository.append({
+      id: crypto.randomUUID(),
+      type: 'OFFICIAL_PUBLISHED',
+      eventId: posting.eventId,
+      resultScope: posting.resultScope,
+      preliminaryId: revisedId,
+      recordedAt: revised.protestEndsAt,
+      snapshotRevision: revised.snapshotRevision,
+      approvalId: 'approval',
+      officialName: 'Official',
+    });
+    expect(read().stateAt(revised.protestEndsAt)).toMatchObject({
+      status: 'OFFICIAL',
+      protestEndsAt: revised.protestEndsAt,
+    });
+    expect(() => db.prepare('DELETE FROM events WHERE id = ?').run(posting.eventId)).toThrow();
+    expect(db.pragma('foreign_key_check')).toEqual([]);
   });
 
   it('prevents update and delete of journal entries', () => {

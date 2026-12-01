@@ -24,6 +24,7 @@ import type {
   EstBackupVerificationService,
 } from '@/main/modules/est-backup-verification';
 import type { EstInspectionStartService } from '@/main/modules/est-championship-inspections';
+import type { IOfficialSigningPolicy } from '@/main/modules/official-signing';
 import type { EvidenceFileService } from '@/main/modules/evidence-files';
 import type { IFinalControlRepository } from '@/main/modules/final-control';
 import type { IMixedTeamFinalControlRepository } from '@/main/modules/mixed-team-final-control';
@@ -143,6 +144,7 @@ export interface ServiceRegistry {
   readonly reserveTransferDataGuard: ICompetitionDataGuard;
   readonly competitionDataGuard: ICompetitionDataGuard;
   readonly finalPlacementReviewRepository: IFinalPlacementReviewRepository;
+  readonly officialSigningPolicy: IOfficialSigningPolicy;
   readonly resultPublicationRepository: IResultPublicationRepository;
   readonly resultPublicationReadiness: IResultPublicationReadiness;
   readonly resultPublicationPolicyResolver: IResultPublicationPolicyResolver;

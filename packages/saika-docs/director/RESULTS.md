@@ -38,12 +38,14 @@ description: Director の成績確認・公表、得点修正、事故報告・�
 1. 「Results」で対象の射群または「All」を選び、成績を確認して「Confirm (件数)」で確定する。
 2. 「RTS verification」で [成績の照合と承認](#rts-照合と承認を記録する) を行う。承認はその時点の成績一覧に対応する。
 3. 暫定結果を実際に掲示した後、「Publication」に担当者、掲示先、掲示時刻を入力し、「Record preliminary posting」を押す。
-4. 「Score protest ends」で受付期限を確認する。受付期間は実際の掲示時刻から始まる。得点への抗議は「Score protests」で参照番号を入力して「Register」を押す。裁定後は「Resolve」を開き、担当者と裁定内容を入力して「Append resolution」で記録する。
+4. 「Score protest ends」で受付期限を確認する。初回の掲示では、実際の掲示時刻を基に期限を計算する。得点への抗議は「Score protests」で参照番号を入力して「Register」を押す。裁定後は「Resolve」を開き、担当者と裁定内容を入力して「Append resolution」で記録する。
 5. 「Official publication blockers」を確認し、必要な確認・承認・抗議処理を完了する。受付期間の終了後、「Publish official results」を押し、状態を確認する。
 
 掲示の記録が済むまでは、抗議の受付期限は未設定です。同じ版を再配布したときは、最初の掲示時刻と期限が引き続き有効です。
 
-暫定掲示後に成績が変わった場合は、現在の一覧を掲示し直して「Record revised posting」で記録します。公式公表後に要再確認の表示が出た場合は、大会の訂正手順に従ってください。過去の公表履歴は残ります。
+暫定掲示後に成績が変わったら、訂正版を掲示し、「Record revised posting」で掲示先と時刻を記録します。「Score protest ends」が「Under review」の間も届いた申告を記録できます。公式公表は期限の判断が済むまで保留します。
+
+署名済みの裁定書を受け取ったら、「Deadline ruling for this posting」に期限を UTC で入力します。裁定した機関、採用規則の条項、判断理由、文書の参照番号、記録者を転記し、「Record signed ruling」を押します。元の期限を維持する裁定も同じ手順です。「Append-only history」で初回の期限、訂正の掲示時刻、裁定の内容を確認できます。公式公表後の訂正は大会の訂正手順に従ってください。
 
 決勝は「Results final」を開きます。順位、RTS 承認、即時抗議の裁定、氏名・国名などを確認し、「Declare RESULTS ARE FINAL」で宣言を記録します。予選の暫定掲示・受付期間とは別の手順です。
 

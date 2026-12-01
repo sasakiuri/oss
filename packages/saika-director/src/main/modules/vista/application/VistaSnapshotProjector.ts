@@ -347,7 +347,7 @@ export class VistaSnapshotProjector {
       scope: `${source.eventName ?? source.eventId} · ${board.resultScope} · all relays`,
       kind: 'competition',
       revision: board.snapshotRevision,
-      state: board.state,
+      state: board.state === 'DEADLINE_REVIEW' ? 'REVIEW_REQUIRED' : board.state,
       rows: board.results.map((row) => ({
         id: this.readers.resultLinks(source).find((link) => link.id === row.resultId)?.participant_id ?? row.resultId,
         rank: row.rank > 0 ? row.rank : null,

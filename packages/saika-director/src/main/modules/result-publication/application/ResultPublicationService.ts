@@ -1,5 +1,9 @@
 import type { ResultScope } from '@/shared/ipc/contracts';
-import type { PublishPreliminaryResultsPayload } from '@/shared/ipc/contracts/resultPublication.contract';
+import { OfficialSigningPolicy, type IOfficialSigningPolicy } from '../../official-signing';
+import type {
+  PublishPreliminaryResultsPayload,
+  RecordDeadlineRulingPayload,
+} from '@/shared/ipc/contracts/resultPublication.contract';
 import type { IResultPublicationRepository } from '../domain/IResultPublicationRepository';
 import { ResultPublication, type ResultPublicationStatus } from '../domain/ResultPublication';
 import type { ResultPublicationEntry } from '../domain/ResultPublicationEntry';
@@ -36,6 +40,7 @@ export class ResultPublicationService {
     private readonly readiness: IResultPublicationReadiness,
     private readonly policies: IResultPublicationPolicyResolver,
     private readonly clock: PublicationClock = { now: () => new Date() },
+    private readonly signing: IOfficialSigningPolicy = new OfficialSigningPolicy(),
   ) {}
 
   async getStatus(eventId: string, resultScope: ResultScope): Promise<ResultPublicationView> {
@@ -69,8 +74,8 @@ export class ResultPublicationService {
       canRegisterProtest:
         state.preliminaryId !== null &&
         state.status !== 'OFFICIAL' &&
-        state.protestEndsAt !== null &&
-        now.getTime() < state.protestEndsAt.getTime(),
+        (state.status === 'DEADLINE_REVIEW' ||
+          (state.protestEndsAt !== null && now.getTime() < state.protestEndsAt.getTime())),
       canPublishOfficial: state.status !== 'OFFICIAL' && issues.length === 0,
       issues,
       history: publication.entries,
@@ -107,6 +112,25 @@ export class ResultPublicationService {
       officialName: input.officialName,
     });
     this.repository.append(entry);
+    return this.getStatus(input.eventId, input.resultScope);
+  }
+
+  async recordDeadlineRuling(input: RecordDeadlineRulingPayload): Promise<ResultPublicationView> {
+    const proof = this.signing.authorize({
+      method: 'EXTERNAL',
+      officialName: input.issuedBy,
+      recordedBy: input.recordedBy,
+      evidenceReference: input.evidenceReference,
+    });
+    const publication = this.load(input.eventId, input.resultScope);
+    const entry = publication.recordDeadlineRuling({
+      ...input,
+      recordedBy: proof.recordedBy,
+      recorderActorId: proof.actorId,
+      protestEndsAt: new Date(input.protestEndsAt),
+      recordedAt: this.clock.now(),
+    });
+    if (entry) this.repository.append(entry);
     return this.getStatus(input.eventId, input.resultScope);
   }
 
@@ -214,6 +238,7 @@ function buildOfficialPublicationIssues(
   ) {
     issues.push('The result list changed after preliminary publication');
   }
+  if (state.status === 'DEADLINE_REVIEW') issues.push('The revised posting deadline requires review');
   if (state.protestEndsAt !== null && now.getTime() < state.protestEndsAt.getTime()) {
     issues.push('The score protest window is still open');
   }

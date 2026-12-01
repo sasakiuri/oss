@@ -1,8 +1,13 @@
+import type { RecordDeadlineRulingPayload } from '@/shared/ipc/contracts/resultPublication.contract';
 import type { ResultScope } from '@/shared/ipc/contracts';
 import { validDate, requiredText, sha256Digest } from '@/main/domain/guards';
 
 export type ResultPublicationEntry =
-  PreliminaryPublishedEntry | ProtestRegisteredEntry | ProtestResolvedEntry | OfficialPublishedEntry;
+  | PreliminaryPublishedEntry
+  | DeadlineRulingEntry
+  | ProtestRegisteredEntry
+  | ProtestResolvedEntry
+  | OfficialPublishedEntry;
 
 interface ResultPublicationEntryBase {
   readonly id: string;
@@ -16,10 +21,19 @@ export interface PreliminaryPublishedEntry extends ResultPublicationEntryBase {
   readonly type: 'PRELIMINARY_PUBLISHED';
   readonly snapshotRevision: string;
   readonly postedAt: Date;
-  readonly protestEndsAt: Date;
+  readonly protestEndsAt: Date | null;
   readonly officialName: string;
   readonly postingLocation?: string;
   readonly postingReference?: string;
+}
+
+export interface DeadlineRulingEntry
+  extends
+    ResultPublicationEntryBase,
+    Omit<RecordDeadlineRulingPayload, 'eventId' | 'resultScope' | 'preliminaryId' | 'protestEndsAt'> {
+  readonly type: 'DEADLINE_RULING_RECORDED';
+  readonly protestEndsAt: Date;
+  readonly recorderActorId: string | null;
 }
 
 export interface ProtestRegisteredEntry extends ResultPublicationEntryBase {
@@ -46,7 +60,7 @@ export function createPreliminaryPublishedEntry(props: {
   resultScope: ResultScope;
   snapshotRevision: string;
   postedAt: Date;
-  protestEndsAt: Date;
+  protestEndsAt: Date | null;
   officialName: string;
   recordedAt?: Date;
   postingLocation?: string;
@@ -132,6 +146,7 @@ export function createOfficialPublishedEntry(props: {
 }
 
 export function reconstructResultPublicationEntry(entry: PreliminaryPublishedEntry): PreliminaryPublishedEntry;
+export function reconstructResultPublicationEntry(entry: DeadlineRulingEntry): DeadlineRulingEntry;
 export function reconstructResultPublicationEntry(entry: ProtestRegisteredEntry): ProtestRegisteredEntry;
 export function reconstructResultPublicationEntry(entry: ProtestResolvedEntry): ProtestResolvedEntry;
 export function reconstructResultPublicationEntry(entry: OfficialPublishedEntry): OfficialPublishedEntry;
@@ -146,11 +161,11 @@ export function reconstructResultPublicationEntry(entry: ResultPublicationEntry)
       sha256Digest(entry.snapshotRevision, 'snapshotRevision');
       requiredText(entry.officialName, 'officialName');
       const postedAt = validDate(entry.postedAt, 'postedAt');
-      const protestEndsAt = validDate(entry.protestEndsAt, 'protestEndsAt');
+      const protestEndsAt = entry.protestEndsAt === null ? null : validDate(entry.protestEndsAt, 'protestEndsAt');
       if (postedAt.getTime() > entry.recordedAt.getTime()) throw new Error('Posting time cannot be in the future');
       if (entry.postingLocation !== undefined) requiredText(entry.postingLocation, 'postingLocation');
       if (entry.postingReference !== undefined) requiredText(entry.postingReference, 'postingReference');
-      if (protestEndsAt.getTime() <= postedAt.getTime()) {
+      if (protestEndsAt && protestEndsAt.getTime() <= postedAt.getTime()) {
         throw new Error('protestEndsAt must be after postedAt');
       }
       if (entry.preliminaryId !== entry.id) throw new Error('A preliminary entry must reference its own id');
@@ -164,6 +179,18 @@ export function reconstructResultPublicationEntry(entry: ResultPublicationEntry)
         ...(entry.postingReference !== undefined ? { postingReference: entry.postingReference.trim() } : {}),
       });
     }
+    case 'DEADLINE_RULING_RECORDED':
+      return Object.freeze({
+        ...entry,
+        protestEndsAt: validDate(entry.protestEndsAt, 'protestEndsAt'),
+        issuedBy: requiredText(entry.issuedBy, 'issuedBy'),
+        ruleReference: requiredText(entry.ruleReference, 'ruleReference'),
+        reason: requiredText(entry.reason, 'reason'),
+        evidenceReference: requiredText(entry.evidenceReference, 'evidenceReference'),
+        recordedBy: requiredText(entry.recordedBy, 'recordedBy'),
+        recorderActorId: entry.recorderActorId === null ? null : requiredText(entry.recorderActorId, 'recorderActorId'),
+        recordedAt: validDate(entry.recordedAt, 'recordedAt'),
+      });
     case 'PROTEST_REGISTERED':
       requiredText(entry.protestReference, 'protestReference');
       return Object.freeze({

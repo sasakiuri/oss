@@ -353,6 +353,9 @@ CREATE UNIQUE INDEX uq_result_list_approval_single_revocation
         ON result_list_approval_entries(reverses_approval_id)
         WHERE reverses_approval_id IS NOT NULL;
 
+CREATE UNIQUE INDEX uq_result_publication_deadline_ruling
+        ON result_publication_entries(preliminary_id) WHERE entry_type = 'DEADLINE_RULING_RECORDED';
+
 CREATE UNIQUE INDEX uq_result_publication_protest_registration
         ON result_publication_entries(
           preliminary_id,
@@ -1820,15 +1823,13 @@ CREATE TABLE result_list_approval_entries (
       , signing_evidence_json TEXT
       CHECK(signing_evidence_json IS NULL OR json_valid(signing_evidence_json)));
 
-CREATE TABLE result_publication_entries (
+CREATE TABLE "result_publication_entries" (
         id TEXT PRIMARY KEY,
         event_id TEXT NOT NULL REFERENCES events(id),
         result_scope TEXT NOT NULL CHECK (result_scope IN ('QUALIFICATION', 'FINAL')),
         entry_type TEXT NOT NULL CHECK (entry_type IN (
-          'PRELIMINARY_PUBLISHED',
-          'PROTEST_REGISTERED',
-          'PROTEST_RESOLVED',
-          'OFFICIAL_PUBLISHED'
+          'PRELIMINARY_PUBLISHED', 'PROTEST_REGISTERED', 'PROTEST_RESOLVED', 'OFFICIAL_PUBLISHED',
+          'DEADLINE_RULING_RECORDED'
         )),
         preliminary_id TEXT NOT NULL,
         payload_json TEXT NOT NULL CHECK (json_valid(payload_json)),

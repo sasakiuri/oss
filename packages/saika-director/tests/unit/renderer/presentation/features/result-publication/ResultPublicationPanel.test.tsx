@@ -5,15 +5,24 @@ import { ResultPublicationPanel } from '@/renderer/presentation/features/result-
 
 import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
 
-const { getStatus, publishPreliminary, registerProtest, resolveProtest, publishOfficial } = vi.hoisted(() => ({
-  getStatus: vi.fn(),
-  publishPreliminary: vi.fn(),
-  registerProtest: vi.fn(),
-  resolveProtest: vi.fn(),
-  publishOfficial: vi.fn(),
-}));
+const { getStatus, publishPreliminary, registerProtest, resolveProtest, recordDeadlineRuling, publishOfficial } =
+  vi.hoisted(() => ({
+    getStatus: vi.fn(),
+    publishPreliminary: vi.fn(),
+    registerProtest: vi.fn(),
+    resolveProtest: vi.fn(),
+    recordDeadlineRuling: vi.fn(),
+    publishOfficial: vi.fn(),
+  }));
 vi.mock('@/renderer/services', () => ({
-  resultPublicationService: { getStatus, publishPreliminary, registerProtest, resolveProtest, publishOfficial },
+  resultPublicationService: {
+    getStatus,
+    publishPreliminary,
+    registerProtest,
+    resolveProtest,
+    recordDeadlineRuling,
+    publishOfficial,
+  },
 }));
 vi.mock('@/renderer/presentation/features/observation-reviews/ObservationReviewsPanel', () => ({
   ObservationReviewsPanel: () => null,
@@ -32,6 +41,44 @@ const status = {
   openProtestReferences: [],
 };
 describe('Preliminary posting confirmation', () => {
+  it('transcribes a signed deadline for the displayed revision in UTC and keeps a rejected entry available', async () => {
+    getStatus.mockResolvedValue(
+      ok({
+        ...status,
+        resultScope: 'QUALIFICATION',
+        status: 'DEADLINE_REVIEW',
+        preliminaryId: 'revised',
+        publicationCurrent: true,
+        canRegisterProtest: true,
+      }),
+    );
+    recordDeadlineRuling.mockResolvedValue(fail('The ruling refers to another posting'));
+    render(<ResultPublicationPanel eventId="event" onClose={() => undefined} />);
+    expect(await screen.findByText('Under review')).toBeVisible();
+    const enter = (label: string, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    enter('Deadline in the ruling (UTC)', '2026-11-01T01:15:00');
+    enter('Issuing authority', 'Panel');
+    enter('Adopted rule and clause', 'Meet rules §2');
+    enter('Grounds for the deadline', 'Original deadline confirmed.');
+    enter('Signed ruling reference', 'R-17');
+    enter('Recorder name', 'Clerk');
+    fireEvent.click(screen.getByRole('button', { name: 'Record signed ruling' }));
+    expect(await screen.findByText('The ruling refers to another posting')).toBeVisible();
+    expect(recordDeadlineRuling).toHaveBeenCalledWith({
+      eventId: 'event',
+      resultScope: 'QUALIFICATION',
+      preliminaryId: 'revised',
+      protestEndsAt: '2026-11-01T01:15:00.000Z',
+      issuedBy: 'Panel',
+      ruleReference: 'Meet rules §2',
+      reason: 'Original deadline confirmed.',
+      evidenceReference: 'R-17',
+      recordedBy: 'Clerk',
+    });
+    expect(screen.getByLabelText('Signed ruling reference')).toHaveValue('R-17');
+  });
+
   it('binds an earlier posting to the displayed revision and keeps failed confirmation visible', async () => {
     getStatus.mockResolvedValue(ok(status));
     publishPreliminary.mockResolvedValue(fail('Result revision changed'));

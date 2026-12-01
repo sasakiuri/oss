@@ -7,6 +7,7 @@ import { errorMessage, unwrap, unwrapData } from '@/renderer/services/serviceErr
 import type { ResultPublicationStatusDto } from '@/shared/ipc/contracts';
 
 import { ObservationReviewsPanel } from '../observation-reviews/ObservationReviewsPanel';
+import { RevisedPostingRulingForm } from './RevisedPostingRulingForm';
 import { Button } from '../shared/common/Button';
 import { Modal } from '../shared/common/Modal';
 import { fullWidthInputClass } from '@/renderer/presentation/features/shared/common/formClasses';
@@ -53,8 +54,14 @@ export function ResultPublicationPanel({ eventId, eventName, onClose }: ResultPu
 
   useEffect(() => {
     if (!status?.canRegisterProtest || !status.protestEndsAt) return;
-    const delayMs = Math.max(0, new Date(status.protestEndsAt).getTime() - Date.now() + 50);
-    const timeout = window.setTimeout(() => void loadStatus(), delayMs);
+    const deadline = Date.parse(status.protestEndsAt);
+    let timeout: number;
+    const scheduleRefresh = () => {
+      const remaining = deadline - Date.now() + 50;
+      if (remaining <= 0) void loadStatus();
+      else timeout = window.setTimeout(scheduleRefresh, Math.min(remaining, 2_147_483_647));
+    };
+    scheduleRefresh();
     return () => window.clearTimeout(timeout);
   }, [loadStatus, status?.canRegisterProtest, status?.protestEndsAt]);
 
@@ -139,7 +146,10 @@ export function ResultPublicationPanel({ eventId, eventName, onClose }: ResultPu
             <section className="grid gap-3 sm:grid-cols-3">
               <Summary label="Status" value={status.status.replaceAll('_', ' ')} />
               <Summary label="Preliminary posted" value={formatDate(status.postedAt)} />
-              <Summary label="Score protest ends" value={formatDate(status.protestEndsAt)} />
+              <Summary
+                label="Score protest ends"
+                value={status.status === 'DEADLINE_REVIEW' ? 'Under review' : formatDate(status.protestEndsAt)}
+              />
             </section>
 
             {!status.publicationCurrent && status.preliminaryId && (
@@ -165,8 +175,7 @@ export function ResultPublicationPanel({ eventId, eventName, onClose }: ResultPu
               <fieldset className="space-y-3 border-t border-vscode-border pt-4" disabled={saving}>
                 <legend className="text-[13px] font-semibold">Preliminary posting</legend>
                 <p className="text-xs text-vscode-text-muted">
-                  Record this after the result list is visible. The score protest deadline starts at the actual posting
-                  time.
+                  Record when and where this revision was posted. A corrected posting requires a deadline review.
                 </p>
                 <label className="block text-xs">
                   Posting destination
@@ -243,6 +252,11 @@ export function ResultPublicationPanel({ eventId, eventName, onClose }: ResultPu
             {status.status !== 'DRAFT' && status.status !== 'OFFICIAL' && (
               <section className="space-y-3 border-t border-vscode-border pt-4">
                 <h3 className="text-[13px] font-semibold text-vscode-text">Score protests</h3>
+                {status.status === 'DEADLINE_REVIEW' && (
+                  <p className="text-xs text-vscode-text-muted">
+                    Record filings as received while the responsible authority reviews the deadline.
+                  </p>
+                )}
                 {status.canRegisterProtest ? (
                   <form className="flex gap-2" onSubmit={registerProtest}>
                     <input
@@ -297,6 +311,23 @@ export function ResultPublicationPanel({ eventId, eventName, onClose }: ResultPu
               </section>
             )}
 
+            {status.status === 'DEADLINE_REVIEW' && status.preliminaryId && (
+              <RevisedPostingRulingForm
+                key={status.preliminaryId}
+                busy={saving}
+                onRecord={(facts) =>
+                  run(() =>
+                    resultPublicationService.recordDeadlineRuling({
+                      ...facts,
+                      eventId,
+                      resultScope: status.resultScope,
+                      preliminaryId: status.preliminaryId!,
+                    }),
+                  )
+                }
+              />
+            )}
+
             {status.issues.length > 0 && (
               <section className="space-y-2 border-t border-vscode-border pt-4">
                 <h3 className="text-[13px] font-semibold text-vscode-text">
@@ -322,11 +353,22 @@ export function ResultPublicationPanel({ eventId, eventName, onClose }: ResultPu
                   {status.history.map((entry) => (
                     <li key={entry.id}>
                       {formatDate(entry.recordedAt)} · {entry.type.replaceAll('_', ' ')}
-                      {entry.type === 'PRELIMINARY_PUBLISHED' && entry.postingLocation && (
+                      {entry.type === 'PRELIMINARY_PUBLISHED' && (
                         <span>
                           {' '}
-                          · Posted {formatDate(entry.postedAt)} · {entry.postingLocation}
+                          · Posted {formatDate(entry.postedAt)}
+                          {entry.postingLocation ? ` · ${entry.postingLocation}` : ''}
+                          {entry.protestEndsAt
+                            ? ` · Recorded deadline ${entry.protestEndsAt} (UTC)`
+                            : ' · Deadline pending review'}
                           {entry.postingReference ? ` · ${entry.postingReference}` : ''}
+                        </span>
+                      )}
+                      {entry.type === 'DEADLINE_RULING_RECORDED' && (
+                        <span>
+                          {' '}
+                          · Deadline {formatDate(entry.protestEndsAt)} · {entry.issuedBy} · {entry.ruleReference} ·{' '}
+                          {entry.reason} · {entry.evidenceReference} · Recorded by {entry.recordedBy}
                         </span>
                       )}
                     </li>
@@ -355,5 +397,5 @@ function Summary({ label, value }: { label: string; value: string }) {
 }
 
 function formatDate(value: string | null): string {
-  return value ? new Date(value).toLocaleString() : '—';
+  return value ? new Date(value).toLocaleString(undefined, { timeZoneName: 'short' }) : '—';
 }

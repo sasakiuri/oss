@@ -12,6 +12,7 @@ export const resultPublicationModule = defineModule({
     'appConfigService',
     'ipcRouter',
     'resultPublicationRepository',
+    'officialSigningPolicy',
     'resultPublicationReadiness',
     'resultPublicationPolicyResolver',
     'finalResultDeclarationService',
@@ -21,6 +22,7 @@ export const resultPublicationModule = defineModule({
     appConfigService,
     ipcRouter,
     resultPublicationRepository,
+    officialSigningPolicy,
     resultPublicationReadiness,
     resultPublicationPolicyResolver,
     finalResultDeclarationService,
@@ -30,6 +32,8 @@ export const resultPublicationModule = defineModule({
       resultPublicationRepository,
       resultPublicationReadiness,
       resultPublicationPolicyResolver,
+      undefined,
+      officialSigningPolicy,
     );
     const boards = new ResultBoardSnapshotService(resultVerificationService, service, finalResultDeclarationService);
     ipcRouter.register(resultPublicationContract, {
@@ -39,6 +43,7 @@ export const resultPublicationModule = defineModule({
       getStatus: async (input) =>
         toResultPublicationStatusDto(await service.getStatus(input.eventId, input.resultScope)),
       publishPreliminary: async (input) => toResultPublicationStatusDto(await service.publishPreliminary(input)),
+      recordDeadlineRuling: async (input) => toResultPublicationStatusDto(await service.recordDeadlineRuling(input)),
       registerProtest: async (input) => toResultPublicationStatusDto(await service.registerProtest(input)),
       resolveProtest: async (input) => toResultPublicationStatusDto(await service.resolveProtest(input)),
       publishOfficial: async (input) => toResultPublicationStatusDto(await service.publishOfficial(input)),
