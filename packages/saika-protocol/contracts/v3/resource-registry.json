@@ -26,5 +26,6 @@
   "schedule-proposals": "ScheduleProposal",
   "deliberations": "Deliberation",
   "ballot-cuts": "BallotCut",
-  "individual-reviews": "IndividualReview"
+  "individual-reviews": "IndividualReview",
+  "technical-meetings": "TechnicalMeetingRecord"
 }

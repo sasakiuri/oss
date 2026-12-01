@@ -3,11 +3,25 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { ApiError, validateRecord } from './wire.mjs';
 
-export const permissions = new Set(['evidence-submitter', 'case-clerk', 'authority-registrar', 'procedure-official']);
+export const permissions = new Set([
+  'evidence-submitter',
+  'case-clerk',
+  'authority-registrar',
+  'procedure-official',
+  'meeting-recorder',
+]);
 
-export function clerkGrantTerms(grant) {
-  if (grant.permission !== 'case-clerk') return {};
-  return { personId: grant.personId == null ? null : validateRecord('Id', grant.personId) };
+// Enrollment and request authentication must bind the same person and assignment.
+export function grantTerms(grant) {
+  if (grant.permission === 'case-clerk')
+    return { personId: grant.personId == null ? null : validateRecord('Id', grant.personId) };
+  if (grant.permission === 'meeting-recorder')
+    return {
+      personId: validateRecord('Id', grant.personId),
+      appointmentId: validateRecord('Id', grant.appointmentId),
+      appointmentGeneration: validateRecord('Counter', grant.appointmentGeneration),
+    };
+  return officialGrantTerms(grant);
 }
 
 export function officialGrantTerms(grant) {
@@ -56,7 +70,8 @@ export function identify(req, config) {
     throw new ApiError(412, 'PRINCIPAL_CHANGED');
   if (
     req.headers['if-saika-person'] !== undefined &&
-    (grant.permission !== 'procedure-official' || req.headers['if-saika-person'] !== grant.personId)
+    (!['procedure-official', 'meeting-recorder'].includes(grant.permission) ||
+      req.headers['if-saika-person'] !== grant.personId)
   )
     throw new ApiError(412, 'PERSON_CHANGED');
   const authorityApprovals =
@@ -64,8 +79,7 @@ export function identify(req, config) {
       ? JSON.parse(readFileSync(config.authorityApprovals, 'utf8'))
       : [];
   return {
-    ...officialGrantTerms(grant),
-    ...clerkGrantTerms(grant),
+    ...grantTerms(grant),
     authorityApprovals,
     principalId: grant.principalId,
     workspaceId: grant.workspaceId,

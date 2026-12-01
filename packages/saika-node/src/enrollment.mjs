@@ -18,7 +18,7 @@ import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
-import { clerkGrantTerms, officialGrantTerms, permissions } from './auth.mjs';
+import { grantTerms, permissions } from './auth.mjs';
 import { validateRecord } from './wire.mjs';
 
 const fingerprint = /^(?:[A-F\d]{2}:){31}[A-F\d]{2}$/;
@@ -167,8 +167,7 @@ function readGrants(path) {
     ) {
       throw new Error('Invalid stored grant');
     }
-    officialGrantTerms(item);
-    clerkGrantTerms(item);
+    grantTerms(item);
     for (const key of ['workspaceId', 'meetId']) validateRecord('Id', item[key]);
     requiredText(item.principalId, 'stored principal');
     if ('grantId' in item) {
@@ -231,7 +230,7 @@ export function enroll(action, { config: configFile, request: requestFile, certi
         'authorizationRef',
       ].map((key) => [key, request[key]]),
     );
-    Object.assign(terms, officialGrantTerms(request), clerkGrantTerms(request));
+    Object.assign(terms, grantTerms(request));
     if (
       [terms.referralOwner, terms.manualOutcomeOwner, terms.admissibilityOwner].some(
         (binding) => binding && (binding.nodeId !== config.nodeId || binding.epoch !== config.ownerEpoch),
@@ -275,7 +274,7 @@ export function enroll(action, { config: configFile, request: requestFile, certi
       return 'revoked';
     }
     if (entry) {
-      const storedTerms = { ...entry, ...clerkGrantTerms(entry) };
+      const storedTerms = { ...entry, ...grantTerms(entry) };
       if (
         entry.revokedAt ||
         !isDeepStrictEqual(entry.referralOwner, terms.referralOwner) ||

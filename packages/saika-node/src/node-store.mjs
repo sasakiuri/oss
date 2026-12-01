@@ -8,11 +8,13 @@ import { CaseStore } from './case-store.mjs';
 import { localLedgerPath } from './ledger-location.mjs';
 import { checkLedgerFile, openLedger } from './ledger-format.mjs';
 import { BlobStore } from './blob-store.mjs';
+import { TechnicalMeetings } from './technical-meetings.mjs';
 import { VenueStore } from './venue-sync/store.mjs';
 import { acquireWriterLease } from './writer-lease.mjs';
 import { ApiError, problem, readCommand, resourceRef } from './wire.mjs';
 
 const operationsByPermission = {
+  'meeting-recorder': ['RecordTechnicalMeeting'],
   'procedure-official': [
     'RecordConflictDeclaration',
     'ResolveConflictDeclaration',
@@ -55,6 +57,7 @@ export class NodeStore {
       this.db = openLedger(config, (db, readOnly) => {
         this.cases = new CaseStore(db, { readOnly });
         this.blobs = new BlobStore(db, { readOnly, quotaBytes: config.blobQuotaBytes });
+        this.meetings = new TechnicalMeetings(db, this.blobs, readOnly);
         this.authority = new AuthorityRegistry(db, { readOnly, blobs: this.blobs });
         this.entries = new CaseEntries(db, { readOnly, cases: this.cases, blobs: this.blobs });
         this.deliberations = new DeliberationStore(db, {
@@ -126,6 +129,7 @@ export class NodeStore {
   }
 
   checkResultAccess(principal, result) {
+    if (principal.permission === 'meeting-recorder') this.meetings.get(principal, result.targetId);
     if (principal.permission === 'procedure-official') {
       if (!result.resultRef) throw new ApiError(404, 'NOT_FOUND');
       const { kind, id } = result.resultRef;
@@ -165,7 +169,9 @@ export class NodeStore {
       }
       if (Date.parse(cmd.expiresAt) <= Date.now()) throw new ApiError(410, 'COMMAND_EXPIRED');
       let ref;
-      if (principal.permission === 'procedure-official') {
+      if (principal.permission === 'meeting-recorder') {
+        ref = this.meetings.record(principal, cmd, bytes);
+      } else if (principal.permission === 'procedure-official') {
         ref = this.deliberations.apply(workspaceId, principal, cmd, bytes);
       } else if (principal.permission === 'authority-registrar') {
         ref = this.authority.apply(workspaceId, principal, cmd, bytes);

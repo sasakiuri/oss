@@ -9700,6 +9700,9 @@
             },
             "heldAt": {
               "$ref": "#/$defs/TemporalEvidence"
+            },
+            "minuteEntries": {
+              "$ref": "#/$defs/TechnicalMeetingEntries"
             }
           },
           "required": [
@@ -12663,6 +12666,86 @@
       },
       "minItems": 1,
       "maxItems": 8
+    },
+    "TechnicalMeetingEntries": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "PROPOSAL",
+              "AGREEMENT",
+              "REPORTED_FORMAL_DECISION"
+            ]
+          },
+          "statement": {
+            "$ref": "#/$defs/Reason"
+          }
+        },
+        "required": [
+          "kind",
+          "statement"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "TechnicalMeetingRecord": {
+      "type": "object",
+      "properties": {
+        "meetingId": {
+          "$ref": "#/$defs/Id"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "minutesDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "attendeeAppointmentIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "heldAt": {
+          "$ref": "#/$defs/TemporalEvidence"
+        },
+        "minuteEntries": {
+          "$ref": "#/$defs/TechnicalMeetingEntries"
+        },
+        "recordedByPrincipalId": {
+          "$ref": "#/$defs/Id"
+        },
+        "recordedByPersonId": {
+          "$ref": "#/$defs/Id"
+        },
+        "recorderAppointmentId": {
+          "$ref": "#/$defs/Id"
+        },
+        "recorderAppointmentGeneration": {
+          "$ref": "#/$defs/Counter"
+        },
+        "recordedAt": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "meetingId",
+        "scope",
+        "minutesDigest",
+        "attendeeAppointmentIds",
+        "heldAt",
+        "recordedByPrincipalId",
+        "recordedByPersonId",
+        "recorderAppointmentId",
+        "recorderAppointmentGeneration",
+        "recordedAt"
+      ],
+      "additionalProperties": false
     }
   }
 }

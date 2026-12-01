@@ -8,6 +8,7 @@ import { request } from 'node:https';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { verifyMeetingMinutes } from './support/meeting-minutes.mjs';
 import { verifyReferralHearing } from './support/referral-hearing.mjs';
 import { certificates } from './support/certificates.mjs';
 import { createArchive, restoreArchive } from '../src/archive.mjs';
@@ -286,6 +287,10 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
   await t.test('individual ruling, panel challenge, appeal, handover and manual reconciliation over mTLS', async () => {
     handover = await verifyReferralHearing({ call, command, send, grant, saveGrants, approve, refs, config });
   });
+  let meeting;
+  await t.test('records technical meeting minutes and leaves the adopted edition unchanged', async () => {
+    meeting = await verifyMeetingMinutes({ call, command, send, grant, saveGrants, refs, ...handover.meetingContext });
+  });
   await stop();
   await t.test('a restored host requires a separate identity and exposes only private reads', async () => {
     const backup = join(dir, 'backup'),
@@ -406,6 +411,15 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
         assert.equal((await call('GET', '/commands/' + cmd.commandId)).status, 404);
       }
       assert.deepEqual((await call('GET', path)).body, before);
+      inspectionGrants({
+        ...meeting.enrollment,
+        tokenSha256: inspectionGrant.tokenSha256,
+        certificateFingerprint256: inspectionGrant.certificateFingerprint256,
+      });
+      assert.deepEqual((await call('GET', meeting.path)).body, meeting.record);
+      assert.deepEqual((await call('GET', meeting.path + '/minutes')).body, meeting.minutes);
+      assert.deepEqual((await call('GET', '/capabilities')).body.supportedCommands, []);
+      assert.equal((await send(meeting.original)).status, 503);
       inspectionGrants(inspectionEvidence);
       assert.deepEqual((await call('GET', '/capabilities')).body.supportedCommands, []);
       assert.equal((await send(final)).body.code, 'CAPABILITY_UNAVAILABLE');

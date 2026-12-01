@@ -458,7 +458,7 @@
     "authorizationGuard": "meeting recorder; discussion not arbitrary rule change",
     "resultSchema": "ResourceRef",
     "controlRevisionRequired": false,
-    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+    "status": "IMPLEMENTED_IN_RECORDS_NODE"
   },
   "GenerateOfficialsReport": {
     "module": "reporting",
