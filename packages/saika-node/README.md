@@ -95,6 +95,10 @@ digest in `distribution.json`. The destination needs the matching Node.js 24.16.
 its operating system and architecture. Provision that runtime in advance or bring it on
 the installation media. The enrollment CLI also uses OpenSSL.
 
+The [Japanese paper intake form](./deploy/paper-intake.html) opens in a browser
+without a network connection. Print copies for each receiving desk and enter
+its local contact details. Keep the paper number when recording the filing in Director.
+
 An active writer records its operating system, architecture, Node executable and
 loaded SQLite build in its ledger. The record includes SQLite's version, source ID,
 compile options and executable or shared-library hashes. Reopening with the same

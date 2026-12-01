@@ -94,7 +94,13 @@ try {
       return !basename(source).startsWith('.') && (stat.isDirectory() || (stat.isFile() && source.endsWith('.mjs')));
     },
   });
-  for (const file of ['LICENSE', 'README.md', 'venue-exchange.md', 'deploy/saika-node.service']) {
+  for (const file of [
+    'LICENSE',
+    'README.md',
+    'venue-exchange.md',
+    'deploy/saika-node.service',
+    'deploy/paper-intake.html',
+  ]) {
     await copyFile(join(root, nodePath, file), join(stage, nodePath, file));
   }
   await mkdir(join(stage, protocolPath, 'contracts/v3'), { recursive: true });
