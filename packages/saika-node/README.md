@@ -83,6 +83,20 @@ needs separate grants for each permission it uses. A case-clerk grant can includ
 independently confirmed `personId`. Receipts and submissions always record the
 authenticated account. They record the clerk's person ID only when the grant supplies it.
 
+If enrollment stops before the operator sees a result, use the original request
+to inspect the committed grant by ID:
+
+```sh
+node packages/saika-node/src/enrollment.mjs status --config node.json --request issue.json
+```
+
+`NOT_ISSUED` means that this ID has no committed grant. Repeat the approved
+issue request with the same ID and a new token-file path if the first path was
+created. For `ACTIVE` or `SCHEDULED`, confirm the returned account, permission
+and validity period. Repeat the original issue command with the original token
+file to verify it against the saved grant. `REVOKED` and `EXPIRED` identify
+credentials that require a new approved grant for future access.
+
 ### Prepare an offline installation
 
 On the build machine use the Node and npm versions pinned in the root package manifest.
