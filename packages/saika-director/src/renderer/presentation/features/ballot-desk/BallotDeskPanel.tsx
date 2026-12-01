@@ -9,6 +9,7 @@ import type {
   BallotSummary,
 } from '@/shared/ipc/contracts/ballotDesk.contract';
 import { Button } from '../shared/common/Button';
+import { DeskSessionWarning } from '../shared/common/DeskSessionWarning';
 import { InlineError } from '../shared/common/InlineError';
 import { IndividualDecisions } from './IndividualDecisions';
 import { HearingRecord } from './HearingRecord';
@@ -135,6 +136,7 @@ export function BallotDeskPanel({ onBack }: { onBack: () => void }) {
               <p>
                 Voter {session.context.personId} · Account {session.context.principalId}
               </p>
+              <DeskSessionWarning expiresAt={session.expiresAt} />
               <Button variant="secondary" size="sm" disabled={busy} onClick={() => void connect()}>
                 Refresh hearings
               </Button>

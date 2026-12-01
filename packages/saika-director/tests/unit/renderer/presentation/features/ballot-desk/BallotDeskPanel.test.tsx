@@ -79,6 +79,12 @@ async function open(view = viewer, mode = 'ACTIVE', selected: unknown = detail(v
   await screen.findByText('Reasoning · Reasoning');
 }
 beforeEach(() => vi.resetAllMocks());
+it('shows the upcoming desk connection expiry to the assigned official', async () => {
+  await open();
+  const warning = await screen.findByText(/This desk connection expires at/);
+  expect(warning.querySelector('time')?.dateTime).toMatch(/^\d{4}-/);
+});
+
 it('shows the current attendance record to a connected official after panel replacement', async () => {
   const view = {
     ...viewer,
