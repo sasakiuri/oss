@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+
 import type Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -13,7 +14,7 @@ import {
   SqlitePublicationReviewPolicyRepository,
 } from '@/main/modules/publication-review-policies';
 
-import { migratedDatabase } from '../../../../helpers/database';
+import { migratedDatabase, seedChampionship, seedEvent, seedParticipant } from '../../../../helpers/database';
 
 describe('CompetitionEvidenceBundleBuilder', () => {
   let database: Database.Database | undefined;
@@ -112,5 +113,29 @@ describe('CompetitionEvidenceBundleBuilder', () => {
 
   it('canonicalizes object keys recursively', () => {
     expect(canonicalJson({ z: 1, a: { y: 2, b: 3 } })).toBe('{"a":{"b":3,"y":2},"z":1}');
+  });
+
+  it('exports only the selected championship, its events and their participants', () => {
+    database = migratedDatabase();
+    for (const id of ['selected', 'other']) {
+      seedChampionship(database, { id, name: id, date: '2026-09-02', venue: 'Range' });
+      seedEvent(database, {
+        id: `event-${id}`,
+        championship_id: id,
+        name: 'Qualification',
+        event_type: 'AR60',
+        round: 'Qualification',
+      });
+      seedParticipant(database, { id: `participant-${id}`, event_id: `event-${id}`, player_name: id });
+    }
+
+    const sections = new SqliteCompetitionEvidenceSource(database).collect('selected');
+    for (const [sectionId, expectedId] of [
+      ['championship', 'selected'],
+      ['events', 'event-selected'],
+      ['participants', 'participant-selected'],
+    ]) {
+      expect(sections.find((section) => section.id === sectionId)?.records.map((row) => row.id)).toEqual([expectedId]);
+    }
   });
 });
