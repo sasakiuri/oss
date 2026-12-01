@@ -7,9 +7,9 @@ Package/version entries: 23
 
 The following npm packages may be included in this product:
 
- - @sasakiuri/saika-ipc@0.1.0
- - @sasakiuri/saika-protocol@0.2.2
- - @sasakiuri/saika-updater@0.2.2
+ - @sasakiuri/saika-ipc@0.2.0
+ - @sasakiuri/saika-protocol@0.2.3
+ - @sasakiuri/saika-updater@0.2.3
 
 These packages each contain the following license:
 

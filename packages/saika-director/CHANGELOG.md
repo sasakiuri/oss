@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.3
+
+### Patch Changes
+
+- Read results book summaries in batches and share championship filters across evidence archive sections.
+- Keep roster reconciliation separate from storage and preserve validation errors for invalid finalization dates.
+- Allow failed IPC contract registrations to be retried.
+
 ## 0.4.2
 
 ### Patch Changes

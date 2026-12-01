@@ -1,5 +1,12 @@
 # @sasakiuri/saika-updater
 
+## 0.2.3
+
+### Patch Changes
+
+- Share the update IPC contract across desktop apps and derive available actions from the current update phase.
+- Use the provider settings to identify supported metadata namespaces and locate the latest stable version.
+
 ## 0.2.2
 
 ### Patch Changes
