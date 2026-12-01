@@ -8,6 +8,7 @@ import { classificationSuppressesScore } from '@/shared/utils/resultClassificati
 const labels: Record<ResultBoardSnapshotDto['state'], string> = {
   DRAFT: 'Draft',
   PRELIMINARY: 'Preliminary',
+  DEADLINE_REVIEW: 'Preliminary · Protest deadline under review',
   PROTEST_PENDING: 'Protest pending',
   PROTEST_CLOSED: 'Protest period closed · Official publication pending',
   OFFICIAL: 'Official',

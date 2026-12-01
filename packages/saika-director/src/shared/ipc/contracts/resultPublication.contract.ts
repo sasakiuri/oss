@@ -7,7 +7,14 @@ import { resultScopeSchema } from './resultScope.schema';
 
 const uuidSchema = z.string().uuid();
 const revisionSchema = z.string().regex(/^[a-f0-9]{64}$/);
-const statusSchema = z.enum(['DRAFT', 'PRELIMINARY', 'PROTEST_PENDING', 'PROTEST_CLOSED', 'OFFICIAL']);
+const statusSchema = z.enum([
+  'DRAFT',
+  'PRELIMINARY',
+  'DEADLINE_REVIEW',
+  'PROTEST_PENDING',
+  'PROTEST_CLOSED',
+  'OFFICIAL',
+]);
 
 const entryBase = {
   id: uuidSchema,
@@ -15,6 +22,15 @@ const entryBase = {
   resultScope: resultScopeSchema,
   preliminaryId: uuidSchema,
   recordedAt: z.string().datetime(),
+};
+
+const deadlineRulingFacts = {
+  protestEndsAt: z.string().datetime(),
+  issuedBy: z.string().trim().min(1).max(200),
+  ruleReference: z.string().trim().min(1).max(1000),
+  reason: z.string().trim().min(1).max(2000),
+  evidenceReference: z.string().trim().min(1).max(1000),
+  recordedBy: z.string().trim().min(1).max(200),
 };
 
 const ResultPublicationEntryDtoSchema = z.discriminatedUnion('type', [
@@ -25,8 +41,14 @@ const ResultPublicationEntryDtoSchema = z.discriminatedUnion('type', [
     postingReference: z.string().trim().min(1).max(1000).optional(),
     snapshotRevision: revisionSchema,
     postedAt: z.string().datetime(),
-    protestEndsAt: z.string().datetime(),
+    protestEndsAt: z.string().datetime().nullable(),
     officialName: z.string().min(1),
+  }),
+  z.object({
+    ...entryBase,
+    ...deadlineRulingFacts,
+    type: z.literal('DEADLINE_RULING_RECORDED'),
+    recorderActorId: uuidSchema.nullable(),
   }),
   z.object({
     ...entryBase,
@@ -99,7 +121,16 @@ const ResultBoardSnapshotDtoSchema = z.object({
   resultScope: resultScopeSchema,
   snapshotRevision: revisionSchema,
   checkedAt: z.string().datetime(),
-  state: z.enum(['DRAFT', 'PRELIMINARY', 'PROTEST_PENDING', 'PROTEST_CLOSED', 'OFFICIAL', 'FINAL', 'REVIEW_REQUIRED']),
+  state: z.enum([
+    'DRAFT',
+    'PRELIMINARY',
+    'DEADLINE_REVIEW',
+    'PROTEST_PENDING',
+    'PROTEST_CLOSED',
+    'OFFICIAL',
+    'FINAL',
+    'REVIEW_REQUIRED',
+  ]),
   postedAt: z.string().datetime().nullable(),
   protestEndsAt: z.string().datetime().nullable(),
   results: z.array(
@@ -135,6 +166,8 @@ const PublishPreliminaryResultsInputSchema = eventScopeInput.extend({
     reference: z.string().trim().min(1).max(1000).optional(),
   }),
 });
+const recordDeadlineRulingInput = eventScopeInput.extend({ preliminaryId: uuidSchema, ...deadlineRulingFacts });
+export type RecordDeadlineRulingPayload = z.infer<typeof recordDeadlineRulingInput>;
 const RegisterResultProtestInputSchema = eventScopeInput.extend({
   protestReference: z.string().trim().min(1).max(200),
 });
@@ -169,6 +202,7 @@ export const resultPublicationContract = defineContract('resultPublication', {
     PublishPreliminaryResultsInputSchema,
     commandDataResponseSchema(ResultPublicationStatusDtoSchema),
   ),
+  recordDeadlineRuling: command(recordDeadlineRulingInput, commandDataResponseSchema(ResultPublicationStatusDtoSchema)),
   registerProtest: command(
     RegisterResultProtestInputSchema,
     commandDataResponseSchema(ResultPublicationStatusDtoSchema),

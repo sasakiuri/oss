@@ -97,6 +97,87 @@ describe('ResultPublicationService', () => {
     expect(view.canPublishOfficial).toBe(false);
   });
 
+  it.each(['2026-08-29T01:10:00.000Z', '2026-08-29T01:37:00.000Z'])(
+    'applies the exact cutoff in a signed decision for the corrected posting: %s',
+    async (protestEndsAt) => {
+      const first = await service.publishPreliminary(confirmedPosting);
+      const revision = 'b'.repeat(64);
+      now = new Date('2026-08-29T01:12:00Z');
+      readiness = {
+        ...readiness,
+        snapshotRevision: revision,
+        approvalId: 'approval',
+        approvalSnapshotRevision: revision,
+        verificationIssues: [],
+      };
+      const corrected = await service.publishPreliminary({
+        ...confirmedPosting,
+        posting: { snapshotRevision: revision, location: 'Board' },
+      });
+      const ruling = {
+        eventId: first.eventId,
+        resultScope: first.resultScope,
+        preliminaryId: corrected.preliminaryId!,
+        protestEndsAt,
+        issuedBy: 'Meet appeals panel',
+        ruleReference: 'Adopted meeting rules §4',
+        reason: 'Corrections covered by the signed ruling',
+        evidenceReference: 'Signed ruling 17',
+        recordedBy: 'Office clerk',
+      };
+      await expect(service.recordDeadlineRuling({ ...ruling, preliminaryId: first.preliminaryId! })).rejects.toThrow(
+        /posting/i,
+      );
+      await expect(service.recordDeadlineRuling({ ...ruling, evidenceReference: ' ' })).rejects.toThrow(/evidence/i);
+      const reviewed = await service.recordDeadlineRuling(ruling);
+      expect(reviewed.protestEndsAt?.toISOString()).toBe(protestEndsAt);
+      expect(reviewed.history[0]).toEqual(first.history[0]);
+      expect(reviewed.history[2]).toMatchObject({
+        type: 'DEADLINE_RULING_RECORDED',
+        preliminaryId: corrected.preliminaryId,
+        issuedBy: ruling.issuedBy,
+        recordedBy: ruling.recordedBy,
+        evidenceReference: ruling.evidenceReference,
+        reason: ruling.reason,
+        ruleReference: ruling.ruleReference,
+      });
+      expect((await service.recordDeadlineRuling(ruling)).history).toEqual(reviewed.history);
+      expect(reviewed.canPublishOfficial).toBe(new Date(protestEndsAt) <= now);
+      await expect(service.recordDeadlineRuling({ ...ruling, reason: 'Replace the decision' })).rejects.toThrow(
+        /already/i,
+      );
+      now = new Date('2026-08-29T01:40:00Z');
+      expect((await service.publishOfficial(confirmedPosting)).status).toBe('OFFICIAL');
+    },
+  );
+
+  it('records a corrected posting and filings without choosing a new deadline or releasing official results', async () => {
+    const original = await service.publishPreliminary(confirmedPosting);
+    const revision = 'b'.repeat(64);
+    readiness = {
+      ...readiness,
+      snapshotRevision: revision,
+      approvalId: 'approval',
+      approvalSnapshotRevision: revision,
+      verificationIssues: [],
+    };
+    now = new Date('2026-08-29T01:12:00Z');
+    const corrected = await service.publishPreliminary({
+      ...confirmedPosting,
+      posting: { snapshotRevision: revision, location: 'Printed correction board' },
+    });
+    expect(corrected.protestEndsAt).toBeNull();
+    expect(corrected.history[0]).toEqual(original.history[0]);
+    expect(corrected.history[1]).toMatchObject({ postedAt: now, protestEndsAt: null });
+    now = new Date('2026-08-30T01:00:00Z');
+    const status = await service.getStatus('event-1', 'QUALIFICATION');
+    expect(status).toMatchObject({ status: 'DEADLINE_REVIEW', canPublishOfficial: false, canRegisterProtest: true });
+    await expect(service.publishOfficial(confirmedPosting)).rejects.toThrow(/deadline.*review/i);
+    const receipt = await service.registerProtest({ ...confirmedPosting, protestReference: 'P-17' });
+    expect(receipt.openProtestReferences).toEqual(['P-17']);
+    expect(receipt.protestEndsAt).toBeNull();
+  });
+
   it('starts the deadline at an earlier actual posting while retaining the later recording time', async () => {
     const view = await service.publishPreliminary({
       eventId: 'event-1',

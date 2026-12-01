@@ -25,7 +25,7 @@ export interface IResultBoardPublication {
     resultScope: Scope;
     currentSnapshotRevision: string | null;
     publicationCurrent: boolean;
-    status: 'DRAFT' | 'PRELIMINARY' | 'PROTEST_PENDING' | 'PROTEST_CLOSED' | 'OFFICIAL';
+    status: 'DRAFT' | 'PRELIMINARY' | 'DEADLINE_REVIEW' | 'PROTEST_PENDING' | 'PROTEST_CLOSED' | 'OFFICIAL';
     approvalId: string | null;
     postedAt: Date | null;
     protestEndsAt: Date | null;

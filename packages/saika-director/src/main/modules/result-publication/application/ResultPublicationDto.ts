@@ -42,9 +42,11 @@ function toEntryDto(entry: ResultPublicationEntry): ResultPublicationStatusDto['
         postingLocation: entry.postingLocation,
         postingReference: entry.postingReference,
         postedAt: entry.postedAt.toISOString(),
-        protestEndsAt: entry.protestEndsAt.toISOString(),
+        protestEndsAt: entry.protestEndsAt?.toISOString() ?? null,
         officialName: entry.officialName,
       };
+    case 'DEADLINE_RULING_RECORDED':
+      return { ...entry, ...base, protestEndsAt: entry.protestEndsAt.toISOString() };
     case 'PROTEST_REGISTERED':
       return { ...base, type: entry.type, protestReference: entry.protestReference };
     case 'PROTEST_RESOLVED':

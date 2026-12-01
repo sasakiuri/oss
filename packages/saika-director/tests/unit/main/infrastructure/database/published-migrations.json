@@ -532,5 +532,11 @@
     "name": "identity_link_corrections",
     "file": "091_identity_link_corrections.ts",
     "sha256": "95fa9941e8fae964b151150e9680cde8c3978a737b8fd343431eb530c14c1642"
+  },
+  {
+    "version": 92,
+    "name": "revised_posting_deadlines",
+    "file": "092_revised_posting_deadlines.ts",
+    "sha256": "9b3d7a0d9e05d5c1b241ae64a9d6deea124279dbfeb5ecc1a9765a6119d4de3c"
   }
 ]

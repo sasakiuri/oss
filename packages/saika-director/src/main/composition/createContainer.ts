@@ -332,6 +332,7 @@ export function createApp(
     reserveTransferDataGuard,
     competitionDataGuard,
     finalPlacementReviewRepository,
+    officialSigningPolicy,
     resultPublicationRepository,
     resultPublicationReadiness,
     resultPublicationPolicyResolver,

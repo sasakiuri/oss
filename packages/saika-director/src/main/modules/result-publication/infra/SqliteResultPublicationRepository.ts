@@ -49,16 +49,26 @@ export class SqliteResultPublicationRepository implements IResultPublicationRepo
   }
 }
 
-function toPayload(entry: ResultPublicationEntry): Record<string, string> {
+function toPayload(entry: ResultPublicationEntry): Record<string, string | null> {
   switch (entry.type) {
     case 'PRELIMINARY_PUBLISHED':
       return {
         snapshotRevision: entry.snapshotRevision,
         postedAt: entry.postedAt.toISOString(),
-        protestEndsAt: entry.protestEndsAt.toISOString(),
+        protestEndsAt: entry.protestEndsAt?.toISOString() ?? null,
         officialName: entry.officialName,
         ...(entry.postingLocation !== undefined ? { postingLocation: entry.postingLocation } : {}),
         ...(entry.postingReference !== undefined ? { postingReference: entry.postingReference } : {}),
+      };
+    case 'DEADLINE_RULING_RECORDED':
+      return {
+        protestEndsAt: entry.protestEndsAt.toISOString(),
+        issuedBy: entry.issuedBy,
+        ruleReference: entry.ruleReference,
+        reason: entry.reason,
+        evidenceReference: entry.evidenceReference,
+        recordedBy: entry.recordedBy,
+        recorderActorId: entry.recorderActorId,
       };
     case 'PROTEST_REGISTERED':
       return { protestReference: entry.protestReference };
@@ -93,7 +103,8 @@ function toEntry(row: ResultPublicationEntryRow): ResultPublicationEntry {
         type: row.entry_type,
         snapshotRevision: requiredString(payload, 'snapshotRevision'),
         postedAt: parseDate(requiredString(payload, 'postedAt'), 'postedAt'),
-        protestEndsAt: parseDate(requiredString(payload, 'protestEndsAt'), 'protestEndsAt'),
+        protestEndsAt:
+          payload.protestEndsAt === null ? null : parseDate(requiredString(payload, 'protestEndsAt'), 'protestEndsAt'),
         officialName: requiredString(payload, 'officialName'),
         ...(payload.postingLocation !== undefined
           ? { postingLocation: requiredString(payload, 'postingLocation') }
@@ -101,6 +112,18 @@ function toEntry(row: ResultPublicationEntryRow): ResultPublicationEntry {
         ...(payload.postingReference !== undefined
           ? { postingReference: requiredString(payload, 'postingReference') }
           : {}),
+      });
+    case 'DEADLINE_RULING_RECORDED':
+      return reconstructResultPublicationEntry({
+        ...base,
+        type: row.entry_type,
+        protestEndsAt: parseDate(requiredString(payload, 'protestEndsAt'), 'protestEndsAt'),
+        issuedBy: requiredString(payload, 'issuedBy'),
+        ruleReference: requiredString(payload, 'ruleReference'),
+        reason: requiredString(payload, 'reason'),
+        evidenceReference: requiredString(payload, 'evidenceReference'),
+        recordedBy: requiredString(payload, 'recordedBy'),
+        recorderActorId: payload.recorderActorId === null ? null : requiredString(payload, 'recorderActorId'),
       });
     case 'PROTEST_REGISTERED':
       return reconstructResultPublicationEntry({

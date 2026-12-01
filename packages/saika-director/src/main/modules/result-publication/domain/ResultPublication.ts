@@ -5,16 +5,20 @@ import {
   createPreliminaryPublishedEntry,
   createProtestRegisteredEntry,
   createProtestResolvedEntry,
+  reconstructResultPublicationEntry,
+  type DeadlineRulingEntry,
   type OfficialPublishedEntry,
   type PreliminaryPublishedEntry,
   type ProtestRegisteredEntry,
   type ResultPublicationEntry,
 } from './ResultPublicationEntry';
 
-export type ResultPublicationStatus = 'DRAFT' | 'PRELIMINARY' | 'PROTEST_PENDING' | 'PROTEST_CLOSED' | 'OFFICIAL';
+export type ResultPublicationStatus =
+  'DRAFT' | 'PRELIMINARY' | 'DEADLINE_REVIEW' | 'PROTEST_PENDING' | 'PROTEST_CLOSED' | 'OFFICIAL';
 
 interface PublicationCycle {
   readonly preliminary: PreliminaryPublishedEntry;
+  readonly deadline: Date | null;
   readonly registeredProtests: ReadonlyMap<string, ProtestRegisteredEntry>;
   readonly resolvedProtests: ReadonlySet<string>;
   readonly official: OfficialPublishedEntry | null;
@@ -71,8 +75,11 @@ export class ResultPublication {
         if (currentCycle?.preliminary.snapshotRevision === entry.snapshotRevision) {
           throw new Error('This result-list revision is already published as preliminary');
         }
+        if (!currentCycle && !entry.protestEndsAt) throw new Error('The initial posting requires a protest deadline');
         currentCycle = {
           preliminary: entry,
+          // Older journals stored an automatically restarted deadline on revised postings.
+          deadline: currentCycle ? null : entry.protestEndsAt,
           registeredProtests: new Map(),
           resolvedProtests: new Set(),
           official: null,
@@ -86,12 +93,19 @@ export class ResultPublication {
       if (currentCycle?.preliminary.id !== entry.preliminaryId) {
         throw new Error(`Entry ${entry.id} does not reference the current preliminary publication`);
       }
+      if (entry.type === 'DEADLINE_RULING_RECORDED') {
+        if (cycle.deadline || cycle.official) throw new Error('This posting already has a deadline');
+        const updated = { ...cycle, deadline: entry.protestEndsAt };
+        cycles.set(entry.preliminaryId, updated);
+        currentCycle = updated;
+        continue;
+      }
       if (entry.type === 'PROTEST_REGISTERED') {
         if (cycle.official) throw new Error('Official results no longer accept score protests');
         if (entry.recordedAt.getTime() < cycle.preliminary.postedAt.getTime()) {
           throw new Error('A score protest cannot be registered before preliminary results are posted');
         }
-        if (entry.recordedAt.getTime() >= cycle.preliminary.protestEndsAt.getTime()) {
+        if (cycle.deadline && entry.recordedAt.getTime() >= cycle.deadline.getTime()) {
           throw new Error('The score protest window has closed');
         }
         if (cycle.registeredProtests.has(entry.protestReference)) {
@@ -125,13 +139,16 @@ export class ResultPublication {
       if (entry.snapshotRevision !== cycle.preliminary.snapshotRevision) {
         throw new Error('Official publication revision does not match its preliminary publication');
       }
-      if (entry.recordedAt.getTime() < cycle.preliminary.protestEndsAt.getTime()) {
+      // Preserve already-issued legacy publications under the deadline recorded at the time.
+      const issuedDeadline = cycle.deadline ?? cycle.preliminary.protestEndsAt;
+      if (!issuedDeadline) throw new Error('The revised posting deadline requires review');
+      if (entry.recordedAt.getTime() < issuedDeadline.getTime()) {
         throw new Error('The score protest window is still open');
       }
       if (openProtestReferences(cycle).length > 0) {
         throw new Error('Resolve all protests before publishing official results');
       }
-      const updated = { ...cycle, official: entry };
+      const updated = { ...cycle, official: entry, deadline: issuedDeadline };
       cycles.set(entry.preliminaryId, updated);
       if (currentCycle?.preliminary.id === entry.preliminaryId) currentCycle = updated;
     }
@@ -167,11 +184,13 @@ export class ResultPublication {
     );
     const status: ResultPublicationStatus = cycle.official
       ? 'OFFICIAL'
-      : openProtests.length > 0
-        ? 'PROTEST_PENDING'
-        : now.getTime() >= cycle.preliminary.protestEndsAt.getTime()
-          ? 'PROTEST_CLOSED'
-          : 'PRELIMINARY';
+      : !cycle.deadline
+        ? 'DEADLINE_REVIEW'
+        : openProtests.length > 0
+          ? 'PROTEST_PENDING'
+          : now.getTime() >= cycle.deadline.getTime()
+            ? 'PROTEST_CLOSED'
+            : 'PRELIMINARY';
     return {
       eventId: this.eventId,
       resultScope: this.resultScope,
@@ -179,7 +198,7 @@ export class ResultPublication {
       preliminaryId: cycle.preliminary.id,
       snapshotRevision: cycle.preliminary.snapshotRevision,
       postedAt: new Date(cycle.preliminary.postedAt.getTime()),
-      protestEndsAt: new Date(cycle.preliminary.protestEndsAt.getTime()),
+      protestEndsAt: cycle.deadline ? new Date(cycle.deadline.getTime()) : null,
       openProtestReferences: Object.freeze(openProtests),
       officialPublishedAt: cycle.official ? new Date(cycle.official.recordedAt.getTime()) : null,
       approvalId: cycle.official?.approvalId ?? null,
@@ -215,7 +234,7 @@ export class ResultPublication {
       resultScope: this.resultScope,
       snapshotRevision: props.snapshotRevision,
       postedAt: props.postedAt,
-      protestEndsAt: new Date(props.postedAt.getTime() + props.protestWindowMs),
+      protestEndsAt: this.currentCycle ? null : new Date(props.postedAt.getTime() + props.protestWindowMs),
       officialName: props.officialName,
       recordedAt: props.recordedAt,
       postingLocation: props.postingLocation,
@@ -223,11 +242,44 @@ export class ResultPublication {
     });
   }
 
+  recordDeadlineRuling(
+    props: Omit<DeadlineRulingEntry, 'type' | 'eventId' | 'resultScope' | 'id'>,
+  ): DeadlineRulingEntry | null {
+    const cycle = this.requireCurrentCycle();
+    if (cycle.preliminary.id !== props.preliminaryId) throw new Error('The ruling refers to another posting');
+    const entry = reconstructResultPublicationEntry({
+      ...props,
+      id: crypto.randomUUID(),
+      type: 'DEADLINE_RULING_RECORDED',
+      eventId: this.eventId,
+      resultScope: this.resultScope,
+    });
+    const existing = this.entries.find(
+      (item): item is DeadlineRulingEntry =>
+        item.type === 'DEADLINE_RULING_RECORDED' && item.preliminaryId === entry.preliminaryId,
+    );
+    if (
+      existing &&
+      existing.protestEndsAt.getTime() === entry.protestEndsAt.getTime() &&
+      existing.issuedBy === entry.issuedBy &&
+      existing.evidenceReference === entry.evidenceReference &&
+      existing.ruleReference === entry.ruleReference &&
+      existing.reason === entry.reason &&
+      existing.recordedBy === entry.recordedBy &&
+      existing.recorderActorId === entry.recorderActorId
+    )
+      return null;
+    if (cycle.deadline || cycle.official) throw new Error('This posting already has a deadline');
+    return entry;
+  }
+
   registerProtest(props: { protestReference: string; registeredAt: Date }): ProtestRegisteredEntry {
     const cycle = this.requireCurrentCycle();
     validateDate(props.registeredAt, 'registeredAt');
     if (cycle.official) throw new Error('Official results no longer accept score protests');
-    if (props.registeredAt.getTime() >= cycle.preliminary.protestEndsAt.getTime()) {
+    if (props.registeredAt < cycle.preliminary.postedAt)
+      throw new Error('A score protest cannot be registered before preliminary results are posted');
+    if (cycle.deadline && props.registeredAt.getTime() >= cycle.deadline.getTime()) {
       throw new Error('The score protest window has closed');
     }
     if (cycle.registeredProtests.has(props.protestReference.trim())) {
@@ -274,7 +326,8 @@ export class ResultPublication {
     const cycle = this.requireCurrentCycle();
     validateDate(props.publishedAt, 'publishedAt');
     if (cycle.official) throw new Error('Results are already official');
-    if (props.publishedAt.getTime() < cycle.preliminary.protestEndsAt.getTime()) {
+    if (!cycle.deadline) throw new Error('The revised posting deadline requires review');
+    if (props.publishedAt.getTime() < cycle.deadline.getTime()) {
       throw new Error('The score protest window is still open');
     }
     if (this.openProtestReferences().length > 0)

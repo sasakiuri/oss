@@ -9,7 +9,7 @@ import {
 } from '../policies/ResultListDisplayPolicy';
 
 export interface ResultListCertification {
-  readonly status: 'DRAFT' | 'PRELIMINARY' | 'PROTEST_PENDING' | 'PROTEST_CLOSED' | 'OFFICIAL';
+  readonly status: 'DRAFT' | 'PRELIMINARY' | 'DEADLINE_REVIEW' | 'PROTEST_PENDING' | 'PROTEST_CLOSED' | 'OFFICIAL';
   readonly postedAt: string | null;
   readonly protestEndsAt: string | null;
   readonly approvalOfficialName: string | null;
@@ -79,7 +79,7 @@ export function ResultsListSheet({
         </div>
       </div>
 
-      {certification.protestEndsAt && certification.status !== 'OFFICIAL' && (
+      {certification.publicationCurrent && certification.protestEndsAt && certification.status !== 'OFFICIAL' && (
         <div className="mb-2 text-xs">
           Score protest time ends: {new Date(certification.protestEndsAt).toLocaleString()}
         </div>
@@ -167,6 +167,8 @@ function publicationLabel(certification: ResultListCertification): string {
   switch (certification.status) {
     case 'OFFICIAL':
       return certification.publicationCurrent ? 'OFFICIAL RESULTS' : 'OFFICIAL PUBLICATION — REVIEW REQUIRED';
+    case 'DEADLINE_REVIEW':
+      return 'PRELIMINARY RESULTS — PROTEST DEADLINE UNDER REVIEW';
     case 'PRELIMINARY':
     case 'PROTEST_PENDING':
     case 'PROTEST_CLOSED':
