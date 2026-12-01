@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PublishedResultsSummary } from '@/renderer/presentation/features/boards/PublishedResultsSummary';
@@ -72,6 +72,41 @@ describe('PublishedResultsSummary', () => {
       expect(screen.getByText('625.4')).toBeInTheDocument();
     },
   );
+
+  it('sorts by display name without assigning new places or breaking ties on refresh', async () => {
+    const base = response().data.results[0]!;
+    const results = [
+      { ...base, resultId: 'b', playerName: 'Zoe', rank: 1, affiliation: 'North' },
+      { ...base, resultId: 'c', playerName: 'Alix', rank: 1, affiliation: 'South' },
+      { ...base, resultId: 'a', playerName: 'Alix', rank: 0, entryStatus: 'OOC' as const, affiliation: 'West' },
+    ];
+    const source = structuredClone(results);
+    getBoardSnapshot.mockResolvedValue(response({ results }));
+    render(<PublishedResultsSummary eventId="event" resultScope="QUALIFICATION" />);
+    await flush();
+    const rows = () =>
+      screen
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => [...row.querySelectorAll('td')].slice(0, 3).map((cell) => cell.textContent));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Display order' }), { target: { value: 'name' } });
+    expect(rows()).toEqual([
+      ['1', 'Alix', 'South'],
+      ['OOC', 'Alix', 'West'],
+      ['1', 'Zoe', 'North'],
+    ]);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(screen.getByRole('columnheader', { name: 'Athlete' })).toHaveAttribute('aria-sort', 'ascending');
+    expect(results).toEqual(source);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Display order' }), { target: { value: 'rank' } });
+    expect(rows()).toEqual([
+      ['1', 'Zoe', 'North'],
+      ['1', 'Alix', 'South'],
+      ['OOC', 'Alix', 'West'],
+    ]);
+  });
 
   it('shows the pending protest alongside the unresolved posting deadline', async () => {
     getBoardSnapshot.mockResolvedValue(
