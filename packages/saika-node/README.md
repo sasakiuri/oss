@@ -182,6 +182,14 @@ and `payload.caseId`, and enter the case revision you reviewed. Set `submissionK
 receipt time evidence in `received`. Include one `DOCUMENT` in `evidenceRefs` with the
 `sha256:`-prefixed SHA-256 of the exact source file. Keep the command file private.
 
+For a witness account of an external decision, prepare a
+`RecordExternalDecisionEvidence` command for the same case instead. Set
+`documentDigest` to the digest of the witness's document. Record the people
+reported to have decided, the claimed time and its basis, and a summary in
+`claimedDeciders`, `claimedDecisionTime` and `summary`. Use a separate document
+and command for each witness account. The clerk can read both accounts in
+Director's case history while their authenticity is under review.
+
 ```sh
 node packages/saika-node/src/receipt-evidence.mjs submit --clerk clerk.json --submitter evidence.json --file paper-scan.pdf --command filing.json
 node packages/saika-node/src/receipt-evidence.mjs compare --clerk clerk.json --submitter evidence.json --file returned-scan.pdf --case CASE_UUID --entry ENTRY_UUID

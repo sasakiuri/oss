@@ -98,6 +98,16 @@ export class CaseStore {
 
   get(workspace, principal, id) {
     authorizeClerk(workspace, principal);
+    return this.#ownedReceipt(workspace, principal, id);
+  }
+
+  evidenceScope(workspace, principal, id) {
+    if (principal.permission !== 'evidence-submitter' || principal.workspaceId !== workspace)
+      throw new ApiError(403, 'ACCESS_DENIED');
+    return this.#ownedReceipt(workspace, principal, id).scope;
+  }
+
+  #ownedReceipt(workspace, principal, id) {
     const row = this.db
       .prepare('SELECT record FROM case_receipts WHERE workspace = ? AND meet_id = ? AND owner = ? AND case_id = ?')
       .get(workspace, principal.meetId, principal.principalId, id);

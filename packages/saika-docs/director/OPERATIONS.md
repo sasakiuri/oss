@@ -323,7 +323,7 @@ Director の「Championships」から「Receipt desk」を開きます。接続�
 
 上訴は「Case route」で「APPEAL」を選びます。対象の裁定 ID が分かる場合は「Decision ID (if known)」に入力してください。通常の上訴が認められない案件でも、申出を記録できます。受付後も元の裁定は効力を保ち、上訴の受理と執行停止はそれぞれ権限者が判断します。
 
-紙資料を電子化したファイルは、管理者が Node の `receipt-evidence.mjs submit` を使って既存の案件に添付できます。後日持ち込まれたファイルと原本を照合するには、同じ案件 ID と追記 ID を指定して `compare` を実行してください。
+紙資料を電子化したファイルは、管理者が Node の `receipt-evidence.mjs submit` を使って既存の案件に添付できます。口頭の判断を報告する証言書には `RecordExternalDecisionEvidence` を使い、証言ごとに原資料、申告された判断者と時刻、証言の要旨を登録してください。後日持ち込まれたファイルと原本を照合するには、同じ案件 ID と追記 ID を指定して `compare` を実行します。
 
 管理者は Director のユーザーデータフォルダーに `receipt-desk.json` を置きます。`origin` に Node の HTTPS 接続先、`workspaceId`、`meetId`、`principalId` に接続先と担当者の ID を指定します。`caFile`、`certificateFile`、`keyFile`、`bearerTokenFile` はそれぞれ認証局証明書、クライアント証明書、秘密鍵、トークンを保存したファイルのパスです。相対パスは設定ファイルの場所を基準にします。
 
