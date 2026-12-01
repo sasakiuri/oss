@@ -38,9 +38,18 @@ export function ReceiptDetails({ record }: { record: DeskReceipt }) {
       <p className="whitespace-pre-wrap">{record.facts}</p>
       {!!record.relatedCaseIds?.length && <p>Related cases · {record.relatedCaseIds.join(', ')}</p>}
       {record.referral && (
-        <p>
-          Referred to {record.referral.authorityName} · {record.referral.reason}
-        </p>
+        <div className="space-y-1">
+          <p>
+            Referred to {record.referral.authorityName} · {record.referral.reason}
+          </p>
+          <details className="break-words text-xs">
+            <summary>Referral record</summary>
+            <p>Referral ID · {record.referral.referralId}</p>
+            <p>
+              Referred by {record.referral.referredByPersonId} · {record.referral.referredAt}
+            </p>
+          </details>
+        </div>
       )}
       {record.closureRecord?.closure === 'RESOLVED' && (
         <div className="space-y-1" aria-label="Case resolution">
@@ -68,6 +77,27 @@ export function ReceiptDetails({ record }: { record: DeskReceipt }) {
           {record.closureRecord.handover.outstandingObligations.map((item, i) => (
             <p key={i}>Outstanding · {item}</p>
           ))}
+          <details className="space-y-1 break-words text-xs">
+            <summary>Handover evidence</summary>
+            <p>
+              Closed by {record.closureRecord.closedByPersonId} · {record.closureRecord.closedAt}
+            </p>
+            {[
+              { label: 'Acceptance evidence', refs: record.closureRecord.handover.acceptanceEvidence },
+              { label: 'Notification evidence', refs: record.closureRecord.handover.notificationEvidence },
+            ].map(({ label, refs }) => (
+              <div key={label}>
+                <p>{label}</p>
+                <ul aria-label={label} className="break-all">
+                  {refs.map((ref, i) => (
+                    <li key={i}>
+                      {ref.kind} · {ref.digest}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </details>
         </div>
       )}
       <details>

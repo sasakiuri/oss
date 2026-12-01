@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ReceiptDeskPanel } from '@/renderer/presentation/features/receipt-desk/ReceiptDeskPanel';
 
@@ -8,6 +8,7 @@ const service = vi.hoisted(() => ({
   list: vi.fn(),
   get: vi.fn(),
   original: vi.fn(),
+  history: vi.fn(),
   receive: vi.fn(),
 }));
 vi.mock('@/renderer/services', () => ({ receiptDeskService: service }));
@@ -72,6 +73,59 @@ it('reuses the original case and facts after a lost acknowledgement', async () =
   await screen.findByText('Receipt ' + id);
   expect(service.receive.mock.calls[1]![0]).toEqual(submitted);
   expect(service.get).toHaveBeenCalledWith({ context, caseId: submitted.payload.caseId });
+});
+it('shows separate acceptance and notification evidence when reviewing an unresolved handover', async () => {
+  arrange('RECOVERY');
+  const time = '2026-11-13T11:05:00Z';
+  const item = { caseId: id, receiptNumber: id, caseKind: 'OTHER', enteredAt: time };
+  const accepted = 'sha256:' + 'a'.repeat(64);
+  const notified = 'sha256:' + 'b'.repeat(64);
+  service.history.mockResolvedValue({ success: true, data: { items: [], next: null } });
+  service.list.mockResolvedValue({ success: true, data: { items: [item], next: null } });
+  service.get.mockResolvedValue({
+    success: true,
+    data: {
+      ...item,
+      caseRevision: '4',
+      facts: 'Received at the general desk',
+      lifecycle: 'CLOSED',
+      admissibility: 'UNDECIDED',
+      scope: { coverage: 'MEET', meetId: id, eventIds: [], roundIds: [], attemptIds: [], cellIds: [] },
+      received: { occurredAt: time },
+      evidenceRefs: [],
+      referral: {
+        referralId: id,
+        authorityName: 'Review office',
+        reason: 'Specialist review',
+        referredAt: time,
+        referredByPersonId: id,
+      },
+      closureRecord: {
+        closure: 'CLOSED_UNRESOLVED',
+        reason: 'Transferred',
+        closedAt: time,
+        closedByPersonId: id,
+        handover: {
+          referralId: id,
+          responsiblePersonId: id,
+          nextAction: 'Review the file',
+          outstandingObligations: ['Appeal pending'],
+          acceptanceEvidence: [{ kind: 'SIGNED_MINUTES', digest: accepted }],
+          notificationEvidence: [{ kind: 'NOTICE_PROOF', digest: notified }],
+        },
+      },
+    },
+  });
+  fireEvent.click(await screen.findByRole('button', { name: new RegExp(id) }));
+  expect(await screen.findByText('Outstanding · Appeal pending')).toBeVisible();
+  fireEvent.click(screen.getByText('Handover evidence'));
+  const acceptance = screen.getByRole('list', { name: 'Acceptance evidence' });
+  const notification = screen.getByRole('list', { name: 'Notification evidence' });
+  expect(within(acceptance).getByText('SIGNED_MINUTES · ' + accepted)).toBeVisible();
+  expect(within(notification).getByText('NOTICE_PROOF · ' + notified)).toBeVisible();
+  expect(screen.getByText('Closed by ' + id + ' · ' + time)).toBeVisible();
+  fireEvent.click(screen.getByText('Referral record'));
+  expect(screen.getByText('Referred by ' + id + ' · ' + time)).toBeVisible();
 });
 it('keeps the selected receipt visible when its original cannot be downloaded', async () => {
   const item = { caseId: id, receiptNumber: id, caseKind: 'OTHER', enteredAt: new Date().toISOString() };
