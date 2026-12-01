@@ -64,70 +64,36 @@ export interface ProcedureDef<I extends z.ZodTypeAny = z.ZodTypeAny, O extends z
   readonly channelOverride?: string;
 }
 
-interface ProcedureOptions {
-  /** Override the auto-generated channel name */
+interface ChannelOptions {
+  /** Override the auto-generated channel name. */
   channel?: string;
 }
 
-// -- command() overloads -----------------------------------------------------
-
-/**
- * Define a command procedure WITH input.
- */
-export function command<I extends z.ZodTypeAny, O extends z.ZodTypeAny>(
-  input: I,
-  output: O,
-  options?: ProcedureOptions,
-): ProcedureDef<I, O>;
-
-/**
- * Define a command procedure WITHOUT input (defaults to `z.void()`).
- */
-export function command<O extends z.ZodTypeAny>(output: O, options?: ProcedureOptions): ProcedureDef<z.ZodVoid, O>;
-
-export function command(...args: unknown[]): ProcedureDef {
-  return buildProcedure('command', args);
-}
-
-// -- query() overloads -------------------------------------------------------
-
-/**
- * Define a query procedure WITH input.
- */
-export function query<I extends z.ZodTypeAny, O extends z.ZodTypeAny>(
-  input: I,
-  output: O,
-  options?: ProcedureOptions,
-): ProcedureDef<I, O>;
-
-/**
- * Define a query procedure WITHOUT input (defaults to `z.void()`).
- */
-export function query<O extends z.ZodTypeAny>(output: O, options?: ProcedureOptions): ProcedureDef<z.ZodVoid, O>;
-
-export function query(...args: unknown[]): ProcedureDef {
-  return buildProcedure('query', args);
-}
-
-// -- shared builder ----------------------------------------------------------
-
-function buildProcedure(kind: 'command' | 'query', args: unknown[]): ProcedureDef {
-  // Two-arg form: (input, output) or (output, options?)
-  // Three-arg form: (input, output, options)
-
-  if (args.length >= 2 && args[1] instanceof z.ZodType) {
-    // (input, output) or (input, output, options)
-    const input = args[0] as z.ZodTypeAny;
-    const output = args[1] as z.ZodTypeAny;
-    const options = args[2] as ProcedureOptions | undefined;
-    return { kind, input, output, channelOverride: options?.channel };
+function procedureBuilder(kind: ProcedureDef['kind']) {
+  function procedure<I extends z.ZodTypeAny, O extends z.ZodTypeAny>(
+    input: I,
+    output: O,
+    options?: ChannelOptions,
+  ): ProcedureDef<I, O>;
+  function procedure<O extends z.ZodTypeAny>(output: O, options?: ChannelOptions): ProcedureDef<z.ZodVoid, O>;
+  function procedure(
+    schema: z.ZodTypeAny,
+    outputOrOptions?: z.ZodTypeAny | ChannelOptions,
+    options?: ChannelOptions,
+  ): ProcedureDef {
+    if (outputOrOptions instanceof z.ZodType) {
+      return { kind, input: schema, output: outputOrOptions, channelOverride: options?.channel };
+    }
+    return { kind, input: z.void(), output: schema, channelOverride: outputOrOptions?.channel };
   }
-
-  // Single-arg form: (output) or (output, options?)
-  const output = args[0] as z.ZodTypeAny;
-  const options = args[1] as ProcedureOptions | undefined;
-  return { kind, input: z.void(), output, channelOverride: options?.channel };
+  return procedure;
 }
+
+/** Define a command. Omitting the input schema gives the command a void input. */
+export const command = procedureBuilder('command');
+
+/** Define a query. Omitting the input schema gives the query a void input. */
+export const query = procedureBuilder('query');
 
 // ---------------------------------------------------------------------------
 // Event definitions
@@ -139,11 +105,7 @@ export interface EventDef<T extends z.ZodTypeAny = z.ZodTypeAny> {
   readonly channelOverride?: string;
 }
 
-interface EventOptions {
-  channel?: string;
-}
-
-export function defineEvent<T extends z.ZodTypeAny>(schema: T, options?: EventOptions): EventDef<T> {
+export function defineEvent<T extends z.ZodTypeAny>(schema: T, options?: ChannelOptions): EventDef<T> {
   return { kind: 'event', schema, channelOverride: options?.channel };
 }
 
