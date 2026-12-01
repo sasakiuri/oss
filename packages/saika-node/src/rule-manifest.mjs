@@ -182,3 +182,34 @@ export function resolveAdoptedPolicy(db, workspace, meet, policyId) {
   requireVerified(authorityPayloadDigest(policy) === pin.policyDigest);
   return { manifest, policy, bundle: readBundle(db, workspace, meet, manifest.procedureBundleDigest) };
 }
+
+/** Retrieve the adopted procedure that governed an issued decision, even after later event revisions. */
+export function resolveIssuedProcedure(db, workspace, meet, decision) {
+  const authority = snapshot(
+    db,
+    workspace,
+    meet,
+    'authority-policies',
+    decision.authority.policyId,
+    BigInt(decision.authority.policyRevision),
+  );
+  const rows = db
+    .prepare("SELECT record FROM authority_registry WHERE workspace=? AND meet=? AND kind='rules' AND id=?")
+    .all(workspace, meet, authority.eventRuleManifestId);
+  const manifest = rows
+    .map((row) => JSON.parse(row.record))
+    .find(
+      (m) =>
+        m.activation === 'VERIFIED_FOR_EVENT' && authorityPayloadDigest(m) === decision.proposal.ruleManifestDigest,
+    );
+  requireVerified(
+    manifest?.authorityPolicyPins.some(
+      (pin) =>
+        pin.policyId === authority.policyId &&
+        pin.policyRevision === authority.policyRevision &&
+        pin.policyDigest === authorityPayloadDigest(authority),
+    ),
+    'ISSUED_PROCEDURE_UNAVAILABLE',
+  );
+  return { manifest, policy: authority, bundle: readBundle(db, workspace, meet, manifest.procedureBundleDigest) };
+}

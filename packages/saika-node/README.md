@@ -304,6 +304,14 @@ For an appeal link, select the appeal as the starting case. The Node checks that
 its cited decision belongs to the other case. Reading either filing requires
 separate access.
 
+For an appeal, assign the reviewer both the appeal and the case containing the
+original decision. Open the appeal and choose **Route appeal for admissibility
+review**. The desk shows the original decision revision, its finality clauses
+and the authority designated to review admissibility. The Node uses the event
+procedure in force for the original decision, including after a later adoption.
+The routing record preserves those references and your reason. The appeal remains
+undecided while it awaits an authorized determination.
+
 For a specialist referral, register an `EXTERNAL_RECORD_ONLY` authority policy
 for the case kind with the allowed names in `referralAuthorities`, and adopt it
 in the event's rule manifest. Assign the relevant case IDs and functions

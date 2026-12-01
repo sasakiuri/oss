@@ -122,7 +122,7 @@ function ProcedureForm({
     >
       <fieldset disabled={reviewing} className="space-y-2">
         {operation === 'RouteCase' && (
-          <Field label="Adopted external procedure">
+          <Field label={record.caseKind === 'APPEAL' ? 'Admissibility authority policy' : 'Adopted external procedure'}>
             <select className={blockInputClass} name="policy">
               {actions.routePolicyIds.map((id) => (
                 <option key={id}>{id}</option>
@@ -237,7 +237,11 @@ export function CaseProcedures({ session }: { session: BallotSession }) {
   if (available?.referralAuthorities.length) operations.push('ReferToExternalAuthority');
   if (available?.canCloseHandover || available?.canCloseResolved) operations.push('CloseProcedureCase');
   const actionName = (op: Operation) =>
-    op === 'CloseProcedureCase' && available?.canCloseResolved ? 'Close resolved case' : names[op];
+    op === 'RouteCase' && record?.caseKind === 'APPEAL'
+      ? 'Route appeal for admissibility review'
+      : op === 'CloseProcedureCase' && available?.canCloseResolved
+        ? 'Close resolved case'
+        : names[op];
   return (
     <section className="space-y-3 border-t border-vscode-border pt-4" aria-label="Case procedures">
       <Button
@@ -280,6 +284,27 @@ export function CaseProcedures({ session }: { session: BallotSession }) {
         <>
           <ReceiptDetails record={record} />
           <p>Case revision {record.caseRevision}</p>
+          {record.caseKind === 'APPEAL' &&
+            (available?.appealReview ? (
+              <section aria-label="Appeal procedure" className="space-y-1">
+                <p>
+                  Decision under review {available.appealReview.decisionId} · Revision{' '}
+                  {available.appealReview.decisionRevision}
+                </p>
+                <p>
+                  {available.appealReview.ordinaryAppealAllowed
+                    ? 'The adopted procedure permits ordinary appeals.'
+                    : 'The adopted procedure restricts ordinary appeals.'}
+                </p>
+                <p>Admissibility authority policy · {available.appealReview.admissibilityAuthorityPolicyId}</p>
+                <p>
+                  Finality rules ·{' '}
+                  {available.appealReview.finalityRuleRefs.map((ref) => ref.edition + ' ' + ref.clause).join(', ')}
+                </p>
+              </section>
+            ) : (
+              <p>The original decision and its adopted appeal procedure require review.</p>
+            ))}
           {available?.decisionEffectStatus && (
             <p role="status">
               Decision effects ·{' '}

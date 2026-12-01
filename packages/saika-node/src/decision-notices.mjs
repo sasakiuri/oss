@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { isDeepStrictEqual } from 'node:util';
 import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
+import { resolveIssuedProcedure } from './rule-manifest.mjs';
 import { ApiError, resourceRef } from './wire.mjs';
 
 function check(condition, code, status = 409) {
@@ -43,39 +44,13 @@ export function pinNoticePolicy(db, workspace, decision, receipt, authority, bun
 
 /** Resolve only the adopted edition recorded in a pre-existing issued decision. */
 export function historicalNoticePolicy(db, workspace, decision, receipt) {
-  const meet = receipt.scope.meetId;
-  const load = (kind, id, revision) =>
-    db
-      .prepare('SELECT record FROM authority_registry WHERE workspace=? AND meet=? AND kind=? AND id=? AND version=?')
-      .get(workspace, meet, kind, id, BigInt(revision));
-  const row = load('authority-policies', decision.authority.policyId, decision.authority.policyRevision);
-  check(row, 'NOTICE_POLICY_UNAVAILABLE');
-  const authority = JSON.parse(row.record);
-  const manifests = db
-    .prepare("SELECT record FROM authority_registry WHERE workspace=? AND meet=? AND kind='rules' AND id=?")
-    .all(workspace, meet, authority.eventRuleManifestId);
-  const manifest = manifests
-    .map((row) => JSON.parse(row.record))
-    .find((m) => m.activation === 'VERIFIED_FOR_EVENT' && digest(m) === decision.proposal.ruleManifestDigest);
-  check(
-    manifest?.authorityPolicyPins.some(
-      (pin) =>
-        pin.policyId === authority.policyId &&
-        pin.policyRevision === authority.policyRevision &&
-        pin.policyDigest === digest(authority),
-    ),
-    'NOTICE_POLICY_UNAVAILABLE',
-  );
-  const bundles = db
-    .prepare(
-      "SELECT record FROM authority_registry WHERE workspace=? AND meet=? AND kind='procedure-bundles' AND json_extract(record,'$.bundleDigest')=?",
-    )
-    .all(workspace, meet, manifest.procedureBundleDigest);
-  check(bundles.length === 1, 'NOTICE_POLICY_UNAVAILABLE');
-  const bundle = JSON.parse(bundles[0].record);
-  const { bundleDigest, ...contents } = bundle;
-  check(digest(contents) === bundleDigest, 'NOTICE_POLICY_UNAVAILABLE');
-  return pinNoticePolicy(db, workspace, decision, receipt, authority, bundle);
+  try {
+    const { policy, bundle } = resolveIssuedProcedure(db, workspace, receipt.scope.meetId, decision);
+    return pinNoticePolicy(db, workspace, decision, receipt, policy, bundle);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 409) throw new ApiError(409, 'NOTICE_POLICY_UNAVAILABLE');
+    throw error;
+  }
 }
 
 export function recordDecisionNotice({

@@ -4,7 +4,7 @@ import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
 import { historicalNoticePolicy, pinNoticePolicy, recordDecisionNotice } from './decision-notices.mjs';
 import { applyDecisionEffects } from './decision-application.mjs';
 import { canCloseManualCase, recordCaseDisposition } from './case-disposition.mjs';
-import { containsScope } from './rule-manifest.mjs';
+import { containsScope, resolveIssuedProcedure } from './rule-manifest.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 
 const publicKinds = [
@@ -417,16 +417,63 @@ export class DeliberationStore {
     }
     return { ...meeting, viewer };
   }
+  #appealBasis(w, actor, current) {
+    const row =
+      current.appealedDecisionId &&
+      this.db
+        .prepare(
+          `SELECT d.case_id,d.record FROM procedure_records d
+      JOIN case_receipts r ON r.workspace=d.workspace AND r.case_id=d.case_id
+      WHERE d.workspace=? AND r.meet_id=? AND d.kind='decisions' AND d.id=?`,
+        )
+        .get(w, actor.meetId, current.appealedDecisionId);
+    requireValue(row && actor.caseIds.includes(row.case_id), 'APPEAL_TARGET_REVIEW_REQUIRED');
+    const original = JSON.parse(row.record);
+    requireValue(containsScope(original.proposal.scope, current.scope), 'APPEAL_SCOPE_REVIEW_REQUIRED');
+    const { manifest, bundle } = resolveIssuedProcedure(this.db, w, actor.meetId, original);
+    const remedy = bundle.appealPolicies.find((p) => p.policyId === original.proposal.appealPolicyId);
+    const authority =
+      remedy && manifest.authorityPolicyPins.find((pin) => pin.policyId === remedy.admissibilityAuthorityPolicyId);
+    requireValue(authority && containsScope(remedy.scope, current.scope), 'APPEAL_PROCEDURE_UNAVAILABLE');
+    return {
+      authority,
+      review: {
+        decisionId: original.decisionId,
+        decisionRevision: original.decisionRevision,
+        issuedManifestDigest: original.proposal.ruleManifestDigest,
+        appealPolicyId: remedy.policyId,
+        admissibilityAuthorityPolicyId: authority.policyId,
+        ordinaryAppealAllowed: remedy.ordinaryAppealAllowed,
+        finalityRuleRefs: remedy.finalityRuleRefs,
+      },
+    };
+  }
   #context(w, actor, id, operation, policyId) {
     const ctx = this.#receipt(w, actor, id);
     const route = operation === 'RouteCase' ? null : this.#route(w, id);
     const { manifest, policy, bundle } = this.resolvePolicy(w, actor.meetId, policyId ?? route.policyId);
+    const appeal = ctx.current.caseKind === 'APPEAL' ? this.#appealBasis(w, actor, ctx.current) : null;
+    if (appeal) {
+      requireValue(
+        appeal.authority.policyId === policy.policyId &&
+          appeal.authority.policyRevision === policy.policyRevision &&
+          appeal.authority.policyDigest === digest(policy),
+        'APPEAL_JURISDICTION_MISMATCH',
+      );
+      if (
+        operation &&
+        !['RouteCase', 'ReadCase', 'LinkCases', 'RecordConflictDeclaration', 'ResolveConflictDeclaration'].includes(
+          operation,
+        )
+      )
+        throw new ApiError(409, 'APPEAL_ADMISSIBILITY_REVIEW_REQUIRED');
+    }
     requireValue(
       manifest.activation === 'VERIFIED_FOR_EVENT' &&
         containsScope(policy.scope, ctx.current.scope) &&
         containsScope(manifest.scope, ctx.current.scope) &&
         containsScope(bundle.scope, ctx.current.scope) &&
-        policy.decisionKind === ctx.current.caseKind &&
+        (appeal || policy.decisionKind === ctx.current.caseKind) &&
         (policy.method === 'PANEL' ||
           (policy.method === 'INDIVIDUAL' &&
             !['ConstitutePanel', 'ReplacePanelMember', 'RecordBallot', 'CloseBallot', 'RecordCastingVote'].includes(
@@ -450,7 +497,7 @@ export class DeliberationStore {
         'ROUTING_STALE',
       );
     requireValue(this.#authorized(w, actor.personId, ctx.current.scope, policy, operation), 'MANDATE_REQUIRED', 403);
-    return { ...ctx, manifest, policy, bundle, route };
+    return { ...ctx, manifest, policy, bundle, route, appeal };
   }
   apply(w, actor, cmd, bytes = Buffer.from(JSON.stringify(cmd))) {
     requireValue(!this.readOnly, 'READ_ONLY_MODE', 403);
@@ -682,6 +729,11 @@ export class DeliberationStore {
     requireValue(current.decisionHeadId === null, 'CASE_ALREADY_DECIDED');
     if (op === 'RouteCase') {
       requireValue(current.caseRevision === x.expectedCaseRevision, 'CASE_REVISION_MISMATCH');
+      if (ctx.appeal)
+        requireValue(
+          x.admissibility === 'UNDECIDED' && x.bodyId === null && x.routeReason.trim(),
+          'APPEAL_ADMISSIBILITY_REVIEW_REQUIRED',
+        );
       if (policy.method === 'EXTERNAL_RECORD_ONLY') {
         requireValue(x.admissibility === 'UNDECIDED' && x.bodyId === null, 'EXTERNAL_JURISDICTION_ONLY');
         if (current.lifecycle !== 'OPEN')
@@ -695,6 +747,7 @@ export class DeliberationStore {
           .get(w, id).version ?? 0;
       const routing = {
         ...x,
+        ...(ctx.appeal && { appealReview: ctx.appeal.review }),
         policyRevision: policy.policyRevision,
         manifestDigest: digest(manifest),
         issuedBy: actor.personId,
@@ -1256,27 +1309,41 @@ export class DeliberationStore {
     if (this.readOnly || current.lifecycle === 'CLOSED' || this.#unresolved(w, id, actor.personId))
       return { ...current, deskActions: actions };
     if (current.lifecycle === 'OPEN') {
-      const policies = this.db
-        .prepare(
-          `SELECT DISTINCT json_extract(p.value,'$.policyId') AS policyId
+      let policies;
+      if (current.caseKind === 'APPEAL') {
+        try {
+          policies = [this.#appealBasis(w, actor, current).authority];
+        } catch (error) {
+          if (!(error instanceof ApiError) || ![403, 409].includes(error.status)) throw error;
+          return { ...current, deskActions: actions };
+        }
+      } else {
+        policies = this.db
+          .prepare(
+            `SELECT DISTINCT json_extract(p.value,'$.policyId') AS policyId
         FROM authority_registry a,json_each(a.record,'$.authorityPolicyPins') p WHERE a.workspace=? AND a.meet=?
         AND a.kind='rules' AND NOT EXISTS(SELECT 1 FROM authority_registry n WHERE n.workspace=a.workspace
           AND n.kind=a.kind AND n.id=a.id AND n.version>a.version) ORDER BY policyId`,
-        )
-        .all(w, actor.meetId);
+          )
+          .all(w, actor.meetId);
+      }
       for (const { policyId } of policies) {
         try {
-          const { policy } = this.#context(w, actor, id, 'RouteCase', policyId);
-          if (policy.method === 'EXTERNAL_RECORD_ONLY' && policy.referralAuthorities?.length)
+          const { policy, appeal } = this.#context(w, actor, id, 'RouteCase', policyId);
+          if (appeal) {
+            actions.appealReview = appeal.review;
+            actions.routePolicyIds.push(policyId);
+          } else if (policy.method === 'EXTERNAL_RECORD_ONLY' && policy.referralAuthorities?.length)
             actions.routePolicyIds.push(policyId);
         } catch (error) {
           if (!(error instanceof ApiError) || ![403, 409].includes(error.status)) throw error;
         }
       }
     } else {
-      let policy, bundle;
+      let policy, bundle, appeal;
       try {
-        ({ policy, bundle } = this.#context(w, actor, id, 'ReadCase'));
+        ({ policy, bundle, appeal } = this.#context(w, actor, id, 'ReadCase'));
+        if (appeal) actions.appealReview = appeal.review;
       } catch (error) {
         if (!(error instanceof ApiError) || ![403, 409].includes(error.status)) throw error;
         return { ...current, deskActions: actions };
@@ -1286,7 +1353,7 @@ export class DeliberationStore {
       const status = decisionId && this.#row(w, 'decision-status', decisionId).value;
       const applied = status?.effectStatus === 'APPLIED';
       actions.canLink = can('LinkCases') && (!decisionId || applied);
-      if (can('ReferToExternalAuthority')) {
+      if (!appeal && can('ReferToExternalAuthority')) {
         if (!decisionId && policy.method === 'EXTERNAL_RECORD_ONLY' && !policy.requiredConsultationRoles.length)
           actions.referralAuthorities = policy.referralAuthorities ?? [];
         else if (applied && status.reviewStatus === 'CURRENT' && !status.stayedEffectIds.length) {
