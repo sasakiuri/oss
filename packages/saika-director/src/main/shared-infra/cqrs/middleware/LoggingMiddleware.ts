@@ -15,7 +15,7 @@ export class CommandLoggingMiddleware implements CommandMiddleware {
       logger.debug(`[Command:${name}] done (${(performance.now() - start).toFixed(1)}ms)`);
       return result;
     } catch (err) {
-      logger.logError(`[Command:${name}] failed`, err);
+      logger.error(`[Command:${name}] failed`);
       throw err;
     }
   }
@@ -30,7 +30,7 @@ export class QueryLoggingMiddleware implements QueryMiddleware {
       logger.debug(`[Query:${name}] done (${(performance.now() - start).toFixed(1)}ms)`);
       return result;
     } catch (err) {
-      logger.logError(`[Query:${name}] failed`, err);
+      logger.error(`[Query:${name}] failed`);
       throw err;
     }
   }

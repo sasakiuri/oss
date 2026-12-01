@@ -23,18 +23,8 @@ vi.mock('electron', () => ({
   },
 }));
 
-// Suppress Logger output in tests
-vi.mock('@/shared/logging', () => ({
-  Logger: {
-    create: () => ({
-      debug: vi.fn(),
-      info: vi.fn(),
-      warn: vi.fn(),
-      error: vi.fn(),
-      logError: vi.fn(),
-    }),
-  },
-}));
+const diagnostics = vi.hoisted(() => ({ warn: vi.fn(), error: vi.fn() }));
+vi.mock('@/shared/logging', () => ({ Logger: { create: () => diagnostics } }));
 
 import { app, ipcMain } from 'electron';
 
@@ -369,6 +359,30 @@ describe('IpcRouter', () => {
         data: null,
         error: { code: 'IPC_002' },
       });
+    });
+
+    it('restricts diagnostics to operation and issue count even when validation or a handler includes private text', async () => {
+      const office = z.string().refine((value) => value === 'ok', { message: 'Private reviewer note' });
+      const contract = defineContract('office', {
+        save: command(z.object({ office }), commandDataResponseSchema(z.object({ office }))),
+      });
+      router.register(contract, {
+        save: vi
+          .fn()
+          .mockRejectedValueOnce(new Error('Private filing reference'))
+          .mockResolvedValue({ office: 'invalid' }),
+      });
+      const invoke = getRegisteredHandler();
+      await invoke(null, { office: 'invalid' });
+      await invoke(null, { office: 'ok' });
+      await invoke(null, { office: 'ok' });
+      expect(diagnostics.warn.mock.calls).toEqual([
+        ['Validation failed for "office:save"', { operation: 'save', issueCount: 1 }],
+      ]);
+      expect(diagnostics.error.mock.calls).toEqual([
+        ['Command failed', { operation: 'save' }],
+        ['IPC response validation failed', { operation: 'save', issueCount: 1 }],
+      ]);
     });
 
     it('should skip validation for z.void() input', async () => {

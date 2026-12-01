@@ -10,10 +10,11 @@ import {
 } from '@/main/modules/official-signing';
 import type { ResultsBookWorkspaceDto, ResultScope } from '@/shared/ipc/contracts';
 
-import type {
-  IResultsBookDocumentExporter,
-  ResultsBookDocumentFormat,
-  ResultsBookExportResult,
+import {
+  describeBookExportFailure,
+  type IResultsBookDocumentExporter,
+  type ResultsBookDocumentFormat,
+  type ResultsBookExportResult,
 } from './IResultsBookDocumentExporter';
 import type { IResultsBookRepository } from '../domain/IResultsBookRepository';
 import type {
@@ -369,7 +370,7 @@ export class ResultsBookService {
     } catch (error) {
       this.repository.finishExport(id, {
         status: 'FAILED',
-        error: error instanceof Error ? error.message : String(error),
+        error: describeBookExportFailure(error),
       });
       throw error;
     }
