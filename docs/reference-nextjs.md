@@ -46,6 +46,8 @@ Contributions must be available under the MIT License. Retain source links and r
 
 `README.md` becomes a directory index, `INDEX.md` becomes `/documents/`, and other filenames become lowercase with underscores replaced by hyphens. Source and license links point to GitHub at `DOCS_SOURCE_REF`, which defaults to `1.x` and can select a branch, tag, or commit.
 
+Use a fenced code block labeled `mermaid`, `dot`, or `graphviz` for diagrams. The site and the exported manual recognize the same blocks, including diagrams in lists and quotations. To show diagram syntax as an example, wrap it in a longer Markdown code fence.
+
 After editing, run `npm run content:generate -w @sasakiuri/saika-docs` to validate metadata, document links, and heading anchors. Run `npm run lint:text` and `npm run lint -w @sasakiuri/saika-docs` to check spacing, prose, and formatting. For a new guide, update the index, relevant entry links, and `src/entities/document/navigation.ts`. When moving a section, update incoming links and preserve its existing heading as a short pointer for saved URLs.
 
 Regenerate the Japanese font subset after content generation, following [the font instructions](../packages/saika-docs/assets/fonts/SOURCE.txt). Build the site and inspect changed pages on desktop and mobile, including search and navigation. Refresh visual snapshots only after reviewing the rendered changes.
@@ -56,7 +58,7 @@ Regenerate the Japanese font subset after content generation, following [the fon
 
 `DOCS_OUTPUT` supports `server`, `standalone`, and `export`. Set `NEXT_PUBLIC_BASE_PATH` at build time. Static sites do not support dynamic API processing or in-app Basic authentication. With server output, Basic authentication protects all pages, APIs, and assets.
 
-Static output includes per-page CSP hashes, a Service Worker, an SPDX file inventory, and a SHA-256 manifest. Integrity checks detect files changed, added, or deleted after verification. The Service Worker caches only published static documents and assets.
+Static output includes per-page CSP hashes, a Service Worker, an SPDX file inventory, and a SHA-256 manifest. The static check requires an HTML page for every route in the generated document catalog. Integrity checks detect files changed, added, or deleted after verification. The Service Worker caches only published static documents and assets.
 
 After publishing the static site, set the repository variable `DOCS_MONITOR_URL` to its public URL to enable monitoring. Monitoring runs manually through the `Docs static site monitoring` workflow and requires owner approval. Scheduled monitoring is disabled. Checks cover certificate expiry, documents, the manifest, RSS, and the Service Worker.
 
