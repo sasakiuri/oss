@@ -648,6 +648,32 @@ test('an unresolved personal conflict and an ended individual appointment preven
   assert.throws(() => issue({ individualAppointmentGeneration: '2' }), { code: 'MANDATE_REQUIRED' });
 });
 
+test('an acting official issues a pending referral under their own appointment', (t) => {
+  const { f, cut, p, issue } = individualReview(t);
+  const original = f.appointments[0];
+  f.register({ ...original, generation: '2', endedAt: '2026-11-30T00:00:00.000Z', endReason: 'Unavailable' });
+  const acting = { ...f.officials[0], personId: id(), principalId: id() };
+  const appointment = { ...original, appointmentId: id(), personId: acting.personId };
+  const authority = {
+    appointmentIds: [appointment.appointmentId],
+    individualAppointmentGeneration: appointment.generation,
+  };
+  assert.throws(() => issue(authority, acting), { code: 'MANDATE_REQUIRED' });
+  const delegate = { ...appointment, appointmentId: id(), role: 'TECHNICAL_DELEGATE' };
+  f.register(delegate);
+  assert.throws(() => issue({ ...authority, appointmentIds: [delegate.appointmentId] }, acting), {
+    code: 'MANDATE_REQUIRED',
+  });
+  f.register(appointment);
+  assert.throws(() => issue({}, acting), { code: 'INDIVIDUAL_MANDATE_REQUIRED' });
+  const issued = issue(authority, acting);
+  const decision = f.store.get(f.workspace, acting, issued.kind, issued.id);
+  assert.deepEqual(decision.decidedByPersonIds, [acting.personId]);
+  assert.deepEqual(decision.authority.appointmentIds, [appointment.appointmentId]);
+  assert.equal(decision.proposal.proposalDigest, p.proposalDigest);
+  assert.equal(decision.proposal.evidenceCutDigest, cut.cutDigest);
+});
+
 test('a corrected translation keeps both versions and requires an available original before freezing the case', (t) => {
   const f = setup(t);
   f.route();
