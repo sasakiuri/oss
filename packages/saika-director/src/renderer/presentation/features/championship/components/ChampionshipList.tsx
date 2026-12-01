@@ -11,9 +11,11 @@ import { useNotificationStore } from '@/renderer/presentation/stores/ui/notifica
 interface ChampionshipListProps {
   onSelect: (championship: ChampionshipDto) => void;
   onCreate: () => void;
+  onOpenBallotDesk: () => void;
+  onOpenReceiptDesk: () => void;
 }
 
-export function ChampionshipList({ onSelect, onCreate }: ChampionshipListProps) {
+export function ChampionshipList({ onSelect, onCreate, onOpenReceiptDesk, onOpenBallotDesk }: ChampionshipListProps) {
   const championships = useChampionshipStore((s) => s.championships);
   const { loadChampionships, deleteChampionship } = useChampionshipActions();
 
@@ -41,10 +43,18 @@ export function ChampionshipList({ onSelect, onCreate }: ChampionshipListProps) 
         title="Championships"
 
         actions={
-          <Button onClick={onCreate}>
-            <Plus size={17} aria-hidden="true" />
-            New championship
-          </Button>
+          <>
+            <Button variant="secondary" onClick={onOpenReceiptDesk}>
+              Receipt desk
+            </Button>
+            <Button variant="secondary" onClick={onOpenBallotDesk}>
+              Ballot desk
+            </Button>
+            <Button onClick={onCreate}>
+              <Plus size={17} aria-hidden="true" />
+              New championship
+            </Button>
+          </>
         }
       />
 

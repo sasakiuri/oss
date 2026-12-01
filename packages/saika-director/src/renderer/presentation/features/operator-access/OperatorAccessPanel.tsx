@@ -71,6 +71,7 @@ export function OperatorAccessPanel() {
     };
   }, [load]);
   async function run(operation: () => ReturnType<typeof operatorAccessService.signIn>) {
+    window.dispatchEvent(new Event('saika-operator-session-change'));
     generation.current++;
     busyRef.current = true;
     setBusy(true);

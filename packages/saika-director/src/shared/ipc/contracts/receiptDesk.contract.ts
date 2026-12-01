@@ -1,0 +1,195 @@
+// SPDX-License-Identifier: MIT
+import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
+import { z } from 'zod';
+
+export const receiptDeskId = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+const id = receiptDeskId;
+export const receiptDeskContext = z.object({ origin: z.url(), workspaceId: id, meetId: id, principalId: id });
+export const caseKinds = [
+  'SCORE_PROTEST',
+  'EST_COMPLAINT',
+  'FINAL_EST_COMPLAINT',
+  'GENERAL_PROTEST',
+  'APPEAL',
+  'UNPROVIDED_MATTER',
+  'SCHEDULE_VARIATION',
+  'ELIGIBILITY',
+  'EQUIPMENT_FINDING',
+  'EMERGENCY',
+  'CLASSIFICATION_REFERRAL',
+  'SAFEGUARDING_REFERRAL',
+  'AUTHORITY_CONFLICT',
+  'OTHER',
+] as const;
+export const evidenceKinds = [
+  'DOCUMENT',
+  'SOURCE_SNAPSHOT',
+  'OPERATOR_RECORD',
+  'DEVICE_RECORD',
+  'SIGNED_MINUTES',
+  'NOTICE_PROOF',
+  'RULE_EXTRACT',
+  'PHYSICAL_CUSTODY',
+  'EXTERNAL_DECISION',
+] as const;
+const evidence = z.object({ kind: z.enum(evidenceKinds), digest: z.string().regex(/^sha256:[0-9a-f]{64}$/) });
+const text = z.string().min(1).max(2000);
+const timestamp = z.iso.datetime();
+const revision = z
+  .string()
+  .regex(/^(0|[1-9]\d{0,18})$/)
+  .refine((value) => value.length < 19 || (value.length === 19 && value <= '9223372036854775807'));
+const time = z.object({
+  occurredAt: timestamp.nullable(),
+  recordedAt: timestamp,
+  uncertaintyMs: z
+    .string()
+    .regex(/^\d{1,19}$/)
+    .nullable(),
+  basis: z.enum(['OFFICIAL_ATTESTATION', 'DEVICE', 'DOCUMENT', 'RECEIPT', 'UNKNOWN']),
+  evidenceRefs: z.array(evidence).max(64),
+});
+const scope = z.object({
+  meetId: id,
+  coverage: z.enum(['MEET', 'EVENTS', 'ROUNDS', 'TARGETS']),
+  eventIds: z.array(id).max(256),
+  roundIds: z.array(id).max(256),
+  attemptIds: z.array(id).max(10000),
+  cellIds: z.array(id).max(256),
+});
+const facts = z.object({
+  caseId: id,
+  caseKind: z.enum(caseKinds),
+  appealedDecisionId: id.optional(),
+  scope,
+  reportedByRef: id.nullable(),
+  reporterDescription: text.nullable(),
+  representation: z.object({ representativeRef: id.nullable(), relationship: text }).nullable(),
+  receivedByPersonId: id.nullable(),
+  incidentTime: time.nullable(),
+  reportedTime: time.nullable(),
+  synchronizedAt: timestamp.nullable(),
+  language: z.string().min(1).max(120).nullable(),
+  medium: z.enum(['ORAL', 'PAPER', 'ELECTRONIC', 'UNKNOWN']),
+  sourceReceiptNumber: z.string().min(1).max(200).nullable(),
+  facts: text,
+  requestedRelief: text.nullable(),
+  evidenceRefs: z.array(evidence).max(64),
+});
+export const receiptPayload = facts.extend({ receiptEvidence: time });
+export const caseHandover = z.object({
+  referralId: id,
+  responsiblePersonId: id,
+  nextAction: text,
+  outstandingObligations: z.array(text).max(64),
+  acceptanceEvidence: z.array(evidence).min(1).max(64),
+  notificationEvidence: z.array(evidence).min(1).max(64),
+});
+export const deskReceipt = facts.extend({
+  relatedCaseIds: z.array(id).max(1000).optional(),
+  decisionHeadId: id.nullable().optional(),
+  referral: z
+    .object({
+      referralId: id,
+      authorityName: z.string().min(1).max(200),
+      reason: text,
+      referredByPersonId: id,
+      referredAt: timestamp,
+      caseRevision: revision,
+    })
+    .optional(),
+  closureRecord: z
+    .object({
+      closure: z.enum(['REFERRED', 'CLOSED_UNRESOLVED']),
+      reason: text,
+      closedByPersonId: id,
+      closedAt: timestamp,
+      handover: caseHandover,
+    })
+    .optional(),
+  received: time,
+  caseRevision: revision,
+  enteredAt: timestamp,
+  enteredByPrincipalId: id,
+  enteredByPersonId: id.nullable(),
+  receiptNumber: id,
+  admissibility: z.enum(['UNDECIDED', 'ADMISSIBLE', 'INADMISSIBLE', 'WITHDRAWAL_RECORDED']),
+  lifecycle: z.enum(['OPEN', 'ROUTED', 'DELIBERATING', 'DECIDED', 'REFERRED', 'CLOSED']),
+});
+const session = z.object({
+  context: receiptDeskContext,
+  expiresAt: timestamp,
+  profileId: z.string(),
+  mode: z.enum(['ACTIVE', 'REPLAY', 'RECOVERY']),
+  canReceive: z.boolean(),
+  canLinkAppeal: z.boolean(),
+  canRecordSubmission: z.boolean(),
+});
+export const receiptSummary = deskReceipt.pick({ caseId: true, receiptNumber: true, caseKind: true, enteredAt: true });
+const page = z.object({ items: z.array(receiptSummary), next: id.nullable() });
+export type DeskReceiptSummary = z.infer<typeof receiptSummary>;
+export type DeskContext = z.infer<typeof receiptDeskContext>;
+export type DeskSession = z.infer<typeof session>;
+export type DeskReceipt = z.infer<typeof deskReceipt>;
+export type DeskReceiptPayload = z.infer<typeof receiptPayload>;
+export const submissionKinds = ['STATEMENT', 'EVIDENCE', 'RESPONSE', 'WITHDRAWAL_REQUEST', 'TRANSLATION'] as const;
+const translation = z.object({
+  originalDigest: evidence.shape.digest,
+  sourceLanguage: z.string().min(1).max(120).regex(/\S/),
+  targetLanguage: z.string().min(1).max(120).regex(/\S/),
+  translatorPersonId: id,
+  translationRevision: revision.refine((value) => value !== '0'),
+  confirmation: z.enum(['UNCONFIRMED', 'CONFIRMED']),
+});
+const submissionFacts = z.object({
+  caseId: id,
+  partyId: id,
+  text,
+  evidenceRefs: z.array(evidence).max(64),
+  received: time,
+});
+const kind = z.enum(['STATEMENT', 'EVIDENCE', 'RESPONSE', 'WITHDRAWAL_REQUEST']);
+const ordinary = submissionFacts.extend({ submissionKind: kind });
+const translated = submissionFacts.extend({ submissionKind: z.literal('TRANSLATION'), translation });
+const pending = z.object({ expectedCaseRevision: revision });
+export const partyPayload = z.discriminatedUnion('submissionKind', [
+  ordinary.extend(pending.shape),
+  translated.extend(pending.shape),
+]);
+const partyCommand = z.object({ commandId: id, expiresAt: timestamp, payload: partyPayload });
+const provenance = z.object({
+  entryId: id,
+  workspaceId: id,
+  recordedByPrincipalId: id,
+  recordedByPersonId: id.nullable(),
+  enteredAt: timestamp,
+  operation: z.literal('RecordPartySubmission'),
+});
+export const partyRecord = z.discriminatedUnion('submissionKind', [
+  ordinary.extend(provenance.shape),
+  translated.extend(provenance.shape),
+]);
+const historyEntry = z.object({ revision, record: partyRecord });
+const partyPage = z.object({ items: z.array(historyEntry), next: id.nullable() });
+const partyResult = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('RECORDED'), entryId: id }),
+  z.object({ status: z.literal('REVISION_CHANGED') }),
+  z.object({ status: z.literal('EXPIRED') }),
+]);
+export type PartyCommand = z.infer<typeof partyCommand>;
+export type PartyHistoryEntry = z.infer<typeof historyEntry>;
+export type PartyResult = z.infer<typeof partyResult>;
+export const receiptDeskContract = defineContract('receiptDesk', {
+  history: query(
+    z.object({ context: receiptDeskContext, caseId: id, after: id.nullable() }),
+    queryResponseSchema(partyPage),
+  ),
+  recordSubmission: command(
+    z.object({ context: receiptDeskContext, submission: partyCommand }),
+    commandDataResponseSchema(partyResult),
+  ),
+  connect: query(z.void(), queryResponseSchema(session)),
+  list: query(z.object({ context: receiptDeskContext, after: id.nullable() }), queryResponseSchema(page)),
+  get: query(z.object({ context: receiptDeskContext, caseId: id }), queryResponseSchema(deskReceipt)),
+  receive: command(z.object({ context: receiptDeskContext, payload: receiptPayload }), commandDataResponseSchema(id)),
+});

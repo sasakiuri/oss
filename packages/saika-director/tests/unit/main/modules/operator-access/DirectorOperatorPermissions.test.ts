@@ -51,6 +51,8 @@ const expected: Record<string, readonly [OperatorPermission, Record<string, Oper
   postCompetitionEquipmentControl: ['EQUIPMENT'],
   productionOperations: ['OPERATE'],
   protests: ['OFFICIATE'],
+  receiptDesk: ['OFFICIATE'],
+  ballotDesk: ['OFFICIATE'],
   publicationReviewPolicy: ['OFFICIATE'],
   qualificationMalfunctions: ['OFFICIATE'],
   rangeInterruptions: [

@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: MIT
+import type { DeskReceipt } from '@/shared/ipc/contracts/receiptDesk.contract';
+
+export function ReceiptDetails({ record }: { record: DeskReceipt }) {
+  const { scope, representation } = record;
+  const facts = [
+    ['Case ID', record.caseId],
+    ...(record.appealedDecisionId ? [['Decision under review', record.appealedDecisionId]] : []),
+    ['Original receipt number', record.sourceReceiptNumber],
+    ['Reporter', record.reporterDescription],
+    ['Reporter ID', record.reportedByRef],
+    ['Representative relationship', representation?.relationship],
+    ['Representative ID', representation?.representativeRef],
+    ['Original receiver', record.receivedByPersonId],
+    ['Entry account', record.enteredByPrincipalId],
+    ['Entry clerk (person)', record.enteredByPersonId],
+    ['Language', record.language],
+    ['Original medium', record.medium],
+    ['Requested remedy', record.requestedRelief],
+    ['Incident time', record.incidentTime?.occurredAt],
+    ['Reported at', record.reportedTime?.occurredAt],
+    ['Received at', record.received.occurredAt],
+    ['Entered at', record.enteredAt],
+    ['Synchronized at', record.synchronizedAt],
+    ['Scope', scope.coverage],
+    ['Meet', scope.meetId],
+    ['Events', scope.eventIds.join(', ')],
+    ['Rounds', scope.roundIds.join(', ')],
+    ['Attempts', scope.attemptIds.join(', ')],
+    ['Cells', scope.cellIds.join(', ')],
+  ];
+  return (
+    <section className="space-y-2 border-t border-vscode-border pt-3">
+      <h2 className="text-sm font-semibold">Receipt {record.receiptNumber}</h2>
+      <p>
+        {record.caseKind.replaceAll('_', ' ')} · {record.lifecycle} · Admissibility {record.admissibility}
+      </p>
+      <p className="whitespace-pre-wrap">{record.facts}</p>
+      {!!record.relatedCaseIds?.length && <p>Related cases · {record.relatedCaseIds.join(', ')}</p>}
+      {record.referral && (
+        <p>
+          Referred to {record.referral.authorityName} · {record.referral.reason}
+        </p>
+      )}
+      {record.closureRecord && (
+        <div className="space-y-1" aria-label="Case handover">
+          <p>
+            {record.closureRecord.closure === 'CLOSED_UNRESOLVED'
+              ? 'Closed with outstanding work'
+              : 'Closed after referral'}{' '}
+            · {record.closureRecord.reason}
+          </p>
+          <p>Responsible person · {record.closureRecord.handover.responsiblePersonId}</p>
+          <p>Next action · {record.closureRecord.handover.nextAction}</p>
+          {record.closureRecord.handover.outstandingObligations.map((item, i) => (
+            <p key={i}>Outstanding · {item}</p>
+          ))}
+        </div>
+      )}
+      <details>
+        <summary>Intake details</summary>
+        <dl className="mt-2 grid gap-2 sm:grid-cols-2">
+          {facts.map(([label, value]) => (
+            <div key={label}>
+              <dt className="text-xs text-vscode-text-muted">{label}</dt>
+              <dd className="break-words whitespace-pre-wrap">{value || 'Not recorded'}</dd>
+            </div>
+          ))}
+        </dl>
+        <h3 className="mt-3 text-sm font-medium">Referenced materials</h3>
+        {record.evidenceRefs.length ? (
+          <ul>
+            {record.evidenceRefs.map((ref, index) => (
+              <li className="break-all" key={index}>
+                {ref.kind} · {ref.digest}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>No materials referenced.</p>
+        )}
+        <details>
+          <summary>Time evidence</summary>
+          <pre className="overflow-x-auto whitespace-pre-wrap">
+            {JSON.stringify(
+              { incident: record.incidentTime, reported: record.reportedTime, received: record.received },
+              null,
+              2,
+            )}
+          </pre>
+        </details>
+      </details>
+    </section>
+  );
+}

@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: MIT
+import { z } from 'zod';
+import { caseHandover, deskReceipt, receiptDeskId as id } from './receiptDesk.contract';
+
+export const procedureView = deskReceipt.extend({
+  decisionHeadId: id.nullable(),
+  deskActions: z.object({
+    routePolicyIds: z.array(id),
+    canLink: z.boolean(),
+    referralAuthorities: z.array(z.string().min(1).max(200)).max(128),
+    canCloseHandover: z.boolean(),
+    noticeIds: z.array(id).max(1000),
+    applicationBarrierId: id.nullable(),
+  }),
+});
+const reason = z.string().trim().min(1).max(2000);
+const caseId = id;
+const expectedCaseRevision = deskReceipt.shape.caseRevision;
+export const caseRelations = ['SAME_INCIDENT', 'RELATED_EFFECTS', 'APPEAL_OF', 'JURISDICTION_CONFLICT'] as const;
+export const procedureAction = z.discriminatedUnion('operation', [
+  z.object({
+    operation: z.literal('RouteCase'),
+    payload: z.object({
+      caseId,
+      expectedCaseRevision,
+      policyId: id,
+      bodyId: z.null(),
+      admissibility: z.literal('UNDECIDED'),
+      routeReason: reason,
+    }),
+  }),
+  z.object({
+    operation: z.literal('LinkCases'),
+    payload: z.object({ caseIds: z.array(id).min(2).max(128), relation: z.enum(caseRelations), reason }),
+  }),
+  z.object({
+    operation: z.literal('ReferToExternalAuthority'),
+    payload: z.object({
+      caseId,
+      expectedCaseRevision,
+      authorityName: z.string().min(1).max(200),
+      reason,
+      affectedScope: deskReceipt.shape.scope,
+      evidenceRefs: deskReceipt.shape.evidenceRefs,
+    }),
+  }),
+  z.object({
+    operation: z.literal('CloseProcedureCase'),
+    payload: z.object({
+      caseId,
+      expectedCaseRevision,
+      closure: z.enum(['REFERRED', 'CLOSED_UNRESOLVED']),
+      decisionId: id.nullable(),
+      noticeIds: z.array(id).max(128),
+      applicationBarrierId: id.nullable(),
+      reason,
+      handover: caseHandover,
+    }),
+  }),
+]);
+export const procedureRequest = z.object({
+  commandId: id,
+  expiresAt: z.iso.datetime(),
+  targetId: id,
+  action: procedureAction,
+});
+export type ProcedureView = z.infer<typeof procedureView>;
+export type ProcedureRequest = z.infer<typeof procedureRequest>;
