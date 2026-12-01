@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { allMigrations } from '@/main/infrastructure/database/migrations';
 import { MigrationRunner } from '@/main/infrastructure/database/migrations/MigrationRunner';
+import { ResultPublicationService } from '@/main/modules/result-publication/application/ResultPublicationService';
 import { ResultPublication } from '@/main/modules/result-publication/domain/ResultPublication';
 import { createProtestRegisteredEntry } from '@/main/modules/result-publication/domain/ResultPublicationEntry';
 import { SqliteResultPublicationRepository } from '@/main/modules/result-publication/infra/SqliteResultPublicationRepository';
@@ -16,12 +17,12 @@ describe('SqliteResultPublicationRepository', () => {
 
   afterEach(() => database?.close());
 
-  function setup(version?: number) {
+  function setup(version?: number, eventId = 'event-1') {
     database = migratedDatabase(version);
     database.pragma('foreign_keys = ON');
     seedChampionship(database, { id: 'championship-1', name: 'Meet', date: '2026-08-29', venue: 'Range' });
     seedEvent(database, {
-      id: 'event-1',
+      id: eventId,
       championship_id: 'championship-1',
       name: 'Qualification',
       event_type: 'BR60S',
@@ -30,6 +31,60 @@ describe('SqliteResultPublicationRepository', () => {
     });
     return new SqliteResultPublicationRepository(database);
   }
+
+  it('records the receipt atomically and reads only its original portion of the journal after it advances', async () => {
+    const eventId = crypto.randomUUID();
+    const repository = setup(undefined, eventId);
+    const db = database!;
+    let snapshotRevision = REVISION;
+    const clerk = crypto.randomUUID();
+    const input = {
+      eventId,
+      resultScope: 'QUALIFICATION' as const,
+      officialName: 'Clerk',
+      expectedPublicationRevision: '0',
+      commandId: crypto.randomUUID(),
+      posting: { snapshotRevision, location: 'Office' },
+    };
+    const service = new ResultPublicationService(
+      repository,
+      {
+        getCurrent: async () => ({
+          supported: true,
+          snapshotRevision,
+          rows: [],
+          resultCount: 1,
+          approvalId: null,
+          approvalSnapshotRevision: null,
+          verificationIssues: [],
+        }),
+      },
+      { resolve: async () => ({ scoreProtestWindowMs: 600_000 }) },
+    );
+    db.exec(
+      "CREATE TEMP TRIGGER refuse_receipt BEFORE INSERT ON result_publication_entries BEGIN SELECT RAISE(ABORT, 'busy office'); END",
+    );
+    await expect(service.publishPreliminary(input, clerk)).rejects.toThrow('busy office');
+    expect(repository.findByEvent(eventId, 'QUALIFICATION')).toEqual([]);
+    db.exec('DROP TRIGGER refuse_receipt');
+    const first = await service.publishPreliminary(input, clerk);
+    snapshotRevision = 'c'.repeat(64);
+    const revised = await service.publishPreliminary(
+      {
+        ...input,
+        commandId: crypto.randomUUID(),
+        expectedPublicationRevision: '1',
+        posting: { ...input.posting, snapshotRevision },
+      },
+      clerk,
+    );
+    expect(revised.history).toHaveLength(2);
+    expect(await service.publishPreliminary(input, clerk)).toEqual(first);
+    expect((await service.getStatus(eventId, 'QUALIFICATION')).history).toEqual(revised.history);
+    await expect(service.publishPreliminary(input, crypto.randomUUID())).rejects.toMatchObject({
+      code: 'PUBLICATION_002',
+    });
+  });
 
   it('round-trips an append-only publication journal', () => {
     const repository = setup();

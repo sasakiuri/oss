@@ -86,6 +86,10 @@ export const ErrorCatalog = {
     INVALID_RESPONSE: { code: 'IPC_002', message: 'Invalid IPC response' },
   },
   PUBLICATION: {
+    COMMAND_MISMATCH: {
+      code: 'PUBLICATION_002',
+      message: 'This publication command ID belongs to a different request.',
+    },
     REVISION_CONFLICT: {
       code: 'PUBLICATION_001',
       message: 'The publication journal changed. Review the latest entries.',

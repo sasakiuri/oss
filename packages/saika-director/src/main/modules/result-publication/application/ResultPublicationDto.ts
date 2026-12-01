@@ -9,8 +9,15 @@ export function toResultPublicationStatusDto(view: ResultPublicationView): Resul
     (entry) => entry.id === view.preliminaryId && entry.type === 'PRELIMINARY_PUBLISHED',
   );
   return {
+    ...toPublicationSummary(view),
     currentRows: view.currentRows,
     publishedRows: posting?.type === 'PRELIMINARY_PUBLISHED' ? (posting.rows ?? null) : null,
+    history: view.history.map(toEntryDto),
+  };
+}
+
+export function toPublicationSummary(view: ResultPublicationView) {
+  return {
     eventId: view.eventId,
     resultScope: view.resultScope,
     status: view.status,
@@ -27,7 +34,6 @@ export function toResultPublicationStatusDto(view: ResultPublicationView): Resul
     canRegisterProtest: view.canRegisterProtest,
     canPublishOfficial: view.canPublishOfficial,
     issues: [...view.issues],
-    history: view.history.map(toEntryDto),
   };
 }
 

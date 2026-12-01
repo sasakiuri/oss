@@ -544,5 +544,11 @@
     "name": "participant_roster_imports",
     "file": "093_participant_roster_imports.ts",
     "sha256": "96377f3e346c701e8fcb37cc3930cb9da2d924239a1c3c7e10a945fa524cc52b"
+  },
+  {
+    "version": 94,
+    "name": "publication_command_receipts",
+    "file": "094_publication_command_receipts.ts",
+    "sha256": "25575967abfd546b2c30d792381e9e2855d0fa2801781989caa3981c36bbe5d5"
   }
 ]

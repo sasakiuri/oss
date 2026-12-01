@@ -1,9 +1,9 @@
 import { DomainError, ErrorCatalog } from '@/shared/errors';
-import { publicationRowsSchema } from '@/shared/ipc/contracts/resultPublication.contract';
+import { publicationRowsSchema, publicationSummarySchema } from '@/shared/ipc/contracts/resultPublication.contract';
 import type { ResultScope } from '@/shared/ipc/contracts';
 import type Database from 'better-sqlite3';
 
-import type { IResultPublicationRepository } from '../domain/IResultPublicationRepository';
+import type { IResultPublicationRepository, PublicationCommandResult } from '../domain/IResultPublicationRepository';
 import { reconstructResultPublicationEntry, type ResultPublicationEntry } from '../domain/ResultPublicationEntry';
 
 interface ResultPublicationEntryRow {
@@ -19,7 +19,7 @@ interface ResultPublicationEntryRow {
 export class SqliteResultPublicationRepository implements IResultPublicationRepository {
   constructor(private readonly db: Database.Database) {}
 
-  append(entry: ResultPublicationEntry, expectedPublicationRevision: string): void {
+  append(entry: ResultPublicationEntry, expectedPublicationRevision: string, command?: PublicationCommandResult): void {
     const result = this.db
       .prepare(
         `INSERT INTO result_publication_entries (
@@ -38,10 +38,41 @@ export class SqliteResultPublicationRepository implements IResultPublicationRepo
         resultScope: entry.resultScope,
         entryType: entry.type,
         preliminaryId: entry.preliminaryId,
-        payloadJson: JSON.stringify(toPayload(entry)),
+        payloadJson: JSON.stringify({ ...toPayload(entry), command }),
         recordedAt: entry.recordedAt.toISOString(),
       });
     if (result.changes === 0) throw DomainError.from(ErrorCatalog.PUBLICATION.REVISION_CONFLICT);
+  }
+
+  findCommand(key: string, digest: string) {
+    const row = this.db
+      .prepare(
+        `
+      SELECT rowid AS sequence, event_id, result_scope, json_extract(payload_json, '$.command') AS receipt
+      FROM result_publication_entries WHERE json_extract(payload_json, '$.command.key') = ?
+    `,
+      )
+      .safeIntegers()
+      .get(key) as { sequence: bigint; event_id: string; result_scope: ResultScope; receipt: string } | undefined;
+    if (!row) return null;
+    const receipt = parsePayload(row.receipt);
+    if (receipt.digest !== digest) throw DomainError.from(ErrorCatalog.PUBLICATION.COMMAND_MISMATCH);
+    const history = this.db
+      .prepare(
+        `
+      SELECT * FROM result_publication_entries WHERE event_id = ? AND result_scope = ? AND rowid <= ? ORDER BY rowid
+    `,
+      )
+      .all(row.event_id, row.result_scope, row.sequence) as ResultPublicationEntryRow[];
+    const command: PublicationCommandResult = {
+      key,
+      digest,
+      summary: publicationSummarySchema.parse(receipt.summary),
+      ...(receipt.officialRows === undefined
+        ? {}
+        : { officialRows: publicationRowsSchema.parse(receipt.officialRows) }),
+    };
+    return { command, history: history.map(toEntry) };
   }
 
   findByEvent(eventId: string, resultScope: ResultScope): ResultPublicationEntry[] {

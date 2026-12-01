@@ -346,6 +346,10 @@ CREATE UNIQUE INDEX uq_final_placement_review_single_revocation
 CREATE UNIQUE INDEX uq_participant_roster_row ON participants(event_id, roster_row_id)
         WHERE roster_row_id IS NOT NULL;
 
+CREATE UNIQUE INDEX uq_publication_command_key
+        ON result_publication_entries(json_extract(payload_json, '$.command.key'))
+        WHERE json_extract(payload_json, '$.command.key') IS NOT NULL;
+
 CREATE UNIQUE INDEX uq_qualification_malfunction_source_signal
         ON qualification_malfunction_cases(source_signal_id)
         WHERE source_signal_id IS NOT NULL;

@@ -86,13 +86,11 @@ const ResultPublicationEntryDtoSchema = z.discriminatedUnion('type', [
   }),
 ]);
 
-const ResultPublicationStatusDtoSchema = z.object({
+export const publicationSummarySchema = z.object({
   eventId: uuidSchema,
   resultScope: resultScopeSchema,
   status: statusSchema,
   publicationRevision: counterSchema,
-  currentRows: publicationRowsSchema,
-  publishedRows: publicationRowsSchema.nullable(),
   preliminaryId: uuidSchema.nullable(),
   publicationSnapshotRevision: revisionSchema.nullable(),
   currentSnapshotRevision: revisionSchema.nullable(),
@@ -105,6 +103,10 @@ const ResultPublicationStatusDtoSchema = z.object({
   canRegisterProtest: z.boolean(),
   canPublishOfficial: z.boolean(),
   issues: z.array(z.string()),
+});
+const ResultPublicationStatusDtoSchema = publicationSummarySchema.extend({
+  currentRows: publicationRowsSchema,
+  publishedRows: publicationRowsSchema.nullable(),
   history: z.array(ResultPublicationEntryDtoSchema),
 });
 
@@ -169,6 +171,7 @@ export type DeclareFinalResultsPayload = z.infer<typeof DeclareFinalResultsInput
 const PublishOfficialResultsInputSchema = eventScopeInput.extend({
   officialName: officialNameSchema,
   expectedPublicationRevision: counterSchema,
+  commandId: uuidSchema.optional(),
 });
 const PublishPreliminaryResultsInputSchema = PublishOfficialResultsInputSchema.extend({
   posting: z.object({

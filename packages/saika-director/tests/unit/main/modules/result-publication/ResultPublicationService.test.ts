@@ -9,7 +9,11 @@ import type {
   ResultPublicationReadiness,
 } from '@/main/modules/result-publication/application/ResultPublicationPorts';
 import { ResultPublicationService } from '@/main/modules/result-publication/application/ResultPublicationService';
-import type { IResultPublicationRepository } from '@/main/modules/result-publication/domain/IResultPublicationRepository';
+import { DomainError, ErrorCatalog } from '@/shared/errors';
+import type {
+  IResultPublicationRepository,
+  PublicationCommandResult,
+} from '@/main/modules/result-publication/domain/IResultPublicationRepository';
 import type { ResultPublicationEntry } from '@/main/modules/result-publication/domain/ResultPublicationEntry';
 
 const REVISION = 'a'.repeat(64);
@@ -24,8 +28,22 @@ const confirmedPosting = {
 class MemoryRepository implements IResultPublicationRepository {
   readonly entries: ResultPublicationEntry[] = [];
 
-  append(entry: ResultPublicationEntry): void {
+  private readonly commands = new Map<
+    string,
+    { command: PublicationCommandResult; history: ResultPublicationEntry[] }
+  >();
+
+  findCommand(key: string, digest: string) {
+    const found = this.commands.get(key);
+    if (found && found.command.digest !== digest) throw DomainError.from(ErrorCatalog.PUBLICATION.COMMAND_MISMATCH);
+    return found ?? null;
+  }
+
+  append(entry: ResultPublicationEntry, expected: string, command?: PublicationCommandResult): void {
+    const history = this.findByEvent(entry.eventId, entry.resultScope);
+    if (String(history.length) !== expected) throw DomainError.from(ErrorCatalog.PUBLICATION.REVISION_CONFLICT);
     this.entries.push(entry);
+    if (command) this.commands.set(command.key, { command, history: [...history, entry] });
   }
 
   findByEvent(eventId: string, resultScope: ResultScope): ResultPublicationEntry[] {
@@ -89,6 +107,59 @@ describe('ResultPublicationService', () => {
     expect(revised.history).toHaveLength(2);
     expect(revised.history[0]).toEqual(reviewed.history[0]);
     expect(revised.history[1]).toMatchObject({ snapshotRevision: otherRevision, officialName: 'Second clerk' });
+  });
+
+  it('returns the original successful posting after a correction without changing current review', async () => {
+    const input = { ...confirmedPosting, commandId: crypto.randomUUID() };
+    const first = await service.publishPreliminary(input);
+    now = new Date('2026-08-31T01:00:00Z');
+    readiness = { ...readiness, snapshotRevision: 'b'.repeat(64), verificationIssues: ['Correction under review'] };
+    const before = await service.getStatus(input.eventId, input.resultScope);
+    expect(before.publicationCurrent).toBe(false);
+    expect(await service.publishPreliminary(input)).toEqual(first);
+    await expect(service.publishPreliminary({ ...input, officialName: 'Different clerk' })).rejects.toThrow(
+      /command ID/i,
+    );
+    expect(await service.getStatus(input.eventId, input.resultScope)).toEqual(before);
+  });
+
+  it('converges simultaneous deliveries, and binds an explicit ID to its actor, operation and posting facts', async () => {
+    const input = { ...confirmedPosting, commandId: crypto.randomUUID() };
+    const [a, b] = await Promise.all([
+      service.publishPreliminary(input, 'alpha'),
+      service.publishPreliminary(input, 'alpha'),
+    ]);
+    expect(b).toEqual(a);
+    expect(repository.entries).toHaveLength(1);
+    for (const changed of [
+      { ...input, eventId: 'other' },
+      { ...input, expectedPublicationRevision: '1' },
+      { ...input, posting: { ...input.posting, reference: 'another paper' } },
+    ])
+      await expect(service.publishPreliminary(changed, 'alpha')).rejects.toMatchObject({ code: 'PUBLICATION_002' });
+    await expect(service.publishPreliminary(input, 'beta')).rejects.toMatchObject({ code: 'PUBLICATION_002' });
+    await expect(service.publishOfficial(input, 'alpha')).rejects.toMatchObject({ code: 'PUBLICATION_002' });
+    expect(repository.entries).toHaveLength(1);
+  });
+
+  it('replays an official success without reissuing it when the approval is later withdrawn', async () => {
+    await service.publishPreliminary(confirmedPosting);
+    now = new Date('2026-09-01T01:00:00Z');
+    const input = { ...confirmedPosting, expectedPublicationRevision: '1', commandId: crypto.randomUUID() };
+    await expect(service.publishOfficial(input)).rejects.toThrow(/approval/);
+    readiness = { ...readiness, approvalId: 'approval', approvalSnapshotRevision: REVISION, verificationIssues: [] };
+    const official = await service.publishOfficial(input);
+    readiness = {
+      ...readiness,
+      approvalId: null,
+      approvalSnapshotRevision: null,
+      verificationIssues: ['Review requested'],
+    };
+    expect(await service.publishOfficial(input)).toEqual(official);
+    await expect(service.getStatus(input.eventId, input.resultScope)).resolves.toMatchObject({
+      publicationCurrent: false,
+    });
+    expect(repository.entries).toHaveLength(2);
   });
 
   it('requires a canonical publication counter for both commands', () => {

@@ -13,6 +13,7 @@ export const resultPublicationModule = defineModule({
     'ipcRouter',
     'resultPublicationRepository',
     'officialSigningPolicy',
+    'operatorAccessService',
     'resultPublicationReadiness',
     'resultPublicationPolicyResolver',
     'finalResultDeclarationService',
@@ -23,6 +24,7 @@ export const resultPublicationModule = defineModule({
     ipcRouter,
     resultPublicationRepository,
     officialSigningPolicy,
+    operatorAccessService,
     resultPublicationReadiness,
     resultPublicationPolicyResolver,
     finalResultDeclarationService,
@@ -42,11 +44,17 @@ export const resultPublicationModule = defineModule({
       setReviewSettings: async (input) => writePublicationReviewSettings(appConfigService, input),
       getStatus: async (input) =>
         toResultPublicationStatusDto(await service.getStatus(input.eventId, input.resultScope)),
-      publishPreliminary: async (input) => toResultPublicationStatusDto(await service.publishPreliminary(input)),
+      publishPreliminary: async (input) =>
+        toResultPublicationStatusDto(
+          await service.publishPreliminary(input, operatorAccessService.currentActor()?.id ?? null),
+        ),
       recordDeadlineRuling: async (input) => toResultPublicationStatusDto(await service.recordDeadlineRuling(input)),
       registerProtest: async (input) => toResultPublicationStatusDto(await service.registerProtest(input)),
       resolveProtest: async (input) => toResultPublicationStatusDto(await service.resolveProtest(input)),
-      publishOfficial: async (input) => toResultPublicationStatusDto(await service.publishOfficial(input)),
+      publishOfficial: async (input) =>
+        toResultPublicationStatusDto(
+          await service.publishOfficial(input, operatorAccessService.currentActor()?.id ?? null),
+        ),
       getFinalDeclarationStatus: ({ eventId }) => finalResultDeclarationService.getStatus(eventId),
       declareFinal: (input) => finalResultDeclarationService.declare(input),
     });
