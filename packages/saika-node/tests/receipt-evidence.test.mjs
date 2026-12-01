@@ -14,6 +14,7 @@ import { canonicalizeWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { NodeStore } from '../src/node-store.mjs';
 import { receiptEvidence } from '../src/receipt-evidence.mjs';
 import { createNodeServer } from '../src/server.mjs';
+import { renewDuringUpload } from './support/office-credential-renewal.mjs';
 import { certificates } from './support/certificates.mjs';
 
 const digest = (bytes) => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
@@ -167,7 +168,34 @@ test('preserve and reconcile private paper records against a selected receipt ov
   assert.equal(store.blobs.get(workspaceId, principalId, uploadId).acceptedOffset, '1048576');
   assert.equal(store.entries.getCase(workspaceId, grants[0], caseId).caseRevision, '1');
 
+  const savedCommand = read('filing.json');
+  await t.test(
+    'keeps the original and the accepted range through office certificate expiry and reenrollment',
+    async () => {
+      await renewDuringUpload({
+        dir,
+        server,
+        submit,
+        grants,
+        config,
+        checkSaved() {
+          assert.deepEqual(read('filing.json'), savedCommand);
+          assert.deepEqual(read('document'), file);
+          assert.deepEqual(store.blobs.list(workspaceId, principalId, null, 2), [uploadId]);
+          assert.equal(store.blobs.get(workspaceId, principalId, uploadId).acceptedOffset, '1048576');
+          assert.equal(store.entries.getCase(workspaceId, grants[0], caseId).caseRevision, '1');
+        },
+      });
+    },
+  );
+  const resumedRanges = [];
+  const trackRange = (req) => {
+    if (req.method === 'PUT') resumedRanges.push(req.headers['content-range']);
+  };
+  server.on('request', trackRange);
   const result = await submit();
+  server.off('request', trackRange);
+  assert.deepEqual(resumedRanges, [`bytes 1048576-${file.length - 1}/${file.length}`]);
   assert.deepEqual(result, { caseId, entryId: filing.commandId, documentDigest });
   assert.deepEqual(await submit(), result);
   const compare = { ...common, case: caseId, entry: result.entryId };
@@ -311,7 +339,11 @@ test('preserve and reconcile private paper records against a selected receipt ov
   await start();
   for (const { permission } of grants) {
     const filename = permission + '.json';
-    json(filename, { ...JSON.parse(read(filename)), origin: 'https://127.0.0.1:' + server.address().port });
+    json(filename, {
+      ...JSON.parse(read(filename)),
+      certificateFile: 'client.pem',
+      origin: 'https://127.0.0.1:' + server.address().port,
+    });
   }
   write('document', file);
   await assert.rejects(receiptEvidence('compare', compare), /TLS public key/);

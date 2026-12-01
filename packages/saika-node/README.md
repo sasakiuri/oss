@@ -258,6 +258,14 @@ entry and original bytes using the current grants. Its exit status is 0 for iden
 bytes, 2 for different bytes and 1 for an error. A digest comparison establishes byte
 identity. The clerk records the source and physical custody separately.
 
+If a certificate expires during submission, keep the original document and command
+file. For an expired desk client certificate, have the administrator renew it,
+revoke the old grant and enroll the replacement for the same account, workspace,
+meet and permission. Update the affected client profile. If the Node certificate
+or its issuing certificate expired, the Node administrator renews the server
+credentials. Retry with the same files while the command and upload are still
+valid. The client reads the accepted offset before sending the remaining bytes.
+
 ### Record case fees during a payment outage
 
 For office filings, `occurredAt`, `recordedAt` and `synchronizedAt` are UTC.

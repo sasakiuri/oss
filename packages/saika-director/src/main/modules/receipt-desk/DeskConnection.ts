@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: MIT
-import { createHash } from 'node:crypto';
+import { createHash, X509Certificate } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { request } from 'node:https';
 import { dirname, resolve } from 'node:path';
-import { serverIdentityOptions } from '@sasakiuri/saika-protocol/v3/node-tls-identity';
+import {
+  checkClientCertificateTime,
+  peerCertificateTimeProblem,
+  serverIdentityOptions,
+} from '@sasakiuri/saika-protocol/v3/node-tls-identity';
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import type {
   IssueDecisionCommand,
@@ -47,20 +51,24 @@ export class NodeProblem extends Error {
     readonly status: number,
     readonly code: string,
   ) {
-    super(
-      status === 503 && code === 'STORAGE_FAULT'
-        ? 'Ledger storage is unavailable (STORAGE_FAULT). Check the saved record after storage is restored.'
-        : 'Records desk request was declined (HTTP ' + status + ').',
-    );
+    let message = `Records desk request was declined (HTTP ${status}).`;
+    if (status === 503 && code === 'STORAGE_FAULT')
+      message = 'Ledger storage is unavailable (STORAGE_FAULT). Check the saved record after storage is restored.';
+    if (status === 403 && code === 'ACCESS_DENIED')
+      message += ' Check the enrollment for this certificate and account before retrying.';
+    super(message);
   }
 }
 
 export class DeskConnection {
+  private readonly clientCertificate: X509Certificate;
   private constructor(
     readonly context: DeskContext,
     private readonly credentials: { ca: Buffer; cert: Buffer; key: Buffer; token: string },
     readonly personId?: string,
-  ) {}
+  ) {
+    this.clientCertificate = new X509Certificate(credentials.cert);
+  }
   static async open(filename: string, actorId: string, expected?: DeskContext & { personId?: string }, ballot = false) {
     let config;
     try {
@@ -136,6 +144,7 @@ export class DeskConnection {
     const mediaType = expectedDigest ? 'application/octet-stream' : 'application/json';
     const body = command ? Buffer.from(JSON.stringify(command)) : undefined;
     return new Promise((resolveResponse, reject) => {
+      checkClientCertificateTime(this.clientCertificate);
       const req = request(
         new URL(path, this.context.origin),
         {
@@ -194,7 +203,11 @@ export class DeskConnection {
           });
         },
       );
-      req.on('error', () => reject(new Error('Could not reach the records desk over authenticated HTTPS.')));
+      req.on('error', (error: NodeJS.ErrnoException) =>
+        reject(
+          peerCertificateTimeProblem(error) ?? new Error('Could not reach the records desk over authenticated HTTPS.'),
+        ),
+      );
       req.end(body);
     });
   }
