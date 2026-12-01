@@ -1,11 +1,25 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile, symlink } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 
-import { inventory, sha256, verifyArtifact } from '../../scripts/lib/artifact.mjs';
+import { files, inventory, sha256, verifyArtifact } from '../../scripts/lib/artifact.mjs';
+
+test('local work and agent instructions stay outside artifact source identity', async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), 'saika-sources-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(path.join(root, '.local'));
+  await mkdir(path.join(root, '.turbo'));
+  const contents = ['.local/notes.md', '.turbo/turbo-build.log', 'AGENTS.local.md', 'README.md'];
+  for (const file of contents) await writeFile(path.join(root, file), '');
+  assert.deepEqual(await files(root, '', true), ['README.md']);
+  assert.deepEqual(
+    (await inventory(root)).map(({ file }) => file),
+    contents,
+  );
+});
 
 test('artifact seal rejects modified, missing, extra and linked files', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'saika-artifact-'));
