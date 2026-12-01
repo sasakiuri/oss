@@ -8,7 +8,7 @@ import { request } from 'node:https';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { verifyEvidenceHolds } from './support/evidence-holds.mjs';
+import { verifyEvidenceHolds, verifyHeldArchiveIntegrity } from './support/evidence-holds.mjs';
 import { verifyMeetingMinutes } from './support/meeting-minutes.mjs';
 import { verifyReferralHearing } from './support/referral-hearing.mjs';
 import { certificates } from './support/certificates.mjs';
@@ -313,12 +313,18 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
     });
   });
   await stop();
-  await t.test('a restored host requires a separate identity and exposes only private reads', async () => {
+  await t.test('a restored host requires a separate identity and exposes only private reads', async (recovery) => {
     const backup = join(dir, 'backup'),
       restored = join(dir, 'restored');
     const manifest = await createArchive(join(dir, config.database), backup);
     const snapshot = join(backup, 'snapshot');
     assert.deepEqual(readdirSync(snapshot).sort(), ['ledger.sqlite3', 'manifest.json']);
+    await recovery.test(
+      'an incomplete held range or missing hold membership prevents archive publication',
+      async () => {
+        await verifyHeldArchiveIntegrity(join(snapshot, 'ledger.sqlite3'), dir, grant.workspaceId, held.archived);
+      },
+    );
     for (const name of readdirSync(snapshot)) {
       const bytes = readFileSync(join(snapshot, name));
       for (const secret of [token, read('server.key'), read('ca.key'), read('client.key')])
