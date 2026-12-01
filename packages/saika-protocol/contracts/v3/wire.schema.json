@@ -4239,16 +4239,7 @@
           "type": "boolean"
         },
         "standing": {
-          "type": "array",
-          "items": {
-            "enum": [
-              "ATHLETE",
-              "TEAM_REPRESENTATIVE",
-              "OTHER_RULE_AUTHORIZED"
-            ]
-          },
-          "minItems": 1,
-          "maxItems": 8
+          "$ref": "#/$defs/AppealStandingCategories"
         },
         "admissibilityAuthorityPolicyId": {
           "$ref": "#/$defs/Id"
@@ -12629,6 +12620,9 @@
               "type": "null"
             }
           ]
+        },
+        "standing": {
+          "$ref": "#/$defs/AppealStandingCategories"
         }
       },
       "required": [
@@ -12657,6 +12651,18 @@
         "policyRevision"
       ],
       "additionalProperties": false
+    },
+    "AppealStandingCategories": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "ATHLETE",
+          "TEAM_REPRESENTATIVE",
+          "OTHER_RULE_AUTHORIZED"
+        ]
+      },
+      "minItems": 1,
+      "maxItems": 8
     }
   }
 }

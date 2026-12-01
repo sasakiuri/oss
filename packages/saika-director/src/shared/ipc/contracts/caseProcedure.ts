@@ -20,6 +20,11 @@ export const procedureView = deskReceipt.extend({
         appealPolicyId: id,
         admissibilityAuthorityPolicyId: id,
         ordinaryAppealAllowed: z.boolean(),
+        standing: z
+          .array(z.enum(['ATHLETE', 'TEAM_REPRESENTATIVE', 'OTHER_RULE_AUTHORIZED']))
+          .min(1)
+          .max(8)
+          .optional(),
         correctionAuthority: z
           .object({
             policyId: id,

@@ -352,6 +352,17 @@ export function CaseProcedures({ session }: { session: BallotSession }) {
                     ? 'The adopted procedure permits ordinary appeals.'
                     : 'The adopted procedure restricts ordinary appeals.'}
                 </p>
+                <p>
+                  {available.appealReview.standing
+                    ? 'Eligible claimants under the issuing procedure · ' +
+                      available.appealReview.standing.map((category) => category.replaceAll('_', ' ')).join(', ')
+                    : 'Check the issuing procedure for eligible claimants.'}
+                </p>
+                {record.representation && (
+                  <p>
+                    Verify the representative’s authority. Claimed relationship · {record.representation.relationship}
+                  </p>
+                )}
                 {available.appealReview.correctionAuthority ? (
                   <p>
                     Separate clerical correction authority ·{' '}

@@ -157,6 +157,7 @@ export async function verifyFinalsRemedy({
   desk,
 }) {
   const { correction, examinerPolicy, examiner, finalityRule } = procedure;
+  const reporterId = randomUUID();
   const { actOn, saveGrants, read, example, seal } = panelTools;
   const caseId = randomUUID(),
     act = actOn(caseId);
@@ -168,11 +169,17 @@ export async function verifyFinalsRemedy({
       scope,
       targetDecisionId: original.decisionId,
       grounds: 'The applicant seeks an ordinary appeal against the finals protest jury ruling.',
+      reportedByRef: reporterId,
+      representation: { representativeRef: null, relationship: 'Claims to represent the team; mandate unconfirmed.' },
     }),
   );
   const assignee = { ...official, personId: examiner.personId, caseIds: [caseId, original.proposal.caseId] };
   saveGrants(assignee);
   const { appealReview } = (await desk(caseId)).deskActions;
+  assert.deepEqual(appealReview.standing, ['ATHLETE']);
+  assert.equal(receipt.representation.representativeRef, null);
+  assert.equal(receipt.reportedByRef, reporterId);
+  assert.equal(receipt.admissibility, 'UNDECIDED');
   assert.equal(appealReview.ordinaryAppealAllowed, false);
   assert.equal(appealReview.issuedManifestDigest, digest(manifest));
   assert.deepEqual(appealReview.finalityRuleRefs, [finalityRule]);

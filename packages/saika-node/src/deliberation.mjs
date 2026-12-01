@@ -36,8 +36,8 @@ function hashRecord(record, field) {
   return digest(body);
 }
 
-function appealInformation({ review, correctionAuthority }) {
-  return { ...review, correctionAuthority };
+function appealInformation({ review, correctionAuthority, standing }) {
+  return { ...review, correctionAuthority, standing };
 }
 function routingPin(manifest, policy) {
   return { manifestDigest: digest(manifest), policyRevision: policy.policyRevision };
@@ -489,6 +489,7 @@ export class DeliberationStore {
     return {
       authority,
       correctionAuthority,
+      standing: remedy.standing,
       review: {
         decisionId: original.decisionId,
         decisionRevision: original.decisionRevision,
