@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: MIT
+import { VISTA_API_BASE_PATH } from '@sasakiuri/saika-protocol/Vista';
+
+const DISPLAY_PATH = `${VISTA_API_BASE_PATH}/display`;
 
 /** Paths that a Vista display PC serves to its controlling Vista. Lane and Director do not use them. */
 export const VISTA_DISPLAY_PATH = {
-  state: '/vista/v1/display/state',
-  register: '/vista/v1/display/register',
-  apply: '/vista/v1/display/apply',
-  frame: '/vista/v1/display/frame',
-  identify: '/vista/v1/display/identify',
-  remove: '/vista/v1/display/remove',
-  release: '/vista/v1/display/release',
+  state: `${DISPLAY_PATH}/state`,
+  register: `${DISPLAY_PATH}/register`,
+  apply: `${DISPLAY_PATH}/apply`,
+  frame: `${DISPLAY_PATH}/frame`,
+  identify: `${DISPLAY_PATH}/identify`,
+  remove: `${DISPLAY_PATH}/remove`,
+  release: `${DISPLAY_PATH}/release`,
 } as const;

@@ -248,9 +248,14 @@ export const VistaSnapshotSchema = z
   });
 export type VistaSnapshot = z.infer<typeof VistaSnapshotSchema>;
 
+/** Base path of the released Vista HTTP API, including source and display routes. */
+export const VISTA_API_BASE_PATH = '/vista/v1';
+
 /** Read-only source API. Entire snapshots replace earlier revisions atomically. */
-export const VISTA_CATALOG_PATH = '/vista/v1/catalog';
-export const vistaSnapshotPath = (subjectId: string): string => `/vista/v1/snapshot/${encodeURIComponent(subjectId)}`;
+export const VISTA_CATALOG_PATH = `${VISTA_API_BASE_PATH}/catalog`;
+const SNAPSHOT_PATH_PREFIX = `${VISTA_API_BASE_PATH}/snapshot/`;
+export const vistaSnapshotPath = (subjectId: string): string =>
+  `${SNAPSHOT_PATH_PREFIX}${encodeURIComponent(subjectId)}`;
 
 type VistaSourceRequest = { readonly kind: 'catalog' } | { readonly kind: 'snapshot'; readonly subjectId: string };
 
@@ -260,6 +265,8 @@ type VistaSourceRequest = { readonly kind: 'catalog' } | { readonly kind: 'snaps
  */
 export function parseVistaSourcePath(path: string): VistaSourceRequest | null {
   if (path === VISTA_CATALOG_PATH) return { kind: 'catalog' };
-  const subjectId = /^\/vista\/v1\/snapshot\/([^/]+)$/.exec(path)?.[1];
-  return subjectId === undefined ? null : { kind: 'snapshot', subjectId: decodeURIComponent(subjectId) };
+  if (!path.startsWith(SNAPSHOT_PATH_PREFIX)) return null;
+  const segment = path.slice(SNAPSHOT_PATH_PREFIX.length);
+  if (segment === '' || segment.includes('/')) return null;
+  return { kind: 'snapshot', subjectId: decodeURIComponent(segment) };
 }
