@@ -538,5 +538,11 @@
     "name": "revised_posting_deadlines",
     "file": "092_revised_posting_deadlines.ts",
     "sha256": "9b3d7a0d9e05d5c1b241ae64a9d6deea124279dbfeb5ecc1a9765a6119d4de3c"
+  },
+  {
+    "version": 93,
+    "name": "participant_roster_imports",
+    "file": "093_participant_roster_imports.ts",
+    "sha256": "96377f3e346c701e8fcb37cc3930cb9da2d924239a1c3c7e10a945fa524cc52b"
   }
 ]

@@ -162,6 +162,8 @@ CREATE INDEX idx_outdoor_elimination_plan_entries_plan
 CREATE INDEX idx_outdoor_elimination_plans_event
         ON outdoor_elimination_plans(event_id, created_at, id);
 
+CREATE INDEX idx_participant_roster_import_event ON participant_roster_imports(event_id, sequence);
+
 CREATE INDEX idx_participants_event_team
         ON participants(event_id, team_id, entry_status, sort_order);
 
@@ -340,6 +342,9 @@ CREATE UNIQUE INDEX uq_est_inspection_single_revocation
 CREATE UNIQUE INDEX uq_final_placement_review_single_revocation
         ON final_placement_review_entries(reverses_review_id)
         WHERE reverses_review_id IS NOT NULL;
+
+CREATE UNIQUE INDEX uq_participant_roster_row ON participants(event_id, roster_row_id)
+        WHERE roster_row_id IS NOT NULL;
 
 CREATE UNIQUE INDEX uq_qualification_malfunction_source_signal
         ON qualification_malfunction_cases(source_signal_id)
@@ -1205,13 +1210,18 @@ CREATE TABLE outdoor_elimination_plans (
         created_at TEXT NOT NULL
       );
 
+CREATE TABLE participant_roster_imports (
+        sequence INTEGER PRIMARY KEY, event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE, recorded_at TEXT NOT NULL,
+        rows_json TEXT NOT NULL CHECK(json_valid(rows_json))
+      );
+
 CREATE TABLE participants (
         id TEXT PRIMARY KEY,
         event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
         player_name TEXT NOT NULL,
         affiliation TEXT NOT NULL DEFAULT '',
         logo_path TEXT,
-        sort_order INTEGER NOT NULL DEFAULT 0, family_name TEXT, start_number TEXT, issf_id TEXT, nation_code TEXT, gender TEXT NOT NULL DEFAULT 'UNSPECIFIED' CHECK (gender IN ('M', 'F', 'X', 'UNSPECIFIED')), entry_status TEXT NOT NULL DEFAULT 'COMPETING' CHECK (entry_status IN ('COMPETING', 'RPO', 'MQS', 'OOC', 'DNS', 'DNF', 'DSQ', 'DQB')), team_id TEXT, team_name TEXT,
+        sort_order INTEGER NOT NULL DEFAULT 0, family_name TEXT, start_number TEXT, issf_id TEXT, nation_code TEXT, gender TEXT NOT NULL DEFAULT 'UNSPECIFIED' CHECK (gender IN ('M', 'F', 'X', 'UNSPECIFIED')), entry_status TEXT NOT NULL DEFAULT 'COMPETING' CHECK (entry_status IN ('COMPETING', 'RPO', 'MQS', 'OOC', 'DNS', 'DNF', 'DSQ', 'DQB')), team_id TEXT, team_name TEXT, roster_row_id TEXT,
         UNIQUE(event_id, id)
       );
 

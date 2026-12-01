@@ -1,5 +1,5 @@
 import type { BackupRecord } from './EstBackupComparator';
-import { parseDelimitedRows } from './parseDelimitedRows';
+import { parseDelimitedRows } from '@/main/shared-infra/files/parseDelimitedRows';
 
 const MAX_RECORDS = 1000;
 const MAX_KEY_LENGTH = 200;
@@ -85,7 +85,9 @@ export class CanonicalCsvEstBackupRecordParser implements EstBackupRecordParser 
   }
 
   parse(source: string): readonly BackupRecord[] {
-    const rows = parseDelimitedRows(stripBom(source)).filter((row) => row.some((field) => field.trim().length > 0));
+    const rows = parseDelimitedRows(stripBom(source), ',', 'The EST backup CSV').filter((row) =>
+      row.some((field) => field.trim().length > 0),
+    );
     if (rows.length < 2) throw new Error('The EST backup CSV requires a header and at least one record');
 
     const headers = rows[0]!.map(normalizeHeader);

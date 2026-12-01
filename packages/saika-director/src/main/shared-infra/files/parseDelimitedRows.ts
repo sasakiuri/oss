@@ -1,4 +1,8 @@
-export function parseDelimitedRows(source: string, delimiter: ',' | ';' | '\t' = ','): string[][] {
+export function parseDelimitedRows(
+  source: string,
+  delimiter: ',' | ';' | '\t' = ',',
+  description = 'The CSV',
+): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let field = '';
@@ -31,7 +35,7 @@ export function parseDelimitedRows(source: string, delimiter: ',' | ';' | '\t' =
       continue;
     }
     if (character === '"') {
-      if (field.length > 0 || quoteClosed) throw new Error('The EST backup CSV has an unexpected quote');
+      if (field.length > 0 || quoteClosed) throw new Error(`${description} has an unexpected quote`);
       quoted = true;
     } else if (character === delimiter) {
       finishField();
@@ -42,12 +46,12 @@ export function parseDelimitedRows(source: string, delimiter: ',' | ';' | '\t' =
       finishRow();
     } else {
       if (quoteClosed && character.trim().length > 0) {
-        throw new Error('The EST backup CSV has content after a closing quote');
+        throw new Error(`${description} has content after a closing quote`);
       }
       if (!quoteClosed) field += character;
     }
   }
-  if (quoted) throw new Error('The EST backup CSV has an unterminated quoted field');
+  if (quoted) throw new Error(`${description} has an unterminated quoted field`);
   if (field.length > 0 || row.length > 0 || quoteClosed) finishRow();
   return rows;
 }

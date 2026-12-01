@@ -8,6 +8,7 @@ import { ChampionshipList } from './components/ChampionshipList';
 import { ChampionshipForm } from './components/ChampionshipForm';
 import { EventList } from './components/EventList';
 import { EventForm } from './components/EventForm';
+import { RosterImportDialog } from './components/RosterImportDialog';
 import { ParticipantEditor } from './components/ParticipantEditor';
 import { FiringPointAssignmentEditor } from './components/FiringPointAssignmentEditor';
 import { ResultsView } from '../results/ResultsView';
@@ -47,6 +48,7 @@ export function ChampionshipScreen() {
   const [editTarget, setEditTarget] = useState<ChampionshipDto | null>(null);
   const [showEventForm, setShowEventForm] = useState(false);
   const [editEventTarget, setEditEventTarget] = useState<EventDto | null>(null);
+  const [rosterImportEventId, setRosterImportEventId] = useState<string | null>(null);
   const [eventTab, setEventTab] = useState<EventTab>('participants');
 
   const selectedChampionship = useChampionshipStore((s) => s.selectedChampionship);
@@ -107,6 +109,16 @@ export function ChampionshipScreen() {
 
   return (
     <div className="min-h-full">
+      {rosterImportEventId && (
+        <RosterImportDialog
+          eventId={rosterImportEventId}
+          onClose={() => setRosterImportEventId(null)}
+          onReload={async () => {
+            const result = await loadParticipants(rosterImportEventId);
+            if (!result.success) throw new Error(result.error.message);
+          }}
+        />
+      )}
       {view === 'list' && (
         <ChampionshipList
           onOpenBallotDesk={() => setView('ballots')}
@@ -256,6 +268,7 @@ export function ChampionshipScreen() {
                       key={selectedEventId}
                       participants={participants}
                       onSave={commands.saveEventParticipants}
+                      onOpenRosterImport={() => setRosterImportEventId(selectedEventId)}
                     />
                   </div>
                 )}

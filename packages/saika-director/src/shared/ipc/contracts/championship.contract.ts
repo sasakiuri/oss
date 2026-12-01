@@ -57,31 +57,53 @@ const UpdateEventPayloadSchema = z.object({
   eventType: eventTypeSchema,
 });
 
+export const participantInputSchema = z.object({
+  id: z.string().optional(),
+  playerName: z.string(),
+  familyName: z.string().optional(),
+  affiliation: z.string(),
+  logoPath: z.string().optional(),
+  startNumber: z.string().trim().min(1).max(50).nullable().optional(),
+  issfId: z.string().trim().min(1).max(50).nullable().optional(),
+  nationCode: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z]{2,3}$/)
+    .nullable()
+    .optional(),
+  gender: participantGenderSchema.optional(),
+  entryStatus: participantEntryStatusSchema.optional(),
+  teamId: z.string().trim().min(1).max(100).nullable().optional(),
+  teamName: z.string().trim().min(1).max(200).nullable().optional(),
+});
+
 const SaveParticipantsPayloadSchema = z.object({
   eventId: uuidSchema,
-  participants: z.array(
-    z.object({
-      id: z.string().optional(),
-      playerName: z.string(),
-      familyName: z.string().optional(),
-      affiliation: z.string(),
-      logoPath: z.string().optional(),
-      startNumber: z.string().trim().min(1).max(50).nullable().optional(),
-      issfId: z.string().trim().min(1).max(50).nullable().optional(),
-      nationCode: z
-        .string()
-        .trim()
-        .regex(/^[A-Za-z]{2,3}$/)
-        .nullable()
-        .optional(),
-      gender: participantGenderSchema.optional(),
-      entryStatus: participantEntryStatusSchema.optional(),
-      teamId: z.string().trim().min(1).max(100).nullable().optional(),
-      teamName: z.string().trim().min(1).max(200).nullable().optional(),
-    }),
-  ),
+  participants: z.array(participantInputSchema),
   participantIdsToDelete: z.array(uuidSchema).optional(),
 });
+
+const rosterImportInput = z.object({ eventId: uuidSchema, csv: z.string().min(1) });
+const rosterImportCommit = rosterImportInput.extend({ digest: z.string().regex(/^[a-f0-9]{64}$/) });
+const rosterReviewRow = z.object({
+  externalRowId: z.string(),
+  participantId: uuidSchema.nullable(),
+  playerName: z.string(),
+  action: z.enum(['ADD', 'LINK', 'UPDATE', 'UNCHANGED']),
+  changes: z.array(z.object({ field: z.string(), before: z.string().nullable(), after: z.string().nullable() })),
+  candidates: z.array(
+    z.object({ id: uuidSchema, playerName: z.string(), affiliation: z.string(), externalRowId: z.string().nullable() }),
+  ),
+});
+const rosterPreview = z.object({ digest: z.string(), rows: z.array(rosterReviewRow) });
+const rosterHistory = z.object({
+  imports: z.array(z.object({ recordedAt: z.string(), rows: z.array(rosterReviewRow) })),
+});
+export type RosterImportInput = z.infer<typeof rosterImportInput>;
+export type RosterImportCommit = z.infer<typeof rosterImportCommit>;
+export type RosterReviewRow = z.infer<typeof rosterReviewRow>;
+export type RosterPreview = z.infer<typeof rosterPreview>;
+export type RosterHistory = z.infer<typeof rosterHistory>;
 
 const SaveFiringPointAssignmentsPayloadSchema = z.object({
   eventId: uuidSchema,
@@ -220,6 +242,9 @@ export const championshipContract = defineContract('championship', {
   createEvent: command(CreateEventPayloadSchema, commandDataResponseSchema(z.string())),
   deleteEvent: command(DeleteEventPayloadSchema, CommandResponseSchema),
   updateEvent: command(UpdateEventPayloadSchema, CommandResponseSchema),
+  previewRosterImport: command(rosterImportInput, commandDataResponseSchema(rosterPreview)),
+  applyRosterImport: command(rosterImportCommit, CommandResponseSchema),
+  getRosterImportHistory: command(GetParticipantsPayloadSchema, commandDataResponseSchema(rosterHistory)),
   saveParticipants: command(SaveParticipantsPayloadSchema, commandDataResponseSchema(ParticipantListResponseSchema)),
   saveFiringPointAssignments: command(
     SaveFiringPointAssignmentsPayloadSchema,

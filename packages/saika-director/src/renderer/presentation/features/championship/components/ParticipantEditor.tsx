@@ -23,6 +23,7 @@ interface ParticipantRow {
 }
 
 interface ParticipantEditorProps {
+  onOpenRosterImport?: () => void;
   participants: ParticipantDto[];
   onSave: (
     participants: Array<{
@@ -63,7 +64,7 @@ function parseClipboardText(text: string): ParticipantRow[] {
     .filter((row) => row.playerName !== '');
 }
 
-export function ParticipantEditor({ participants, onSave }: ParticipantEditorProps) {
+export function ParticipantEditor({ participants, onSave, onOpenRosterImport }: ParticipantEditorProps) {
   const [rows, setRows] = useState<ParticipantRow[]>([]);
   const [isDirty, setIsDirty] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -244,6 +245,11 @@ export function ParticipantEditor({ participants, onSave }: ParticipantEditorPro
           <h4 className="text-[13px] font-semibold text-vscode-text">Entry list</h4>
           <p className="mt-0.5 text-xs text-vscode-text-muted">{rows.length} athletes</p>
         </div>
+        {onOpenRosterImport && (
+          <Button size="sm" variant="secondary" disabled={isDirty || isSaving} onClick={onOpenRosterImport}>
+            Import roster CSV
+          </Button>
+        )}
         {isDirty && (
           <Button size="sm" disabled={isSaving} onClick={() => void handleSave()}>
             <Save size={13} aria-hidden="true" />

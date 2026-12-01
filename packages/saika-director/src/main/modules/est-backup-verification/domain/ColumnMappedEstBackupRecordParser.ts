@@ -1,6 +1,6 @@
 import type { BackupRecord } from './EstBackupComparator';
 import type { EstBackupRecordParser } from './EstBackupRecordParser';
-import { parseDelimitedRows } from './parseDelimitedRows';
+import { parseDelimitedRows } from '@/main/shared-infra/files/parseDelimitedRows';
 
 export interface EstBackupColumnMapping {
   readonly delimiter: ',' | ';' | '\t';
@@ -56,8 +56,8 @@ export class ColumnMappedEstBackupRecordParser implements EstBackupRecordParser 
   }
 
   parse(source: string): readonly BackupRecord[] {
-    const rows = parseDelimitedRows(source.replace(/^\uFEFF/, ''), this.mapping.delimiter).filter((row) =>
-      row.some((field) => field.trim().length > 0),
+    const rows = parseDelimitedRows(source.replace(/^\uFEFF/, ''), this.mapping.delimiter, 'The EST backup CSV').filter(
+      (row) => row.some((field) => field.trim().length > 0),
     );
     if (rows.length < 2) throw new Error('The delimited backup requires a header and at least one record');
     const headers = rows[0]!.map((value) => value.trim());

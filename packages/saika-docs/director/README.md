@@ -69,6 +69,21 @@ Athlete → Affiliation → Family name → Start # → ISSF ID → NOC → Gend
 
 団体で集計する場合は、団体 ID、国コード、性別、参加区分も確認します。必要な構成と集計画面は [団体成績の確認](./RESULTS.md#団体成績を確認する) を参照してください。
 
+### 名簿 CSV の取込み
+
+種目の「Participants」で「Import roster CSV」を選びます。必須の列見出しは `externalRowId`（元の名簿の行 ID）と `playerName`（氏名）です。同じ参加者には、次回も同じ行 ID を使ってください。番号の先頭の `0` も ID の一部です。
+
+```csv
+externalRowId,playerName,affiliation,startNumber
+001,"Lee, Aya",Club A,007
+```
+
+任意の列は `familyName`、`affiliation`、`startNumber`、`issfId`、`nationCode`、`gender`、`entryStatus`、`teamId`、`teamName` です。変更しない項目は列ごと省略してください。ファイルにない参加者は名簿に残ります。
+
+ファイルを選び、「Preview CSV」で変更前と変更後の値を確認します。UTF-8 と BOM 付きの UTF-16 は既定の設定で読めます。Shift JIS のファイルは「File encoding」で文字コードを指定してください。氏名や登録番号が既存の参加者と一致すると、候補と ID が表示されます。手入力した参加者に行 ID を付けるときは、その人の ID を CSV の `participantId` 列に記入して再度プレビューします。
+
+「ADD」は新規登録、「LINK」は既存の参加者との対応付け、「UPDATE」は変更、「UNCHANGED」は変更なしです。「Apply reviewed rows」で表示中の差分を保存します。保存済みの変更は「Show import history」で確認できます。
+
 ### 射座割を保存する
 
 「Relays」で射群数、「Firing points」で射座数を設定します。人数が枠数を超える場合は射群を増やし、対象の参加者を配置してください。枠数を減らすと範囲外の割当が外れるため、保存前に残った配置を確認します。

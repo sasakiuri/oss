@@ -33,7 +33,7 @@ export function planParticipantSave(input: SaveParticipantsPayload, existing: re
   return { toSave, idsToDelete };
 }
 
-function participantFromRow(
+export function participantFromRow(
   row: SaveParticipantsPayload['participants'][number],
   sortOrder: number,
   eventId: EventId,
