@@ -93,6 +93,7 @@ const book = z.object({
   sourceHash: z.string().regex(/^[a-f0-9]{64}$/),
   findings: z.array(z.string()),
   requiredSigners: z.array(signer),
+  signerAppointmentsCurrent: z.boolean(),
   signatures: z.array(signature),
   createdBy: z.string().min(1),
   createdAt: z.string().datetime(),

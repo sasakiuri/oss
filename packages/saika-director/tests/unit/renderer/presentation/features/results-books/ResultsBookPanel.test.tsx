@@ -57,6 +57,7 @@ describe('ResultsBookPanel signing', () => {
           versionNumber: 1,
           sourceHash: 'a'.repeat(64),
           findings: [],
+          signerAppointmentsCurrent: true,
           requiredSigners: [signer],
           signatures: [],
           createdBy: 'Recorder',
@@ -182,6 +183,7 @@ function book(overrides: Partial<Book> = {}): Book {
     versionNumber: 1,
     sourceHash: 'a'.repeat(64),
     findings: [],
+    signerAppointmentsCurrent: true,
     requiredSigners: [],
     signatures: [],
     createdBy: 'Recorder',
@@ -511,6 +513,22 @@ describe('ResultsBookPanel commands', () => {
     fireEvent.click(within(claimItem('WR')).getByRole('button', { name: 'TD confirm' }));
     expect(await screen.findByText('No record claims.')).toBeInTheDocument();
     expect(screen.queryByText('Record submission failed')).not.toBeInTheDocument();
+  });
+
+  it('keeps prior signatures visible and blocks certification when signer appointments change', async () => {
+    const signer = { appointmentId: 'td', role: 'TECHNICAL_DELEGATE' as const, officialName: 'Delegate' };
+    const signed = book({
+      signerAppointmentsCurrent: false,
+      requiredSigners: [signer],
+      signatures: [{ ...signer, id: 'signature', statement: 'Checked', signedAt: '2026-09-08T12:00:00Z' }],
+    });
+    const certified = book({ ...signed, id: 'certified', versionNumber: 2, status: 'CERTIFIED' });
+    await renderPanel({ ...EMPTY, books: [signed, certified] });
+    fireEvent.change(screen.getByLabelText('Finalized by'), { target: { value: 'Chair' } });
+    expect(screen.getByRole('button', { name: 'Certify' })).toBeDisabled();
+    expect(screen.getByText(/Signer appointments changed/)).toBeVisible();
+    expect(screen.getAllByText(/Delegate · signed/)).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Export PDF' })).toBeEnabled();
   });
 
   it('generates, signs, certifies and exports book versions, showing failures', async () => {

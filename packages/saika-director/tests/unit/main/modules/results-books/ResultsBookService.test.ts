@@ -265,6 +265,7 @@ describe('ResultsBookService', () => {
     const { service } = setup();
     await appointCertifiers(service);
     const book = (await service.generateBook(CHAMPIONSHIP_ID, 'Recorder')).books[0]!;
+    expect(book.signerAppointmentsCurrent).toBe(true);
     for (const signer of book.requiredSigners)
       await service.signBook({
         championshipId: CHAMPIONSHIP_ID,
@@ -273,18 +274,24 @@ describe('ResultsBookService', () => {
         statement: 'Checked',
       });
     const delegate = book.requiredSigners.find((signer) => signer.role === 'TECHNICAL_DELEGATE')!;
-    await service.revokeOfficial({
+    const revoked = await service.revokeOfficial({
       championshipId: CHAMPIONSHIP_ID,
       appointmentId: delegate.appointmentId,
       statement: 'Reassigned',
       recordedBy: 'Administrator',
     });
-    await service.appointOfficial({
+    expect(revoked.books[0]?.signerAppointmentsCurrent).toBe(false);
+    const reappointed = await service.appointOfficial({
       championshipId: CHAMPIONSHIP_ID,
       role: delegate.role,
       officialName: delegate.officialName,
       statement: 'New appointment',
       recordedBy: 'Administrator',
+    });
+    expect(reappointed.books[0]).toMatchObject({
+      signerAppointmentsCurrent: false,
+      signatures: revoked.books[0]!.signatures,
+      findings: book.findings,
     });
     await expect(
       service.finalizeBook({
@@ -293,7 +300,7 @@ describe('ResultsBookService', () => {
         officialName: 'RTS Chair',
         statement: 'Checked',
       }),
-    ).rejects.toThrow(/changed/);
+    ).rejects.toThrow('Official appointments changed');
   });
 
   it('keeps open record claims out of the official book and certifies a verified claim', async () => {
