@@ -62,6 +62,14 @@ function pendingHearing(current) {
 function hearingEligible({ current, finalityReview }) {
   return current.admissibility === 'ADMISSIBLE' || (finalityReview && current.admissibility === 'UNDECIDED');
 }
+function hasDecisionBasis(proposal) {
+  return Boolean(
+    proposal.findings.trim() &&
+    proposal.reasoning.trim() &&
+    proposal.ruleRefs.length > 0 &&
+    proposal.ruleRefs.every((ref) => ref.edition.trim() && ref.clause.trim()),
+  );
+}
 function finalityProposal(proposal, { current, finalityReview, appeal }) {
   const effect = proposal.effects[0];
   return (
@@ -71,8 +79,7 @@ function finalityProposal(proposal, { current, finalityReview, appeal }) {
     effect.payload.caseId === current.caseId &&
     effect.payload.status === 'INADMISSIBLE' &&
     effect.payload.deadlineDispositionId === null &&
-    proposal.findings.trim() &&
-    proposal.reasoning.trim() &&
+    hasDecisionBasis(proposal) &&
     proposal.ruleRefs.some((ref) => appeal.review.finalityRuleRefs.some((rule) => isDeepStrictEqual(rule, ref)))
   );
 }
@@ -322,6 +329,7 @@ export class DeliberationStore {
       'PANEL_REVISION_STALE',
     );
     const proposal = this.#row(w, 'decision-proposals', deliberation.proposalId).value;
+    requireValue(hasDecisionBasis(proposal), 'DECISION_BASIS_REQUIRED');
     requireValue(
       proposal.proposalDigest === deliberation.proposalDigest &&
         proposal.expectedCaseRevision === ctx.current.caseRevision &&
@@ -382,6 +390,7 @@ export class DeliberationStore {
     else if (current.decisionHeadId) state = 'CASE_DECIDED';
     else if (
       !hearingEligible(ctx) ||
+      !hasDecisionBasis(proposal) ||
       current.lifecycle !== 'ROUTED' ||
       proposal.expectedCaseRevision !== current.caseRevision ||
       proposal.factsDigest !== current.caseDigest ||
@@ -1026,6 +1035,7 @@ export class DeliberationStore {
               p.effects.every((e) => e.kind === 'MANUAL_OUTCOME_ONLY')),
         'EFFECT_UNAVAILABLE',
       );
+      requireValue(hasDecisionBasis(p), 'DECISION_BASIS_REQUIRED');
       for (const effect of p.effects) {
         if (effect.kind !== 'MANUAL_OUTCOME_ONLY') continue;
         requireValue(
@@ -1082,6 +1092,7 @@ export class DeliberationStore {
     }
     if (policy.method === 'INDIVIDUAL' && (op === 'IssueDecision' || op === 'OpenDeliberation')) {
       const proposal = get('decision-proposals', x.proposalId);
+      requireValue(hasDecisionBasis(proposal), 'DECISION_BASIS_REQUIRED');
       const cut = get('evidence-cuts', proposal.evidenceCutId);
       requireValue(
         proposal.expectedCaseRevision === current.caseRevision &&

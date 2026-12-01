@@ -311,6 +311,11 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
     }),
   );
   const firstProposal = await draft(firstId, firstCase, firstCut, individual);
+  const incomplete = { ...firstProposal, proposalId: randomUUID(), reasoning: '　' };
+  seal(incomplete, 'proposalDigest');
+  const refused = await send({ ...command('DraftDecision', { proposal: incomplete }), targetId: firstId });
+  assert.equal(refused.body.code, 'DECISION_BASIS_REQUIRED');
+  assert.equal((await call('GET', '/resources/decision-proposals/' + incomplete.proposalId)).status, 404);
   const review = await firstAct('OpenDeliberation', {
     caseId: firstId,
     panelId: null,

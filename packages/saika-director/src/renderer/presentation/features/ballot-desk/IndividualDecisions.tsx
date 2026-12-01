@@ -10,7 +10,7 @@ import { InlineError } from '../shared/common/InlineError';
 import { HearingRecord } from './HearingRecord';
 
 const unavailable = {
-  CASE_STALE: 'The case has changed. Review a new proposal.',
+  CASE_STALE: 'Review a new proposal with current case details, findings, reasoning and rule references.',
   CASE_DECIDED: 'The case already has a decision.',
   READ_ONLY: 'Read-only session.',
   CONFLICT_REVIEW_REQUIRED: 'An independent conflict review is pending.',
