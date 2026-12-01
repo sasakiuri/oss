@@ -290,6 +290,9 @@ export class DeliberationStore {
   }
   #votingContext(w, ctx, deliberation) {
     const { panel, proposal, present, eligible } = this.#panelFor(w, ctx, deliberation);
+    return { panel, proposal, present, eligible, advice: this.#advice(w, ctx, proposal) };
+  }
+  #advice(w, ctx, proposal) {
     const advice = this.db
       .prepare(
         `SELECT id, record FROM procedure_records WHERE workspace=? AND case_id=? AND kind='consultations'
@@ -301,7 +304,7 @@ export class DeliberationStore {
       ctx.policy.requiredConsultationRoles.every((role) => advisedRoles.has(role)),
       'CONSULTATION_MISSING',
     );
-    return { panel, proposal, present, eligible, advice };
+    return advice;
   }
   #votes(w, meeting) {
     const events = this.db
@@ -363,6 +366,10 @@ export class DeliberationStore {
         containsScope(bundle.scope, ctx.current.scope) &&
         policy.decisionKind === ctx.current.caseKind &&
         (policy.method === 'PANEL' ||
+          (policy.method === 'INDIVIDUAL' &&
+            !['ConstitutePanel', 'ReplacePanelMember', 'RecordBallot', 'CloseBallot', 'RecordCastingVote'].includes(
+              operation,
+            )) ||
           (policy.method === 'EXTERNAL_RECORD_ONLY' &&
             [
               'ReadCase',
@@ -551,6 +558,7 @@ export class DeliberationStore {
     let deliberation;
     if (!id) {
       if (op === 'ResolveConflictDeclaration') id = this.#row(w, 'conflicts', x.declarationId).caseId;
+      else if (op === 'IssueDecision') id = this.#row(w, 'decision-proposals', x.proposalId).caseId;
       else if (op === 'ReplacePanelMember') id = this.#row(w, 'panels', x.panelId).caseId;
       else {
         const packet = x.ballot ?? x.castingVote;
@@ -851,6 +859,58 @@ export class DeliberationStore {
         this.#change(w, current, {}, { consultationId: commandId, proposalId: x.proposalId });
       return ref;
     }
+    if (policy.method === 'INDIVIDUAL' && (op === 'IssueDecision' || op === 'OpenDeliberation')) {
+      const proposal = get('decision-proposals', x.proposalId);
+      const cut = get('evidence-cuts', proposal.evidenceCutId);
+      requireValue(
+        proposal.expectedCaseRevision === current.caseRevision &&
+          proposal.factsDigest === current.caseDigest &&
+          proposal.procedurePolicyId === policy.policyId &&
+          proposal.ruleManifestDigest === digest(manifest) &&
+          proposal.evidenceCutDigest === cut.cutDigest,
+        'PROPOSAL_STALE',
+      );
+      if (op === 'OpenDeliberation') {
+        requireValue(
+          x.panelId === null && x.authorityPolicyId === policy.policyId && x.evidenceCutDigest === cut.cutDigest,
+          'INDIVIDUAL_MANDATE_REQUIRED',
+        );
+        return resourceRef('decision-proposals', proposal.proposalId);
+      }
+      const auth = x.authority;
+      const [appointmentId] = auth.appointmentIds;
+      const app = this.#assignments(w, actor.meetId, appointmentId)[0];
+      requireValue(
+        auth.appointmentIds.length === 1 &&
+          this.#active(app, current.scope) &&
+          app.personId === actor.personId &&
+          app.generation === auth.individualAppointmentGeneration &&
+          app.eligibleFunctions.includes(op) &&
+          policy.authorityRoles.includes(app.role) &&
+          policy.minimumDistinctMembers === 1 &&
+          policy.quorumRequired === 1 &&
+          policy.requiredSeats.every((seat) => seat.count === 1 && seat.role === app.role) &&
+          policy.approvalMethod !== 'DOCUMENTED_EXTERNAL',
+        'INDIVIDUAL_MANDATE_REQUIRED',
+        403,
+      );
+      requireValue(
+        auth.policyId === policy.policyId &&
+          auth.policyRevision === policy.policyRevision &&
+          auth.panelSnapshotId === null &&
+          auth.ballotIds.length === 0 &&
+          auth.castingVoteId === null &&
+          auth.ballotCutId == null &&
+          auth.ballotCutDigest == null &&
+          auth.externalVerificationId === null &&
+          sameIds(
+            auth.consultationIds,
+            this.#advice(w, ctx, proposal).map((row) => row.id),
+          ),
+        'AUTHORITY_CUT_INVALID',
+      );
+      return this.#issue(w, actor, cmd, ctx, proposal, [app.personId], save);
+    }
     if (op === 'OpenDeliberation') {
       requireValue(x.panelId && x.authorityPolicyId === policy.policyId, 'PANEL_REQUIRED');
       const p = get('decision-proposals', x.proposalId),
@@ -869,6 +929,7 @@ export class DeliberationStore {
       this.#panelFor(w, ctx, record);
       return save('deliberations', p.proposalId, 0, record);
     }
+    if (op === 'IssueDecision') deliberation = get('deliberations', x.proposalId);
     const { panel, proposal, present, eligible, advice } = this.#votingContext(w, ctx, deliberation);
     const active = present.find((a) => a.personId === actor.personId);
     if (op === 'RecordBallot' || op === 'RecordCastingVote')
@@ -982,7 +1043,8 @@ export class DeliberationStore {
     requireValue(op === 'IssueDecision', 'CAPABILITY_UNAVAILABLE', 503);
     const auth = x.authority;
     requireValue(
-      auth.ballotCutId === cut.cutId &&
+      auth.individualAppointmentGeneration === undefined &&
+        auth.ballotCutId === cut.cutId &&
         auth.ballotCutDigest === cut.cutDigest &&
         auth.panelSnapshotId === panel.panelId &&
         sameIds(
@@ -1018,6 +1080,19 @@ export class DeliberationStore {
     requireValue((tiedVote?.castingVoteId ?? null) === auth.castingVoteId, 'CASTING_VOTE_MISMATCH');
     if (tiedVote) approved = tiedVote.choice === 'YES';
     requireValue(approved, 'DECISION_NOT_APPROVED');
+    return this.#issue(
+      w,
+      actor,
+      cmd,
+      ctx,
+      proposal,
+      cut.ballots.map((v) => v.personId),
+      save,
+    );
+  }
+  #issue(w, actor, cmd, ctx, proposal, decidedByPersonIds, save) {
+    const { commandId, payload: x } = cmd;
+    const { current, policy, bundle } = ctx;
     requireValue(
       x.proposalDigest === proposal.proposalDigest &&
         x.expectedCaseRevision === current.caseRevision &&
@@ -1035,10 +1110,10 @@ export class DeliberationStore {
       decisionId: commandId,
       decisionRevision: '1',
       proposal,
-      authority: auth,
+      authority: x.authority,
       issuedAt: { occurredAt: when, recordedAt: when, uncertaintyMs: null, basis: 'RECEIPT', evidenceRefs: [] },
       recordedByPersonId: actor.personId,
-      decidedByPersonIds: cut.ballots.map((v) => v.personId),
+      decidedByPersonIds,
       supersedesDecisionId: null,
       statusAtRecord: 'ISSUED',
       recordOrigin: 'NATIVE_ISSUANCE',
@@ -1075,7 +1150,11 @@ export class DeliberationStore {
       w,
       current,
       { lifecycle: 'DECIDED', decisionHeadId: commandId },
-      { decisionId: commandId, cutDigest: cut.cutDigest, proposalDigest: proposal.proposalDigest },
+      {
+        decisionId: commandId,
+        cutDigest: x.authority.ballotCutDigest ?? proposal.evidenceCutDigest,
+        proposalDigest: proposal.proposalDigest,
+      },
     );
     return ref;
   }
@@ -1204,6 +1283,7 @@ export class DeliberationStore {
         'MANDATE_REQUIRED',
         403,
       );
+    if (kind === 'decisions' && !item.value.authority.ballotCutId) throw new ApiError(403, 'MANDATE_REQUIRED');
     if (kind === 'ballot-cuts' || kind === 'decisions') {
       const seal =
         kind === 'ballot-cuts' ? item.value : this.#row(w, 'ballot-cuts', item.value.authority.ballotCutId).value;

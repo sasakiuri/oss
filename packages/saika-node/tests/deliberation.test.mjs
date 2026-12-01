@@ -266,3 +266,110 @@ test('an additional consultation after ordinary voting is preserved for the next
   assert.equal(revised.caseRevision, '3');
   assert.deepEqual(revised.consultationIds, [first.consultationId, second.consultationId].sort());
 });
+
+function individualReview(t, overrides) {
+  const f = setup(t, { method: 'INDIVIDUAL', minimumDistinctMembers: 1, quorumRequired: 1, ...overrides });
+  f.route();
+  const cut = f.freeze();
+  const p = f.proposal(cut);
+  const authority = {
+    policyId: f.policy.policyId,
+    policyRevision: f.policy.policyRevision,
+    appointmentIds: [f.appointments[0].appointmentId],
+    individualAppointmentGeneration: f.appointments[0].generation,
+    panelSnapshotId: null,
+    ballotIds: [],
+    castingVoteId: null,
+    externalVerificationId: null,
+    consultationIds: [],
+  };
+  const issue = (auth = {}, actor = f.officials[0]) =>
+    f.apply(
+      'IssueDecision',
+      {
+        proposalId: p.proposalId,
+        proposalDigest: p.proposalDigest,
+        expectedCaseRevision: p.expectedCaseRevision,
+        expectedDecisionHeadId: null,
+        authority: { ...authority, ...auth },
+      },
+      actor,
+    );
+  return { f, cut, p, issue };
+}
+
+test('individual issuance binds the authenticated person and current generation without any panel or proxy votes', (t) => {
+  const { f, cut, issue } = individualReview(t);
+  assert.throws(() => f.panel(cut), { code: 'JURISDICTION_MISMATCH' });
+  assert.throws(() => issue({}, f.officials[1]), { code: 'INDIVIDUAL_MANDATE_REQUIRED' });
+  for (const field of ['panelSnapshotId', 'castingVoteId', 'externalVerificationId', 'ballotCutId']) {
+    assert.throws(() => issue({ [field]: id() }), { code: 'AUTHORITY_CUT_INVALID' });
+  }
+  assert.throws(() => issue({ ballotIds: [id()] }), { code: 'AUTHORITY_CUT_INVALID' });
+  assert.throws(() => issue({ appointmentIds: f.appointments.map((a) => a.appointmentId) }), {
+    code: 'INDIVIDUAL_MANDATE_REQUIRED',
+  });
+  f.register({ ...f.appointments[0], generation: '2' });
+  assert.throws(() => issue(), { code: 'INDIVIDUAL_MANDATE_REQUIRED' });
+  const decision = f.get(issue({ individualAppointmentGeneration: '2' }));
+  assert.deepEqual(decision.decidedByPersonIds, [f.officials[0].personId]);
+  assert.deepEqual(decision.authority.ballotIds, []);
+  assert.equal(
+    f.db.prepare("SELECT COUNT(*) AS n FROM procedure_records WHERE kind IN ('panels','ballots','ballot-cuts')").get()
+      .n,
+    0,
+  );
+});
+
+test('an individual decision includes all required advice, and a received submission makes the reviewed proposal stale', (t) => {
+  const { f, cut, p, issue } = individualReview(t, { requiredConsultationRoles: ['TECHNICAL_DELEGATE'] });
+  assert.throws(() => issue(), { code: 'CONSULTATION_MISSING' });
+  const adviser = f.officials[1];
+  const appointment = {
+    ...f.appointments[1],
+    generation: '2',
+    role: 'TECHNICAL_DELEGATE',
+    eligibleFunctions: ['RecordConsultation'],
+  };
+  f.register(appointment);
+  const consultation = f.apply(
+    'RecordConsultation',
+    {
+      ...sample('RecordConsultation'),
+      caseId: f.caseId,
+      consultedAppointmentId: appointment.appointmentId,
+      appointmentGeneration: appointment.generation,
+      proposalId: p.proposalId,
+      proposalDigest: p.proposalDigest,
+      evidenceCutDigest: cut.cutDigest,
+    },
+    adviser,
+  );
+  assert.throws(() => issue(), { code: 'AUTHORITY_CUT_INVALID' });
+  const newEvidence = {
+    commandId: id(),
+    operation: 'RecordPartySubmission',
+    payload: { ...sample('RecordPartySubmission'), caseId: f.caseId, expectedCaseRevision: p.expectedCaseRevision },
+  };
+  f.entries.append(f.workspace, f.clerk, newEvidence, Buffer.from(JSON.stringify(newEvidence)));
+  assert.throws(() => issue({ consultationIds: [consultation.id] }), { code: 'PROPOSAL_STALE' });
+  assert.equal(f.entries.getCase(f.workspace, f.clerk, f.caseId).decisionHeadId, null);
+});
+
+test('an unresolved personal conflict and an ended individual appointment prevent issuance', (t) => {
+  const { f, issue } = individualReview(t);
+  f.apply('RecordConflictDeclaration', {
+    caseId: f.caseId,
+    appointmentId: f.appointments[0].appointmentId,
+    relationship: 'Disclosed affiliation',
+    evidenceRefs: [],
+  });
+  assert.throws(() => issue(), { code: 'CONFLICT_REVIEW_REQUIRED' });
+  f.register({
+    ...f.appointments[0],
+    generation: '2',
+    endedAt: '2026-11-30T00:00:00.000Z',
+    endReason: 'End of assignment',
+  });
+  assert.throws(() => issue({ individualAppointmentGeneration: '2' }), { code: 'MANDATE_REQUIRED' });
+});

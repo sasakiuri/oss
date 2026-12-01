@@ -254,7 +254,7 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
   );
   let handover;
   await t.test(
-    'panel hearing, separate appeal and linked specialist referrals through documented handover over mTLS',
+    'individual ruling, written challenge with fresh panel votes, appeal and documented handover over mTLS',
     async () => {
       handover = await verifyReferralHearing({ call, command, send, grant, saveGrants, approve, refs, config });
     },
