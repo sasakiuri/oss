@@ -3,9 +3,9 @@ import { connect } from 'mqtt';
 import { VenueExchange } from './exchange.mjs';
 import { topic } from './wire.mjs';
 
-export function startVenueSync(store) {
+export function startVenueSync(store, connectBroker = connect) {
   const { config } = store;
-  const client = connect(config.broker, {
+  const client = connectBroker(config.broker, {
     ...config.tls,
     rejectUnauthorized: true,
     minVersion: 'TLSv1.2',
@@ -71,7 +71,7 @@ export function startVenueSync(store) {
   client.on('close', () => {
     ready = false;
     inFlight.clear();
-    exchange.reset();
+    exchange.disconnect();
   });
   client.on('error', warn);
   const timer = setInterval(tick, 1000);

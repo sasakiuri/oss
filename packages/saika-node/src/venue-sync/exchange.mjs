@@ -24,6 +24,26 @@ export class VenueExchange {
     this.incoming.clear();
   }
 
+  disconnect() {
+    for (const [peer, state] of this.outgoing) {
+      if (state.accept || !this.fresh(state.hello.expiresAt)) this.outgoing.delete(peer);
+      else state.lastSent = -Infinity;
+    }
+    for (const [peer, current] of this.incoming) {
+      const state = current.pending ?? current;
+      if (!this.fresh(state.hello.expiresAt)) this.incoming.delete(peer);
+      else {
+        // Keep the reply for a live retry. The window opens again only after matching proof.
+        this.incoming.set(peer, {
+          hello: state.hello,
+          challenge: state.challenge,
+          deadline: Date.parse(state.hello.expiresAt),
+          retryAccept: state.accept ?? state.retryAccept,
+        });
+      }
+    }
+  }
+
   stream(identity) {
     return streamId(this.config.workspaceId, this.config.meetId, identity.id);
   }
@@ -255,7 +275,7 @@ export class VenueExchange {
       this.reject(peer, body.requestId, 'STORE_REGRESSION');
       return;
     }
-    state.accept = {
+    state.accept = state.retryAccept ?? {
       type: 'SyncAccept',
       requestId: body.requestId,
       syncSessionId: randomUUID(),
