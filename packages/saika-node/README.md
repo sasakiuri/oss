@@ -558,6 +558,19 @@ an interrupted acknowledgement.
 
 ## Back up and restore
 
+If the configuration file is missing and the original ledger remains on disk, use the
+archive tool from the extracted distribution to identify the ledger offline:
+
+```sh
+node packages/saika-node/src/archive.mjs create DATABASE NEW_DIRECTORY
+node packages/saika-node/src/archive.mjs verify NEW_DIRECTORY --sha256 DIGEST --receipt RECEIPT.json
+```
+
+Use the original database path, a new backup directory, the backup's `file.sha256`,
+and a receipt retained by the office. Compare the verified `metadata.workspaceId`
+and `metadata.meetId` with the independently retained service configuration. Restore
+that configuration and confirm the original database path before restarting the service.
+
 To practise offline, run the [recovery drill](src/recovery-drill.mjs) from the extracted distribution:
 
 ```sh

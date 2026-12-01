@@ -9,8 +9,22 @@ import { startVenueSync } from './venue-sync/service.mjs';
 import { readVenueConfig } from './venue-sync/wire.mjs';
 import { validateRecord } from './wire.mjs';
 
+function readConfiguration(filename) {
+  try {
+    return JSON.parse(readFileSync(filename, 'utf8'));
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    throw new Error(
+      'Configuration file is missing: ' +
+        filename +
+        '\nFor offline recovery, run node packages/saika-node/src/archive.mjs create DATABASE NEW_DIRECTORY. ' +
+        'Verify the archive workspaceId and meetId against the retained configuration before restarting.',
+    );
+  }
+}
+
 export function startNode(filename) {
-  const config = JSON.parse(readFileSync(filename, 'utf8'));
+  const config = readConfiguration(filename);
   for (const key of ['workspaceId', 'meetId', 'profileId']) validateRecord('Id', config[key]);
   if (config.nodeId !== undefined || config.ownerEpoch !== undefined) {
     validateRecord('Id', config.nodeId);
