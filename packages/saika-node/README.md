@@ -402,16 +402,22 @@ the archive, and keep the server's credentials under independent custody.
 
 ```sh
 node packages/saika-node/src/archive.mjs create data/ledger.sqlite3 /archives/meet-01
-node packages/saika-node/src/archive.mjs verify /archives/meet-01
-node packages/saika-node/src/archive.mjs restore /archives/meet-01 /recovery/meet-01
+node packages/saika-node/src/archive.mjs verify /archives/meet-01 --sha256 EXPECTED_LEDGER_SHA256
+node packages/saika-node/src/archive.mjs restore /archives/meet-01 /recovery/meet-01 --sha256 EXPECTED_LEDGER_SHA256
 ```
 
 Create and restore require new destination directories. To inspect the restored data,
 point a separate configuration at `/recovery/meet-01/recovery/ledger.sqlite3`, use the
 original workspace and meet IDs, and set `mode` to `RECOVERY`. Both `RECOVERY` and
 `REPLAY` open the database read-only. A restored ledger carries a recovery hold that
-prevents active startup. An archive digest verifies content against the supplied
-manifest. Custody of the manifest and the storage medium establishes its provenance.
+prevents active startup.
+
+Keep the `file.sha256` from each completed backup with its workspace, meet and time
+on an independent system. Supply that digest with `--sha256` to verify or restore a
+specific snapshot. A different valid snapshot fails the check before the restore
+directory is created. Without a separately held checkpoint, verification checks
+the archive's internal consistency. If both nodes and all checkpoints roll back
+together, those copies alone cannot establish which records are missing.
 
 ## Exchange venue case registers
 

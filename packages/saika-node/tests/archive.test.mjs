@@ -6,6 +6,7 @@ import { chmod, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'n
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { createArchive, restoreArchive, verifyArchive } from '../src/archive.mjs';
 import { BlobStore } from '../src/blob-store.mjs';
 import { NodeStore } from '../src/node-store.mjs';
@@ -98,6 +99,27 @@ test('captures committed WAL, omits uncommitted records, verifies without writin
   } finally {
     db.close();
   }
+});
+
+test('a caller-pinned archive digest detects a rollback to an otherwise valid snapshot before restore', async (t) => {
+  const f = await fixture(t);
+  const earlier = await createArchive(f.source, f.archive);
+  f.db.prepare('INSERT INTO commands VALUES (?,?,?,?)').run('later', 'clerk', 'digest', 'saved');
+  const latest = join(f.root, 'latest');
+  const current = await createArchive(f.source, latest);
+  assert.notEqual(earlier.file.sha256, current.file.sha256);
+  assert.deepEqual(await verifyArchive(f.archive), earlier);
+  const cli = fileURLToPath(new URL('../src/archive.mjs', import.meta.url));
+  const run = (...args) =>
+    JSON.parse(execFileSync(process.execPath, [cli, ...args], { encoding: 'utf8', stdio: 'pipe' }));
+  assert.deepEqual(run('verify', latest, '--sha256', current.file.sha256), current);
+  assert.throws(() => run('verify', latest, '--sha256', ''), /Invalid expected archive digest/);
+  await assert.rejects(verifyArchive(f.archive, current.file.sha256), /expected archive digest/i);
+  await assert.rejects(restoreArchive(f.archive, f.restore, current.file.sha256), /expected archive digest/i);
+  await assert.rejects(stat(f.restore), { code: 'ENOENT' });
+  const receipt = run('restore', latest, f.restore, '--sha256', current.file.sha256);
+  assert.equal(receipt.state, 'RECOVERY_HOLD');
+  assert.equal(receipt.archiveSha256, current.file.sha256);
 });
 
 test('rejects old or partial destinations and publishes only one archive for concurrent requests', async (t) => {
