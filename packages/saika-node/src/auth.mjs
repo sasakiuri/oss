@@ -20,6 +20,7 @@ export function officialGrantTerms(grant) {
   const terms = { personId, caseIds: [...caseIds].sort() };
   for (const [field, error] of [
     ['referralOwner', 'INVALID_REFERRAL_OWNER_BINDING'],
+    ['admissibilityOwner', 'INVALID_ADMISSIBILITY_OWNER_BINDING'],
     ['manualOutcomeOwner', 'INVALID_MANUAL_OWNER_BINDING'],
   ]) {
     const binding = grant[field];

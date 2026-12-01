@@ -35,6 +35,24 @@ function hashRecord(record, field) {
   return digest(body);
 }
 
+function hearingEligible({ current, finalityReview }) {
+  return current.admissibility === 'ADMISSIBLE' || (finalityReview && current.admissibility === 'UNDECIDED');
+}
+function finalityProposal(proposal, { current, finalityReview, appeal }) {
+  const effect = proposal.effects[0];
+  return (
+    finalityReview &&
+    proposal.effects.length === 1 &&
+    effect.kind === 'SET_ADMISSIBILITY' &&
+    effect.payload.caseId === current.caseId &&
+    effect.payload.status === 'INADMISSIBLE' &&
+    effect.payload.deadlineDispositionId === null &&
+    proposal.findings.trim() &&
+    proposal.reasoning.trim() &&
+    proposal.ruleRefs.some((ref) => appeal.review.finalityRuleRefs.some((rule) => isDeepStrictEqual(rule, ref)))
+  );
+}
+
 export class DeliberationStore {
   constructor(
     db,
@@ -339,7 +357,7 @@ export class DeliberationStore {
     if (this.readOnly) state = 'READ_ONLY';
     else if (current.decisionHeadId) state = 'CASE_DECIDED';
     else if (
-      current.admissibility !== 'ADMISSIBLE' ||
+      !hearingEligible(ctx) ||
       current.lifecycle !== 'ROUTED' ||
       proposal.expectedCaseRevision !== current.caseRevision ||
       proposal.factsDigest !== current.caseDigest ||
@@ -396,7 +414,7 @@ export class DeliberationStore {
         .sort();
     } else if (
       !this.readOnly &&
-      current.admissibility === 'ADMISSIBLE' &&
+      hearingEligible(ctx) &&
       !current.decisionHeadId &&
       !this.#unresolved(w, current.caseId, actor.personId)
     ) {
@@ -453,6 +471,14 @@ export class DeliberationStore {
     const route = operation === 'RouteCase' ? null : this.#route(w, id);
     const { manifest, policy, bundle } = this.resolvePolicy(w, actor.meetId, policyId ?? route.policyId);
     const appeal = ctx.current.caseKind === 'APPEAL' ? this.#appealBasis(w, actor, ctx.current) : null;
+    const finalityReview = Boolean(
+      appeal &&
+      !appeal.review.ordinaryAppealAllowed &&
+      appeal.review.finalityRuleRefs.length &&
+      isDeepStrictEqual(route?.appealReview, appeal.review) &&
+      ['PANEL', 'INDIVIDUAL'].includes(policy.method) &&
+      policy.permittedEffectKinds.includes('SET_ADMISSIBILITY'),
+    );
     if (appeal) {
       requireValue(
         appeal.authority.policyId === policy.policyId &&
@@ -464,7 +490,8 @@ export class DeliberationStore {
         operation &&
         !['RouteCase', 'ReadCase', 'LinkCases', 'RecordConflictDeclaration', 'ResolveConflictDeclaration'].includes(
           operation,
-        )
+        ) &&
+        (!finalityReview || ['ReferToExternalAuthority', 'CloseProcedureCase'].includes(operation))
       )
         throw new ApiError(409, 'APPEAL_ADMISSIBILITY_REVIEW_REQUIRED');
     }
@@ -497,7 +524,7 @@ export class DeliberationStore {
         'ROUTING_STALE',
       );
     requireValue(this.#authorized(w, actor.personId, ctx.current.scope, policy, operation), 'MANDATE_REQUIRED', 403);
-    return { ...ctx, manifest, policy, bundle, route, appeal };
+    return { ...ctx, manifest, policy, bundle, route, appeal, finalityReview };
   }
   apply(w, actor, cmd, bytes = Buffer.from(JSON.stringify(cmd))) {
     requireValue(!this.readOnly, 'READ_ONLY_MODE', 403);
@@ -578,7 +605,9 @@ export class DeliberationStore {
     const rid = cmd.payload.decisionId ?? cmd.payload.receipt.decisionId;
     const { caseId, value: decision } = this.#row(w, 'decisions', rid);
     requireValue(cmd.targetId === caseId || cmd.targetId === rid, 'COMMAND_TARGET_MISMATCH', 422);
-    const { current, policy, manifest, bundle } = this.#context(w, actor, caseId, cmd.operation);
+    const ctx = this.#context(w, actor, caseId, cmd.operation);
+    const { current, policy, manifest, bundle } = ctx;
+    if (ctx.appeal) requireValue(finalityProposal(decision.proposal, ctx), 'EFFECT_UNAVAILABLE');
     requireValue(
       bundle.appealPolicies.find((p) => p.policyId === decision.proposal.appealPolicyId)?.automaticStay === 'NONE',
       'AUTOMATIC_STAY_REVIEW_REQUIRED',
@@ -605,7 +634,7 @@ export class DeliberationStore {
       get,
       now,
       save: (kind, id, version, body) => this.#save(w, caseId, kind, id, version, body, actor),
-      change: (event) => this.#change(w, current, {}, event),
+      change: (event, patch = {}) => this.#change(w, current, patch, event),
       verifyEvidence: (ref) => this.blobs.content(w, actor.principalId, ref.digest, decision.proposal.scope),
       recordActor: () =>
         this.db
@@ -785,7 +814,7 @@ export class DeliberationStore {
       this.#change(w, current, {}, { commandId, op, ...x });
       return resourceRef('cases', id);
     }
-    requireValue(current.admissibility === 'ADMISSIBLE', 'CASE_NOT_ADMITTED');
+    requireValue(hearingEligible(ctx), 'CASE_NOT_ADMITTED');
     if (op === 'FreezeCaseRecord') {
       requireValue(
         x.expectedCaseRevision === current.caseRevision && isDeepStrictEqual(x.scope, current.scope),
@@ -903,7 +932,9 @@ export class DeliberationStore {
           p.appealPolicyId === policy.appealPolicyId &&
           bundle.noticePolicies.some((n) => n.policyId === p.noticePolicyId) &&
           bundle.appealPolicies.some((n) => n.policyId === p.appealPolicyId) &&
-          p.ruleRefs.every((ref) => policy.ruleRefs.some((r) => isDeepStrictEqual(r, ref))),
+          p.ruleRefs.every((ref) =>
+            [...policy.ruleRefs, ...(ctx.appeal?.review.finalityRuleRefs ?? [])].some((r) => isDeepStrictEqual(r, ref)),
+          ),
         'PROPOSAL_POLICY_MISMATCH',
       );
       requireValue(
@@ -919,8 +950,10 @@ export class DeliberationStore {
               t.expectedRevision === current.caseRevision,
           ) &&
           p.effects.every((e) => policy.permittedEffectKinds.includes(e.kind)) &&
-          ((p.effects.length === 1 && p.effects[0].kind === 'REFERRAL_ONLY') ||
-            p.effects.every((e) => e.kind === 'MANUAL_OUTCOME_ONLY')),
+          (ctx.appeal
+            ? finalityProposal(p, ctx)
+            : (p.effects.length === 1 && p.effects[0].kind === 'REFERRAL_ONLY') ||
+              p.effects.every((e) => e.kind === 'MANUAL_OUTCOME_ONLY')),
         'EFFECT_UNAVAILABLE',
       );
       for (const effect of p.effects) {
@@ -1201,6 +1234,7 @@ export class DeliberationStore {
   #issue(w, actor, cmd, ctx, proposal, decidedByPersonIds, save) {
     const { commandId, payload: x } = cmd;
     const { current, policy, bundle } = ctx;
+    if (ctx.appeal) requireValue(finalityProposal(proposal, ctx), 'EFFECT_UNAVAILABLE');
     requireValue(
       x.proposalDigest === proposal.proposalDigest &&
         x.expectedCaseRevision === current.caseRevision &&

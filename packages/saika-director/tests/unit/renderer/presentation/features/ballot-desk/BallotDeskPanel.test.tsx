@@ -69,16 +69,37 @@ function detail(view = viewer, closedCutId: string | null = null) {
     },
   };
 }
-async function open(view = viewer, mode = 'ACTIVE') {
+async function open(view = viewer, mode = 'ACTIVE', selected: unknown = detail(view)) {
   service.connect.mockResolvedValue(wrap({ context, mode, expiresAt: new Date(Date.now() + 90000).toISOString() }));
   service.list.mockResolvedValue(wrap({ items: [{ ...pins, closedCutId: null }], next: null }));
-  service.get.mockResolvedValue(wrap(detail(view)));
+  service.get.mockResolvedValue(wrap(selected));
   render(<BallotDeskPanel onBack={() => {}} />);
   fireEvent.click(screen.getByRole('button', { name: 'Connect to ballot desk' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Open hearing proposal' }));
   await screen.findByText('Reasoning · Reasoning');
 }
 beforeEach(() => vi.resetAllMocks());
+it('shows the challenged decision and adopted provision before an admissibility vote', async () => {
+  const original = detail();
+  await open(viewer, 'ACTIVE', {
+    ...original,
+    filing: { ...original.filing, caseKind: 'APPEAL', appealedDecisionId: 'original-ruling' },
+    proposal: {
+      ...original.proposal,
+      effects: [
+        {
+          effectId: 'finding',
+          kind: 'SET_ADMISSIBILITY',
+          target: { targetId: 'case', targetKind: 'PROCEDURE' },
+          payload: { caseId: 'case', status: 'INADMISSIBLE', deadlineDispositionId: null },
+        },
+      ],
+    },
+  });
+  expect(screen.getByText('Rule the ordinary appeal against decision original-ruling inadmissible.')).toBeVisible();
+  expect(screen.getByText('Rule references · One 9')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Cast ballot' })).toBeDisabled();
+});
 it('sends a replacement only against the displayed personal vote and reads the recorded result', async () => {
   await open({ ...viewer, myBallot: { choice: 'NO', ballotId: 'old' } });
   expect(screen.queryByRole('radio', { name: 'Abstain' })).toBeNull();

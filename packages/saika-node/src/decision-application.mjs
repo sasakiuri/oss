@@ -23,7 +23,9 @@ export function applyDecisionEffects(context) {
       decision.recordOrigin === 'NATIVE_ISSUANCE' &&
       current.decisionHeadId === decisionId &&
       current.lifecycle === 'DECIDED' &&
-      current.admissibility === 'ADMISSIBLE' &&
+      (effect.kind === 'SET_ADMISSIBILITY'
+        ? current.caseKind === 'APPEAL' && ['UNDECIDED', 'INADMISSIBLE'].includes(current.admissibility)
+        : current.admissibility === 'ADMISSIBLE') &&
       status.currentHeadId === decisionId &&
       status.reviewStatus === 'CURRENT' &&
       !status.stayedEffectIds.length &&
@@ -62,8 +64,15 @@ export function applyDecisionEffects(context) {
     'TARGET_OWNER_STALE',
   );
   const manual = proposal.effects.every((e) => e.kind === 'MANUAL_OUTCOME_ONLY');
-  requireValue(manual || (proposal.effects.length === 1 && effect.kind === 'REFERRAL_ONLY'), 'EFFECT_UNAVAILABLE');
-  const binding = manual ? actor.manualOutcomeOwner : actor.referralOwner;
+  requireValue(
+    manual || (proposal.effects.length === 1 && ['REFERRAL_ONLY', 'SET_ADMISSIBILITY'].includes(effect.kind)),
+    'EFFECT_UNAVAILABLE',
+  );
+  const binding = {
+    MANUAL_OUTCOME_ONLY: actor.manualOutcomeOwner,
+    REFERRAL_ONLY: actor.referralOwner,
+    SET_ADMISSIBILITY: actor.admissibilityOwner,
+  }[effect.kind];
   if (!confirming)
     requireValue(binding?.nodeId === ownerNodeId && binding.epoch === ownerEpoch, 'TARGET_OWNER_MANDATE_REQUIRED', 403);
   const targetSetDigest = digest(proposal.affectedTargets);
@@ -74,7 +83,7 @@ export function applyDecisionEffects(context) {
     event: { decisionId, cutDigest: authority.ballotCutDigest ?? proposal.evidenceCutDigest, proposalDigest },
   });
   const state = { issuedRevision, issuedDigest, targetSetDigest };
-  const result = manual ? manualOutcome(context, state) : referral(context, state);
+  const result = manual ? manualOutcome(context, state) : applyLocalProcedure(context, state);
   if (!confirming) return result;
   const receiptIds = result;
   const pending = manual ? 'MANUAL_RECONCILIATION_REQUIRED' : 'PENDING';
@@ -111,7 +120,7 @@ export function applyDecisionEffects(context) {
   });
 }
 
-function referral(
+function applyLocalProcedure(
   {
     db,
     cmd,
@@ -139,23 +148,30 @@ function referral(
   const target = proposal.affectedTargets[0],
     effect = proposal.effects[0];
   const resultingRevision = String(issuedRevision + 1n);
-  const { referralId, externalAuthorityName } = effect.payload;
+  const finality = effect.kind === 'SET_ADMISSIBILITY';
+  const kind = finality ? 'admissibility-register' : 'referral-register';
+  const entryId = finality ? effect.effectId : effect.payload.referralId;
+  const patch = finality ? { admissibility: effect.payload.status } : {};
   const event = {
     decisionId,
     decisionRevision,
     proposalDigest,
     targetSetDigest,
     effectId: effect.effectId,
-    referralId,
-    externalAuthorityName,
+    ...(finality
+      ? { caseId: current.caseId, appealedDecisionId: current.appealedDecisionId, ...patch }
+      : { referralId: effect.payload.referralId, externalAuthorityName: effect.payload.externalAuthorityName }),
   };
   const appliedDigest = digest({ previous: issuedDigest, event });
   const existing = db
-    .prepare("SELECT case_id,record FROM procedure_records WHERE workspace=? AND kind='referral-register' AND id=?")
-    .get(cmd.workspaceId, referralId);
+    .prepare('SELECT case_id,record FROM procedure_records WHERE workspace=? AND kind=? AND id=?')
+    .get(cmd.workspaceId, kind, entryId);
   const entry = existing && JSON.parse(existing.record);
   if (entry)
-    requireValue(existing.case_id === current.caseId && isDeepStrictEqual(entry.event, event), 'REFERRAL_ID_CONFLICT');
+    requireValue(
+      existing.case_id === current.caseId && isDeepStrictEqual(entry.event, event),
+      finality ? 'ADMISSIBILITY_RECORD_CONFLICT' : 'REFERRAL_ID_CONFLICT',
+    );
   if (!confirming) {
     requireValue(request.status === 'APPLIED', 'APPLICATION_STATUS_UNAVAILABLE', 422);
     const receipt = validateRecord('ApplicationReceipt', {
@@ -174,6 +190,7 @@ function referral(
     });
     requireValue(isDeepStrictEqual(request, receipt), 'APPLICATION_RECEIPT_MISMATCH');
     if (entry) {
+      requireValue(!finality || current.admissibility === 'INADMISSIBLE', 'APPLICATION_HEAD_STALE');
       requireValue(
         isDeepStrictEqual(get('application-receipts', entry.receiptId), receipt),
         'APPLICATION_RECEIPT_CONFLICT',
@@ -181,7 +198,8 @@ function referral(
       return resourceRef('application-receipts', entry.receiptId);
     }
     requireValue(
-      outbox.applicationState === 'PENDING' &&
+      (!finality || current.admissibility === 'UNDECIDED') &&
+        outbox.applicationState === 'PENDING' &&
         status.effectStatus === 'PENDING' &&
         isDeepStrictEqual(status.pendingTargetIds, [current.caseId]) &&
         current.caseRevision === String(issuedRevision) &&
@@ -190,7 +208,7 @@ function referral(
     );
     for (const ref of receipt.evidenceRefs) verifyEvidence(ref);
     recordActor();
-    save('referral-register', referralId, 1, {
+    save(kind, entryId, 1, {
       event,
       receiptId: commandId,
       ownerNodeId,
@@ -200,13 +218,14 @@ function referral(
       caseRevision: resultingRevision,
       caseDigest: appliedDigest,
     });
-    change(event);
+    change(event, patch);
     return save('application-receipts', commandId, 1, receipt);
   }
   requireValue(entry && isDeepStrictEqual(payload.receiptIds, [entry.receiptId]), 'APPLICATION_RECEIPT_SET_MISMATCH');
   const receipt = get('application-receipts', entry.receiptId);
   requireValue(
-    receipt.status === 'APPLIED' &&
+    (!finality || current.admissibility === 'INADMISSIBLE') &&
+      receipt.status === 'APPLIED' &&
       receipt.decisionId === decisionId &&
       receipt.decisionRevision === decisionRevision &&
       receipt.effectId === effect.effectId &&

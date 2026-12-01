@@ -89,7 +89,7 @@ export class NodeStore {
           return false;
         return (
           operation !== 'RecordDecisionApplication' ||
-          [principal.referralOwner, principal.manualOutcomeOwner].some(
+          [principal.referralOwner, principal.manualOutcomeOwner, principal.admissibilityOwner].some(
             (binding) => binding && binding.nodeId === nodeId && binding.epoch === ownerEpoch,
           )
         );

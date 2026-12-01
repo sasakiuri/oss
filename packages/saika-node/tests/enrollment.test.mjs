@@ -226,7 +226,7 @@ test('operator-verified enrollment and revocation', async (t) => {
       assert.equal(ledger()[0].revocationAuthorizationRef, revoke.authorizationRef);
     },
   );
-  for (const field of ['referralOwner', 'manualOutcomeOwner'])
+  for (const field of ['referralOwner', 'manualOutcomeOwner', 'admissibilityOwner'])
     await t.test('reissuing an official grant requires the same ' + field + ' and epoch', () => {
       const referralOwner = { nodeId: randomUUID(), epoch: randomUUID() };
       json('official-node.json', {
