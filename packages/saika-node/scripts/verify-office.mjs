@@ -4,7 +4,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { createHash, randomBytes, randomUUID, X509Certificate } from 'node:crypto';
 import { once } from 'node:events';
 import { createReadStream } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { request } from 'node:https';
 import { createServer } from 'node:net';
 import { join, resolve } from 'node:path';
@@ -168,10 +168,11 @@ try {
     }});`,
   );
   const cli = join(installed, 'packages', 'saika-node', 'src', 'main.mjs');
-  const start = async () => {
+  const configPath = join(state, 'node.json');
+  const start = async (filename = configPath) => {
     child = spawn(
       process.execPath,
-      ['--no-global-search-paths', '--import', pathToFileURL(guard).href, cli, '--config', join(state, 'node.json')],
+      ['--no-global-search-paths', '--import', pathToFileURL(guard).href, cli, '--config', filename],
       {
         cwd: installed,
         stdio: ['ignore', 'ignore', 'pipe'],
@@ -260,7 +261,14 @@ try {
     mode: 0o600,
   });
   const backupDirectory = join(state, 'office-backup');
-  const saved = runOfficeCli('archive.mjs', 'create', join(state, 'state.sqlite'), backupDirectory);
+  await stop();
+  const database = join(state, 'state.sqlite');
+  const retainedConfig = join(state, 'retained-node.json');
+  await rename(configPath, retainedConfig);
+  const originalDatabase = await readFile(database);
+  await assert.rejects(start(), /Configuration file is missing[\s\S]*archive\.mjs create/);
+  assert.deepEqual(await readFile(database), originalDatabase);
+  const saved = runOfficeCli('archive.mjs', 'create', database, backupDirectory);
   const checked = runOfficeCli(
     'archive.mjs',
     'verify',
@@ -271,6 +279,18 @@ try {
     independentReceipt,
   );
   assert.deepEqual(checked.verifiedReceipts, [current.receiptNumber]);
+  assert.equal(checked.metadata.workspaceId, workspaceId);
+  assert.equal(checked.metadata.meetId, meetId);
+  const mismatchedConfig = join(state, 'other-workspace.json');
+  await writeFile(mismatchedConfig, JSON.stringify({ ...config, workspaceId: randomUUID() }));
+  await assert.rejects(start(mismatchedConfig), /different workspace or meet/);
+  assert.deepEqual(await readFile(database), originalDatabase);
+  await rename(retainedConfig, configPath);
+  await start();
+  assert.deepEqual(
+    await call('resources/cases/' + caseId + '?revision=1'),
+    JSON.parse(await readFile(independentReceipt, 'utf8')),
+  );
   const drill = runOfficeCli('recovery-drill.mjs', join(state, 'recovery-drill'));
   assert.equal(drill.state, 'RECOVERY_HOLD');
   assert.deepEqual(drill.recoveredOriginals, ['PAPER-001']);
@@ -292,7 +312,7 @@ try {
     console.log(buildEvidence.trim());
   }
   console.log(
-    `${process.platform} ${process.arch}, Node ${process.versions.node}, ${files.length} regular files: SHA-256 and packaged manual links verified, fresh startup, mTLS filing, durable lookup after restart, archived filing comparison and offline recovery drill passed.`,
+    `${process.platform} ${process.arch}, Node ${process.versions.node}, ${files.length} regular files: SHA-256 and packaged manual links verified, fresh startup, mTLS filing, durable lookup after restart, missing configuration, offline identity and receipt comparison, rejection of a different workspace, restart with the retained configuration and offline recovery drill passed.`,
   );
 } finally {
   try {

@@ -317,6 +317,8 @@ node packages/saika-node/src/recovery-drill.mjs office-practice
 
 演習では架空の原票を2件保存し、1件目を保存した直後にバックアップを作成します。復元後の出力で、状態が `RECOVERY_HOLD`、`recoveredOriginals` が `PAPER-001`、`outsideBackup` が `PAPER-002` であることを確認してください。2件目の原票はバックアップの作成後に届いたため、復元の対象外です。
 
+受付用 Node の設定ファイルを失い、元の台帳が残っている場合は、事務用配布物の `archive.mjs create` で元の台帳からバックアップを作成します。`verify` に `--receipt` で別に保管した受付控えを指定してください。出力の `metadata.workspaceId` と `metadata.meetId` を設定ファイルの控えと照合し、元の台帳のパスを確認してから設定を戻し、受付用 Node を起動します。
+
 受付用 Node のバックアップを作成したら、管理者は出力の `file.sha256` を大会名、会場、作成日時とともに別の保管先に控えます。検証時と復元時は archive.mjs の `--sha256` にその値を指定してください。送信側と受信側がともに古い状態に戻っても、それぞれの控えがあれば、どちらが復元対象と異なるかを確認できます。
 
 元台帳とバックアップの保管先を調べるには、archive.mjs の `verify` に `--compare-storage-with 元台帳のパス` を追加してください。`storageComparison.filesystem` が「SAME」なら同じファイルシステム上にあります。「DIFFERENT」でも、1台のディスクを分割している場合があります。独立した保管先として数える前に、実際の媒体と、一方の故障が他方に及ぶ範囲を確認してください。
