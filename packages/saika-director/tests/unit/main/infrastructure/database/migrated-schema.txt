@@ -320,6 +320,9 @@ CREATE UNIQUE INDEX uq_athlete_identities_championship_issf_id
         ON athlete_identities(championship_id, upper(issf_id))
         WHERE issf_id IS NOT NULL;
 
+CREATE UNIQUE INDEX uq_athlete_identity_link_correction
+        ON athlete_identity_link_entries(corrects_link_id) WHERE corrects_link_id IS NOT NULL;
+
 CREATE UNIQUE INDEX uq_athlete_identity_link_single_reversal
         ON athlete_identity_link_entries(reverses_link_id)
         WHERE reverses_link_id IS NOT NULL;
@@ -464,7 +467,9 @@ CREATE TABLE athlete_identity_link_entries (
         statement TEXT NOT NULL,
         official_name TEXT NOT NULL,
         recorded_at TEXT NOT NULL,
-        reverses_link_id TEXT REFERENCES athlete_identity_link_entries(id),
+        reverses_link_id TEXT REFERENCES athlete_identity_link_entries(id), corrects_link_id TEXT
+        REFERENCES athlete_identity_link_entries(id)
+        CHECK(corrects_link_id IS NULL OR entry_type = 'LINKED'),
         CHECK(
           (entry_type = 'LINKED' AND reverses_link_id IS NULL)
           OR (entry_type = 'UNLINKED' AND reverses_link_id IS NOT NULL)
@@ -2210,6 +2215,19 @@ CREATE TRIGGER trg_athlete_identities_no_update
       BEFORE UPDATE ON athlete_identities
       BEGIN
         SELECT RAISE(ABORT, 'Athlete identities are immutable');
+      END;
+
+CREATE TRIGGER trg_athlete_identity_correction_matches_reversal
+      BEFORE INSERT ON athlete_identity_link_entries
+      WHEN NEW.corrects_link_id IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM athlete_identity_link_entries reversal
+        WHERE reversal.reverses_link_id = NEW.corrects_link_id
+          AND reversal.participant_id = NEW.participant_id
+          AND reversal.athlete_identity_id <> NEW.athlete_identity_id
+          AND reversal.statement = NEW.statement AND reversal.official_name = NEW.official_name
+      )
+      BEGIN
+        SELECT RAISE(ABORT, 'Identity correction requires the matching reversal on the same entry');
       END;
 
 CREATE TRIGGER trg_athlete_identity_link_issf_id_basis

@@ -81,6 +81,7 @@ function toLinkDto(link: AthleteSanctionWorkspace['linkHistory'][number]) {
     officialName: link.officialName,
     recordedAt: link.recordedAt.toISOString(),
     reversesLinkId: link.reversesLinkId,
+    correctsLinkId: link.correctsLinkId,
   };
 }
 

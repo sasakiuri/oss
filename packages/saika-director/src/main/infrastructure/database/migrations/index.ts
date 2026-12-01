@@ -86,6 +86,7 @@ import { migration087FinalResultSourceCompetition } from './087_final_result_sou
 import { migration088VistaRankingScopes } from './088_vista_ranking_scopes';
 import { migration089EvidenceFileContents } from './089_evidence_file_contents';
 import { migration090NullifiedPositionExtra } from './090_nullified_position_extra';
+import { migration091IdentityLinkCorrections } from './091_identity_link_corrections';
 import type { Migration } from './Migration';
 
 export const allMigrations: Migration[] = [
@@ -177,4 +178,5 @@ export const allMigrations: Migration[] = [
   migration088VistaRankingScopes,
   migration089EvidenceFileContents,
   migration090NullifiedPositionExtra,
+  migration091IdentityLinkCorrections,
 ];

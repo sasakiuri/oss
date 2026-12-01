@@ -9,6 +9,7 @@ import { unlinkedEntries } from './athleteSanctionRules';
 import { CreateIdentityForm } from './CreateIdentityForm';
 import { Field } from './Field';
 import { IdentityCard } from './IdentityCard';
+import { IdentityLinkCorrections } from './IdentityLinkCorrections';
 import { SanctionForm } from './SanctionForm';
 import { sanctionInputClass } from './sanctionFormClasses';
 import { useAthleteSanctionsWorkspace } from './useAthleteSanctionsWorkspace';
@@ -89,6 +90,14 @@ export function AthleteSanctionsPanel({ championshipId }: { championshipId: stri
         {unlinkedCount > 0 ? ` · ${unlinkedCount} event entry/entries not linked` : ''}
       </p>
 
+      {workspace && (
+        <IdentityLinkCorrections
+          workspace={workspace}
+          officialName={officialName}
+          busy={busy}
+          linkParticipant={commands.linkParticipant}
+        />
+      )}
       {showCreate && workspace && (
         <CreateIdentityForm
           workspace={workspace}

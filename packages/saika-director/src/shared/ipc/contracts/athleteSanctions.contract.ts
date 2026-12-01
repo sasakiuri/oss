@@ -47,6 +47,7 @@ const identityLink = z.object({
   officialName: z.string(),
   recordedAt: z.string().datetime(),
   reversesLinkId: uuid.nullable(),
+  correctsLinkId: uuid.nullable().optional(),
 });
 
 const sanctionDecision = z.object({
@@ -98,6 +99,7 @@ const createIdentity = championshipScope.extend({
 });
 
 const linkParticipant = z.object({
+  correctsLinkId: uuid.optional(),
   athleteIdentityId: uuid,
   participantId: uuid,
   linkBasis,
