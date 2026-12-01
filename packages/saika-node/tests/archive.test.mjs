@@ -145,6 +145,42 @@ test('a caller-pinned archive digest detects a rollback to an otherwise valid sn
   assert.equal(receipt.archiveSha256, current.file.sha256);
 });
 
+test('an administrator compares the current archive and ledger filesystems without qualifying independent storage', async (t) => {
+  const f = await fixture(t);
+  const manifest = await createArchive(f.source, f.archive);
+  const cli = fileURLToPath(new URL('../src/archive.mjs', import.meta.url));
+  const compare = (file) =>
+    JSON.parse(
+      execFileSync(
+        process.execPath,
+        [cli, 'verify', f.archive, '--sha256', manifest.file.sha256, '--compare-storage-with', file],
+        { stdio: 'pipe', encoding: 'utf8' },
+      ),
+    );
+  const report = compare(f.source);
+  assert.deepEqual(report.storageComparison, { filesystem: 'SAME', independentStorageConfirmed: false });
+  assert.equal(report.file.sha256, manifest.file.sha256);
+  const other = await fixture(t);
+  assert.throws(() => compare(other.source), /different workspace or meet/i);
+  const unseen = join(f.root, 'missing-source.sqlite3');
+  assert.throws(() => compare(unseen));
+  await assert.rejects(stat(unseen), { code: 'ENOENT' });
+  // A report copied into a manifest cannot supply a current location observation.
+  const manifestFile = join(f.archive, 'snapshot', 'manifest.json');
+  await writeFile(
+    manifestFile,
+    JSON.stringify({ ...manifest, storageComparison: { filesystem: 'DIFFERENT', independentStorageConfirmed: true } }),
+  );
+  assert.deepEqual(await verifyArchive(f.archive), manifest);
+  assert.deepEqual(compare(f.source), report);
+  assert.deepEqual(
+    Buffer.concat([
+      ...new BlobStore(f.db, { readOnly: true }).content(f.workspace, f.owner, f.upload.expectedDigest).chunks,
+    ]),
+    f.bytes,
+  );
+});
+
 test('rejects old or partial destinations and publishes only one archive for concurrent requests', async (t) => {
   const f = await fixture(t);
   const simultaneous = await Promise.allSettled([

@@ -498,6 +498,14 @@ node packages/saika-node/src/archive.mjs verify /archives/meet-01 --sha256 EXPEC
 node packages/saika-node/src/archive.mjs restore /archives/meet-01 /recovery/meet-01 --sha256 EXPECTED_LEDGER_SHA256
 ```
 
+To compare the storage currently holding a verified archive and a local ledger for the
+same meet, add `--compare-storage-with data/ledger.sqlite3` to `verify`.
+The `storageComparison.filesystem` field reports `SAME`, `DIFFERENT` or `UNKNOWN`
+using the operating system's filesystem identifiers. Two directories on the same
+filesystem share its failure risk. Distinct filesystems can be partitions of one disk.
+Confirm the physical media and failure domains separately before counting a copy
+as independent. The comparison leaves the original evidence in place.
+
 Create and restore require new destination directories. To inspect the restored data,
 point a separate configuration at `/recovery/meet-01/recovery/ledger.sqlite3`, use the
 original workspace and meet IDs, and set `mode` to `RECOVERY`. Provision the inspection
