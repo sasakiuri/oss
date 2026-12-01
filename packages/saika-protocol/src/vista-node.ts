@@ -3,14 +3,14 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createServer, request, type IncomingMessage } from 'node:http';
 
-import { VistaIdentitySchema, type VistaIdentity } from './Vista';
+import { VISTA_API_BASE_PATH, VistaIdentitySchema, type VistaIdentity } from './Vista';
 import { createVistaDiscovery, localAddresses } from './vista-node/discovery';
 
 export { loadVistaCredentials, rotateVistaCredentials, type VistaCredentials } from './vista-node/credentials';
 export { createVistaDiscovery, discoverVistaNodes } from './vista-node/discovery';
 
-const IDENTITY_PATH = '/vista/v1/identity';
-const SECURE_PATH = '/vista/v1/secure';
+const IDENTITY_PATH = `${VISTA_API_BASE_PATH}/identity`;
+const SECURE_PATH = `${VISTA_API_BASE_PATH}/secure`;
 const MAX_BYTES = 16 * 1024 * 1024;
 const TIMEOUT_MS = 3000;
 const CLOCK_WINDOW_MS = 30_000;
@@ -117,7 +117,7 @@ export async function createVistaServer(options: VistaServerOptions): Promise<Vi
           (message.targetId !== null && message.targetId !== identity.sourceId) ||
           (message.method !== 'GET' && message.method !== 'POST') ||
           typeof message.path !== 'string' ||
-          !message.path.startsWith('/vista/v1/') ||
+          !message.path.startsWith(`${VISTA_API_BASE_PATH}/`) ||
           message.path.length > 4096 ||
           closed ||
           readSecret() !== authorizedSecret
