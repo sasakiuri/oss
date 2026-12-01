@@ -128,6 +128,17 @@ export const deskReceipt = facts.extend({
   admissibility: z.enum(['UNDECIDED', 'ADMISSIBLE', 'INADMISSIBLE', 'WITHDRAWAL_RECORDED']),
   lifecycle: z.enum(['OPEN', 'ROUTED', 'DELIBERATING', 'DECIDED', 'REFERRED', 'CLOSED']),
 });
+export const originalReceipt = deskReceipt
+  .omit({ referral: true, closureRecord: true })
+  .extend({
+    caseRevision: z.literal('1'),
+    caseDigest: evidence.shape.digest,
+    lifecycle: z.literal('OPEN'),
+    admissibility: z.literal('UNDECIDED'),
+    decisionHeadId: z.null(),
+    relatedCaseIds: z.array(id).length(0),
+  })
+  .strict();
 const session = z.object({
   context: receiptDeskContext,
   expiresAt: timestamp,
@@ -215,5 +226,6 @@ export const receiptDeskContract = defineContract('receiptDesk', {
   connect: query(z.void(), queryResponseSchema(session)),
   list: query(z.object({ context: receiptDeskContext, after: id.nullable() }), queryResponseSchema(page)),
   get: query(z.object({ context: receiptDeskContext, caseId: id }), queryResponseSchema(deskReceipt)),
+  original: query(z.object({ context: receiptDeskContext, caseId: id }), queryResponseSchema(originalReceipt)),
   receive: command(z.object({ context: receiptDeskContext, payload: receiptPayload }), commandDataResponseSchema(id)),
 });

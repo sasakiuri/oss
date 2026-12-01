@@ -3,7 +3,13 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ReceiptDeskPanel } from '@/renderer/presentation/features/receipt-desk/ReceiptDeskPanel';
 
-const service = vi.hoisted(() => ({ connect: vi.fn(), list: vi.fn(), get: vi.fn(), receive: vi.fn() }));
+const service = vi.hoisted(() => ({
+  connect: vi.fn(),
+  list: vi.fn(),
+  get: vi.fn(),
+  original: vi.fn(),
+  receive: vi.fn(),
+}));
 vi.mock('@/renderer/services', () => ({ receiptDeskService: service }));
 const id = '11111111-1111-4111-8111-111111111111';
 const context = { origin: 'https://desk.test', workspaceId: id, meetId: id, principalId: id };
@@ -66,6 +72,31 @@ it('reuses the original case and facts after a lost acknowledgement', async () =
   await screen.findByText('Receipt ' + id);
   expect(service.receive.mock.calls[1]![0]).toEqual(submitted);
   expect(service.get).toHaveBeenCalledWith({ context, caseId: submitted.payload.caseId });
+});
+it('keeps the selected receipt visible when its original cannot be downloaded', async () => {
+  const item = { caseId: id, receiptNumber: id, caseKind: 'OTHER', enteredAt: new Date().toISOString() };
+  arrange('RECOVERY');
+  service.list.mockResolvedValue({ success: true, data: { items: [item], next: null } });
+  service.get.mockResolvedValue({
+    success: true,
+    data: {
+      ...item,
+      caseRevision: '1',
+      facts: 'Paper filing',
+      lifecycle: 'OPEN',
+      admissibility: 'UNDECIDED',
+      scope: { coverage: 'MEET', meetId: id, eventIds: [], roundIds: [], attemptIds: [], cellIds: [] },
+      received: { occurredAt: null },
+      evidenceRefs: [],
+    },
+  });
+  service.original.mockRejectedValue(new Error('Original receipt unavailable'));
+  fireEvent.click(await screen.findByRole('button', { name: new RegExp(id) }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Download original receipt' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Original receipt unavailable');
+  expect(service.original).toHaveBeenCalledWith({ context, caseId: id });
+  expect(screen.getByRole('heading', { name: 'Receipt ' + id })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: new RegExp(id) })).toBeInTheDocument();
 });
 it('offers the local filing route offline and no filing control in recovery', async () => {
   arrange('RECOVERY');
