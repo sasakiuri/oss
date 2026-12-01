@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { DeskReceipt } from '@/shared/ipc/contracts/receiptDesk.contract';
-
-function displayTime(instant?: string | null, source?: DeskReceipt['received']['occurredSource']) {
-  return instant && source
-    ? instant + ' · ' + source.localTime + source.offset + ' (' + source.timeZone + ')'
-    : instant;
-}
+import { displayTime } from './receiptEvidence';
 
 export function ReceiptDetails({ record }: { record: DeskReceipt }) {
   const { scope, representation } = record;
