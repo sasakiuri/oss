@@ -1,16 +1,14 @@
-import { ipcMain, type IpcMainInvokeEvent } from 'electron';
+import type { IpcMainInvokeEvent } from 'electron';
 import { z } from 'zod';
 import type { Contract, ProcedureDef, ProcedureMap, InferHandlers, IpcErrorDto } from '@sasakiuri/saika-ipc';
 import { validationIssues } from '@sasakiuri/saika-ipc';
-import { failedResponse, toIpcError } from '@sasakiuri/saika-ipc/main';
+import { failedResponse, IpcProcedureRegistry, toIpcError } from '@sasakiuri/saika-ipc/main';
 import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 import { Logger } from '@/shared/logging';
 import { isDomainError } from '@/shared/utils/typeGuards';
 import type { IpcInvocationMiddleware } from './IpcInvocationMiddleware';
 
 const logger = Logger.create('IpcRouter');
-
-type ProcedureKind = ProcedureDef['kind'];
 
 /** The Electron invocation a handler receives as its last argument. */
 export function ipcInvokeEvent(event: unknown): IpcMainInvokeEvent {
@@ -22,31 +20,25 @@ export function ipcInvokeEvent(event: unknown): IpcMainInvokeEvent {
  * Duplicate channels are rejected.
  */
 export class IpcRouter {
-  private registeredChannels = new Set<string>();
+  private readonly registry = new IpcProcedureRegistry({
+    missingHandler: (namespace, key) =>
+      new Error(`IpcRouter: missing handler for procedure "${key}" in contract "${namespace}"`),
+    duplicateChannel: (channel) => {
+      logger.error(`Duplicate channel registration: "${channel}"`);
+      return new Error(`IpcRouter: duplicate channel registration: "${channel}"`);
+    },
+  });
+
   constructor(private readonly middleware?: IpcInvocationMiddleware) {}
 
   /**
    * Register all procedures from a contract with their handlers.
    */
   register<C extends Contract<string, ProcedureMap>>(contract: C, handlers: InferHandlers<C>): void {
-    for (const key of Object.keys(contract.procedures)) {
-      const channel = contract.channels[key as keyof typeof contract.channels] as string;
-      const proc = contract.procedures[key]!;
-      const handler = handlers[key as keyof typeof handlers] as (...args: unknown[]) => Promise<unknown>;
-
-      if (!handler) {
-        throw new Error(`IpcRouter: missing handler for procedure "${key}" in contract "${contract.namespace}"`);
-      }
-
-      if (this.registeredChannels.has(channel)) {
-        logger.error(`Duplicate channel registration: "${channel}"`);
-        throw new Error(`IpcRouter: duplicate channel registration: "${channel}"`);
-      }
-      this.registeredChannels.add(channel);
-
+    this.registry.register(contract, handlers, ({ key, channel, proc, handler }) => {
       const isVoidInput = proc.input instanceof z.ZodVoid;
 
-      ipcMain.handle(channel, async (event, payload) => {
+      return async (event, payload) => {
         const invoke = (next: () => Promise<unknown>) =>
           this.middleware
             ? this.middleware.invoke(
@@ -75,16 +67,15 @@ export class IpcRouter {
               },
             };
 
-            return this.validateOutput(failedResponse(proc.kind, validationError), proc.output, key, proc.kind);
+            return this.validateOutput(failedResponse(proc.kind, validationError), key, proc);
           }
 
-          return this.wrap(() => invoke(() => handler(parseResult.data, event)), key, proc.output, proc.kind);
+          return this.wrap(() => invoke(() => handler(parseResult.data, event)), key, proc);
         }
 
-        // Void input — call handler with no args
-        return this.wrap(() => invoke(() => handler(event)), key, proc.output, proc.kind);
-      });
-    }
+        return this.wrap(() => invoke(() => handler(event)), key, proc);
+      };
+    });
   }
 
   /**
@@ -92,28 +83,22 @@ export class IpcRouter {
    * success → { success: true, data: result }
    * failure → { success: false, error } for a command, { success: false, data: null, error } for a query
    */
-  private async wrap(
-    fn: () => Promise<unknown>,
-    operationName: string,
-    outputSchema: z.ZodTypeAny,
-    kind: ProcedureKind,
-  ): Promise<unknown> {
+  private async wrap(fn: () => Promise<unknown>, operationName: string, proc: ProcedureDef): Promise<unknown> {
     try {
       const result = await fn();
-      return this.validateOutput({ success: true, data: result }, outputSchema, operationName, kind);
+      return this.validateOutput({ success: true, data: result }, operationName, proc);
     } catch (err) {
-      logger.logError(kind === 'query' ? 'Query failed' : 'Command failed', err, { operation: operationName });
+      logger.logError(proc.kind === 'query' ? 'Query failed' : 'Command failed', err, { operation: operationName });
       return this.validateOutput(
-        failedResponse(kind, toIpcError(err, { isDomainError, metadata: { operation: operationName } })),
-        outputSchema,
+        failedResponse(proc.kind, toIpcError(err, { isDomainError, metadata: { operation: operationName } })),
         operationName,
-        kind,
+        proc,
       );
     }
   }
 
-  private validateOutput(response: unknown, schema: z.ZodTypeAny, operationName: string, kind: ProcedureKind): unknown {
-    const parseResult = schema.safeParse(response);
+  private validateOutput(response: unknown, operationName: string, proc: ProcedureDef): unknown {
+    const parseResult = proc.output.safeParse(response);
     if (parseResult.success) return parseResult.data;
 
     const validationErrors = validationIssues(parseResult.error);
@@ -129,6 +114,6 @@ export class IpcRouter {
         validationErrors,
       },
     };
-    return failedResponse(kind, error);
+    return failedResponse(proc.kind, error);
   }
 }

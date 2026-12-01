@@ -75,8 +75,8 @@ Lane and Director define process messages with Zod contracts under `shared/ipc/`
 using `defineContract` from `saika-ipc`. Contracts supply channel names,
 input/output schemas, and TypeScript types:
 
-1. Each application's `IpcRouter` registers main-process handlers and validates
-   requests and responses. `InferHandlers` types each handler's result by the
+1. Each application's `IpcRouter` uses the shared `IpcProcedureRegistry` to install all handlers
+   for a contract together. The router validates requests and responses. `InferHandlers` types each handler's result by the
    procedure's output schema. A response outside its contract is logged and
    replaced by an invalid-response error.
 2. Preload scripts build invoke namespaces with `createProcedureBridges` and subscriptions
