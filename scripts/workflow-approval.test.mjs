@@ -436,6 +436,19 @@ test("periodic scans use one approval and reuse the CodeQL steps", () => {
   );
 });
 
+test("CI runs independent checks as soon as their inputs are ready", () => {
+  const shared = workflows.find(({ file }) => file === "ci.yml").jobs;
+  assert.deepEqual(dependencies(shared.unit), ["approval", "changes"]);
+  assert.ok(dependencies(shared.e2e).includes("build"));
+  for (const job of ["build", "unit", "e2e"]) {
+    assert.ok(dependencies(shared["ci-required"]).includes(job));
+  }
+  const web = workflows.find(({ file }) => file === "web-ci.yml").jobs;
+  for (const job of ["validate", "e2e", "lighthouse"]) {
+    assert.deepEqual(dependencies(web[job]), ["build"]);
+  }
+});
+
 test("deployment and version locks separate approval from mutations", () => {
   for (const [file, id, group] of [
     ["news-deployment.yml", "deploy", "nilay-news-production"],
