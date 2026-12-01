@@ -6,12 +6,15 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const docsRoot = fileURLToPath(new URL('../../', import.meta.url));
-const excluded = new Set([
+const excludedSources = new Set([
   'node_modules',
   '.next',
   '.generated',
   '.git',
+  '.local',
   '.tools',
+  '.turbo',
+  'AGENTS.local.md',
   'out',
   'dist',
   'coverage',
@@ -34,7 +37,7 @@ export async function files(root, relative = '', source = false) {
   for (const entry of await readdir(path.join(root, relative), { withFileTypes: true })) {
     if (
       source &&
-      (excluded.has(entry.name) ||
+      (excludedSources.has(entry.name) ||
         entry.name.startsWith('.env') ||
         entry.name.endsWith('.tsbuildinfo') ||
         entry.name === 'next-env.d.ts')
