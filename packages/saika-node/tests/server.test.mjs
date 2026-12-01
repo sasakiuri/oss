@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { verifyOfflineDeskGrants } from './support/offline-desk-grants.mjs';
 import { verifyOfficialsReports } from './support/officials-reports.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -225,6 +226,10 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
   const record = (await call('GET', '/resources/cases/' + fixture.caseId)).body;
   assert.deepEqual(record.received.occurredSource, originalClock);
   assert.deepEqual(record.synchronizedSource, fixture.synchronizedSource);
+  await t.test(
+    'an offline records desk honors local revocation and its shift expiry before resuming filings',
+    (subtest) => verifyOfflineDeskGrants(subtest, { dir, grant, call, filing, record }),
+  );
   const scopedDocument = '/blobs/' + digest + '/cases/' + fixture.caseId;
   assert.equal((await call('GET', scopedDocument)).status, 404);
   saveGrants(grant);

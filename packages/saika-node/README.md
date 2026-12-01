@@ -97,6 +97,13 @@ and validity period. Repeat the original issue command with the original token
 file to verify it against the saved grant. `REVOKED` and `EXPIRED` identify
 credentials that require a new approved grant for future access.
 
+An offline records Node uses its own grant registry. Revocation at another office
+takes effect here when the local administrator records it. When a revocation
+notice arrives, identify the grant by its ID and revoke it on this Node.
+Until then its original scope and expiry apply. At expiry the clerk needs a
+newly authorized grant. Keep the source filing and check its receipt before
+resubmitting a request that expired during the interruption.
+
 For Director's records desk and the receipt-evidence client profiles, record an
 independently confirmed `serverPublicKeySha256` alongside the workspace and
 meet IDs. Use the 64 lowercase hex digits of SHA-256 over the Node certificate's
