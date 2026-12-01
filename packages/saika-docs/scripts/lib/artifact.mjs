@@ -28,6 +28,7 @@ export const qualityReports = {
   storybook: 'reports/storybook/storybook.xml',
 };
 export const sha256 = (data) => createHash('sha256').update(data).digest('hex');
+export const diagramAssetStem = (source) => `diagrams/${sha256(source.trim())}`;
 export async function files(root, relative = '', source = false) {
   const output = [];
   for (const entry of await readdir(path.join(root, relative), { withFileTypes: true })) {

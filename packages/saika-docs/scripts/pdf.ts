@@ -5,7 +5,7 @@ import { rm, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { chromium } from '@playwright/test';
 
 // @ts-expect-error Shared artifact helpers.
-import { sha256, sourceIdentity } from './lib/artifact.mjs';
+import { diagramAssetStem, sourceIdentity } from './lib/artifact.mjs';
 // @ts-expect-error Shared Node script has no declaration file.
 import { startServer } from './server.mjs';
 
@@ -43,14 +43,14 @@ try {
         svg: node.querySelector('svg')?.outerHTML ?? '',
       })),
     )
-  ).map((diagram) => ({ ...diagram, hash: sha256(diagram.source.trim()) }));
+  ).map((diagram) => ({ ...diagram, assetStem: diagramAssetStem(diagram.source) }));
   for (const [index, diagram] of diagrams.entries()) {
-    if (!diagram.svg) throw new Error('A Mermaid diagram did not render');
-    await writeFile(`${output}/diagrams/${diagram.hash}.svg`, diagram.svg);
+    if (!diagram.svg) throw new Error('A diagram did not render');
+    await writeFile(`${output}/${diagram.assetStem}.svg`, diagram.svg);
     await page
       .locator('[data-diagram-source] svg')
       .nth(index)
-      .screenshot({ path: `${output}/diagrams/${diagram.hash}.png` });
+      .screenshot({ path: `${output}/${diagram.assetStem}.png` });
   }
   await page.evaluate(() => {
     const sections = [...document.querySelectorAll<HTMLElement>('[data-document-href]')];
@@ -120,7 +120,7 @@ try {
   // WeasyPrint does not render SVG foreignObject labels. Reuse browser-rendered
   // PNGs in the standalone HTML while retaining vector diagrams in Chromium PDF.
   for (const diagram of diagrams) {
-    const png = (await readFile(`${output}/diagrams/${diagram.hash}.png`)).toString('base64');
+    const png = (await readFile(`${output}/${diagram.assetStem}.png`)).toString('base64');
     book = book.replace(diagram.svg, `<img alt="文書内の図" src="data:image/png;base64,${png}">`);
   }
   const html = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>Saika マニュアル</title><style>${css.join('\n')}</style></head><body>${book}</body></html>`;

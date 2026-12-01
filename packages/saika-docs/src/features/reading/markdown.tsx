@@ -14,7 +14,7 @@ import remarkGfm from 'remark-gfm';
 import remarkGithubBlockquoteAlert from 'remark-github-blockquote-alert';
 import remarkMath from 'remark-math';
 
-import { remarkCodeMeta } from '@/entities/document/code-meta';
+import { diagramFormats, remarkCodeMeta } from '@/entities/document/code-meta';
 import type { DocumentRecord } from '@/entities/document/model';
 import { remarkDocumentLinks } from '@/entities/document/parse';
 import { readServerEnv } from '@/shared/config/env';
@@ -22,6 +22,8 @@ import { readServerEnv } from '@/shared/config/env';
 import { CodeBlock } from './code-block';
 import { DotChart } from './dot-chart';
 import { MermaidChart } from './mermaid-chart';
+
+const diagramLanguages = [...diagramFormats.keys()];
 
 export function DocumentMarkdown({ document }: { document: DocumentRecord }) {
   const env = readServerEnv();
@@ -63,7 +65,7 @@ export function DocumentMarkdown({ document }: { document: DocumentRecord }) {
             },
           ],
           rehypeKatex,
-          [rehypeHighlight, { detect: false, ignoreMissing: true, plainText: ['mermaid', 'dot', 'graphviz'] }],
+          [rehypeHighlight, { detect: false, ignoreMissing: true, plainText: diagramLanguages }],
         ]}
         // rehype-sanitize prefixes every id once, so footnote ids are created without a prefix.
         remarkRehypeOptions={{ clobberPrefix: '', footnoteLabel: '脚注', footnoteBackLabel: '本文へ戻る' }}
@@ -114,9 +116,10 @@ export function DocumentMarkdown({ document }: { document: DocumentRecord }) {
               ? String(classes.find((name) => String(name).startsWith('language-')) ?? '').replace('language-', '')
               : '';
             const source = node ? toString(node) : '';
-            return ['dot', 'graphviz'].includes(language) ? (
+            const diagram = diagramFormats.get(language);
+            return diagram === 'dot' ? (
               <DotChart source={source} />
-            ) : language === 'mermaid' ? (
+            ) : diagram === 'mermaid' ? (
               <MermaidChart source={source} />
             ) : (
               <CodeBlock
