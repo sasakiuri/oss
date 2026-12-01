@@ -226,6 +226,105 @@ test('operator-verified enrollment and revocation', async (t) => {
       assert.equal(ledger()[0].revocationAuthorizationRef, revoke.authorizationRef);
     },
   );
+  await t.test('reconciles interrupted issuance by grant ID across the durable authorization boundary', async () => {
+    const req = { ...request, grantId: randomUUID() };
+    json('recover-node.json', { ...config, grants: 'recover-grants.json' });
+    json('recover-grants.json', []);
+    json('recover-request.json', req);
+    const options = { config: file('recover-node.json'), request: file('recover-request.json') };
+    const baseArgs = ['--config', options.config, '--request', options.request];
+    const issueArgs = (token) => [
+      cli,
+      'issue',
+      ...baseArgs,
+      '--certificate',
+      opts.certificate,
+      '--token-file',
+      file(token),
+    ];
+    const status = async () => JSON.parse((await invoke(process.execPath, [cli, 'status', ...baseArgs])).stdout);
+    const crashProbe = file('stop-on-publish.cjs');
+    writeFileSync(
+      crashProbe,
+      `
+      const fs = require('node:fs');
+      const rename = fs.renameSync;
+      fs.renameSync = function (src, dest) {
+        if (dest === process.env.TEST_ENROLLMENT_LEDGER) {
+          if (process.env.TEST_ENROLLMENT_PHASE === 'after') rename(src, dest);
+          process.exit(86);
+        }
+        return rename(src, dest);
+      };
+      require('node:module').syncBuiltinESMExports();
+    `,
+    );
+    const stop = (phase, token) =>
+      assert.rejects(
+        invoke(process.execPath, ['--require', crashProbe, ...issueArgs(token)], {
+          env: { ...process.env, TEST_ENROLLMENT_LEDGER: file('recover-grants.json'), TEST_ENROLLMENT_PHASE: phase },
+        }),
+        { code: 86 },
+      );
+    await stop('before', 'interrupted.token');
+    assert.ok(existsSync(file('interrupted.token')));
+    const initial = await status();
+    assert.deepEqual(initial, { grantId: req.grantId, workspaceId, meetId, state: 'NOT_ISSUED' });
+    const authenticate = (token) =>
+      identify(
+        {
+          headers: { authorization: 'Bearer ' + readFileSync(file(token), 'utf8').trim() },
+          socket: { authorized: true, getPeerCertificate: () => ({ fingerprint256: certificate.fingerprint256 }) },
+        },
+        { ...config, grants: file('recover-grants.json') },
+      );
+    assert.throws(() => authenticate('interrupted.token'), { code: 'ACCESS_DENIED' });
+    await stop('after', 'replacement.token');
+    const active = await status();
+    assert.deepEqual(active, {
+      ...initial,
+      state: 'ACTIVE',
+      principalId: req.principalId,
+      permission: req.permission,
+      validFrom: req.validFrom,
+      validUntil: req.validUntil,
+    });
+    assert.equal(authenticate('replacement.token').principalId, req.principalId);
+    assert.throws(() => authenticate('interrupted.token'), { code: 'ACCESS_DENIED' });
+    assert.equal((await invoke(process.execPath, issueArgs('replacement.token'))).stdout.trim(), 'already-issued');
+    assert.equal(JSON.parse(readFileSync(file('recover-grants.json'))).length, 1);
+    const savedLedger = JSON.parse(readFileSync(file('recover-grants.json')));
+    const earlier = (offset) => new Date(Date.now() + offset).toISOString();
+    for (const [state, from, until] of [
+      ['SCHEDULED', 3600000, 7200000],
+      ['EXPIRED', -7200000, -3600000],
+    ]) {
+      const timed = { ...savedLedger[0], validFrom: earlier(from), validUntil: earlier(until) };
+      json('time-grants.json', [timed]);
+      json('time-node.json', { ...config, grants: 'time-grants.json' });
+      assert.deepEqual(enroll('status', { ...options, config: file('time-node.json') }), {
+        ...active,
+        state,
+        validFrom: timed.validFrom,
+        validUntil: timed.validUntil,
+      });
+    }
+    const revocation = {
+      grantId: req.grantId,
+      operatorId: req.operatorId,
+      authorizationRef: req.authorizationRef,
+      workspaceId,
+      meetId,
+    };
+    json('recover-revoke.json', revocation);
+    assert.equal(enroll('revoke', { ...options, request: file('recover-revoke.json') }), 'revoked');
+    assert.deepEqual(await status(), { ...active, state: 'REVOKED' });
+    await assert.rejects(invoke(process.execPath, issueArgs('revoked-retry.token')));
+    assert.equal(existsSync(file('revoked-retry.token')), false);
+    assert.throws(() => authenticate('replacement.token'), { code: 'ACCESS_DENIED' });
+    json('recover-request.json', { ...req, meetId: randomUUID() });
+    await assert.rejects(status(), /scope differs/);
+  });
   await t.test('issuing and renewing a meeting recorder binds the named appointment and generation', () => {
     json('meeting-node.json', { ...config, grants: 'meeting-grants.json' });
     json('meeting-grants.json', []);

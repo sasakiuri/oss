@@ -195,6 +195,32 @@ function readGrants(path) {
   return grants;
 }
 
+function findGrant(grants, request) {
+  const entry = grants.find((item) =>
+    request.grantId !== undefined
+      ? item.grantId === request.grantId
+      : (item.tokenSha256 ?? item.revokedTokenSha256) === request.tokenSha256,
+  );
+  if (entry && (entry.workspaceId !== request.workspaceId || entry.meetId !== request.meetId))
+    throw new Error('Grant belongs to another installation scope');
+  return entry;
+}
+
+function grantStatus(ledger, request) {
+  const { grantId, workspaceId, meetId } = request;
+  validateRecord('Id', grantId);
+  const identity = { grantId, workspaceId, meetId };
+  const entry = findGrant(readGrants(ledger), request);
+  if (!entry) return { ...identity, state: 'NOT_ISSUED' };
+  const { principalId, permission, validFrom, validUntil } = entry;
+  const now = Date.now();
+  let state = 'ACTIVE';
+  if (entry.revokedAt) state = 'REVOKED';
+  else if (now >= Date.parse(validUntil)) state = 'EXPIRED';
+  else if (now < Date.parse(validFrom)) state = 'SCHEDULED';
+  return { ...identity, state, principalId, permission, validFrom, validUntil };
+}
+
 /** Change only the local authorization file. A previously checked certificate grants no rights on its own. */
 export function enroll(action, { config: configFile, request: requestFile, certificate, tokenFile }) {
   const config = JSON.parse(readFileSync(configFile, 'utf8'));
@@ -207,6 +233,10 @@ export function enroll(action, { config: configFile, request: requestFile, certi
   }
   validateRecord('Id', request.operatorId);
   requiredText(request.authorizationRef, 'authorizationRef');
+  if (action === 'status') {
+    if (certificate || tokenFile) throw new Error('Status uses the grant ID in the request file');
+    return grantStatus(ledger, request);
+  }
   let terms;
   if (action === 'issue') {
     for (const key of ['grantId', 'principalId']) validateRecord('Id', request[key]);
@@ -244,7 +274,7 @@ export function enroll(action, { config: configFile, request: requestFile, certi
     if (request.grantId !== undefined) validateRecord('Id', request.grantId);
     else if (!tokenHash.test(request.tokenSha256)) throw new Error('Invalid bearer hash');
   } else {
-    throw new Error('Expected issue or revoke');
+    throw new Error('Expected issue, revoke or status');
   }
 
   // The OS releases SQLite's writer lock even on process death. Always read the latest file inside the lock.
@@ -252,14 +282,7 @@ export function enroll(action, { config: configFile, request: requestFile, certi
   try {
     lock.exec('PRAGMA busy_timeout=10000; BEGIN IMMEDIATE');
     const grants = readGrants(ledger);
-    const entry = grants.find((item) =>
-      request.grantId !== undefined
-        ? item.grantId === request.grantId
-        : (item.tokenSha256 ?? item.revokedTokenSha256) === request.tokenSha256,
-    );
-    if (entry && (entry.workspaceId !== request.workspaceId || entry.meetId !== request.meetId)) {
-      throw new Error('Grant belongs to another installation scope');
-    }
+    const entry = findGrant(grants, request);
     if (action === 'revoke') {
       if (!entry) throw new Error('Grant not found');
       if (entry.revokedAt) return 'already-revoked';
@@ -312,9 +335,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     });
     if (positionals.length !== 1 || !values.config || !values.request)
       throw new Error(
-        'Usage: enrollment.mjs issue|revoke --config node.json --request request.json [--certificate client.pem --token-file new.token]',
+        'Usage: enrollment.mjs issue|revoke|status --config node.json --request request.json [--certificate client.pem --token-file new.token]',
       );
-    console.log(enroll(positionals[0], { ...values, tokenFile: values['token-file'] }));
+    const result = enroll(positionals[0], { ...values, tokenFile: values['token-file'] });
+    console.log(positionals[0] === 'status' ? JSON.stringify(result) : result);
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;
