@@ -16,7 +16,7 @@ import { InlineError } from '../shared/common/InlineError';
 import { blockInputClass } from '../shared/common/formClasses';
 import { ReceiptHistoryItem } from './ReceiptHistoryItem';
 import { readEvidenceRefs, readTimeEvidence } from './receiptEvidence';
-import { TimeEvidenceFields } from './TimeEvidenceFields';
+import { SourceTimeInput, SourceZoneField, TimeEvidenceFields } from './TimeEvidenceFields';
 
 function createCommand(payload: PartyCommand['payload']): PartyCommand {
   return { commandId: crypto.randomUUID(), expiresAt: new Date(Date.now() + 60_000).toISOString(), payload };
@@ -35,7 +35,8 @@ export function PartySubmissions({ session, receipt }: { session: DeskSession; r
   const [busy, setBusy] = useState(false);
   const alive = useRef(true),
     working = useRef(false);
-  const form = useRef<HTMLFormElement>(null);
+  const [formKey, setFormKey] = useState(0);
+  const [sourceZone, setSourceZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
   const [kind, setKind] = useState<PartyCommand['payload']['submissionKind']>('STATEMENT');
 
   useEffect(() => {
@@ -132,7 +133,7 @@ export function PartySubmissions({ session, receipt }: { session: DeskSession; r
     }
     setPending(null);
     setNotice('Submission recorded for review.');
-    form.current?.reset();
+    setFormKey((key) => key + 1);
     setKind('STATEMENT');
     await refresh(null);
   }
@@ -194,7 +195,7 @@ export function PartySubmissions({ session, receipt }: { session: DeskSession; r
       )}
       {session.canRecordSubmission && receipt.lifecycle !== 'CLOSED' && (
         <form
-          ref={form}
+          key={formKey}
           onSubmit={(e) => {
             e.preventDefault();
             const element = e.currentTarget;
@@ -223,12 +224,11 @@ export function PartySubmissions({ session, receipt }: { session: DeskSession; r
             <Field label="Submission text">
               <textarea className={blockInputClass} name="text" required maxLength={2000} />
             </Field>
-            <Field label="Submission received at (local time)">
-              <input className={blockInputClass} name="receivedAt" type="datetime-local" step="any" />
-            </Field>
+            <SourceZoneField label="Submission source time zone" zone={sourceZone} onChange={setSourceZone} />
+            <SourceTimeInput label="Submission received at (local time)" name="receivedAt" zone={sourceZone} />
             <details>
               <summary>Submission time evidence</summary>
-              <TimeEvidenceFields name="receivedAt" label="Submission receipt" />
+              <TimeEvidenceFields zone={sourceZone} name="receivedAt" label="Submission receipt" />
             </details>
             <Field label="Submission evidence (kind and SHA-256 digest, one per line)">
               <textarea className={blockInputClass} name="evidence" rows={2} />

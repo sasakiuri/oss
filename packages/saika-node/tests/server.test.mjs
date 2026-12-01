@@ -193,6 +193,17 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
   assert.equal((await call('GET', '/blobs/' + digest)).status, 404);
   const fixture = structuredClone(fixtures.find((f) => f.operation === 'RecordCaseReceipt').value.payload);
   fixture.scope.meetId = meetId;
+  const originalClock = { localTime: '2026-11-01T01:30', timeZone: 'America/New_York', offset: '-05:00' };
+  Object.assign(fixture.receiptEvidence, { occurredAt: '2026-11-01T06:30:00.000Z', occurredSource: originalClock });
+  fixture.synchronizedAt = '2026-11-01T05:30:00Z';
+  fixture.synchronizedSource = { ...originalClock, offset: '-04:00' };
+  const inconsistent = {
+    ...fixture,
+    receiptEvidence: { ...fixture.receiptEvidence, occurredAt: '2026-11-01T05:30:00.000Z' },
+  };
+  assert.equal((await send(command('RecordCaseReceipt', inconsistent))).status, 422);
+  const wrongZone = { ...fixture, synchronizedSource: { ...fixture.synchronizedSource, timeZone: 'Asia/Tokyo' } };
+  assert.equal((await send(command('RecordCaseReceipt', wrongZone))).status, 422);
   const beforeFiling = join(dir, 'before-filing');
   const beforeFilingManifest = await createArchive(join(dir, config.database), beforeFiling);
   const filing = command('RecordCaseReceipt', fixture);
@@ -200,6 +211,8 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
   assert.equal(received.status, 200, JSON.stringify(received.body));
   assert.equal(received.body.resultRef.kind, 'cases');
   const record = (await call('GET', '/resources/cases/' + fixture.caseId)).body;
+  assert.deepEqual(record.received.occurredSource, originalClock);
+  assert.deepEqual(record.synchronizedSource, fixture.synchronizedSource);
   const scopedDocument = '/blobs/' + digest + '/cases/' + fixture.caseId;
   assert.equal((await call('GET', scopedDocument)).status, 404);
   saveGrants(grant);

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-import { readEvidenceRefs, readTimeEvidence } from './receiptEvidence';
-import { TimeEvidenceFields } from './TimeEvidenceFields';
+import { readEvidenceRefs, readSourceTime, readTimeEvidence } from './receiptEvidence';
+import { SourceTimeInput, SourceZoneField, TimeEvidenceFields } from './TimeEvidenceFields';
 import { useState } from 'react';
 import {
   caseKinds,
@@ -40,6 +40,7 @@ function buildReceipt(form: HTMLFormElement, context: DeskContext, caseId: strin
   const relationship = nullable('relationship'),
     representativeRef = nullable('representativeRef');
   if (representativeRef && !relationship) throw new Error('Describe the representative relationship.');
+  const synchronized = readSourceTime(data, 'sourceSynchronized');
   const result = receiptPayload.safeParse({
     caseId,
     caseKind: value('caseKind'),
@@ -62,7 +63,8 @@ function buildReceipt(form: HTMLFormElement, context: DeskContext, caseId: strin
     receiptEvidence: readTimeEvidence(data, 'received', now, true),
     incidentTime: readTimeEvidence(data, 'incident', now),
     reportedTime: readTimeEvidence(data, 'reported', now),
-    synchronizedAt: value('sourceSynchronized') ? new Date(value('sourceSynchronized')).toISOString() : null,
+    synchronizedAt: synchronized?.instant ?? null,
+    ...(synchronized && { synchronizedSource: synchronized.source }),
     medium: value('medium'),
     language: nullable('language'),
     sourceReceiptNumber: nullable('sourceNumber'),
@@ -86,6 +88,7 @@ export function ReceiptForm({
 }) {
   const [appealSelected, setAppealSelected] = useState(false);
   const [caseId] = useState(() => crypto.randomUUID());
+  const [sourceZone, setSourceZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
   return (
     <form
       onSubmit={(event) => {
@@ -150,12 +153,9 @@ export function ReceiptForm({
           <Field label="Language of original">
             <input name="language" className={blockInputClass} maxLength={120} />
           </Field>
-          <Field label="Reported at (local time)">
-            <input name="reported" type="datetime-local" step="any" className={blockInputClass} />
-          </Field>
-          <Field label="Received at (local time)">
-            <input name="received" type="datetime-local" step="any" className={blockInputClass} />
-          </Field>
+          <SourceZoneField label="Source time zone" zone={sourceZone} onChange={setSourceZone} />
+          <SourceTimeInput name="reported" label="Reported at (local time)" zone={sourceZone} />
+          <SourceTimeInput name="received" label="Received at (local time)" zone={sourceZone} />
         </div>
         <details>
           <summary>People, original register and scope</summary>
@@ -177,12 +177,12 @@ export function ReceiptForm({
                 <input className={blockInputClass} name={key} />
               </Field>
             ))}
-            <Field label="Original synchronized at (local time)">
-              <input name="sourceSynchronized" type="datetime-local" step="any" className={blockInputClass} />
-            </Field>
-            <Field label="Incident at (local time)">
-              <input name="incident" type="datetime-local" step="any" className={blockInputClass} />
-            </Field>
+            <SourceTimeInput
+              name="sourceSynchronized"
+              label="Original synchronized at (local time)"
+              zone={sourceZone}
+            />
+            <SourceTimeInput name="incident" label="Incident at (local time)" zone={sourceZone} />
           </div>
           <p className="mt-2 text-xs">
             Enter IDs for the selected scope. Leave unknown times and unidentified persons blank.
@@ -190,9 +190,9 @@ export function ReceiptForm({
         </details>
         <details>
           <summary>Time sources and uncertainty</summary>
-          <TimeEvidenceFields name="reported" label="Report" />
-          <TimeEvidenceFields name="received" label="Receipt" />
-          <TimeEvidenceFields name="incident" label="Incident" />
+          <TimeEvidenceFields zone={sourceZone} name="reported" label="Report" />
+          <TimeEvidenceFields zone={sourceZone} name="received" label="Receipt" />
+          <TimeEvidenceFields zone={sourceZone} name="incident" label="Incident" />
         </details>
         <details>
           <summary>Evidence references</summary>

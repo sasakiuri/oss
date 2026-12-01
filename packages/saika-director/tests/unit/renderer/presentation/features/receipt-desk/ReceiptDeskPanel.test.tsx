@@ -224,3 +224,55 @@ it('preserves independent paper and oral time evidence on a late entry, includin
   });
   expect(payload.synchronizedAt).toBeNull();
 });
+
+it('requires the original offset for a repeated local time and refuses a skipped venue time', async () => {
+  arrange('ACTIVE');
+  fireEvent.change(await screen.findByLabelText('Original statement'), {
+    target: { value: 'Paper report from the other venue.' },
+  });
+  const set = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  set('Scope', 'MEET');
+  set('Submission medium', 'PAPER');
+  set('Source time zone', 'America/New_York');
+  set('Reported at (local time)', '2026-03-08T02:30');
+  const record = () => fireEvent.click(screen.getByRole('button', { name: 'Record receipt' }));
+  record();
+  expect(await screen.findByText(/does not exist in America\/New_York/)).toBeInTheDocument();
+  set('Reported at (local time)', '2026-11-01T01:30');
+  record();
+  expect(await screen.findByText(/occurs twice/)).toBeInTheDocument();
+  expect(service.receive).not.toHaveBeenCalled();
+  set('Reported at (local time) UTC offset', '-04:00');
+  set('Received at (local time)', '2026-11-01T01:30');
+  set('Received at (local time) UTC offset', '-05:00');
+  service.receive.mockRejectedValueOnce(new Error('Retained locally'));
+  record();
+  await screen.findByText('Retained locally');
+  const { payload } = service.receive.mock.calls[0]![0];
+  expect(payload.reportedTime).toMatchObject({
+    occurredAt: '2026-11-01T05:30:00.000Z',
+    occurredSource: { localTime: '2026-11-01T01:30', timeZone: 'America/New_York', offset: '-04:00' },
+  });
+  expect(payload.receiptEvidence).toMatchObject({
+    occurredAt: '2026-11-01T06:30:00.000Z',
+    occurredSource: { localTime: '2026-11-01T01:30', timeZone: 'America/New_York', offset: '-05:00' },
+  });
+  service.receive.mockResolvedValueOnce({ success: true, data: payload.caseId });
+  service.get.mockResolvedValueOnce({
+    success: true,
+    data: {
+      ...payload,
+      received: payload.receiptEvidence,
+      receiptNumber: id,
+      caseRevision: '1',
+      enteredAt: new Date().toISOString(),
+      admissibility: 'UNDECIDED',
+      lifecycle: 'OPEN',
+    },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Retry receipt' }));
+  expect(
+    await screen.findByText('2026-11-01T05:30:00.000Z · 2026-11-01T01:30-04:00 (America/New_York)'),
+  ).toBeInTheDocument();
+  expect(screen.getByText('2026-11-01T06:30:00.000Z · 2026-11-01T01:30-05:00 (America/New_York)')).toBeInTheDocument();
+});

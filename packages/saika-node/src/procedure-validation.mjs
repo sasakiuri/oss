@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { createHash } from 'node:crypto';
+import { matchesSourceTime, resolveSourceTime } from '@sasakiuri/saika-protocol/v3/source-time';
 import { canonicalizeWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 export function authorityPayloadDigest(value) {
@@ -50,7 +51,32 @@ function validBundleReferences(bundle, requireClosure = bundle.activation !== 'U
   );
 }
 
+// Verify a newly entered source zone against the current timezone database.
+// Archived records use their saved offset for reproducible UTC reconciliation.
+function validReceiptClocks({ payload }) {
+  const times = [payload.receiptEvidence, payload.reportedTime, payload.incidentTime, payload.received].filter(Boolean);
+  const entries = [
+    [payload.synchronizedAt, payload.synchronizedSource],
+    ...times.flatMap((t) => [
+      [t.occurredAt, t.occurredSource],
+      [t.recordedAt, t.recordedSource],
+    ]),
+  ];
+  return entries.every(([instant, source]) => {
+    if (!source) return true;
+    if (!matchesSourceTime(instant, source)) return false;
+    resolveSourceTime(source.localTime + source.offset, source.timeZone);
+    return true;
+  });
+}
+
 export const procedureInvariants = {
+  TemporalEvidence: (time) =>
+    matchesSourceTime(time.occurredAt, time.occurredSource) && matchesSourceTime(time.recordedAt, time.recordedSource),
+  ProcedureCase: (filing) => matchesSourceTime(filing.synchronizedAt, filing.synchronizedSource),
+  RecordCaseReceiptCommand: validReceiptClocks,
+  RecordAppealReceiptCommand: validReceiptClocks,
+  RecordPartySubmissionCommand: validReceiptClocks,
   EventRuleManifest: (manifest) => orderedPolicyPins(manifest.authorityPolicyPins),
   ProcedureBundle: validBundleReferences,
   NoticePolicy: (policy) => policy.purpose !== 'INFORMATION' || policy.deadlinePolicyId === null,

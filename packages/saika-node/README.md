@@ -260,6 +260,14 @@ identity. The clerk records the source and physical custody separately.
 
 ### Record case fees during a payment outage
 
+For office filings, `occurredAt`, `recordedAt` and `synchronizedAt` are UTC.
+To retain a source clock, include the corresponding optional `occurredSource`,
+`recordedSource` or `synchronizedSource` with its local wall time, time zone
+and numeric offset. For example, `2026-11-01T01:30` in `America/New_York`
+with offset `-04:00` corresponds to `05:30Z`. The same wall time with
+`-05:00` corresponds to `06:30Z`. Intake verifies the zone and instant.
+Archived records retain the supplied offset when viewed in another locale.
+
 The clerk files the original protest or appeal and gives the party its receipt number
 even if the payment terminal is unavailable. The cashier records each liability,
 payment, refund, retention or authorized waiver separately. The official responsible

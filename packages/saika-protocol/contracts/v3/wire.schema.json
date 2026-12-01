@@ -967,6 +967,12 @@
           },
           "minItems": 0,
           "maxItems": 64
+        },
+        "occurredSource": {
+          "$ref": "#/$defs/SourceLocalTime"
+        },
+        "recordedSource": {
+          "$ref": "#/$defs/SourceLocalTime"
         }
       },
       "required": [
@@ -1506,6 +1512,9 @@
         },
         "deskActions": {
           "$ref": "#/$defs/CaseDeskActions"
+        },
+        "synchronizedSource": {
+          "$ref": "#/$defs/SourceLocalTime"
         }
       },
       "required": [
@@ -7288,6 +7297,9 @@
                   "type": "null"
                 }
               ]
+            },
+            "synchronizedSource": {
+              "$ref": "#/$defs/SourceLocalTime"
             }
           },
           "required": [
@@ -8718,6 +8730,9 @@
                   "type": "null"
                 }
               ]
+            },
+            "synchronizedSource": {
+              "$ref": "#/$defs/SourceLocalTime"
             }
           },
           "required": [
@@ -13846,6 +13861,31 @@
         "reportedTime",
         "facts",
         "evidenceRefs"
+      ],
+      "additionalProperties": false
+    },
+    "SourceLocalTime": {
+      "type": "object",
+      "properties": {
+        "localTime": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d{1,3})?)?$"
+        },
+        "timeZone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "\\S"
+        },
+        "offset": {
+          "type": "string",
+          "pattern": "^[+-](?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$"
+        }
+      },
+      "required": [
+        "localTime",
+        "timeZone",
+        "offset"
       ],
       "additionalProperties": false
     }
