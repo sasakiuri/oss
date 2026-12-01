@@ -137,6 +137,43 @@ test('fresh evidence invalidates deliberation, a conflict holds participation, a
   f.apply('ResolveConflictDeclaration', resolution, f.officials[1]);
   assert.equal(f.entries.getCase(f.workspace, f.clerk, f.caseId).caseRevision, '5');
 });
+test('a referral proposal requires stated findings, reasoning and an identifiable adopted clause', (t) => {
+  const f = setup(t);
+  f.route();
+  const cut = f.freeze();
+  for (const field of ['findings', 'reasoning']) {
+    assert.throws(
+      () =>
+        f.proposal(cut, (p) => {
+          p[field] = '　 ';
+        }),
+      { code: 'DECISION_BASIS_REQUIRED' },
+    );
+  }
+  for (const field of ['edition', 'clause']) {
+    const ref = { ...f.policy.ruleRefs[0], [field]: '　 ' };
+    const incomplete = setup(t, { ruleRefs: [ref] });
+    incomplete.route();
+    const frozen = incomplete.freeze();
+    assert.throws(() => incomplete.proposal(frozen), { code: 'DECISION_BASIS_REQUIRED' });
+  }
+  assert.throws(
+    () =>
+      f.proposal(cut, (p) => {
+        p.ruleRefs = [{ ...p.ruleRefs[0], clause: 'Unadopted clause' }];
+      }),
+    { code: 'PROPOSAL_POLICY_MISMATCH' },
+  );
+  assert.equal(f.entries.getCase(f.workspace, f.clerk, f.caseId).decisionHeadId, null);
+  assert.deepEqual(f.store.list(f.workspace, f.officials[0], 'decision-proposals', null, 10), []);
+  const proposal = f.proposal(cut);
+  const meeting = f.convene(cut, proposal, f.panel(cut));
+  const votes = [meeting.vote(f.officials[0], 'YES'), meeting.vote(f.officials[1], 'YES')];
+  const ruling = meeting.issue(meeting.close(2), votes);
+  assert.equal(ruling.proposal.reasoning, proposal.reasoning);
+  assert.deepEqual(ruling.proposal.ruleRefs, f.policy.ruleRefs);
+});
+
 test('a new appointment generation, mandatory missing advice and unauthorized effect targets each stop newly issued decisions', (t) => {
   const f = setup(t, { requiredConsultationRoles: ['TECHNICAL_DELEGATE'] });
   f.route();
@@ -478,13 +515,13 @@ function individualReview(t, overrides) {
     externalVerificationId: null,
     consultationIds: [],
   };
-  const issue = (auth = {}, actor = f.officials[0]) =>
+  const issue = (auth = {}, actor = f.officials[0], proposal = p) =>
     f.apply(
       'IssueDecision',
       {
-        proposalId: p.proposalId,
-        proposalDigest: p.proposalDigest,
-        expectedCaseRevision: p.expectedCaseRevision,
+        proposalId: proposal.proposalId,
+        proposalDigest: proposal.proposalDigest,
+        expectedCaseRevision: proposal.expectedCaseRevision,
         expectedDecisionHeadId: null,
         authority: { ...authority, ...auth },
       },
@@ -492,6 +529,32 @@ function individualReview(t, overrides) {
     );
   return { f, cut, p, issue };
 }
+
+test('an incomplete proposal recorded by an earlier version stays readable and cannot be issued', (t) => {
+  const { f, p, issue } = individualReview(t);
+  const { proposalDigest, ...facts } = { ...p, proposalId: id(), reasoning: '　' };
+  const legacy = { ...facts, proposalDigest: digest(facts) };
+  f.db
+    .prepare(
+      'INSERT INTO procedure_records (workspace,case_id,kind,id,version,actor,entered_at,record) VALUES (?,?,?,?,1,?,?,?)',
+    )
+    .run(
+      f.workspace,
+      f.caseId,
+      'decision-proposals',
+      legacy.proposalId,
+      f.officials[0].personId,
+      new Date(fixtureTime).toISOString(),
+      JSON.stringify(legacy),
+    );
+  const read = (kind) => f.store.get(f.workspace, f.officials[0], kind, legacy.proposalId);
+  assert.deepEqual(read('decision-proposals'), legacy);
+  assert.equal(read('individual-reviews').state, 'CASE_STALE');
+  assert.throws(() => issue({}, f.officials[0], legacy), { code: 'DECISION_BASIS_REQUIRED' });
+  assert.equal(f.entries.getCase(f.workspace, f.clerk, f.caseId).decisionHeadId, null);
+  assert.ok(issue().id);
+  assert.deepEqual(read('decision-proposals'), legacy);
+});
 
 test('individual issuance binds the authenticated person and current generation without any panel or proxy votes', (t) => {
   const { f, cut, p, issue } = individualReview(t);
