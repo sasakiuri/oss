@@ -9,12 +9,15 @@ import { SqliteEventResultPresence } from './infra/SqliteEventResultPresence';
 import { SqliteFiringPointAssignmentRepository } from './infra/SqliteFiringPointAssignmentRepository';
 import { SqliteParticipantRepository } from './infra/SqliteParticipantRepository';
 
+import { ParticipantRosterImport } from './infra/ParticipantRosterImport';
+
 export const championshipModule = defineModule({
   name: 'championship',
   deps: ['database', 'queryBus', 'ipcRouter', 'competitionTypeRegistry'],
   register(ctx) {
     const { database, queryBus, ipcRouter, competitionTypeRegistry } = ctx;
 
+    const roster = new ParticipantRosterImport(database);
     const service = new ChampionshipService({
       championships: new SqliteChampionshipRepository(database),
       events: new SqliteEventRepository(database, competitionTypeRegistry),
@@ -38,6 +41,9 @@ export const championshipModule = defineModule({
       createEvent: async (input) => service.createEvent(input),
       updateEvent: async (input) => service.updateEvent(input),
       deleteEvent: async (input) => service.deleteEvent(input),
+      previewRosterImport: async (input) => roster.preview(input),
+      applyRosterImport: async (input) => roster.apply(input),
+      getRosterImportHistory: async (input) => roster.history(input),
       saveParticipants: async (input) => service.saveParticipants(input),
       saveFiringPointAssignments: async (input) => service.saveFiringPointAssignments(input),
 
