@@ -1,0 +1,327 @@
+# Saika Node
+
+Saika Node stores private competition records independently of the desktop windows.
+It serves the version 3 API over HTTPS and uses a local SQLite ledger for case receipts,
+subsequent submissions, command results and evidence file content.
+
+## Run the service
+
+Use the repository's Node.js 24.16.0 and install the workspace dependencies. Start the
+service under a dedicated operating-system account. Give only that account access to
+the data directory and TLS private key. The service creates a new database in a directory
+that already exists. Keep the database and its WAL on local storage. On POSIX systems
+use a private data directory (mode 0700).
+
+Supply a server certificate, its private key, the CA for enrolled client certificates and
+the operator-managed grants file. Paths in the configuration resolve relative to that
+file. The example reserves 1 GiB for blobs and allows one hour to finish each upload.
+
+```json
+{
+  "host": "127.0.0.1",
+  "port": 8443,
+  "mode": "ACTIVE",
+  "workspaceId": "00000000-0000-4000-8000-000000000001",
+  "meetId": "00000000-0000-4000-8000-000000000002",
+  "profileId": "00000000-0000-4000-8000-000000000003",
+  "database": "data/ledger.sqlite3",
+  "ca": "tls/client-ca.pem",
+  "cert": "tls/node.pem",
+  "key": "tls/node.key",
+  "grants": "grants.json",
+  "blobQuotaBytes": 1073741824,
+  "uploadLifetimeMs": 3600000
+}
+```
+
+```sh
+npm start --workspace=@sasakiuri/saika-node -- --config /path/to/node.json
+```
+
+For Linux service management, the [systemd unit](./deploy/saika-node.service) runs the
+checkout from `/opt/saika` as `saika-node`. With that unit, configure an absolute database
+path under `/var/lib/saika-node`, make Node.js 24.16.0 available on the service account’s PATH,
+and place the node configuration under `/etc/saika-node`. Stop the service with SIGTERM
+to drain requests and close the ledger.
+
+A grant binds a workspace, meet, account UUID, client certificate fingerprint, SHA-256
+of a bearer token, permission and validity interval. Requests require the corresponding
+client certificate and bearer token. The service reads the current grants for every
+request. An empty grants array denies access. The account that enters a receipt and the
+official who received the original filing may be different people.
+
+### Enroll or revoke an operator
+
+After independently checking the client's certificate fingerprint, identity and authority,
+use the local enrollment command. It requires OpenSSL. Provision `grants.json` as a private
+JSON array (initially `[]`). Supply an issue request with `grantId`, `operatorId`,
+`authorizationRef`, `workspaceId`, `meetId`, `principalId`, `permission`,
+`certificateFingerprint256`, `validFrom` and `validUntil`. Use UUIDs for identities,
+UTC timestamps and the colon-separated SHA-256 fingerprint from the independent check.
+
+```sh
+node packages/saika-node/src/enrollment.mjs issue --config node.json --request issue.json --certificate client.pem --token-file new-clerk.token
+node packages/saika-node/src/enrollment.mjs revoke --config node.json --request revoke.json
+```
+
+The issue command writes the new bearer only to the specified new private file. Transfer
+it to the designated client through the operator's credential channel. The revocation
+request identifies the grant, operator, authorization basis, workspace and meet. A client
+needs separate grants for each permission it uses. A case-clerk grant can include an
+independently confirmed `personId`. Receipts and submissions always record the
+authenticated account. They record the clerk's person ID only when the grant supplies it.
+
+### Prepare an offline installation
+
+On the build machine use the Node and npm versions pinned in the root package manifest.
+Populate the npm cache with the repository's `npm ci`, then run the following from the checkout.
+Use a new output directory for each build.
+
+```sh
+npm run pack:office --workspace=@sasakiuri/saika-node -- --output ./office-release
+```
+
+The command installs production dependencies from the repository lock and npm's offline
+cache in a temporary directory. It emits a gzip tar archive and prints its SHA-256.
+The archive includes the service, its administrative CLIs, venue synchronization,
+runtime libraries and licenses. It also records the build tool versions and source lock
+digest in `distribution.json`. The destination needs the matching Node.js 24.16.0 for
+its operating system and architecture. Provision that runtime in advance or bring it on
+the installation media. The enrollment CLI also uses OpenSSL.
+
+Verify the archive against the digest obtained from the build through a trusted channel.
+The following check requires Node.js 24.16.0, tar and OpenSSL. It unpacks a private
+test installation, files a synthetic case over loopback mTLS, restarts the service, and
+checks the saved receipt. The checker removes its temporary credentials and database.
+
+```sh
+npm run verify:office --workspace=@sasakiuri/saika-node -- --archive ./office-release/sasakiuri-saika-node-0.5.0.tgz --sha256 EXPECTED_SHA256 --work ./.local/office-install-check
+```
+
+On the destination, extract into a new directory. To use the supplied Linux service
+unit, stage the contents of the archive's `package/` directory at `/opt/saika`.
+On Windows, `tar.exe -xzf ARCHIVE.tgz` creates the same `package` directory.
+Run the service from the extracted tree using the absolute path to the local configuration.
+
+```sh
+node packages/saika-node/src/main.mjs --config /path/to/node.json
+```
+
+## API
+
+Read `GET /api/v3/capabilities` with the caller's credentials to discover the commands
+available to that caller. The protocol workspace contains the [OpenAPI contract](../saika-protocol/contracts/v3/openapi.yaml).
+The contract also defines operations reserved for later implementation.
+
+- A case clerk can file a receipt, discover their receipts, add a party submission and
+  record a documented external decision. A receipt starts as `OPEN` with admissibility
+  `UNDECIDED`. A withdrawal request or a report of an external decision remains a
+  recorded fact until the competent authority decides its effect.
+- An evidence submitter reserves an upload with its size, digest and scope. Send each
+  chunk to the returned upload's content path with `Content-Type: application/octet-stream`
+  and `Content-Range: bytes START-END/TOTAL`. The maximum chunk size is 1 MiB and the
+  maximum file size is 512 MiB. Read the upload resource to resume from its saved offset.
+  Complete the upload to verify the bytes and enable owner-scoped retrieval by digest.
+- A registrar with a locally verified approval can register draft authority policies and procedure bundles,
+  record appointments, end an appointment and confirm a rule manifest for a specific meet.
+  Each change requires its own independently verified approval and source evidence.
+- Submit commands to `POST /api/v3/commands`. Keep the original command ID and content
+  to retry after a lost response. The command result and its effect commit in the same
+  transaction. Retrieve a saved result at `GET /api/v3/commands/{id}`.
+- `GET /api/v3/resources/{kind}` lists the caller's visible references. Supply the
+  returned `next` as `after` for another page. Follow the same-node `href` for details.
+  Clerk notes are available through their ledger outcome and its `recordDigest`.
+
+### Attach and compare a paper document
+
+A clerk can attach a scan, transcription or other original document to an existing case.
+Use two private client enrollment files for the same HTTPS Node, workspace, meet and
+person. One uses the case-clerk grant and the other uses the evidence-submitter grant.
+Both use the Director enrollment fields `origin`, `workspaceId`, `meetId`, `principalId`,
+`caFile`, `certificateFile`, `keyFile` and `bearerTokenFile`. Resolve credential paths
+relative to their enrollment file.
+
+Prepare a v3 `RecordPartySubmission` command. Use the existing case ID for `targetId`
+and `payload.caseId`, and enter the case revision you reviewed. Set `submissionKind` to
+`EVIDENCE`. Identify the submitting party, describe the origin in `text`, and supply the
+receipt time evidence in `received`. Include one `DOCUMENT` in `evidenceRefs` with the
+`sha256:`-prefixed SHA-256 of the exact source file. Keep the command file private.
+
+```sh
+node packages/saika-node/src/receipt-evidence.mjs submit --clerk clerk.json --submitter evidence.json --file paper-scan.pdf --command filing.json
+node packages/saika-node/src/receipt-evidence.mjs compare --clerk clerk.json --submitter evidence.json --file returned-scan.pdf --case CASE_UUID --entry ENTRY_UUID
+```
+
+Submission returns the case ID, ledger entry ID and verified document digest. An
+interrupted upload resumes when you repeat the same command. If the case revision
+changed, review its latest history before submitting a new command. Verified original
+bytes remain available while the clerk reviews the conflict. Comparison reads the case,
+entry and original bytes using the current grants. Its exit status is 0 for identical
+bytes, 2 for different bytes and 1 for an error. A digest comparison establishes byte
+identity. The clerk records the source and physical custody separately.
+
+### Register an appointment or draft procedure bundle
+
+The operator may set `authorityApprovals` in the node configuration to the path of a
+private JSON array. Each entry authorizes one exact payload and identifies how the
+appointing authority and source documents were verified at the venue. The service reads
+it for each registrar request. A registrar grant alone cannot authorize a change.
+
+Each entry contains `workspaceId`, `meetId`, `principalId`, `authorityId`, `operation`,
+`validFrom`, `validUntil`, `verifiedByPersonId`, `verificationMethod`, `payloadDigest`
+and `evidenceRefs`. Use the `sha256:`-prefixed digest of the canonical payload bytes for
+`payloadDigest`. Reference documents already verified in the same registrar's evidence
+store. Registering an appointment also requires `qualificationEvidenceRefs` and
+`compatibilityEvidenceRefs`. Keep the approval file under the custody of the enrolling
+authority. An ended appointment retains its original term, the end date, reason and
+generation history. The service accepts authority policies and procedure bundles in the draft (`UNVERIFIED`) state.
+
+Registry reads follow the recording account. To inspect a policy, manifest, appointment
+or bundle that you registered, pass its exact revision in the `revision` query parameter.
+The collection lists current revisions registered by your account. An event's adoption
+continues to reference its pinned editions when a different registrar records a later revision.
+
+### Adopt an event procedure and close a ballot
+
+Set `nodeId` and `ownerEpoch` to the installation's persistent UUIDs before opening a
+referral hearing. The ledger checks them on each configured startup. A
+`procedure-official` grant needs the person's independently identified `personId`
+and the explicit `caseIds` assigned to them. Record the person's appointment separately
+with the relevant scope, term and `eligibleFunctions`. Technical access alone conveys
+no power to decide a case.
+
+Use `ConfirmRuleManifest` with the last stored revision (zero for a new manifest) and
+the next revision. Supply the adopted documents, printing, date, category and local
+adoption evidence, the verified calculation file's digest and the exact procedure bundle
+and authority-policy pins. In the registrar's approval add `verifierAttestations`, one
+per verifying appointment, with `appointmentId`, `personId`, `generation` and
+`evidenceRefs`. Each appointment must authorize `ConfirmRuleManifest` and cover the
+event. The immutable registered policy and procedure records become applicable through
+that specific manifest. Templates and examples in the contracts carry no event authority.
+
+In a referral hearing, route the case, record the admissibility finding, freeze its
+evidence and constitute the panel from the verified appointments. The proposal identifies
+the frozen records, the event's policy and the referral destination. Open deliberations
+against that proposal. Each official casts their own ballot. An allowed replacement
+identifies the previous ballot. The appointed closer submits `CloseBallot` with the
+observed ballot revision. Read its `ballot-cuts` resource and supply its ID and digest
+to `IssueDecision`. A later material submission requires a fresh review. The
+implemented decision effect is `REFERRAL_ONLY` for the current case. Recording the
+decision leaves service, dispatch and application for the responsible officials.
+
+The Director ballot desk reads the authenticated official’s `personId` from
+`GET /api/v3/capabilities`. It pins that identity with `If-Saika-Person` on
+subsequent requests. A changed identity returns HTTP 412. The `viewer` on each
+deliberation includes the official's own current vote, permitted actions and,
+after closure, the final ballot IDs. An official appointed solely to close voting
+can read the sealed summary. Officials authorized to issue the decision, and the
+appointed chair eligible to cast a deciding vote, can audit the sealed choices.
+
+To record the referral at its local target, enroll the designated person's client
+certificate with a `procedure-official` grant for this case and `referralOwner`
+containing the registered `nodeId` and `epoch`. The current appointment must cover
+`RecordDecisionApplication`. Submit the issued decision's ID and revision, proposal
+digest, effect ID, target ID and owner pins in an `APPLIED` application receipt.
+Compute `targetSetDigest` from the canonical `affectedTargets` array. In this
+single-target profile, `applicationRevision` is `"1"`. Issuance advances the case
+one revision from the proposal's target pin, and recording the referral advances
+it once more. Supply that second revision as the decimal string `resultingRevision`.
+The Node independently reconstructs both transitions and the digest of the resulting
+case. The referral destination, ID and operator are recorded in the local ledger.
+
+The returned `application-receipts` resource identifies this entry. A currently
+appointed `ConfirmDecisionApplication` official submits the decision ID, revision,
+target set digest and the exact receipt ID in `receiptIds`. The Node checks the live
+case head before changing the decision's application status from `PENDING` to
+`APPLIED`. Service and dispatch require separate evidence. A changed head, owner
+epoch, unresolved stay, rule change, multiple targets or additional effects require
+review. This profile covers a native decision on its own local case with an adopted
+appeal policy specifying `automaticStay: NONE`.
+
+Use `RecordAppealReceipt` to preserve an appeal and the decision identified by the
+appellant. A receipt starts a separate case even when the cited decision is unavailable
+or ordinary appeal is restricted. Admissibility and stays require a separate determination.
+
+### Record dispatch and receipt of a decision
+
+Assign the notifier to the case and give their current appointment the
+`RecordDecisionNotice` function. A clerk or an official in the adopted authority
+roles can record service. The issued decision pins the notice policy and the
+recipients identified by its `recipientSources`. Supported sources are the
+reporter, the representative and the parties with submissions at the decision's
+evidence revision. An incomplete recipient plan leaves service under review.
+
+Submit a `RecordDecisionNotice` command for each dispatch, receipt, refusal or
+failed delivery. Set `service` to identify the event, issued decision revision and
+canonical SHA-256 digest, and the recording appointment and generation. Record the
+channel, recipients, event time and evidence in the notice. For a rendered copy,
+supply its verified `servedContentDigest` and separate evidence of its correspondence
+to the issued version in `copyVerificationRefs`. A receipt identifies the individual
+who received the document and carries service proof or signed minutes. Link a
+follow-up to the dispatch using `sourceNoticeId`. A transport acknowledgement can
+document dispatch. Proxy receipt requires a separate determination.
+
+Read the returned `notices` resource for the recorder, entry time and deadline
+review status. Read `decision-status` for the notice IDs and the recipients whose
+receipt remains outstanding. A deadline policy is recorded for an official's
+determination. Repeated dispatches preserve earlier evidence and start no clock.
+
+### Link filings and hand over a case
+
+In Director, open **Ballot desk**, connect as the assigned official, then select
+**Manage assigned cases**. Each case shows the operations available under your
+current appointment. To link filings, select a routed case and enter the other
+case IDs. Each filing retains its own receipt, claimant and procedural history.
+For an appeal link, select the appeal as the starting case. The Node checks that
+its cited decision belongs to the other case. Reading either filing requires
+separate access.
+
+For a specialist referral, register an `EXTERNAL_RECORD_ONLY` authority policy
+for the case kind with the allowed names in `referralAuthorities`, and adopt it
+in the event's rule manifest. Assign the relevant case IDs and functions
+(`RouteCase`, `LinkCases`, `ReferToExternalAuthority` or `CloseProcedureCase`)
+to the responsible officials through the grant and appointment. At the desk,
+select the adopted procedure, then the receiving authority. A specialist referral
+leaves admissibility undecided. For a panel decision, the receiving authority
+comes from its confirmed local referral effect.
+
+Record delivery and acceptance through the venue's designated channel. To close
+the local filing, supply the receiving person's ID, next action, reason, and
+verified evidence of acceptance and notification. Select **Closed with outstanding
+work** and identify the obligations when follow-up remains. A new submission
+after referral requires a new review and referral before closure. The specialist
+files, linked cases and appeals keep their own status. Case-register replication
+shares the revision and digest with enrolled venues. It does not deliver private
+documents to the receiving authority.
+
+API clients request the assigned official's view using
+`GET /api/v3/resources/cases/{id}?deskActions=1`. Use its current case revision
+for referral and closure, and the returned notice and application references
+for closing an issued referral. Keep the original command ID when retrying after
+an interrupted acknowledgement.
+
+## Back up and restore
+
+The archive includes a consistent SQLite snapshot and a manifest of its identity,
+schema and digest. Blob content lives in the same snapshot. Use separate storage for
+the archive, and keep the server's credentials under independent custody.
+
+```sh
+node packages/saika-node/src/archive.mjs create data/ledger.sqlite3 /archives/meet-01
+node packages/saika-node/src/archive.mjs verify /archives/meet-01
+node packages/saika-node/src/archive.mjs restore /archives/meet-01 /recovery/meet-01
+```
+
+Create and restore require new destination directories. To inspect the restored data,
+point a separate configuration at `/recovery/meet-01/recovery/ledger.sqlite3`, use the
+original workspace and meet IDs, and set `mode` to `RECOVERY`. Both `RECOVERY` and
+`REPLAY` open the database read-only. A restored ledger carries a recovery hold that
+prevents active startup. An archive digest verifies content against the supplied
+manifest. Custody of the manifest and the storage medium establishes its provenance.
+
+## Exchange venue case registers
+
+An ACTIVE Node can replicate case register revisions to enrolled venues in the same
+meet over MQTT 5 with mutual TLS. Configure the source and receiver identities,
+approved directions, broker ACLs and signing keys, then inspect the durable positions
+with `venue:status`. See the [venue exchange setup and wire profile](./venue-exchange.md).

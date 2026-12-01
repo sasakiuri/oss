@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: MIT
+import { describe, expect, it } from 'vitest';
+
+import { canonicalizeWireJson, parseWireJson } from '../src/v3/json';
+
+const encode = (text: string) => new TextEncoder().encode(text);
+const canonical = (text: string) => new TextDecoder().decode(canonicalizeWireJson(encode(text)));
+
+describe('v3 wire JSON', () => {
+  it('sorts decoded ASCII keys lexically at each level and preserves array order', () => {
+    const input = ' \t{ "a": [true, false, null, { "z": 0, "1": 1, "00": 2 }], "2":2, "\\u0031\\u0030":10 }\r\n';
+    const expected = '{"10":10,"2":2,"a":[true,false,null,{"00":2,"1":1,"z":0}]}';
+    expect(canonical(input)).toBe(expected);
+    expect(canonical(expected)).toBe(expected);
+  });
+
+  it('decodes valid surrogate pairs and preserves decomposed and composed text', () => {
+    const input = String.raw`["\uD83D\uDE00","\u00e9","e\u0301","\/\b\f\n\r\t","\"\\","\u0001"]`;
+    expect(canonical(input)).toBe(JSON.stringify(['\u{1F600}', '\u00e9', 'e\u0301', '/\b\f\n\r\t', '"\\', '\u0001']));
+  });
+
+  it('keeps ordinary JSON semantics for keys with prototype names', () => {
+    const value = parseWireJson(encode('{"__proto__":{"constructor":1},"toString":false}'));
+    expect(Object.getPrototypeOf(value)).toBe(Object.prototype);
+    expect(Object.hasOwn(value as object, '__proto__')).toBe(true);
+    expect(canonical('{"toString":false,"__proto__":{"constructor":1}}')).toBe(
+      '{"__proto__":{"constructor":1},"toString":false}',
+    );
+  });
+
+  it('accepts both safe boundaries and serializes signed zero as zero', () => {
+    expect(canonical('[9007199254740991,-9007199254740991,-0]')).toBe('[9007199254740991,-9007199254740991,0]');
+  });
+
+  it.each([
+    '',
+    'true false',
+    'null\u00a0',
+    '+1',
+    '01',
+    '1e0',
+    '-1.0',
+    '9007199254740990.9',
+    '9007199254740992',
+    '-9007199254740993',
+    'NaN',
+    'Infinity',
+    '{"outer":{"a":1,"\\u0061":2}}',
+    '{"__proto__":1,"__proto__":1}',
+    '{"\\u00e9":1}',
+    '{"a":0,}',
+    '{"a" 0}',
+    '{[]:0}',
+    '[1,]',
+    '[0 1]',
+    '[true',
+    '"\\uD800"',
+    '"x\\uDC00"',
+    '"\\q"',
+    '"unterminated',
+    '"raw\nnewline"',
+  ])('rejects disallowed wire JSON %j', (source) => {
+    expect(() => parseWireJson(encode(source))).toThrow();
+  });
+
+  it.each([
+    Uint8Array.of(0x22, 0xc0, 0xaf, 0x22),
+    Uint8Array.of(0x22, 0xed, 0xa0, 0x80, 0x22),
+    Uint8Array.of(0xef, 0xbb, 0xbf, 0x31),
+  ])('rejects malformed UTF-8 and a leading BOM', (bytes) => {
+    expect(() => canonicalizeWireJson(bytes)).toThrow();
+  });
+
+  it('charges the original bytes before decoding, including whitespace and multibyte sequences', () => {
+    const bytes = encode('"\u00e9" ');
+    expect(parseWireJson(bytes, 5)).toBe('\u00e9');
+    expect(() => canonicalizeWireJson(bytes, 4)).toThrow(RangeError);
+    const limit = 256 * 1024;
+    expect(parseWireJson(encode('0'.padStart(limit)))).toBe(0);
+    expect(() => parseWireJson(encode('0'.padStart(limit + 1)))).toThrow(RangeError);
+    for (const invalidLimit of [-1, 0.5, Infinity, NaN, limit + 1]) {
+      expect(() => parseWireJson(bytes, invalidLimit)).toThrow(RangeError);
+    }
+  });
+
+  it('enforces the depth limit before descending into a nested value', () => {
+    const nested = (count: number) => '{"a":['.repeat(count) + 'null' + ']}'.repeat(count);
+    expect(canonical(nested(16))).toBe(nested(16));
+    expect(() => parseWireJson(encode('[' + nested(16) + ']'))).toThrow(RangeError);
+  });
+
+  it('enforces the property and array element limits per container', () => {
+    const properties = Array.from({ length: 1024 }, (_, index) => JSON.stringify(String(index)) + ':0').join(',');
+    const elements = Array<string>(100_000).fill('0').join(',');
+    expect(Object.keys(parseWireJson(encode('{' + properties + '}')) as object)).toHaveLength(1024);
+    expect(() => parseWireJson(encode('{"extra":1,' + properties + '}'))).toThrow(RangeError);
+    expect(parseWireJson(encode('[' + elements + ']'))).toHaveLength(100_000);
+    expect(() => parseWireJson(encode('[1,' + elements + ']'))).toThrow(RangeError);
+  });
+});

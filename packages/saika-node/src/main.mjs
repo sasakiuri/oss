@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: MIT
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { NodeStore } from './node-store.mjs';
+import { createNodeServer } from './server.mjs';
+import { startVenueSync } from './venue-sync/service.mjs';
+import { readVenueConfig } from './venue-sync/wire.mjs';
+import { validateRecord } from './wire.mjs';
+
+export function startNode(filename) {
+  const config = JSON.parse(readFileSync(filename, 'utf8'));
+  for (const key of ['workspaceId', 'meetId', 'profileId']) validateRecord('Id', config[key]);
+  if (config.nodeId !== undefined || config.ownerEpoch !== undefined) {
+    validateRecord('Id', config.nodeId);
+    validateRecord('Id', config.ownerEpoch);
+  }
+  if (!['ACTIVE', 'RECOVERY', 'REPLAY'].includes(config.mode)) throw new Error('Invalid mode.');
+  if (
+    typeof config.host !== 'string' ||
+    !config.host ||
+    !Number.isInteger(config.port) ||
+    config.port < 0 ||
+    config.port > 65535
+  )
+    throw new Error('Specify a listening host and port.');
+  if (
+    !Number.isSafeInteger(config.blobQuotaBytes) ||
+    config.blobQuotaBytes < 1 ||
+    !Number.isSafeInteger(config.uploadLifetimeMs) ||
+    config.uploadLifetimeMs < 1 ||
+    !Number.isFinite(new Date(Date.now() + config.uploadLifetimeMs).getTime())
+  )
+    throw new Error('Specify a positive storage quota and a valid upload lifetime.');
+  const base = dirname(resolve(filename));
+  const localFile = (key) => {
+    if (typeof config[key] !== 'string' || !config[key]) throw new Error(`Missing ${key}.`);
+    return resolve(base, config[key]);
+  };
+  const tls = Object.fromEntries(['cert', 'key', 'ca'].map((key) => [key, readFileSync(localFile(key))]));
+  config.database = localFile('database');
+  config.grants = localFile('grants');
+  if (config.authorityApprovals !== undefined) config.authorityApprovals = localFile('authorityApprovals');
+  if (config.venueSync !== undefined && config.mode === 'ACTIVE')
+    config.venueSync = readVenueConfig(localFile('venueSync'), config);
+  const store = new NodeStore(config);
+  let server, exchange;
+  try {
+    server = createNodeServer(config, tls, store);
+    if (store.venue) exchange = startVenueSync(store.venue);
+  } catch (error) {
+    store.close();
+    throw error;
+  }
+  let closed = false;
+  const closeStore = () => {
+    if (!closed) {
+      closed = true;
+      exchange?.close();
+      store.close();
+    }
+  };
+  server.once('close', closeStore);
+  server.once('error', (error) => {
+    if (!server.listening) closeStore();
+    if (server.listenerCount('error') === 0) throw error;
+  });
+  server.listen(config.port, config.host);
+  return server;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const { values } = parseArgs({ options: { config: { type: 'string' } } });
+  if (!values.config) throw new Error('Usage: npm start -- --config /path/to/node.json');
+  const server = startNode(values.config);
+  const stop = () => {
+    server.close();
+    server.closeIdleConnections();
+  };
+  process.once('SIGINT', stop);
+  process.once('SIGTERM', stop);
+}

@@ -50,3 +50,19 @@ requirement is separate from the display's countdown synchronization checks.
 
 For message changes and compatibility checks, see the
 [contribution guide](../../CONTRIBUTING.md#changing-application-code).
+
+## Version 3
+
+Import wire payload types from `@sasakiuri/saika-protocol/v3`. The schema, reference
+and operation registries, fixtures and OpenAPI document are available under
+`@sasakiuri/saika-protocol/v3/contracts/*`. The restricted JSON reader and canonical
+UTF-8 serializer are available from `@sasakiuri/saika-protocol/v3/json`.
+Use the enrolled Node's capabilities to discover implemented commands.
+
+Run `npm run api:generate -w @sasakiuri/saika-protocol` after editing the schema and
+`npm run api:check -w @sasakiuri/saika-protocol` to verify the generated types and
+operation registry. Shape fixtures exercise the wire format. Appointments, rule adoption,
+private access and the state of the ledger require separate checks.
+
+The [venue case register profile](../saika-node/venue-exchange.md#wire-profile)
+defines the MQTT v3 topics, signed handshake, window and checkpoint digest vector.

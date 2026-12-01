@@ -1,0 +1,321 @@
+// SPDX-License-Identifier: MIT
+import { execFile } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import { createReadStream, createWriteStream } from 'node:fs';
+import {
+  chmod,
+  lstat,
+  mkdir,
+  mkdtemp,
+  open,
+  readFile,
+  readdir,
+  realpath,
+  rename,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { DatabaseSync, backup } from 'node:sqlite';
+import { pipeline } from 'node:stream/promises';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { isDeepStrictEqual, promisify } from 'node:util';
+import { inspectLedger } from './ledger-format.mjs';
+
+const databaseName = 'ledger.sqlite3';
+const manifestName = 'manifest.json';
+
+async function digestFile(file) {
+  const hash = createHash('sha256');
+  let bytes = 0;
+  for await (const chunk of createReadStream(file)) {
+    hash.update(chunk);
+    bytes += chunk.length;
+  }
+  return { sha256: hash.digest('hex'), bytes };
+}
+
+function inspectDatabase(file) {
+  // The snapshot is standalone and checkpointed. Immutable access also avoids creating WAL sidecars on read-only media.
+  const uri = pathToFileURL(file);
+  uri.searchParams.set('immutable', '1');
+  uri.searchParams.set('mode', 'ro');
+  const db = new DatabaseSync(uri.href, { readOnly: true });
+  try {
+    db.exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON');
+    const identity = inspectLedger(db);
+    const integrity = db.prepare('PRAGMA integrity_check').all();
+    if (integrity.length !== 1 || integrity[0].integrity_check !== 'ok')
+      throw new Error('SQLite integrity check failed');
+    if (db.prepare('PRAGMA foreign_key_check').get()) throw new Error('SQLite foreign key check failed');
+    const schema = db.prepare('SELECT type,name,tbl_name,sql FROM sqlite_schema ORDER BY type,name').all();
+
+    let verifiedBlobs = 0;
+    const originals = db.prepare(
+      "SELECT workspace,upload_id,expected_size,expected_digest FROM blob_uploads WHERE state='VERIFIED'",
+    );
+    const chunks = db.prepare(
+      'SELECT start_byte,bytes FROM blob_chunks WHERE workspace=? AND upload_id=? ORDER BY start_byte',
+    );
+    for (const item of originals.iterate()) {
+      let offset = 0;
+      const hash = createHash('sha256');
+      for (const part of chunks.iterate(item.workspace, item.upload_id)) {
+        if (part.start_byte !== offset) throw new Error('Verified blob range is incomplete');
+        hash.update(part.bytes);
+        offset += part.bytes.byteLength;
+      }
+      if (offset !== item.expected_size || `sha256:${hash.digest('hex')}` !== item.expected_digest)
+        throw new Error('Verified blob content differs from ledger');
+      verifiedBlobs++;
+    }
+    return {
+      ...identity,
+      schemaSha256: createHash('sha256').update(JSON.stringify(schema)).digest('hex'),
+      verifiedBlobs,
+    };
+  } finally {
+    db.close();
+  }
+}
+
+async function syncDirectory(dir) {
+  // Windows does not expose POSIX directory fsync. Files are flushed before publication on all platforms.
+  if (process.platform === 'win32') return;
+  const handle = await open(dir, 'r');
+  try {
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+}
+
+async function syncFile(file) {
+  const handle = await open(file, 'r+');
+  try {
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+}
+
+// Create the Windows staging root with a protected DACL at creation. Both files and directories inherit it.
+// Directory.Move publishes the whole tree atomically and refuses even an empty existing destination.
+const privateWindowsDirectory = `
+  $ErrorActionPreference = 'Stop'
+  $stage = $env:SAIKA_ARCHIVE_STAGE
+  $target = $env:SAIKA_ARCHIVE_DESTINATION
+  if ($target) {
+    try { [IO.Directory]::Move($stage, $target) }
+    catch {
+      if ([IO.Directory]::Exists($target) -or [IO.File]::Exists($target)) { exit 17 }
+      throw
+    }
+    exit 0
+  }
+  if ([IO.Directory]::Exists($stage) -or [IO.File]::Exists($stage)) { exit 17 }
+  $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User
+  $acl = [Security.AccessControl.DirectorySecurity]::new()
+  $acl.SetOwner($sid)
+  $acl.SetAccessRuleProtection($true, $false)
+  $inheritance = [Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit'
+  $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($sid, 'FullControl', $inheritance, 'None', 'Allow'))
+  $folder = [IO.Directory]::CreateDirectory($stage, $acl)
+  try {
+    $actual = $folder.GetAccessControl()
+    $type = [Security.Principal.SecurityIdentifier]
+    $rules = @($actual.GetAccessRules($true, $true, $type))
+    if (($folder.Attributes -band [IO.FileAttributes]::ReparsePoint) -or !$actual.AreAccessRulesProtected -or
+        $actual.GetOwner($type).Value -ne $sid.Value -or $rules.Count -ne 1 -or
+        $rules[0].IdentityReference.Value -ne $sid.Value -or $rules[0].AccessControlType -ne 'Allow' -or
+        $rules[0].InheritanceFlags -ne $inheritance -or $rules[0].PropagationFlags -ne 'None' -or
+        $rules[0].FileSystemRights -ne [Security.AccessControl.FileSystemRights]::FullControl) {
+      throw 'The destination does not enforce an owner-only directory ACL.'
+    }
+  } catch {
+    $folder.Delete($false)
+    throw
+  }
+`;
+
+async function windowsDirectory(stage, destination = '') {
+  try {
+    await promisify(execFile)(
+      join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-EncodedCommand',
+        Buffer.from(privateWindowsDirectory, 'utf16le').toString('base64'),
+      ],
+      {
+        windowsHide: true,
+        env: { ...process.env, SAIKA_ARCHIVE_STAGE: stage, SAIKA_ARCHIVE_DESTINATION: destination },
+      },
+    );
+  } catch (error) {
+    if (error.code === 17) throw Object.assign(new Error('Archive destination already exists'), { code: 'EEXIST' });
+    throw new Error('Could not create or publish a private Windows archive directory', { cause: error });
+  }
+}
+
+async function publishDirectory(destination, subdirectory, produce) {
+  const target = resolve(destination);
+  const parent = dirname(target);
+  const windows = process.platform === 'win32';
+  const stage = windows
+    ? join(parent, '.saika-archive-' + randomUUID())
+    : await mkdtemp(join(parent, '.saika-archive-'));
+  if (windows) await windowsDirectory(stage);
+  let reserved = false;
+  try {
+    const files = windows ? join(stage, subdirectory) : stage;
+    if (windows) await mkdir(files);
+    const result = await produce(files);
+    if (windows) {
+      await windowsDirectory(stage, target);
+    } else {
+      await syncDirectory(stage);
+      await mkdir(target, { mode: 0o700 });
+      reserved = true;
+      await rename(stage, join(target, subdirectory));
+      await syncDirectory(target);
+      await syncDirectory(parent);
+    }
+    return result;
+  } catch (error) {
+    if (reserved) await rm(target, { recursive: true, force: true });
+    throw error;
+  } finally {
+    await rm(stage, { recursive: true, force: true });
+  }
+}
+
+async function writePrivateJson(path, value) {
+  await writeFile(path, JSON.stringify(value, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
+  await syncFile(path);
+}
+
+export async function createArchive(database, destination) {
+  return publishDirectory(destination, 'snapshot', async (stage) => {
+    const target = join(stage, databaseName);
+    const live = new DatabaseSync(resolve(database), { readOnly: true });
+    let runtime;
+    try {
+      live.exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; PRAGMA busy_timeout=5000');
+      inspectLedger(live);
+      const version = live.prepare('SELECT sqlite_version() AS version, sqlite_source_id() AS sourceId').get();
+      runtime = { node: process.versions.node, sqlite: version.version, sqliteSourceId: version.sourceId };
+      await backup(live, target);
+    } finally {
+      live.close();
+    }
+    await chmod(target, 0o600);
+    await syncFile(target);
+    const metadata = inspectDatabase(target);
+    const file = await digestFile(target);
+    const manifest = {
+      format: 'saika-node-archive-v1',
+      state: 'COMPLETE',
+      createdAt: new Date().toISOString(),
+      runtime,
+      metadata,
+      file,
+    };
+    await writePrivateJson(join(stage, manifestName), manifest);
+    return manifest;
+  });
+}
+
+export async function verifyArchive(archive) {
+  const snapshot = join(resolve(archive), 'snapshot');
+  if (!(await lstat(snapshot)).isDirectory()) throw new Error('Invalid archive directory');
+  if (!isDeepStrictEqual((await readdir(snapshot)).sort(), [databaseName, manifestName].sort()))
+    throw new Error('Incomplete or unexpected archive contents');
+  const manifestPath = join(snapshot, manifestName);
+  const stat = await lstat(manifestPath);
+  if (!stat.isFile() || stat.size > 65536 || !(await lstat(join(snapshot, databaseName))).isFile())
+    throw new Error('Invalid archive files');
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+  if (
+    manifest?.format !== 'saika-node-archive-v1' ||
+    manifest.state !== 'COMPLETE' ||
+    !Number.isFinite(Date.parse(manifest.createdAt)) ||
+    !manifest.runtime?.node ||
+    !manifest.runtime.sqlite ||
+    !manifest.runtime.sqliteSourceId
+  ) {
+    throw new Error('Invalid or incomplete archive manifest');
+  }
+  const file = join(snapshot, databaseName);
+  if (!isDeepStrictEqual(await digestFile(file), manifest.file)) throw new Error('Archive database checksum mismatch');
+  if (!isDeepStrictEqual(inspectDatabase(file), manifest.metadata))
+    throw new Error('Archive database metadata mismatch');
+  return manifest;
+}
+
+export async function restoreArchive(archive, destination) {
+  const source = await realpath(archive);
+  const target = join(await realpath(dirname(resolve(destination))), basename(resolve(destination)));
+  const relation = relative(source, target);
+  if (!relation || (relation !== '..' && !relation.startsWith('..' + sep) && !isAbsolute(relation))) {
+    throw new Error('Restore destination must be outside the archive');
+  }
+  const original = await verifyArchive(source);
+  return publishDirectory(target, 'recovery', async (stage) => {
+    const data = join(stage, databaseName);
+    // Copy bytes into a newly created file so an imported archive's ACL cannot be copied onto the recovered ledger.
+    await pipeline(
+      createReadStream(join(source, 'snapshot', databaseName)),
+      createWriteStream(data, { flags: 'wx', mode: 0o600 }),
+    );
+    await chmod(data, 0o600);
+    if (!isDeepStrictEqual(await digestFile(data), original.file)) throw new Error('Archive changed during restore');
+    const restoredAt = new Date().toISOString();
+    const db = new DatabaseSync(data);
+    try {
+      db.exec('PRAGMA trusted_schema=OFF; PRAGMA synchronous=FULL; PRAGMA journal_mode=WAL; BEGIN IMMEDIATE');
+      db.exec(`CREATE TABLE IF NOT EXISTS saika_recovery_hold (
+        archive_sha256 TEXT NOT NULL, restored_at TEXT NOT NULL, PRIMARY KEY(archive_sha256,restored_at)
+      ) STRICT`);
+      db.prepare('INSERT INTO saika_recovery_hold(archive_sha256,restored_at) VALUES (?,?)').run(
+        original.file.sha256,
+        restoredAt,
+      );
+      db.exec('COMMIT; PRAGMA wal_checkpoint(TRUNCATE)');
+    } finally {
+      db.close();
+    }
+    await syncFile(data);
+    const metadata = inspectDatabase(data);
+    const file = await digestFile(data);
+    const receipt = {
+      format: 'saika-node-restore-v1',
+      state: 'RECOVERY_HOLD',
+      archiveSha256: original.file.sha256,
+      restoredAt,
+      metadata,
+      file,
+    };
+    await writePrivateJson(join(stage, 'restore.json'), receipt);
+    return receipt;
+  });
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const [command, ...args] = process.argv.slice(2);
+  try {
+    let result;
+    if (command === 'create' && args.length === 2) result = await createArchive(...args);
+    else if (command === 'verify' && args.length === 1) result = await verifyArchive(...args);
+    else if (command === 'restore' && args.length === 2) result = await restoreArchive(...args);
+    else
+      throw new Error(
+        'Usage: archive.mjs create DATABASE NEW_DIRECTORY | verify ARCHIVE | restore ARCHIVE NEW_DIRECTORY',
+      );
+    console.log(JSON.stringify(result, null, 2));
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
+}

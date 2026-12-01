@@ -95,6 +95,10 @@ const config: KnipConfig = {
       ],
       project: ["src/**/*.{ts,tsx}", "tests/**/*.{ts,tsx}"],
     },
+    "packages/saika-node": {
+      // Enrollment and TLS tests use the system OpenSSL executable.
+      ignoreBinaries: ["openssl"],
+    },
     "packages/saika-rules": {
       entry: ["vitest.mutation.config.ts"],
     },

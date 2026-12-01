@@ -1,0 +1,21 @@
+[Unit]
+Description=Saika competition records service
+After=network.target
+
+[Service]
+Type=exec
+User=saika-node
+Group=saika-node
+StateDirectory=saika-node
+StateDirectoryMode=0700
+WorkingDirectory=/opt/saika
+ExecStart=/usr/bin/env node /opt/saika/packages/saika-node/src/main.mjs --config /etc/saika-node/node.json
+Restart=on-failure
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

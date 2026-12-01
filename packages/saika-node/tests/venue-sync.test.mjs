@@ -1,0 +1,639 @@
+// SPDX-License-Identifier: MIT
+import assert from 'node:assert/strict';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import {
+  createHash,
+  createPublicKey,
+  generateKeyPairSync,
+  randomBytes,
+  randomUUID,
+  X509Certificate,
+} from 'node:crypto';
+import { once } from 'node:events';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import net from 'node:net';
+import { request } from 'node:https';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
+import signatureVector from '@sasakiuri/saika-protocol/v3/contracts/venue-signature-vector.json' with { type: 'json' };
+import { NodeStore } from '../src/node-store.mjs';
+import { VenueExchange } from '../src/venue-sync/exchange.mjs';
+import { startNode } from '../src/main.mjs';
+import { venueStatus } from '../src/venue-sync/status.mjs';
+import { decodeFrame, digest, encodeFrame, streamId } from '../src/venue-sync/wire.mjs';
+
+function directory() {
+  const root = process.env.SAIKA_TEST_WORKDIR ?? fileURLToPath(new URL('../../../.local/', import.meta.url));
+  mkdirSync(root, { recursive: true });
+  return mkdtempSync(join(root, 'venue-'));
+}
+
+function identity() {
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  return {
+    id: randomUUID(),
+    epoch: randomUUID(),
+    privateKey,
+    publicKey,
+    keyFingerprint: createHash('sha256')
+      .update(publicKey.export({ type: 'spki', format: 'der' }))
+      .digest('hex'),
+  };
+}
+
+function context(t, openStores = true) {
+  const dir = directory(),
+    A = identity(),
+    B = identity();
+  const receipt = structuredClone(fixtures.find((f) => f.operation === 'RecordCaseReceipt').value);
+  const { workspaceId } = receipt,
+    meetId = receipt.payload.scope.meetId;
+  const clerk = { workspaceId, meetId, principalId: randomUUID(), permission: 'case-clerk' };
+  const configs = [A, B].map((self, i) => {
+    const peer = i ? A : B;
+    return {
+      database: join(dir, i ? 'b.sqlite' : 'a.sqlite'),
+      workspaceId,
+      meetId,
+      mode: 'ACTIVE',
+      blobQuotaBytes: 1024,
+      venueSync: {
+        workspaceId,
+        meetId,
+        self,
+        privateKey: self.privateKey,
+        peers: new Map([[peer.id, { ...peer, send: !i, receive: !!i }]]),
+      },
+    };
+  });
+  let stores = [];
+  t.after(() => {
+    stores.forEach((s) => s.close());
+    rmSync(dir, { recursive: true, force: true });
+  });
+  if (openStores) for (const config of configs) stores.push(new NodeStore(config));
+  function command(op) {
+    const cmd = structuredClone(fixtures.find((f) => f.operation === op).value);
+    if (op === 'RecordPartySubmission') {
+      cmd.payload.caseId = receipt.payload.caseId;
+      cmd.payload.expectedCaseRevision = '1';
+    } else if (op === 'RecordAppealReceipt') {
+      cmd.payload.scope.meetId = meetId;
+      cmd.payload.grounds = 'PRIVATE GROUNDS';
+    } else cmd.payload.facts = 'PRIVATE ORIGINAL';
+    Object.assign(cmd, {
+      workspaceId,
+      commandId: randomUUID(),
+      expiresAt: new Date(Date.now() + 100_000).toISOString(),
+    });
+    return cmd;
+  }
+  function reopen() {
+    stores.forEach((s) => s.close());
+    stores = configs.map((c) => new NodeStore(c));
+  }
+  return {
+    dir,
+    A,
+    B,
+    configs,
+    workspaceId,
+    meetId,
+    receipt,
+    clerk,
+    command,
+    submit: (op) => stores[0].submit(clerk, Buffer.from(JSON.stringify(command(op)))),
+    reopen,
+    get stores() {
+      return stores;
+    },
+  };
+}
+
+function network(f) {
+  const frames = [],
+    transcript = [];
+  let now = Date.now();
+  const x = f.stores.map(
+    (s, i) =>
+      new VenueExchange(
+        s.venue,
+        (frame) => frames.push({ i, ...frame }),
+        () => now,
+      ),
+  );
+  const route = (frame, pkt = { qos: 1, retain: false }) => x[1 - frame.i].receive(frame.channel, frame.bytes, pkt);
+  function pop(kind, deliver = true) {
+    const frame = frames.shift();
+    assert.ok(frame, 'expected ' + kind);
+    const body = JSON.parse(Buffer.from(frame.bytes).toString()).body;
+    assert.equal(frame.channel.split('/').at(-1), kind);
+    transcript.push({ kind, ...frame, body });
+    if (deliver) route(frame);
+    return { ...frame, body };
+  }
+  function start() {
+    x[0].tick();
+    pop('hello');
+    pop('challenge');
+    pop('proof');
+    pop('accept');
+  }
+  return {
+    x,
+    frames,
+    transcript,
+    pop,
+    route,
+    start,
+    advance: (ms) => {
+      now += ms;
+      x[0].tick();
+    },
+  };
+}
+
+test('an application receipt follows durable storage; redelivery after restart preserves originals and contiguous ACKs', (t) => {
+  const f = context(t);
+  f.submit('RecordCaseReceipt');
+  f.submit('RecordPartySubmission');
+  const n = network(f);
+  n.start();
+  const record = n.pop('record');
+  assert.deepEqual(Object.keys(record.body.record).sort(), [
+    'caseDigest',
+    'caseId',
+    'caseRevision',
+    'receiptNumber',
+    'type',
+  ]);
+  n.pop('receipt', false); // broker delivered data, sender never got the application receipt
+  assert.equal(f.stores[0].venue.ack(f.A, f.B), null);
+  assert.equal(f.stores[1].venue.frontier(f.A), 1n);
+  f.reopen();
+  const m = network(f);
+  m.start();
+  assert.equal(m.pop('record').body.eventDigest, record.body.eventDigest);
+  const first = m.pop('receipt');
+  m.pop('record');
+  const second = m.pop('receipt');
+  m.route(first);
+  m.route(second);
+  assert.equal(f.stores[0].venue.ack(f.A, f.B).persistedThrough, '2');
+  assert.equal(f.stores[1].venue.frontier(f.A), 2n);
+  assert.equal(f.stores[1].db.prepare('SELECT COUNT(*) AS count FROM case_receipts').get().count, 0);
+  const statusPath = join(f.dir, 'status.json');
+  writeFileSync(
+    statusPath,
+    JSON.stringify(f.configs[1], (k, v) => (k === 'venueSync' ? undefined : v)),
+  );
+  const status = venueStatus(statusPath, { peer: f.A.id, after: '1' });
+  assert.deepEqual(
+    status.records.map((r) => r.caseRevision),
+    ['2'],
+  );
+  assert.deepEqual(status.holds, []);
+  const altered = { ...second.body, checkpointDigest: digest('conflicting signed statement') };
+  m.route({ i: 1, ...encodeFrame(f.configs[1].venueSync, f.A, 'receipt', altered) });
+  assert.equal(f.stores[0].venue.held(f.A, f.B), true);
+});
+
+test('requires live bilateral proof, scoped topics and keys, and checks the checkpoint against the sent range', (t) => {
+  const f = context(t);
+  f.submit('RecordCaseReceipt');
+  const n = network(f);
+  n.x[0].tick();
+  const hello = n.pop('hello', false);
+  assert.throws(() => n.route(hello, { retain: true, qos: 1 }), /MQTT/);
+  assert.throws(() => n.route({ ...hello, channel: hello.channel + '/another' }), /route/);
+  const envelope = JSON.parse(Buffer.from(hello.bytes));
+  envelope.body.fromSeq = '2';
+  assert.throws(() => n.route({ ...hello, bytes: Buffer.from(JSON.stringify(envelope)) }), /signature/);
+  assert.throws(
+    () => decodeFrame({ ...f.configs[1].venueSync, meetId: randomUUID() }, hello.channel, hello.bytes),
+    /route/,
+  );
+  n.route(hello);
+  n.pop('challenge');
+  const proof = n.pop('proof', false);
+  const fake = { ...proof.body, transcriptDigest: digest('unrelated transcript') };
+  n.route({ i: 0, ...encodeFrame(f.configs[0].venueSync, f.B, 'proof', fake) });
+  assert.equal(n.frames.length, 0);
+  n.route(proof);
+  n.pop('accept');
+  const record = n.pop('record', false);
+  n.x[1].reset();
+  n.route(record);
+  assert.equal(f.stores[1].venue.frontier(f.A), 0n);
+  n.x[0].reset();
+  n.start();
+  n.pop('record');
+  const receipt = n.pop('receipt', false);
+  n.route({
+    i: 1,
+    ...encodeFrame(f.configs[1].venueSync, f.A, 'receipt', {
+      ...receipt.body,
+      checkpointDigest: digest('wrong manifest'),
+    }),
+  });
+  assert.equal(f.stores[0].venue.ack(f.A, f.B), null);
+  assert.ok(f.stores[0].venue.held(f.A, f.B));
+});
+
+test('an approved peer cannot advance past a missing receiver range or reactivate a retired epoch', (t) => {
+  const f = context(t);
+  f.submit('RecordCaseReceipt');
+  const n = network(f);
+  n.x[0].tick();
+  const hello = n.pop('hello', false);
+  const newHello = { ...hello.body, fromSeq: '2' };
+  n.route({ i: 0, ...encodeFrame(f.configs[0].venueSync, f.B, 'hello', newHello) });
+  const challenge = n.pop('challenge', false);
+  n.route({
+    i: 0,
+    ...encodeFrame(f.configs[0].venueSync, f.B, 'proof', {
+      type: 'SyncProof',
+      requestId: newHello.requestId,
+      transcriptDigest: digest({ hello: newHello, challenge: challenge.body }),
+    }),
+  });
+  assert.equal(n.pop('reject', false).body.code, 'STORE_REGRESSION');
+  f.reopen();
+  assert.ok(f.stores[1].venue.held(f.A, f.B));
+  const config = f.configs[1].venueSync;
+  const old = config.peers.get(f.A.id),
+    updated = { ...old, previousEpoch: old.epoch, epoch: randomUUID() };
+  config.peers.set(old.id, updated);
+  f.reopen();
+  assert.equal(f.stores[1].venue.held(updated, f.B), false);
+  const refused = { ...config, peers: new Map([[old.id, { ...old, previousEpoch: updated.epoch }]]) };
+  const store = f.stores[1].venue;
+  assert.throws(() => store.register(refused.peers.get(old.id), false), /Retired/);
+  assert.equal(streamId(f.workspaceId, f.meetId, f.A.id), streamId(f.workspaceId, f.meetId, old.id));
+});
+
+test('a newer signed receipt that moves backward suspends this direction, and older revisions are ignored', (t) => {
+  const f = context(t);
+  f.submit('RecordCaseReceipt');
+  f.submit('RecordPartySubmission');
+  const n = network(f);
+  n.start();
+  n.pop('record');
+  const first = n.pop('receipt');
+  n.pop('record');
+  n.pop('receipt');
+  const sendReceipt = (body) => n.route({ i: 1, ...encodeFrame(f.configs[1].venueSync, f.A, 'receipt', body) });
+  sendReceipt({ ...first.body, checkpointDigest: digest('stale mismatch') });
+  assert.equal(f.stores[0].venue.held(f.A, f.B), false);
+  sendReceipt({ ...first.body, receiptRevision: '3' });
+  assert.equal(f.stores[0].db.prepare('SELECT reason FROM venue_holds').get().reason, 'STORE_REGRESSION');
+});
+
+const broker = process.env.SAIKA_MOSQUITTO ?? 'mosquitto';
+const available = /mosquitto version/i.test(spawnSync(broker, ['-h'], { encoding: 'utf8' }).stdout ?? '');
+
+test(
+  'two Nodes exchange administrative markers over a Mosquitto MQTT 5 loopback broker with mutual TLS and certificate ACLs',
+  { skip: available ? false : 'Install mosquitto or set SAIKA_MOSQUITTO', timeout: 25_000 },
+  async (t) => {
+    const f = context(t, false),
+      dir = f.dir;
+    const run = (...args) => execFileSync('openssl', args, { cwd: dir, stdio: 'pipe' });
+    run(
+      'req',
+      '-x509',
+      '-newkey',
+      'ec',
+      '-pkeyopt',
+      'ec_paramgen_curve:P-256',
+      '-noenc',
+      '-days',
+      '1',
+      '-subj',
+      '/CN=Test CA',
+      '-keyout',
+      'ca.key',
+      '-out',
+      'ca.pem',
+    );
+    for (const [name, cn, usage] of [
+      ['broker', 'localhost', 'serverAuth'],
+      ['api', 'localhost', 'serverAuth'],
+      ['clerk', f.clerk.principalId, 'clientAuth'],
+      ['a', f.A.id, 'clientAuth'],
+      ['b', f.B.id, 'clientAuth'],
+    ]) {
+      run(
+        'req',
+        '-new',
+        '-newkey',
+        'ec',
+        '-pkeyopt',
+        'ec_paramgen_curve:P-256',
+        '-noenc',
+        '-subj',
+        '/CN=' + cn,
+        '-keyout',
+        name + '.key',
+        '-out',
+        name + '.csr',
+      );
+      writeFileSync(
+        join(dir, 'ext'),
+        'basicConstraints=CA:FALSE\nsubjectAltName=IP:127.0.0.1\nextendedKeyUsage=' + usage + '\n',
+      );
+      run(
+        'x509',
+        '-req',
+        '-in',
+        name + '.csr',
+        '-CA',
+        'ca.pem',
+        '-CAkey',
+        'ca.key',
+        '-CAcreateserial',
+        '-days',
+        '1',
+        '-extfile',
+        'ext',
+        '-out',
+        name + '.pem',
+      );
+    }
+    const portServer = net.createServer();
+    portServer.listen(0, '127.0.0.1');
+    await once(portServer, 'listening');
+    const port = portServer.address().port;
+    const stopped = once(portServer, 'close');
+    portServer.close();
+    await stopped;
+    const prefix = 'saika/v3/' + f.workspaceId + '/venues/';
+    writeFileSync(
+      join(dir, 'acl'),
+      'pattern write ' + prefix + '+/from/%u/+\npattern read ' + prefix + '%u/from/+/+\n',
+    );
+    writeFileSync(
+      join(dir, 'mosquitto.conf'),
+      [
+        'listener ' + port + ' 127.0.0.1',
+        'certfile ' + join(dir, 'broker.pem'),
+        'keyfile ' + join(dir, 'broker.key'),
+        'cafile ' + join(dir, 'ca.pem'),
+        'require_certificate true',
+        'use_identity_as_username true',
+        'allow_anonymous false',
+        'acl_file ' + join(dir, 'acl'),
+      ].join('\n') + '\n',
+    );
+    const child = spawn(broker, ['-c', join(dir, 'mosquitto.conf')], { stdio: ['ignore', 'ignore', 'pipe'] });
+    let logs = '';
+    child.stderr.on('data', (c) => (logs += c));
+    const done = once(child, 'exit');
+    const servers = [];
+    const nodePaths = [join(dir, 'node-a.json'), join(dir, 'node-b.json')];
+    const read = (name) => readFileSync(join(dir, name));
+    const token = randomBytes(32).toString('base64url');
+    writeFileSync(
+      join(dir, 'grants.json'),
+      JSON.stringify([
+        {
+          ...f.clerk,
+          tokenSha256: createHash('sha256').update(token).digest('hex'),
+          certificateFingerprint256: new X509Certificate(read('clerk.pem')).fingerprint256,
+          validFrom: new Date(Date.now() - 10_000).toISOString(),
+          validUntil: new Date(Date.now() + 60_000).toISOString(),
+        },
+      ]),
+      { mode: 0o600 },
+    );
+    const send = async (op) => {
+      const status = await new Promise((res, rej) => {
+        const req = request(
+          {
+            agent: false,
+            method: 'POST',
+            hostname: '127.0.0.1',
+            port: servers[0].address().port,
+            path: '/api/v3/commands',
+            ca: read('ca.pem'),
+            key: read('clerk.key'),
+            cert: read('clerk.pem'),
+            headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+          },
+          (response) => {
+            response.resume();
+            response.on('end', () => res(response.statusCode));
+          },
+        );
+        req.on('error', rej);
+        req.end(JSON.stringify(f.command(op)));
+      });
+      assert.equal(status, 200);
+    };
+    try {
+      await waitFor(
+        () => logs.includes('running'),
+        () => logs,
+      );
+      for (const [i, local, remote] of [
+        [0, 'a', 'b'],
+        [1, 'b', 'a'],
+      ]) {
+        const c = f.configs[i].venueSync;
+        const pem = (key, type) => key.export({ type, format: 'pem' });
+        writeFileSync(join(dir, local + '-sign.key'), pem(c.privateKey, 'pkcs8'), { mode: 0o600 });
+        const peer = [...c.peers.values()][0];
+        writeFileSync(join(dir, remote + '-sign.pub'), pem(peer.publicKey, 'spki'));
+        const filename = join(dir, local + '.json');
+        writeFileSync(
+          filename,
+          JSON.stringify({
+            workspaceId: f.workspaceId,
+            meetId: f.meetId,
+            nodeId: c.self.id,
+            storeEpoch: c.self.epoch,
+            broker: 'mqtts://127.0.0.1:' + port,
+            signingKeyFile: local + '-sign.key',
+            caFile: 'ca.pem',
+            certificateFile: local + '.pem',
+            keyFile: local + '.key',
+            peers: [
+              {
+                nodeId: peer.id,
+                storeEpoch: peer.epoch,
+                publicKeyFile: remote + '-sign.pub',
+                sendCaseRegister: peer.send,
+                receiveCaseRegister: peer.receive,
+              },
+            ],
+          }),
+        );
+        writeFileSync(
+          nodePaths[i],
+          JSON.stringify({
+            ...f.configs[i],
+            profileId: randomUUID(),
+            nodeId: c.self.id,
+            ownerEpoch: randomUUID(),
+            host: '127.0.0.1',
+            port: 0,
+            uploadLifetimeMs: 60000,
+            key: 'api.key',
+            cert: 'api.pem',
+            ca: 'ca.pem',
+            grants: 'grants.json',
+            venueSync: filename,
+          }),
+        );
+        const server = startNode(nodePaths[i]);
+        servers.push(server);
+        await once(server, 'listening');
+        if (i === 0) {
+          await send('RecordCaseReceipt');
+          await waitFor(
+            () => logs.includes(f.A.id),
+            () => logs,
+          );
+          assert.deepEqual(venueStatus(nodePaths[0]).receipts, []);
+        }
+      }
+      await waitFor(
+        () => venueStatus(nodePaths[0]).receipts[0]?.persistedThrough === '1',
+        () => logs,
+      );
+      await send('RecordPartySubmission');
+      await waitFor(
+        () => venueStatus(nodePaths[0]).receipts[0]?.persistedThrough === '2',
+        () => logs,
+      );
+      assert.deepEqual(
+        venueStatus(nodePaths[1], { peer: f.A.id }).records.map((row) => row.caseRevision),
+        ['1', '2'],
+      );
+      await send('RecordAppealReceipt');
+      await waitFor(
+        () => venueStatus(nodePaths[0]).receipts[0]?.persistedThrough === '3',
+        () => logs,
+      );
+      const appeal = venueStatus(nodePaths[1], { peer: f.A.id, after: '2' }).records[0];
+      assert.equal(appeal.caseId, f.command('RecordAppealReceipt').payload.caseId);
+      assert.deepEqual(Object.keys(appeal).sort(), [
+        'caseDigest',
+        'caseId',
+        'caseRevision',
+        'receiptNumber',
+        'seq',
+        'type',
+      ]);
+      // Read-only modes must start even when the configured production exchange credentials are unavailable.
+      const receiver = servers.pop();
+      const stoppedReceiver = once(receiver, 'close');
+      receiver.close();
+      await stoppedReceiver;
+      const readOnly = JSON.parse(readFileSync(nodePaths[1], 'utf8'));
+      for (const mode of ['RECOVERY', 'REPLAY']) {
+        writeFileSync(
+          nodePaths[1],
+          JSON.stringify({ ...readOnly, mode, venueSync: 'missing-production-credentials.json' }),
+        );
+        const server = startNode(nodePaths[1]);
+        servers.push(server);
+        await once(server, 'listening');
+        const stopped = once(server, 'close');
+        server.close();
+        await stopped;
+        servers.pop();
+      }
+    } finally {
+      await Promise.all(
+        servers.map(async (server) => {
+          const stopped = once(server, 'close');
+          server.close();
+          await stopped;
+        }),
+      );
+      if (child.exitCode === null) child.kill('SIGTERM');
+      await done;
+    }
+  },
+);
+
+async function waitFor(predicate, diagnostic) {
+  const deadline = Date.now() + 10_000;
+  while (!predicate()) {
+    if (Date.now() > deadline) throw new Error('Timed out: ' + diagnostic());
+    await delay(40);
+  }
+}
+
+test('creates a fresh window for record 65 and ignores delivery outside negotiated windows', (t) => {
+  const f = context(t),
+    venue = f.stores[0].venue;
+  for (let i = 1; i <= 65; i++) {
+    venue.enqueue({ caseId: randomUUID(), receiptNumber: randomUUID(), caseRevision: '1', caseDigest: digest({ i }) });
+  }
+  const n = network(f);
+  n.start();
+  let prior;
+  for (let i = 1; i <= 64; i++) {
+    const sent = n.pop('record');
+    assert.equal(sent.body.seq, String(i));
+    prior = n.pop('receipt');
+  }
+  assert.equal(f.stores[1].venue.frontier(f.A), 64n);
+  n.start();
+  const last = n.pop('record');
+  assert.notEqual(last.body.windowId, prior.body.windowId);
+  n.route(prior);
+  n.pop('receipt');
+  assert.equal(venue.ack(f.A, f.B).fromSeq, '65');
+  assert.equal(f.stores[1].venue.frontier(f.A), 65n);
+});
+
+test('matches independently calculated stream, capability, event and manifest digests', (t) => {
+  const f = context(t),
+    venue = f.stores[0].venue;
+  const id = (n) => '00000000-0000-0000-0000-' + String(n).padStart(12, '0');
+  const sender = { id: id(3), epoch: id(5) },
+    receiver = { id: id(4), epoch: id(6) };
+  const marker = {
+    type: 'CASE_REGISTER',
+    caseId: id(7),
+    receiptNumber: id(8),
+    caseRevision: '1',
+    caseDigest: 'sha256:' + 'ab'.repeat(32),
+  };
+  const eventDigest = 'sha256:d1961154a5d6265dcc34d206e157230e894f58973e6cc2b0566fd9318d090dee';
+  assert.equal(digest(marker), eventDigest);
+  venue.config = { ...venue.config, workspaceId: id(1), meetId: id(2) };
+  assert.equal(streamId(id(1), id(2), id(3)), 'c7cb6cc3-1d63-8814-adbc-39da9073ee23');
+  assert.equal(
+    digest({ profile: 'saika.venue.case-register.v1', wireMajor: 3, windowLimit: 64 }),
+    'sha256:a846f158857246f2bb60b76bff7375a4f02e1fbd6dbe768b46d977d353965ffc',
+  );
+  venue.insert(sender, 1n, marker, eventDigest);
+  assert.equal(
+    venue.checkpoint(sender, receiver, 1n, 1n),
+    'sha256:ddb52c46c13932e1340e149e4785294acea50504acf758eeb176ace493312341',
+  );
+});
+
+test('verifies the independent Ed25519 wire vector with its typed envelope', () => {
+  const { envelope, publicKeyPem, topic } = signatureVector;
+  const config = {
+    workspaceId: envelope.workspaceId,
+    meetId: envelope.meetId,
+    self: { id: envelope.receiverId, epoch: envelope.receiverStoreEpoch },
+    peers: new Map([
+      [
+        envelope.senderId,
+        { id: envelope.senderId, epoch: envelope.senderStoreEpoch, publicKey: createPublicKey(publicKeyPem) },
+      ],
+    ]),
+  };
+  const decoded = decodeFrame(config, topic, Buffer.from(JSON.stringify(envelope)));
+  assert.deepEqual(decoded.body, envelope.body);
+});

@@ -1,0 +1,314 @@
+// SPDX-License-Identifier: MIT
+import { randomBytes, randomUUID } from 'node:crypto';
+import { capabilityDigest, decodeFrame, digest, encodeFrame, streamId, windowLimit } from './wire.mjs';
+
+const handshakeMs = 30_000;
+const retryMs = 2_000;
+const sessionMs = 120_000;
+const nonce = () => randomBytes(32).toString('base64url');
+const validNonce = (s) => /^[A-Za-z0-9_-]{43}$/.test(s) && Buffer.from(s, 'base64url').toString('base64url') === s;
+const holds = new Set(['STORE_REGRESSION', 'CONTENT_CONFLICT', 'UNRECOVERABLE_RANGE']);
+
+export class VenueExchange {
+  constructor(store, publish, now = Date.now) {
+    this.store = store;
+    this.config = store.config;
+    this.publish = publish;
+    this.now = now;
+    this.outgoing = new Map();
+    this.incoming = new Map();
+  }
+
+  reset() {
+    this.outgoing.clear();
+    this.incoming.clear();
+  }
+
+  stream(identity) {
+    return streamId(this.config.workspaceId, this.config.meetId, identity.id);
+  }
+
+  send(peer, kind, body) {
+    return this.publish(encodeFrame(this.config, peer, kind, body));
+  }
+
+  tick() {
+    const self = this.config.self,
+      now = this.now();
+    for (const peer of this.config.peers.values()) {
+      if (this.incoming.get(peer.id)?.deadline <= now) this.incoming.delete(peer.id);
+      if (!peer.send || this.store.held(self, peer)) continue;
+      let state = this.outgoing.get(peer.id);
+      if (state?.deadline <= now) {
+        this.outgoing.delete(peer.id);
+        state = undefined;
+      }
+      if (!state) {
+        const next = BigInt(this.store.ack(self, peer)?.persistedThrough ?? '0') + 1n;
+        if (!this.store.event(self, next)) {
+          if (this.store.frontier(self) >= next) this.store.hold(self, peer, 'UNRECOVERABLE_RANGE');
+          continue;
+        }
+        const hello = {
+          type: 'SyncHello',
+          senderId: self.id,
+          senderStoreEpoch: self.epoch,
+          workspaceId: this.config.workspaceId,
+          requestId: randomUUID(),
+          nonce: nonce(),
+          streamIds: [this.stream(self)],
+          fromSeq: String(next),
+          capabilityDigest,
+          expiresAt: new Date(now + handshakeMs).toISOString(),
+        };
+        state = { hello, deadline: now + handshakeMs, lastSent: -Infinity };
+        this.outgoing.set(peer.id, state);
+      }
+      if (now - state.lastSent < retryMs) continue;
+      state.lastSent = now;
+      if (state.accept) this.nextRecord(peer, state);
+      else if (state.proof) this.send(peer, 'proof', state.proof);
+      else this.send(peer, 'hello', state.hello);
+    }
+  }
+
+  nextRecord(peer, state) {
+    const self = this.config.self,
+      a = state.accept;
+    const seq = BigInt(this.store.ack(self, peer)?.persistedThrough ?? '0') + 1n;
+    if (seq - BigInt(a.fromSeq) >= BigInt(windowLimit)) {
+      this.outgoing.delete(peer.id);
+      return;
+    }
+    const event = this.store.event(self, seq);
+    if (!event) {
+      if (this.store.frontier(self) >= seq) this.store.hold(self, peer, 'UNRECOVERABLE_RANGE');
+      return;
+    }
+    state.lastSent = this.now();
+    const sent = this.send(peer, 'record', {
+      type: 'VenueRecord',
+      syncSessionId: a.syncSessionId,
+      windowId: a.windowId,
+      sourceStreamId: a.sourceStreamId,
+      seq: String(seq),
+      eventDigest: event.digest,
+      record: JSON.parse(event.record),
+    });
+    if (sent) state.sentThrough = seq;
+  }
+
+  fresh(expiresAt) {
+    const remaining = Date.parse(expiresAt) - this.now();
+    return remaining > 0 && remaining <= handshakeMs;
+  }
+
+  receive(channel, bytes, packet) {
+    // Retain-as-published subscriptions expose the original retain flag on live delivery as well.
+    if (packet.retain || packet.qos !== 1) throw new Error('Invalid venue MQTT delivery');
+    const { kind, body, peer } = decodeFrame(this.config, channel, bytes);
+    const self = this.config.self;
+    const inbound = ['hello', 'proof', 'record'].includes(kind);
+    if (inbound ? !peer.receive : !peer.send) return;
+    const hold = inbound ? this.store.holdReason(peer, self) : this.store.holdReason(self, peer);
+    if (hold) {
+      if (kind === 'hello' || kind === 'proof') this.reject(peer, body.requestId, hold);
+      return;
+    }
+    const state = (inbound ? this.incoming : this.outgoing).get(peer.id);
+    const current = state?.deadline > this.now() ? state : null;
+    switch (kind) {
+      case 'hello':
+        return this.hello(peer, current, body);
+      case 'proof':
+        return this.proof(peer, current, body);
+      case 'record': {
+        const a = current?.accept;
+        if (
+          a &&
+          body.syncSessionId === a.syncSessionId &&
+          body.windowId === a.windowId &&
+          body.sourceStreamId === a.sourceStreamId
+        ) {
+          try {
+            this.send(peer, 'receipt', this.store.receive(peer, a, body, bytes));
+          } catch (error) {
+            if (error.message === 'CONTENT_CONFLICT') this.reject(peer, current.hello.requestId, 'CONTENT_CONFLICT');
+            else throw error;
+          }
+        }
+        break;
+      }
+      case 'challenge': {
+        if (
+          !current ||
+          current.accept ||
+          body.requestId !== current.hello.requestId ||
+          body.receiverId !== peer.id ||
+          body.receiverStoreEpoch !== peer.epoch ||
+          !validNonce(body.nonce) ||
+          !this.fresh(body.expiresAt) ||
+          Date.parse(body.expiresAt) > Date.parse(current.hello.expiresAt) ||
+          body.helloDigest !== digest(current.hello)
+        )
+          return;
+        const transcriptDigest = digest({ hello: current.hello, challenge: body });
+        if (current.proof && current.proof.transcriptDigest !== transcriptDigest) return;
+        current.proof = { type: 'SyncProof', requestId: body.requestId, transcriptDigest };
+        current.lastSent = this.now();
+        this.send(peer, 'proof', current.proof);
+        break;
+      }
+      case 'accept': {
+        if (
+          !current?.proof ||
+          current.accept ||
+          body.requestId !== current.hello.requestId ||
+          body.transcriptDigest !== current.proof.transcriptDigest ||
+          body.receiverStoreEpoch !== peer.epoch ||
+          body.fromSeq !== current.hello.fromSeq ||
+          body.capabilityDigest !== capabilityDigest ||
+          body.sourceStreamId !== this.stream(self)
+        )
+          return;
+        current.accept = body;
+        current.deadline = this.now() + sessionMs;
+        this.nextRecord(peer, current);
+        break;
+      }
+      case 'receipt':
+        return this.receipt(peer, current, body, bytes);
+      case 'reject': {
+        if (current && body.requestId === current.hello.requestId && holds.has(body.code))
+          this.store.hold(self, peer, body.code);
+        break;
+      }
+    }
+  }
+
+  reject(peer, requestId, code) {
+    this.send(peer, 'reject', { type: 'SyncReject', requestId, code, reason: code });
+  }
+
+  hello(peer, current, body) {
+    const self = this.config.self;
+    if (
+      body.senderId !== peer.id ||
+      body.senderStoreEpoch !== peer.epoch ||
+      body.workspaceId !== this.config.workspaceId ||
+      !validNonce(body.nonce) ||
+      !this.fresh(body.expiresAt)
+    )
+      return;
+    if (
+      body.capabilityDigest !== capabilityDigest ||
+      body.streamIds.length !== 1 ||
+      body.streamIds[0] !== this.stream(peer)
+    ) {
+      this.reject(peer, body.requestId, 'CAPABILITY_MISMATCH');
+      return;
+    }
+    if (current?.pending?.hello.requestId === body.requestId) {
+      if (digest(body) === current.pending.challenge.helloDigest)
+        this.send(peer, 'challenge', current.pending.challenge);
+      return;
+    }
+    if (current?.hello.requestId === body.requestId) {
+      if (digest(body) === current.challenge.helloDigest) this.send(peer, 'challenge', current.challenge);
+      return;
+    }
+    // A new hello can supersede an active session only after fresh proof of control of the sender key.
+    const challenge = {
+      type: 'SyncChallenge',
+      requestId: body.requestId,
+      receiverId: self.id,
+      receiverStoreEpoch: self.epoch,
+      nonce: nonce(),
+      expiresAt: body.expiresAt,
+      helloDigest: digest(body),
+    };
+    if (current?.accept) {
+      current.pending = { hello: body, challenge, deadline: Date.parse(body.expiresAt) };
+    } else {
+      this.incoming.set(peer.id, { hello: body, challenge, deadline: Date.parse(body.expiresAt) });
+    }
+    this.send(peer, 'challenge', challenge);
+  }
+
+  proof(peer, current, body) {
+    if (!current) return;
+    const state = current.pending?.hello.requestId === body.requestId ? current.pending : current;
+    if (
+      body.requestId !== state.hello.requestId ||
+      body.transcriptDigest !== digest({ hello: state.hello, challenge: state.challenge })
+    )
+      return;
+    if (state.accept) {
+      this.send(peer, 'accept', state.accept);
+      return;
+    }
+    if (!this.fresh(state.challenge.expiresAt)) return;
+    const self = this.config.self,
+      from = BigInt(state.hello.fromSeq);
+    if (from > this.store.frontier(peer) + 1n) {
+      this.store.hold(peer, self, 'STORE_REGRESSION');
+      this.reject(peer, body.requestId, 'STORE_REGRESSION');
+      return;
+    }
+    state.accept = {
+      type: 'SyncAccept',
+      requestId: body.requestId,
+      syncSessionId: randomUUID(),
+      windowId: randomUUID(),
+      sourceStreamId: this.stream(peer),
+      fromSeq: String(from),
+      receiverStoreEpoch: self.epoch,
+      capabilityDigest,
+      transcriptDigest: body.transcriptDigest,
+    };
+    state.deadline = this.now() + sessionMs;
+    this.incoming.set(peer.id, state);
+    this.send(peer, 'accept', state.accept);
+  }
+
+  receipt(peer, state, body, bytes) {
+    const a = state?.accept,
+      self = this.config.self;
+    if (
+      !a ||
+      body.workspaceId !== this.config.workspaceId ||
+      body.receiverId !== peer.id ||
+      body.receiverStoreEpoch !== peer.epoch ||
+      body.syncSessionId !== a.syncSessionId ||
+      body.windowId !== a.windowId ||
+      body.sourceStreamId !== a.sourceStreamId ||
+      body.fromSeq !== a.fromSeq
+    )
+      return;
+    const through = BigInt(body.persistedThrough),
+      from = BigInt(a.fromSeq),
+      previous = this.store.ack(self, peer);
+    const revision = BigInt(body.receiptRevision);
+    if (previous && revision < BigInt(previous.receiptRevision)) return;
+    if (previous && revision === BigInt(previous.receiptRevision)) {
+      if (digest(body) !== digest(previous)) this.store.hold(self, peer, 'CONTENT_CONFLICT');
+      return;
+    }
+    if (previous && through < BigInt(previous.persistedThrough)) {
+      this.store.hold(self, peer, 'STORE_REGRESSION');
+      return;
+    }
+    if (
+      through < from ||
+      state.sentThrough === undefined ||
+      through > state.sentThrough ||
+      revision !== through ||
+      body.checkpointDigest !== this.store.checkpoint(self, peer, from, through)
+    ) {
+      this.store.hold(self, peer, 'CONTENT_CONFLICT');
+      return;
+    }
+    this.store.saveAck(self, peer, body, bytes);
+    this.nextRecord(peer, state);
+  }
+}

@@ -1,0 +1,220 @@
+// SPDX-License-Identifier: MIT
+import { createHash } from 'node:crypto';
+import { createServer } from 'node:https';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { identify } from './auth.mjs';
+import { ApiError, problem, resourceRef, validateRecord } from './wire.mjs';
+
+async function readBody(req, type, limit) {
+  if (req.headers['content-type']?.split(';')[0]?.toLowerCase() !== type || req.headers['content-encoding'])
+    throw new ApiError(415, 'UNSUPPORTED_MEDIA_TYPE');
+  if (Number(req.headers['content-length']) > limit) throw new ApiError(413, 'TOO_LARGE');
+  const chunks = [];
+  let total = 0;
+  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+    total += chunk.length;
+    if (total > limit) throw new ApiError(413, 'TOO_LARGE');
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks, total);
+}
+
+function json(res, status, value) {
+  res.writeHead(status, {
+    'content-type': 'application/json',
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+  });
+  res.end(JSON.stringify(value));
+}
+
+function resourcePage(list, kind, params) {
+  const rawLimit = params.get('limit') ?? '64';
+  if (!/^([1-9]\d{0,2})$/.test(rawLimit) || Number(rawLimit) > 128) throw new ApiError(400, 'INVALID_LIMIT');
+  const after = params.get('after');
+  if (after !== null) validateRecord('Id', after);
+  const limit = Number(rawLimit);
+  const caseId = params.get('caseId');
+  if (caseId !== null && kind !== 'ledger-outcomes') throw new ApiError(400, 'INVALID_CASE_FILTER');
+  if (caseId !== null) validateRecord('Id', caseId);
+  const ids = list(after, limit + 1, caseId);
+  return {
+    items: ids.slice(0, limit).map((id) => resourceRef(kind, id)),
+    next: ids.length > limit ? ids[limit - 1] : null,
+  };
+}
+
+function visibleResources(store, kind, principal) {
+  const { workspaceId, principalId, permission } = principal;
+  if (
+    permission === 'authority-registrar' &&
+    ['appointments', 'authority-policies', 'procedure-bundles', 'rules'].includes(kind)
+  ) {
+    return {
+      list: (after, limit) => store.authority.list(workspaceId, principal, kind, after, limit),
+      get: (id, revision) => store.authority.get(workspaceId, principal, kind, id, revision),
+    };
+  }
+  if (
+    permission === 'procedure-official' &&
+    [
+      'cases',
+      'evidence-cuts',
+      'panels',
+      'decision-proposals',
+      'deliberations',
+      'ballot-cuts',
+      'decisions',
+      'decision-status',
+      'consultations',
+      'notices',
+      'application-receipts',
+    ].includes(kind)
+  ) {
+    return {
+      list: (after, limit) => store.deliberations.list(workspaceId, principal, kind, after, limit),
+      get: (id, revision) => store.deliberations.get(workspaceId, principal, kind, id, revision),
+    };
+  }
+  if (permission === 'case-clerk' && kind === 'cases') {
+    return {
+      list: (after, limit) => store.cases.list(workspaceId, principal, after, limit),
+      get: (id) => store.entries.getCase(workspaceId, principal, id),
+    };
+  }
+  if (permission === 'case-clerk' && kind === 'ledger-outcomes') {
+    return {
+      list: (after, limit, caseId) => store.entries.list(workspaceId, principal, after, limit, caseId),
+      get: (id) => store.entries.get(workspaceId, principal, id),
+    };
+  }
+  if (permission === 'evidence-submitter' && kind === 'blob-uploads') {
+    return {
+      list: (after, limit) => store.blobs.list(workspaceId, principalId, after, limit),
+      get: (id) => store.blobs.get(workspaceId, principalId, id),
+    };
+  }
+  throw new ApiError(404, 'NOT_FOUND');
+}
+
+export function createNodeServer(config, tls, store) {
+  const server = createServer(
+    { ...tls, minVersion: 'TLSv1.2', requestCert: true, rejectUnauthorized: true },
+    async (req, res) => {
+      try {
+        const principal = identify(req, config);
+        const { workspaceId, principalId } = principal;
+        const url = new URL(req.url, 'https://saika.invalid');
+        const path = url.pathname.split('/');
+        if (path[1] !== 'api' || path[2] !== 'v3') throw new ApiError(404, 'NOT_FOUND');
+        const [, , , route, id, suffix] = path;
+        if (req.method === 'POST' && route === 'commands' && path.length === 4) {
+          const bytes = await readBody(req, 'application/json', 262144);
+          return json(res, 200, store.submit(identify(req, config), bytes));
+        }
+        if (req.method === 'GET') {
+          if (route === 'capabilities' && path.length === 4)
+            return json(res, 200, {
+              wireMajor: 3,
+              ...(principal.permission === 'procedure-official' ? { personId: principal.personId } : {}),
+              workspaceId,
+              meetId: principal.meetId,
+              principalId,
+              profileId: config.profileId,
+              mode: config.mode,
+              supportedCommands: store.supportedCommands(principal),
+            });
+          if (route === 'commands' && path.length === 5)
+            return json(res, 200, store.result(principal, validateRecord('Id', id)));
+          if (route === 'resources' && (path.length === 5 || path.length === 6)) {
+            const collection = visibleResources(store, id, principal);
+            const revision = url.searchParams.get('revision');
+            if (url.searchParams.has('deskActions')) {
+              if (
+                path.length !== 6 ||
+                id !== 'cases' ||
+                revision !== null ||
+                url.searchParams.get('deskActions') !== '1'
+              )
+                throw new ApiError(400, 'INVALID_CASE_DESK_QUERY');
+              if (principal.permission !== 'procedure-official') throw new ApiError(403, 'MANDATE_REQUIRED');
+              return json(res, 200, store.deliberations.caseDesk(workspaceId, principal, validateRecord('Id', suffix)));
+            }
+            if (
+              revision !== null &&
+              (!['authority-policies', 'appointments', 'procedure-bundles', 'rules', 'panels'].includes(id) ||
+                path.length !== 6)
+            )
+              throw new ApiError(400, 'INVALID_REVISION');
+            if (path.length === 5) return json(res, 200, resourcePage(collection.list, id, url.searchParams));
+            const value = collection.get(
+              validateRecord('Id', suffix),
+              revision === null ? undefined : validateRecord('Counter', revision),
+            );
+            res.setHeader('etag', '"' + createHash('sha256').update(JSON.stringify(value)).digest('hex') + '"');
+            return json(res, 200, value);
+          }
+          if (
+            route === 'blobs' &&
+            path.length === 5 &&
+            ['case-clerk', 'evidence-submitter'].includes(principal.permission)
+          ) {
+            validateRecord('Digest', id);
+            const file =
+              principal.permission === 'case-clerk'
+                ? store.entries.content(workspaceId, principal, id)
+                : store.blobs.content(workspaceId, principalId, id);
+            res.writeHead(200, {
+              'content-type': 'application/octet-stream',
+              'content-length': file.size,
+              'cache-control': 'no-store',
+              'x-content-type-options': 'nosniff',
+            });
+            await pipeline(Readable.from(file.chunks), res);
+            return;
+          }
+        }
+        if (
+          req.method === 'PUT' &&
+          route === 'blob-uploads' &&
+          path.length === 6 &&
+          suffix === 'content' &&
+          principal.permission === 'evidence-submitter'
+        ) {
+          if (config.mode !== 'ACTIVE') throw new ApiError(503, 'CAPABILITY_UNAVAILABLE');
+          validateRecord('Id', id);
+          const match = /^bytes (\d{1,16})-(\d{1,16})\/(\d{1,16})$/.exec(req.headers['content-range'] ?? '');
+          if (!match) throw new ApiError(400, 'INVALID_CONTENT_RANGE');
+          const [start, end, total] = match.slice(1).map(Number);
+          if (
+            ![start, end, total].every(Number.isSafeInteger) ||
+            start > end ||
+            end >= total ||
+            end - start + 1 > 1048576
+          )
+            throw new ApiError(400, 'INVALID_CONTENT_RANGE');
+          const bytes = await readBody(req, 'application/octet-stream', 1048576);
+          if (bytes.length !== end - start + 1) throw new ApiError(400, 'INVALID_CONTENT_RANGE');
+          // Recheck current access after receiving a potentially slow upload.
+          const current = identify(req, config);
+          if (current.principalId !== principalId || current.permission !== 'evidence-submitter')
+            throw new ApiError(403, 'ACCESS_DENIED');
+          return json(res, 200, store.blobs.put(workspaceId, principalId, id, start, total, bytes));
+        }
+        throw new ApiError(404, 'NOT_FOUND');
+      } catch (error) {
+        if (res.headersSent) {
+          res.destroy();
+          return;
+        }
+        const failure = problem(error);
+        if (!req.complete) res.setHeader('connection', 'close');
+        json(res, failure.status, failure.body);
+      }
+    },
+  );
+  server.requestTimeout = 30000;
+  server.headersTimeout = 15000;
+  return server;
+}

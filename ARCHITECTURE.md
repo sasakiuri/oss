@@ -1,26 +1,37 @@
 # Architecture
 
-Saika consists of three Electron applications, a documentation site, and shared
-packages. Lane connects to targets and records shots. Director manages competitions
+Saika includes three Electron applications, a headless records service, a documentation
+site, and shared packages. Lane connects to targets and records shots. Director manages competitions
 and coordinates Lane instances. Vista displays their data on audience monitors.
 
 ## Repository Structure
 
-| Package          | Contents                                                     |
-| ---------------- | ------------------------------------------------------------ |
-| `saika-lane`     | Target connections, sessions, scoring, printing              |
-| `saika-director` | Events, athletes, Lane control, adjudication, results        |
-| `saika-vista`    | Audience windows and display PC management                   |
-| `saika-docs`     | Japanese manuals and the Next.js documentation site          |
-| `saika-protocol` | Shared message schemas, MQTT topics, and Vista transport     |
-| `saika-ipc`      | IPC contract definitions shared by Lane and Director         |
-| `saika-rules`    | Versioned competition definitions and validation             |
-| `saika-updater`  | Update downloads, installation, and restart coordination     |
-| `*-config`       | Shared lint, formatting, TypeScript, and Lighthouse settings |
+| Package          | Contents                                                      |
+| ---------------- | ------------------------------------------------------------- |
+| `saika-lane`     | Target connections, sessions, scoring, printing               |
+| `saika-director` | Events, athletes, Lane control, adjudication, results         |
+| `saika-vista`    | Audience windows and display PC management                    |
+| `saika-node`     | Private case records, hearings, evidence storage and recovery |
+| `saika-docs`     | Japanese manuals and the Next.js documentation site           |
+| `saika-protocol` | Shared message schemas, MQTT topics, and Vista transport      |
+| `saika-ipc`      | IPC contract definitions shared by Lane and Director          |
+| `saika-rules`    | Versioned competition definitions and validation              |
+| `saika-updater`  | Update downloads, installation, and restart coordination      |
+| `*-config`       | Shared lint, formatting, TypeScript, and Lighthouse settings  |
 
 npm workspaces links packages locally. Turborepo runs builds and checks according
 to `turbo.json`. Changesets keeps Lane, Director, Vista, and Docs at the same
 version; shared configuration packages have independent versions.
+
+## Competition records service
+
+Director's receipt desk uses the operator's enrollment to reach one Saika Node over
+mutually authenticated HTTPS. The Electron main process holds the credentials. The Node
+runs independently of Director and stores the immutable filing, subsequent submissions,
+command outcome and private evidence in its own SQLite database. It checks the current
+grant on each request. Officials use verified appointments and the event’s adopted procedure to close a ballot and record a referral decision. A configured venue exchange replicates receipt metadata over authenticated MQTT. Recovery opens an archived copy read-only. The Node's capabilities
+endpoint identifies the workspace, meet, principal and available operations. See the
+[Node operator guide](packages/saika-node/README.md).
 
 ## Application Composition
 

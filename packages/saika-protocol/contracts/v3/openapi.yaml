@@ -1,0 +1,1337 @@
+openapi: 3.1.0
+info:
+  title: Saika RFC-006 API
+  version: 3.0.0-rfc006.1
+servers:
+- url: https://saika.invalid/api/v3
+  description: Example only; replace with enrolled node
+security:
+- bearerAuth: []
+  nodeMTLS: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+    nodeMTLS:
+      type: mutualTLS
+paths:
+  /commands:
+    post:
+      operationId: submitCommand
+      parameters:
+      - name: If-Saika-Principal
+        in: header
+        required: false
+        description: Reject the command if the authenticated principal differs from the expected operator.
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      - name: If-Saika-Person
+        in: header
+        required: false
+        description: Reject the command if the official person bound to the current grant has changed.
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ./wire.schema.json#/$defs/Command
+      responses:
+        '200':
+          description: Completed or historical idempotent result
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/CommandResult
+        '202':
+          description: Durably accepted
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/CommandResult
+        '400': &id001
+          description: '400'
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/Problem
+        '401': &id002
+          description: '401'
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/Problem
+        '403': &id003
+          description: '403'
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/Problem
+        '404': &id004
+          description: '404'
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/Problem
+        '409': &id005
+          description: '409'
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/Problem
+        '410': &id006
+          description: '410'
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/Problem
+        '412': &id007
+          description: '412'
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/Problem
+        '413': &id008
+          description: '413'
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/Problem
+        '422': &id009
+          description: '422'
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/Problem
+        '429': &id010
+          description: '429'
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/Problem
+        '503': &id011
+          description: '503'
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/Problem
+  /commands/{id}:
+    get:
+      operationId: getCommandsByid
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Authorized resource; status ETag includes revision; content
+            immutable
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/CommandResult
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /views/{id}/snapshot:
+    get:
+      operationId: getViewsByidSnapshot
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Authorized resource; status ETag includes revision; content
+            immutable
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/Snapshot
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /publications/{id}/status:
+    get:
+      operationId: getPublicationsByidStatus
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Authorized resource; status ETag includes revision; content
+            immutable
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/PublicationStatus
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /publications/{id}/content:
+    get:
+      operationId: getPublicationsByidContent
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Authorized resource; status ETag includes revision; content
+            immutable
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/ResultCandidate
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /resources/cases/{id}:
+    get:
+      operationId: getResourcesCasesByid
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      - name: deskActions
+        in: query
+        required: false
+        description: Include the assigned official's available case procedures and their current inputs.
+        schema:
+          type: string
+          enum: ['1']
+      responses:
+        '200':
+          description: Authorized resource; status ETag includes revision; content
+            immutable
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/ProcedureCase
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /resources/panels/{id}:
+    get:
+      operationId: getResourcesPanelsByid
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      - name: revision
+        in: query
+        required: false
+        description: Return the immutable panel snapshot for this exact revision.
+        schema:
+          $ref: ./wire.schema.json#/$defs/Counter
+      responses:
+        '200':
+          description: Authorized resource; status ETag includes revision; content
+            immutable
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/PanelSnapshot
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /resources/ballot-cuts/{id}:
+    get:
+      operationId: getBallotCutById
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Authorized resource; status ETag includes revision; content
+            immutable
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/BallotCut
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /resources/deliberations/{id}:
+    get:
+      operationId: getDeliberationById
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Authorized resource; status ETag includes revision; content
+            immutable
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/Deliberation
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /resources/decision-proposals/{id}:
+    get:
+      operationId: getResourcesDecision-ProposalsByid
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Authorized resource; status ETag includes revision; content
+            immutable
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/DecisionProposal
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /resources/decisions/{id}:
+    get:
+      operationId: getResourcesDecisionsByid
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Authorized resource; status ETag includes revision; content
+            immutable
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/DecisionRecord
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /resources/decision-status/{id}:
+    get:
+      operationId: getResourcesDecision-StatusByid
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Authorized resource; status ETag includes revision; content
+            immutable
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/DecisionStatus
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /resources/appointments/{id}:
+    get:
+      operationId: getResourcesAppointmentsByid
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      - name: revision
+        in: query
+        required: false
+        description: Read a specific revision registered by the current registrar.
+        schema:
+          $ref: ./wire.schema.json#/$defs/Counter
+      responses:
+        '200':
+          description: Authorized resource; status ETag includes revision; content
+            immutable
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/Appointment
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /resources/authority-policies/{id}:
+    get:
+      operationId: getResourcesAuthority-PoliciesByid
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      - name: revision
+        in: query
+        required: false
+        description: Return this exact authority policy revision. Omit to read the current revision.
+        schema:
+          $ref: ./wire.schema.json#/$defs/Counter
+      responses:
+        '200':
+          description: Authorized resource; status ETag includes revision; content
+            immutable
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/AuthorityPolicy
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /resources/application-receipts/{id}:
+    get:
+      operationId: getResourcesApplication-ReceiptsByid
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Authorized resource; status ETag includes revision; content
+            immutable
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/ApplicationReceipt
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /resources/notices/{id}:
+    get:
+      operationId: getResourcesNoticesByid
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Authorized resource; status ETag includes revision; content
+            immutable
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/NoticeRecord
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /resources/case-coverages/{id}:
+    get:
+      operationId: getResourcesCase-CoveragesByid
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Authorized resource; status ETag includes revision; content
+            immutable
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/CaseReceiptCoverage
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /resources/blocking-conditions/{id}:
+    get:
+      operationId: getResourcesBlocking-ConditionsByid
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Authorized resource; status ETag includes revision; content
+            immutable
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/BlockingCondition
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /resources/interpretations/{id}:
+    get:
+      operationId: getResourcesInterpretationsByid
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Authorized resource; status ETag includes revision; content
+            immutable
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/Interpretation
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /resources/result-candidates/{id}:
+    get:
+      operationId: getResourcesResult-CandidatesByid
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Authorized resource; status ETag includes revision; content
+            immutable
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/ResultCandidate
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /resources/jobs/{id}:
+    get:
+      operationId: getResourcesJobsByid
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Authorized resource; status ETag includes revision; content
+            immutable
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/JobRecord
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /resources/rules/{id}:
+    get:
+      operationId: getResourcesRulesByid
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      - name: revision
+        in: query
+        required: false
+        description: Return the exact stored event rule manifest revision.
+        schema:
+          $ref: ./wire.schema.json#/$defs/Counter
+      responses:
+        '200':
+          description: Authorized resource; status ETag includes revision; content
+            immutable
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/EventRuleManifest
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /resources/readiness/{id}:
+    get:
+      operationId: getResourcesReadinessByid
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Authorized resource; status ETag includes revision; content
+            immutable
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/PrepareStepResult
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /resources/ledger-outcomes/{id}:
+    get:
+      operationId: getResourcesLedger-OutcomesByid
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Authorized resource; status ETag includes revision; content
+            immutable
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/LedgerOutcome
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /resources/procedure-bundles/{id}:
+    get:
+      operationId: getResourcesProcedure-BundlesByid
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      - name: revision
+        in: query
+        required: false
+        description: Read a specific revision registered by the current registrar.
+        schema:
+          $ref: ./wire.schema.json#/$defs/Counter
+      responses:
+        '200':
+          description: Authorized resource; status ETag includes revision; content
+            immutable
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/ProcedureBundle
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /resources/blob-uploads/{id}:
+    get:
+      operationId: getResourcesBlob-UploadsByid
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Authorized resource; status ETag includes revision; content
+            immutable
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/BlobUploadSession
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /resources/resource-claims/{id}:
+    get:
+      operationId: getResourcesResource-ClaimsByid
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Authorized resource; status ETag includes revision; content
+            immutable
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/ResourceClaim
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /resources/runs/{id}:
+    get:
+      operationId: getResourcesRunsByid
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Authorized resource; status ETag includes revision; content
+            immutable
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/RunRecord
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /resources/evidence-cuts/{id}:
+    get:
+      operationId: getResourcesEvidence-CutsByid
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Authorized resource; status ETag includes revision; content
+            immutable
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/EvidenceCut
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /resources/consultations/{id}:
+    get:
+      operationId: getResourcesConsultationsByid
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Authorized resource; status ETag includes revision; content
+            immutable
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/ConsultationRecord
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /resources/advancements/{id}:
+    get:
+      operationId: getResourcesAdvancementsByid
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Authorized resource; status ETag includes revision; content
+            immutable
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/AdvancementRecord
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /resources/schedule-proposals/{id}:
+    get:
+      operationId: getResourcesSchedule-ProposalsByid
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Authorized resource; status ETag includes revision; content
+            immutable
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/ScheduleProposal
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /resources/{kind}:
+    get:
+      operationId: listAuthorizedResources
+      parameters:
+      - name: kind
+        in: path
+        required: true
+        schema:
+          enum:
+          - cases
+          - panels
+          - deliberations
+          - ballot-cuts
+          - decision-proposals
+          - decisions
+          - decision-status
+          - appointments
+          - authority-policies
+          - application-receipts
+          - notices
+          - case-coverages
+          - blocking-conditions
+          - interpretations
+          - result-candidates
+          - jobs
+          - rules
+          - readiness
+          - ledger-outcomes
+          - procedure-bundles
+          - blob-uploads
+          - resource-claims
+          - runs
+          - evidence-cuts
+          - consultations
+          - advancements
+          - schedule-proposals
+      - name: caseId
+        in: query
+        description: For ledger-outcomes, list only this clerk's entries for the given case, in revision order.
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      - name: after
+        in: query
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 1024
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 128
+          default: 64
+      responses:
+        '200':
+          description: Bounded scope-filtered typed resource references
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: ./wire.schema.json#/$defs/ResourceRef
+                    minItems: 0
+                    maxItems: 128
+                  next:
+                    anyOf:
+                    - type: string
+                      minLength: 1
+                      maxLength: 1024
+                    - type: 'null'
+                required:
+                - items
+                - next
+                additionalProperties: false
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /capabilities:
+    get:
+      operationId: getCapabilities
+      responses:
+        '200':
+          description: Authorized and validated capabilities only
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  wireMajor:
+                    const: 3
+                  workspaceId:
+                    $ref: ./wire.schema.json#/$defs/Id
+                  meetId:
+                    $ref: ./wire.schema.json#/$defs/Id
+                  principalId:
+                    $ref: ./wire.schema.json#/$defs/Id
+                  personId:
+                    description: Authenticated person for a procedure-official grant.
+                    $ref: ./wire.schema.json#/$defs/Id
+                  supportedCommands:
+                    type: array
+                    items:
+                      enum:
+                      - CreateCell
+                      - AmendCollectionPlan
+                      - ClaimResource
+                      - ConfirmBinding
+                      - PrepareStep
+                      - AuthorizeStep
+                      - RequestStop
+                      - ClearStop
+                      - ResumeStep
+                      - EndStep
+                      - SubmitCaptureSeal
+                      - ApproveCandidate
+                      - WithdrawPublication
+                      - SubmitVenueResult
+                      - BeginRecovery
+                      - CommitOwnerTransfer
+                      - ApplyAssessmentDecision
+                      - IssuePreliminaryResults
+                      - CertifyFinalResults
+                      - RecordFinalsDeclaration
+                      - BeginResourceRelease
+                      - ConfirmResourceReleased
+                      - CreateRun
+                      - AdvanceStep
+                      - ChangeRunLifecycle
+                      - CreateResumptionRun
+                      - ConfirmRuleManifest
+                      - RegisterAuthorityPolicy
+                      - RegisterOfficialAppointment
+                      - EndOfficialAppointment
+                      - RecordDelegation
+                      - RecordConflictDeclaration
+                      - ResolveConflictDeclaration
+                      - ConstitutePanel
+                      - ReplacePanelMember
+                      - RecordCaseReceipt
+                      - RouteCase
+                      - LinkCases
+                      - RecordPartySubmission
+                      - FreezeCaseRecord
+                      - OpenDeliberation
+                      - CloseBallot
+                      - RecordBallot
+                      - RecordCastingVote
+                      - RecordConsultation
+                      - DraftDecision
+                      - IssueDecision
+                      - RecordExternalDecisionEvidence
+                      - VerifyExternalDecision
+                      - RecordDecisionNotice
+                      - RecordOfficialPosting
+                      - RecordAppealReceipt
+                      - ReferToExternalAuthority
+                      - CloseProcedureCase
+                      - RecordFeeMovement
+                      - ConfirmReceiptCoverage
+                      - RecordDeadlineDisposition
+                      - MaterializeDecisionEffects
+                      - RecordDecisionApplication
+                      - ConfirmDecisionApplication
+                      - ConfirmAdvancement
+                      - HoldEvidence
+                      - ReleaseEvidenceHold
+                      - RecordInspectionFinding
+                      - ProposeScheduleChange
+                      - RecordTechnicalMeeting
+                      - GenerateOfficialsReport
+                      - RecordReportDispatch
+                      - CreateResultCandidate
+                      - CancelJob
+                      - ResolveBlockingCondition
+                      - AmendEntry
+                      - AmendTeam
+                      - ImportManualEvidence
+                      - RequestNodeShutdown
+                      - CloseMeet
+                      - RetireInstallation
+                      - RegisterProcedureBundle
+                      - BeginBlobUpload
+                      - CompleteBlobUpload
+                    minItems: 0
+                    maxItems: 256
+                  mode:
+                    enum:
+                    - ACTIVE
+                    - RECOVERY
+                    - REPLAY
+                  profileId:
+                    $ref: ./wire.schema.json#/$defs/Id
+                required:
+                - wireMajor
+                - workspaceId
+                - meetId
+                - principalId
+                - supportedCommands
+                - mode
+                - profileId
+                additionalProperties: false
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /subscriptions:
+    get:
+      operationId: subscribe
+      description: WSS; Origin/auth checked, per-view cursor; no secrets in URL
+      responses:
+        '101':
+          description: Upgrade
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /blobs/{digest}:
+    get:
+      operationId: getAuthorizedBlob
+      parameters:
+      - name: digest
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Digest
+      responses:
+        '200':
+          description: Authorized immutable artifact
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /blob-uploads/{id}/content:
+    put:
+      operationId: putBlobChunk
+      description: Current-offset bounded chunk. Content-Range required, max 1 MiB.
+        Duplicate range requires identical bytes; conflicts 409. No automatic evidence
+        adoption.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      - name: Content-Range
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^bytes [0-9]+-[0-9]+/[0-9]+$
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: Saved offset, or identical duplicate chunk
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/BlobUploadSession
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011

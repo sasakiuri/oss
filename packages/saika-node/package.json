@@ -1,0 +1,32 @@
+{
+  "name": "@sasakiuri/saika-node",
+  "version": "0.5.0",
+  "private": true,
+  "description": "Headless Saika service for competition records and evidence",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24.16.0 <25"
+  },
+  "scripts": {
+    "start": "node src/main.mjs",
+    "pack:office": "node scripts/pack-office.mjs",
+    "verify:office": "node scripts/verify-office.mjs",
+    "build": "node -e \"import('./src/main.mjs')\"",
+    "test": "node --test tests/*.test.mjs",
+    "lint": "prettier --check src tests",
+    "archive": "node src/archive.mjs",
+    "venue:status": "node src/venue-sync/status.mjs"
+  },
+  "dependencies": {
+    "@sasakiuri/saika-protocol": "*",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "mqtt": "^5.15.2"
+  },
+  "devDependencies": {
+    "@sasakiuri/prettier-config": "*",
+    "prettier": "^3.6.2"
+  },
+  "prettier": "@sasakiuri/prettier-config"
+}

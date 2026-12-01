@@ -1,0 +1,568 @@
+{
+  "CreateCell": {
+    "module": "runtime",
+    "authorizationGuard": "role + resource scope + current mode; normative RFC guards",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "AmendCollectionPlan": {
+    "module": "runtime",
+    "authorizationGuard": "role + resource scope + current mode; normative RFC guards",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": true,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "ClaimResource": {
+    "module": "registry",
+    "authorizationGuard": "role + resource scope + current mode; normative RFC guards",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "ConfirmBinding": {
+    "module": "registry",
+    "authorizationGuard": "role + resource scope + current mode; normative RFC guards",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": true,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "PrepareStep": {
+    "module": "runtime",
+    "authorizationGuard": "role + resource scope + current mode; normative RFC guards",
+    "resultSchema": "PrepareStepResult",
+    "controlRevisionRequired": true,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "AuthorizeStep": {
+    "module": "runtime",
+    "authorizationGuard": "role + resource scope + current mode; normative RFC guards",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": true,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "RequestStop": {
+    "module": "runtime",
+    "authorizationGuard": "role + resource scope + current mode; normative RFC guards",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "ClearStop": {
+    "module": "runtime",
+    "authorizationGuard": "role + resource scope + current mode; normative RFC guards",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": true,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "ResumeStep": {
+    "module": "runtime",
+    "authorizationGuard": "role + resource scope + current mode; normative RFC guards",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": true,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "EndStep": {
+    "module": "runtime",
+    "authorizationGuard": "role + resource scope + current mode; normative RFC guards",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": true,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "SubmitCaptureSeal": {
+    "module": "runtime",
+    "authorizationGuard": "role + resource scope + current mode; normative RFC guards",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "ApproveCandidate": {
+    "module": "publication",
+    "authorizationGuard": "role + resource scope + current mode; normative RFC guards",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "WithdrawPublication": {
+    "module": "publication",
+    "authorizationGuard": "role + resource scope + current mode; normative RFC guards",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "SubmitVenueResult": {
+    "module": "runtime",
+    "authorizationGuard": "role + resource scope + current mode; normative RFC guards",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "BeginRecovery": {
+    "module": "runtime",
+    "authorizationGuard": "role + resource scope + current mode; normative RFC guards",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "CommitOwnerTransfer": {
+    "module": "runtime",
+    "authorizationGuard": "role + resource scope + current mode; normative RFC guards",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "ApplyAssessmentDecision": {
+    "module": "assessment",
+    "authorizationGuard": "authorized executor + issued typed decision + affected target/version barrier",
+    "resultSchema": "ApplicationReceipt",
+    "controlRevisionRequired": false,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "IssuePreliminaryResults": {
+    "module": "publication",
+    "authorizationGuard": "publisher + purpose-specific procedure/appointment/coverage + frozen candidate CAS",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "CertifyFinalResults": {
+    "module": "publication",
+    "authorizationGuard": "publisher + purpose-specific procedure/appointment/coverage + frozen candidate CAS",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "RecordFinalsDeclaration": {
+    "module": "publication",
+    "authorizationGuard": "publisher + purpose-specific procedure/appointment/coverage + frozen candidate CAS",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "BeginResourceRelease": {
+    "module": "registry",
+    "authorizationGuard": "claim owner; release initiation only",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "ConfirmResourceReleased": {
+    "module": "registry",
+    "authorizationGuard": "registry authority + old effect point fenced; never timeout-only",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "CreateRun": {
+    "module": "execution",
+    "authorizationGuard": "operator + verified plan/manifest + resources + no live predecessor conflict",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": true,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "AdvanceStep": {
+    "module": "execution",
+    "authorizationGuard": "operator + allowed edge + end/recovery/decision barriers",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": true,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "ChangeRunLifecycle": {
+    "module": "execution",
+    "authorizationGuard": "lifecycle authority; required TD/Jury decision for profile; immutable prior history",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": true,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "CreateResumptionRun": {
+    "module": "execution",
+    "authorizationGuard": "authorized continuation decision + carryover policy + new readiness",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": true,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "ConfirmRuleManifest": {
+    "module": "rules",
+    "authorizationGuard": "appointing/rules authority + current text validation; no self-elevation by maintainer",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "IMPLEMENTED_FOR_VERIFIED_EVENT_ADOPTION",
+    "resultResourceKind": "rules"
+  },
+  "RegisterAuthorityPolicy": {
+    "module": "governance",
+    "authorizationGuard": "governing appointing authority; documentary proof; not ordinary admin",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "IMPLEMENTED_IN_RECORDS_NODE_WITH_LOCAL_APPROVAL"
+  },
+  "RegisterOfficialAppointment": {
+    "module": "governance",
+    "authorizationGuard": "verified appointing authority + event scope + qualification/compatibility evidence",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "IMPLEMENTED_IN_RECORDS_NODE_WITH_LOCAL_APPROVAL"
+  },
+  "EndOfficialAppointment": {
+    "module": "governance",
+    "authorizationGuard": "appointing authority; historical decisions preserved",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "IMPLEMENTED_IN_RECORDS_NODE_WITH_LOCAL_APPROVAL"
+  },
+  "RecordDelegation": {
+    "module": "governance",
+    "authorizationGuard": "explicit delegability + scope subset + non-transitive unless basis permits",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "RecordConflictDeclaration": {
+    "module": "governance",
+    "authorizationGuard": "self declaration or authorized clerk; not yet a recusal ruling",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "IMPLEMENTED_FOR_AUTHORIZED_ADMINISTRATIVE_PROCEEDINGS",
+    "resultResourceKind": "cases"
+  },
+  "ResolveConflictDeclaration": {
+    "module": "governance",
+    "authorizationGuard": "independent designated resolver; cannot decide own contested eligibility",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "IMPLEMENTED_FOR_AUTHORIZED_ADMINISTRATIVE_PROCEEDINGS",
+    "resultResourceKind": "cases"
+  },
+  "ConstitutePanel": {
+    "module": "governance",
+    "authorizationGuard": "authorized appointer + required seats/distinct persons/conflict rules",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "IMPLEMENTED_FOR_AUTHORIZED_ADMINISTRATIVE_PROCEEDINGS"
+  },
+  "ReplacePanelMember": {
+    "module": "governance",
+    "authorizationGuard": "authorized appointer; new panel snapshot invalidates pending ballots",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "IMPLEMENTED_FOR_AUTHORIZED_ADMINISTRATIVE_PROCEEDINGS"
+  },
+  "RecordCaseReceipt": {
+    "module": "cases",
+    "authorizationGuard": "receipt clerk/current actor; facts accepted without auto admission",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "IMPLEMENTED_IN_RECORDS_NODE"
+  },
+  "RouteCase": {
+    "module": "cases",
+    "authorizationGuard": "jurisdiction resolver; rule/round/type; no rank-based universal route",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "IMPLEMENTED_FOR_AUTHORIZED_ADMINISTRATIVE_PROCEEDINGS"
+  },
+  "LinkCases": {
+    "module": "cases",
+    "authorizationGuard": "case manager; original receipts/claimants/deadlines retained",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "IMPLEMENTED_FOR_ROUTED_CASES"
+  },
+  "RecordPartySubmission": {
+    "module": "cases",
+    "authorizationGuard": "party/representative or clerk with provenance; no automatic adjudication",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "IMPLEMENTED_IN_RECORDS_NODE"
+  },
+  "FreezeCaseRecord": {
+    "module": "cases",
+    "authorizationGuard": "case authority; material received after cut makes proposal stale",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "IMPLEMENTED_FOR_AUTHORIZED_ADMINISTRATIVE_PROCEEDINGS"
+  },
+  "OpenDeliberation": {
+    "module": "governance",
+    "authorizationGuard": "admissible/assigned policy + panel or individual mandate",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "IMPLEMENTED_FOR_AUTHORIZED_ADMINISTRATIVE_PROCEEDINGS"
+  },
+  "RecordBallot": {
+    "module": "governance",
+    "authorizationGuard": "authenticated eligible distinct member + current panel/evidence/proposal; no proxy vote",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "IMPLEMENTED_FOR_AUTHORIZED_ADMINISTRATIVE_PROCEEDINGS"
+  },
+  "RecordCastingVote": {
+    "module": "governance",
+    "authorizationGuard": "authenticated designated chair + explicit rule permission + exact tied ordinary ballot cut; not a second normal vote",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "IMPLEMENTED_FOR_AUTHORIZED_ADMINISTRATIVE_PROCEEDINGS"
+  },
+  "RecordConsultation": {
+    "module": "governance",
+    "authorizationGuard": "authorized record; consultation never counted as vote unless separately eligible",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "IMPLEMENTED_FOR_AUTHORIZED_ADMINISTRATIVE_PROCEEDINGS",
+    "resultResourceKind": "consultations"
+  },
+  "DraftDecision": {
+    "module": "governance",
+    "authorizationGuard": "authorized drafter; no adopted score/clock effects",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "IMPLEMENTED_FOR_AUTHORIZED_ADMINISTRATIVE_PROCEEDINGS"
+  },
+  "IssueDecision": {
+    "module": "governance",
+    "authorizationGuard": "current appointment/mandate + valid quorum/votes/consultation + cut/CAS + typed effects",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "IMPLEMENTED_FOR_AUTHORIZED_ADMINISTRATIVE_PROCEEDINGS",
+    "resultResourceKind": "decisions"
+  },
+  "RecordExternalDecisionEvidence": {
+    "module": "governance",
+    "authorizationGuard": "current clerk; preserves external fact only; no backdated native authority",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "IMPLEMENTED_IN_RECORDS_NODE"
+  },
+  "VerifyExternalDecision": {
+    "module": "governance",
+    "authorizationGuard": "independent authorized verifier + historical mandate + no fabricated ballot",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "RecordDecisionNotice": {
+    "module": "procedure",
+    "authorizationGuard": "authorized official/clerk; authenticated sender not proof of service",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "IMPLEMENTED_FOR_AUTHORIZED_ADMINISTRATIVE_PROCEEDINGS",
+    "resultResourceKind": "notices"
+  },
+  "RecordOfficialPosting": {
+    "module": "publication",
+    "authorizationGuard": "official posting policy; purpose must OFFICIAL_POSTING; not render ACK",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "RecordAppealReceipt": {
+    "module": "cases",
+    "authorizationGuard": "receipt preserved even if late/ineligible; admissibility decision is separate",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "IMPLEMENTED_IN_RECORDS_NODE"
+  },
+  "ReferToExternalAuthority": {
+    "module": "cases",
+    "authorizationGuard": "jurisdiction resolver + referral registry; privacy-minimized export",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "IMPLEMENTED_FOR_REGISTERED_CASE_REFERRALS"
+  },
+  "CloseProcedureCase": {
+    "module": "cases",
+    "authorizationGuard": "closing authority; all mandatory obligations accounted; no deletion",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "IMPLEMENTED_FOR_DOCUMENTED_HANDOVERS"
+  },
+  "RecordFeeMovement": {
+    "module": "procedure",
+    "authorizationGuard": "cashier; case receipt not dependent on payment network",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "ConfirmReceiptCoverage": {
+    "module": "procedure",
+    "authorizationGuard": "registered receiving desks + cuts; no assertion of unobserved absence",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "RecordDeadlineDisposition": {
+    "module": "procedure",
+    "authorizationGuard": "issued appropriate admissibility decision; no generic deadline override",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "MaterializeDecisionEffects": {
+    "module": "application",
+    "authorizationGuard": "system executor; verified issued non-stayed decision; preconditions at each target",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "RecordDecisionApplication": {
+    "module": "application",
+    "authorizationGuard": "registered target owner + own scope + current generation + immutable content",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "IMPLEMENTED_FOR_LOCAL_CASE_REFERRAL"
+  },
+  "ConfirmDecisionApplication": {
+    "module": "application",
+    "authorizationGuard": "all required APPLIED receipts/current resulting heads; not merely STORED",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "IMPLEMENTED_FOR_LOCAL_CASE_REFERRAL"
+  },
+  "ConfirmAdvancement": {
+    "module": "results",
+    "authorizationGuard": "proper selection authority + source dependencies + no conflicting running round",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "HoldEvidence": {
+    "module": "evidence",
+    "authorizationGuard": "custodian/case authority; immediate GC protection",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "ReleaseEvidenceHold": {
+    "module": "evidence",
+    "authorizationGuard": "case authority + retention/review obligations; no automatic source deletion",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "RecordInspectionFinding": {
+    "module": "governance",
+    "authorizationGuard": "appointed inspector; finding is not universal approval",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "ProposeScheduleChange": {
+    "module": "schedule",
+    "authorizationGuard": "organizer may propose; authorized TD decision required for approval",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "RecordTechnicalMeeting": {
+    "module": "governance",
+    "authorizationGuard": "meeting recorder; discussion not arbitrary rule change",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "GenerateOfficialsReport": {
+    "module": "reporting",
+    "authorizationGuard": "appointed report author + complete linked decisions/notices/referrals",
+    "resultSchema": "JobRecord",
+    "controlRevisionRequired": false,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "RecordReportDispatch": {
+    "module": "reporting",
+    "authorizationGuard": "authorized sender; dispatch and acknowledged receipt separate",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "CreateResultCandidate": {
+    "module": "results",
+    "authorizationGuard": "candidate job guard pending=0 or explicit permitted preliminary cut; rule authority fixed",
+    "resultSchema": "JobRecord",
+    "controlRevisionRequired": false,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "CancelJob": {
+    "module": "runtime",
+    "authorizationGuard": "job owner; success already committed cannot be erased",
+    "resultSchema": "JobRecord",
+    "controlRevisionRequired": false,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "ResolveBlockingCondition": {
+    "module": "runtime",
+    "authorizationGuard": "designated resolver + evidence; never waive technical invariants",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "AmendEntry": {
+    "module": "entries",
+    "authorizationGuard": "entry authority; identity/eligibility changes require policy decision, historical attempts stable",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "AmendTeam": {
+    "module": "entries",
+    "authorizationGuard": "authorized eligibility/team substitution decision + deadlines + dependency closure",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "ImportManualEvidence": {
+    "module": "capture",
+    "authorizationGuard": "verified importer; quarantine then mapping; cannot forge MEASUREMENT",
+    "resultSchema": "JobRecord",
+    "controlRevisionRequired": false,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "RequestNodeShutdown": {
+    "module": "lifecycle",
+    "authorizationGuard": "maintainer + recording frontier; emergency evacuation never waits for this API",
+    "resultSchema": "JobRecord",
+    "controlRevisionRequired": false,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "CloseMeet": {
+    "module": "lifecycle",
+    "authorizationGuard": "custodian/operator + closure checklist; unresolved explicitly transferred/abandoned",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "RetireInstallation": {
+    "module": "lifecycle",
+    "authorizationGuard": "maintainer + data custodian; uninstall not record deletion",
+    "resultSchema": "JobRecord",
+    "controlRevisionRequired": false,
+    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+  },
+  "RegisterProcedureBundle": {
+    "module": "governance",
+    "authorizationGuard": "event rules authority + internal references/rule provenance + verified scope; not UI preference",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "IMPLEMENTED_IN_RECORDS_NODE_WITH_LOCAL_APPROVAL"
+  },
+  "BeginBlobUpload": {
+    "module": "evidence",
+    "authorizationGuard": "authorized evidence submitter + quota + private scope; bytes are not yet adopted evidence",
+    "resultSchema": "BlobUploadSession",
+    "controlRevisionRequired": false,
+    "status": "IMPLEMENTED_IN_RECORDS_NODE"
+  },
+  "CompleteBlobUpload": {
+    "module": "evidence",
+    "authorizationGuard": "same authorized owner; full bytes/digest/durable completion before ledger reference",
+    "resultSchema": "BlobUploadSession",
+    "controlRevisionRequired": false,
+    "status": "IMPLEMENTED_IN_RECORDS_NODE"
+  },
+  "CloseBallot": {
+    "module": "governance",
+    "authorizationGuard": "current appointment with CloseBallot mandate + verified policy + pinned case, panel, evidence, proposal and expected ballot revision",
+    "resultSchema": "ResourceRef",
+    "controlRevisionRequired": false,
+    "status": "IMPLEMENTED_FOR_AUTHORIZED_ADMINISTRATIVE_PROCEEDINGS"
+  }
+}

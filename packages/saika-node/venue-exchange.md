@@ -1,0 +1,72 @@
+# Venue case register exchange
+
+An ACTIVE Node can send or receive administrative filing markers for one workspace and meet. A marker identifies an immutable intake, submission or procedural revision, including referrals and closure. It contains the case ID, local receipt number, revision and case digest. The receiving ledger records the source Node and epoch. Only the originating Node owns the case and its original filings. The venue stream has no command handler.
+
+## Enroll venues
+
+Set `venueSync` in the Node configuration to the path of a separate, locally protected JSON file. Paths inside that file resolve relative to it. Provision a client certificate for the MQTT broker with the node UUID as its subject CN, a broker CA, and a separate Ed25519 signing key. Verify each peer's Ed25519 public key fingerprint and store epoch out of band with its operator. The fingerprint is the lowercase hex SHA-256 of the DER SubjectPublicKeyInfo. The allowed directions apply to all case-register markers in the configured meet, including historical ones. Protect the broker and its network as participants with access to these markers. Use distinct identities per venue.
+
+```json
+{
+  "workspaceId": "00000000-0000-0000-0000-000000000001",
+  "meetId": "00000000-0000-0000-0000-000000000002",
+  "nodeId": "00000000-0000-0000-0000-000000000003",
+  "storeEpoch": "00000000-0000-0000-0000-000000000005",
+  "broker": "mqtts://venue-broker.example:8883",
+  "caFile": "broker-ca.pem",
+  "certificateFile": "venue-client.pem",
+  "keyFile": "venue-client.key",
+  "signingKeyFile": "venue-signing.key",
+  "peers": [
+    {
+      "nodeId": "00000000-0000-0000-0000-000000000004",
+      "storeEpoch": "00000000-0000-0000-0000-000000000006",
+      "publicKeyFile": "peer-signing.pub",
+      "sendCaseRegister": true,
+      "receiveCaseRegister": false
+    }
+  ]
+}
+```
+
+At the receiving venue, configure the opposite direction and the sender's verified public key. Restrict the broker listener to MQTT 5 over TLS with required client certificates. Configure certificate CN as the MQTT authorization principal, and permit each enrolled venue to publish on its own source topics and subscribe to its own destination topics. For Mosquitto, set `require_certificate true`, `use_identity_as_username true`, `allow_anonymous false`, configure the CA and broker certificate/key, and load an ACL file. For a dedicated meet broker, example ACL patterns follow. Replace `WORKSPACE_UUID` with the enrolled workspace. Use separate per-principal ACL entries when the broker serves multiple workspace membership lists.
+
+```text
+pattern write saika/v3/WORKSPACE_UUID/venues/+/from/%u/+
+pattern read saika/v3/WORKSPACE_UUID/venues/%u/from/+/+
+```
+
+Check progress locally. The summary gives each recorded stream's durable position, verified outbound acknowledgments and holds. The optional query pages through markers of the peer's currently enrolled epoch.
+
+```sh
+npm run venue:status -w @sasakiuri/saika-node -- --config /venue/node.json
+npm run venue:status -w @sasakiuri/saika-node -- --config /venue/node.json --peer PEER_UUID --after 0 --limit 50
+```
+
+After restoring an archive, inspect it in RECOVERY. Reconcile the source originals, peer positions and independent archive with the responsible operators. Keep the old writer isolated. Enroll a recovered writer under a new verified store epoch after this review. When changing an existing local or peer epoch on an active ledger, include its exact `previousStoreEpoch` in the corresponding identity object. The previous identity, holds and streams remain in the ledger. A signing key change also needs a new epoch. An archived ledger carrying a recovery hold requires its own recovery procedure. Stop and restart the Node to apply configuration or remove a peer. RECOVERY and REPLAY have no venue broker connection.
+
+## Wire profile
+
+The profile identifier is `saika.venue.case-register.v1`. The machine-readable types live in the [v3 schema](../saika-protocol/contracts/v3/wire.schema.json). All hashes use SHA-256 over canonical UTF-8 bytes of the given JSON value, formatted as `sha256:` followed by lowercase hex. Use the restricted JCS profile, ASCII object keys, canonical decimal counter strings and the original Unicode values. Denote this digest by `H(value)` below.
+
+- Use MQTT 5 QoS 1, clean sessions, retain false for every publish, retain-as-published for subscribers and no retained history on subscription. Topic names are case-sensitive. Maximum wire packet size is 256 KiB. Use one topic per ordered pair and frame kind: `saika/v3/{workspaceId}/venues/{receiverId}/from/{senderId}/{kind}`. Kinds are `hello`, `challenge`, `proof`, `accept`, `record`, `receipt` and `reject`. Replies reverse the sender and receiver. Endpoints agree the workspace, meet, both node IDs, signing keys and epochs before connecting.
+- The payload is one UTF-8 `VenueSyncEnvelope`. Include its schema version, workspace, meet, sender ID and epoch, receiver ID and epoch, kind and corresponding typed body. Sign canonical JSON bytes of `{"domain":"saika.venue.case-register.signature.v1","topic":T,"envelope":E}` with Ed25519, where `T` is the actual MQTT topic and `E` is the envelope without the signature property. Encode the 64 signature bytes in unpadded base64url as `signature`. Verify route, identity, epoch, kind/body match, schema constraints and signature on every frame.
+- Compute `capabilityDigest = H({"profile":"saika.venue.case-register.v1","wireMajor":3,"windowLimit":64})`. To obtain `sourceStreamId`, take the first 16 raw SHA-256 bytes of canonical `{"domain":"saika.venue.case-register.stream.v1","workspaceId":W,"meetId":M,"senderId":S}`, set the high nibble of byte 6 to 8 and the high two bits of byte 8 to binary 10, and format as a lowercase UUID in network byte order. Epoch is a separate part of stream identity. Each source allocates contiguous sequence numbers starting at 1. Its receiver never republishes those markers as its own.
+- The sender's `SyncHello` names the single stream, capability digest and first unacknowledged sequence. Generate a fresh request UUID, a 32-byte random nonce encoded as unpadded base64url, and a UTC expiry at most 30 seconds in the future. The receiver's signed `SyncChallenge` binds the request via `helloDigest = H(helloBody)`, a fresh 32-byte base64url nonce, its ID and epoch, and an expiry no later than the hello expiry. Keep the venue clocks synchronized. Retransmit the same handshake bodies while live.
+- The sender verifies the challenge and answers with signed `SyncProof` containing the request ID and `transcriptDigest = H({"hello":helloBody,"challenge":challengeBody})`. The receiver verifies proof and both nonces while the challenge is live and checks it has durably received every sequence below `fromSeq`. A signed `SyncAccept` establishes fresh session and window UUIDs and binds the transcript, request, receiver epoch, stream, first sequence and capability digest. Both parties begin data processing only for this accepted window. The reference Node renews after 64 consecutive records or 120 seconds. After reconnect, negotiate again, using the latest durable application receipt.
+- For each sequence send a `VenueRecord` carrying session, window, stream, `seq`, the marker and `eventDigest = H(marker)`. The sender keeps one delivery awaiting a signed application receipt per ordered pair and retries after two seconds. The receiver checks sequence continuity, the marker digest and the immutable pair of case ID and case revision. Its SQLite transaction durably stores the marker and original signed frame before emitting a receipt. A repeated identical sequence can be acknowledged again.
+- The application `Receipt` covers the contiguous range from the accepted `fromSeq` through the stored sequence `persistedThrough`. Its `receiptRevision` equals `persistedThrough` in this profile. Its `checkpointDigest` is `H({"workspaceId":W,"meetId":M,"senderId":S,"senderStoreEpoch":SE,"receiverId":R,"receiverStoreEpoch":RE,"sourceStreamId":stream,"fromSeq":first,"throughSeq":last,"entries":[{"seq":n,"eventDigest":hash},...]})`. Entries include every sequence from first to last in numeric order. Each `seq`, `first` and `last` is a canonical decimal string. Both endpoints reconstruct the explicit range manifest from their retained delivery records.
+- The sender accepts a receipt from the expected receiver and epoch for its active session, window and stream, up to a sequence actually sent, after recomputing the manifest. A broker PUBACK releases transport capacity only. Lower receipt revisions leave the position unchanged. Equal revisions with conflicting content, newer receipts with a lower position, and unavailable source ranges place the affected direction on hold. The first valid receipt at a higher position is persisted with its signed frame. A hold survives restart. Operators can inspect the reason and preserve evidence during reconciliation. Successful exchanges retain originals and outbox history.
+
+### Interoperability vector
+
+For workspace, meet, sender, receiver, sender epoch, receiver epoch, case and receipt number respectively, use UUIDs `00000000-0000-0000-0000-000000000001` through `00000000-0000-0000-0000-000000000008`. Use marker type `CASE_REGISTER`, case revision `"1"` and a case digest consisting of `sha256:` followed by 32 repetitions of `ab`.
+
+| Value                           | Expected result                                                           |
+| ------------------------------- | ------------------------------------------------------------------------- |
+| Stream UUID                     | `c7cb6cc3-1d63-8814-adbc-39da9073ee23`                                    |
+| Capability digest               | `sha256:a846f158857246f2bb60b76bff7375a4f02e1fbd6dbe768b46d977d353965ffc` |
+| Marker digest                   | `sha256:d1961154a5d6265dcc34d206e157230e894f58973e6cc2b0566fd9318d090dee` |
+| Checkpoint for sequence 1 alone | `sha256:ddb52c46c13932e1340e149e4785294acea50504acf758eeb176ace493312341` |
+
+The [signed Hello vector](../saika-protocol/contracts/v3/venue-signature-vector.json) contains the verification public key, exact topic and signed envelope for checking an independent implementation.

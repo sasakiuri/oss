@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: MIT
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import { chmod, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import test from 'node:test';
+import { createArchive, restoreArchive, verifyArchive } from '../src/archive.mjs';
+import { BlobStore } from '../src/blob-store.mjs';
+import { NodeStore } from '../src/node-store.mjs';
+
+async function fixture(t) {
+  const root = await mkdtemp(
+    join(process.env.SAIKA_TEST_WORKDIR || process.env.TMPDIR || process.cwd(), '.saika-archive-test-'),
+  );
+  const source = join(root, 'node.sqlite3');
+  const workspace = randomUUID(),
+    meet = randomUUID(),
+    owner = randomUUID();
+  const store = new NodeStore({
+    database: source,
+    mode: 'ACTIVE',
+    workspaceId: workspace,
+    meetId: meet,
+    blobQuotaBytes: 1024,
+  });
+  const { db, blobs } = store;
+  t.after(async () => {
+    store.close();
+    await rm(root, { recursive: true, force: true });
+  });
+  db.exec('PRAGMA wal_autocheckpoint=0');
+  const bytes = Buffer.from('original evidence');
+  const upload = {
+    uploadId: randomUUID(),
+    expectedSize: String(bytes.length),
+    expectedDigest: `sha256:${createHash('sha256').update(bytes).digest('hex')}`,
+    scope: { meetId: meet, coverage: 'MEET', eventIds: [], roundIds: [], cellIds: [], attemptIds: [] },
+    mediaType: 'text/plain',
+  };
+  blobs.begin(workspace, owner, upload, new Date(Date.now() + 3600000).toISOString());
+  blobs.put(workspace, owner, upload.uploadId, 0, bytes.length, bytes);
+  blobs.complete(workspace, owner, upload);
+  return {
+    root,
+    source,
+    db,
+    workspace,
+    meet,
+    owner,
+    upload,
+    bytes,
+    archive: join(root, 'backup'),
+    restore: join(root, 'standby'),
+  };
+}
+
+test('captures committed WAL, omits uncommitted records, verifies without writing and restores in recovery hold', async (t) => {
+  const f = await fixture(t);
+  f.db.exec(
+    "INSERT INTO commands VALUES ('committed','clerk','digest','saved'); BEGIN IMMEDIATE; INSERT INTO commands VALUES ('pending','clerk','digest','uncommitted')",
+  );
+  const manifest = await createArchive(f.source, f.archive);
+  f.db.exec('ROLLBACK');
+  assert.equal(manifest.state, 'COMPLETE');
+  assert.equal(manifest.metadata.verifiedBlobs, 1);
+  assert.equal(manifest.metadata.meetId, f.meet);
+  const snapshot = join(f.archive, 'snapshot');
+  const contents = await readdir(snapshot);
+  assert.deepEqual(contents.sort(), ['ledger.sqlite3', 'manifest.json']);
+  if (process.platform !== 'win32') {
+    assert.equal((await stat(f.archive)).mode & 0o077, 0);
+    assert.equal((await stat(join(snapshot, 'ledger.sqlite3'))).mode & 0o077, 0);
+    await chmod(snapshot, 0o500);
+  }
+  try {
+    assert.deepEqual(await verifyArchive(f.archive), manifest);
+    const restored = await restoreArchive(f.archive, f.restore);
+    assert.equal(restored.state, 'RECOVERY_HOLD');
+    assert.equal(restored.archiveSha256, manifest.file.sha256);
+  } finally {
+    if (process.platform !== 'win32') await chmod(snapshot, 0o700);
+  }
+  assert.deepEqual(await readdir(snapshot), contents);
+  assert.equal(f.db.prepare("SELECT name FROM sqlite_schema WHERE name='saika_recovery_hold'").get(), undefined);
+
+  const db = new DatabaseSync(join(f.restore, 'recovery', 'ledger.sqlite3'), { readOnly: true });
+  try {
+    assert.equal(db.prepare('SELECT count(*) AS n FROM commands').get().n, 1);
+    assert.equal(db.prepare('SELECT id FROM commands').get().id, 'committed');
+    assert.equal(
+      db.prepare('SELECT archive_sha256 FROM saika_recovery_hold').get().archive_sha256,
+      manifest.file.sha256,
+    );
+    const blob = new BlobStore(db, { readOnly: true }).content(f.workspace, f.owner, f.upload.expectedDigest);
+    assert.deepEqual(Buffer.concat([...blob.chunks]), f.bytes);
+  } finally {
+    db.close();
+  }
+});
+
+test('rejects old or partial destinations and publishes only one archive for concurrent requests', async (t) => {
+  const f = await fixture(t);
+  const simultaneous = await Promise.allSettled([
+    createArchive(f.source, f.archive),
+    createArchive(f.source, f.archive),
+  ]);
+  assert.deepEqual(simultaneous.map((x) => x.status).sort(), ['fulfilled', 'rejected']);
+  const snapshot = await verifyArchive(f.archive);
+  await mkdir(f.restore);
+  await writeFile(join(f.restore, 'existing'), 'keep');
+  await assert.rejects(restoreArchive(f.archive, f.restore), { code: 'EEXIST' });
+  assert.equal(await readFile(join(f.restore, 'existing'), 'utf8'), 'keep');
+  await assert.rejects(restoreArchive(f.archive, join(f.archive, 'nested')), /outside the archive/);
+  assert.deepEqual(await verifyArchive(f.archive), snapshot);
+  const partial = join(f.root, 'partial');
+  await mkdir(join(partial, 'snapshot'), { recursive: true });
+  await assert.rejects(verifyArchive(partial), /Incomplete/);
+  await assert.rejects(restoreArchive(partial, join(f.root, 'never-created')));
+  await assert.rejects(stat(join(f.root, 'never-created')), { code: 'ENOENT' });
+  assert.equal(
+    (await readdir(f.root)).some((n) => n.startsWith('.saika-archive-')),
+    false,
+  );
+});
+
+test('rejects altered bytes, mismatched manifest and corruption of an already verified original', async (t) => {
+  const f = await fixture(t);
+  const manifest = await createArchive(f.source, f.archive);
+  const meta = join(f.archive, 'snapshot', 'manifest.json');
+  await writeFile(meta, JSON.stringify({ ...manifest, metadata: { ...manifest.metadata, workspaceId: randomUUID() } }));
+  await assert.rejects(verifyArchive(f.archive), /metadata mismatch/);
+  await writeFile(meta, JSON.stringify(manifest));
+  await writeFile(join(f.archive, 'snapshot', 'ledger.sqlite3'), Buffer.from('tampered'));
+  await assert.rejects(verifyArchive(f.archive), /checksum mismatch/);
+  f.db.prepare('UPDATE blob_chunks SET bytes=?').run(Buffer.from('different'));
+  const other = join(f.root, 'new-backup');
+  await assert.rejects(createArchive(f.source, other), /Verified blob content differs/);
+  await assert.rejects(stat(other), { code: 'ENOENT' });
+});
+
+test('rejects broken foreign keys while retaining the source for recovery', async (t) => {
+  const f = await fixture(t);
+  f.db.exec("PRAGMA foreign_keys=OFF; UPDATE blob_chunks SET upload_id='missing'");
+  await assert.rejects(createArchive(f.source, f.archive), /foreign key check failed/);
+  await assert.rejects(stat(f.archive), { code: 'ENOENT' });
+  assert.equal(f.db.prepare('SELECT upload_id FROM blob_chunks').get().upload_id, 'missing');
+});
+
+test('rejects a ledger with matching table names but a foreign format or newer schema version', async (t) => {
+  const f = await fixture(t);
+  const applicationId = f.db.prepare('PRAGMA application_id').get().application_id;
+  for (const change of ['PRAGMA application_id=0', `PRAGMA application_id=${applicationId}; PRAGMA user_version=99`]) {
+    f.db.exec(change);
+    await assert.rejects(createArchive(f.source, f.archive), /ledger format or version/);
+    await assert.rejects(stat(f.archive), { code: 'ENOENT' });
+  }
+});
+
+test(
+  'Windows archives and restored originals expose an owner-only DACL for the directory and each private file',
+  { skip: process.platform !== 'win32' },
+  async (t) => {
+    const f = await fixture(t);
+    await createArchive(f.source, f.archive);
+    await restoreArchive(f.archive, f.restore);
+    const paths = [
+      f.archive,
+      join(f.archive, 'snapshot'),
+      join(f.archive, 'snapshot', 'ledger.sqlite3'),
+      join(f.archive, 'snapshot', 'manifest.json'),
+      f.restore,
+      join(f.restore, 'recovery'),
+      join(f.restore, 'recovery', 'ledger.sqlite3'),
+      join(f.restore, 'recovery', 'restore.json'),
+    ];
+    const check = `
+    $ErrorActionPreference = 'Stop'
+    $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    foreach ($path in (ConvertFrom-Json $env:SAIKA_ARCHIVE_TEST_PATHS)) {
+      $acl = Get-Acl -LiteralPath $path
+      $rules = @($acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]))
+      if ($rules.Count -ne 1 -or $rules[0].IdentityReference.Value -ne $sid -or
+          $rules[0].AccessControlType -ne 'Allow' -or $rules[0].FileSystemRights -ne [Security.AccessControl.FileSystemRights]::FullControl) {
+        throw ('Additional access to ' + $path)
+      }
+    }`;
+    execFileSync(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(check, 'utf16le').toString('base64')],
+      {
+        windowsHide: true,
+        env: { ...process.env, SAIKA_ARCHIVE_TEST_PATHS: JSON.stringify(paths) },
+      },
+    );
+  },
+);
