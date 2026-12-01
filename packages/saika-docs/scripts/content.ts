@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: MIT
 import { access, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
-import { join, relative } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import chokidar from 'chokidar';
 
 import { siteLinkUrl } from '../src/entities/document/links';
 import { parseDocument, type ParsedDocument } from '../src/entities/document/parse';
+
+import { documentCatalogPath } from './lib/document-catalog';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const excluded = new Set([
@@ -61,11 +63,11 @@ async function generate() {
       }
     }
   }
-  const output = join(root, '.generated/documents.json');
+  const output = join(root, documentCatalogPath);
   const serialized = `${JSON.stringify(documents.map(({ record }) => record))}\n`;
   const previous = await readFile(output, 'utf8').catch(() => '');
   if (previous !== serialized) {
-    await mkdir(join(root, '.generated'), { recursive: true });
+    await mkdir(dirname(output), { recursive: true });
     await writeFile(output, serialized);
   }
   console.log(`Prepared ${documents.length} Markdown documents; links and headings verified.`);
