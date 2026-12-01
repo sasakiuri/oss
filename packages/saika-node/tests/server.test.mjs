@@ -207,6 +207,18 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
   const beforeFiling = join(dir, 'before-filing');
   const beforeFilingManifest = await createArchive(join(dir, config.database), beforeFiling);
   const filing = command('RecordCaseReceipt', fixture);
+  await t.test('rejects repeated JSON field names before filing or storing a command acknowledgement', async () => {
+    const original = JSON.stringify(filing);
+    for (const repeated of ['"facts"', String.raw`"f\u0061cts"`]) {
+      const bytes = original.replace('"facts":', repeated + ':"Earlier statement","facts":');
+      assert.notEqual(bytes, original);
+      const rejected = await call('POST', '/commands', bytes, { 'content-type': 'application/json' });
+      assert.equal(rejected.status, 400);
+      assert.equal(rejected.body.code, 'INVALID_JSON');
+      assert.equal((await call('GET', '/resources/cases/' + fixture.caseId)).status, 404);
+      assert.equal((await call('GET', '/commands/' + filing.commandId)).status, 404);
+    }
+  });
   const received = await send(filing);
   assert.equal(received.status, 200, JSON.stringify(received.body));
   assert.equal(received.body.resultRef.kind, 'cases');
