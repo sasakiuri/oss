@@ -221,6 +221,36 @@ entry and original bytes using the current grants. Its exit status is 0 for iden
 bytes, 2 for different bytes and 1 for an error. A digest comparison establishes byte
 identity. The clerk records the source and physical custody separately.
 
+### Record case fees during a payment outage
+
+The clerk files the original protest or appeal and gives the party its receipt number
+even if the payment terminal is unavailable. The cashier records each liability,
+payment, refund, retention or authorized waiver separately. The official responsible
+for admissibility can review the filing while a fee remains outstanding.
+
+Enroll the cashier with permission `cashier`, their `personId`, assigned `caseIds`,
+`appointmentId` and `appointmentGeneration`. The current appointment must cover
+the case and authorize `RecordFeeMovement`. Upload the supporting document using
+an evidence-submitter grant for the same principal and scope covering the case. Submit `RecordFeeMovement` to the
+case ID with a unique `movementId`, the same `caseId`, `policyId`, `kind`, `currency`,
+the amount as a decimal string in minor units, and the document in `receiptEvidence`.
+Reuse the same command and movement ID when retrying after a lost response.
+
+The adopted procedure bundle supplies the matching `feePolicies` entry. It specifies
+the case kind, scope, currency, clauses and any fixed `liabilityMinorUnits`. For an
+individual assessment, the operator must verify the exact amount and source decision
+in an approval for the command payload. A waiver also requires adopted
+`waiverRuleRefs` and an approval specific to the waiver. Use the approval fields
+described under “Register an appointment or draft procedure bundle” with the
+cashier as the principal. Payments record money received. Refunds and retentions
+can only allocate previously received funds. The register preserves the edition
+used for each case and currency. An appeal uses the fee policy of the decision
+under appeal.
+
+List the assigned case's records at `GET /api/v3/resources/fee-movements?caseId={caseId}`.
+Open each returned link to check the amount, supporting evidence, recorder and rule
+edition. The same reads are available on a restored ledger.
+
 ### Preserve an upload for a case
 
 Enroll the custodian with permission `evidence-custodian`, their `personId`, assigned

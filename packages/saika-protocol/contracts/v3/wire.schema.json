@@ -4461,6 +4461,14 @@
           },
           "minItems": 0,
           "maxItems": 256
+        },
+        "feePolicies": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FeePolicy"
+          },
+          "minItems": 0,
+          "maxItems": 256
         }
       },
       "required": [
@@ -12930,6 +12938,270 @@
           "additionalProperties": false
         }
       ]
+    },
+    "FeePolicy": {
+      "type": "object",
+      "properties": {
+        "policyId": {
+          "$ref": "#/$defs/Id"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "caseKind": {
+          "enum": [
+            "SCORE_PROTEST",
+            "EST_COMPLAINT",
+            "FINAL_EST_COMPLAINT",
+            "GENERAL_PROTEST",
+            "APPEAL",
+            "UNPROVIDED_MATTER",
+            "SCHEDULE_VARIATION",
+            "ELIGIBILITY",
+            "EQUIPMENT_FINDING",
+            "EMERGENCY",
+            "CLASSIFICATION_REFERRAL",
+            "SAFEGUARDING_REFERRAL",
+            "AUTHORITY_CONFLICT",
+            "OTHER"
+          ]
+        },
+        "currency": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 3
+        },
+        "liabilityMinorUnits": {
+          "$ref": "#/$defs/Counter"
+        },
+        "ruleRefs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RuleRef"
+          },
+          "minItems": 1,
+          "maxItems": 64
+        },
+        "waiverRuleRefs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RuleRef"
+          },
+          "minItems": 0,
+          "maxItems": 64
+        }
+      },
+      "required": [
+        "policyId",
+        "scope",
+        "caseKind",
+        "currency",
+        "ruleRefs",
+        "waiverRuleRefs"
+      ],
+      "additionalProperties": false
+    },
+    "FeeMovementRecord": {
+      "type": "object",
+      "properties": {
+        "caseId": {
+          "$ref": "#/$defs/Id"
+        },
+        "movementId": {
+          "$ref": "#/$defs/Id"
+        },
+        "kind": {
+          "enum": [
+            "LIABILITY",
+            "PAID",
+            "REFUNDED",
+            "RETAINED",
+            "WAIVED_BY_VERIFIED_RULE"
+          ]
+        },
+        "currency": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 3
+        },
+        "minorUnits": {
+          "$ref": "#/$defs/Counter"
+        },
+        "receiptEvidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "minItems": 1,
+          "maxItems": 64
+        },
+        "policyId": {
+          "$ref": "#/$defs/Id"
+        },
+        "recordedByPersonId": {
+          "$ref": "#/$defs/Id"
+        },
+        "recordedByPrincipalId": {
+          "$ref": "#/$defs/Id"
+        },
+        "appointmentId": {
+          "$ref": "#/$defs/Id"
+        },
+        "manifestId": {
+          "$ref": "#/$defs/Id"
+        },
+        "appointmentGeneration": {
+          "$ref": "#/$defs/Counter"
+        },
+        "recordedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "manifestRevision": {
+          "$ref": "#/$defs/Counter"
+        },
+        "manifestDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "procedureBundleDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "ruleRefs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RuleRef"
+          },
+          "minItems": 1,
+          "maxItems": 64
+        },
+        "waiverRuleRefs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RuleRef"
+          },
+          "minItems": 1,
+          "maxItems": 64
+        },
+        "waiverAuthorization": {
+          "$ref": "#/$defs/FeeAuthorization"
+        },
+        "assessmentAuthorization": {
+          "$ref": "#/$defs/FeeAuthorization"
+        }
+      },
+      "required": [
+        "caseId",
+        "movementId",
+        "kind",
+        "currency",
+        "minorUnits",
+        "receiptEvidence",
+        "policyId",
+        "recordedByPersonId",
+        "recordedByPrincipalId",
+        "appointmentId",
+        "manifestId",
+        "appointmentGeneration",
+        "recordedAt",
+        "manifestRevision",
+        "manifestDigest",
+        "procedureBundleDigest",
+        "ruleRefs"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "WAIVED_BY_VERIFIED_RULE"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "waiverRuleRefs",
+              "waiverAuthorization"
+            ]
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "waiverRuleRefs"
+                  ]
+                },
+                {
+                  "required": [
+                    "waiverAuthorization"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "not": {
+                  "const": "LIABILITY"
+                }
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": [
+                "assessmentAuthorization"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "FeeAuthorization": {
+      "type": "object",
+      "properties": {
+        "authorityId": {
+          "$ref": "#/$defs/Id"
+        },
+        "verifiedByPersonId": {
+          "$ref": "#/$defs/Id"
+        },
+        "verificationMethod": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "minItems": 1,
+          "maxItems": 64
+        },
+        "payloadDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "validFrom": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "validUntil": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "authorityId",
+        "verifiedByPersonId",
+        "verificationMethod",
+        "evidenceRefs",
+        "payloadDigest",
+        "validFrom",
+        "validUntil"
+      ],
+      "additionalProperties": false
     }
   }
 }

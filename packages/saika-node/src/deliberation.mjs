@@ -5,7 +5,12 @@ import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
 import { historicalNoticePolicy, pinNoticePolicy, recordDecisionNotice } from './decision-notices.mjs';
 import { applyDecisionEffects } from './decision-application.mjs';
 import { canCloseManualCase, recordCaseDisposition } from './case-disposition.mjs';
-import { containsScope, resolveIssuedProcedure, resolveManifestPolicy } from './rule-manifest.mjs';
+import {
+  containsScope,
+  resolveIssuedProcedure,
+  resolveManifestPolicy,
+  resolveRecordedProcedure,
+} from './rule-manifest.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 
 const publicKinds = [
@@ -501,10 +506,12 @@ export class DeliberationStore {
       },
     };
   }
-  #context(w, actor, id, operation, policyId) {
+  #context(w, actor, id, operation, policyId, recordedRead = false) {
     const ctx = this.#receipt(w, actor, id);
     const route = operation === 'RouteCase' ? null : this.#route(w, id);
-    const { manifest, policy, bundle } = this.resolvePolicy(w, actor.meetId, policyId ?? route.policyId);
+    const { manifest, policy, bundle } = recordedRead
+      ? resolveRecordedProcedure(this.db, w, actor.meetId, route)
+      : this.resolvePolicy(w, actor.meetId, policyId ?? route.policyId);
     const appeal = ctx.current.caseKind === 'APPEAL' ? this.#appealBasis(w, actor, ctx.current) : null;
     const finalityReview = Boolean(
       appeal &&
@@ -1548,6 +1555,10 @@ export class DeliberationStore {
     } catch (error) {
       if (kind !== 'cases' || !(error instanceof ApiError) || ![403, 409].includes(error.status)) throw error;
       const { current } = this.#receipt(w, actor, item.caseId);
+      if (error.status === 409 && current.referral && ['REFERRED', 'CLOSED'].includes(current.lifecycle)) {
+        // Read the filed disposition under its adopted edition and the reader's present assignment.
+        return this.#context(w, actor, item.caseId, 'ReadCase', undefined, true).current;
+      }
       if (!pendingHearing(current) || !this.#routeOptions(w, actor, current).hearingPolicies?.length) throw error;
       return current;
     }

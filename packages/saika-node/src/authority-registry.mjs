@@ -135,10 +135,20 @@ function draftBundle(bundle) {
   if (bundle.activation !== 'UNVERIFIED') throw new ApiError(409, 'RULE_ACTIVATION_UNAVAILABLE');
   const { bundleDigest, ...contents } = bundle;
   if (authorityPayloadDigest(contents) !== bundleDigest) throw new ApiError(422, 'BUNDLE_DIGEST_MISMATCH');
-  if (bundle.appealPolicies.some((policy) => !containsScope(bundle.scope, policy.scope)))
+  if (
+    [...bundle.appealPolicies, ...(bundle.feePolicies ?? [])].some(
+      (policy) => !containsScope(bundle.scope, policy.scope),
+    )
+  )
     throw new ApiError(403, 'SCOPE_DENIED');
-  return [...bundle.noticePolicies, ...bundle.deadlinePolicies, ...bundle.publicationPolicies, ...bundle.appealPolicies]
-    .flatMap((policy) => policy.ruleRefs ?? policy.finalityRuleRefs ?? [])
+  return [
+    ...bundle.noticePolicies,
+    ...bundle.deadlinePolicies,
+    ...bundle.publicationPolicies,
+    ...bundle.appealPolicies,
+    ...(bundle.feePolicies ?? []),
+  ]
+    .flatMap((policy) => [...(policy.ruleRefs ?? policy.finalityRuleRefs ?? []), ...(policy.waiverRuleRefs ?? [])])
     .map((ref) => ref.documentDigest);
 }
 

@@ -47,7 +47,7 @@ function resourcePage(list, kind, params) {
   if (after !== null) validateRecord('Id', after);
   const limit = Number(rawLimit);
   const caseId = params.get('caseId');
-  if (caseId !== null && !['ledger-outcomes', 'evidence-holds'].includes(kind))
+  if (caseId !== null && !['ledger-outcomes', 'evidence-holds', 'fee-movements'].includes(kind))
     throw new ApiError(400, 'INVALID_CASE_FILTER');
   if (caseId !== null) validateRecord('Id', caseId);
   const ids = list(after, limit + 1, caseId);
@@ -88,6 +88,12 @@ function visibleResources(store, kind, principal) {
     return {
       list: (after, limit) => store.deliberations.list(workspaceId, principal, kind, after, limit),
       get: (id, revision) => store.deliberations.get(workspaceId, principal, kind, id, revision),
+    };
+  }
+  if (permission === 'cashier' && kind === 'fee-movements') {
+    return {
+      list: (after, limit, caseId) => store.fees.list(principal, after, limit, caseId),
+      get: (id) => store.fees.get(principal, id),
     };
   }
   if (permission === 'evidence-custodian' && kind === 'evidence-holds') {
@@ -146,7 +152,9 @@ export function createNodeServer(config, tls, store) {
           if (route === 'capabilities' && path.length === 4)
             return json(res, 200, {
               wireMajor: 3,
-              ...(['procedure-official', 'meeting-recorder', 'evidence-custodian'].includes(principal.permission)
+              ...(['procedure-official', 'meeting-recorder', 'evidence-custodian', 'cashier'].includes(
+                principal.permission,
+              )
                 ? { personId: principal.personId }
                 : {}),
               workspaceId,

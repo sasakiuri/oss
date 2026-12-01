@@ -10,18 +10,19 @@ export const permissions = new Set([
   'procedure-official',
   'meeting-recorder',
   'evidence-custodian',
+  'cashier',
 ]);
 
 // Enrollment and request authentication must bind the same person and assignment.
 export function grantTerms(grant) {
   if (grant.permission === 'case-clerk')
     return { personId: grant.personId == null ? null : validateRecord('Id', grant.personId) };
-  if (['meeting-recorder', 'evidence-custodian'].includes(grant.permission))
+  if (['meeting-recorder', 'evidence-custodian', 'cashier'].includes(grant.permission))
     return {
       personId: validateRecord('Id', grant.personId),
       appointmentId: validateRecord('Id', grant.appointmentId),
       appointmentGeneration: validateRecord('Counter', grant.appointmentGeneration),
-      ...(grant.permission === 'evidence-custodian' ? { caseIds: assignedCases(grant.caseIds) } : {}),
+      ...(grant.permission !== 'meeting-recorder' ? { caseIds: assignedCases(grant.caseIds) } : {}),
     };
   return officialGrantTerms(grant);
 }
@@ -75,12 +76,12 @@ export function identify(req, config) {
     throw new ApiError(412, 'PRINCIPAL_CHANGED');
   if (
     req.headers['if-saika-person'] !== undefined &&
-    (!['procedure-official', 'meeting-recorder', 'evidence-custodian'].includes(grant.permission) ||
+    (!['procedure-official', 'meeting-recorder', 'evidence-custodian', 'cashier'].includes(grant.permission) ||
       req.headers['if-saika-person'] !== grant.personId)
   )
     throw new ApiError(412, 'PERSON_CHANGED');
   const authorityApprovals =
-    ['authority-registrar', 'evidence-custodian'].includes(grant.permission) && config.authorityApprovals
+    ['authority-registrar', 'evidence-custodian', 'cashier'].includes(grant.permission) && config.authorityApprovals
       ? JSON.parse(readFileSync(config.authorityApprovals, 'utf8'))
       : [];
   return {
