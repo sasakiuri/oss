@@ -11,6 +11,29 @@ import { createArchive, restoreArchive, verifyArchive } from '../src/archive.mjs
 import { BlobStore } from '../src/blob-store.mjs';
 import { NodeStore } from '../src/node-store.mjs';
 
+test('offline office recovery drill restores only the earlier original and leaves an existing destination intact', async (t) => {
+  const parent = await mkdtemp(join(process.env.SAIKA_TEST_WORKDIR || process.cwd(), '.office-drill-'));
+  t.after(() => rm(parent, { recursive: true, force: true }));
+  const directory = join(parent, 'practice desk');
+  const run = () =>
+    execFileSync(process.execPath, [fileURLToPath(new URL('../src/recovery-drill.mjs', import.meta.url)), directory], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  const report = JSON.parse(run());
+  assert.equal(report.state, 'RECOVERY_HOLD');
+  assert.deepEqual(report.recoveredOriginals, ['PAPER-001']);
+  assert.deepEqual(report.outsideBackup, ['PAPER-002']);
+  const archive = await verifyArchive(join(directory, 'backup'), report.archiveSha256);
+  assert.equal(archive.metadata.verifiedBlobs, 1);
+  const receipt = JSON.parse(await readFile(join(directory, 'restored', 'recovery', 'restore.json'), 'utf8'));
+  assert.equal(receipt.archiveSha256, report.archiveSha256);
+  await writeFile(join(directory, 'existing.txt'), 'already in use');
+  assert.throws(run);
+  assert.equal(await readFile(join(directory, 'existing.txt'), 'utf8'), 'already in use');
+  assert.deepEqual(await verifyArchive(join(directory, 'backup'), report.archiveSha256), archive);
+});
+
 async function fixture(t) {
   const root = await mkdtemp(
     join(process.env.SAIKA_TEST_WORKDIR || process.env.TMPDIR || process.cwd(), '.saika-archive-test-'),

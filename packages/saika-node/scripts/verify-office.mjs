@@ -241,6 +241,22 @@ try {
   assert.equal(current.caseRevision, '1');
   assert.equal(current.admissibility, 'UNDECIDED');
   assert.equal((await call('commands/' + commandId)).resultRef.id, caseId);
+  const drill = JSON.parse(
+    execFileSync(
+      process.execPath,
+      [
+        '--no-global-search-paths',
+        '--import',
+        pathToFileURL(guard).href,
+        join(installed, 'packages/saika-node/src/recovery-drill.mjs'),
+        join(state, 'recovery-drill'),
+      ],
+      { encoding: 'utf8', env: { ...process.env, NODE_OPTIONS: '', NODE_PATH: '', NODE_COMPILE_CACHE: '' } },
+    ),
+  );
+  assert.equal(drill.state, 'RECOVERY_HOLD');
+  assert.deepEqual(drill.recoveredOriginals, ['PAPER-001']);
+  assert.deepEqual(drill.outsideBackup, ['PAPER-002']);
   if (values['sqlite-manifest']) {
     const buildEvidence = execFileSync(
       process.execPath,
@@ -258,7 +274,7 @@ try {
     console.log(buildEvidence.trim());
   }
   console.log(
-    `${process.platform} ${process.arch}, Node ${process.versions.node}, ${files.length} regular files: SHA-256 and packaged manual links verified, fresh startup, mTLS filing and durable lookup after process restart passed.`,
+    `${process.platform} ${process.arch}, Node ${process.versions.node}, ${files.length} regular files: SHA-256 and packaged manual links verified, fresh startup, mTLS filing, durable lookup after restart and offline recovery drill passed.`,
   );
 } finally {
   try {
