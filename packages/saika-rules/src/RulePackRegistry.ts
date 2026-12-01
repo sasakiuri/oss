@@ -19,15 +19,18 @@ export class RulePackRegistry {
   }
 
   findForEvent(eventCode: string, effectiveOn: string): RulePack | null {
-    const candidates = [...this.packsById.values()]
-      .filter(
-        (pack) =>
-          pack.eventCode === eventCode &&
-          pack.authority.effectiveFrom <= effectiveOn &&
-          (pack.authority.effectiveUntil === undefined || effectiveOn <= pack.authority.effectiveUntil),
+    let latest: RulePack | null = null;
+    for (const pack of this.packsById.values()) {
+      const { effectiveFrom, effectiveUntil } = pack.authority;
+      if (
+        pack.eventCode !== eventCode ||
+        effectiveFrom > effectiveOn ||
+        (effectiveUntil !== undefined && effectiveUntil < effectiveOn)
       )
-      .sort((left, right) => right.authority.effectiveFrom.localeCompare(left.authority.effectiveFrom));
-    return candidates[0] ?? null;
+        continue;
+      if (!latest || effectiveFrom.localeCompare(latest.authority.effectiveFrom) > 0) latest = pack;
+    }
+    return latest;
   }
 
   getAll(): RulePack[] {
