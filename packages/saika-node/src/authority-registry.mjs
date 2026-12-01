@@ -123,6 +123,7 @@ export function requireAppointment(
     (mandate.endedAt && now >= Date.parse(mandate.endedAt))
   )
     throw new ApiError(403, errorCode);
+  return mandate;
 }
 
 function nextVersion(previous, proposed) {
@@ -136,7 +137,7 @@ function draftBundle(bundle) {
   const { bundleDigest, ...contents } = bundle;
   if (authorityPayloadDigest(contents) !== bundleDigest) throw new ApiError(422, 'BUNDLE_DIGEST_MISMATCH');
   if (
-    [...bundle.appealPolicies, ...(bundle.feePolicies ?? [])].some(
+    [...bundle.appealPolicies, ...(bundle.feePolicies ?? []), ...(bundle.reportPolicies ?? [])].some(
       (policy) => !containsScope(bundle.scope, policy.scope),
     )
   )
@@ -147,6 +148,7 @@ function draftBundle(bundle) {
     ...bundle.publicationPolicies,
     ...bundle.appealPolicies,
     ...(bundle.feePolicies ?? []),
+    ...(bundle.reportPolicies ?? []),
   ]
     .flatMap((policy) => [...(policy.ruleRefs ?? policy.finalityRuleRefs ?? []), ...(policy.waiverRuleRefs ?? [])])
     .map((ref) => ref.documentDigest);

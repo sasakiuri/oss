@@ -9,6 +9,7 @@ import { localLedgerPath } from './ledger-location.mjs';
 import { checkLedgerFile, openLedger } from './ledger-format.mjs';
 import { BlobStore } from './blob-store.mjs';
 import { FeeRegister } from './fee-register.mjs';
+import { OfficialsReports } from './officials-reports.mjs';
 import { TechnicalMeetings } from './technical-meetings.mjs';
 import { VenueStore } from './venue-sync/store.mjs';
 import { acquireWriterLease } from './writer-lease.mjs';
@@ -17,6 +18,7 @@ import { ApiError, problem, readCommand, resourceRef } from './wire.mjs';
 const operationsByPermission = {
   cashier: ['RecordFeeMovement'],
   'evidence-custodian': ['HoldEvidence', 'ReleaseEvidenceHold'],
+  'report-official': ['GenerateOfficialsReport', 'RecordReportDispatch'],
   'meeting-recorder': ['RecordTechnicalMeeting'],
   'procedure-official': [
     'RecordConflictDeclaration',
@@ -64,6 +66,7 @@ export class NodeStore {
         this.meetings = new TechnicalMeetings(db, this.blobs, readOnly);
         this.authority = new AuthorityRegistry(db, { readOnly, blobs: this.blobs });
         this.entries = new CaseEntries(db, { readOnly, cases: this.cases, blobs: this.blobs });
+        this.reports = new OfficialsReports(db, this.entries, this.blobs, readOnly);
         this.deliberations = new DeliberationStore(db, {
           entries: this.entries,
           blobs: this.blobs,
@@ -133,6 +136,10 @@ export class NodeStore {
   }
 
   checkResultAccess(principal, result) {
+    if (principal.permission === 'report-official') {
+      if (!result.resultRef) throw new ApiError(404, 'NOT_FOUND');
+      this.reports.get(principal, result.resultRef.kind, result.resultRef.id);
+    }
     if (principal.permission === 'cashier') this.fees.get(principal, result.resultRef.id);
     if (principal.permission === 'evidence-custodian') this.blobs.holds.get(principal, result.targetId);
     if (principal.permission === 'meeting-recorder') this.meetings.get(principal, result.targetId);
@@ -179,6 +186,11 @@ export class NodeStore {
         ref = this.fees.record(principal, cmd, bytes);
       } else if (principal.permission === 'evidence-custodian') {
         ref = this.blobs.holds.apply(principal, cmd, bytes, this.blobs);
+      } else if (principal.permission === 'report-official') {
+        ref =
+          cmd.operation === 'GenerateOfficialsReport'
+            ? this.reports.generate(principal, cmd)
+            : this.reports.dispatch(principal, cmd);
       } else if (principal.permission === 'meeting-recorder') {
         ref = this.meetings.record(principal, cmd, bytes);
       } else if (principal.permission === 'procedure-official') {

@@ -39,12 +39,13 @@ function validBundleReferences(bundle, requireClosure = bundle.activation !== 'U
     appealPolicies,
     publicationPolicies,
     bundle.feePolicies ?? [],
+    bundle.reportPolicies ?? [],
   ]) {
     if (new Set(policies.map((policy) => policy.policyId)).size !== policies.length) return false;
   }
   if (!requireClosure) return true;
   const deadlines = new Set(deadlinePolicies.map((policy) => policy.policyId));
-  return [...noticePolicies, ...appealPolicies].every(
+  return [...noticePolicies, ...appealPolicies, ...(bundle.reportPolicies ?? [])].every(
     ({ deadlinePolicyId }) => deadlinePolicyId === null || deadlines.has(deadlinePolicyId),
   );
 }

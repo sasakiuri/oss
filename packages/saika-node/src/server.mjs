@@ -102,6 +102,11 @@ function visibleResources(store, kind, principal) {
       get: (id) => store.blobs.holds.get(principal, id),
     };
   }
+  if (permission === 'report-official' && ['jobs', 'officials-reports', 'report-dispatches'].includes(kind))
+    return {
+      list: (after, limit) => store.reports.list(principal, kind, after, limit),
+      get: (id) => store.reports.get(principal, kind, id),
+    };
   if (permission === 'meeting-recorder' && kind === 'technical-meetings') {
     return {
       list: (after, limit) => store.meetings.list(principal, after, limit),
@@ -152,9 +157,13 @@ export function createNodeServer(config, tls, store) {
           if (route === 'capabilities' && path.length === 4)
             return json(res, 200, {
               wireMajor: 3,
-              ...(['procedure-official', 'meeting-recorder', 'evidence-custodian', 'cashier'].includes(
-                principal.permission,
-              )
+              ...([
+                'procedure-official',
+                'report-official',
+                'meeting-recorder',
+                'evidence-custodian',
+                'cashier',
+              ].includes(principal.permission)
                 ? { personId: principal.personId }
                 : {}),
               workspaceId,
@@ -164,6 +173,34 @@ export function createNodeServer(config, tls, store) {
               mode: config.mode,
               supportedCommands: store.supportedCommands(principal),
             });
+          if (route === 'report-inputs' && path.length === 5 && principal.permission === 'report-official') {
+            let scope;
+            if (url.searchParams.has('scope')) {
+              try {
+                scope = JSON.parse(url.searchParams.get('scope'));
+              } catch {
+                throw new ApiError(400, 'INVALID_SCOPE');
+              }
+              validateRecord('Scope', scope);
+            }
+            return json(res, 200, store.reports.preview(principal, validateRecord('Id', id), scope));
+          }
+          if (
+            route === 'resources' &&
+            id === 'officials-reports' &&
+            path.length === 7 &&
+            path[6] === 'document' &&
+            principal.permission === 'report-official'
+          ) {
+            const bytes = store.reports.get(principal, 'document', validateRecord('Id', suffix));
+            res.writeHead(200, {
+              'Content-Type': 'application/octet-stream',
+              'Content-Length': bytes.length,
+              'Cache-Control': 'no-store',
+              'X-Content-Type-Options': 'nosniff',
+            });
+            return res.end(bytes);
+          }
           if (route === 'commands' && path.length === 5)
             return json(res, 200, store.result(principal, validateRecord('Id', id)));
           if (route === 'resources' && (path.length === 5 || path.length === 6)) {

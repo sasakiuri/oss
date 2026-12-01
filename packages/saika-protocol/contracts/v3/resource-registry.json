@@ -29,5 +29,7 @@
   "individual-reviews": "IndividualReview",
   "technical-meetings": "TechnicalMeetingRecord",
   "evidence-holds": "EvidenceHoldRecord",
-  "fee-movements": "FeeMovementRecord"
+  "fee-movements": "FeeMovementRecord",
+  "officials-reports": "OfficialsReportRecord",
+  "report-dispatches": "ReportDispatchRecord"
 }

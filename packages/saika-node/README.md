@@ -366,6 +366,31 @@ to download the original file. Reads use the enrolled recorder's account and
 person. A retry with the same meeting ID and facts returns the original record.
 A different submission for that ID produces a conflict.
 
+### Prepare and file post-meet officials' reports
+
+In the event-adopted procedure bundle, supply a `reportPolicies` entry for each
+report. Specify `TD` or `JURY_CHAIR`, its scope, recipient, case kinds, adopted
+rule clauses, allowed channels and the applicable deadline policy ID (or null).
+Enroll each author as `report-official` with their person ID, appointment ID and
+generation. Their appointment must authorize the corresponding operation in scope.
+
+1. Read `GET /api/v3/report-inputs/{policyId}` using the author's credentials.
+   For a narrower assignment, supply the URL-encoded JSON scope in the `scope`
+   query parameter. Review the recipient, rules, case revisions, decisions,
+   notice state, referrals and outstanding work.
+2. Submit `GenerateOfficialsReport` with the reviewed `cutDigest`, policy ID,
+   scope, kind and a new report ID as target. If the cut has changed, review it
+   again. Follow the returned job reference and its `resultRef` to the report.
+   Append `/document` to the report URL to download its immutable UTF-8 JSON
+   bytes. Their SHA-256 matches `artifactDigest`.
+3. Deliver those bytes by the adopted channel. Upload the dispatch evidence
+   with an evidence-submitter grant for the same account and scope. Record
+   `RecordReportDispatch` against the report ID with its artifact digest,
+   recipient, channel, `dispatchEvidence` and an empty `receivedEvidence`.
+4. After acknowledgment, upload its evidence and use the same command with
+   the earlier entry ID in `dispatchId`, an empty `dispatchEvidence` and the
+   new `receivedEvidence`. Each entry has its own resource reference.
+
 ### Adopt an event procedure and close a ballot
 
 Set `nodeId` and `ownerEpoch` to the installation's persistent UUIDs before opening a
