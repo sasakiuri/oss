@@ -216,7 +216,7 @@ export class SqliteResultsBookRepository implements IResultsBookRepository {
         row.id,
         {
           ...toBookHeader(row),
-          finalizedAt: row.finalized_at ? new Date(row.finalized_at) : null,
+          finalizedAt: row.finalized_at === null ? null : new Date(row.finalized_at),
           signatures: [] as ResultsBookSignature[],
         },
       ]),
