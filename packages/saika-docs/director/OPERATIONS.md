@@ -323,6 +323,12 @@ node packages/saika-node/src/enrollment.mjs status --config node.json --request 
 
 `NOT_ISSUED` なら、同じ登録 ID で発行をやり直します。最初のトークンファイルが残っている場合は、新しいファイル名を指定してください。`ACTIVE` は有効、`SCHEDULED` は有効期間の開始前です。表示されたアカウントと権限を確かめ、元のトークンファイルを指定して発行コマンドを再実行すると、保存した登録内容と照合できます。`REVOKED` は失効済み、`EXPIRED` は期限切れです。引き続きアクセスが必要な場合は、新たな承認を受けて登録します。
 
+受付開始前に、管理者は受付用 Node の時計を大会の基準時刻と照合してください。Node で以下のコマンドを実行し、`--planned-end` に大会の終了予定時刻を UTC で指定します。`requiredUntil` は終了予定の24時間後です。`coversWindow` が `false` の場合は、`issues` で示された権限、端末証明書、サーバー証明書の登録内容と有効期間を確認してください。
+
+```sh
+node packages/saika-node/src/enrollment.mjs check-window --config node.json --request issue.json --certificate client.pem --planned-end "$PLANNED_END_UTC"
+```
+
 オフラインの受付用 Node は会場に保存した登録情報で権限を確認します。別の窓口から権限取り消しの連絡を受けた管理者は、対象の登録 ID を照合し、会場の Node で権限を取り消してください。会場で取り消すか有効期限を迎えるまで、担当者は元の権限を使えます。再登録した担当者は受付控えを照合し、中断中に送信期限が切れた申告を出し直す前に、原本と受付状況を確認してください。
 
 Director を閉じても、稼働中の Node は他の窓口からの受付を続けます。端末のターミナルから Node を起動した場合は、受付中はターミナルとログインセッションを維持してください。Linux でログアウト後も受付を続ける会場では、管理者が配布用の systemd ユニットを使って Node を起動します。

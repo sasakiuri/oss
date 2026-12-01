@@ -123,6 +123,26 @@ function storeGrants(path, grants) {
   }
 }
 
+function trustedAt(certificate, ca, purpose, instant, chainFile) {
+  // -trusted limits verification to this installation's CA. Pass the selected leaf via stdin.
+  const result = spawnSync(
+    'openssl',
+    [
+      'verify',
+      '-purpose',
+      purpose,
+      '-trusted',
+      ca,
+      ...(chainFile ? ['-untrusted', chainFile] : []),
+      '-attime',
+      String(Math.floor(instant / 1000)),
+    ],
+    { input: certificate.toString(), windowsHide: true },
+  );
+  if (result.error) throw new Error('OpenSSL is required to verify office certificates');
+  return result.status === 0;
+}
+
 function checkCertificate(filename, ca, request) {
   const certificate = new X509Certificate(readFileSync(filename));
   if (certificate.ca || certificate.fingerprint256 !== request.certificateFingerprint256) {
@@ -139,15 +159,9 @@ function checkCertificate(filename, ca, request) {
   ) {
     throw new Error('Grant validity must fit the certificate and the seven-day offline limit');
   }
-  // -trusted disables system trust stores. Verify the client chain and purpose against this installation's CA.
   for (const instant of [Date.now(), starts, ends - 1]) {
-    const result = spawnSync(
-      'openssl',
-      ['verify', '-purpose', 'sslclient', '-trusted', ca, '-attime', String(Math.floor(instant / 1000))],
-      { input: certificate.toString(), windowsHide: true },
-    );
-    if (result.error?.code === 'ENOENT') throw new Error('OpenSSL is required to verify client certificate enrollment');
-    if (result.status !== 0) throw new Error('Client certificate failed chain, purpose or time verification');
+    if (!trustedAt(certificate, ca, 'sslclient', instant))
+      throw new Error('Client certificate failed chain, purpose or time verification');
   }
 }
 
@@ -206,14 +220,11 @@ function findGrant(grants, request) {
   return entry;
 }
 
-function grantStatus(ledger, request) {
+function grantStatus(entry, request, now) {
   const { grantId, workspaceId, meetId } = request;
-  validateRecord('Id', grantId);
   const identity = { grantId, workspaceId, meetId };
-  const entry = findGrant(readGrants(ledger), request);
   if (!entry) return { ...identity, state: 'NOT_ISSUED' };
   const { principalId, permission, validFrom, validUntil } = entry;
-  const now = Date.now();
   let state = 'ACTIVE';
   if (entry.revokedAt) state = 'REVOKED';
   else if (now >= Date.parse(validUntil)) state = 'EXPIRED';
@@ -221,8 +232,29 @@ function grantStatus(ledger, request) {
   return { ...identity, state, principalId, permission, validFrom, validUntil };
 }
 
+function checkOfficeWindow({ status, entry, now, plannedEnd, clientFile, ca, serverFile }) {
+  validateRecord('Timestamp', plannedEnd);
+  const end = Date.parse(plannedEnd);
+  if (end <= now) throw new Error('Specify a planned end in the future.');
+  const until = end + 86400000;
+  const issues = [];
+  if (status.state !== 'ACTIVE') issues.push('GRANT_' + status.state);
+  if (entry && Date.parse(entry.validUntil) < until) issues.push('GRANT_ENDS_EARLY');
+
+  const client = new X509Certificate(readFileSync(clientFile));
+  if (entry && client.fingerprint256 !== entry.certificateFingerprint256) issues.push('CLIENT_CERTIFICATE_MISMATCH');
+  const server = new X509Certificate(readFileSync(serverFile));
+  for (const [leaf, file, purpose, issue] of [
+    [client, clientFile, 'sslclient', 'CLIENT_CERTIFICATE_WINDOW'],
+    [server, serverFile, 'sslserver', 'SERVER_CERTIFICATE_WINDOW'],
+  ]) {
+    if (leaf.ca || ![now, until - 1].every((time) => trustedAt(leaf, ca, purpose, time, file))) issues.push(issue);
+  }
+  return { ...status, plannedEnd, requiredUntil: new Date(until).toISOString(), coversWindow: !issues.length, issues };
+}
+
 /** Change only the local authorization file. A previously checked certificate grants no rights on its own. */
-export function enroll(action, { config: configFile, request: requestFile, certificate, tokenFile }) {
+export function enroll(action, { config: configFile, request: requestFile, certificate, tokenFile, plannedEnd }) {
   const config = JSON.parse(readFileSync(configFile, 'utf8'));
   const request = JSON.parse(readFileSync(requestFile, 'utf8'));
   const base = dirname(resolve(configFile));
@@ -233,9 +265,27 @@ export function enroll(action, { config: configFile, request: requestFile, certi
   }
   validateRecord('Id', request.operatorId);
   requiredText(request.authorizationRef, 'authorizationRef');
-  if (action === 'status') {
-    if (certificate || tokenFile) throw new Error('Status uses the grant ID in the request file');
-    return grantStatus(ledger, request);
+  if (plannedEnd !== undefined && action !== 'check-window') throw new Error('Use check-window with a planned end.');
+  if (action === 'status' || action === 'check-window') {
+    validateRecord('Id', request.grantId);
+    const now = Date.now();
+    const entry = findGrant(readGrants(ledger), request);
+    const status = grantStatus(entry, request, now);
+    if (action === 'status') {
+      if (certificate || tokenFile) throw new Error('Status uses the grant ID in the request file');
+      return status;
+    }
+    if (tokenFile || !certificate || !plannedEnd)
+      throw new Error('Check-window requires a client certificate and a planned end in UTC.');
+    return checkOfficeWindow({
+      status,
+      entry,
+      now,
+      plannedEnd,
+      clientFile: certificate,
+      ca: resolve(base, requiredText(config.ca, 'ca')),
+      serverFile: resolve(base, requiredText(config.cert, 'cert')),
+    });
   }
   let terms;
   if (action === 'issue') {
@@ -274,7 +324,7 @@ export function enroll(action, { config: configFile, request: requestFile, certi
     if (request.grantId !== undefined) validateRecord('Id', request.grantId);
     else if (!tokenHash.test(request.tokenSha256)) throw new Error('Invalid bearer hash');
   } else {
-    throw new Error('Expected issue, revoke or status');
+    throw new Error('Expected issue, revoke, status or check-window');
   }
 
   // The OS releases SQLite's writer lock even on process death. Always read the latest file inside the lock.
@@ -330,15 +380,20 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const { values, positionals } = parseArgs({
       allowPositionals: true,
       options: Object.fromEntries(
-        ['config', 'request', 'certificate', 'token-file'].map((key) => [key, { type: 'string' }]),
+        ['config', 'request', 'certificate', 'token-file', 'planned-end'].map((key) => [key, { type: 'string' }]),
       ),
     });
     if (positionals.length !== 1 || !values.config || !values.request)
       throw new Error(
-        'Usage: enrollment.mjs issue|revoke|status --config node.json --request request.json [--certificate client.pem --token-file new.token]',
+        'Usage: enrollment.mjs issue|revoke|status|check-window --config node.json --request request.json [--certificate client.pem] [--token-file new.token] [--planned-end UTC]',
       );
-    const result = enroll(positionals[0], { ...values, tokenFile: values['token-file'] });
-    console.log(positionals[0] === 'status' ? JSON.stringify(result) : result);
+    const result = enroll(positionals[0], {
+      ...values,
+      tokenFile: values['token-file'],
+      plannedEnd: values['planned-end'],
+    });
+    console.log(typeof result === 'string' ? result : JSON.stringify(result));
+    if (positionals[0] === 'check-window' && !result.coversWindow) process.exitCode = 2;
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

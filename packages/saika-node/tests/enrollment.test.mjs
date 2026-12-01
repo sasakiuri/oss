@@ -57,7 +57,7 @@ test('operator-verified enrollment and revocation', async (t) => {
     '-subj',
     '/CN=Local test',
   );
-  function sign(cert, purpose) {
+  function sign(cert, purpose, days = '9') {
     writeFileSync(
       file('extensions'),
       'basicConstraints=critical,CA:FALSE\nkeyUsage=digitalSignature\nextendedKeyUsage=' + purpose + '\n',
@@ -75,7 +75,7 @@ test('operator-verified enrollment and revocation', async (t) => {
       '-extfile',
       'extensions',
       '-days',
-      '9',
+      days,
       '-out',
       cert,
     );
@@ -107,6 +107,58 @@ test('operator-verified enrollment and revocation', async (t) => {
     certificate: file('client.pem'),
     tokenFile: file('clerk.token'),
   };
+  await t.test('checks the enrollment and both office TLS chains through the planned end plus 24 hours', async () => {
+    const until = Date.now() + 3 * 86400000;
+    const plannedEnd = new Date(until - 86400000).toISOString();
+    const issue = { ...request, grantId: randomUUID(), validUntil: new Date(until).toISOString() };
+    const localConfig = { ...config, grants: 'window-grants.json', cert: 'server.pem' };
+    json('window-config.json', localConfig);
+    json('window-grants.json', []);
+    json('window-request.json', issue);
+    const windowOpts = { config: file('window-config.json'), request: file('window-request.json') };
+    const localCertificate = file('client.pem');
+    const args = [
+      cli,
+      'check-window',
+      '--config',
+      windowOpts.config,
+      '--request',
+      windowOpts.request,
+      '--certificate',
+      localCertificate,
+      '--planned-end',
+      plannedEnd,
+    ];
+    const inspect = (end = plannedEnd, cert = localCertificate) =>
+      enroll('check-window', { ...windowOpts, plannedEnd: end, certificate: cert });
+    assert.deepEqual(inspect().issues, ['GRANT_NOT_ISSUED']);
+    enroll('issue', { ...windowOpts, certificate: localCertificate, tokenFile: file('window.token') });
+    const saved = readFileSync(file('window-grants.json'));
+    const report = JSON.parse((await invoke(process.execPath, args)).stdout);
+    assert.equal(report.requiredUntil, issue.validUntil);
+    assert.equal(report.state, 'ACTIVE');
+    assert.deepEqual(report.issues, []);
+    assert.equal(report.coversWindow, true);
+    assert.deepEqual(inspect(new Date(Date.parse(plannedEnd) + 1).toISOString()).issues, ['GRANT_ENDS_EARLY']);
+    assert.ok(inspect(plannedEnd, file('server.pem')).issues.includes('CLIENT_CERTIFICATE_MISMATCH'));
+    sign('short-server.pem', 'serverAuth', '1');
+    json('window-config.json', { ...localConfig, cert: 'short-server.pem' });
+    const short = inspect();
+    assert.equal(short.coversWindow, false);
+    assert.deepEqual(short.issues, ['SERVER_CERTIFICATE_WINDOW']);
+    await assert.rejects(
+      invoke(process.execPath, args),
+      (error) => error.code === 2 && JSON.parse(error.stdout).coversWindow === false,
+    );
+    json('window-config.json', { ...localConfig, ca: 'server.pem' });
+    assert.deepEqual(inspect().issues, ['CLIENT_CERTIFICATE_WINDOW', 'SERVER_CERTIFICATE_WINDOW']);
+    json('window-config.json', localConfig);
+    assert.throws(() => inspect('invalid'));
+    assert.throws(() => inspect(new Date(Date.now() - 1000).toISOString()), /future/);
+    assert.deepEqual(readFileSync(file('window-grants.json')), saved);
+    assert.equal(enroll('revoke', windowOpts), 'revoked');
+    assert.deepEqual(inspect().issues, ['GRANT_REVOKED']);
+  });
   const revoke = {
     workspaceId,
     meetId,

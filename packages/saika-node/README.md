@@ -97,6 +97,23 @@ and validity period. Repeat the original issue command with the original token
 file to verify it against the saved grant. `REVOKED` and `EXPIRED` identify
 credentials that require a new approved grant for future access.
 
+Before opening the records desk, check the local clock against the event time
+reference. On the Node, supply the planned closing time in UTC, the grant request
+and the public certificate of the enrolled client.
+
+```sh
+node packages/saika-node/src/enrollment.mjs check-window --config node.json --request issue.json --certificate client.pem --planned-end "$PLANNED_END_UTC"
+```
+
+The read-only check uses the local grant and the Node's configured server
+certificate and CA. It matches the client fingerprint and checks whether the
+grant and both TLS chains cover the period from now until 24 hours after the
+planned end. The output includes the grant state, the required UTC cutoff and
+any issues. Exit status 0 means the window is covered, 2 means a check failed
+and 1 means the command could not perform the check. An early grant expiry
+requires a new authorization. For a certificate-window issue, check the
+indicated certificate, its purpose and its issuer before renewing it.
+
 An offline records Node uses its own grant registry. Revocation at another office
 takes effect here when the local administrator records it. When a revocation
 notice arrives, identify the grant by its ID and revoke it on this Node.
