@@ -216,6 +216,17 @@ identifies the previous ballot. The appointed closer submits `CloseBallot` with 
 observed ballot revision. Read its `ballot-cuts` resource and supply its ID and digest
 to `IssueDecision`. A later material submission requires a fresh review. Service, dispatch and application have their own records.
 
+For a challenge to a decision that excludes ordinary appeals, route the appeal
+to the admissibility authority named in the original decision's adopted rules.
+If that authority's policy permits `SET_ADMISSIBILITY`, its appointed officials
+can hear a proposal to rule the appeal inadmissible. Cite the original finality
+provision and record the findings and reasons. Target the appeal case and set
+`deadlineDispositionId` to null. Once the decision has been issued, an official
+with a local `admissibilityOwner` binding (node ID and epoch) records the
+application. Use the appeal case revision after application for
+`resultingRevision`. Confirm the receipt and record service to the required
+recipients. The original decision remains on its own case.
+
 For a manual outcome on the current case, the adopted policy must permit
 `MANUAL_OUTCOME_ONLY`. Give each effect a description, references to uploaded
 source documents and `automaticApplication: false`. Issuance sets

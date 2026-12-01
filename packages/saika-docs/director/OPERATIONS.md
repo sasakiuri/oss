@@ -323,6 +323,8 @@ Director の「Championships」から「Receipt desk」を開きます。接続�
 
 上訴の担当者は「Manage assigned cases」で上訴案件を開き、元の裁定の版、通常上訴に関する条項、受理の可否を判断する機関を確認します。元の裁定がある案件の閲覧権限も必要です。「Route appeal for admissibility review」で理由を入力し、「Review operation」「Confirm operation」の順に押してください。振り分けた後も、受理の可否は未決です。
 
+通常上訴を認めない条項に基づいて受理不能とする提案は、「Ballot desk」で確認できます。委員は元の裁定 ID、認定した事実、理由、根拠条項を読んでから投票します。裁定の発行後、担当者が上訴案件に結果を適用すると、受理状態が「INADMISSIBLE」に変わります。申立人への送達は別に記録してください。上訴の受付番号と元の裁定は保持されます。
+
 裁定で議事録の追補などを手作業で行う場合、審議画面の「Manual outcome」に作業内容と根拠資料が表示されます。発行後は「Manage assigned cases」で案件を開くと「Manual reconciliation required」と表示されます。担当者は原資料と実際の結果を照合し、結果ごとに確認内容と証拠を Node に登録してください。すべての照合記録を確認すると、案件の「Decision effects」が「applied」に変わります。裁定の送達は別途記録してください。
 
 照合と送達が済んだ案件は「Manage assigned cases」で開き、「Close resolved case」を選びます。終結理由を入力して「Review operation」を押し、裁定と送達記録を確かめてから「Confirm operation」を押してください。未処理の上訴や期限の確認が残っている場合、または照合後に資料が追加された場合は終結できません。終結した案件には、担当者、理由、照合と送達の記録が残ります。

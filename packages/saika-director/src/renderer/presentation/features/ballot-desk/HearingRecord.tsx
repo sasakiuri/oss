@@ -35,6 +35,10 @@ export function HearingRecord({ detail }: { detail: BallotHearing | IndividualDe
       {detail.proposal.effects.map((effect) =>
         effect.kind === 'REFERRAL_ONLY' ? (
           <p key={effect.effectId}>Referral to {effect.payload.externalAuthorityName}</p>
+        ) : effect.kind === 'SET_ADMISSIBILITY' ? (
+          <p key={effect.effectId}>
+            Rule the ordinary appeal against decision {filing.appealedDecisionId} inadmissible.
+          </p>
         ) : (
           <div key={effect.effectId}>
             <p>Manual outcome · {effect.payload.description}</p>

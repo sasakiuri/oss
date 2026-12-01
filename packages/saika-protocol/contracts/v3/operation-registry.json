@@ -374,7 +374,7 @@
     "authorizationGuard": "closing authority; all mandatory obligations accounted; no deletion",
     "resultSchema": "ResourceRef",
     "controlRevisionRequired": false,
-    "status": "IMPLEMENTED_FOR_DOCUMENTED_HANDOVERS"
+    "status": "IMPLEMENTED_FOR_DOCUMENTED_HANDOVERS_AND_RECONCILED_MANUAL_CASES"
   },
   "RecordFeeMovement": {
     "module": "procedure",
@@ -409,14 +409,14 @@
     "authorizationGuard": "registered target owner + own scope + current generation + immutable content",
     "resultSchema": "ResourceRef",
     "controlRevisionRequired": false,
-    "status": "IMPLEMENTED_FOR_LOCAL_CASE_REFERRAL"
+    "status": "IMPLEMENTED_FOR_LOCAL_REFERRAL_MANUAL_OUTCOME_AND_APPEAL_FINALITY"
   },
   "ConfirmDecisionApplication": {
     "module": "application",
     "authorizationGuard": "all required APPLIED receipts/current resulting heads; not merely STORED",
     "resultSchema": "ResourceRef",
     "controlRevisionRequired": false,
-    "status": "IMPLEMENTED_FOR_LOCAL_CASE_REFERRAL"
+    "status": "IMPLEMENTED_FOR_LOCAL_REFERRAL_MANUAL_OUTCOME_AND_APPEAL_FINALITY"
   },
   "ConfirmAdvancement": {
     "module": "results",

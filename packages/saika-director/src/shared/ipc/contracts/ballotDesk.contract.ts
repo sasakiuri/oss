@@ -57,6 +57,12 @@ export const proposalDetails = z.object({
         }),
         z.object({
           effectId: id,
+          kind: z.literal('SET_ADMISSIBILITY'),
+          target: procedureTarget,
+          payload: z.object({ caseId: id, status: z.literal('INADMISSIBLE'), deadlineDispositionId: z.null() }),
+        }),
+        z.object({
+          effectId: id,
           kind: z.literal('MANUAL_OUTCOME_ONLY'),
           target: procedureTarget,
           payload: z.object({
@@ -77,6 +83,7 @@ export const ballotCase = deskReceipt.pick({
   caseId: true,
   scope: true,
   caseKind: true,
+  appealedDecisionId: true,
   facts: true,
   receiptNumber: true,
   caseRevision: true,
