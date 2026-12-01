@@ -259,6 +259,8 @@ CREATE INDEX idx_result_publication_entries_event
 CREATE INDEX idx_result_verification_checks_event_result
         ON result_verification_checks(event_id, result_id, checked_at, id);
 
+CREATE INDEX idx_results_book_exports_book ON results_book_exports(book_id);
+
 CREATE INDEX idx_results_book_signatures_book
         ON results_book_signatures(book_id, signed_at, id);
 
@@ -1894,6 +1896,19 @@ CREATE TABLE results (
         FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE CASCADE,
         FOREIGN KEY (participant_id) REFERENCES participants(id) ON DELETE CASCADE,
         FOREIGN KEY (event_id, participant_id) REFERENCES participants(event_id, id)
+      );
+
+CREATE TABLE results_book_exports (
+        id TEXT PRIMARY KEY NOT NULL,
+        book_id TEXT NOT NULL REFERENCES results_book_finalizations(book_id),
+        format TEXT NOT NULL CHECK (format IN ('HTML', 'PDF', 'JSON')),
+        started_at TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'UNCONFIRMED' CHECK (status IN ('UNCONFIRMED', 'FAILED', 'SUCCEEDED', 'CANCELLED')),
+        error TEXT,
+        sha256 TEXT,
+        CHECK ((status = 'FAILED') = (error IS NOT NULL)),
+        CHECK ((status = 'SUCCEEDED') = (sha256 IS NOT NULL)),
+        CHECK (sha256 IS NULL OR length(sha256) = 64)
       );
 
 CREATE TABLE results_book_finalizations (

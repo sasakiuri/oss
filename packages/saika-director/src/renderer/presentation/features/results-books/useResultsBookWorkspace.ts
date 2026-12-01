@@ -83,7 +83,11 @@ export function useResultsBookWorkspace(championshipId: string) {
     finalizeBook: (input) => mutate(() => resultsBooksService.finalizeBook({ championshipId, ...input })),
     exportBook: (bookId, format) =>
       run(async () => {
-        unwrap(await resultsBooksService.exportBook({ bookId, format }));
+        try {
+          unwrap(await resultsBooksService.exportBook({ bookId, format }));
+        } finally {
+          await load();
+        }
       }),
   };
 
