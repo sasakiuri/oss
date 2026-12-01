@@ -10,6 +10,7 @@ import { readClerkAttribution } from '@sasakiuri/saika-protocol/v3/clerk-attribu
 import { z } from 'zod';
 import {
   deskReceipt,
+  externalDecisionEvidence,
   receiptDeskId,
   receiptSummary,
   partyRecord,
@@ -124,9 +125,11 @@ export class ReceiptDeskClient {
         );
         if (outcome.resourceId !== ref.id || outcome.relatedRefs.length !== 1 || outcome.relatedRefs[0]?.id !== caseId)
           throw new Error('The Node returned a history item from a different case.');
-        if (outcome.resourceKind !== 'PARTY_SUBMISSION') return null;
-        if (outcome.state !== 'RECEIVED_PENDING_REVIEW') throw new Error('Unrecognized party submission state.');
-        const record = partyRecord.parse(
+        const external = outcome.resourceKind === 'EXTERNAL_DECISION_EVIDENCE';
+        if (!external && outcome.resourceKind !== 'PARTY_SUBMISSION') return null;
+        if (outcome.state !== (external ? 'UNVERIFIED_EXTERNAL_FACT' : 'RECEIVED_PENDING_REVIEW'))
+          throw new Error('Unrecognized case history state.');
+        const record = (external ? externalDecisionEvidence : partyRecord).parse(
           readClerkAttribution(
             await this.connection.exchange('/api/v3/blobs/' + outcome.recordDigest, undefined, outcome.recordDigest),
             'recordedBy',

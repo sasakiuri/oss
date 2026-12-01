@@ -6,7 +6,7 @@ import type {
   DeskReceipt,
   DeskSession,
   PartyCommand,
-  PartyHistoryEntry,
+  ReceiptHistoryEntry,
 } from '@/shared/ipc/contracts/receiptDesk.contract';
 
 const service = vi.hoisted(() => ({ get: vi.fn(), history: vi.fn(), recordSubmission: vi.fn() }));
@@ -33,7 +33,7 @@ function fill(text: string, kind: string) {
   fireEvent.change(screen.getByLabelText('Submission kind'), { target: { value: kind } });
   fireEvent.change(screen.getByLabelText('Submission text'), { target: { value: text } });
 }
-function historyEntry(submission: PartyCommand, revision: string): PartyHistoryEntry {
+function historyEntry(submission: PartyCommand, revision: string): ReceiptHistoryEntry {
   return {
     revision,
     record: {
@@ -107,7 +107,43 @@ it('preserves the draft and requires an explicit retry after the newer revision 
 });
 it('allows history only in recovery', async () => {
   setup('2', { ...session, mode: 'RECOVERY', canRecordSubmission: false, canReceive: false });
-  await screen.findByText('No party submissions on this page.');
+  await screen.findByText('No entries on this page.');
   expect(service.history).toHaveBeenCalledWith({ context, caseId: id, after: null });
+  expect(screen.queryByRole('button', { name: 'Record submission' })).toBeNull();
+});
+
+it('shows contradictory accounts of an external decision as separate unverified evidence in recovery', async () => {
+  const claimedAt = '2026-12-01T03:00:00Z';
+  const entries = ['The request was granted.', 'The request was deferred.'].map((summary, index) => ({
+    revision: String(index + 2),
+    record: {
+      operation: 'RecordExternalDecisionEvidence',
+      workspaceId: id,
+      caseId: id,
+      entryId: index ? party : id,
+      recordedByPrincipalId: id,
+      recordedByPersonId: null,
+      enteredAt: '2026-12-01T05:00:00Z',
+      summary,
+      claimedDeciders: [party],
+      claimedDecisionTime: {
+        occurredAt: index ? null : claimedAt,
+        recordedAt: claimedAt,
+        basis: 'DOCUMENT',
+        uncertaintyMs: null,
+        evidenceRefs: [],
+      },
+      documentDigest: 'sha256:' + String(index + 1).repeat(64),
+    },
+  }));
+  service.history.mockResolvedValue(success({ items: entries, next: null }));
+  setup('3', { ...session, mode: 'RECOVERY', canRecordSubmission: false });
+  for (const { record } of entries) {
+    expect(await screen.findByText(record.summary)).toBeInTheDocument();
+    expect(screen.getByText('Source document ' + record.documentDigest)).toBeInTheDocument();
+  }
+  expect(screen.getAllByText(/External decision evidence · Unverified/)).toHaveLength(2);
+  expect(screen.getByText('Reported decision time Unknown')).toBeInTheDocument();
+  expect(screen.getByText('Reported decision time ' + claimedAt)).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Record submission' })).toBeNull();
 });
