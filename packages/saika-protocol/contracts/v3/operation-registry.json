@@ -465,14 +465,14 @@
     "authorizationGuard": "appointed report author + complete linked decisions/notices/referrals",
     "resultSchema": "JobRecord",
     "controlRevisionRequired": false,
-    "status": "IMPLEMENTED_TD_AND_JURY_CHAIR_RECORDS"
+    "status": "IMPLEMENTED_OFFICE_REPORTS"
   },
   "RecordReportDispatch": {
     "module": "reporting",
     "authorizationGuard": "authorized sender; dispatch and acknowledged receipt separate",
     "resultSchema": "ResourceRef",
     "controlRevisionRequired": false,
-    "status": "IMPLEMENTED_TD_AND_JURY_CHAIR_RECORDS"
+    "status": "IMPLEMENTED_OFFICE_REPORTS"
   },
   "CreateResultCandidate": {
     "module": "results",

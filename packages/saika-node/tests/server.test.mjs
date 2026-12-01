@@ -498,7 +498,7 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
         assert.equal((await call('GET', '/commands/' + cmd.commandId)).status, 404);
       }
       assert.deepEqual((await call('GET', path)).body, before);
-      for (const { actor, id, raw } of [reports.technical, reports.jury]) {
+      for (const { actor, id, raw } of [reports.technical, reports.jury, reports.incidentReport, reports.appeals]) {
         inspectionGrants({
           ...actor,
           tokenSha256: inspectionGrant.tokenSha256,

@@ -9760,12 +9760,7 @@
               "$ref": "#/$defs/Scope"
             },
             "reportKind": {
-              "enum": [
-                "JURY_CHAIR",
-                "TD",
-                "INCIDENT",
-                "APPEAL_REGISTER"
-              ]
+              "$ref": "#/$defs/OfficialsReportKind"
             },
             "cutDigest": {
               "$ref": "#/$defs/Digest"
@@ -13210,8 +13205,10 @@
     },
     "OfficialsReportKind": {
       "enum": [
+        "JURY_CHAIR",
         "TD",
-        "JURY_CHAIR"
+        "INCIDENT",
+        "APPEAL_REGISTER"
       ]
     },
     "ProcedureCaseKind": {
@@ -13287,6 +13284,9 @@
               "type": "null"
             }
           ]
+        },
+        "authorRole": {
+          "$ref": "#/$defs/OfficialRole"
         }
       },
       "required": [
@@ -13299,7 +13299,32 @@
         "allowedChannels",
         "deadlinePolicyId"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "reportKind": {
+            "enum": [
+              "INCIDENT",
+              "APPEAL_REGISTER"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "authorRole": {
+            "$ref": "#/$defs/OfficialRole"
+          }
+        },
+        "required": [
+          "authorRole"
+        ]
+      },
+      "else": {
+        "properties": {
+          "authorRole": false
+        }
+      }
     },
     "ReportNotice": {
       "type": "object",
@@ -13446,6 +13471,12 @@
           "items": {
             "type": "string"
           }
+        },
+        "registerEntry": {
+          "$ref": "#/$defs/ReportRegisterEntry"
+        },
+        "incident": {
+          "$ref": "#/$defs/ReportIncident"
         }
       },
       "required": [
@@ -13541,6 +13572,9 @@
           "items": {
             "$ref": "#/$defs/ReportCase"
           }
+        },
+        "authorRole": {
+          "$ref": "#/$defs/OfficialRole"
         }
       },
       "required": [
@@ -13727,6 +13761,91 @@
         "appointmentId",
         "appointmentGeneration",
         "recordedAt"
+      ],
+      "additionalProperties": false
+    },
+    "ReportRegisterEntry": {
+      "type": "object",
+      "properties": {
+        "received": {
+          "$ref": "#/$defs/TemporalEvidence"
+        },
+        "enteredAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "medium": {
+          "enum": [
+            "ORAL",
+            "PAPER",
+            "ELECTRONIC",
+            "UNKNOWN"
+          ]
+        },
+        "sourceReceiptNumber": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "received",
+        "enteredAt",
+        "medium",
+        "sourceReceiptNumber"
+      ],
+      "additionalProperties": false
+    },
+    "ReportIncident": {
+      "type": "object",
+      "properties": {
+        "received": {
+          "$ref": "#/$defs/TemporalEvidence"
+        },
+        "incidentTime": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TemporalEvidence"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reportedTime": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TemporalEvidence"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "facts": {
+          "$ref": "#/$defs/Reason"
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "minItems": 0,
+          "maxItems": 64
+        }
+      },
+      "required": [
+        "received",
+        "incidentTime",
+        "reportedTime",
+        "facts",
+        "evidenceRefs"
       ],
       "additionalProperties": false
     }

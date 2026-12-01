@@ -716,6 +716,26 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
     allowedChannels: ['OFFICE_REGISTER'],
     deadlinePolicyId: report.reportKind === 'TD' ? reportDeadline.policyId : null,
   }));
+  newBundle.reportPolicies.push(
+    {
+      ...newBundle.reportPolicies[0],
+      policyId: randomUUID(),
+      reportKind: 'INCIDENT',
+      authorRole: 'ORGANIZER',
+      recipient: 'Incident registry',
+      caseKinds: ['EMERGENCY'],
+      ruleRefs: [{ ...doc, clause: 'I-4' }],
+    },
+    {
+      ...newBundle.reportPolicies[1],
+      policyId: randomUUID(),
+      reportKind: 'APPEAL_REGISTER',
+      authorRole: 'CLERK',
+      recipient: 'Protests and appeals registry',
+      caseKinds: [policy.decisionKind, 'APPEAL'],
+      ruleRefs: [{ ...doc, clause: 'R-7' }],
+    },
+  );
   seal(newBundle, 'bundleDigest');
   await register('RegisterProcedureBundle', { bundle: newBundle, authorityEvidence: refs }, newBundle.bundleId);
   const updated = {
