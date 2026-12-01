@@ -13,6 +13,7 @@ import type { ResultsBookWorkspaceDto, ResultScope } from '@/shared/ipc/contract
 import type { IResultsBookDocumentExporter, ResultsBookDocumentFormat } from './IResultsBookDocumentExporter';
 import type { IResultsBookRepository } from '../domain/IResultsBookRepository';
 import type {
+  ChampionshipOfficialEntry,
   IResultsBookSource,
   RecordClaim,
   RecordClaimEntry,
@@ -46,6 +47,7 @@ export class ResultsBookService {
   async getWorkspace(championshipId: string): Promise<ResultsBookWorkspaceDto> {
     const officialEntries = this.repository.findOfficialEntries(championshipId);
     const officials = activeChampionshipOfficials(officialEntries);
+    const certifiers = officials.filter((entry) => isResultsBookCertifier(entry.role));
     const claims = this.repository.findRecordClaims(championshipId);
     const claimEntries = this.repository.findRecordClaimEntries(claims.map((claim) => claim.id));
     const books = this.repository.findBookSummaries(championshipId);
@@ -60,7 +62,7 @@ export class ResultsBookService {
       })),
       eligibleRecordResults: (await this.source.eligibleRecordResults(championshipId)).map(toEligibleResultDto),
       recordClaims: claims.map((claim) => toClaimDto(claim, claimEntries.get(claim.id) ?? [])),
-      books: books.map(toBookDto),
+      books: books.map((book) => toBookDto(book, certifiers)),
     };
   }
 
@@ -326,26 +328,18 @@ export class ResultsBookService {
       this.repository.findOfficialEntries(input.championshipId),
       claims.verified,
     );
+    const currentSigners = activeChampionshipOfficials(
+      this.repository.findOfficialEntries(input.championshipId),
+    ).filter((entry) => isResultsBookCertifier(entry.role));
+    if (!signerAppointmentsCurrent(book, currentSigners)) {
+      throw new Error('Official appointments changed; generate and sign a new Results Book version');
+    }
     if (current.findings.length > 0) {
       throw new Error(`Resolve current Results Book findings: ${current.findings.join('; ')}`);
     }
     if (current.sourceHash !== book.sourceHash) {
       throw new Error('Results Book source data changed; generate and sign a new version');
     }
-    const currentSigners = activeChampionshipOfficials(
-      this.repository.findOfficialEntries(input.championshipId),
-    ).filter((entry) => isResultsBookCertifier(entry.role));
-    if (
-      currentSigners.length !== book.requiredSigners.length ||
-      book.requiredSigners.some(
-        (signer) =>
-          !currentSigners.some(
-            (entry) =>
-              entry.id === signer.appointmentId && (entry.officialActorId ?? null) === (signer.officialActorId ?? null),
-          ),
-      )
-    )
-      throw new Error('Official appointments changed; generate and sign a new Results Book version');
     this.repository.appendFinalization({
       id: crypto.randomUUID(),
       bookId: book.id,
@@ -425,7 +419,25 @@ export class ResultsBookService {
   }
 }
 
-function toBookDto(book: ResultsBookSummary): ResultsBookWorkspaceDto['books'][number] {
+function signerAppointmentsCurrent(
+  book: Pick<ResultsBookVersion, 'requiredSigners'>,
+  certifiers: readonly ChampionshipOfficialEntry[],
+): boolean {
+  return (
+    certifiers.length === book.requiredSigners.length &&
+    book.requiredSigners.every((signer) =>
+      certifiers.some(
+        (entry) =>
+          entry.id === signer.appointmentId && (entry.officialActorId ?? null) === (signer.officialActorId ?? null),
+      ),
+    )
+  );
+}
+
+function toBookDto(
+  book: ResultsBookSummary,
+  certifiers: readonly ChampionshipOfficialEntry[],
+): ResultsBookWorkspaceDto['books'][number] {
   return {
     id: book.id,
     championshipId: book.championshipId,
@@ -433,6 +445,7 @@ function toBookDto(book: ResultsBookSummary): ResultsBookWorkspaceDto['books'][n
     sourceHash: book.sourceHash,
     findings: [...book.findings],
     requiredSigners: [...book.requiredSigners],
+    signerAppointmentsCurrent: signerAppointmentsCurrent(book, certifiers),
     signatures: book.signatures.map((signature) => ({ id: signature.id, ...toSignatureDto(signature) })),
     createdBy: book.createdBy,
     createdAt: book.createdAt.toISOString(),

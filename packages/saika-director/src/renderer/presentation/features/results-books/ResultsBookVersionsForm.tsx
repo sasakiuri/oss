@@ -111,6 +111,7 @@ export function ResultsBookVersionsForm({ books, busy, commands }: ResultsBookVe
                       disabled={
                         busy ||
                         book.findings.length > 0 ||
+                        !book.signerAppointmentsCurrent ||
                         !allSigned ||
                         !finalizedBy.trim() ||
                         !finalizationStatement.trim()
@@ -137,6 +138,11 @@ export function ResultsBookVersionsForm({ books, busy, commands }: ResultsBookVe
                   )}
                 </div>
               </div>
+              {book.status === 'DRAFT' && !book.signerAppointmentsCurrent && (
+                <p className="mt-2 text-vscode-warning">
+                  Signer appointments changed. Generate a new book version and collect new signatures.
+                </p>
+              )}
               {book.findings.length > 0 && (
                 <ul className="mt-2 list-disc space-y-1 pl-5 text-vscode-warning">
                   {book.findings.map((finding) => (
