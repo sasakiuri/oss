@@ -37,16 +37,19 @@ function makeRequest(record: ProcedureView, op: Operation, form: HTMLFormElement
   const reason = value('reason');
   let payload;
   switch (op) {
-    case 'RouteCase':
+    case 'RouteCase': {
+      const policy = record.deskActions.hearingPolicies?.find((p) => p.policyId === value('policy'));
       payload = {
         caseId,
         expectedCaseRevision,
         policyId: value('policy'),
-        admissibility: 'UNDECIDED',
+        admissibility: policy && value('admission') === 'ADMISSIBLE' ? 'ADMISSIBLE' : 'UNDECIDED',
+        ...(policy && { policyPin: policy.policyPin }),
         bodyId: null,
         routeReason: reason,
       };
       break;
+    }
     case 'LinkCases':
       payload = {
         caseIds: [
@@ -100,6 +103,54 @@ function makeRequest(record: ProcedureView, op: Operation, form: HTMLFormElement
   };
 }
 
+function RoutingFields({ record }: { record: ProcedureView }) {
+  const { routePolicyIds, hearingPolicies } = record.deskActions;
+  const [selected, select] = useState(routePolicyIds.length === 1 ? routePolicyIds[0] : '');
+  const hearing = hearingPolicies?.find((p) => p.policyId === selected);
+  const label =
+    record.caseKind === 'APPEAL'
+      ? 'Admissibility authority policy'
+      : hearingPolicies?.length
+        ? 'Adopted case procedure'
+        : 'Adopted external procedure';
+  return (
+    <>
+      <Field label={label}>
+        <select
+          className={blockInputClass}
+          name="policy"
+          value={selected}
+          onChange={(event) => select(event.target.value)}
+          required
+        >
+          {routePolicyIds.length > 1 && <option value="">Select a procedure</option>}
+          {routePolicyIds.map((id) => {
+            const policy = hearingPolicies?.find((p) => p.policyId === id);
+            return (
+              <option key={id} value={id}>
+                {policy ? policy.authorityRoles.join(', ') + ' · ' + id : id}
+              </option>
+            );
+          })}
+        </select>
+      </Field>
+      {hearing && (
+        <div key={selected}>
+          <p>
+            {record.caseKind} · {hearing.method} · Policy revision {hearing.policyPin.policyRevision}
+          </p>
+          <Field label="Admissibility finding">
+            <select className={blockInputClass} name="admission" defaultValue="UNDECIDED">
+              <option value="UNDECIDED">Leave undecided</option>
+              <option value="ADMISSIBLE">Admit for hearing</option>
+            </select>
+          </Field>
+        </div>
+      )}
+    </>
+  );
+}
+
 function ProcedureForm({
   record,
   operation,
@@ -121,15 +172,7 @@ function ProcedureForm({
       }}
     >
       <fieldset disabled={reviewing} className="space-y-2">
-        {operation === 'RouteCase' && (
-          <Field label={record.caseKind === 'APPEAL' ? 'Admissibility authority policy' : 'Adopted external procedure'}>
-            <select className={blockInputClass} name="policy">
-              {actions.routePolicyIds.map((id) => (
-                <option key={id}>{id}</option>
-              ))}
-            </select>
-          </Field>
-        )}
+        {operation === 'RouteCase' && <RoutingFields record={record} />}
         {operation === 'LinkCases' && (
           <>
             <Field label="Relation">
@@ -239,9 +282,13 @@ export function CaseProcedures({ session }: { session: BallotSession }) {
   const actionName = (op: Operation) =>
     op === 'RouteCase' && record?.caseKind === 'APPEAL'
       ? 'Route appeal for admissibility review'
-      : op === 'CloseProcedureCase' && available?.canCloseResolved
-        ? 'Close resolved case'
-        : names[op];
+      : op === 'RouteCase' && available?.hearingPolicies?.length
+        ? record?.lifecycle === 'ROUTED'
+          ? 'Review admissibility'
+          : 'Route case for hearing'
+        : op === 'CloseProcedureCase' && available?.canCloseResolved
+          ? 'Close resolved case'
+          : names[op];
   return (
     <section className="space-y-3 border-t border-vscode-border pt-4" aria-label="Case procedures">
       <Button
@@ -366,6 +413,13 @@ export function CaseProcedures({ session }: { session: BallotSession }) {
               {pending && (
                 <div className="space-y-2">
                   <h3 className="font-semibold">Review {actionName(pending.action.operation).toLowerCase()}</h3>
+                  {pending.action.operation === 'RouteCase' && (
+                    <div>
+                      <p>Procedure · {pending.action.payload.policyId}</p>
+                      <p>Admissibility · {pending.action.payload.admissibility}</p>
+                      <p>Reason · {pending.action.payload.routeReason}</p>
+                    </div>
+                  )}
                   {pending.action.operation === 'CloseProcedureCase' &&
                     pending.action.payload.closure === 'RESOLVED' && (
                       <div>

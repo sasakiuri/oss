@@ -7386,6 +7386,9 @@
                 "UNDECIDED",
                 "ADMISSIBLE"
               ]
+            },
+            "policyPin": {
+              "$ref": "#/$defs/RoutingPolicyPin"
             }
           },
           "required": [
@@ -12401,6 +12404,41 @@
         },
         "appealReview": {
           "$ref": "#/$defs/AppealReview"
+        },
+        "hearingPolicies": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "policyId": {
+                "$ref": "#/$defs/Id"
+              },
+              "method": {
+                "enum": [
+                  "INDIVIDUAL",
+                  "PANEL"
+                ]
+              },
+              "authorityRoles": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/OfficialRole"
+                },
+                "minItems": 1,
+                "maxItems": 16
+              },
+              "policyPin": {
+                "$ref": "#/$defs/RoutingPolicyPin"
+              }
+            },
+            "required": [
+              "policyId",
+              "method",
+              "authorityRoles",
+              "policyPin"
+            ],
+            "additionalProperties": false
+          }
         }
       },
       "required": [
@@ -12571,6 +12609,22 @@
         "admissibilityAuthorityPolicyId",
         "ordinaryAppealAllowed",
         "finalityRuleRefs"
+      ],
+      "additionalProperties": false
+    },
+    "RoutingPolicyPin": {
+      "type": "object",
+      "properties": {
+        "manifestDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "policyRevision": {
+          "$ref": "#/$defs/Counter"
+        }
+      },
+      "required": [
+        "manifestDigest",
+        "policyRevision"
       ],
       "additionalProperties": false
     }
