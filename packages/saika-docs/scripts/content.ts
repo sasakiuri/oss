@@ -6,8 +6,7 @@ import { fileURLToPath } from 'node:url';
 import chokidar from 'chokidar';
 
 import { siteLinkUrl } from '../src/entities/document/links';
-import type { DocumentRecord } from '../src/entities/document/model';
-import { documentLinks, parseDocument } from '../src/entities/document/parse';
+import { parseDocument, type ParsedDocument } from '../src/entities/document/parse';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const excluded = new Set([
@@ -29,8 +28,8 @@ const excluded = new Set([
   'test-results',
 ]);
 
-async function readDocuments(directory: string): Promise<DocumentRecord[]> {
-  const records: DocumentRecord[] = [];
+async function readDocuments(directory: string): Promise<ParsedDocument[]> {
+  const records: ParsedDocument[] = [];
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     if (entry.name.startsWith('.') || excluded.has(entry.name)) continue;
     const path = join(directory, entry.name);
@@ -38,36 +37,38 @@ async function readDocuments(directory: string): Promise<DocumentRecord[]> {
     if (entry.isFile() && entry.name.endsWith('.md'))
       records.push(parseDocument(relative(root, path).replaceAll('\\', '/'), await readFile(path, 'utf8')));
   }
-  return records.sort((a, b) => a.sourcePath.localeCompare(b.sourcePath, 'en'));
+  return records;
 }
 
 async function generate() {
-  const records = await readDocuments(root);
-  const routes = new Map<string, DocumentRecord>();
-  for (const record of records) {
+  const documents = (await readDocuments(root)).sort((a, b) =>
+    a.record.sourcePath.localeCompare(b.record.sourcePath, 'en'),
+  );
+  const routes = new Map<string, Set<string>>();
+  for (const { record } of documents) {
     if (record.image) await access(join(root, 'public', record.image.slice(1)));
     if (routes.has(record.href)) throw new Error(`Duplicate route: ${record.href}`);
-    routes.set(record.href, record);
+    routes.set(record.href, new Set(record.headings.map(({ id }) => id)));
   }
-  for (const record of records) {
-    for (const link of documentLinks(record)) {
+  for (const { record, links } of documents) {
+    for (const link of links) {
       const url = siteLinkUrl(link, record.href);
       if (!url) continue;
       const target = routes.get(url.pathname);
       if (!target) throw new Error(`Broken document link in ${record.sourcePath}: ${link}`);
-      if (url.hash && !target.headings.some((heading) => heading.id === decodeURIComponent(url.hash.slice(1)))) {
+      if (url.hash && !target.has(decodeURIComponent(url.hash.slice(1)))) {
         throw new Error(`Missing heading in ${record.sourcePath}: ${link}`);
       }
     }
   }
   const output = join(root, '.generated/documents.json');
-  const serialized = `${JSON.stringify(records)}\n`;
+  const serialized = `${JSON.stringify(documents.map(({ record }) => record))}\n`;
   const previous = await readFile(output, 'utf8').catch(() => '');
   if (previous !== serialized) {
     await mkdir(join(root, '.generated'), { recursive: true });
     await writeFile(output, serialized);
   }
-  console.log(`Prepared ${records.length} Markdown documents; links and headings verified.`);
+  console.log(`Prepared ${documents.length} Markdown documents; links and headings verified.`);
 }
 
 await generate();

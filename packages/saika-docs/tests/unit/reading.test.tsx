@@ -12,7 +12,7 @@ import { Dialog } from '@/shared/ui/dialog';
 
 describe('Markdown renderer', () => {
   it('renders GFM tables, code, math, and links while removing executable HTML', () => {
-    const document = parseDocument(
+    const { record: document } = parseDocument(
       'lane/README.md',
       '# 操作\n\n## 1. 接続\n\n[入口](../README.md)\n\n| 項目 | 値 |\n| --- | --- |\n| 得点 | 10 |\n\n```json\n{"score":10}\n```\n\n$x^2$\n\n> [!NOTE]\n> 接続を確認します。\n\n<script>alert(1)</script><img src="x" onerror="alert(2)">',
     );
@@ -57,7 +57,7 @@ it('opens a dialog, focuses its contents, and returns focus on Escape', async ()
 });
 
 it('renders filenames and provides accessible form errors', async () => {
-  const document = parseDocument('README.md', '# Example\n\n```ts:example.ts\nconst value = 1;\n```');
+  const { record: document } = parseDocument('README.md', '# Example\n\n```ts:example.ts\nconst value = 1;\n```');
   const html = renderToStaticMarkup(<DocumentMarkdown document={document} />);
   expect(html).toContain('example.ts');
   expect(html).toContain('tabindex="0"');

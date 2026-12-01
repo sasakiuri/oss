@@ -33,14 +33,22 @@ const metadataSchema = z
   );
 export const markdownParser = unified().use(remarkParse).use(remarkGfm).use(remarkMath);
 
-export function parseDocument(sourcePath: string, source: string): DocumentRecord {
+export interface ParsedDocument {
+  record: DocumentRecord;
+  links: string[];
+}
+
+export function parseDocument(sourcePath: string, source: string): ParsedDocument {
   const { content, data } = matter(source);
   const metadata = metadataSchema.parse(data);
   const tree = markdownParser.parse(content);
   const slugger = new GithubSlugger();
   const headings: DocumentRecord['headings'] = [];
   let title = metadata.title;
-  visit(tree, 'heading', (node) => {
+  const links: string[] = [];
+  visit(tree, (node) => {
+    if (node.type === 'link' || node.type === 'definition') links.push(resolveDocLink(node.url, sourcePath));
+    if (node.type !== 'heading') return;
     const text = toString(node);
     const id = slugger.slug(text);
     if (node.depth === 1) title ??= text;
@@ -52,7 +60,7 @@ export function parseDocument(sourcePath: string, source: string): DocumentRecor
     metadata.description ??
     toString(tree.children.find((node) => node.type === 'paragraph') ?? { type: 'text', value: '' });
   const href = documentHref(sourcePath);
-  return {
+  const record = {
     ...metadata,
     sourcePath,
     slug: href.split('/').filter(Boolean),
@@ -63,15 +71,7 @@ export function parseDocument(sourcePath: string, source: string): DocumentRecor
     text,
     headings,
   };
-}
-
-export function documentLinks(document: DocumentRecord): string[] {
-  const links: string[] = [];
-  const tree = markdownParser.parse(document.markdown);
-  visit(tree, (node) => {
-    if (node.type === 'link' || node.type === 'definition') links.push(resolveDocLink(node.url, document.sourcePath));
-  });
-  return links;
+  return { record, links };
 }
 
 export function remarkDocumentLinks(options: { sourcePath: string; sourceRef: string }) {
