@@ -103,7 +103,7 @@ export function sourceServer({
 /** Private scheduling members that tests drive directly instead of waiting for the 200 ms poll. */
 export interface ApplicationInternals {
   timer: ReturnType<typeof setTimeout> | null;
-  activeTasks: Set<Promise<void>>;
+  activePolls: Map<string, Promise<void>>;
   tick(): Promise<void>;
   peers: { sync(id: string): Promise<void> };
   display: { handle(method: string, path: string, body: unknown): Promise<unknown> };
@@ -118,6 +118,6 @@ export function internals(app: VistaApplication): ApplicationInternals {
 export async function pausePolling(app: VistaApplication): Promise<ApplicationInternals> {
   const scheduled = internals(app);
   if (scheduled.timer) clearTimeout(scheduled.timer);
-  await Promise.allSettled([...scheduled.activeTasks]);
+  await Promise.allSettled(scheduled.activePolls.values());
   return scheduled;
 }
