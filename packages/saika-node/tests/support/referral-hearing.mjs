@@ -1034,6 +1034,7 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
   });
   return {
     caseId: primary,
+    transferredCaseId: caseId,
     official: { ...official, caseIds: [primary] },
     decisions: [firstDecision, nextDecision],
     specialist,

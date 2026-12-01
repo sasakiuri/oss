@@ -624,6 +624,13 @@ select the adopted procedure, then the receiving authority. A specialist referra
 leaves admissibility undecided. For a panel decision, the receiving authority
 comes from its confirmed local referral effect.
 
+If a successor takes custody after the event, enter the successor's person ID in
+the handover record and list each outstanding obligation. Give the successor a
+separate client certificate and grant for the assigned cases. Record the new
+appointment with its authorized functions and term, and revoke the outgoing
+grant. The successor can then check the original receipt and custody record
+using their own account.
+
 Record delivery and acceptance through the venue's designated channel. To close
 the local filing, supply the receiving person's ID, next action, reason, and
 verified evidence of acceptance and notification. Select **Closed with outstanding

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { verifyCaseCustody } from './support/case-custody.mjs';
 import { verifyOfflineDeskGrants } from './support/offline-desk-grants.mjs';
 import { verifyOfficialsReports } from './support/officials-reports.mjs';
 import assert from 'node:assert/strict';
@@ -87,6 +88,7 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
   saveGrants(grant);
   await start('ACTIVE');
   function call(method, path, body, headers = {}, cert = true) {
+    const identity = typeof cert === 'string' ? cert : 'client';
     return new Promise((resolve, reject) => {
       const req = request(
         {
@@ -98,8 +100,8 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
           ca: readFileSync(join(clientDirectory, 'ca.pem')),
           ...(cert
             ? {
-                key: readFileSync(join(clientDirectory, 'client.key')),
-                cert: readFileSync(join(clientDirectory, 'client.pem')),
+                key: readFileSync(join(clientDirectory, identity + '.key')),
+                cert: readFileSync(join(clientDirectory, identity + '.pem')),
               }
             : {}),
           headers: { authorization: 'Bearer ' + bearer, ...headers },
@@ -322,6 +324,9 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
   await t.test('individual ruling, panel challenge, appeal, handover and manual reconciliation over mTLS', async () => {
     handover = await verifyReferralHearing({ call, command, send, grant, saveGrants, approve, refs, config });
   });
+  await t.test('hands an unresolved office case to its appointed custodian using separate credentials', (subtest) =>
+    verifyCaseCustody(subtest, { dir, call, saveGrants, refs, handover }),
+  );
   let reports;
   await t.test('appointed officials generate distinct post-meet reports from reviewed cuts', async () => {
     reports = await verifyOfficialsReports({
