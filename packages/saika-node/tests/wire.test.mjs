@@ -28,8 +28,15 @@ test('resource references bind the registered type and local path to the exact r
   assert.throws(() => validateRecord('ResourceRef', { ...ref, href: 'https://example.com' }));
 });
 
-test('counter bounds follow schema references, preserving opaque string values', () => {
-  assert.equal(validateRecord('Counter', '9223372036854775807'), '9223372036854775807');
+test('counter bounds follow schema references on wire commands and records', () => {
+  const max = '9223372036854775807';
+  for (const type of ['Counter', 'PositiveCounter']) {
+    assert.equal(validateRecord(type, max), max);
+    for (const value of ['9223372036854775808', '01', '-1', '1.0', 1])
+      assert.throws(() => validateRecord(type, value), { code: 'INVALID_RECORD' });
+  }
+  assert.equal(validateRecord('Counter', '0'), '0');
+  assert.throws(() => validateRecord('PositiveCounter', '0'), { code: 'INVALID_RECORD' });
   const original = fixtures.find((f) => f.operation === 'BeginBlobUpload').value;
   assert.throws(() =>
     readCommand(
@@ -38,4 +45,33 @@ test('counter bounds follow schema references, preserving opaque string values',
       ),
     ),
   );
+});
+
+test('preserves opaque source cursors while enforcing the typed sequence and order on the same record', () => {
+  const id = fixtures[0].value.commandId;
+  const data = { cursor: 'vendor:next/page-2', sourceOrder: 'unknown', nested: { captureSeq: '9223372036854775808' } };
+  const record = {
+    schemaVersion: '3.0',
+    workspaceId: id,
+    originSourceId: id,
+    eventId: id,
+    streamId: id,
+    captureSeq: '1',
+    recordKind: 'OPAQUE_ORIGIN',
+    bindingSegmentId: null,
+    capturedAt: null,
+    sourceOrder: '0',
+    payloadSchema: 'test-document',
+    data,
+    eventDigest: 'sha256:' + '1'.repeat(64),
+  };
+  assert.deepEqual(validateRecord('CaptureRecord', structuredClone(record)), record);
+  for (const change of [
+    { captureSeq: '0' },
+    { captureSeq: '9223372036854775808' },
+    { sourceOrder: data.sourceOrder },
+    { sourceOrder: data.nested.captureSeq },
+  ])
+    assert.throws(() => validateRecord('CaptureRecord', { ...record, ...change }), { code: 'INVALID_RECORD' });
+  assert.equal(validateRecord('CaptureRecord', { ...record, sourceOrder: null }).data.cursor, data.cursor);
 });
