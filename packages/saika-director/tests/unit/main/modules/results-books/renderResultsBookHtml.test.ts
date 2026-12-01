@@ -53,6 +53,20 @@ describe('readable certified Results Book', () => {
     expect(document.body.textContent).toContain('b'.repeat(64));
   });
 
+  it('lets each name and organization set its own reading direction', () => {
+    const official = { role: 'OTHER', officialName: 'ليلى (مكتب ٢٤)', organization: 'East office (24)' };
+    const document = new DOMParser().parseFromString(
+      renderResultsBookHtml({ competitionOfficials: [official] }),
+      'text/html',
+    );
+    const cells = document.querySelectorAll<HTMLTableCellElement>('#officials tbody td[dir="auto"]');
+    expect(Array.from(cells, (cell) => cell.textContent)).toEqual([
+      official.role,
+      official.officialName,
+      official.organization,
+    ]);
+  });
+
   it('renders untrusted names and statements as text with no active or remote content', () => {
     const hostile = '<script>alert(1)</script><img src="https://example.invalid/x" onerror="alert(1)">';
     const document = new DOMParser().parseFromString(
