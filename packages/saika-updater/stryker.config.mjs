@@ -6,7 +6,7 @@ export default {
   reporters: ['clear-text', 'html', 'json'],
   htmlReporter: { fileName: 'coverage/mutation/index.html' },
   jsonReporter: { fileName: 'coverage/mutation/mutation.json' },
-  mutate: ['src/UpdaterService.ts', 'src/errorSummary.ts', 'src/state.ts'],
+  mutate: ['src/UpdaterService.ts', 'src/autoUpdater.ts', 'src/releaseInfo.ts', 'src/errorSummary.ts', 'src/state.ts'],
   thresholds: { break: 95, high: 100, low: 95 },
   vitest: { configFile: 'vitest.config.ts', related: false },
   ignorePatterns: ['dist', 'reports', 'coverage'],

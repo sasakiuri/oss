@@ -3,8 +3,8 @@ import { EventEmitter } from 'node:events';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { UpdaterService, type AutoUpdaterLike, type UpdaterServiceOptions } from '../src/main';
 import { AppUpdateStateSchema } from '../src/state';
-import { UpdaterService, type AutoUpdaterLike, type UpdaterServiceOptions } from '../src/UpdaterService';
 
 class FakeAutoUpdater extends EventEmitter {
   autoDownload = false;
