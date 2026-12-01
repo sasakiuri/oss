@@ -265,6 +265,7 @@ export class AuthorityRegistry {
       if (!row) throw new ApiError(404, 'NOT_FOUND');
       if (row.operation === 'EndOfficialAppointment') throw new ApiError(409, 'APPOINTMENT_ALREADY_ENDED');
       if (row.current_version !== payload.expectedGeneration) throw new ApiError(409, 'APPOINTMENT_GENERATION_STALE');
+      if (!payload.reason.trim()) throw new ApiError(422, 'APPOINTMENT_END_REASON_REQUIRED');
       version = String(BigInt(row.current_version) + 1n);
       record = {
         ...JSON.parse(row.record),

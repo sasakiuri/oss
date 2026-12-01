@@ -508,6 +508,15 @@ original decision. Open the appeal and choose **Route appeal for admissibility
 review**. The desk shows the original decision revision, its finality clauses
 and the authority designated to review admissibility. The Node uses the event
 procedure in force for the original decision, including after a later adoption.
+
+If new evidence calls the issuer's qualifications into question, cite the
+original decision, appointment and generation in the review filing and attach
+the evidence. If the appointing authority ends the appointment, the registrar
+records its reason, effective time and supporting material with
+`EndOfficialAppointment`. The registrar can retrieve the appointment as issued
+with `GET /api/v3/resources/appointments/{id}?revision={generation}`.
+An assigned reviewer can link the review to the original case and check the
+decision's affected targets and service history.
 The routing record preserves those references and your reason. The appeal remains
 undecided while it awaits an authorized determination. The desk also shows the
 separate clerical correction authority when the original procedure designates one.
