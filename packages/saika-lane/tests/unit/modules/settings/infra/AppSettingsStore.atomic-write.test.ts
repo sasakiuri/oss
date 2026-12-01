@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -77,6 +77,19 @@ describe('AppSettingsStore atomic writes', () => {
 
     expect(readdirSync(tempDir)).toEqual(['settings.json']);
     expect(JSON.parse(readFileSync(filePath, 'utf8')).userPreferences.laneNumber).toBe(5);
+  });
+
+  it('retains a partial settings document when saving its normalized contents fails during a read', () => {
+    const partial = JSON.stringify({ userPreferences: { audioVolume: 75 } });
+    writeFileSync(filePath, partial);
+    const store = new AppSettingsStore({ filePath, storage: createMockStorage() });
+    fsControl.crashNextWrite = true;
+
+    expect(() => store.getAll()).toThrow(expect.objectContaining({ code: 'STORAGE_DATA_CORRUPTED' }));
+
+    expect(readFileSync(filePath, 'utf8')).toBe(partial);
+    expect(readdirSync(tempDir)).toEqual(['settings.json']);
+    expect(store.getAll().userPreferences.audioVolume).toBe(75);
   });
 
   it.each(['EPERM', 'EBUSY', 'EACCES'])('retries a rename that Windows refuses briefly with %s', (code) => {
