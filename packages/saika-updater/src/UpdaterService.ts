@@ -99,7 +99,7 @@ export class UpdaterService {
       return this.checkPromise;
     }
 
-    if (this.state.status === 'checking' || this.state.status === 'available' || this.state.status === 'downloading') {
+    if (!this.state.canCheckForUpdates) {
       return this.state;
     }
 
@@ -134,14 +134,7 @@ export class UpdaterService {
       return null;
     });
     if (!updater) return this.state;
-    this.setState({
-      ...this.state,
-      status: 'checking',
-      errorMessage: null,
-      canCheckForUpdates: false,
-      canInstallUpdate: false,
-      ...NO_DOWNLOAD_PROGRESS,
-    });
+    this.setUpdatePhase('checking', NO_DOWNLOAD_PROGRESS);
     try {
       const result = await updater.checkForUpdates();
       if (result === null) {
@@ -200,26 +193,15 @@ export class UpdaterService {
   private attachEventHandlers(updater: AutoUpdaterLike): void {
     updater.on('checking-for-update', () => {
       this.options.log?.('info', 'Updater: checking for updates.');
-      this.setState({
-        ...this.state,
-        status: 'checking',
-        errorMessage: null,
-        canCheckForUpdates: false,
-        canInstallUpdate: false,
-      });
+      this.setUpdatePhase('checking');
     });
 
     updater.on('update-available', (info) => {
       this.options.log?.('info', `Updater: update available (${info.version}).`);
-      this.setState({
-        ...this.state,
-        status: 'available',
+      this.setUpdatePhase('available', {
         ...releaseMetadata(info),
         ...NO_DOWNLOAD_PROGRESS,
         lastCheckedAt: new Date().toISOString(),
-        errorMessage: null,
-        canCheckForUpdates: false,
-        canInstallUpdate: false,
       });
     });
 
@@ -233,31 +215,21 @@ export class UpdaterService {
     });
 
     updater.on('download-progress', (progress) => {
-      this.setState({
-        ...this.state,
-        status: 'downloading',
+      this.setUpdatePhase('downloading', {
         downloadPercent: Math.min(100, Math.max(0, progress.percent)),
         transferredBytes: progress.transferred,
         totalBytes: progress.total,
         bytesPerSecond: progress.bytesPerSecond,
-        errorMessage: null,
-        canCheckForUpdates: false,
-        canInstallUpdate: false,
       });
     });
 
     updater.on('update-downloaded', (info) => {
       this.options.log?.('info', `Updater: update downloaded (${info.version}).`);
-      this.setState({
-        ...this.state,
-        status: 'downloaded',
+      this.setUpdatePhase('downloaded', {
         ...releaseMetadata(info, this.state),
         downloadPercent: 100,
         transferredBytes: this.state.totalBytes ?? this.state.transferredBytes,
         lastCheckedAt: new Date().toISOString(),
-        errorMessage: null,
-        canCheckForUpdates: false,
-        canInstallUpdate: true,
       });
     });
 
@@ -288,6 +260,22 @@ export class UpdaterService {
   private setState(nextState: AppUpdateStateDto): void {
     this.state = nextState;
     this.emitState();
+  }
+
+  private setUpdatePhase(
+    status: 'checking' | 'available' | 'downloading' | 'downloaded',
+    details: Partial<
+      Omit<AppUpdateStateDto, 'status' | 'currentVersion' | 'errorMessage' | 'canCheckForUpdates' | 'canInstallUpdate'>
+    > = {},
+  ): void {
+    this.setState({
+      ...this.state,
+      ...details,
+      status,
+      errorMessage: null,
+      canCheckForUpdates: false,
+      canInstallUpdate: status === 'downloaded',
+    });
   }
 
   private emitState(): void {
