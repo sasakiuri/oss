@@ -19,6 +19,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
 import signatureVector from '@sasakiuri/saika-protocol/v3/contracts/venue-signature-vector.json' with { type: 'json' };
+import { createArchive, restoreArchive, verifyArchive } from '../src/archive.mjs';
 import { NodeStore } from '../src/node-store.mjs';
 import { VenueExchange } from '../src/venue-sync/exchange.mjs';
 import { startNode } from '../src/main.mjs';
@@ -199,6 +200,35 @@ test('an application receipt follows durable storage; redelivery after restart p
   const altered = { ...second.body, checkpointDigest: digest('conflicting signed statement') };
   m.route({ i: 1, ...encodeFrame(f.configs[1].venueSync, f.A, 'receipt', altered) });
   assert.equal(f.stores[0].venue.held(f.A, f.B), true);
+});
+
+test('independent archive checkpoints reveal simultaneous rollback of two venue case registers', async (t) => {
+  const f = context(t);
+  f.submit('RecordCaseReceipt');
+  const n = network(f);
+  n.start();
+  n.pop('record');
+  n.pop('receipt');
+  assert.equal(f.stores[0].venue.ack(f.A, f.B).persistedThrough, '1');
+  assert.equal(f.stores[1].venue.frontier(f.A), 1n);
+  const savePair = (cut) =>
+    Promise.all(f.configs.map((config, index) => createArchive(config.database, join(f.dir, cut + index))));
+  const earlier = await savePair('earlier');
+  f.submit('RecordPartySubmission');
+  n.advance(2100);
+  n.pop('record');
+  n.pop('receipt');
+  assert.equal(f.stores[0].venue.ack(f.A, f.B).persistedThrough, '2');
+  assert.equal(f.stores[1].venue.frontier(f.A), 2n);
+  const current = await savePair('current');
+  for (const [index, manifest] of current.entries()) {
+    const stale = join(f.dir, 'earlier' + index);
+    const digest = manifest.file.sha256;
+    assert.notEqual(digest, earlier[index].file.sha256);
+    assert.deepEqual(await verifyArchive(stale), earlier[index]);
+    await assert.rejects(restoreArchive(stale, join(f.dir, 'standby' + index), digest), /expected archive digest/i);
+    assert.deepEqual(await verifyArchive(join(f.dir, 'current' + index), digest), manifest);
+  }
 });
 
 test('requires live bilateral proof, scoped topics and keys, and checks the checkpoint against the sent range', (t) => {

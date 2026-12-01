@@ -21,7 +21,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { DatabaseSync, backup } from 'node:sqlite';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { isDeepStrictEqual, promisify } from 'node:util';
+import { isDeepStrictEqual, parseArgs, promisify } from 'node:util';
 import { inspectLedger } from './ledger-format.mjs';
 
 const databaseName = 'ledger.sqlite3';
@@ -229,7 +229,9 @@ export async function createArchive(database, destination) {
   });
 }
 
-export async function verifyArchive(archive) {
+export async function verifyArchive(archive, expectedSha256) {
+  if (expectedSha256 !== undefined && (typeof expectedSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(expectedSha256)))
+    throw new Error('Invalid expected archive digest');
   const snapshot = join(resolve(archive), 'snapshot');
   if (!(await lstat(snapshot)).isDirectory()) throw new Error('Invalid archive directory');
   if (!isDeepStrictEqual((await readdir(snapshot)).sort(), [databaseName, manifestName].sort()))
@@ -250,20 +252,23 @@ export async function verifyArchive(archive) {
     throw new Error('Invalid or incomplete archive manifest');
   }
   const file = join(snapshot, databaseName);
-  if (!isDeepStrictEqual(await digestFile(file), manifest.file)) throw new Error('Archive database checksum mismatch');
+  const actual = await digestFile(file);
+  if (!isDeepStrictEqual(actual, manifest.file)) throw new Error('Archive database checksum mismatch');
+  if (expectedSha256 !== undefined && actual.sha256 !== expectedSha256)
+    throw new Error('Snapshot does not match the expected archive digest');
   if (!isDeepStrictEqual(inspectDatabase(file), manifest.metadata))
     throw new Error('Archive database metadata mismatch');
   return manifest;
 }
 
-export async function restoreArchive(archive, destination) {
+export async function restoreArchive(archive, destination, expectedSha256) {
   const source = await realpath(archive);
   const target = join(await realpath(dirname(resolve(destination))), basename(resolve(destination)));
   const relation = relative(source, target);
   if (!relation || (relation !== '..' && !relation.startsWith('..' + sep) && !isAbsolute(relation))) {
     throw new Error('Restore destination must be outside the archive');
   }
-  const original = await verifyArchive(source);
+  const original = await verifyArchive(source, expectedSha256);
   return publishDirectory(localLedgerPath(target), 'recovery', async (stage) => {
     const data = join(stage, databaseName);
     // Copy bytes into a newly created file so an imported archive's ACL cannot be copied onto the recovered ledger.
@@ -305,15 +310,21 @@ export async function restoreArchive(archive, destination) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const [command, ...args] = process.argv.slice(2);
   try {
+    const {
+      positionals: [command, ...args],
+      values,
+    } = parseArgs({
+      options: { sha256: { type: 'string' } },
+      allowPositionals: true,
+    });
     let result;
-    if (command === 'create' && args.length === 2) result = await createArchive(...args);
-    else if (command === 'verify' && args.length === 1) result = await verifyArchive(...args);
-    else if (command === 'restore' && args.length === 2) result = await restoreArchive(...args);
+    if (command === 'create' && args.length === 2 && values.sha256 === undefined) result = await createArchive(...args);
+    else if (command === 'verify' && args.length === 1) result = await verifyArchive(args[0], values.sha256);
+    else if (command === 'restore' && args.length === 2) result = await restoreArchive(args[0], args[1], values.sha256);
     else
       throw new Error(
-        'Usage: archive.mjs create DATABASE NEW_DIRECTORY | verify ARCHIVE | restore ARCHIVE NEW_DIRECTORY',
+        'Usage: archive.mjs create DATABASE NEW_DIRECTORY | verify ARCHIVE [--sha256 DIGEST] | restore ARCHIVE NEW_DIRECTORY [--sha256 DIGEST]',
       );
     console.log(JSON.stringify(result, null, 2));
   } catch (error) {
