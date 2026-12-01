@@ -7,7 +7,9 @@ import { authorityPayloadDigest as digest } from '../src/procedure-validation.mj
 import { fixtureTime, setup, sample } from './support/deliberation.mjs';
 
 function issued(t, { manual = false } = {}) {
-  const f = setup(t, manual ? { permittedEffectKinds: ['MANUAL_OUTCOME_ONLY'] } : {});
+  const f = setup(t, manual ? { permittedEffectKinds: ['MANUAL_OUTCOME_ONLY'] } : {}, {
+    policy: { recipientSources: ['REPORTER'] },
+  });
   const { ownerNodeId, ownerEpoch } = f.store;
   f.db.exec(
     'CREATE TABLE procedure_owner(singleton INTEGER PRIMARY KEY,node TEXT NOT NULL,epoch TEXT NOT NULL) STRICT',
@@ -278,5 +280,93 @@ test('a manual proposal requires an adopted effect, a description and accessible
     ])
       assert.throws(() => propose(payload));
     assert.equal(propose({}).effects[0].payload.automaticApplication, false);
+  }
+});
+
+test('manual closure rechecks newly filed appeals and late material even after confirmed service', (t) => {
+  for (const change of ['appeal', 'submission', 'appealWindow', 'noticeWindow', 'informationalNotice']) {
+    const { f, decision, receipt, record, confirm, newEvidence, appeal } = issued(t, { manual: true });
+    const officials = f.officials[0];
+    const { bundle } = f.store.resolvePolicy(f.workspace, f.scope.meetId, f.policy.policyId);
+    appeal.ordinaryAppealAllowed = false;
+    const ids = decision.proposal.effects.map(({ effectId }) => record({ ...receipt, effectId }).id);
+    confirm(ids);
+    const appointment = {
+      ...f.appointments[0],
+      generation: '1',
+      eligibleFunctions: ['IssueDecision', 'CloseProcedureCase', 'RecordDecisionNotice'],
+    };
+    f.register(appointment);
+    const observed = new Date(fixtureTime).toISOString();
+    const notice = {
+      noticeId: randomUUID(),
+      caseId: f.caseId,
+      decisionId: decision.decisionId,
+      publicationId: null,
+      publicationPurpose: null,
+      recipientRefs: [f.receipt.reportedByRef],
+      channel: 'PERSONAL_DELIVERY',
+      purpose: 'DECISION_SERVICE',
+      legalTriggerPolicyId: null,
+      servedContentDigest: digest(decision),
+      fact: {
+        occurredAt: observed,
+        recordedAt: observed,
+        uncertaintyMs: null,
+        basis: 'DOCUMENT',
+        evidenceRefs: [f.evidence],
+      },
+      service: {
+        event: 'RECEIVED',
+        decisionRevision: decision.decisionRevision,
+        decisionDigest: digest(decision),
+        recordingAppointmentId: appointment.appointmentId,
+        appointmentGeneration: appointment.generation,
+        sourceNoticeId: null,
+        receivedByRef: f.receipt.reportedByRef,
+        copyVerificationRefs: [],
+      },
+    };
+    f.apply('RecordDecisionNotice', { notice }, officials);
+    const desk = () => f.store.caseDesk(f.workspace, officials, f.caseId);
+    const initial = desk();
+    assert.equal(initial.deskActions.canCloseResolved, true);
+    if (change === 'appeal')
+      f.cases.receive(f.workspace, f.clerk, {
+        ...f.receipt,
+        caseId: randomUUID(),
+        caseKind: 'APPEAL',
+        appealedDecisionId: decision.decisionId,
+      });
+    if (change === 'submission') newEvidence();
+    if (change === 'appealWindow') appeal.ordinaryAppealAllowed = true;
+    if (change === 'informationalNotice') bundle.noticePolicies[0].purpose = 'INFORMATION';
+    if (change === 'noticeWindow') {
+      const deadlineId = randomUUID();
+      bundle.noticePolicies[0].deadlinePolicyId = deadlineId;
+      bundle.deadlinePolicies.push({ policyId: deadlineId, trigger: 'NOT_APPLICABLE' });
+      assert.equal(desk().deskActions.canCloseResolved, true);
+      bundle.deadlinePolicies[0].trigger = 'PERSONAL_NOTICE';
+    }
+    const current = desk();
+    assert.equal(current.deskActions.canCloseResolved, undefined, change);
+    assert.throws(
+      () =>
+        f.apply(
+          'CloseProcedureCase',
+          {
+            caseId: f.caseId,
+            expectedCaseRevision: current.caseRevision,
+            closure: 'RESOLVED',
+            reason: 'Review completed.',
+            decisionId: decision.decisionId,
+            applicationBarrierId: initial.deskActions.applicationBarrierId,
+            noticeIds: initial.deskActions.noticeIds,
+          },
+          officials,
+        ),
+      { code: 'CLOSURE_OBLIGATIONS_PENDING' },
+    );
+    assert.equal(desk().lifecycle, 'DECIDED');
   }
 });

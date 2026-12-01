@@ -465,6 +465,10 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
     assert.equal((await read(statusRef)).effectStatus, 'APPLIED');
 
     assert.equal((await read({ kind: 'cases', id: caseId })).decisionHeadId, decision.decisionId);
+    return serveDecision(caseId, decision, routed, official);
+  }
+  async function serveDecision(caseId, decision, routed, assignee) {
+    const act = actOn(caseId);
     saveGrants({ ...grant, permission: 'evidence-submitter' });
     const proofBytes = Buffer.from('Synthetic personal delivery record for ' + decision.decisionId);
     const proofId = randomUUID(),
@@ -481,7 +485,7 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
       200,
     );
     await acted(command('CompleteBlobUpload', evidencePayload));
-    saveGrants(official);
+    saveGrants(assignee);
     const serviceNotice = example('RecordDecisionNotice').notice,
       recipient = routed.reportedByRef,
       servedContentDigest = digest(decision);
@@ -586,6 +590,7 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
   saveGrants({ ...official, caseIds: [randomUUID()] });
   assert.equal((await call('GET', '/commands/' + issue.commandId)).status, 404);
   await verifyManualOutcome({
+    serveDecision,
     call,
     command,
     send,

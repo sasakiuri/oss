@@ -42,7 +42,20 @@ export function ReceiptDetails({ record }: { record: DeskReceipt }) {
           Referred to {record.referral.authorityName} · {record.referral.reason}
         </p>
       )}
-      {record.closureRecord && (
+      {record.closureRecord?.closure === 'RESOLVED' && (
+        <div className="space-y-1" aria-label="Case resolution">
+          <p>Closed after manual reconciliation · {record.closureRecord.reason}</p>
+          <p>
+            Closed by {record.closureRecord.closedByPersonId} · {record.closureRecord.closedAt}
+          </p>
+          <p>
+            Decision {record.closureRecord.decisionId} · Revision {record.closureRecord.decisionRevision}
+          </p>
+          <p>Application receipts · {record.closureRecord.applicationReceiptIds.join(', ')}</p>
+          <p>Service records · {record.closureRecord.noticeIds.join(', ')}</p>
+        </div>
+      )}
+      {record.closureRecord && record.closureRecord.closure !== 'RESOLVED' && (
         <div className="space-y-1" aria-label="Case handover">
           <p>
             {record.closureRecord.closure === 'CLOSED_UNRESOLVED'

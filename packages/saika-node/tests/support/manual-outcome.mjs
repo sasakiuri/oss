@@ -4,6 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { authorityPayloadDigest as digest } from '../../src/procedure-validation.mjs';
 
 export async function verifyManualOutcome({
+  serveDecision,
   call,
   command,
   send,
@@ -126,5 +127,36 @@ export async function verifyManualOutcome({
   assert.equal((await desk()).decisionEffectStatus, 'APPLIED');
   assert.equal((await read(status)).noticeState, 'PENDING');
   assert.deepEqual(await read(file), head);
+  assert.deepEqual(await read(issued), decision);
+  const closure = {
+    caseId,
+    expectedCaseRevision: head.caseRevision,
+    decisionId: issued.id,
+    closure: 'RESOLVED',
+    reason: 'Filed the signed amendment and confirmed service.',
+    noticeIds: [],
+    applicationBarrierId: issued.id,
+  };
+  const close = (changes) => ({ ...command('CloseProcedureCase', { ...closure, ...changes }), targetId: caseId });
+  assert.equal((await desk()).canCloseResolved, undefined);
+  assert.equal((await send(close({}))).body.code, 'CLOSURE_OBLIGATIONS_PENDING');
+  await serveDecision(caseId, decision, current, assigned);
+  const ready = await desk();
+  assert.equal(ready.canCloseResolved, true);
+  assert.equal(ready.applicationBarrierId, issued.id);
+  assert.equal((await send(close({}))).body.code, 'CLOSURE_NOTICE_MISMATCH');
+  assert.equal(
+    (await send(close({ noticeIds: ready.noticeIds, applicationBarrierId: saved.id }))).body.code,
+    'CLOSURE_BARRIER_MISMATCH',
+  );
+  const finish = close({ noticeIds: ready.noticeIds, applicationBarrierId: ready.applicationBarrierId });
+  const closed = await read(await acted(finish));
+  assert.equal(closed.lifecycle, 'CLOSED');
+  assert.equal(closed.closureRecord.closure, 'RESOLVED');
+  assert.deepEqual(closed.closureRecord.applicationReceiptIds, [saved.id]);
+  assert.deepEqual(closed.closureRecord.noticeIds, ready.noticeIds);
+  assert.equal(closed.closureRecord.closedByPersonId, assigned.personId);
+  assert.equal(closed.closureRecord.statusRevision, (await read(status)).statusRevision);
+  assert.equal((await send(finish)).body.replayed, true);
   assert.deepEqual(await read(issued), decision);
 }

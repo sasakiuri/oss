@@ -12,6 +12,7 @@ export const procedureView = deskReceipt.extend({
     canLink: z.boolean(),
     referralAuthorities: z.array(z.string().min(1).max(200)).max(128),
     canCloseHandover: z.boolean(),
+    canCloseResolved: z.boolean().optional(),
     noticeIds: z.array(id).max(1000),
     applicationBarrierId: id.nullable(),
   }),
@@ -49,16 +50,27 @@ export const procedureAction = z.discriminatedUnion('operation', [
   }),
   z.object({
     operation: z.literal('CloseProcedureCase'),
-    payload: z.object({
-      caseId,
-      expectedCaseRevision,
-      closure: z.enum(['REFERRED', 'CLOSED_UNRESOLVED']),
-      decisionId: id.nullable(),
-      noticeIds: z.array(id).max(128),
-      applicationBarrierId: id.nullable(),
-      reason,
-      handover: caseHandover,
-    }),
+    payload: z.discriminatedUnion('closure', [
+      z.object({
+        caseId,
+        expectedCaseRevision,
+        closure: z.enum(['REFERRED', 'CLOSED_UNRESOLVED']),
+        decisionId: id.nullable(),
+        noticeIds: z.array(id).max(1000),
+        applicationBarrierId: id.nullable(),
+        reason,
+        handover: caseHandover,
+      }),
+      z.object({
+        caseId,
+        expectedCaseRevision,
+        closure: z.literal('RESOLVED'),
+        decisionId: id,
+        noticeIds: z.array(id).min(1).max(1000),
+        applicationBarrierId: id,
+        reason,
+      }),
+    ]),
   }),
 ]);
 export const procedureRequest = z.object({

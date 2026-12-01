@@ -6,6 +6,56 @@ function check(value, code) {
   if (!value) throw new ApiError(409, code);
 }
 
+function applicationConfirmed(decisionId, status, outbox) {
+  return (
+    status.currentHeadId === decisionId &&
+    status.reviewStatus === 'CURRENT' &&
+    status.effectStatus === 'APPLIED' &&
+    status.pendingTargetIds.length === 0 &&
+    status.stayedEffectIds.length === 0 &&
+    outbox.applicationState === 'APPLIED'
+  );
+}
+
+function hasPendingReview(decision, status, bundle, hasOpenAppeal) {
+  const appeal = bundle.appealPolicies.find((p) => p.policyId === decision.proposal.appealPolicyId);
+  const notice = bundle.noticePolicies.find((p) => p.policyId === decision.proposal.noticePolicyId);
+  const needsDeadlineReview = (id) =>
+    id && bundle.deadlinePolicies.find((p) => p.policyId === id)?.trigger !== 'NOT_APPLICABLE';
+  return (
+    !appeal ||
+    notice?.purpose !== 'DECISION_SERVICE' ||
+    appeal.ordinaryAppealAllowed !== false ||
+    needsDeadlineReview(appeal.deadlinePolicyId) ||
+    needsDeadlineReview(notice.deadlinePolicyId) ||
+    status.noticeState !== 'RECIPIENTS_CONFIRMED' ||
+    hasOpenAppeal(decision.decisionId)
+  );
+}
+
+// A confirmed manual receipt pins the observed case revision. Further filings require a fresh review.
+export function canCloseManualCase({ current, decision, status, outbox, bundle, hasOpenAppeal }) {
+  if (
+    !decision ||
+    current.lifecycle !== 'DECIDED' ||
+    current.admissibility !== 'ADMISSIBLE' ||
+    decision.decisionId !== current.decisionHeadId ||
+    !applicationConfirmed(decision.decisionId, status, outbox) ||
+    !status.noticeIds.length ||
+    status.pendingNoticeRecipientRefs?.length ||
+    hasPendingReview(decision, status, bundle, hasOpenAppeal)
+  )
+    return false;
+  const { proposal } = decision;
+  return (
+    proposal.affectedTargets.length === 1 &&
+    proposal.affectedTargets[0].targetId === current.caseId &&
+    current.caseRevision === String(BigInt(proposal.expectedCaseRevision) + 1n) &&
+    proposal.effects.every((effect) => effect.kind === 'MANUAL_OUTCOME_ONLY') &&
+    outbox.applicationReceiptIds?.length === proposal.effects.length
+  );
+}
+
 /** These are local custody records. External transmission and receipt need their own evidence. */
 export function recordCaseDisposition({ cmd, current, policy, bundle, get, verify, personId, now, hasOpenAppeal }) {
   const { operation, payload } = cmd;
@@ -14,16 +64,33 @@ export function recordCaseDisposition({ cmd, current, policy, bundle, get, verif
   const decision = decisionId && get('decisions', decisionId);
   const status = decisionId && get('decision-status', decisionId);
   const outbox = decisionId && get('decision-outbox', decisionId);
-  if (decision) {
+  if (operation === 'CloseProcedureCase' && payload.closure === 'RESOLVED') {
     check(
-      status.currentHeadId === decisionId &&
-        status.reviewStatus === 'CURRENT' &&
-        status.effectStatus === 'APPLIED' &&
-        status.pendingTargetIds.length === 0 &&
-        status.stayedEffectIds.length === 0 &&
-        outbox.applicationState === 'APPLIED',
-      'REFERRAL_APPLICATION_PENDING',
+      !payload.handover && decision && payload.decisionId === decisionId && payload.reason.trim(),
+      'CLOSURE_BASIS_MISMATCH',
     );
+    check(
+      canCloseManualCase({ current, decision, status, outbox, bundle, hasOpenAppeal }),
+      'CLOSURE_OBLIGATIONS_PENDING',
+    );
+    check(payload.applicationBarrierId === decisionId, 'CLOSURE_BARRIER_MISMATCH');
+    check(isDeepStrictEqual([...payload.noticeIds].sort(), [...status.noticeIds].sort()), 'CLOSURE_NOTICE_MISMATCH');
+    const closureRecord = validateRecord('CaseClosure', {
+      closure: 'RESOLVED',
+      decisionId,
+      decisionRevision: decision.decisionRevision,
+      statusRevision: status.statusRevision,
+      applicationBarrierId: decisionId,
+      applicationReceiptIds: outbox.applicationReceiptIds,
+      noticeIds: status.noticeIds,
+      reason: payload.reason,
+      closedByPersonId: personId,
+      closedAt: now,
+    });
+    return { lifecycle: 'CLOSED', closureRecord };
+  }
+  if (decision) {
+    check(applicationConfirmed(decisionId, status, outbox), 'REFERRAL_APPLICATION_PENDING');
   } else {
     check(
       policy.method === 'EXTERNAL_RECORD_ONLY' && current.admissibility === 'UNDECIDED',
@@ -90,19 +157,8 @@ export function recordCaseDisposition({ cmd, current, policy, bundle, get, verif
       : payload.applicationBarrierId === null,
     'CLOSURE_BARRIER_MISMATCH',
   );
-  if (decision) {
-    const appeal = bundle.appealPolicies.find((p) => p.policyId === decision.proposal.appealPolicyId);
-    const notice = bundle.noticePolicies.find((p) => p.policyId === decision.proposal.noticePolicyId);
-    const underReview =
-      !appeal ||
-      !notice ||
-      appeal.ordinaryAppealAllowed ||
-      appeal.deadlinePolicyId ||
-      notice.deadlinePolicyId ||
-      status.noticeState !== 'RECIPIENTS_CONFIRMED' ||
-      hasOpenAppeal(decisionId);
-    check(!underReview || closure === 'CLOSED_UNRESOLVED', 'CLOSURE_OBLIGATIONS_PENDING');
-  }
+  if (decision && closure !== 'CLOSED_UNRESOLVED')
+    check(!hasPendingReview(decision, status, bundle, hasOpenAppeal), 'CLOSURE_OBLIGATIONS_PENDING');
   check(
     handover.acceptanceEvidence.some((e) => ['SIGNED_MINUTES', 'NOTICE_PROOF'].includes(e.kind)) &&
       handover.notificationEvidence.some((e) => ['SIGNED_MINUTES', 'NOTICE_PROOF'].includes(e.kind)),

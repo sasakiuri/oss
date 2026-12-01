@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
 import { historicalNoticePolicy, pinNoticePolicy, recordDecisionNotice } from './decision-notices.mjs';
 import { applyDecisionEffects } from './decision-application.mjs';
-import { recordCaseDisposition } from './case-disposition.mjs';
+import { canCloseManualCase, recordCaseDisposition } from './case-disposition.mjs';
 import { containsScope } from './rule-manifest.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 
@@ -673,16 +673,7 @@ export class DeliberationStore {
         personId: actor.personId,
         now: new Date(this.clock()).toISOString(),
         verify: (ref) => this.blobs.content(w, actor.principalId, ref.digest, current.scope),
-        hasOpenAppeal: (decisionId) =>
-          !!this.db
-            .prepare(
-              `
-          SELECT 1 FROM case_receipts r WHERE workspace=? AND meet_id=? AND json_extract(record,'$.appealedDecisionId')=?
-          AND COALESCE((SELECT json_extract(c.record,'$.closureRecord.closure') FROM procedure_case_changes c
-            WHERE c.workspace=r.workspace AND c.case_id=r.case_id ORDER BY c.revision DESC LIMIT 1),'OPEN')
-              NOT IN ('RESOLVED','INADMISSIBLE','WITHDRAWAL_ACCEPTED') LIMIT 1`,
-            )
-            .get(w, actor.meetId, decisionId),
+        hasOpenAppeal: (rid) => this.#hasOpenAppeal(w, actor.meetId, rid),
       });
       this.#change(w, current, patch, { commandId, ...patch });
       return resourceRef('cases', id);
@@ -1238,6 +1229,17 @@ export class DeliberationStore {
     });
     return { ...value, relatedCaseIds };
   }
+  #hasOpenAppeal(w, meetId, decisionId) {
+    return !!this.db
+      .prepare(
+        `
+          SELECT 1 FROM case_receipts r WHERE workspace=? AND meet_id=? AND json_extract(record,'$.appealedDecisionId')=?
+          AND COALESCE((SELECT json_extract(c.record,'$.closureRecord.closure') FROM procedure_case_changes c
+            WHERE c.workspace=r.workspace AND c.case_id=r.case_id ORDER BY c.revision DESC LIMIT 1),'OPEN')
+              NOT IN ('RESOLVED','INADMISSIBLE','WITHDRAWAL_ACCEPTED') LIMIT 1`,
+      )
+      .get(w, meetId, decisionId);
+  }
   caseDesk(w, actor, id) {
     const current = this.get(w, actor, 'cases', id);
     const actions = {
@@ -1272,9 +1274,9 @@ export class DeliberationStore {
         }
       }
     } else {
-      let policy;
+      let policy, bundle;
       try {
-        ({ policy } = this.#context(w, actor, id, 'ReadCase'));
+        ({ policy, bundle } = this.#context(w, actor, id, 'ReadCase'));
       } catch (error) {
         if (!(error instanceof ApiError) || ![403, 409].includes(error.status)) throw error;
         return { ...current, deskActions: actions };
@@ -1292,6 +1294,23 @@ export class DeliberationStore {
           if (effects.length === 1 && effects[0].kind === 'REFERRAL_ONLY')
             actions.referralAuthorities = [effects[0].payload.externalAuthorityName];
         }
+      }
+      if (
+        can('CloseProcedureCase') &&
+        applied &&
+        current.lifecycle === 'DECIDED' &&
+        canCloseManualCase({
+          current,
+          status,
+          decision: this.#row(w, 'decisions', decisionId).value,
+          outbox: this.#row(w, 'decision-outbox', decisionId).value,
+          bundle,
+          hasOpenAppeal: (rid) => this.#hasOpenAppeal(w, actor.meetId, rid),
+        })
+      ) {
+        actions.canCloseResolved = true;
+        actions.applicationBarrierId = decisionId;
+        actions.noticeIds = status.noticeIds;
       }
       if (
         can('CloseProcedureCase') &&
