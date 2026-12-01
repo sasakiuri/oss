@@ -1,4 +1,4 @@
-import type Database from 'better-sqlite3';
+import Database from 'better-sqlite3';
 import { describe, it, expect, vi } from 'vitest';
 
 import { allMigrations } from '@/main/infrastructure/database/migrations';
@@ -26,48 +26,70 @@ describe('MigrationRunner', () => {
 
   describe('MigrationRunner class', () => {
     it('rolls back the legacy reset when a replacement migration fails', () => {
-      let state = { version: 2, legacyTableExists: true };
-      const db = {
-        exec: vi.fn((sql: string) => {
-          if (sql.includes('DROP TABLE')) state.legacyTableExists = false;
-        }),
-        prepare: vi.fn((sql: string) => {
-          if (sql.includes('SELECT value')) {
-            return { get: () => ({ value: String(state.version) }) };
-          }
-          return {
-            run: (version: string) => {
-              state.version = Number(version);
+      const db = new Database(':memory:');
+      try {
+        const runner = new MigrationRunner(db);
+        runner.getCurrentVersion();
+        db.exec(
+          "INSERT INTO schema_meta VALUES ('version','2'); CREATE TABLE tournaments(name TEXT); INSERT INTO tournaments VALUES ('Old register')",
+        );
+        const failure = new Error('replacement migration failed');
+        expect(() =>
+          runner.run([
+            {
+              version: 3,
+              name: 'replacement_schema',
+              up() {
+                throw failure;
+              },
             },
-          };
-        }),
-        transaction: vi.fn((work: () => void) => () => {
-          const before = { ...state };
-          try {
-            work();
-          } catch (error) {
-            state = before;
-            throw error;
-          }
-        }),
-      } as unknown as Database.Database;
-      const runner = new MigrationRunner(db);
-      const migrationFailure = new Error('replacement migration failed');
-
-      expect(() =>
-        runner.run([
-          {
-            version: 3,
-            name: 'replacement_schema',
-            up: () => {
-              throw migrationFailure;
-            },
-          },
-        ]),
-      ).toThrow(migrationFailure);
-
-      expect(state).toEqual({ version: 2, legacyTableExists: true });
+          ]),
+        ).toThrow(failure);
+        expect(runner.getCurrentVersion()).toBe(2);
+        expect(db.prepare('SELECT name FROM tournaments').pluck().get()).toBe('Old register');
+      } finally {
+        db.close();
+      }
     });
+
+    it.each([
+      { otherVersion: 4, expectedError: undefined },
+      {
+        otherVersion: 5,
+        expectedError: new Error('Database schema version 5 is newer than the latest supported version 4'),
+      },
+    ])(
+      'rechecks the schema under the write lock if another opener has reached version $otherVersion',
+      ({ otherVersion, expectedError }) => {
+        const db = new Database(':memory:');
+        try {
+          const runner = new MigrationRunner(db);
+          const currentVersion = runner.getCurrentVersion.bind(runner);
+          currentVersion();
+          db.prepare("INSERT INTO schema_meta VALUES ('version', ?)").run(String(otherVersion));
+          const versions = vi
+            .spyOn(runner, 'getCurrentVersion')
+            .mockReturnValueOnce(3)
+            .mockImplementation(() => {
+              expect(db.inTransaction).toBe(true);
+              return currentVersion();
+            });
+          const migration = { version: 4, name: 'already_applied', up: vi.fn() };
+          let failure: unknown;
+          try {
+            runner.run([migration]);
+          } catch (error) {
+            failure = error;
+          }
+          expect(failure).toEqual(expectedError);
+          expect(versions).toHaveBeenCalledTimes(2);
+          expect(migration.up).not.toHaveBeenCalled();
+          expect(currentVersion()).toBe(otherVersion);
+        } finally {
+          db.close();
+        }
+      },
+    );
 
     it('rejects malformed schema version metadata', () => {
       const db = {
