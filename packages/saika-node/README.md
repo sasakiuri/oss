@@ -418,6 +418,18 @@ an interrupted acknowledgement.
 
 ## Back up and restore
 
+To practise offline, run the [recovery drill](src/recovery-drill.mjs) from the extracted distribution:
+
+```sh
+node packages/saika-node/src/recovery-drill.mjs office-practice
+```
+
+Choose a new directory on a local drive. The exercise files two synthetic originals and takes a
+backup between them. Check the output for `RECOVERY_HOLD`, `PAPER-001` in `recoveredOriginals`,
+and `PAPER-002` in `outsideBackup`. The first original was compared byte for byte with the
+restored copy. The second arrived after the backup. The practice directory holds both originals,
+the backup and the restored ledger for inspection.
+
 The archive includes a consistent SQLite snapshot and a manifest of its identity,
 schema and digest. Blob content lives in the same snapshot. Use separate storage for
 the archive, and keep the server's credentials under independent custody.
