@@ -37,13 +37,12 @@ export class OfficialsReports {
     );
   }
 
-  mandate(actor, scope, kind, operation) {
+  mandate(actor, scope, role, operation) {
     const mandate = requireAppointment(this.db, actor, scope, operation, Date.now(), 'REPORT_MANDATE_REQUIRED');
-    if (mandate.role !== roleFor[kind]) throw new ApiError(403, 'REPORT_MANDATE_REQUIRED');
-    return mandate;
+    if (mandate.role !== role) throw new ApiError(403, 'REPORT_MANDATE_REQUIRED');
   }
 
-  caseSummary(workspace, filing) {
+  caseSummary(workspace, filing, reportKind) {
     const { caseId, receiptNumber, caseKind, caseRevision, caseDigest, lifecycle, admissibility } = filing;
     const records = this.db
       .prepare(
@@ -96,9 +95,13 @@ export class OfficialsReports {
     linked(!filing.decisionHeadId || decisions.some((d) => d.decisionId === filing.decisionHeadId));
     linked(!filing.referral || referrals.some((r) => r.referralId === filing.referral.referralId));
     linked(!closure?.handover || referrals.some((r) => r.referralId === closure.handover.referralId));
+    const { received, enteredAt, medium, sourceReceiptNumber, incidentTime, reportedTime, facts, evidenceRefs } =
+      filing;
     return {
       caseId,
       receiptNumber,
+      ...(reportKind === 'APPEAL_REGISTER' && { registerEntry: { received, enteredAt, medium, sourceReceiptNumber } }),
+      ...(reportKind === 'INCIDENT' && { incident: { received, incidentTime, reportedTime, facts, evidenceRefs } }),
       caseKind,
       caseRevision,
       caseDigest,
@@ -128,19 +131,20 @@ export class OfficialsReports {
     const { workspaceId, meetId } = actor;
     const { manifest, policy, deadlinePolicy } = resolveReportPolicy(this.db, workspaceId, meetId, policyId, scope);
     scope ??= policy.scope;
-    this.mandate(actor, scope, policy.reportKind, 'GenerateOfficialsReport');
+    this.mandate(actor, scope, policy.authorRole ?? roleFor[policy.reportKind], 'GenerateOfficialsReport');
     const cases = [];
     for (const { record } of this.db
       .prepare('SELECT record FROM case_receipts WHERE workspace=? AND meet_id=? ORDER BY case_id')
       .iterate(workspaceId, meetId)) {
       const receipt = JSON.parse(record);
       if (policy.caseKinds.includes(receipt.caseKind) && containsScope(scope, receipt.scope))
-        cases.push(this.caseSummary(workspaceId, this.entries.project(workspaceId, receipt)));
+        cases.push(this.caseSummary(workspaceId, this.entries.project(workspaceId, receipt), policy.reportKind));
     }
     const cut = validateRecord('OfficialsReportCut', {
       workspaceId,
       scope: Object.fromEntries(Object.entries(scope).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))),
       recipientPolicyId: policyId,
+      ...(policy.authorRole && { authorRole: policy.authorRole }),
       reportKind: policy.reportKind,
       recipient: policy.recipient,
       caseKinds: policy.caseKinds,
@@ -173,7 +177,13 @@ export class OfficialsReports {
     const input = this.preview(actor, recipientPolicyId, scope);
     if (input.cut.reportKind !== reportKind) throw new ApiError(409, 'REPORT_POLICY_MISMATCH');
     if (input.cutDigest !== cutDigest) throw new ApiError(409, 'REPORT_CUT_CHANGED');
-    const author = { principalId, personId, appointmentId, appointmentGeneration, role: roleFor[reportKind] };
+    const author = {
+      principalId,
+      personId,
+      appointmentId,
+      appointmentGeneration,
+      role: input.cut.authorRole ?? roleFor[reportKind],
+    };
     const artifact = validateRecord('OfficialsReportDocument', {
       reportId,
       author,
@@ -214,7 +224,7 @@ export class OfficialsReports {
     if (targetId !== reportId) throw new ApiError(422, 'REPORT_ID_MISMATCH');
     const report = this.get(actor, 'officials-reports', reportId);
     const { cut } = report.artifact;
-    this.mandate(actor, cut.scope, cut.reportKind, 'RecordReportDispatch');
+    this.mandate(actor, cut.scope, report.artifact.author.role, 'RecordReportDispatch');
     if (
       report.artifactDigest !== artifactDigest ||
       recipient !== cut.recipient ||

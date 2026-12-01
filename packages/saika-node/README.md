@@ -383,8 +383,14 @@ A different submission for that ID produces a conflict.
 ### Prepare and file post-meet officials' reports
 
 In the event-adopted procedure bundle, supply a `reportPolicies` entry for each
-report. Specify `TD` or `JURY_CHAIR`, its scope, recipient, case kinds, adopted
+report. Specify its kind, scope, recipient, case kinds, adopted
 rule clauses, allowed channels and the applicable deadline policy ID (or null).
+Use `TD` for the technical delegate and `JURY_CHAIR` for the jury chair.
+For `INCIDENT` or `APPEAL_REGISTER`, set the responsible `authorRole` in
+the adopted policy. An incident report includes the reported facts, incident,
+report and receipt times, and references to the submitted evidence. A protest
+and appeal register lists each filing with its receipt, entry time, submission
+medium, source receipt number and cited decision, when supplied.
 Enroll each author as `report-official` with their person ID, appointment ID and
 generation. Their appointment must authorize the corresponding operation in scope.
 

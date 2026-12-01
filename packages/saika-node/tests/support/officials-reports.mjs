@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
+import { validateRecord } from '../../src/wire.mjs';
 
 export async function verifyOfficialsReports({
   call,
@@ -15,7 +16,10 @@ export async function verifyOfficialsReports({
   filing,
   bundle,
 }) {
-  const [td, chair] = bundle.reportPolicies;
+  const [td, chair, incident, registerPolicy] = bundle.reportPolicies;
+  const { authorRole, ...unassignedPolicy } = incident;
+  assert.throws(() => validateRecord('ReportRecipientPolicy', unassignedPolicy), { code: 'INVALID_RECORD' });
+  assert.throws(() => validateRecord('ReportRecipientPolicy', { ...td, authorRole }), { code: 'INVALID_RECORD' });
   const enroll = async (role) => {
     saveGrants(registrar);
     const author = {
@@ -41,10 +45,26 @@ export async function verifyOfficialsReports({
     chairman = await enroll('JURY_CHAIR');
   const preview = (policy) => call('GET', '/report-inputs/' + policy.policyId);
   const read = (ref) => call('GET', ref.href.slice('/api/v3'.length));
+  const organizer = await enroll(incident.authorRole);
+  const registrarOfAppeals = await enroll(registerPolicy.authorRole);
+  saveGrants({ ...grant, permission: 'case-clerk' });
+  const incidentId = randomUUID();
+  const incidentFiling = {
+    ...filing,
+    caseId: incidentId,
+    caseKind: 'EMERGENCY',
+    scope: incident.scope,
+    facts: 'A records-office evacuation was reported.',
+    evidenceRefs: refs,
+  };
+  const incidentReceipt = await send({ ...command('RecordCaseReceipt', incidentFiling), targetId: incidentId });
+  assert.equal(incidentReceipt.status, 200, JSON.stringify(incidentReceipt.body));
   const generated = [];
   for (const [policy, other, actor] of [
     [td, chair, delegate],
     [chair, td, chairman],
+    [incident, registerPolicy, organizer],
+    [registerPolicy, incident, registrarOfAppeals],
   ]) {
     saveGrants(actor);
     assert.equal((await preview(other)).status, 403);
@@ -92,7 +112,35 @@ export async function verifyOfficialsReports({
     assert.deepEqual(JSON.parse(raw), report.artifact);
     generated.push({ id, cut, cutDigest, raw, actor, artifactDigest: report.artifactDigest });
   }
-  const [technical, jury] = generated;
+  const [technical, jury, incidentReport, appeals] = generated;
+  const recordedIncident = incidentReport.cut.cases.find((item) => item.caseId === incidentId);
+  assert.equal(recordedIncident.incident.facts, incidentFiling.facts);
+  assert.deepEqual(recordedIncident.incident.evidenceRefs, refs);
+  assert.deepEqual(recordedIncident.incident.received, incidentFiling.receiptEvidence);
+  assert.ok(appeals.cut.cases.some((item) => item.caseKind === 'APPEAL' && item.appealedDecisionId));
+  assert.ok(appeals.cut.cases.some((item) => item.caseKind === 'SCORE_PROTEST' && item.decisions.length));
+  for (const item of appeals.cut.cases) {
+    assert.ok(item.registerEntry.received && item.registerEntry.enteredAt);
+    assert.equal(Object.hasOwn(item, 'incident'), false);
+  }
+  assert.equal(Object.hasOwn(recordedIncident, 'registerEntry'), false);
+  for (const report of [incidentReport, appeals]) {
+    saveGrants(report.actor);
+    const receipt = command('RecordReportDispatch', {
+      reportId: report.id,
+      artifactDigest: report.artifactDigest,
+      channel: report.cut.allowedChannels[0],
+      recipient: report.cut.recipient,
+      dispatchEvidence: refs,
+      receivedEvidence: [],
+    });
+    const sent = await send({ ...receipt, targetId: report.id });
+    assert.equal(sent.status, 200, JSON.stringify(sent.body));
+    assert.equal((await read(sent.body.resultRef)).body.artifactDigest, report.artifactDigest);
+  }
+  saveGrants(chairman);
+  assert.equal((await read({ href: '/api/v3/resources/officials-reports/' + incidentReport.id })).status, 404);
+
   assert.notEqual(technical.cutDigest, jury.cutDigest);
   assert.ok(technical.cut.cases.some((c) => c.referrals.length > 0));
   assert.ok(jury.cut.cases.some((c) => c.decisions.some((d) => d.notices.length > 0)));
@@ -171,6 +219,8 @@ export async function verifyOfficialsReports({
   assert.equal((await preview(td)).status, 404);
   assert.equal((await call('GET', '/resources/officials-reports/' + technical.id)).status, 404);
   return {
+    incidentReport,
+    appeals,
     technical,
     jury,
     dispatchRef: sent.body.resultRef,
