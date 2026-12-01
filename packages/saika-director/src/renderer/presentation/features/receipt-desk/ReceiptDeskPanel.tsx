@@ -9,6 +9,7 @@ import type {
   DeskSession,
 } from '@/shared/ipc/contracts/receiptDesk.contract';
 import { Button } from '../shared/common/Button';
+import { DeskSessionWarning } from '../shared/common/DeskSessionWarning';
 import { InlineError } from '../shared/common/InlineError';
 import { PageHeader } from '../shared/layout/PageHeader';
 import { PartySubmissions } from './PartySubmissions';
@@ -181,6 +182,7 @@ export function ReceiptDeskPanel({ onBack }: { onBack: () => void }) {
                 Workspace {session.context.workspaceId} · Meet {session.context.meetId}
               </p>
               <p>Clerk {session.context.principalId}</p>
+              <DeskSessionWarning expiresAt={session.expiresAt} />
               <Button variant="secondary" size="sm" disabled={busy} onClick={() => void connect()}>
                 Reconnect
               </Button>
