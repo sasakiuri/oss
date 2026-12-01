@@ -9,7 +9,7 @@ import {
   randomUUID,
   X509Certificate,
 } from 'node:crypto';
-import { once } from 'node:events';
+import { EventEmitter, once } from 'node:events';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { request } from 'node:https';
@@ -22,6 +22,7 @@ import signatureVector from '@sasakiuri/saika-protocol/v3/contracts/venue-signat
 import { createArchive, restoreArchive, verifyArchive } from '../src/archive.mjs';
 import { NodeStore } from '../src/node-store.mjs';
 import { VenueExchange } from '../src/venue-sync/exchange.mjs';
+import { startVenueSync } from '../src/venue-sync/service.mjs';
 import { startNode } from '../src/main.mjs';
 import { venueStatus } from '../src/venue-sync/status.mjs';
 import { decodeFrame, digest, encodeFrame, streamId } from '../src/venue-sync/wire.mjs';
@@ -246,6 +247,81 @@ test('local filing continues through thirty simulated offline minutes and during
   assert.equal(receiver.frontier(f.A), 33n);
   for (const original of originals)
     assert.deepEqual(source.cases.get(f.workspaceId, f.clerk, original.caseId), original);
+});
+
+test('a broker disconnect before and after acceptance retries the same live handshake', (t) => {
+  const f = context(t);
+  f.submit('RecordCaseReceipt');
+  t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: Date.now() });
+  const pending = [];
+  const clients = f.stores.map((store, i) => {
+    const client = Object.assign(new EventEmitter(), {
+      connected: true,
+      subscribe: (topics, options, cb) =>
+        cb(
+          null,
+          topics.map(() => ({ qos: 1 })),
+        ),
+      publish: (topic, bytes, options, cb) => {
+        pending.push({ i, topic, bytes });
+        cb();
+      },
+      end() {},
+    });
+    const service = startVenueSync(store.venue, () => client);
+    t.after(() => service.close());
+    return client;
+  });
+  function take(kind, deliver = true) {
+    const frame = pending.shift();
+    assert.equal(frame?.topic.split('/').at(-1), kind);
+    if (deliver) clients[1 - frame.i].emit('message', frame.topic, frame.bytes, { qos: 1, retain: false });
+    return JSON.parse(Buffer.from(frame.bytes).toString()).body;
+  }
+  function reconnect(offlineMs = 3000) {
+    for (const client of clients) client.emit('close');
+    t.mock.timers.tick(offlineMs);
+    for (const client of clients) client.emit('connect');
+  }
+  clients.forEach((client) => client.emit('connect'));
+  const hello = take('hello');
+  const challenge = take('challenge', false);
+  reconnect();
+  assert.deepEqual(take('hello'), hello);
+  assert.deepEqual(take('challenge'), challenge);
+  const proof = take('proof');
+  const accept = take('accept', false);
+  reconnect();
+  assert.deepEqual(take('proof'), proof);
+  assert.equal(f.stores[1].venue.frontier(f.A), 0n);
+  assert.equal(f.stores[0].venue.ack(f.A, f.B), null);
+  assert.deepEqual(take('accept'), accept);
+  const record = take('record');
+  assert.equal(record.windowId, accept.windowId);
+  assert.equal(record.syncSessionId, accept.syncSessionId);
+  assert.equal(take('receipt').persistedThrough, '1');
+  assert.equal(f.stores[0].venue.ack(f.A, f.B).persistedThrough, '1');
+  assert.equal(pending.length, 0);
+
+  f.submit('RecordPartySubmission');
+  reconnect();
+  const next = take('hello');
+  assert.notEqual(next.requestId, hello.requestId);
+  assert.equal(next.fromSeq, '2');
+  take('challenge');
+  take('proof');
+  const late = pending[0];
+  const expired = take('accept', false);
+  reconnect(31_000);
+  assert.notEqual(take('hello').requestId, next.requestId);
+  clients[0].emit('message', late.topic, late.bytes, { qos: 1, retain: false });
+  take('challenge');
+  take('proof');
+  assert.equal(f.stores[1].venue.frontier(f.A), 1n);
+  assert.notEqual(take('accept').syncSessionId, expired.syncSessionId);
+  assert.equal(take('record').seq, '2');
+  assert.equal(take('receipt').persistedThrough, '2');
+  assert.equal(pending.length, 0);
 });
 
 test('independent archive checkpoints reveal simultaneous rollback of two venue case registers', async (t) => {
