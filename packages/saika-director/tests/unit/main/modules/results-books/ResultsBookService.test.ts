@@ -184,14 +184,14 @@ describe('ResultsBookService', () => {
     const [pending] = history();
     expect(pending).toMatchObject({ status: 'UNCONFIRMED', format: 'PDF', sha256: null, error: null });
     await service.exportBook(book.id, 'PDF');
-    rejectFirst(new Error('Printer stopped'));
-    await expect(first).rejects.toThrow('Printer stopped');
+    rejectFirst(Object.assign(new Error('Private output path'), { code: 'EACCES' }));
+    await expect(first).rejects.toThrow('Private output path');
     vi.mocked(files.chooseResultsBookDestination).mockResolvedValueOnce(null);
     await expect(service.exportBook(book.id)).resolves.toEqual({ status: 'CANCELLED' });
     expect(history()).toMatchObject([
       { status: 'CANCELLED', format: 'JSON', sha256: null, error: null },
       { status: 'SUCCEEDED', format: 'PDF', sha256: 'a'.repeat(64), error: null },
-      { id: pending!.id, status: 'FAILED', error: 'Printer stopped', sha256: null },
+      { id: pending!.id, status: 'FAILED', error: 'The save location is not writable.', sha256: null },
     ]);
     expect(documentExporter.export.mock.calls[0]).toEqual(documentExporter.export.mock.calls[1]);
     expect(() => repository.finishExport(pending!.id, { status: 'CANCELLED' })).toThrow();

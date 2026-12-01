@@ -9,7 +9,7 @@ export function createServiceMethod<TArgs extends unknown[], TResult>(
     try {
       return await fn(...args);
     } catch (error) {
-      logger.logError(`${actionName} failed`, error, { action: actionName });
+      logger.error(`${actionName} failed`);
       throw error;
     }
   };

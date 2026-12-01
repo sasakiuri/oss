@@ -38,13 +38,13 @@ describe('createServiceMethod', () => {
       expect(result).toEqual(expected);
     });
 
-    it('does not call logger.logError on success', async () => {
+    it('does not log a successful call', async () => {
       const fn = vi.fn().mockResolvedValue('ok');
       const wrapped = createServiceMethod(mockLogger, 'testAction', fn);
 
       await wrapped();
 
-      expect(mockLogger.logError).not.toHaveBeenCalled();
+      expect(mockLogger.error).not.toHaveBeenCalled();
     });
   });
 
@@ -89,13 +89,13 @@ describe('createServiceMethod', () => {
   });
 
   describe('error handling', () => {
-    it('calls logger.logError when fn throws', async () => {
+    it('logs the operation when fn throws', async () => {
       const error = new Error('something went wrong');
       const fn = vi.fn().mockRejectedValue(error);
       const wrapped = createServiceMethod(mockLogger, 'failingAction', fn);
 
       await expect(wrapped()).rejects.toThrow('something went wrong');
-      expect(mockLogger.logError).toHaveBeenCalledOnce();
+      expect(mockLogger.error).toHaveBeenCalledExactlyOnceWith('failingAction failed');
     });
 
     it('rethrows an error from fn', async () => {
@@ -120,56 +120,14 @@ describe('createServiceMethod', () => {
       }
     });
 
-    it('passes a correctly formatted error message to logger.logError', async () => {
-      const error = new Error('test error');
-      const fn = vi.fn().mockRejectedValue(error);
-      const wrapped = createServiceMethod(mockLogger, 'myAction', fn);
-
-      await expect(wrapped()).rejects.toThrow();
-
-      expect(mockLogger.logError).toHaveBeenCalledWith(
-        'myAction failed',
-        error,
-        expect.objectContaining({ action: 'myAction' }),
-      );
-    });
-
-    it('calls logger.logError when a non-Error value is thrown', async () => {
-      const fn = vi.fn().mockRejectedValue('string error');
-      const wrapped = createServiceMethod(mockLogger, 'stringError', fn);
-
-      await expect(wrapped()).rejects.toBe('string error');
-      expect(mockLogger.logError).toHaveBeenCalledWith(
-        'stringError failed',
-        'string error',
-        expect.objectContaining({ action: 'stringError' }),
-      );
-    });
-  });
-
-  describe('error metadata', () => {
-    it('includes actionName in metadata', async () => {
-      const error = new Error('fail');
-      const fn = vi.fn().mockRejectedValue(error);
-      const wrapped = createServiceMethod(mockLogger, 'importantAction', fn);
-
-      await expect(wrapped()).rejects.toThrow();
-
-      const logErrorCall = (mockLogger.logError as ReturnType<typeof vi.fn>).mock.calls[0]!;
-      const meta = logErrorCall[2] as Record<string, unknown>;
-      expect(meta.action).toBe('importantAction');
-    });
-
-    it('logs only the action name as metadata', async () => {
-      const error = new Error('fail');
-      const fn = vi.fn().mockRejectedValue(error);
-      const wrapped = createServiceMethod(mockLogger, 'simpleAction', fn);
-
-      await expect(wrapped()).rejects.toThrow();
-
-      const logErrorCall = (mockLogger.logError as ReturnType<typeof vi.fn>).mock.calls[0]!;
-      const meta = logErrorCall[2] as Record<string, unknown>;
-      expect(meta).toEqual({ action: 'simpleAction' });
-    });
+    it.each([new Error('Private office note'), 'Private office note'])(
+      'keeps error details and arguments out of the diagnostic while forwarding the rejection',
+      async (rejection) => {
+        const wrapped = createServiceMethod(mockLogger, 'prepareFiling', vi.fn().mockRejectedValue(rejection));
+        await expect(wrapped({ statement: 'Private submission' })).rejects.toBe(rejection);
+        expect(mockLogger.error).toHaveBeenCalledExactlyOnceWith('prepareFiling failed');
+        expect(mockLogger.logError).not.toHaveBeenCalled();
+      },
+    );
   });
 });

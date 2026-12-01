@@ -2,7 +2,6 @@
 /** Preload bridges. The app passes its `ipcRenderer`, so this module loads no Electron or Node code. */
 import { z } from 'zod';
 
-import { validationIssues } from './index';
 import type {
   Contract,
   EventContract,
@@ -78,7 +77,9 @@ export function createEventBridge<C extends EventContract<string, EventMap>, Pay
         if (result.success) {
           callback(payload === 'parsed' ? result.data : data);
         } else {
-          console.error(`[IPC] Ignored invalid event payload for "${channel}"`, validationIssues(result.error));
+          console.error(`[IPC] Ignored invalid event payload for "${channel}"`, {
+            issueCount: result.error.issues.length,
+          });
         }
       };
       ipcRenderer.on(channel, listener);

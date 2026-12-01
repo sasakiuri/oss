@@ -55,7 +55,7 @@ export class IpcRouter {
 
             logger.warn(`Validation failed for "${channel}"`, {
               operation: key,
-              errors: zodErrors,
+              issueCount: issues.length,
             });
 
             const validationError: IpcErrorDto = {
@@ -88,7 +88,7 @@ export class IpcRouter {
       const result = await fn();
       return this.validateOutput({ success: true, data: result }, operationName, proc);
     } catch (err) {
-      logger.logError(proc.kind === 'query' ? 'Query failed' : 'Command failed', err, { operation: operationName });
+      logger.error(proc.kind === 'query' ? 'Query failed' : 'Command failed', { operation: operationName });
       return this.validateOutput(
         failedResponse(proc.kind, toIpcError(err, { isDomainError, metadata: { operation: operationName } })),
         operationName,
@@ -104,7 +104,7 @@ export class IpcRouter {
     const validationErrors = validationIssues(parseResult.error);
     logger.error('IPC response validation failed', {
       operation: operationName,
-      validationErrors,
+      issueCount: validationErrors.length,
     });
     const error: IpcErrorDto = {
       code: ErrorCatalog.IPC.INVALID_RESPONSE.code,
