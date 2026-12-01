@@ -3,7 +3,8 @@ import type { AppUpdater } from 'electron-updater';
 import { GitHubProvider } from 'electron-updater/out/providers/GitHubProvider.js';
 import type { ProviderRuntimeOptions } from 'electron-updater/out/providers/Provider.js';
 
-export type UpdateMetadataNamespace = 'director' | 'vista';
+const metadataNamespaces = ['director', 'vista'] as const;
+export type UpdateMetadataNamespace = (typeof metadataNamespaces)[number];
 
 interface NamespacedGitHubOptions {
   provider: 'custom';
@@ -21,14 +22,10 @@ export class NamespacedGitHubProvider extends GitHubProvider {
     runtimeOptions: ProviderRuntimeOptions,
   ) {
     super({ provider: 'github', owner: 'sasakiuri', repo: 'oss' }, releaseUpdater, runtimeOptions);
-    if (
-      options.metadataNamespace !== undefined &&
-      options.metadataNamespace !== 'director' &&
-      options.metadataNamespace !== 'vista'
-    ) {
+    this.metadataNamespace = metadataNamespaces.find((namespace) => namespace === options.metadataNamespace);
+    if (options.metadataNamespace !== undefined && !this.metadataNamespace) {
       throw new Error('A supported application update metadata namespace is required.');
     }
-    this.metadataNamespace = options.metadataNamespace;
     if (releaseUpdater.allowPrerelease && releaseUpdater.currentVersion.prerelease[0] === 'rc') {
       // The upstream provider keeps custom channels on that channel. A release
       // candidate should move to a newer stable release when one is available.
@@ -62,7 +59,7 @@ export class NamespacedGitHubProvider extends GitHubProvider {
     ...args: Parameters<GitHubProvider['httpRequest']>
   ): ReturnType<GitHubProvider['httpRequest']> {
     const checksStableRelease =
-      args[0].pathname === '/sasakiuri/oss/releases/latest' &&
+      args[0].pathname === `/${this.options.owner}/${this.options.repo}/releases/latest` &&
       this.releaseUpdater.currentVersion.prerelease[0] === 'rc';
     try {
       const response = await super.httpRequest(...args);

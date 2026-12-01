@@ -6,7 +6,7 @@ import type { AppAdapter } from 'electron-updater/out/AppAdapter.js';
 import type { ProviderRuntimeOptions } from 'electron-updater/out/providers/Provider.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { NamespacedGitHubProvider, type UpdateMetadataNamespace } from '../src/NamespacedGitHubProvider';
+import { NamespacedGitHubProvider } from '../src/NamespacedGitHubProvider';
 
 function createProvider({
   namespace = 'director',
@@ -17,7 +17,7 @@ function createProvider({
   stableError,
   metadata,
 }: {
-  namespace?: UpdateMetadataNamespace | 'lane';
+  namespace?: unknown;
   platform?: ProviderRuntimeOptions['platform'];
   currentVersion?: string;
   tags?: string[];
@@ -66,6 +66,12 @@ function updateMetadata(application: string, version = '0.4.0'): string {
 
 describe('NamespacedGitHubProvider', () => {
   afterEach(() => vi.unstubAllEnvs());
+
+  it.each(['', 'unknown', null, 1])('rejects unsupported metadata namespace %s', (namespace) => {
+    expect(() => createProvider({ namespace, metadata: {} })).toThrow(
+      'supported application update metadata namespace',
+    );
+  });
 
   it.each([
     ['director', 'win32', 'x64', 'director-latest.yml'],
