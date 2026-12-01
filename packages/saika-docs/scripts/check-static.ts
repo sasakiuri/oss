@@ -9,14 +9,18 @@ import { publicEnv } from '../src/shared/config/env';
 
 // @ts-expect-error Shared artifact helpers.
 import { files } from './lib/artifact.mjs';
+import { readDocumentCatalog } from './lib/document-catalog';
 
-const exported = ((await files('out')) as string[]).map((file) => path.join('out', file));
-const html = exported.filter(
-  (file) => file.endsWith('.html') && !file.includes('/404') && !file.includes('/_not-found'),
-);
-assert(html.length >= 22, 'All Markdown documents must be exported');
+const exported = (await files('out')) as string[];
+const errorPages = new Set(['404.html', '404/index.html', '_not-found.html', '_not-found/index.html']);
+const html = new Set(exported.filter((file) => file.endsWith('.html') && !errorPages.has(file)));
+const documents = await readDocumentCatalog();
+assert(documents.length > 0, 'The document catalog is empty');
+for (const { href } of documents)
+  assert(html.has(path.posix.join(href.slice(1), 'index.html')), `Missing exported document: ${href}`);
 let links = 0;
-for (const file of html) {
+for (const page of html) {
+  const file = path.join('out', page);
   const document = new JSDOM(await readFile(file, 'utf8')).window.document;
   assert(document.querySelector('h1'), `${file}: missing h1`);
   for (const node of document.querySelectorAll('a[href],script[src],img[src],link[rel=stylesheet]')) {
@@ -39,4 +43,4 @@ for (const file of html) {
 }
 assert((await readFile('out/_headers', 'utf8')).includes('Content-Security-Policy'));
 assert(!exported.some((file) => /api\/vitals/.test(file)), 'Server-only integrations must not be exported');
-console.log(`Validated ${html.length} HTML pages and ${links} local links/assets.`);
+console.log(`Validated ${html.size} HTML pages and ${links} local links/assets.`);
