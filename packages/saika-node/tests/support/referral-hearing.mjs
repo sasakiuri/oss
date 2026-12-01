@@ -407,6 +407,32 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
     official,
     previousAuthority: firstDecision.authority,
   });
+  const originalStatus = { kind: 'decision-status', id: decision.decisionId };
+  const statusBeforeFiling = await read(originalStatus);
+  assert.equal(statusBeforeFiling.effectStatus, 'PENDING');
+  assert.deepEqual(statusBeforeFiling.stayedEffectIds, []);
+  saveGrants({ ...grant, permission: 'case-clerk' });
+  const appealId = randomUUID();
+  const appealCommand = {
+    ...command('RecordAppealReceipt', {
+      ...example('RecordAppealReceipt'),
+      caseId: appealId,
+      targetDecisionId: decision.decisionId,
+      scope,
+      grounds: 'The applicant asks for a review despite the ordinary appeal restriction.',
+      receiptEvidence: example('RecordCaseReceipt').receiptEvidence,
+    }),
+    targetId: appealId,
+  };
+  const appeal = await read(await acted(appealCommand));
+  assert.equal(appeal.appealedDecisionId, decision.decisionId);
+  assert.equal(appeal.admissibility, 'UNDECIDED');
+  assert.equal(appeal.caseRevision, '1');
+  assert.equal((await acted(appealCommand)).id, appealId);
+  assert.equal((await read(caseRef)).decisionHeadId, decision.decisionId);
+  saveGrants(official);
+  assert.deepEqual(await read(originalStatus), statusBeforeFiling);
+  assert.deepEqual(await read({ kind: 'decisions', id: decision.decisionId }), decision);
   const proofDigest = await applyAndServe(caseId, decision, routed);
   assert.deepEqual(await read(firstDecisionRef), firstDecision);
   async function applyAndServe(caseId, decision, routed, assignee = official, servingAppointment = appointment) {
@@ -510,26 +536,6 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
     assert.equal(confirmedStatus.effectStatus, 'APPLIED');
     return proofDigest;
   }
-  saveGrants({ ...grant, permission: 'case-clerk' });
-  const appealId = randomUUID();
-  const appealCommand = {
-    ...command('RecordAppealReceipt', {
-      ...example('RecordAppealReceipt'),
-      caseId: appealId,
-      targetDecisionId: decision.decisionId,
-      scope,
-      grounds: 'The applicant asks for a review despite the ordinary appeal restriction.',
-      receiptEvidence: example('RecordCaseReceipt').receiptEvidence,
-    }),
-    targetId: appealId,
-  };
-  const appeal = await read(await acted(appealCommand));
-  assert.equal(appeal.appealedDecisionId, decision.decisionId);
-  assert.equal(appeal.admissibility, 'UNDECIDED');
-  assert.equal(appeal.caseRevision, '1');
-  assert.equal((await acted(appealCommand)).id, appealId);
-  assert.equal((await read(caseRef)).decisionHeadId, decision.decisionId);
-  saveGrants(official);
   const beforeReferral = await read(caseRef);
   const officialDesk = () => call('GET', '/resources/cases/' + caseId + '?deskActions=1');
   assert.deepEqual((await officialDesk()).body.deskActions.referralAuthorities, ['Meet records office']);
@@ -543,6 +549,8 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
   });
   const referred = (await officialDesk()).body;
   assert.equal(referred.lifecycle, 'REFERRED');
+  assert.equal(referred.deskActions.canCloseHandover, true);
+  assert.equal(referred.deskActions.canCloseAfterReferral, false);
   const closure = {
     caseId,
     expectedCaseRevision: referred.caseRevision,
@@ -564,6 +572,7 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
     (await send({ ...command('CloseProcedureCase', closure), targetId: caseId })).body.code,
     'CLOSURE_OBLIGATIONS_PENDING',
   );
+  assert.deepEqual((await officialDesk()).body, referred);
   closure.closure = 'CLOSED_UNRESOLVED';
   closure.handover.outstandingObligations = ['The separate appeal remains open.'];
   const finish = { ...command('CloseProcedureCase', closure), targetId: caseId };
@@ -767,6 +776,7 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
     targetId: primary,
   });
   const handoff = await desk(primary);
+  assert.equal(handoff.deskActions.canCloseAfterReferral, true);
   await acted({
     ...command('CloseProcedureCase', {
       caseId: primary,
@@ -791,6 +801,7 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
   assert.deepEqual(assignedAppeal.deskActions.routePolicyIds, [policy.policyId]);
   assert.equal(assignedAppeal.deskActions.appealReview.ordinaryAppealAllowed, false);
   assert.equal(assignedAppeal.deskActions.appealReview.correctionAuthority, null);
+  assert.equal(assignedAppeal.deskActions.appealReview.automaticStay, 'NONE');
   assert.deepEqual(assignedAppeal.deskActions.appealReview.finalityRuleRefs, [finalityRule]);
   assert.equal(assignedAppeal.deskActions.appealReview.issuedManifestDigest, digest(manifest));
   const routeAppeal = (changed = {}) => ({

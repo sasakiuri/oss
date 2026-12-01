@@ -4265,10 +4265,7 @@
           ]
         },
         "automaticStay": {
-          "enum": [
-            "NONE",
-            "RULE_DEFINED_SCOPE"
-          ]
+          "$ref": "#/$defs/AutomaticStay"
         },
         "stayScopePolicyId": {
           "anyOf": [
@@ -12474,6 +12471,10 @@
             ],
             "additionalProperties": false
           }
+        },
+        "canCloseAfterReferral": {
+          "type": "boolean",
+          "description": "Whether the referral can close without outstanding work."
         }
       },
       "required": [
@@ -12637,6 +12638,9 @@
         },
         "standing": {
           "$ref": "#/$defs/AppealStandingCategories"
+        },
+        "automaticStay": {
+          "$ref": "#/$defs/AutomaticStay"
         }
       },
       "required": [
@@ -13202,6 +13206,12 @@
         "validUntil"
       ],
       "additionalProperties": false
+    },
+    "AutomaticStay": {
+      "enum": [
+        "NONE",
+        "RULE_DEFINED_SCOPE"
+      ]
     }
   }
 }

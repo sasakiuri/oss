@@ -4,7 +4,12 @@ import { createHash } from 'node:crypto';
 import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
 import { historicalNoticePolicy, pinNoticePolicy, recordDecisionNotice } from './decision-notices.mjs';
 import { applyDecisionEffects } from './decision-application.mjs';
-import { canCloseManualCase, recordCaseDisposition } from './case-disposition.mjs';
+import {
+  applicationConfirmed,
+  canCloseManualCase,
+  hasPendingReview,
+  recordCaseDisposition,
+} from './case-disposition.mjs';
 import {
   containsScope,
   resolveIssuedProcedure,
@@ -41,8 +46,8 @@ function hashRecord(record, field) {
   return digest(body);
 }
 
-function appealInformation({ review, correctionAuthority, standing }) {
-  return { ...review, correctionAuthority, standing };
+function appealInformation({ review, correctionAuthority, standing, automaticStay }) {
+  return { ...review, correctionAuthority, standing, automaticStay };
 }
 function routingPin(manifest, policy) {
   return { manifestDigest: digest(manifest), policyRevision: policy.policyRevision };
@@ -504,6 +509,7 @@ export class DeliberationStore {
       authority,
       correctionAuthority,
       standing: remedy.standing,
+      automaticStay: remedy.automaticStay,
       review: {
         decisionId: original.decisionId,
         decisionRevision: original.decisionRevision,
@@ -1522,11 +1528,20 @@ export class DeliberationStore {
         current.lifecycle === 'REFERRED' &&
         current.referral?.caseRevision === current.caseRevision
       ) {
-        actions.canCloseHandover = true;
         if (decisionId) {
-          actions.noticeIds = status.noticeIds;
-          actions.applicationBarrierId =
-            this.#row(w, 'decision-outbox', decisionId).value.applicationReceiptIds?.[0] ?? null;
+          const decision = this.#row(w, 'decisions', decisionId).value;
+          const outbox = this.#row(w, 'decision-outbox', decisionId).value;
+          if (applicationConfirmed(decisionId, status, outbox) && outbox.applicationReceiptIds?.length === 1) {
+            actions.canCloseHandover = true;
+            actions.canCloseAfterReferral = !hasPendingReview(decision, status, bundle, (id) =>
+              this.#hasOpenAppeal(w, actor.meetId, id),
+            );
+            actions.noticeIds = status.noticeIds;
+            actions.applicationBarrierId = outbox.applicationReceiptIds[0];
+          }
+        } else if (policy.method === 'EXTERNAL_RECORD_ONLY' && current.admissibility === 'UNDECIDED') {
+          actions.canCloseHandover = true;
+          actions.canCloseAfterReferral = true;
         }
       }
     }
