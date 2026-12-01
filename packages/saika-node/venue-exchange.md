@@ -19,6 +19,8 @@ Set `venueSync` in the Node configuration to the path of a separate, locally pro
   "signingKeyFile": "venue-signing.key",
   "peers": [
     {
+      "workspaceId": "00000000-0000-0000-0000-000000000001",
+      "meetId": "00000000-0000-0000-0000-000000000002",
       "nodeId": "00000000-0000-0000-0000-000000000004",
       "storeEpoch": "00000000-0000-0000-0000-000000000006",
       "publicKeyFile": "peer-signing.pub",
@@ -28,6 +30,8 @@ Set `venueSync` in the Node configuration to the path of a separate, locally pro
   ]
 }
 ```
+
+Confirm the peer's workspace and meet with its operator and put those IDs in its `peers` entry. Startup rejects a peer whose declared workspace or meet differs from the local enrollment. Existing entries that omit either ID inherit it from the exchange configuration.
 
 At the receiving venue, configure the opposite direction and the sender's verified public key. Restrict the broker listener to MQTT 5 over TLS with required client certificates. Configure certificate CN as the MQTT authorization principal, and permit each enrolled venue to publish on its own source topics and subscribe to its own destination topics. For Mosquitto, set `require_certificate true`, `use_identity_as_username true`, `allow_anonymous false`, configure the CA and broker certificate/key, and load an ACL file. For a dedicated meet broker, example ACL patterns follow. Replace `WORKSPACE_UUID` with the enrolled workspace. Use separate per-principal ACL entries when the broker serves multiple workspace membership lists.
 
