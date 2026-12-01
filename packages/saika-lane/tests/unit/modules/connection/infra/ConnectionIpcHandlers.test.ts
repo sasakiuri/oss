@@ -243,7 +243,7 @@ describe('ConnectionIpcHandlers', () => {
       ]);
     });
 
-    it.each(['SIUS', 'MEYTON'] as const)(
+    it.each(['SIUS', 'MEYTON', 'CUSTOM'] as const)(
       'omits unavailable %s devices from the connection choices',
       async (manufacturer) => {
         expect(await createConnectionIpcHandlers(deps).getDevicesByManufacturer({ manufacturer })).toEqual({

@@ -2,13 +2,13 @@
 import { ConnectToTargetToken } from '@/main/composition/tokens';
 import type { IUSBConnectionManager } from '@/main/modules/connection/domain/IUSBConnectionManager';
 import type { IAppSettingsStore } from '@/main/modules/settings/application/IAppSettingsStore';
-import { findTargetDeviceDefinition } from '@/main/modules/target/domain/targetDeviceDefinitions';
 import { TargetManufacturer } from '@/main/modules/target/domain/TargetManufacturer';
 import { resolveAutoConnectSettings } from '@/main/resolveAutoConnectSettings';
 import { CommandBus } from '@/main/shared-infra/cqrs';
 import { getLogger } from '@/main/shared-infra/logging';
 import { errorMessage } from '@/shared/errors/errorMessage';
 import type { StartupStateDto } from '@/shared/ipc/contracts/startup.contract';
+import { findTargetDeviceDefinition } from '@/shared/target/targetDevices';
 
 export function scheduleAutoConnect(
   settingsStore: IAppSettingsStore,

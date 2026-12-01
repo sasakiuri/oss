@@ -14,14 +14,14 @@ import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 import { settingsService } from '@/renderer/services/settingsService';
 import type { ConnectionSettingsDto, TargetManufacturer } from '@/shared/ipc/contracts';
 import { resolveSavedConnectionPort } from '@/shared/settings/resolveSavedConnectionPort';
+import { findTargetDeviceDefinition } from '@/shared/target/targetDevices';
 
 /**
  * Manufacturer options
  */
 const MANUFACTURER_OPTIONS: SelectOption[] = [
   { value: 'KOHTO', label: 'Kohto Electronics' },
-  { value: 'DISAG', label: 'DISAG' },
-  { value: 'CUSTOM', label: 'Custom (CSV serial)' },
+  { value: 'DISAG', label: 'DISAG RedDot' },
 ];
 
 export const SettingsConnectionTab: React.FC = () => {
@@ -69,15 +69,17 @@ export const SettingsConnectionTab: React.FC = () => {
       try {
         const settings = await settingsService.getConnectionSettings();
         if (signal.aborted) return;
+        if (!MANUFACTURER_OPTIONS.some(({ value }) => value === settings.manufacturer)) return;
+        const savedId = settings.deviceId;
+        const device = findTargetDeviceDefinition(savedId ?? undefined);
+        if (savedId && (!device?.adapter || device.manufacturer !== settings.manufacturer)) return;
 
-        setPendingSavedDeviceId(settings.deviceId ?? null);
+        setPendingSavedDeviceId(device?.id ?? null);
         setSavedConnectionSettings(settings);
         if (settings.portName) {
           setSelectedPort(settings.portName);
         }
-        if (MANUFACTURER_OPTIONS.some(({ value }) => value === settings.manufacturer)) {
-          setSelectedManufacturer(settings.manufacturer);
-        }
+        setSelectedManufacturer(settings.manufacturer);
       } catch {
         // Settings restore failure is non-critical
       }
