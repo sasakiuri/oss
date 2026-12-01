@@ -40,6 +40,24 @@ describe('preload API', () => {
     expect(api.on).not.toHaveProperty('debugLog');
   });
 
+  it('delivers only the parsed fields of a valid event', () => {
+    const on = api.on as { mqttConnectionError: (callback: (data: unknown) => void) => () => void };
+    const callback = vi.fn();
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const unsubscribe = on.mqttConnectionError(callback);
+      const [channel, listener] = electron.on.mock.calls.at(-1)!;
+      listener(null, { message: 42 });
+      listener(null, { message: 'ready', ignored: true });
+      expect(callback).toHaveBeenCalledExactlyOnceWith({ message: 'ready' });
+      expect(log).toHaveBeenCalledOnce();
+      unsubscribe();
+      expect(electron.removeListener).toHaveBeenCalledWith(channel, listener);
+    } finally {
+      log.mockRestore();
+    }
+  });
+
   it('exposes every contract procedure as one method that invokes its channel', () => {
     const procedures = new Map<string, { namespace: string; key: string; voidInput: boolean }>();
     for (const contract of contracts) {

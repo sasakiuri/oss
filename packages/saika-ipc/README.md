@@ -4,11 +4,11 @@ Typed IPC between the main, preload and renderer processes of Saika Lane and Sai
 channels of one namespace and the Zod schemas of their inputs and outputs; the applications derive their handler and
 bridge types from it.
 
-| Import                         | Contents                                                       | Used by                 |
-| ------------------------------ | -------------------------------------------------------------- | ----------------------- |
-| `@sasakiuri/saika-ipc`         | `defineContract`, `command`, `query`, events, response schemas | main, preload, renderer |
-| `@sasakiuri/saika-ipc/preload` | `createProcedureBridge(ipcRenderer, contract)`                 | preload                 |
-| `@sasakiuri/saika-ipc/main`    | `toIpcError(error, { isDomainError, metadata })`               | main                    |
+| Import                         | Contents                                                               | Used by                 |
+| ------------------------------ | ---------------------------------------------------------------------- | ----------------------- |
+| `@sasakiuri/saika-ipc`         | `defineContract`, `command`, `query`, events, response schemas         | main, preload, renderer |
+| `@sasakiuri/saika-ipc/preload` | `createProcedureBridge`, `createProcedureBridges`, `createEventBridge` | preload                 |
+| `@sasakiuri/saika-ipc/main`    | `toIpcError(error, { isDomainError, metadata })`                       | main                    |
 
 ```ts
 import { command, CommandResponseSchema, defineContract } from '@sasakiuri/saika-ipc';
@@ -27,8 +27,10 @@ calls the `ipcRenderer` the application passes in. `/main` converts thrown value
 errors that `isDomainError` accepts keep their code and metadata, others get `UNKNOWN_ERROR`, and packaged builds
 omit stack traces.
 
-The package holds only the parts that behave the same in both applications. IPC routers, event bridges, command and
-query buses, and error codes stay in each application because they behave differently.
+`createProcedureBridges` builds the renderer namespaces from the application's contract map. Event subscriptions
+validate payloads and remove their own listener on unsubscribe. Lane selects the received object after validation.
+Director selects the parsed value, including schema transformations. Each application's router owns its error
+catalog and logging. Director also applies its invocation middleware before calling a handler.
 
 From the repository root:
 

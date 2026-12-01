@@ -1,20 +1,13 @@
 // SPDX-License-Identifier: MIT
-import { defineEvent, defineEventContract } from '@sasakiuri/saika-ipc';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
-const mockOn = vi.hoisted(() => vi.fn());
-const mockRemoveListener = vi.hoisted(() => vi.fn());
+import { defineEvent, defineEventContract } from '../src/index';
+import { createEventBridge } from '../src/preload';
 
-vi.mock('electron', () => ({
-  ipcRenderer: {
-    invoke: vi.fn(),
-    on: mockOn,
-    removeListener: mockRemoveListener,
-  },
-}));
-
-import { createEventBridge } from '@/preload/createEventBridge';
+const mockOn = vi.fn();
+const mockRemoveListener = vi.fn();
+const ipcRenderer = { on: mockOn, removeListener: mockRemoveListener };
 
 describe('createEventBridge', () => {
   beforeEach(() => {
@@ -28,7 +21,7 @@ describe('createEventBridge', () => {
       itemDeleted: defineEvent(z.object({ id: z.string() })),
     });
 
-    const bridge = createEventBridge(contract);
+    const bridge = createEventBridge(ipcRenderer, contract, 'received');
 
     expect(bridge).toHaveProperty('itemCreated');
     expect(bridge).toHaveProperty('itemDeleted');
@@ -41,7 +34,7 @@ describe('createEventBridge', () => {
       update: defineEvent(z.object({ value: z.number() })),
     });
 
-    const bridge = createEventBridge(contract);
+    const bridge = createEventBridge(ipcRenderer, contract, 'received');
     const callback = vi.fn();
 
     bridge.update(callback);
@@ -55,7 +48,7 @@ describe('createEventBridge', () => {
       custom: defineEvent(z.object({ data: z.string() }), { channel: 'custom:event' }),
     });
 
-    const bridge = createEventBridge(contract);
+    const bridge = createEventBridge(ipcRenderer, contract, 'received');
     bridge.custom(vi.fn());
 
     expect(mockOn).toHaveBeenCalledWith('custom:event', expect.any(Function));
@@ -66,7 +59,7 @@ describe('createEventBridge', () => {
       notify: defineEvent(z.object({ msg: z.string() })),
     });
 
-    const bridge = createEventBridge(contract);
+    const bridge = createEventBridge(ipcRenderer, contract, 'received');
     const unsub = bridge.notify(vi.fn());
 
     expect(typeof unsub).toBe('function');
@@ -77,7 +70,7 @@ describe('createEventBridge', () => {
       notify: defineEvent(z.object({ msg: z.string() })),
     });
 
-    const bridge = createEventBridge(contract);
+    const bridge = createEventBridge(ipcRenderer, contract, 'received');
     const unsub = bridge.notify(vi.fn());
 
     unsub();
@@ -91,7 +84,7 @@ describe('createEventBridge', () => {
       data: defineEvent(z.object({ x: z.number() })),
     });
 
-    const bridge = createEventBridge(contract);
+    const bridge = createEventBridge(ipcRenderer, contract, 'received');
     const unsub = bridge.data(vi.fn());
 
     const registeredHandler = mockOn.mock.calls[0]![1];
@@ -106,14 +99,14 @@ describe('createEventBridge', () => {
       received: defineEvent(z.object({ value: z.number() })),
     });
 
-    const bridge = createEventBridge(contract);
+    const bridge = createEventBridge(ipcRenderer, contract, 'received');
     const callback = vi.fn();
 
     bridge.received(callback);
 
     // Simulate IPC event delivery
-    const handler = mockOn.mock.calls[0]![1] as (event: Electron.IpcRendererEvent, data: unknown) => void;
-    const fakeEvent = {} as Electron.IpcRendererEvent;
+    const handler = mockOn.mock.calls[0]![1] as (event: unknown, data: unknown) => void;
+    const fakeEvent = {};
     handler(fakeEvent, { value: 99 });
 
     expect(callback).toHaveBeenCalledWith({ value: 99 });
@@ -125,7 +118,7 @@ describe('createEventBridge', () => {
       beta: defineEvent(z.object({ b: z.number() })),
     });
 
-    const bridge = createEventBridge(contract);
+    const bridge = createEventBridge(ipcRenderer, contract, 'received');
     const cbAlpha = vi.fn();
     const cbBeta = vi.fn();
 
@@ -150,7 +143,7 @@ describe('createEventBridge', () => {
 
     function subscribe() {
       const callback = vi.fn();
-      createEventBridge(contract).update(callback);
+      createEventBridge(ipcRenderer, contract, 'received').update(callback);
       const listener = mockOn.mock.calls[0]![1] as (event: unknown, data: unknown) => void;
       return { callback, listener };
     }
@@ -185,4 +178,17 @@ describe('createEventBridge', () => {
       },
     );
   });
+});
+
+it('distinguishes the input and output of a transforming event schema', () => {
+  const contract = defineEventContract('test', { value: defineEvent(z.string().transform((value) => value.length)) });
+  const source = { on: vi.fn(), removeListener: vi.fn() };
+  const callback = vi.fn<(value: number) => void>();
+  const received = vi.fn<(value: string) => void>();
+  createEventBridge(source, contract, 'parsed').value(callback);
+  createEventBridge(source, contract, 'received').value(received);
+  source.on.mock.calls[0]![1](null, 'abc');
+  source.on.mock.calls[1]![1](null, 'abc');
+  expect(callback).toHaveBeenCalledExactlyOnceWith(3);
+  expect(received).toHaveBeenCalledExactlyOnceWith('abc');
 });

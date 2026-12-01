@@ -184,9 +184,9 @@ describe('exposed preload API', () => {
     electron.removeListener.mockClear();
     const listener = vi.fn();
 
-    // The bridge drops payloads outside the event schema (see createEventBridge.test.ts); let the probe through.
+    // Return a distinct parsed value to verify Lane forwards the original payload after validation.
     const schema = eventsContract.events[name as keyof typeof eventsContract.events].schema;
-    const accepted = vi.spyOn(schema, 'safeParse').mockReturnValue({ success: true, data: PROBE } as never);
+    const accepted = vi.spyOn(schema, 'safeParse').mockReturnValue({ success: true, data: {} } as never);
 
     const unsubscribe = namespaceMethods('on')[name]!(listener) as () => void;
 

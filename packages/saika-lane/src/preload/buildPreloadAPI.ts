@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: MIT
-import { createProcedureBridge } from '@sasakiuri/saika-ipc/preload';
+import { createEventBridge, createProcedureBridge, createProcedureBridges } from '@sasakiuri/saika-ipc/preload';
 import { ipcRenderer } from 'electron';
 
 import { eventsContract, sessionContract } from '@/shared/ipc/contracts';
-import { laneBridgeContracts, type LaneBridge } from '@/shared/ipc/laneBridgeContracts';
+import { laneBridgeContracts } from '@/shared/ipc/laneBridgeContracts';
 import type { ElectronAPI } from '@/shared/types/ElectronAPI';
-
-import { createEventBridge } from './createEventBridge';
 
 /**
  * Build the complete preload API from IPC contracts.
@@ -16,12 +14,7 @@ import { createEventBridge } from './createEventBridge';
  */
 export function buildPreloadAPI(): ElectronAPI {
   const session = createProcedureBridge(ipcRenderer, sessionContract);
-  const bridge = Object.fromEntries(
-    Object.entries(laneBridgeContracts).map(([namespace, contract]) => [
-      namespace,
-      createProcedureBridge(ipcRenderer, contract),
-    ]),
-  ) as unknown as LaneBridge;
+  const bridge = createProcedureBridges(ipcRenderer, laneBridgeContracts);
 
   return {
     ...bridge,
@@ -35,6 +28,6 @@ export function buildPreloadAPI(): ElectronAPI {
       getSessionScore: session.getSessionScore,
       getShotHistory: session.getShotHistory,
     },
-    on: createEventBridge(eventsContract),
+    on: createEventBridge(ipcRenderer, eventsContract, 'received'),
   };
 }

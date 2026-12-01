@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import { command, CommandResponseSchema, defineContract, query, queryResponseSchema } from '../src/index';
-import { createProcedureBridge } from '../src/preload';
+import { createProcedureBridge, createProcedureBridges } from '../src/preload';
 
 const mockInvoke = vi.fn();
 const ipcRenderer = { invoke: mockInvoke };
@@ -127,4 +127,15 @@ describe('createProcedureBridge', () => {
 
     expect(receivers).toEqual([renderer]);
   });
+});
+
+it('maps renderer namespace aliases and channel overrides independently', async () => {
+  const bridge = createProcedureBridges(ipcRenderer, {
+    window: defineContract('native-window', { close: command(CommandResponseSchema) }),
+    updates: defineContract('updater', { check: command(CommandResponseSchema, { channel: 'app:check' }) }),
+  });
+  mockInvoke.mockClear();
+  await bridge.window.close();
+  await bridge.updates.check();
+  expect(mockInvoke.mock.calls).toEqual([['native-window:close'], ['app:check']]);
 });
