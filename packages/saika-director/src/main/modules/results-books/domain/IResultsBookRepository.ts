@@ -1,3 +1,5 @@
+import type { ResultsBookExportAttempt } from '@/shared/ipc/contracts';
+
 import type {
   ChampionshipOfficialEntry,
   RecordClaim,
@@ -7,6 +9,9 @@ import type {
   ResultsBookSummary,
   ResultsBookVersion,
 } from './ResultsBookModels';
+
+export type ResultsBookExportOutcome =
+  { status: 'FAILED'; error: string } | { status: 'SUCCEEDED'; sha256: string } | { status: 'CANCELLED' };
 
 export interface IResultsBookRepository {
   appendOfficialEntry(entry: ChampionshipOfficialEntry): void;
@@ -19,6 +24,8 @@ export interface IResultsBookRepository {
   appendBook(book: Omit<ResultsBookVersion, 'versionNumber'>): void;
   findBookSummaries(championshipId: string): ResultsBookSummary[];
   findBookById(bookId: string): ResultsBookVersion | null;
+  startExport(id: string, bookId: string, format: ResultsBookExportAttempt['format'], startedAt: Date): void;
+  finishExport(id: string, outcome: ResultsBookExportOutcome): void;
   appendSignature(signature: ResultsBookSignature): void;
   findSignatures(bookId: string): ResultsBookSignature[];
   appendFinalization(finalization: ResultsBookFinalization): void;

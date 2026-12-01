@@ -133,7 +133,7 @@ describe('ResultsBookService', () => {
       documentExporter,
       signing,
     );
-    return { service, repository, written, snapshotState, documentExporter };
+    return { service, repository, written, files, snapshotState, documentExporter };
   }
 
   async function appointCertifiers(service: ResultsBookService) {
@@ -153,6 +153,55 @@ describe('ResultsBookService', () => {
     });
     return workspace;
   }
+
+  it('keeps independent export outcomes on the certified input, including an unconfirmed file write', async () => {
+    const { service, repository, files, documentExporter } = setup();
+    await appointCertifiers(service);
+    const book = (await service.generateBook(CHAMPIONSHIP_ID, 'Recorder')).books[0]!;
+    for (const signer of book.requiredSigners) {
+      await service.signBook({
+        championshipId: CHAMPIONSHIP_ID,
+        bookId: book.id,
+        appointmentId: signer.appointmentId,
+        statement: 'Checked',
+      });
+    }
+    await service.finalizeBook({
+      championshipId: CHAMPIONSHIP_ID,
+      bookId: book.id,
+      officialName: 'Chair',
+      statement: 'Certified',
+    });
+    const history = () => repository.findBookSummaries(CHAMPIONSHIP_ID)[0]!.exports;
+    let rejectFirst!: (reason: Error) => void;
+    documentExporter.export.mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectFirst = reject;
+        }),
+    );
+    const first = service.exportBook(book.id, 'PDF');
+    const [pending] = history();
+    expect(pending).toMatchObject({ status: 'UNCONFIRMED', format: 'PDF', sha256: null, error: null });
+    await service.exportBook(book.id, 'PDF');
+    rejectFirst(new Error('Printer stopped'));
+    await expect(first).rejects.toThrow('Printer stopped');
+    vi.mocked(files.chooseResultsBookDestination).mockResolvedValueOnce(null);
+    await expect(service.exportBook(book.id)).resolves.toEqual({ status: 'CANCELLED' });
+    expect(history()).toMatchObject([
+      { status: 'CANCELLED', format: 'JSON', sha256: null, error: null },
+      { status: 'SUCCEEDED', format: 'PDF', sha256: 'a'.repeat(64), error: null },
+      { id: pending!.id, status: 'FAILED', error: 'Printer stopped', sha256: null },
+    ]);
+    expect(documentExporter.export.mock.calls[0]).toEqual(documentExporter.export.mock.calls[1]);
+    expect(() => repository.finishExport(pending!.id, { status: 'CANCELLED' })).toThrow();
+    vi.spyOn(repository, 'finishExport').mockImplementationOnce(() => {
+      throw new Error('Receipt storage unavailable');
+    });
+    await expect(service.exportBook(book.id)).rejects.toThrow('Receipt storage unavailable');
+    expect(files.writeUtf8Atomic).toHaveBeenCalledTimes(1);
+    expect(history()[0]).toMatchObject({ status: 'UNCONFIRMED', sha256: null });
+  });
 
   it('numbers and lists book versions within each championship', async () => {
     const { service } = setup();

@@ -1,4 +1,4 @@
-import type { ResultScope } from '@/shared/ipc/contracts';
+import type { ResultsBookExportAttempt, ResultScope } from '@/shared/ipc/contracts';
 import type { ChampionshipOfficialRole, RecordCode, RecordResultBasis } from './ResultsBookPolicy';
 import type { OfficialSigningEvidence } from '../../official-signing';
 
@@ -86,6 +86,7 @@ export interface ResultsBookVersion {
 }
 
 export interface ResultsBookSummary extends Omit<ResultsBookVersion, 'contentJson'> {
+  readonly exports: readonly ResultsBookExportAttempt[];
   readonly signatures: readonly ResultsBookSignature[];
   readonly finalizedAt: Date | null;
 }

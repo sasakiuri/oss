@@ -86,7 +86,20 @@ const signature = signer.extend({
   signedAt: z.string().datetime(),
   signingEvidence: officialSigningEvidenceSchema.nullable().optional(),
 });
+const exportFormat = z.enum(['JSON', 'HTML', 'PDF']);
+const exportAttempt = z.object({
+  id: uuid,
+  format: exportFormat,
+  startedAt: z.string().datetime(),
+  status: z.enum(['UNCONFIRMED', 'FAILED', 'SUCCEEDED', 'CANCELLED']),
+  error: z.string().nullable(),
+  sha256: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .nullable(),
+});
 const book = z.object({
+  exports: z.array(exportAttempt),
   id: uuid,
   championshipId: uuid,
   versionNumber: z.number().int().positive(),
@@ -117,6 +130,7 @@ const bookExport = z.discriminatedUnion('status', [
   }),
 ]);
 
+export type ResultsBookExportAttempt = z.infer<typeof exportAttempt>;
 export type ResultsBookWorkspaceDto = z.infer<typeof workspace>;
 export type ChampionshipOfficialRoleDto = z.infer<typeof officialRole>;
 export type RecordCodeDto = z.infer<typeof recordCode>;
@@ -196,7 +210,7 @@ export const resultsBooksContract = defineContract('resultsBooks', {
     commandDataResponseSchema(workspace),
   ),
   exportBook: command(
-    z.object({ bookId: uuid, format: z.enum(['JSON', 'HTML', 'PDF']).optional() }),
+    z.object({ bookId: uuid, format: exportFormat.optional() }),
     commandDataResponseSchema(bookExport),
   ),
 });

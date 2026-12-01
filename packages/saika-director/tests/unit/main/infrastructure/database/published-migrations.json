@@ -550,5 +550,11 @@
     "name": "publication_command_receipts",
     "file": "094_publication_command_receipts.ts",
     "sha256": "25575967abfd546b2c30d792381e9e2855d0fa2801781989caa3981c36bbe5d5"
+  },
+  {
+    "version": 95,
+    "name": "results_book_exports",
+    "file": "095_results_book_exports.ts",
+    "sha256": "27295054b856b37dddcfcc8608d10f6cc50287d722d47fb24b9d92945fc71571"
   }
 ]

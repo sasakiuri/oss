@@ -10,13 +10,18 @@ import {
 } from '@/main/modules/official-signing';
 import type { ResultsBookWorkspaceDto, ResultScope } from '@/shared/ipc/contracts';
 
-import type { IResultsBookDocumentExporter, ResultsBookDocumentFormat } from './IResultsBookDocumentExporter';
+import type {
+  IResultsBookDocumentExporter,
+  ResultsBookDocumentFormat,
+  ResultsBookExportResult,
+} from './IResultsBookDocumentExporter';
 import type { IResultsBookRepository } from '../domain/IResultsBookRepository';
 import type {
   ChampionshipOfficialEntry,
   IResultsBookSource,
   RecordClaim,
   RecordClaimEntry,
+  ResultsBookFinalization,
   ResultsBookSignature,
   ResultsBookSummary,
   ResultsBookVersion,
@@ -356,6 +361,30 @@ export class ResultsBookService {
     if (!book) throw new Error('Results Book not found');
     const finalization = this.repository.findFinalization(book.id);
     if (!finalization) throw new Error('Only a certified Results Book can be exported as official');
+    const id = crypto.randomUUID();
+    this.repository.startExport(id, book.id, format, this.now());
+    let result: ResultsBookExportResult;
+    try {
+      result = await this.writeCertifiedBook(book, finalization, format);
+    } catch (error) {
+      this.repository.finishExport(id, {
+        status: 'FAILED',
+        error: error instanceof Error ? error.message : String(error),
+      });
+      throw error;
+    }
+    this.repository.finishExport(
+      id,
+      result.status === 'COMPLETED' ? { status: 'SUCCEEDED', sha256: result.sha256 } : { status: 'CANCELLED' },
+    );
+    return result;
+  }
+
+  private async writeCertifiedBook(
+    book: ResultsBookVersion,
+    finalization: ResultsBookFinalization,
+    format: 'JSON' | ResultsBookDocumentFormat,
+  ): Promise<ResultsBookExportResult> {
     const content = JSON.parse(book.contentJson) as Record<string, unknown>;
     const draftCertification = isRecord(content.resultsCertification) ? content.resultsCertification : {};
     const document = {
@@ -382,11 +411,11 @@ export class ResultsBookService {
     const destination = await this.files.chooseResultsBookDestination(
       `official-results-book-v${book.versionNumber}.json`,
     );
-    if (!destination) return { status: 'CANCELLED' as const };
+    if (!destination) return { status: 'CANCELLED' };
     const output = `${JSON.stringify(document)}\n`;
     await this.files.writeUtf8Atomic(destination, output);
     return {
-      status: 'COMPLETED' as const,
+      status: 'COMPLETED',
       path: destination,
       fileName: basename(destination),
       sizeBytes: Buffer.byteLength(output),
@@ -442,6 +471,7 @@ function toBookDto(
     id: book.id,
     championshipId: book.championshipId,
     versionNumber: book.versionNumber,
+    exports: [...book.exports],
     sourceHash: book.sourceHash,
     findings: [...book.findings],
     requiredSigners: [...book.requiredSigners],

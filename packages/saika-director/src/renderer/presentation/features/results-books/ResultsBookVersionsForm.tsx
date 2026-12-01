@@ -11,6 +11,13 @@ import { ResultsBookField } from './ResultsBookField';
 import { roleLabel } from './resultsBookPresentation';
 import type { ResultsBookCommands } from './useResultsBookWorkspace';
 
+const exportStatus = {
+  UNCONFIRMED: 'Completion unconfirmed',
+  SUCCEEDED: 'Saved',
+  FAILED: 'Failed',
+  CANCELLED: 'Cancelled',
+} as const;
+
 interface ResultsBookVersionsFormProps {
   books: ResultsBookDto[] | undefined;
   busy: boolean;
@@ -138,6 +145,21 @@ export function ResultsBookVersionsForm({ books, busy, commands }: ResultsBookVe
                   )}
                 </div>
               </div>
+              {book.exports.length > 0 && (
+                <details className="mt-2">
+                  <summary>Export history ({book.exports.length})</summary>
+                  <ul className="mt-1 space-y-1">
+                    {book.exports.map((attempt) => (
+                      <li key={attempt.id}>
+                        {attempt.format} · {exportStatus[attempt.status]} ·{' '}
+                        {new Date(attempt.startedAt).toLocaleString()}
+                        {attempt.error && ` · ${attempt.error}`}
+                        {attempt.sha256 && <code className="block break-all">SHA-256 {attempt.sha256}</code>}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
               {book.status === 'DRAFT' && !book.signerAppointmentsCurrent && (
                 <p className="mt-2 text-vscode-warning">
                   Signer appointments changed. Generate a new book version and collect new signatures.

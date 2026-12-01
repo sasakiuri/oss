@@ -1,7 +1,8 @@
 import type Database from 'better-sqlite3';
 
 import { selectGroupedBy } from '@/main/infrastructure/database/selectGroupedBy';
-import type { IResultsBookRepository } from '../domain/IResultsBookRepository';
+import type { ResultsBookExportAttempt } from '@/shared/ipc/contracts';
+import type { IResultsBookRepository, ResultsBookExportOutcome } from '../domain/IResultsBookRepository';
 import type {
   ChampionshipOfficialEntry,
   RecordClaim,
@@ -218,6 +219,7 @@ export class SqliteResultsBookRepository implements IResultsBookRepository {
           ...toBookHeader(row),
           finalizedAt: row.finalized_at === null ? null : new Date(row.finalized_at),
           signatures: [] as ResultsBookSignature[],
+          exports: [] as ResultsBookExportAttempt[],
         },
       ]),
     );
@@ -232,12 +234,42 @@ export class SqliteResultsBookRepository implements IResultsBookRepository {
     for (const row of signatures) {
       summaries.get(row.book_id)?.signatures.push(toSignature(row));
     }
+    const attempts = this.db
+      .prepare(
+        `
+        SELECT e.book_id AS bookId, e.id, e.format, e.started_at AS startedAt, e.status, e.error, e.sha256
+        FROM results_book_exports e JOIN results_book_versions b ON b.id = e.book_id
+        WHERE b.championship_id = ? ORDER BY e.rowid DESC
+      `,
+      )
+      .all(championshipId) as Array<ResultsBookExportAttempt & { bookId: string }>;
+    for (const { bookId, ...attempt } of attempts) summaries.get(bookId)?.exports.push(attempt);
     return [...summaries.values()];
   }
 
   findBookById(bookId: string): ResultsBookVersion | null {
     const row = this.db.prepare('SELECT * FROM results_book_versions WHERE id = ?').get(bookId) as BookRow | undefined;
     return row ? { ...toBookHeader(row), contentJson: row.content_json } : null;
+  }
+
+  startExport(id: string, bookId: string, format: ResultsBookExportAttempt['format'], startedAt: Date): void {
+    this.db
+      .prepare('INSERT INTO results_book_exports (id, book_id, format, started_at) VALUES (?, ?, ?, ?)')
+      .run(id, bookId, format, startedAt.toISOString());
+  }
+
+  finishExport(id: string, outcome: ResultsBookExportOutcome): void {
+    const { changes } = this.db
+      .prepare(
+        "UPDATE results_book_exports SET status = ?, error = ?, sha256 = ? WHERE id = ? AND status = 'UNCONFIRMED'",
+      )
+      .run(
+        outcome.status,
+        outcome.status === 'FAILED' ? outcome.error : null,
+        outcome.status === 'SUCCEEDED' ? outcome.sha256 : null,
+        id,
+      );
+    if (changes !== 1) throw new Error('Could not record the Results Book export outcome');
   }
 
   appendSignature(signature: ResultsBookSignature): void {
