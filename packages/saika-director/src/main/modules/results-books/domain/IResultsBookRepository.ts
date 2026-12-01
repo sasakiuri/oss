@@ -4,6 +4,7 @@ import type {
   RecordClaimEntry,
   ResultsBookFinalization,
   ResultsBookSignature,
+  ResultsBookSummary,
   ResultsBookVersion,
 } from './ResultsBookModels';
 
@@ -15,8 +16,8 @@ export interface IResultsBookRepository {
   findRecordClaims(championshipId: string): RecordClaim[];
   findRecordClaimById(claimId: string): RecordClaim | null;
   findRecordClaimEntries(claimIds: readonly string[]): Map<string, RecordClaimEntry[]>;
-  appendBook(book: ResultsBookVersion): void;
-  findBooks(championshipId: string): ResultsBookVersion[];
+  appendBook(book: Omit<ResultsBookVersion, 'versionNumber'>): void;
+  findBookSummaries(championshipId: string): ResultsBookSummary[];
   findBookById(bookId: string): ResultsBookVersion | null;
   appendSignature(signature: ResultsBookSignature): void;
   findSignatures(bookId: string): ResultsBookSignature[];
