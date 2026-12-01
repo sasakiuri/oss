@@ -138,7 +138,7 @@ function section(id: string, title: string, values: readonly Row[], columns: rea
 
 function table(values: readonly Row[], columns: readonly Column[]): string {
   if (!values.length) return '<p class="muted">No entries.</p>';
-  return `<table><thead><tr>${columns.map(([label]) => `<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${values.map((value) => `<tr>${columns.map(([, key]) => `<td>${escape(value[key])}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  return `<table><thead><tr>${columns.map(([label]) => `<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${values.map((value) => `<tr>${columns.map(([, key]) => `<td dir="auto">${escape(value[key])}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 }
 
 function row(value: unknown): Row {
