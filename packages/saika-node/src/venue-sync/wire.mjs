@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: MIT
+import { X509Certificate, createHash, createPrivateKey, createPublicKey, sign, verify } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { canonicalizeWireJson, parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+import { validateRecord } from '../wire.mjs';
+
+const bodyTypes = {
+  hello: 'SyncHello',
+  challenge: 'SyncChallenge',
+  proof: 'SyncProof',
+  accept: 'SyncAccept',
+  record: 'VenueRecord',
+  receipt: 'Receipt',
+  reject: 'SyncReject',
+};
+export const windowLimit = 64;
+export const canonical = (value) => canonicalizeWireJson(Buffer.from(JSON.stringify(value)));
+export const digest = (value) => 'sha256:' + createHash('sha256').update(canonical(value)).digest('hex');
+export const capabilityDigest = digest({ profile: 'saika.venue.case-register.v1', wireMajor: 3, windowLimit });
+
+export function streamId(workspaceId, meetId, senderId) {
+  const bytes = createHash('sha256')
+    .update(canonical({ domain: 'saika.venue.case-register.stream.v1', workspaceId, meetId, senderId }))
+    .digest()
+    .subarray(0, 16);
+  bytes[6] = (bytes[6] & 15) | 128;
+  bytes[8] = (bytes[8] & 63) | 128;
+  const hex = bytes.toString('hex');
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+}
+
+export function readVenueConfig(filename, { workspaceId, meetId, nodeId }) {
+  const base = dirname(resolve(filename));
+  const cfg = JSON.parse(readFileSync(filename, 'utf8'));
+  if (cfg.workspaceId !== workspaceId || cfg.meetId !== meetId)
+    throw new Error('Venue exchange belongs to another workspace or meet');
+  const url = new URL(cfg.broker);
+  if (
+    url.protocol !== 'mqtts:' ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash ||
+    (url.pathname && url.pathname !== '/')
+  )
+    throw new Error('Use an MQTT over TLS broker origin');
+  const read = (p) => readFileSync(resolve(base, p));
+  const identity = (item, publicKey) => {
+    validateRecord('Id', item.nodeId);
+    validateRecord('Id', item.storeEpoch);
+    if (item.previousStoreEpoch !== undefined) validateRecord('Id', item.previousStoreEpoch);
+    if (publicKey.asymmetricKeyType !== 'ed25519') throw new Error('Venue exchange requires an Ed25519 key');
+    const keyFingerprint = createHash('sha256')
+      .update(publicKey.export({ type: 'spki', format: 'der' }))
+      .digest('hex');
+    return {
+      id: item.nodeId,
+      epoch: item.storeEpoch,
+      previousEpoch: item.previousStoreEpoch,
+      publicKey,
+      keyFingerprint,
+    };
+  };
+  const privateKey = createPrivateKey(read(cfg.signingKeyFile)),
+    self = identity(cfg, createPublicKey(privateKey));
+  if (!Array.isArray(cfg.peers) || !cfg.peers.length || cfg.peers.length > 128)
+    throw new Error('Specify 1 to 128 venue peers');
+  if (nodeId !== undefined && nodeId !== self.id) throw new Error('Venue identity differs from the Node identity');
+  const tls = { ca: read(cfg.caFile), cert: read(cfg.certificateFile), key: read(cfg.keyFile) };
+  const cert = new X509Certificate(tls.cert);
+  if (
+    cert.ca ||
+    cert.subject
+      .split('\n')
+      .filter((rdn) => rdn.startsWith('CN='))
+      .join('') !==
+      'CN=' + self.id ||
+    !cert.checkPrivateKey(createPrivateKey(tls.key))
+  )
+    throw new Error('Venue MQTT certificate must identify the configured node');
+  const peers = new Map();
+  const keys = new Set([self.keyFingerprint]);
+  for (const p of cfg.peers) {
+    const peer = identity(p, createPublicKey(read(p.publicKeyFile)));
+    if (
+      peer.id === self.id ||
+      peers.has(peer.id) ||
+      keys.has(peer.keyFingerprint) ||
+      typeof p.sendCaseRegister !== 'boolean' ||
+      typeof p.receiveCaseRegister !== 'boolean' ||
+      !(p.sendCaseRegister || p.receiveCaseRegister)
+    )
+      throw new Error('Invalid or ambiguous venue peer');
+    keys.add(peer.keyFingerprint);
+    peers.set(peer.id, { ...peer, send: p.sendCaseRegister, receive: p.receiveCaseRegister });
+  }
+  return { workspaceId, meetId, self, peers, privateKey, broker: url.href, tls };
+}
+
+export function topic(workspaceId, from, to, kind) {
+  return 'saika/v3/' + workspaceId + '/venues/' + to + '/from/' + from + '/' + kind;
+}
+
+function signatureBytes(channel, envelope) {
+  return canonical({ domain: 'saika.venue.case-register.signature.v1', topic: channel, envelope });
+}
+
+export function encodeFrame(config, peer, kind, body) {
+  validateRecord(bodyTypes[kind], body);
+  const envelope = {
+    schemaVersion: '3.0',
+    workspaceId: config.workspaceId,
+    meetId: config.meetId,
+    senderId: config.self.id,
+    senderStoreEpoch: config.self.epoch,
+    receiverId: peer.id,
+    receiverStoreEpoch: peer.epoch,
+    kind,
+    body,
+  };
+  const channel = topic(config.workspaceId, config.self.id, peer.id, kind);
+  const signature = sign(null, signatureBytes(channel, envelope), config.privateKey).toString('base64url');
+  return { channel, bytes: canonical({ ...envelope, signature }) };
+}
+
+export function decodeFrame(config, channel, bytes) {
+  const frame = parseWireJson(bytes);
+  const peer = config.peers.get(frame?.senderId);
+  if (
+    !peer ||
+    !Object.hasOwn(bodyTypes, frame.kind) ||
+    frame.workspaceId !== config.workspaceId ||
+    frame.meetId !== config.meetId ||
+    frame.senderStoreEpoch !== peer.epoch ||
+    frame.receiverId !== config.self.id ||
+    frame.receiverStoreEpoch !== config.self.epoch ||
+    channel !== topic(config.workspaceId, peer.id, config.self.id, frame.kind)
+  )
+    throw new Error('Untrusted venue route');
+  validateRecord('VenueSyncEnvelope', frame);
+  const { signature, ...envelope } = frame;
+  const detached = Buffer.from(signature, 'base64url');
+  if (
+    detached.toString('base64url') !== signature ||
+    !verify(null, signatureBytes(channel, envelope), peer.publicKey, detached)
+  )
+    throw new Error('Invalid venue signature');
+  validateRecord(bodyTypes[frame.kind], frame.body);
+  return { peer, kind: frame.kind, body: frame.body };
+}

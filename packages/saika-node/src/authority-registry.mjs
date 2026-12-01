@@ -1,0 +1,290 @@
+// SPDX-License-Identifier: MIT
+import { authorityPayloadDigest } from './procedure-validation.mjs';
+import { containsScope, resolveAdoptedPolicy, verifyManifest } from './rule-manifest.mjs';
+import { ApiError, resourceRef, validateRecord } from './wire.mjs';
+
+export { authorityPayloadDigest };
+
+const operations = {
+  ConfirmRuleManifest: 'rules',
+  RegisterAuthorityPolicy: 'authority-policies',
+  RegisterProcedureBundle: 'procedure-bundles',
+  RegisterOfficialAppointment: 'appointments',
+  EndOfficialAppointment: 'appointments',
+};
+
+function registrar(workspace, principal) {
+  if (principal?.permission !== 'authority-registrar' || principal.workspaceId !== workspace)
+    throw new ApiError(403, 'ACCESS_DENIED');
+  validateRecord('Id', principal.principalId);
+  validateRecord('Id', principal.meetId);
+}
+
+function evidence(refs) {
+  if (!Array.isArray(refs) || !refs.length || refs.length > 64) throw new ApiError(403, 'AUTHORITY_EVIDENCE_REQUIRED');
+  return refs.map((ref) => validateRecord('EvidenceRef', ref));
+}
+
+function approvedAction(workspace, principal, operation, payloadDigest, now) {
+  const matches = (Array.isArray(principal.authorityApprovals) ? principal.authorityApprovals : []).filter(
+    (pin) =>
+      pin &&
+      pin.workspaceId === workspace &&
+      pin.meetId === principal.meetId &&
+      pin.principalId === principal.principalId &&
+      pin.operation === operation &&
+      pin.payloadDigest === payloadDigest &&
+      !pin.revokedAt &&
+      Date.parse(pin.validFrom) <= now &&
+      now < Date.parse(pin.validUntil),
+  );
+  if (matches.length !== 1) throw new ApiError(403, 'LOCAL_APPROVAL_REQUIRED');
+  const pin = matches[0];
+  validateRecord('Timestamp', pin.validFrom);
+  validateRecord('Timestamp', pin.validUntil);
+  validateRecord('Id', pin.verifiedByPersonId);
+  validateRecord('Id', pin.authorityId);
+  if (
+    typeof pin.verificationMethod !== 'string' ||
+    !pin.verificationMethod.trim() ||
+    pin.verificationMethod.length > 2000
+  ) {
+    throw new ApiError(403, 'LOCAL_VERIFICATION_REQUIRED');
+  }
+  // Retain the exact approved action and its provenance. Authentication material is never part of this record.
+  const approval = {
+    workspaceId: workspace,
+    meetId: principal.meetId,
+    principalId: principal.principalId,
+    operation,
+    payloadDigest,
+    validFrom: pin.validFrom,
+    validUntil: pin.validUntil,
+    authorityId: pin.authorityId,
+    verifiedByPersonId: pin.verifiedByPersonId,
+    verificationMethod: pin.verificationMethod,
+    evidenceRefs: evidence(pin.evidenceRefs),
+  };
+  if (operation === 'RegisterOfficialAppointment') {
+    approval.qualificationEvidenceRefs = evidence(pin.qualificationEvidenceRefs);
+    approval.compatibilityEvidenceRefs = evidence(pin.compatibilityEvidenceRefs);
+  }
+  if (operation === 'ConfirmRuleManifest') {
+    if (
+      !Array.isArray(pin.verifierAttestations) ||
+      !pin.verifierAttestations.length ||
+      pin.verifierAttestations.length > 32
+    )
+      throw new ApiError(403, 'VERIFIER_ATTESTATION_REQUIRED');
+    approval.verifierAttestations = pin.verifierAttestations.map(
+      ({ appointmentId, personId, generation, evidenceRefs }) => ({
+        appointmentId: validateRecord('Id', appointmentId),
+        personId: validateRecord('Id', personId),
+        generation: validateRecord('Counter', generation),
+        evidenceRefs: evidence(evidenceRefs),
+      }),
+    );
+  }
+  return approval;
+}
+
+function nextVersion(previous, proposed) {
+  if (previous !== undefined && BigInt(proposed) !== BigInt(previous) + 1n)
+    throw new ApiError(409, 'REGISTRY_VERSION_CONFLICT');
+  if (BigInt(proposed) > 9223372036854775807n) throw new ApiError(409, 'REVISION_EXHAUSTED');
+}
+
+function draftBundle(bundle) {
+  if (bundle.activation !== 'UNVERIFIED') throw new ApiError(409, 'RULE_ACTIVATION_UNAVAILABLE');
+  const { bundleDigest, ...contents } = bundle;
+  if (authorityPayloadDigest(contents) !== bundleDigest) throw new ApiError(422, 'BUNDLE_DIGEST_MISMATCH');
+  if (bundle.appealPolicies.some((policy) => !containsScope(bundle.scope, policy.scope)))
+    throw new ApiError(403, 'SCOPE_DENIED');
+  return [...bundle.noticePolicies, ...bundle.deadlinePolicies, ...bundle.publicationPolicies, ...bundle.appealPolicies]
+    .flatMap((policy) => policy.ruleRefs ?? policy.finalityRuleRefs ?? [])
+    .map((ref) => ref.documentDigest);
+}
+
+export class AuthorityRegistry {
+  constructor(db, { blobs, readOnly = false, clock = Date.now } = {}) {
+    this.db = db;
+    this.blobs = blobs;
+    this.readOnly = readOnly;
+    this.clock = clock;
+    if (!readOnly) {
+      db.exec(`CREATE TABLE IF NOT EXISTS authority_registry (
+        workspace TEXT NOT NULL, meet TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL,
+        version INTEGER NOT NULL CHECK(version >= 0), authority TEXT NOT NULL, principal TEXT NOT NULL,
+        operation TEXT NOT NULL, payload_digest TEXT NOT NULL, recorded_at TEXT NOT NULL,
+        approval TEXT NOT NULL CHECK(json_valid(approval)), record TEXT NOT NULL CHECK(json_valid(record)), source_command BLOB NOT NULL,
+        PRIMARY KEY(workspace,kind,id,version), UNIQUE(workspace,kind,id,payload_digest)
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS authority_registry_reader ON authority_registry(workspace,meet,principal,kind,id);
+      CREATE TRIGGER IF NOT EXISTS preserve_registry_update BEFORE UPDATE ON authority_registry
+        BEGIN SELECT RAISE(ABORT,'Immutable authority record'); END;
+      CREATE TRIGGER IF NOT EXISTS preserve_registry_delete BEFORE DELETE ON authority_registry
+        BEGIN SELECT RAISE(ABORT,'Immutable authority record'); END;`);
+    }
+    this.available = Boolean(
+      db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='authority_registry'").get(),
+    );
+  }
+
+  apply(workspace, principal, command, rawBytes) {
+    registrar(workspace, principal);
+    if (this.readOnly) throw new ApiError(403, 'READ_ONLY_MODE');
+    if (this.db.isTransaction) return this.#apply(workspace, principal, command, rawBytes);
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const ref = this.#apply(workspace, principal, command, rawBytes);
+      this.db.exec('COMMIT');
+      return ref;
+    } catch (error) {
+      if (this.db.isTransaction) this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  #apply(workspace, principal, command, rawBytes) {
+    const { operation, payload } = command;
+    if (!Object.hasOwn(operations, operation)) throw new ApiError(503, 'CAPABILITY_UNAVAILABLE');
+    validateRecord(operation + 'Command', command);
+    if (command.workspaceId !== workspace) throw new ApiError(404, 'NOT_FOUND');
+    const digest = authorityPayloadDigest(payload);
+    const now = this.clock();
+    const approval = approvedAction(workspace, principal, operation, digest, now);
+    const kind = operations[operation];
+    const id =
+      payload.manifest?.manifestId ??
+      payload.appointmentId ??
+      payload.appointment?.appointmentId ??
+      payload.policy?.policyId ??
+      payload.bundle.bundleId;
+    const row = this.db
+      .prepare(
+        `SELECT meet,authority,operation,record,CAST(version AS TEXT) AS current_version FROM authority_registry
+      WHERE workspace=? AND kind=? AND id=? ORDER BY version DESC LIMIT 1`,
+      )
+      .get(workspace, kind, id);
+    if (row && (row.meet !== principal.meetId || row.authority !== approval.authorityId))
+      throw new ApiError(404, 'NOT_FOUND');
+    const ref = resourceRef(kind, id);
+    const previous = this.db
+      .prepare('SELECT principal FROM authority_registry WHERE workspace=? AND kind=? AND id=? AND payload_digest=?')
+      .get(workspace, kind, id, digest);
+    if (previous) {
+      if (previous.principal !== principal.principalId) throw new ApiError(409, 'REGISTRATION_ALREADY_RECORDED');
+      return ref;
+    }
+    const refs = [
+      ...approval.evidenceRefs,
+      ...(approval.qualificationEvidenceRefs ?? []),
+      ...(approval.compatibilityEvidenceRefs ?? []),
+    ];
+    let record;
+    let version;
+    const documents = new Set();
+    if (operation === 'ConfirmRuleManifest') {
+      record = payload.manifest;
+      version = record.revision;
+      if (
+        id !== command.targetId ||
+        payload.expectedManifestRevision !== (row?.current_version ?? '0') ||
+        BigInt(version) !== BigInt(payload.expectedManifestRevision) + 1n
+      )
+        throw new ApiError(409, 'MANIFEST_VERSION_CONFLICT');
+      verifyManifest(this.db, this.blobs, workspace, principal, record, approval, now);
+    } else if (operation === 'RegisterAuthorityPolicy') {
+      record = payload.policy;
+      version = record.policyRevision;
+      if (record.activation !== 'UNVERIFIED') throw new ApiError(409, 'RULE_ACTIVATION_UNAVAILABLE');
+      refs.push(...evidence(payload.approvalEvidence));
+      for (const ref of record.ruleRefs) documents.add(ref.documentDigest);
+    } else if (operation === 'RegisterProcedureBundle') {
+      record = payload.bundle;
+      version = record.revision;
+      refs.push(...evidence(payload.authorityEvidence));
+      for (const hash of draftBundle(record)) documents.add(hash);
+    } else if (operation === 'RegisterOfficialAppointment') {
+      record = payload.appointment;
+      version = record.generation;
+      if (record.appointingAuthorityId !== approval.authorityId)
+        throw new ApiError(403, 'APPOINTING_AUTHORITY_MISMATCH');
+      if (Object.hasOwn(record, 'endedAt') || Object.hasOwn(record, 'endReason'))
+        throw new ApiError(422, 'INVALID_APPOINTMENT_REGISTRATION');
+      refs.push(...evidence(record.instrumentRefs));
+      for (const basis of record.basis) documents.add(basis.documentDigest);
+    } else {
+      if (!row) throw new ApiError(404, 'NOT_FOUND');
+      if (row.operation === 'EndOfficialAppointment') throw new ApiError(409, 'APPOINTMENT_ALREADY_ENDED');
+      if (row.current_version !== payload.expectedGeneration) throw new ApiError(409, 'APPOINTMENT_GENERATION_STALE');
+      version = String(BigInt(row.current_version) + 1n);
+      record = {
+        ...JSON.parse(row.record),
+        generation: version,
+        endedAt: payload.effectiveAt,
+        endReason: payload.reason,
+      };
+      refs.push(...evidence(payload.evidenceRefs));
+    }
+    if (record.scope.meetId !== principal.meetId) throw new ApiError(403, 'SCOPE_DENIED');
+    nextVersion(row?.current_version, version);
+    for (const item of refs) documents.add(item.digest);
+    for (const hash of documents) this.blobs.content(workspace, principal.principalId, hash, record.scope);
+    this.db
+      .prepare(
+        `INSERT INTO authority_registry (workspace,meet,kind,id,version,authority,principal,operation,payload_digest,recorded_at,approval,record,source_command)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      )
+      .run(
+        workspace,
+        principal.meetId,
+        kind,
+        id,
+        BigInt(version),
+        approval.authorityId,
+        principal.principalId,
+        operation,
+        digest,
+        new Date(now).toISOString(),
+        JSON.stringify(approval),
+        JSON.stringify(record),
+        rawBytes,
+      );
+    return ref;
+  }
+
+  resolvePolicy(workspace, meet, policyId) {
+    return resolveAdoptedPolicy(this.db, workspace, meet, policyId);
+  }
+
+  get(workspace, principal, kind, id, revision) {
+    registrar(workspace, principal);
+    if (revision !== undefined && !['authority-policies', 'rules', 'appointments', 'procedure-bundles'].includes(kind))
+      throw new ApiError(400, 'UNEXPECTED_REVISION');
+    const version = revision === undefined ? null : BigInt(validateRecord('Counter', revision));
+    const row =
+      this.available &&
+      this.db
+        .prepare(
+          `SELECT record FROM authority_registry r WHERE workspace=? AND meet=? AND kind=? AND id=? AND principal=?
+          AND version=COALESCE(?,(SELECT MAX(h.version) FROM authority_registry h WHERE h.workspace=r.workspace AND h.kind=r.kind AND h.id=r.id))`,
+        )
+        .get(workspace, principal.meetId, kind, id, principal.principalId, version);
+    if (!row) throw new ApiError(404, 'NOT_FOUND');
+    return JSON.parse(row.record);
+  }
+
+  list(workspace, principal, kind, after, limit) {
+    registrar(workspace, principal);
+    if (!this.available) return [];
+    return this.db
+      .prepare(
+        `SELECT id FROM authority_registry r WHERE workspace=? AND meet=? AND principal=? AND kind=? AND id>?
+        AND NOT EXISTS(SELECT 1 FROM authority_registry h WHERE h.workspace=r.workspace AND h.kind=r.kind AND h.id=r.id AND h.version>r.version)
+        ORDER BY id LIMIT ?`,
+      )
+      .all(workspace, principal.meetId, principal.principalId, kind, after ?? '', limit)
+      .map((row) => row.id);
+  }
+}

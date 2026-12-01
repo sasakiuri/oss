@@ -1,0 +1,240 @@
+// SPDX-License-Identifier: MIT
+import { validateRecord } from '../wire.mjs';
+import { digest, streamId, windowLimit } from './wire.mjs';
+
+const limit = 9223372036854775807n;
+const direction = (sender, receiver) => [sender.id, sender.epoch, receiver.id, receiver.epoch];
+
+export class VenueStore {
+  constructor(db, config) {
+    this.db = db;
+    this.config = config;
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS venue_identities (
+        node TEXT NOT NULL, epoch TEXT NOT NULL, is_local INTEGER NOT NULL, active INTEGER NOT NULL, fingerprint TEXT NOT NULL,
+        PRIMARY KEY(node,epoch)
+      ) STRICT;
+      CREATE UNIQUE INDEX IF NOT EXISTS venue_current_epoch ON venue_identities(node) WHERE active=1;
+      CREATE TABLE IF NOT EXISTS venue_events (
+        sender TEXT NOT NULL, epoch TEXT NOT NULL, seq INTEGER NOT NULL CHECK(seq>0), case_id TEXT NOT NULL,
+        revision TEXT NOT NULL, digest TEXT NOT NULL, record TEXT NOT NULL, source_frame BLOB,
+        PRIMARY KEY(sender,epoch,seq), UNIQUE(sender,epoch,case_id,revision)
+      ) STRICT;
+      CREATE TRIGGER IF NOT EXISTS preserve_venue_event_update BEFORE UPDATE ON venue_events
+        BEGIN SELECT RAISE(ABORT,'Immutable venue event'); END;
+      CREATE TRIGGER IF NOT EXISTS preserve_venue_event_delete BEFORE DELETE ON venue_events
+        BEGIN SELECT RAISE(ABORT,'Immutable venue event'); END;
+      CREATE TABLE IF NOT EXISTS venue_receipts (
+        sender TEXT NOT NULL, source_epoch TEXT NOT NULL, receiver TEXT NOT NULL, receiver_epoch TEXT NOT NULL,
+        through_seq INTEGER NOT NULL, revision INTEGER NOT NULL, receipt TEXT NOT NULL, receipt_frame BLOB NOT NULL, PRIMARY KEY(sender,source_epoch,receiver,receiver_epoch)
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS venue_holds (
+        sender TEXT NOT NULL, source_epoch TEXT NOT NULL, receiver TEXT NOT NULL, receiver_epoch TEXT NOT NULL,
+        reason TEXT NOT NULL, recorded_at TEXT NOT NULL, PRIMARY KEY(sender,source_epoch,receiver,receiver_epoch)
+      ) STRICT;`);
+    const owner = db.prepare('SELECT node FROM venue_identities WHERE is_local=1 LIMIT 1').get();
+    if (owner && owner.node !== config.self.id) throw new Error('Venue node identity does not match the ledger');
+    this.register(config.self, true);
+    for (const peer of config.peers.values()) this.register(peer, false);
+    this.sending = [...config.peers.values()].some((peer) => peer.send);
+    if (this.sending) this.catchUp();
+  }
+
+  register(identity, local) {
+    const previous = this.db
+      .prepare('SELECT epoch,fingerprint FROM venue_identities WHERE node=? AND active=1')
+      .get(identity.id);
+    if (previous?.epoch === identity.epoch) {
+      if (previous.fingerprint !== identity.keyFingerprint)
+        throw new Error('Venue signing key changed within its store epoch');
+      return;
+    }
+    if (previous && previous.epoch !== identity.previousEpoch)
+      throw new Error('Venue epoch change requires the exact previous epoch');
+    if (this.db.prepare('SELECT 1 FROM venue_identities WHERE node=? AND epoch=?').get(identity.id, identity.epoch))
+      throw new Error('Retired venue epoch cannot be reactivated');
+    this.db.prepare('UPDATE venue_identities SET active=0 WHERE node=?').run(identity.id);
+    this.db
+      .prepare('INSERT INTO venue_identities VALUES(?,?,?,1,?)')
+      .run(identity.id, identity.epoch, local ? 1 : 0, identity.keyFingerprint);
+  }
+
+  catchUp() {
+    // Original intake and its immutable amendments retain each revision. Catch changes made while exchange was disabled.
+    const { workspaceId, meetId, self } = this.config;
+    const rows = this.db.prepare(`SELECT * FROM (
+      SELECT r.case_id AS caseId, json_extract(r.record,'$.receiptNumber') AS receiptNumber, '1' AS caseRevision,
+        json_extract(r.record,'$.caseDigest') AS caseDigest FROM case_receipts r WHERE workspace=? AND meet_id=?
+      UNION ALL
+      SELECT e.case_id, json_extract(r.record,'$.receiptNumber'), CAST(e.revision AS TEXT), e.case_digest
+      FROM case_entries e JOIN case_receipts r ON e.workspace=r.workspace AND e.case_id=r.case_id WHERE e.workspace=? AND r.meet_id=?
+      UNION ALL
+      SELECT c.case_id, json_extract(r.record,'$.receiptNumber'), CAST(c.revision AS TEXT), json_extract(c.record,'$.caseDigest')
+      FROM procedure_case_changes c JOIN case_receipts r ON c.workspace=r.workspace AND c.case_id=r.case_id WHERE c.workspace=? AND r.meet_id=?
+    ) m WHERE NOT EXISTS (SELECT 1 FROM venue_events v WHERE v.sender=? AND v.epoch=? AND v.case_id=m.caseId AND v.revision=m.caseRevision)
+    ORDER BY caseId,CAST(caseRevision AS INTEGER)`);
+    for (const row of rows.iterate(workspaceId, meetId, workspaceId, meetId, workspaceId, meetId, self.id, self.epoch))
+      this.enqueue(row);
+  }
+
+  recordCommand(command, ref) {
+    if (!this.sending) return;
+    const workspace = this.config.workspaceId;
+    if (command.operation === 'RecordCaseReceipt' || command.operation === 'RecordAppealReceipt') {
+      const row = this.db
+        .prepare('SELECT record FROM case_receipts WHERE workspace=? AND case_id=?')
+        .get(workspace, command.payload.caseId);
+      this.enqueue(JSON.parse(row.record));
+    } else if (
+      command.operation === 'RecordPartySubmission' ||
+      command.operation === 'RecordExternalDecisionEvidence'
+    ) {
+      const row = this.db
+        .prepare(
+          `SELECT e.case_id AS caseId,json_extract(r.record,'$.receiptNumber') AS receiptNumber,
+        CAST(e.revision AS TEXT) AS caseRevision,e.case_digest AS caseDigest FROM case_entries e JOIN case_receipts r
+        ON e.workspace=r.workspace AND e.case_id=r.case_id WHERE e.workspace=? AND e.entry_id=?`,
+        )
+        .get(workspace, ref.id);
+      this.enqueue(row);
+    }
+  }
+
+  enqueue({ caseId, receiptNumber, caseRevision, caseDigest }) {
+    const self = this.config.self,
+      record = validateRecord('VenueCaseMarker', {
+        type: 'CASE_REGISTER',
+        caseId,
+        receiptNumber,
+        caseRevision,
+        caseDigest,
+      });
+    const hash = digest(record);
+    const prior = this.db
+      .prepare('SELECT digest FROM venue_events WHERE sender=? AND epoch=? AND case_id=? AND revision=?')
+      .get(self.id, self.epoch, caseId, caseRevision);
+    if (prior) {
+      if (prior.digest !== hash) throw new Error('Local case revision changed its digest');
+      return;
+    }
+    this.insert(self, this.frontier(self) + 1n, record, hash);
+  }
+
+  frontier(sender) {
+    return BigInt(
+      this.db
+        .prepare('SELECT CAST(COALESCE(MAX(seq),0) AS TEXT) AS n FROM venue_events WHERE sender=? AND epoch=?')
+        .get(sender.id, sender.epoch).n,
+    );
+  }
+  event(sender, seq) {
+    return this.db
+      .prepare('SELECT digest,record FROM venue_events WHERE sender=? AND epoch=? AND seq=?')
+      .get(sender.id, sender.epoch, seq);
+  }
+  insert(sender, seq, record, hash, sourceFrame = null) {
+    if (seq > limit) throw new Error('Venue sequence exhausted');
+    this.db
+      .prepare('INSERT INTO venue_events VALUES(?,?,?,?,?,?,?,?)')
+      .run(sender.id, sender.epoch, seq, record.caseId, record.caseRevision, hash, JSON.stringify(record), sourceFrame);
+  }
+  ack(sender, receiver) {
+    const row = this.db
+      .prepare(
+        'SELECT receipt FROM venue_receipts WHERE sender=? AND source_epoch=? AND receiver=? AND receiver_epoch=?',
+      )
+      .get(...direction(sender, receiver));
+    return row ? JSON.parse(row.receipt) : null;
+  }
+  saveAck(sender, receiver, receipt, frame) {
+    this.db
+      .prepare(
+        `INSERT INTO venue_receipts VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(sender,source_epoch,receiver,receiver_epoch)
+      DO UPDATE SET through_seq=excluded.through_seq,revision=excluded.revision,receipt=excluded.receipt,receipt_frame=excluded.receipt_frame`,
+      )
+      .run(
+        ...direction(sender, receiver),
+        BigInt(receipt.persistedThrough),
+        BigInt(receipt.receiptRevision),
+        JSON.stringify(receipt),
+        frame,
+      );
+  }
+  held(sender, receiver) {
+    return Boolean(this.holdReason(sender, receiver));
+  }
+  holdReason(sender, receiver) {
+    return this.db
+      .prepare('SELECT reason FROM venue_holds WHERE sender=? AND source_epoch=? AND receiver=? AND receiver_epoch=?')
+      .get(...direction(sender, receiver))?.reason;
+  }
+  hold(sender, receiver, reason) {
+    this.db
+      .prepare('INSERT OR IGNORE INTO venue_holds VALUES(?,?,?,?,?,?)')
+      .run(...direction(sender, receiver), reason, new Date().toISOString());
+  }
+  checkpoint(sender, receiver, from, through) {
+    if (through < from || through - from >= BigInt(windowLimit)) throw new Error('Invalid venue checkpoint window');
+    const entries = this.db
+      .prepare(
+        'SELECT CAST(seq AS TEXT) AS seq,digest AS eventDigest FROM venue_events WHERE sender=? AND epoch=? AND seq BETWEEN ? AND ? ORDER BY seq',
+      )
+      .all(sender.id, sender.epoch, from, through);
+    if (BigInt(entries.length) !== through - from + 1n) throw new Error('Incomplete venue checkpoint range');
+    const { workspaceId, meetId } = this.config;
+    return digest({
+      workspaceId,
+      meetId,
+      senderId: sender.id,
+      senderStoreEpoch: sender.epoch,
+      receiverId: receiver.id,
+      receiverStoreEpoch: receiver.epoch,
+      sourceStreamId: streamId(workspaceId, meetId, sender.id),
+      fromSeq: String(from),
+      throughSeq: String(through),
+      entries,
+    });
+  }
+
+  receive(sender, session, packet, frame) {
+    const self = this.config.self,
+      seq = BigInt(packet.seq),
+      from = BigInt(session.fromSeq);
+    if (seq < from || seq - from >= BigInt(windowLimit) || packet.eventDigest !== digest(packet.record))
+      throw new Error('Invalid venue record range or content');
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const prior = this.event(sender, seq);
+      if (prior && prior.digest !== packet.eventDigest) throw new Error('CONTENT_CONFLICT');
+      if (!prior) {
+        if (seq !== this.frontier(sender) + 1n) throw new Error('Venue delivery gap');
+        if (
+          this.db
+            .prepare('SELECT 1 FROM venue_events WHERE sender=? AND epoch=? AND case_id=? AND revision=?')
+            .get(sender.id, sender.epoch, packet.record.caseId, packet.record.caseRevision)
+        )
+          throw new Error('CONTENT_CONFLICT');
+        this.insert(sender, seq, packet.record, packet.eventDigest, frame);
+      }
+      const receipt = {
+        schemaVersion: '3.0',
+        workspaceId: this.config.workspaceId,
+        receiverId: self.id,
+        receiverStoreEpoch: self.epoch,
+        syncSessionId: session.syncSessionId,
+        windowId: session.windowId,
+        sourceStreamId: session.sourceStreamId,
+        fromSeq: session.fromSeq,
+        persistedThrough: packet.seq,
+        receiptRevision: packet.seq,
+        checkpointDigest: this.checkpoint(sender, self, from, seq),
+      };
+      this.db.exec('COMMIT');
+      return receipt;
+    } catch (error) {
+      if (this.db.isTransaction) this.db.exec('ROLLBACK');
+      if (error.message === 'CONTENT_CONFLICT') this.hold(sender, self, error.message);
+      throw error;
+    }
+  }
+}

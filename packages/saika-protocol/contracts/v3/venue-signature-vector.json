@@ -1,0 +1,29 @@
+{
+  "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAR5SdTF3Iq3PXN43SO7NtDOL6a6H7zZ6EklNWC5sGtS0=\n-----END PUBLIC KEY-----\n",
+  "topic": "saika/v3/00000000-0000-0000-0000-000000000001/venues/00000000-0000-0000-0000-000000000004/from/00000000-0000-0000-0000-000000000003/hello",
+  "envelope": {
+    "schemaVersion": "3.0",
+    "workspaceId": "00000000-0000-0000-0000-000000000001",
+    "meetId": "00000000-0000-0000-0000-000000000002",
+    "senderId": "00000000-0000-0000-0000-000000000003",
+    "senderStoreEpoch": "00000000-0000-0000-0000-000000000005",
+    "receiverId": "00000000-0000-0000-0000-000000000004",
+    "receiverStoreEpoch": "00000000-0000-0000-0000-000000000006",
+    "kind": "hello",
+    "body": {
+      "type": "SyncHello",
+      "senderId": "00000000-0000-0000-0000-000000000003",
+      "senderStoreEpoch": "00000000-0000-0000-0000-000000000005",
+      "workspaceId": "00000000-0000-0000-0000-000000000001",
+      "requestId": "00000000-0000-0000-0000-000000000009",
+      "nonce": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "streamIds": [
+        "c7cb6cc3-1d63-8814-adbc-39da9073ee23"
+      ],
+      "fromSeq": "1",
+      "capabilityDigest": "sha256:a846f158857246f2bb60b76bff7375a4f02e1fbd6dbe768b46d977d353965ffc",
+      "expiresAt": "2030-01-01T00:00:30.000Z"
+    },
+    "signature": "tJSqWfMluw_nS_quDd9Ut0OyrbIw_XwEudFllZSOqh3fO0ELkBSR8JNVUCnfuLCOmegDoiK12vSQh_dULeY1DA"
+  }
+}

@@ -1,0 +1,303 @@
+// SPDX-License-Identifier: MIT
+import assert from 'node:assert/strict';
+import { execFile, execFileSync } from 'node:child_process';
+import { createHash, randomUUID, X509Certificate } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { identify } from '../src/auth.mjs';
+import { enroll } from '../src/enrollment.mjs';
+
+const invoke = promisify(execFile);
+const cli = fileURLToPath(new URL('../src/enrollment.mjs', import.meta.url));
+const root = process.env.SAIKA_TEST_WORKDIR ?? fileURLToPath(new URL('../../../.local/', import.meta.url));
+
+test('operator-verified enrollment and revocation', async (t) => {
+  mkdirSync(root, { recursive: true });
+  const dir = mkdtempSync(join(root, 'generated-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = (name) => join(dir, name);
+  const json = (name, value) => writeFileSync(file(name), JSON.stringify(value), { mode: 0o600 });
+  const ledger = () => JSON.parse(readFileSync(file('grants.json'), 'utf8'));
+  const openssl = (...args) => execFileSync('openssl', args, { cwd: dir, stdio: 'pipe' });
+  openssl(
+    'req',
+    '-new',
+    '-x509',
+    '-newkey',
+    'ec',
+    '-pkeyopt',
+    'ec_paramgen_curve:prime256v1',
+    '-nodes',
+    '-keyout',
+    'ca.key',
+    '-out',
+    'ca.pem',
+    '-days',
+    '10',
+    '-subj',
+    '/CN=Test CA',
+    '-addext',
+    'basicConstraints=critical,CA:TRUE',
+  );
+  openssl(
+    'req',
+    '-new',
+    '-newkey',
+    'ec',
+    '-pkeyopt',
+    'ec_paramgen_curve:prime256v1',
+    '-nodes',
+    '-keyout',
+    'client.key',
+    '-out',
+    'client.csr',
+    '-subj',
+    '/CN=Local test',
+  );
+  function sign(cert, purpose) {
+    writeFileSync(
+      file('extensions'),
+      'basicConstraints=critical,CA:FALSE\nkeyUsage=digitalSignature\nextendedKeyUsage=' + purpose + '\n',
+    );
+    openssl(
+      'x509',
+      '-req',
+      '-in',
+      'client.csr',
+      '-CA',
+      'ca.pem',
+      '-CAkey',
+      'ca.key',
+      '-CAcreateserial',
+      '-extfile',
+      'extensions',
+      '-days',
+      '9',
+      '-out',
+      cert,
+    );
+  }
+  sign('client.pem', 'clientAuth');
+  sign('server.pem', 'serverAuth');
+  const certificate = new X509Certificate(readFileSync(file('client.pem')));
+  const workspaceId = randomUUID(),
+    meetId = randomUUID();
+  const config = { workspaceId, meetId, ca: 'ca.pem', grants: 'grants.json' };
+  json('node.json', config);
+  json('grants.json', []);
+  const request = {
+    workspaceId,
+    meetId,
+    grantId: randomUUID(),
+    operatorId: randomUUID(),
+    principalId: randomUUID(),
+    personId: randomUUID(),
+    authorizationRef: 'local ledger 1',
+    permission: 'case-clerk',
+    certificateFingerprint256: certificate.fingerprint256,
+    validFrom: new Date().toISOString(),
+    validUntil: new Date(Date.now() + 3600_000).toISOString(),
+  };
+  const opts = {
+    config: file('node.json'),
+    request: file('issue.json'),
+    certificate: file('client.pem'),
+    tokenFile: file('clerk.token'),
+  };
+  const revoke = {
+    workspaceId,
+    meetId,
+    operatorId: randomUUID(),
+    authorizationRef: 'local ledger 2',
+    grantId: request.grantId,
+  };
+  const revokeOpts = { config: opts.config, request: file('revoke.json') };
+  json('issue.json', request);
+  json('revoke.json', revoke);
+  await t.test('bad fingerprints, certificate purposes or chains, scope and validity create no bearer', () => {
+    for (const fields of [
+      { certificateFingerprint256: new X509Certificate(readFileSync(file('ca.pem'))).fingerprint256 },
+      { permission: 'administrator' },
+      { personId: 'invalid' },
+      {
+        permission: 'procedure-official',
+        personId: randomUUID(),
+        caseIds: [randomUUID()],
+        referralOwner: { nodeId: randomUUID(), epoch: randomUUID() },
+      },
+      { meetId: randomUUID() },
+      { validUntil: new Date(Date.now() + 8 * 86400_000).toISOString() },
+      { validUntil: request.validFrom },
+      { authorizationRef: ' ' },
+    ]) {
+      json('issue.json', { ...request, ...fields });
+      assert.throws(() => enroll('issue', opts));
+    }
+    json('issue.json', {
+      ...request,
+      certificateFingerprint256: new X509Certificate(readFileSync(file('server.pem'))).fingerprint256,
+    });
+    assert.throws(() => enroll('issue', { ...opts, certificate: file('server.pem') }), /chain, purpose or time/);
+    json('issue.json', request);
+    json('node.json', { ...config, ca: 'server.pem' });
+    assert.throws(() => enroll('issue', opts), /chain, purpose or time/);
+    json('node.json', config);
+    assert.equal(existsSync(opts.tokenFile), false);
+    assert.deepEqual(ledger(), []);
+  });
+  await t.test(
+    'a new private credential works with the server and cannot be overwritten or replayed after revocation',
+    async () => {
+      writeFileSync(file('occupied.token'), 'keep');
+      assert.throws(() => enroll('issue', { ...opts, tokenFile: file('occupied.token') }));
+      assert.equal(readFileSync(file('occupied.token'), 'utf8'), 'keep');
+      assert.deepEqual(ledger(), []);
+      const output = await invoke(process.execPath, [
+        cli,
+        'issue',
+        '--config',
+        opts.config,
+        '--request',
+        opts.request,
+        '--certificate',
+        opts.certificate,
+        '--token-file',
+        opts.tokenFile,
+      ]);
+      const secret = readFileSync(opts.tokenFile, 'utf8').trim();
+      assert.equal(output.stdout.trim(), 'issued');
+      assert.equal(output.stderr.includes(secret), false);
+      if (process.platform !== 'win32') assert.equal(statSync(opts.tokenFile).mode & 0o777, 0o600);
+      const row = ledger()[0];
+      assert.equal(row.tokenSha256, createHash('sha256').update(secret).digest('hex'));
+      assert.equal(JSON.stringify(row).includes(secret), false);
+      assert.equal(row.operatorId, request.operatorId);
+      assert.equal(row.personId, request.personId);
+      const verify = () =>
+        identify(
+          {
+            headers: { authorization: 'Bearer ' + secret },
+            socket: { authorized: true, getPeerCertificate: () => ({ fingerprint256: certificate.fingerprint256 }) },
+          },
+          { ...config, grants: file('grants.json') },
+        );
+      assert.equal(verify().principalId, request.principalId);
+      assert.equal(verify().personId, request.personId);
+      assert.equal(enroll('issue', opts), 'already-issued');
+      const { personId, ...withoutPerson } = request;
+      json('issue.json', withoutPerson);
+      assert.throws(() => enroll('issue', opts), /different terms/);
+      json('issue.json', request);
+      const saved = readFileSync(opts.tokenFile);
+      const missing = file('unavailable.token');
+      assert.throws(() => enroll('issue', { ...opts, tokenFile: missing }), /token file does not match/);
+      assert.equal(existsSync(missing), false);
+      const different = file('other.token');
+      const otherContents = 'different-owner-token-0123456789000000000000000000\n';
+      writeFileSync(different, otherContents, { mode: 0o600 });
+      assert.throws(() => enroll('issue', { ...opts, tokenFile: different }), /token file does not match/);
+      assert.deepEqual(readFileSync(opts.tokenFile), saved);
+      assert.equal(readFileSync(different, 'utf8'), otherContents);
+      assert.deepEqual(ledger(), [row]);
+      const parallel = await Promise.allSettled([
+        invoke(process.execPath, [
+          cli,
+          'issue',
+          '--config',
+          opts.config,
+          '--request',
+          opts.request,
+          '--certificate',
+          opts.certificate,
+          '--token-file',
+          opts.tokenFile,
+        ]),
+        invoke(process.execPath, [cli, 'revoke', '--config', opts.config, '--request', revokeOpts.request]),
+      ]);
+      assert.equal(parallel[1].status, 'fulfilled');
+      assert.throws(verify, { code: 'ACCESS_DENIED' });
+      assert.equal(enroll('revoke', revokeOpts), 'already-revoked');
+      assert.throws(() => enroll('issue', { ...opts, tokenFile: file('replay.token') }), /already been used/);
+      assert.equal(existsSync(file('replay.token')), false);
+      assert.equal(ledger()[0].revokedBy, revoke.operatorId);
+      assert.equal(ledger()[0].revocationAuthorizationRef, revoke.authorizationRef);
+    },
+  );
+  await t.test('reissuing an official grant requires the same referral owner and epoch', () => {
+    const referralOwner = { nodeId: randomUUID(), epoch: randomUUID() };
+    json('official-node.json', {
+      ...config,
+      nodeId: referralOwner.nodeId,
+      ownerEpoch: referralOwner.epoch,
+      grants: 'official-grants.json',
+    });
+    json('official-grants.json', []);
+    const official = { ...request, grantId: randomUUID(), permission: 'procedure-official', caseIds: [randomUUID()] };
+    const issued = { ...official, referralOwner };
+    const options = {
+      ...opts,
+      config: file('official-node.json'),
+      request: file('official.json'),
+      tokenFile: file('official.token'),
+    };
+    json('official.json', issued);
+    assert.equal(enroll('issue', options), 'issued');
+    assert.equal(enroll('issue', options), 'already-issued');
+    const saved = readFileSync(file('official-grants.json'));
+    assert.deepEqual(JSON.parse(saved)[0].referralOwner, referralOwner);
+    json('official.json', official);
+    assert.throws(() => enroll('issue', options), {
+      message: 'Grant ID has already been used with revoked or different terms',
+    });
+    assert.deepEqual(readFileSync(file('official-grants.json')), saved);
+  });
+  await t.test('independent parallel issuances preserve each other and malformed ledgers stay untouched', async () => {
+    const terms = ['case-clerk', 'evidence-submitter', 'authority-registrar'].map((permission, i) => ({
+      ...request,
+      permission,
+      grantId: randomUUID(),
+      principalId: randomUUID(),
+      authorizationRef: 'record ' + i,
+    }));
+    for (const [i, item] of terms.entries()) json('request' + i + '.json', item);
+    await Promise.all(
+      terms.map((_, i) =>
+        invoke(process.execPath, [
+          cli,
+          'issue',
+          '--config',
+          opts.config,
+          '--request',
+          file('request' + i + '.json'),
+          '--certificate',
+          opts.certificate,
+          '--token-file',
+          file('actor' + i + '.token'),
+        ]),
+      ),
+    );
+    assert.deepEqual(
+      new Set(ledger().map((row) => row.grantId)),
+      new Set([request, ...terms].map((row) => row.grantId)),
+    );
+    const legacy = ledger()[1];
+    delete legacy.grantId;
+    json('grants.json', [legacy]);
+    json('legacy.json', {
+      workspaceId,
+      meetId,
+      operatorId: revoke.operatorId,
+      authorizationRef: 'record 3',
+      tokenSha256: legacy.tokenSha256,
+    });
+    assert.equal(enroll('revoke', { ...revokeOpts, request: file('legacy.json') }), 'revoked');
+    assert.equal(enroll('revoke', { ...revokeOpts, request: file('legacy.json') }), 'already-revoked');
+    json('grants.json', [legacy, legacy]);
+    const before = readFileSync(file('grants.json'));
+    assert.throws(() => enroll('revoke', { ...revokeOpts, request: file('legacy.json') }), /ambiguous/);
+    assert.deepEqual(readFileSync(file('grants.json')), before);
+  });
+});

@@ -1,0 +1,238 @@
+// SPDX-License-Identifier: MIT
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { createHash, randomBytes, randomUUID, X509Certificate } from 'node:crypto';
+import { once } from 'node:events';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
+import { canonicalizeWireJson } from '@sasakiuri/saika-protocol/v3/json';
+import { NodeStore } from '../src/node-store.mjs';
+import { receiptEvidence } from '../src/receipt-evidence.mjs';
+import { createNodeServer } from '../src/server.mjs';
+import { certificates } from './support/certificates.mjs';
+
+const digest = (bytes) => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
+
+test('preserve and reconcile private paper records against a selected receipt over mTLS', async (t) => {
+  const root = process.env.SAIKA_TEST_WORKDIR ?? fileURLToPath(new URL('../../../.local/', import.meta.url));
+  mkdirSync(root, { recursive: true });
+  const dir = mkdtempSync(join(root, 'saika-receipt-evidence-'));
+  let store, server;
+  t.after(async () => {
+    try {
+      if (server?.listening) {
+        const stopped = once(server, 'close');
+        server.close();
+        await stopped;
+      }
+      store?.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+  certificates(dir);
+  const read = (name) => readFileSync(join(dir, name));
+  const write = (name, data) => writeFileSync(join(dir, name), data);
+  const json = (name, value) => write(name, JSON.stringify(value));
+  const workspaceId = randomUUID(),
+    meetId = randomUUID(),
+    principalId = randomUUID();
+  const config = {
+    workspaceId,
+    meetId,
+    profileId: randomUUID(),
+    mode: 'ACTIVE',
+    database: join(dir, 'ledger.sqlite3'),
+    grants: join(dir, 'grants.json'),
+    blobQuotaBytes: 4 * 1024 * 1024,
+    uploadLifetimeMs: 600000,
+  };
+  const start = async () => {
+    store = new NodeStore(config);
+    server = createNodeServer(config, { ca: read('ca.pem'), cert: read('server.pem'), key: read('server.key') }, store);
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+  };
+  await start();
+  const grants = ['case-clerk', 'evidence-submitter'].map((permission) => {
+    const token = randomBytes(32).toString('hex');
+    write(permission + '.token', token);
+    json(permission + '.json', {
+      origin: 'https://127.0.0.1:' + server.address().port,
+      workspaceId,
+      meetId,
+      principalId,
+      caFile: 'ca.pem',
+      keyFile: 'client.key',
+      certificateFile: 'client.pem',
+      bearerTokenFile: permission + '.token',
+    });
+    return {
+      workspaceId,
+      meetId,
+      principalId,
+      permission,
+      ...(permission === 'case-clerk' ? { personId: randomUUID() } : {}),
+      tokenSha256: digest(token).slice(7),
+      certificateFingerprint256: new X509Certificate(read('client.pem')).fingerprint256,
+      validFrom: new Date(Date.now() - 1000).toISOString(),
+      validUntil: new Date(Date.now() + 600000).toISOString(),
+    };
+  });
+  json('grants.json', grants);
+  const cmd = (operation, payload) => ({
+    schemaVersion: '3.0',
+    workspaceId,
+    operation,
+    commandId: randomUUID(),
+    targetId: payload.caseId,
+    expiresAt: new Date(Date.now() + 600000).toISOString(),
+    payload,
+  });
+  const receipt = structuredClone(fixtures.find((row) => row.operation === 'RecordCaseReceipt').value.payload);
+  receipt.scope.meetId = meetId;
+  const { caseId } = receipt;
+  store.submit(grants[0], Buffer.from(JSON.stringify(cmd('RecordCaseReceipt', receipt))));
+  const file = Buffer.alloc(1048583, 0x64);
+  write('document', file);
+  const documentDigest = digest(file);
+  const filing = cmd('RecordPartySubmission', {
+    caseId,
+    expectedCaseRevision: '1',
+    partyId: randomUUID(),
+    submissionKind: 'EVIDENCE',
+    text: 'The original paper attendance register.',
+    received: receipt.receiptEvidence,
+    evidenceRefs: [{ kind: 'DOCUMENT', digest: documentDigest }],
+  });
+  json('filing.json', filing);
+  const common = {
+    clerk: join(dir, 'case-clerk.json'),
+    submitter: join(dir, 'evidence-submitter.json'),
+    file: join(dir, 'document'),
+  };
+  const submit = () => receiptEvidence('submit', { ...common, command: join(dir, 'filing.json') });
+
+  write('document', 'different source supplied before archival');
+  await assert.rejects(submit(), /does not match the document reference/);
+  assert.deepEqual(store.blobs.list(workspaceId, principalId, null, 2), []);
+  write('document', file);
+
+  // Lose the first range acknowledgement after the server has persisted its bytes.
+  let socket,
+    interrupt = true;
+  server.prependListener('request', (req) => {
+    if (req.method === 'PUT') socket = req.socket;
+  });
+  const put = store.blobs.put.bind(store.blobs);
+  store.blobs.put = (...args) => {
+    const result = put(...args);
+    if (interrupt) {
+      interrupt = false;
+      socket.destroy();
+    }
+    return result;
+  };
+  await assert.rejects(submit());
+  const [uploadId] = store.blobs.list(workspaceId, principalId, null, 2);
+  assert.equal(store.blobs.get(workspaceId, principalId, uploadId).acceptedOffset, '1048576');
+  assert.equal(store.entries.getCase(workspaceId, grants[0], caseId).caseRevision, '1');
+
+  const result = await submit();
+  assert.deepEqual(result, { caseId, entryId: filing.commandId, documentDigest });
+  assert.deepEqual(await submit(), result);
+  const compare = { ...common, case: caseId, entry: result.entryId };
+  assert.equal((await receiptEvidence('compare', compare)).comparison, 'MATCH');
+
+  const second = {
+    ...filing,
+    commandId: randomUUID(),
+    payload: { ...filing.payload, text: 'Additional clerk note for the same original.' },
+  };
+  json('filing.json', second);
+  await assert.rejects(submit(), /Original verified.*CASE_REVISION_MISMATCH/);
+  assert.deepEqual(store.blobs.list(workspaceId, principalId, null, 2), [uploadId]);
+  assert.equal(store.entries.getCase(workspaceId, grants[0], caseId).caseRevision, '2');
+
+  const cli = fileURLToPath(new URL('../src/receipt-evidence.mjs', import.meta.url));
+  const compareArgs = [cli, 'compare', ...Object.entries(compare).flatMap(([key, value]) => ['--' + key, value])];
+  write('document', 'another private paper register');
+  await assert.rejects(promisify(execFile)(process.execPath, compareArgs), (error) => {
+    assert.equal(error.code, 2);
+    assert.deepEqual(JSON.parse(error.stdout), {
+      ...result,
+      suppliedDigest: digest(read('document')),
+      comparison: 'DIFFERENT_BYTES',
+    });
+    return true;
+  });
+  assert.equal(store.entries.getCase(workspaceId, grants[0], caseId).admissibility, 'UNDECIDED');
+  // An archived entry produced by the original account-only format keeps its digest and exact bytes.
+  const historicalId = randomUUID();
+  const oldSubmission = {
+    ...filing,
+    commandId: historicalId,
+    payload: { ...filing.payload, expectedCaseRevision: '2', text: 'Earlier paper attachment.' },
+  };
+  const { caseId: oldCase, expectedCaseRevision, ...oldFacts } = oldSubmission.payload;
+  const canonical = (value) => Buffer.from(canonicalizeWireJson(Buffer.from(JSON.stringify(value))));
+  const oldBytes = canonical({
+    workspaceId,
+    caseId: oldCase,
+    entryId: historicalId,
+    recordedByPersonId: principalId,
+    enteredAt: receipt.receiptEvidence.recordedAt,
+    operation: oldSubmission.operation,
+    ...oldFacts,
+  });
+  const oldDigest = digest(oldBytes);
+  const previous = store.entries.getCase(workspaceId, grants[0], caseId);
+  assert.equal(previous.caseRevision, expectedCaseRevision);
+  assert.equal(previous.enteredByPrincipalId, principalId);
+  assert.equal(previous.enteredByPersonId, grants[0].personId);
+  assert.notEqual(previous.enteredByPersonId, principalId);
+  store.db
+    .prepare(
+      'INSERT INTO case_entries (workspace,case_id,entry_id,revision,case_digest,operation,facts_digest,record_digest,record_bytes,source_command) VALUES (?,?,?,?,?,?,?,?,?,?)',
+    )
+    .run(
+      workspaceId,
+      caseId,
+      historicalId,
+      3,
+      digest(canonical({ previousCaseDigest: previous.caseDigest, revision: '3', recordDigest: oldDigest })),
+      oldSubmission.operation,
+      digest(canonical(oldFacts)),
+      oldDigest,
+      oldBytes,
+      canonical(oldSubmission),
+    );
+  write('document', file);
+  assert.equal((await receiptEvidence('compare', { ...compare, entry: historicalId })).comparison, 'MATCH');
+  assert.deepEqual(Buffer.from(store.entries.content(workspaceId, grants[0], oldDigest).chunks[0]), oldBytes);
+
+  const otherCase = { ...receipt, caseId: randomUUID() };
+  store.submit(grants[0], Buffer.from(JSON.stringify(cmd('RecordCaseReceipt', otherCase))));
+  await assert.rejects(receiptEvidence('compare', { ...compare, case: otherCase.caseId }), /for this case/);
+
+  const stopped = once(server, 'close');
+  server.close();
+  await stopped;
+  store.close();
+  store = null;
+  config.mode = 'RECOVERY';
+  await start();
+  for (const { permission } of grants) {
+    const filename = permission + '.json';
+    json(filename, { ...JSON.parse(read(filename)), origin: 'https://127.0.0.1:' + server.address().port });
+  }
+  write('document', file);
+  assert.equal((await receiptEvidence('compare', compare)).comparison, 'MATCH');
+  await assert.rejects(submit(), /not granted/);
+  json('grants.json', [grants[0]]);
+  await assert.rejects(receiptEvidence('compare', compare), /HTTP 403/);
+});

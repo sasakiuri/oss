@@ -1,0 +1,294 @@
+// SPDX-License-Identifier: MIT
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import {
+  existsSync,
+  linkSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import operations from '@sasakiuri/saika-protocol/v3/contracts/operation-registry.json' with { type: 'json' };
+import { NodeStore } from '../src/node-store.mjs';
+import { acquireWriterLease } from '../src/writer-lease.mjs';
+
+function directory(t) {
+  const root = process.env.SAIKA_TEST_WORKDIR ?? fileURLToPath(new URL('../../../.local/', import.meta.url));
+  mkdirSync(root, { recursive: true });
+  const dir = mkdtempSync(join(root, 'writer-lease-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+const childScript = `
+  const {acquireWriterLease} = await import(process.argv[1]);
+  let lease;
+  process.on('message', () => {
+    try { lease = acquireWriterLease(process.argv[2]); process.send('held'); }
+    catch (error) { process.send(error.message); }
+  });
+  process.send('ready');
+`;
+
+async function contender(t, ledger) {
+  const child = spawn(
+    process.execPath,
+    ['--input-type=module', '-e', childScript, new URL('../src/writer-lease.mjs', import.meta.url).href, ledger],
+    {
+      stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
+    },
+  );
+  const exited = once(child, 'exit');
+  async function stop() {
+    child.kill('SIGKILL');
+    await exited;
+  }
+  t.after(stop);
+  const receive = () => once(child, 'message', { signal: AbortSignal.timeout(10_000) }).then(([message]) => message);
+  assert.equal(await receive(), 'ready');
+  return {
+    acquire() {
+      const reply = receive();
+      child.send('acquire');
+      return reply;
+    },
+    stop,
+  };
+}
+
+test('only one process wins first creation through two directory names and its death releases the lease', async (t) => {
+  const dir = directory(t);
+  const store = join(dir, 'store');
+  const alias = join(dir, 'alias');
+  mkdirSync(store);
+  symlinkSync(store, alias, process.platform === 'win32' ? 'junction' : 'dir');
+  const ledger = join(store, 'records.sqlite');
+  const contenders = await Promise.all([contender(t, ledger), contender(t, join(alias, 'records.sqlite'))]);
+  const replies = await Promise.all(contenders.map((child) => child.acquire()));
+  const held = replies.indexOf('held');
+  assert.notEqual(held, -1, JSON.stringify(replies));
+  assert.match(replies[1 - held], /already owns/);
+  assert.equal(existsSync(ledger), false);
+  await contenders[held].stop();
+  assert.equal(await contenders[1 - held].acquire(), 'held');
+  await contenders[1 - held].stop();
+  const db = new DatabaseSync(ledger + '.writer-lock.sqlite', { readOnly: true });
+  try {
+    assert.deepEqual(db.prepare('SELECT name FROM sqlite_schema').all(), []);
+  } finally {
+    db.close();
+  }
+});
+
+test('a file alias resolves to the same writer and ambiguous or broken links fail closed', (t) => {
+  const dir = directory(t);
+  const ledger = join(dir, 'records.sqlite');
+  const alias = join(dir, 'alias.sqlite');
+  writeFileSync(ledger, '');
+  const owner = acquireWriterLease(ledger);
+  try {
+    if (process.platform !== 'win32') {
+      symlinkSync(ledger, alias);
+      assert.throws(() => acquireWriterLease(alias), /already owns/);
+      unlinkSync(alias);
+      symlinkSync(join(dir, 'missing'), alias);
+      assert.throws(() => acquireWriterLease(alias), { code: 'ENOENT' });
+      unlinkSync(alias);
+    }
+    linkSync(ledger, alias);
+    assert.throws(() => acquireWriterLease(alias), /one hard link/);
+  } finally {
+    owner.close();
+    owner.close();
+  }
+});
+
+test('read-only recovery and replay open the ledger without creating or taking a writer lease', (t) => {
+  const dir = directory(t);
+  const config = {
+    database: join(dir, 'records.sqlite'),
+    workspaceId: randomUUID(),
+    meetId: randomUUID(),
+    blobQuotaBytes: 1024,
+    uploadLifetimeMs: 60_000,
+  };
+  const active = new NodeStore({ ...config, mode: 'ACTIVE' });
+  try {
+    assert.throws(() => new NodeStore({ ...config, mode: 'ACTIVE' }), /already owns/);
+    const reader = new NodeStore({ ...config, mode: 'RECOVERY' });
+    reader.close();
+  } finally {
+    active.close();
+  }
+  const lockFile = config.database + '.writer-lock.sqlite';
+  unlinkSync(lockFile);
+  for (const mode of ['RECOVERY', 'REPLAY']) {
+    const reader = new NodeStore({ ...config, mode });
+    reader.close();
+    assert.equal(existsSync(lockFile), false);
+  }
+});
+
+function ledgerConfig(dir) {
+  return {
+    database: join(dir, 'records.sqlite'),
+    workspaceId: randomUUID(),
+    meetId: randomUUID(),
+    mode: 'ACTIVE',
+    blobQuotaBytes: 1024,
+  };
+}
+
+function fileContents(dir) {
+  return new Map(readdirSync(dir).map((name) => [name, readFileSync(join(dir, name))]));
+}
+
+test('refuses a foreign SQLite database without creating a lease, checkpointing its WAL or altering its bytes', (t) => {
+  const dir = directory(t);
+  const config = ledgerConfig(dir);
+  const other = new DatabaseSync(config.database);
+  try {
+    other.exec("CREATE TABLE other_app(value); INSERT INTO other_app VALUES('first')");
+    const rollbackJournal = fileContents(dir);
+    assert.throws(() => new NodeStore(config), /ledger format/);
+    assert.deepEqual(fileContents(dir), rollbackJournal);
+    other.exec(
+      "PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0; INSERT INTO other_app VALUES('pending checkpoint')",
+    );
+    const walJournal = fileContents(dir);
+    assert.ok(walJournal.has('records.sqlite-wal'));
+    assert.throws(() => new NodeStore(config), /ledger format/);
+    assert.deepEqual(fileContents(dir), walJournal);
+  } finally {
+    other.close();
+  }
+});
+
+test('commits the identity and schema together, and releases the writer on a failed or wrong-scope start', (t) => {
+  const dir = directory(t);
+  const config = ledgerConfig(dir);
+  assert.throws(() => new NodeStore({ ...config, blobQuotaBytes: -1 }), /quota/);
+  const emptyDb = new DatabaseSync(config.database, { readOnly: true });
+  try {
+    assert.equal(emptyDb.prepare('PRAGMA application_id').get().application_id, 0);
+    assert.equal(emptyDb.prepare('PRAGMA user_version').get().user_version, 0);
+    assert.deepEqual(emptyDb.prepare('SELECT name FROM sqlite_schema').all(), []);
+  } finally {
+    emptyDb.close();
+  }
+  new NodeStore(config).close();
+  const original = fileContents(dir);
+  for (const changed of [{ workspaceId: randomUUID() }, { meetId: randomUUID() }]) {
+    assert.throws(() => new NodeStore({ ...config, ...changed }), /different workspace or meet/);
+    assert.deepEqual(fileContents(dir), original);
+  }
+  new NodeStore(config).close();
+  const malformed = new DatabaseSync(config.database);
+  malformed.exec('DROP TABLE case_entries');
+  malformed.close();
+  const partial = fileContents(dir);
+  assert.throws(() => new NodeStore(config), /tables are missing/);
+  assert.deepEqual(fileContents(dir), partial);
+});
+
+test('reopens a stamped ledger and retains committed WAL data following abrupt writer death', (t) => {
+  const config = ledgerConfig(directory(t));
+  const script = `
+    const { NodeStore } = await import(process.argv[1]);
+    const store = new NodeStore(JSON.parse(process.argv[2]));
+    store.db.exec("PRAGMA wal_autocheckpoint=0; INSERT INTO commands VALUES ('saved','clerk','digest','saved')");
+    process.kill(process.pid, 'SIGKILL');
+  `;
+  const child = spawnSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      script,
+      new URL('../src/node-store.mjs', import.meta.url).href,
+      JSON.stringify(config),
+    ],
+    { encoding: 'utf8' },
+  );
+  assert.notEqual(child.status, 0);
+  assert.ok(existsSync(config.database + '-wal'), child.stderr);
+  const store = new NodeStore(config);
+  try {
+    assert.equal(store.db.prepare('SELECT id FROM commands').get().id, 'saved');
+  } finally {
+    store.close();
+  }
+});
+
+test('an initialized procedure owner and epoch cannot be reassigned by changing the configuration', (t) => {
+  const config = {
+    database: join(directory(t), 'procedure.sqlite'),
+    workspaceId: randomUUID(),
+    meetId: randomUUID(),
+    nodeId: randomUUID(),
+    ownerEpoch: randomUUID(),
+    blobQuotaBytes: 1024,
+    uploadLifetimeMs: 60000,
+    mode: 'ACTIVE',
+  };
+  new NodeStore(config).close();
+  for (const mode of ['ACTIVE', 'RECOVERY']) {
+    for (const mismatch of [{ nodeId: randomUUID() }, { ownerEpoch: randomUUID() }]) {
+      assert.throws(() => new NodeStore({ ...config, mode, ...mismatch }), /Procedure owner identity differs/);
+    }
+    new NodeStore({ ...config, mode }).close();
+  }
+});
+
+test('every operation marked implemented is reachable under the scoped records-service capabilities', (t) => {
+  const config = {
+    database: join(directory(t), 'registry.sqlite'),
+    workspaceId: randomUUID(),
+    meetId: randomUUID(),
+    nodeId: randomUUID(),
+    ownerEpoch: randomUUID(),
+    mode: 'ACTIVE',
+    blobQuotaBytes: 1024,
+    uploadLifetimeMs: 60000,
+  };
+  const store = new NodeStore(config);
+  try {
+    const principal = { principalId: randomUUID(), workspaceId: config.workspaceId, meetId: config.meetId };
+    const approvals = Object.keys(operations).map((operation) => ({
+      ...principal,
+      operation,
+      validFrom: new Date(Date.now() - 60000).toISOString(),
+      validUntil: new Date(Date.now() + 60000).toISOString(),
+    }));
+    const grants = ['procedure-official', 'case-clerk', 'authority-registrar', 'evidence-submitter'].flatMap(
+      (permission) =>
+        store.supportedCommands({
+          ...principal,
+          permission,
+          authorityApprovals: approvals,
+          caseIds: [randomUUID()],
+          personId: randomUUID(),
+          referralOwner: { nodeId: config.nodeId, epoch: config.ownerEpoch },
+        }),
+    );
+    assert.deepEqual(
+      grants.sort(),
+      Object.keys(operations)
+        .filter((op) => operations[op].status.startsWith('IMPLEMENTED_'))
+        .sort(),
+    );
+  } finally {
+    store.close();
+  }
+});

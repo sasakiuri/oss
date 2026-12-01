@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: MIT
+import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
+import Ajv2020 from 'ajv/dist/2020.js';
+import addFormats from 'ajv-formats';
+import schema from '@sasakiuri/saika-protocol/v3/contracts/wire.schema.json' with { type: 'json' };
+import operations from '@sasakiuri/saika-protocol/v3/contracts/operation-registry.json' with { type: 'json' };
+import resources from '@sasakiuri/saika-protocol/v3/contracts/resource-registry.json' with { type: 'json' };
+import { procedureInvariants } from './procedure-validation.mjs';
+import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+
+export class ApiError extends Error {
+  constructor(status, code, message = code) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export function problem(error, correlationId = randomUUID()) {
+  if (error?.recordedProblem) return { status: error.status, body: error.recordedProblem };
+  const known =
+    Number.isInteger(error?.status) && typeof error?.code === 'string' && error.status >= 400 && error.status <= 599;
+  const status = known ? error.status : 500;
+  return {
+    status,
+    body: {
+      correlationId,
+      code: known ? error.code : 'INTERNAL_ERROR',
+      message: known ? error.message : 'The request could not be completed.',
+      retryable: status >= 500 && status !== 501,
+    },
+  };
+}
+
+export function resourceRef(kind, id) {
+  if (!Object.hasOwn(resources, kind)) throw new Error('Unknown resource kind');
+  return { kind, id, schemaId: resources[kind], href: `/api/v3/resources/${kind}/${id}` };
+}
+
+const scopeFields = {
+  MEET: [],
+  EVENTS: ['eventIds'],
+  ROUNDS: ['eventIds', 'roundIds'],
+  TARGETS: ['eventIds', 'attemptIds'],
+};
+const invariants = {
+  ...procedureInvariants,
+  CaptureSeal: (v) => BigInt(v.finalSeq) >= BigInt(v.firstSeq) - 1n,
+  Receipt: (v) => BigInt(v.persistedThrough) >= BigInt(v.fromSeq) - 1n,
+  Delta: (v) => BigInt(v.toCursor) >= BigInt(v.fromCursor),
+  Scope: (v) => scopeFields[v.coverage].every((field) => v[field].length > 0),
+  ResourceRef: (v) => Object.hasOwn(resources, v.kind) && isDeepStrictEqual(resourceRef(v.kind, v.id), v),
+  Appointment: (v) => Date.parse(v.validFrom) < Date.parse(v.validUntil),
+  DecisionProposal(v) {
+    const targets = new Map(v.affectedTargets.map((target) => [target.targetId, target]));
+    const effectIds = new Set(v.effects.map((effect) => effect.effectId));
+    return (
+      targets.size === v.affectedTargets.length &&
+      new Set(v.effects.map((effect) => effect.target.targetId)).size === targets.size &&
+      effectIds.size === v.effects.length &&
+      v.effects.every((effect) => isDeepStrictEqual(effect.target, targets.get(effect.target.targetId)))
+    );
+  },
+};
+
+const compiler = new Ajv2020({ ownProperties: true, inlineRefs: false });
+addFormats(compiler);
+compiler.addKeyword({
+  keyword: 'x-saika-semantic',
+  type: 'string',
+  validate: (_kind, value) => /^\d{1,19}$/.test(value) && BigInt(value) <= 9223372036854775807n,
+});
+compiler.addKeyword({
+  keyword: 'saikaInvariant',
+  post: true,
+  compile: (kind) => (value) => {
+    try {
+      return invariants[kind](value);
+    } catch {
+      return false;
+    }
+  },
+});
+const contract = structuredClone(schema);
+for (const kind of Object.keys(invariants)) contract.$defs[kind].saikaInvariant = kind;
+compiler.addSchema(contract);
+
+export function validateRecord(kind, value) {
+  if (!Object.hasOwn(contract.$defs, kind)) throw new Error('Unknown wire type');
+  if (!compiler.getSchema(`${schema.$id}#/$defs/${kind}`)(value))
+    throw new ApiError(422, 'INVALID_RECORD', `Invalid ${kind}.`);
+  return value;
+}
+
+export function readCommand(bytes) {
+  let command;
+  try {
+    command = parseWireJson(bytes);
+  } catch {
+    throw new ApiError(400, 'INVALID_JSON');
+  }
+  if (command?.schemaVersion !== '3.0') throw new ApiError(400, 'UNSUPPORTED_VERSION');
+  if (typeof command.operation !== 'string' || !Object.hasOwn(operations, command.operation))
+    throw new ApiError(422, 'UNKNOWN_OPERATION');
+  return validateRecord(`${command.operation}Command`, command);
+}

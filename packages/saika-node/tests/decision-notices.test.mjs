@@ -1,0 +1,195 @@
+// SPDX-License-Identifier: MIT
+import assert from 'node:assert/strict';
+import { createHash, randomUUID as id } from 'node:crypto';
+import test from 'node:test';
+import { setup, fixtureTime } from './support/deliberation.mjs';
+import { authorityPayloadDigest as digest } from '../src/procedure-validation.mjs';
+
+function notifiedCase(t, options = {}) {
+  const representative = id(),
+    deadlineId = id();
+  const f = setup(
+    t,
+    {},
+    {
+      receipt: {
+        representation: { representativeRef: representative, relationship: 'Documented party representative' },
+      },
+      policy: { recipientSources: ['REPORTER', 'REPRESENTATIVE'], deadlinePolicyId: deadlineId, ...options.policy },
+      deadlines: [{ policyId: deadlineId, trigger: 'PERSONAL_NOTICE' }],
+    },
+  );
+  const v = f.open(),
+    votes = [v.vote(f.officials[0], 'YES'), v.vote(f.officials[1], 'YES')];
+  const decision = v.issue(v.close(2), votes);
+  const recorder = { ...f.officials[0], principalId: id(), personId: id() };
+  const appointment = {
+    ...f.appointments[0],
+    appointmentId: id(),
+    personId: recorder.personId,
+    role: 'CLERK',
+    eligibleFunctions: ['RecordDecisionNotice'],
+  };
+  f.register(appointment);
+  function upload(content, kind) {
+    const bytes = Buffer.from(content);
+    const expectedDigest = 'sha256:' + createHash('sha256').update(bytes).digest('hex');
+    const doc = {
+      uploadId: id(),
+      expectedDigest,
+      expectedSize: String(bytes.length),
+      mediaType: 'text/plain',
+      scope: f.scope,
+    };
+    f.blobs.begin(f.workspace, recorder.principalId, doc, new Date(Date.now() + 86400000).toISOString());
+    f.blobs.put(f.workspace, recorder.principalId, doc.uploadId, 0, bytes.length, bytes);
+    f.blobs.complete(f.workspace, recorder.principalId, doc);
+    return { kind, digest: expectedDigest };
+  }
+  const proof = upload('Synthetic signed notice and receipt record', 'NOTICE_PROOF');
+  const reporter = f.receipt.reportedByRef;
+  const record = (notice, actor = recorder) => f.get(f.apply('RecordDecisionNotice', { notice }, actor), actor);
+  const status = () => f.store.get(f.workspace, recorder, 'decision-status', decision.decisionId);
+  const event = (event, recipients, sourceNoticeId = null) => ({
+    noticeId: id(),
+    caseId: f.caseId,
+    decisionId: decision.decisionId,
+    publicationId: null,
+    publicationPurpose: null,
+    recipientRefs: recipients,
+    channel: 'PERSONAL_DELIVERY',
+    purpose: 'DECISION_SERVICE',
+    legalTriggerPolicyId: null,
+    servedContentDigest: digest(decision),
+    fact: {
+      occurredAt: new Date(fixtureTime).toISOString(),
+      recordedAt: new Date(fixtureTime).toISOString(),
+      uncertaintyMs: null,
+      basis: 'DOCUMENT',
+      evidenceRefs: [proof],
+    },
+    service: {
+      event,
+      decisionRevision: decision.decisionRevision,
+      decisionDigest: digest(decision),
+      recordingAppointmentId: appointment.appointmentId,
+      appointmentGeneration: '0',
+      sourceNoticeId,
+      receivedByRef: event === 'RECEIVED' ? recipients[0] : null,
+      copyVerificationRefs: [],
+    },
+  });
+  return {
+    f,
+    decision,
+    recorder,
+    appointment,
+    proof,
+    reporter,
+    representative,
+    deadlineId,
+    record,
+    status,
+    event,
+    upload,
+  };
+}
+
+test('retains dispatch, refusal and individual receipts and changes only notice status without running a deadline', (t) => {
+  const n = notifiedCase(t),
+    initial = n.status();
+  const dispatch = n.event('DISPATCHED', [n.reporter, n.representative]);
+  const sent = n.record(dispatch);
+  assert.equal(sent.serviceEntry.recordedByPersonId, n.recorder.personId);
+  assert.equal(sent.serviceEntry.deadlineReview, 'NO_TRIGGER_FROM_DISPATCH');
+  assert.equal(sent.legalTriggerPolicyId, null);
+  assert.equal(n.status().noticeState, 'PENDING');
+  const resent = n.record({ ...dispatch, noticeId: id() });
+  assert.equal(resent.noticeId, sent.noticeId);
+  assert.deepEqual(n.status().noticeIds, [sent.noticeId]);
+  n.record(n.event('REFUSED', [n.representative], sent.noticeId));
+  assert.equal(n.status().noticeState, 'PENDING');
+  const actual = n.record(n.event('RECEIVED', [n.reporter], sent.noticeId));
+  assert.equal(actual.serviceEntry.applicableDeadlinePolicyId, n.deadlineId);
+  assert.equal(actual.serviceEntry.deadlineReview, 'OFFICIAL_REVIEW_REQUIRED');
+  assert.equal(actual.legalTriggerPolicyId, null);
+  assert.deepEqual(n.status().pendingNoticeRecipientRefs, [n.representative]);
+  assert.equal(n.status().noticeState, 'PARTIALLY_RECEIVED');
+  n.record(n.event('RECEIVED', [n.representative], sent.noticeId));
+  const final = n.status();
+  assert.equal(final.noticeState, 'RECIPIENTS_CONFIRMED');
+  assert.deepEqual(final.pendingNoticeRecipientRefs, []);
+  assert.equal(final.effectStatus, initial.effectStatus);
+  assert.equal(final.reviewStatus, initial.reviewStatus);
+  assert.equal(final.noticeIds.length, 4);
+  assert.equal(n.f.entries.getCase(n.f.workspace, n.f.clerk, n.f.caseId).caseRevision, '3');
+  const outbox = JSON.parse(
+    n.f.db
+      .prepare("SELECT record FROM procedure_records WHERE kind='decision-outbox' ORDER BY version DESC LIMIT 1")
+      .get().record,
+  );
+  assert.equal(outbox.noticeState, 'RECIPIENTS_CONFIRMED');
+  assert.equal(outbox.applicationState, 'PENDING');
+});
+test('unverified recipients, transport acknowledgements, wrong editions, incorrect dispatch links and proxy receipt claims cannot certify service', (t) => {
+  const n = notifiedCase(t);
+  const receipt = n.event('RECEIVED', [n.reporter]);
+  assert.throws(() => n.record({ ...receipt, recipientRefs: [id()] }), { code: 'NOTICE_RECIPIENT_UNVERIFIED' });
+  assert.throws(() => n.record({ ...receipt, service: { ...receipt.service, receivedByRef: n.representative } }), {
+    code: 'NOTICE_RECEIPT_MISMATCH',
+  });
+  assert.throws(() => n.record({ ...receipt, service: { ...receipt.service, decisionRevision: '30' } }), {
+    code: 'NOTICE_VERSION_MISMATCH',
+  });
+  assert.throws(() => n.record({ ...receipt, fact: { ...receipt.fact, basis: 'DEVICE' } }), {
+    code: 'NOTICE_EVIDENCE_REQUIRED',
+  });
+  assert.throws(() => n.record({ ...receipt, fact: { ...receipt.fact, evidenceRefs: [] } }), {
+    code: 'NOTICE_EVIDENCE_REQUIRED',
+  });
+  assert.throws(() => n.record({ ...receipt, service: { ...receipt.service, sourceNoticeId: id() } }), {
+    code: 'NOTICE_DISPATCH_MISMATCH',
+  });
+  assert.throws(() => n.record({ ...receipt, channel: 'OFFICIAL_BOARD' }), { code: 'NOTICE_POLICY_MISMATCH' });
+  const copy = n.upload('Synthetic copy of the issued decision', 'DOCUMENT');
+  assert.throws(() => n.record({ ...receipt, servedContentDigest: copy.digest }), { code: 'NOTICE_COPY_UNVERIFIED' });
+  const verified = n.record({
+    ...receipt,
+    servedContentDigest: copy.digest,
+    service: { ...receipt.service, copyVerificationRefs: [n.proof] },
+  });
+  assert.equal(verified.servedContentDigest, copy.digest);
+  assert.equal(verified.service.decisionDigest, digest(n.decision));
+});
+test('records service after issuing appointments end using the issued policy and current clerk appointment, and enforces case grants at read time', (t) => {
+  const n = notifiedCase(t, { policy: { recipientSources: undefined } });
+  for (const app of n.f.appointments)
+    n.f.register({ ...app, generation: '1', endedAt: new Date(fixtureTime).toISOString() });
+  n.f.store.resolvePolicy = () => {
+    throw new Error('The current adoption differs');
+  };
+  const saved = n.record(n.event('RECEIVED', [n.reporter]));
+  assert.equal(n.status().noticeState, 'RECIPIENT_REVIEW_REQUIRED');
+  assert.equal(
+    n.f.store.get(n.f.workspace, n.recorder, 'decisions', n.decision.decisionId).decisionId,
+    n.decision.decisionId,
+  );
+  assert.throws(() => n.f.store.get(n.f.workspace, { ...n.recorder, caseIds: [] }, 'notices', saved.noticeId), {
+    status: 404,
+  });
+  n.f.register({ ...n.appointment, generation: '1', endedAt: new Date(fixtureTime).toISOString() });
+  assert.throws(() => n.record(n.event('DISPATCHED', [n.reporter])), { code: 'NOTICE_MANDATE_REQUIRED' });
+  assert.throws(() => n.f.store.get(n.f.workspace, n.recorder, 'notices', saved.noticeId), {
+    code: 'MANDATE_REQUIRED',
+  });
+});
+test('notice and pending work share the outer transaction', (t) => {
+  const n = notifiedCase(t);
+  const before = n.status();
+  n.f.db.exec(
+    "CREATE TRIGGER fail_notice_outbox BEFORE INSERT ON procedure_records WHEN new.kind='decision-outbox' BEGIN SELECT RAISE(ABORT,'test write failure'); END",
+  );
+  assert.throws(() => n.record(n.event('RECEIVED', [n.reporter])), /test write failure/);
+  assert.deepEqual(n.status(), before);
+  assert.deepEqual(n.f.store.list(n.f.workspace, n.recorder, 'notices', null, 10), []);
+});

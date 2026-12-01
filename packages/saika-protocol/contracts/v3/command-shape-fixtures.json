@@ -1,0 +1,2191 @@
+[
+  {
+    "operation": "CreateCell",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-000000000001",
+      "commandId": "00000000-0000-0000-0000-000000000002",
+      "targetId": "00000000-0000-0000-0000-000000000003",
+      "operation": "CreateCell",
+      "payload": {
+        "planId": "00000000-0000-0000-0000-000000000004",
+        "policyId": "00000000-0000-0000-0000-000000000005"
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "AmendCollectionPlan",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-000000000006",
+      "commandId": "00000000-0000-0000-0000-000000000007",
+      "targetId": "00000000-0000-0000-0000-000000000008",
+      "operation": "AmendCollectionPlan",
+      "payload": {
+        "oldPlanId": "00000000-0000-0000-0000-000000000009",
+        "additions": [],
+        "reason": "x",
+        "evidenceRefs": []
+      },
+      "expiresAt": "2026-11-13T00:00:00Z",
+      "expectedControlRevision": "0"
+    }
+  },
+  {
+    "operation": "ClaimResource",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-00000000000a",
+      "commandId": "00000000-0000-0000-0000-00000000000b",
+      "targetId": "00000000-0000-0000-0000-00000000000c",
+      "operation": "ClaimResource",
+      "payload": {
+        "resourceId": "00000000-0000-0000-0000-00000000000d",
+        "ownerCellId": "00000000-0000-0000-0000-00000000000e",
+        "requestedGeneration": "0"
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "ConfirmBinding",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-00000000000f",
+      "commandId": "00000000-0000-0000-0000-000000000010",
+      "targetId": "00000000-0000-0000-0000-000000000011",
+      "operation": "ConfirmBinding",
+      "payload": {
+        "claimId": "00000000-0000-0000-0000-000000000012",
+        "bindingSegment": {
+          "segmentId": "00000000-0000-0000-0000-000000000013",
+          "attemptId": "00000000-0000-0000-0000-000000000014",
+          "bindingId": "00000000-0000-0000-0000-000000000015",
+          "sourceInstanceId": "00000000-0000-0000-0000-000000000016",
+          "sourceGeneration": "00000000-0000-0000-0000-000000000017",
+          "streamId": "00000000-0000-0000-0000-000000000018",
+          "firstSeq": "1",
+          "requirement": "REQUIRED",
+          "closureBasisAllowed": []
+        },
+        "captureAckId": "00000000-0000-0000-0000-000000000019"
+      },
+      "expiresAt": "2026-11-13T00:00:00Z",
+      "expectedControlRevision": "0"
+    }
+  },
+  {
+    "operation": "PrepareStep",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-00000000001a",
+      "commandId": "00000000-0000-0000-0000-00000000001b",
+      "targetId": "00000000-0000-0000-0000-00000000001c",
+      "operation": "PrepareStep",
+      "payload": {
+        "planDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "stepId": "00000000-0000-0000-0000-00000000001d",
+        "runId": "00000000-0000-0000-0000-00000000001e",
+        "lifecycleEpoch": "0"
+      },
+      "expiresAt": "2026-11-13T00:00:00Z",
+      "expectedControlRevision": "0"
+    }
+  },
+  {
+    "operation": "AuthorizeStep",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-00000000001f",
+      "commandId": "00000000-0000-0000-0000-000000000020",
+      "targetId": "00000000-0000-0000-0000-000000000021",
+      "operation": "AuthorizeStep",
+      "payload": {
+        "planDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "stepId": "00000000-0000-0000-0000-000000000022",
+        "readinessToken": "x",
+        "runId": "00000000-0000-0000-0000-000000000023",
+        "lifecycleEpoch": "0"
+      },
+      "expiresAt": "2026-11-13T00:00:00Z",
+      "expectedControlRevision": "0"
+    }
+  },
+  {
+    "operation": "RequestStop",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-000000000024",
+      "commandId": "00000000-0000-0000-0000-000000000025",
+      "targetId": "00000000-0000-0000-0000-000000000026",
+      "operation": "RequestStop",
+      "payload": {
+        "stopId": "00000000-0000-0000-0000-000000000027",
+        "scope": {
+          "kind": "CELL",
+          "id": "00000000-0000-0000-0000-000000000028"
+        },
+        "reason": "x"
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "ClearStop",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-000000000029",
+      "commandId": "00000000-0000-0000-0000-00000000002a",
+      "targetId": "00000000-0000-0000-0000-00000000002b",
+      "operation": "ClearStop",
+      "payload": {
+        "stopId": "00000000-0000-0000-0000-00000000002c",
+        "reason": "x",
+        "evidenceRefs": []
+      },
+      "expiresAt": "2026-11-13T00:00:00Z",
+      "expectedControlRevision": "0"
+    }
+  },
+  {
+    "operation": "ResumeStep",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-00000000002d",
+      "commandId": "00000000-0000-0000-0000-00000000002e",
+      "targetId": "00000000-0000-0000-0000-00000000002f",
+      "operation": "ResumeStep",
+      "payload": {
+        "planDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "stepId": "00000000-0000-0000-0000-000000000030",
+        "readinessToken": "x",
+        "runId": "00000000-0000-0000-0000-000000000031",
+        "lifecycleEpoch": "0"
+      },
+      "expiresAt": "2026-11-13T00:00:00Z",
+      "expectedControlRevision": "0"
+    }
+  },
+  {
+    "operation": "EndStep",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-000000000032",
+      "commandId": "00000000-0000-0000-0000-000000000033",
+      "targetId": "00000000-0000-0000-0000-000000000034",
+      "operation": "EndStep",
+      "payload": {
+        "stepId": "00000000-0000-0000-0000-000000000035",
+        "reason": "x",
+        "runId": "00000000-0000-0000-0000-000000000036",
+        "lifecycleEpoch": "0"
+      },
+      "expiresAt": "2026-11-13T00:00:00Z",
+      "expectedControlRevision": "0"
+    }
+  },
+  {
+    "operation": "SubmitCaptureSeal",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-000000000037",
+      "commandId": "00000000-0000-0000-0000-000000000038",
+      "targetId": "00000000-0000-0000-0000-000000000039",
+      "operation": "SubmitCaptureSeal",
+      "payload": {
+        "seal": {
+          "sealId": "00000000-0000-0000-0000-00000000003a",
+          "segmentId": "00000000-0000-0000-0000-00000000003b",
+          "streamId": "00000000-0000-0000-0000-00000000003c",
+          "sourceGeneration": "00000000-0000-0000-0000-00000000003d",
+          "firstSeq": "1",
+          "finalSeq": "0",
+          "sealRevision": "1",
+          "basis": "DEVICE_SEAL",
+          "evidenceRefs": [],
+          "supersedesSealId": "00000000-0000-0000-0000-00000000003e"
+        }
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "ApproveCandidate",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-00000000003f",
+      "commandId": "00000000-0000-0000-0000-000000000040",
+      "targetId": "00000000-0000-0000-0000-000000000041",
+      "operation": "ApproveCandidate",
+      "payload": {
+        "candidateId": "00000000-0000-0000-0000-000000000042",
+        "candidateDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "WithdrawPublication",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-000000000043",
+      "commandId": "00000000-0000-0000-0000-000000000044",
+      "targetId": "00000000-0000-0000-0000-000000000045",
+      "operation": "WithdrawPublication",
+      "payload": {
+        "publicationId": "00000000-0000-0000-0000-000000000046",
+        "reason": "x"
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "SubmitVenueResult",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-000000000047",
+      "commandId": "00000000-0000-0000-0000-000000000048",
+      "targetId": "00000000-0000-0000-0000-000000000049",
+      "operation": "SubmitVenueResult",
+      "payload": {
+        "submissionId": "00000000-0000-0000-0000-00000000004a",
+        "expectedMeetRevision": "0",
+        "manifest": {
+          "meetId": "00000000-0000-0000-0000-00000000004b",
+          "venueId": "00000000-0000-0000-0000-00000000004c",
+          "entryIds": [],
+          "resultRevisionIds": [],
+          "dependencies": [],
+          "unresolvedCaseIds": [],
+          "artifactRefs": []
+        }
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "BeginRecovery",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-00000000004d",
+      "commandId": "00000000-0000-0000-0000-00000000004e",
+      "targetId": "00000000-0000-0000-0000-00000000004f",
+      "operation": "BeginRecovery",
+      "payload": {
+        "recoveryJobId": "00000000-0000-0000-0000-000000000050",
+        "backupManifestDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "CommitOwnerTransfer",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-000000000051",
+      "commandId": "00000000-0000-0000-0000-000000000052",
+      "targetId": "00000000-0000-0000-0000-000000000053",
+      "operation": "CommitOwnerTransfer",
+      "payload": {
+        "transferId": "00000000-0000-0000-0000-000000000054",
+        "isolationEvidence": [],
+        "newOwnerEpoch": "00000000-0000-0000-0000-000000000055"
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "ApplyAssessmentDecision",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-000000000056",
+      "commandId": "00000000-0000-0000-0000-000000000057",
+      "targetId": "00000000-0000-0000-0000-000000000058",
+      "operation": "ApplyAssessmentDecision",
+      "payload": {
+        "decisionId": "00000000-0000-0000-0000-000000000059",
+        "effectId": "00000000-0000-0000-0000-00000000005a",
+        "expectedAssessmentRevision": "0",
+        "assessment": {
+          "disposition": "ACCEPTED",
+          "score": {
+            "scale": "INTEGER",
+            "value": 0
+          },
+          "ruleFingerprint": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "engineDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "reason": "x",
+          "evidenceRefs": []
+        }
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "IssuePreliminaryResults",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-00000000005b",
+      "commandId": "00000000-0000-0000-0000-00000000005c",
+      "targetId": "00000000-0000-0000-0000-00000000005d",
+      "operation": "IssuePreliminaryResults",
+      "payload": {
+        "candidateId": "00000000-0000-0000-0000-00000000005e",
+        "candidateDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "expectedPublicationRevision": "0",
+        "caseCoverageId": "00000000-0000-0000-0000-00000000005f",
+        "authorityEvidenceId": "00000000-0000-0000-0000-000000000060"
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "CertifyFinalResults",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-000000000061",
+      "commandId": "00000000-0000-0000-0000-000000000062",
+      "targetId": "00000000-0000-0000-0000-000000000063",
+      "operation": "CertifyFinalResults",
+      "payload": {
+        "candidateId": "00000000-0000-0000-0000-000000000064",
+        "candidateDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "expectedPublicationRevision": "0",
+        "caseCoverageId": "00000000-0000-0000-0000-000000000065",
+        "authorityEvidenceId": "00000000-0000-0000-0000-000000000066"
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "RecordFinalsDeclaration",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-000000000067",
+      "commandId": "00000000-0000-0000-0000-000000000068",
+      "targetId": "00000000-0000-0000-0000-000000000069",
+      "operation": "RecordFinalsDeclaration",
+      "payload": {
+        "candidateId": "00000000-0000-0000-0000-00000000006a",
+        "candidateDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "expectedPublicationRevision": "0",
+        "caseCoverageId": "00000000-0000-0000-0000-00000000006b",
+        "authorityEvidenceId": "00000000-0000-0000-0000-00000000006c"
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "BeginResourceRelease",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-00000000006d",
+      "commandId": "00000000-0000-0000-0000-00000000006e",
+      "targetId": "00000000-0000-0000-0000-00000000006f",
+      "operation": "BeginResourceRelease",
+      "payload": {
+        "claimId": "00000000-0000-0000-0000-000000000070",
+        "expectedClaimRevision": "0",
+        "claimEpoch": "0",
+        "reason": "x"
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "ConfirmResourceReleased",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-000000000071",
+      "commandId": "00000000-0000-0000-0000-000000000072",
+      "targetId": "00000000-0000-0000-0000-000000000073",
+      "operation": "ConfirmResourceReleased",
+      "payload": {
+        "claimId": "00000000-0000-0000-0000-000000000074",
+        "expectedClaimRevision": "0",
+        "claimEpoch": "0",
+        "captureStopEvidence": [],
+        "isolationEvidence": []
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "CreateRun",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-000000000075",
+      "commandId": "00000000-0000-0000-0000-000000000076",
+      "targetId": "00000000-0000-0000-0000-000000000077",
+      "operation": "CreateRun",
+      "payload": {
+        "runId": "00000000-0000-0000-0000-000000000078",
+        "cellId": "00000000-0000-0000-0000-000000000079",
+        "coursePlanId": "00000000-0000-0000-0000-00000000007a",
+        "collectionPlanId": "00000000-0000-0000-0000-00000000007b",
+        "ruleManifestId": "00000000-0000-0000-0000-00000000007c",
+        "lifecycleEpoch": "0"
+      },
+      "expiresAt": "2026-11-13T00:00:00Z",
+      "expectedControlRevision": "0"
+    }
+  },
+  {
+    "operation": "AdvanceStep",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-00000000007d",
+      "commandId": "00000000-0000-0000-0000-00000000007e",
+      "targetId": "00000000-0000-0000-0000-00000000007f",
+      "operation": "AdvanceStep",
+      "payload": {
+        "runId": "00000000-0000-0000-0000-000000000080",
+        "fromStepId": "00000000-0000-0000-0000-000000000081",
+        "toStepId": "00000000-0000-0000-0000-000000000082",
+        "planDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "lifecycleEpoch": "0"
+      },
+      "expiresAt": "2026-11-13T00:00:00Z",
+      "expectedControlRevision": "0"
+    }
+  },
+  {
+    "operation": "ChangeRunLifecycle",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-000000000083",
+      "commandId": "00000000-0000-0000-0000-000000000084",
+      "targetId": "00000000-0000-0000-0000-000000000085",
+      "operation": "ChangeRunLifecycle",
+      "payload": {
+        "runId": "00000000-0000-0000-0000-000000000086",
+        "action": "POSTPONE",
+        "expectedLifecycleEpoch": "0",
+        "decisionId": "00000000-0000-0000-0000-000000000087",
+        "reason": "x"
+      },
+      "expiresAt": "2026-11-13T00:00:00Z",
+      "expectedControlRevision": "0"
+    }
+  },
+  {
+    "operation": "CreateResumptionRun",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-000000000088",
+      "commandId": "00000000-0000-0000-0000-000000000089",
+      "targetId": "00000000-0000-0000-0000-00000000008a",
+      "operation": "CreateResumptionRun",
+      "payload": {
+        "oldRunId": "00000000-0000-0000-0000-00000000008b",
+        "newRunId": "00000000-0000-0000-0000-00000000008c",
+        "decisionId": "00000000-0000-0000-0000-00000000008d",
+        "newRuleManifestId": "00000000-0000-0000-0000-00000000008e",
+        "newCollectionPlanId": "00000000-0000-0000-0000-00000000008f"
+      },
+      "expiresAt": "2026-11-13T00:00:00Z",
+      "expectedControlRevision": "0"
+    }
+  },
+  {
+    "operation": "ConfirmRuleManifest",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-000000000090",
+      "commandId": "00000000-0000-0000-0000-000000000091",
+      "targetId": "00000000-0000-0000-0000-000000000092",
+      "operation": "ConfirmRuleManifest",
+      "payload": {
+        "manifest": {
+          "manifestId": "00000000-0000-0000-0000-000000000093",
+          "revision": "0",
+          "scope": {
+            "meetId": "00000000-0000-0000-0000-000000000094",
+            "coverage": "MEET",
+            "eventIds": [],
+            "roundIds": [],
+            "cellIds": [],
+            "attemptIds": []
+          },
+          "jurisdiction": "ISSF",
+          "documents": [
+            {
+              "documentId": "00000000-0000-0000-0000-000000000095",
+              "documentDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+              "edition": "x",
+              "clause": "x",
+              "applicabilityId": "00000000-0000-0000-0000-000000000096",
+              "verification": "TEXT_VERIFIED"
+            }
+          ],
+          "scoreAuthority": "DEVICE_REPORTED",
+          "procedureBundleDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "calculationBundleDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "verifiedByAppointmentIds": [
+            "00000000-0000-0000-0000-000000000098"
+          ],
+          "activation": "RESEARCH_ONLY",
+          "authorityPolicyPins": [
+            {
+              "policyId": "00000000-0000-0000-0000-00000000009c",
+              "policyRevision": "0",
+              "policyDigest": "sha256:f52099fc639e4d76a3e0da33e7ca1bc860a295265fee0b0695a1ecf94e551e09"
+            }
+          ]
+        },
+        "expectedManifestRevision": "0"
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "RegisterAuthorityPolicy",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-000000000099",
+      "commandId": "00000000-0000-0000-0000-00000000009a",
+      "targetId": "00000000-0000-0000-0000-00000000009b",
+      "operation": "RegisterAuthorityPolicy",
+      "payload": {
+        "policy": {
+          "policyId": "00000000-0000-0000-0000-00000000009c",
+          "policyRevision": "0",
+          "eventRuleManifestId": "00000000-0000-0000-0000-000000000093",
+          "decisionKind": "x",
+          "authorityRoles": [
+            "TECHNICAL_DELEGATE"
+          ],
+          "scope": {
+            "meetId": "00000000-0000-0000-0000-000000000094",
+            "coverage": "MEET",
+            "eventIds": [],
+            "roundIds": [],
+            "cellIds": [],
+            "attemptIds": []
+          },
+          "method": "INDIVIDUAL",
+          "minimumDistinctMembers": 1,
+          "requiredSeats": [],
+          "quorumBasis": "FIXED_APPOINTED",
+          "quorumRequired": 1,
+          "majorityBasis": "ELIGIBLE_MEMBERS",
+          "approvalMethod": "STRICT_MAJORITY",
+          "abstentionHandling": "COUNT_IN_DENOMINATOR",
+          "tiePolicy": "NO_DECISION",
+          "requiredConsultationRoles": [],
+          "permittedEffectKinds": [],
+          "appealPolicyId": "00000000-0000-0000-0000-00000000009f",
+          "ruleRefs": [
+            {
+              "documentId": "00000000-0000-0000-0000-0000000000a0",
+              "documentDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+              "edition": "x",
+              "clause": "x",
+              "applicabilityId": "00000000-0000-0000-0000-0000000000a1",
+              "verification": "TEXT_VERIFIED"
+            }
+          ],
+          "activation": "UNVERIFIED",
+          "noticePolicyId": "00000000-0000-0000-0000-000000000114"
+        },
+        "approvalEvidence": [
+          {
+            "kind": "RULE_EXTRACT",
+            "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+          }
+        ]
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "RegisterOfficialAppointment",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-0000000000a2",
+      "commandId": "00000000-0000-0000-0000-0000000000a3",
+      "targetId": "00000000-0000-0000-0000-0000000000a4",
+      "operation": "RegisterOfficialAppointment",
+      "payload": {
+        "appointment": {
+          "appointmentId": "00000000-0000-0000-0000-0000000000a5",
+          "personId": "00000000-0000-0000-0000-0000000000a6",
+          "role": "TECHNICAL_DELEGATE",
+          "scope": {
+            "meetId": "00000000-0000-0000-0000-0000000000a7",
+            "coverage": "MEET",
+            "eventIds": [],
+            "roundIds": [],
+            "cellIds": [],
+            "attemptIds": []
+          },
+          "validFrom": "2026-11-13T00:00:00Z",
+          "validUntil": "2027-12-31T23:59:59Z",
+          "generation": "0",
+          "appointingAuthorityId": "00000000-0000-0000-0000-0000000000a8",
+          "basis": [
+            {
+              "documentId": "00000000-0000-0000-0000-0000000000a9",
+              "documentDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+              "edition": "x",
+              "clause": "x",
+              "applicabilityId": "00000000-0000-0000-0000-0000000000aa",
+              "verification": "TEXT_VERIFIED"
+            }
+          ],
+          "instrumentRefs": [],
+          "eligibleFunctions": []
+        }
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "EndOfficialAppointment",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-0000000000ab",
+      "commandId": "00000000-0000-0000-0000-0000000000ac",
+      "targetId": "00000000-0000-0000-0000-0000000000ad",
+      "operation": "EndOfficialAppointment",
+      "payload": {
+        "appointmentId": "00000000-0000-0000-0000-0000000000ae",
+        "expectedGeneration": "0",
+        "effectiveAt": "2026-11-13T00:00:00Z",
+        "reason": "x",
+        "evidenceRefs": []
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "RecordDelegation",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-0000000000af",
+      "commandId": "00000000-0000-0000-0000-0000000000b0",
+      "targetId": "00000000-0000-0000-0000-0000000000b1",
+      "operation": "RecordDelegation",
+      "payload": {
+        "parentAppointmentId": "00000000-0000-0000-0000-0000000000b2",
+        "delegateAppointmentId": "00000000-0000-0000-0000-0000000000b3",
+        "permittedFunctions": [
+          "x"
+        ],
+        "validUntil": "2026-11-13T00:00:00Z",
+        "ruleRefs": [
+          {
+            "documentId": "00000000-0000-0000-0000-0000000000b4",
+            "documentDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+            "edition": "x",
+            "clause": "x",
+            "applicabilityId": "00000000-0000-0000-0000-0000000000b5",
+            "verification": "TEXT_VERIFIED"
+          }
+        ],
+        "evidenceRefs": []
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "RecordConflictDeclaration",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-0000000000b6",
+      "commandId": "00000000-0000-0000-0000-0000000000b7",
+      "targetId": "00000000-0000-0000-0000-0000000000b8",
+      "operation": "RecordConflictDeclaration",
+      "payload": {
+        "caseId": "00000000-0000-0000-0000-0000000000b9",
+        "appointmentId": "00000000-0000-0000-0000-0000000000ba",
+        "relationship": "x",
+        "evidenceRefs": []
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "ResolveConflictDeclaration",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-0000000000bb",
+      "commandId": "00000000-0000-0000-0000-0000000000bc",
+      "targetId": "00000000-0000-0000-0000-0000000000bd",
+      "operation": "ResolveConflictDeclaration",
+      "payload": {
+        "declarationId": "00000000-0000-0000-0000-0000000000be",
+        "authorityPolicyId": "00000000-0000-0000-0000-0000000000bf",
+        "outcome": "RECUSED",
+        "reason": "x",
+        "evidenceRefs": []
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "ConstitutePanel",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-0000000000c0",
+      "commandId": "00000000-0000-0000-0000-0000000000c1",
+      "targetId": "00000000-0000-0000-0000-0000000000c2",
+      "operation": "ConstitutePanel",
+      "payload": {
+        "snapshot": {
+          "panelId": "00000000-0000-0000-0000-0000000000c3",
+          "panelRevision": "0",
+          "caseId": "00000000-0000-0000-0000-0000000000c4",
+          "procedurePolicyId": "00000000-0000-0000-0000-0000000000c5",
+          "memberAppointmentIds": [
+            "00000000-0000-0000-0000-0000000000c6"
+          ],
+          "presentPersonIds": [],
+          "recusedPersonIds": [],
+          "chairPersonId": "00000000-0000-0000-0000-0000000000c7",
+          "evidenceCutDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "panelDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "policyRevision": "0",
+          "appointmentGenerations": [
+            {
+              "appointmentId": "00000000-0000-0000-0000-0000000000c6",
+              "generation": "0"
+            }
+          ],
+          "conflictReviewedPersonIds": []
+        },
+        "constitutionEvidence": []
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "ReplacePanelMember",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-0000000000c8",
+      "commandId": "00000000-0000-0000-0000-0000000000c9",
+      "targetId": "00000000-0000-0000-0000-0000000000ca",
+      "operation": "ReplacePanelMember",
+      "payload": {
+        "panelId": "00000000-0000-0000-0000-0000000000cb",
+        "expectedPanelRevision": "0",
+        "oldAppointmentId": "00000000-0000-0000-0000-0000000000cc",
+        "newAppointmentId": "00000000-0000-0000-0000-0000000000cd",
+        "reason": "x",
+        "evidenceRefs": []
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "RecordCaseReceipt",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-0000000000ce",
+      "commandId": "00000000-0000-0000-0000-0000000000cf",
+      "targetId": "00000000-0000-0000-0000-0000000000d0",
+      "operation": "RecordCaseReceipt",
+      "payload": {
+        "caseId": "00000000-0000-0000-0000-0000000000d1",
+        "caseKind": "SCORE_PROTEST",
+        "scope": {
+          "meetId": "00000000-0000-0000-0000-0000000000d2",
+          "coverage": "MEET",
+          "eventIds": [],
+          "roundIds": [],
+          "cellIds": [],
+          "attemptIds": []
+        },
+        "reportedByRef": "00000000-0000-0000-0000-0000000000d3",
+        "facts": "x",
+        "receiptEvidence": {
+          "occurredAt": "2026-11-13T00:00:00Z",
+          "recordedAt": "2026-11-13T00:00:00Z",
+          "uncertaintyMs": "0",
+          "basis": "OFFICIAL_ATTESTATION",
+          "evidenceRefs": []
+        },
+        "requestedRelief": "x",
+        "evidenceRefs": [],
+        "reporterDescription": null,
+        "representation": null,
+        "receivedByPersonId": "00000000-0000-0000-0000-0000000000d4",
+        "incidentTime": null,
+        "reportedTime": {
+          "occurredAt": "2026-11-13T00:00:00Z",
+          "recordedAt": "2026-11-13T00:00:00Z",
+          "uncertaintyMs": "0",
+          "basis": "OFFICIAL_ATTESTATION",
+          "evidenceRefs": []
+        },
+        "synchronizedAt": null,
+        "language": "ja",
+        "medium": "PAPER",
+        "sourceReceiptNumber": null
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "RouteCase",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-0000000000d4",
+      "commandId": "00000000-0000-0000-0000-0000000000d5",
+      "targetId": "00000000-0000-0000-0000-0000000000d6",
+      "operation": "RouteCase",
+      "payload": {
+        "caseId": "00000000-0000-0000-0000-0000000000d7",
+        "expectedCaseRevision": "0",
+        "policyId": "00000000-0000-0000-0000-0000000000d8",
+        "bodyId": "00000000-0000-0000-0000-0000000000d9",
+        "routeReason": "x",
+        "admissibility": "UNDECIDED"
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "LinkCases",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-0000000000da",
+      "commandId": "00000000-0000-0000-0000-0000000000db",
+      "targetId": "00000000-0000-0000-0000-0000000000dc",
+      "operation": "LinkCases",
+      "payload": {
+        "caseIds": [
+          "00000000-0000-0000-0000-0000000000dd",
+          "00000000-0000-0000-0000-0000000000de"
+        ],
+        "relation": "SAME_INCIDENT",
+        "reason": "x"
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "RecordPartySubmission",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-0000000000df",
+      "commandId": "00000000-0000-0000-0000-0000000000e0",
+      "targetId": "00000000-0000-0000-0000-0000000000e1",
+      "operation": "RecordPartySubmission",
+      "payload": {
+        "caseId": "00000000-0000-0000-0000-0000000000e2",
+        "expectedCaseRevision": "0",
+        "partyId": "00000000-0000-0000-0000-0000000000e3",
+        "submissionKind": "TRANSLATION",
+        "text": "x",
+        "evidenceRefs": [],
+        "received": {
+          "occurredAt": "2026-11-13T00:00:00Z",
+          "recordedAt": "2026-11-13T00:00:00Z",
+          "uncertaintyMs": "0",
+          "basis": "OFFICIAL_ATTESTATION",
+          "evidenceRefs": []
+        },
+        "translation": {
+          "originalDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "sourceLanguage": "ja",
+          "targetLanguage": "en",
+          "translatorPersonId": "00000000-0000-0000-0000-0000000000e3",
+          "translationRevision": "1",
+          "confirmation": "UNCONFIRMED"
+        }
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "FreezeCaseRecord",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-0000000000e4",
+      "commandId": "00000000-0000-0000-0000-0000000000e5",
+      "targetId": "00000000-0000-0000-0000-0000000000e6",
+      "operation": "FreezeCaseRecord",
+      "payload": {
+        "caseId": "00000000-0000-0000-0000-0000000000e7",
+        "expectedCaseRevision": "0",
+        "evidenceIds": [],
+        "partySubmissionIds": [],
+        "scope": {
+          "meetId": "00000000-0000-0000-0000-0000000000e8",
+          "coverage": "MEET",
+          "eventIds": [],
+          "roundIds": [],
+          "cellIds": [],
+          "attemptIds": []
+        }
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "OpenDeliberation",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-0000000000e9",
+      "commandId": "00000000-0000-0000-0000-0000000000ea",
+      "targetId": "00000000-0000-0000-0000-0000000000eb",
+      "operation": "OpenDeliberation",
+      "payload": {
+        "caseId": "00000000-0000-0000-0000-0000000000ec",
+        "panelId": "00000000-0000-0000-0000-0000000000ed",
+        "authorityPolicyId": "00000000-0000-0000-0000-0000000000ee",
+        "evidenceCutDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "proposalId": "00000000-0000-0000-0000-0000000000ef"
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "RecordBallot",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-0000000000f0",
+      "commandId": "00000000-0000-0000-0000-0000000000f1",
+      "targetId": "00000000-0000-0000-0000-0000000000f2",
+      "operation": "RecordBallot",
+      "payload": {
+        "ballot": {
+          "ballotId": "00000000-0000-0000-0000-0000000000f3",
+          "panelId": "00000000-0000-0000-0000-0000000000f4",
+          "panelRevision": "0",
+          "decisionProposalDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "evidenceCutDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "choice": "YES",
+          "comment": "x",
+          "replacesBallotId": null
+        }
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "RecordCastingVote",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-0000000000f5",
+      "commandId": "00000000-0000-0000-0000-0000000000f6",
+      "targetId": "00000000-0000-0000-0000-0000000000f7",
+      "operation": "RecordCastingVote",
+      "payload": {
+        "castingVote": {
+          "castingVoteId": "00000000-0000-0000-0000-0000000000f8",
+          "panelId": "00000000-0000-0000-0000-0000000000f9",
+          "panelRevision": "0",
+          "proposalDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "evidenceCutDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "choice": "YES",
+          "ruleBasis": {
+            "documentId": "00000000-0000-0000-0000-0000000000fa",
+            "documentDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+            "edition": "x",
+            "clause": "x",
+            "applicabilityId": "00000000-0000-0000-0000-0000000000fb",
+            "verification": "TEXT_VERIFIED"
+          },
+          "ballotCutId": "00000000-0000-0000-0000-0000000000f6",
+          "ballotCutDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "RecordConsultation",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-0000000000fc",
+      "commandId": "00000000-0000-0000-0000-0000000000fd",
+      "targetId": "00000000-0000-0000-0000-0000000000fe",
+      "operation": "RecordConsultation",
+      "payload": {
+        "caseId": "00000000-0000-0000-0000-0000000000ff",
+        "consultedAppointmentId": "00000000-0000-0000-0000-000000000100",
+        "response": "x",
+        "received": {
+          "occurredAt": "2026-11-13T00:00:00Z",
+          "recordedAt": "2026-11-13T00:00:00Z",
+          "uncertaintyMs": "0",
+          "basis": "OFFICIAL_ATTESTATION",
+          "evidenceRefs": []
+        },
+        "evidenceRefs": [],
+        "proposalId": "00000000-0000-0000-0000-0000000000ef",
+        "proposalDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "evidenceCutDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "appointmentGeneration": "0"
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "DraftDecision",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-000000000101",
+      "commandId": "00000000-0000-0000-0000-000000000102",
+      "targetId": "00000000-0000-0000-0000-000000000103",
+      "operation": "DraftDecision",
+      "payload": {
+        "proposal": {
+          "proposalId": "00000000-0000-0000-0000-000000000104",
+          "caseId": "00000000-0000-0000-0000-000000000105",
+          "expectedCaseRevision": "0",
+          "procedurePolicyId": "00000000-0000-0000-0000-000000000106",
+          "ruleManifestDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "factsDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "evidenceCutId": "00000000-0000-0000-0000-000000000107",
+          "evidenceCutDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "findings": "x",
+          "reasoning": "x",
+          "ruleRefs": [
+            {
+              "documentId": "00000000-0000-0000-0000-000000000108",
+              "documentDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+              "edition": "x",
+              "clause": "x",
+              "applicabilityId": "00000000-0000-0000-0000-000000000109",
+              "verification": "TEXT_VERIFIED"
+            }
+          ],
+          "scope": {
+            "meetId": "00000000-0000-0000-0000-00000000010a",
+            "coverage": "MEET",
+            "eventIds": [],
+            "roundIds": [],
+            "cellIds": [],
+            "attemptIds": []
+          },
+          "affectedTargets": [
+            {
+              "targetId": "00000000-0000-0000-0000-00000000010b",
+              "targetKind": "ATTEMPT",
+              "ownerNodeId": "00000000-0000-0000-0000-00000000010c",
+              "ownerEpoch": "00000000-0000-0000-0000-00000000010d",
+              "expectedRevision": "0"
+            }
+          ],
+          "effects": [
+            {
+              "effectId": "00000000-0000-0000-0000-00000000010e",
+              "kind": "SET_SLOT_DISPOSITION",
+              "target": {
+                "targetId": "00000000-0000-0000-0000-00000000010b",
+                "targetKind": "ATTEMPT",
+                "ownerNodeId": "00000000-0000-0000-0000-00000000010c",
+                "ownerEpoch": "00000000-0000-0000-0000-00000000010d",
+                "expectedRevision": "0"
+              },
+              "payload": {
+                "slotId": "00000000-0000-0000-0000-000000000112",
+                "assessmentId": "00000000-0000-0000-0000-000000000113",
+                "disposition": "ADOPT",
+                "score": {
+                  "scale": "INTEGER",
+                  "value": 0
+                }
+              }
+            }
+          ],
+          "noticePolicyId": "00000000-0000-0000-0000-000000000114",
+          "appealPolicyId": "00000000-0000-0000-0000-000000000115",
+          "proposalDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "IssueDecision",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-000000000116",
+      "commandId": "00000000-0000-0000-0000-000000000117",
+      "targetId": "00000000-0000-0000-0000-000000000118",
+      "operation": "IssueDecision",
+      "payload": {
+        "proposalId": "00000000-0000-0000-0000-000000000119",
+        "proposalDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "expectedCaseRevision": "0",
+        "authority": {
+          "policyId": "00000000-0000-0000-0000-00000000011a",
+          "policyRevision": "0",
+          "appointmentIds": [
+            "00000000-0000-0000-0000-00000000011b"
+          ],
+          "panelSnapshotId": "00000000-0000-0000-0000-00000000011c",
+          "ballotIds": [],
+          "castingVoteId": "00000000-0000-0000-0000-00000000011d",
+          "consultationIds": [],
+          "externalVerificationId": "00000000-0000-0000-0000-00000000011e"
+        },
+        "expectedDecisionHeadId": "00000000-0000-0000-0000-00000000011f"
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "RecordExternalDecisionEvidence",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-000000000120",
+      "commandId": "00000000-0000-0000-0000-000000000121",
+      "targetId": "00000000-0000-0000-0000-000000000122",
+      "operation": "RecordExternalDecisionEvidence",
+      "payload": {
+        "caseId": "00000000-0000-0000-0000-000000000123",
+        "claimedDeciders": [
+          "00000000-0000-0000-0000-000000000124"
+        ],
+        "claimedDecisionTime": {
+          "occurredAt": "2026-11-13T00:00:00Z",
+          "recordedAt": "2026-11-13T00:00:00Z",
+          "uncertaintyMs": "0",
+          "basis": "OFFICIAL_ATTESTATION",
+          "evidenceRefs": []
+        },
+        "documentDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "summary": "x"
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "VerifyExternalDecision",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-000000000125",
+      "commandId": "00000000-0000-0000-0000-000000000126",
+      "targetId": "00000000-0000-0000-0000-000000000127",
+      "operation": "VerifyExternalDecision",
+      "payload": {
+        "externalRecordId": "00000000-0000-0000-0000-000000000128",
+        "proposedDecisionId": "00000000-0000-0000-0000-000000000129",
+        "proposal": {
+          "proposalId": "00000000-0000-0000-0000-00000000012a",
+          "caseId": "00000000-0000-0000-0000-00000000012b",
+          "expectedCaseRevision": "0",
+          "procedurePolicyId": "00000000-0000-0000-0000-00000000012c",
+          "ruleManifestDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "factsDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "evidenceCutId": "00000000-0000-0000-0000-00000000012d",
+          "evidenceCutDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "findings": "x",
+          "reasoning": "x",
+          "ruleRefs": [
+            {
+              "documentId": "00000000-0000-0000-0000-00000000012e",
+              "documentDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+              "edition": "x",
+              "clause": "x",
+              "applicabilityId": "00000000-0000-0000-0000-00000000012f",
+              "verification": "TEXT_VERIFIED"
+            }
+          ],
+          "scope": {
+            "meetId": "00000000-0000-0000-0000-000000000130",
+            "coverage": "MEET",
+            "eventIds": [],
+            "roundIds": [],
+            "cellIds": [],
+            "attemptIds": []
+          },
+          "affectedTargets": [
+            {
+              "targetId": "00000000-0000-0000-0000-000000000131",
+              "targetKind": "ATTEMPT",
+              "ownerNodeId": "00000000-0000-0000-0000-000000000132",
+              "ownerEpoch": "00000000-0000-0000-0000-000000000133",
+              "expectedRevision": "0"
+            }
+          ],
+          "effects": [
+            {
+              "effectId": "00000000-0000-0000-0000-000000000134",
+              "kind": "SET_SLOT_DISPOSITION",
+              "target": {
+                "targetId": "00000000-0000-0000-0000-000000000131",
+                "targetKind": "ATTEMPT",
+                "ownerNodeId": "00000000-0000-0000-0000-000000000132",
+                "ownerEpoch": "00000000-0000-0000-0000-000000000133",
+                "expectedRevision": "0"
+              },
+              "payload": {
+                "slotId": "00000000-0000-0000-0000-000000000138",
+                "assessmentId": "00000000-0000-0000-0000-000000000139",
+                "disposition": "ADOPT",
+                "score": {
+                  "scale": "INTEGER",
+                  "value": 0
+                }
+              }
+            }
+          ],
+          "noticePolicyId": "00000000-0000-0000-0000-00000000013a",
+          "appealPolicyId": "00000000-0000-0000-0000-00000000013b",
+          "proposalDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        },
+        "historicalAppointmentEvidence": [],
+        "authenticityEvidence": [],
+        "authorityPolicyId": "00000000-0000-0000-0000-00000000013c"
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "RecordDecisionNotice",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-00000000013d",
+      "commandId": "00000000-0000-0000-0000-00000000013e",
+      "targetId": "00000000-0000-0000-0000-00000000013f",
+      "operation": "RecordDecisionNotice",
+      "payload": {
+        "notice": {
+          "noticeId": "00000000-0000-0000-0000-000000000140",
+          "caseId": "00000000-0000-0000-0000-000000000141",
+          "decisionId": "00000000-0000-0000-0000-000000000142",
+          "publicationId": null,
+          "recipientRefs": [
+            "00000000-0000-0000-0000-000000000141"
+          ],
+          "channel": "OFFICIAL_BOARD",
+          "fact": {
+            "occurredAt": "2026-11-13T00:00:00Z",
+            "recordedAt": "2026-11-13T00:00:00Z",
+            "uncertaintyMs": "0",
+            "basis": "OFFICIAL_ATTESTATION",
+            "evidenceRefs": [
+              {
+                "kind": "OPERATOR_RECORD",
+                "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+              }
+            ]
+          },
+          "servedContentDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "purpose": "DECISION_SERVICE",
+          "legalTriggerPolicyId": null,
+          "publicationPurpose": null,
+          "service": {
+            "event": "DISPATCHED",
+            "decisionRevision": "1",
+            "decisionDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+            "sourceNoticeId": null,
+            "receivedByRef": null,
+            "copyVerificationRefs": [],
+            "recordingAppointmentId": "00000000-0000-0000-0000-000000000140",
+            "appointmentGeneration": "0"
+          }
+        }
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "RecordOfficialPosting",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-000000000145",
+      "commandId": "00000000-0000-0000-0000-000000000146",
+      "targetId": "00000000-0000-0000-0000-000000000147",
+      "operation": "RecordOfficialPosting",
+      "payload": {
+        "notice": {
+          "noticeId": "00000000-0000-0000-0000-000000000148",
+          "caseId": "00000000-0000-0000-0000-000000000149",
+          "decisionId": "00000000-0000-0000-0000-00000000014a",
+          "publicationId": "00000000-0000-0000-0000-00000000014b",
+          "recipientRefs": [],
+          "channel": "OFFICIAL_BOARD",
+          "fact": {
+            "occurredAt": "2026-11-13T00:00:00Z",
+            "recordedAt": "2026-11-13T00:00:00Z",
+            "uncertaintyMs": "0",
+            "basis": "OFFICIAL_ATTESTATION",
+            "evidenceRefs": []
+          },
+          "servedContentDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "purpose": "OFFICIAL_POSTING",
+          "legalTriggerPolicyId": "00000000-0000-0000-0000-00000000014c",
+          "publicationPurpose": "PRELIMINARY_RESULTS"
+        },
+        "postingAuthorityAppointmentId": "00000000-0000-0000-0000-00000000014d"
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "RecordAppealReceipt",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-00000000014e",
+      "commandId": "00000000-0000-0000-0000-00000000014f",
+      "targetId": "00000000-0000-0000-0000-000000000150",
+      "operation": "RecordAppealReceipt",
+      "payload": {
+        "caseId": "00000000-0000-0000-0000-000000000151",
+        "targetDecisionId": "00000000-0000-0000-0000-000000000152",
+        "scope": {
+          "meetId": "00000000-0000-0000-0000-000000000153",
+          "coverage": "MEET",
+          "eventIds": [],
+          "roundIds": [],
+          "cellIds": [],
+          "attemptIds": []
+        },
+        "receiptEvidence": {
+          "occurredAt": "2026-11-13T00:00:00Z",
+          "recordedAt": "2026-11-13T00:00:00Z",
+          "uncertaintyMs": "0",
+          "basis": "OFFICIAL_ATTESTATION",
+          "evidenceRefs": []
+        },
+        "grounds": "x",
+        "evidenceRefs": [],
+        "reportedByRef": "00000000-0000-0000-0000-0000000000d3",
+        "requestedRelief": "x",
+        "reporterDescription": null,
+        "representation": null,
+        "receivedByPersonId": "00000000-0000-0000-0000-0000000000d4",
+        "incidentTime": null,
+        "reportedTime": {
+          "occurredAt": "2026-11-13T00:00:00Z",
+          "recordedAt": "2026-11-13T00:00:00Z",
+          "uncertaintyMs": "0",
+          "basis": "OFFICIAL_ATTESTATION",
+          "evidenceRefs": []
+        },
+        "synchronizedAt": null,
+        "language": "ja",
+        "medium": "PAPER",
+        "sourceReceiptNumber": null
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "ReferToExternalAuthority",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-000000000154",
+      "commandId": "00000000-0000-0000-0000-000000000155",
+      "targetId": "00000000-0000-0000-0000-000000000156",
+      "operation": "ReferToExternalAuthority",
+      "payload": {
+        "caseId": "00000000-0000-0000-0000-000000000157",
+        "authorityName": "x",
+        "reason": "x",
+        "evidenceRefs": [],
+        "affectedScope": {
+          "meetId": "00000000-0000-0000-0000-000000000158",
+          "coverage": "MEET",
+          "eventIds": [],
+          "roundIds": [],
+          "cellIds": [],
+          "attemptIds": []
+        }
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "CloseProcedureCase",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-000000000159",
+      "commandId": "00000000-0000-0000-0000-00000000015a",
+      "targetId": "00000000-0000-0000-0000-00000000015b",
+      "operation": "CloseProcedureCase",
+      "payload": {
+        "caseId": "00000000-0000-0000-0000-00000000015c",
+        "expectedCaseRevision": "0",
+        "closure": "RESOLVED",
+        "decisionId": "00000000-0000-0000-0000-00000000015d",
+        "noticeIds": [],
+        "applicationBarrierId": "00000000-0000-0000-0000-00000000015e",
+        "reason": "x"
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "RecordFeeMovement",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-00000000015f",
+      "commandId": "00000000-0000-0000-0000-000000000160",
+      "targetId": "00000000-0000-0000-0000-000000000161",
+      "operation": "RecordFeeMovement",
+      "payload": {
+        "caseId": "00000000-0000-0000-0000-000000000162",
+        "movementId": "00000000-0000-0000-0000-000000000163",
+        "kind": "LIABILITY",
+        "currency": "x",
+        "minorUnits": "0",
+        "receiptEvidence": [],
+        "policyId": "00000000-0000-0000-0000-000000000164"
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "ConfirmReceiptCoverage",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-000000000165",
+      "commandId": "00000000-0000-0000-0000-000000000166",
+      "targetId": "00000000-0000-0000-0000-000000000167",
+      "operation": "ConfirmReceiptCoverage",
+      "payload": {
+        "coverage": {
+          "coverageId": "00000000-0000-0000-0000-000000000168",
+          "scope": {
+            "meetId": "00000000-0000-0000-0000-000000000169",
+            "coverage": "MEET",
+            "eventIds": [],
+            "roundIds": [],
+            "cellIds": [],
+            "attemptIds": []
+          },
+          "deskCuts": [
+            {
+              "deskId": "00000000-0000-0000-0000-00000000016a",
+              "storeEpoch": "00000000-0000-0000-0000-00000000016b",
+              "through": "0",
+              "paperRegisterDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+              "confirmedByAppointmentId": "00000000-0000-0000-0000-00000000016c"
+            }
+          ],
+          "unknownChannels": [],
+          "coverageDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "RecordDeadlineDisposition",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-00000000016d",
+      "commandId": "00000000-0000-0000-0000-00000000016e",
+      "targetId": "00000000-0000-0000-0000-00000000016f",
+      "operation": "RecordDeadlineDisposition",
+      "payload": {
+        "caseId": "00000000-0000-0000-0000-000000000170",
+        "triggerNoticeId": "00000000-0000-0000-0000-000000000171",
+        "policyId": "00000000-0000-0000-0000-000000000172",
+        "disposition": "WITHIN_TIME",
+        "authorityDecisionId": "00000000-0000-0000-0000-000000000173",
+        "reason": "x"
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "MaterializeDecisionEffects",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-000000000174",
+      "commandId": "00000000-0000-0000-0000-000000000175",
+      "targetId": "00000000-0000-0000-0000-000000000176",
+      "operation": "MaterializeDecisionEffects",
+      "payload": {
+        "decisionId": "00000000-0000-0000-0000-000000000177",
+        "decisionRevision": "0",
+        "expectedTargetSetDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "RecordDecisionApplication",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-000000000178",
+      "commandId": "00000000-0000-0000-0000-000000000179",
+      "targetId": "00000000-0000-0000-0000-00000000017a",
+      "operation": "RecordDecisionApplication",
+      "payload": {
+        "receipt": {
+          "decisionId": "00000000-0000-0000-0000-00000000017b",
+          "decisionRevision": "0",
+          "proposalDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "targetSetDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "effectId": "00000000-0000-0000-0000-00000000017c",
+          "targetId": "00000000-0000-0000-0000-00000000017d",
+          "ownerNodeId": "00000000-0000-0000-0000-00000000017e",
+          "ownerEpoch": "00000000-0000-0000-0000-00000000017f",
+          "applicationRevision": "0",
+          "resultingRevision": "0",
+          "status": "RECEIVED",
+          "evidenceRefs": []
+        }
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "ConfirmDecisionApplication",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-000000000180",
+      "commandId": "00000000-0000-0000-0000-000000000181",
+      "targetId": "00000000-0000-0000-0000-000000000182",
+      "operation": "ConfirmDecisionApplication",
+      "payload": {
+        "decisionId": "00000000-0000-0000-0000-000000000183",
+        "decisionRevision": "0",
+        "targetSetDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "receiptIds": []
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "ConfirmAdvancement",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-000000000184",
+      "commandId": "00000000-0000-0000-0000-000000000185",
+      "targetId": "00000000-0000-0000-0000-000000000186",
+      "operation": "ConfirmAdvancement",
+      "payload": {
+        "advancementId": "00000000-0000-0000-0000-000000000187",
+        "resultCandidateIds": [
+          "00000000-0000-0000-0000-000000000188"
+        ],
+        "startListDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "authorityDecisionId": "00000000-0000-0000-0000-000000000189",
+        "expectedAdvancementRevision": "0"
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "HoldEvidence",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-00000000018a",
+      "commandId": "00000000-0000-0000-0000-00000000018b",
+      "targetId": "00000000-0000-0000-0000-00000000018c",
+      "operation": "HoldEvidence",
+      "payload": {
+        "holdId": "00000000-0000-0000-0000-00000000018d",
+        "caseId": "00000000-0000-0000-0000-00000000018e",
+        "evidenceIds": [
+          "00000000-0000-0000-0000-00000000018f"
+        ],
+        "reason": "x"
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "ReleaseEvidenceHold",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-000000000190",
+      "commandId": "00000000-0000-0000-0000-000000000191",
+      "targetId": "00000000-0000-0000-0000-000000000192",
+      "operation": "ReleaseEvidenceHold",
+      "payload": {
+        "holdId": "00000000-0000-0000-0000-000000000193",
+        "expectedHoldRevision": "0",
+        "authorityDecisionId": "00000000-0000-0000-0000-000000000194",
+        "reason": "x"
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "RecordInspectionFinding",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-000000000195",
+      "commandId": "00000000-0000-0000-0000-000000000196",
+      "targetId": "00000000-0000-0000-0000-000000000197",
+      "operation": "RecordInspectionFinding",
+      "payload": {
+        "inspectionId": "00000000-0000-0000-0000-000000000198",
+        "scope": {
+          "meetId": "00000000-0000-0000-0000-000000000199",
+          "coverage": "MEET",
+          "eventIds": [],
+          "roundIds": [],
+          "cellIds": [],
+          "attemptIds": []
+        },
+        "finding": "x",
+        "inspectorAppointmentId": "00000000-0000-0000-0000-00000000019a",
+        "evidenceRefs": [],
+        "checkedAt": {
+          "occurredAt": "2026-11-13T00:00:00Z",
+          "recordedAt": "2026-11-13T00:00:00Z",
+          "uncertaintyMs": "0",
+          "basis": "OFFICIAL_ATTESTATION",
+          "evidenceRefs": []
+        }
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "ProposeScheduleChange",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-00000000019b",
+      "commandId": "00000000-0000-0000-0000-00000000019c",
+      "targetId": "00000000-0000-0000-0000-00000000019d",
+      "operation": "ProposeScheduleChange",
+      "payload": {
+        "proposalId": "00000000-0000-0000-0000-00000000019e",
+        "expectedScheduleRevision": "0",
+        "changeDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "affectedScope": {
+          "meetId": "00000000-0000-0000-0000-00000000019f",
+          "coverage": "MEET",
+          "eventIds": [],
+          "roundIds": [],
+          "cellIds": [],
+          "attemptIds": []
+        },
+        "changeReason": "x",
+        "afterTechnicalMeeting": false,
+        "evidenceRefs": []
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "RecordTechnicalMeeting",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-0000000001a0",
+      "commandId": "00000000-0000-0000-0000-0000000001a1",
+      "targetId": "00000000-0000-0000-0000-0000000001a2",
+      "operation": "RecordTechnicalMeeting",
+      "payload": {
+        "meetingId": "00000000-0000-0000-0000-0000000001a3",
+        "scope": {
+          "meetId": "00000000-0000-0000-0000-0000000001a4",
+          "coverage": "MEET",
+          "eventIds": [],
+          "roundIds": [],
+          "cellIds": [],
+          "attemptIds": []
+        },
+        "minutesDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "attendeeAppointmentIds": [],
+        "heldAt": {
+          "occurredAt": "2026-11-13T00:00:00Z",
+          "recordedAt": "2026-11-13T00:00:00Z",
+          "uncertaintyMs": "0",
+          "basis": "OFFICIAL_ATTESTATION",
+          "evidenceRefs": []
+        }
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "GenerateOfficialsReport",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-0000000001a5",
+      "commandId": "00000000-0000-0000-0000-0000000001a6",
+      "targetId": "00000000-0000-0000-0000-0000000001a7",
+      "operation": "GenerateOfficialsReport",
+      "payload": {
+        "reportId": "00000000-0000-0000-0000-0000000001a8",
+        "scope": {
+          "meetId": "00000000-0000-0000-0000-0000000001a9",
+          "coverage": "MEET",
+          "eventIds": [],
+          "roundIds": [],
+          "cellIds": [],
+          "attemptIds": []
+        },
+        "reportKind": "JURY_CHAIR",
+        "cutDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "recipientPolicyId": "00000000-0000-0000-0000-0000000001aa"
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "RecordReportDispatch",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-0000000001ab",
+      "commandId": "00000000-0000-0000-0000-0000000001ac",
+      "targetId": "00000000-0000-0000-0000-0000000001ad",
+      "operation": "RecordReportDispatch",
+      "payload": {
+        "reportId": "00000000-0000-0000-0000-0000000001ae",
+        "artifactDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "channel": "x",
+        "recipient": "x",
+        "dispatchEvidence": [],
+        "receivedEvidence": []
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "CreateResultCandidate",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-0000000001af",
+      "commandId": "00000000-0000-0000-0000-0000000001b0",
+      "targetId": "00000000-0000-0000-0000-0000000001b1",
+      "operation": "CreateResultCandidate",
+      "payload": {
+        "scopeId": "00000000-0000-0000-0000-0000000001b2",
+        "purpose": "PRELIMINARY_RESULTS",
+        "expectedDependencyRevision": "0",
+        "caseCoverageId": "00000000-0000-0000-0000-0000000001b3",
+        "plannedPublicationId": "00000000-0000-0000-0000-0000000001b4"
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "CancelJob",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-0000000001b5",
+      "commandId": "00000000-0000-0000-0000-0000000001b6",
+      "targetId": "00000000-0000-0000-0000-0000000001b7",
+      "operation": "CancelJob",
+      "payload": {
+        "jobId": "00000000-0000-0000-0000-0000000001b8",
+        "expectedJobRevision": "0",
+        "reason": "x"
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "ResolveBlockingCondition",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-0000000001b9",
+      "commandId": "00000000-0000-0000-0000-0000000001ba",
+      "targetId": "00000000-0000-0000-0000-0000000001bb",
+      "operation": "ResolveBlockingCondition",
+      "payload": {
+        "blockId": "00000000-0000-0000-0000-0000000001bc",
+        "expectedBlockRevision": "0",
+        "resolution": "RESOLVE",
+        "authorityDecisionId": "00000000-0000-0000-0000-0000000001bd",
+        "evidenceRefs": []
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "AmendEntry",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-0000000001be",
+      "commandId": "00000000-0000-0000-0000-0000000001bf",
+      "targetId": "00000000-0000-0000-0000-0000000001c0",
+      "operation": "AmendEntry",
+      "payload": {
+        "entryId": "00000000-0000-0000-0000-0000000001c1",
+        "expectedRosterRevision": "0",
+        "changeKind": "NAME_CORRECTION",
+        "changeDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "authorityDecisionId": "00000000-0000-0000-0000-0000000001c2",
+        "evidenceRefs": []
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "AmendTeam",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-0000000001c3",
+      "commandId": "00000000-0000-0000-0000-0000000001c4",
+      "targetId": "00000000-0000-0000-0000-0000000001c5",
+      "operation": "AmendTeam",
+      "payload": {
+        "teamId": "00000000-0000-0000-0000-0000000001c6",
+        "expectedTeamRevision": "0",
+        "memberEntryIds": [
+          "00000000-0000-0000-0000-0000000001c7"
+        ],
+        "authorityDecisionId": "00000000-0000-0000-0000-0000000001c8",
+        "evidenceRefs": []
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "ImportManualEvidence",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-0000000001c9",
+      "commandId": "00000000-0000-0000-0000-0000000001ca",
+      "targetId": "00000000-0000-0000-0000-0000000001cb",
+      "operation": "ImportManualEvidence",
+      "payload": {
+        "importId": "00000000-0000-0000-0000-0000000001cc",
+        "sourceArtifactDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "recordManifestDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "originKind": "PAPER",
+        "evidenceRefs": []
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "RequestNodeShutdown",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-0000000001cd",
+      "commandId": "00000000-0000-0000-0000-0000000001ce",
+      "targetId": "00000000-0000-0000-0000-0000000001cf",
+      "operation": "RequestNodeShutdown",
+      "payload": {
+        "reason": "x",
+        "expectedLifecycleEpoch": "0",
+        "forceFactOnly": false
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "CloseMeet",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-0000000001d0",
+      "commandId": "00000000-0000-0000-0000-0000000001d1",
+      "targetId": "00000000-0000-0000-0000-0000000001d2",
+      "operation": "CloseMeet",
+      "payload": {
+        "meetId": "00000000-0000-0000-0000-0000000001d3",
+        "closeoutManifestDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "authorityEvidenceId": "00000000-0000-0000-0000-0000000001d4",
+        "unresolvedDispositionIds": []
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "RetireInstallation",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-0000000001d5",
+      "commandId": "00000000-0000-0000-0000-0000000001d6",
+      "targetId": "00000000-0000-0000-0000-0000000001d7",
+      "operation": "RetireInstallation",
+      "payload": {
+        "installationId": "00000000-0000-0000-0000-0000000001d8",
+        "archiveManifestDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "credentialRevocationEvidence": [],
+        "custodyTransferEvidence": []
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "RegisterProcedureBundle",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-0000000001d9",
+      "commandId": "00000000-0000-0000-0000-0000000001da",
+      "targetId": "00000000-0000-0000-0000-0000000001db",
+      "operation": "RegisterProcedureBundle",
+      "payload": {
+        "bundle": {
+          "bundleId": "00000000-0000-0000-0000-0000000001dc",
+          "revision": "0",
+          "scope": {
+            "meetId": "00000000-0000-0000-0000-0000000001dd",
+            "coverage": "MEET",
+            "eventIds": [],
+            "roundIds": [],
+            "cellIds": [],
+            "attemptIds": []
+          },
+          "deadlinePolicies": [
+            {
+              "policyId": "00000000-0000-0000-0000-000000000201",
+              "trigger": "DETERMINATION_REQUIRED",
+              "durationSeconds": null,
+              "fixedAt": null,
+              "boundary": "OFFICIAL_REVIEW",
+              "ruleRefs": [
+                {
+                  "documentId": "00000000-0000-0000-0000-0000000000a0",
+                  "documentDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+                  "edition": "x",
+                  "clause": "x",
+                  "applicabilityId": "00000000-0000-0000-0000-0000000000a1",
+                  "verification": "TEXT_VERIFIED"
+                }
+              ],
+              "lateReceiptHandling": "RECORD_THEN_ADMISSIBILITY_REVIEW"
+            }
+          ],
+          "appealPolicies": [],
+          "publicationPolicies": [],
+          "bundleDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "activation": "UNVERIFIED",
+          "noticePolicies": [
+            {
+              "policyId": "00000000-0000-0000-0000-000000000114",
+              "purpose": "DECISION_SERVICE",
+              "allowedChannels": [
+                "PERSONAL_DELIVERY"
+              ],
+              "deadlinePolicyId": "00000000-0000-0000-0000-000000000201",
+              "ruleRefs": [
+                {
+                  "documentId": "00000000-0000-0000-0000-0000000000a0",
+                  "documentDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+                  "edition": "x",
+                  "clause": "x",
+                  "applicabilityId": "00000000-0000-0000-0000-0000000000a1",
+                  "verification": "TEXT_VERIFIED"
+                }
+              ]
+            }
+          ]
+        },
+        "authorityEvidence": []
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "BeginBlobUpload",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-0000000001de",
+      "commandId": "00000000-0000-0000-0000-0000000001df",
+      "targetId": "00000000-0000-0000-0000-0000000001e0",
+      "operation": "BeginBlobUpload",
+      "payload": {
+        "uploadId": "00000000-0000-0000-0000-0000000001e1",
+        "expectedDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "expectedSize": "0",
+        "mediaType": "x",
+        "scope": {
+          "meetId": "00000000-0000-0000-0000-0000000001e2",
+          "coverage": "MEET",
+          "eventIds": [],
+          "roundIds": [],
+          "cellIds": [],
+          "attemptIds": []
+        }
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "CompleteBlobUpload",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-0000000001e3",
+      "commandId": "00000000-0000-0000-0000-0000000001e4",
+      "targetId": "00000000-0000-0000-0000-0000000001e5",
+      "operation": "CompleteBlobUpload",
+      "payload": {
+        "uploadId": "00000000-0000-0000-0000-0000000001e6",
+        "expectedDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "expectedSize": "0"
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  },
+  {
+    "operation": "CloseBallot",
+    "expected_shape_valid": true,
+    "identity_and_rule_validation": "NOT_EXECUTED",
+    "value": {
+      "schemaVersion": "3.0",
+      "workspaceId": "00000000-0000-0000-0000-0000000000e9",
+      "commandId": "00000000-0000-0000-0000-0000000000ea",
+      "targetId": "00000000-0000-0000-0000-0000000000eb",
+      "operation": "CloseBallot",
+      "payload": {
+        "proposalId": "00000000-0000-0000-0000-0000000000ef",
+        "panelId": "00000000-0000-0000-0000-0000000000eb",
+        "panelRevision": "0",
+        "proposalDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "evidenceCutDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "expectedBallotRevision": "0"
+      },
+      "expiresAt": "2026-11-13T00:00:00Z"
+    }
+  }
+]

@@ -1,0 +1,235 @@
+// SPDX-License-Identifier: MIT
+import { createHash } from 'node:crypto';
+import { canonicalizeWireJson } from '@sasakiuri/saika-protocol/v3/json';
+import { AuthorityRegistry } from './authority-registry.mjs';
+import { DeliberationStore } from './deliberation.mjs';
+import { CaseEntries } from './case-entries.mjs';
+import { CaseStore } from './case-store.mjs';
+import { checkLedgerFile, openLedger } from './ledger-format.mjs';
+import { BlobStore } from './blob-store.mjs';
+import { VenueStore } from './venue-sync/store.mjs';
+import { acquireWriterLease } from './writer-lease.mjs';
+import { ApiError, problem, readCommand, resourceRef } from './wire.mjs';
+
+const operationsByPermission = {
+  'procedure-official': [
+    'RecordConflictDeclaration',
+    'ResolveConflictDeclaration',
+    'RecordConsultation',
+    'RecordDecisionNotice',
+    'RecordDecisionApplication',
+    'ConfirmDecisionApplication',
+    'RouteCase',
+    'LinkCases',
+    'ReferToExternalAuthority',
+    'CloseProcedureCase',
+    'FreezeCaseRecord',
+    'ConstitutePanel',
+    'ReplacePanelMember',
+    'DraftDecision',
+    'OpenDeliberation',
+    'RecordBallot',
+    'CloseBallot',
+    'RecordCastingVote',
+    'IssueDecision',
+  ],
+  'evidence-submitter': ['BeginBlobUpload', 'CompleteBlobUpload'],
+  'authority-registrar': [
+    'ConfirmRuleManifest',
+    'RegisterAuthorityPolicy',
+    'RegisterProcedureBundle',
+    'RegisterOfficialAppointment',
+    'EndOfficialAppointment',
+  ],
+  'case-clerk': ['RecordCaseReceipt', 'RecordAppealReceipt', 'RecordPartySubmission', 'RecordExternalDecisionEvidence'],
+};
+
+export class NodeStore {
+  constructor(config) {
+    this.config = config;
+    checkLedgerFile(config);
+    this.lease = config.mode === 'ACTIVE' ? acquireWriterLease(config.database) : null;
+    try {
+      this.db = openLedger(config, (db, readOnly) => {
+        this.cases = new CaseStore(db, { readOnly });
+        this.blobs = new BlobStore(db, { readOnly, quotaBytes: config.blobQuotaBytes });
+        this.authority = new AuthorityRegistry(db, { readOnly, blobs: this.blobs });
+        this.entries = new CaseEntries(db, { readOnly, cases: this.cases, blobs: this.blobs });
+        this.deliberations = new DeliberationStore(db, {
+          entries: this.entries,
+          blobs: this.blobs,
+          readOnly,
+          resolvePolicy: (workspace, meet, policyId) => this.authority.resolvePolicy(workspace, meet, policyId),
+          ownerNodeId: config.nodeId,
+          ownerEpoch: config.ownerEpoch,
+          onCaseRevision: (marker) => {
+            if (this.venue?.sending) this.venue.enqueue(marker);
+          },
+        });
+        if (!readOnly && config.venueSync) this.venue = new VenueStore(db, config.venueSync);
+      });
+    } catch (error) {
+      this.close();
+      throw error;
+    }
+  }
+
+  supportedCommands(principal) {
+    if (this.config.mode !== 'ACTIVE') return [];
+    const operations = operationsByPermission[principal.permission] ?? [];
+    if (principal.permission === 'procedure-official') {
+      const { nodeId, ownerEpoch } = this.config;
+      return operations.filter((operation) => {
+        if (
+          ['DraftDecision', 'IssueDecision', 'ConfirmDecisionApplication', 'RecordDecisionApplication'].includes(
+            operation,
+          ) &&
+          !(nodeId && ownerEpoch)
+        )
+          return false;
+        return (
+          operation !== 'RecordDecisionApplication' ||
+          (principal.referralOwner?.nodeId === nodeId && principal.referralOwner?.epoch === ownerEpoch)
+        );
+      });
+    }
+    if (principal.permission !== 'authority-registrar') return operations;
+    const now = Date.now();
+    return operations.filter((operation) =>
+      principal.authorityApprovals.some(
+        (pin) =>
+          pin &&
+          !pin.revokedAt &&
+          pin.operation === operation &&
+          pin.workspaceId === principal.workspaceId &&
+          pin.meetId === principal.meetId &&
+          pin.principalId === principal.principalId &&
+          Date.parse(pin.validFrom) <= now &&
+          now < Date.parse(pin.validUntil),
+      ),
+    );
+  }
+
+  result(principal, id) {
+    const row = this.db
+      .prepare('SELECT result FROM commands WHERE id=? AND principal=?')
+      .get(id, principal.principalId);
+    if (!row) throw new ApiError(404, 'NOT_FOUND');
+    const { result } = JSON.parse(row.result);
+    if (!operationsByPermission[principal.permission]?.includes(result.operation)) throw new ApiError(404, 'NOT_FOUND');
+    this.checkResultAccess(principal, result);
+    return result;
+  }
+
+  checkResultAccess(principal, result) {
+    if (principal.permission === 'procedure-official') {
+      if (!result.resultRef) throw new ApiError(404, 'NOT_FOUND');
+      const { kind, id } = result.resultRef;
+      this.deliberations.get(this.config.workspaceId, principal, kind, id);
+    }
+  }
+
+  submit(principal, bytes) {
+    const cmd = readCommand(bytes);
+    const { workspaceId, meetId, uploadLifetimeMs } = this.config;
+    if (cmd.workspaceId !== workspaceId) throw new ApiError(404, 'NOT_FOUND');
+    if (!this.supportedCommands(principal).includes(cmd.operation)) throw new ApiError(503, 'CAPABILITY_UNAVAILABLE');
+    const digest = createHash('sha256').update(canonicalizeWireJson(bytes)).digest('hex');
+    const measurement =
+      cmd.operation === 'CompleteBlobUpload'
+        ? this.blobs.measure(workspaceId, principal.principalId, cmd.payload)
+        : undefined;
+    const save = (status, result) =>
+      this.db
+        .prepare('INSERT INTO commands (id,principal,digest,result) VALUES (?, ?, ?, ?)')
+        .run(cmd.commandId, principal.principalId, digest, JSON.stringify({ status, result }));
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const record = this.db.prepare('SELECT principal, digest, result FROM commands WHERE id=?').get(cmd.commandId);
+      if (record) {
+        if (record.principal !== principal.principalId) throw new ApiError(404, 'NOT_FOUND');
+        if (record.digest !== digest) throw new ApiError(409, 'COMMAND_ID_CONFLICT');
+        const { status, result } = JSON.parse(record.result);
+        this.checkResultAccess(principal, result);
+        this.db.exec('COMMIT');
+        if (result.phase === 'REJECTED') {
+          const failure = new ApiError(status, result.problem.code, result.problem.message);
+          failure.recordedProblem = result.problem;
+          throw failure;
+        }
+        return { ...result, replayed: true };
+      }
+      if (Date.parse(cmd.expiresAt) <= Date.now()) throw new ApiError(410, 'COMMAND_EXPIRED');
+      let ref;
+      if (principal.permission === 'procedure-official') {
+        ref = this.deliberations.apply(workspaceId, principal, cmd, bytes);
+      } else if (principal.permission === 'authority-registrar') {
+        ref = this.authority.apply(workspaceId, principal, cmd, bytes);
+      } else if (['RecordPartySubmission', 'RecordExternalDecisionEvidence'].includes(cmd.operation)) {
+        ref = this.entries.append(workspaceId, principal, cmd, bytes);
+      } else if (cmd.operation === 'RecordAppealReceipt') {
+        const { targetDecisionId, grounds, ...receipt } = cmd.payload;
+        this.cases.receive(
+          workspaceId,
+          principal,
+          { ...receipt, caseKind: 'APPEAL', facts: grounds, appealedDecisionId: targetDecisionId },
+          bytes,
+        );
+        ref = resourceRef('cases', receipt.caseId);
+      } else if (cmd.operation === 'RecordCaseReceipt') {
+        this.cases.receive(workspaceId, principal, cmd.payload, bytes);
+        ref = resourceRef('cases', cmd.payload.caseId);
+      } else if (cmd.operation === 'BeginBlobUpload') {
+        if (cmd.payload.scope.meetId !== meetId) throw new ApiError(403, 'SCOPE_DENIED');
+        this.blobs.begin(
+          workspaceId,
+          principal.principalId,
+          cmd.payload,
+          new Date(Date.now() + uploadLifetimeMs).toISOString(),
+        );
+      } else {
+        this.blobs.complete(workspaceId, principal.principalId, cmd.payload, measurement);
+      }
+      const result = {
+        commandId: cmd.commandId,
+        operation: cmd.operation,
+        targetId: cmd.targetId,
+        phase: 'COMMITTED',
+        resultRef: ref ?? resourceRef('blob-uploads', cmd.payload.uploadId),
+        replayed: false,
+      };
+      this.venue?.recordCommand(cmd, ref);
+      save(200, result);
+      this.db.exec('COMMIT');
+      return result;
+    } catch (error) {
+      try {
+        if (error.commitState === true) {
+          const failure = problem(error);
+          error.recordedProblem = { ...failure.body, commandId: cmd.commandId, targetId: cmd.targetId };
+          save(failure.status, {
+            commandId: cmd.commandId,
+            targetId: cmd.targetId,
+            operation: cmd.operation,
+            phase: 'REJECTED',
+            resultRef: null,
+            replayed: false,
+            problem: error.recordedProblem,
+          });
+          this.db.exec('COMMIT');
+        }
+      } finally {
+        if (this.db.isTransaction) this.db.exec('ROLLBACK');
+      }
+      throw error;
+    }
+  }
+
+  close() {
+    try {
+      this.db?.close();
+    } finally {
+      this.lease?.close();
+    }
+  }
+}

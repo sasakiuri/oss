@@ -1,0 +1,268 @@
+// SPDX-License-Identifier: MIT
+import assert from 'node:assert/strict';
+import { randomUUID as id } from 'node:crypto';
+import test from 'node:test';
+import { setup, sample } from './support/deliberation.mjs';
+
+test('assigned officials route a private receipt, replace one ordinary vote, close independently and issue the pinned administrative decision', (t) => {
+  const f = setup(t);
+  assert.deepEqual(f.store.list(f.workspace, f.officials[0], 'cases', null, 10), [f.caseId]);
+  assert.deepEqual(f.store.list(f.workspace, { ...f.officials[0], caseIds: [] }, 'cases', null, 10), []);
+  const invalid = {
+    schemaVersion: '3.0',
+    commandId: id(),
+    workspaceId: f.workspace,
+    targetId: id(),
+    expiresAt: new Date(Date.now() + 60000).toISOString(),
+    operation: 'RouteCase',
+    payload: { ...sample('RouteCase'), caseId: f.caseId, policyId: f.policy.policyId },
+  };
+  assert.throws(() => f.store.apply(f.workspace, f.officials[0], invalid), { code: 'COMMAND_TARGET_MISMATCH' });
+  const v = f.open(),
+    [a, b] = f.officials;
+  const old = v.vote(a, 'NO');
+  assert.throws(() => v.close(1), { code: 'BALLOTS_OUTSTANDING' });
+  assert.throws(() => v.vote({ ...a, principalId: id() }, 'YES'), { code: 'BALLOT_REPLACEMENT_DENIED' });
+  const second = v.vote(b, 'YES'),
+    first = v.vote(a, 'YES', old);
+  assert.throws(() => v.close(2), { code: 'BALLOT_REVISION_STALE' });
+  const seal = v.close(3);
+  assert.deepEqual(seal.ballots.map((v) => v.ballotId).sort(), [first, second].sort());
+  assert.deepEqual(seal.outstandingPersonIds, []);
+  assert.equal(seal.closedByPersonId, f.officials[2].personId);
+  assert.throws(() => v.vote(b, 'NO', second), { code: 'VOTING_CLOSED' });
+  assert.throws(() => v.issue(seal, [old, second]), { code: 'AUTHORITY_CUT_INVALID' });
+  const decision = v.issue(seal, [first, second]);
+  assert.equal(decision.recordedByPersonId, f.officials[2].personId);
+  assert.deepEqual(decision.decidedByPersonIds.sort(), [a.personId, b.personId].sort());
+  assert.equal(f.entries.getCase(f.workspace, f.clerk, f.caseId).decisionHeadId, decision.decisionId);
+  assert.equal(f.store.get(f.workspace, a, 'decision-status', decision.decisionId).effectStatus, 'PENDING');
+  assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM procedure_records WHERE kind='decision-outbox'").get().n, 1);
+  assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM procedure_records WHERE kind='ballots'").get().n, 3);
+  assert.equal(f.cases.get(f.workspace, f.clerk, f.caseId).decisionHeadId, null);
+});
+test('opening and sealing a ballot only exposes the authenticated voter’s choice to the desk', (t) => {
+  const f = setup(t);
+  const [first, second, closer] = f.officials;
+  const meeting = f.open();
+  const view = (actor) => f.store.get(f.workspace, actor, 'deliberations', meeting.p.proposalId).viewer;
+  const firstVote = meeting.vote(first, 'NO');
+  assert.deepEqual(view(first).myBallot, { ballotId: firstVote, choice: 'NO' });
+  assert.equal(view(second).canVote, true);
+  assert.equal(view(second).myBallot, null);
+  assert.deepEqual(view(second).closedBallotIds, []);
+  assert.equal(view(closer).canClose, false);
+  assert.equal(view(closer).canVote, false);
+  assert.throws(() => view({ ...second, caseIds: [] }), { status: 404 });
+  const secondVote = meeting.vote(second, 'YES');
+  const replacement = meeting.vote(first, 'YES', firstVote);
+  assert.equal(view(closer).canClose, true);
+  f.register({ ...f.appointments[2], generation: '2', eligibleFunctions: ['CloseBallot'] });
+  const sealed = meeting.close(3);
+  const ids = [replacement, secondVote].sort();
+  assert.deepEqual(sealed.closedBallotIds, ids);
+  assert.equal(Object.hasOwn(sealed, 'ballots'), false);
+  assert.equal(Object.hasOwn(sealed, 'outstandingPersonIds'), false);
+  assert.deepEqual(view(first).closedBallotIds, ids);
+  assert.deepEqual(view(first).myBallot, { ballotId: replacement, choice: 'YES' });
+  assert.equal(view(closer).canClose, false);
+  assert.equal(view(second).canVote, false);
+});
+test('a tied cut accepts only the authorized chair casting record and keeps it separate from ordinary ballots', (t) => {
+  const f = setup(t),
+    v = f.open(),
+    [a, b] = f.officials;
+  const votes = [v.vote(a, 'YES'), v.vote(b, 'NO')],
+    seal = v.close(2);
+  assert.throws(() => v.issue(seal, votes), { code: 'DECISION_NOT_APPROVED' });
+  assert.throws(() => v.casting(seal, b), { code: 'CASTING_VOTE_DENIED' });
+  const casting = v.casting(seal);
+  assert.throws(() => v.issue(seal, votes), { code: 'CASTING_VOTE_MISMATCH' });
+  assert.equal(v.issue(seal, votes, casting).authority.castingVoteId, casting);
+});
+test('a documented close lists absent votes explicitly and never treats silence as approval', (t) => {
+  const f = setup(t, { outstandingBallots: 'ALLOW_DOCUMENTED_CLOSE', majorityBasis: 'PRESENT_ELIGIBLE' }),
+    v = f.open();
+  const vote = v.vote(f.officials[0], 'YES');
+  assert.throws(() => v.close(1), { code: 'BALLOTS_OUTSTANDING' });
+  const seal = v.close(1, 'Ordinary voting window expired');
+  assert.deepEqual(seal.outstandingPersonIds, [f.officials[1].personId]);
+  assert.throws(() => v.issue(seal, [vote]), { code: 'DECISION_NOT_APPROVED' });
+});
+test('fresh evidence invalidates deliberation, a conflict holds participation, and a member cannot resolve their own eligibility', (t) => {
+  const f = setup(t),
+    v = f.open();
+  const votes = [v.vote(f.officials[0], 'YES'), v.vote(f.officials[1], 'YES')],
+    seal = v.close(2);
+  const cmd = {
+    commandId: id(),
+    operation: 'RecordPartySubmission',
+    payload: { ...sample('RecordPartySubmission'), caseId: f.caseId, expectedCaseRevision: '2' },
+  };
+  f.entries.append(f.workspace, f.clerk, cmd, Buffer.from(JSON.stringify(cmd)));
+  assert.throws(() => v.issue(seal, votes), { code: 'DELIBERATION_STALE' });
+  assert.throws(() => f.freeze(), { code: 'EVIDENCE_LIST_INCOMPLETE' });
+  f.apply(
+    'RecordConflictDeclaration',
+    {
+      caseId: f.caseId,
+      appointmentId: f.appointments[0].appointmentId,
+      relationship: 'Disclosed affiliation',
+      evidenceRefs: [],
+    },
+    f.officials[0],
+  );
+  const { id: declarationId } = f.db.prepare("SELECT id FROM procedure_records WHERE kind='conflicts'").get();
+  const resolution = {
+    declarationId,
+    authorityPolicyId: f.policy.policyId,
+    outcome: 'NOT_RECUSED',
+    reason: 'Reviewed',
+    evidenceRefs: [f.evidence],
+  };
+  assert.throws(() => f.apply('ResolveConflictDeclaration', resolution), { code: 'CONFLICT_REVIEW_REQUIRED' });
+  f.apply('ResolveConflictDeclaration', resolution, f.officials[1]);
+  assert.equal(f.entries.getCase(f.workspace, f.clerk, f.caseId).caseRevision, '5');
+});
+test('a new appointment generation, mandatory missing advice and unauthorized effect targets each stop newly issued decisions', (t) => {
+  const f = setup(t, { requiredConsultationRoles: ['TECHNICAL_DELEGATE'] });
+  f.route();
+  const cut = f.freeze();
+  assert.throws(
+    () =>
+      f.proposal(cut, (p) => {
+        p.affectedTargets[0].ownerEpoch = id();
+      }),
+    { code: 'EFFECT_UNAVAILABLE' },
+  );
+  assert.throws(
+    () =>
+      f.proposal(cut, (p) => {
+        p.effects[0].kind = 'SET_ENTRY_STATUS';
+        p.effects[0].payload = { entryId: id(), status: 'REVIEW_REQUIRED' };
+      }),
+    { code: 'EFFECT_UNAVAILABLE' },
+  );
+  const h = setup(t, { requiredConsultationRoles: ['TECHNICAL_DELEGATE'] }),
+    missing = h.open();
+  assert.throws(() => missing.vote(h.officials[0], 'YES'), { code: 'CONSULTATION_MISSING' });
+  const g = setup(t),
+    v = g.open();
+  const votes = v.snapshot.presentPersonIds.map((_, i) => v.vote(g.officials[i], 'YES')),
+    seal = v.close(2);
+  g.register({ ...g.appointments[1], generation: '1' });
+  assert.throws(() => v.issue(seal, votes), { code: 'APPOINTMENT_GENERATION_STALE' });
+});
+
+test('replacement records the vacancy without guessing attendance and a prior panel cannot issue on its sealed votes', (t) => {
+  const f = setup(t),
+    v = f.open();
+  const votes = [v.vote(f.officials[0], 'YES'), v.vote(f.officials[1], 'YES')],
+    seal = v.close(2);
+  const changed = f.get(
+    f.apply('ReplacePanelMember', {
+      panelId: v.snapshot.panelId,
+      expectedPanelRevision: v.snapshot.panelRevision,
+      oldAppointmentId: f.appointments[1].appointmentId,
+      newAppointmentId: f.appointments[2].appointmentId,
+      reason: 'Recorded replacement appointment',
+      evidenceRefs: [f.evidence],
+    }),
+  );
+  assert.deepEqual(changed.presentPersonIds, [f.officials[0].personId]);
+  assert.deepEqual(
+    f.store.get(f.workspace, f.officials[0], 'panels', v.snapshot.panelId, v.snapshot.panelRevision),
+    v.snapshot,
+  );
+  assert.throws(() => f.store.get(f.workspace, f.officials[0], 'panels', v.snapshot.panelId, '992'), {
+    code: 'NOT_FOUND',
+  });
+  assert.deepEqual(changed.conflictReviewedPersonIds, [f.officials[0].personId]);
+  assert.throws(() => v.issue(seal, votes), { code: 'PANEL_REVISION_STALE' });
+});
+
+test('failed pending-work persistence rolls back decision and status, while immutable evidence and the sealed votes survive', (t) => {
+  const f = setup(t),
+    v = f.open();
+  const votes = [v.vote(f.officials[0], 'YES'), v.vote(f.officials[1], 'YES')],
+    seal = v.close(2);
+  f.db.exec(
+    "CREATE TRIGGER test_outbox_failure BEFORE INSERT ON procedure_records WHEN new.kind='decision-outbox' BEGIN SELECT RAISE(ABORT,'test storage failure'); END;",
+  );
+  assert.throws(() => v.issue(seal, votes), /test storage failure/);
+  assert.deepEqual(f.store.list(f.workspace, f.officials[2], 'decisions', null, 4), []);
+  assert.deepEqual(f.store.list(f.workspace, f.officials[2], 'decision-status', null, 4), []);
+  assert.equal(f.entries.getCase(f.workspace, f.clerk, f.caseId).decisionHeadId, null);
+  f.db.exec('DROP TRIGGER test_outbox_failure');
+  assert.equal(v.issue(seal, votes).authority.ballotCutDigest, seal.cutDigest);
+  assert.throws(() => f.db.exec('DELETE FROM procedure_commands'), /Immutable/);
+});
+
+test('a case grant gives no appointment, distinct member, ballot replacement or casting mandate of its own', (t) => {
+  const f = setup(t, { ballotReplacement: 'FORBIDDEN', tiePolicy: 'NO_DECISION' }),
+    v = f.open();
+  const ghost = { ...f.officials[0], personId: id() };
+  assert.throws(() => v.vote(ghost, 'YES'), { code: 'MANDATE_REQUIRED' });
+  assert.throws(() => v.vote(f.officials[2], 'YES'), { code: 'NOT_PRESENT_ELIGIBLE' });
+  const first = v.vote(f.officials[0], 'YES'),
+    second = v.vote(f.officials[1], 'NO');
+  assert.throws(() => v.vote(f.officials[0], 'NO', first), { code: 'BALLOT_REPLACEMENT_DENIED' });
+  const seal = v.close(2);
+  assert.throws(() => v.casting(seal), { code: 'CASTING_VOTE_DENIED' });
+  assert.throws(() => v.issue(seal, [first, second]), { code: 'DECISION_NOT_APPROVED' });
+});
+
+function adviceFixture(t) {
+  const f = setup(t, { requiredConsultationRoles: ['TECHNICAL_DELEGATE'] }),
+    v = f.open();
+  const adviser = { ...f.officials[0], principalId: id(), personId: id() };
+  const appointment = {
+    ...f.appointments[0],
+    appointmentId: id(),
+    personId: adviser.personId,
+    role: 'TECHNICAL_DELEGATE',
+    eligibleFunctions: ['RecordConsultation'],
+  };
+  f.register(appointment);
+  const payload = {
+    ...sample('RecordConsultation'),
+    caseId: f.caseId,
+    consultedAppointmentId: appointment.appointmentId,
+    appointmentGeneration: appointment.generation,
+    proposalId: v.p.proposalId,
+    proposalDigest: v.p.proposalDigest,
+    evidenceCutDigest: v.cut.cutDigest,
+  };
+  return { f, v, adviser, payload };
+}
+test('required advice comes from its appointee, remains separate from votes and must be referenced in the decision', (t) => {
+  const { f, v, adviser, payload } = adviceFixture(t);
+  assert.throws(() => f.apply('RecordConsultation', payload, f.officials[0]), { code: 'MANDATE_REQUIRED' });
+  assert.throws(() => f.apply('RecordConsultation', { ...payload, appointmentGeneration: '42' }, adviser), {
+    code: 'CONSULTATION_MANDATE_REQUIRED',
+  });
+  const consultation = f.get(f.apply('RecordConsultation', payload, adviser), adviser);
+  assert.equal(consultation.consultedPersonId, adviser.personId);
+  assert.throws(() => v.vote(adviser, 'YES'), { code: 'MANDATE_REQUIRED' });
+  const votes = [v.vote(f.officials[0], 'YES'), v.vote(f.officials[1], 'YES')],
+    cut = v.close(2);
+  assert.throws(() => v.issue(cut, votes), { code: 'AUTHORITY_CUT_INVALID' });
+  const decision = v.issue(cut, votes, null, [consultation.consultationId]);
+  assert.equal(decision.decidedByPersonIds.includes(adviser.personId), false);
+  assert.deepEqual(decision.authority.consultationIds, [consultation.consultationId]);
+});
+
+test('an additional consultation after ordinary voting is preserved for the next evidence cut and prevents use of the earlier proposal', (t) => {
+  const { f, v, adviser, payload } = adviceFixture(t);
+  const first = f.get(f.apply('RecordConsultation', payload, adviser), adviser);
+  v.vote(f.officials[0], 'YES');
+  assert.equal(f.apply('RecordConsultation', payload, adviser).id, first.consultationId);
+  const second = f.get(
+    f.apply('RecordConsultation', { ...payload, response: 'Documented additional advice' }, adviser),
+    adviser,
+  );
+  assert.throws(() => v.vote(f.officials[1], 'YES'), { code: 'DELIBERATION_STALE' });
+  const revised = f.freeze();
+  assert.equal(revised.caseRevision, '3');
+  assert.deepEqual(revised.consultationIds, [first.consultationId, second.consultationId].sort());
+});

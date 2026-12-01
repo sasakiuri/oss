@@ -1,0 +1,1251 @@
+// SPDX-License-Identifier: MIT
+import { isDeepStrictEqual } from 'node:util';
+import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
+import { historicalNoticePolicy, pinNoticePolicy, recordDecisionNotice } from './decision-notices.mjs';
+import { applyReferralEffect } from './referral-effects.mjs';
+import { recordCaseDisposition } from './case-disposition.mjs';
+import { containsScope } from './rule-manifest.mjs';
+import { ApiError, resourceRef, validateRecord } from './wire.mjs';
+
+const publicKinds = [
+  'cases',
+  'application-receipts',
+  'evidence-cuts',
+  'panels',
+  'decision-proposals',
+  'deliberations',
+  'ballot-cuts',
+  'decisions',
+  'decision-status',
+  'consultations',
+  'notices',
+];
+function requireValue(condition, code, status = 409) {
+  if (!condition) throw new ApiError(status, code);
+}
+function distinct(ids) {
+  return new Set(ids).size === ids.length;
+}
+function sameIds(a, b) {
+  return distinct(a) && distinct(b) && isDeepStrictEqual([...a].sort(), [...b].sort());
+}
+function hashRecord(record, field) {
+  const { [field]: ignored, ...body } = record;
+  return digest(body);
+}
+
+export class DeliberationStore {
+  constructor(
+    db,
+    { entries, blobs, resolvePolicy, readOnly = false, ownerNodeId, ownerEpoch, clock = Date.now, onCaseRevision },
+  ) {
+    Object.assign(this, {
+      db,
+      entries,
+      blobs,
+      resolvePolicy,
+      readOnly,
+      ownerNodeId,
+      ownerEpoch,
+      clock,
+      onCaseRevision,
+    });
+    if (!readOnly)
+      db.exec(`
+      CREATE TABLE IF NOT EXISTS procedure_records (
+        workspace TEXT NOT NULL, case_id TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL, version INTEGER NOT NULL,
+        actor TEXT NOT NULL, entered_at TEXT NOT NULL, record TEXT NOT NULL CHECK(json_valid(record)),
+        PRIMARY KEY(workspace,kind,id,version), FOREIGN KEY(workspace,case_id) REFERENCES case_receipts(workspace,case_id)
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS procedure_commands (
+        workspace TEXT NOT NULL, case_id TEXT NOT NULL, command_id TEXT NOT NULL, person TEXT NOT NULL, principal TEXT NOT NULL,
+        recorded_at TEXT NOT NULL, source_command BLOB NOT NULL, PRIMARY KEY(workspace,command_id),
+        FOREIGN KEY(workspace,case_id) REFERENCES case_receipts(workspace,case_id)
+      ) STRICT;
+      CREATE TRIGGER IF NOT EXISTS preserve_procedure_command_update BEFORE UPDATE ON procedure_commands BEGIN SELECT RAISE(ABORT,'Immutable procedure command'); END;
+      CREATE TRIGGER IF NOT EXISTS preserve_procedure_command_delete BEFORE DELETE ON procedure_commands BEGIN SELECT RAISE(ABORT,'Immutable procedure command'); END;
+      CREATE INDEX IF NOT EXISTS procedure_case_index ON procedure_records(workspace,case_id,kind,id);
+      CREATE TABLE IF NOT EXISTS procedure_case_changes (
+        workspace TEXT NOT NULL, case_id TEXT NOT NULL, revision INTEGER NOT NULL, record TEXT NOT NULL CHECK(json_valid(record)),
+        PRIMARY KEY(workspace,case_id,revision), FOREIGN KEY(workspace,case_id) REFERENCES case_receipts(workspace,case_id)
+      ) STRICT;
+      CREATE TRIGGER IF NOT EXISTS preserve_procedure_update BEFORE UPDATE ON procedure_records BEGIN SELECT RAISE(ABORT,'Immutable procedure record'); END;
+      CREATE TRIGGER IF NOT EXISTS preserve_procedure_delete BEFORE DELETE ON procedure_records BEGIN SELECT RAISE(ABORT,'Immutable procedure record'); END;
+      CREATE TRIGGER IF NOT EXISTS preserve_case_change_update BEFORE UPDATE ON procedure_case_changes BEGIN SELECT RAISE(ABORT,'Immutable case revision'); END;
+      CREATE TRIGGER IF NOT EXISTS preserve_case_change_delete BEFORE DELETE ON procedure_case_changes BEGIN SELECT RAISE(ABORT,'Immutable case revision'); END;
+    `);
+    this.available = !!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='procedure_records' AND type='table'").get();
+  }
+  #row(w, kind, id, revision = null) {
+    requireValue(this.available, 'NOT_FOUND', 404);
+    const row = this.db
+      .prepare(
+        'SELECT case_id,record,CAST(version AS TEXT) AS revision FROM procedure_records WHERE workspace=? AND kind=? AND id=? AND (? IS NULL OR version=?) ORDER BY version DESC LIMIT 1',
+      )
+      .get(w, kind, id, revision, revision);
+    requireValue(row, 'NOT_FOUND', 404);
+    return { caseId: row.case_id, value: JSON.parse(row.record), version: row.revision };
+  }
+  #receipt(w, actor, id) {
+    requireValue(
+      actor.permission === 'procedure-official' &&
+        actor.workspaceId === w &&
+        actor.personId &&
+        actor.caseIds?.includes(id),
+      'NOT_FOUND',
+      404,
+    );
+    const row = this.db
+      .prepare('SELECT owner,record FROM case_receipts WHERE workspace=? AND meet_id=? AND case_id=?')
+      .get(w, actor.meetId, id);
+    requireValue(row, 'NOT_FOUND', 404);
+    return { owner: row.owner, current: this.entries.project(w, JSON.parse(row.record)) };
+  }
+  #assignments(w, meet, id) {
+    const rows = this.db
+      .prepare(
+        `SELECT record FROM authority_registry a WHERE workspace=? AND meet=? AND kind='appointments'
+      AND (? IS NULL OR id=?) AND version=(SELECT MAX(version) FROM authority_registry b WHERE b.workspace=a.workspace AND b.kind=a.kind AND b.id=a.id)`,
+      )
+      .all(w, meet, id ?? null, id ?? null);
+    return rows.map((row) => JSON.parse(row.record));
+  }
+  #active(record, scope) {
+    const now = this.clock();
+    return (
+      record &&
+      Date.parse(record.validFrom) <= now &&
+      now < Date.parse(record.validUntil) &&
+      (!record.endedAt || now < Date.parse(record.endedAt)) &&
+      containsScope(record.scope, scope)
+    );
+  }
+  #authorized(w, person, scope, policy, operation) {
+    const valid = this.#assignments(w, scope.meetId).filter((a) => a.personId === person && this.#active(a, scope));
+    const caseRead = operation === 'ReadCase';
+    return valid.some((a) => {
+      if (
+        (caseRead || !operation || operation === 'RecordConsultation') &&
+        policy.requiredConsultationRoles.includes(a.role) &&
+        a.eligibleFunctions.includes('RecordConsultation')
+      )
+        return true;
+      if (!policy.authorityRoles.includes(a.role) || operation === 'RecordConsultation') return false;
+      if (
+        caseRead &&
+        a.eligibleFunctions.some((f) => ['LinkCases', 'ReferToExternalAuthority', 'CloseProcedureCase'].includes(f))
+      )
+        return true;
+      return operation && !caseRead
+        ? a.eligibleFunctions.includes(operation)
+        : a.eligibleFunctions.some((f) =>
+            [
+              'RouteCase',
+              'FreezeCaseRecord',
+              'ConstitutePanel',
+              'DraftDecision',
+              'RecordBallot',
+              'IssueDecision',
+              'OpenDeliberation',
+              'CloseBallot',
+              'RecordCastingVote',
+              'ReplacePanelMember',
+              'RecordConflictDeclaration',
+              'ResolveConflictDeclaration',
+              'RecordDecisionApplication',
+              'ConfirmDecisionApplication',
+            ].includes(f),
+          );
+    });
+  }
+  #route(w, caseId) {
+    return this.#row(w, 'routing', caseId).value;
+  }
+  #change(w, current, patch, event) {
+    const version = BigInt(current.caseRevision) + 1n;
+    requireValue(version <= 9223372036854775807n, 'REVISION_EXHAUSTED');
+    const record = {
+      lifecycle: current.lifecycle,
+      admissibility: current.admissibility,
+      decisionHeadId: current.decisionHeadId,
+      relatedCaseIds: current.relatedCaseIds,
+      ...(current.referral && { referral: current.referral }),
+      ...(current.closureRecord && { closureRecord: current.closureRecord }),
+      ...patch,
+      caseRevision: String(version),
+      caseDigest: digest({ previous: current.caseDigest, event }),
+    };
+    this.db
+      .prepare('INSERT INTO procedure_case_changes VALUES (?,?,?,?)')
+      .run(w, current.caseId, version, JSON.stringify(record));
+    this.onCaseRevision?.({
+      caseId: current.caseId,
+      receiptNumber: current.receiptNumber,
+      caseRevision: record.caseRevision,
+      caseDigest: record.caseDigest,
+    });
+  }
+  #save(w, caseId, kind, id, version, body, actor) {
+    const head = this.db
+      .prepare(
+        'SELECT case_id,CAST(version AS TEXT) AS rev FROM procedure_records WHERE workspace=? AND kind=? AND id=? ORDER BY version DESC LIMIT 1',
+      )
+      .get(w, kind, id);
+    requireValue(
+      !head || (head.case_id === caseId && BigInt(head.rev) + 1n === BigInt(version)),
+      'RECORD_VERSION_CONFLICT',
+    );
+    const ref = publicKinds.includes(kind) ? resourceRef(kind, id) : null;
+    if (ref)
+      validateRecord(
+        kind === 'deliberations' ? 'DeliberationRecord' : kind === 'ballot-cuts' ? 'SealedBallotCut' : ref.schemaId,
+        body,
+      );
+    this.db
+      .prepare('INSERT INTO procedure_records VALUES (?,?,?,?,?,?,?,?)')
+      .run(
+        w,
+        caseId,
+        kind,
+        id,
+        BigInt(version),
+        actor.personId,
+        new Date(this.clock()).toISOString(),
+        JSON.stringify(body),
+      );
+    return ref;
+  }
+  #unresolved(w, caseId, personId) {
+    return !!this.db
+      .prepare(
+        `SELECT 1 FROM procedure_records d WHERE d.workspace=? AND d.case_id=? AND d.kind='conflicts'
+      AND json_extract(d.record,'$.personId')=? AND NOT EXISTS (
+        SELECT 1 FROM procedure_records r WHERE r.workspace=d.workspace AND r.case_id=d.case_id AND r.kind='conflict-resolutions'
+        AND r.id=d.id AND json_extract(r.record,'$.outcome')='NOT_RECUSED') LIMIT 1`,
+      )
+      .get(w, caseId, personId);
+  }
+  #members(w, scope, policy, panel, requireAttendance = true) {
+    const appointments = panel.memberAppointmentIds.map((id) => this.#assignments(w, scope.meetId, id)[0]);
+    requireValue(
+      sameIds(
+        panel.appointmentGenerations.map((x) => x.appointmentId),
+        panel.memberAppointmentIds,
+      ) &&
+        appointments.every(
+          (a) =>
+            this.#active(a, scope) &&
+            a.generation ===
+              panel.appointmentGenerations.find((pin) => pin.appointmentId === a.appointmentId)?.generation &&
+            policy.authorityRoles.includes(a.role),
+        ),
+      'APPOINTMENT_GENERATION_STALE',
+    );
+    const people = appointments.map((a) => a.personId);
+    requireValue(
+      distinct(people) &&
+        distinct(panel.presentPersonIds) &&
+        distinct(panel.recusedPersonIds) &&
+        [...panel.presentPersonIds, ...panel.recusedPersonIds].every((id) => people.includes(id)),
+      'PANEL_COMPOSITION_INVALID',
+    );
+    const eligible = appointments.filter(
+      (a) => !panel.recusedPersonIds.includes(a.personId) && a.eligibleFunctions.includes('RecordBallot'),
+    );
+    requireValue(
+      (!requireAttendance ||
+        eligible.every(
+          (a) => panel.conflictReviewedPersonIds.includes(a.personId) && !this.#unresolved(w, panel.caseId, a.personId),
+        )) &&
+        panel.conflictReviewedPersonIds.every((id) => people.includes(id)),
+      'CONFLICT_REVIEW_REQUIRED',
+    );
+    const present = eligible.filter((a) => panel.presentPersonIds.includes(a.personId));
+    requireValue(
+      eligible.length >= policy.minimumDistinctMembers &&
+        policy.requiredSeats.every((seat) => eligible.filter((a) => a.role === seat.role).length >= seat.count),
+      'REQUIRED_SEAT_MISSING',
+    );
+    requireValue(!requireAttendance || present.length >= policy.quorumRequired, 'QUORUM_MISSING');
+    requireValue(!panel.chairPersonId || present.some((a) => a.personId === panel.chairPersonId), 'CHAIR_INELIGIBLE');
+    return { eligible, present };
+  }
+  #panelFor(w, ctx, deliberation) {
+    const p = this.#row(w, 'panels', deliberation.panelId).value;
+    requireValue(
+      p.caseId === ctx.current.caseId &&
+        p.panelRevision === deliberation.panelRevision &&
+        p.policyRevision === ctx.policy.policyRevision,
+      'PANEL_REVISION_STALE',
+    );
+    const proposal = this.#row(w, 'decision-proposals', deliberation.proposalId).value;
+    requireValue(
+      proposal.proposalDigest === deliberation.proposalDigest &&
+        proposal.expectedCaseRevision === ctx.current.caseRevision &&
+        proposal.evidenceCutDigest === p.evidenceCutDigest &&
+        proposal.ruleManifestDigest === digest(ctx.manifest),
+      'DELIBERATION_STALE',
+    );
+    return { panel: p, proposal, ...this.#members(w, ctx.current.scope, ctx.policy, p) };
+  }
+  #votingContext(w, ctx, deliberation) {
+    const { panel, proposal, present, eligible } = this.#panelFor(w, ctx, deliberation);
+    const advice = this.db
+      .prepare(
+        `SELECT id, record FROM procedure_records WHERE workspace=? AND case_id=? AND kind='consultations'
+      AND json_extract(record,'$.proposalDigest')=? ORDER BY id`,
+      )
+      .all(w, ctx.current.caseId, proposal.proposalDigest);
+    const advisedRoles = new Set(advice.map((row) => JSON.parse(row.record).consultedRole));
+    requireValue(
+      ctx.policy.requiredConsultationRoles.every((role) => advisedRoles.has(role)),
+      'CONSULTATION_MISSING',
+    );
+    return { panel, proposal, present, eligible, advice };
+  }
+  #votes(w, meeting) {
+    const events = this.db
+      .prepare(
+        "SELECT record FROM procedure_records WHERE workspace=? AND case_id=? AND kind='ballots' AND json_extract(record,'$.proposalDigest')=? AND json_extract(record,'$.panelRevision')=? AND json_extract(record,'$.panelId')=? ORDER BY rowid",
+      )
+      .all(w, meeting.caseId, meeting.proposalDigest, meeting.panelRevision, meeting.panelId)
+      .map((row) => JSON.parse(row.record));
+    return new Map(events.map((v) => [v.personId, v]));
+  }
+  #viewer(w, actor, ctx, meeting) {
+    const { policy, current } = ctx;
+    const votes = this.#votes(w, meeting);
+    const own = votes.get(actor.personId);
+    const viewer = {
+      personId: actor.personId,
+      myBallot: own ? { ballotId: own.ballotId, choice: own.choice } : null,
+      canVote: false,
+      canClose: false,
+      allowAbstain: policy.abstentionHandling !== 'NOT_PERMITTED',
+      requiresOutstandingReason: false,
+      closedBallotIds: [],
+    };
+    if (meeting.closedCutId) {
+      viewer.closedBallotIds = this.#row(w, 'ballot-cuts', meeting.closedCutId)
+        .value.ballots.map((ballot) => ballot.ballotId)
+        .sort();
+    } else if (
+      !this.readOnly &&
+      current.admissibility === 'ADMISSIBLE' &&
+      !current.decisionHeadId &&
+      !this.#unresolved(w, current.caseId, actor.personId)
+    ) {
+      try {
+        const { present } = this.#votingContext(w, ctx, meeting);
+        const active = present.find((appointment) => appointment.personId === actor.personId);
+        viewer.canVote =
+          Boolean(active?.eligibleFunctions.includes('RecordBallot')) &&
+          (!own || policy.ballotReplacement === 'BEFORE_CLOSE');
+        const outstanding = present.some((appointment) => !votes.has(appointment.personId));
+        viewer.canClose =
+          this.#authorized(w, actor.personId, current.scope, policy, 'CloseBallot') &&
+          (!outstanding || policy.outstandingBallots === 'ALLOW_DOCUMENTED_CLOSE');
+        viewer.requiresOutstandingReason = viewer.canClose && outstanding;
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.status !== 409) throw error;
+      }
+    }
+    return { ...meeting, viewer };
+  }
+  #context(w, actor, id, operation, policyId) {
+    const ctx = this.#receipt(w, actor, id);
+    const route = operation === 'RouteCase' ? null : this.#route(w, id);
+    const { manifest, policy, bundle } = this.resolvePolicy(w, actor.meetId, policyId ?? route.policyId);
+    requireValue(
+      manifest.activation === 'VERIFIED_FOR_EVENT' &&
+        containsScope(policy.scope, ctx.current.scope) &&
+        containsScope(manifest.scope, ctx.current.scope) &&
+        containsScope(bundle.scope, ctx.current.scope) &&
+        policy.decisionKind === ctx.current.caseKind &&
+        (policy.method === 'PANEL' ||
+          (policy.method === 'EXTERNAL_RECORD_ONLY' &&
+            [
+              'ReadCase',
+              'RouteCase',
+              'LinkCases',
+              'ReferToExternalAuthority',
+              'CloseProcedureCase',
+              'RecordConflictDeclaration',
+              'ResolveConflictDeclaration',
+            ].includes(operation))),
+      'JURISDICTION_MISMATCH',
+    );
+    if (route)
+      requireValue(
+        route.manifestDigest === digest(manifest) && route.policyRevision === policy.policyRevision,
+        'ROUTING_STALE',
+      );
+    requireValue(this.#authorized(w, actor.personId, ctx.current.scope, policy, operation), 'MANDATE_REQUIRED', 403);
+    return { ...ctx, manifest, policy, bundle, route };
+  }
+  apply(w, actor, cmd, bytes = Buffer.from(JSON.stringify(cmd))) {
+    requireValue(!this.readOnly, 'READ_ONLY_MODE', 403);
+    if (this.db.isTransaction) return this.#command(w, actor, cmd, bytes);
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const result = this.#command(w, actor, cmd, bytes);
+      this.db.exec('COMMIT');
+      return result;
+    } catch (e) {
+      if (this.db.isTransaction) this.db.exec('ROLLBACK');
+      throw e;
+    }
+  }
+  #noticeContext(w, actor, caseId, decisionId) {
+    const { current } = this.#receipt(w, actor, caseId);
+    const item = this.#row(w, 'decisions', decisionId);
+    requireValue(item.caseId === caseId, 'NOT_FOUND', 404);
+    const decision = item.value;
+    const snapshot = this.db
+      .prepare(
+        "SELECT record FROM procedure_records WHERE workspace=? AND case_id=? AND kind='decision-notice-policy' AND id=?",
+      )
+      .get(w, caseId, decisionId);
+    const pin = snapshot ? JSON.parse(snapshot.record) : historicalNoticePolicy(this.db, w, decision, current);
+    const mandates = this.#assignments(w, actor.meetId).filter(
+      (a) => a.personId === actor.personId && this.#active(a, current.scope),
+    );
+    const recorders = mandates.filter(
+      (a) =>
+        (a.role === 'CLERK' || pin.authorityRoles.includes(a.role)) &&
+        a.eligibleFunctions.includes('RecordDecisionNotice'),
+    );
+    const canReview = mandates.some(
+      (a) => pin.authorityRoles.includes(a.role) && a.eligibleFunctions.includes('IssueDecision'),
+    );
+    return { decision, pin, current, recorders, canReview };
+  }
+  #notice(w, actor, cmd, bytes) {
+    const notice = cmd.payload.notice,
+      { caseId, decisionId, service } = notice;
+    requireValue(caseId && decisionId && service, 'NOTICE_SERVICE_REQUIRED', 422);
+    requireValue([caseId, decisionId, notice.noticeId].includes(cmd.targetId), 'COMMAND_TARGET_MISMATCH', 422);
+    const { decision, pin, recorders } = this.#noticeContext(w, actor, caseId, decisionId);
+    requireValue(
+      recorders.some(
+        (a) => a.appointmentId === service.recordingAppointmentId && a.generation === service.appointmentGeneration,
+      ),
+      'NOTICE_MANDATE_REQUIRED',
+      403,
+    );
+    this.db
+      .prepare('INSERT INTO procedure_commands VALUES (?,?,?,?,?,?,?)')
+      .run(w, caseId, cmd.commandId, actor.personId, actor.principalId, new Date(this.clock()).toISOString(), bytes);
+    const status = this.#row(w, 'decision-status', decisionId).value,
+      outbox = this.#row(w, 'decision-outbox', decisionId);
+    const previous = this.db
+      .prepare(
+        "SELECT record FROM procedure_records WHERE workspace=? AND case_id=? AND kind='notices' AND json_extract(record,'$.decisionId')=? ORDER BY rowid",
+      )
+      .all(w, caseId, decisionId)
+      .map((row) => JSON.parse(row.record));
+    return recordDecisionNotice({
+      notice,
+      decision,
+      pin,
+      previous,
+      status,
+      outbox: outbox.value,
+      outboxRevision: outbox.version,
+      verifyBlob: (hash) => this.blobs.content(w, actor.principalId, hash, decision.proposal.scope),
+      save: (kind, id, rev, body) => this.#save(w, caseId, kind, id, rev, body, actor),
+      personId: actor.personId,
+      now: this.clock(),
+    });
+  }
+  #referral(w, actor, cmd, bytes) {
+    const rid = cmd.payload.decisionId ?? cmd.payload.receipt.decisionId;
+    const { caseId, value: decision } = this.#row(w, 'decisions', rid);
+    requireValue(cmd.targetId === caseId || cmd.targetId === rid, 'COMMAND_TARGET_MISMATCH', 422);
+    const { current, policy, manifest, bundle } = this.#context(w, actor, caseId, cmd.operation);
+    requireValue(
+      bundle.appealPolicies.find((p) => p.policyId === decision.proposal.appealPolicyId)?.automaticStay === 'NONE',
+      'AUTOMATIC_STAY_REVIEW_REQUIRED',
+    );
+    requireValue(!this.#unresolved(w, caseId, actor.personId), 'CONFLICT_REVIEW_REQUIRED');
+    requireValue(decision.proposal.ruleManifestDigest === digest(manifest), 'ROUTING_STALE');
+    const get = (kind, id) => {
+      const row = this.#row(w, kind, id);
+      requireValue(row.caseId === caseId, 'NOT_FOUND', 404);
+      return row.value;
+    };
+    const now = new Date(this.clock()).toISOString();
+    return applyReferralEffect({
+      db: this.db,
+      cmd,
+      actor,
+      decision,
+      current,
+      policy,
+      status: get('decision-status', rid),
+      outbox: get('decision-outbox', rid),
+      ownerNodeId: this.ownerNodeId,
+      ownerEpoch: this.ownerEpoch,
+      get,
+      now,
+      save: (kind, id, version, body) => this.#save(w, caseId, kind, id, version, body, actor),
+      change: (event) => this.#change(w, current, {}, event),
+      verifyEvidence: (ref) => this.blobs.content(w, actor.principalId, ref.digest, decision.proposal.scope),
+      recordActor: () =>
+        this.db
+          .prepare('INSERT INTO procedure_commands VALUES (?,?,?,?,?,?,?)')
+          .run(w, caseId, cmd.commandId, actor.personId, actor.principalId, now, bytes),
+    });
+  }
+  #linkCases(w, actor, cmd, bytes) {
+    const { caseIds, relation } = cmd.payload;
+    requireValue(distinct(caseIds) && caseIds.includes(cmd.targetId), 'INVALID_CASE_LINK', 422);
+    const cases = caseIds.map((id) => {
+      const { current } = this.#context(w, actor, id, 'LinkCases');
+      requireValue(!this.#unresolved(w, id, actor.personId), 'CONFLICT_REVIEW_REQUIRED');
+      return current;
+    });
+    if (relation === 'APPEAL_OF') {
+      const appeal = cases.find((c) => c.caseId === cmd.targetId);
+      const underlying = cases.find((c) => c.caseId !== cmd.targetId);
+      requireValue(
+        cases.length === 2 &&
+          appeal.caseKind === 'APPEAL' &&
+          appeal.appealedDecisionId &&
+          this.#row(w, 'decisions', appeal.appealedDecisionId).caseId === underlying.caseId,
+        'APPEAL_LINK_MISMATCH',
+      );
+    }
+    this.#recordCommand(w, cmd.targetId, actor, cmd.commandId, bytes);
+    for (const current of cases) {
+      const relatedCaseIds = [...new Set([...current.relatedCaseIds, ...caseIds])]
+        .filter((id) => id !== current.caseId)
+        .sort();
+      requireValue(relatedCaseIds.length <= 1000, 'CASE_LINK_LIMIT');
+      if (sameIds(current.relatedCaseIds, relatedCaseIds)) continue;
+      // A later filing may refer to a closed case. The association preserves its closure and custody record.
+      if (current.decisionHeadId) {
+        requireValue(
+          this.#row(w, 'decision-status', current.decisionHeadId).value.effectStatus === 'APPLIED',
+          'APPLICATION_PENDING',
+        );
+      }
+      this.#change(w, current, { relatedCaseIds }, { ...cmd.payload, commandId: cmd.commandId });
+    }
+    return resourceRef('cases', cmd.targetId);
+  }
+  #recordCommand(w, id, actor, commandId, bytes) {
+    this.db
+      .prepare('INSERT INTO procedure_commands VALUES (?,?,?,?,?,?,?)')
+      .run(w, id, commandId, actor.personId, actor.principalId, new Date(this.clock()).toISOString(), bytes);
+  }
+  #command(w, actor, cmd, bytes) {
+    validateRecord(cmd.operation + 'Command', cmd);
+    requireValue(w === cmd.workspaceId, 'NOT_FOUND', 404);
+    const { operation: op, payload: x, commandId } = cmd;
+    if (op === 'RecordDecisionApplication' || op === 'ConfirmDecisionApplication')
+      return this.#referral(w, actor, cmd, bytes);
+    if (op === 'RecordDecisionNotice') return this.#notice(w, actor, cmd, bytes);
+    if (op === 'LinkCases') return this.#linkCases(w, actor, cmd, bytes);
+    let id = x.caseId ?? x.snapshot?.caseId ?? x.proposal?.caseId;
+    let deliberation;
+    if (!id) {
+      if (op === 'ResolveConflictDeclaration') id = this.#row(w, 'conflicts', x.declarationId).caseId;
+      else if (op === 'ReplacePanelMember') id = this.#row(w, 'panels', x.panelId).caseId;
+      else {
+        const packet = x.ballot ?? x.castingVote;
+        if (packet) {
+          const pd = packet.decisionProposalDigest ?? packet.proposalDigest;
+          const row = this.db
+            .prepare(
+              "SELECT id,case_id FROM procedure_records WHERE workspace=? AND kind='decision-proposals' AND json_extract(record,'$.proposalDigest')=?",
+            )
+            .get(w, pd);
+          requireValue(row, 'NOT_FOUND', 404);
+          deliberation = this.#row(w, 'deliberations', row.id).value;
+        } else deliberation = this.#row(w, 'deliberations', x.proposalId).value;
+        id = deliberation.caseId;
+      }
+    }
+    requireValue(
+      [
+        id,
+        x.panelId,
+        x.proposalId,
+        x.declarationId,
+        x.snapshot?.panelId,
+        x.proposal?.proposalId,
+        x.ballot?.panelId,
+        x.castingVote?.panelId,
+      ].includes(cmd.targetId),
+      'COMMAND_TARGET_MISMATCH',
+      422,
+    );
+    const ctx = this.#context(w, actor, id, op, x.policyId);
+    const { current, policy, manifest, bundle } = ctx;
+    this.#recordCommand(w, id, actor, commandId, bytes);
+    if (op !== 'RecordConflictDeclaration')
+      requireValue(!this.#unresolved(w, id, actor.personId), 'CONFLICT_REVIEW_REQUIRED');
+    requireValue(current.lifecycle !== 'CLOSED', 'CASE_CLOSED');
+    const save = (kind, rid, rev, body) => this.#save(w, id, kind, rid, rev, body, actor);
+    const get = (kind, rid) => {
+      const row = this.#row(w, kind, rid);
+      requireValue(row.caseId === id, 'NOT_FOUND', 404);
+      return row.value;
+    };
+    if (op === 'ReferToExternalAuthority' || op === 'CloseProcedureCase') {
+      const patch = recordCaseDisposition({
+        cmd,
+        current,
+        policy,
+        bundle,
+        get,
+        personId: actor.personId,
+        now: new Date(this.clock()).toISOString(),
+        verify: (ref) => this.blobs.content(w, actor.principalId, ref.digest, current.scope),
+        hasOpenAppeal: (decisionId) =>
+          !!this.db
+            .prepare(
+              `
+          SELECT 1 FROM case_receipts r WHERE workspace=? AND meet_id=? AND json_extract(record,'$.appealedDecisionId')=?
+          AND COALESCE((SELECT json_extract(c.record,'$.closureRecord.closure') FROM procedure_case_changes c
+            WHERE c.workspace=r.workspace AND c.case_id=r.case_id ORDER BY c.revision DESC LIMIT 1),'OPEN')
+              NOT IN ('RESOLVED','INADMISSIBLE','WITHDRAWAL_ACCEPTED') LIMIT 1`,
+            )
+            .get(w, actor.meetId, decisionId),
+      });
+      this.#change(w, current, patch, { commandId, ...patch });
+      return resourceRef('cases', id);
+    }
+    requireValue(current.lifecycle !== 'REFERRED', 'CASE_REFERRED');
+    requireValue(current.decisionHeadId === null, 'CASE_ALREADY_DECIDED');
+    if (op === 'RouteCase') {
+      requireValue(current.caseRevision === x.expectedCaseRevision, 'CASE_REVISION_MISMATCH');
+      if (policy.method === 'EXTERNAL_RECORD_ONLY') {
+        requireValue(x.admissibility === 'UNDECIDED' && x.bodyId === null, 'EXTERNAL_JURISDICTION_ONLY');
+        if (current.lifecycle !== 'OPEN')
+          requireValue(this.#route(w, id).policyId === policy.policyId, 'JURISDICTION_REVIEW_REQUIRED');
+      }
+      const last =
+        this.db
+          .prepare(
+            "SELECT MAX(version) AS version FROM procedure_records WHERE workspace=? AND kind='routing' AND id=?",
+          )
+          .get(w, id).version ?? 0;
+      const routing = {
+        ...x,
+        policyRevision: policy.policyRevision,
+        manifestDigest: digest(manifest),
+        issuedBy: actor.personId,
+      };
+      save('routing', id, last + 1, routing);
+      this.#change(w, current, { lifecycle: 'ROUTED', admissibility: x.admissibility }, routing);
+      return resourceRef('cases', id);
+    }
+    if (op === 'RecordConflictDeclaration' || op === 'ResolveConflictDeclaration') {
+      for (const ref of x.evidenceRefs) this.blobs.content(w, actor.principalId, ref.digest, current.scope);
+      if (op === 'RecordConflictDeclaration') {
+        const appointment = this.#assignments(w, actor.meetId, x.appointmentId)[0];
+        requireValue(appointment && containsScope(appointment.scope, current.scope), 'APPOINTMENT_MISSING');
+        requireValue(
+          appointment.personId === actor.personId ||
+            this.#assignments(w, actor.meetId).some(
+              (a) =>
+                a.role === 'CLERK' &&
+                a.personId === actor.personId &&
+                this.#active(a, current.scope) &&
+                a.eligibleFunctions.includes(op),
+            ),
+          'DECLARATION_MANDATE_REQUIRED',
+          403,
+        );
+        save('conflicts', commandId, 1, { ...x, personId: appointment.personId, generation: appointment.generation });
+      } else {
+        const declaration = get('conflicts', x.declarationId);
+        requireValue(
+          declaration.personId !== actor.personId && x.authorityPolicyId === policy.policyId && x.evidenceRefs.length,
+          'CONFLICT_RESOLUTION_DENIED',
+        );
+        save('conflict-resolutions', x.declarationId, 1, x);
+      }
+      this.#change(w, current, {}, { commandId, op, ...x });
+      return resourceRef('cases', id);
+    }
+    requireValue(current.admissibility === 'ADMISSIBLE', 'CASE_NOT_ADMITTED');
+    if (op === 'FreezeCaseRecord') {
+      requireValue(
+        x.expectedCaseRevision === current.caseRevision && isDeepStrictEqual(x.scope, current.scope),
+        'CASE_REVISION_MISMATCH',
+      );
+      const entries = this.db
+        .prepare('SELECT entry_id,operation,record_bytes FROM case_entries WHERE workspace=? AND case_id=?')
+        .all(w, id);
+      requireValue(
+        sameIds(
+          x.evidenceIds,
+          entries.filter((e) => e.operation === 'RecordExternalDecisionEvidence').map((e) => e.entry_id),
+        ) &&
+          sameIds(
+            x.partySubmissionIds,
+            entries.filter((e) => e.operation === 'RecordPartySubmission').map((e) => e.entry_id),
+          ),
+        'EVIDENCE_LIST_INCOMPLETE',
+      );
+      const material = [current, ...entries.map((e) => JSON.parse(Buffer.from(e.record_bytes)))];
+      for (const item of material) {
+        const refs = [
+          ...(item.evidenceRefs ?? []),
+          ...[item.received, item.claimedDecisionTime, item.incidentTime, item.reportedTime].flatMap(
+            (v) => v?.evidenceRefs ?? [],
+          ),
+        ];
+        for (const ref of refs) this.blobs.content(w, ctx.owner, ref.digest, current.scope);
+        if (item.documentDigest) this.blobs.content(w, ctx.owner, item.documentDigest, current.scope);
+      }
+      const cut = {
+        cutId: commandId,
+        caseId: id,
+        caseRevision: current.caseRevision,
+        caseDigest: current.caseDigest,
+        evidenceIds: [...x.evidenceIds].sort(),
+        partySubmissionIds: [...x.partySubmissionIds].sort(),
+        consultationIds: this.db
+          .prepare(
+            "SELECT id FROM procedure_records WHERE workspace=? AND case_id=? AND kind='consultations' ORDER BY id",
+          )
+          .all(w, id)
+          .map((r) => r.id),
+      };
+      return save('evidence-cuts', commandId, 1, { ...cut, cutDigest: digest(cut) });
+    }
+    if (op === 'ConstitutePanel' || op === 'ReplacePanelMember') {
+      const existing = op === 'ReplacePanelMember' ? get('panels', x.panelId) : null;
+      let p = x.snapshot;
+      if (existing) {
+        requireValue(
+          existing.panelRevision === x.expectedPanelRevision &&
+            existing.memberAppointmentIds.includes(x.oldAppointmentId) &&
+            !existing.memberAppointmentIds.includes(x.newAppointmentId),
+          'PANEL_REVISION_STALE',
+        );
+        const oldPerson = this.#assignments(w, actor.meetId, x.oldAppointmentId)[0]?.personId;
+        const newMember = this.#assignments(w, actor.meetId, x.newAppointmentId)[0];
+        requireValue(newMember, 'APPOINTMENT_MISSING');
+        p = {
+          ...existing,
+          panelRevision: String(BigInt(existing.panelRevision) + 1n),
+          memberAppointmentIds: existing.memberAppointmentIds.map((a) =>
+            a === x.oldAppointmentId ? x.newAppointmentId : a,
+          ),
+          appointmentGenerations: existing.appointmentGenerations.map((v) =>
+            v.appointmentId === x.oldAppointmentId
+              ? { appointmentId: x.newAppointmentId, generation: newMember.generation }
+              : v,
+          ),
+          presentPersonIds: existing.presentPersonIds.filter((a) => a !== oldPerson),
+          recusedPersonIds: existing.recusedPersonIds.filter((a) => a !== oldPerson),
+          conflictReviewedPersonIds: existing.conflictReviewedPersonIds.filter((person) => person !== oldPerson),
+          chairPersonId: existing.chairPersonId === oldPerson ? null : existing.chairPersonId,
+        };
+        p.panelDigest = hashRecord(p, 'panelDigest');
+      }
+      requireValue(!ctx.route.bodyId || p.panelId === ctx.route.bodyId, 'ROUTED_BODY_MISMATCH');
+      const evidence = x.constitutionEvidence ?? x.evidenceRefs;
+      requireValue(evidence.length, 'PANEL_EVIDENCE_REQUIRED');
+      for (const ref of evidence) this.blobs.content(w, actor.principalId, ref.digest, current.scope);
+      const cut = this.db
+        .prepare(
+          "SELECT record FROM procedure_records WHERE workspace=? AND case_id=? AND kind='evidence-cuts' AND json_extract(record,'$.cutDigest')=?",
+        )
+        .get(w, id, p.evidenceCutDigest);
+      requireValue(
+        cut &&
+          JSON.parse(cut.record).caseRevision === current.caseRevision &&
+          p.procedurePolicyId === policy.policyId &&
+          p.policyRevision === policy.policyRevision &&
+          p.panelDigest === hashRecord(p, 'panelDigest'),
+        'PANEL_CUT_INVALID',
+      );
+      this.#members(w, current.scope, policy, p, op === 'ConstitutePanel');
+      return save('panels', p.panelId, p.panelRevision, p);
+    }
+    if (op === 'DraftDecision') {
+      const p = x.proposal,
+        cut = get('evidence-cuts', p.evidenceCutId);
+      requireValue(
+        cut.cutDigest === p.evidenceCutDigest &&
+          cut.caseRevision === current.caseRevision &&
+          cut.caseDigest === current.caseDigest &&
+          p.factsDigest === current.caseDigest &&
+          p.expectedCaseRevision === current.caseRevision &&
+          isDeepStrictEqual(current.scope, p.scope) &&
+          p.proposalDigest === hashRecord(p, 'proposalDigest'),
+        'PROPOSAL_STALE',
+      );
+      requireValue(
+        p.procedurePolicyId === policy.policyId &&
+          p.ruleManifestDigest === digest(manifest) &&
+          p.noticePolicyId === policy.noticePolicyId &&
+          p.appealPolicyId === policy.appealPolicyId &&
+          bundle.noticePolicies.some((n) => n.policyId === p.noticePolicyId) &&
+          bundle.appealPolicies.some((n) => n.policyId === p.appealPolicyId) &&
+          p.ruleRefs.every((ref) => policy.ruleRefs.some((r) => isDeepStrictEqual(r, ref))),
+        'PROPOSAL_POLICY_MISMATCH',
+      );
+      requireValue(
+        this.ownerNodeId &&
+          this.ownerEpoch &&
+          p.affectedTargets.length === 1 &&
+          p.affectedTargets.every(
+            (t) =>
+              t.targetId === id &&
+              t.targetKind === 'PROCEDURE' &&
+              t.ownerNodeId === this.ownerNodeId &&
+              t.ownerEpoch === this.ownerEpoch &&
+              t.expectedRevision === current.caseRevision,
+          ) &&
+          p.effects.every((e) => e.kind === 'REFERRAL_ONLY' && policy.permittedEffectKinds.includes(e.kind)),
+        'EFFECT_UNAVAILABLE',
+      );
+      return save('decision-proposals', p.proposalId, 1, p);
+    }
+    if (op === 'RecordConsultation') {
+      const proposal = get('decision-proposals', x.proposalId);
+      const app = this.#assignments(w, actor.meetId, x.consultedAppointmentId)[0];
+      requireValue(
+        proposal.expectedCaseRevision === current.caseRevision &&
+          x.evidenceCutDigest === proposal.evidenceCutDigest &&
+          proposal.proposalDigest === x.proposalDigest &&
+          proposal.ruleManifestDigest === digest(manifest),
+        'CONSULTATION_CUT_STALE',
+      );
+      requireValue(
+        this.#active(app, current.scope) &&
+          app.generation === x.appointmentGeneration &&
+          app.personId === actor.personId &&
+          app.eligibleFunctions.includes(op) &&
+          policy.requiredConsultationRoles.includes(app.role),
+        'CONSULTATION_MANDATE_REQUIRED',
+        403,
+      );
+      for (const ref of [...x.evidenceRefs, ...x.received.evidenceRefs])
+        this.blobs.content(w, actor.principalId, ref.digest, current.scope);
+      const facts = { ...x, consultedPersonId: app.personId, consultedRole: app.role };
+      const prior = this.db
+        .prepare(
+          "SELECT record FROM procedure_records WHERE workspace=? AND case_id=? AND kind='consultations' AND json_extract(record,'$.proposalId')=?",
+        )
+        .all(w, id, x.proposalId);
+      for (const row of prior) {
+        const { consultationId, ...original } = JSON.parse(row.record);
+        if (isDeepStrictEqual(original, facts)) return resourceRef('consultations', consultationId);
+      }
+      const ref = save('consultations', commandId, 1, { consultationId: commandId, ...facts });
+      const voting = this.db
+        .prepare(
+          "SELECT record FROM procedure_records WHERE workspace=? AND kind='deliberations' AND id=? ORDER BY version DESC LIMIT 1",
+        )
+        .get(w, x.proposalId);
+      const meeting = voting && JSON.parse(voting.record);
+      if (meeting && (meeting.closedCutId || meeting.ballotRevision !== '0'))
+        this.#change(w, current, {}, { consultationId: commandId, proposalId: x.proposalId });
+      return ref;
+    }
+    if (op === 'OpenDeliberation') {
+      requireValue(x.panelId && x.authorityPolicyId === policy.policyId, 'PANEL_REQUIRED');
+      const p = get('decision-proposals', x.proposalId),
+        panel = get('panels', x.panelId);
+      const record = {
+        proposalId: p.proposalId,
+        caseId: id,
+        panelId: panel.panelId,
+        panelRevision: panel.panelRevision,
+        proposalDigest: p.proposalDigest,
+        evidenceCutDigest: x.evidenceCutDigest,
+        ballotRevision: '0',
+        closedCutId: null,
+      };
+      requireValue(panel.evidenceCutDigest === x.evidenceCutDigest, 'EVIDENCE_CUT_STALE');
+      this.#panelFor(w, ctx, record);
+      return save('deliberations', p.proposalId, 0, record);
+    }
+    const { panel, proposal, present, eligible, advice } = this.#votingContext(w, ctx, deliberation);
+    const active = present.find((a) => a.personId === actor.personId);
+    if (op === 'RecordBallot' || op === 'RecordCastingVote')
+      requireValue(active?.eligibleFunctions.includes(op), 'NOT_PRESENT_ELIGIBLE', 403);
+    const b = x.ballot ?? x.castingVote ?? x;
+    if (op !== 'IssueDecision')
+      requireValue(
+        b.panelId === panel.panelId &&
+          b.panelRevision === panel.panelRevision &&
+          (b.proposalDigest ?? b.decisionProposalDigest) === proposal.proposalDigest &&
+          b.evidenceCutDigest === panel.evidenceCutDigest,
+        'BALLOT_CUT_STALE',
+      );
+    const votes = this.#votes(w, deliberation);
+    if (op === 'RecordBallot') {
+      requireValue(!deliberation.closedCutId, 'VOTING_CLOSED');
+      const previous = votes.get(actor.personId);
+      requireValue(
+        (previous?.ballotId ?? null) === b.replacesBallotId &&
+          (!previous || policy.ballotReplacement === 'BEFORE_CLOSE'),
+        'BALLOT_REPLACEMENT_DENIED',
+      );
+      requireValue(b.choice !== 'ABSTAIN' || policy.abstentionHandling !== 'NOT_PERMITTED', 'ABSTENTION_DENIED');
+      save('ballots', b.ballotId, 1, {
+        ...b,
+        proposalDigest: proposal.proposalDigest,
+        personId: actor.personId,
+        appointmentId: active.appointmentId,
+        appointmentGeneration: active.generation,
+      });
+      const next = String(BigInt(deliberation.ballotRevision) + 1n);
+      return save('deliberations', proposal.proposalId, next, { ...deliberation, ballotRevision: next });
+    }
+    if (op === 'CloseBallot') {
+      requireValue(
+        !deliberation.closedCutId && x.expectedBallotRevision === deliberation.ballotRevision,
+        'BALLOT_REVISION_STALE',
+      );
+      const outstanding = present
+        .map((a) => a.personId)
+        .filter((person) => !votes.has(person))
+        .sort();
+      if (outstanding.length) {
+        requireValue(
+          policy.outstandingBallots === 'ALLOW_DOCUMENTED_CLOSE' && x.outstandingReason,
+          'BALLOTS_OUTSTANDING',
+        );
+      } else requireValue(x.outstandingReason === undefined, 'NO_OUTSTANDING_BALLOTS');
+      const records = [...votes.values()]
+        .sort((a, b) => (a.personId < b.personId ? -1 : 1))
+        .map(({ ballotId, personId, appointmentId, appointmentGeneration, choice }) => ({
+          ballotId,
+          personId,
+          appointmentId,
+          appointmentGeneration,
+          choice,
+        }));
+      const cut = {
+        cutId: commandId,
+        caseId: id,
+        proposalId: proposal.proposalId,
+        panelId: panel.panelId,
+        panelRevision: panel.panelRevision,
+        proposalDigest: proposal.proposalDigest,
+        evidenceCutDigest: panel.evidenceCutDigest,
+        ballotRevision: deliberation.ballotRevision,
+        ballots: records,
+        outstandingPersonIds: outstanding,
+        outstandingReason: x.outstandingReason ?? null,
+        closedAt: new Date(this.clock()).toISOString(),
+        closedByPersonId: actor.personId,
+      };
+      const ref = save('ballot-cuts', commandId, 1, { ...cut, cutDigest: digest(cut) });
+      save('deliberations', proposal.proposalId, BigInt(deliberation.ballotRevision) + 1n, {
+        ...deliberation,
+        closedCutId: commandId,
+      });
+      return ref;
+    }
+    requireValue(deliberation.closedCutId, 'BALLOT_NOT_CLOSED');
+    const cut = get('ballot-cuts', deliberation.closedCutId);
+    const yes = cut.ballots.filter((v) => v.choice === 'YES').length,
+      no = cut.ballots.filter((v) => v.choice === 'NO').length;
+    const abstain = cut.ballots.length - yes - no;
+    const signed = cut.ballots.every((v) =>
+      present.some(
+        (a) =>
+          a.personId === v.personId && a.appointmentId === v.appointmentId && a.generation === v.appointmentGeneration,
+      ),
+    );
+    requireValue(
+      signed && cut.proposalDigest === proposal.proposalDigest && cut.evidenceCutDigest === panel.evidenceCutDigest,
+      'BALLOT_CUT_STALE',
+    );
+    if (op === 'RecordCastingVote') {
+      requireValue(
+        b.ballotCutId === cut.cutId &&
+          b.ballotCutDigest === cut.cutDigest &&
+          policy.tiePolicy === 'RULE_AUTHORIZED_CHAIR_VOTE' &&
+          policy.approvalMethod === 'STRICT_MAJORITY' &&
+          cut.outstandingPersonIds.length === 0 &&
+          yes > 0 &&
+          yes === no &&
+          panel.chairPersonId === actor.personId &&
+          policy.ruleRefs.some((ref) => isDeepStrictEqual(ref, b.ruleBasis)),
+        'CASTING_VOTE_DENIED',
+      );
+      save('casting-votes', cut.cutId, 1, b);
+      return resourceRef('ballot-cuts', cut.cutId);
+    }
+    requireValue(op === 'IssueDecision', 'CAPABILITY_UNAVAILABLE', 503);
+    const auth = x.authority;
+    requireValue(
+      auth.ballotCutId === cut.cutId &&
+        auth.ballotCutDigest === cut.cutDigest &&
+        auth.panelSnapshotId === panel.panelId &&
+        sameIds(
+          auth.ballotIds,
+          cut.ballots.map((v) => v.ballotId),
+        ) &&
+        sameIds(auth.appointmentIds, panel.memberAppointmentIds) &&
+        auth.policyId === policy.policyId &&
+        auth.policyRevision === policy.policyRevision &&
+        !auth.externalVerificationId &&
+        sameIds(
+          auth.consultationIds,
+          advice.map((row) => row.id),
+        ),
+      'AUTHORITY_CUT_INVALID',
+    );
+    const base =
+      policy.majorityBasis === 'ELIGIBLE_MEMBERS'
+        ? eligible.length
+        : policy.majorityBasis === 'PRESENT_ELIGIBLE'
+          ? present.length
+          : cut.ballots.length;
+    const denom = base - (policy.abstentionHandling === 'EXCLUDE_IF_RULE_PERMITS' ? abstain : 0);
+    let approved =
+      denom > 0 &&
+      (policy.approvalMethod === 'UNANIMOUS'
+        ? yes > 0 && yes === eligible.length
+        : policy.approvalMethod === 'STRICT_MAJORITY' && yes * 2 > denom);
+    const casting = this.db
+      .prepare("SELECT record FROM procedure_records WHERE workspace=? AND kind='casting-votes' AND id=?")
+      .get(w, cut.cutId);
+    const tiedVote = casting ? JSON.parse(casting.record) : null;
+    requireValue((tiedVote?.castingVoteId ?? null) === auth.castingVoteId, 'CASTING_VOTE_MISMATCH');
+    if (tiedVote) approved = tiedVote.choice === 'YES';
+    requireValue(approved, 'DECISION_NOT_APPROVED');
+    requireValue(
+      x.proposalDigest === proposal.proposalDigest &&
+        x.expectedCaseRevision === current.caseRevision &&
+        x.expectedDecisionHeadId === current.decisionHeadId &&
+        proposal.affectedTargets.every(
+          (t) =>
+            t.ownerNodeId === this.ownerNodeId &&
+            t.ownerEpoch === this.ownerEpoch &&
+            t.expectedRevision === current.caseRevision,
+        ),
+      'CASE_REVISION_MISMATCH',
+    );
+    const when = new Date(this.clock()).toISOString();
+    const decision = {
+      decisionId: commandId,
+      decisionRevision: '1',
+      proposal,
+      authority: auth,
+      issuedAt: { occurredAt: when, recordedAt: when, uncertaintyMs: null, basis: 'RECEIPT', evidenceRefs: [] },
+      recordedByPersonId: actor.personId,
+      decidedByPersonIds: cut.ballots.map((v) => v.personId),
+      supersedesDecisionId: null,
+      statusAtRecord: 'ISSUED',
+      recordOrigin: 'NATIVE_ISSUANCE',
+    };
+    const ref = save('decisions', commandId, 1, validateRecord('DecisionRecord', decision));
+    const noticePin = pinNoticePolicy(this.db, w, decision, current, policy, bundle);
+    save('decision-notice-policy', commandId, 1, noticePin);
+    save(
+      'decision-status',
+      commandId,
+      1,
+      validateRecord('DecisionStatus', {
+        decisionId: commandId,
+        statusRevision: '1',
+        currentHeadId: commandId,
+        effectStatus: 'PENDING',
+        reviewStatus: 'CURRENT',
+        stayedEffectIds: [],
+        pendingTargetIds: proposal.affectedTargets.map((t) => t.targetId),
+        noticeIds: [],
+        noticeState: 'PENDING',
+        pendingNoticeRecipientRefs: noticePin.requiredRecipients,
+      }),
+    );
+    save('decision-outbox', commandId, 1, {
+      decisionId: commandId,
+      effects: proposal.effects.map((e) => e.effectId),
+      noticePolicyId: proposal.noticePolicyId,
+      reportState: 'PENDING_REVIEW',
+      noticeState: 'PENDING',
+      applicationState: 'PENDING',
+    });
+    this.#change(
+      w,
+      current,
+      { lifecycle: 'DECIDED', decisionHeadId: commandId },
+      { decisionId: commandId, cutDigest: cut.cutDigest, proposalDigest: proposal.proposalDigest },
+    );
+    return ref;
+  }
+  get(w, actor, kind, id, revision) {
+    const value = this.#get(w, actor, kind, id, revision);
+    if (kind !== 'cases' || !value.relatedCaseIds.length) return value;
+    const relatedCaseIds = value.relatedCaseIds.filter((linked) => {
+      try {
+        this.#get(w, actor, 'cases', linked);
+        return true;
+      } catch (error) {
+        if (!(error instanceof ApiError)) throw error;
+        return false;
+      }
+    });
+    return { ...value, relatedCaseIds };
+  }
+  caseDesk(w, actor, id) {
+    const current = this.get(w, actor, 'cases', id);
+    const actions = {
+      routePolicyIds: [],
+      canLink: false,
+      referralAuthorities: [],
+      canCloseHandover: false,
+      noticeIds: [],
+      applicationBarrierId: null,
+    };
+    if (this.readOnly || current.lifecycle === 'CLOSED' || this.#unresolved(w, id, actor.personId))
+      return { ...current, deskActions: actions };
+    if (current.lifecycle === 'OPEN') {
+      const policies = this.db
+        .prepare(
+          `SELECT DISTINCT json_extract(p.value,'$.policyId') AS policyId
+        FROM authority_registry a,json_each(a.record,'$.authorityPolicyPins') p WHERE a.workspace=? AND a.meet=?
+        AND a.kind='rules' AND NOT EXISTS(SELECT 1 FROM authority_registry n WHERE n.workspace=a.workspace
+          AND n.kind=a.kind AND n.id=a.id AND n.version>a.version) ORDER BY policyId`,
+        )
+        .all(w, actor.meetId);
+      for (const { policyId } of policies) {
+        try {
+          const { policy } = this.#context(w, actor, id, 'RouteCase', policyId);
+          if (policy.method === 'EXTERNAL_RECORD_ONLY' && policy.referralAuthorities?.length)
+            actions.routePolicyIds.push(policyId);
+        } catch (error) {
+          if (!(error instanceof ApiError) || ![403, 409].includes(error.status)) throw error;
+        }
+      }
+    } else {
+      let policy;
+      try {
+        ({ policy } = this.#context(w, actor, id, 'ReadCase'));
+      } catch (error) {
+        if (!(error instanceof ApiError) || ![403, 409].includes(error.status)) throw error;
+        return { ...current, deskActions: actions };
+      }
+      const can = (op) => this.#authorized(w, actor.personId, current.scope, policy, op);
+      const decisionId = current.decisionHeadId;
+      const status = decisionId && this.#row(w, 'decision-status', decisionId).value;
+      const applied = status?.effectStatus === 'APPLIED';
+      actions.canLink = can('LinkCases') && (!decisionId || applied);
+      if (can('ReferToExternalAuthority')) {
+        if (!decisionId && policy.method === 'EXTERNAL_RECORD_ONLY' && !policy.requiredConsultationRoles.length)
+          actions.referralAuthorities = policy.referralAuthorities ?? [];
+        else if (applied && status.reviewStatus === 'CURRENT' && !status.stayedEffectIds.length) {
+          const effects = this.#row(w, 'decisions', decisionId).value.proposal.effects;
+          if (effects.length === 1 && effects[0].kind === 'REFERRAL_ONLY')
+            actions.referralAuthorities = [effects[0].payload.externalAuthorityName];
+        }
+      }
+      if (
+        can('CloseProcedureCase') &&
+        current.lifecycle === 'REFERRED' &&
+        current.referral?.caseRevision === current.caseRevision
+      ) {
+        actions.canCloseHandover = true;
+        if (decisionId) {
+          actions.noticeIds = status.noticeIds;
+          actions.applicationBarrierId =
+            this.#row(w, 'decision-outbox', decisionId).value.applicationReceiptIds?.[0] ?? null;
+        }
+      }
+    }
+    return { ...current, deskActions: validateRecord('CaseDeskActions', actions) };
+  }
+  #get(w, actor, kind, id, revision) {
+    requireValue(this.available && publicKinds.includes(kind), 'NOT_FOUND', 404);
+    requireValue(revision === undefined || kind === 'panels', 'INVALID_REVISION', 422);
+    const item =
+      kind === 'cases'
+        ? { caseId: id }
+        : this.#row(w, kind, id, revision === undefined ? null : BigInt(validateRecord('Counter', revision)));
+    if (['notices', 'decision-status', 'decisions', 'cases'].includes(kind)) {
+      const { current } = this.#receipt(w, actor, item.caseId);
+      const decisionId = kind === 'cases' ? current.decisionHeadId : kind === 'notices' ? item.value.decisionId : id;
+      if (decisionId) {
+        const context = this.#noticeContext(w, actor, item.caseId, decisionId);
+        if (context.recorders.length || context.canReview) return kind === 'cases' ? current : item.value;
+        requireValue(kind !== 'notices', 'MANDATE_REQUIRED', 403);
+      }
+    }
+    if (
+      kind === 'cases' &&
+      !this.db.prepare("SELECT 1 FROM procedure_records WHERE workspace=? AND kind='routing' AND id=?").get(w, id)
+    ) {
+      const { current } = this.#receipt(w, actor, id);
+      requireValue(
+        this.#assignments(w, actor.meetId).some(
+          (a) =>
+            a.personId === actor.personId &&
+            this.#active(a, current.scope) &&
+            a.eligibleFunctions.includes('RouteCase'),
+        ),
+        'MANDATE_REQUIRED',
+        403,
+      );
+      return current;
+    }
+    const context = this.#context(w, actor, item.caseId, kind === 'cases' ? 'ReadCase' : null);
+    const { current, policy } = context;
+    if (kind === 'deliberations') return this.#viewer(w, actor, context, item.value);
+    if (kind === 'application-receipts')
+      requireValue(
+        ['RecordDecisionApplication', 'ConfirmDecisionApplication'].some((op) =>
+          this.#authorized(w, actor.personId, current.scope, policy, op),
+        ),
+        'MANDATE_REQUIRED',
+        403,
+      );
+    if (kind === 'ballot-cuts' || kind === 'decisions') {
+      const seal =
+        kind === 'ballot-cuts' ? item.value : this.#row(w, 'ballot-cuts', item.value.authority.ballotCutId).value;
+      const panel = this.#row(w, 'panels', seal.panelId, BigInt(seal.panelRevision)).value;
+      const allowed = (op) => this.#authorized(w, actor.personId, current.scope, policy, op);
+      const mayAudit =
+        allowed('IssueDecision') || (panel.chairPersonId === actor.personId && allowed('RecordCastingVote'));
+      if (!mayAudit) {
+        requireValue(
+          kind === 'ballot-cuts' && seal.closedByPersonId === actor.personId && allowed('CloseBallot'),
+          'MANDATE_REQUIRED',
+          403,
+        );
+        const { ballots, outstandingPersonIds, outstandingReason, ...summary } = seal;
+        return { ...summary, closedBallotIds: ballots.map((ballot) => ballot.ballotId).sort() };
+      }
+    }
+    return kind === 'cases' ? current : item.value;
+  }
+  list(w, actor, kind, after, limit) {
+    requireValue(
+      publicKinds.includes(kind) && actor.permission === 'procedure-official' && actor.workspaceId === w,
+      'NOT_FOUND',
+      404,
+    );
+    const ids = [];
+    if (!this.available || !actor.caseIds?.length) return ids;
+    const query =
+      kind === 'cases'
+        ? 'SELECT case_id AS id FROM case_receipts WHERE workspace=? AND meet_id=? AND case_id>? AND case_id IN (SELECT value FROM json_each(?)) ORDER BY case_id'
+        : 'SELECT DISTINCT id FROM procedure_records WHERE workspace=? AND kind=? AND id>? AND case_id IN (SELECT value FROM json_each(?)) ORDER BY id';
+    for (const { id } of this.db
+      .prepare(query)
+      .iterate(w, kind === 'cases' ? actor.meetId : kind, after ?? '', JSON.stringify(actor.caseIds))) {
+      try {
+        this.get(w, actor, kind, id);
+        ids.push(id);
+      } catch (e) {
+        if (!(e instanceof ApiError)) throw e;
+      }
+      if (ids.length === limit) break;
+    }
+    return ids;
+  }
+}

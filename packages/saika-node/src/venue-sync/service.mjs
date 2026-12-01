@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: MIT
+import { connect } from 'mqtt';
+import { VenueExchange } from './exchange.mjs';
+import { topic } from './wire.mjs';
+
+export function startVenueSync(store) {
+  const { config } = store;
+  const client = connect(config.broker, {
+    ...config.tls,
+    rejectUnauthorized: true,
+    minVersion: 'TLSv1.2',
+    protocolVersion: 5,
+    clientId: config.self.id,
+    clean: true,
+    reconnectPeriod: 3_000,
+    resubscribe: false,
+    properties: { maximumPacketSize: 262144, receiveMaximum: 8 },
+    queueQoSZero: false,
+  });
+  let ready = false,
+    closed = false;
+  const inFlight = new Map();
+  const exchange = new VenueExchange(store, ({ channel, bytes }) => {
+    if (!ready || !client.connected || inFlight.has(channel)) return false;
+    const message = Symbol();
+    inFlight.set(channel, message);
+    client.publish(channel, bytes, { qos: 1, retain: false, properties: { messageExpiryInterval: 120 } }, (error) => {
+      if (inFlight.get(channel) === message) inFlight.delete(channel);
+      if (error && !closed) warn(error);
+    });
+    return true;
+  });
+  let lastWarning = -Infinity;
+  const warn = (error) => {
+    if (Date.now() - lastWarning > 30_000) {
+      lastWarning = Date.now();
+      console.error('Venue exchange:', error.message);
+    }
+  };
+  const tick = () => {
+    if (ready && !closed) {
+      try {
+        exchange.tick();
+      } catch (error) {
+        warn(error);
+      }
+    }
+  };
+  client.on('connect', () => {
+    const channels = [...config.peers.keys()].map((id) => topic(config.workspaceId, id, config.self.id, '+'));
+    client.subscribe(channels, { qos: 1, rap: true, rh: 2 }, (error, grants) => {
+      if (closed || !client.connected) return;
+      if (error || grants?.length !== channels.length || grants.some((g) => g.qos !== 1)) {
+        warn(new Error('Venue subscription was refused'));
+        client.stream.destroy();
+        return;
+      }
+      ready = true;
+      tick();
+    });
+  });
+  client.on('message', (channel, bytes, packet) => {
+    if (ready && !closed) {
+      try {
+        exchange.receive(channel, bytes, packet);
+      } catch (error) {
+        warn(error);
+      }
+    }
+  });
+  client.on('close', () => {
+    ready = false;
+    inFlight.clear();
+    exchange.reset();
+  });
+  client.on('error', warn);
+  const timer = setInterval(tick, 1000);
+  timer.unref();
+  return {
+    close() {
+      closed = true;
+      ready = false;
+      clearInterval(timer);
+      exchange.reset();
+      client.end(true);
+    },
+  };
+}

@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: MIT
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { ApiError, validateRecord } from './wire.mjs';
+
+export const permissions = new Set(['evidence-submitter', 'case-clerk', 'authority-registrar', 'procedure-official']);
+
+export function clerkGrantTerms(grant) {
+  if (grant.permission !== 'case-clerk') return {};
+  return { personId: grant.personId == null ? null : validateRecord('Id', grant.personId) };
+}
+
+export function officialGrantTerms(grant) {
+  if (grant.permission !== 'procedure-official') return {};
+  const { caseIds, personId } = grant;
+  if (!Array.isArray(caseIds) || !caseIds.length || caseIds.length > 256 || new Set(caseIds).size !== caseIds.length)
+    throw new ApiError(403, 'INVALID_CASE_ASSIGNMENT');
+  for (const id of caseIds) validateRecord('Id', id);
+  validateRecord('Id', personId);
+  const terms = { personId, caseIds: [...caseIds].sort() };
+  if (grant.referralOwner !== undefined) {
+    const binding = grant.referralOwner;
+    if (!binding || Object.keys(binding).length !== 2) throw new ApiError(403, 'INVALID_REFERRAL_OWNER_BINDING');
+    terms.referralOwner = { nodeId: validateRecord('Id', binding.nodeId), epoch: validateRecord('Id', binding.epoch) };
+  }
+  return terms;
+}
+
+// The operator binds the local account, client certificate and workspace during enrollment.
+// Re-read grants on each request so revocation also applies to existing TLS connections.
+export function identify(req, config) {
+  const match = /^Bearer ([A-Za-z0-9._~-]{32,512})$/i.exec(req.headers.authorization ?? '');
+  if (!req.socket.authorized || !match) throw new ApiError(401, 'AUTHENTICATION_REQUIRED');
+  const peer = req.socket.getPeerCertificate().fingerprint256;
+  const token = createHash('sha256').update(match[1]).digest();
+  const grants = JSON.parse(readFileSync(config.grants, 'utf8'));
+  const now = Date.now();
+  const grant = grants.find(
+    (item) =>
+      !item.revokedAt &&
+      item.workspaceId === config.workspaceId &&
+      item.meetId === config.meetId &&
+      item.certificateFingerprint256 === peer &&
+      /^[a-f0-9]{64}$/.test(item.tokenSha256) &&
+      timingSafeEqual(token, Buffer.from(item.tokenSha256, 'hex')) &&
+      Date.parse(item.validFrom) <= now &&
+      now < Date.parse(item.validUntil),
+  );
+  if (!grant || !grant.principalId || !permissions.has(grant.permission)) throw new ApiError(403, 'ACCESS_DENIED');
+  if (req.headers['if-saika-principal'] !== undefined && req.headers['if-saika-principal'] !== grant.principalId)
+    throw new ApiError(412, 'PRINCIPAL_CHANGED');
+  if (
+    req.headers['if-saika-person'] !== undefined &&
+    (grant.permission !== 'procedure-official' || req.headers['if-saika-person'] !== grant.personId)
+  )
+    throw new ApiError(412, 'PERSON_CHANGED');
+  const authorityApprovals =
+    grant.permission === 'authority-registrar' && config.authorityApprovals
+      ? JSON.parse(readFileSync(config.authorityApprovals, 'utf8'))
+      : [];
+  return {
+    ...officialGrantTerms(grant),
+    ...clerkGrantTerms(grant),
+    authorityApprovals,
+    principalId: grant.principalId,
+    workspaceId: grant.workspaceId,
+    meetId: grant.meetId,
+    permission: grant.permission,
+  };
+}
