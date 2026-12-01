@@ -18,7 +18,7 @@ import { ReceiptForm } from './ReceiptForm';
 export function ReceiptDeskPanel({ onBack }: { onBack: () => void }) {
   const [session, setSession] = useState<DeskSession | null>(null);
   const [record, setRecord] = useState<DeskReceipt | null>(null);
-  const [items, setItems] = useState<DeskReceiptSummary[]>([]);
+  const [items, setItems] = useState<DeskReceiptSummary[] | null>(null);
   const [next, setNext] = useState<string | null>(null);
   const [formVersion, setFormVersion] = useState(0);
   const [pending, setPending] = useState<DeskReceiptPayload | null>(null);
@@ -37,7 +37,7 @@ export function ReceiptDeskPanel({ onBack }: { onBack: () => void }) {
       if (current()) {
         setError(errorMessage(caught, 'The receipt desk is unavailable.'));
         setRecord(null);
-        setItems([]);
+        setItems(null);
         setNext(null);
       }
     } finally {
@@ -53,7 +53,7 @@ export function ReceiptDeskPanel({ onBack }: { onBack: () => void }) {
         setSession(null);
         setRecord(null);
         setPending(null);
-        setItems([]);
+        setItems(null);
         setNext(null);
         setBusy(false);
         setError('The Director session expired. Sign in to reopen your receipts.');
@@ -96,7 +96,7 @@ export function ReceiptDeskPanel({ onBack }: { onBack: () => void }) {
       const page = unwrap(await receiptDeskService.list({ context: session.context, after }));
       if (current()) {
         setItems((existing) =>
-          after
+          after && existing
             ? [...existing, ...page.items.filter((item) => !existing.some((saved) => saved.caseId === item.caseId))]
             : page.items,
         );
@@ -126,7 +126,7 @@ export function ReceiptDeskPanel({ onBack }: { onBack: () => void }) {
       const detail = unwrap(await receiptDeskService.get({ context: session.context, caseId }));
       if (current()) {
         setRecord(detail);
-        setItems((existing) => [detail, ...existing.filter((item) => item.caseId !== caseId)]);
+        setItems((existing) => existing && [detail, ...existing.filter((item) => item.caseId !== caseId)]);
       }
     });
 
@@ -193,12 +193,17 @@ export function ReceiptDeskPanel({ onBack }: { onBack: () => void }) {
             )}
             <section className="space-y-2 border-t border-vscode-border pt-3">
               <h2 className="text-sm font-semibold">My receipts</h2>
+              <p className="text-sm">
+                This list covers your electronic receipts. Check other receiving desks and unsynchronized paper
+                registers before closing intake.
+              </p>
               <Button variant="secondary" disabled={busy} onClick={() => void list(null)}>
                 Refresh list
               </Button>
-              {!items.length && <p className="text-sm">No receipts are visible to this clerk.</p>}
+              {items === null && <p className="text-sm">Receipt list unavailable. Refresh to check again.</p>}
+              {items?.length === 0 && <p className="text-sm">No receipts are visible to this clerk.</p>}
               <ul>
-                {items.map((item) => (
+                {items?.map((item) => (
                   <li key={item.caseId}>
                     <Button variant="secondary" size="sm" disabled={busy} onClick={() => void get(item.caseId)}>
                       {item.receiptNumber} · {item.caseKind.replaceAll('_', ' ')} · {item.enteredAt}

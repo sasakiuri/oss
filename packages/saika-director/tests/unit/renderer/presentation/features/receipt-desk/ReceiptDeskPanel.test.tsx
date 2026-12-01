@@ -24,6 +24,20 @@ function arrange(mode: 'ACTIVE' | 'RECOVERY') {
   fireEvent.click(screen.getByRole('button', { name: 'Connect to receipt desk' }));
 }
 beforeEach(() => vi.resetAllMocks());
+it('distinguishes a failed receipt lookup from an empty clerk list and identifies outstanding paper checks', async () => {
+  arrange('ACTIVE');
+  const empty = 'No receipts are visible to this clerk.';
+  expect(await screen.findByText(empty)).toBeInTheDocument();
+  expect(screen.getByText(/Check other receiving desks and unsynchronized paper registers/)).toBeInTheDocument();
+  service.list.mockRejectedValueOnce(new Error('Desk connection lost'));
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh list' }));
+  await screen.findByText('Desk connection lost');
+  expect(screen.queryByText(empty)).not.toBeInTheDocument();
+  expect(screen.getByText('Receipt list unavailable. Refresh to check again.')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh list' }));
+  expect(await screen.findByText(empty)).toBeInTheDocument();
+  expect(screen.queryByText('Receipt list unavailable. Refresh to check again.')).not.toBeInTheDocument();
+});
 it('reuses the original case and facts after a lost acknowledgement', async () => {
   arrange('ACTIVE');
   fireEvent.change(await screen.findByLabelText('Original statement'), { target: { value: 'Filing on paper' } });
