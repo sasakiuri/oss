@@ -235,30 +235,34 @@ export class VistaApplication {
       case 'revokeController':
         await this.display.revoke();
         break;
-      case 'setLoginStart': {
-        const previous = this.state.document.loginStart;
-        await this.desktop.loginStart(command.enabled);
-        this.loginStartError = null;
-        try {
-          await this.state.transact((document) => ({ ...document, loginStart: command.enabled }));
-        } catch (error) {
-          try {
-            await this.desktop.loginStart(previous);
-          } catch (restoreError) {
-            throw new Error(
-              `Could not save login startup: ${messageOf(error)}. Could not restore the previous operating system setting: ${messageOf(restoreError)}. Check login startup in your system settings.`,
-              { cause: error },
-            );
-          }
-          throw new Error(`Could not save login startup: ${messageOf(error)}. The previous setting was restored.`, {
-            cause: error,
-          });
-        }
+      case 'setLoginStart':
+        await this.setLoginStart(command.enabled);
         break;
-      }
     }
     this.notifyIfChanged();
     return remoteWarning;
+  }
+
+  /** Keep the OS login setting and the saved preference together if persistence fails. */
+  private async setLoginStart(enabled: boolean): Promise<void> {
+    const previous = this.state.document.loginStart;
+    await this.desktop.loginStart(enabled);
+    this.loginStartError = null;
+    try {
+      await this.state.transact((document) => ({ ...document, loginStart: enabled }));
+    } catch (error) {
+      try {
+        await this.desktop.loginStart(previous);
+      } catch (restoreError) {
+        throw new Error(
+          `Could not save login startup: ${messageOf(error)}. Could not restore the previous operating system setting: ${messageOf(restoreError)}. Check login startup in your system settings.`,
+          { cause: error },
+        );
+      }
+      throw new Error(`Could not save login startup: ${messageOf(error)}. The previous setting was restored.`, {
+        cause: error,
+      });
+    }
   }
 
   /** Opens a screen's audience window; a screen that could not open at startup is then no longer reported. */
