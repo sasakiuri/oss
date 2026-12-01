@@ -20,6 +20,7 @@ export const procedureView = deskReceipt.extend({
         appealPolicyId: id,
         admissibilityAuthorityPolicyId: id,
         ordinaryAppealAllowed: z.boolean(),
+        automaticStay: z.enum(['NONE', 'RULE_DEFINED_SCOPE']).optional(),
         standing: z
           .array(z.enum(['ATHLETE', 'TEAM_REPRESENTATIVE', 'OTHER_RULE_AUTHORIZED']))
           .min(1)
@@ -51,6 +52,7 @@ export const procedureView = deskReceipt.extend({
     canLink: z.boolean(),
     referralAuthorities: z.array(z.string().min(1).max(200)).max(128),
     canCloseHandover: z.boolean(),
+    canCloseAfterReferral: z.boolean().optional(),
     canCloseResolved: z.boolean().optional(),
     noticeIds: z.array(id).max(1000),
     applicationBarrierId: id.nullable(),

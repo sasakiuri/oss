@@ -208,7 +208,7 @@ function ProcedureForm({
             <Field label="Closure">
               <select name="closure" className={blockInputClass}>
                 <option value="CLOSED_UNRESOLVED">Closed with outstanding work</option>
-                <option value="REFERRED">Closed after referral</option>
+                {actions.canCloseAfterReferral !== false && <option value="REFERRED">Closed after referral</option>}
               </select>
             </Field>
             <Field label="Receiving person's ID">
@@ -218,7 +218,11 @@ function ProcedureForm({
               <textarea required name="nextAction" maxLength={2000} className={blockInputClass} />
             </Field>
             <Field label="Outstanding obligations (one per line)">
-              <textarea name="outstanding" className={blockInputClass} />
+              <textarea
+                required={actions.canCloseAfterReferral === false}
+                name="outstanding"
+                className={blockInputClass}
+              />
             </Field>
             <Field label="Acceptance evidence (kind and digest per line)">
               <textarea required name="acceptance" className={blockInputClass} />
@@ -351,6 +355,13 @@ export function CaseProcedures({ session }: { session: BallotSession }) {
                   {available.appealReview.ordinaryAppealAllowed
                     ? 'The adopted procedure permits ordinary appeals.'
                     : 'The adopted procedure restricts ordinary appeals.'}
+                </p>
+                <p>
+                  {available.appealReview.automaticStay === 'NONE'
+                    ? 'Automatic stay on filing · None'
+                    : available.appealReview.automaticStay === 'RULE_DEFINED_SCOPE'
+                      ? 'Automatic stay on filing · Scope defined by the issuing rule'
+                      : 'Check the issuing procedure for an automatic stay on filing.'}
                 </p>
                 <p>
                   {available.appealReview.standing

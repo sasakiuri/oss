@@ -82,6 +82,7 @@ test('an external-only case keeps its receipt, custody, notice and outstanding w
   e.refer();
   assert.equal(e.read().lifecycle, 'REFERRED');
   assert.equal(actions().canCloseHandover, true);
+  assert.equal(actions().canCloseAfterReferral, true);
   const x = e.closing();
   assert.throws(() => e.act('CloseProcedureCase', { ...x, closure: 'RESOLVED' }), { code: 'CLOSURE_BASIS_MISMATCH' });
   assert.throws(() => e.act('CloseProcedureCase', { ...x, closure: 'REFERRED' }), {

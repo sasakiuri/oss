@@ -355,7 +355,7 @@ Director の「Championships」から「Receipt desk」を開きます。接続�
 
 外部機関から出場資格やクラス分けの通知書が届いたら、「Case route」で「ELIGIBILITY」または「CLASSIFICATION REFERRAL」を選びます。原本を案件に添付し、発行機関、文書番号、対象者、適用開始日を要旨に転記してください。発行日時は別に記録します。決定者の個人名が分からない通知書は「EVIDENCE」で登録し、発行機関を記載してください。大会での扱いは所管の担当者が判断します。
 
-上訴は「Case route」で「APPEAL」を選びます。対象の裁定 ID が分かる場合は「Decision ID (if known)」に入力してください。通常の上訴が認められない案件でも、申出を記録できます。受付後も元の裁定は効力を保ち、上訴の受理と執行停止はそれぞれ権限者が判断します。
+上訴は「Case route」で「APPEAL」を選びます。対象の裁定 ID が分かる場合は「Decision ID (if known)」に入力してください。通常の上訴が認められない案件でも、申出を記録できます。上訴の担当者は「Appeal procedure」の「Automatic stay on filing」で、受付に伴う執行停止の定めを確認します。「None」の場合、受付だけでは元の裁定の効力は変わりません。
 
 裁定後に決定者の資格を疑う資料が届いたら、元の裁定 ID、決定者の任命 ID、発行時の任命世代を確認します。大会の手続に従い、再審査の申出を別の案件に登録して根拠資料を添付してください。任命主体が任期の終了を決めた場合は、登録担当者が終了の理由と効力の発生日時を記録します。再審査の担当役員は両方の案件を関連付け、元の裁定の対象範囲や通知記録を確認できます。
 
@@ -403,7 +403,7 @@ Director の「Championships」から「Receipt desk」を開きます。接続�
 
 「Deciding appointment」で今回の任命を選び、「Issue individual decision」を押します。紹介先を確認して「Confirm individual decision」を押すと、裁定 ID が表示されます。確認中に任命や案件が変わったときは、提案を開き直してください。書面で異議が届いたら別の案件として登録し、元の案件に関連付けます。合議で審理する場合は、新しい提案について委員が投票します。
 
-専門機関に判断を委ねる案件では、「Select referral procedure」で大会が採用した手続を選び、「Record external referral」で紹介先と理由を記録します。紹介状や資料は大会が指定した方法で届けてください。引継ぎ後は「Close with handover」で引き受けた人の ID、次の作業、受領と通知の証拠を記録します。未了事項があれば「Closed with outstanding work」を選び、残っている作業を1行に1件ずつ入力してください。「Review operation」で内容を確認し、「Confirm operation」で確定します。
+専門機関に判断を委ねる案件では、「Select referral procedure」で大会が採用した手続を選び、「Record external referral」で紹介先と理由を記録します。紹介状や資料は大会が指定した方法で届けてください。引継ぎ後は「Close with handover」で引き受けた人の ID、次の作業、受領と通知の証拠を記録します。元の裁定について未決の上訴や送達の確認が残っていると、終結方法は「Closed with outstanding work」に限られます。残っている作業を1行に1件ずつ入力してください。「Review operation」で内容を確認し、「Confirm operation」で確定します。
 
 紹介を記録した人と日時は「Referral record」で確認できます。「Handover evidence」を開くと、案件を閉じた人と日時、受領の証拠、通知の証拠が表示されます。各資料の種類とダイジェストを、窓口が保管する原資料と照合してください。
 

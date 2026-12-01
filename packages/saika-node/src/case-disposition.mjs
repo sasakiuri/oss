@@ -6,7 +6,7 @@ function check(value, code) {
   if (!value) throw new ApiError(409, code);
 }
 
-function applicationConfirmed(decisionId, status, outbox) {
+export function applicationConfirmed(decisionId, status, outbox) {
   return (
     status.currentHeadId === decisionId &&
     status.reviewStatus === 'CURRENT' &&
@@ -17,7 +17,7 @@ function applicationConfirmed(decisionId, status, outbox) {
   );
 }
 
-function hasPendingReview(decision, status, bundle, hasOpenAppeal) {
+export function hasPendingReview(decision, status, bundle, hasOpenAppeal) {
   const appeal = bundle.appealPolicies.find((p) => p.policyId === decision.proposal.appealPolicyId);
   const notice = bundle.noticePolicies.find((p) => p.policyId === decision.proposal.noticePolicyId);
   const needsDeadlineReview = (id) =>
