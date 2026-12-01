@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import yaml from "js-yaml";
 
 import {
   requiredChecksPass as check,
@@ -482,6 +483,20 @@ test("site gate CLI cannot publish a success for failed, missing, or cancelled c
   }
 });
 
+test("source unit tests run alongside builds, and desktop E2E consumes the build", () => {
+  const { jobs } = yaml.load(
+    readFileSync(
+      new URL("../.github/workflows/ci.yml", import.meta.url),
+      "utf8",
+    ),
+  );
+  assert.deepEqual(jobs.unit.needs, ["approval", "changes"]);
+  assert.ok(jobs.e2e.needs.includes("build"));
+  for (const job of ["build", "unit", "e2e"]) {
+    assert.ok(jobs["ci-required"].needs.includes(job));
+  }
+});
+
 test("site workflows and production gates do not wait for shared application jobs", () => {
   const workflow = readFileSync(
     new URL("../.github/workflows/ci.yml", import.meta.url),
@@ -502,6 +517,10 @@ test("site workflows and production gates do not wait for shared application job
     assert.ok(gate.includes(`needs: [approval, changes, ${site}]`));
     assert.ok(gate.includes(`node scripts/check-required-ci.mjs ${site}`));
     assert.ok(gate.includes("if: ${{ always() }}"));
+  }
+  const { jobs } = yaml.load(shared);
+  for (const consumer of ["validate", "e2e", "lighthouse"]) {
+    assert.equal(jobs[consumer].needs, "build");
   }
   assert.match(shared, /shard: \[1, 2\]/);
   assert.match(shared, /test:e2e --shard "\$E2E_SHARD"/);

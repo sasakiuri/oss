@@ -154,7 +154,7 @@ manifests, including development, peer, and optional dependencies. Package conte
 and assets also count as changes. For example, a Lane change tests Lane, while a
 Protocol change also tests Lane, Director, and Vista. Turbo builds any prerequisites.
 
-Electron changes retain build and unit tests on Linux, Windows, and macOS.
+Electron changes retain build and unit tests on Linux and Windows.
 Nilay Knowledge, About, and News use Linux for builds and tests, including when
 shared changes also select Electron packages. Browser suites retain their browser
 projects and shards on Linux. Other packages use Linux unless selected alongside
@@ -194,11 +194,12 @@ After fixing the title, rerun the failed `validate` job or push a new commit.
 The Changes job summary lists the selected packages, runners, E2E shards, and reasons for a
 shared or conservative selection.
 
-Shared package jobs build once per platform and pass their outputs in a tar
-archive to independent unit and E2E jobs. Knowledge and About each build and run
-types, lint, unused-code and unit coverage checks in one Linux job, then share
-their build with two E2E shards and, for Knowledge, Lighthouse. Every configured
-browser project is retained. The archives preserve permissions and generated
+Shared unit tests start after change detection and run against source. Shared
+build jobs run alongside them and pass their platform's outputs to desktop E2E
+jobs. Knowledge and About each build once. Quality checks, the two browser
+shards and, for Knowledge, Lighthouse consume the same artifact in parallel.
+Browser and Lighthouse jobs install the dependencies of the site under test.
+The archives preserve permissions and generated
 files while excluding Next.js caches and standalone copies because browser checks
 use `next start`. Coverage and core mutation checks run on Linux; other platforms
 run normal unit tests. Changed-code coverage remains required on pull requests.
