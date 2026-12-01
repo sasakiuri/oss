@@ -1,3 +1,3 @@
 // SPDX-License-Identifier: MIT
-export { UpdaterService } from './UpdaterService';
-export type { AutoUpdaterLike, AutoUpdaterModuleLoader, UpdaterServiceOptions } from './UpdaterService';
+export type { AutoUpdaterLike, AutoUpdaterModuleLoader } from './autoUpdater';
+export { UpdaterService, type UpdaterServiceOptions } from './UpdaterService';

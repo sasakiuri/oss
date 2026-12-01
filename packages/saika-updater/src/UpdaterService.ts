@@ -1,40 +1,13 @@
 // SPDX-License-Identifier: MIT
-import type { AppUpdater as ElectronAppUpdater } from 'electron-updater';
-
+import {
+  configureAutoUpdater,
+  loadPlatformUpdater,
+  type AutoUpdaterLike,
+  type AutoUpdaterModuleLoader,
+} from './autoUpdater';
 import type { UpdateMetadataNamespace } from './NamespacedGitHubProvider';
+import { releaseMetadata } from './releaseInfo';
 import type { AppUpdateStateDto } from './state';
-
-interface UpdateInfoLike {
-  version: string;
-  releaseName?: string | null;
-  releaseDate?: string | Date | null;
-  releaseNotes?: unknown;
-}
-
-interface ProgressInfoLike {
-  percent: number;
-  transferred: number;
-  total: number;
-  bytesPerSecond: number;
-}
-
-export interface AutoUpdaterLike {
-  autoDownload: boolean;
-  autoInstallOnAppQuit: boolean;
-  allowPrerelease: boolean;
-  allowDowngrade: boolean;
-  on(event: 'checking-for-update', listener: () => void): this;
-  on(event: 'update-available', listener: (info: UpdateInfoLike) => void): this;
-  on(event: 'update-not-available', listener: (info: UpdateInfoLike) => void): this;
-  on(event: 'download-progress', listener: (progress: ProgressInfoLike) => void): this;
-  on(event: 'update-downloaded', listener: (info: UpdateInfoLike) => void): this;
-  on(event: 'error', listener: (error: Error) => void): this;
-  setFeedURL?(options: Parameters<ElectronAppUpdater['setFeedURL']>[0]): void;
-  checkForUpdates(): Promise<{ downloadPromise?: Promise<unknown> | null } | null | void>;
-  quitAndInstall(isSilent?: boolean, isForceRunAfter?: boolean): void | Promise<void>;
-}
-
-export type AutoUpdaterModuleLoader = () => Promise<{ autoUpdater: AutoUpdaterLike }>;
 
 export interface UpdaterServiceOptions {
   isPackaged: boolean;
@@ -72,56 +45,6 @@ function createInitialState(currentVersion: string, isPackaged: boolean): AppUpd
   };
 }
 
-function isPrereleaseVersion(version: string): boolean {
-  return version.includes('-');
-}
-
-function toIsoString(value: string | Date | null | undefined): string | null {
-  if (value instanceof Date) {
-    return value.toISOString();
-  }
-
-  if (typeof value === 'string' && value.trim() !== '') {
-    return value;
-  }
-
-  return null;
-}
-
-function normalizeReleaseNotes(value: unknown): string | null {
-  if (typeof value === 'string') {
-    const normalized = value.trim();
-    return normalized ? normalized : null;
-  }
-
-  if (!Array.isArray(value)) {
-    return null;
-  }
-
-  const notes = value
-    .map((entry) => {
-      if (typeof entry === 'string') {
-        return entry.trim();
-      }
-
-      if (typeof entry !== 'object' || entry === null) {
-        return '';
-      }
-
-      const note = 'note' in entry && typeof entry.note === 'string' ? entry.note.trim() : '';
-      const version = 'version' in entry && typeof entry.version === 'string' ? entry.version.trim() : '';
-
-      if (!note) {
-        return '';
-      }
-
-      return version ? `${version}\n${note}` : note;
-    })
-    .filter((entry) => entry.length > 0);
-
-  return notes.length > 0 ? notes.join('\n\n') : null;
-}
-
 function toErrorMessage(error: unknown): string {
   if (error instanceof Error && error.message.trim() !== '') {
     return error.message;
@@ -142,9 +65,7 @@ export class UpdaterService {
 
   private state: AppUpdateStateDto;
   private autoUpdater: AutoUpdaterLike | null = null;
-  private initializePromise: Promise<void> | null = null;
   private checkPromise: Promise<AppUpdateStateDto> | null = null;
-  private eventHandlersAttached = false;
   private installPromise: Promise<void> | null = null;
   private captureInstallError: ((error: Error) => void) | null = null;
 
@@ -152,20 +73,7 @@ export class UpdaterService {
     this.options = options;
     this.isPackaged = options.isPackaged;
     this.currentVersion = options.currentVersion;
-    this.loadAutoUpdater =
-      options.loadAutoUpdater ??
-      (async () => {
-        const loaded = await import('electron-updater');
-        if (
-          options.autoInstallOnAppQuit === false &&
-          process.platform === 'linux' &&
-          loaded.autoUpdater instanceof loaded.AppImageUpdater
-        ) {
-          const { SafeAppImageUpdater } = await import('./SafeAppImageUpdater');
-          return { autoUpdater: new SafeAppImageUpdater() };
-        }
-        return loaded;
-      });
+    this.loadAutoUpdater = options.loadAutoUpdater ?? (() => loadPlatformUpdater(options.autoInstallOnAppQuit));
     this.state = createInitialState(this.currentVersion, this.isPackaged);
   }
 
@@ -195,40 +103,7 @@ export class UpdaterService {
       return this.state;
     }
 
-    this.checkPromise = (async () => {
-      await this.ensureInitialized();
-
-      if (!this.autoUpdater) {
-        return this.state;
-      }
-
-      this.setState({
-        ...this.state,
-        status: 'checking',
-        errorMessage: null,
-        canCheckForUpdates: false,
-        canInstallUpdate: false,
-        ...NO_DOWNLOAD_PROGRESS,
-      });
-
-      try {
-        const result = await this.autoUpdater.checkForUpdates();
-        if (result === null) {
-          this.setState({
-            ...createInitialState(this.currentVersion, false),
-            errorMessage: 'Auto-update is not available for this installation.',
-          });
-        } else {
-          // Download failures also emit the error event used to update the application state.
-          void result?.downloadPromise?.catch(() => undefined);
-        }
-      } catch (error) {
-        this.handleError(error);
-      }
-
-      return this.state;
-    })();
-
+    this.checkPromise = this.check();
     try {
       return await this.checkPromise;
     } finally {
@@ -245,31 +120,7 @@ export class UpdaterService {
       return this.installPromise;
     }
 
-    const autoUpdater = this.autoUpdater;
-    this.installPromise = (async () => {
-      let emittedError: Error | undefined;
-      try {
-        await this.options.beforeInstall?.();
-        // Native installers may emit an error while returning normally from quitAndInstall.
-        this.captureInstallError = (error) => {
-          emittedError = error;
-        };
-        try {
-          await autoUpdater.quitAndInstall(false, true);
-        } finally {
-          this.captureInstallError = null;
-        }
-        if (emittedError) {
-          throw emittedError;
-        }
-      } catch (error) {
-        if (!emittedError || error !== emittedError) {
-          this.handleError(error);
-        }
-        throw error;
-      }
-    })();
-
+    this.installPromise = this.install(this.autoUpdater);
     try {
       await this.installPromise;
     } finally {
@@ -277,56 +128,77 @@ export class UpdaterService {
     }
   }
 
-  private async ensureInitialized(): Promise<void> {
-    if (!this.isPackaged) {
-      return;
-    }
-
-    if (this.initializePromise) {
-      return this.initializePromise;
-    }
-
-    this.initializePromise = (async () => {
-      try {
-        const { autoUpdater } = await this.loadAutoUpdater();
-        autoUpdater.autoDownload = true;
-        autoUpdater.autoInstallOnAppQuit = this.options.autoInstallOnAppQuit ?? true;
-        autoUpdater.allowDowngrade = false;
-        autoUpdater.allowPrerelease = isPrereleaseVersion(this.currentVersion);
-        if (this.options.metadataNamespace || /^\d+\.\d+\.\d+-rc(?:\.|$)/.test(this.currentVersion)) {
-          if (!autoUpdater.setFeedURL) {
-            throw new Error('The updater does not support a custom update provider.');
-          }
-          const { NamespacedGitHubProvider } = await import('./NamespacedGitHubProvider');
-          autoUpdater.setFeedURL({
-            provider: 'custom',
-            updateProvider: NamespacedGitHubProvider,
-            metadataNamespace: this.options.metadataNamespace,
-          });
-        }
-        this.autoUpdater = autoUpdater;
-        this.attachEventHandlers();
-      } catch (error) {
-        this.handleError(error);
-      }
-    })().finally(() => {
-      // Runs after the assignment, even when the loader throws synchronously, so a failed load is retried.
-      if (!this.autoUpdater) {
-        this.initializePromise = null;
-      }
+  private async check(): Promise<AppUpdateStateDto> {
+    const updater = await this.getAutoUpdater().catch((error: unknown) => {
+      this.handleError(error);
+      return null;
     });
-
-    return this.initializePromise;
+    if (!updater) return this.state;
+    this.setState({
+      ...this.state,
+      status: 'checking',
+      errorMessage: null,
+      canCheckForUpdates: false,
+      canInstallUpdate: false,
+      ...NO_DOWNLOAD_PROGRESS,
+    });
+    try {
+      const result = await updater.checkForUpdates();
+      if (result === null) {
+        this.setState({
+          ...createInitialState(this.currentVersion, false),
+          errorMessage: 'Auto-update is not available for this installation.',
+        });
+      } else {
+        // Download failures also emit the error event used to update the application state.
+        void result?.downloadPromise?.catch(() => undefined);
+      }
+    } catch (error) {
+      this.handleError(error);
+    }
+    return this.state;
   }
 
-  private attachEventHandlers(): void {
-    if (!this.autoUpdater || this.eventHandlersAttached) {
-      return;
+  private async install(autoUpdater: AutoUpdaterLike): Promise<void> {
+    let emittedError: Error | undefined;
+    try {
+      await this.options.beforeInstall?.();
+      // Native installers may emit an error while returning normally from quitAndInstall.
+      this.captureInstallError = (error) => {
+        emittedError = error;
+      };
+      try {
+        await autoUpdater.quitAndInstall(false, true);
+      } finally {
+        this.captureInstallError = null;
+      }
+      if (emittedError) {
+        throw emittedError;
+      }
+    } catch (error) {
+      if (!emittedError || error !== emittedError) {
+        this.handleError(error);
+      }
+      throw error;
     }
+  }
 
-    this.eventHandlersAttached = true;
+  /** Only the active check initializes the updater. A failed load or feed setup can be retried. */
+  private async getAutoUpdater(): Promise<AutoUpdaterLike> {
+    if (this.autoUpdater) return this.autoUpdater;
+    const { autoUpdater } = await this.loadAutoUpdater();
+    await configureAutoUpdater(autoUpdater, {
+      currentVersion: this.currentVersion,
+      autoInstallOnAppQuit: this.options.autoInstallOnAppQuit,
+      metadataNamespace: this.options.metadataNamespace,
+    });
+    this.attachEventHandlers(autoUpdater);
+    this.autoUpdater = autoUpdater;
+    return autoUpdater;
+  }
 
-    this.autoUpdater.on('checking-for-update', () => {
+  private attachEventHandlers(updater: AutoUpdaterLike): void {
+    updater.on('checking-for-update', () => {
       this.options.log?.('info', 'Updater: checking for updates.');
       this.setState({
         ...this.state,
@@ -337,15 +209,12 @@ export class UpdaterService {
       });
     });
 
-    this.autoUpdater.on('update-available', (info) => {
+    updater.on('update-available', (info) => {
       this.options.log?.('info', `Updater: update available (${info.version}).`);
       this.setState({
         ...this.state,
         status: 'available',
-        targetVersion: info.version,
-        releaseName: info.releaseName ?? null,
-        releaseDate: toIsoString(info.releaseDate),
-        releaseNotes: normalizeReleaseNotes(info.releaseNotes),
+        ...releaseMetadata(info),
         ...NO_DOWNLOAD_PROGRESS,
         lastCheckedAt: new Date().toISOString(),
         errorMessage: null,
@@ -354,7 +223,7 @@ export class UpdaterService {
       });
     });
 
-    this.autoUpdater.on('update-not-available', () => {
+    updater.on('update-not-available', () => {
       this.options.log?.('info', 'Updater: application is up to date.');
       this.setState({
         ...createInitialState(this.currentVersion, true),
@@ -363,7 +232,7 @@ export class UpdaterService {
       });
     });
 
-    this.autoUpdater.on('download-progress', (progress) => {
+    updater.on('download-progress', (progress) => {
       this.setState({
         ...this.state,
         status: 'downloading',
@@ -377,19 +246,14 @@ export class UpdaterService {
       });
     });
 
-    this.autoUpdater.on('update-downloaded', (info) => {
+    updater.on('update-downloaded', (info) => {
       this.options.log?.('info', `Updater: update downloaded (${info.version}).`);
       this.setState({
         ...this.state,
         status: 'downloaded',
-        targetVersion: info.version,
-        releaseName: info.releaseName ?? this.state.releaseName,
-        releaseDate: toIsoString(info.releaseDate) ?? this.state.releaseDate,
-        releaseNotes: normalizeReleaseNotes(info.releaseNotes) ?? this.state.releaseNotes,
+        ...releaseMetadata(info, this.state),
         downloadPercent: 100,
         transferredBytes: this.state.totalBytes ?? this.state.transferredBytes,
-        totalBytes: this.state.totalBytes,
-        bytesPerSecond: this.state.bytesPerSecond,
         lastCheckedAt: new Date().toISOString(),
         errorMessage: null,
         canCheckForUpdates: false,
@@ -397,7 +261,7 @@ export class UpdaterService {
       });
     });
 
-    this.autoUpdater.on('error', (error) => {
+    updater.on('error', (error) => {
       this.captureInstallError?.(error);
       this.handleError(error);
     });
