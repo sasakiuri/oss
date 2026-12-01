@@ -16,6 +16,8 @@ import type {
   IResultsBookSource,
   RecordClaim,
   RecordClaimEntry,
+  ResultsBookSignature,
+  ResultsBookSummary,
   ResultsBookVersion,
 } from '../domain/ResultsBookModels';
 import {
@@ -46,7 +48,7 @@ export class ResultsBookService {
     const officials = activeChampionshipOfficials(officialEntries);
     const claims = this.repository.findRecordClaims(championshipId);
     const claimEntries = this.repository.findRecordClaimEntries(claims.map((claim) => claim.id));
-    const books = this.repository.findBooks(championshipId);
+    const books = this.repository.findBookSummaries(championshipId);
     return {
       officials: officials.map((entry) => ({
         appointmentId: entry.id,
@@ -58,7 +60,7 @@ export class ResultsBookService {
       })),
       eligibleRecordResults: (await this.source.eligibleRecordResults(championshipId)).map(toEligibleResultDto),
       recordClaims: claims.map((claim) => toClaimDto(claim, claimEntries.get(claim.id) ?? [])),
-      books: books.map((book) => this.toBookDto(book)),
+      books: books.map(toBookDto),
     };
   }
 
@@ -252,11 +254,9 @@ export class ResultsBookService {
         `Record claim ${item.claim.code} for ${item.claim.source.subjectName} is unresolved (${item.status})`,
       );
     }
-    const versionNumber = (this.repository.findBooks(championshipId).at(-1)?.versionNumber ?? 0) + 1;
     this.repository.appendBook({
       id: crypto.randomUUID(),
       championshipId,
-      versionNumber,
       sourceHash: built.sourceHash,
       contentJson: JSON.stringify(built.content),
       findings: [...new Set(findings)],
@@ -371,14 +371,7 @@ export class ResultsBookService {
         ...draftCertification,
         sourceHash: book.sourceHash,
         requiredSigners: book.requiredSigners,
-        signatures: this.repository.findSignatures(book.id).map((signature) => ({
-          appointmentId: signature.appointmentId,
-          role: signature.role,
-          officialName: signature.officialName,
-          statement: signature.statement,
-          signedAt: signature.signedAt.toISOString(),
-          signingEvidence: signature.signingEvidence ?? null,
-        })),
+        signatures: this.repository.findSignatures(book.id).map(toSignatureDto),
         finalizedBy: finalization.officialName,
         finalizedAt: finalization.finalizedAt.toISOString(),
         statement: finalization.statement,
@@ -430,32 +423,33 @@ export class ResultsBookService {
     if (!book || book.championshipId !== championshipId) throw new Error('Results Book not found');
     return book;
   }
+}
 
-  private toBookDto(book: ResultsBookVersion) {
-    const signatures = this.repository.findSignatures(book.id);
-    const finalization = this.repository.findFinalization(book.id);
-    return {
-      id: book.id,
-      championshipId: book.championshipId,
-      versionNumber: book.versionNumber,
-      sourceHash: book.sourceHash,
-      findings: [...book.findings],
-      requiredSigners: [...book.requiredSigners],
-      signatures: signatures.map((signature) => ({
-        id: signature.id,
-        appointmentId: signature.appointmentId,
-        role: signature.role,
-        officialName: signature.officialName,
-        statement: signature.statement,
-        signedAt: signature.signedAt.toISOString(),
-        signingEvidence: signature.signingEvidence ?? null,
-      })),
-      createdBy: book.createdBy,
-      createdAt: book.createdAt.toISOString(),
-      status: finalization ? ('CERTIFIED' as const) : ('DRAFT' as const),
-      finalizedAt: finalization?.finalizedAt.toISOString() ?? null,
-    };
-  }
+function toBookDto(book: ResultsBookSummary): ResultsBookWorkspaceDto['books'][number] {
+  return {
+    id: book.id,
+    championshipId: book.championshipId,
+    versionNumber: book.versionNumber,
+    sourceHash: book.sourceHash,
+    findings: [...book.findings],
+    requiredSigners: [...book.requiredSigners],
+    signatures: book.signatures.map((signature) => ({ id: signature.id, ...toSignatureDto(signature) })),
+    createdBy: book.createdBy,
+    createdAt: book.createdAt.toISOString(),
+    status: book.finalizedAt ? 'CERTIFIED' : 'DRAFT',
+    finalizedAt: book.finalizedAt?.toISOString() ?? null,
+  };
+}
+
+function toSignatureDto(signature: ResultsBookSignature) {
+  return {
+    appointmentId: signature.appointmentId,
+    role: signature.role,
+    officialName: signature.officialName,
+    statement: signature.statement,
+    signedAt: signature.signedAt.toISOString(),
+    signingEvidence: signature.signingEvidence ?? null,
+  };
 }
 
 function toClaimDto(claim: RecordClaim, entries: readonly RecordClaimEntry[]) {

@@ -85,6 +85,11 @@ export interface ResultsBookVersion {
   readonly createdAt: Date;
 }
 
+export interface ResultsBookSummary extends Omit<ResultsBookVersion, 'contentJson'> {
+  readonly signatures: readonly ResultsBookSignature[];
+  readonly finalizedAt: Date | null;
+}
+
 export interface ResultsBookSignature {
   readonly id: string;
   readonly bookId: string;

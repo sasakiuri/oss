@@ -8,6 +8,7 @@ import type {
   RecordClaimEntry,
   ResultsBookFinalization,
   ResultsBookSignature,
+  ResultsBookSummary,
   ResultsBookVersion,
 } from '../domain/ResultsBookModels';
 import type { ChampionshipOfficialRole, RecordCode, RecordResultBasis } from '../domain/ResultsBookPolicy';
@@ -178,14 +179,16 @@ export class SqliteResultsBookRepository implements IResultsBookRepository {
     );
   }
 
-  appendBook(book: ResultsBookVersion): void {
+  appendBook(book: Omit<ResultsBookVersion, 'versionNumber'>): void {
     this.db
       .prepare(
         `INSERT INTO results_book_versions (
       id, championship_id, version_number, source_hash, content_json, findings_json, required_signers_json,
       created_by, created_at
     ) VALUES (
-      @id, @championshipId, @versionNumber, @sourceHash, @contentJson, @findingsJson, @requiredSignersJson,
+      @id, @championshipId,
+      (SELECT COALESCE(MAX(version_number), 0) + 1 FROM results_book_versions WHERE championship_id = @championshipId),
+      @sourceHash, @contentJson, @findingsJson, @requiredSignersJson,
       @createdBy, @createdAt
     )`,
       )
@@ -197,17 +200,44 @@ export class SqliteResultsBookRepository implements IResultsBookRepository {
       });
   }
 
-  findBooks(championshipId: string): ResultsBookVersion[] {
-    return (
-      this.db
-        .prepare('SELECT * FROM results_book_versions WHERE championship_id = ? ORDER BY version_number, rowid')
-        .all(championshipId) as BookRow[]
-    ).map(toBook);
+  findBookSummaries(championshipId: string): ResultsBookSummary[] {
+    const versions = this.db
+      .prepare(
+        `
+      SELECT b.id, b.championship_id, b.version_number, b.source_hash, b.findings_json, b.required_signers_json,
+        b.created_by, b.created_at, f.finalized_at
+      FROM results_book_versions b LEFT JOIN results_book_finalizations f ON f.book_id = b.id
+      WHERE b.championship_id = ? ORDER BY b.version_number
+    `,
+      )
+      .all(championshipId) as Array<Omit<BookRow, 'content_json'> & { finalized_at: string | null }>;
+    const summaries = new Map(
+      versions.map((row) => [
+        row.id,
+        {
+          ...toBookHeader(row),
+          finalizedAt: row.finalized_at ? new Date(row.finalized_at) : null,
+          signatures: [] as ResultsBookSignature[],
+        },
+      ]),
+    );
+    const signatures = this.db
+      .prepare(
+        `
+      SELECT s.* FROM results_book_signatures s JOIN results_book_versions b ON b.id = s.book_id
+      WHERE b.championship_id = ? ORDER BY s.signed_at, s.rowid
+    `,
+      )
+      .all(championshipId) as SignatureRow[];
+    for (const row of signatures) {
+      summaries.get(row.book_id)?.signatures.push(toSignature(row));
+    }
+    return [...summaries.values()];
   }
 
   findBookById(bookId: string): ResultsBookVersion | null {
     const row = this.db.prepare('SELECT * FROM results_book_versions WHERE id = ?').get(bookId) as BookRow | undefined;
-    return row ? toBook(row) : null;
+    return row ? { ...toBookHeader(row), contentJson: row.content_json } : null;
   }
 
   appendSignature(signature: ResultsBookSignature): void {
@@ -229,18 +259,7 @@ export class SqliteResultsBookRepository implements IResultsBookRepository {
       this.db
         .prepare('SELECT * FROM results_book_signatures WHERE book_id = ? ORDER BY signed_at, rowid')
         .all(bookId) as SignatureRow[]
-    ).map((row) => ({
-      id: row.id,
-      bookId: row.book_id,
-      appointmentId: row.appointment_id,
-      role: row.role,
-      officialName: row.official_name,
-      statement: row.statement,
-      signedAt: new Date(row.signed_at),
-      signingEvidence: row.signing_evidence_json
-        ? (JSON.parse(row.signing_evidence_json) as ResultsBookSignature['signingEvidence'])
-        : null,
-    }));
+    ).map(toSignature);
   }
 
   appendFinalization(finalization: ResultsBookFinalization): void {
@@ -300,16 +319,30 @@ function toClaimEntry(row: ClaimEntryRow): RecordClaimEntry {
   };
 }
 
-function toBook(row: BookRow): ResultsBookVersion {
+function toBookHeader(row: Omit<BookRow, 'content_json'>): Omit<ResultsBookVersion, 'contentJson'> {
   return {
     id: row.id,
     championshipId: row.championship_id,
     versionNumber: row.version_number,
     sourceHash: row.source_hash,
-    contentJson: row.content_json,
     findings: JSON.parse(row.findings_json) as string[],
     requiredSigners: JSON.parse(row.required_signers_json) as ResultsBookVersion['requiredSigners'],
     createdBy: row.created_by,
     createdAt: new Date(row.created_at),
+  };
+}
+
+function toSignature(row: SignatureRow): ResultsBookSignature {
+  return {
+    id: row.id,
+    bookId: row.book_id,
+    appointmentId: row.appointment_id,
+    role: row.role,
+    officialName: row.official_name,
+    statement: row.statement,
+    signedAt: new Date(row.signed_at),
+    signingEvidence: row.signing_evidence_json
+      ? (JSON.parse(row.signing_evidence_json) as ResultsBookSignature['signingEvidence'])
+      : null,
   };
 }

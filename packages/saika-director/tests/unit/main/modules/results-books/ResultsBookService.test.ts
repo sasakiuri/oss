@@ -154,6 +154,24 @@ describe('ResultsBookService', () => {
     return workspace;
   }
 
+  it('numbers and lists book versions within each championship', async () => {
+    const { service } = setup();
+    const otherId = crypto.randomUUID();
+    database!
+      .prepare('INSERT INTO championships (id, name, date, venue) VALUES (?, ?, ?, ?)')
+      .run(otherId, 'Autumn Cup', '2026-10-01', 'Other venue');
+
+    const first = (await service.generateBook(CHAMPIONSHIP_ID, 'Recorder')).books[0]!;
+    const other = await service.generateBook(otherId, 'Recorder');
+    const revised = await service.generateBook(CHAMPIONSHIP_ID, 'Recorder');
+
+    expect(other.books).toMatchObject([{ championshipId: otherId, versionNumber: 1 }]);
+    expect(revised.books).toMatchObject([
+      { championshipId: CHAMPIONSHIP_ID, id: first.id, versionNumber: 1 },
+      { championshipId: CHAMPIONSHIP_ID, versionNumber: 2 },
+    ]);
+  });
+
   it('preserves signing identity through storage and rejects signing another official appointment', async () => {
     const actor = { id: '77777777-7777-4777-8777-777777777777', name: 'TD A' };
     const signing = new OfficialSigningPolicy({
@@ -285,7 +303,7 @@ describe('ResultsBookService', () => {
 
     workspace = await service.generateBook(CHAMPIONSHIP_ID, 'Results Officer A');
     expect(workspace.books[0]?.findings).toContain('Record claim QWR for Aiko Sato is unresolved (DRAFT)');
-    expect(JSON.parse(repository.findBooks(CHAMPIONSHIP_ID)[0]!.contentJson).newAndEqualledRecords).toEqual([]);
+    expect(JSON.parse(repository.findBookById(workspace.books[0]!.id)!.contentJson).newAndEqualledRecords).toEqual([]);
 
     workspace = await service.appendRecordClaimEntry({
       championshipId: CHAMPIONSHIP_ID,
@@ -348,7 +366,15 @@ describe('ResultsBookService', () => {
       officialName: 'Results Officer A',
       statement: 'Required contents and signatures verified',
     });
-    expect(workspace.books[1]?.status).toBe('CERTIFIED');
+    expect(workspace.books).toMatchObject([
+      { versionNumber: 1, status: 'DRAFT', signatures: [], finalizedAt: null },
+      {
+        versionNumber: 2,
+        status: 'CERTIFIED',
+        signatures: book.requiredSigners.map(({ appointmentId }) => ({ appointmentId })),
+        finalizedAt: '2026-09-02T07:00:00.000Z',
+      },
+    ]);
 
     const exported = await service.exportBook(book.id);
     expect(exported).toMatchObject({ status: 'COMPLETED', fileName: 'official-results-book.json' });
@@ -468,7 +494,9 @@ describe('ResultsBookService', () => {
 
     workspace = await service.generateBook(CHAMPIONSHIP_ID, 'Results Officer A');
     expect(workspace.books[0]?.findings).toEqual([]);
-    expect(JSON.parse(repository.findBooks(CHAMPIONSHIP_ID)[0]!.contentJson).newAndEqualledRecords).toMatchObject([
+    expect(
+      JSON.parse(repository.findBookById(workspace.books[0]!.id)!.contentJson).newAndEqualledRecords,
+    ).toMatchObject([
       {
         subjectKind: 'TEAM',
         subjectName: 'Japan',
