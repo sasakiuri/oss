@@ -24,7 +24,7 @@ const names: Record<Operation, string> = {
   CloseProcedureCase: 'Close with handover',
 };
 
-function makeRequest(record: ProcedureView, op: Operation, form: HTMLFormElement): ProcedureRequest {
+function readAction(record: ProcedureView, op: Operation, form: HTMLFormElement): ProcedureRequest['action'] {
   const data = new FormData(form);
   const value = (name: string) => String(data.get(name) ?? '').trim();
   const lines = (name: string) =>
@@ -95,12 +95,7 @@ function makeRequest(record: ProcedureView, op: Operation, form: HTMLFormElement
   }
   const action = procedureAction.safeParse({ operation: op, payload });
   if (!action.success) throw new Error('Check ' + action.error.issues[0]?.path.join('.') + '.');
-  return {
-    commandId: crypto.randomUUID(),
-    targetId: caseId,
-    expiresAt: new Date(Date.now() + 60000).toISOString(),
-    action: action.data,
-  };
+  return action.data;
 }
 
 function RoutingFields({ record }: { record: ProcedureView }) {
@@ -247,7 +242,8 @@ export function CaseProcedures({ session }: { session: BallotSession }) {
   const [next, setNext] = useState<string | null>(null);
   const [record, setRecord] = useState<ProcedureView | null>(null);
   const [operation, setOperation] = useState<Operation | null>(null);
-  const [pending, setPending] = useState<ProcedureRequest | null>(null);
+  const [review, setReview] = useState<{ request: ProcedureRequest; cases: ProcedureView[] } | null>(null);
+  const pending = review?.request;
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
@@ -274,8 +270,32 @@ export function CaseProcedures({ session }: { session: BallotSession }) {
   async function select(caseId: string) {
     setRecord(null);
     setOperation(null);
-    setPending(null);
+    setReview(null);
     setRecord(unwrap(await ballotDeskService.procedure({ context: session.context, caseId })));
+  }
+  async function prepareReview(current: ProcedureView, op: Operation, form: HTMLFormElement) {
+    const action = readAction(current, op, form);
+    const cases: ProcedureView[] = [];
+    if (action.operation === 'LinkCases') {
+      const { caseIds } = action.payload;
+      if (new Set(caseIds).size !== caseIds.length) throw new Error('Enter each case ID only once.');
+      for (const caseId of caseIds) {
+        cases.push(
+          caseId === current.caseId
+            ? current
+            : unwrap(await ballotDeskService.procedure({ context: session.context, caseId })),
+        );
+      }
+    }
+    setReview({
+      request: {
+        commandId: crypto.randomUUID(),
+        expiresAt: new Date(Date.now() + 60000).toISOString(),
+        targetId: current.caseId,
+        action,
+      },
+      cases,
+    });
   }
   const available = record?.deskActions;
   const operations: Operation[] = [];
@@ -301,7 +321,7 @@ export function CaseProcedures({ session }: { session: BallotSession }) {
         onClick={() =>
           void run(async () => {
             setRecord(null);
-            setPending(null);
+            setReview(null);
             setOperation(null);
             setItems([]);
             await list(null);
@@ -430,20 +450,32 @@ export function CaseProcedures({ session }: { session: BallotSession }) {
                   key={record.caseId + operation}
                   record={record}
                   operation={operation}
-                  reviewing={pending !== null}
-                  onPrepare={(form) => {
-                    try {
-                      setPending(makeRequest(record, operation, form));
-                      setError('');
-                    } catch (e) {
-                      setError(errorMessage(e, 'Check the case details.'));
-                    }
-                  }}
+                  reviewing={Boolean(pending)}
+                  onPrepare={(form) => void run(() => prepareReview(record, operation, form))}
                 />
               )}
               {pending && (
                 <div className="space-y-2">
                   <h3 className="font-semibold">Review {actionName(pending.action.operation).toLowerCase()}</h3>
+                  {pending.action.operation === 'LinkCases' && (
+                    <section aria-label="Cases to link" className="space-y-2">
+                      <p>
+                        {pending.action.payload.relation.replaceAll('_', ' ')} · {pending.action.payload.reason}
+                      </p>
+                      <ul className="space-y-2">
+                        {review.cases.map((target) => (
+                          <li key={target.caseId}>
+                            <p>
+                              Receipt {target.receiptNumber}
+                              {target.sourceReceiptNumber && ` · ${target.sourceReceiptNumber}`}
+                            </p>
+                            <p>{target.reporterDescription ?? target.reportedByRef ?? 'Reporter not recorded'}</p>
+                            <p className="whitespace-pre-wrap">{target.facts}</p>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  )}
                   {pending.action.operation === 'RouteCase' && (
                     <div>
                       <p>Procedure · {pending.action.payload.policyId}</p>
@@ -477,7 +509,7 @@ export function CaseProcedures({ session }: { session: BallotSession }) {
                   >
                     Confirm operation
                   </Button>
-                  <Button variant="secondary" onClick={() => setPending(null)}>
+                  <Button variant="secondary" onClick={() => setReview(null)}>
                     Cancel
                   </Button>
                 </div>
