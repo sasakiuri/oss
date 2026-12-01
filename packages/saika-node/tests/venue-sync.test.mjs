@@ -172,6 +172,7 @@ test('an application receipt follows durable storage; redelivery after restart p
     'type',
   ]);
   n.pop('receipt', false); // broker delivered data, sender never got the application receipt
+  const original = f.stores[0].cases.get(f.workspaceId, f.clerk, f.receipt.payload.caseId);
   assert.equal(f.stores[0].venue.ack(f.A, f.B), null);
   assert.equal(f.stores[1].venue.frontier(f.A), 1n);
   f.reopen();
@@ -184,6 +185,7 @@ test('an application receipt follows durable storage; redelivery after restart p
   m.route(first);
   m.route(second);
   assert.equal(f.stores[0].venue.ack(f.A, f.B).persistedThrough, '2');
+  assert.deepEqual(f.stores[0].cases.get(f.workspaceId, f.clerk, f.receipt.payload.caseId), original);
   assert.equal(f.stores[1].venue.frontier(f.A), 2n);
   assert.equal(f.stores[1].db.prepare('SELECT COUNT(*) AS count FROM case_receipts').get().count, 0);
   const statusPath = join(f.dir, 'status.json');
@@ -200,6 +202,50 @@ test('an application receipt follows durable storage; redelivery after restart p
   const altered = { ...second.body, checkpointDigest: digest('conflicting signed statement') };
   m.route({ i: 1, ...encodeFrame(f.configs[1].venueSync, f.A, 'receipt', altered) });
   assert.equal(f.stores[0].venue.held(f.A, f.B), true);
+});
+
+test('local filing continues through thirty simulated offline minutes and during register catch-up', (t) => {
+  const f = context(t);
+  const n = network(f);
+  const source = f.stores[0];
+  const receiver = f.stores[1].venue;
+  const originals = [];
+  function fileCase() {
+    const cmd = f.command('RecordCaseReceipt');
+    cmd.targetId = cmd.payload.caseId = randomUUID();
+    cmd.payload.facts = 'Private filing ' + originals.length;
+    source.submit(f.clerk, Buffer.from(JSON.stringify(cmd)));
+    originals.push(source.cases.get(f.workspaceId, f.clerk, cmd.payload.caseId));
+  }
+  fileCase();
+  n.start();
+  n.pop('record');
+  n.pop('receipt');
+  for (let minute = 1; minute <= 30; minute++) {
+    fileCase();
+    n.advance(60_000);
+    n.frames.length = 0; // Discard every transmission while disconnected.
+  }
+  assert.equal(source.venue.frontier(f.A), 31n);
+  assert.equal(receiver.frontier(f.A), 1n);
+  assert.equal(source.venue.ack(f.A, f.B).persistedThrough, '1');
+  n.x.forEach((exchange) => exchange.reset());
+  n.start();
+  for (let seq = 2; seq <= originals.length; seq++) {
+    const event = n.pop('record').body;
+    assert.equal(event.seq, String(seq));
+    assert.equal(event.record.caseDigest, originals[seq - 1].caseDigest);
+    n.pop('receipt');
+    if (seq === 6 || seq === 16) {
+      fileCase();
+      assert.ok(source.venue.frontier(f.A) - receiver.frontier(f.A) < 30n);
+    }
+  }
+  assert.equal(originals.length, 33);
+  assert.equal(source.venue.ack(f.A, f.B).persistedThrough, '33');
+  assert.equal(receiver.frontier(f.A), 33n);
+  for (const original of originals)
+    assert.deepEqual(source.cases.get(f.workspaceId, f.clerk, original.caseId), original);
 });
 
 test('independent archive checkpoints reveal simultaneous rollback of two venue case registers', async (t) => {
@@ -326,8 +372,8 @@ const broker = process.env.SAIKA_MOSQUITTO ?? 'mosquitto';
 const available = /mosquitto version/i.test(spawnSync(broker, ['-h'], { encoding: 'utf8' }).stdout ?? '');
 
 test(
-  'two Nodes exchange administrative markers over a Mosquitto MQTT 5 loopback broker with mutual TLS and certificate ACLs',
-  { skip: available ? false : 'Install mosquitto or set SAIKA_MOSQUITTO', timeout: 25_000 },
+  'two Nodes exchange administrative markers over a Mosquitto MQTT 5 loopback broker and recover after its session state is lost',
+  { skip: available ? false : 'Install mosquitto or set SAIKA_MOSQUITTO', timeout: 40_000 },
   async (t) => {
     const f = context(t, false),
       dir = f.dir;
@@ -413,16 +459,24 @@ test(
         'certfile ' + join(dir, 'broker.pem'),
         'keyfile ' + join(dir, 'broker.key'),
         'cafile ' + join(dir, 'ca.pem'),
+        'persistence false',
         'require_certificate true',
         'use_identity_as_username true',
         'allow_anonymous false',
         'acl_file ' + join(dir, 'acl'),
       ].join('\n') + '\n',
     );
-    const child = spawn(broker, ['-c', join(dir, 'mosquitto.conf')], { stdio: ['ignore', 'ignore', 'pipe'] });
     let logs = '';
-    child.stderr.on('data', (c) => (logs += c));
-    const done = once(child, 'exit');
+    function startBroker() {
+      const child = spawn(broker, ['-c', join(dir, 'mosquitto.conf')], { stdio: ['ignore', 'ignore', 'pipe'] });
+      child.stderr.on('data', (c) => (logs += c));
+      const done = once(child, 'exit');
+      return async () => {
+        if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM');
+        await done;
+      };
+    }
+    let stopBroker = startBroker();
     const servers = [];
     const nodePaths = [join(dir, 'node-a.json'), join(dir, 'node-b.json')];
     const read = (name) => readFileSync(join(dir, name));
@@ -535,7 +589,14 @@ test(
         () => venueStatus(nodePaths[0]).receipts[0]?.persistedThrough === '1',
         () => logs,
       );
+      await stopBroker();
       await send('RecordPartySubmission');
+      assert.equal(venueStatus(nodePaths[0]).receipts[0].persistedThrough, '1');
+      assert.deepEqual(
+        venueStatus(nodePaths[1], { peer: f.A.id }).records.map((row) => row.caseRevision),
+        ['1'],
+      );
+      stopBroker = startBroker();
       await waitFor(
         () => venueStatus(nodePaths[0]).receipts[0]?.persistedThrough === '2',
         () => logs,
@@ -593,8 +654,7 @@ test(
           await stopped;
         }),
       );
-      if (child.exitCode === null) child.kill('SIGTERM');
-      await done;
+      await stopBroker();
     }
   },
 );
