@@ -167,6 +167,97 @@ test('a new appointment generation, mandatory missing advice and unauthorized ef
   assert.throws(() => v.issue(seal, votes), { code: 'APPOINTMENT_GENERATION_STALE' });
 });
 
+test('a recorded recusal permits a documented replacement and only a fresh ruling on the reviewed case', (t) => {
+  const f = setup(t);
+  const [chair, outgoing, incoming] = f.officials;
+  const hearing = f.open();
+  const oldVotes = [hearing.vote(chair, 'YES'), hearing.vote(outgoing, 'YES')];
+  const sealed = hearing.close(2);
+  f.apply(
+    'RecordConflictDeclaration',
+    {
+      caseId: f.caseId,
+      appointmentId: f.appointments[1].appointmentId,
+      relationship: 'I am affiliated with a party to this referral.',
+      evidenceRefs: [f.evidence],
+    },
+    outgoing,
+  );
+  const declaration = f.db.prepare("SELECT id FROM procedure_records WHERE kind='conflicts'").get();
+  const resolution = {
+    declarationId: declaration.id,
+    authorityPolicyId: f.policy.policyId,
+    outcome: 'RECUSED',
+    reason: 'A different appointed reviewer must hear this case.',
+    evidenceRefs: [f.evidence],
+  };
+  assert.throws(() => f.apply('ResolveConflictDeclaration', resolution, outgoing), {
+    code: 'CONFLICT_REVIEW_REQUIRED',
+  });
+  f.apply('ResolveConflictDeclaration', resolution, chair);
+  assert.throws(() => hearing.issue(sealed, oldVotes), { code: 'DELIBERATION_STALE' });
+  const reviewed = f.freeze();
+  assert.notEqual(reviewed.caseDigest, hearing.cut.caseDigest);
+  const replacement = {
+    panelId: hearing.snapshot.panelId,
+    expectedPanelRevision: hearing.snapshot.panelRevision,
+    oldAppointmentId: f.appointments[1].appointmentId,
+    newAppointmentId: f.appointments[2].appointmentId,
+    reason: 'Replace the recused member with the separately appointed reviewer.',
+    evidenceRefs: [f.evidence],
+  };
+  const changed = f.get(f.apply('ReplacePanelMember', replacement));
+  const records = f.db
+    .prepare('SELECT person, source_command FROM procedure_commands WHERE case_id=? ORDER BY rowid')
+    .all(f.caseId)
+    .map(({ person, source_command }) => ({ person, ...JSON.parse(Buffer.from(source_command)) }));
+  const recorded = records.filter((item) =>
+    ['RecordConflictDeclaration', 'ResolveConflictDeclaration', 'ReplacePanelMember'].includes(item.operation),
+  );
+  assert.deepEqual(
+    recorded.map((item) => [item.operation, item.person]),
+    [
+      ['RecordConflictDeclaration', outgoing.personId],
+      ['ResolveConflictDeclaration', chair.personId],
+      ['ReplacePanelMember', chair.personId],
+    ],
+  );
+  assert.deepEqual(recorded[1].payload, resolution);
+  assert.deepEqual(recorded[2].payload, replacement);
+  assert.deepEqual(changed.presentPersonIds, [chair.personId]);
+  assert.deepEqual(changed.conflictReviewedPersonIds, [chair.personId]);
+  const people = [chair.personId, incoming.personId];
+  function confirmAttendance(cut) {
+    const { panelDigest, ...data } = {
+      ...changed,
+      panelRevision: '3',
+      presentPersonIds: people,
+      conflictReviewedPersonIds: people,
+      evidenceCutDigest: cut.cutDigest,
+    };
+    return f.get(
+      f.apply('ConstitutePanel', {
+        snapshot: { ...data, panelDigest: digest(data) },
+        constitutionEvidence: [f.evidence],
+      }),
+    );
+  }
+  assert.throws(() => confirmAttendance(hearing.cut), { code: 'PANEL_CUT_INVALID' });
+  const confirmed = confirmAttendance(reviewed);
+  const proposal = f.proposal(reviewed);
+  const renewed = f.convene(reviewed, proposal, confirmed);
+  assert.throws(() => renewed.vote(outgoing, 'YES'), { code: 'CONFLICT_REVIEW_REQUIRED' });
+  assert.throws(() => renewed.close(0), { code: 'BALLOTS_OUTSTANDING' });
+  const votes = [renewed.vote(chair, 'YES'), renewed.vote(incoming, 'YES')];
+  const approved = renewed.close(2);
+  assert.throws(() => renewed.issue(approved, oldVotes), { code: 'AUTHORITY_CUT_INVALID' });
+  const ruling = renewed.issue(approved, votes);
+  assert.deepEqual(ruling.decidedByPersonIds.toSorted(), people.toSorted());
+  assert.equal(ruling.proposal.evidenceCutDigest, reviewed.cutDigest);
+  assert.deepEqual(f.store.get(f.workspace, chair, 'ballot-cuts', sealed.cutId), sealed);
+  assert.deepEqual(f.store.get(f.workspace, chair, 'panels', changed.panelId, '1'), hearing.snapshot);
+});
+
 test('replacement records the vacancy without guessing attendance and a prior panel cannot issue on its sealed votes', (t) => {
   const f = setup(t),
     v = f.open();

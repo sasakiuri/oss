@@ -969,9 +969,11 @@ export class DeliberationStore {
           "SELECT record FROM procedure_records WHERE workspace=? AND case_id=? AND kind='evidence-cuts' AND json_extract(record,'$.cutDigest')=?",
         )
         .get(w, id, p.evidenceCutDigest);
+      // A replacement records a membership change against the prior panel. Confirming
+      // attendance and resuming the hearing require a cut of the current case revision.
       requireValue(
         cut &&
-          JSON.parse(cut.record).caseRevision === current.caseRevision &&
+          (op === 'ReplacePanelMember' || JSON.parse(cut.record).caseRevision === current.caseRevision) &&
           p.procedurePolicyId === policy.policyId &&
           p.policyRevision === policy.policyRevision &&
           p.panelDigest === hashRecord(p, 'panelDigest'),
