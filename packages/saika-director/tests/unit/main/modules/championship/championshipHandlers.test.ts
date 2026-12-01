@@ -209,6 +209,43 @@ describe('championship module handlers on a migrated database', () => {
     expect(await handlers.getFiringPointAssignments({ eventId })).toEqual({ assignments: [] });
   });
 
+  it('retains omitted registration fields and clears only fields explicitly removed from the roster', async () => {
+    const championshipId = await createChampionship();
+    const eventId = await handlers.createEvent({ championshipId, name: 'Autumn event', eventType: 'BR60S' });
+    const row = { playerName: 'Aiko Sato', affiliation: 'Japan' };
+    const saved = await handlers.saveParticipants({
+      eventId,
+      participants: [
+        {
+          ...row,
+          startNumber: '101',
+          issfId: '123',
+          nationCode: 'jpn',
+          familyName: 'Sato',
+          teamId: 'japan',
+          teamName: 'Team Japan',
+        },
+      ],
+    });
+    const id = saved.participants[0]!.id;
+    const edited = await handlers.saveParticipants({
+      eventId,
+      participants: [{ ...row, id, issfId: null, teamId: null }],
+    });
+    expect(edited.participants).toEqual([
+      {
+        ...saved.participants[0],
+        startNumber: '101',
+        nationCode: 'JPN',
+        familyName: 'Sato',
+        issfId: null,
+        teamId: null,
+        teamName: null,
+      },
+    ]);
+    expect(await handlers.getParticipants({ eventId })).toEqual(edited);
+  });
+
   it('lists the registered competition types', async () => {
     expect(await handlers.getCompetitionTypes()).toEqual({
       types: [BR60S, BR60S_FINAL, AR60].map((definition) => ({

@@ -25,39 +25,7 @@ export class SqliteParticipantRepository implements IParticipantRepository {
   constructor(private readonly db: Database.Database) {}
 
   save(participant: Participant): void {
-    const stmt = this.db.prepare(`
-      INSERT INTO participants (
-        id, event_id, player_name, family_name, affiliation, logo_path, sort_order,
-        start_number, issf_id, nation_code, gender, entry_status, team_id, team_name
-      ) VALUES (
-        @id, @eventId, @playerName, @familyName, @affiliation, @logoPath, @sortOrder,
-        @startNumber, @issfId, @nationCode, @gender, @entryStatus, @teamId, @teamName
-      )
-      ON CONFLICT(id) DO UPDATE SET
-        event_id = excluded.event_id,
-        player_name = excluded.player_name,
-        family_name = excluded.family_name,
-        affiliation = excluded.affiliation,
-        logo_path = excluded.logo_path,
-        sort_order = excluded.sort_order,
-        start_number = excluded.start_number,
-        issf_id = excluded.issf_id,
-        nation_code = excluded.nation_code,
-        gender = excluded.gender,
-        entry_status = excluded.entry_status,
-        team_id = excluded.team_id,
-        team_name = excluded.team_name
-    `);
-    stmt.run({
-      id: participant.id.value,
-      eventId: participant.eventId.value,
-      playerName: participant.playerName,
-      familyName: participant.familyName,
-      affiliation: participant.affiliation,
-      logoPath: participant.logoPath,
-      sortOrder: participant.sortOrder,
-      ...participant.officialEntry,
-    });
+    this.saveAll([participant]);
   }
 
   saveAll(participants: Participant[]): void {
