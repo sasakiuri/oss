@@ -3,10 +3,19 @@ import { verifyCaseCustody } from './support/case-custody.mjs';
 import { verifyOfflineDeskGrants } from './support/offline-desk-grants.mjs';
 import { verifyOfficialsReports } from './support/officials-reports.mjs';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomBytes, randomUUID, X509Certificate } from 'node:crypto';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { request } from 'node:https';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -425,6 +434,10 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
       for (const secret of [token, read('server.key'), read('ca.key'), read('client.key')])
         assert.equal(bytes.includes(secret), false);
     }
+    const sourceLedger = join(dir, config.database);
+    const unavailable = sourceLedger + '.offline';
+    renameSync(sourceLedger, unavailable);
+    recovery.after(() => renameSync(unavailable, sourceLedger));
     const [decisionFile, nextFile] = handover.decisions.map((decision) => {
       const file = join(dir, decision.decisionId + '.json');
       writeFileSync(file, JSON.stringify(decision), { mode: 0o600 });
@@ -472,6 +485,50 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
     assert.throws(
       () => compare('verify', backup, '--decision', decisionFile, '--decision', changedFile),
       /Decision differs/,
+    );
+    await recovery.test(
+      'inventories missing and conflicting independent records without merging archive editions',
+      () => {
+        const inspect = (directory, sha256, files, status) => {
+          const run = spawnSync(process.execPath, [cli, 'compare-records', directory, '--sha256', sha256, ...files], {
+            encoding: 'utf8',
+          });
+          assert.equal(run.status, status, run.stderr);
+          return JSON.parse(run.stdout);
+        };
+        assert.equal(existsSync(sourceLedger), false);
+        assert.throws(
+          () => compare('compare-records', backup, '--receipt', receiptFile, '--sha256', beforeManifest.file.sha256),
+          /does not match the expected archive digest/,
+        );
+        assert.throws(() => compare('compare-records', backup), /at least one independent/);
+        const candidates = [...expected, '--receipt', differentFile, '--decision', changedFile];
+        const earlier = inspect(beforeRulings, beforeManifest.file.sha256, candidates, 2);
+        const latest = inspect(backup, manifest.file.sha256, candidates, 2);
+        assert.deepEqual(
+          [earlier.workspaceId, earlier.meetId, earlier.archiveSha256],
+          [workspaceId, meetId, beforeManifest.file.sha256],
+        );
+        assert.equal(latest.archiveSha256, manifest.file.sha256);
+        assert.deepEqual(
+          earlier.decisions.map((row) => row.status),
+          ['MISSING', 'MISSING', 'MISSING'],
+        );
+        assert.deepEqual(
+          latest.decisions.map((row) => row.status),
+          ['MATCH', 'MATCH', 'DIFFERENT'],
+        );
+        assert.deepEqual(
+          earlier.receipts.map((row) => row.status),
+          ['MATCH', 'DIFFERENT'],
+        );
+        assert.deepEqual(latest.receipts, earlier.receipts);
+        assert.equal(earlier.receipts[0].receiptNumber, record.receiptNumber);
+        assert.equal(latest.decisions[2].decisionId, changed.decisionId);
+        assert.equal(latest.decisions[2].decisionRevision, changed.decisionRevision);
+        assert.equal(inspect(backup, manifest.file.sha256, expected, 0).decisions.length, 2);
+        assert.equal(existsSync(restored), false);
+      },
     );
     const receipt = compare('restore', backup, restored, '--sha256', manifest.file.sha256, ...expected);
     assert.deepEqual(checked.verifiedReceipts, [record.receiptNumber]);

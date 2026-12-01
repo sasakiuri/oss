@@ -41,38 +41,41 @@ async function digestFile(file) {
   return { sha256: hash.digest('hex'), bytes };
 }
 
-function checkDecisions(db, workspaceId, decisions) {
-  if (!decisions.length) return;
-  if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='procedure_records'").get())
-    throw new Error('Expected decision is missing from the archive');
-  const lookup = db.prepare(
-    "SELECT record FROM procedure_records WHERE workspace=? AND kind='decisions' AND id=? AND version=? AND case_id=?",
-  );
-  for (const decision of decisions) {
-    validateRecord('DecisionRecord', decision);
-    const row = lookup.get(
-      workspaceId,
-      decision.decisionId,
-      BigInt(decision.decisionRevision),
-      decision.proposal.caseId,
-    );
-    if (!row) throw new Error('Expected decision is missing from the archive: ' + decision.decisionId);
-    if (!isDeepStrictEqual(JSON.parse(row.record), decision))
-      throw new Error('Decision differs from the independent record: ' + decision.decisionId);
-  }
+function recordStatus(stored, independent) {
+  if (stored === undefined) return 'MISSING';
+  return isDeepStrictEqual(stored, independent) ? 'MATCH' : 'DIFFERENT';
 }
 
-function checkReceipts(db, workspaceId, receipts) {
-  if (!receipts.length) return;
+function compareDecisions(db, workspaceId, decisions) {
+  if (!decisions.length) return [];
+  const hasDecisions = db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='procedure_records'").get();
+  const lookup =
+    hasDecisions &&
+    db.prepare(
+      "SELECT record FROM procedure_records WHERE workspace=? AND kind='decisions' AND id=? AND version=? AND case_id=?",
+    );
+  return decisions.map((decision) => {
+    validateRecord('DecisionRecord', decision);
+    const {
+      decisionId,
+      decisionRevision,
+      proposal: { caseId },
+    } = decision;
+    const row = lookup?.get(workspaceId, decisionId, BigInt(decisionRevision), caseId);
+    return { caseId, decisionId, decisionRevision, status: recordStatus(row && JSON.parse(row.record), decision) };
+  });
+}
+
+function compareReceipts(db, workspaceId, receipts) {
+  if (!receipts.length) return [];
   const lookup = db.prepare('SELECT record FROM case_receipts WHERE workspace=? AND meet_id=? AND case_id=?');
-  for (const receipt of receipts) {
+  return receipts.map((receipt) => {
     const expected = validateRecord('ProcedureCase', readClerkAttribution(receipt, 'enteredBy'));
     if (expected.caseRevision !== '1') throw new Error('Expected the original receipt at revision 1');
     const row = lookup.get(workspaceId, expected.scope.meetId, expected.caseId);
-    if (!row) throw new Error('Expected receipt is missing from the archive: ' + expected.receiptNumber);
-    if (!isDeepStrictEqual(readClerkAttribution(JSON.parse(row.record), 'enteredBy'), expected))
-      throw new Error('Receipt differs from the independent record: ' + expected.receiptNumber);
-  }
+    const stored = row && readClerkAttribution(JSON.parse(row.record), 'enteredBy');
+    return { caseId: expected.caseId, receiptNumber: expected.receiptNumber, status: recordStatus(stored, expected) };
+  });
 }
 
 function checkHeldUploads(db) {
@@ -117,7 +120,7 @@ function checkHeldUploads(db) {
   }
 }
 
-function inspectDatabase(file, expectedDecisions = [], expectedReceipts = []) {
+function inspectDatabase(file, decisions = [], receipts = []) {
   // The snapshot is standalone and checkpointed. Immutable access also avoids creating WAL sidecars on read-only media.
   const uri = pathToFileURL(file);
   uri.searchParams.set('immutable', '1');
@@ -126,8 +129,6 @@ function inspectDatabase(file, expectedDecisions = [], expectedReceipts = []) {
   try {
     db.exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON');
     const identity = inspectLedger(db);
-    checkDecisions(db, identity.workspaceId, expectedDecisions);
-    checkReceipts(db, identity.workspaceId, expectedReceipts);
     const integrity = db.prepare('PRAGMA integrity_check').all();
     if (integrity.length !== 1 || integrity[0].integrity_check !== 'ok')
       throw new Error('SQLite integrity check failed');
@@ -155,9 +156,15 @@ function inspectDatabase(file, expectedDecisions = [], expectedReceipts = []) {
       verifiedBlobs++;
     }
     return {
-      ...identity,
-      schemaSha256: createHash('sha256').update(JSON.stringify(schema)).digest('hex'),
-      verifiedBlobs,
+      metadata: {
+        ...identity,
+        schemaSha256: createHash('sha256').update(JSON.stringify(schema)).digest('hex'),
+        verifiedBlobs,
+      },
+      comparisons: {
+        decisions: compareDecisions(db, identity.workspaceId, decisions),
+        receipts: compareReceipts(db, identity.workspaceId, receipts),
+      },
     };
   } finally {
     db.close();
@@ -297,7 +304,7 @@ export async function createArchive(database, destination) {
     }
     await chmod(target, 0o600);
     await syncFile(target);
-    const metadata = inspectDatabase(target);
+    const { metadata } = inspectDatabase(target);
     const file = await digestFile(target);
     const manifest = {
       format: 'saika-node-archive-v1',
@@ -331,13 +338,7 @@ async function compareStorage(database, snapshot, { workspaceId, meetId }) {
   return { filesystem, independentStorageConfirmed: false };
 }
 
-export async function verifyArchive(
-  archive,
-  expectedSha256,
-  expectedDecisions = [],
-  expectedReceipts = [],
-  compareStorageWith,
-) {
+async function inspectArchive(archive, expectedSha256, decisions, receipts) {
   if (expectedSha256 !== undefined && (typeof expectedSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(expectedSha256)))
     throw new Error('Invalid expected archive digest');
   const snapshot = join(resolve(archive), 'snapshot');
@@ -364,14 +365,36 @@ export async function verifyArchive(
   if (!isDeepStrictEqual(actual, manifest.file)) throw new Error('Archive database checksum mismatch');
   if (expectedSha256 !== undefined && actual.sha256 !== expectedSha256)
     throw new Error('Snapshot does not match the expected archive digest');
-  if (!isDeepStrictEqual(inspectDatabase(file, expectedDecisions, expectedReceipts), manifest.metadata))
-    throw new Error('Archive database metadata mismatch');
+  const { metadata, comparisons } = inspectDatabase(file, decisions, receipts);
+  if (!isDeepStrictEqual(metadata, manifest.metadata)) throw new Error('Archive database metadata mismatch');
   // An external comparison is an observation by this verifier, never an assertion from the archive.
   delete manifest.storageComparison;
-  if (compareStorageWith !== undefined)
-    manifest.storageComparison = await compareStorage(compareStorageWith, file, manifest.metadata);
   delete manifest.verifiedDecisions;
   delete manifest.verifiedReceipts;
+  return { manifest, comparisons };
+}
+
+export async function verifyArchive(
+  archive,
+  expectedSha256,
+  expectedDecisions = [],
+  expectedReceipts = [],
+  compareStorageWith,
+) {
+  const { manifest, comparisons } = await inspectArchive(archive, expectedSha256, expectedDecisions, expectedReceipts);
+  for (const row of [...comparisons.decisions, ...comparisons.receipts]) {
+    const kind = row.decisionId ? 'Decision' : 'Receipt';
+    const id = row.decisionId ?? row.receiptNumber;
+    if (row.status === 'MISSING')
+      throw new Error('Expected ' + kind.toLowerCase() + ' is missing from the archive: ' + id);
+    if (row.status === 'DIFFERENT') throw new Error(kind + ' differs from the independent record: ' + id);
+  }
+  if (compareStorageWith !== undefined)
+    manifest.storageComparison = await compareStorage(
+      compareStorageWith,
+      join(resolve(archive), 'snapshot', databaseName),
+      manifest.metadata,
+    );
   if (expectedReceipts.length) manifest.verifiedReceipts = expectedReceipts.map((record) => record.receiptNumber);
   if (expectedDecisions.length) manifest.verifiedDecisions = expectedDecisions.map((record) => record.decisionId);
   return manifest;
@@ -416,7 +439,7 @@ export async function restoreArchive(
       db.close();
     }
     await syncFile(data);
-    const metadata = inspectDatabase(data);
+    const { metadata } = inspectDatabase(data);
     const file = await digestFile(data);
     const receipt = {
       format: 'saika-node-restore-v1',
@@ -459,7 +482,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       !values.receipt.length
     ) {
       result = await createArchive(...args);
-    } else if ((command === 'verify' && args.length === 1) || (command === 'restore' && args.length === 2)) {
+    } else if (
+      (['verify', 'compare-records'].includes(command) && args.length === 1) ||
+      (command === 'restore' && args.length === 2)
+    ) {
       const loadRecords = async (files) => {
         const records = [];
         for (const file of files) records.push(parseWireJson(await readFile(file)));
@@ -467,13 +493,28 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       };
       const decisions = await loadRecords(values.decision);
       const receipts = await loadRecords(values.receipt);
-      result =
-        command === 'verify'
-          ? await verifyArchive(args[0], values.sha256, decisions, receipts, compareWith)
-          : await restoreArchive(args[0], args[1], values.sha256, decisions, receipts);
+      if (command === 'compare-records') {
+        if (!decisions.length && !receipts.length)
+          throw new Error('Supply at least one independent receipt or decision.');
+        const { manifest, comparisons } = await inspectArchive(args[0], values.sha256, decisions, receipts);
+        const { workspaceId, meetId } = manifest.metadata;
+        result = {
+          workspaceId,
+          meetId,
+          archiveSha256: manifest.file.sha256,
+          archivedAt: manifest.createdAt,
+          ...comparisons,
+        };
+        if ([...comparisons.decisions, ...comparisons.receipts].some((row) => row.status !== 'MATCH'))
+          process.exitCode = 2;
+      } else if (command === 'verify') {
+        result = await verifyArchive(args[0], values.sha256, decisions, receipts, compareWith);
+      } else {
+        result = await restoreArchive(args[0], args[1], values.sha256, decisions, receipts);
+      }
     } else
       throw new Error(
-        'Usage: archive.mjs create DATABASE NEW_DIRECTORY | verify ARCHIVE [--compare-storage-with DATABASE] [--sha256 DIGEST] [--decision FILE] [--receipt FILE] | restore ARCHIVE NEW_DIRECTORY [--sha256 DIGEST] [--decision FILE] [--receipt FILE]',
+        'Usage: archive.mjs create DATABASE NEW_DIRECTORY | compare-records ARCHIVE [--sha256 DIGEST] [--receipt FILE] [--decision FILE] | verify ARCHIVE [--compare-storage-with DATABASE] [--sha256 DIGEST] [--decision FILE] [--receipt FILE] | restore ARCHIVE NEW_DIRECTORY [--sha256 DIGEST] [--decision FILE] [--receipt FILE]',
       );
     console.log(JSON.stringify(result, null, 2));
   } catch (error) {
