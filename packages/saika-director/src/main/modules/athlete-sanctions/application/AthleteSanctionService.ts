@@ -1,4 +1,5 @@
-import { AthleteIdentity, normalizeIssfId } from '../domain/AthleteIdentity';
+import { normalizeIssfId } from '@/shared/utils/issfId';
+import { AthleteIdentity } from '../domain/AthleteIdentity';
 import {
   AthleteIdentityLinkEntry,
   getActiveAthleteIdentityLinks,

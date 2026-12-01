@@ -67,13 +67,20 @@ export function IdentityCard({
         </Button>
       </div>
       <ul className="mt-3 divide-y divide-vscode-border border-y border-vscode-border">
-        {entries.map(({ link: activeLink, playerName, eventName }) => (
+        {entries.map(({ link: activeLink, playerName, eventName, issfIdChange }) => (
           <li key={activeLink.id} className="flex items-center justify-between gap-2 py-2 text-xs">
             <span>
               <span className="font-medium text-vscode-text">{playerName}</span>
               <span className="block text-vscode-text-muted">
                 {eventName} · {activeLink.linkBasis}
               </span>
+              {issfIdChange && (
+                <span className="mt-1 block">
+                  <span className="block font-medium">Review the identity link for this entry.</span>
+                  <span className="block">ISSF ID when linked · {issfIdChange.original ?? 'Not recorded'}</span>
+                  <span className="block">Current entry ISSF ID · {issfIdChange.current ?? 'Not recorded'}</span>
+                </span>
+              )}
             </span>
             <Button
               size="sm"
