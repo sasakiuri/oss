@@ -377,6 +377,8 @@ Director の「Championships」から「Receipt desk」を開きます。接続�
 
 専門機関に判断を委ねる案件では、「Select referral procedure」で大会が採用した手続を選び、「Record external referral」で紹介先と理由を記録します。紹介状や資料は大会が指定した方法で届けてください。引継ぎ後は「Close with handover」で引き受けた人の ID、次の作業、受領と通知の証拠を記録します。未了事項があれば「Closed with outstanding work」を選び、残っている作業を1行に1件ずつ入力してください。「Review operation」で内容を確認し、「Confirm operation」で確定します。
 
+紹介を記録した人と日時は「Referral record」で確認できます。「Handover evidence」を開くと、案件を閉じた人と日時、受領の証拠、通知の証拠が表示されます。各資料の種類とダイジェストを、窓口が保管する原資料と照合してください。
+
 ## 外部機関への紹介について投票する
 
 大会で採用した規則と役員の任命を、あらかじめ Node に登録します。権限を持つ役員が資料と提案の版を固定し、審議を開きます。管理者は Director のユーザーデータフォルダーに、投票用の `ballot-desk.json` を置きます。接続先と証明書ファイルの指定方法は受付用と同じです。案件を担当する `procedure-official` の証明書とトークンを指定します。`principalId` には Director のアカウント ID を、`personId` には任命された本人の ID を設定してください。
