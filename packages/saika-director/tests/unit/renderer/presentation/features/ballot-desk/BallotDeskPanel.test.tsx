@@ -79,6 +79,18 @@ async function open(view = viewer, mode = 'ACTIVE', selected: unknown = detail(v
   await screen.findByText('Reasoning · Reasoning');
 }
 beforeEach(() => vi.resetAllMocks());
+it('shows the current attendance record to a connected official after panel replacement', async () => {
+  const view = {
+    ...viewer,
+    canVote: false,
+    canClose: false,
+    attendance: { panelRevision: '2', recordedPresent: false, recused: false, presentCount: 1 },
+  };
+  await open(view);
+  expect(screen.getByText('Attendance on panel revision 2 · 1 recorded present')).toBeInTheDocument();
+  expect(screen.getByText('Your attendance has not been recorded on this panel.')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Cast ballot' })).toBeNull();
+});
 it('shows the challenged decision and adopted provision before an admissibility vote', async () => {
   const original = detail();
   await open(viewer, 'ACTIVE', {

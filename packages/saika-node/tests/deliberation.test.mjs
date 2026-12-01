@@ -48,6 +48,18 @@ test('opening and sealing a ballot only exposes the authenticated voter’s choi
   const view = (actor) => f.store.get(f.workspace, actor, 'deliberations', meeting.p.proposalId).viewer;
   const firstVote = meeting.vote(first, 'NO');
   assert.deepEqual(view(first).myBallot, { ballotId: firstVote, choice: 'NO' });
+  assert.deepEqual(view(second).attendance, {
+    panelRevision: '1',
+    recordedPresent: true,
+    recused: false,
+    presentCount: 2,
+  });
+  assert.deepEqual(view(closer).attendance, {
+    panelRevision: '1',
+    recordedPresent: false,
+    recused: false,
+    presentCount: 2,
+  });
   assert.equal(view(second).canVote, true);
   assert.equal(view(second).myBallot, null);
   assert.deepEqual(view(second).closedBallotIds, []);
@@ -170,6 +182,14 @@ test('replacement records the vacancy without guessing attendance and a prior pa
     }),
   );
   assert.deepEqual(changed.presentPersonIds, [f.officials[0].personId]);
+  const incoming = f.store.get(f.workspace, f.officials[2], 'deliberations', v.p.proposalId).viewer;
+  assert.deepEqual(incoming.attendance, {
+    panelRevision: '2',
+    recordedPresent: false,
+    recused: false,
+    presentCount: 1,
+  });
+  assert.equal(incoming.canVote, false);
   assert.deepEqual(
     f.store.get(f.workspace, f.officials[0], 'panels', v.snapshot.panelId, v.snapshot.panelRevision),
     v.snapshot,

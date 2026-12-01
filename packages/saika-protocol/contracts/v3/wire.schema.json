@@ -11922,6 +11922,32 @@
     "BallotViewer": {
       "type": "object",
       "properties": {
+        "attendance": {
+          "type": "object",
+          "properties": {
+            "panelRevision": {
+              "$ref": "#/$defs/Counter"
+            },
+            "recordedPresent": {
+              "type": "boolean"
+            },
+            "recused": {
+              "type": "boolean"
+            },
+            "presentCount": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 32
+            }
+          },
+          "required": [
+            "panelRevision",
+            "recordedPresent",
+            "recused",
+            "presentCount"
+          ],
+          "additionalProperties": false
+        },
         "personId": {
           "$ref": "#/$defs/Id"
         },
