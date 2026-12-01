@@ -10,6 +10,7 @@ describe('Optional publication checks', () => {
       {
         getCurrent: async () => ({
           supported: true,
+          rows: [],
           resultCount: 8,
           snapshotRevision: 'revision',
           approvalId: 'approval',

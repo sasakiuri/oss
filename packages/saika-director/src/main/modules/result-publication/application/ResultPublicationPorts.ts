@@ -1,8 +1,10 @@
+import type { PublicationRow } from '@/shared/ipc/contracts/resultPublication.contract';
 import type { ResultScope } from '@/shared/ipc/contracts';
 
 export interface ResultPublicationReadiness {
   readonly supported: boolean;
   readonly resultCount: number;
+  readonly rows: PublicationRow[];
   readonly snapshotRevision: string | null;
   readonly approvalId: string | null;
   readonly approvalSnapshotRevision: string | null;

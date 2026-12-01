@@ -90,6 +90,7 @@ describe('Protest publication review', () => {
       {
         getCurrent: async () => ({
           supported: true,
+          rows: [],
           resultCount: 1,
           snapshotRevision: revision,
           approvalId: 'approval-a',
@@ -106,17 +107,21 @@ describe('Protest publication review', () => {
       { now: () => now },
     );
     const input = { eventId, resultScope: 'QUALIFICATION' as const, officialName: 'RTS Jury' };
-    await service.publishPreliminary({ ...input, posting: { snapshotRevision: revision, location: 'Main board' } });
+    await service.publishPreliminary({
+      ...input,
+      expectedPublicationRevision: '0',
+      posting: { snapshotRevision: revision, location: 'Main board' },
+    });
     now = new Date('2026-09-08T00:10:00Z');
     const value = open();
-    await expect(service.publishOfficial(input)).rejects.toThrow(value.id);
+    await expect(service.publishOfficial({ ...input, expectedPublicationRevision: '1' })).rejects.toThrow(value.id);
     expect((await service.getStatus(eventId, 'QUALIFICATION')).openProtestReferences).toEqual([]);
     expect((await readiness.getCurrent(eventId, 'FINAL')).verificationIssues).toHaveLength(1);
     required = false;
     expect((await service.getStatus(eventId, 'QUALIFICATION')).canPublishOfficial).toBe(true);
     required = true;
     append(value.id, 'CLOSED');
-    expect((await service.publishOfficial(input)).status).toBe('OFFICIAL');
+    expect((await service.publishOfficial({ ...input, expectedPublicationRevision: '1' })).status).toBe('OFFICIAL');
     open({ kind: 'APPEAL', parentProtestId: value.id });
     expect((await service.getStatus(eventId, 'QUALIFICATION')).publicationCurrent).toBe(false);
   });

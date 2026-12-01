@@ -3,6 +3,18 @@ import type { ResultBoardSnapshotDto } from '@/shared/ipc/contracts';
 type Scope = ResultBoardSnapshotDto['resultScope'];
 type BoardRow = ResultBoardSnapshotDto['results'][number];
 
+export function toPublicationRow({
+  resultId,
+  rank,
+  entryStatus,
+  playerName,
+  affiliation,
+  totalScore,
+  classificationCode,
+}: BoardRow): BoardRow {
+  return { resultId, rank, entryStatus, playerName, affiliation, totalScore, classificationCode };
+}
+
 export interface IResultBoardSource {
   getStatus(
     eventId: string,
@@ -109,17 +121,7 @@ export class ResultBoardSnapshotService {
         state,
         postedAt,
         protestEndsAt,
-        results: after.results.map(
-          ({ resultId, rank, entryStatus, playerName, affiliation, totalScore, classificationCode }) => ({
-            resultId,
-            rank,
-            entryStatus,
-            playerName,
-            affiliation,
-            totalScore,
-            classificationCode,
-          }),
-        ),
+        results: after.results.map(toPublicationRow),
       };
     }
     throw new Error('The results are changing; waiting for a consistent board snapshot');

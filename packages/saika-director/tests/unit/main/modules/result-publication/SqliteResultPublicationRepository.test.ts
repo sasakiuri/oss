@@ -40,7 +40,7 @@ describe('SqliteResultPublicationRepository', () => {
       protestWindowMs: 600_000,
       officialName: 'RTS Officer',
     });
-    repository.append(preliminary);
+    repository.append(preliminary, '0');
     publication = ResultPublication.reconstruct(
       'event-1',
       'QUALIFICATION',
@@ -50,7 +50,7 @@ describe('SqliteResultPublicationRepository', () => {
       protestReference: 'P-001',
       registeredAt: new Date('2026-08-29T01:05:00.000Z'),
     });
-    repository.append(protest);
+    repository.append(protest, '1');
 
     const restored = ResultPublication.reconstruct(
       'event-1',
@@ -61,6 +61,25 @@ describe('SqliteResultPublicationRepository', () => {
     expect(restored.stateAt(new Date('2026-08-29T01:10:00.000Z'))).toEqual(
       expect.objectContaining({ status: 'PROTEST_PENDING', openProtestReferences: ['P-001'] }),
     );
+  });
+
+  it('commits only one of two different postings prepared from the same journal revision', () => {
+    const repository = setup();
+    const prepare = (scope: 'QUALIFICATION' | 'FINAL', snapshotRevision: string) =>
+      ResultPublication.empty('event-1', scope).publishPreliminary({
+        snapshotRevision,
+        postedAt: new Date('2026-08-29T01:00:00Z'),
+        protestWindowMs: 600_000,
+        officialName: 'Clerk',
+      });
+    const winner = prepare('QUALIFICATION', REVISION);
+    const other = prepare('QUALIFICATION', 'b'.repeat(64));
+    repository.append(winner, '0');
+    repository.append(prepare('FINAL', REVISION), '0');
+    for (let attempt = 0; attempt < 2; attempt++) {
+      expect(() => repository.append(other, '0')).toThrow(/publication journal changed/i);
+    }
+    expect(repository.findByEvent('event-1', 'QUALIFICATION')).toEqual([winner]);
   });
 
   it('preserves actual posting facts separately from the entry timestamp', () => {
@@ -74,7 +93,7 @@ describe('SqliteResultPublicationRepository', () => {
       postingLocation: 'Main scoreboard',
       postingReference: 'List 17',
     });
-    repository.append(entry);
+    repository.append(entry, '0');
     expect(repository.findByEvent('event-1', 'QUALIFICATION')).toEqual([entry]);
   });
 
@@ -97,8 +116,8 @@ describe('SqliteResultPublicationRepository', () => {
       recordedAt: new Date('2026-08-29T01:13:00Z'),
       protestEndsAt: new Date('2026-08-29T01:22:00Z'),
     };
-    repository.append(posting);
-    repository.append(revised);
+    repository.append(posting, '0');
+    repository.append(revised, '1');
     const rows = () => db.prepare('SELECT rowid, * FROM result_publication_entries ORDER BY rowid').all();
     const before = rows();
     new MigrationRunner(db).run(allMigrations);
@@ -107,17 +126,20 @@ describe('SqliteResultPublicationRepository', () => {
       ResultPublication.reconstruct('event-1', 'QUALIFICATION', repository.findByEvent('event-1', 'QUALIFICATION'));
     expect(read().stateAt(revised.recordedAt)).toMatchObject({ status: 'DEADLINE_REVIEW', protestEndsAt: null });
     // A journal already finalized in the previous version must still replay.
-    repository.append({
-      id: crypto.randomUUID(),
-      type: 'OFFICIAL_PUBLISHED',
-      eventId: posting.eventId,
-      resultScope: posting.resultScope,
-      preliminaryId: revisedId,
-      recordedAt: revised.protestEndsAt,
-      snapshotRevision: revised.snapshotRevision,
-      approvalId: 'approval',
-      officialName: 'Official',
-    });
+    repository.append(
+      {
+        id: crypto.randomUUID(),
+        type: 'OFFICIAL_PUBLISHED',
+        eventId: posting.eventId,
+        resultScope: posting.resultScope,
+        preliminaryId: revisedId,
+        recordedAt: revised.protestEndsAt,
+        snapshotRevision: revised.snapshotRevision,
+        approvalId: 'approval',
+        officialName: 'Official',
+      },
+      '2',
+    );
     expect(read().stateAt(revised.protestEndsAt)).toMatchObject({
       status: 'OFFICIAL',
       protestEndsAt: revised.protestEndsAt,
@@ -134,7 +156,7 @@ describe('SqliteResultPublicationRepository', () => {
       protestWindowMs: 600_000,
       officialName: 'RTS Officer',
     });
-    repository.append(preliminary);
+    repository.append(preliminary, '0');
 
     expect(() => database?.prepare('UPDATE result_publication_entries SET recorded_at = recorded_at').run()).toThrow(
       'append-only',
@@ -151,13 +173,13 @@ describe('SqliteResultPublicationRepository', () => {
       protestWindowMs: 600_000,
       officialName: 'RTS Officer',
     });
-    repository.append(preliminary);
+    repository.append(preliminary, '0');
     publication = ResultPublication.reconstruct('event-1', 'QUALIFICATION', [preliminary]);
     const protest = publication.registerProtest({
       protestReference: 'P-001',
       registeredAt: new Date('2026-08-29T01:05:00.000Z'),
     });
-    repository.append(protest);
+    repository.append(protest, '1');
     publication = ResultPublication.reconstruct('event-1', 'QUALIFICATION', [preliminary, protest]);
     repository.append(
       publication.resolveProtest({
@@ -166,6 +188,7 @@ describe('SqliteResultPublicationRepository', () => {
         officialName: 'Jury Member',
         resolvedAt: new Date('2026-08-29T00:59:00.000Z'),
       }),
+      '2',
     );
 
     const restored = ResultPublication.reconstruct(
@@ -185,7 +208,7 @@ describe('SqliteResultPublicationRepository', () => {
       protestWindowMs: 600_000,
       officialName: 'RTS Officer',
     });
-    repository.append(preliminary);
+    repository.append(preliminary, '0');
     const first = createProtestRegisteredEntry({
       eventId: 'event-1',
       resultScope: 'QUALIFICATION',
@@ -200,8 +223,8 @@ describe('SqliteResultPublicationRepository', () => {
       protestReference: 'P-001',
       registeredAt: new Date('2026-08-29T01:05:00.000Z'),
     });
-    repository.append(first);
+    repository.append(first, '1');
 
-    expect(() => repository.append(duplicate)).toThrow('UNIQUE constraint failed');
+    expect(() => repository.append(duplicate, '2')).toThrow('UNIQUE constraint failed');
   });
 });

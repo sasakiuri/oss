@@ -1,3 +1,4 @@
+import type { PublicationRow } from '@/shared/ipc/contracts/resultPublication.contract';
 import type { ResultScope } from '@/shared/ipc/contracts';
 import { requiredText } from '@/main/domain/guards';
 import {
@@ -206,6 +207,7 @@ export class ResultPublication {
   }
 
   publishPreliminary(props: {
+    rows?: PublicationRow[];
     snapshotRevision: string;
     postedAt: Date;
     protestWindowMs: number;
@@ -233,6 +235,7 @@ export class ResultPublication {
       eventId: this.eventId,
       resultScope: this.resultScope,
       snapshotRevision: props.snapshotRevision,
+      rows: props.rows,
       postedAt: props.postedAt,
       protestEndsAt: this.currentCycle ? null : new Date(props.postedAt.getTime() + props.protestWindowMs),
       officialName: props.officialName,

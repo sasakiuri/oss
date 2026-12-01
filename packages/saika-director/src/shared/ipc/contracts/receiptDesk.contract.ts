@@ -2,6 +2,8 @@
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 import { z } from 'zod';
 
+import { counterSchema as revision } from './counter.schema';
+
 export const receiptDeskId = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
 const id = receiptDeskId;
 export const receiptDeskContext = z.object({
@@ -45,10 +47,6 @@ const evidence = z.object({ kind: z.enum(evidenceKinds), digest: z.string().rege
 const text = z.string().min(1).max(2000);
 const timestamp = z.iso.datetime();
 export const timeEvidenceBases = ['OFFICIAL_ATTESTATION', 'DEVICE', 'DOCUMENT', 'RECEIPT', 'UNKNOWN'] as const;
-const revision = z
-  .string()
-  .regex(/^(0|[1-9]\d{0,18})$/)
-  .refine((value) => value.length < 19 || (value.length === 19 && value <= '9223372036854775807'));
 const sourceLocalTime = z.object({
   localTime: z.string().min(1),
   timeZone: z.string().min(1).max(100),

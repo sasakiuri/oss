@@ -85,6 +85,12 @@ export const ErrorCatalog = {
     INVALID_PAYLOAD: { code: 'IPC_001', message: 'Invalid IPC payload' },
     INVALID_RESPONSE: { code: 'IPC_002', message: 'Invalid IPC response' },
   },
+  PUBLICATION: {
+    REVISION_CONFLICT: {
+      code: 'PUBLICATION_001',
+      message: 'The publication journal changed. Review the latest entries.',
+    },
+  },
   GENERAL: {
     UNKNOWN_ERROR: { code: 'UNKNOWN_ERROR', message: 'An unexpected error occurred' },
   },

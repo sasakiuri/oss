@@ -1,4 +1,4 @@
-import type { RecordDeadlineRulingPayload } from '@/shared/ipc/contracts/resultPublication.contract';
+import type { PublicationRow, RecordDeadlineRulingPayload } from '@/shared/ipc/contracts/resultPublication.contract';
 import type { ResultScope } from '@/shared/ipc/contracts';
 import { validDate, requiredText, sha256Digest } from '@/main/domain/guards';
 
@@ -19,6 +19,7 @@ interface ResultPublicationEntryBase {
 
 export interface PreliminaryPublishedEntry extends ResultPublicationEntryBase {
   readonly type: 'PRELIMINARY_PUBLISHED';
+  readonly rows?: PublicationRow[];
   readonly snapshotRevision: string;
   readonly postedAt: Date;
   readonly protestEndsAt: Date | null;
@@ -56,6 +57,7 @@ export interface OfficialPublishedEntry extends ResultPublicationEntryBase {
 }
 
 export function createPreliminaryPublishedEntry(props: {
+  rows?: PublicationRow[];
   eventId: string;
   resultScope: ResultScope;
   snapshotRevision: string;
@@ -72,6 +74,7 @@ export function createPreliminaryPublishedEntry(props: {
     eventId: props.eventId,
     resultScope: props.resultScope,
     type: 'PRELIMINARY_PUBLISHED',
+    ...(props.rows ? { rows: props.rows } : {}),
     preliminaryId: id,
     snapshotRevision: props.snapshotRevision,
     postedAt: props.postedAt,

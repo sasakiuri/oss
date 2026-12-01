@@ -59,6 +59,7 @@ describe('VerifiedResultsBookResultSnapshotSource', () => {
     const readiness: IResultPublicationReadiness = {
       getCurrent: vi.fn(async () => ({
         supported: true,
+        rows: [],
         resultCount: 1,
         snapshotRevision: 'b'.repeat(64),
         approvalId: APPROVAL_ID,

@@ -1,3 +1,4 @@
+import { toPublicationRow } from '../application/ResultBoardSnapshotService';
 import type { IResultPublicationReadiness, ResultPublicationReadiness } from '../application/ResultPublicationPorts';
 import type { ResultVerificationStatusDto, ResultScope } from '@/shared/ipc/contracts';
 
@@ -15,6 +16,7 @@ export class VerifiedResultPublicationReadiness implements IResultPublicationRea
     return {
       supported: true,
       resultCount: status.results.length,
+      rows: status.results.map(toPublicationRow),
       snapshotRevision: status.snapshotRevision,
       approvalId: status.currentApproval?.id ?? null,
       approvalSnapshotRevision: status.currentApproval?.snapshotRevision ?? null,

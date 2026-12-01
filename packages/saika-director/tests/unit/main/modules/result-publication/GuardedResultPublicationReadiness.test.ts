@@ -11,6 +11,7 @@ describe('GuardedResultPublicationReadiness', () => {
     const source: IResultPublicationReadiness = {
       getCurrent: vi.fn().mockResolvedValue({
         supported: true,
+        rows: [],
         resultCount: 8,
         snapshotRevision: 'a'.repeat(64),
         approvalId: 'approval-1',
@@ -32,6 +33,7 @@ describe('GuardedResultPublicationReadiness', () => {
 
     expect(readiness).toEqual({
       supported: true,
+      rows: [],
       resultCount: 8,
       snapshotRevision: 'a'.repeat(64),
       approvalId: 'approval-1',

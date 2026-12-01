@@ -29,6 +29,9 @@ vi.mock('@/renderer/presentation/features/observation-reviews/ObservationReviews
 }));
 const status = {
   status: 'DRAFT',
+  publicationRevision: '0',
+  currentRows: [],
+  publishedRows: null,
   currentSnapshotRevision: 'a'.repeat(64),
   preliminaryId: null,
   postedAt: null,
@@ -79,6 +82,77 @@ describe('Preliminary posting confirmation', () => {
     expect(screen.getByLabelText('Signed ruling reference')).toHaveValue('R-17');
   });
 
+  it('keeps the competing draft and shows all new entries before accepting the reviewed journal', async () => {
+    const row = {
+      resultId: 'one',
+      playerName: 'Lee',
+      affiliation: 'Central',
+      totalScore: 10,
+      rank: 1,
+      entryStatus: null,
+      classificationCode: null,
+    };
+    const draft = { ...status, currentRows: [row, { ...row, resultId: 'two', playerName: 'Baker' }] };
+    const latest = {
+      ...draft,
+      publishedRows: [
+        { ...row, affiliation: 'East' },
+        { ...row, resultId: 'three', playerName: 'Chen' },
+      ],
+      publicationRevision: '1',
+      preliminaryId: 'winner',
+      status: 'PRELIMINARY',
+      history: [
+        {
+          type: 'PRELIMINARY_PUBLISHED',
+          id: 'winner',
+          officialName: 'First officer',
+          recordedAt: '2026-08-29T01:00:00Z',
+          postedAt: '2026-08-29T01:00:00Z',
+          postingLocation: 'Board A',
+          postingReference: 'Sheet A',
+          snapshotRevision: 'b'.repeat(64),
+        },
+      ],
+    };
+    getStatus
+      .mockResolvedValueOnce(ok(draft))
+      .mockResolvedValueOnce(fail('Journal offline'))
+      .mockResolvedValue(ok(latest));
+    publishPreliminary
+      .mockResolvedValueOnce(fail('The publication journal changed.', 'PUBLICATION_001'))
+      .mockResolvedValueOnce(ok({ ...latest, publicationRevision: '2', publicationCurrent: true }));
+    render(<ResultPublicationPanel eventId="event" onClose={() => undefined} />);
+    fireEvent.change(await screen.findByLabelText('Result publication official'), {
+      target: { value: 'Second officer' },
+    });
+    fireEvent.change(screen.getByLabelText('Posting destination'), { target: { value: 'Board B' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Record preliminary posting' }));
+    expect(await screen.findByText('Journal offline')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Record preliminary posting' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Reload journal' }));
+    expect(await screen.findByText('Added since your review')).toBeVisible();
+    expect(screen.getByText(/First officer.*Board A.*Sheet A/)).toBeVisible();
+    expect(screen.getByText(new RegExp(latest.history[0]!.snapshotRevision))).toBeVisible();
+    expect(screen.getByText(/Your preliminary posting/)).toHaveTextContent(status.currentSnapshotRevision);
+    expect(screen.getByText('Lee · Affiliation · Central → East')).toBeVisible();
+    expect(screen.getByText('Baker · Only in your list')).toBeVisible();
+    expect(screen.getByText('Chen · Only in published list')).toBeVisible();
+    expect(screen.getByLabelText('Posting destination')).toHaveValue('Board B');
+    const retry = screen.getByRole('button', { name: 'Record revised posting' });
+    expect(retry).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Use reviewed journal' }));
+    fireEvent.click(retry);
+    await waitFor(() =>
+      expect(publishPreliminary).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          expectedPublicationRevision: '1',
+          posting: { snapshotRevision: status.currentSnapshotRevision, location: 'Board B' },
+        }),
+      ),
+    );
+  });
+
   it('binds an earlier posting to the displayed revision and keeps failed confirmation visible', async () => {
     getStatus.mockResolvedValue(ok(status));
     publishPreliminary.mockResolvedValue(fail('Result revision changed'));
@@ -98,6 +172,7 @@ describe('Preliminary posting confirmation', () => {
         eventId: 'event',
         resultScope: 'QUALIFICATION',
         officialName: 'RTS Officer',
+        expectedPublicationRevision: '0',
         posting: {
           snapshotRevision: status.currentSnapshotRevision,
           location: 'Main board',
