@@ -14,6 +14,7 @@ import {
 
 import { AtomicStore, type StoreWriteResult } from './AtomicStore';
 import { type Document, messageOf, snapshotKey } from './document';
+import { SerialQueue } from './SerialQueue';
 
 export const OwnerSchema = z.object({
   controllerId: z.string().min(1),
@@ -41,7 +42,7 @@ function invalidSnapshot(raw: unknown, index: number, error: z.ZodError): Invali
 
 /** Memory follows the current file. Storage confirmation and audience rendering remain separate. */
 export class DisplayState {
-  private pending: Promise<unknown> = Promise.resolve();
+  private readonly transactions = new SerialQueue();
   private writeFailure: Error | null = null;
   private storageError: string | null = null;
   private frameSequence = -1;
@@ -81,38 +82,30 @@ export class DisplayState {
 
   /** A resolved result means the file is current; callers must complete its effects even when sync is unconfirmed. */
   transact(update: (current: Document) => Document, afterReplace?: () => void): Promise<StoreWriteResult> {
-    const operation = this.pending
-      .catch(() => undefined)
-      .then(async (): Promise<StoreWriteResult> => {
-        const next = update(this.document);
-        if (next === this.document && !afterReplace && !this.storageError) return { durable: true };
-        let result: StoreWriteResult = { durable: true };
-        if (next !== this.document || this.storageError) {
-          try {
-            result = await this.store.write(next);
-          } catch (error) {
-            this.writeFailure = error instanceof Error ? error : new Error(messageOf(error));
-            throw error;
-          }
-          this.writeFailure = null;
-          this.storageError = result.durable ? null : result.error.message;
+    return this.transactions.run(async (): Promise<StoreWriteResult> => {
+      const next = update(this.document);
+      if (next === this.document && !afterReplace && !this.storageError) return { durable: true };
+      let result: StoreWriteResult = { durable: true };
+      if (next !== this.document || this.storageError) {
+        try {
+          result = await this.store.write(next);
+        } catch (error) {
+          this.writeFailure = error instanceof Error ? error : new Error(messageOf(error));
+          throw error;
         }
-        if (
-          next.controller?.id !== this.document.controller?.id ||
-          next.controller?.generation !== this.document.controller?.generation
-        )
-          this.frameErrors = [];
-        this.document = next;
-        afterReplace?.();
-        this.changed();
-        return result;
-      });
-    // The queue tracks completion; only actual failed writes prevent a successful flush.
-    this.pending = operation.then(
-      () => undefined,
-      () => undefined,
-    );
-    return operation;
+        this.writeFailure = null;
+        this.storageError = result.durable ? null : result.error.message;
+      }
+      if (
+        next.controller?.id !== this.document.controller?.id ||
+        next.controller?.generation !== this.document.controller?.generation
+      )
+        this.frameErrors = [];
+      this.document = next;
+      afterReplace?.();
+      this.changed();
+      return result;
+    });
   }
 
   async flush(): Promise<void> {
@@ -123,7 +116,7 @@ export class DisplayState {
       }
       await this.flushEntries();
     } while (this.updates.length);
-    await this.pending;
+    await this.transactions.settled();
     if (this.writeFailure) throw this.writeFailure;
   }
 

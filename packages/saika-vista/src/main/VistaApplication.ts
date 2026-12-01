@@ -22,6 +22,7 @@ import { DocumentSchema, messageOf, newDocument, withoutController } from './doc
 import { LocalScreens } from './LocalScreens';
 import { PeerController } from './PeerController';
 import { assertSelectable, resumableSubjects, resumesWithoutLocalData, selectsAny } from './selectionPolicy';
+import { SerialQueue } from './SerialQueue';
 import { SourceAcquisition } from './SourceAcquisition';
 
 /** Composition of source acquisition, durable display state and authenticated peer control. */
@@ -37,7 +38,7 @@ export class VistaApplication {
   /** Why polls and the last poll round failed unexpectedly, by poll or `round`, until each succeeds or ends. */
   private readonly pollErrors = new Map<string, string>();
   private loginStartError: string | null = null;
-  private commandQueue: Promise<unknown> = Promise.resolve();
+  private readonly commands = new SerialQueue();
   private readonly activePolls = new Map<string, Promise<void>>();
   /** The renderer-visible state that the operator and audience windows were last asked to refetch. */
   private notified: string | null = null;
@@ -93,7 +94,7 @@ export class VistaApplication {
     if (this.timer) clearTimeout(this.timer);
     await this.display.stop();
     await Promise.allSettled(this.activePolls.values());
-    await this.commandQueue.catch(() => undefined);
+    await this.commands.settled();
     await this.state.flush();
   }
 
@@ -156,20 +157,16 @@ export class VistaApplication {
 
   command(input: unknown): Promise<void> {
     const command = CommandSchema.parse(input);
-    const operation = this.commandQueue
-      .catch(() => undefined)
-      .then(async () => {
-        const remoteWarning = await this.execute(command);
-        const warning = [this.state.persistenceError, remoteWarning].filter(Boolean).join(' ');
-        if (warning)
-          throw new Error(
-            command.type === 'setLoginStart'
-              ? `Login startup is now ${command.enabled ? 'enabled' : 'disabled'}. ${warning}. Retry saving this setting.`
-              : `The change took effect, but durable storage was not confirmed. ${warning}`,
-          );
-      });
-    this.commandQueue = operation;
-    return operation;
+    return this.commands.run(async () => {
+      const remoteWarning = await this.execute(command);
+      const warning = [this.state.persistenceError, remoteWarning].filter(Boolean).join(' ');
+      if (warning)
+        throw new Error(
+          command.type === 'setLoginStart'
+            ? `Login startup is now ${command.enabled ? 'enabled' : 'disabled'}. ${warning}. Retry saving this setting.`
+            : `The change took effect, but durable storage was not confirmed. ${warning}`,
+        );
+    });
   }
 
   private async execute(command: Command): Promise<string | null> {
