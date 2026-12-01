@@ -1,11 +1,33 @@
 // SPDX-License-Identifier: MIT
 import { describe, expect, it } from 'vitest';
 
+import { createUpdaterContract } from '@sasakiuri/saika-updater/ipc';
+
 import { AppUpdateStateSchema, AppUpdateStatusSchema } from '../src/state';
 import { UpdaterService } from '../src/UpdaterService';
 
 describe('update state contract', () => {
   const initial = new UpdaterService({ currentVersion: '1.0.0', isPackaged: true }).getState();
+
+  it('exposes the update state and installation command on the default or supplied IPC channels', () => {
+    const { channels, procedures } = createUpdaterContract();
+    expect(channels).toEqual({
+      getUpdateState: 'updater:getUpdateState',
+      checkForUpdates: 'updater:checkForUpdates',
+      quitAndInstall: 'updater:quitAndInstall',
+    });
+    const aliases = {
+      getUpdateState: 'updater:get-update-state',
+      checkForUpdates: 'updater:check-for-updates',
+      quitAndInstall: 'updater:quit-and-install',
+    };
+    expect(createUpdaterContract(aliases).channels).toEqual(aliases);
+
+    const response = { success: true, data: initial };
+    expect(procedures.getUpdateState.output.parse(response)).toEqual(response);
+    expect(procedures.checkForUpdates.output.parse(response)).toEqual(response);
+    expect(procedures.quitAndInstall.output.parse({ success: true })).toEqual({ success: true });
+  });
 
   it.each(['unsupported', 'idle', 'checking', 'available', 'downloading', 'downloaded', 'no-update', 'error'])(
     'accepts the %s status',
