@@ -332,6 +332,54 @@ paths:
         '422': *id009
         '429': *id010
         '503': *id011
+  /resources/technical-meetings/{id}:
+    get:
+      operationId: getTechnicalMeetingById
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Original minutes reference, attendance as recorded and recorder attribution for a technical meeting.
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/TechnicalMeetingRecord
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /resources/technical-meetings/{id}/minutes:
+    get:
+      operationId: getTechnicalMeetingMinutes
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Verified original minutes visible to the enrolled recorder.
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '503': *id011
   /resources/ballot-cuts/{id}:
     get:
       operationId: getBallotCutById
@@ -1070,6 +1118,7 @@ paths:
           - deliberations
           - ballot-cuts
           - individual-reviews
+          - technical-meetings
           - decision-proposals
           - decisions
           - decision-status

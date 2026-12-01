@@ -931,5 +931,10 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
     applyAndServe,
     desk,
   });
-  return { caseId: primary, official: { ...official, caseIds: [primary] }, decisions: [firstDecision, nextDecision] };
+  return {
+    caseId: primary,
+    official: { ...official, caseIds: [primary] },
+    decisions: [firstDecision, nextDecision],
+    meetingContext: { register, registrar, appointment, manifest: updated },
+  };
 }

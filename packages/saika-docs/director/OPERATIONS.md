@@ -347,6 +347,8 @@ Director の「Championships」から「Receipt desk」を開きます。接続�
 
 紙資料を電子化したファイルは、管理者が Node の `receipt-evidence.mjs submit` を使って既存の案件に添付できます。口頭の判断を報告する証言書には `RecordExternalDecisionEvidence` を使い、証言ごとに原資料、申告された判断者と時刻、証言の要旨を登録してください。後日持ち込まれたファイルと原本を照合するには、同じ案件 ID と追記 ID を指定して `compare` を実行します。
 
+技術会議の議事録は、任命された記録担当者が受付用 Node に保存します。開催時刻とその根拠、出席者の任命 ID、議事録原本を用意してください。`RecordTechnicalMeeting` では、議事録に記された提案、合意、正式決定を区別して登録できます。採用規則を改訂する場合は、大会の規則を別途確定してください。記録担当者は保存後も会議 ID から議事録原本を取得できます。
+
 管理者は Director のユーザーデータフォルダーに `receipt-desk.json` を置きます。`origin` に Node の HTTPS 接続先、`workspaceId`、`meetId`、`principalId` に接続先と担当者の ID を指定します。`caFile`、`certificateFile`、`keyFile`、`bearerTokenFile` はそれぞれ認証局証明書、クライアント証明書、秘密鍵、トークンを保存したファイルのパスです。相対パスは設定ファイルの場所を基準にします。
 
 ## 案件を関連付けて外部機関に引き継ぐ

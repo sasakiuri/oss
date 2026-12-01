@@ -238,6 +238,27 @@ or bundle that you registered, pass its exact revision in the `revision` query p
 The collection lists current revisions registered by your account. An event's adoption
 continues to reference its pinned editions when a different registrar records a later revision.
 
+### Record technical meeting minutes
+
+Enroll the recorder with `permission: "meeting-recorder"`, their `personId`, and
+the `appointmentId` and `appointmentGeneration` that authorize
+`RecordTechnicalMeeting` in the meeting scope. The recorder uses an
+evidence-submitter grant for the same account to upload the original minutes
+and any source cited for the meeting time.
+
+Submit `RecordTechnicalMeeting` with the meeting ID as the command target,
+the verified `minutesDigest`, the scope and the reported attendee appointment
+IDs. Record the meeting time and its source in `heldAt`; an unknown occurrence
+time can be null. Optional `minuteEntries` classify statements as `PROPOSAL`,
+`AGREEMENT` or `REPORTED_FORMAL_DECISION`. The original document remains the
+source for what the attendees said. Changes to the adopted event rules require
+a separate manifest confirmation.
+
+Follow the returned resource link to read the meeting and append `/minutes`
+to download the original file. Reads use the enrolled recorder's account and
+person. A retry with the same meeting ID and facts returns the original record.
+A different submission for that ID produces a conflict.
+
 ### Adopt an event procedure and close a ballot
 
 Set `nodeId` and `ownerEpoch` to the installation's persistent UUIDs before opening a

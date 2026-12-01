@@ -226,6 +226,34 @@ test('operator-verified enrollment and revocation', async (t) => {
       assert.equal(ledger()[0].revocationAuthorizationRef, revoke.authorizationRef);
     },
   );
+  await t.test('issuing and renewing a meeting recorder binds the named appointment and generation', () => {
+    json('meeting-node.json', { ...config, grants: 'meeting-grants.json' });
+    json('meeting-grants.json', []);
+    const recorder = {
+      ...request,
+      permission: 'meeting-recorder',
+      appointmentId: randomUUID(),
+      appointmentGeneration: '2',
+    };
+    const options = {
+      ...opts,
+      config: file('meeting-node.json'),
+      request: file('meeting.json'),
+      tokenFile: file('meeting.token'),
+    };
+    json('meeting.json', recorder);
+    assert.equal(enroll('issue', options), 'issued');
+    assert.equal(enroll('issue', options), 'already-issued');
+    const [issued] = JSON.parse(readFileSync(file('meeting-grants.json')));
+    for (const key of ['personId', 'appointmentId', 'appointmentGeneration']) {
+      assert.equal(issued[key], recorder[key]);
+      json('meeting.json', { ...recorder, [key]: key === 'appointmentGeneration' ? '3' : randomUUID() });
+      assert.throws(() => enroll('issue', options), /different terms/);
+      json('meeting.json', { ...recorder, grantId: randomUUID(), [key]: undefined });
+      assert.throws(() => enroll('issue', { ...options, tokenFile: file('invalid-recorder.token') }));
+      assert.equal(existsSync(file('invalid-recorder.token')), false);
+    }
+  });
   for (const field of ['referralOwner', 'manualOutcomeOwner', 'admissibilityOwner'])
     await t.test('reissuing an official grant requires the same ' + field + ' and epoch', () => {
       const referralOwner = { nodeId: randomUUID(), epoch: randomUUID() };

@@ -30,6 +30,16 @@ function json(res, status, value) {
   res.end(JSON.stringify(value));
 }
 
+async function sendFile(res, file) {
+  res.writeHead(200, {
+    'content-type': 'application/octet-stream',
+    'content-length': file.size,
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+  });
+  await pipeline(Readable.from(file.chunks), res);
+}
+
 function resourcePage(list, kind, params) {
   const rawLimit = params.get('limit') ?? '64';
   if (!/^([1-9]\d{0,2})$/.test(rawLimit) || Number(rawLimit) > 128) throw new ApiError(400, 'INVALID_LIMIT');
@@ -79,6 +89,12 @@ function visibleResources(store, kind, principal) {
       get: (id, revision) => store.deliberations.get(workspaceId, principal, kind, id, revision),
     };
   }
+  if (permission === 'meeting-recorder' && kind === 'technical-meetings') {
+    return {
+      list: (after, limit) => store.meetings.list(principal, after, limit),
+      get: (id) => store.meetings.get(principal, id),
+    };
+  }
   if (permission === 'case-clerk' && kind === 'cases') {
     return {
       list: (after, limit) => store.cases.list(workspaceId, principal, after, limit),
@@ -123,7 +139,9 @@ export function createNodeServer(config, tls, store) {
           if (route === 'capabilities' && path.length === 4)
             return json(res, 200, {
               wireMajor: 3,
-              ...(principal.permission === 'procedure-official' ? { personId: principal.personId } : {}),
+              ...(['procedure-official', 'meeting-recorder'].includes(principal.permission)
+                ? { personId: principal.personId }
+                : {}),
               workspaceId,
               meetId: principal.meetId,
               principalId,
@@ -162,6 +180,17 @@ export function createNodeServer(config, tls, store) {
             res.setHeader('etag', '"' + createHash('sha256').update(JSON.stringify(value)).digest('hex') + '"');
             return json(res, 200, value);
           }
+          if (
+            route === 'resources' &&
+            id === 'technical-meetings' &&
+            path.length === 7 &&
+            path[6] === 'minutes' &&
+            principal.permission === 'meeting-recorder'
+          ) {
+            const record = store.meetings.get(principal, validateRecord('Id', suffix));
+            await sendFile(res, store.blobs.content(workspaceId, principalId, record.minutesDigest, record.scope));
+            return;
+          }
           const scopedBlob = path.length === 7 && suffix === 'cases' && principal.permission === 'evidence-submitter';
           if (
             route === 'blobs' &&
@@ -176,13 +205,7 @@ export function createNodeServer(config, tls, store) {
               principal.permission === 'case-clerk'
                 ? store.entries.content(workspaceId, principal, id)
                 : store.blobs.content(workspaceId, principalId, id, scope);
-            res.writeHead(200, {
-              'content-type': 'application/octet-stream',
-              'content-length': file.size,
-              'cache-control': 'no-store',
-              'x-content-type-options': 'nosniff',
-            });
-            await pipeline(Readable.from(file.chunks), res);
+            await sendFile(res, file);
             return;
           }
         }

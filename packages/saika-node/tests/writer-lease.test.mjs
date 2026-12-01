@@ -330,16 +330,21 @@ test('every operation marked implemented is reachable under the scoped records-s
       validFrom: new Date(Date.now() - 60000).toISOString(),
       validUntil: new Date(Date.now() + 60000).toISOString(),
     }));
-    const grants = ['procedure-official', 'case-clerk', 'authority-registrar', 'evidence-submitter'].flatMap(
-      (permission) =>
-        store.supportedCommands({
-          ...principal,
-          permission,
-          authorityApprovals: approvals,
-          caseIds: [randomUUID()],
-          personId: randomUUID(),
-          referralOwner: { nodeId: config.nodeId, epoch: config.ownerEpoch },
-        }),
+    const grants = [
+      'procedure-official',
+      'case-clerk',
+      'authority-registrar',
+      'evidence-submitter',
+      'meeting-recorder',
+    ].flatMap((permission) =>
+      store.supportedCommands({
+        ...principal,
+        permission,
+        authorityApprovals: approvals,
+        caseIds: [randomUUID()],
+        personId: randomUUID(),
+        referralOwner: { nodeId: config.nodeId, epoch: config.ownerEpoch },
+      }),
     );
     assert.deepEqual(
       grants.sort(),
