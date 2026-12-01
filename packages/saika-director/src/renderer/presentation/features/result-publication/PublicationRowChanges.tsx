@@ -10,6 +10,11 @@ const columns = {
   classificationCode: 'Classification',
 } as const;
 
+function displayValue(row: PublicationRow, column: keyof typeof columns): string | number {
+  if (column === 'rank' && row.rank === 0) return 'Unranked';
+  return row[column] ?? '—';
+}
+
 export function PublicationRowChanges({
   draft,
   published,
@@ -39,7 +44,7 @@ export function PublicationRowChanges({
       if (oldRow[key] === newRow[key]) continue;
       differences.push(
         <li key={id + key}>
-          {oldRow.playerName} · {columns[key]} · {oldRow[key] ?? '—'} → {newRow[key] ?? '—'}
+          {oldRow.playerName} · {columns[key]} · {displayValue(oldRow, key)} → {displayValue(newRow, key)}
         </li>,
       );
     }

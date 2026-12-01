@@ -89,14 +89,14 @@ describe('Preliminary posting confirmation', () => {
       affiliation: 'Central',
       totalScore: 10,
       rank: 1,
-      entryStatus: null,
+      entryStatus: 'COMPETING',
       classificationCode: null,
     };
     const draft = { ...status, currentRows: [row, { ...row, resultId: 'two', playerName: 'Baker' }] };
     const latest = {
       ...draft,
       publishedRows: [
-        { ...row, affiliation: 'East' },
+        { ...row, affiliation: 'East', rank: 0, entryStatus: 'OOC' },
         { ...row, resultId: 'three', playerName: 'Chen' },
       ],
       publicationRevision: '1',
@@ -136,6 +136,8 @@ describe('Preliminary posting confirmation', () => {
     expect(screen.getByText(new RegExp(latest.history[0]!.snapshotRevision))).toBeVisible();
     expect(screen.getByText(/Your preliminary posting/)).toHaveTextContent(status.currentSnapshotRevision);
     expect(screen.getByText('Lee · Affiliation · Central → East')).toBeVisible();
+    expect(screen.getByText('Lee · Rank · 1 → Unranked')).toBeVisible();
+    expect(screen.getByText('Lee · Entry · COMPETING → OOC')).toBeVisible();
     expect(screen.getByText('Baker · Only in your list')).toBeVisible();
     expect(screen.getByText('Chen · Only in published list')).toBeVisible();
     expect(screen.getByLabelText('Posting destination')).toHaveValue('Board B');
