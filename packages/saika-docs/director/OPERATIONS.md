@@ -355,6 +355,8 @@ Director の「Championships」から「Receipt desk」を開きます。接続�
 
 上訴の担当者は「Manage assigned cases」で上訴案件を開き、元の裁定の版、通常上訴に関する条項、受理の可否を判断する機関を確認します。元の裁定がある案件の閲覧権限も必要です。「Route appeal for admissibility review」で理由を入力し、「Review operation」「Confirm operation」の順に押してください。振り分けた後も、受理の可否は未決です。
 
+「Appeal procedure」の「Eligible claimants」で、元の裁定に適用された規則が誰に上訴を認めているか確認します。代理人による申告では、「Claimed relationship」に記録された本人との関係を委任状などの資料と照合してから、受理の可否を判断してください。
+
 通常上訴を認めない条項に基づいて受理不能とする提案は、「Ballot desk」で確認できます。委員は元の裁定 ID、認定した事実、理由、根拠条項を読んでから投票します。裁定の発行後、担当者が上訴案件に結果を適用すると、受理状態が「INADMISSIBLE」に変わります。申立人への送達は別に記録してください。上訴の受付番号と元の裁定は保持されます。
 
 元の裁定に適用された規則が誤記更正の担当機関を指定している場合、「Appeal procedure」にその役職、権限を定めた規則の ID と版が表示されます。通常上訴の受理を判断する機関は「Admissibility authority policy」で確認してください。受理不能の裁定には、元の裁定 ID、根拠条項、誤記更正の窓口の有無が記録されます。申立人に送達する際は、この内容を伝えてください。

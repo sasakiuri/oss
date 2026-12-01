@@ -636,6 +636,7 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
     admissibilityAuthorityPolicyId: individual.policyId,
   });
   newBundle.appealPolicies[1].correctionAuthorityPolicyId = null;
+  newBundle.appealPolicies[1].standing = ['TEAM_REPRESENTATIVE'];
   seal(newBundle, 'bundleDigest');
   await register('RegisterProcedureBundle', { bundle: newBundle, authorityEvidence: refs }, newBundle.bundleId);
   const updated = {
