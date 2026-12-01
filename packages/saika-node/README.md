@@ -230,6 +230,14 @@ cover the case and authorize the requested operation. To place a hold, submit
 the upload IDs in `evidenceIds`. All uploads must belong to the submitting account
 and cover the case. Read the record at `GET /api/v3/resources/evidence-holds/{id}`.
 
+When a party requests deletion of a copy, the clerk records the request as a
+`RecordPartySubmission` statement, including the use and copy concerned. The
+custodian can list that case's active and released holds at
+`GET /api/v3/resources/evidence-holds?caseId={caseId}`. Match the listed evidence
+IDs and reasons to the request. A matter routed for external review can be referred
+to the named office under the adopted policy. Filing or referring the request leaves
+the private original and each hold in place pending a documented decision.
+
 If an unfinished upload expires under a hold, its status becomes `CANCELLED`.
 `retainedByHold: true` identifies the retained bytes. Read `acceptedOffset` for the
 number received and `expectedSize` for the number declared. An assigned custodian

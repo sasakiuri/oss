@@ -58,11 +58,19 @@ export class EvidenceHolds {
     return JSON.parse(row.record);
   }
 
-  list({ workspaceId, meetId, caseIds }, after, limit) {
+  list({ workspaceId, meetId, caseIds }, after, limit, caseId = null) {
+    if (
+      caseId !== null &&
+      (!caseIds.includes(caseId) ||
+        !this.db
+          .prepare('SELECT 1 FROM case_receipts WHERE workspace=? AND meet_id=? AND case_id=?')
+          .get(workspaceId, meetId, caseId))
+    )
+      throw new ApiError(404, 'NOT_FOUND');
     if (!this.available) return [];
     return this.db
       .prepare(`SELECT DISTINCT id FROM evidence_holds WHERE ${assigned} AND id>? ORDER BY id LIMIT ?`)
-      .all(workspaceId, meetId, JSON.stringify(caseIds), after ?? '', limit)
+      .all(workspaceId, meetId, JSON.stringify(caseId === null ? caseIds : [caseId]), after ?? '', limit)
       .map((row) => row.id);
   }
 
