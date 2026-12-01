@@ -109,9 +109,7 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
             const bytes = Buffer.concat(data);
             resolve({
               status: res.statusCode,
-              ...(res.headers['saika-expected-size'] !== undefined
-                ? { headers: { 'saika-expected-size': res.headers['saika-expected-size'] } }
-                : {}),
+              ...(res.headers['saika-expected-size'] !== undefined && { headers: res.headers }),
               body: res.headers['content-type'] === 'application/json' ? JSON.parse(bytes) : bytes,
             });
           });
@@ -299,7 +297,24 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
   });
   let held;
   await t.test('case-authorized evidence holds require an explicit documented release', async () => {
+    const custodianProfile = join(dir, 'custodian.json');
+    writeFileSync(join(dir, 'custodian.token'), token, { mode: 0o600 });
+    writeFileSync(
+      custodianProfile,
+      JSON.stringify({
+        origin: 'https://127.0.0.1:' + server.address().port,
+        workspaceId,
+        meetId,
+        principalId: grant.principalId,
+        caFile: 'ca.pem',
+        keyFile: 'client.key',
+        certificateFile: 'client.pem',
+        bearerTokenFile: 'custodian.token',
+      }),
+      { mode: 0o600 },
+    );
     held = await verifyEvidenceHolds({
+      custodianProfile,
       call,
       command,
       send,
@@ -486,6 +501,10 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
       assert.deepEqual((await call('GET', held.path)).body, held.released);
       assert.equal((await call('GET', held.activePath)).body.state, 'ACTIVE');
       assert.deepEqual((await call('GET', held.prefixPath)).body, held.prefix);
+      const disputed = await call('GET', held.disputedPath);
+      assert.equal(disputed.headers['saika-upload-state'], 'FAILED');
+      assert.equal(disputed.headers['saika-expected-digest'], held.declaredDigest);
+      assert.deepEqual(disputed.body, held.received);
       assert.equal((await send(held.cmd)).status, 503);
       assert.equal((await call('GET', retentionReview.listPath)).status, 404);
       inspectionGrants({

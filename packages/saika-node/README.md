@@ -271,10 +271,25 @@ the private original and each hold in place pending a documented decision.
 If an unfinished upload expires under a hold, its status becomes `CANCELLED`.
 `retainedByHold: true` identifies the retained bytes. Read `acceptedOffset` for the
 number received and `expectedSize` for the number declared. An assigned custodian
-can read the received prefix at `GET /api/v3/resources/evidence-holds/{id}/uploads/{uploadId}/received`.
-The response gives its length and the original `Saika-Expected-Size`. The same route
-is available on a restored ledger. The retained bytes count against the quota.
+can inspect the retained bytes at `GET /api/v3/resources/evidence-holds/{id}/uploads/{uploadId}/received`.
+The response identifies the transfer state in `Saika-Upload-State` and the declaration
+in `Saika-Expected-Size` and `Saika-Expected-Digest`. The same route is available on
+a restored ledger. The retained bytes count against the quota.
 A new reservation that would exceed it returns HTTP 413 with `BLOB_QUOTA_EXCEEDED`.
+
+When a document differs from the declared original, record the affected case,
+upload IDs and the discrepancy in a hold. Use the custodian's enrolled client
+profile to compare the retained bytes with the declaration.
+
+```sh
+node packages/saika-node/src/receipt-evidence.mjs inspect-hold --custodian custodian.json --case CASE_UUID --hold HOLD_UUID --upload UPLOAD_UUID
+```
+
+The JSON report gives the byte count and SHA-256 for both the declaration and the
+received data. Exit status 0 indicates a `VERIFIED` transfer, 2 indicates an
+unfinished, expired or quarantined transfer, and 1 indicates that the inspection
+could not be completed. Record any question about the signer or source separately
+in the case. A quarantined upload retains its state after release.
 
 To release a hold, submit `ReleaseEvidenceHold` with the same target and `holdId`,
 `expectedHoldRevision: "1"`, the deciding authority's `authorityDecisionId` and a reason.

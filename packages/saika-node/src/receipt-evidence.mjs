@@ -30,6 +30,22 @@ async function readLocalRecord(filename) {
   }
 }
 
+function heldUploadReport(headers, receivedSize, receivedDigest) {
+  const uploadState = headers['saika-upload-state'];
+  const expectedDigest = validateRecord('Digest', headers['saika-expected-digest']);
+  const expectedSize = validateRecord('Counter', headers['saika-expected-size']);
+  if (
+    !['OPEN', 'CANCELLED', 'VERIFIED', 'FAILED'].includes(uploadState) ||
+    headers['content-length'] !== String(receivedSize) ||
+    Number(expectedSize) > blobLimit ||
+    receivedSize > Number(expectedSize)
+  )
+    throw new Error('The held upload response has inconsistent state or size.');
+  if (uploadState === 'VERIFIED' && (receivedDigest !== expectedDigest || String(receivedSize) !== expectedSize))
+    throw new Error('Archived bytes failed digest verification.');
+  return { uploadState, expectedDigest, expectedSize, receivedSize: String(receivedSize), receivedDigest };
+}
+
 async function client(filename) {
   const config = parseWireJson(await readLocalRecord(filename));
   const origin = new URL(config.origin);
@@ -66,17 +82,20 @@ async function client(filename) {
       if (res.headers['content-type']?.split(';')[0] !== (data ? 'application/octet-stream' : 'application/json'))
         throw new Error('Unexpected Node response type.');
       const hash = data ? createHash('sha256') : null;
+      const digestOnly = success && (content === 'digest' || content === 'held');
       const chunks = [];
       let size = 0;
       for await (const part of res) {
         size += part.length;
-        if (size > (success && content === 'digest' ? blobLimit : wireLimit))
-          throw new Error('Node response too large.');
+        if (size > (digestOnly ? blobLimit : wireLimit)) throw new Error('Node response too large.');
         hash?.update(part);
-        if (!success || content !== 'digest') chunks.push(part);
+        if (!digestOnly) chunks.push(part);
       }
-      if (data && 'sha256:' + hash.digest('hex') !== expectedDigest)
-        throw new Error('Archived bytes failed digest verification.');
+      if (data) {
+        const receivedDigest = 'sha256:' + hash.digest('hex');
+        if (content === 'held') return heldUploadReport(res.headers, size, receivedDigest);
+        if (receivedDigest !== expectedDigest) throw new Error('Archived bytes failed digest verification.');
+      }
       if (success && content === 'digest') return;
       const value = parseWireJson(Buffer.concat(chunks, size));
       if (!success) {
@@ -232,7 +251,41 @@ function documentRef(operation, payload) {
   return references[0].digest;
 }
 
+async function checkEnrollment(reader) {
+  const caps = await reader.exchange('capabilities');
+  if (
+    caps.wireMajor !== 3 ||
+    caps.workspaceId !== reader.workspaceId ||
+    caps.meetId !== reader.meetId ||
+    caps.principalId !== reader.principalId
+  )
+    throw new Error('The enrollment does not match the current Node.');
+  return caps;
+}
+
+async function inspectHold(options) {
+  if (!options.custodian || !options.case || !options.hold || !options.upload)
+    throw new Error('Use inspect-hold with --custodian, --case, --hold and --upload.');
+  const caseId = validateRecord('Id', options.case);
+  const holdId = validateRecord('Id', options.hold);
+  const uploadId = validateRecord('Id', options.upload);
+  const custodian = await client(options.custodian);
+  await checkEnrollment(custodian);
+  const path = 'resources/evidence-holds/' + holdId;
+  const hold = validateRecord('EvidenceHoldRecord', await custodian.exchange(path));
+  if (
+    hold.caseId !== caseId ||
+    hold.holdId !== holdId ||
+    hold.state !== 'ACTIVE' ||
+    !hold.evidenceIds.includes(uploadId)
+  )
+    throw new Error('The upload is not under this active hold for the selected case.');
+  const report = await custodian.exchange(path + '/uploads/' + uploadId + '/received', { content: 'held' });
+  return { caseId, holdId, uploadId, ...report };
+}
+
 export async function receiptEvidence(action, options) {
+  if (action === 'inspect-hold') return inspectHold(options);
   if (!['submit', 'compare'].includes(action) || !options.clerk || !options.submitter || !options.file)
     throw new Error('Use submit or compare with --clerk, --submitter and --file.');
   if (action === 'submit' && (!options.command || options.case || options.entry))
@@ -257,14 +310,7 @@ export async function receiptEvidence(action, options) {
     [clerk, submission ? [submission.operation] : []],
     [submitter, ['BeginBlobUpload', 'CompleteBlobUpload']],
   ]) {
-    const caps = await reader.exchange('capabilities');
-    if (
-      caps.wireMajor !== 3 ||
-      caps.workspaceId !== clerk.workspaceId ||
-      caps.meetId !== clerk.meetId ||
-      caps.principalId !== clerk.principalId
-    )
-      throw new Error('The enrollment does not match the current Node.');
+    const caps = await checkEnrollment(reader);
     if (
       action === 'submit' &&
       (caps.mode !== 'ACTIVE' || !required.every((op) => caps.supportedCommands?.includes(op)))
@@ -351,12 +397,16 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     } = parseArgs({
       allowPositionals: true,
       options: Object.fromEntries(
-        ['clerk', 'submitter', 'file', 'command', 'case', 'entry'].map((key) => [key, { type: 'string' }]),
+        ['clerk', 'submitter', 'file', 'command', 'case', 'entry', 'custodian', 'hold', 'upload'].map((key) => [
+          key,
+          { type: 'string' },
+        ]),
       ),
     });
     const result = await receiptEvidence(action, values);
     console.log(JSON.stringify(result));
-    if (result.comparison === 'DIFFERENT_BYTES') process.exitCode = 2;
+    if (result.comparison === 'DIFFERENT_BYTES' || (action === 'inspect-hold' && result.uploadState !== 'VERIFIED'))
+      process.exitCode = 2;
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

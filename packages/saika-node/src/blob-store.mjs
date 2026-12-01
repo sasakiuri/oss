@@ -17,8 +17,12 @@ function storageSize(counter) {
   return Number(counter);
 }
 
+function expiredUpload(row, now) {
+  return row.state === 'OPEN' && row.expires_ms <= now;
+}
+
 function session(row, now, retained = false) {
-  const expired = row.state === 'OPEN' && row.expires_ms <= now;
+  const expired = expiredUpload(row, now);
   return {
     uploadId: row.upload_id,
     expectedDigest: row.expected_digest,
@@ -96,8 +100,7 @@ export class BlobStore {
   }
 
   #writable(row) {
-    if (row.state === 'CANCELLED' || (row.state === 'OPEN' && row.expires_ms <= this.clock()))
-      throw failure(410, 'UPLOAD_EXPIRED');
+    if (row.state === 'CANCELLED' || expiredUpload(row, this.clock())) throw failure(410, 'UPLOAD_EXPIRED');
     if (row.state === 'FAILED') throw failure(409, 'UPLOAD_QUARANTINED');
   }
 
@@ -158,7 +161,7 @@ export class BlobStore {
   get(workspace, owner, id) {
     const row = this.#owned(workspace, owner, id);
     const now = this.clock();
-    return session(row, now, row.state === 'OPEN' && row.expires_ms <= now && this.holds.retains(workspace, id));
+    return session(row, now, expiredUpload(row, now) && this.holds.retains(workspace, id));
   }
 
   list(workspace, owner, afterId, limit) {
@@ -276,10 +279,14 @@ export class BlobStore {
     const hold = this.holds.get(principal, holdId);
     if (hold.state !== 'ACTIVE' || !hold.evidenceIds.includes(uploadId)) throw failure(404, 'NOT_FOUND');
     const row = this.db
-      .prepare('SELECT state,accepted_offset,expected_size FROM blob_uploads WHERE workspace=? AND upload_id=?')
+      .prepare(
+        'SELECT state,expires_ms,accepted_offset,expected_size,expected_digest FROM blob_uploads WHERE workspace=? AND upload_id=?',
+      )
       .get(principal.workspaceId, uploadId);
-    if (!row || row.state !== 'OPEN') throw failure(409, 'OPEN_UPLOAD_REQUIRED');
+    if (!row || row.state === 'CANCELLED') throw failure(409, 'HELD_BYTES_UNAVAILABLE');
     return {
+      state: expiredUpload(row, this.clock()) ? 'CANCELLED' : row.state,
+      expectedDigest: row.expected_digest,
       size: row.accepted_offset,
       expectedSize: row.expected_size,
       chunks: this.#download(principal.workspaceId, uploadId, row.accepted_offset),

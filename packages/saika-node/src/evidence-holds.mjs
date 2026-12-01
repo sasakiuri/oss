@@ -98,6 +98,7 @@ export class EvidenceHolds {
       if (!sameActor || prior.payload_digest !== digest) throw new ApiError(409, 'HOLD_REVISION_CONFLICT');
       return ref;
     }
+    if (!reason.trim()) throw new ApiError(422, 'HOLD_REASON_REQUIRED');
     if ((placing && prior) || (!placing && payload.expectedHoldRevision !== '1'))
       throw new ApiError(409, 'HOLD_REVISION_CONFLICT');
     const row = this.db
