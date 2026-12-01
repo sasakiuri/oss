@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { docsRoot, documentHref, repositoryFileUrl, resolveDocLink, siteLinkUrl } from '@/entities/document/links';
 import { adjacentDocuments } from '@/entities/document/navigation';
-import { documentLinks, parseDocument } from '@/entities/document/parse';
+import { parseDocument } from '@/entities/document/parse';
 import { createSearchIndex } from '@/features/search/search-index';
 
 describe('document URLs', () => {
@@ -58,27 +58,27 @@ describe('document URLs', () => {
 
 describe('Markdown catalog', () => {
   it('extracts headings with GitHub-compatible Japanese and duplicate anchors', () => {
-    const doc = parseDocument('TEST.md', '# タイトル\n\n本文です。\n\n## 1. 接続\n\n### 重複\n\n### 重複');
+    const { record: doc } = parseDocument('TEST.md', '# タイトル\n\n本文です。\n\n## 1. 接続\n\n### 重複\n\n### 重複');
     expect(doc.title).toBe('タイトル');
     expect(doc.description).toBe('本文です。');
     expect(doc.headings.map((heading) => heading.id)).toEqual(['タイトル', '1-接続', '重複', '重複-1']);
   });
   it('validates frontmatter and keeps it out of the document', () => {
-    const doc = parseDocument('TEST.md', '---\ntitle: 案内\ndescription: 操作説明\n---\n\n## 手順');
+    const { record: doc } = parseDocument('TEST.md', '---\ntitle: 案内\ndescription: 操作説明\n---\n\n## 手順');
     expect(doc.title).toBe('案内');
     expect(doc.description).toBe('操作説明');
     expect(doc.markdown).not.toContain('description:');
     expect(() => parseDocument('TEST.md', '---\ntitle: 42\n---\n本文')).toThrow();
   });
   it('supports documents without a title and extracts reference-style links', () => {
-    const doc = parseDocument('TEST.md', '[手順][guide]\n\n[guide]: ./GETTING_STARTED.md');
+    const { record: doc, links } = parseDocument('TEST.md', '[手順][guide]\n\n[guide]: ./GETTING_STARTED.md');
     expect(doc.title).toBe('TEST.md');
-    expect(documentLinks(doc)).toEqual(['/getting-started/']);
-    expect(parseDocument('EMPTY.md', '').description).toBe('');
+    expect(links).toEqual(['/getting-started/']);
+    expect(parseDocument('EMPTY.md', '').record.description).toBe('');
   });
   it('finds the previous and next documents in navigation order', () => {
-    const documents = ['README.md', 'GETTING_STARTED.md', 'admin/BACKUP.md', 'NOTICE.md'].map((path) =>
-      parseDocument(path, `# ${path}`),
+    const documents = ['README.md', 'GETTING_STARTED.md', 'admin/BACKUP.md', 'NOTICE.md'].map(
+      (path) => parseDocument(path, `# ${path}`).record,
     );
     const adjacent = (href: string) => {
       const { previous, next } = adjacentDocuments(documents, href);

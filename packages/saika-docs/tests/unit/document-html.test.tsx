@@ -138,7 +138,7 @@ const documents: ReadonlyArray<readonly [name: string, sourcePath: string, sourc
 ];
 
 function render(sourcePath: string, source: string): string {
-  return renderToStaticMarkup(<DocumentMarkdown document={parseDocument(sourcePath, source)} />);
+  return renderToStaticMarkup(<DocumentMarkdown document={parseDocument(sourcePath, source).record} />);
 }
 
 function rendered(sourcePath: string, source: string): HTMLElement {
