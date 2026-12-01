@@ -1,68 +1,25 @@
 // SPDX-License-Identifier: MIT
 /** Node-only encrypted LAN transport. Import this subpath only from application main processes. */
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from 'node:crypto';
-import { createSocket } from 'node:dgram';
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createServer, request, type IncomingMessage } from 'node:http';
-import { networkInterfaces } from 'node:os';
-import { dirname } from 'node:path';
 
-import { VistaIdentitySchema, type VistaIdentity, type VistaNode } from './Vista';
+import { VistaIdentitySchema, type VistaIdentity } from './Vista';
+import { createVistaDiscovery, localAddresses } from './vista-node/discovery';
+
+export { loadVistaCredentials, rotateVistaCredentials, type VistaCredentials } from './vista-node/credentials';
+export { createVistaDiscovery, discoverVistaNodes } from './vista-node/discovery';
 
 const IDENTITY_PATH = '/vista/v1/identity';
 const SECURE_PATH = '/vista/v1/secure';
-const DISCOVERY_QUERY = 'saika-vista-discover/1';
-const DISCOVERY_PROTOCOL = 'saika-vista-discovery/1';
-const DISCOVERY_PORT = 45837;
-const DISCOVERY_GROUP = '239.255.83.37';
 const MAX_BYTES = 16 * 1024 * 1024;
 const TIMEOUT_MS = 3000;
 const CLOCK_WINDOW_MS = 30_000;
 const AAD = Buffer.from('saika-vista/v1');
 
-export interface VistaCredentials {
-  sourceId: string;
-  secret: string;
-}
 export interface VistaServer {
   port: number;
   endpoints: string[];
   close(): Promise<void>;
-}
-
-/** Pairing credentials stay on the owning device; never include them in discovery or URLs. */
-export function loadVistaCredentials(filePath: string): VistaCredentials {
-  if (existsSync(filePath)) {
-    const value = JSON.parse(readFileSync(filePath, 'utf8')) as VistaCredentials;
-    if (
-      typeof value.sourceId !== 'string' ||
-      !value.sourceId ||
-      typeof value.secret !== 'string' ||
-      value.secret.length < 32
-    ) {
-      throw new Error('Invalid Vista credentials');
-    }
-    chmodSync(filePath, 0o600);
-    return value;
-  }
-  mkdirSync(dirname(filePath), { recursive: true, mode: 0o700 });
-  const value = { sourceId: randomUUID(), secret: randomBytes(32).toString('base64url') };
-  writeCredentials(filePath, value);
-  return value;
-}
-
-/** Revoke every previous pairing while preserving this device's stable identity. */
-export function rotateVistaCredentials(filePath: string): VistaCredentials {
-  const current = loadVistaCredentials(filePath);
-  const next = { sourceId: current.sourceId, secret: randomBytes(32).toString('base64url') };
-  writeCredentials(filePath, next);
-  return next;
-}
-
-function writeCredentials(filePath: string, value: VistaCredentials): void {
-  const temporary = `${filePath}.${randomUUID()}.tmp`;
-  writeFileSync(temporary, JSON.stringify(value), { mode: 0o600, flush: true });
-  renameSync(temporary, filePath);
 }
 
 function keyFor(secret: string): Buffer {
@@ -110,13 +67,6 @@ async function readBounded(stream: IncomingMessage, limit = MAX_BYTES): Promise<
     chunks.push(buffer);
   }
   return Buffer.concat(chunks).toString('utf8');
-}
-
-function localAddresses(): string[] {
-  return Object.values(networkInterfaces())
-    .flatMap((entries) => entries ?? [])
-    .filter((entry) => entry.family === 'IPv4' && !entry.internal)
-    .map((entry) => entry.address);
 }
 
 interface VistaServerOptions {
@@ -362,94 +312,5 @@ async function exchange(
     req.once('close', () => clearTimeout(deadline));
     req.once('error', reject);
     req.end(payload);
-  });
-}
-
-/** Discovery is unauthenticated candidate discovery only; pairing authenticates the selected device. */
-export function createVistaDiscovery(identity: VistaIdentity, port: number): { close(): void } {
-  const validated = VistaIdentitySchema.parse(identity);
-  const socket = createSocket({ type: 'udp4', reuseAddr: true });
-  socket.on('error', () => {
-    /* Manual endpoints remain usable when multicast is unavailable. */
-  });
-  socket.on('message', (message, peer) => {
-    if (message.length > 256 || message.toString() !== DISCOVERY_QUERY) return;
-    const payload = Buffer.from(JSON.stringify({ protocol: DISCOVERY_PROTOCOL, identity: validated, port }));
-    socket.send(payload, peer.port, peer.address);
-  });
-  socket.bind(DISCOVERY_PORT, '0.0.0.0', () => {
-    const addresses = localAddresses();
-    for (const address of addresses.length ? addresses : [undefined]) {
-      try {
-        socket.addMembership(DISCOVERY_GROUP, address);
-      } catch {
-        /* One unavailable interface must not hide devices on the remaining LANs. */
-      }
-    }
-  });
-  return {
-    close: () => {
-      try {
-        socket.close();
-      } catch {
-        /* Already closed. */
-      }
-    },
-  };
-}
-
-export async function discoverVistaNodes(timeoutMs = 1200): Promise<VistaNode[]> {
-  return await new Promise((resolve) => {
-    const nodes = new Map<string, VistaNode>();
-    const socket = createSocket('udp4');
-    let finished = false;
-    const finish = (): void => {
-      if (finished) return;
-      finished = true;
-      clearTimeout(deadline);
-      try {
-        socket.close();
-      } catch {
-        /* Bind may have failed. */
-      }
-      resolve([...nodes.values()]);
-    };
-    const deadline = setTimeout(finish, Math.max(100, Math.min(timeoutMs, TIMEOUT_MS)));
-    socket.on('error', finish);
-    socket.on('message', (message, peer) => {
-      if (message.length > 8192) return;
-      try {
-        const value = JSON.parse(message.toString()) as Record<string, unknown>;
-        if (
-          value.protocol !== DISCOVERY_PROTOCOL ||
-          !Number.isInteger(value.port) ||
-          (value.port as number) < 1 ||
-          (value.port as number) > 65535
-        )
-          return;
-        const identity = VistaIdentitySchema.parse(value.identity);
-        const endpoint = `http://${peer.address}:${String(value.port)}`;
-        nodes.set(`${identity.sourceId}:${endpoint}`, { identity, endpoint });
-      } catch {
-        /* Ignore unrelated or malformed LAN packets. */
-      }
-    });
-    socket.bind(0, '0.0.0.0', () => {
-      if (finished) return;
-      const query = Buffer.from(DISCOVERY_QUERY);
-      void (async () => {
-        socket.setMulticastTTL(1);
-        for (const address of [undefined, ...localAddresses()]) {
-          if (finished) return;
-          try {
-            if (address !== undefined) socket.setMulticastInterface(address);
-            // Node sends asynchronously; keep this interface selected until the send completes.
-            await new Promise<void>((sent) => socket.send(query, DISCOVERY_PORT, DISCOVERY_GROUP, () => sent()));
-          } catch {
-            /* Discovery can continue on other interfaces after a local network failure. */
-          }
-        }
-      })().catch(finish);
-    });
   });
 }
