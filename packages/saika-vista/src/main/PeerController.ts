@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: MIT
-import { VISTA_PROTOCOL_VERSION } from '@sasakiuri/saika-protocol/Vista';
 import { requestVista } from '@sasakiuri/saika-protocol/vista-node';
 
 import { VISTA_DISPLAY_PATH } from '../shared/displayPaths';
@@ -7,6 +6,7 @@ import { NodeStateSchema, type NodeState, type PeerView, type ScreenConfig } fro
 
 import type { DisplayOwner, DisplayState } from './DisplayState';
 import { Endpoint, messageOf, snapshotKey, type Document } from './document';
+import { peerView } from './peerView';
 
 type Peer = Document['peers'][number];
 
@@ -49,55 +49,9 @@ export class PeerController {
 
   /** The operator's view of each display PC: requested settings merged with its last confirmed state. */
   list(): PeerView[] {
-    return this.state.document.peers.map((peer) => {
-      const cached = this.views.get(peer.id);
-      const view = cached?.node
-        ? cached
-        : {
-            id: peer.id,
-            endpoint: peer.endpoint,
-            node: {
-              identity: {
-                protocolVersion: VISTA_PROTOCOL_VERSION,
-                sourceId: peer.id,
-                bootId: 'unconfirmed',
-                kind: 'display' as const,
-                name: peer.endpoint,
-              },
-              controllerId: null,
-              persistenceError: null,
-              resumableSubjects: [],
-              monitors: [],
-              screens: peer.desired.map((config) => ({
-                config,
-                appliedRevision: null,
-                renderedRevision: null,
-                renderAlive: false,
-                monitorAvailable: false,
-                error: 'Waiting for the display PC to reconnect',
-              })),
-            },
-            error: cached?.error ?? 'Waiting for the display PC to reconnect',
-          };
-      if (!view.node) return view;
-      return {
-        ...view,
-        node: {
-          ...view.node,
-          screens: peer.desired.map((config) => {
-            const actual = view.node!.screens.find((screen) => screen.config.id === config.id);
-            return {
-              config,
-              appliedRevision: actual?.appliedRevision ?? null,
-              renderedRevision: actual?.renderedRevision ?? null,
-              renderAlive: !view.error && (actual?.renderAlive ?? false),
-              monitorAvailable: actual?.monitorAvailable ?? true,
-              error: view.error ?? this.screenErrors.get(peer.id)?.get(config.id) ?? actual?.error ?? null,
-            };
-          }),
-        },
-      };
-    });
+    return this.state.document.peers.map((peer) =>
+      peerView(peer, this.views.get(peer.id), this.screenErrors.get(peer.id)),
+    );
   }
 
   /** Pairs a display PC and returns its storage warning. */
