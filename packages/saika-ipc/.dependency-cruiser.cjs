@@ -20,8 +20,8 @@ module.exports = {
       name: 'main-dependencies',
       comment: 'The main-process subpath uses only the contracts and Electron.',
       severity: 'error',
-      from: { path: '^src/main\\.ts$' },
-      to: { pathNot: '^src/index\\.ts$', dependencyTypesNot: ['core'] },
+      from: { path: '^src/(main|procedureRegistry)\\.ts$' },
+      to: { pathNot: '^src/(index|procedureRegistry)\\.ts$', dependencyTypesNot: ['core'] },
     },
   ],
   options: {

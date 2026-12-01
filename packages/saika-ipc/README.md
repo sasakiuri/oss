@@ -8,7 +8,7 @@ bridge types from it.
 | ------------------------------ | ---------------------------------------------------------------------- | ----------------------- |
 | `@sasakiuri/saika-ipc`         | `defineContract`, `command`, `query`, events, response schemas         | main, preload, renderer |
 | `@sasakiuri/saika-ipc/preload` | `createProcedureBridge`, `createProcedureBridges`, `createEventBridge` | preload                 |
-| `@sasakiuri/saika-ipc/main`    | `toIpcError(error, { isDomainError, metadata })`                       | main                    |
+| `@sasakiuri/saika-ipc/main`    | `IpcProcedureRegistry`, `failedResponse`, `toIpcError`                 | main                    |
 
 ```ts
 import { command, CommandResponseSchema, defineContract } from '@sasakiuri/saika-ipc';
@@ -29,7 +29,8 @@ omit stack traces.
 
 `createProcedureBridges` builds the renderer namespaces from the application's contract map. Event subscriptions
 validate payloads and remove their own listener on unsubscribe. Lane selects the received object after validation.
-Director selects the parsed value, including schema transformations. Each application's router owns its error
+Director selects the parsed value, including schema transformations. The main-process registry checks each contract before installing its channels and removes any
+channels installed by that attempt if Electron rejects a registration. Each application's router owns its error
 catalog and logging. Director also applies its invocation middleware before calling a handler.
 
 From the repository root:

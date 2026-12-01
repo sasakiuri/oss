@@ -102,6 +102,9 @@ describe('IpcRouter', () => {
           // doVoid is missing
         } as any);
       }).toThrow(/IPC handler is missing/);
+      expect(mockHandle).not.toHaveBeenCalled();
+      router.register(testCommandContract, { doSomething: vi.fn(), doVoid: vi.fn() });
+      expect(mockHandle).toHaveBeenCalledTimes(2);
     });
   });
 

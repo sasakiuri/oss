@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
-/** Main-process conversion of thrown values into the IPC error DTO. */
+/** Main-process contract registration and error responses. */
 import { app } from 'electron';
 
 import type { IpcErrorDto, ProcedureDef } from './index';
+
+export { IpcProcedureRegistry } from './procedureRegistry';
 
 /** The fields of an application's domain error that reach the renderer. */
 interface DomainErrorFields {

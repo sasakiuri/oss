@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { Contract, InferHandlers, IpcErrorDto, ProcedureDef, ProcedureMap } from '@sasakiuri/saika-ipc';
 import { validationIssues } from '@sasakiuri/saika-ipc';
-import { failedResponse, toIpcError } from '@sasakiuri/saika-ipc/main';
-import { ipcMain } from 'electron';
+import { failedResponse, IpcProcedureRegistry, toIpcError } from '@sasakiuri/saika-ipc/main';
 import { z } from 'zod';
 
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
@@ -12,36 +11,25 @@ import { isDomainError } from '@/shared/errors/isDomainError';
 
 /** Registers IPC handlers with Zod validation, response wrapping, and duplicate-channel checks. */
 export class IpcRouter {
-  private readonly registeredChannels = new Set<string>();
+  private readonly registry = new IpcProcedureRegistry({
+    missingHandler: (namespace, key) =>
+      ErrorCatalog.createError('IPC_HANDLER_MISSING', {
+        detail: `Missing handler for procedure "${key}" in contract "${namespace}"`,
+      }),
+    duplicateChannel: (channel) => {
+      const detail = `Duplicate channel registration: "${channel}"`;
+      getLogger().error(detail);
+      return ErrorCatalog.createError('IPC_DUPLICATE_CHANNEL', { detail });
+    },
+  });
 
   /**
    * Register all procedures from a contract with their handlers.
    */
   register<C extends Contract<string, ProcedureMap>>(contract: C, handlers: InferHandlers<C>): void {
-    for (const key of Object.keys(contract.procedures)) {
-      const channel = contract.channels[key]!;
-      const proc = contract.procedures[key]!;
-      const handler = handlers[key as keyof typeof handlers] as (...args: unknown[]) => Promise<unknown>;
-
-      // Fail-fast: handler must exist for every procedure in the contract
-      if (!handler) {
-        throw ErrorCatalog.createError('IPC_HANDLER_MISSING', {
-          detail: `Missing handler for procedure "${key}" in contract "${contract.namespace}"`,
-        });
-      }
-
-      // Duplicate channel detection
-      if (this.registeredChannels.has(channel)) {
-        const logger = getLogger();
-        logger.error(`Duplicate channel registration: "${channel}"`);
-        throw ErrorCatalog.createError('IPC_DUPLICATE_CHANNEL', {
-          detail: `Duplicate channel registration: "${channel}"`,
-        });
-      }
-      this.registeredChannels.add(channel);
-
+    this.registry.register(contract, handlers, ({ key, channel, proc, handler }) => {
       const isVoidInput = proc.input instanceof z.ZodVoid;
-      ipcMain.handle(channel, async (event, payload) => {
+      return async (event, payload) => {
         if (isVoidInput) return this.wrap(() => handler(event), key, proc);
 
         const parsed = proc.input.safeParse(payload);
@@ -56,8 +44,8 @@ export class IpcRouter {
           metadata: { context: key, validationErrors: issues },
         });
         return this.validateOutput(response, key, proc);
-      });
-    }
+      };
+    });
   }
 
   private async wrap(invoke: () => Promise<unknown>, key: string, proc: ProcedureDef): Promise<unknown> {

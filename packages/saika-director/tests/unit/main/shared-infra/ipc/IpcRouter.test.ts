@@ -1,7 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { z } from 'zod';
 import { IpcRouter } from '@/main/shared-infra/ipc/IpcRouter';
-import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
+import {
+  command,
+  CommandResponseSchema,
+  commandDataResponseSchema,
+  defineContract,
+  query,
+  queryResponseSchema,
+} from '@sasakiuri/saika-ipc';
 import { DomainError } from '@/shared/errors/DomainError';
 import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 
@@ -9,6 +16,7 @@ import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 vi.mock('electron', () => ({
   ipcMain: {
     handle: vi.fn(),
+    removeHandler: vi.fn(),
   },
   app: {
     isPackaged: false,
@@ -120,6 +128,26 @@ describe('IpcRouter', () => {
           doSomething: vi.fn().mockResolvedValue({ success: true }),
         });
       }).toThrow('IpcRouter: duplicate channel registration: "test:doSomething"');
+    });
+
+    it('removes only the new handlers when Electron rejects registration and permits a retry', () => {
+      const contract = defineContract('setup', {
+        first: command(CommandResponseSchema),
+        second: command(CommandResponseSchema),
+      });
+      const handlers = { first: vi.fn(), second: vi.fn() };
+      mockedHandle
+        .mockImplementationOnce(() => {})
+        .mockImplementationOnce(() => {
+          throw new Error('Channel already owned by another listener');
+        });
+
+      expect(() => router.register(contract, handlers)).toThrow('Channel already owned');
+      expect(ipcMain.removeHandler).toHaveBeenCalledExactlyOnceWith('setup:first');
+
+      mockedHandle.mockClear();
+      router.register(contract, handlers);
+      expect(mockedHandle.mock.calls.map(([channel]) => channel)).toEqual(['setup:first', 'setup:second']);
     });
 
     it('should register multiple handlers from a single contract', () => {
