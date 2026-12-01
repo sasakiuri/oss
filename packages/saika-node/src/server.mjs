@@ -219,6 +219,8 @@ export function createNodeServer(config, tls, store) {
               validateRecord('Id', suffix),
               validateRecord('Id', path[7]),
             );
+            res.setHeader('Saika-Upload-State', file.state);
+            res.setHeader('Saika-Expected-Digest', file.expectedDigest);
             res.setHeader('Saika-Expected-Size', String(file.expectedSize));
             await sendFile(res, file);
             return;

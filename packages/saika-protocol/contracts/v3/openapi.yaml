@@ -389,7 +389,7 @@ paths:
   /resources/evidence-holds/{id}/uploads/{uploadId}/received:
     get:
       operationId: getHeldUploadPrefix
-      description: Read the received bytes of an unfinished upload under an active hold assigned to the custodian.
+      description: Read the retained byte range of an upload under an active hold assigned to the custodian.
       parameters:
       - name: id
         in: path
@@ -403,8 +403,19 @@ paths:
           $ref: ./wire.schema.json#/$defs/Id
       responses:
         '200':
-          description: Received prefix at the time of the request. The expected size comes from the original upload declaration.
+          description: Bytes received at the time of the request, including quarantined bytes. The expected digest and size come from the original upload declaration.
           headers:
+            Saika-Upload-State:
+              required: true
+              description: Upload verification state at the time of inspection. CANCELLED here identifies retained bytes from an expired upload.
+              schema:
+                type: string
+                enum: [OPEN, VERIFIED, FAILED, CANCELLED]
+            Saika-Expected-Digest:
+              required: true
+              description: SHA-256 declared for the whole upload.
+              schema:
+                $ref: ./wire.schema.json#/$defs/Digest
             Saika-Expected-Size:
               required: true
               schema:
