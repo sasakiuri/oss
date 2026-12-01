@@ -26,7 +26,7 @@ export function ReceiptDeskPanel({ onBack }: { onBack: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const epoch = useRef(0);
 
-  async function run(action: (current: () => boolean) => Promise<void>) {
+  async function run(action: (current: () => boolean) => Promise<void>, clearReceiptsOnError = true) {
     const selected = ++epoch.current;
     const current = () => epoch.current === selected;
     setError(null);
@@ -36,9 +36,11 @@ export function ReceiptDeskPanel({ onBack }: { onBack: () => void }) {
     } catch (caught) {
       if (current()) {
         setError(errorMessage(caught, 'The receipt desk is unavailable.'));
-        setRecord(null);
-        setItems(null);
-        setNext(null);
+        if (clearReceiptsOnError) {
+          setRecord(null);
+          setItems(null);
+          setNext(null);
+        }
       }
     } finally {
       if (current()) setBusy(false);
@@ -115,6 +117,24 @@ export function ReceiptDeskPanel({ onBack }: { onBack: () => void }) {
         }
       }
     });
+  const downloadOriginal = () =>
+    run(async (current) => {
+      if (!session || !record) return;
+      const original = unwrap(await receiptDeskService.original({ context: session.context, caseId: record.caseId }));
+      if (!current()) return;
+      if (original.receiptNumber !== record.receiptNumber) throw new Error('The original receipt number has changed.');
+      const url = URL.createObjectURL(
+        new Blob([JSON.stringify(original, null, 2) + '\n'], { type: 'application/json' }),
+      );
+      try {
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'receipt-' + original.receiptNumber + '.json';
+        link.click();
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    }, false);
   const submit = (payload: DeskReceiptPayload) =>
     run(async (current) => {
       if (!session) return;
@@ -220,6 +240,9 @@ export function ReceiptDeskPanel({ onBack }: { onBack: () => void }) {
             {record && (
               <>
                 <ReceiptDetails record={record} />
+                <Button size="sm" variant="secondary" disabled={busy} onClick={() => void downloadOriginal()}>
+                  Download original receipt
+                </Button>
                 <PartySubmissions key={record.caseId} session={session} receipt={record} />
               </>
             )}

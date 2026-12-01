@@ -10,6 +10,7 @@ import { readClerkAttribution } from '@sasakiuri/saika-protocol/v3/clerk-attribu
 import { z } from 'zod';
 import {
   deskReceipt,
+  originalReceipt,
   externalDecisionEvidence,
   receiptDeskId,
   receiptSummary,
@@ -17,6 +18,7 @@ import {
   type PartyCommand,
   type PartyResult,
   type DeskContext,
+  type DeskReceipt,
   type DeskReceiptPayload,
 } from '@/shared/ipc/contracts/receiptDesk.contract';
 
@@ -69,13 +71,15 @@ export class ReceiptDeskClient {
     const items = await Promise.all(result.items.map(async (ref) => receiptSummary.parse(await this.get(ref.id))));
     return { items, next: result.next };
   }
-  async get(id: string) {
-    const result = deskReceipt.parse(
-      readClerkAttribution(
-        await this.connection.exchange('/api/v3/resources/cases/' + encodeURIComponent(id)),
-        'enteredBy',
-      ),
-    );
+  get(id: string) {
+    return this.read(id, deskReceipt);
+  }
+  original(id: string) {
+    return this.read(id, originalReceipt, '1');
+  }
+  private async read<T extends DeskReceipt>(id: string, schema: z.ZodType<T>, revision?: '1') {
+    const path = '/api/v3/resources/cases/' + encodeURIComponent(id) + (revision ? '?revision=1' : '');
+    const result = schema.parse(readClerkAttribution(await this.connection.exchange(path), 'enteredBy'));
     if (
       result.caseId !== id ||
       result.scope.meetId !== this.context.meetId ||
