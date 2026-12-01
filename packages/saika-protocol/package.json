@@ -10,6 +10,7 @@
     "./vista-node/*": null,
     "./v3": "./contracts/v3/wire.ts",
     "./v3/clerk-attribution": "./src/v3/clerk-attribution.ts",
+    "./v3/node-tls-identity": "./src/v3/node-tls-identity.ts",
     "./v3/json": "./src/v3/json.ts",
     "./v3/contracts/*": "./contracts/v3/*",
     "./*": "./src/*.ts"

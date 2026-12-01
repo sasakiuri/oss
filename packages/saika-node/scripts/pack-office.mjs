@@ -72,13 +72,14 @@ try {
     type: 'module',
     license: protocol.license,
     exports: {
+      './v3/node-tls-identity': './node-tls-identity.mjs',
       './v3/json': './json.mjs',
       './v3/clerk-attribution': './clerk-attribution.mjs',
       './v3/contracts/*': './contracts/v3/*',
     },
   });
   // Node does not strip TypeScript under node_modules. Use the same pinned runtime to emit JavaScript.
-  for (const module of ['json', 'clerk-attribution']) {
+  for (const module of ['json', 'clerk-attribution', 'node-tls-identity']) {
     await writeFile(
       join(vendor, module + '.mjs'),
       stripTypeScriptTypes(await readFile(join(root, protocolPath, 'src/v3', module + '.ts'), 'utf8')),

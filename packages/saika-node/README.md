@@ -97,6 +97,15 @@ and validity period. Repeat the original issue command with the original token
 file to verify it against the saved grant. `REVOKED` and `EXPIRED` identify
 credentials that require a new approved grant for future access.
 
+For Director's records desk and the receipt-evidence client profiles, record an
+independently confirmed `serverPublicKeySha256` alongside the workspace and
+meet IDs. Use the 64 lowercase hex digits of SHA-256 over the Node certificate's
+DER SubjectPublicKeyInfo. The recovery instructions below show how to compute
+this digest from a separately retained certificate. Set the same pin in both
+receipt-evidence profiles. The HTTPS client checks the CA, host name and pinned
+key before sending the request. After a server key change, confirm the replacement
+key with the operator, update the profiles and reconnect.
+
 ### Prepare an offline installation
 
 On the build machine use the Node and npm versions pinned in the root package manifest.

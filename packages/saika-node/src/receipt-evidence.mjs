@@ -7,6 +7,7 @@ import { request } from 'node:https';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
+import { serverIdentityOptions } from '@sasakiuri/saika-protocol/v3/node-tls-identity';
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { readCommand, resourceRef, validateRecord } from './wire.mjs';
 
@@ -51,6 +52,7 @@ async function client(filename) {
   const origin = new URL(config.origin);
   if (origin.protocol !== 'https:' || origin.href !== origin.origin + '/') throw new Error('Expected an HTTPS origin.');
   for (const field of ['workspaceId', 'meetId', 'principalId']) validateRecord('Id', config[field]);
+  const identity = serverIdentityOptions(config.serverPublicKeySha256);
   const [ca, cert, key, bearer] = await Promise.all(
     ['caFile', 'certificateFile', 'keyFile', 'bearerTokenFile'].map((field) =>
       readFile(resolve(dirname(filename), config[field])),
@@ -68,6 +70,7 @@ async function client(filename) {
       agent: false,
       minVersion: 'TLSv1.2',
       rejectUnauthorized: true,
+      ...identity,
       headers: { authorization: 'Bearer ' + token, 'If-Saika-Principal': config.principalId, ...headers },
     });
     req.setTimeout(30000, () => req.destroy(new Error('The connection to the Node timed out.')));
@@ -134,6 +137,7 @@ async function client(filename) {
   }
   return {
     origin: origin.origin,
+    serverPublicKeySha256: config.serverPublicKeySha256,
     workspaceId: config.workspaceId,
     meetId: config.meetId,
     principalId: config.principalId,
@@ -293,7 +297,7 @@ export async function receiptEvidence(action, options) {
   if (action === 'compare' && (!options.case || !options.entry || options.command))
     throw new Error('Compare requires the recorded --case and --entry IDs.');
   const [clerk, submitter] = await Promise.all([client(options.clerk), client(options.submitter)]);
-  for (const field of ['origin', 'workspaceId', 'meetId', 'principalId']) {
+  for (const field of ['origin', 'workspaceId', 'meetId', 'principalId', 'serverPublicKeySha256']) {
     if (clerk[field] !== submitter[field])
       throw new Error('Both grants must belong to the same Node, workspace, meet and person.');
   }

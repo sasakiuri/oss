@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { request } from 'node:https';
 import { dirname, resolve } from 'node:path';
+import { serverIdentityOptions } from '@sasakiuri/saika-protocol/v3/node-tls-identity';
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import type {
   IssueDecisionCommand,
@@ -83,6 +84,7 @@ export class DeskConnection {
     if (
       expected &&
       (context.origin !== expected.origin ||
+        context.serverPublicKeySha256 !== expected.serverPublicKeySha256 ||
         context.meetId !== expected.meetId ||
         context.workspaceId !== expected.workspaceId ||
         context.principalId !== expected.principalId)
@@ -144,6 +146,7 @@ export class DeskConnection {
           agent: false,
           minVersion: 'TLSv1.2',
           rejectUnauthorized: true,
+          ...serverIdentityOptions(this.context.serverPublicKeySha256),
           signal: AbortSignal.timeout(10_000),
           headers: {
             authorization: 'Bearer ' + token,
