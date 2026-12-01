@@ -89,6 +89,7 @@ import { migration090NullifiedPositionExtra } from './090_nullified_position_ext
 import { migration091IdentityLinkCorrections } from './091_identity_link_corrections';
 import { migration092RevisedPostingDeadlines } from './092_revised_posting_deadlines';
 import { migration093ParticipantRosterImports } from './093_participant_roster_imports';
+import { migration094PublicationCommandReceipts } from './094_publication_command_receipts';
 import type { Migration } from './Migration';
 
 export const allMigrations: Migration[] = [
@@ -183,4 +184,5 @@ export const allMigrations: Migration[] = [
   migration091IdentityLinkCorrections,
   migration092RevisedPostingDeadlines,
   migration093ParticipantRosterImports,
+  migration094PublicationCommandReceipts,
 ];

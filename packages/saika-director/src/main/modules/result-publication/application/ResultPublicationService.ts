@@ -1,3 +1,5 @@
+import { sha256Json } from '@/main/domain/sha256Json';
+import { toPublicationSummary } from './ResultPublicationDto';
 import { DomainError, ErrorCatalog } from '@/shared/errors';
 import type { ResultScope } from '@/shared/ipc/contracts';
 import { OfficialSigningPolicy, type IOfficialSigningPolicy } from '../../official-signing';
@@ -7,7 +9,7 @@ import type {
   PublishPreliminaryResultsPayload,
   RecordDeadlineRulingPayload,
 } from '@/shared/ipc/contracts/resultPublication.contract';
-import type { IResultPublicationRepository } from '../domain/IResultPublicationRepository';
+import type { IResultPublicationRepository, PublicationCommandResult } from '../domain/IResultPublicationRepository';
 import { ResultPublication, type ResultPublicationStatus } from '../domain/ResultPublication';
 import type { ResultPublicationEntry } from '../domain/ResultPublicationEntry';
 
@@ -17,6 +19,8 @@ import type {
   PublicationClock,
   ResultPublicationReadiness,
 } from './ResultPublicationPorts';
+
+type PublicationCommandIdentity = Pick<PublicationCommandResult, 'key' | 'digest'>;
 
 export interface ResultPublicationView {
   readonly eventId: string;
@@ -50,8 +54,17 @@ export class ResultPublicationService {
   async getStatus(eventId: string, resultScope: ResultScope): Promise<ResultPublicationView> {
     const now = this.clock.now();
     const publication = this.load(eventId, resultScope);
-    const state = publication.stateAt(now);
     const readiness = await this.readiness.getCurrent(eventId, resultScope);
+    return this.describe(publication, readiness, now);
+  }
+
+  private describe(
+    publication: ResultPublication,
+    readiness: ResultPublicationReadiness,
+    now: Date,
+  ): ResultPublicationView {
+    const { eventId, resultScope } = publication;
+    const state = publication.stateAt(now);
     const issues = buildOfficialPublicationIssues(state, readiness, now);
     const sameRevision =
       state.snapshotRevision !== null &&
@@ -87,38 +100,42 @@ export class ResultPublicationService {
     };
   }
 
-  async publishPreliminary(input: PublishPreliminaryResultsPayload): Promise<ResultPublicationView> {
+  async publishPreliminary(
+    input: PublishPreliminaryResultsPayload,
+    actorId: string | null = null,
+  ): Promise<ResultPublicationView> {
     if (!input.posting) throw new Error('Confirm the actual posting before starting the protest period');
-    const readiness = await this.readiness.getCurrent(input.eventId, input.resultScope);
-    if (!readiness.supported) throw new Error(`Result publication is not supported for ${input.resultScope}`);
-    if (readiness.resultCount === 0 || readiness.snapshotRevision === null) {
-      throw new Error('No result list is available for preliminary publication');
-    }
-    const policy = await this.policies.resolve(input.eventId, input.resultScope);
-    // Re-read after asynchronous policy resolution so a prepared posting cannot silently change revisions.
-    const current = await this.readiness.getCurrent(input.eventId, input.resultScope);
-    const publication = this.loadForPublication(input);
-    if (
-      current.snapshotRevision !== readiness.snapshotRevision ||
-      input.posting.snapshotRevision !== current.snapshotRevision
-    ) {
-      throw new Error(
-        'The result list changed; reload and confirm the displayed revision before recording its posting',
-      );
-    }
-    const recordedAt = this.clock.now();
-    const entry = publication.publishPreliminary({
-      snapshotRevision: readiness.snapshotRevision,
-      rows: current.rows,
-      postedAt: input.posting.postedAt ? new Date(input.posting.postedAt) : recordedAt,
-      recordedAt,
-      postingLocation: input.posting.location,
-      postingReference: input.posting.reference,
-      protestWindowMs: policy.scoreProtestWindowMs,
-      officialName: input.officialName,
+    return this.runPublication(input, actorId, 'PRELIMINARY', async (command) => {
+      const readiness = await this.readiness.getCurrent(input.eventId, input.resultScope);
+      if (!readiness.supported) throw new Error(`Result publication is not supported for ${input.resultScope}`);
+      if (readiness.resultCount === 0 || readiness.snapshotRevision === null) {
+        throw new Error('No result list is available for preliminary publication');
+      }
+      const policy = await this.policies.resolve(input.eventId, input.resultScope);
+      // Re-read after asynchronous policy resolution so a prepared posting cannot silently change revisions.
+      const current = await this.readiness.getCurrent(input.eventId, input.resultScope);
+      const publication = this.loadForPublication(input);
+      if (
+        current.snapshotRevision !== readiness.snapshotRevision ||
+        input.posting.snapshotRevision !== current.snapshotRevision
+      ) {
+        throw new Error(
+          'The result list changed; reload and confirm the displayed revision before recording its posting',
+        );
+      }
+      const recordedAt = this.clock.now();
+      const entry = publication.publishPreliminary({
+        snapshotRevision: readiness.snapshotRevision,
+        rows: current.rows,
+        postedAt: input.posting.postedAt ? new Date(input.posting.postedAt) : recordedAt,
+        recordedAt,
+        postingLocation: input.posting.location,
+        postingReference: input.posting.reference,
+        protestWindowMs: policy.scoreProtestWindowMs,
+        officialName: input.officialName,
+      });
+      return this.commitPublication(command, publication, entry, current);
     });
-    this.repository.append(entry, String(publication.entries.length));
-    return this.getStatus(input.eventId, input.resultScope);
   }
 
   async recordDeadlineRuling(input: RecordDeadlineRulingPayload): Promise<ResultPublicationView> {
@@ -172,28 +189,107 @@ export class ResultPublicationService {
     return this.getStatus(input.eventId, input.resultScope);
   }
 
-  async publishOfficial(input: PublishOfficialResultsPayload): Promise<ResultPublicationView> {
-    const readiness = await this.readiness.getCurrent(input.eventId, input.resultScope);
-    const publication = this.loadForPublication(input);
-    if (!readiness.supported) throw new Error(`Result publication is not supported for ${input.resultScope}`);
-    if (!readiness.snapshotRevision) throw new Error('No current result-list revision is available');
-    if (!readiness.approvalId || !readiness.approvalSnapshotRevision) {
-      throw new Error('A current RTS result-list approval is required');
-    }
-    const publishedAt = this.clock.now();
-    const issues = buildOfficialPublicationIssues(publication.stateAt(publishedAt), readiness, publishedAt);
-    if (issues.length > 0) {
-      throw new Error(`Official results cannot be published: ${issues.join('; ')}`);
-    }
-    const entry = publication.publishOfficial({
-      currentSnapshotRevision: readiness.snapshotRevision,
-      approvalSnapshotRevision: readiness.approvalSnapshotRevision,
-      approvalId: readiness.approvalId,
-      officialName: input.officialName,
-      publishedAt,
+  async publishOfficial(
+    input: PublishOfficialResultsPayload,
+    actorId: string | null = null,
+  ): Promise<ResultPublicationView> {
+    return this.runPublication(input, actorId, 'OFFICIAL', async (command) => {
+      const readiness = await this.readiness.getCurrent(input.eventId, input.resultScope);
+      const publication = this.loadForPublication(input);
+      if (!readiness.supported) throw new Error(`Result publication is not supported for ${input.resultScope}`);
+      if (!readiness.snapshotRevision) throw new Error('No current result-list revision is available');
+      if (!readiness.approvalId || !readiness.approvalSnapshotRevision) {
+        throw new Error('A current RTS result-list approval is required');
+      }
+      const publishedAt = this.clock.now();
+      const issues = buildOfficialPublicationIssues(publication.stateAt(publishedAt), readiness, publishedAt);
+      if (issues.length > 0) {
+        throw new Error(`Official results cannot be published: ${issues.join('; ')}`);
+      }
+      const entry = publication.publishOfficial({
+        currentSnapshotRevision: readiness.snapshotRevision,
+        approvalSnapshotRevision: readiness.approvalSnapshotRevision,
+        approvalId: readiness.approvalId,
+        officialName: input.officialName,
+        publishedAt,
+      });
+      return this.commitPublication(command, publication, entry, readiness);
     });
-    this.repository.append(entry, String(publication.entries.length));
-    return this.getStatus(input.eventId, input.resultScope);
+  }
+
+  private async runPublication(
+    input: PublishOfficialResultsPayload | PublishPreliminaryResultsPayload,
+    actorId: string | null,
+    kind: 'PRELIMINARY' | 'OFFICIAL',
+    record: (command: PublicationCommandIdentity) => Promise<ResultPublicationView>,
+  ): Promise<ResultPublicationView> {
+    const posting = kind === 'PRELIMINARY' && 'posting' in input ? input.posting : null;
+    const digest = sha256Json([
+      kind,
+      actorId,
+      input.eventId,
+      input.resultScope,
+      input.expectedPublicationRevision,
+      input.officialName,
+      posting?.snapshotRevision,
+      posting?.location,
+      posting?.reference,
+      posting?.postedAt,
+    ]);
+    // Requests predating explicit IDs can still be identified by their full reviewed intent.
+    const key = input.commandId ?? digest;
+    const original = this.readCommand(key, digest);
+    if (original) return original;
+    try {
+      return await record({ key, digest });
+    } catch (error) {
+      // Another writer may have committed this request while the office was checking the candidate.
+      const raced = this.readCommand(key, digest);
+      if (raced) return raced;
+      throw error;
+    }
+  }
+
+  private commitPublication(
+    command: PublicationCommandIdentity,
+    publication: ResultPublication,
+    entry: ResultPublicationEntry,
+    readiness: ResultPublicationReadiness,
+  ): ResultPublicationView {
+    const committed = ResultPublication.reconstruct(entry.eventId, entry.resultScope, [...publication.entries, entry]);
+    const result = this.describe(committed, readiness, entry.recordedAt);
+    this.repository.append(entry, String(publication.entries.length), {
+      ...command,
+      summary: toPublicationSummary(result),
+      ...(entry.type === 'OFFICIAL_PUBLISHED' ? { officialRows: result.currentRows } : {}),
+    });
+    return result;
+  }
+
+  private readCommand(key: string, digest: string): ResultPublicationView | null {
+    const saved = this.repository.findCommand(key, digest);
+    if (!saved) return null;
+    const { command, history } = saved;
+    const entry = history[history.length - 1];
+    const rows = entry?.type === 'PRELIMINARY_PUBLISHED' ? entry.rows : command.officialRows;
+    if (!rows || command.summary.publicationRevision !== String(history.length)) {
+      throw new Error('Invalid stored publication command result');
+    }
+    const {
+      publicationRevision: _revision,
+      postedAt,
+      protestEndsAt,
+      officialPublishedAt,
+      ...summary
+    } = command.summary;
+    return {
+      ...summary,
+      currentRows: rows,
+      history,
+      postedAt: postedAt ? new Date(postedAt) : null,
+      protestEndsAt: protestEndsAt ? new Date(protestEndsAt) : null,
+      officialPublishedAt: officialPublishedAt ? new Date(officialPublishedAt) : null,
+    };
   }
 
   private loadForPublication(input: PublishOfficialResultsPayload): ResultPublication {

@@ -54,6 +54,7 @@ describe('VerifiedResultsBookResultSnapshotSource', () => {
     });
     const publications: IResultPublicationRepository = {
       append: vi.fn(),
+      findCommand: () => null,
       findByEvent: vi.fn(() => [official]),
     };
     const readiness: IResultPublicationReadiness = {
@@ -100,6 +101,7 @@ describe('VerifiedResultsBookResultSnapshotSource', () => {
     });
     const publications: IResultPublicationRepository = {
       append: vi.fn(),
+      findCommand: () => null,
       findByEvent: vi.fn(() => []),
     };
     const declarations: IFinalResultDeclarationRepository = {

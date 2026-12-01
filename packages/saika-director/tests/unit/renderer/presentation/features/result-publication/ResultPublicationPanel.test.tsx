@@ -155,6 +155,32 @@ describe('Preliminary posting confirmation', () => {
     );
   });
 
+  it('shows the successful revision and reloads current status if an earlier publication is returned', async () => {
+    getStatus
+      .mockResolvedValueOnce(ok(status))
+      .mockResolvedValueOnce(fail('Desk offline'))
+      .mockResolvedValue(
+        ok({
+          ...status,
+          status: 'DEADLINE_REVIEW',
+          preliminaryId: 'newer',
+          publicationRevision: '2',
+          publicationCurrent: true,
+        }),
+      );
+    publishPreliminary.mockResolvedValueOnce(ok({ ...status, status: 'PRELIMINARY', publicationRevision: '1' }));
+    render(<ResultPublicationPanel eventId="event" onClose={() => undefined} />);
+    fireEvent.change(await screen.findByLabelText('Result publication official'), { target: { value: 'Clerk' } });
+    fireEvent.change(screen.getByLabelText('Posting destination'), { target: { value: 'Board' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Record preliminary posting' }));
+    expect(await screen.findByText('Publication recorded at journal revision 1.')).toBeVisible();
+    expect(await screen.findByText('Desk offline')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Record preliminary posting' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Reload journal' }));
+    expect(await screen.findByText('Under review')).toBeVisible();
+    expect(screen.getByText('Publication recorded at journal revision 1.')).toBeVisible();
+  });
+
   it('binds an earlier posting to the displayed revision and keeps failed confirmation visible', async () => {
     getStatus.mockResolvedValue(ok(status));
     publishPreliminary.mockResolvedValue(fail('Result revision changed'));

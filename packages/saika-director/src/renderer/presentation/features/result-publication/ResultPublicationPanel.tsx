@@ -34,6 +34,7 @@ export function ResultPublicationPanel({ eventId, eventName, onClose }: ResultPu
   const [selectedProtest, setSelectedProtest] = useState<string | null>(null);
   const [resolution, setResolution] = useState('');
 
+  const [recordedRevision, setRecordedRevision] = useState<string | null>(null);
   const [conflict, setConflict] = useState<{
     revision: string;
     historyLength: number;
@@ -104,7 +105,10 @@ export function ResultPublicationPanel({ eventId, eventName, onClose }: ResultPu
     if (!status?.currentSnapshotRevision || conflict) return;
     await perform(async () => {
       try {
-        setStatus(unwrapData(await operation(), 'Publication command failed'));
+        const receipt = unwrapData(await operation(), 'Publication command failed');
+        setRecordedRevision(receipt.publicationRevision);
+        setStatus(null);
+        await loadStatus();
       } catch (caught) {
         if (caught instanceof ServiceError && caught.code === ErrorCatalog.PUBLICATION.REVISION_CONFLICT.code) {
           setConflict({
@@ -188,8 +192,17 @@ export function ResultPublicationPanel({ eventId, eventName, onClose }: ResultPu
     <Modal isOpen onClose={onClose} title={`Result publication${eventName ? ` — ${eventName}` : ''}`} size="xl">
       <div className="space-y-4">
         {error && <InlineError as="div">{error}</InlineError>}
-        {loading || !status ? (
+        {recordedRevision && (
+          <p role="status" className="text-xs">
+            Publication recorded at journal revision {recordedRevision}.
+          </p>
+        )}
+        {loading ? (
           <p className="text-[13px] text-vscode-text-muted">Loading publication status…</p>
+        ) : !status ? (
+          <Button size="sm" disabled={saving} onClick={() => void loadStatus()}>
+            Reload journal
+          </Button>
         ) : (
           <>
             <section className="grid gap-3 sm:grid-cols-3">
