@@ -28,8 +28,8 @@ import type { IChampionshipRepository } from '../domain/IChampionshipRepository'
 import type { IEventRepository } from '../domain/IEventRepository';
 import type { IFiringPointAssignmentRepository } from '../domain/IFiringPointAssignmentRepository';
 import type { IParticipantRepository } from '../domain/IParticipantRepository';
-import { Participant } from '../domain/Participant';
-import { ParticipantId } from '../domain/ParticipantId';
+import type { Participant } from '../domain/Participant';
+import { planParticipantSave } from './planParticipantSave';
 import type { GetEventByIdResponse, RelayFiringPointAssignment } from './championshipQueries';
 
 /** Tells whether any qualification, Final or Mixed Team Final result is stored for an event. */
@@ -142,74 +142,14 @@ export class ChampionshipService {
   }
 
   saveParticipants(input: SaveParticipantsPayload): ParticipantListResponse {
-    const eventId = EventId.create(input.eventId);
-
-    const existing = this.participants.findByEventId(input.eventId);
-    const existingIds = new Set(existing.map((participant) => participant.id.value));
-    const existingById = new Map(existing.map((participant) => [participant.id.value, participant]));
-    const requestedIds = new Set<string>();
-
-    for (const participant of input.participants) {
-      if (!participant.id) continue;
-      if (!existingIds.has(participant.id)) {
-        throw new Error(`Participant ${participant.id} does not belong to event ${input.eventId}`);
-      }
-      if (requestedIds.has(participant.id)) {
-        throw new Error(`Input contains duplicate participant ID: ${participant.id}`);
-      }
-      requestedIds.add(participant.id);
-    }
-
-    const usedIds = new Set<string>();
-    const newParticipants = input.participants.map((p, index) => {
-      if (p.id) {
-        usedIds.add(p.id);
-        return mergeParticipant(existingById.get(p.id)!, p, index);
-      } else {
-        const newId = ParticipantId.generate();
-        usedIds.add(newId.value);
-        return Participant.create(
-          newId,
-          eventId,
-          p.playerName,
-          p.affiliation,
-          p.logoPath ?? null,
-          index,
-          p.familyName ?? p.playerName,
-          {
-            startNumber: p.startNumber,
-            issfId: p.issfId,
-            nationCode: p.nationCode,
-            gender: p.gender,
-            entryStatus: p.entryStatus,
-            teamId: p.teamId,
-            teamName: p.teamName,
-          },
-        );
-      }
+    const participants = this.participants.transaction(() => {
+      const existing = this.participants.findByEventId(input.eventId);
+      const { toSave, idsToDelete } = planParticipantSave(input, existing);
+      for (const id of idsToDelete) this.participants.delete(id);
+      this.participants.saveAll(toSave);
+      return toSave;
     });
-
-    const toDelete = existing.filter((p) => !usedIds.has(p.id.value));
-    const participantIdsToDelete = input.participantIdsToDelete ?? [];
-    const requestedDeletionIds = new Set(participantIdsToDelete);
-    const actualDeletionIds = new Set(toDelete.map((participant) => participant.id.value));
-
-    if (
-      requestedDeletionIds.size !== participantIdsToDelete.length ||
-      requestedDeletionIds.size !== actualDeletionIds.size ||
-      [...actualDeletionIds].some((id) => !requestedDeletionIds.has(id))
-    ) {
-      throw new Error('Participant deletion list does not match the participants omitted from this save');
-    }
-
-    this.participants.transaction(() => {
-      for (const p of toDelete) {
-        this.participants.delete(p.id.value);
-      }
-      this.participants.saveAll(newParticipants);
-    });
-
-    return { participants: newParticipants.map(toParticipantDto) };
+    return { participants: participants.map(toParticipantDto) };
   }
 
   saveFiringPointAssignments(input: SaveFiringPointAssignmentsPayload): FiringPointAssignmentListResponse {
@@ -296,36 +236,6 @@ export class ChampionshipService {
       };
     });
   }
-}
-
-type ParticipantInput = SaveParticipantsPayload['participants'][number];
-
-/** Applies a saved row to an existing participant; omitted fields keep their stored values. */
-function mergeParticipant(existing: Participant, input: ParticipantInput, sortOrder: number): Participant {
-  const entry = existing.officialEntry;
-  return Participant.create(
-    existing.id,
-    existing.eventId,
-    input.playerName,
-    input.affiliation,
-    input.logoPath ?? existing.logoPath,
-    sortOrder,
-    input.familyName ?? existing.familyName,
-    {
-      startNumber: input.startNumber === undefined ? entry.startNumber : input.startNumber,
-      issfId: input.issfId === undefined ? entry.issfId : input.issfId,
-      nationCode: input.nationCode === undefined ? entry.nationCode : input.nationCode,
-      gender: input.gender ?? entry.gender,
-      entryStatus: input.entryStatus ?? entry.entryStatus,
-      teamId: input.teamId === undefined ? entry.teamId : input.teamId,
-      teamName:
-        input.teamId === null && input.teamName === undefined
-          ? null
-          : input.teamName === undefined
-            ? entry.teamName
-            : input.teamName,
-    },
-  );
 }
 
 function toChampionshipSummary(championship: Championship): ChampionshipListResponse['championships'][number] {
