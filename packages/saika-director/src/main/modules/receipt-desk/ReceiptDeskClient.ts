@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: MIT
+import { randomUUID } from 'node:crypto';
+
+import type {
+  RecordCaseReceiptCommand,
+  RecordAppealReceiptCommand,
+  RecordPartySubmissionCommand,
+} from '@sasakiuri/saika-protocol/v3';
+import { readClerkAttribution } from '@sasakiuri/saika-protocol/v3/clerk-attribution';
+import { z } from 'zod';
+import {
+  deskReceipt,
+  receiptDeskId,
+  receiptSummary,
+  partyRecord,
+  type PartyCommand,
+  type PartyResult,
+  type DeskContext,
+  type DeskReceiptPayload,
+} from '@/shared/ipc/contracts/receiptDesk.contract';
+
+import { DeskConnection, NodeProblem, resourceRef } from './DeskConnection';
+const resource = resourceRef('cases', 'ProcedureCase');
+const ledgerRef = resourceRef('ledger-outcomes', 'LedgerOutcome');
+const page = z.object({ items: z.array(resource).max(8), next: receiptDeskId.nullable() });
+const ledgerPage = page.extend({ items: z.array(ledgerRef).max(8) });
+const ledgerOutcome = z.object({
+  resourceId: receiptDeskId,
+  resourceKind: z.string(),
+  revision: deskReceipt.shape.caseRevision,
+  recordDigest: z.string().regex(/^sha256:[0-9a-f]{64}$/),
+  state: z.string(),
+  relatedRefs: z.array(resource),
+});
+const acknowledgement = z.object({
+  commandId: receiptDeskId,
+  targetId: receiptDeskId,
+  operation: z.enum(['RecordCaseReceipt', 'RecordAppealReceipt']),
+  phase: z.literal('COMMITTED'),
+  resultRef: resource,
+});
+const submissionAck = acknowledgement.extend({ operation: z.literal('RecordPartySubmission'), resultRef: ledgerRef });
+export class ReceiptDeskClient {
+  private constructor(private readonly connection: DeskConnection) {}
+  get context() {
+    return this.connection.context;
+  }
+  static async open(filename: string, actorId: string, expected?: DeskContext) {
+    return new ReceiptDeskClient(await DeskConnection.open(filename, actorId, expected));
+  }
+  async status() {
+    const result = await this.connection.capabilities();
+    return {
+      context: this.context,
+      profileId: result.profileId,
+      mode: result.mode,
+      canLinkAppeal: result.mode === 'ACTIVE' && result.supportedCommands.includes('RecordAppealReceipt'),
+      canReceive: result.mode === 'ACTIVE' && result.supportedCommands.includes('RecordCaseReceipt'),
+      canRecordSubmission: result.mode === 'ACTIVE' && result.supportedCommands.includes('RecordPartySubmission'),
+    };
+  }
+  async list(after: string | null) {
+    const result = page.parse(
+      await this.connection.exchange(
+        '/api/v3/resources/cases?limit=8' + (after ? '&after=' + encodeURIComponent(after) : ''),
+      ),
+    );
+    const items = await Promise.all(result.items.map(async (ref) => receiptSummary.parse(await this.get(ref.id))));
+    return { items, next: result.next };
+  }
+  async get(id: string) {
+    const result = deskReceipt.parse(
+      readClerkAttribution(
+        await this.connection.exchange('/api/v3/resources/cases/' + encodeURIComponent(id)),
+        'enteredBy',
+      ),
+    );
+    if (
+      result.caseId !== id ||
+      result.scope.meetId !== this.context.meetId ||
+      result.enteredByPrincipalId !== this.context.principalId
+    )
+      throw new Error('The Node returned a receipt outside this desk.');
+    return result;
+  }
+  async receive(payload: DeskReceiptPayload) {
+    if (payload.scope.meetId !== this.context.meetId) throw new Error('The receipt is for a different meet.');
+    const { appealedDecisionId, facts, caseKind, ...common } = payload;
+    if (appealedDecisionId && caseKind !== 'APPEAL')
+      throw new Error('Only an appeal can identify a decision under review.');
+    const envelope = {
+      schemaVersion: '3.0' as const,
+      workspaceId: this.context.workspaceId,
+      commandId: randomUUID(),
+      targetId: payload.caseId,
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    };
+    const command: RecordCaseReceiptCommand | RecordAppealReceiptCommand = appealedDecisionId
+      ? {
+          ...envelope,
+          operation: 'RecordAppealReceipt',
+          payload: { ...common, grounds: facts, targetDecisionId: appealedDecisionId },
+        }
+      : { ...envelope, operation: 'RecordCaseReceipt', payload: { ...common, caseKind, facts } };
+    const ack = acknowledgement.parse(await this.connection.exchange('/api/v3/commands', command));
+    if (
+      ack.operation !== command.operation ||
+      ack.commandId !== command.commandId ||
+      ack.targetId !== payload.caseId ||
+      ack.resultRef.id !== payload.caseId
+    )
+      throw new Error('The Node returned a different receipt acknowledgement.');
+    return payload.caseId;
+  }
+
+  async history(caseId: string, after: string | null) {
+    const query = new URLSearchParams({ caseId, limit: '8' });
+    if (after) query.set('after', after);
+    const refs = ledgerPage.parse(await this.connection.exchange('/api/v3/resources/ledger-outcomes?' + query));
+    const entries = await Promise.all(
+      refs.items.map(async (ref) => {
+        const outcome = ledgerOutcome.parse(
+          await this.connection.exchange('/api/v3/resources/ledger-outcomes/' + ref.id),
+        );
+        if (outcome.resourceId !== ref.id || outcome.relatedRefs.length !== 1 || outcome.relatedRefs[0]?.id !== caseId)
+          throw new Error('The Node returned a history item from a different case.');
+        if (outcome.resourceKind !== 'PARTY_SUBMISSION') return null;
+        if (outcome.state !== 'RECEIVED_PENDING_REVIEW') throw new Error('Unrecognized party submission state.');
+        const record = partyRecord.parse(
+          readClerkAttribution(
+            await this.connection.exchange('/api/v3/blobs/' + outcome.recordDigest, undefined, outcome.recordDigest),
+            'recordedBy',
+          ),
+        );
+        if (
+          record.workspaceId !== this.context.workspaceId ||
+          record.caseId !== caseId ||
+          record.entryId !== ref.id ||
+          record.recordedByPrincipalId !== this.context.principalId
+        )
+          throw new Error('The history item does not match the receipt desk.');
+        return { revision: outcome.revision, record };
+      }),
+    );
+    return { items: entries.filter((entry) => entry !== null), next: refs.next };
+  }
+
+  async recordSubmission(submission: PartyCommand): Promise<PartyResult> {
+    const command: RecordPartySubmissionCommand = {
+      ...submission,
+      schemaVersion: '3.0',
+      workspaceId: this.context.workspaceId,
+      targetId: submission.payload.caseId,
+      operation: 'RecordPartySubmission',
+    };
+    try {
+      const ack = submissionAck.parse(await this.connection.exchange('/api/v3/commands', command));
+      if (ack.commandId !== command.commandId || ack.targetId !== command.targetId)
+        throw new Error('The Node returned a different submission acknowledgement.');
+      return { status: 'RECORDED', entryId: ack.resultRef.id };
+    } catch (error) {
+      if (error instanceof NodeProblem && error.status === 409 && error.code === 'CASE_REVISION_MISMATCH')
+        return { status: 'REVISION_CHANGED' };
+      if (error instanceof NodeProblem && error.status === 410 && error.code === 'COMMAND_EXPIRED')
+        return { status: 'EXPIRED' };
+      throw error;
+    }
+  }
+}

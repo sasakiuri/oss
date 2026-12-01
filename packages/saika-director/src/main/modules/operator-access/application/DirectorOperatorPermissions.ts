@@ -39,6 +39,8 @@ const namespacePermissions: Record<DirectorContractNamespace, OperatorPermission
   malfunctionScoreApplications: 'OFFICIATE',
   observationReviews: 'OFFICIATE',
   protests: 'OFFICIATE',
+  receiptDesk: 'OFFICIATE',
+  ballotDesk: 'OFFICIATE',
   publicationReviewPolicy: 'OFFICIATE',
   qualificationMalfunctions: 'OFFICIATE',
   resultPublication: 'OFFICIATE',

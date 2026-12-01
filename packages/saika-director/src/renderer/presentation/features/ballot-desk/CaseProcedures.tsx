@@ -1,0 +1,349 @@
+// SPDX-License-Identifier: MIT
+import { useRef, useState } from 'react';
+import { ballotDeskService } from '@/renderer/services';
+import { errorMessage, unwrap, unwrapData } from '@/renderer/services/serviceError';
+import type { BallotSession } from '@/shared/ipc/contracts/ballotDesk.contract';
+import {
+  caseRelations,
+  procedureAction,
+  type ProcedureRequest,
+  type ProcedureView,
+} from '@/shared/ipc/contracts/caseProcedure';
+import { Button } from '../shared/common/Button';
+import { Field } from '../shared/common/Field';
+import { blockInputClass } from '../shared/common/formClasses';
+import { InlineError } from '../shared/common/InlineError';
+import { ReceiptDetails } from '../receipt-desk/ReceiptDetails';
+import { readEvidenceRefs } from '../receipt-desk/receiptEvidence';
+
+type Operation = ProcedureRequest['action']['operation'];
+const names: Record<Operation, string> = {
+  RouteCase: 'Select referral procedure',
+  LinkCases: 'Link cases',
+  ReferToExternalAuthority: 'Record external referral',
+  CloseProcedureCase: 'Close with handover',
+};
+
+function makeRequest(record: ProcedureView, op: Operation, form: HTMLFormElement): ProcedureRequest {
+  const data = new FormData(form);
+  const value = (name: string) => String(data.get(name) ?? '').trim();
+  const lines = (name: string) =>
+    value(name)
+      .split(/\r?\n/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  const caseId = record.caseId;
+  const expectedCaseRevision = record.caseRevision;
+  const reason = value('reason');
+  let payload;
+  switch (op) {
+    case 'RouteCase':
+      payload = {
+        caseId,
+        expectedCaseRevision,
+        policyId: value('policy'),
+        admissibility: 'UNDECIDED',
+        bodyId: null,
+        routeReason: reason,
+      };
+      break;
+    case 'LinkCases':
+      payload = {
+        caseIds: [
+          caseId,
+          ...value('others')
+            .split(/[\s,]+/)
+            .filter(Boolean),
+        ],
+        relation: value('relation'),
+        reason,
+      };
+      break;
+    case 'ReferToExternalAuthority':
+      payload = {
+        caseId,
+        expectedCaseRevision,
+        authorityName: value('authority'),
+        affectedScope: record.scope,
+        reason,
+        evidenceRefs: readEvidenceRefs(value('materials')),
+      };
+      break;
+    case 'CloseProcedureCase':
+      payload = {
+        caseId,
+        expectedCaseRevision,
+        decisionId: record.decisionHeadId,
+        closure: value('closure'),
+        reason,
+        noticeIds: record.deskActions.noticeIds,
+        applicationBarrierId: record.deskActions.applicationBarrierId,
+        handover: {
+          referralId: record.referral?.referralId,
+          responsiblePersonId: value('person'),
+          nextAction: value('nextAction'),
+          outstandingObligations: lines('outstanding'),
+          acceptanceEvidence: readEvidenceRefs(value('acceptance')),
+          notificationEvidence: readEvidenceRefs(value('notification')),
+        },
+      };
+  }
+  const action = procedureAction.safeParse({ operation: op, payload });
+  if (!action.success) throw new Error('Check ' + action.error.issues[0]?.path.join('.') + '.');
+  return {
+    commandId: crypto.randomUUID(),
+    targetId: caseId,
+    expiresAt: new Date(Date.now() + 60000).toISOString(),
+    action: action.data,
+  };
+}
+
+function ProcedureForm({
+  record,
+  operation,
+  reviewing,
+  onPrepare,
+}: {
+  record: ProcedureView;
+  operation: Operation;
+  reviewing: boolean;
+  onPrepare: (form: HTMLFormElement) => void;
+}) {
+  const actions = record.deskActions;
+  return (
+    <form
+      className="space-y-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onPrepare(event.currentTarget);
+      }}
+    >
+      <fieldset disabled={reviewing} className="space-y-2">
+        {operation === 'RouteCase' && (
+          <Field label="Adopted external procedure">
+            <select className={blockInputClass} name="policy">
+              {actions.routePolicyIds.map((id) => (
+                <option key={id}>{id}</option>
+              ))}
+            </select>
+          </Field>
+        )}
+        {operation === 'LinkCases' && (
+          <>
+            <Field label="Relation">
+              <select name="relation" className={blockInputClass}>
+                {caseRelations.map((r) => (
+                  <option key={r} value={r}>
+                    {r.replaceAll('_', ' ')}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Related case IDs">
+              <textarea className={blockInputClass} required name="others" />
+            </Field>
+          </>
+        )}
+        {operation === 'ReferToExternalAuthority' && (
+          <>
+            <Field label="Receiving authority">
+              <select className={blockInputClass} name="authority">
+                {actions.referralAuthorities.map((n) => (
+                  <option key={n}>{n}</option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Referral evidence (kind and digest per line)">
+              <textarea name="materials" className={blockInputClass} />
+            </Field>
+          </>
+        )}
+        {operation === 'CloseProcedureCase' && (
+          <>
+            <Field label="Closure">
+              <select name="closure" className={blockInputClass}>
+                <option value="CLOSED_UNRESOLVED">Closed with outstanding work</option>
+                <option value="REFERRED">Closed after referral</option>
+              </select>
+            </Field>
+            <Field label="Receiving person's ID">
+              <input required name="person" className={blockInputClass} />
+            </Field>
+            <Field label="Next action">
+              <textarea required name="nextAction" maxLength={2000} className={blockInputClass} />
+            </Field>
+            <Field label="Outstanding obligations (one per line)">
+              <textarea name="outstanding" className={blockInputClass} />
+            </Field>
+            <Field label="Acceptance evidence (kind and digest per line)">
+              <textarea required name="acceptance" className={blockInputClass} />
+            </Field>
+            <Field label="Notification evidence (kind and digest per line)">
+              <textarea required name="notification" className={blockInputClass} />
+            </Field>
+          </>
+        )}
+        <Field label="Reason">
+          <textarea className={blockInputClass} name="reason" maxLength={2000} required />
+        </Field>
+      </fieldset>
+      {!reviewing && <Button type="submit">Review operation</Button>}
+    </form>
+  );
+}
+
+export function CaseProcedures({ session }: { session: BallotSession }) {
+  const [items, setItems] = useState<string[]>([]);
+  const [opened, setOpened] = useState(false);
+  const [next, setNext] = useState<string | null>(null);
+  const [record, setRecord] = useState<ProcedureView | null>(null);
+  const [operation, setOperation] = useState<Operation | null>(null);
+  const [pending, setPending] = useState<ProcedureRequest | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const lock = useRef(false);
+  async function run(action: () => Promise<void>) {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      await action();
+    } catch (e) {
+      setError(errorMessage(e, 'The case desk is unavailable.'));
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+  async function list(after: string | null) {
+    const result = unwrap(await ballotDeskService.cases({ context: session.context, after }));
+    setItems((previous) => (after ? [...previous, ...result.items] : result.items));
+    setNext(result.next);
+    setOpened(true);
+  }
+  async function select(caseId: string) {
+    setRecord(null);
+    setOperation(null);
+    setPending(null);
+    setRecord(unwrap(await ballotDeskService.procedure({ context: session.context, caseId })));
+  }
+  const available = record?.deskActions;
+  const operations: Operation[] = [];
+  if (available?.routePolicyIds.length) operations.push('RouteCase');
+  if (available?.canLink) operations.push('LinkCases');
+  if (available?.referralAuthorities.length) operations.push('ReferToExternalAuthority');
+  if (available?.canCloseHandover) operations.push('CloseProcedureCase');
+  return (
+    <section className="space-y-3 border-t border-vscode-border pt-4" aria-label="Case procedures">
+      <Button
+        variant="secondary"
+        disabled={busy}
+        onClick={() =>
+          void run(async () => {
+            setRecord(null);
+            setPending(null);
+            setOperation(null);
+            setItems([]);
+            await list(null);
+          })
+        }
+      >
+        {opened ? 'Refresh assigned cases' : 'Manage assigned cases'}
+      </Button>
+      {error && <InlineError role="alert">{error}</InlineError>}
+      {opened && (
+        <>
+          <h2 className="font-semibold">Assigned cases</h2>
+          {!items.length && <p>No cases are visible for this account.</p>}
+          <ul>
+            {items.map((id) => (
+              <li key={id}>
+                <Button size="sm" variant="secondary" disabled={busy} onClick={() => void run(() => select(id))}>
+                  {id}
+                </Button>
+              </li>
+            ))}
+          </ul>
+          {next && (
+            <Button disabled={busy} onClick={() => void run(() => list(next))}>
+              More cases
+            </Button>
+          )}
+        </>
+      )}
+      {record && (
+        <>
+          <ReceiptDetails record={record} />
+          <p>Case revision {record.caseRevision}</p>
+          <Button variant="secondary" size="sm" disabled={busy} onClick={() => void run(() => select(record.caseId))}>
+            Reload case
+          </Button>
+          {session.mode === 'ACTIVE' && (
+            <fieldset disabled={busy} className="space-y-2">
+              {!pending && (
+                <>
+                  {operations.map((op) => (
+                    <Button
+                      key={op}
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        setOperation(op);
+                        setError('');
+                      }}
+                    >
+                      {names[op]}
+                    </Button>
+                  ))}
+                </>
+              )}
+              {operation && (
+                <ProcedureForm
+                  key={record.caseId + operation}
+                  record={record}
+                  operation={operation}
+                  reviewing={pending !== null}
+                  onPrepare={(form) => {
+                    try {
+                      setPending(makeRequest(record, operation, form));
+                      setError('');
+                    } catch (e) {
+                      setError(errorMessage(e, 'Check the case details.'));
+                    }
+                  }}
+                />
+              )}
+              {pending && (
+                <div className="space-y-2">
+                  <h3 className="font-semibold">Review {names[pending.action.operation].toLowerCase()}</h3>
+                  {pending.action.operation === 'CloseProcedureCase' && record.referral && (
+                    <p>
+                      Transfer to {record.referral.authorityName} · Referral {record.referral.referralId}
+                    </p>
+                  )}
+                  <Button
+                    onClick={() =>
+                      void run(async () => {
+                        const result = unwrapData(
+                          await ballotDeskService.recordProcedure({ context: session.context, request: pending }),
+                          'The case acknowledgement is missing.',
+                        );
+                        await select(result);
+                      })
+                    }
+                  >
+                    Confirm operation
+                  </Button>
+                  <Button variant="secondary" onClick={() => setPending(null)}>
+                    Cancel
+                  </Button>
+                </div>
+              )}
+            </fieldset>
+          )}
+        </>
+      )}
+    </section>
+  );
+}

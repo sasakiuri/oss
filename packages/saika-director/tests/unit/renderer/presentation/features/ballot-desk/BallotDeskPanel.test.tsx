@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: MIT
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { BallotDeskPanel } from '@/renderer/presentation/features/ballot-desk/BallotDeskPanel';
+
+const service = vi.hoisted(() => ({ connect: vi.fn(), list: vi.fn(), get: vi.fn(), vote: vi.fn(), close: vi.fn() }));
+vi.mock('@/renderer/services', () => ({ ballotDeskService: service }));
+const context = {
+  origin: 'https://desk.test',
+  principalId: 'account',
+  personId: 'voter',
+  meetId: 'meet',
+  workspaceId: 'workspace',
+};
+const pins = {
+  caseId: 'case',
+  proposalId: 'proposal',
+  panelId: 'panel',
+  panelRevision: '1',
+  proposalDigest: 'proposal-hash',
+  evidenceCutDigest: 'cut-hash',
+  ballotRevision: '2',
+};
+const viewer = {
+  personId: 'voter',
+  myBallot: null as null | { choice: string; ballotId: string },
+  canVote: true,
+  canClose: true,
+  allowAbstain: false,
+  requiresOutstandingReason: false,
+  closedBallotIds: [] as string[],
+};
+const wrap = <T,>(data: T) => ({ success: true, data });
+function detail(view = viewer, closedCutId: string | null = null) {
+  return {
+    hearing: { ...pins, closedCutId, viewer: view },
+    filing: {
+      evidenceRefs: [],
+      received: { evidenceRefs: [] },
+      reportedTime: null,
+      incidentTime: null,
+      scope: { coverage: 'MEET', eventIds: [], roundIds: [], attemptIds: [], cellIds: [] },
+      facts: 'A filing',
+      caseKind: 'GENERAL_PROTEST',
+      receiptNumber: 'receipt',
+      caseRevision: '2',
+    },
+    proposal: {
+      findings: 'Findings',
+      reasoning: 'Reasoning',
+      effects: [{ payload: { externalAuthorityName: 'Panel B' } }],
+      ruleRefs: [{ edition: 'One', clause: '9' }],
+    },
+    evidence: {
+      caseRevision: '2',
+      cutId: 'cut',
+      evidenceIds: [],
+      partySubmissionIds: ['submission'],
+      consultationIds: [],
+    },
+  };
+}
+async function open(view = viewer, mode = 'ACTIVE') {
+  service.connect.mockResolvedValue(wrap({ context, mode, expiresAt: new Date(Date.now() + 90000).toISOString() }));
+  service.list.mockResolvedValue(wrap({ items: [{ ...pins, closedCutId: null }], next: null }));
+  service.get.mockResolvedValue(wrap(detail(view)));
+  render(<BallotDeskPanel onBack={() => {}} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Connect to ballot desk' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Open hearing proposal' }));
+  await screen.findByText('Reasoning · Reasoning');
+}
+beforeEach(() => vi.resetAllMocks());
+it('sends a replacement only against the displayed personal vote and reads the recorded result', async () => {
+  await open({ ...viewer, myBallot: { choice: 'NO', ballotId: 'old' } });
+  expect(screen.queryByRole('radio', { name: 'Abstain' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Replace ballot' })).toBeDisabled();
+  service.vote.mockResolvedValue(wrap('new'));
+  service.get.mockResolvedValue(wrap(detail({ ...viewer, myBallot: { choice: 'YES', ballotId: 'new' } })));
+  fireEvent.click(screen.getByRole('radio', { name: 'Yes' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Replace ballot' }));
+  await screen.findByText('Your recorded vote · Yes · new');
+  expect(service.vote.mock.calls[0]![0]).toMatchObject({ context, choice: 'YES', replacesBallotId: 'old', pins });
+});
+it('requires explicit closure confirmation, a reason when required, and displays sealed IDs', async () => {
+  await open({ ...viewer, canVote: false, requiresOutstandingReason: true });
+  expect(screen.queryByRole('radio')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Close voting' }));
+  expect(service.close).not.toHaveBeenCalled();
+  const confirm = screen.getByRole('button', { name: 'Confirm close voting' });
+  expect(confirm).toBeDisabled();
+  fireEvent.change(screen.getByLabelText('Reason for outstanding ballots'), {
+    target: { value: 'Ending documented in minutes' },
+  });
+  service.close.mockResolvedValue(wrap('fixed-cut'));
+  service.get.mockResolvedValue(wrap(detail({ ...viewer, closedBallotIds: ['fixed-id'] }, 'fixed-cut')));
+  fireEvent.click(confirm);
+  await screen.findByText('Closed ballot cut fixed-cut');
+  expect(screen.getByText('Sealed ballot IDs · fixed-id')).toBeInTheDocument();
+  expect(service.close.mock.calls[0]![0]).toMatchObject({
+    context,
+    pins,
+    outstandingReason: 'Ending documented in minutes',
+  });
+  expect(screen.queryByRole('button', { name: 'Close voting' })).toBeNull();
+});
+it('clears private content on an operator change and ignores responses still in flight', async () => {
+  await open({ ...viewer, myBallot: { choice: 'NO', ballotId: 'private' } }, 'RECOVERY');
+  expect(screen.queryByRole('button', { name: 'Replace ballot' })).toBeNull();
+  let complete!: (value: unknown) => void;
+  service.get.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        complete = resolve;
+      }),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh hearing' }));
+  await act(async () => {
+    window.dispatchEvent(new Event('saika-operator-session-change'));
+    complete(wrap(detail({ ...viewer, myBallot: { choice: 'NO', ballotId: 'private' } })));
+  });
+  expect(screen.queryByText(/private/)).toBeNull();
+  expect(screen.getByRole('button', { name: 'Connect to ballot desk' })).toBeInTheDocument();
+});

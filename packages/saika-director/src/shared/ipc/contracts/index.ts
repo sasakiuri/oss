@@ -35,6 +35,8 @@ export * from './operatorAccess.contract';
 export * from './postCompetitionEquipmentControl.contract';
 export * from './productionOperations.contract';
 export * from './protests.contract';
+export * from './receiptDesk.contract';
+export * from './ballotDesk.contract';
 export * from './publicationReviewPolicy.contract';
 export * from './qualificationMalfunctions.contract';
 export * from './rangeInterruptions.contract';

@@ -29,6 +29,7 @@ import { operationalTemplatesModule } from '@/main/modules/operational-templates
 import { operatorAccessModule } from '@/main/modules/operator-access';
 import { postCompetitionEquipmentControlModule } from '@/main/modules/post-competition-equipment-control';
 import { productionOperationsModule } from '@/main/modules/production-operations';
+import { receiptDeskModule } from '@/main/modules/receipt-desk';
 import { protestsModule } from '@/main/modules/protests';
 import { publicationReviewPoliciesModule } from '@/main/modules/publication-review-policies';
 import { qualificationMalfunctionsModule } from '@/main/modules/qualification-malfunctions';
@@ -79,6 +80,7 @@ export const directorModules = [
   eliminationPlanningModule,
   teamResultsModule,
   protestsModule,
+  receiptDeskModule,
   estBackupVerificationModule,
   finalControlModule,
   adjudicationCasesModule,

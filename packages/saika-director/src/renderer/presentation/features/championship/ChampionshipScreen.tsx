@@ -20,6 +20,8 @@ import { PostCompetitionEquipmentControlPanel } from '../post-competition-equipm
 import { useChampionshipScreenCommands, type ChampionshipScreenNavigation } from './useChampionshipScreenCommands';
 import { TargetExaminationsPanel } from '../target-examinations';
 import { RangeInterruptionsPanel } from '../range-interruptions';
+import { BallotDeskPanel } from '../ballot-desk/BallotDeskPanel';
+import { ReceiptDeskPanel } from '../receipt-desk/ReceiptDeskPanel';
 import { ProtestsPanel } from '../protests';
 import { AdjudicationCasesPanel } from '../adjudication-cases';
 import { AthleteSanctionsPanel } from '../athlete-sanctions';
@@ -27,7 +29,7 @@ import { useChampionshipStore } from '../../stores/domain/championship.store';
 import { useChampionshipActions } from '../../hooks/useChampionshipActions';
 import type { ChampionshipDto, EventDto } from '@/shared/ipc/contracts';
 
-type View = 'list' | 'create' | 'edit' | 'detail';
+type View = 'list' | 'create' | 'edit' | 'detail' | 'receipts' | 'ballots';
 type EventTab =
   | 'participants'
   | 'assignments'
@@ -105,7 +107,17 @@ export function ChampionshipScreen() {
 
   return (
     <div className="min-h-full">
-      {view === 'list' && <ChampionshipList onSelect={commands.openChampionship} onCreate={() => setView('create')} />}
+      {view === 'list' && (
+        <ChampionshipList
+          onOpenBallotDesk={() => setView('ballots')}
+          onOpenReceiptDesk={() => setView('receipts')}
+          onSelect={commands.openChampionship}
+          onCreate={() => setView('create')}
+        />
+      )}
+
+      {view === 'ballots' && <BallotDeskPanel onBack={() => setView('list')} />}
+      {view === 'receipts' && <ReceiptDeskPanel onBack={() => setView('list')} />}
 
       {view === 'create' && (
         <div className="min-h-full">

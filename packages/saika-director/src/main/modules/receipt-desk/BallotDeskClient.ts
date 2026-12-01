@@ -1,0 +1,223 @@
+// SPDX-License-Identifier: MIT
+import { createHash, randomUUID } from 'node:crypto';
+import type { RecordBallotCommand, CloseBallotCommand } from '@sasakiuri/saika-protocol/v3';
+import { z } from 'zod';
+import { isDeepStrictEqual } from 'node:util';
+import { canonicalizeWireJson } from '@sasakiuri/saika-protocol/v3/json';
+import {
+  ballotContext,
+  ballotCase,
+  hearingState,
+  proposalDetails,
+  evidenceDetails,
+  type BallotRequest,
+  type BallotCloseRequest,
+  type BallotContext,
+} from '@/shared/ipc/contracts/ballotDesk.contract';
+import { receiptDeskId as id } from '@/shared/ipc/contracts/receiptDesk.contract';
+import { procedureView, type ProcedureRequest } from '@/shared/ipc/contracts/caseProcedure';
+import { DeskConnection, NodeProblem, resourceRef } from './DeskConnection';
+
+const deliberation = resourceRef('deliberations', 'Deliberation');
+const cut = resourceRef('ballot-cuts', 'BallotCut');
+const page = z.object({ items: z.array(deliberation).max(8), next: id.nullable() });
+const caseRef = resourceRef('cases', 'ProcedureCase');
+const casePage = page.extend({ items: z.array(caseRef).max(8) });
+const acknowledgement = z.object({
+  operation: z.enum(['RecordBallot', 'CloseBallot']),
+  phase: z.literal('COMMITTED'),
+  commandId: id,
+  targetId: id,
+  resultRef: z.union([deliberation, cut]),
+});
+
+function verifyDigest(value: unknown, field: 'proposalDigest' | 'cutDigest') {
+  const record = z.record(z.string(), z.unknown()).parse(value);
+  const { [field]: claimed, ...original } = record;
+  const actual =
+    'sha256:' +
+    createHash('sha256')
+      .update(canonicalizeWireJson(Buffer.from(JSON.stringify(original))))
+      .digest('hex');
+  if (claimed !== actual) throw new Error('The contents differ from the recorded digest.');
+  return value;
+}
+
+export class BallotDeskClient {
+  private constructor(private readonly connection: DeskConnection) {}
+  static async open(filename: string, actorId: string, expected?: BallotContext) {
+    return new BallotDeskClient(await DeskConnection.open(filename, actorId, expected, true));
+  }
+  async status() {
+    const capabilities = await this.connection.capabilities();
+    return {
+      context: ballotContext.parse({ ...this.connection.context, personId: this.connection.personId }),
+      mode: capabilities.mode,
+    };
+  }
+  async cases(after: string | null) {
+    const data = casePage.parse(
+      await this.connection.exchange('/api/v3/resources/cases?limit=8' + (after ? '&after=' + after : '')),
+    );
+    return { items: data.items.map((ref) => ref.id), next: data.next };
+  }
+  async procedure(caseId: string) {
+    const record = procedureView.parse(
+      await this.connection.exchange('/api/v3/resources/cases/' + caseId + '?deskActions=1'),
+    );
+    if (record.caseId !== caseId || record.scope.meetId !== this.connection.context.meetId)
+      throw new Error('The returned case belongs to another desk.');
+    return record;
+  }
+  async recordProcedure({ commandId, targetId, expiresAt, action }: ProcedureRequest) {
+    const target =
+      action.operation === 'LinkCases' ? action.payload.caseIds.includes(targetId) : action.payload.caseId === targetId;
+    if (!target) throw new Error('The operation targets another case.');
+    const command = {
+      ...action,
+      commandId,
+      targetId,
+      expiresAt,
+      schemaVersion: '3.0' as const,
+      workspaceId: this.connection.context.workspaceId,
+    };
+    let response: unknown;
+    try {
+      response = await this.connection.exchange('/api/v3/commands', command);
+    } catch (error) {
+      if (error instanceof NodeProblem) throw new Error('The Node declined the case operation (' + error.code + ').');
+      throw error;
+    }
+    const ack = z
+      .object({
+        commandId: id,
+        targetId: id,
+        phase: z.literal('COMMITTED'),
+        operation: z.literal(action.operation),
+        resultRef: caseRef,
+      })
+      .parse(response);
+    if (ack.commandId !== commandId || ack.targetId !== targetId || ack.resultRef.id !== targetId)
+      throw new Error('The acknowledgement belongs to another case.');
+    return targetId;
+  }
+  private async state(proposalId: string) {
+    const value = hearingState.parse(await this.connection.exchange('/api/v3/resources/deliberations/' + proposalId));
+    if (value.proposalId !== proposalId || value.viewer.personId !== this.connection.personId)
+      throw new Error('The hearing belongs to another proposal or voter.');
+    return value;
+  }
+  async list(after: string | null) {
+    const refs = page.parse(
+      await this.connection.exchange('/api/v3/resources/deliberations?limit=8' + (after ? '&after=' + after : '')),
+    );
+    const items = await Promise.all(
+      refs.items.map(async (ref) => {
+        const { proposalId, caseId, closedCutId } = await this.state(ref.id);
+        return { proposalId, caseId, closedCutId };
+      }),
+    );
+    return { items, next: refs.next };
+  }
+  async get(id: string) {
+    const [hearing, proposal] = await Promise.all([
+      this.state(id),
+      this.connection
+        .exchange('/api/v3/resources/decision-proposals/' + id)
+        .then((value) => proposalDetails.parse(verifyDigest(value, 'proposalDigest'))),
+    ]);
+    if (
+      proposal.proposalId !== id ||
+      proposal.caseId !== hearing.caseId ||
+      proposal.scope.meetId !== this.connection.context.meetId ||
+      proposal.proposalDigest !== hearing.proposalDigest ||
+      proposal.evidenceCutDigest !== hearing.evidenceCutDigest ||
+      proposal.effects.some((e) => e.target.targetId !== hearing.caseId)
+    )
+      throw new Error('The referral proposal does not match this hearing.');
+    const [filing, evidence] = await Promise.all([
+      this.connection.exchange('/api/v3/resources/cases/' + hearing.caseId).then((value) => ballotCase.parse(value)),
+      this.connection
+        .exchange('/api/v3/resources/evidence-cuts/' + proposal.evidenceCutId)
+        .then((value) => evidenceDetails.parse(verifyDigest(value, 'cutDigest'))),
+    ]);
+    if (
+      filing.caseId !== hearing.caseId ||
+      !isDeepStrictEqual(filing.scope, proposal.scope) ||
+      evidence.caseId !== hearing.caseId ||
+      evidence.cutId !== proposal.evidenceCutId ||
+      evidence.cutDigest !== hearing.evidenceCutDigest ||
+      evidence.caseRevision !== proposal.expectedCaseRevision
+    )
+      throw new Error('The selected case and evidence do not match the proposal.');
+    return { hearing, proposal, filing, evidence };
+  }
+  private async submit(operation: RecordBallotCommand | CloseBallotCommand) {
+    let response: unknown;
+    try {
+      response = await this.connection.exchange('/api/v3/commands', operation);
+    } catch (error) {
+      if (error instanceof NodeProblem && error.status === 409)
+        throw new Error('The hearing changed or its voting requirements were not met.');
+      throw error;
+    }
+    const ack = acknowledgement.parse(response);
+    if (
+      ack.commandId !== operation.commandId ||
+      ack.targetId !== operation.targetId ||
+      ack.operation !== operation.operation
+    )
+      throw new Error('The acknowledgement does not match this command.');
+    return ack.resultRef;
+  }
+  private envelope(caseId: string) {
+    return {
+      schemaVersion: '3.0' as const,
+      commandId: randomUUID(),
+      workspaceId: this.connection.context.workspaceId,
+      targetId: caseId,
+      expiresAt: new Date(Date.now() + 60000).toISOString(),
+    };
+  }
+  async vote({ pins, choice, replacesBallotId }: BallotRequest) {
+    const ballotId = randomUUID();
+    const ref = await this.submit({
+      ...this.envelope(pins.caseId),
+      operation: 'RecordBallot',
+      payload: {
+        ballot: {
+          ballotId,
+          panelId: pins.panelId,
+          panelRevision: pins.panelRevision,
+          decisionProposalDigest: pins.proposalDigest,
+          evidenceCutDigest: pins.evidenceCutDigest,
+          choice,
+          replacesBallotId,
+          comment: null,
+        },
+      },
+    });
+    if (ref.kind !== 'deliberations' || ref.id !== pins.proposalId)
+      throw new Error('The Node returned a different hearing.');
+    return ballotId;
+  }
+  async close({ pins, outstandingReason }: BallotCloseRequest) {
+    const command = {
+      ...this.envelope(pins.caseId),
+      operation: 'CloseBallot' as const,
+      payload: {
+        proposalId: pins.proposalId,
+        panelId: pins.panelId,
+        panelRevision: pins.panelRevision,
+        proposalDigest: pins.proposalDigest,
+        evidenceCutDigest: pins.evidenceCutDigest,
+        expectedBallotRevision: pins.ballotRevision,
+        ...(outstandingReason ? { outstandingReason } : {}),
+      },
+    };
+    const ref = await this.submit(command);
+    if (ref.kind !== 'ballot-cuts' || ref.id !== command.commandId)
+      throw new Error('The Node returned a different closure.');
+    return ref.id;
+  }
+}

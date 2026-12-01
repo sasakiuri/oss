@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: MIT
+import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
+import { z } from 'zod';
+import { deskReceipt, receiptDeskContext, receiptDeskId as id } from './receiptDesk.contract';
+import { procedureRequest, procedureView } from './caseProcedure';
+
+const revision = deskReceipt.shape.caseRevision;
+const digest = z.string().regex(/^sha256:[a-f0-9]{64}$/);
+const choice = z.enum(['YES', 'NO', 'ABSTAIN']);
+export const ballotContext = receiptDeskContext.extend({ personId: id });
+const session = z.object({
+  context: ballotContext,
+  expiresAt: z.iso.datetime(),
+  mode: z.enum(['ACTIVE', 'RECOVERY', 'REPLAY']),
+});
+export const ballotPins = z.object({
+  caseId: id,
+  proposalId: id,
+  panelId: id,
+  panelRevision: revision,
+  proposalDigest: digest,
+  evidenceCutDigest: digest,
+  ballotRevision: revision,
+});
+export const hearingState = ballotPins.extend({
+  closedCutId: id.nullable(),
+  viewer: z.object({
+    personId: id,
+    myBallot: z.object({ ballotId: id, choice }).nullable(),
+    canVote: z.boolean(),
+    canClose: z.boolean(),
+    allowAbstain: z.boolean(),
+    requiresOutstandingReason: z.boolean(),
+    closedBallotIds: z.array(id).max(32),
+  }),
+});
+export const proposalDetails = z.object({
+  proposalId: id,
+  caseId: id,
+  scope: deskReceipt.shape.scope,
+  evidenceCutId: id,
+  evidenceCutDigest: digest,
+  proposalDigest: digest,
+  expectedCaseRevision: revision,
+  findings: z.string(),
+  reasoning: z.string(),
+  ruleRefs: z.array(z.object({ edition: z.string(), clause: z.string() })),
+  effects: z
+    .array(
+      z.object({
+        kind: z.literal('REFERRAL_ONLY'),
+        target: z.object({ targetKind: z.literal('PROCEDURE'), targetId: id }),
+        payload: z.object({ externalAuthorityName: z.string(), referralId: id }),
+      }),
+    )
+    .min(1),
+});
+export const ballotCase = deskReceipt.pick({
+  evidenceRefs: true,
+  received: true,
+  reportedTime: true,
+  incidentTime: true,
+  caseId: true,
+  scope: true,
+  caseKind: true,
+  facts: true,
+  receiptNumber: true,
+  caseRevision: true,
+});
+export const evidenceDetails = z.object({
+  caseId: id,
+  cutId: id,
+  cutDigest: digest,
+  caseRevision: revision,
+  evidenceIds: z.array(id),
+  partySubmissionIds: z.array(id),
+  consultationIds: z.array(id),
+});
+const hearing = z.object({
+  hearing: hearingState,
+  filing: ballotCase,
+  proposal: proposalDetails,
+  evidence: evidenceDetails,
+});
+const summary = hearingState.pick({ proposalId: true, caseId: true, closedCutId: true });
+const page = z.object({ items: z.array(summary).max(8), next: id.nullable() });
+const vote = z.object({ context: ballotContext, pins: ballotPins, choice, replacesBallotId: id.nullable() });
+const close = z.object({
+  context: ballotContext,
+  pins: ballotPins,
+  outstandingReason: z.string().trim().min(1).max(2000).optional(),
+});
+
+export type BallotContext = z.infer<typeof ballotContext>;
+export type BallotSession = z.infer<typeof session>;
+export type BallotHearing = z.infer<typeof hearing>;
+export type BallotSummary = z.infer<typeof summary>;
+export type BallotChoice = z.infer<typeof choice>;
+export type BallotRequest = z.infer<typeof vote>;
+export type BallotCloseRequest = z.infer<typeof close>;
+
+export const ballotDeskContract = defineContract('ballotDesk', {
+  cases: query(
+    z.object({ context: ballotContext, after: id.nullable() }),
+    queryResponseSchema(z.object({ items: z.array(id).max(8), next: id.nullable() })),
+  ),
+  procedure: query(z.object({ context: ballotContext, caseId: id }), queryResponseSchema(procedureView)),
+  recordProcedure: command(
+    z.object({ context: ballotContext, request: procedureRequest }),
+    commandDataResponseSchema(id),
+  ),
+  connect: query(z.void(), queryResponseSchema(session)),
+  list: query(z.object({ context: ballotContext, after: id.nullable() }), queryResponseSchema(page)),
+  get: query(z.object({ context: ballotContext, proposalId: id }), queryResponseSchema(hearing)),
+  vote: command(vote, commandDataResponseSchema(id)),
+  close: command(close, commandDataResponseSchema(id)),
+});

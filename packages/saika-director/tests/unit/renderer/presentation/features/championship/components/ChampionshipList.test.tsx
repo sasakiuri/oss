@@ -24,7 +24,9 @@ function notifications() {
 }
 
 async function requestDelete(confirmed: boolean) {
-  render(<ChampionshipList onSelect={vi.fn()} onCreate={vi.fn()} />);
+  render(
+    <ChampionshipList onOpenBallotDesk={vi.fn()} onOpenReceiptDesk={vi.fn()} onSelect={vi.fn()} onCreate={vi.fn()} />,
+  );
   fireEvent.click(screen.getByRole('button', { name: 'Delete Spring Cup' }));
   await waitFor(() => expect(useConfirmDialogStore.getState().message).toBe('Delete this championship?'));
   if (confirmed) useConfirmDialogStore.getState().handleConfirm();
