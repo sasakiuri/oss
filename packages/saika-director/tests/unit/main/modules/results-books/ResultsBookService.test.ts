@@ -172,6 +172,19 @@ describe('ResultsBookService', () => {
     ]);
   });
 
+  it('rejects a stored finalization with an empty date when listing books', async () => {
+    const { service } = setup();
+    const book = (await service.generateBook(CHAMPIONSHIP_ID, 'Recorder')).books[0]!;
+    database!
+      .prepare(
+        `INSERT INTO results_book_finalizations (id, book_id, source_hash, statement, official_name, finalized_at)
+         VALUES (?, ?, ?, 'Approved', 'Recorder', '')`,
+      )
+      .run(crypto.randomUUID(), book.id, book.sourceHash);
+
+    await expect(service.getWorkspace(CHAMPIONSHIP_ID)).rejects.toThrow(RangeError);
+  });
+
   it('preserves signing identity through storage and rejects signing another official appointment', async () => {
     const actor = { id: '77777777-7777-4777-8777-777777777777', name: 'TD A' };
     const signing = new OfficialSigningPolicy({
