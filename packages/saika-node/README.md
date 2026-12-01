@@ -6,6 +6,12 @@ subsequent submissions, command results and evidence file content.
 
 ## Run the service
 
+Keep the live database on a local volume of its Node. On Windows and Linux, startup
+checks the resolved database location before opening SQLite or creating a writer lock. Use a separate
+local database at each venue and configure venue synchronization to exchange records.
+The same location check applies to the live source of a backup and to the destination
+of a restore. [SQLite WAL storage requirements](https://sqlite.org/wal.html)
+
 Use the repository's Node.js 24.16.0 and install the workspace dependencies. Start the
 service under a dedicated operating-system account. Give only that account access to
 the data directory and TLS private key. The service creates a new database in a directory

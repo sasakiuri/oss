@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { localLedgerPath } from './ledger-location.mjs';
 import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
@@ -197,9 +198,10 @@ async function writePrivateJson(path, value) {
 }
 
 export async function createArchive(database, destination) {
+  const source = localLedgerPath(database);
   return publishDirectory(destination, 'snapshot', async (stage) => {
     const target = join(stage, databaseName);
-    const live = new DatabaseSync(resolve(database), { readOnly: true });
+    const live = new DatabaseSync(source, { readOnly: true });
     let runtime;
     try {
       live.exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; PRAGMA busy_timeout=5000');
@@ -262,7 +264,7 @@ export async function restoreArchive(archive, destination) {
     throw new Error('Restore destination must be outside the archive');
   }
   const original = await verifyArchive(source);
-  return publishDirectory(target, 'recovery', async (stage) => {
+  return publishDirectory(localLedgerPath(target), 'recovery', async (stage) => {
     const data = join(stage, databaseName);
     // Copy bytes into a newly created file so an imported archive's ACL cannot be copied onto the recovered ledger.
     await pipeline(
