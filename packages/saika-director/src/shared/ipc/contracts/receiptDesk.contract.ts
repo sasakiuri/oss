@@ -4,7 +4,16 @@ import { z } from 'zod';
 
 export const receiptDeskId = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
 const id = receiptDeskId;
-export const receiptDeskContext = z.object({ origin: z.url(), workspaceId: id, meetId: id, principalId: id });
+export const receiptDeskContext = z.object({
+  origin: z.url(),
+  workspaceId: id,
+  meetId: id,
+  principalId: id,
+  serverPublicKeySha256: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
+});
 export const caseKinds = [
   'SCORE_PROTEST',
   'EST_COMPLAINT',

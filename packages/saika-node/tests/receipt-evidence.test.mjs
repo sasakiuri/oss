@@ -9,6 +9,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
+import { serverIdentityOptions } from '@sasakiuri/saika-protocol/v3/node-tls-identity';
 import { canonicalizeWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { NodeStore } from '../src/node-store.mjs';
 import { receiptEvidence } from '../src/receipt-evidence.mjs';
@@ -117,6 +118,30 @@ test('preserve and reconcile private paper records against a selected receipt ov
   };
   const submit = () => receiptEvidence('submit', { ...common, command: join(dir, 'filing.json') });
 
+  const serverKey = () =>
+    createHash('sha256')
+      .update(new X509Certificate(read('server.pem')).publicKey.export({ type: 'spki', format: 'der' }))
+      .digest('hex');
+  const pinProfiles = (pin) => {
+    for (const name of ['case-clerk.json', 'evidence-submitter.json'])
+      json(name, { ...JSON.parse(read(name)), serverPublicKeySha256: pin });
+  };
+  let httpRequests = 0;
+  const countRequests = () => httpRequests++;
+  server.on('request', countRequests);
+  pinProfiles('0'.repeat(64));
+  await assert.rejects(submit(), /TLS public key/);
+  assert.equal(httpRequests, 0);
+  pinProfiles('invalid pin');
+  await assert.rejects(submit(), /TLS public key/);
+  assert.equal(httpRequests, 0);
+  server.off('request', countRequests);
+  pinProfiles(serverKey());
+  const nameCheck = serverIdentityOptions(serverKey()).checkServerIdentity;
+  assert.equal(
+    nameCheck('unrelated.invalid', new X509Certificate(read('server.pem')).toLegacyObject()).code,
+    'ERR_TLS_CERT_ALTNAME_INVALID',
+  );
   write('document', 'different source supplied before archival');
   await assert.rejects(submit(), /does not match the document reference/);
   assert.deepEqual(store.blobs.list(workspaceId, principalId, null, 2), []);
@@ -289,6 +314,8 @@ test('preserve and reconcile private paper records against a selected receipt ov
     json(filename, { ...JSON.parse(read(filename)), origin: 'https://127.0.0.1:' + server.address().port });
   }
   write('document', file);
+  await assert.rejects(receiptEvidence('compare', compare), /TLS public key/);
+  pinProfiles(serverKey());
   assert.equal((await receiptEvidence('compare', compare)).comparison, 'MATCH');
   await assert.rejects(submit(), /not granted/);
   json('grants.json', [grants[0]]);

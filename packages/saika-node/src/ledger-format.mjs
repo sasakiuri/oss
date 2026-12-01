@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { createHash, X509Certificate } from 'node:crypto';
+import { certificatePublicKeySha256 } from '@sasakiuri/saika-protocol/v3/node-tls-identity';
 import { existsSync, realpathSync, statSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
@@ -68,8 +68,7 @@ function inspectInstallation(db, { workspaceId, meetId, mode }) {
 /** A read-only HTTPS host must not advertise a profile or public key used by the active service. */
 export function bindServiceIdentity(db, { mode, profileId, recoverySourceIdentity }, certificate) {
   if (typeof profileId !== 'string' || !uuid.test(profileId)) throw new Error('Invalid service profile.');
-  const publicKey = new X509Certificate(certificate).publicKey.export({ type: 'spki', format: 'der' });
-  const keyDigest = createHash('sha256').update(publicKey).digest('hex');
+  const keyDigest = certificatePublicKeySha256(certificate);
   if (mode === 'ACTIVE') {
     db.exec(`CREATE TABLE IF NOT EXISTS saika_active_service_identities (
       profile_id TEXT NOT NULL, key_sha256 TEXT NOT NULL, PRIMARY KEY(profile_id,key_sha256)
