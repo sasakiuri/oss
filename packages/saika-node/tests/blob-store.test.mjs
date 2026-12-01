@@ -94,6 +94,36 @@ test('resumes after restart, retries identical bytes, then exposes only the veri
   assert.throws(() => readOnly.begin(workspace, owner, upload('z'), expiresAt), { code: 'READ_ONLY_MODE' });
 });
 
+test('a paused evidence download lets a second connection checkpoint new filings and still returns the same original', (t) => {
+  const open = diskFixture(t),
+    writer = open();
+  writer.db.exec('PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0; PRAGMA busy_timeout=0');
+  const bytes = Buffer.from('first part, then the rest of the original');
+  const doc = upload(bytes);
+  writer.store.begin(workspace, owner, doc, expiresAt);
+  writer.store.put(workspace, owner, doc.uploadId, 0, bytes.length, bytes.subarray(0, 10));
+  writer.store.put(workspace, owner, doc.uploadId, 10, bytes.length, bytes.subarray(10));
+  writer.store.complete(workspace, owner, doc);
+  const reader = open({ readOnly: true }).store;
+  const stream = reader.content(workspace, owner, doc.expectedDigest).chunks;
+  try {
+    const first = stream.next();
+    assert.deepEqual(Buffer.from(first.value), bytes.subarray(0, 10));
+    const next = upload('a new receipt document');
+    writer.store.begin(workspace, owner, next, expiresAt);
+    assert.equal(writer.store.get(workspace, owner, next.uploadId).state, 'OPEN');
+    const checkpoint = writer.db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get();
+    assert.deepEqual({ ...checkpoint }, { busy: 0, log: 0, checkpointed: 0 });
+    assert.deepEqual(Buffer.concat([first.value, ...stream]), bytes);
+    writer.db
+      .prepare('DELETE FROM blob_chunks WHERE workspace=? AND upload_id=? AND start_byte=10')
+      .run(workspace, doc.uploadId);
+    assert.throws(() => [...reader.content(workspace, owner, doc.expectedDigest).chunks], { code: 'STORAGE_FAULT' });
+  } finally {
+    stream.return();
+  }
+});
+
 test('reports a storage fault on a full or read-only ledger and resumes from the committed offset', (t) => {
   const open = diskFixture(t);
   const { db, store } = open();
