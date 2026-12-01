@@ -291,6 +291,14 @@ unfinished, expired or quarantined transfer, and 1 indicates that the inspection
 could not be completed. Record any question about the signer or source separately
 in the case. A quarantined upload retains its state after release.
 
+If part of a document cannot be recovered, save the inspection JSON in a private
+file. The clerk can file that report with `receipt-evidence.mjs submit` as a
+`DOCUMENT` on the same case. Use the SHA-256 of the report file as the document
+digest and identify the missing material and its source in the submission text.
+Include the submission in the frozen case record. The appointed reviewer records
+what the fragment can establish and the reason for admitting or excluding it.
+Serving the decision leaves the original upload and its received length intact.
+
 To release a hold, submit `ReleaseEvidenceHold` with the same target and `holdId`,
 `expectedHoldRevision: "1"`, the deciding authority's `authorityDecisionId` and a reason.
 The local operator must verify that decision and the clearance of retention obligations
