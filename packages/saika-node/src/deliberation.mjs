@@ -144,13 +144,13 @@ export class DeliberationStore {
     requireValue(row, 'NOT_FOUND', 404);
     return { owner: row.owner, current: this.entries.project(w, JSON.parse(row.record)) };
   }
-  #assignments(w, meet, id) {
+  #assignments(w, meet, id, generation = null) {
     const rows = this.db
       .prepare(
         `SELECT record FROM authority_registry a WHERE workspace=? AND meet=? AND kind='appointments'
-      AND (? IS NULL OR id=?) AND version=(SELECT MAX(version) FROM authority_registry b WHERE b.workspace=a.workspace AND b.kind=a.kind AND b.id=a.id)`,
+      AND (? IS NULL OR id=?) AND version=COALESCE(?, (SELECT MAX(version) FROM authority_registry b WHERE b.workspace=a.workspace AND b.kind=a.kind AND b.id=a.id))`,
       )
-      .all(w, meet, id ?? null, id ?? null);
+      .all(w, meet, id ?? null, id ?? null, generation);
     return rows.map((row) => JSON.parse(row.record));
   }
   #active(record, scope) {
@@ -935,7 +935,11 @@ export class DeliberationStore {
             !existing.memberAppointmentIds.includes(x.newAppointmentId),
           'PANEL_REVISION_STALE',
         );
-        const oldPerson = this.#assignments(w, actor.meetId, x.oldAppointmentId)[0]?.personId;
+        const oldPin = existing.appointmentGenerations.find((pin) => pin.appointmentId === x.oldAppointmentId);
+        requireValue(oldPin, 'APPOINTMENT_GENERATION_STALE');
+        const oldMember = this.#assignments(w, actor.meetId, x.oldAppointmentId, BigInt(oldPin.generation))[0];
+        requireValue(oldMember, 'APPOINTMENT_MISSING');
+        const oldPerson = oldMember.personId;
         const newMember = this.#assignments(w, actor.meetId, x.newAppointmentId)[0];
         requireValue(newMember, 'APPOINTMENT_MISSING');
         p = {

@@ -372,6 +372,15 @@ identifies the previous ballot. The appointed closer submits `CloseBallot` with 
 observed ballot revision. Read its `ballot-cuts` resource and supply its ID and digest
 to `IssueDecision`. A later material submission requires a fresh review. Service, dispatch and application have their own records.
 
+If a member's term expires before issuance, the case stays pending. An official
+appointed to replace panel members records the outgoing and incoming appointments
+with `ReplacePanelMember`, including the prior panel revision, reason and evidence.
+The incoming appointment must cover the case. Record verified attendance, conflict
+review and the chair with `ConstitutePanel` under the same panel ID at its next
+revision. Prepare a fresh proposal on the case's current evidence and open its
+deliberation. Members vote again. The previous panel and its sealed ballots remain
+available for review by authorized officials.
+
 For a challenge to a decision that excludes ordinary appeals, route the appeal
 to the admissibility authority named in the original decision's adopted rules.
 If that authority's policy permits `SET_ADMISSIBILITY`, its appointed officials

@@ -244,6 +244,9 @@ export function setup(t, overrides = {}, noticeOptions = {}) {
     const cut = freeze(),
       p = proposal(cut, edit),
       snapshot = panel(cut);
+    return convene(cut, p, snapshot);
+  }
+  function convene(cut, p, snapshot) {
     const key = {
       proposalId: p.proposalId,
       panelRevision: snapshot.panelRevision,
@@ -360,6 +363,7 @@ export function setup(t, overrides = {}, noticeOptions = {}) {
     freeze,
     panel,
     proposal,
+    convene,
     open,
     register,
   };
