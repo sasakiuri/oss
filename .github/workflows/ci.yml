@@ -284,6 +284,9 @@ jobs:
         run: npm run ci:packages -- test
       - name: Test without duplicate coverage (other platforms)
         if: runner.os != 'Linux'
+        env:
+          # Bound concurrent disk-backed tests on the Windows runner.
+          VITEST_MAX_WORKERS: "2"
         run: npm run ci:packages -- test --without-coverage
       - name: Require coverage of changed code
         if: runner.os == 'Linux' && github.event_name == 'pull_request'
