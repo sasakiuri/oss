@@ -17,6 +17,7 @@ import {
   realpath,
   rename,
   rm,
+  stat,
   writeFile,
 } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -311,7 +312,32 @@ export async function createArchive(database, destination) {
   });
 }
 
-export async function verifyArchive(archive, expectedSha256, expectedDecisions = [], expectedReceipts = []) {
+async function compareStorage(database, snapshot, { workspaceId, meetId }) {
+  const source = localLedgerPath(database);
+  const [liveFile, archiveFile] = await Promise.all([stat(source, { bigint: true }), stat(snapshot, { bigint: true })]);
+  if (!liveFile.isFile()) throw new Error('Expected a regular ledger file');
+  const live = new DatabaseSync(source, { readOnly: true });
+  try {
+    live.exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON');
+    const identity = inspectLedger(live);
+    if (identity.workspaceId !== workspaceId || identity.meetId !== meetId)
+      throw new Error('Compared ledger belongs to a different workspace or meet');
+  } finally {
+    live.close();
+  }
+  // Different filesystems can be partitions or virtual disks backed by one physical device.
+  const filesystem =
+    !liveFile.dev || !archiveFile.dev ? 'UNKNOWN' : liveFile.dev === archiveFile.dev ? 'SAME' : 'DIFFERENT';
+  return { filesystem, independentStorageConfirmed: false };
+}
+
+export async function verifyArchive(
+  archive,
+  expectedSha256,
+  expectedDecisions = [],
+  expectedReceipts = [],
+  compareStorageWith,
+) {
   if (expectedSha256 !== undefined && (typeof expectedSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(expectedSha256)))
     throw new Error('Invalid expected archive digest');
   const snapshot = join(resolve(archive), 'snapshot');
@@ -341,6 +367,9 @@ export async function verifyArchive(archive, expectedSha256, expectedDecisions =
   if (!isDeepStrictEqual(inspectDatabase(file, expectedDecisions, expectedReceipts), manifest.metadata))
     throw new Error('Archive database metadata mismatch');
   // An external comparison is an observation by this verifier, never an assertion from the archive.
+  delete manifest.storageComparison;
+  if (compareStorageWith !== undefined)
+    manifest.storageComparison = await compareStorage(compareStorageWith, file, manifest.metadata);
   delete manifest.verifiedDecisions;
   delete manifest.verifiedReceipts;
   if (expectedReceipts.length) manifest.verifiedReceipts = expectedReceipts.map((record) => record.receiptNumber);
@@ -412,11 +441,15 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     } = parseArgs({
       options: {
         sha256: { type: 'string' },
+        'compare-storage-with': { type: 'string' },
         decision: { type: 'string', multiple: true, default: [] },
         receipt: { type: 'string', multiple: true, default: [] },
       },
       allowPositionals: true,
     });
+    const compareWith = values['compare-storage-with'];
+    if (compareWith !== undefined && (command !== 'verify' || !compareWith))
+      throw new Error('--compare-storage-with requires verify and a source ledger path');
     let result;
     if (
       command === 'create' &&
@@ -436,11 +469,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       const receipts = await loadRecords(values.receipt);
       result =
         command === 'verify'
-          ? await verifyArchive(args[0], values.sha256, decisions, receipts)
+          ? await verifyArchive(args[0], values.sha256, decisions, receipts, compareWith)
           : await restoreArchive(args[0], args[1], values.sha256, decisions, receipts);
     } else
       throw new Error(
-        'Usage: archive.mjs create DATABASE NEW_DIRECTORY | verify ARCHIVE [--sha256 DIGEST] [--decision FILE] [--receipt FILE] | restore ARCHIVE NEW_DIRECTORY [--sha256 DIGEST] [--decision FILE] [--receipt FILE]',
+        'Usage: archive.mjs create DATABASE NEW_DIRECTORY | verify ARCHIVE [--compare-storage-with DATABASE] [--sha256 DIGEST] [--decision FILE] [--receipt FILE] | restore ARCHIVE NEW_DIRECTORY [--sha256 DIGEST] [--decision FILE] [--receipt FILE]',
       );
     console.log(JSON.stringify(result, null, 2));
   } catch (error) {
