@@ -19,6 +19,12 @@ export class ApiError extends Error {
 
 export function problem(error, correlationId = randomUUID()) {
   if (error?.recordedProblem) return { status: error.status, body: error.recordedProblem };
+  // Extended SQLite result codes retain the primary code in the low byte.
+  if (
+    error?.code === 'ERR_SQLITE_ERROR' &&
+    [3, 8, 10, 13, 14].includes(error.errcode & 0xff) // PERM, READONLY, IOERR, FULL, CANTOPEN
+  )
+    error = new ApiError(503, 'STORAGE_FAULT', 'Ledger storage is unavailable. Check the saved record after recovery.');
   const known =
     Number.isInteger(error?.status) && typeof error?.code === 'string' && error.status >= 400 && error.status <= 599;
   const status = known ? error.status : 500;

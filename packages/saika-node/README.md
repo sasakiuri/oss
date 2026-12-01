@@ -162,6 +162,11 @@ The contract also defines operations reserved for later implementation.
   returned `next` as `after` for another page. Follow the same-node `href` for details.
   Clerk notes are available through their ledger outcome and its `recordDigest`.
 
+A ledger I/O failure, full disk, or loss of write access returns HTTP 503 with
+`STORAGE_FAULT`. Check the storage volume and the service account's access. Once
+storage is available, look up the original command ID or the upload's
+`acceptedOffset` before resending the same command or remaining bytes.
+
 ### Attach and compare a paper document
 
 A clerk can attach a scan, transcription or other original document to an existing case.
