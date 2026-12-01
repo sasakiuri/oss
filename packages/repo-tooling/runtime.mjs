@@ -127,6 +127,24 @@ export function resolveBinary(binary, cwd = process.cwd()) {
   return resolve(directory, bin);
 }
 
+// Next.js and Turborepo send usage reports unless told not to. A value already
+// set by the caller wins.
+const telemetryOptOut = {
+  NEXT_TELEMETRY_DISABLED: "1",
+  TURBO_TELEMETRY_DISABLED: "1",
+};
+
+export function toolEnvironment(
+  cwd = process.cwd(),
+  environment = process.env,
+) {
+  return {
+    ...telemetryOptOut,
+    ...environment,
+    PATH: `${resolve(repositoryRoot(cwd), "node_modules/.bin")}${delimiter}${resolve(upstreamRoot, "node_modules/.bin")}${delimiter}${environment.PATH ?? ""}`,
+  };
+}
+
 export function runTool(binary, args = [], { cwd = process.cwd() } = {}) {
   // External checkout files are not part of the consumer's Turbo cache key.
   if (binary === "turbo" && repositoryRoot(cwd) !== upstreamRoot) {
@@ -145,10 +163,7 @@ export function runTool(binary, args = [], { cwd = process.cwd() } = {}) {
     {
       cwd,
       stdio: "inherit",
-      env: {
-        ...process.env,
-        PATH: `${resolve(repositoryRoot(cwd), "node_modules/.bin")}${delimiter}${resolve(upstreamRoot, "node_modules/.bin")}${delimiter}${process.env.PATH ?? ""}`,
-      },
+      env: toolEnvironment(cwd),
     },
   );
   if (result.error) throw result.error;
