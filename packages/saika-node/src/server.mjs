@@ -82,7 +82,11 @@ function visibleResources(store, kind, principal) {
   if (permission === 'case-clerk' && kind === 'cases') {
     return {
       list: (after, limit) => store.cases.list(workspaceId, principal, after, limit),
-      get: (id) => store.entries.getCase(workspaceId, principal, id),
+      get: (id, revision) => {
+        if (revision === undefined) return store.entries.getCase(workspaceId, principal, id);
+        if (revision === '1') return store.cases.get(workspaceId, principal, id);
+        throw new ApiError(400, 'INVALID_REVISION');
+      },
     };
   }
   if (permission === 'case-clerk' && kind === 'ledger-outcomes') {
@@ -145,7 +149,8 @@ export function createNodeServer(config, tls, store) {
             }
             if (
               revision !== null &&
-              (!['authority-policies', 'appointments', 'procedure-bundles', 'rules', 'panels'].includes(id) ||
+              ((!['authority-policies', 'appointments', 'procedure-bundles', 'rules', 'panels'].includes(id) &&
+                !(id === 'cases' && principal.permission === 'case-clerk')) ||
                 path.length !== 6)
             )
               throw new ApiError(400, 'INVALID_REVISION');

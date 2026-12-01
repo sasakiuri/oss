@@ -481,6 +481,15 @@ ruling stops recovery before it creates the destination. The restore receipt's
 `verifiedDecisions` lists the IDs compared. Rulings without an independent copy
 and later service or application records require separate reconciliation.
 
+The filing clerk can retrieve the original intake at any time using
+`GET /api/v3/resources/cases/{id}?revision=1`. Keep the full JSON response independently.
+Pass one `--receipt FILE` per original when verifying or restoring a backup. The
+command checks the complete intake, including its receipt number, source paper
+reference, time evidence and clerk attribution. A missing or different receipt
+stops the restore before it creates the destination. The output lists the matched
+receipt numbers in `verifiedReceipts`. Later changes to the case require separate
+reconciliation.
+
 ## Exchange venue case registers
 
 An ACTIVE Node can replicate case register revisions to enrolled venues in the same

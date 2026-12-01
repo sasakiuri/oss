@@ -187,6 +187,8 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
   assert.equal((await call('GET', '/blobs/' + digest)).status, 404);
   const fixture = structuredClone(fixtures.find((f) => f.operation === 'RecordCaseReceipt').value.payload);
   fixture.scope.meetId = meetId;
+  const beforeFiling = join(dir, 'before-filing');
+  const beforeFilingManifest = await createArchive(join(dir, config.database), beforeFiling);
   const filing = command('RecordCaseReceipt', fixture);
   const received = await send(filing);
   assert.equal(received.status, 200, JSON.stringify(received.body));
@@ -232,6 +234,13 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
   );
   assert.equal((await call('GET', '/blobs/' + outcome.recordDigest)).status, 200);
   assert.equal((await call('GET', '/resources/cases/' + fixture.caseId)).body.caseRevision, '2');
+  const originalPath = '/resources/cases/' + fixture.caseId + '?revision=1';
+  assert.deepEqual(await call('GET', originalPath), { status: 200, body: record });
+  assert.equal((await call('GET', '/resources/cases/' + fixture.caseId + '?revision=2')).status, 400);
+  saveGrants({ ...grant, permission: 'case-clerk', principalId: randomUUID() });
+  assert.equal((await call('GET', originalPath)).status, 404);
+  saveGrants({ ...grant, permission: 'case-clerk' });
+
   const scope = fixture.scope;
   const approvedBundle = {
     bundleId: randomUUID(),
@@ -303,7 +312,27 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
       /Expected decision is missing/,
     );
     assert.equal(existsSync(restored), false);
-    const expected = ['--decision', decisionFile, '--decision', nextFile];
+    const receiptFile = join(dir, 'filing.json');
+    writeFileSync(receiptFile, JSON.stringify(record), { mode: 0o600 });
+    const differentFile = join(dir, 'different-filing.json');
+    writeFileSync(differentFile, JSON.stringify({ ...record, facts: 'A different account.' }), { mode: 0o600 });
+    assert.throws(() => compare('restore', backup, restored, '--receipt', differentFile), /Receipt differs/);
+    assert.equal(existsSync(restored), false);
+    assert.throws(
+      () =>
+        compare(
+          'restore',
+          beforeFiling,
+          restored,
+          '--sha256',
+          beforeFilingManifest.file.sha256,
+          '--receipt',
+          receiptFile,
+        ),
+      /Expected receipt is missing/,
+    );
+    assert.equal(existsSync(restored), false);
+    const expected = ['--decision', decisionFile, '--decision', nextFile, '--receipt', receiptFile];
     const checked = compare('verify', backup, '--sha256', manifest.file.sha256, ...expected);
     assert.deepEqual(
       checked.verifiedDecisions,
@@ -318,6 +347,8 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
       /Decision differs/,
     );
     const receipt = compare('restore', backup, restored, '--sha256', manifest.file.sha256, ...expected);
+    assert.deepEqual(checked.verifiedReceipts, [record.receiptNumber]);
+    assert.deepEqual(receipt.verifiedReceipts, checked.verifiedReceipts);
     assert.deepEqual(receipt.verifiedDecisions, checked.verifiedDecisions);
     assert.equal(receipt.state, 'RECOVERY_HOLD');
     assert.deepEqual(JSON.parse(readFileSync(join(restored, 'recovery', 'restore.json'))), receipt);

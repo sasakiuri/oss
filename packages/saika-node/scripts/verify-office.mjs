@@ -241,19 +241,37 @@ try {
   assert.equal(current.caseRevision, '1');
   assert.equal(current.admissibility, 'UNDECIDED');
   assert.equal((await call('commands/' + commandId)).resultRef.id, caseId);
-  const drill = JSON.parse(
-    execFileSync(
-      process.execPath,
-      [
-        '--no-global-search-paths',
-        '--import',
-        pathToFileURL(guard).href,
-        join(installed, 'packages/saika-node/src/recovery-drill.mjs'),
-        join(state, 'recovery-drill'),
-      ],
-      { encoding: 'utf8', env: { ...process.env, NODE_OPTIONS: '', NODE_PATH: '', NODE_COMPILE_CACHE: '' } },
-    ),
+  const runOfficeCli = (script, ...args) =>
+    JSON.parse(
+      execFileSync(
+        process.execPath,
+        [
+          '--no-global-search-paths',
+          '--import',
+          pathToFileURL(guard).href,
+          join(installed, 'packages/saika-node/src', script),
+          ...args,
+        ],
+        { encoding: 'utf8', env: { ...process.env, NODE_OPTIONS: '', NODE_PATH: '', NODE_COMPILE_CACHE: '' } },
+      ),
+    );
+  const independentReceipt = join(state, 'filing.json');
+  await writeFile(independentReceipt, JSON.stringify(await call('resources/cases/' + caseId + '?revision=1')), {
+    mode: 0o600,
+  });
+  const backupDirectory = join(state, 'office-backup');
+  const saved = runOfficeCli('archive.mjs', 'create', join(state, 'state.sqlite'), backupDirectory);
+  const checked = runOfficeCli(
+    'archive.mjs',
+    'verify',
+    backupDirectory,
+    '--sha256',
+    saved.file.sha256,
+    '--receipt',
+    independentReceipt,
   );
+  assert.deepEqual(checked.verifiedReceipts, [current.receiptNumber]);
+  const drill = runOfficeCli('recovery-drill.mjs', join(state, 'recovery-drill'));
   assert.equal(drill.state, 'RECOVERY_HOLD');
   assert.deepEqual(drill.recoveredOriginals, ['PAPER-001']);
   assert.deepEqual(drill.outsideBackup, ['PAPER-002']);
@@ -274,7 +292,7 @@ try {
     console.log(buildEvidence.trim());
   }
   console.log(
-    `${process.platform} ${process.arch}, Node ${process.versions.node}, ${files.length} regular files: SHA-256 and packaged manual links verified, fresh startup, mTLS filing, durable lookup after restart and offline recovery drill passed.`,
+    `${process.platform} ${process.arch}, Node ${process.versions.node}, ${files.length} regular files: SHA-256 and packaged manual links verified, fresh startup, mTLS filing, durable lookup after restart, archived filing comparison and offline recovery drill passed.`,
   );
 } finally {
   try {
