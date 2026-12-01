@@ -139,9 +139,14 @@ export const DEVICE_DEFINITIONS: readonly DeviceDefinition[] = [
       'BEAM_RIFLE_10M',
       'BEAM_PISTOL_10M',
     ],
-    adapter: 'MANUFACTURER',
   },
 ] as const;
+
+/** Resolves a canonical or legacy device ID to its static definition. */
+export function findTargetDeviceDefinition(deviceId: string | undefined): DeviceDefinition | undefined {
+  if (!deviceId) return undefined;
+  return DEVICE_DEFINITIONS.find((definition) => definition.id === deviceId || definition.aliases?.includes(deviceId));
+}
 
 /** Device ids, including legacy aliases, whose shots play the impact sound as soon as they are decoded. */
 export const IMMEDIATE_SHOT_FEEDBACK_DEVICE_IDS: ReadonlySet<string> = new Set(

@@ -2,11 +2,9 @@
 import {
   BPT216_DEVICE_ID,
   BPT216_RS232_DEVICE_ID,
-  DEVICE_DEFINITIONS,
   DISAG_RED_DOT_PISTOL_DEVICE_ID,
   DISAG_RED_DOT_RIFLE_DEVICE_ID,
   LEGACY_BP216_DEVICE_ID,
-  type DeviceDefinition,
 } from '@/shared/target/targetDevices';
 
 export const DISAG_RED_DOT_DEVICE_IDS = [DISAG_RED_DOT_RIFLE_DEVICE_ID, DISAG_RED_DOT_PISTOL_DEVICE_ID] as const;
@@ -41,13 +39,4 @@ export function getDisagRedDotTargetType(deviceId: string | undefined): DisagRed
     return 'PISTOL';
   }
   return null;
-}
-
-/** Resolves a canonical or legacy device ID to its static definition. */
-export function findTargetDeviceDefinition(deviceId: string | undefined): DeviceDefinition | undefined {
-  if (!deviceId) {
-    return undefined;
-  }
-
-  return DEVICE_DEFINITIONS.find((definition) => definition.id === deviceId || definition.aliases?.includes(deviceId));
 }

@@ -26,7 +26,7 @@ Windows 10 / 11の x64を主な動作対象とし、Linux は実験対象です�
 | DISAG             | RedDot Rifle / `DISAG_KT_RDT_ZIE_1_RIFLE`   |       9600 | 実装済み、実機検証待ち |
 | DISAG             | RedDot Pistol / `DISAG_KT_RDT_ZIE_1_PISTOL` |       9600 | 実装済み、実機検証待ち |
 
-SIUS、Meyton、Custom は内部定義を持ちますが、現行の接続画面には表示しません。競技種別の登録と、実機での受信・標的信号の出力は別の対応範囲です。
+v0.5.0 の接続対象は、表にある興東電子と DISAG RedDot の機器です。以前のバージョンで Custom などの対象外機器を設定していた場合は「Connection」で使用する機器とポートを選び直してください。
 
 受理するデータ、単位、通信異常への対応は機器ごとの仕様にまとめています。
 

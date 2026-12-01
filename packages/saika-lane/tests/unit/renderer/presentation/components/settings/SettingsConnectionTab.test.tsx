@@ -172,12 +172,10 @@ describe('SettingsConnectionTab', () => {
       expect(screen.getByTestId('device-selector')).toBeInTheDocument();
     });
 
-    it('offers KOHTO, DISAG and Custom CSV serial connections', () => {
+    it('offers only Kohto and DISAG RedDot connections', () => {
       render(<SettingsConnectionTab />);
 
-      expect(screen.getByTestId('manufacturer-options')).toHaveTextContent(
-        'KOHTO:Kohto Electronics,DISAG:DISAG,CUSTOM:Custom (CSV serial)',
-      );
+      expect(screen.getByTestId('manufacturer-options').textContent).toBe('KOHTO:Kohto Electronics,DISAG:DISAG RedDot');
     });
 
     it('displays the Connect button by default (disconnected state)', () => {
@@ -527,37 +525,20 @@ describe('SettingsConnectionTab', () => {
   });
 
   describe('device selection', () => {
-    it.each(['RIFLE_300M', 'PISTOL_50M'] as const)(
-      'preserves %s when restoring and selecting Custom input',
-      async (discipline) => {
-        useSessionStore.getState().setDiscipline(discipline);
-        mockUseDeviceList.mockReturnValue({
-          ...defaultDeviceListResult,
-          selectedDeviceId: 'CUSTOM',
-          deviceOptions: [
-            {
-              id: 'CUSTOM',
-              manufacturer: 'CUSTOM',
-              displayName: 'Custom',
-              baudRate: 9600,
-              supportedDisciplines: ['AIR_RIFLE_10M', 'RIFLE_300M', 'PISTOL_50M'],
-            },
-          ],
-        });
-        mockGetConnectionSettings.mockResolvedValueOnce({
-          portName: '/dev/ttyUSB0',
-          manufacturer: 'CUSTOM',
-          deviceId: 'CUSTOM',
-        });
-        render(<SettingsConnectionTab />);
-        await waitFor(() => expect(screen.getByTestId('selected-manufacturer')).toHaveTextContent('CUSTOM'));
-        fireEvent.click(screen.getByTestId('device-select-trigger'));
-        expect(mockSelectDevice).toHaveBeenCalledWith('CUSTOM');
-        fireEvent.click(screen.getByText('Connect'));
-        await waitFor(() => expect(mockConnect).toHaveBeenCalledWith('/dev/ttyUSB0', 'CUSTOM', 'CUSTOM', 9600));
-        await waitFor(() => expect(mockSaveUserPreferences).toHaveBeenCalledWith({ discipline }));
-      },
-    );
+    it.each([
+      ['CUSTOM', 'CUSTOM'],
+      ['SIUS', 'HS10'],
+      ['MEYTON', 'MEYTON_DEFAULT'],
+      ['DISAG', 'DISAG_DEFAULT'],
+    ] as const)('leaves the old %s port unselected and retains saved settings', async (manufacturer, deviceId) => {
+      mockGetConnectionSettings.mockResolvedValueOnce({ portName: '/dev/ttyUSB0', manufacturer, deviceId });
+      render(<SettingsConnectionTab />);
+      await waitFor(() => expect(mockGetConnectionSettings).toHaveBeenCalled());
+      expect(screen.getByTestId('selected-port')).toBeEmptyDOMElement();
+      expect(screen.getByText('Connect')).toBeDisabled();
+      expect(mockConnect).not.toHaveBeenCalled();
+      expect(mockSaveConnectionSettings).not.toHaveBeenCalled();
+    });
 
     it('selects the chosen device through the device list', () => {
       render(<SettingsConnectionTab />);
@@ -597,6 +578,30 @@ describe('SettingsConnectionTab', () => {
       await waitFor(() => {
         expect(mockSetSelectedDeviceId).toHaveBeenCalledWith('MT201');
       });
+    });
+
+    it('restores the current Kohto model from its saved BP216 alias', async () => {
+      mockUseDeviceList.mockReturnValue({
+        ...defaultDeviceListResult,
+        deviceOptions: [
+          ...defaultDeviceListResult.deviceOptions,
+          {
+            id: 'BPT216',
+            manufacturer: 'KOHTO',
+            displayName: 'BPT-216',
+            baudRate: 115200,
+            supportedDisciplines: ['BEAM_PISTOL_10M'],
+          },
+        ],
+      });
+      mockGetConnectionSettings.mockResolvedValueOnce({
+        manufacturer: 'KOHTO',
+        deviceId: 'BP216',
+        portName: '/dev/ttyUSB1',
+      });
+      render(<SettingsConnectionTab />);
+      await waitFor(() => expect(mockSetSelectedDeviceId).toHaveBeenCalledWith('BPT216'));
+      expect(screen.getByTestId('selected-port')).toHaveTextContent('/dev/ttyUSB1');
     });
 
     it('restores a saved DISAG RedDot selection after loading DISAG devices', async () => {

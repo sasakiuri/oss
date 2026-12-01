@@ -198,6 +198,8 @@ describe('USBConnectionManager', () => {
 
   describe('connect()', () => {
     it.each([
+      { manufacturer: TargetManufacturer.custom(), deviceId: 'CUSTOM' },
+      { manufacturer: TargetManufacturer.custom() },
       { manufacturer: TargetManufacturer.sius(), deviceId: 'HS10' },
       { manufacturer: TargetManufacturer.meyton(), deviceId: 'MEYTON_DEFAULT' },
       { manufacturer: TargetManufacturer.kohto(), deviceId: 'unknown-model' },
@@ -209,7 +211,7 @@ describe('USBConnectionManager', () => {
     });
 
     it('keeps an active connection intact when a replacement device is unavailable', async () => {
-      await manager.connect({ portName: 'COM3', manufacturer: TargetManufacturer.custom() });
+      await manager.connect({ portName: 'COM3', manufacturer: TargetManufacturer.kohto(), deviceId: 'MT201' });
       const port = mockPortInstance;
       await expect(
         manager.connect({ portName: 'COM4', manufacturer: TargetManufacturer.sius(), deviceId: 'HS10' }),
@@ -223,7 +225,8 @@ describe('USBConnectionManager', () => {
     it('should connect successfully', async () => {
       const config: USBConnectionConfig = {
         portName: 'COM3',
-        manufacturer: TargetManufacturer.custom(),
+        manufacturer: TargetManufacturer.kohto(),
+        deviceId: 'MT201',
         baudRate: 9600,
       };
 
@@ -240,7 +243,8 @@ describe('USBConnectionManager', () => {
     it('should apply default connection settings correctly', async () => {
       const config: USBConnectionConfig = {
         portName: 'COM3',
-        manufacturer: TargetManufacturer.custom(),
+        manufacturer: TargetManufacturer.kohto(),
+        deviceId: 'MT201',
       };
 
       await manager.connect(config);
@@ -258,7 +262,8 @@ describe('USBConnectionManager', () => {
     it('should apply custom connection settings correctly', async () => {
       const config: USBConnectionConfig = {
         portName: 'COM3',
-        manufacturer: TargetManufacturer.custom(),
+        manufacturer: TargetManufacturer.kohto(),
+        deviceId: 'MT201',
         baudRate: 115200,
         dataBits: 7,
         stopBits: 2,
@@ -566,7 +571,8 @@ describe('USBConnectionManager', () => {
     it('should disconnect successfully', async () => {
       const config: USBConnectionConfig = {
         portName: 'COM3',
-        manufacturer: TargetManufacturer.custom(),
+        manufacturer: TargetManufacturer.kohto(),
+        deviceId: 'MT201',
       };
 
       await manager.connect(config);
@@ -578,7 +584,8 @@ describe('USBConnectionManager', () => {
     it('should remove port listeners on disconnect', async () => {
       const config: USBConnectionConfig = {
         portName: 'COM3',
-        manufacturer: TargetManufacturer.custom(),
+        manufacturer: TargetManufacturer.kohto(),
+        deviceId: 'MT201',
       };
 
       await manager.connect(config);
@@ -601,7 +608,8 @@ describe('USBConnectionManager', () => {
     it('should remove port listeners on reconnect', async () => {
       const config: USBConnectionConfig = {
         portName: 'COM3',
-        manufacturer: TargetManufacturer.custom(),
+        manufacturer: TargetManufacturer.kohto(),
+        deviceId: 'MT201',
       };
 
       await manager.connect(config);
@@ -616,7 +624,8 @@ describe('USBConnectionManager', () => {
     it('should discard partial direct-stream data before reconnecting', async () => {
       await manager.connect({
         portName: 'COM3',
-        manufacturer: TargetManufacturer.custom(),
+        manufacturer: TargetManufacturer.kohto(),
+        deviceId: 'MT201',
       });
       mockDataParserInstance.clearBuffer.mockClear();
 
@@ -753,7 +762,8 @@ describe('USBConnectionManager', () => {
     it('should return CONNECTED status while connected', async () => {
       const config: USBConnectionConfig = {
         portName: 'COM3',
-        manufacturer: TargetManufacturer.custom(),
+        manufacturer: TargetManufacturer.kohto(),
+        deviceId: 'MT201',
       };
 
       await manager.connect(config);
@@ -791,7 +801,8 @@ describe('USBConnectionManager', () => {
       it('should invoke callback when connection is established', async () => {
         const config: USBConnectionConfig = {
           portName: 'COM3',
-          manufacturer: TargetManufacturer.custom(),
+          manufacturer: TargetManufacturer.kohto(),
+          deviceId: 'MT201',
         };
 
         const callback = vi.fn();
@@ -813,7 +824,8 @@ describe('USBConnectionManager', () => {
       it('should not invoke callback for an explicit disconnect', async () => {
         const config: USBConnectionConfig = {
           portName: 'COM3',
-          manufacturer: TargetManufacturer.custom(),
+          manufacturer: TargetManufacturer.kohto(),
+          deviceId: 'MT201',
         };
 
         const callback = vi.fn();
@@ -830,7 +842,8 @@ describe('USBConnectionManager', () => {
       it('should unsubscribe the listener using the unsubscribe function', async () => {
         const config: USBConnectionConfig = {
           portName: 'COM3',
-          manufacturer: TargetManufacturer.custom(),
+          manufacturer: TargetManufacturer.kohto(),
+          deviceId: 'MT201',
         };
 
         const callback = vi.fn();

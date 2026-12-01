@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { findTargetDeviceDefinition } from './targetDeviceDefinitions';
+import { findTargetDeviceDefinition } from '@/shared/target/targetDevices';
 
 /** The adapter lookups that decide whether a manufacturer or device can be connected. */
 export interface TargetAdapterAvailability {

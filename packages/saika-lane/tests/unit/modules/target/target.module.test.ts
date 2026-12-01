@@ -30,10 +30,10 @@ describe('target.module', () => {
       }).not.toThrow();
     });
 
-    it('should register CUSTOM adapter', () => {
+    it('keeps the custom serial reader disabled', () => {
       targetModule.register({ adapterRegistry });
 
-      expect(adapterRegistry.registerAdapter).toHaveBeenCalledWith('CUSTOM', expect.any(Object));
+      expect(adapterRegistry.registerAdapter).not.toHaveBeenCalledWith('CUSTOM', expect.any(Object));
     });
 
     it('should register KOHTO adapter', () => {
@@ -62,10 +62,10 @@ describe('target.module', () => {
       expect(adapterRegistry.registerDeviceAdapter).toHaveBeenCalledWith('BP216', expect.any(BPT216Adapter));
     });
 
-    it('should assign CUSTOM device to CUSTOM adapter', () => {
+    it('does not enable a custom device through its saved ID', () => {
       targetModule.register({ adapterRegistry });
 
-      expect(adapterRegistry.assignDeviceAdapter).toHaveBeenCalledWith('CUSTOM', 'CUSTOM');
+      expect(adapterRegistry.assignDeviceAdapter).not.toHaveBeenCalledWith('CUSTOM', 'CUSTOM');
     });
 
     it('should assign both supported RedDot profiles to the DISAG adapter', () => {
@@ -77,10 +77,10 @@ describe('target.module', () => {
       expect(adapterRegistry.assignDeviceAdapter).not.toHaveBeenCalledWith('RDT_ZIE1_PISTOL', 'DISAG');
     });
 
-    it('should register 3 manufacturer adapters total', () => {
+    it('registers the two supported manufacturers', () => {
       targetModule.register({ adapterRegistry });
 
-      expect(adapterRegistry.registerAdapter).toHaveBeenCalledTimes(3);
+      expect(adapterRegistry.registerAdapter).toHaveBeenCalledTimes(2);
     });
 
     it('registers a device adapter for every definition that declares one, and none for the others', () => {
@@ -93,7 +93,6 @@ describe('target.module', () => {
           ['MT201', 'KOHTO'],
           ['DISAG_KT_RDT_ZIE_1_RIFLE', 'DISAG'],
           ['DISAG_KT_RDT_ZIE_1_PISTOL', 'DISAG'],
-          ['CUSTOM', 'CUSTOM'],
         ]),
       );
       expect(registered.sort()).toEqual(['BP216', 'BPT216', 'BPT216_RS232']);
@@ -102,10 +101,10 @@ describe('target.module', () => {
       ).toBe(1);
     });
 
-    it('should assign 4 manufacturer-backed device adapters total', () => {
+    it('assigns three manufacturer-backed device adapters', () => {
       targetModule.register({ adapterRegistry });
 
-      expect(adapterRegistry.assignDeviceAdapter).toHaveBeenCalledTimes(4);
+      expect(adapterRegistry.assignDeviceAdapter).toHaveBeenCalledTimes(3);
       expect(adapterRegistry.registerDeviceAdapter).toHaveBeenCalledTimes(3);
     });
   });

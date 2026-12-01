@@ -3,7 +3,6 @@ import type { ModuleDefinition } from '@/main/composition/ModuleDefinition';
 import { DEVICE_DEFINITIONS } from '@/shared/target/targetDevices';
 
 import { BPT216Adapter } from './adapters/BPT216Adapter';
-import { CustomAdapter } from './adapters/CustomAdapter';
 import { DisagAdapter } from './adapters/DisagAdapter';
 import { MT201Adapter } from './adapters/MT201Adapter';
 import { TargetManufacturer } from './domain/TargetManufacturer';
@@ -15,7 +14,6 @@ export const targetModule: ModuleDefinition<TargetDeps> = {
   deps: ['adapterRegistry'] as const,
   register({ adapterRegistry }) {
     // Register by manufacturer ID
-    adapterRegistry.registerAdapter(TargetManufacturer.custom().value, new CustomAdapter());
     adapterRegistry.registerAdapter(TargetManufacturer.disag().value, new DisagAdapter());
     adapterRegistry.registerAdapter(TargetManufacturer.kohto().value, new MT201Adapter());
 
