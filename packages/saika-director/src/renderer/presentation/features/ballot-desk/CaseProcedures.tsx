@@ -74,18 +74,20 @@ function makeRequest(record: ProcedureView, op: Operation, form: HTMLFormElement
         caseId,
         expectedCaseRevision,
         decisionId: record.decisionHeadId,
-        closure: value('closure'),
+        closure: record.deskActions.canCloseResolved ? 'RESOLVED' : value('closure'),
         reason,
         noticeIds: record.deskActions.noticeIds,
         applicationBarrierId: record.deskActions.applicationBarrierId,
-        handover: {
-          referralId: record.referral?.referralId,
-          responsiblePersonId: value('person'),
-          nextAction: value('nextAction'),
-          outstandingObligations: lines('outstanding'),
-          acceptanceEvidence: readEvidenceRefs(value('acceptance')),
-          notificationEvidence: readEvidenceRefs(value('notification')),
-        },
+        ...(!record.deskActions.canCloseResolved && {
+          handover: {
+            referralId: record.referral?.referralId,
+            responsiblePersonId: value('person'),
+            nextAction: value('nextAction'),
+            outstandingObligations: lines('outstanding'),
+            acceptanceEvidence: readEvidenceRefs(value('acceptance')),
+            notificationEvidence: readEvidenceRefs(value('notification')),
+          },
+        }),
       };
   }
   const action = procedureAction.safeParse({ operation: op, payload });
@@ -158,7 +160,7 @@ function ProcedureForm({
             </Field>
           </>
         )}
-        {operation === 'CloseProcedureCase' && (
+        {operation === 'CloseProcedureCase' && actions.canCloseHandover && (
           <>
             <Field label="Closure">
               <select name="closure" className={blockInputClass}>
@@ -233,7 +235,9 @@ export function CaseProcedures({ session }: { session: BallotSession }) {
   if (available?.routePolicyIds.length) operations.push('RouteCase');
   if (available?.canLink) operations.push('LinkCases');
   if (available?.referralAuthorities.length) operations.push('ReferToExternalAuthority');
-  if (available?.canCloseHandover) operations.push('CloseProcedureCase');
+  if (available?.canCloseHandover || available?.canCloseResolved) operations.push('CloseProcedureCase');
+  const actionName = (op: Operation) =>
+    op === 'CloseProcedureCase' && available?.canCloseResolved ? 'Close resolved case' : names[op];
   return (
     <section className="space-y-3 border-t border-vscode-border pt-4" aria-label="Case procedures">
       <Button
@@ -301,7 +305,7 @@ export function CaseProcedures({ session }: { session: BallotSession }) {
                         setError('');
                       }}
                     >
-                      {names[op]}
+                      {actionName(op)}
                     </Button>
                   ))}
                 </>
@@ -324,7 +328,15 @@ export function CaseProcedures({ session }: { session: BallotSession }) {
               )}
               {pending && (
                 <div className="space-y-2">
-                  <h3 className="font-semibold">Review {names[pending.action.operation].toLowerCase()}</h3>
+                  <h3 className="font-semibold">Review {actionName(pending.action.operation).toLowerCase()}</h3>
+                  {pending.action.operation === 'CloseProcedureCase' &&
+                    pending.action.payload.closure === 'RESOLVED' && (
+                      <div>
+                        <p>Decision {pending.action.payload.decisionId}</p>
+                        <p>Service records · {pending.action.payload.noticeIds.join(', ')}</p>
+                        <p>Closure reason · {pending.action.payload.reason}</p>
+                      </div>
+                    )}
                   {pending.action.operation === 'CloseProcedureCase' && record.referral && (
                     <p>
                       Transfer to {record.referral.authorityName} · Referral {record.referral.referralId}

@@ -8888,7 +8888,7 @@
                 "$ref": "#/$defs/Id"
               },
               "minItems": 0,
-              "maxItems": 128
+              "maxItems": 1000
             },
             "applicationBarrierId": {
               "anyOf": [
@@ -12245,35 +12245,99 @@
       "additionalProperties": false
     },
     "CaseClosure": {
-      "type": "object",
-      "properties": {
-        "closure": {
-          "enum": [
-            "REFERRED",
-            "CLOSED_UNRESOLVED"
-          ]
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "closure": {
+              "enum": [
+                "REFERRED",
+                "CLOSED_UNRESOLVED"
+              ]
+            },
+            "reason": {
+              "$ref": "#/$defs/Reason"
+            },
+            "closedByPersonId": {
+              "$ref": "#/$defs/Id"
+            },
+            "closedAt": {
+              "$ref": "#/$defs/Timestamp"
+            },
+            "handover": {
+              "$ref": "#/$defs/CaseHandover"
+            }
+          },
+          "required": [
+            "closure",
+            "reason",
+            "closedByPersonId",
+            "closedAt",
+            "handover"
+          ],
+          "additionalProperties": false
         },
-        "reason": {
-          "$ref": "#/$defs/Reason"
-        },
-        "closedByPersonId": {
-          "$ref": "#/$defs/Id"
-        },
-        "closedAt": {
-          "$ref": "#/$defs/Timestamp"
-        },
-        "handover": {
-          "$ref": "#/$defs/CaseHandover"
+        {
+          "type": "object",
+          "properties": {
+            "closure": {
+              "const": "RESOLVED"
+            },
+            "reason": {
+              "$ref": "#/$defs/Reason"
+            },
+            "closedByPersonId": {
+              "$ref": "#/$defs/Id"
+            },
+            "closedAt": {
+              "$ref": "#/$defs/Timestamp"
+            },
+            "decisionId": {
+              "$ref": "#/$defs/Id"
+            },
+            "decisionRevision": {
+              "$ref": "#/$defs/Counter"
+            },
+            "statusRevision": {
+              "$ref": "#/$defs/Counter"
+            },
+            "applicationBarrierId": {
+              "$ref": "#/$defs/Id"
+            },
+            "applicationReceiptIds": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Id"
+              },
+              "minItems": 1,
+              "maxItems": 256,
+              "uniqueItems": true
+            },
+            "noticeIds": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Id"
+              },
+              "minItems": 1,
+              "maxItems": 1000,
+              "uniqueItems": true
+            }
+          },
+          "required": [
+            "closure",
+            "reason",
+            "closedByPersonId",
+            "closedAt",
+            "decisionId",
+            "decisionRevision",
+            "statusRevision",
+            "applicationBarrierId",
+            "applicationReceiptIds",
+            "noticeIds"
+          ],
+          "additionalProperties": false
         }
-      },
-      "required": [
-        "closure",
-        "reason",
-        "closedByPersonId",
-        "closedAt",
-        "handover"
-      ],
-      "additionalProperties": false
+      ]
     },
     "CaseDeskActions": {
       "type": "object",
@@ -12328,6 +12392,9 @@
             "APPLIED",
             "MANUAL_RECONCILIATION_REQUIRED"
           ]
+        },
+        "canCloseResolved": {
+          "type": "boolean"
         }
       },
       "required": [

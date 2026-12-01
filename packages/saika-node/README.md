@@ -230,6 +230,13 @@ appointed for `ConfirmDecisionApplication` submits all the receipt IDs together.
 The Node checks the issued case revision and clears the restriction. The original
 case evidence, results and service records retain their own revisions.
 
+After service, open the case in Director and choose **Close resolved case**.
+Review the decision and service references, enter the reason and confirm.
+Closure requires a current appointment, confirmed receipt by every required
+recipient, the same case revision used for reconciliation, and no outstanding
+appeal or applicable deadline review. The closure record preserves the decision
+and status revisions, application receipts, service records, reason and official.
+
 The Director ballot desk reads the authenticated official’s `personId` from
 `GET /api/v3/capabilities`. It pins that identity with `If-Saika-Person` on
 subsequent requests. A changed identity returns HTTP 412. The `viewer` on each

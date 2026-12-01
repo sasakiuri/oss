@@ -99,13 +99,27 @@ export const deskReceipt = facts.extend({
     })
     .optional(),
   closureRecord: z
-    .object({
-      closure: z.enum(['REFERRED', 'CLOSED_UNRESOLVED']),
-      reason: text,
-      closedByPersonId: id,
-      closedAt: timestamp,
-      handover: caseHandover,
-    })
+    .discriminatedUnion('closure', [
+      z.object({
+        closure: z.enum(['REFERRED', 'CLOSED_UNRESOLVED']),
+        reason: text,
+        closedByPersonId: id,
+        closedAt: timestamp,
+        handover: caseHandover,
+      }),
+      z.object({
+        closure: z.literal('RESOLVED'),
+        reason: text,
+        closedByPersonId: id,
+        closedAt: timestamp,
+        decisionId: id,
+        decisionRevision: revision,
+        statusRevision: revision,
+        applicationBarrierId: id,
+        applicationReceiptIds: z.array(id).min(1).max(256),
+        noticeIds: z.array(id).min(1).max(1000),
+      }),
+    ])
     .optional(),
   received: time,
   caseRevision: revision,
