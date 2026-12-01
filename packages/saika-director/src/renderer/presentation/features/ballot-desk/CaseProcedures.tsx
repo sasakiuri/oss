@@ -331,6 +331,15 @@ export function CaseProcedures({ session }: { session: BallotSession }) {
         <>
           <ReceiptDetails record={record} />
           <p>Case revision {record.caseRevision}</p>
+          {record.deskActions.latestTranslationCorrectionId && (
+            <section aria-label="Translation correction">
+              <p>Corrected translation · Entry {record.deskActions.latestTranslationCorrectionId}</p>
+              <p>
+                Check the original and available translations for changes to the reasons, what recipients understood,
+                and any applicable deadline.
+              </p>
+            </section>
+          )}
           {record.caseKind === 'APPEAL' &&
             (available?.appealReview ? (
               <section aria-label="Appeal procedure" className="space-y-1">

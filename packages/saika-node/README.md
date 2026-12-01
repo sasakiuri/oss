@@ -190,6 +190,16 @@ reported to have decided, the claimed time and its basis, and a summary in
 and command for each witness account. The clerk can read both accounts in
 Director's case history while their authenticity is under review.
 
+For a translation, file each revision as a separate party submission. Keep the
+source and target languages, translator, revision, confirmation and original digest
+with the translated text. The original can be a verified document covering the
+case, the original filing payload or canonical receipt, or a native entry from
+the same case. Director shows each native entry's digest in the case history.
+The clerk can receive a translation while the original is missing. Freezing
+the evidence then requires the original and all filed translations. The assigned
+official's case view identifies the latest correction outside the issued decision's
+evidence, including corrections received after service.
+
 ```sh
 node packages/saika-node/src/receipt-evidence.mjs submit --clerk clerk.json --submitter evidence.json --file paper-scan.pdf --command filing.json
 node packages/saika-node/src/receipt-evidence.mjs compare --clerk clerk.json --submitter evidence.json --file returned-scan.pdf --case CASE_UUID --entry ENTRY_UUID

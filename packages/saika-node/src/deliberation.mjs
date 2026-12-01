@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { isDeepStrictEqual } from 'node:util';
+import { createHash } from 'node:crypto';
 import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
 import { historicalNoticePolicy, pinNoticePolicy, recordDecisionNotice } from './decision-notices.mjs';
 import { applyDecisionEffects } from './decision-application.mjs';
@@ -710,6 +711,25 @@ export class DeliberationStore {
       .prepare('INSERT INTO procedure_commands VALUES (?,?,?,?,?,?,?)')
       .run(w, id, commandId, actor.personId, actor.principalId, new Date(this.clock()).toISOString(), bytes);
   }
+  #verifyTranslationSources(w, owner, current, entries, material) {
+    const originals = new Set(material.flatMap((item) => (item.translation ? [item.translation.originalDigest] : [])));
+    if (!originals.size) return;
+    const receipt = this.db
+      .prepare('SELECT record,receipt_digest FROM case_receipts WHERE workspace=? AND case_id=?')
+      .get(w, current.caseId);
+    originals.delete(receipt.receipt_digest);
+    originals.delete(digest(JSON.parse(receipt.record)));
+    for (const entry of entries)
+      originals.delete('sha256:' + createHash('sha256').update(entry.record_bytes).digest('hex'));
+    for (const original of originals) {
+      try {
+        this.blobs.content(w, owner, original, current.scope);
+      } catch (error) {
+        if (error.code === 'NOT_FOUND') throw new ApiError(409, 'TRANSLATION_ORIGINAL_UNAVAILABLE');
+        throw error;
+      }
+    }
+  }
   #command(w, actor, cmd, bytes) {
     validateRecord(cmd.operation + 'Command', cmd);
     requireValue(w === cmd.workspaceId, 'NOT_FOUND', 404);
@@ -863,6 +883,7 @@ export class DeliberationStore {
         'EVIDENCE_LIST_INCOMPLETE',
       );
       const material = [current, ...entries.map((e) => JSON.parse(Buffer.from(e.record_bytes)))];
+      this.#verifyTranslationSources(w, ctx.owner, current, entries, material);
       for (const item of material) {
         const refs = [
           ...(item.evidenceRefs ?? []),
@@ -1394,7 +1415,22 @@ export class DeliberationStore {
   }
   caseDesk(w, actor, id) {
     const current = this.get(w, actor, 'cases', id);
+    const reviewedRevision = current.decisionHeadId
+      ? this.#row(w, 'decisions', current.decisionHeadId).value.proposal.expectedCaseRevision
+      : '0';
+    const correction =
+      this.entries.available &&
+      this.db
+        .prepare(
+          `SELECT entry_id FROM case_entries
+      WHERE workspace=? AND case_id=? AND revision>? AND operation='RecordPartySubmission'
+      AND json_extract(CAST(record_bytes AS TEXT),'$.submissionKind')='TRANSLATION'
+      AND json_extract(CAST(record_bytes AS TEXT),'$.translation.translationRevision')!='1'
+      ORDER BY revision DESC LIMIT 1`,
+        )
+        .get(w, id, BigInt(reviewedRevision));
     const actions = {
+      ...(correction && { latestTranslationCorrectionId: correction.entry_id }),
       ...(current.decisionHeadId && {
         decisionEffectStatus: this.#row(w, 'decision-status', current.decisionHeadId).value.effectStatus,
       }),

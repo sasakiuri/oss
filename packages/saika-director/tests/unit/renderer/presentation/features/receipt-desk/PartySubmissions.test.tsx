@@ -36,6 +36,7 @@ function fill(text: string, kind: string) {
 function historyEntry(submission: PartyCommand, revision: string): ReceiptHistoryEntry {
   return {
     revision,
+    recordDigest: 'sha256:' + '0'.repeat(64),
     record: {
       ...submission.payload,
       workspaceId: id,
@@ -116,6 +117,7 @@ it('shows contradictory accounts of an external decision as separate unverified 
   const claimedAt = '2026-12-01T03:00:00Z';
   const entries = ['The request was granted.', 'The request was deferred.'].map((summary, index) => ({
     revision: String(index + 2),
+    recordDigest: 'sha256:' + String(index + 3).repeat(64),
     record: {
       operation: 'RecordExternalDecisionEvidence',
       workspaceId: id,
