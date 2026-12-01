@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
-import { randomUUID as id } from 'node:crypto';
+import { createHash, randomUUID as id } from 'node:crypto';
 import test from 'node:test';
 import { setup, sample } from './support/deliberation.mjs';
 
@@ -388,4 +388,100 @@ test('an unresolved personal conflict and an ended individual appointment preven
     endReason: 'End of assignment',
   });
   assert.throws(() => issue({ individualAppointmentGeneration: '2' }), { code: 'MANDATE_REQUIRED' });
+});
+
+test('a corrected translation keeps both versions and requires an available original before freezing the case', (t) => {
+  const f = setup(t);
+  f.route();
+  const bytes = Buffer.from('The oral response was: the request is deferred.');
+  const originalDigest = 'sha256:' + createHash('sha256').update(bytes).digest('hex');
+  const sampleEntry = sample('RecordPartySubmission');
+  const file = (text, revision, original = originalDigest) => {
+    const cmd = {
+      commandId: id(),
+      operation: 'RecordPartySubmission',
+      payload: {
+        ...sampleEntry,
+        caseId: f.caseId,
+        expectedCaseRevision: f.entries.getCase(f.workspace, f.clerk, f.caseId).caseRevision,
+        text,
+        translation: {
+          ...sampleEntry.translation,
+          originalDigest: original,
+          translationRevision: revision,
+          confirmation: 'CONFIRMED',
+        },
+      },
+    };
+    return f.entries.append(f.workspace, f.clerk, cmd, Buffer.from(JSON.stringify(cmd))).id;
+  };
+  const freeze = (...partySubmissionIds) =>
+    f.get(
+      f.apply('FreezeCaseRecord', {
+        caseId: f.caseId,
+        scope: f.scope,
+        expectedCaseRevision: f.entries.getCase(f.workspace, f.clerk, f.caseId).caseRevision,
+        evidenceIds: [],
+        partySubmissionIds,
+      }),
+    );
+  const first = file('The request is declined.', '1');
+  assert.throws(() => freeze(first), { code: 'TRANSLATION_ORIGINAL_UNAVAILABLE' });
+  const upload = (owner, scope) => {
+    const source = {
+      uploadId: id(),
+      scope,
+      expectedDigest: originalDigest,
+      expectedSize: String(bytes.length),
+      mediaType: 'text/plain',
+    };
+    f.blobs.begin(f.workspace, owner, source, new Date(Date.now() + 60000).toISOString());
+    f.blobs.put(f.workspace, owner, source.uploadId, 0, bytes.length, bytes);
+    f.blobs.complete(f.workspace, owner, source);
+  };
+  upload(id(), f.scope);
+  upload(f.clerk.principalId, { ...f.scope, coverage: 'EVENTS', eventIds: [id()] });
+  assert.throws(() => freeze(first), { code: 'TRANSLATION_ORIGINAL_UNAVAILABLE' });
+  upload(f.clerk.principalId, f.scope);
+  const prior = freeze(first);
+  const correction = file('The request is deferred.', '2');
+  assert.equal(
+    f.store.caseDesk(f.workspace, f.officials[0], f.caseId).deskActions.latestTranslationCorrectionId,
+    correction,
+  );
+  assert.throws(() => freeze(first), { code: 'EVIDENCE_LIST_INCOMPLETE' });
+  const current = freeze(first, correction);
+  assert.notEqual(current.cutDigest, prior.cutDigest);
+  assert.deepEqual(prior.partySubmissionIds, [first]);
+  assert.deepEqual(current.partySubmissionIds, [first, correction].sort());
+  for (const [entryId, text, revision] of [
+    [first, 'The request is declined.', '1'],
+    [correction, 'The request is deferred.', '2'],
+  ]) {
+    const item = f.entries.get(f.workspace, f.clerk, entryId);
+    const record = JSON.parse(Buffer.concat(f.entries.content(f.workspace, f.clerk, item.recordDigest).chunks));
+    assert.equal(item.state, 'RECEIVED_PENDING_REVIEW');
+    assert.equal(record.text, text);
+    assert.equal(record.translation.translationRevision, revision);
+    assert.equal(record.translation.originalDigest, originalDigest);
+  }
+  assert.equal(f.entries.getCase(f.workspace, f.clerk, f.caseId).decisionHeadId, null);
+
+  const { translation, ...statementFields } = sampleEntry;
+  const statement = {
+    commandId: id(),
+    operation: 'RecordPartySubmission',
+    payload: {
+      ...statementFields,
+      caseId: f.caseId,
+      expectedCaseRevision: current.caseRevision,
+      submissionKind: 'STATEMENT',
+      text: 'Original witness statement.',
+    },
+  };
+  const originalEntry = f.entries.append(f.workspace, f.clerk, statement, Buffer.from(JSON.stringify(statement)));
+  const nativeDigest = f.entries.get(f.workspace, f.clerk, originalEntry.id).recordDigest;
+  const nativeTranslation = file('Translation of the filed witness statement.', '1', nativeDigest);
+  const final = freeze(first, correction, originalEntry.id, nativeTranslation);
+  assert.deepEqual(final.partySubmissionIds, [first, correction, originalEntry.id, nativeTranslation].sort());
 });

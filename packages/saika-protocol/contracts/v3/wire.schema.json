@@ -12348,6 +12348,10 @@
     "CaseDeskActions": {
       "type": "object",
       "properties": {
+        "latestTranslationCorrectionId": {
+          "$ref": "#/$defs/Id",
+          "description": "Latest reported translation revision above one filed after the evidence considered by the current decision, or before any decision."
+        },
         "routePolicyIds": {
           "type": "array",
           "items": {

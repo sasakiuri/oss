@@ -142,7 +142,7 @@ export class ReceiptDeskClient {
           record.recordedByPrincipalId !== this.context.principalId
         )
           throw new Error('The history item does not match the receipt desk.');
-        return { revision: outcome.revision, record };
+        return { revision: outcome.revision, recordDigest: outcome.recordDigest, record };
       }),
     );
     return { items: entries.filter((entry) => entry !== null), next: refs.next };

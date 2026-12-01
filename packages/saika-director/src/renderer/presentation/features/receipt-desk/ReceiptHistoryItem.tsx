@@ -45,6 +45,9 @@ export function ReceiptHistoryItem({ entry }: { entry: ReceiptHistoryEntry }) {
       ))}
       <p className="text-xs">Entered {record.enteredAt}</p>
       <p className="break-all text-xs">
+        Entry {record.entryId} · Record digest {entry.recordDigest}
+      </p>
+      <p className="break-all text-xs">
         Entry account {record.recordedByPrincipalId} · Entry clerk (person){' '}
         {record.recordedByPersonId ?? 'Not recorded'}
       </p>

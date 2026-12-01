@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID as id } from 'node:crypto';
 import test from 'node:test';
-import { setup, fixtureTime } from './support/deliberation.mjs';
+import { setup, fixtureTime, sample } from './support/deliberation.mjs';
 import { authorityPayloadDigest as digest } from '../src/procedure-validation.mjs';
 
 function notifiedCase(t, options = {}) {
@@ -130,6 +130,34 @@ test('retains dispatch, refusal and individual receipts and changes only notice 
   );
   assert.equal(outbox.noticeState, 'RECIPIENTS_CONFIRMED');
   assert.equal(outbox.applicationState, 'PENDING');
+});
+test('a translation corrected after oral service reaches the assigned official without rewriting the notice or starting a deadline', (t) => {
+  const n = notifiedCase(t, { policy: { allowedChannels: ['ORAL'] } });
+  const { f } = n;
+  const served = n.record({ ...n.event('RECEIVED', [n.reporter]), channel: 'ORAL' });
+  const before = n.status();
+  const desk = () => f.store.caseDesk(f.workspace, f.officials[0], f.caseId);
+  const source = digest(n.decision);
+  function translate(revision, text) {
+    const payload = sample('RecordPartySubmission');
+    Object.assign(payload, { caseId: f.caseId, expectedCaseRevision: desk().caseRevision, text });
+    Object.assign(payload.translation, { originalDigest: source, translationRevision: revision });
+    const cmd = { operation: 'RecordPartySubmission', commandId: id(), payload };
+    return f.entries.append(f.workspace, f.clerk, cmd, Buffer.from(JSON.stringify(cmd))).id;
+  }
+  translate('1', 'The case was closed.');
+  assert.equal(desk().deskActions.latestTranslationCorrectionId, undefined);
+  const corrected = translate('2', 'The case was referred for review.');
+  assert.equal(desk().deskActions.latestTranslationCorrectionId, corrected);
+  assert.equal(desk().decisionHeadId, n.decision.decisionId);
+  assert.deepEqual(n.status(), before);
+  const retained = f.store.get(f.workspace, n.recorder, 'notices', served.noticeId);
+  assert.deepEqual(retained, served);
+  assert.equal(retained.legalTriggerPolicyId, null);
+  assert.equal(retained.serviceEntry.deadlineReview, 'OFFICIAL_REVIEW_REQUIRED');
+  assert.throws(() => f.store.caseDesk(f.workspace, { ...f.officials[0], caseIds: [] }, f.caseId), {
+    code: 'NOT_FOUND',
+  });
 });
 test('unverified recipients, transport acknowledgements, wrong editions, incorrect dispatch links and proxy receipt claims cannot certify service', (t) => {
   const n = notifiedCase(t);

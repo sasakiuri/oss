@@ -191,7 +191,11 @@ export const externalDecisionEvidence = provenance.extend({
   documentDigest: evidence.shape.digest,
   summary: text,
 });
-const historyEntry = z.object({ revision, record: z.union([partyRecord, externalDecisionEvidence]) });
+const historyEntry = z.object({
+  revision,
+  recordDigest: evidence.shape.digest,
+  record: z.union([partyRecord, externalDecisionEvidence]),
+});
 const partyPage = z.object({ items: z.array(historyEntry), next: id.nullable() });
 const partyResult = z.discriminatedUnion('status', [
   z.object({ status: z.literal('RECORDED'), entryId: id }),

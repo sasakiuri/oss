@@ -32,6 +32,7 @@ export const procedureView = deskReceipt.extend({
       })
       .optional(),
     routePolicyIds: z.array(id),
+    latestTranslationCorrectionId: id.optional(),
     hearingPolicies: z
       .array(
         z.object({
