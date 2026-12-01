@@ -10,6 +10,9 @@ import {
   SqliteAthleteSanctionRepository,
 } from '@/main/modules/athlete-sanctions';
 
+import { allMigrations } from '@/main/infrastructure/database/migrations';
+import { MigrationRunner } from '@/main/infrastructure/database/migrations/MigrationRunner';
+
 import { migratedDatabase } from '../../../../helpers/database';
 
 const championshipId = '11111111-1111-4111-8111-111111111111';
@@ -59,6 +62,115 @@ describe('AthleteSanctionService', () => {
     });
     expect(repeated.identitiesCreated).toBe(0);
     expect(repeated.participantsLinked).toBe(0);
+  });
+
+  it('corrects a duplicate registration atomically and keeps the original link and event entry', () => {
+    const identity = (participantId: string) =>
+      service
+        .createIdentity({
+          championshipId,
+          displayName: 'Athlete A',
+          participantIds: [participantId],
+          linkBasis: 'MANUAL',
+          officialName: 'Desk clerk',
+          statement: 'Received a separate registration.',
+        })
+        .activeLinks.find((link) => link.participantId === participantId)!;
+    const kept = identity(participantA);
+    const duplicate = identity(participantB);
+    const saveResult =
+      database.prepare(`INSERT INTO results(id,event_id,participant_id,player_name,relay_number,total_score,shots_detail)
+      VALUES(?,?,?,'Athlete A',1,?,?)`);
+    saveResult.run('original-a', eventA, participantA, 17, '[8, 9]');
+    saveResult.run('original-b', eventB, participantB, 15, '[7, 8]');
+    const results = () => database.prepare('SELECT * FROM results ORDER BY id').all();
+    const originals = results();
+    const before = service.getWorkspace(championshipId);
+    const correction = {
+      athleteIdentityId: kept.athleteIdentityId,
+      participantId: participantB,
+      correctsLinkId: duplicate.id,
+      linkBasis: 'MANUAL' as const,
+      officialName: 'Registrar B',
+      statement: 'Both application receipts identify the same person.',
+    };
+    expect(() => service.linkParticipant({ ...correction, participantId: participantA })).toThrow('original link');
+    expect(() => service.linkParticipant({ ...correction, athleteIdentityId: duplicate.athleteIdentityId })).toThrow(
+      'different championship identity',
+    );
+    expect(() => service.linkParticipant({ ...correction, linkBasis: 'ISSF_ID' })).toThrow('ISSF ID');
+    expect(service.getWorkspace(championshipId)).toEqual(before);
+    database.exec(`CREATE TRIGGER fail_corrected_link BEFORE INSERT ON athlete_identity_link_entries
+      WHEN NEW.entry_type='LINKED' BEGIN SELECT RAISE(ABORT,'simulated second write failure'); END`);
+    expect(() => service.linkParticipant(correction)).toThrow('simulated second write failure');
+    expect(service.getWorkspace(championshipId)).toEqual(before);
+    database.exec('DROP TRIGGER fail_corrected_link');
+    const after = service.linkParticipant(correction);
+    expect(after.identities).toEqual(before.identities);
+    expect(after.participantEntries).toEqual(before.participantEntries);
+    expect(results()).toEqual(originals);
+    expect(after.activeLinks).toHaveLength(2);
+    expect(after.linkHistory).toHaveLength(4);
+    expect(after.linkHistory).toContainEqual(duplicate);
+    expect(after.activeLinks).toContainEqual(kept);
+    expect(after.activeLinks).toContainEqual(expect.objectContaining(correction));
+    expect(after.linkHistory).toContainEqual(
+      expect.objectContaining({
+        reversesLinkId: duplicate.id,
+        athleteIdentityId: duplicate.athleteIdentityId,
+        entryType: 'UNLINKED',
+        statement: correction.statement,
+        officialName: correction.officialName,
+      }),
+    );
+    expect(service.linkParticipant(correction)).toEqual(after);
+    expect(() => service.linkParticipant({ ...correction, statement: 'A different decision.' })).toThrow();
+    expect(service.getWorkspace(championshipId)).toEqual(after);
+  });
+
+  it('can correct original links after upgrading a version 90 championship', () => {
+    const previous = migratedDatabase(90);
+    try {
+      seedCompetition(previous);
+      const recording = { officialName: 'Original clerk', statement: 'Paper registration' };
+      for (const [id, person, entry, event] of [
+        ['link-a', 'person-a', participantA, eventA],
+        ['link-b', 'person-b', participantB, eventB],
+      ]) {
+        previous
+          .prepare(
+            `INSERT INTO athlete_identities (id,championship_id,display_name,created_by,creation_statement,created_at)
+          VALUES (?,?,'Athlete A',?,?,?)`,
+          )
+          .run(person, championshipId, recording.officialName, recording.statement, fixedNow.toISOString());
+        previous
+          .prepare(
+            `INSERT INTO athlete_identity_link_entries
+          (id,athlete_identity_id,participant_id,event_id_snapshot,event_name_snapshot,player_name_snapshot,issf_id_snapshot,entry_type,link_basis,statement,official_name,recorded_at)
+          SELECT ?,?,p.id,e.id,e.name,p.player_name,p.issf_id,'LINKED','MANUAL',?,?,? FROM participants p JOIN events e ON e.id=p.event_id WHERE p.id=? AND e.id=?`,
+          )
+          .run(id, person, recording.statement, recording.officialName, fixedNow.toISOString(), entry, event);
+      }
+      new MigrationRunner(previous).run(allMigrations);
+      const upgraded = new AthleteSanctionService(
+        new SqliteAthleteSanctionRepository(previous),
+        new SqliteAthleteEntryReferenceSource(previous),
+      );
+      const original = upgraded.getWorkspace(championshipId).linkHistory;
+      expect(original.map((l) => l.correctsLinkId)).toEqual([null, null]);
+      const corrected = upgraded.linkParticipant({
+        participantId: participantB,
+        athleteIdentityId: 'person-a',
+        correctsLinkId: 'link-b',
+        linkBasis: 'MANUAL',
+        officialName: 'Registrar',
+        statement: 'Duplicate person confirmed in both paper records.',
+      });
+      expect(corrected.linkHistory).toEqual(expect.arrayContaining([...original]));
+      expect(corrected.activeLinks.find((l) => l.participantId === participantB)?.correctsLinkId).toBe('link-b');
+    } finally {
+      previous.close();
+    }
   });
 
   it('projects DSQ to one event and DQB to every linked event until revoked', () => {
@@ -148,6 +260,29 @@ describe('AthleteSanctionService', () => {
     expect(assessment).toMatchObject({ participantId: participantB, eligible: false, blockingCode: 'DQB' });
     expect(assessment.decisionIds).toEqual([workspace.activeSanctions[0]!.id]);
     const link = workspace.activeLinks.find((candidate) => candidate.participantId === participantB)!;
+    const thirdId = '66666666-6666-4666-8666-666666666666';
+    seedParticipant(database, thirdId, eventA, 'Other registration');
+    const separate = service.createIdentity({
+      championshipId,
+      displayName: 'Other registration',
+      participantIds: [thirdId],
+      linkBasis: 'MANUAL',
+      officialName: 'Roster clerk',
+      statement: 'Separate registration form.',
+    });
+    const target = separate.activeLinks.find((l) => l.participantId === thirdId)!;
+    expect(() =>
+      service.linkParticipant({
+        participantId: participantB,
+        athleteIdentityId: target.athleteIdentityId,
+        correctsLinkId: link.id,
+        linkBasis: 'MANUAL',
+        officialName: 'Roster clerk',
+        statement: 'Review requested.',
+      }),
+    ).toThrow('active sanction');
+    expect(service.getWorkspace(championshipId)).toEqual(separate);
+
     expect(() =>
       service.unlinkParticipant({
         linkId: link.id,

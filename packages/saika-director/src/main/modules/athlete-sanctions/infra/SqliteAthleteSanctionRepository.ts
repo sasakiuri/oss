@@ -41,6 +41,7 @@ interface LinkRow {
   official_name: string;
   recorded_at: string;
   reverses_link_id: string | null;
+  corrects_link_id: string | null;
 }
 
 interface SanctionRow {
@@ -98,11 +99,11 @@ export class SqliteAthleteSanctionRepository implements IAthleteSanctionReposito
         `INSERT INTO athlete_identity_link_entries (
           id, athlete_identity_id, participant_id, entry_type, link_basis,
           event_id_snapshot, event_name_snapshot, player_name_snapshot, issf_id_snapshot,
-          statement, official_name, recorded_at, reverses_link_id
+          statement, official_name, recorded_at, reverses_link_id, corrects_link_id
         ) VALUES (
           @id, @athleteIdentityId, @participantId, @entryType, @linkBasis,
           @eventIdSnapshot, @eventNameSnapshot, @playerNameSnapshot, @issfIdSnapshot,
-          @statement, @officialName, @recordedAt, @reversesLinkId
+          @statement, @officialName, @recordedAt, @reversesLinkId, @correctsLinkId
         )`,
       )
       .run({ ...entry, recordedAt: entry.recordedAt.toISOString() });
@@ -220,6 +221,7 @@ function toLink(row: LinkRow): AthleteIdentityLinkEntry {
     officialName: row.official_name,
     recordedAt: new Date(row.recorded_at),
     reversesLinkId: row.reverses_link_id,
+    correctsLinkId: row.corrects_link_id,
   });
 }
 

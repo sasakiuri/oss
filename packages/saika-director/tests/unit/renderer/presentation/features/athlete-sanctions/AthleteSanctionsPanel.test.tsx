@@ -350,6 +350,60 @@ describe('AthleteSanctionsPanel manual identity', () => {
 });
 
 describe('AthleteSanctionsPanel identity links', () => {
+  it('records a reviewed correction and keeps the draft on a failed save', async () => {
+    const before = workspace();
+    const original = before.activeLinks.find((item) => item.id === LINK_TWO)!;
+    const decision = { statement: 'Compared both original registration forms.', officialName: 'Registrar' };
+    const corrected = {
+      ...original,
+      ...decision,
+      id: 'corrected',
+      athleteIdentityId: IDENTITY_ONE,
+      correctsLinkId: LINK_TWO,
+    };
+    const reversal = {
+      ...original,
+      ...decision,
+      id: 'reversal',
+      entryType: 'UNLINKED' as const,
+      reversesLinkId: LINK_TWO,
+    };
+    linkParticipant.mockResolvedValueOnce(fail('Unable to save correction')).mockResolvedValueOnce(
+      ok({
+        ...before,
+        activeLinks: [...before.activeLinks.filter((item) => item.id !== LINK_TWO), corrected],
+        linkHistory: [...before.linkHistory, reversal, corrected],
+      }),
+    );
+    await renderPanel(before);
+    fireEvent.click(button('Correct identity link'));
+    const entries = screen.getByLabelText('Event entry to correct');
+    expect(within(entries).queryByRole('option', { name: /Old event/ })).not.toBeInTheDocument();
+    type(entries, LINK_TWO);
+    expect(screen.getByText(/Current identity ·/)).toHaveTextContent(IDENTITY_TWO);
+    type('Correct identity', IDENTITY_ONE);
+    type('Recording official', decision.officialName);
+    expect(button('Save correction')).toBeDisabled();
+    type('Correction reason and source', decision.statement);
+    fireEvent.click(button('Save correction'));
+    await screen.findByText('Unable to save correction');
+    expect(screen.getByLabelText('Correction reason and source')).toHaveValue(decision.statement);
+    fireEvent.click(button('Save correction'));
+    await screen.findByText('Identity link correction recorded.');
+    expect(linkParticipant).toHaveBeenLastCalledWith({
+      ...decision,
+      participantId: PARTICIPANT_TWO_MEN,
+      athleteIdentityId: IDENTITY_ONE,
+      correctsLinkId: LINK_TWO,
+      linkBasis: 'MANUAL',
+    });
+    expect(screen.queryByLabelText('Event entry to correct')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('Identity link corrections'));
+    expect(screen.getByText(/Previous identity ·/)).toHaveTextContent(IDENTITY_TWO);
+    expect(screen.getByText(/Corrected identity ·/)).toHaveTextContent(IDENTITY_ONE);
+    expect(screen.getByText(decision.statement)).toBeInTheDocument();
+  });
+
   it('shows the original and corrected entry IDs for the affected link only', async () => {
     const previous = workspace();
     const linked = previous.activeLinks.map((item) =>

@@ -69,43 +69,54 @@ export class AthleteSanctionService {
 
   linkParticipant(input: {
     athleteIdentityId: string;
+    correctsLinkId?: string;
     participantId: string;
     linkBasis: AthleteIdentityLinkBasis;
     statement: string;
     officialName: string;
   }): AthleteSanctionWorkspace {
     const identity = this.requireIdentity(input.athleteIdentityId);
-    const participant = this.requireParticipantInChampionship(input.participantId, identity.championshipId);
-    this.assertLinksAvailable([input.participantId], identity.championshipId);
-    this.assertLinkBasis(identity, participant, input.linkBasis);
-    this.repository.appendLinkEntry(this.linkEntry(identity.id, participant, input.linkBasis, input));
+    this.repository.transaction(() => {
+      if (input.correctsLinkId) {
+        const history = this.repository.findLinkEntriesByChampionship(identity.championshipId);
+        const prior = history.find((entry) => entry.id === input.correctsLinkId);
+        if (
+          !prior ||
+          prior.entryType !== 'LINKED' ||
+          prior.participantId !== input.participantId ||
+          prior.athleteIdentityId === identity.id
+        ) {
+          throw new Error('Select the original link for this event entry and a different championship identity');
+        }
+        const recorded = history.find((entry) => entry.correctsLinkId === prior.id);
+        if (recorded) {
+          if (
+            recorded.athleteIdentityId !== identity.id ||
+            recorded.linkBasis !== input.linkBasis ||
+            recorded.officialName !== input.officialName.trim() ||
+            recorded.statement !== input.statement.trim()
+          ) {
+            throw new Error('This link was already corrected. Review the recorded correction.');
+          }
+          return;
+        }
+        this.reverseLink(prior, identity.championshipId, input, history);
+      } else {
+        this.assertLinksAvailable([input.participantId], identity.championshipId);
+      }
+      const participant = this.requireParticipantInChampionship(input.participantId, identity.championshipId);
+      this.assertLinkBasis(identity, participant, input.linkBasis);
+      this.repository.appendLinkEntry(this.linkEntry(identity.id, participant, input.linkBasis, input));
+    });
     return this.getWorkspace(identity.championshipId);
   }
 
   unlinkParticipant(input: { linkId: string; statement: string; officialName: string }): AthleteSanctionWorkspace {
     const link = this.repository.findLinkEntryById(input.linkId);
     if (!link || link.entryType !== 'LINKED') throw new Error(`Athlete identity link ${input.linkId} not found`);
-    const identity = this.requireIdentity(link.athleteIdentityId);
-    const active = getActiveAthleteIdentityLinks(
-      this.repository.findLinkEntriesByChampionship(identity.championshipId),
-    );
-    if (!active.some((candidate) => candidate.id === link.id)) {
-      throw new Error(`Athlete identity link ${input.linkId} is no longer active`);
-    }
-    const activeSanctions = getActiveSanctionDecisions(
-      this.repository.findDecisionsByChampionship(identity.championshipId),
-    );
-    if (activeSanctions.some((decision) => decision.athleteIdentityId === identity.id)) {
-      throw new Error('An identity with an active sanction cannot be unlinked; revoke the sanction first');
-    }
-    this.repository.appendLinkEntry(
-      AthleteIdentityLinkEntry.unlink(link, {
-        statement: input.statement,
-        officialName: input.officialName,
-        recordedAt: this.now(),
-      }),
-    );
-    return this.getWorkspace(identity.championshipId);
+    const { championshipId } = this.requireIdentity(link.athleteIdentityId);
+    this.repository.transaction(() => this.reverseLink(link, championshipId, input));
+    return this.getWorkspace(championshipId);
   }
 
   synchronizeIssfIdentities(input: { championshipId: string; statement: string; officialName: string }): {
@@ -254,11 +265,34 @@ export class AthleteSanctionService {
     };
   }
 
+  private reverseLink(
+    link: AthleteIdentityLinkEntry,
+    championshipId: string,
+    input: { statement: string; officialName: string },
+    history = this.repository.findLinkEntriesByChampionship(championshipId),
+  ): void {
+    const active = getActiveAthleteIdentityLinks(history);
+    if (!active.some((candidate) => candidate.id === link.id)) {
+      throw new Error(`Athlete identity link ${link.id} is no longer active`);
+    }
+    const activeSanctions = getActiveSanctionDecisions(this.repository.findDecisionsByChampionship(championshipId));
+    if (activeSanctions.some((decision) => decision.athleteIdentityId === link.athleteIdentityId)) {
+      throw new Error('An identity with an active sanction cannot be unlinked; revoke the sanction first');
+    }
+    this.repository.appendLinkEntry(
+      AthleteIdentityLinkEntry.unlink(link, {
+        statement: input.statement,
+        officialName: input.officialName,
+        recordedAt: this.now(),
+      }),
+    );
+  }
+
   private linkEntry(
     athleteIdentityId: string,
     participant: AthleteEntryReference,
     linkBasis: AthleteIdentityLinkBasis,
-    record: { readonly statement: string; readonly officialName: string },
+    record: { readonly statement: string; readonly officialName: string; readonly correctsLinkId?: string },
   ): AthleteIdentityLinkEntry {
     return AthleteIdentityLinkEntry.link({
       athleteIdentityId,
@@ -267,6 +301,7 @@ export class AthleteSanctionService {
       eventNameSnapshot: participant.eventName,
       playerNameSnapshot: participant.playerName,
       issfIdSnapshot: participant.issfId,
+      correctsLinkId: record.correctsLinkId,
       linkBasis,
       statement: record.statement,
       officialName: record.officialName,

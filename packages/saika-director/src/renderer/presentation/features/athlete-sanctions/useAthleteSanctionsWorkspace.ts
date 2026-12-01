@@ -51,7 +51,9 @@ export function useAthleteSanctionsWorkspace(championshipId: string) {
     linkParticipant: (input) =>
       perform(async () => {
         setWorkspace(unwrap(await athleteSanctionsService.linkParticipant(input)));
-        return 'Event entry linked to the championship identity.';
+        return input.correctsLinkId
+          ? 'Identity link correction recorded.'
+          : 'Event entry linked to the championship identity.';
       }),
     unlinkParticipant: (input) =>
       perform(async () => {

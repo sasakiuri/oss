@@ -21,6 +21,7 @@ export class AthleteIdentityLinkEntry {
     readonly officialName: string,
     readonly recordedAt: Date,
     readonly reversesLinkId: string | null,
+    readonly correctsLinkId: string | null,
   ) {
     Object.freeze(this);
   }
@@ -37,6 +38,7 @@ export class AthleteIdentityLinkEntry {
     statement: string;
     officialName: string;
     recordedAt?: Date;
+    correctsLinkId?: string;
   }): AthleteIdentityLinkEntry {
     return AthleteIdentityLinkEntry.build({ ...props, entryType: 'LINKED', reversesLinkId: null });
   }
@@ -74,6 +76,7 @@ export class AthleteIdentityLinkEntry {
     officialName: string;
     recordedAt: Date;
     reversesLinkId: string | null;
+    correctsLinkId?: string | null;
   }): AthleteIdentityLinkEntry {
     return AthleteIdentityLinkEntry.build(props);
   }
@@ -92,6 +95,7 @@ export class AthleteIdentityLinkEntry {
     officialName: string;
     recordedAt?: Date;
     reversesLinkId: string | null;
+    correctsLinkId?: string | null;
   }): AthleteIdentityLinkEntry {
     if (!ATHLETE_IDENTITY_LINK_ENTRY_TYPES.includes(props.entryType)) throw new Error('entryType is invalid');
     if (!ATHLETE_IDENTITY_LINK_BASES.includes(props.linkBasis)) throw new Error('linkBasis is invalid');
@@ -112,6 +116,7 @@ export class AthleteIdentityLinkEntry {
       requiredText(props.officialName, 'officialName'),
       validDate(props.recordedAt ?? new Date(), 'recordedAt'),
       props.reversesLinkId ? requiredText(props.reversesLinkId, 'reversesLinkId') : null,
+      props.correctsLinkId ?? null,
     );
   }
 }
