@@ -15,10 +15,18 @@ import { certificates } from '../tests/support/certificates.mjs';
 import { checkDocuments } from '../../repo-tooling/documents.mjs';
 
 const { values } = parseArgs({
-  options: { archive: { type: 'string' }, sha256: { type: 'string' }, work: { type: 'string' } },
+  options: {
+    archive: { type: 'string' },
+    sha256: { type: 'string' },
+    work: { type: 'string' },
+    'sqlite-manifest': { type: 'string' },
+    'sqlite-sha256': { type: 'string' },
+  },
 });
 if (!values.archive || !values.work || !/^[a-f0-9]{64}$/.test(values.sha256 ?? ''))
   throw new Error('Supply --archive FILE --sha256 DIGEST --work DIRECTORY.');
+if (Boolean(values['sqlite-manifest']) !== Boolean(values['sqlite-sha256']))
+  throw new Error('Supply --sqlite-manifest and --sqlite-sha256 together.');
 const base = process.env.INIT_CWD ?? process.cwd();
 const archive = resolve(base, values.archive),
   parent = resolve(base, values.work);
@@ -233,6 +241,22 @@ try {
   assert.equal(current.caseRevision, '1');
   assert.equal(current.admissibility, 'UNDECIDED');
   assert.equal((await call('commands/' + commandId)).resultRef.id, caseId);
+  if (values['sqlite-manifest']) {
+    const buildEvidence = execFileSync(
+      process.execPath,
+      [
+        join(installed, 'packages/saika-node/src/sqlite-build-check.mjs'),
+        '--database',
+        join(state, 'state.sqlite'),
+        '--manifest',
+        resolve(base, values['sqlite-manifest']),
+        '--sha256',
+        values['sqlite-sha256'],
+      ],
+      { encoding: 'utf8' },
+    );
+    console.log(buildEvidence.trim());
+  }
   console.log(
     `${process.platform} ${process.arch}, Node ${process.versions.node}, ${files.length} regular files: SHA-256 and packaged manual links verified, fresh startup, mTLS filing and durable lookup after process restart passed.`,
   );
