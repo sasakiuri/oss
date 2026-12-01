@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
 
+import { inputClass } from '../shared/common/formClasses';
 import { resultPublicationService } from '@/renderer/services';
 import { errorMessage, unwrap } from '@/renderer/services/serviceError';
 import type { ResultBoardSnapshotDto } from '@/shared/ipc/contracts';
 import { classificationSuppressesScore } from '@/shared/utils/resultClassification';
+
+const nameOrder = new Intl.Collator();
 
 const labels: Record<ResultBoardSnapshotDto['state'], string> = {
   DRAFT: 'Draft',
@@ -23,6 +26,7 @@ export function PublishedResultsSummary({
   eventId: string;
   resultScope: ResultBoardSnapshotDto['resultScope'];
 }) {
+  const [order, setOrder] = useState('rank');
   const [snapshot, setSnapshot] = useState<ResultBoardSnapshotDto | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -62,7 +66,9 @@ export function PublishedResultsSummary({
   }, [eventId, resultScope]);
 
   const current = snapshot?.eventId === eventId && snapshot.resultScope === resultScope ? snapshot : null;
-  const rows = [...(current?.results ?? [])].sort((a, b) => (a.rank || Infinity) - (b.rank || Infinity));
+  const rows = [...(current?.results ?? [])].sort((a, b) =>
+    order === 'name' ? nameOrder.compare(a.playerName, b.playerName) : (a.rank || Infinity) - (b.rank || Infinity),
+  );
   return (
     <section aria-label="Result publication summary" className="space-y-4 text-vscode-text">
       <h2 className="text-lg">
@@ -98,14 +104,27 @@ export function PublishedResultsSummary({
           {!error && current.protestEndsAt && (
             <p className="text-lg">Protest deadline: {new Date(current.protestEndsAt).toLocaleString()}</p>
           )}
+          {rows.length > 1 && (
+            <label className="flex items-center gap-2 text-sm">
+              Display order
+              <select value={order} onChange={(event) => setOrder(event.target.value)} className={inputClass}>
+                <option value="rank">Rank</option>
+                <option value="name">Name</option>
+              </select>
+            </label>
+          )}
           {rows.length === 0 ? (
             <p>No results available</p>
           ) : (
             <table className="w-full text-lg">
               <thead>
                 <tr className="border-b border-vscode-border text-left">
-                  <th className="p-2">Rank</th>
-                  <th className="p-2">{resultScope === 'FINAL' ? 'Athlete / team' : 'Athlete'}</th>
+                  <th className="p-2" aria-sort={order === 'rank' ? 'ascending' : undefined}>
+                    Rank
+                  </th>
+                  <th className="p-2" aria-sort={order === 'name' ? 'ascending' : undefined}>
+                    {resultScope === 'FINAL' ? 'Athlete / team' : 'Athlete'}
+                  </th>
                   <th className="p-2">Affiliation</th>
                   <th className="p-2 text-right">Total</th>
                 </tr>

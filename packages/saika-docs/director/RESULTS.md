@@ -47,6 +47,8 @@ description: Director の成績確認・公表、得点修正、事故報告・�
 
 公表の応答を受け取れなかった場合、同じ担当者が同じ依頼を再送できます。「Publication recorded at journal revision」には、初回の公表を記録した台帳の版が表示されます。現在の掲示や訂正の状態は、その下の「Status」で確認してください。現在の状態を取得できなかったときは「Reload journal」で読み直せます。再送によって掲示時刻や抗議の受付期限が変わることはありません。
 
+掲示画面に複数の成績があるときは、「Display order」で順位順（Rank）と表示名順（Name）を切り替えられます。表示名順でも、各行の「Rank」欄で順位や参加区分を確認してください。
+
 暫定掲示後に成績が変わったら、訂正版を掲示し、「Record revised posting」で掲示先と時刻を記録します。「Score protest ends」が「Under review」の間も届いた申告を記録できます。未決の抗議があると、掲示画面と印刷用の成績一覧に「Protest pending」と表示されます。公式公表は期限の判断が済むまで保留します。
 
 署名済みの裁定書を受け取ったら、「Deadline ruling for this posting」に期限を UTC で入力します。裁定した機関、採用規則の条項、判断理由、文書の参照番号、記録者を転記し、「Record signed ruling」を押します。元の期限を維持する裁定も同じ手順です。「Append-only history」で初回の期限、訂正の掲示時刻、裁定の内容を確認できます。公式公表後の訂正は大会の訂正手順に従ってください。
