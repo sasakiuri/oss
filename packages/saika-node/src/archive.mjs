@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { sqliteRuntime } from './sqlite-runtime.mjs';
 import { localLedgerPath } from './ledger-location.mjs';
 import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
@@ -206,8 +207,7 @@ export async function createArchive(database, destination) {
     try {
       live.exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; PRAGMA busy_timeout=5000');
       inspectLedger(live);
-      const version = live.prepare('SELECT sqlite_version() AS version, sqlite_source_id() AS sourceId').get();
-      runtime = { node: process.versions.node, sqlite: version.version, sqliteSourceId: version.sourceId };
+      runtime = sqliteRuntime(live);
       await backup(live, target);
     } finally {
       live.close();

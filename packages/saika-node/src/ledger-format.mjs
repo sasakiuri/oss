@@ -3,6 +3,8 @@ import { existsSync, realpathSync, statSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 
+import { recordWriterRuntime } from './sqlite-runtime.mjs';
+
 const applicationId = 0x53414b4e; // "SAKN", Saika Node
 const userVersion = 1;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -132,6 +134,7 @@ export function openLedger(config, initializeModules) {
     inspectWriterIdentity(db, config, readOnly);
     initializeModules(db, readOnly);
     if (!readOnly) {
+      recordWriterRuntime(db);
       if (fresh) inspectInstallation(db, config);
       db.exec('COMMIT; PRAGMA journal_mode=WAL');
     }

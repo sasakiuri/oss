@@ -95,6 +95,30 @@ digest in `distribution.json`. The destination needs the matching Node.js 24.16.
 its operating system and architecture. Provision that runtime in advance or bring it on
 the installation media. The enrollment CLI also uses OpenSSL.
 
+An active writer records its operating system, architecture, Node executable and
+loaded SQLite build in its ledger. The record includes SQLite's version, source ID,
+compile options and executable or shared-library hashes. Reopening with the same
+build preserves the observation time. Recovery and replay preserve the writer's record.
+
+Inspect the last recorded writer with the installed administrative CLI. To qualify
+it for a deployment, obtain the approved manifest and its SHA-256 through separate
+trusted channels. The manifest uses `format: "saika-sqlite-builds-v1"` and a
+`builds` array. Each entry contains the approved `runtime` object, `approvedBy`,
+and `fixEvidence` with a relative `file` and its `sha256`. Keep the referenced
+review of the upstream fix or backport with the manifest.
+
+```sh
+node packages/saika-node/src/sqlite-build-check.mjs --database data/ledger.sqlite3
+node packages/saika-node/src/sqlite-build-check.mjs --database data/ledger.sqlite3 --manifest approvals/builds.json --sha256 EXPECTED_SHA256
+```
+
+The first command reports `MEASURED`. The second reports `APPROVAL_MATCHED`
+only after matching one exact build and verifying the referenced evidence bytes.
+Retain its JSON output with the approval materials. Older ledgers acquire their
+first observation when an updated writer opens them. To check a fresh test
+installation during distribution verification, add
+`--sqlite-manifest FILE --sqlite-sha256 EXPECTED_SHA256` to the command below.
+
 Verify the archive against the digest obtained from the build through a trusted channel.
 The following check requires Node.js 24.16.0, tar and OpenSSL. It unpacks a private
 test installation, files a synthetic case over loopback mTLS, restarts the service, and
