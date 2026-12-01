@@ -206,11 +206,16 @@ export class BlobStore {
     });
   }
 
-  *#chunks(workspace, id) {
-    const query = this.db.prepare(
-      'SELECT bytes FROM blob_chunks WHERE workspace=? AND upload_id=? ORDER BY start_byte',
-    );
-    for (const { bytes } of query.iterate(workspace, id)) yield bytes;
+  *#download(workspace, id, size) {
+    // Verified ranges are immutable. Finish each SQLite read before handing bytes to a slow client.
+    const query = this.db.prepare('SELECT bytes FROM blob_chunks WHERE workspace=? AND upload_id=? AND start_byte=?');
+    let offset = 0;
+    while (offset < size) {
+      const row = query.get(workspace, id, offset);
+      if (!row || !row.bytes.length || row.bytes.length > size - offset) throw failure(503, 'STORAGE_FAULT');
+      offset += row.bytes.length;
+      yield row.bytes;
+    }
   }
 
   // Once the advertised length has arrived, the byte ranges are immutable. Hash them before taking the
@@ -225,7 +230,10 @@ export class BlobStore {
     if (!row) return undefined;
     const hash = createHash('sha256');
     let size = 0;
-    for (const bytes of this.#chunks(workspace, uploadId)) {
+    const chunks = this.db.prepare(
+      'SELECT bytes FROM blob_chunks WHERE workspace=? AND upload_id=? ORDER BY start_byte',
+    );
+    for (const { bytes } of chunks.iterate(workspace, uploadId)) {
       hash.update(bytes);
       size += bytes.byteLength;
     }
@@ -269,7 +277,7 @@ export class BlobStore {
       .iterate(workspace, owner, digest);
     for (const row of rows) {
       if (!requiredScope || containsScope(JSON.parse(row.scope), requiredScope)) {
-        return { size: row.expected_size, chunks: this.#chunks(workspace, row.upload_id) };
+        return { size: row.expected_size, chunks: this.#download(workspace, row.upload_id, row.expected_size) };
       }
     }
     throw failure(404, 'NOT_FOUND');
