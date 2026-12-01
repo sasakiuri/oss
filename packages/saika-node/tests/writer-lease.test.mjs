@@ -19,6 +19,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
 import operations from '@sasakiuri/saika-protocol/v3/contracts/operation-registry.json' with { type: 'json' };
 import { NodeStore } from '../src/node-store.mjs';
 import { acquireWriterLease } from '../src/writer-lease.mjs';
@@ -226,6 +227,64 @@ test('reopens a stamped ledger and retains committed WAL data following abrupt w
   const store = new NodeStore(config);
   try {
     assert.equal(store.db.prepare('SELECT id FROM commands').get().id, 'saved');
+  } finally {
+    store.close();
+  }
+});
+
+test('death before commit leaves no filing or acknowledgement and allows exactly one receipt on retry', (t) => {
+  const config = ledgerConfig(directory(t));
+  const principal = {
+    workspaceId: config.workspaceId,
+    meetId: config.meetId,
+    principalId: randomUUID(),
+    permission: 'case-clerk',
+  };
+  const cmd = structuredClone(fixtures.find((row) => row.operation === 'RecordCaseReceipt').value);
+  cmd.workspaceId = config.workspaceId;
+  cmd.payload.scope.meetId = config.meetId;
+  cmd.expiresAt = new Date(Date.now() + 60000).toISOString();
+  const body = JSON.stringify(cmd);
+  const script = `
+    import { writeSync } from 'node:fs';
+    const { NodeStore } = await import(process.argv[1]);
+    const store = new NodeStore(JSON.parse(process.argv[2]));
+    store.db.function('crash_before_commit', () => {
+      writeSync(1, 'transaction interrupted');
+      process.kill(process.pid, 'SIGKILL');
+    });
+    store.db.exec('CREATE TEMP TRIGGER interrupt_receipt AFTER INSERT ON commands BEGIN SELECT crash_before_commit(); END');
+    const ack = store.submit(JSON.parse(process.argv[3]), Buffer.from(process.argv[4]));
+    writeSync(1, JSON.stringify(ack));
+  `;
+  const child = spawnSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      script,
+      new URL('../src/node-store.mjs', import.meta.url).href,
+      JSON.stringify(config),
+      JSON.stringify(principal),
+      body,
+    ],
+    { encoding: 'utf8', timeout: 15000 },
+  );
+  assert.ifError(child.error);
+  assert.notEqual(child.status, 0);
+  assert.equal(child.stdout, 'transaction interrupted', child.stderr);
+  const store = new NodeStore(config);
+  try {
+    const caseId = cmd.payload.caseId;
+    assert.throws(() => store.result(principal, cmd.commandId), { code: 'NOT_FOUND' });
+    assert.throws(() => store.cases.get(config.workspaceId, principal, caseId), { code: 'NOT_FOUND' });
+    const saved = store.submit(principal, Buffer.from(body));
+    assert.equal(saved.phase, 'COMMITTED');
+    assert.equal(saved.replayed, false);
+    const receipt = store.cases.get(config.workspaceId, principal, caseId);
+    assert.deepEqual(store.submit(principal, Buffer.from(body)), { ...saved, replayed: true });
+    assert.deepEqual(store.cases.get(config.workspaceId, principal, caseId), receipt);
+    assert.deepEqual(store.cases.list(config.workspaceId, principal, null, 10), [caseId]);
   } finally {
     store.close();
   }
