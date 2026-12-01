@@ -1,5 +1,13 @@
 # @sasakiuri/saika-docs
 
+## 0.4.3
+
+### Patch Changes
+
+- Preserve literal diagram examples in the exported manual and recognize diagram blocks in lists and quotations.
+- Validate every catalog route in static exports and exclude local files and build caches from the source hash.
+- Build the navigation index once per catalog and collect links and headings in a single Markdown pass.
+
 ## 0.4.2
 
 ### Patch Changes

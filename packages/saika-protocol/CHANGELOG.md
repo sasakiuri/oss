@@ -1,5 +1,11 @@
 # @sasakiuri/saika-protocol
 
+## 0.2.3
+
+### Patch Changes
+
+- Share the Vista HTTP base path and separate discovery and credential storage from the transport.
+
 ## 0.2.2
 
 ### Patch Changes

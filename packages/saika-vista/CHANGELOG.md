@@ -1,5 +1,12 @@
 # @sasakiuri/saika-vista
 
+## 0.4.3
+
+### Patch Changes
+
+- Serialize file writes, display changes and peer commands through a shared queue that continues after a failed operation.
+- Use the most recent peer report for screen status and track pending polls per source.
+
 ## 0.4.2
 
 ### Patch Changes

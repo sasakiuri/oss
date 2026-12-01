@@ -1,6 +1,6 @@
 {
   "name": "@sasakiuri/saika-ipc",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Typed IPC contracts, preload procedure bridge and IPC error conversion for the Saika Electron applications",
   "license": "MIT",

@@ -1,5 +1,11 @@
 # @sasakiuri/saika-rules
 
+## 0.2.2
+
+### Patch Changes
+
+- Select the latest effective rule pack in one pass and isolate SHA-256 calculation while preserving existing fingerprints.
+
 ## 0.2.1
 
 ### Patch Changes

@@ -1,5 +1,12 @@
 # @sasakiuri/saika-lane
 
+## 0.4.3
+
+### Patch Changes
+
+- Keep settings file backup and recovery in one persistence adapter.
+- Register each IPC contract as a unit so a failed registration can be retried.
+
 ## 0.4.2
 
 ### Patch Changes
