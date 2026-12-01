@@ -1,3 +1,4 @@
+import { normalizeIssfId } from '@/shared/utils/issfId';
 import { requiredText, validDate } from '@/main/domain/guards';
 
 export class AthleteIdentity {
@@ -44,9 +45,4 @@ export class AthleteIdentity {
   }): AthleteIdentity {
     return AthleteIdentity.create(props);
   }
-}
-
-export function normalizeIssfId(value: string | null | undefined): string | null {
-  const normalized = value?.trim().toUpperCase();
-  return normalized ? normalized : null;
 }

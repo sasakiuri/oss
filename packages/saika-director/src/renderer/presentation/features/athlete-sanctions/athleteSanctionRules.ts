@@ -1,3 +1,4 @@
+import { normalizeIssfId } from '@/shared/utils/issfId';
 import type { AthleteSanctionWorkspaceDto } from '@/shared/ipc/contracts';
 
 import type { AuthorityBasis, ClassificationCode, DsqBasis, OfficialRole } from './athleteSanctionTypes';
@@ -16,6 +17,10 @@ export function linkedEntries(workspace: AthleteSanctionWorkspaceDto, identityId
       const entry = workspace.participantEntries.find((candidate) => candidate.participantId === link.participantId);
       return {
         link,
+        issfIdChange:
+          entry && normalizeIssfId(entry.issfId) !== normalizeIssfId(link.issfIdSnapshot)
+            ? { original: link.issfIdSnapshot, current: entry.issfId }
+            : null,
         playerName: entry?.playerName ?? link.playerNameSnapshot,
         eventName: entry?.eventName ?? `${link.eventNameSnapshot} (archived entry)`,
       };

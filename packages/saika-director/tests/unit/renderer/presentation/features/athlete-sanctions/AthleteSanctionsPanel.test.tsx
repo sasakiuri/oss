@@ -350,6 +350,23 @@ describe('AthleteSanctionsPanel manual identity', () => {
 });
 
 describe('AthleteSanctionsPanel identity links', () => {
+  it('shows the original and corrected entry IDs for the affected link only', async () => {
+    const previous = workspace();
+    const linked = previous.activeLinks.map((item) =>
+      item.id === LINK_ONE ? { ...item, linkBasis: 'MANUAL' as const, issfIdSnapshot: ' Original-42 ' } : item,
+    );
+    const participants = previous.participantEntries.map((item) =>
+      item.participantId === PARTICIPANT_ONE_MEN ? { ...item, issfId: 'New-17' } : item,
+    );
+    await renderPanel(workspace({ activeLinks: linked, linkHistory: linked, participantEntries: participants }));
+    const one = within(card('Athlete One'));
+    expect(one.getByText('Review the identity link for this entry.')).toBeInTheDocument();
+    expect(one.getByText('ISSF ID when linked · Original-42')).toBeInTheDocument();
+    expect(one.getByText('Current entry ISSF ID · New-17')).toBeInTheDocument();
+    expect(within(card('Athlete Two')).queryByText('Review the identity link for this entry.')).toBeNull();
+    expect(unlinkParticipant).not.toHaveBeenCalled();
+  });
+
   it('links another entry and resets the choice', async () => {
     linkParticipant.mockResolvedValue(ok(workspace()));
     await renderPanel();
