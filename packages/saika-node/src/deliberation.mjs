@@ -4,7 +4,7 @@ import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
 import { historicalNoticePolicy, pinNoticePolicy, recordDecisionNotice } from './decision-notices.mjs';
 import { applyDecisionEffects } from './decision-application.mjs';
 import { canCloseManualCase, recordCaseDisposition } from './case-disposition.mjs';
-import { containsScope, resolveIssuedProcedure } from './rule-manifest.mjs';
+import { containsScope, resolveIssuedProcedure, resolveManifestPolicy } from './rule-manifest.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 
 const publicKinds = [
@@ -35,6 +35,9 @@ function hashRecord(record, field) {
   return digest(body);
 }
 
+function appealInformation({ review, correctionAuthority }) {
+  return { ...review, correctionAuthority };
+}
 function hearingEligible({ current, finalityReview }) {
   return current.admissibility === 'ADMISSIBLE' || (finalityReview && current.admissibility === 'UNDECIDED');
 }
@@ -453,8 +456,16 @@ export class DeliberationStore {
     const authority =
       remedy && manifest.authorityPolicyPins.find((pin) => pin.policyId === remedy.admissibilityAuthorityPolicyId);
     requireValue(authority && containsScope(remedy.scope, current.scope), 'APPEAL_PROCEDURE_UNAVAILABLE');
+    let correctionAuthority = null;
+    if (remedy.correctionAuthorityPolicyId) {
+      const correction = resolveManifestPolicy(this.db, w, actor.meetId, manifest, remedy.correctionAuthorityPolicyId);
+      requireValue(containsScope(correction.scope, current.scope), 'APPEAL_PROCEDURE_UNAVAILABLE');
+      const { policyId, policyRevision, authorityRoles } = correction;
+      correctionAuthority = { policyId, policyRevision, authorityRoles };
+    }
     return {
       authority,
+      correctionAuthority,
       review: {
         decisionId: original.decisionId,
         decisionRevision: original.decisionRevision,
@@ -1258,6 +1269,7 @@ export class DeliberationStore {
       decidedByPersonIds,
       supersedesDecisionId: null,
       statusAtRecord: 'ISSUED',
+      ...(ctx.appeal && { appealReview: appealInformation(ctx.appeal) }),
       recordOrigin: 'NATIVE_ISSUANCE',
     };
     const ref = save('decisions', commandId, 1, validateRecord('DecisionRecord', decision));
@@ -1365,7 +1377,7 @@ export class DeliberationStore {
         try {
           const { policy, appeal } = this.#context(w, actor, id, 'RouteCase', policyId);
           if (appeal) {
-            actions.appealReview = appeal.review;
+            actions.appealReview = appealInformation(appeal);
             actions.routePolicyIds.push(policyId);
           } else if (policy.method === 'EXTERNAL_RECORD_ONLY' && policy.referralAuthorities?.length)
             actions.routePolicyIds.push(policyId);
@@ -1377,7 +1389,7 @@ export class DeliberationStore {
       let policy, bundle, appeal;
       try {
         ({ policy, bundle, appeal } = this.#context(w, actor, id, 'ReadCase'));
-        if (appeal) actions.appealReview = appeal.review;
+        if (appeal) actions.appealReview = appealInformation(appeal);
       } catch (error) {
         if (!(error instanceof ApiError) || ![403, 409].includes(error.status)) throw error;
         return { ...current, deskActions: actions };

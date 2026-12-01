@@ -321,7 +321,11 @@ review**. The desk shows the original decision revision, its finality clauses
 and the authority designated to review admissibility. The Node uses the event
 procedure in force for the original decision, including after a later adoption.
 The routing record preserves those references and your reason. The appeal remains
-undecided while it awaits an authorized determination.
+undecided while it awaits an authorized determination. The desk also shows the
+separate clerical correction authority when the original procedure designates one.
+An issued inadmissibility decision records the original decision revision, finality
+clauses and correction authority under `appealReview`. Serve the ruling with those
+references. The ruling preserves the distinction between the two jurisdictions.
 
 For a specialist referral, register an `EXTERNAL_RECORD_ONLY` authority policy
 for the case kind with the allowed names in `referralAuthorities`, and adopt it

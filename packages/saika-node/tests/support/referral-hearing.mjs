@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
+import { registerFinalsProcedure, issueFinalsDecision, verifyFinalsRemedy } from './finals-appeal.mjs';
 import { issuePanelRuling } from './panel-ruling.mjs';
 import { verifyManualOutcome } from './manual-outcome.mjs';
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
@@ -132,6 +133,15 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
     permittedEffectKinds: ['REFERRAL_ONLY', 'MANUAL_OUTCOME_ONLY'],
   };
   await register('RegisterAuthorityPolicy', { policy: individual, approvalEvidence: refs }, individual.policyId);
+  const finalsProcedure = await registerFinalsProcedure({
+    policy,
+    individual,
+    appointment,
+    secondMember,
+    register,
+    refs,
+    doc,
+  });
   const finalityRule = { ...doc, clause: 'Ordinary appeal restrictions' };
   Object.assign(bundle, {
     scope,
@@ -164,6 +174,13 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
       },
     ],
   });
+  bundle.appealPolicies.push({
+    ...bundle.appealPolicies[0],
+    policyId: finalsProcedure.jury.appealPolicyId,
+    admissibilityAuthorityPolicyId: finalsProcedure.examinerPolicy.policyId,
+    correctionAuthorityPolicyId: finalsProcedure.correction.policyId,
+    finalityRuleRefs: [finalsProcedure.finalityRule],
+  });
   seal(bundle, 'bundleDigest');
   await register('RegisterProcedureBundle', { bundle, authorityEvidence: refs }, bundle.bundleId);
   Object.assign(manifest, {
@@ -183,7 +200,13 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
         participantCategory: 'All participants',
       },
     ],
-    authorityPolicyPins: [individual, policy]
+    authorityPolicyPins: [
+      individual,
+      policy,
+      finalsProcedure.jury,
+      finalsProcedure.examinerPolicy,
+      finalsProcedure.correction,
+    ]
       .map((p) => ({
         policyId: p.policyId,
         policyRevision: p.policyRevision,
@@ -376,7 +399,7 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
   });
   const proofDigest = await applyAndServe(caseId, decision, routed);
   assert.deepEqual(await read(firstDecisionRef), firstDecision);
-  async function applyAndServe(caseId, decision, routed, assignee = official) {
+  async function applyAndServe(caseId, decision, routed, assignee = official, servingAppointment = appointment) {
     const act = actOn(caseId);
     const proposal = decision.proposal;
     const target = proposal.affectedTargets[0];
@@ -417,9 +440,9 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
     assert.equal((await read(statusRef)).effectStatus, 'APPLIED');
 
     assert.equal((await read({ kind: 'cases', id: caseId })).decisionHeadId, decision.decisionId);
-    return serveDecision(caseId, decision, routed, assignee);
+    return serveDecision(caseId, decision, routed, assignee, servingAppointment);
   }
-  async function serveDecision(caseId, decision, routed, assignee) {
+  async function serveDecision(caseId, decision, routed, assignee, servingAppointment = appointment) {
     const act = actOn(caseId);
     saveGrants({ ...grant, permission: 'evidence-submitter' });
     const proofBytes = Buffer.from('Synthetic personal delivery record for ' + decision.decisionId);
@@ -460,8 +483,8 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
       event: 'DISPATCHED',
       decisionRevision: decision.decisionRevision,
       decisionDigest: servedContentDigest,
-      recordingAppointmentId: appointment.appointmentId,
-      appointmentGeneration: appointment.generation,
+      recordingAppointmentId: servingAppointment.appointmentId,
+      appointmentGeneration: servingAppointment.generation,
     });
     const sent = await read(await act('RecordDecisionNotice', { notice: serviceNotice }));
     const decisionStatus = { kind: 'decision-status', id: decision.decisionId };
@@ -560,6 +583,15 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
     filing: example('RecordCaseReceipt'),
     authority: firstIssue.payload.authority,
   });
+  const finalsOriginal = await issueFinalsDecision({
+    procedure: finalsProcedure,
+    panelTools,
+    scope,
+    grant,
+    official,
+    draft,
+    previousAuthority: decision.authority,
+  });
   saveGrants(registrar);
   const specialist = {
     ...policy,
@@ -576,6 +608,7 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
     meritsAuthorityPolicyId: individual.policyId,
     admissibilityAuthorityPolicyId: individual.policyId,
   });
+  newBundle.appealPolicies[1].correctionAuthorityPolicyId = null;
   seal(newBundle, 'bundleDigest');
   await register('RegisterProcedureBundle', { bundle: newBundle, authorityEvidence: refs }, newBundle.bundleId);
   const updated = {
@@ -679,6 +712,7 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
   const assignedAppeal = await desk(appealId);
   assert.deepEqual(assignedAppeal.deskActions.routePolicyIds, [policy.policyId]);
   assert.equal(assignedAppeal.deskActions.appealReview.ordinaryAppealAllowed, false);
+  assert.equal(assignedAppeal.deskActions.appealReview.correctionAuthority, null);
   assert.deepEqual(assignedAppeal.deskActions.appealReview.finalityRuleRefs, [finalityRule]);
   assert.equal(assignedAppeal.deskActions.appealReview.issuedManifestDigest, digest(manifest));
   const routeAppeal = (changed = {}) => ({
@@ -849,5 +883,19 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
   assert.equal(acceptedForReview.admissibility, 'UNDECIDED');
   assert.equal(acceptedForReview.receiptNumber, nextRoute.receiptNumber);
   assert.equal((await read(nextOriginal)).decisionHeadId, nextDecision.decisionId);
+  await verifyFinalsRemedy({
+    procedure: finalsProcedure,
+    original: finalsOriginal,
+    manifest,
+    updated,
+    panelTools,
+    scope,
+    grant,
+    official,
+    firstIssue,
+    buildProposal,
+    applyAndServe,
+    desk,
+  });
   return { caseId: primary, official: { ...official, caseIds: [primary] } };
 }
