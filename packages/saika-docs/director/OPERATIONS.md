@@ -321,6 +321,8 @@ Director の「Championships」から「Receipt desk」を開きます。接続�
 
 外部機関に案件を引き継ぐ役員は「Ballot desk」に接続し、「Manage assigned cases」から担当案件を開きます。同じ事象への申告をまとめて確認するには「Link cases」で案件を関連付けてください。各申告の受付番号、当事者、受付時刻は個別に残ります。
 
+裁定で議事録の追補などを手作業で行う場合、審議画面の「Manual outcome」に作業内容と根拠資料が表示されます。発行後は「Manage assigned cases」で案件を開くと「Manual reconciliation required」と表示されます。担当者は原資料と実際の結果を照合し、結果ごとに確認内容と証拠を Node に登録してください。すべての照合記録を確認すると、案件の「Decision effects」が「applied」に変わります。裁定の送達は別途記録してください。
+
 大会が外部機関への紹介を役員個人の判断に委ねている場合は、任命された本人が「Ballot desk」の「Review individual decisions」を開きます。「Review proposal」で提案を選び、事実、理由、紹介先、適用条項と証拠を確認してください。大会が協議を求めている場合は、回答がそろってから裁定を発行できます。
 
 「Deciding appointment」で今回の任命を選び、「Issue individual decision」を押します。紹介先を確認して「Confirm individual decision」を押すと、裁定 ID が表示されます。確認中に任命や案件が変わったときは、提案を開き直してください。書面で異議が届いたら別の案件として登録し、元の案件に関連付けます。合議で審理する場合は、新しい提案について委員が投票します。

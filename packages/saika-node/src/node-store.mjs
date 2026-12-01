@@ -89,7 +89,9 @@ export class NodeStore {
           return false;
         return (
           operation !== 'RecordDecisionApplication' ||
-          (principal.referralOwner?.nodeId === nodeId && principal.referralOwner?.epoch === ownerEpoch)
+          [principal.referralOwner, principal.manualOutcomeOwner].some(
+            (binding) => binding && binding.nodeId === nodeId && binding.epoch === ownerEpoch,
+          )
         );
       });
     }

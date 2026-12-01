@@ -57,7 +57,7 @@ function detail(view = viewer, closedCutId: string | null = null) {
     proposal: {
       findings: 'Findings',
       reasoning: 'Reasoning',
-      effects: [{ payload: { externalAuthorityName: 'Panel B' } }],
+      effects: [{ effectId: 'referral', kind: 'REFERRAL_ONLY', payload: { externalAuthorityName: 'Panel B' } }],
       ruleRefs: [{ edition: 'One', clause: '9' }],
     },
     evidence: {
@@ -136,7 +136,21 @@ it('shows the consulted official’s response and retries the same reviewed indi
   const base = detail();
   const item = {
     ...base,
-    proposal: { ...base.proposal, expectedCaseRevision: '2' },
+    proposal: {
+      ...base.proposal,
+      expectedCaseRevision: '2',
+      effects: [
+        {
+          effectId: 'manual',
+          kind: 'MANUAL_OUTCOME_ONLY',
+          payload: {
+            description: 'File the corrected minutes',
+            automaticApplication: false,
+            evidenceRefs: [{ kind: 'SIGNED_MINUTES', digest: 'source-hash' }],
+          },
+        },
+      ],
+    },
     review: {
       ...pins,
       personId: context.personId,
@@ -163,6 +177,8 @@ it('shows the consulted official’s response and retries the same reviewed indi
     .mockResolvedValueOnce(wrap('decision'));
   fireEvent.click(screen.getByRole('button', { name: 'Review individual decisions' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Review proposal proposal' }));
+  await screen.findByText('Manual outcome · File the corrected minutes');
+  expect(screen.getByText('Outcome evidence · SIGNED_MINUTES · source-hash')).toBeInTheDocument();
   expect(await screen.findByText(/TECHNICAL_DELEGATE · adviser · Review completed/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Issue individual decision' }));
   expect(service.issueIndividual).not.toHaveBeenCalled();

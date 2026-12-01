@@ -135,11 +135,7 @@ export function IndividualDecisions({ session }: { session: BallotSession }) {
                 </Field>
                 {pending ? (
                   <>
-                    <p>
-                      Issue this referral to{' '}
-                      {detail.proposal.effects.map((e) => e.payload.externalAuthorityName).join(', ')} under your own
-                      appointment?
-                    </p>
+                    <p>Issue the displayed decision under your own appointment?</p>
                     <Button
                       onClick={() =>
                         void run(async () => {

@@ -184,7 +184,7 @@ continues to reference its pinned editions when a different registrar records a 
 ### Adopt an event procedure and close a ballot
 
 Set `nodeId` and `ownerEpoch` to the installation's persistent UUIDs before opening a
-referral hearing. The ledger checks them on each configured startup. A
+hearing. The ledger checks them on each configured startup. A
 `procedure-official` grant needs the person's independently identified `personId`
 and the explicit `caseIds` assigned to them. Record the person's appointment separately
 with the relevant scope, term and `eligibleFunctions`. Technical access alone conveys
@@ -199,7 +199,7 @@ per verifying appointment, with `appointmentId`, `personId`, `generation` and
 event. The immutable registered policy and procedure records become applicable through
 that specific manifest. Templates and examples in the contracts carry no event authority.
 
-For an adopted `INDIVIDUAL` referral procedure, route the case, freeze the evidence and
+For an adopted `INDIVIDUAL` procedure, route the case, freeze the evidence and
 draft the proposal. Collect any advice the policy requires for that proposal. The deciding
 official submits `IssueDecision` for their own appointment, with its current generation
 in `authority.individualAppointmentGeneration` and the reviewed consultation IDs.
@@ -208,15 +208,27 @@ The decision records the official's identity and the evidence used. Enter a writ
 challenge as a separate receipt, route it under the adopted review procedure and link
 the cases. A panel deciding the challenge must record its own votes.
 
-In a panel referral hearing, route the case, record the admissibility finding, freeze its
+In a panel hearing, route the case, record the admissibility finding, freeze its
 evidence and constitute the panel from the verified appointments. The proposal identifies
-the frozen records, the event's policy and the referral destination. Open deliberations
+the frozen records, the event's policy and the proposed effects. Open deliberations
 against that proposal. Each official casts their own ballot. An allowed replacement
 identifies the previous ballot. The appointed closer submits `CloseBallot` with the
 observed ballot revision. Read its `ballot-cuts` resource and supply its ID and digest
-to `IssueDecision`. A later material submission requires a fresh review. The
-implemented decision effect is `REFERRAL_ONLY` for the current case. Recording the
-decision leaves service, dispatch and application for the responsible officials.
+to `IssueDecision`. A later material submission requires a fresh review. Service, dispatch and application have their own records.
+
+For a manual outcome on the current case, the adopted policy must permit
+`MANUAL_OUTCOME_ONLY`. Give each effect a description, references to uploaded
+source documents and `automaticApplication: false`. Issuance sets
+`MANUAL_RECONCILIATION_REQUIRED`. To attest to reconciliation, the enrolled
+official needs a `manualOutcomeOwner` grant with the local `nodeId` and `epoch`,
+and an appointment for `RecordDecisionApplication`. Submit one application
+receipt per effect. Use the case revision after issuance for `resultingRevision`,
+`"1"` for `applicationRevision`, and `APPLIED` for the receipt status. Include
+uploaded proof in `evidenceRefs` and the official's `personId`, observation time
+(`observedAt`) and signed-off statement in `manualReconciliation`. An official
+appointed for `ConfirmDecisionApplication` submits all the receipt IDs together.
+The Node checks the issued case revision and clears the restriction. The original
+case evidence, results and service records retain their own revisions.
 
 The Director ballot desk reads the authenticated official’s `personId` from
 `GET /api/v3/capabilities`. It pins that identity with `If-Saika-Person` on

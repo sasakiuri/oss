@@ -2972,6 +2972,26 @@
           },
           "minItems": 0,
           "maxItems": 64
+        },
+        "manualReconciliation": {
+          "type": "object",
+          "properties": {
+            "personId": {
+              "$ref": "#/$defs/Id"
+            },
+            "observedAt": {
+              "$ref": "#/$defs/Timestamp"
+            },
+            "statement": {
+              "$ref": "#/$defs/Reason"
+            }
+          },
+          "required": [
+            "personId",
+            "observedAt",
+            "statement"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -12299,6 +12319,14 @@
             {
               "type": "null"
             }
+          ]
+        },
+        "decisionEffectStatus": {
+          "enum": [
+            "PENDING",
+            "PARTIALLY_APPLIED",
+            "APPLIED",
+            "MANUAL_RECONCILIATION_REQUIRED"
           ]
         }
       },
