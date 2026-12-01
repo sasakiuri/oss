@@ -39,8 +39,12 @@ jobs:
         with:
           registry-url: "https://registry.npmjs.org"
 
-      - name: Build
-        run: npx turbo build
+      - name: Build publishable workspaces
+        shell: bash
+        run: |
+          npm query .workspace |
+            jq -r '.[] | select(.private != true) | "--filter=\(.name)"' |
+            xargs --no-run-if-empty npm exec -- turbo run build
 
       - name: Create Release Pull Request or Publish
         id: changesets
