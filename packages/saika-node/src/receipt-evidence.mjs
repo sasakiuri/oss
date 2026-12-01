@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: MIT
 import { readClerkAttribution } from '@sasakiuri/saika-protocol/v3/clerk-attribution';
-import { createHash } from 'node:crypto';
+import { createHash, X509Certificate } from 'node:crypto';
 import { constants } from 'node:fs';
 import { open, readFile } from 'node:fs/promises';
 import { request } from 'node:https';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
-import { serverIdentityOptions } from '@sasakiuri/saika-protocol/v3/node-tls-identity';
+import {
+  checkClientCertificateTime,
+  peerCertificateTimeProblem,
+  serverIdentityOptions,
+} from '@sasakiuri/saika-protocol/v3/node-tls-identity';
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { readCommand, resourceRef, validateRecord } from './wire.mjs';
 
@@ -58,10 +62,12 @@ async function client(filename) {
       readFile(resolve(dirname(filename), config[field])),
     ),
   );
+  const clientCertificate = new X509Certificate(cert);
   const token = bearer.toString('utf8').trim();
   if (!/^[A-Za-z0-9._~-]{32,512}$/.test(token)) throw new Error('Invalid local bearer credential.');
 
   async function exchange(path, { method = 'GET', body, headers, content = 'json', expectedDigest } = {}) {
+    checkClientCertificateTime(clientCertificate);
     const req = request(new URL('/api/v3/' + path, origin), {
       method,
       ca,
@@ -75,7 +81,7 @@ async function client(filename) {
     });
     req.setTimeout(30000, () => req.destroy(new Error('The connection to the Node timed out.')));
     const res = await new Promise((resolveResponse, reject) => {
-      req.once('error', reject);
+      req.once('error', (error) => reject(peerCertificateTimeProblem(error) ?? error));
       req.once('response', resolveResponse);
       req.end(body);
     });
@@ -103,10 +109,17 @@ async function client(filename) {
       const value = parseWireJson(Buffer.concat(chunks, size));
       if (!success) {
         validateRecord('Problem', value);
-        throw Object.assign(new Error(`Node declined the request (HTTP ${res.statusCode}, ${value.code}).`), {
-          status: res.statusCode,
-          code: value.code,
-        });
+        const recovery =
+          res.statusCode === 403 && value.code === 'ACCESS_DENIED'
+            ? ' Check the enrollment for this certificate and account before retrying.'
+            : '';
+        throw Object.assign(
+          new Error(`Node declined the request (HTTP ${res.statusCode}, ${value.code}).` + recovery),
+          {
+            status: res.statusCode,
+            code: value.code,
+          },
+        );
       }
       return value;
     } finally {
