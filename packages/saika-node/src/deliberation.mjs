@@ -418,8 +418,15 @@ export class DeliberationStore {
     const { policy, current } = ctx;
     const votes = this.#votes(w, meeting);
     const own = votes.get(actor.personId);
+    const panel = this.#row(w, 'panels', meeting.panelId).value;
     const viewer = {
       personId: actor.personId,
+      attendance: {
+        panelRevision: panel.panelRevision,
+        recordedPresent: panel.presentPersonIds.includes(actor.personId),
+        recused: panel.recusedPersonIds.includes(actor.personId),
+        presentCount: panel.presentPersonIds.length,
+      },
       myBallot: own ? { ballotId: own.ballotId, choice: own.choice } : null,
       canVote: false,
       canClose: false,

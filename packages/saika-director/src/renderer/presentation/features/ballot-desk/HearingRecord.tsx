@@ -71,6 +71,20 @@ export function HearingRecord({ detail }: { detail: BallotHearing | IndividualDe
         <p>Evidence IDs · {detail.evidence.evidenceIds.join(', ') || 'None'}</p>
         <p>Party submission IDs · {detail.evidence.partySubmissionIds.join(', ') || 'None'}</p>
         <p>Consultation IDs · {detail.evidence.consultationIds.join(', ') || 'None'}</p>
+        {panel?.viewer.attendance && (
+          <div>
+            <p>
+              Attendance on panel revision {panel.viewer.attendance.panelRevision} ·{' '}
+              {panel.viewer.attendance.presentCount} recorded present
+            </p>
+            <p>
+              {panel.viewer.attendance.recordedPresent
+                ? 'You are recorded present on this panel.'
+                : 'Your attendance has not been recorded on this panel.'}
+            </p>
+            {panel.viewer.attendance.recused && <p>You are recorded as recused on this panel.</p>}
+          </div>
+        )}
         {panel && <p>Ballot revision {panel.ballotRevision}</p>}
       </div>
     </>

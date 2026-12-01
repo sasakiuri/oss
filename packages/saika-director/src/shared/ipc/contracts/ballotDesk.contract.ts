@@ -26,6 +26,14 @@ export const hearingState = ballotPins.extend({
   closedCutId: id.nullable(),
   viewer: z.object({
     personId: id,
+    attendance: z
+      .object({
+        panelRevision: revision,
+        recordedPresent: z.boolean(),
+        recused: z.boolean(),
+        presentCount: z.number().int().min(0).max(32),
+      })
+      .optional(),
     myBallot: z.object({ ballotId: id, choice }).nullable(),
     canVote: z.boolean(),
     canClose: z.boolean(),
