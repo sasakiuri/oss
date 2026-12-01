@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { authorityPayloadDigest } from './procedure-validation.mjs';
-import { containsScope } from './rule-manifest.mjs';
+import { requireAppointment } from './authority-registry.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 
 export class TechnicalMeetings {
@@ -40,24 +40,8 @@ export class TechnicalMeetings {
       if (previous.payload_digest !== digest) throw new ApiError(409, 'MEETING_ALREADY_RECORDED');
       return ref;
     }
-    const row = this.db
-      .prepare(
-        "SELECT record FROM authority_registry WHERE workspace=? AND meet=? AND kind='appointments' AND id=? ORDER BY version DESC LIMIT 1",
-      )
-      .get(workspaceId, meetId, appointmentId);
-    const mandate = row && JSON.parse(row.record);
     const now = Date.now();
-    if (
-      !mandate ||
-      mandate.personId !== personId ||
-      mandate.generation !== appointmentGeneration ||
-      !mandate.eligibleFunctions.includes('RecordTechnicalMeeting') ||
-      !containsScope(mandate.scope, scope) ||
-      Date.parse(mandate.validFrom) > now ||
-      now >= Date.parse(mandate.validUntil) ||
-      (mandate.endedAt && now >= Date.parse(mandate.endedAt))
-    )
-      throw new ApiError(403, 'MEETING_RECORDER_MANDATE_REQUIRED');
+    requireAppointment(this.db, principal, scope, 'RecordTechnicalMeeting', now, 'MEETING_RECORDER_MANDATE_REQUIRED');
     for (const hash of new Set([minutesDigest, ...heldAt.evidenceRefs.map((item) => item.digest)]))
       this.blobs.content(workspaceId, principalId, hash, scope);
     const record = validateRecord('TechnicalMeetingRecord', {

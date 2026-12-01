@@ -8,6 +8,7 @@ import { request } from 'node:https';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { verifyEvidenceHolds } from './support/evidence-holds.mjs';
 import { verifyMeetingMinutes } from './support/meeting-minutes.mjs';
 import { verifyReferralHearing } from './support/referral-hearing.mjs';
 import { certificates } from './support/certificates.mjs';
@@ -106,6 +107,9 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
             const bytes = Buffer.concat(data);
             resolve({
               status: res.statusCode,
+              ...(res.headers['saika-expected-size'] !== undefined
+                ? { headers: { 'saika-expected-size': res.headers['saika-expected-size'] } }
+                : {}),
               body: res.headers['content-type'] === 'application/json' ? JSON.parse(bytes) : bytes,
             });
           });
@@ -291,6 +295,23 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
   await t.test('records technical meeting minutes and leaves the adopted edition unchanged', async () => {
     meeting = await verifyMeetingMinutes({ call, command, send, grant, saveGrants, refs, ...handover.meetingContext });
   });
+  let held;
+  await t.test('case-authorized evidence holds require an explicit documented release', async () => {
+    held = await verifyEvidenceHolds({
+      call,
+      command,
+      send,
+      grant,
+      saveGrants,
+      refs,
+      caseId: fixture.caseId,
+      database: join(dir, config.database),
+      quotaBytes: config.blobQuotaBytes,
+      uploadId,
+      approve,
+      ...handover.meetingContext,
+    });
+  });
   await stop();
   await t.test('a restored host requires a separate identity and exposes only private reads', async () => {
     const backup = join(dir, 'backup'),
@@ -420,6 +441,15 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
       assert.deepEqual((await call('GET', meeting.path + '/minutes')).body, meeting.minutes);
       assert.deepEqual((await call('GET', '/capabilities')).body.supportedCommands, []);
       assert.equal((await send(meeting.original)).status, 503);
+      inspectionGrants({
+        ...held.custodian,
+        tokenSha256: inspectionGrant.tokenSha256,
+        certificateFingerprint256: inspectionGrant.certificateFingerprint256,
+      });
+      assert.deepEqual((await call('GET', held.path)).body, held.released);
+      assert.equal((await call('GET', held.activePath)).body.state, 'ACTIVE');
+      assert.deepEqual((await call('GET', held.prefixPath)).body, held.prefix);
+      assert.equal((await send(held.cmd)).status, 503);
       inspectionGrants(inspectionEvidence);
       assert.deepEqual((await call('GET', '/capabilities')).body.supportedCommands, []);
       assert.equal((await send(final)).body.code, 'CAPABILITY_UNAVAILABLE');

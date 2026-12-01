@@ -9,29 +9,34 @@ export const permissions = new Set([
   'authority-registrar',
   'procedure-official',
   'meeting-recorder',
+  'evidence-custodian',
 ]);
 
 // Enrollment and request authentication must bind the same person and assignment.
 export function grantTerms(grant) {
   if (grant.permission === 'case-clerk')
     return { personId: grant.personId == null ? null : validateRecord('Id', grant.personId) };
-  if (grant.permission === 'meeting-recorder')
+  if (['meeting-recorder', 'evidence-custodian'].includes(grant.permission))
     return {
       personId: validateRecord('Id', grant.personId),
       appointmentId: validateRecord('Id', grant.appointmentId),
       appointmentGeneration: validateRecord('Counter', grant.appointmentGeneration),
+      ...(grant.permission === 'evidence-custodian' ? { caseIds: assignedCases(grant.caseIds) } : {}),
     };
   return officialGrantTerms(grant);
+}
+
+function assignedCases(caseIds) {
+  if (!Array.isArray(caseIds) || !caseIds.length || caseIds.length > 256 || new Set(caseIds).size !== caseIds.length)
+    throw new ApiError(403, 'INVALID_CASE_ASSIGNMENT');
+  for (const id of caseIds) validateRecord('Id', id);
+  return [...caseIds].sort();
 }
 
 export function officialGrantTerms(grant) {
   if (grant.permission !== 'procedure-official') return {};
   const { caseIds, personId } = grant;
-  if (!Array.isArray(caseIds) || !caseIds.length || caseIds.length > 256 || new Set(caseIds).size !== caseIds.length)
-    throw new ApiError(403, 'INVALID_CASE_ASSIGNMENT');
-  for (const id of caseIds) validateRecord('Id', id);
-  validateRecord('Id', personId);
-  const terms = { personId, caseIds: [...caseIds].sort() };
+  const terms = { personId: validateRecord('Id', personId), caseIds: assignedCases(caseIds) };
   for (const [field, error] of [
     ['referralOwner', 'INVALID_REFERRAL_OWNER_BINDING'],
     ['admissibilityOwner', 'INVALID_ADMISSIBILITY_OWNER_BINDING'],
@@ -70,12 +75,12 @@ export function identify(req, config) {
     throw new ApiError(412, 'PRINCIPAL_CHANGED');
   if (
     req.headers['if-saika-person'] !== undefined &&
-    (!['procedure-official', 'meeting-recorder'].includes(grant.permission) ||
+    (!['procedure-official', 'meeting-recorder', 'evidence-custodian'].includes(grant.permission) ||
       req.headers['if-saika-person'] !== grant.personId)
   )
     throw new ApiError(412, 'PERSON_CHANGED');
   const authorityApprovals =
-    grant.permission === 'authority-registrar' && config.authorityApprovals
+    ['authority-registrar', 'evidence-custodian'].includes(grant.permission) && config.authorityApprovals
       ? JSON.parse(readFileSync(config.authorityApprovals, 'utf8'))
       : [];
   return {

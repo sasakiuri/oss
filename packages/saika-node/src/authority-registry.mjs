@@ -25,7 +25,7 @@ function evidence(refs) {
   return refs.map((ref) => validateRecord('EvidenceRef', ref));
 }
 
-function approvedAction(workspace, principal, operation, payloadDigest, now) {
+export function approvedAction(workspace, principal, operation, payloadDigest, now) {
   const matches = (Array.isArray(principal.authorityApprovals) ? principal.authorityApprovals : []).filter(
     (pin) =>
       pin &&
@@ -69,6 +69,16 @@ function approvedAction(workspace, principal, operation, payloadDigest, now) {
     approval.qualificationEvidenceRefs = evidence(pin.qualificationEvidenceRefs);
     approval.compatibilityEvidenceRefs = evidence(pin.compatibilityEvidenceRefs);
   }
+  if (operation === 'ReleaseEvidenceHold') {
+    if (pin.proceedingsCleared !== true || pin.retentionCleared !== true)
+      throw new ApiError(403, 'HOLD_CLEARANCE_REQUIRED');
+    Object.assign(approval, {
+      authorityDecisionId: validateRecord('Id', pin.authorityDecisionId),
+      proceedingsCleared: true,
+      retentionCleared: true,
+      clearanceEvidenceRefs: evidence(pin.clearanceEvidenceRefs),
+    });
+  }
   if (operation === 'ConfirmRuleManifest') {
     if (
       !Array.isArray(pin.verifierAttestations) ||
@@ -86,6 +96,33 @@ function approvedAction(workspace, principal, operation, payloadDigest, now) {
     );
   }
   return approval;
+}
+
+export function requireAppointment(
+  db,
+  { workspaceId, meetId, appointmentId, personId, appointmentGeneration },
+  scope,
+  operation,
+  now,
+  errorCode,
+) {
+  const row = db
+    .prepare(
+      "SELECT record FROM authority_registry WHERE workspace=? AND meet=? AND kind='appointments' AND id=? ORDER BY version DESC LIMIT 1",
+    )
+    .get(workspaceId, meetId, appointmentId);
+  const mandate = row && JSON.parse(row.record);
+  if (
+    !mandate ||
+    mandate.personId !== personId ||
+    mandate.generation !== appointmentGeneration ||
+    !mandate.eligibleFunctions.includes(operation) ||
+    !containsScope(mandate.scope, scope) ||
+    Date.parse(mandate.validFrom) > now ||
+    now >= Date.parse(mandate.validUntil) ||
+    (mandate.endedAt && now >= Date.parse(mandate.endedAt))
+  )
+    throw new ApiError(403, errorCode);
 }
 
 function nextVersion(previous, proposed) {

@@ -254,6 +254,35 @@ test('operator-verified enrollment and revocation', async (t) => {
       assert.equal(existsSync(file('invalid-recorder.token')), false);
     }
   });
+  await t.test('custodian enrollment binds a person, appointment generation and assigned cases', () => {
+    json('custodian-node.json', { ...config, grants: 'custodian-grants.json' });
+    json('custodian-grants.json', []);
+    const assigned = [randomUUID(), randomUUID()].sort();
+    const custodian = {
+      ...request,
+      permission: 'evidence-custodian',
+      appointmentId: randomUUID(),
+      appointmentGeneration: '1',
+      caseIds: assigned.toReversed(),
+    };
+    const options = {
+      ...opts,
+      config: file('custodian-node.json'),
+      request: file('custodian.json'),
+      tokenFile: file('custodian.token'),
+    };
+    json('custodian.json', custodian);
+    assert.equal(enroll('issue', options), 'issued');
+    const [issued] = JSON.parse(readFileSync(file('custodian-grants.json')));
+    assert.deepEqual(issued.caseIds, assigned);
+    for (const key of ['personId', 'appointmentId', 'appointmentGeneration']) assert.equal(issued[key], custodian[key]);
+    json('custodian.json', { ...custodian, caseIds: assigned });
+    assert.equal(enroll('issue', options), 'already-issued');
+    json('custodian.json', { ...custodian, caseIds: [assigned[0]] });
+    assert.throws(() => enroll('issue', options), /different terms/);
+    json('custodian.json', { ...custodian, grantId: randomUUID(), caseIds: [] });
+    assert.throws(() => enroll('issue', { ...options, tokenFile: file('invalid-custodian.token') }));
+  });
   for (const field of ['referralOwner', 'manualOutcomeOwner', 'admissibilityOwner'])
     await t.test('reissuing an official grant requires the same ' + field + ' and epoch', () => {
       const referralOwner = { nodeId: randomUUID(), epoch: randomUUID() };

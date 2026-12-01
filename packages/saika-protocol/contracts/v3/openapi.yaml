@@ -332,6 +332,67 @@ paths:
         '422': *id009
         '429': *id010
         '503': *id011
+  /resources/evidence-holds/{id}:
+    get:
+      operationId: getEvidenceHoldById
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Recorded hold on case evidence and the documented release, if issued.
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/EvidenceHoldRecord
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /resources/evidence-holds/{id}/uploads/{uploadId}/received:
+    get:
+      operationId: getHeldUploadPrefix
+      description: Read the received bytes of an unfinished upload under an active hold assigned to the custodian.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      - name: uploadId
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Received prefix at the time of the request. The expected size comes from the original upload declaration.
+          headers:
+            Saika-Expected-Size:
+              required: true
+              schema:
+                type: integer
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '503': *id011
   /resources/technical-meetings/{id}:
     get:
       operationId: getTechnicalMeetingById
@@ -1119,6 +1180,7 @@ paths:
           - ballot-cuts
           - individual-reviews
           - technical-meetings
+          - evidence-holds
           - decision-proposals
           - decisions
           - decision-status

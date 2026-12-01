@@ -430,14 +430,14 @@
     "authorizationGuard": "custodian/case authority; immediate GC protection",
     "resultSchema": "ResourceRef",
     "controlRevisionRequired": false,
-    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+    "status": "IMPLEMENTED_FOR_CASE_UPLOAD_RETENTION"
   },
   "ReleaseEvidenceHold": {
     "module": "evidence",
     "authorizationGuard": "case authority + retention/review obligations; no automatic source deletion",
     "resultSchema": "ResourceRef",
     "controlRevisionRequired": false,
-    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+    "status": "IMPLEMENTED_FOR_CASE_UPLOAD_RETENTION"
   },
   "RecordInspectionFinding": {
     "module": "governance",
