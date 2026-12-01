@@ -431,6 +431,114 @@ paths:
         '404': *id004
         '409': *id005
         '503': *id011
+  /resources/officials-reports/{id}:
+    get:
+      operationId: getOfficialsReport
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Immutable report and digest for its appointed author.
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/OfficialsReportRecord
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /resources/report-dispatches/{id}:
+    get:
+      operationId: getReportDispatch
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Recorded dispatch or acknowledged receipt.
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/ReportDispatchRecord
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /report-inputs/{id}:
+    get:
+      operationId: getOfficialsReportInput
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      - name: scope
+        in: query
+        content:
+          application/json:
+            schema:
+              $ref: ./wire.schema.json#/$defs/Scope
+      responses:
+        '200':
+          description: Current report input for an adopted recipient policy and appointed author.
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/OfficialsReportInput
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /resources/officials-reports/{id}/document:
+    get:
+      operationId: getOfficialsReportDocument
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Original UTF-8 report bytes covered by the artifact digest.
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '503': *id011
   /resources/technical-meetings/{id}:
     get:
       operationId: getTechnicalMeetingById
@@ -1217,6 +1325,8 @@ paths:
           - deliberations
           - ballot-cuts
           - individual-reviews
+          - officials-reports
+          - report-dispatches
           - technical-meetings
           - fee-movements
           - evidence-holds

@@ -690,6 +690,32 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
   newBundle.appealPolicies[0].feePolicyRef = appealFee.policyId;
   newBundle.appealPolicies[1].correctionAuthorityPolicyId = null;
   newBundle.appealPolicies[1].standing = ['TEAM_REPRESENTATIVE'];
+  const reportDeadline = {
+    policyId: randomUUID(),
+    trigger: 'FIXED_TIME',
+    fixedAt: new Date(Date.now() + 86400000).toISOString(),
+    durationSeconds: null,
+    boundary: 'INCLUSIVE',
+    ruleRefs: [doc],
+    lateReceiptHandling: 'RECORD_THEN_ADMISSIBILITY_REVIEW',
+  };
+  newBundle.deadlinePolicies.push(reportDeadline);
+  newBundle.reportPolicies = [
+    { reportKind: 'TD', recipient: 'Technical office', caseKinds: [specialist.decisionKind], clause: 'T-8' },
+    {
+      reportKind: 'JURY_CHAIR',
+      recipient: 'Jury secretariat',
+      caseKinds: ['APPEAL', policy.decisionKind, individual.decisionKind],
+      clause: 'J-6',
+    },
+  ].map(({ clause, ...report }) => ({
+    ...report,
+    scope,
+    policyId: randomUUID(),
+    ruleRefs: [{ ...doc, clause }],
+    allowedChannels: ['OFFICE_REGISTER'],
+    deadlinePolicyId: report.reportKind === 'TD' ? reportDeadline.policyId : null,
+  }));
   seal(newBundle, 'bundleDigest');
   await register('RegisterProcedureBundle', { bundle: newBundle, authorityEvidence: refs }, newBundle.bundleId);
   const updated = {

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { verifyOfficialsReports } from './support/officials-reports.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes, randomUUID, X509Certificate } from 'node:crypto';
@@ -291,6 +292,19 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
   await t.test('individual ruling, panel challenge, appeal, handover and manual reconciliation over mTLS', async () => {
     handover = await verifyReferralHearing({ call, command, send, grant, saveGrants, approve, refs, config });
   });
+  let reports;
+  await t.test('appointed officials generate distinct post-meet reports from reviewed cuts', async () => {
+    reports = await verifyOfficialsReports({
+      filing: fixture,
+      call,
+      command,
+      send,
+      grant,
+      saveGrants,
+      refs,
+      ...handover.meetingContext,
+    });
+  });
   let meeting;
   await t.test('records technical meeting minutes and leaves the adopted edition unchanged', async () => {
     meeting = await verifyMeetingMinutes({ call, command, send, grant, saveGrants, refs, ...handover.meetingContext });
@@ -484,6 +498,18 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
         assert.equal((await call('GET', '/commands/' + cmd.commandId)).status, 404);
       }
       assert.deepEqual((await call('GET', path)).body, before);
+      for (const { actor, id, raw } of [reports.technical, reports.jury]) {
+        inspectionGrants({
+          ...actor,
+          tokenSha256: inspectionGrant.tokenSha256,
+          certificateFingerprint256: inspectionGrant.certificateFingerprint256,
+        });
+        assert.deepEqual((await call('GET', '/resources/officials-reports/' + id + '/document')).body, raw);
+        if (id === reports.technical.id) {
+          assert.deepEqual((await call('GET', reports.dispatchRef.href.slice('/api/v3'.length))).body, reports.proof);
+          assert.deepEqual((await call('GET', reports.receiptRef.href.slice('/api/v3'.length))).body, reports.received);
+        }
+      }
       inspectionGrants({
         ...meeting.enrollment,
         tokenSha256: inspectionGrant.tokenSha256,

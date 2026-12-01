@@ -1282,22 +1282,7 @@
           "$ref": "#/$defs/Scope"
         },
         "caseKind": {
-          "enum": [
-            "SCORE_PROTEST",
-            "EST_COMPLAINT",
-            "FINAL_EST_COMPLAINT",
-            "GENERAL_PROTEST",
-            "APPEAL",
-            "UNPROVIDED_MATTER",
-            "SCHEDULE_VARIATION",
-            "ELIGIBILITY",
-            "EQUIPMENT_FINDING",
-            "EMERGENCY",
-            "CLASSIFICATION_REFERRAL",
-            "SAFEGUARDING_REFERRAL",
-            "AUTHORITY_CONFLICT",
-            "OTHER"
-          ]
+          "$ref": "#/$defs/ProcedureCaseKind"
         },
         "received": {
           "$ref": "#/$defs/TemporalEvidence"
@@ -4465,6 +4450,13 @@
             "$ref": "#/$defs/FeePolicy"
           },
           "minItems": 0,
+          "maxItems": 256
+        },
+        "reportPolicies": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ReportRecipientPolicy"
+          },
           "maxItems": 256
         }
       },
@@ -9861,6 +9853,9 @@
               },
               "minItems": 0,
               "maxItems": 64
+            },
+            "dispatchId": {
+              "$ref": "#/$defs/Id"
             }
           },
           "required": [
@@ -13212,6 +13207,528 @@
         "NONE",
         "RULE_DEFINED_SCOPE"
       ]
+    },
+    "OfficialsReportKind": {
+      "enum": [
+        "TD",
+        "JURY_CHAIR"
+      ]
+    },
+    "ProcedureCaseKind": {
+      "enum": [
+        "SCORE_PROTEST",
+        "EST_COMPLAINT",
+        "FINAL_EST_COMPLAINT",
+        "GENERAL_PROTEST",
+        "APPEAL",
+        "UNPROVIDED_MATTER",
+        "SCHEDULE_VARIATION",
+        "ELIGIBILITY",
+        "EQUIPMENT_FINDING",
+        "EMERGENCY",
+        "CLASSIFICATION_REFERRAL",
+        "SAFEGUARDING_REFERRAL",
+        "AUTHORITY_CONFLICT",
+        "OTHER"
+      ]
+    },
+    "ReportRecipientPolicy": {
+      "type": "object",
+      "properties": {
+        "policyId": {
+          "$ref": "#/$defs/Id"
+        },
+        "reportKind": {
+          "$ref": "#/$defs/OfficialsReportKind"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "recipient": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "\\S"
+        },
+        "caseKinds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ProcedureCaseKind"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "ruleRefs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RuleRef"
+          },
+          "minItems": 1,
+          "maxItems": 32
+        },
+        "allowedChannels": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "\\S"
+          },
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true
+        },
+        "deadlinePolicyId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "policyId",
+        "reportKind",
+        "scope",
+        "recipient",
+        "caseKinds",
+        "ruleRefs",
+        "allowedChannels",
+        "deadlinePolicyId"
+      ],
+      "additionalProperties": false
+    },
+    "ReportNotice": {
+      "type": "object",
+      "properties": {
+        "noticeId": {
+          "$ref": "#/$defs/Id"
+        },
+        "recordDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "purpose": {
+          "enum": [
+            "INFORMATION",
+            "DECISION_SERVICE",
+            "OFFICIAL_POSTING"
+          ]
+        }
+      },
+      "required": [
+        "noticeId",
+        "recordDigest",
+        "purpose"
+      ],
+      "additionalProperties": false
+    },
+    "ReportDecision": {
+      "type": "object",
+      "properties": {
+        "decisionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "decisionRevision": {
+          "$ref": "#/$defs/Counter"
+        },
+        "recordDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "ruleRefs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RuleRef"
+          }
+        },
+        "status": {
+          "$ref": "#/$defs/DecisionStatus"
+        },
+        "notices": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ReportNotice"
+          }
+        }
+      },
+      "required": [
+        "decisionId",
+        "decisionRevision",
+        "recordDigest",
+        "ruleRefs",
+        "status",
+        "notices"
+      ],
+      "additionalProperties": false
+    },
+    "ReportCase": {
+      "type": "object",
+      "properties": {
+        "caseId": {
+          "$ref": "#/$defs/Id"
+        },
+        "receiptNumber": {
+          "$ref": "#/$defs/Id"
+        },
+        "caseKind": {
+          "$ref": "#/$defs/ProcedureCaseKind"
+        },
+        "caseRevision": {
+          "$ref": "#/$defs/Counter"
+        },
+        "caseDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "lifecycle": {
+          "enum": [
+            "OPEN",
+            "ROUTED",
+            "DELIBERATING",
+            "DECIDED",
+            "REFERRED",
+            "CLOSED"
+          ]
+        },
+        "admissibility": {
+          "enum": [
+            "UNDECIDED",
+            "ADMISSIBLE",
+            "INADMISSIBLE",
+            "WITHDRAWAL_RECORDED"
+          ]
+        },
+        "appealedDecisionId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "decisionHeadId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "decisions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ReportDecision"
+          }
+        },
+        "referrals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CaseReferral"
+          }
+        },
+        "closure": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CaseClosure"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "outstanding": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "caseId",
+        "receiptNumber",
+        "caseKind",
+        "caseRevision",
+        "caseDigest",
+        "lifecycle",
+        "admissibility",
+        "appealedDecisionId",
+        "decisionHeadId",
+        "decisions",
+        "referrals",
+        "closure",
+        "outstanding"
+      ],
+      "additionalProperties": false
+    },
+    "OfficialsReportCut": {
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "recipientPolicyId": {
+          "$ref": "#/$defs/Id"
+        },
+        "reportKind": {
+          "$ref": "#/$defs/OfficialsReportKind"
+        },
+        "recipient": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "\\S"
+        },
+        "caseKinds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ProcedureCaseKind"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "ruleRefs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RuleRef"
+          },
+          "minItems": 1,
+          "maxItems": 32
+        },
+        "allowedChannels": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "\\S"
+          },
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true
+        },
+        "deadlinePolicy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DeadlinePolicy"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "manifestId": {
+          "$ref": "#/$defs/Id"
+        },
+        "manifestRevision": {
+          "$ref": "#/$defs/Counter"
+        },
+        "manifestDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "procedureBundleDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "cases": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ReportCase"
+          }
+        }
+      },
+      "required": [
+        "workspaceId",
+        "scope",
+        "recipientPolicyId",
+        "reportKind",
+        "recipient",
+        "caseKinds",
+        "ruleRefs",
+        "allowedChannels",
+        "deadlinePolicy",
+        "manifestId",
+        "manifestRevision",
+        "manifestDigest",
+        "procedureBundleDigest",
+        "cases"
+      ],
+      "additionalProperties": false
+    },
+    "OfficialsReportInput": {
+      "type": "object",
+      "properties": {
+        "cutDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "cut": {
+          "$ref": "#/$defs/OfficialsReportCut"
+        }
+      },
+      "required": [
+        "cutDigest",
+        "cut"
+      ],
+      "additionalProperties": false
+    },
+    "OfficialsReportDocument": {
+      "type": "object",
+      "properties": {
+        "reportId": {
+          "$ref": "#/$defs/Id"
+        },
+        "author": {
+          "type": "object",
+          "properties": {
+            "principalId": {
+              "$ref": "#/$defs/Id"
+            },
+            "personId": {
+              "$ref": "#/$defs/Id"
+            },
+            "appointmentId": {
+              "$ref": "#/$defs/Id"
+            },
+            "appointmentGeneration": {
+              "$ref": "#/$defs/Counter"
+            },
+            "role": {
+              "$ref": "#/$defs/OfficialRole"
+            }
+          },
+          "required": [
+            "principalId",
+            "personId",
+            "appointmentId",
+            "appointmentGeneration",
+            "role"
+          ],
+          "additionalProperties": false
+        },
+        "generatedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "cutDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "cut": {
+          "$ref": "#/$defs/OfficialsReportCut"
+        }
+      },
+      "required": [
+        "reportId",
+        "author",
+        "generatedAt",
+        "cutDigest",
+        "cut"
+      ],
+      "additionalProperties": false
+    },
+    "OfficialsReportRecord": {
+      "type": "object",
+      "properties": {
+        "artifactDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "artifact": {
+          "$ref": "#/$defs/OfficialsReportDocument"
+        }
+      },
+      "required": [
+        "artifactDigest",
+        "artifact"
+      ],
+      "additionalProperties": false
+    },
+    "ReportDispatchRecord": {
+      "type": "object",
+      "properties": {
+        "reportId": {
+          "$ref": "#/$defs/Id"
+        },
+        "artifactDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "channel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "recipient": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "dispatchEvidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "minItems": 0,
+          "maxItems": 64
+        },
+        "receivedEvidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "minItems": 0,
+          "maxItems": 64
+        },
+        "dispatchId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "entryId": {
+          "$ref": "#/$defs/Id"
+        },
+        "state": {
+          "enum": [
+            "DISPATCHED",
+            "RECEIPT_RECORDED"
+          ]
+        },
+        "recordedByPersonId": {
+          "$ref": "#/$defs/Id"
+        },
+        "appointmentId": {
+          "$ref": "#/$defs/Id"
+        },
+        "appointmentGeneration": {
+          "$ref": "#/$defs/Counter"
+        },
+        "recordedAt": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "reportId",
+        "artifactDigest",
+        "channel",
+        "recipient",
+        "dispatchEvidence",
+        "receivedEvidence",
+        "dispatchId",
+        "entryId",
+        "state",
+        "recordedByPersonId",
+        "appointmentId",
+        "appointmentGeneration",
+        "recordedAt"
+      ],
+      "additionalProperties": false
     }
   }
 }

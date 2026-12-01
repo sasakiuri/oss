@@ -72,6 +72,7 @@ function checkClosure(manifest, policies, bundle) {
     ...bundle.noticePolicies,
     ...bundle.publicationPolicies,
     ...(bundle.feePolicies ?? []),
+    ...(bundle.reportPolicies ?? []),
   ];
   const ruleRefs = [...policies, ...procedures].flatMap((item) => [
     ...(item.ruleRefs ?? item.finalityRuleRefs ?? []),
@@ -95,6 +96,12 @@ function checkClosure(manifest, policies, bundle) {
         ),
     );
   const deadlines = new Set(bundle.deadlinePolicies.map((item) => item.policyId));
+  for (const report of bundle.reportPolicies ?? [])
+    requireVerified(
+      containsScope(bundle.scope, report.scope) &&
+        (report.deadlinePolicyId === null || deadlines.has(report.deadlinePolicyId)) &&
+        report.ruleRefs.every((ref) => ref.verification === 'EVENT_ADOPTED' && ref.clause.trim()),
+    );
   for (const policy of policies) {
     requireVerified(containsScope(manifest.scope, policy.scope));
     requireVerified(bundle.noticePolicies.some((item) => item.policyId === policy.noticePolicyId));
@@ -237,6 +244,37 @@ export function resolveRecordedProcedure(db, workspace, meet, { policyId, policy
   return { manifest, policy: authority, bundle: readBundle(db, workspace, meet, manifest.procedureBundleDigest) };
 }
 
+function currentManifests(db, workspace, meet) {
+  return db
+    .prepare(
+      `SELECT r.record FROM authority_registry r WHERE workspace=? AND meet=? AND kind='rules'
+      AND NOT EXISTS(SELECT 1 FROM authority_registry n WHERE n.workspace=r.workspace AND n.kind=r.kind AND n.id=r.id AND n.version>r.version)`,
+    )
+    .all(workspace, meet)
+    .map((row) => JSON.parse(row.record));
+}
+
+export function resolveReportPolicy(db, workspace, meet, policyId, scope) {
+  const matches = [];
+  for (const manifest of currentManifests(db, workspace, meet)) {
+    if (manifest.activation !== 'VERIFIED_FOR_EVENT') continue;
+    const bundle = readBundle(db, workspace, meet, manifest.procedureBundleDigest);
+    for (const policy of bundle.reportPolicies ?? []) {
+      if (
+        policy.policyId === policyId &&
+        containsScope(manifest.scope, scope ?? policy.scope) &&
+        (!scope || containsScope(policy.scope, scope))
+      ) {
+        const deadlinePolicy =
+          bundle.deadlinePolicies.find((item) => item.policyId === policy.deadlinePolicyId) ?? null;
+        matches.push({ manifest, policy, deadlinePolicy });
+      }
+    }
+  }
+  requireVerified(matches.length === 1, 'REPORT_POLICY_UNAVAILABLE');
+  return matches[0];
+}
+
 /** Resolve the fee schedule for a filing without changing its admission or ruling. */
 export function resolveCaseFee(db, workspace, filing, currency, policyId, prior) {
   const meet = filing.scope.meetId;
@@ -271,14 +309,7 @@ export function resolveCaseFee(db, workspace, filing, currency, policyId, prior)
       )
       .get(workspace, filing.caseId);
     if (route) editions = [resolveRecordedProcedure(db, workspace, meet, JSON.parse(route.record)).manifest];
-    else
-      editions = db
-        .prepare(
-          `SELECT r.record FROM authority_registry r WHERE workspace=? AND meet=? AND kind='rules'
-      AND NOT EXISTS(SELECT 1 FROM authority_registry n WHERE n.workspace=r.workspace AND n.kind=r.kind AND n.id=r.id AND n.version>r.version)`,
-        )
-        .all(workspace, meet)
-        .map((row) => JSON.parse(row.record));
+    else editions = currentManifests(db, workspace, meet);
   }
   const matches = [];
   for (const manifest of editions) {

@@ -385,6 +385,16 @@ Director の「Championships」から「Receipt desk」を開きます。接続�
 
 管理者は Director のユーザーデータフォルダーに `receipt-desk.json` を置きます。`origin` に Node の HTTPS 接続先、`workspaceId`、`meetId`、`principalId` に接続先と担当者の ID を指定します。`caFile`、`certificateFile`、`keyFile`、`bearerTokenFile` はそれぞれ認証局証明書、クライアント証明書、秘密鍵、トークンを保存したファイルのパスです。相対パスは設定ファイルの場所を基準にします。
 
+## 閉会後に役員報告を提出する
+
+技術代表とジュリー委員長は、それぞれの任命で受付用 Node に接続します。管理者は大会が採用した手続に、役職ごとの宛先、根拠条項、対象案件の種類、送付方法を登録してください。提出期限が定められている場合は、その期限を定める規定も登録します。
+
+役員は `GET /api/v3/report-inputs/{policyId}` で、自分の報告に含まれる受付番号、裁定、通知、付託先、未了事項を確認します。
+
+内容を確認した時点の `cutDigest` を指定し、`GenerateOfficialsReport` で報告書を作成します。案件が更新されていたら、内容を確認し直してください。返されたジョブの `resultRef` から報告書を開き、同じ URL の末尾に `/document` を付けると原本を保存できます。
+
+指定の方法で宛先に原本を送り、`RecordReportDispatch` に原本の `artifactDigest` と送付証跡を登録します。受領連絡が届いたら、送付記録の `entryId` を `dispatchId` に指定し、受領証跡を別途登録します。
+
 ## 案件を関連付けて外部機関に引き継ぐ
 
 外部機関に案件を引き継ぐ役員は「Ballot desk」に接続し、「Manage assigned cases」から担当案件を開きます。同じ事象への申告をまとめて確認するには「Link cases」で案件を関連付けてください。各申告の受付番号、当事者、受付時刻は個別に残ります。

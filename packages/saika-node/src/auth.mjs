@@ -9,6 +9,7 @@ export const permissions = new Set([
   'authority-registrar',
   'procedure-official',
   'meeting-recorder',
+  'report-official',
   'evidence-custodian',
   'cashier',
 ]);
@@ -17,12 +18,14 @@ export const permissions = new Set([
 export function grantTerms(grant) {
   if (grant.permission === 'case-clerk')
     return { personId: grant.personId == null ? null : validateRecord('Id', grant.personId) };
-  if (['meeting-recorder', 'evidence-custodian', 'cashier'].includes(grant.permission))
+  if (['report-official', 'meeting-recorder', 'evidence-custodian', 'cashier'].includes(grant.permission))
     return {
       personId: validateRecord('Id', grant.personId),
       appointmentId: validateRecord('Id', grant.appointmentId),
       appointmentGeneration: validateRecord('Counter', grant.appointmentGeneration),
-      ...(grant.permission !== 'meeting-recorder' ? { caseIds: assignedCases(grant.caseIds) } : {}),
+      ...(['evidence-custodian', 'cashier'].includes(grant.permission)
+        ? { caseIds: assignedCases(grant.caseIds) }
+        : {}),
     };
   return officialGrantTerms(grant);
 }
@@ -76,7 +79,9 @@ export function identify(req, config) {
     throw new ApiError(412, 'PRINCIPAL_CHANGED');
   if (
     req.headers['if-saika-person'] !== undefined &&
-    (!['procedure-official', 'meeting-recorder', 'evidence-custodian', 'cashier'].includes(grant.permission) ||
+    (!['procedure-official', 'report-official', 'meeting-recorder', 'evidence-custodian', 'cashier'].includes(
+      grant.permission,
+    ) ||
       req.headers['if-saika-person'] !== grant.personId)
   )
     throw new ApiError(412, 'PERSON_CHANGED');
