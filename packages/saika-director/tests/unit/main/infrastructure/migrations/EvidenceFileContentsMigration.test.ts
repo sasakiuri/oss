@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -9,10 +9,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { DatabaseManager } from '@/main/infrastructure/database/DatabaseManager';
 import { allMigrations } from '@/main/infrastructure/database/migrations';
-import { migration022ShotObservationEvidence } from '@/main/infrastructure/database/migrations/022_shot_observation_evidence';
-import { migration035RangeSafetyStop } from '@/main/infrastructure/database/migrations/035_range_safety_stop';
-import { migration048TimedTargetObservationOutcome } from '@/main/infrastructure/database/migrations/048_timed_target_observation_outcome';
-import { migration078ShotTimingReviewOutcome } from '@/main/infrastructure/database/migrations/078_shot_timing_review_outcome';
 import { migration089EvidenceFileContents } from '@/main/infrastructure/database/migrations/089_evidence_file_contents';
 import { MigrationRunner } from '@/main/infrastructure/database/migrations/MigrationRunner';
 import { SqliteEvidenceFileStore } from '@/main/modules/evidence-files';
@@ -31,24 +27,29 @@ describe('Evidence original database migration', () => {
   async function legacyDatabase() {
     directory = await mkdtemp(join(tmpdir(), 'saika-evidence-migration-'));
     database = new Database(join(directory, 'saika.db'));
-    database.exec(`CREATE TABLE schema_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-      INSERT INTO schema_meta VALUES ('version', '88');
-      CREATE TABLE evidence_files (snapshot_json TEXT NOT NULL);`);
-    // The reopened database must also contain the observation schema already present at v88.
-    for (const migration of [
-      migration022ShotObservationEvidence,
-      migration035RangeSafetyStop,
-      migration048TimedTargetObservationOutcome,
-      migration078ShotTimingReviewOutcome,
-    ])
-      migration.up(database);
+    new MigrationRunner(database).run(allMigrations.filter((migration) => migration.version <= 88));
+    database.exec(`
+      INSERT INTO target_examination_cases
+        (id, issue_kind, occurred_at, summary, details, rule_references, opened_by, created_at)
+        VALUES ('case', 'OTHER', CURRENT_TIMESTAMP, 'File custody', 'Source document', '[]', 'Clerk', CURRENT_TIMESTAMP);
+      INSERT INTO target_examination_evidence
+        (id, case_id, evidence_type, description, collected_by, collected_at, recorded_at)
+        VALUES ('evidence', 'case', 'OTHER', 'Original', 'Clerk', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+    `);
     await mkdir(join(directory, 'evidence-files'));
     return database;
   }
 
+  function addReference(db: Database.Database, reference: { sha256: string; sizeBytes: number }) {
+    db.prepare("INSERT INTO evidence_files (id, evidence_id, snapshot_json) VALUES (?, 'evidence', ?)").run(
+      randomUUID(),
+      JSON.stringify(reference),
+    );
+  }
+
   async function addOriginal(db: Database.Database, bytes: Buffer) {
     const reference = { sha256: createHash('sha256').update(bytes).digest('hex'), sizeBytes: bytes.length };
-    db.prepare('INSERT INTO evidence_files VALUES (?)').run(JSON.stringify(reference));
+    addReference(db, reference);
     const file = join(directory, 'evidence-files', `${reference.sha256}.bin`);
     await writeFile(file, bytes);
     return { ...reference, file };
@@ -129,13 +130,13 @@ describe('Evidence original database migration', () => {
     [{ sha256: 'a'.repeat(64), sizeBytes: 32 * 1024 * 1024 + 1 }, 'Invalid evidence file size in the custody record'],
   ])('rejects the custody record %j before reading any file', async (reference, message) => {
     const db = await legacyDatabase();
-    db.prepare('INSERT INTO evidence_files VALUES (?)').run(JSON.stringify(reference));
+    addReference(db, reference);
     expect(() => new MigrationRunner(db).run([migration089EvidenceFileContents])).toThrow(new Error(message));
   });
 
   it('does not read a custody key outside the original directory', async () => {
     const db = await legacyDatabase();
-    db.prepare('INSERT INTO evidence_files VALUES (?)').run(JSON.stringify({ sha256: '../other', sizeBytes: 0 }));
+    addReference(db, { sha256: '../other', sizeBytes: 0 });
     expect(() => new MigrationRunner(db).run([migration089EvidenceFileContents])).toThrow(
       'Invalid evidence content key',
     );
