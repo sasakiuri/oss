@@ -1,8 +1,17 @@
 // SPDX-License-Identifier: MIT
-/** Preload procedure bridge. The app passes its `ipcRenderer`, so this module loads no Electron or Node code. */
+/** Preload bridges. The app passes its `ipcRenderer`, so this module loads no Electron or Node code. */
 import { z } from 'zod';
 
-import type { Contract, InferBridge, ProcedureMap } from './index';
+import { validationIssues } from './index';
+import type {
+  Contract,
+  EventContract,
+  EventMap,
+  InferBridge,
+  InferBridges,
+  InferEventBridge,
+  ProcedureMap,
+} from './index';
 
 /** The part of Electron's `ipcRenderer` that the procedure bridge calls. */
 export interface IpcInvoker {
@@ -35,4 +44,46 @@ export function createProcedureBridge<C extends Contract<string, ProcedureMap>>(
   }
 
   return bridge as InferBridge<C>;
+}
+
+/** Build each namespace with its contract's channels, including namespace aliases. */
+export function createProcedureBridges<M extends Record<string, Contract<string, ProcedureMap>>>(
+  ipcRenderer: IpcInvoker,
+  contracts: M,
+): InferBridges<M> {
+  return Object.fromEntries(
+    Object.entries(contracts).map(([namespace, contract]) => [namespace, createProcedureBridge(ipcRenderer, contract)]),
+  ) as InferBridges<M>;
+}
+
+type EventListener = (event: unknown, data: unknown) => void;
+
+interface IpcEventSource {
+  on(channel: string, listener: EventListener): unknown;
+  removeListener(channel: string, listener: EventListener): unknown;
+}
+
+/** Validate each notification. Lane forwards the received object and Director uses the parsed payload. */
+export function createEventBridge<C extends EventContract<string, EventMap>, Payload extends 'received' | 'parsed'>(
+  ipcRenderer: IpcEventSource,
+  contract: C,
+  payload: Payload,
+): InferEventBridge<C, Payload> {
+  const bridge: Record<string, (callback: (data: unknown) => void) => () => void> = {};
+  for (const [key, { schema }] of Object.entries(contract.events)) {
+    const channel = contract.channels[key]!;
+    bridge[key] = (callback) => {
+      const listener: EventListener = (_event, data) => {
+        const result = schema.safeParse(data);
+        if (result.success) {
+          callback(payload === 'parsed' ? result.data : data);
+        } else {
+          console.error(`[IPC] Ignored invalid event payload for "${channel}"`, validationIssues(result.error));
+        }
+      };
+      ipcRenderer.on(channel, listener);
+      return () => ipcRenderer.removeListener(channel, listener);
+    };
+  }
+  return bridge as InferEventBridge<C, Payload>;
 }

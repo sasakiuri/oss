@@ -1,5 +1,5 @@
 /** The procedure contracts exposed to the renderer, keyed by their `window.electronAPI` namespace. */
-import type { InferBridge } from '@sasakiuri/saika-ipc';
+import type { InferBridges } from '@sasakiuri/saika-ipc';
 
 import {
   adjudicationCasesContract,
@@ -112,6 +112,4 @@ export const directorBridgeContracts = {
 export type DirectorBridgeNamespace = keyof typeof directorBridgeContracts;
 
 /** One method per contract procedure, named by its contract key. */
-export type DirectorBridge = {
-  [N in DirectorBridgeNamespace]: InferBridge<(typeof directorBridgeContracts)[N]>;
-};
+export type DirectorBridge = InferBridges<typeof directorBridgeContracts>;

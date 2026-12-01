@@ -15,6 +15,11 @@ export const IpcErrorSchema = z.object({
 
 export type IpcErrorDto = z.infer<typeof IpcErrorSchema>;
 
+/** Serializable field diagnostics shared by event, input and response validation. */
+export function validationIssues(error: z.ZodError) {
+  return error.issues.map((issue) => ({ path: issue.path.join('.'), message: issue.message }));
+}
+
 export const CommandResponseSchema = z.object({
   success: z.boolean(),
   error: IpcErrorSchema.optional(),
@@ -221,14 +226,26 @@ export type InferBridge<C extends Contract<string, ProcedureMap>> = {
     : (input: InferInput<C['procedures'][K]>) => Promise<InferOutput<C['procedures'][K]>>;
 };
 
+/** Procedure namespaces exposed on an application's preload API. */
+export type InferBridges<M extends Record<string, Contract<string, ProcedureMap>>> = {
+  -readonly [N in keyof M]: InferBridge<M[N]>;
+};
+
 /**
  * Generate the event subscription bridge type for the renderer.
  *
  * Each event becomes `(callback: (data: Payload) => void) => () => void`
  * (subscribe returns an unsubscribe function).
  */
-export type InferEventBridge<C extends EventContract<string, EventMap>> = {
-  [K in keyof C['events']]: (callback: (data: InferEventPayload<C['events'][K]>) => void) => () => void;
+export type InferEventBridge<
+  C extends EventContract<string, EventMap>,
+  Payload extends 'received' | 'parsed' = 'parsed',
+> = {
+  [K in keyof C['events']]: (
+    callback: (
+      data: Payload extends 'received' ? z.input<C['events'][K]['schema']> : InferEventPayload<C['events'][K]>,
+    ) => void,
+  ) => () => void;
 };
 
 /** The router only validates and forwards a handler result, so readonly domain values are accepted. */

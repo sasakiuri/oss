@@ -79,9 +79,9 @@ input/output schemas, and TypeScript types:
    requests and responses. `InferHandlers` types each handler's result by the
    procedure's output schema. A response outside its contract is logged and
    replaced by an invalid-response error.
-2. Preload scripts build invoke methods with `createProcedureBridge` and event
-   subscriptions from the event contract. An event payload outside its contract is
-   logged and not delivered.
+2. Preload scripts build invoke namespaces with `createProcedureBridges` and subscriptions
+   with `createEventBridge`. The bridge logs and drops invalid events. Lane forwards the
+   original object after validation. Director forwards the parsed value.
 3. Renderer services call the bridge; `unwrap` returns the data of a successful
    response and throws `ServiceError` for a failed one.
 
