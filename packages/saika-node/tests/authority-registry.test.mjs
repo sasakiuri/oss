@@ -280,7 +280,7 @@ test('respects the appointing authority, event scope, revision conflicts, rollba
   assert.throws(() => reader.apply(f.workspace, f.registrar, c, Buffer.from('{}')), { code: 'READ_ONLY_MODE' });
 });
 
-test('adopts an exact policy and closed procedure at the event, with appointed verifiers and the original materials', (t) => {
+test('adopts an exact policy and closed procedure at the event, with appointed verifiers and the original materials', async (t) => {
   const f = setup(t);
   const rule = f.cmd('ConfirmRuleManifest');
   const manifest = rule.payload.manifest;
@@ -295,6 +295,7 @@ test('adopts an exact policy and closed procedure at the event, with appointed v
   f.apply(official);
   const registration = f.cmd('RegisterAuthorityPolicy');
   const { policy } = registration.payload;
+  policy.ruleRefs[0].edition = 'Synthetic domestic edition';
   const document = { ...policy.ruleRefs[0], verification: 'EVENT_ADOPTED' };
   const procedure = f.cmd('RegisterProcedureBundle');
   const { bundle } = procedure.payload;
@@ -338,7 +339,7 @@ test('adopts an exact policy and closed procedure at the event, with appointed v
   Object.assign(manifest, {
     revision: '1',
     scope: f.scope,
-    jurisdiction: 'LOCAL_NON_OFFICIAL',
+    jurisdiction: 'JRSF',
     documents: [document],
     activation: 'VERIFIED_FOR_EVENT',
     adoptionEvidence: [
@@ -381,6 +382,44 @@ test('adopts an exact policy and closed procedure at the event, with appointed v
   assert.deepEqual(f.registry.get(f.workspace, f.registrar, 'rules', manifest.manifestId, '1'), manifest);
   assert.throws(() => f.registry.resolvePolicy(f.workspace, randomUUID(), policy.policyId), {
     code: 'RULE_ADOPTION_REQUIRED',
+  });
+  await t.test('a newer international document and draft procedure do not replace the adopted domestic edition', () => {
+    const bytes = Buffer.from('Synthetic later international bulletin for the filing desk');
+    const newer = {
+      ...f.doc,
+      uploadId: randomUUID(),
+      expectedSize: String(bytes.length),
+      expectedDigest: 'sha256:' + createHash('sha256').update(bytes).digest('hex'),
+    };
+    f.blobs.begin(f.workspace, f.registrar.principalId, newer, '2026-06-02T12:00:00Z');
+    f.blobs.put(f.workspace, f.registrar.principalId, newer.uploadId, 0, bytes.length, bytes);
+    f.blobs.complete(f.workspace, f.registrar.principalId, newer);
+    const ref = {
+      ...document,
+      documentDigest: newer.expectedDigest,
+      edition: 'Synthetic later international edition',
+      verification: 'TEXT_VERIFIED',
+    };
+    const draft = structuredClone(registration);
+    Object.assign(draft.payload.policy, { policyRevision: '1', ruleRefs: [ref] });
+    f.approve(draft);
+    f.apply(draft);
+    const proposal = structuredClone(procedure);
+    const newerBundle = proposal.payload.bundle;
+    newerBundle.revision = '1';
+    newerBundle.noticePolicies[0].ruleRefs = [ref];
+    newerBundle.appealPolicies[0].finalityRuleRefs = [ref];
+    seal(newerBundle);
+    f.approve(proposal);
+    f.apply(proposal);
+    assert.deepEqual(f.registry.get(f.workspace, f.registrar, 'procedure-bundles', bundle.bundleId), newerBundle);
+    assert.deepEqual(f.registry.resolvePolicy(f.workspace, f.meet, policy.policyId), { manifest, policy, bundle });
+    const change = structuredClone(rule);
+    change.payload.expectedManifestRevision = '1';
+    Object.assign(change.payload.manifest, { revision: '2', procedureBundleDigest: newerBundle.bundleDigest });
+    f.approve(change, { verifierAttestations: [attest] });
+    assert.throws(() => f.apply(change), { code: 'RULE_REFERENCES_INCOMPLETE' });
+    assert.deepEqual(f.registry.get(f.workspace, f.registrar, 'rules', manifest.manifestId), manifest);
   });
   const next = structuredClone(rule);
   next.payload.manifest.revision = '2';
