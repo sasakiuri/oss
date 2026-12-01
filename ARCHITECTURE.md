@@ -93,7 +93,9 @@ Lane and Director list their procedure contracts in `laneBridgeContracts` and
 bridge and the `ElectronAPI` type are derived from that map; Lane's session
 contract alone is split into `commands` and `queries`. Director's operator
 permission table has one entry per contract namespace, so a contract without a
-permission fails type checking.
+permission fails type checking. Both applications build their update procedures
+with `createUpdaterContract` from `saika-updater/ipc`. Lane supplies its existing
+channel names and Director uses the namespace defaults.
 
 Lane uses `ContractEventForwarder` and Director uses `DomainEventForwarder` to
 convert domain events to IPC payloads; Director modules return their forwarding
@@ -235,9 +237,9 @@ their custody records. Backup restoration verifies each original's size and
 SHA-256 and rejects missing or corrupt originals before replacing the database.
 The migration from external files uses the same checks and retains source files.
 
-`AppSettingsStore` owns file writes, recovery, and Lane identity allocation. It
-replaces `settings.json` by writing a temporary file and renaming it, so an
-interrupted write leaves the previous document.
+`AppSettingsStore` supplies the initial settings and allocates Lane identities.
+`AppSettingsFile` reads `settings.json`, backs up corrupt input, and replaces
+the file by renaming a flushed temporary file.
 `SettingsDocument` normalizes fields and creates DTOs; `LegacySettingsBridge`
 synchronizes electron-store values. Device migrations run before normalization.
 Saved Lane identity takes precedence over incoming settings, and omitted
@@ -270,8 +272,9 @@ to the selected display and rendering acknowledgement.
 `VistaApplication` composes `SourceAcquisition`, which polls sources for the
 selected subjects, `PeerController`, which sends settings to paired display PCs
 through one queue per PC, and `DisplayServer`, which serves this PC's screens to
-its controller. `OutputWindows` owns the audience windows. Renderers are asked to
-refetch only when the state they display has changed.
+its controller. Local and remote requests to apply or remove a screen use
+`LocalScreens` to persist the change before opening or closing its audience window. `OutputWindows`
+owns the windows. Renderers refetch when the state they display changes.
 
 State changes are serialized and published after persistence. Source updates arriving
 during a save are collected into the next write, with validation and authority checks
