@@ -38,8 +38,7 @@ export class VistaApplication {
   private readonly pollErrors = new Map<string, string>();
   private loginStartError: string | null = null;
   private commandQueue: Promise<unknown> = Promise.resolve();
-  private activePolls = new Set<string>();
-  private activeTasks = new Set<Promise<void>>();
+  private readonly activePolls = new Map<string, Promise<void>>();
   /** The renderer-visible state that the operator and audience windows were last asked to refetch. */
   private notified: string | null = null;
 
@@ -101,7 +100,7 @@ export class VistaApplication {
     this.stopped = true;
     if (this.timer) clearTimeout(this.timer);
     await this.display.stop();
-    await Promise.allSettled([...this.activeTasks]);
+    await Promise.allSettled(this.activePolls.values());
     await this.commandQueue.catch(() => undefined);
     await this.state.flush();
   }
@@ -329,7 +328,6 @@ export class VistaApplication {
         if (!tasks.some((task) => task.key === key)) this.pollErrors.delete(key);
       for (const task of tasks) {
         if (this.activePolls.has(task.key)) continue;
-        this.activePolls.add(task.key);
         const pending = task
           .run()
           .then(
@@ -342,9 +340,8 @@ export class VistaApplication {
           )
           .finally(() => {
             this.activePolls.delete(task.key);
-            this.activeTasks.delete(pending);
           });
-        this.activeTasks.add(pending);
+        this.activePolls.set(task.key, pending);
       }
       this.notifyIfChanged();
     } catch (error) {

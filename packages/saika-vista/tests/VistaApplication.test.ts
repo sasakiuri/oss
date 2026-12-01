@@ -171,7 +171,7 @@ it('reports an unexpected poll failure until that poll succeeds', async () => {
   const round = async () => {
     await scheduled.tick();
     if (scheduled.timer) clearTimeout(scheduled.timer);
-    await Promise.allSettled([...scheduled.activeTasks]);
+    await Promise.allSettled(scheduled.activePolls.values());
   };
 
   await round();
@@ -669,7 +669,7 @@ it.each(['existing', 'new'] as const)(
     revision = 2;
     await scheduled.tick();
     if (scheduled.timer) clearTimeout(scheduled.timer);
-    await Promise.all([...scheduled.activeTasks]);
+    await Promise.all(scheduled.activePolls.values());
     await scheduled.peers.sync(display.identity.sourceId);
     expect(display.state.audience(healthy.id).entries[0]?.snapshot.revision).toBe(2);
     expect(display.state.audience('screen-one').entries[0]?.snapshot).toMatchObject({
@@ -744,7 +744,7 @@ it('refreshes a source catalog after an active snapshot request spans its refres
   await app.command({ type: 'connectSource', endpoint: `http://127.0.0.1:${server.port}`, secret });
   await app.command({ type: 'apply', nodeId: app.identity.sourceId, config: screenConfig() });
   await tick();
-  await Promise.all([...scheduled.activeTasks]);
+  await Promise.all(scheduled.activePolls.values());
   hold = true;
   vi.setSystemTime(now + 4000);
   await tick();
@@ -754,14 +754,14 @@ it('refreshes a source catalog after an active snapshot request spans its refres
     vi.setSystemTime(now + 6000);
     await tick();
     release();
-    await Promise.all([...scheduled.activeTasks]);
+    await Promise.all(scheduled.activePolls.values());
     vi.setSystemTime(now + 6200);
     await tick();
-    await Promise.all([...scheduled.activeTasks]);
+    await Promise.all(scheduled.activePolls.values());
     expect(app.view().sources[0]?.catalog?.subjects.map(({ id }) => id)).toEqual(subjects);
   } finally {
     release();
-    await Promise.all([...scheduled.activeTasks]);
+    await Promise.all(scheduled.activePolls.values());
   }
 });
 
@@ -790,7 +790,7 @@ it('ignores a snapshot response that arrives after its source was disconnected',
   hold = true;
   await scheduled.tick();
   if (scheduled.timer) clearTimeout(scheduled.timer);
-  const pending = [...scheduled.activeTasks];
+  const pending = [...scheduled.activePolls.values()];
   try {
     await waiting;
     await app.command({ type: 'removeSource', id: 'lane-one' });

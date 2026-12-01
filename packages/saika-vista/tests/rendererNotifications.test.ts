@@ -33,7 +33,7 @@ async function start(port: DesktopPort) {
   /** One poll round, after the polls it started have stored their results. */
   const poll = async () => {
     await tick();
-    await Promise.allSettled([...scheduled.activeTasks]);
+    await Promise.allSettled(scheduled.activePolls.values());
     await app.state.flush();
   };
   return { app, tick, poll };
