@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: MIT
 import { resolveSourceTime } from '@sasakiuri/saika-protocol/v3/source-time';
+import type { DeskReceipt } from '@/shared/ipc/contracts/receiptDesk.contract';
+
+export function displayTime(instant?: string | null, source?: DeskReceipt['received']['occurredSource']) {
+  return instant && source
+    ? instant + ' · ' + source.localTime + source.offset + ' (' + source.timeZone + ')'
+    : instant;
+}
 
 export function readEvidenceRefs(text: string) {
   return text

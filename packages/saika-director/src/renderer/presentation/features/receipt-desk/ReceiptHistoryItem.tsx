@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: MIT
 import type { ReceiptHistoryEntry } from '@/shared/ipc/contracts/receiptDesk.contract';
+import { displayTime } from './receiptEvidence';
 
 export function ReceiptHistoryItem({ entry }: { entry: ReceiptHistoryEntry }) {
   const { revision, record } = entry;
   const external = record.operation === 'RecordExternalDecisionEvidence';
+  const time = external ? record.claimedDecisionTime : record.received;
+  const occurred = displayTime(time.occurredAt, time.occurredSource) ?? 'Unknown';
+  const recorded = displayTime(time.recordedAt, time.recordedSource);
   return (
     <li className="border-l-2 border-vscode-border pl-3">
       <p className="text-sm font-medium">
@@ -16,9 +20,9 @@ export function ReceiptHistoryItem({ entry }: { entry: ReceiptHistoryEntry }) {
       {external ? (
         <div className="break-all text-xs">
           <p>Reported decision makers {record.claimedDeciders.join(', ')}</p>
-          <p>Reported decision time {record.claimedDecisionTime.occurredAt ?? 'Unknown'}</p>
+          <p>Reported decision time {occurred}</p>
           <p>
-            Time evidence {record.claimedDecisionTime.basis} · Recorded {record.claimedDecisionTime.recordedAt}
+            Time evidence {record.claimedDecisionTime.basis} · Recorded {recorded}
           </p>
           {record.claimedDecisionTime.uncertaintyMs !== null && (
             <p>Time uncertainty {record.claimedDecisionTime.uncertaintyMs} ms</p>
@@ -28,11 +32,11 @@ export function ReceiptHistoryItem({ entry }: { entry: ReceiptHistoryEntry }) {
       ) : (
         <>
           <p className="text-xs">Party {record.partyId}</p>
-          {record.received.occurredAt && <p className="text-xs">Received {record.received.occurredAt}</p>}
+          <p className="text-xs">Received {occurred}</p>
           <details className="break-all text-xs">
             <summary>Receipt time evidence</summary>
             <p>
-              Basis {record.received.basis} · Recorded {record.received.recordedAt}
+              Basis {record.received.basis} · Recorded {recorded}
             </p>
             <p>
               Time uncertainty{' '}

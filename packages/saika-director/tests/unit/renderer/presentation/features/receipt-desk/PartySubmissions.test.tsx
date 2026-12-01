@@ -131,6 +131,9 @@ it('shows contradictory accounts of an external decision as separate unverified 
       claimedDecisionTime: {
         occurredAt: index ? null : claimedAt,
         recordedAt: claimedAt,
+        ...(index === 1 && {
+          recordedSource: { localTime: '2026-12-01T12:00', timeZone: 'Asia/Tokyo', offset: '+09:00' },
+        }),
         basis: 'DOCUMENT',
         uncertaintyMs: null,
         evidenceRefs: [],
@@ -145,6 +148,9 @@ it('shows contradictory accounts of an external decision as separate unverified 
     expect(screen.getByText('Source document ' + record.documentDigest)).toBeInTheDocument();
   }
   expect(screen.getAllByText(/External decision evidence · Unverified/)).toHaveLength(2);
+  expect(
+    screen.getByText('Time evidence DOCUMENT · Recorded ' + claimedAt + ' · 2026-12-01T12:00+09:00 (Asia/Tokyo)'),
+  ).toBeInTheDocument();
   expect(screen.getByText('Reported decision time Unknown')).toBeInTheDocument();
   expect(screen.getByText('Reported decision time ' + claimedAt)).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Record submission' })).toBeNull();
