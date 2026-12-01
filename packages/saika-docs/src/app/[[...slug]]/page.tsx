@@ -2,8 +2,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
-import { adjacentDocuments } from '@/entities/document/navigation';
-import { getDocument, getDocuments } from '@/entities/document/server/repository';
+import { adjacentDocuments, getDocument, getDocuments } from '@/entities/document/server/repository';
 import { DocumentPage } from '@/features/reading/document-page';
 import { pageMetadata } from '@/shared/config/metadata';
 import { absoluteUrl } from '@/shared/config/site';
@@ -42,7 +41,7 @@ export default async function Page({ params }: PageProps) {
           }),
         }}
       />
-      <DocumentPage document={document} {...adjacentDocuments(getDocuments(), document.href)} />
+      <DocumentPage document={document} {...adjacentDocuments(document.href)} />
     </>
   );
 }

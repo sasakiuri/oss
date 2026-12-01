@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { docsRoot, documentHref, repositoryFileUrl, resolveDocLink, siteLinkUrl } from '@/entities/document/links';
-import { adjacentDocuments } from '@/entities/document/navigation';
+import { createNavigation } from '@/entities/document/navigation';
 import { parseDocument } from '@/entities/document/parse';
 import { createSearchIndex } from '@/features/search/search-index';
 
@@ -80,8 +80,9 @@ describe('Markdown catalog', () => {
     const documents = ['README.md', 'GETTING_STARTED.md', 'admin/BACKUP.md', 'NOTICE.md'].map(
       (path) => parseDocument(path, `# ${path}`).record,
     );
+    const { adjacentDocuments } = createNavigation(documents);
     const adjacent = (href: string) => {
-      const { previous, next } = adjacentDocuments(documents, href);
+      const { previous, next } = adjacentDocuments(href);
       return [previous?.title, next?.title];
     };
     expect(adjacent('/')).toEqual([undefined, 'GETTING_STARTED.md']);
