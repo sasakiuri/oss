@@ -20,22 +20,24 @@ export class MigrationRunner {
   }
 
   run(migrations: Migration[]): void {
-    const currentVersion = this.getCurrentVersion();
     const sorted = [...migrations].sort((a, b) => a.version - b.version);
     const latestSupportedVersion = sorted.at(-1)?.version ?? 0;
-    if (currentVersion > latestSupportedVersion) {
-      throw new Error(
-        `Database schema version ${currentVersion} is newer than the latest supported version ${latestSupportedVersion}`,
-      );
-    }
-    const requiresLegacyReset = currentVersion > 0 && currentVersion < 3;
-    const migrationBaseVersion = requiresLegacyReset ? 0 : currentVersion;
+    const planUpgrade = () => {
+      const version = this.getCurrentVersion();
+      if (version > latestSupportedVersion) {
+        throw new Error(
+          `Database schema version ${version} is newer than the latest supported version ${latestSupportedVersion}`,
+        );
+      }
+      const requiresLegacyReset = version > 0 && version < 3;
+      const baseVersion = requiresLegacyReset ? 0 : version;
+      return { requiresLegacyReset, pending: sorted.filter((migration) => migration.version > baseVersion) };
+    };
+    if (planUpgrade().pending.length === 0) return;
 
-    const pending = sorted.filter((m) => m.version > migrationBaseVersion);
-
-    if (!requiresLegacyReset && pending.length === 0) return;
-
-    this.db.transaction(() => {
+    const migrate = this.db.transaction(() => {
+      // Another opener can finish an upgrade while this connection waits for the writer lock.
+      const { requiresLegacyReset, pending } = planUpgrade();
       // Legacy destructive: databases older than v3 are incompatible. Keep the
       // reset in the same transaction as the replacement migrations so a
       // failed migration cannot leave the existing database erased.
@@ -56,7 +58,8 @@ export class MigrationRunner {
         migration.up(this.db);
         this.setVersion(migration.version);
       }
-    })();
+    });
+    migrate.immediate();
   }
 
   private setVersion(version: number): void {
