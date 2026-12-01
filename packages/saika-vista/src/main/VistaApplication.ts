@@ -19,6 +19,7 @@ import type { DesktopPort } from './DesktopPort';
 import { DisplayServer } from './DisplayServer';
 import { DisplayState } from './DisplayState';
 import { DocumentSchema, messageOf, newDocument, withoutController } from './document';
+import { LocalScreens } from './LocalScreens';
 import { PeerController } from './PeerController';
 import { assertSelectable, resumableSubjects, resumesWithoutLocalData, selectsAny } from './selectionPolicy';
 import { SourceAcquisition } from './SourceAcquisition';
@@ -30,10 +31,9 @@ export class VistaApplication {
   private readonly sources: SourceAcquisition;
   private readonly peers: PeerController;
   private readonly display: DisplayServer;
+  private readonly screens: LocalScreens;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private stopped = false;
-  /** Why screens could not open at startup, by screen, until each opens. Removed screens are not reported. */
-  private readonly unopenedScreens = new Map<string, string>();
   /** Why polls and the last poll round failed unexpectedly, by poll or `round`, until each succeeds or ends. */
   private readonly pollErrors = new Map<string, string>();
   private loginStartError: string | null = null;
@@ -56,12 +56,11 @@ export class VistaApplication {
     };
     this.peers = new PeerController(state, this.identity.sourceId);
     this.sources = new SourceAcquisition(state, () => [...this.state.document.screens, ...this.peers.screens()]);
-    this.display = new DisplayServer(
-      this.identity,
-      state,
-      { ...desktop, open: (config) => this.open(config) },
-      { node: () => this.node(), releaseFailed: () => this.notifyIfChanged() },
-    );
+    this.screens = new LocalScreens(state, desktop);
+    this.display = new DisplayServer(this.identity, state, this.screens, {
+      node: () => this.node(),
+      releaseFailed: () => this.notifyIfChanged(),
+    });
   }
 
   static async start(directory: string, desktop: DesktopPort): Promise<VistaApplication> {
@@ -77,14 +76,7 @@ export class VistaApplication {
     const application = new VistaApplication(state, desktop);
     changed = () => application.notifyIfChanged();
     await application.display.listen();
-    for (const config of state.document.screens)
-      if (config.autoStart) {
-        try {
-          desktop.open(config);
-        } catch (error) {
-          application.unopenedScreens.set(config.id, messageOf(error));
-        }
-      }
+    application.screens.restore();
     if (state.document.loginStart) {
       try {
         await desktop.loginStart(true);
@@ -136,10 +128,7 @@ export class VistaApplication {
   }
 
   view(): AppState {
-    const failures = new Set([
-      ...this.state.document.screens.flatMap((config) => this.unopenedScreens.get(config.id) ?? []),
-      ...this.pollErrors.values(),
-    ]);
+    const failures = new Set([...this.screens.startupErrors(), ...this.pollErrors.values()]);
     return {
       local: this.node(),
       endpoints: this.display.endpoints,
@@ -204,32 +193,24 @@ export class VistaApplication {
       case 'apply': {
         if (command.nodeId !== this.identity.sourceId) this.peers.assertControllerRole();
         await this.validateSelection(command.config, command.nodeId);
-        if (command.nodeId === this.identity.sourceId) {
-          await this.state.apply(command.config, this.desktop.monitors());
-          this.open(command.config);
-        } else remoteWarning = await this.peers.apply(command.nodeId, command.config);
+        if (command.nodeId === this.identity.sourceId) await this.screens.apply(command.config);
+        else remoteWarning = await this.peers.apply(command.nodeId, command.config);
         break;
       }
       case 'identify': {
-        if (command.nodeId === this.identity.sourceId) {
-          this.open(this.state.identifyScreen(command.screenId));
-        } else remoteWarning = await this.peers.identify(command.nodeId, command.screenId);
+        if (command.nodeId === this.identity.sourceId) this.screens.identify(command.screenId);
+        else remoteWarning = await this.peers.identify(command.nodeId, command.screenId);
         break;
       }
-      case 'openScreen': {
-        const config = this.state.document.screens.find((screen) => screen.id === command.screenId);
-        if (!config) throw new Error('Screen not found');
-        this.open(config);
+      case 'openScreen':
+        this.screens.open(command.screenId);
         break;
-      }
       case 'closeScreen':
         this.desktop.close(command.screenId);
         break;
       case 'removeScreen': {
-        if (command.nodeId === this.identity.sourceId) {
-          await this.state.remove(command.screenId);
-          this.desktop.close(command.screenId);
-        } else remoteWarning = await this.peers.removeScreen(command.nodeId, command.screenId);
+        if (command.nodeId === this.identity.sourceId) await this.screens.remove(command.screenId);
+        else remoteWarning = await this.peers.removeScreen(command.nodeId, command.screenId);
         break;
       }
       case 'revokeController':
@@ -263,12 +244,6 @@ export class VistaApplication {
         cause: error,
       });
     }
-  }
-
-  /** Opens a screen's audience window; a screen that could not open at startup is then no longer reported. */
-  private open(config: ScreenConfig): void {
-    this.desktop.open(config);
-    this.unopenedScreens.delete(config.id);
   }
 
   private async validateSelection(config: ScreenConfig, nodeId: string): Promise<void> {

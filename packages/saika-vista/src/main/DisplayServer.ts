@@ -6,9 +6,9 @@ import { z } from 'zod';
 import { VISTA_DISPLAY_PATH } from '../shared/displayPaths';
 import { ScreenConfigSchema, type NodeState } from '../shared/model';
 
-import type { DesktopPort } from './DesktopPort';
 import { OwnerSchema, type DisplayState } from './DisplayState';
 import { messageOf, withoutController } from './document';
+import type { LocalScreens } from './LocalScreens';
 
 /**
  * Serves this PC's screens to its controlling Vista and advertises it for discovery. Releasing or
@@ -23,7 +23,7 @@ export class DisplayServer {
   constructor(
     private readonly identity: VistaIdentity,
     private readonly state: DisplayState,
-    private readonly desktop: DesktopPort,
+    private readonly screens: LocalScreens,
     private readonly options: {
       /** This PC's current state, returned by every display request. */
       node(): NodeState;
@@ -106,17 +106,12 @@ export class DisplayServer {
     this.state.assertOwner(owner);
     if (path === VISTA_DISPLAY_PATH.apply) {
       const body = OwnerSchema.extend({ config: ScreenConfigSchema }).parse(input);
-      await this.state.apply(body.config, this.desktop.monitors(), owner, authoritySecret);
-      this.desktop.open(body.config);
+      await this.screens.apply(body.config, { owner, secret: authoritySecret });
     } else if (path === VISTA_DISPLAY_PATH.frame) await this.state.receiveFrame(input, authoritySecret);
     else if (path === VISTA_DISPLAY_PATH.identify || path === VISTA_DISPLAY_PATH.remove) {
       const body = OwnerSchema.extend({ screenId: z.string().min(1) }).parse(input);
-      if (path === VISTA_DISPLAY_PATH.identify) {
-        this.desktop.open(this.state.identifyScreen(body.screenId));
-      } else {
-        await this.state.remove(body.screenId, owner, authoritySecret);
-        this.desktop.close(body.screenId);
-      }
+      if (path === VISTA_DISPLAY_PATH.identify) this.screens.identify(body.screenId);
+      else await this.screens.remove(body.screenId, { owner, secret: authoritySecret });
     } else if (path === VISTA_DISPLAY_PATH.release) {
       const persisted = this.state.transact((document) => {
         if (document.secret !== authoritySecret) throw new Error('The display pairing authority was revoked');
