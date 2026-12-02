@@ -109,6 +109,72 @@ test('an independent result copy identifies the printed edition, source referenc
   assert.equal(reference.independentDocumentDigestMatched, true);
 });
 
+test('a recovered venue return exposes the written entries with original digests and no finding about issuance', (t) => {
+  const root = process.env.SAIKA_TEST_WORKDIR || process.env.TMPDIR || process.cwd();
+  const dir = mkdtempSync(join(root, 'office-return-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const paper = join(dir, 'original.txt'),
+    file = join(dir, 'return.json');
+  const sha = (value) => createHash('sha256').update(value).digest('hex');
+  const source = 'Manually filed entry register.';
+  writeFileSync(paper, source);
+  const sheet = {
+    workspaceId: randomUUID(),
+    meetId: randomUUID(),
+    scopeId: randomUUID(),
+    venueId: randomUUID(),
+    sourceEpoch: randomUUID(),
+    submissionId: randomUUID(),
+    previousSubmissionId: null,
+    sourceRevision: '1',
+    registerDigest: 'sha256:' + '1'.repeat(64),
+    entries: [
+      {
+        entryId: randomUUID(),
+        resultRevisionId: randomUUID(),
+        reportedResult: 'Recorded on the original',
+        qualification: {
+          status: 'RANKED',
+          totalX10: 0,
+          innerTens: null,
+          seriesTotalsX10: null,
+          sourceDigest: 'sha256:' + sha(source),
+        },
+      },
+      { entryId: randomUUID(), resultRevisionId: randomUUID(), reportedResult: 'Not yet transcribed' },
+    ],
+  };
+  const bytes = JSON.stringify(sheet);
+  writeFileSync(file, bytes);
+  const inspect = (...args) =>
+    spawnSync(
+      process.execPath,
+      [fileURLToPath(new URL('../src/archive.mjs', import.meta.url)), 'inspect-return', file, ...args],
+      { encoding: 'utf8' },
+    );
+  const check = inspect('--document-sha256', sha(bytes), '--paper', paper);
+  assert.equal(check.status, 0, check.stderr);
+  const recovered = JSON.parse(check.stdout);
+  assert.equal(recovered.state, 'PARTIAL_EVIDENCE');
+  assert.equal(recovered.submissionId, sheet.submissionId);
+  assert.deepEqual(recovered.entries, sheet.entries);
+  assert.equal(recovered.filingStatus, 'UNCONFIRMED');
+  assert.deepEqual(recovered.entriesWithoutSourceDigest, [sheet.entries[1].entryId]);
+  assert.equal(recovered.rulings, 'NOT_AVAILABLE_FROM_RETURN');
+  assert.equal(recovered.applicationHistory, 'NOT_AVAILABLE_FROM_RETURN');
+  assert.equal(recovered.publicationStatus, 'UNCONFIRMED');
+  assert.equal(recovered.papers[0].matchesReferencedSource, true);
+  assert.deepEqual(recovered.missingSourceDigests, []);
+  writeFileSync(paper, source + ' Altered.');
+  const changed = JSON.parse(inspect('--paper', paper).stdout);
+  assert.equal(changed.papers[0].matchesReferencedSource, false);
+  assert.deepEqual(changed.missingSourceDigests, ['sha256:' + sha(source)]);
+  assert.equal(inspect('--document-sha256', '0'.repeat(64)).status, 1);
+  sheet.entries[1].entryId = sheet.entries[0].entryId;
+  writeFileSync(file, JSON.stringify(sheet));
+  assert.equal(inspect().status, 1);
+});
+
 test('a comparison reads the issued ranks across chunk boundaries and leaves a tie requiring a decision unresolved', (t) => {
   const { db, r, submission, entries, hash, policy, cut, published } = qualificationReport(t);
   const insert = db.prepare('INSERT INTO candidate_artifact_chunks VALUES(?,?,?)');

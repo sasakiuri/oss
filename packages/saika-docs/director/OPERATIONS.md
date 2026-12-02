@@ -425,6 +425,14 @@ node packages/saika-node/src/archive.mjs inspect-result issued.html --paper venu
 
 照合結果は部分的な証拠として扱います。公表の効力、元の取得履歴、過去の裁定は未確認です。補足の判断が必要な場合は、新しい案件に残存帳票、紙の写し、照合結果を添付し、権限のある担当者が確認できた事実と不足資料を裁定に記録します。元の版と新しい受付番号・裁定 ID を別々に保管してください。
 
+事務用 Node の台帳を失い、会場に成績の提出用 JSON が残っている場合は、次のコマンドで提出内容と原票の写しを照合できます。
+
+```sh
+node packages/saika-node/src/archive.mjs inspect-return venue-sheet.json --paper venue-original.json
+```
+
+提出ファイルのハッシュを別に保管している場合は `--document-sha256` で指定してください。`missingSourceDigests` には写しが見つからない原票のハッシュが表示されます。`entriesWithoutSourceDigest` には、原票のハッシュが記載されていない参加記録の ID が表示されます。大会事務局での受領、公表、裁定とその履行は、それぞれの控えで確認してください。
+
 2つのバックアップに同じ案件があるときは、事務用 Node の `archive.mjs compare-case` に両方の保存先と案件 ID を指定します。`--sha256` に1つ目、`--other-sha256` に2つ目のバックアップのハッシュを入力してください。`commonThrough` は両方で一致した最後の案件版、`firstDifference` は最初に内容が分かれた版を示します。
 
 `DIVERGED` が出たら両方のバックアップを保管し、それぞれの書き込み元と世代、食い違う記録を照合します。復元先を分けて受付控えや裁定書と突き合わせ、どの記録を採用するかは担当役員に引き継いでください。
