@@ -673,6 +673,13 @@ node packages/saika-node/src/result-candidate-desk.mjs review --enrollment meet.
 node packages/saika-node/src/result-candidate-desk.mjs export --enrollment meet.json --candidate CANDIDATE_UUID --output venue-results.html
 ```
 
+Candidate creation checks free space on the ledger volume and available SQLite pages.
+The renderer checks again before writing each document chunk. If the remaining capacity
+would be 512 MiB or less, the service returns `REPORT_STORAGE_CRITICAL`. Generating a
+new officials' report uses the same check. Original filings can still be submitted.
+If their storage fails, verify the receipt after recovery. A failed rendering job keeps
+its reserved edition. After restoring capacity, request a new candidate and planned publication ID.
+
 Use a new candidate ID as the command target and a new `plannedPublicationId`. Review the input,
 then copy its `dependencyRevision` to `expectedDependencyRevision` before sending the command.
 The acknowledgement identifies the job, reserved publication ID and edition. Check the job until
