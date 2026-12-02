@@ -16665,6 +16665,51 @@
       ],
       "additionalProperties": false
     },
+    "FiledAthleteTimetable": {
+      "type": "object",
+      "properties": {
+        "meetId": {
+          "$ref": "#/$defs/Id"
+        },
+        "scheduleRevision": {
+          "$ref": "#/$defs/Counter"
+        },
+        "slots": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "properties": {
+              "personId": {
+                "$ref": "#/$defs/Id"
+              },
+              "eventId": {
+                "$ref": "#/$defs/Id"
+              },
+              "startsAt": {
+                "$ref": "#/$defs/Timestamp"
+              },
+              "endsAt": {
+                "$ref": "#/$defs/Timestamp"
+              }
+            },
+            "required": [
+              "personId",
+              "eventId",
+              "startsAt",
+              "endsAt"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "meetId",
+        "scheduleRevision",
+        "slots"
+      ],
+      "additionalProperties": false
+    },
     "FiledSelectionList": {
       "type": "object",
       "properties": {

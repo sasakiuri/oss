@@ -234,4 +234,5 @@ export type OfficeCopyDeliveryChange = { "fromDesk": Reason; "toDesk": Reason; "
 export type FeeConflictResolution = { "resolutionId": Id; "scope": Scope; "competingPolicyDigests": Array<Digest>; "selectedPolicyId": Id; "authorityRule": RuleRef; "reason": string; "appointmentId": Id; "generation": Counter; "personId": Id; "decidedAt": Timestamp; "decisionEvidence": EvidenceRef };
 export type ArchivedInputDuplicateReference = { "inputId": Id; "submissionId": Id; "sourceDigest": Digest };
 export type ArchivedSelectionTerms = { "method": "FIXED_PLACES_BY_ISSUED_RANK"; "places": number; "ruleRef": RuleRef };
+export type FiledAthleteTimetable = { "meetId": Id; "scheduleRevision": Counter; "slots": Array<{ "personId": Id; "eventId": Id; "startsAt": Timestamp; "endsAt": Timestamp }> };
 export type FiledSelectionList = { "publicationId": Id; "scopeId": Id; "documentDigest": Digest; "entryIds": Array<Id> };

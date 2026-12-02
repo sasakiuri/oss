@@ -707,6 +707,16 @@ node packages/saika-node/src/receipt-evidence.mjs compare --clerk clerk.json --s
 
 `MATCH` は手元の資料と保存済みの添付原本の内容が一致したことを示します。`DIFFERENT_BYTES` の場合は両方の資料を保管し、違いを担当役員に伝えてください。照合は読み取り専用です。
 
+予定変更の受付時に提出された日程表で、同じ選手の出場時間が種目間で重なっていないか確認できます。日程表は大会の `meetId`、予定版 `scheduleRevision`、出場枠の配列 `slots` を含む JSON です。各枠には選手の `personId`、種目の `eventId`、UTC での開始日時 `startsAt` と終了日時 `endsAt` を記載します。
+
+受付時の日程表の SHA-256 を指定して照合します。
+
+```sh
+node packages/saika-node/src/receipt-evidence.mjs check-schedule --clerk clerk.json --submitter evidence.json --case CASE_ID --intake-document sha256:DIGEST
+```
+
+`OFFICIAL_REVIEW_REQUIRED` の場合は、担当者が選手ごとに表示された出場枠を照合し、必要な変更を大会の手続で決定してください。ある枠の終了と次の枠の開始が一致する場合、時間の重なりはありません。日程表の変更後は、新しい資料を指定して照合し直してください。
+
 大会終了後に未了案件を引き継ぐ場合、管理者は後任者の証明書を登録し、後任者のアカウントに担当案件の権限を付与します。後任者の任命には対象範囲、職務、有効期間を記録してください。前任者の権限を取り消した後、後任者は自分のアカウントで元の受付番号、引き受けた人の ID、残っている作業、受領と通知の証拠を照合します。
 
 紹介を記録した人と日時は「Referral record」で確認できます。「Handover evidence」を開くと、案件を閉じた人と日時、受領の証拠、通知の証拠が表示されます。各資料の種類とダイジェストを、窓口が保管する原資料と照合してください。
