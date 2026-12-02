@@ -7,6 +7,7 @@ import type {
   UnlinkAdjudicationArtifactPayload,
 } from '@/shared/ipc/contracts';
 
+import { rosterDispositionRequiresDecision } from '@/shared/ipc/contracts/adjudicationCases.contract';
 import type { IAdjudicationCaseRepository } from '../domain/IAdjudicationCaseRepository';
 import {
   AdjudicationCase,
@@ -44,6 +45,8 @@ export class AdjudicationCaseService {
   appendEntry(input: AppendAdjudicationCaseEntryPayload): AdjudicationCaseDto {
     const value = this.requireCase(input.caseId);
     const entries = this.repository.findEntries([value.id]).get(value.id) ?? [];
+    if (rosterDispositionRequiresDecision(input.type) && this.rosterRequests?.findByCaseIds([value.id]).has(value.id))
+      throw new Error('A filed roster request requires a verified disposition. A case entry cannot settle it.');
     assertCaseTransition(caseStatus(entries), input.type, 'adjudication case');
     this.repository.appendEntry(
       AdjudicationCaseEntry.create({

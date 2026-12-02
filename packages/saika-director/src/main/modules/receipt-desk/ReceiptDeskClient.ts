@@ -122,34 +122,86 @@ export class ReceiptDeskClient {
     const query = new URLSearchParams({ caseId, limit: '8' });
     if (after) query.set('after', after);
     const refs = ledgerPage.parse(await this.connection.exchange('/api/v3/resources/ledger-outcomes?' + query));
-    const entries = await Promise.all(
-      refs.items.map(async (ref) => {
-        const outcome = ledgerOutcome.parse(
-          await this.connection.exchange('/api/v3/resources/ledger-outcomes/' + ref.id),
-        );
-        if (outcome.resourceId !== ref.id || outcome.relatedRefs.length !== 1 || outcome.relatedRefs[0]?.id !== caseId)
-          throw new Error('The Node returned a history item from a different case.');
-        const external = outcome.resourceKind === 'EXTERNAL_DECISION_EVIDENCE';
-        if (!external && outcome.resourceKind !== 'PARTY_SUBMISSION') return null;
-        if (outcome.state !== (external ? 'UNVERIFIED_EXTERNAL_FACT' : 'RECEIVED_PENDING_REVIEW'))
-          throw new Error('Unrecognized case history state.');
-        const record = (external ? externalDecisionEvidence : partyRecord).parse(
-          readClerkAttribution(
-            await this.connection.exchange('/api/v3/blobs/' + outcome.recordDigest, undefined, outcome.recordDigest),
-            'recordedBy',
-          ),
-        );
-        if (
-          record.workspaceId !== this.context.workspaceId ||
-          record.caseId !== caseId ||
-          record.entryId !== ref.id ||
-          record.recordedByPrincipalId !== this.context.principalId
-        )
-          throw new Error('The history item does not match the receipt desk.');
-        return { revision: outcome.revision, recordDigest: outcome.recordDigest, record };
-      }),
-    );
+    const entries = await Promise.all(refs.items.map((ref) => this.historyEntry(caseId, ref.id)));
     return { items: entries.filter((entry) => entry !== null), next: refs.next };
+  }
+
+  private async historyEntry(caseId: string, entryId: string) {
+    const outcome = ledgerOutcome.parse(await this.connection.exchange('/api/v3/resources/ledger-outcomes/' + entryId));
+    if (outcome.resourceId !== entryId || outcome.relatedRefs.length !== 1 || outcome.relatedRefs[0]?.id !== caseId)
+      throw new Error('The Node returned a history item from a different case.');
+    const external = outcome.resourceKind === 'EXTERNAL_DECISION_EVIDENCE';
+    if (!external && outcome.resourceKind !== 'PARTY_SUBMISSION') return null;
+    if (outcome.state !== (external ? 'UNVERIFIED_EXTERNAL_FACT' : 'RECEIVED_PENDING_REVIEW'))
+      throw new Error('Unrecognized case history state.');
+    const record = (external ? externalDecisionEvidence : partyRecord).parse(
+      readClerkAttribution(
+        await this.connection.exchange('/api/v3/blobs/' + outcome.recordDigest, undefined, outcome.recordDigest),
+        'recordedBy',
+      ),
+    );
+    if (
+      record.workspaceId !== this.context.workspaceId ||
+      record.caseId !== caseId ||
+      record.entryId !== entryId ||
+      record.recordedByPrincipalId !== this.context.principalId
+    )
+      throw new Error('The history item does not match the receipt desk.');
+    return { revision: outcome.revision, recordDigest: outcome.recordDigest, record };
+  }
+
+  async reviewRosterCase({
+    localCaseId,
+    centralCaseId,
+    evidenceEntryId,
+    digest,
+    eventId,
+  }: {
+    localCaseId: string;
+    centralCaseId: string;
+    evidenceEntryId: string | null;
+    digest: string;
+    eventId: string;
+  }) {
+    const original = await this.original(centralCaseId);
+    const matchesRequest = (r: DeskReceipt) =>
+      r.caseKind === 'ELIGIBILITY' &&
+      r.sourceReceiptNumber === localCaseId &&
+      (r.scope.coverage === 'MEET' || (r.scope.coverage === 'EVENTS' && r.scope.eventIds.includes(eventId)));
+    if (!matchesRequest(original))
+      throw new Error('The eligibility receipt does not identify this roster request and event.');
+    let evidence = original.evidenceRefs;
+    let evidenceRevision = '1';
+    if (evidenceEntryId) {
+      const entry = await this.historyEntry(centralCaseId, evidenceEntryId);
+      if (entry?.record.operation !== 'RecordPartySubmission' || entry.record.submissionKind !== 'EVIDENCE')
+        throw new Error('The selected entry is not an evidence submission for this case.');
+      evidence = entry.record.evidenceRefs;
+      evidenceRevision = entry.revision;
+    }
+    if (!evidence.some((item) => item.kind === 'DOCUMENT' && item.digest === digest))
+      throw new Error('The recorded document digest does not match the filed roster request.');
+    const current = await this.get(centralCaseId);
+    if (
+      !matchesRequest(current) ||
+      original.receiptNumber !== current.receiptNumber ||
+      BigInt(current.caseRevision) < BigInt(evidenceRevision)
+    )
+      throw new Error('The current receipt does not cover the verified filing.');
+    const { caseId, receiptNumber, caseRevision, lifecycle, admissibility, decisionHeadId, closureRecord } = current;
+    return {
+      caseId,
+      receiptNumber,
+      caseRevision,
+      lifecycle,
+      admissibility,
+      decisionHeadId,
+      closureRecord,
+      documentDigest: digest,
+      originalReceiptDigest: original.caseDigest,
+      evidenceEntryId,
+      checkedAt: new Date().toISOString(),
+    };
   }
 
   async recordSubmission(submission: PartyCommand): Promise<PartyResult> {

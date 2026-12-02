@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { createHash } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import { sha256Json } from '@/main/domain/sha256Json';
 import { SqliteParticipantRepository } from '@/main/modules/championship';
@@ -26,6 +27,20 @@ export class SqliteTeamRosterRequests {
       )
       .all(JSON.stringify(caseIds));
     return new Map(rows.map((row) => [row.case_id, JSON.parse(row.payload_json) as FiledRosterRequest]));
+  }
+
+  filedDocument(caseId: string) {
+    const receipt = this.findByCaseIds([caseId]).get(caseId);
+    if (!receipt) throw new Error('No filed roster request was found for this case.');
+    const content = Buffer.from(
+      JSON.stringify({ format: 'saika-team-roster-request', version: 1, receipt }, null, 2) + '\n',
+      'utf8',
+    );
+    return {
+      eventId: receipt.basis.eventId,
+      content,
+      digest: 'sha256:' + createHash('sha256').update(content).digest('hex'),
+    };
   }
 
   file(request: RosterRequestInput): FiledRosterRequest {
