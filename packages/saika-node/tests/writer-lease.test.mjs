@@ -23,6 +23,7 @@ import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtu
 import operations from '@sasakiuri/saika-protocol/v3/contracts/operation-registry.json' with { type: 'json' };
 import { permissions } from '../src/auth.mjs';
 import { NodeStore } from '../src/node-store.mjs';
+import { receiptScopeKey } from '../src/procedure-validation.mjs';
 import { acquireWriterLease } from '../src/writer-lease.mjs';
 
 function directory(t) {
@@ -352,6 +353,17 @@ test('every operation marked implemented is reachable under the scoped records-s
       desks: [{ deskId: config.nodeId, storeEpoch: config.ownerEpoch, channel: 'Office', source: 'LOCAL' }],
     },
   ];
+  const scopeId = randomUUID();
+  const scope = config.receiptDeskRegisters[0].scope;
+  const venue = { venueId: randomUUID(), sourceEpoch: randomUUID(), entryIds: [randomUUID()] };
+  config.venueResultRegisters = [
+    {
+      scopeId,
+      scope,
+      venues: [venue],
+      ruleDependencies: [{ kind: 'RULE', id: randomUUID(), revision: '1', digest: 'sha256:' + 'a'.repeat(64) }],
+    },
+  ];
   const store = new NodeStore(config);
   try {
     const principal = { principalId: randomUUID(), workspaceId: config.workspaceId, meetId: config.meetId };
@@ -365,6 +377,12 @@ test('every operation marked implemented is reachable under the scoped records-s
       store.supportedCommands({
         ...principal,
         permission,
+        ...(permission === 'venue-result-submitter' && {
+          scopeId,
+          scopeDigest: receiptScopeKey(scope),
+          venueId: venue.venueId,
+          sourceEpoch: venue.sourceEpoch,
+        }),
         authorityApprovals: approvals,
         caseIds: [randomUUID()],
         personId: randomUUID(),

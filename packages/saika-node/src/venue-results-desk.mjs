@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: MIT
+import { constants } from 'node:fs';
+import { open } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+import { checkEnrollment, openOfficeClient, readLocalRecord } from './office-client.mjs';
+import { measureOriginal, uploadOriginal } from './office-upload.mjs';
+import { authorityPayloadDigest } from './procedure-validation.mjs';
+import { readCommand, validateRecord } from './wire.mjs';
+
+export async function venueResultsDesk(action, options) {
+  const client = await openOfficeClient(options.enrollment);
+  const caps = await checkEnrollment(client);
+  if (action === 'status') {
+    const scopeId = validateRecord('Id', options['scope-id']);
+    const path = 'result-scopes/' + scopeId + '/venue-results';
+    let page = validateRecord('VenueResultPage', await client.exchange(path));
+    if (caps.mode !== 'ACTIVE' || page.scopeId !== scopeId) throw new Error('Unexpected venue result scope or mode.');
+    const { rows, snapshot, registerDigest, meetRevision } = page;
+    while (page.next !== null) {
+      if (!page.rows.length || page.next !== String(rows.length)) throw new Error('Invalid venue result continuation.');
+      page = validateRecord(
+        'VenueResultPage',
+        await client.exchange(path + '?' + new URLSearchParams({ from: page.next, snapshot })),
+      );
+      if (
+        page.scopeId !== scopeId ||
+        page.snapshot !== snapshot ||
+        page.registerDigest !== registerDigest ||
+        page.meetRevision !== meetRevision
+      )
+        throw new Error('Venue results changed during reading.');
+      rows.push(...page.rows);
+    }
+    return { scopeId, registerDigest, meetRevision, snapshot, rows };
+  }
+  const cmd = readCommand(await readLocalRecord(options.command));
+  if (
+    caps.mode !== 'ACTIVE' ||
+    cmd.workspaceId !== client.workspaceId ||
+    cmd.operation !== 'SubmitVenueResult' ||
+    cmd.targetId !== cmd.payload.submissionId ||
+    cmd.payload.manifest.meetId !== client.meetId
+  )
+    throw new Error('Expected a reviewed venue submission for the active workspace and meet.');
+  if (action === 'attach') {
+    const scope = validateRecord('Scope', parseWireJson(await readLocalRecord(options.scope)));
+    if (
+      scope.meetId !== client.meetId ||
+      !caps.supportedCommands.includes('BeginBlobUpload') ||
+      !caps.supportedCommands.includes('CompleteBlobUpload')
+    )
+      throw new Error('An evidence enrollment for this meet is required.');
+    const file = await open(options.file, constants.O_RDONLY | constants.O_NONBLOCK);
+    try {
+      const source = await measureOriginal(file);
+      const artifact = cmd.payload.manifest.artifactRefs.find(
+        (a) => a.digest === source.expectedDigest && a.sizeBytes === source.expectedSize,
+      );
+      if (!artifact) throw new Error('The original does not match a reviewed artifact digest and size.');
+      await uploadOriginal(client, file, source, cmd, scope, artifact.mediaType, cmd.commandId + '/' + artifact.digest);
+      return artifact;
+    } finally {
+      await file.close();
+    }
+  }
+  if (action !== 'submit' || !caps.supportedCommands.includes(cmd.operation))
+    throw new Error('Venue submission is unavailable.');
+  const id = await client.command(cmd, 'venue-submissions', cmd.targetId);
+  const receipt = validateRecord('VenueSubmissionRecord', await client.exchange('resources/venue-submissions/' + id));
+  if (
+    receipt.submissionId !== id ||
+    receipt.workspaceId !== client.workspaceId ||
+    receipt.meetId !== client.meetId ||
+    receipt.venueId !== cmd.payload.manifest.venueId ||
+    receipt.manifestDigest !== authorityPayloadDigest(cmd.payload.manifest)
+  )
+    throw new Error('The receipt differs from the submitted edition.');
+  return receipt;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    const { values, positionals } = parseArgs({
+      allowPositionals: true,
+      options: Object.fromEntries(
+        ['enrollment', 'scope-id', 'scope', 'command', 'file'].map((k) => [k, { type: 'string' }]),
+      ),
+    });
+    const [action] = positionals;
+    const fields = {
+      status: ['enrollment', 'scope-id'],
+      attach: ['enrollment', 'scope', 'command', 'file'],
+      submit: ['enrollment', 'command'],
+    }[action];
+    if (
+      positionals.length !== 1 ||
+      !Array.isArray(fields) ||
+      fields.length !== Object.keys(values).length ||
+      fields.some((k) => !values[k])
+    )
+      throw new Error(
+        'Use --enrollment FILE with status --scope-id ID, attach --scope FILE --command FILE --file ORIGINAL, or submit --command FILE.',
+      );
+    console.log(JSON.stringify(await venueResultsDesk(action, values), null, 2));
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
+}

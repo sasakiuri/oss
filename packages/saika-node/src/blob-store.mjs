@@ -293,13 +293,13 @@ export class BlobStore {
     };
   }
 
-  content(workspace, owner, digest, requiredScope) {
+  content(workspace, owner, digest, requiredScope, mediaType) {
     const rows = this.db
       .prepare(
         `SELECT upload_id, expected_size, scope FROM blob_uploads
-      WHERE workspace=? AND owner=? AND expected_digest=? AND state='VERIFIED'`,
+      WHERE workspace=? AND owner=? AND expected_digest=? AND state='VERIFIED' AND (? IS NULL OR media_type=?)`,
       )
-      .iterate(workspace, owner, digest);
+      .iterate(workspace, owner, digest, mediaType ?? null, mediaType ?? null);
     for (const row of rows) {
       if (!requiredScope || containsScope(JSON.parse(row.scope), requiredScope)) {
         return { size: row.expected_size, chunks: this.#download(workspace, row.upload_id, row.expected_size) };
