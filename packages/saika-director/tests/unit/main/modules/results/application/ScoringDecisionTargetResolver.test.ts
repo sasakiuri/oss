@@ -54,6 +54,7 @@ describe('ScoringDecisionTargetResolver', () => {
       resultScope: 'FINAL',
       resultIdAtDecision: result.id.value,
       sourceCompetitionId: null,
+      filedSeriesCount: null,
       seriesShotCounts: [5, 5, 1],
     });
     expect(qualificationResults.findById).not.toHaveBeenCalled();

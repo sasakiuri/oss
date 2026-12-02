@@ -39,6 +39,7 @@ function createHarness() {
       resultScope,
       resultIdAtDecision: result.id.value,
       sourceCompetitionId: result.sourceCompetitionId,
+      filedSeriesCount: 2,
       seriesShotCounts: [3, 3],
     })),
   };
@@ -80,6 +81,7 @@ describe('scoring decision handlers', () => {
       resultScope: 'FINAL',
       resultIdAtDecision: result.id.value,
       sourceCompetitionId: null,
+      filedSeriesCount: 3,
       seriesShotCounts: [5, 5, 2],
     });
     const handler = new AppendScoringDecisionHandler(decisions, targets);
@@ -111,6 +113,35 @@ describe('scoring decision handlers', () => {
         officialName: 'Final Jury',
       }),
     ).rejects.toThrow('Shot 10 does not belong to series 3');
+  });
+
+  it('accepts filed series without individual scores and rejects deductions against unfinished totals', async () => {
+    const { result, history, decisions, targets } = createHarness();
+    const filed = (await targets.resolve(result.id.value, 'QUALIFICATION'))!;
+    vi.mocked(targets.resolve).mockResolvedValue({ ...filed, seriesShotCounts: [] });
+    const handler = new AppendScoringDecisionHandler(decisions, targets);
+    const input = {
+      resultId: result.id.value,
+      resultScope: 'QUALIFICATION',
+      type: 'DEDUCTION',
+      applicationPolicy: 'SERIES_TOTAL',
+      seriesIndex: 1,
+      decisionId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      pointsX10: 15,
+      ruleReference: 'Filed order A',
+      publicRemark: 'Amended series total',
+      officialName: 'Records official',
+    } as const;
+    expect(await handler.execute(input)).toMatchObject({ seriesIndex: 1, shotIndex: null });
+    expect(await handler.execute(input)).toMatchObject({ id: input.decisionId, active: true });
+    await expect(handler.execute({ ...input, pointsX10: 10 })).rejects.toThrow('different filing');
+    await expect(handler.execute({ ...input, seriesIndex: 2 })).rejects.toThrow('outside this result');
+    vi.mocked(targets.resolve).mockResolvedValue({ ...filed, resultScope: 'FINAL', filedSeriesCount: null });
+    await expect(handler.execute({ ...input, resultScope: 'FINAL' })).rejects.toThrow('completed result');
+    await expect(
+      handler.execute({ ...input, applicationPolicy: 'RESULT_TOTAL', seriesIndex: undefined, resultScope: 'FINAL' }),
+    ).rejects.toThrow('completed result');
+    expect(history).toHaveLength(1);
   });
 
   it('revokes by appending a linked audit entry and rejects a second revocation', async () => {

@@ -1,3 +1,4 @@
+import { deductionTargetIssue, type ScoringApplicationPolicy } from '@/shared/scoringDecisionTargets';
 import type { ResultScope } from '@/shared/ipc/contracts';
 import { optionalText, requiredText } from '@/main/domain/guards';
 
@@ -15,12 +16,11 @@ export const SCORING_DECISION_TYPES = [
   'REVOCATION',
 ] as const;
 
-export const SCORING_APPLICATION_POLICIES = ['NONE', 'SPECIFIC_SHOT', 'LOWEST_SHOT_IN_SERIES'] as const;
+export { SCORING_APPLICATION_POLICIES, type ScoringApplicationPolicy } from '@/shared/scoringDecisionTargets';
 
 export const SCORING_CLASSIFICATION_CODES = ['DSQ', 'DQB', 'AD_DSQ'] as const;
 
 export type ScoringDecisionType = (typeof SCORING_DECISION_TYPES)[number];
-export type ScoringApplicationPolicy = (typeof SCORING_APPLICATION_POLICIES)[number];
 export type ScoringClassificationCode = (typeof SCORING_CLASSIFICATION_CODES)[number];
 
 export interface ScoringDecisionTarget {
@@ -33,6 +33,7 @@ export interface ScoringDecisionTarget {
 }
 
 export interface CreateScoringDecisionProps extends ScoringDecisionTarget {
+  id?: string;
   type: Exclude<ScoringDecisionType, 'REVOCATION'>;
   applicationPolicy: ScoringApplicationPolicy;
   pointsX10?: number;
@@ -78,7 +79,7 @@ export class ScoringDecision {
     validateCommon(props);
     validateApplication(props);
     return new ScoringDecision(
-      crypto.randomUUID(),
+      props.id ?? crypto.randomUUID(),
       props.eventId,
       props.participantId,
       props.relayNumber,
@@ -219,13 +220,8 @@ function validateApplication(props: CreateScoringDecisionProps): void {
     if (!Number.isInteger(props.pointsX10) || (props.pointsX10 ?? 0) <= 0) {
       throw new Error('A deduction requires positive integer pointsX10');
     }
-    if (!validSeriesIndex) throw new Error('A deduction requires seriesIndex');
-    if (!['SPECIFIC_SHOT', 'LOWEST_SHOT_IN_SERIES'].includes(props.applicationPolicy)) {
-      throw new Error('A deduction requires a shot application policy');
-    }
-    if (props.applicationPolicy === 'SPECIFIC_SHOT' && !validShotIndex) {
-      throw new Error('A specific-shot deduction requires shotIndex');
-    }
+    const issue = deductionTargetIssue(props);
+    if (issue) throw new Error(issue.message);
   } else if (props.type === 'ANNUL_SHOT' || props.type === 'MARK_MISS') {
     if (props.applicationPolicy !== 'SPECIFIC_SHOT' || !validSeriesIndex || !validShotIndex) {
       throw new Error(`${props.type} requires a specific shot and series`);

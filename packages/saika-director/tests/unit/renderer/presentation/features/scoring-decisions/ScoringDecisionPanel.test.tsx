@@ -16,6 +16,7 @@ vi.mock('@/renderer/presentation/features/score-corrections/ScoreCorrectionPanel
 
 const result = {
   id: 'result',
+  status: 'confirmed' as const,
   playerName: 'Athlete A',
   baseTotalScore: 630.1,
   totalScore: 630.1,
