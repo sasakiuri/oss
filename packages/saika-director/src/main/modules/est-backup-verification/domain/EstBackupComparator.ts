@@ -16,6 +16,7 @@ export interface BackupDetailCheck {
 }
 export interface OfficialBackupSubject extends BackupScoreDetails {
   resultBinding?: BackupResultBinding;
+  teamCompositionRevision?: number;
   memberResultBindings?: BackupResultBinding[];
   key: string;
   name: string;
@@ -31,6 +32,7 @@ export interface BackupRecord extends BackupScoreDetails {
 export interface BackupComparisonItem {
   detailChecks?: BackupDetailCheck[];
   resultBinding?: BackupResultBinding;
+  teamCompositionRevision?: number;
   memberResultBindings?: BackupResultBinding[];
   key: string;
   name: string;
@@ -64,6 +66,9 @@ export function compareEstBackup(
     backupByKey.delete(subject.key);
     const bindings = {
       ...(subject.resultBinding && { resultBinding: subject.resultBinding }),
+      ...(subject.teamCompositionRevision !== undefined && {
+        teamCompositionRevision: subject.teamCompositionRevision,
+      }),
       ...(subject.memberResultBindings && { memberResultBindings: subject.memberResultBindings }),
     };
     if (!record)

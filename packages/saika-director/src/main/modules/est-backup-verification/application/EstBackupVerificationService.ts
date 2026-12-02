@@ -221,6 +221,7 @@ export class EstBackupVerificationService implements ITeamResultVerificationRead
       teams,
       subjects: teams.map((team) => ({
         key: team.teamId,
+        ...(team.composition && { teamCompositionRevision: team.composition.revision }),
         memberResultBindings: team.members
           .flatMap(({ participantId, sourceResult }) =>
             sourceResult ? [{ participantId, resultId: sourceResult.id, resultRevision: sourceResult.revision }] : [],

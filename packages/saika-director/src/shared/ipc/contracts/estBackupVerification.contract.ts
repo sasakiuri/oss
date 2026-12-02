@@ -68,6 +68,7 @@ const item = z.object({
   status: z.enum(['MATCH', 'MISMATCH', 'MISSING', 'EXTRA']),
   interventionCount: z.number().int().nonnegative(),
   resultBinding: resultBinding.extend({ resultId: z.string().uuid() }).optional(),
+  teamCompositionRevision: z.number().int().positive().optional(),
   memberResultBindings: z.array(resultBinding).optional(),
 });
 const run = z.object({
