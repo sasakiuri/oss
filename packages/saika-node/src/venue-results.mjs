@@ -121,6 +121,21 @@ export class VenueResults {
       )
       .get(actor.workspaceId, actor.meetId, scopeId, venueId);
   }
+  currentHead(actor, plan, venue) {
+    const head = this.head(actor, plan.scopeId, venue.venueId);
+    const record = head && JSON.parse(head.record);
+    const current =
+      !!record &&
+      record.sourceEpoch === venue.sourceEpoch &&
+      record.scopeDigest === plan.scopeDigest &&
+      head.entry_digest === venue.entryDigest;
+    const ruleStatus = !current
+      ? 'UNRECEIVED'
+      : digest(record.ruleDependencies) === digest(plan.basis)
+        ? 'MATCHED'
+        : 'REVIEW_REQUIRED';
+    return { record, current, ruleStatus };
+  }
   #readSheets(actor, plan, venue, submissionId, manifest) {
     const { workspaceId, meetId, scopeId, venueId, sourceEpoch } = actor;
     const seenArtifacts = new Set(),
@@ -366,18 +381,7 @@ export class VenueResults {
         offset += count;
         continue;
       }
-      const head = this.head(actor, scopeId, venueId),
-        record = head && JSON.parse(head.record);
-      const current =
-        record &&
-        record.sourceEpoch === venue.sourceEpoch &&
-        record.scopeDigest === plan.scopeDigest &&
-        head.entry_digest === venue.entryDigest;
-      const ruleStatus = !current
-        ? 'UNRECEIVED'
-        : digest(record.ruleDependencies) === digest(plan.basis)
-          ? 'MATCHED'
-          : 'REVIEW_REQUIRED';
+      const { record, current, ruleStatus } = this.currentHead(actor, plan, venue);
       const visible = (venue.entries.size ? venue.ordered : [null]).slice(
         Math.max(0, start - offset),
         Math.max(0, start - offset) + 32 - rows.length,

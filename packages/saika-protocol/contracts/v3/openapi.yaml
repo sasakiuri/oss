@@ -615,6 +615,43 @@ paths:
         '422': *id009
         '429': *id010
         '503': *id011
+  /result-scopes/{scopeId}/candidate-sources:
+    get:
+      operationId: getCandidateVenueSources
+      parameters:
+      - name: scopeId
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      - name: purpose
+        in: query
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/PublicationPurpose
+      - name: caseCoverageId
+        in: query
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Venue submission inputs reconciled with the adopted publication procedure and a confirmed receipt cut.
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/CandidateVenueSources
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
   /resources/external-verifications/{id}:
     get:
       operationId: getExternalVerificationById

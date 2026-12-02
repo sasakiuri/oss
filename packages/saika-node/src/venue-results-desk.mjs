@@ -37,6 +37,24 @@ export async function venueResultsDesk(action, options) {
     return { scopeId, registerDigest, meetRevision, snapshot, rows };
   }
   const cmd = readCommand(await readLocalRecord(options.command));
+  if (action === 'candidate-sources') {
+    if (caps.mode !== 'ACTIVE' || cmd.workspaceId !== client.workspaceId || cmd.operation !== 'CreateResultCandidate')
+      throw new Error('Expected a candidate command for the active workspace.');
+    const { scopeId, purpose, caseCoverageId } = cmd.payload;
+    const path = 'result-scopes/' + scopeId + '/candidate-sources?' + new URLSearchParams({ purpose, caseCoverageId });
+    const result = validateRecord('CandidateVenueSources', await client.exchange(path));
+    const { cutDigest, ...cut } = result;
+    if (
+      cut.workspaceId !== client.workspaceId ||
+      cut.scopeId !== scopeId ||
+      cut.purpose !== purpose ||
+      cut.receipt.scopeId !== scopeId ||
+      (cut.receipt.dependency && cut.receipt.coverageId !== caseCoverageId) ||
+      authorityPayloadDigest(cut) !== cutDigest
+    )
+      throw new Error('The venue input cut differs from the requested basis.');
+    return result;
+  }
   if (
     caps.mode !== 'ACTIVE' ||
     cmd.workspaceId !== client.workspaceId ||
@@ -94,6 +112,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       status: ['enrollment', 'scope-id'],
       attach: ['enrollment', 'scope', 'command', 'file'],
       submit: ['enrollment', 'command'],
+      'candidate-sources': ['enrollment', 'command'],
     }[action];
     if (
       positionals.length !== 1 ||
@@ -102,7 +121,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       fields.some((k) => !values[k])
     )
       throw new Error(
-        'Use --enrollment FILE with status --scope-id ID, attach --scope FILE --command FILE --file ORIGINAL, or submit --command FILE.',
+        'Use --enrollment FILE with status --scope-id ID, attach --scope FILE --command FILE --file ORIGINAL, submit --command FILE or candidate-sources --command FILE.',
       );
     console.log(JSON.stringify(await venueResultsDesk(action, values), null, 2));
   } catch (error) {

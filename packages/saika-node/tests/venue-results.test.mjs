@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
+import { candidateSources } from '../src/candidate-sources.mjs';
 import { NodeStore } from '../src/node-store.mjs';
 import { authorityPayloadDigest as digest, receiptScopeKey } from '../src/procedure-validation.mjs';
 
@@ -38,6 +39,13 @@ test('the meet reconciles expected entries with authenticated venue editions and
     uploadLifetimeMs: 600000,
     venueResultRegisters: [register],
   };
+  config.receiptDeskRegisters = [
+    {
+      scopeId,
+      scope,
+      desks: [{ deskId: config.nodeId, storeEpoch: config.ownerEpoch, channel: 'Office', source: 'LOCAL' }],
+    },
+  ];
   let store = new NodeStore(config);
   t.after(() => {
     store.close();
@@ -188,6 +196,13 @@ test('the meet reconciles expected entries with authenticated venue editions and
       .every((r) => r.ruleStatus === 'REVIEW_REQUIRED'),
   );
   assert.equal(overview().rows.find((r) => r.venueId === venues[1].venueId).ruleStatus, 'MATCHED');
+  const cut = candidateSources(store, reader, scopeId, 'FINAL_RESULTS', id());
+  assert.equal(cut.procedureProblem, 'PUBLICATION_RULE_NOT_CURRENT');
+  assert.deepEqual(cut.receipt.blockers, ['NO_CONFIRMATION']);
+  assert.deepEqual(cut.inputSubmissionIds, []);
+  assert.deepEqual(cut.sources.find((v) => v.venueId === venues[0].venueId).issues, ['RULE_BASIS_DIFFERS']);
+  assert.deepEqual(cut.sources.find((v) => v.venueId === venues[1].venueId).issues, []);
+  assert.throws(() => candidateSources(store, actors[0], scopeId, 'FINAL_RESULTS', id()), { code: 'NOT_FOUND' });
   store.close();
   const rotated = venues.map((venue, i) => (i === 0 ? { ...venue, sourceEpoch: id() } : venue));
   store = new NodeStore({ ...config, venueResultRegisters: [{ ...register, venues: rotated }] });

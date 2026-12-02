@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { createServer } from 'node:https';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { candidateSources } from './candidate-sources.mjs';
 import { coverageReviewPage } from './receipt-coverage.mjs';
 import { publicationStatusResponse } from './publication-source.mjs';
 import { identify } from './auth.mjs';
@@ -205,6 +206,22 @@ export function createNodeServer(config, tls, store) {
             res.setHeader('vary', 'Authorization');
             if (notModified) return res.writeHead(304, { 'cache-control': 'private, no-cache' }).end();
             return json(res, 200, value, 'private, no-cache');
+          }
+          if (route === 'result-scopes' && suffix === 'candidate-sources' && path.length === 6) {
+            const params = url.searchParams;
+            if (params.size !== 2 || !params.has('purpose') || !params.has('caseCoverageId'))
+              throw new ApiError(400, 'INVALID_CANDIDATE_SOURCE_QUERY');
+            return json(
+              res,
+              200,
+              candidateSources(
+                store,
+                principal,
+                validateRecord('Id', id),
+                validateRecord('PublicationPurpose', params.get('purpose')),
+                validateRecord('Id', params.get('caseCoverageId')),
+              ),
+            );
           }
           if (route === 'result-scopes' && suffix === 'venue-results' && path.length === 6)
             return json(res, 200, store.venueResults.page(principal, validateRecord('Id', id), url.searchParams));
