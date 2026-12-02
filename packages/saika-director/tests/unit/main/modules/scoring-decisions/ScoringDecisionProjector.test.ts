@@ -34,6 +34,45 @@ function deduction() {
 }
 
 describe('ScoringDecisionProjector', () => {
+  it('records series and overall deductions at their filed scopes, without attributing either to a shot', () => {
+    const evidence = {
+      ...target,
+      type: 'DEDUCTION' as const,
+      ruleReference: 'Adopted records appendix §4',
+      publicRemark: 'Filed deduction',
+      officialName: 'Records jury',
+    };
+    const series = ScoringDecision.create({
+      ...evidence,
+      applicationPolicy: 'SERIES_TOTAL',
+      seriesIndex: 1,
+      pointsX10: 10,
+    });
+    const overall = ScoringDecision.create({ ...evidence, applicationPolicy: 'RESULT_TOTAL', pointsX10: 20 });
+    const result = new ScoringDecisionProjector().project(source, [series, overall]);
+    expect(result.totalScoreX10).toBe(575);
+    expect(result.seriesScoresX10).toEqual([300, 295]);
+    expect(result.shotsX10).toEqual(source.shotsX10);
+    expect(result.applications).toEqual(
+      expect.arrayContaining([
+        { decisionId: series.id, seriesIndex: 1, shotIndex: null },
+        { decisionId: overall.id, seriesIndex: null, shotIndex: null },
+      ]),
+    );
+    expect(() =>
+      ScoringDecision.create({ ...evidence, applicationPolicy: 'RESULT_TOTAL', seriesIndex: 1, pointsX10: 10 }),
+    ).toThrow();
+    expect(() =>
+      ScoringDecision.create({
+        ...evidence,
+        applicationPolicy: 'SERIES_TOTAL',
+        seriesIndex: 1,
+        shotIndex: 3,
+        pointsX10: 10,
+      }),
+    ).toThrow();
+  });
+
   it('applies a general deduction to the series total and identifies its lowest shot without rewriting it', () => {
     const decision = deduction();
 

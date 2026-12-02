@@ -1,3 +1,4 @@
+import { SCORING_APPLICATION_POLICIES, deductionTargetIssue } from '@/shared/scoringDecisionTargets';
 import { z } from 'zod';
 
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
@@ -19,7 +20,7 @@ export const ScoringDecisionTypeSchema = z.enum([
   'REVOCATION',
 ]);
 
-export const ScoringApplicationPolicySchema = z.enum(['NONE', 'SPECIFIC_SHOT', 'LOWEST_SHOT_IN_SERIES']);
+export const ScoringApplicationPolicySchema = z.enum(SCORING_APPLICATION_POLICIES);
 
 export const ScoringClassificationCodeSchema = z.enum(['DSQ', 'DQB', 'AD_DSQ']);
 
@@ -50,6 +51,7 @@ export const ScoringDecisionDtoSchema = z.object({
 const AddScoringDecisionInputSchema = z
   .object({
     resultId: uuidSchema,
+    decisionId: uuidSchema.optional(),
     resultScope: resultScopeSchema,
     type: ScoringDecisionTypeSchema.exclude(['REVOCATION']),
     applicationPolicy: ScoringApplicationPolicySchema,
@@ -68,15 +70,8 @@ const AddScoringDecisionInputSchema = z
       if (input.pointsX10 === undefined) {
         context.addIssue({ code: 'custom', path: ['pointsX10'], message: 'Deduction points are required' });
       }
-      if (input.seriesIndex === undefined) {
-        context.addIssue({ code: 'custom', path: ['seriesIndex'], message: 'A deduction series is required' });
-      }
-      if (!['SPECIFIC_SHOT', 'LOWEST_SHOT_IN_SERIES'].includes(input.applicationPolicy)) {
-        context.addIssue({ code: 'custom', path: ['applicationPolicy'], message: 'Select a deduction policy' });
-      }
-      if (input.applicationPolicy === 'SPECIFIC_SHOT' && input.shotIndex === undefined) {
-        context.addIssue({ code: 'custom', path: ['shotIndex'], message: 'A target shot is required' });
-      }
+      const issue = deductionTargetIssue(input);
+      if (issue) context.addIssue({ code: 'custom', path: [issue.field], message: issue.message });
     }
     if (input.type === 'ANNUL_SHOT' || input.type === 'MARK_MISS') {
       if (input.applicationPolicy !== 'SPECIFIC_SHOT') {

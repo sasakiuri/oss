@@ -43,6 +43,7 @@ export class ScoringDecisionProjector {
 
     const active = getActiveScoringDecisions(history).sort(compareDecisionOrder);
     const shots = [...input.shotsX10];
+    let totalOnlyDeduction = 0;
     const deductionsBySeries = input.seriesScoresX10.map(() => 0);
     const annulmentsBySeries = input.seriesScoresX10.map(() => 0);
     const annulledShotIndices = new Set<number>();
@@ -58,15 +59,20 @@ export class ScoringDecisionProjector {
       }
 
       if (decision.type === 'DEDUCTION') {
+        if (decision.applicationPolicy === 'RESULT_TOTAL' && decision.pointsX10 !== null) {
+          totalOnlyDeduction += decision.pointsX10;
+          applications.push({ decisionId: decision.id, seriesIndex: null, shotIndex: null });
+          continue;
+        }
         const seriesIndex = decision.seriesIndex;
         if (seriesIndex === null || deductionsBySeries[seriesIndex] === undefined || decision.pointsX10 === null) {
           issues.push(`Decision ${decision.id} targets an unavailable series`);
           continue;
         }
         const shotIndex =
-          decision.applicationPolicy === 'SPECIFIC_SHOT'
-            ? decision.shotIndex
-            : findLowestShotIndex(shots, seriesRanges[seriesIndex]);
+          decision.applicationPolicy === 'LOWEST_SHOT_IN_SERIES'
+            ? findLowestShotIndex(shots, seriesRanges[seriesIndex])
+            : decision.shotIndex;
         if (shotIndex !== null && !shotBelongsToSeries(shotIndex, seriesRanges[seriesIndex])) {
           issues.push(`Decision ${decision.id} targets a shot outside its selected series`);
           continue;
@@ -108,7 +114,7 @@ export class ScoringDecisionProjector {
     const seriesScores = input.seriesScoresX10.map((score, index) =>
       Math.max(0, score - (deductionsBySeries[index] ?? 0) - (annulmentsBySeries[index] ?? 0)),
     );
-    const deductionTotalX10 = deductionsBySeries.reduce((sum, value) => sum + value, 0);
+    const deductionTotalX10 = deductionsBySeries.reduce((sum, value) => sum + value, totalOnlyDeduction);
     const annulledScoreX10 = annulmentsBySeries.reduce((sum, value) => sum + value, 0);
     const scoreBeforeClassificationX10 = Math.max(0, input.totalScoreX10 - deductionTotalX10 - annulledScoreX10);
     const totalScoreX10 = classificationCode === null ? scoreBeforeClassificationX10 : 0;
