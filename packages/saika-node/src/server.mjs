@@ -354,6 +354,8 @@ export function createNodeServer(config, tls, store) {
           )
             return json(res, 200, store.archivedInputs.receipt(principal, validateRecord('Id', suffix)));
           if (route === 'resources' && path.length === 7 && principal.permission === 'candidate-preparer') {
+            if (id === 'jobs' && path[6] === 'queue')
+              return json(res, 200, store.candidates.queue(principal, validateRecord('Id', suffix)));
             if (id === 'jobs' && path[6] === 'progress')
               return json(res, 200, store.candidates.progress(principal, validateRecord('Id', suffix)));
             if (id === 'result-candidates' && path[6] === 'document') {
