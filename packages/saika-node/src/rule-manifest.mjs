@@ -293,7 +293,7 @@ export function resolvePublicationBasis(db, workspace, scope, basis, purpose) {
     );
     const policyDigest = authorityPayloadDigest(policy);
     requireVerified(!publicationPolicy || publicationPolicy.digest === policyDigest, 'PUBLICATION_POLICY_UNRESOLVED');
-    publicationPolicy = { id: policy.policyId, digest: policyDigest };
+    publicationPolicy = { id: policy.policyId, digest: policyDigest, policy };
     procedurePins.push({ id: bundle.bundleId, revision: bundle.revision, digest: bundle.bundleDigest });
   }
   const declared = new Set(engines.map((engine) => engine.digest));
@@ -302,6 +302,12 @@ export function resolvePublicationBasis(db, workspace, scope, basis, purpose) {
     'PUBLICATION_ENGINE_NOT_ADOPTED',
   );
   return {
+    ...(publicationPolicy.policy.resultRelease
+      ? {
+          resultRelease: publicationPolicy.policy.resultRelease,
+          requiredOfficialRoles: publicationPolicy.policy.requiredOfficialRoles,
+        }
+      : {}),
     policyId: publicationPolicy.id,
     policyDigest: publicationPolicy.digest,
     procedureDigest: authorityPayloadDigest(procedurePins),

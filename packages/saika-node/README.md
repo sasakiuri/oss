@@ -544,7 +544,49 @@ in original series order. Scores are integer tenths. Use null for unavailable ti
 Corrections require a new result version ID. Prepare and export with the same commands above.
 All expected entries and venues must reconcile. Job review identifies the entry when a technical
 interpretation, comparison value or tie decision is outstanding. The saved candidate contains
-its policy and links to the underlying submissions. Approval and publication are separate operations.
+its policy or policy digest and links to the underlying submissions.
+
+#### Approve and certify an individual qualification result
+
+Before preparing a candidate for enrolled meet readers, include `resultRelease` in the adopted
+`FINAL_RESULTS` publication procedure. Set `audience` to `ENROLLED_MEET_READERS` and `profile`
+to `club` (one reviewer) or `audited` (two distinct people with distinct accounts). Keep the
+required competition roles in `requiredOfficialRoles`. Existing procedures without a release
+policy support preparation. A release candidate seals the reader-visible content and document,
+including its planned edition and status address. The reservation retains the preparer's identity.
+
+Enroll each `result-reviewer` with `personId`, `scopeId` and `scopeDigest`. If the reviewer grant
+is tied to an appointment, include both `appointmentId` and `appointmentGeneration` and authorize
+`ApproveCandidate` on that appointment. A `result-publisher` requires both appointment fields
+and `CertifyFinalResults` on the appointment. One person can review and publish under the club
+policy. Use an evidence-submitter enrollment under the publisher's principal for the originals.
+
+```sh
+node packages/saika-node/src/result-candidate-desk.mjs inspect --enrollment reviewer.json --candidate CANDIDATE_UUID
+node packages/saika-node/src/result-candidate-desk.mjs export --enrollment reviewer.json --candidate CANDIDATE_UUID --output reviewed.html
+node packages/saika-node/src/result-candidate-desk.mjs approve --enrollment reviewer.json --command approval.json
+node packages/saika-node/src/result-candidate-desk.mjs attach --enrollment evidence.json --command certification.json --scope scope.json --statement statement.json --file signed-original.pdf
+node packages/saika-node/src/result-candidate-desk.mjs attach --enrollment evidence.json --command certification.json --scope scope.json --statement statement.json --file statement.json
+node packages/saika-node/src/result-candidate-desk.mjs certify --enrollment publisher.json --command certification.json
+node packages/saika-node/src/result-candidate-desk.mjs published-export --enrollment reader.json --publication PUBLICATION_UUID --output issued.html
+```
+
+Use a fresh approval ID as the target of `ApproveCandidate`. Copy `candidateId` and
+`candidateDigest` from the inspected content. For `CertifyFinalResults`, target the reserved
+`plannedPublicationId`, include the frozen publication revision and receipt coverage ID, and
+choose an upload UUID for `authorityEvidenceId`. The `FinalResultAuthorityStatement` names the
+scope, candidate and digest. Its `verifierAttestations` identify the officials, their appointment
+generations and the digests of their supporting originals. Attach each original and the statement.
+The local authority approval for the publisher must pin the exact certification payload, the
+statement file's digest in `evidenceRefs` and the verified attestations. Each required role needs
+a current scoped appointment authorized to certify. Keep private originals with the authority.
+
+The certification receipt identifies the approvals used and the new publication revision.
+If a grant is revoked or a bound appointment ends before certification, obtain current approvals.
+A changed venue submission, case record or superseding receipt confirmation or rule basis can
+put the issued edition into `REVIEW_REQUIRED`. Check its status before using a distributed copy.
+The public endpoints for enrolled readers serve the frozen content and document by publication
+ID. A subsequent edition supersedes the old edition and preserves its original bytes.
 
 For each edition, retain a UTF-8 `VenueResultSheet` JSON file with media type
 `application/vnd.saika.venue-results+json`. The sheet names `workspaceId`, `meetId`, `scopeId`,

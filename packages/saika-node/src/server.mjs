@@ -62,6 +62,14 @@ function resourcePage(list, kind, params) {
 
 function visibleResources(store, kind, principal) {
   const { workspaceId, principalId, permission } = principal;
+  if (
+    ['result-reviewer', 'result-publisher'].includes(permission) &&
+    ['result-candidates', 'candidate-approvals', 'final-certifications'].includes(kind)
+  )
+    return {
+      list: (after, limit) => store.certification.list(principal, kind, after, limit),
+      get: (id) => store.certification.get(principal, kind, id),
+    };
   if (permission === 'candidate-preparer' && ['jobs', 'result-candidates'].includes(kind))
     return {
       list: (after, limit) => store.candidates.list(principal, kind, after, limit),
@@ -182,6 +190,8 @@ export function createNodeServer(config, tls, store) {
                 'meeting-recorder',
                 'venue-result-submitter',
                 'candidate-preparer',
+                'result-reviewer',
+                'result-publisher',
                 'evidence-custodian',
                 'cashier',
               ].includes(principal.permission)
@@ -197,17 +207,27 @@ export function createNodeServer(config, tls, store) {
           if (
             route === 'publications' &&
             path.length === 6 &&
-            suffix === 'status' &&
+            ['status', 'content', 'document'].includes(suffix) &&
             principal.permission === 'publication-reader' &&
-            config.mode === 'ACTIVE' &&
-            config.directorPublicationSource
+            config.mode === 'ACTIVE'
           ) {
-            const { value, etag, notModified } = publicationStatusResponse(
-              config.directorPublicationSource,
-              principal.meetId,
-              validateRecord('Id', id),
-              req.headers['if-none-match'],
-            );
+            const publicationId = validateRecord('Id', id);
+            const native = store.published.read(publicationId, suffix, req.headers['if-none-match']);
+            if (suffix !== 'status') {
+              if (!native) throw new ApiError(404, 'NOT_FOUND');
+              if (suffix === 'content') return json(res, 200, native);
+              await sendFile(res, native);
+              return;
+            }
+            if (!native && !config.directorPublicationSource) throw new ApiError(404, 'NOT_FOUND');
+            const { value, etag, notModified } =
+              native ??
+              publicationStatusResponse(
+                config.directorPublicationSource,
+                principal.meetId,
+                publicationId,
+                req.headers['if-none-match'],
+              );
             res.setHeader('etag', etag);
             res.setHeader('vary', 'Authorization');
             if (notModified) return res.writeHead(304, { 'cache-control': 'private, no-cache' }).end();
@@ -216,6 +236,7 @@ export function createNodeServer(config, tls, store) {
           if (
             route === 'result-scopes' &&
             ['candidate-sources', 'candidate-input'].includes(suffix) &&
+            principal.permission === 'candidate-preparer' &&
             path.length === 6
           ) {
             const params = url.searchParams;
@@ -280,6 +301,16 @@ export function createNodeServer(config, tls, store) {
               validateRecord('Scope', scope);
             }
             return json(res, 200, store.reports.preview(principal, validateRecord('Id', id), scope));
+          }
+          if (
+            route === 'resources' &&
+            path.length === 7 &&
+            id === 'result-candidates' &&
+            path[6] === 'document' &&
+            ['result-reviewer', 'result-publisher'].includes(principal.permission)
+          ) {
+            await sendFile(res, store.certification.document(principal, validateRecord('Id', suffix)));
+            return;
           }
           if (route === 'resources' && path.length === 7 && principal.permission === 'candidate-preparer') {
             if (id === 'jobs' && path[6] === 'progress')

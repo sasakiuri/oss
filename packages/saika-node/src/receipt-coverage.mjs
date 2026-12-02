@@ -371,7 +371,7 @@ export class ReceiptCoverage {
   candidateInput(actor, scopeId, expectedId) {
     check(
       scopeId &&
-        actor.permission === 'candidate-preparer' &&
+        ['candidate-preparer', 'result-reviewer', 'result-publisher'].includes(actor.permission) &&
         actor.workspaceId === this.config.workspaceId &&
         actor.meetId === this.config.meetId &&
         actor.scopeId === scopeId &&
