@@ -3,6 +3,7 @@ import { createHash, createPublicKey } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { isDeepStrictEqual } from 'node:util';
+import { compareRankingPapers } from './archive-ranking-papers.mjs';
 import { readNativePublicationHead } from './publication-source.mjs';
 import { reviewFiledSelection, reviewFiledOpeningScores } from './archived-selection.mjs';
 import { readQualificationRows, reportLines } from './qualification-table.mjs';
@@ -187,7 +188,7 @@ export function comparePublicationRules(db, identity, publicationId, policyBytes
   return compareArchivedRules(db, r, cut, artifact, policyBytes);
 }
 
-export function checkArchivedSelection(db, identity, listBytes, checkCurrent = false) {
+export function checkArchivedSelection(db, identity, listBytes, checkCurrent = false, teamPapers) {
   const list = validateRecord('FiledSelectionList', parseWireJson(listBytes));
   const filedListDigest = 'sha256:' + createHash('sha256').update(listBytes).digest('hex');
   const original = readIssuedPublication(db, identity, list.publicationId);
@@ -195,7 +196,8 @@ export function checkArchivedSelection(db, identity, listBytes, checkCurrent = f
     original.r.scope === list.scopeId && original.artifact.digest === list.documentDigest,
     'selection list cites a different scope or issued document',
   );
-  const filedAssessment = assessSelection(db, list, original, filedListDigest);
+  const originalRows = teamPapers && readQualificationRows(reportLines(candidateChunks(db, original.r.job)));
+  const filedAssessment = assessSelection(db, list, original, filedListDigest, originalRows);
   if (!checkCurrent) return filedAssessment;
   const head = readNativePublicationHead(db, identity.workspaceId, list.publicationId);
   if (!head)
@@ -219,19 +221,37 @@ export function checkArchivedSelection(db, identity, listBytes, checkCurrent = f
       state: 'OFFICIAL_REVIEW_REQUIRED',
       reason: head.state === 'REVIEW_REQUIRED' ? 'ARCHIVED_PUBLICATION_UNDER_REVIEW' : 'NO_CURRENT_ISSUED_STANDINGS',
     };
-  if (head.head === list.publicationId) return { ...filedAssessment, archivedStatus };
+  if (head.head === list.publicationId) {
+    if (teamPapers)
+      return {
+        filedAssessment,
+        archivedStatus,
+        state: 'OFFICIAL_REVIEW_REQUIRED',
+        reason: 'NO_REPLACEMENT_FINAL_EDITION',
+      };
+    return { ...filedAssessment, archivedStatus };
+  }
   const latest = readIssuedPublication(db, identity, head.head);
   check(latest.r.scope === list.scopeId, 'the archived head belongs to a different scope');
   const pending = { filedListDigest, filedAssessment, archivedStatus, state: 'OFFICIAL_REVIEW_REQUIRED' };
   if (latest.cut.purpose !== 'FINAL_RESULTS') return { ...pending, reason: 'ARCHIVED_HEAD_IS_NOT_FINAL' };
+  const latestRows = teamPapers && readQualificationRows(reportLines(candidateChunks(db, latest.r.job)));
+  const latestAssessment = assessSelection(db, list, latest, filedListDigest, latestRows);
   return {
     ...pending,
     reason: 'FILED_SELECTION_SOURCE_REPLACED',
-    latestAssessment: assessSelection(db, list, latest, filedListDigest),
+    latestAssessment,
+    ...(teamPapers && {
+      rankingImpact: compareRankingPapers(
+        { rows: originalRows, assessment: filedAssessment },
+        { rows: latestRows, assessment: latestAssessment },
+        teamPapers,
+      ),
+    }),
   };
 }
 
-function assessSelection(db, list, { r, cut, rules, artifact }, filedListDigest) {
+function assessSelection(db, list, { r, cut, rules, artifact }, filedListDigest, providedRows) {
   check(cut.purpose === 'FINAL_RESULTS', 'selection review requires issued final standings');
   const basis = {
     publicationId: r.publication,
@@ -267,7 +287,7 @@ function assessSelection(db, list, { r, cut, rules, artifact }, filedListDigest)
     );
   }
   check(terms, 'missing adopted selection policy');
-  const rows = readQualificationRows(reportLines(candidateChunks(db, r.job)));
+  const rows = providedRows ?? readQualificationRows(reportLines(candidateChunks(db, r.job)));
   const review = {
     ...basis,
     ruleRef: terms.ruleRef,
