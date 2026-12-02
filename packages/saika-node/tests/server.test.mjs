@@ -23,6 +23,7 @@ import test from 'node:test';
 import { verifyEvidenceHolds, verifyHeldArchiveIntegrity } from './support/evidence-holds.mjs';
 import { verifyFeeRegister } from './support/fee-register.mjs';
 import { verifyRetentionReview } from './support/retention-review.mjs';
+import { verifyAthleteAppointment } from './support/athlete-appointment.mjs';
 import { verifyDelegations } from './support/delegations.mjs';
 import { verifyMeetingMinutes } from './support/meeting-minutes.mjs';
 import { verifyReferralHearing } from './support/referral-hearing.mjs';
@@ -71,7 +72,7 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
     database: 'test.db',
     grants: 'grants.json',
     authorityApprovals: 'approvals.json',
-    blobQuotaBytes: 1024,
+    blobQuotaBytes: 2048,
     uploadLifetimeMs: 600000,
   };
   const start = async (mode) => {
@@ -372,6 +373,20 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
       });
     },
   );
+  let athlete;
+  await t.test('a domestic dual-role review permits minutes only outside the candidate’s entered events', async () => {
+    athlete = await verifyAthleteAppointment({
+      call,
+      command,
+      send,
+      grant,
+      saveGrants,
+      approve,
+      refs,
+      meeting,
+      ...handover.meetingContext,
+    });
+  });
   let held;
   await t.test('case-authorized evidence holds require an explicit documented release', async () => {
     const custodianProfile = join(dir, 'custodian.json');
@@ -660,6 +675,7 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
         }
       }
       for (const [actor, url, expected] of [
+        [athlete.registrar, athlete.url, athlete.record],
         [delegation.registrar, delegation.url, delegation.original],
         [delegation.recorder, delegation.filedUrl, delegation.filed],
       ]) {

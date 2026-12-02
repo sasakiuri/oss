@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { containsScope } from './procedure-validation.mjs';
+import { containsScope, isAdoptedRuleRef } from './procedure-validation.mjs';
 import { ApiError, validateRecord } from './wire.mjs';
 
 function head(db, workspace, meet, kind, id) {
@@ -15,19 +15,7 @@ function adopted(manifest, record) {
   return (
     manifest?.activation === 'VERIFIED_FOR_EVENT' &&
     containsScope(manifest.scope, record.terms.scope) &&
-    record.ruleRefs.every(
-      (ref) =>
-        ref.verification === 'EVENT_ADOPTED' &&
-        ref.clause.trim() &&
-        manifest.documents.some(
-          (doc) =>
-            doc.documentId === ref.documentId &&
-            doc.documentDigest === ref.documentDigest &&
-            doc.edition === ref.edition &&
-            doc.applicabilityId === ref.applicabilityId &&
-            doc.verification === 'EVENT_ADOPTED',
-        ),
-    )
+    record.ruleRefs.every((ref) => isAdoptedRuleRef(manifest, ref))
   );
 }
 

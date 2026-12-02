@@ -193,3 +193,6 @@ export type ReportIncident = { "received": TemporalEvidence; "incidentTime": (Te
 export type SourceLocalTime = { "localTime": string; "timeZone": string; "offset": string };
 export type DelegationTerms = { "delegationId": Id; "delegatingPersonId": Id; "manifestId": Id; "parentGeneration": Counter; "delegateGeneration": Counter; "manifestRevision": Counter; "scope": Scope; "validFrom": Timestamp; "sourceDelegationId": (Id) | (null); "mayRedelegate": boolean };
 export type DelegationRecord = { "terms": DelegationTerms; "parentAppointmentId": Id; "delegateAppointmentId": Id; "permittedFunctions": Array<string>; "validUntil": Timestamp; "ruleRefs": Array<RuleRef>; "evidenceRefs": Array<EvidenceRef>; "recordedAt": Timestamp; "recordedByPrincipalId": Id; "verifiedByPersonId": Id; "authorityId": Id };
+export type AthleteEntrySnapshot = { "meetId": Id; "personId": Id; "asOf": Timestamp; "enteredEventIds": Array<Id> };
+export type DomesticAthleteReview = { "manifestId": Id; "manifestRevision": Counter; "ruleRef": RuleRef; "entrySnapshotDigest": Digest };
+export type DomesticAthleteReviewRecord = { "appointmentId": Id; "generation": Counter; "personId": Id; "dutyScope": Scope; "review": DomesticAthleteReview; "authorityId": Id; "verifiedByPersonId": Id; "recordedByPrincipalId": Id; "recordedAt": Timestamp };
