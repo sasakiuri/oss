@@ -8,7 +8,7 @@ import type {
   ResultsBookBuildResult,
   ResultsBookProjectedResult,
 } from './ResultsBookModels';
-import { activeChampionshipOfficials, sameRecordCandidate, recordCandidateKey } from './ResultsBookPolicy';
+import { activeChampionshipOfficials, currentRecordClaimIds } from './ResultsBookPolicy';
 
 export interface ResultsBookParticipant {
   readonly playerName: string;
@@ -103,6 +103,7 @@ export function composeResultsBook(facts: ResultsBookFacts): ResultsBookBuildRes
     row.entries += 1;
     entriesMap.set(nationCode, row);
   }
+  const currentClaims = currentRecordClaimIds(claims, facts.currentRecordResults);
   const content = {
     format: 'saika-issf-results-book',
     formatVersion: 1,
@@ -136,18 +137,20 @@ export function composeResultsBook(facts: ResultsBookFacts): ResultsBookBuildRes
     medalsByCountry: [...medalMap.values()]
       .map((row) => ({ ...row, total: row.gold + row.silver + row.bronze }))
       .sort((left, right) => right.gold - left.gold || right.silver - left.silver || right.bronze - left.bronze),
-    newAndEqualledRecords: claims.map((claim) => ({
-      code: claim.code,
-      resultBasis: claim.resultBasis,
-      eventName: claim.source.eventName,
-      subjectKind: claim.source.subjectKind,
-      subjectName: claim.source.subjectName,
-      nationCode: claim.source.nationCode,
-      scoreX10: claim.source.scoreX10,
-      members: claim.source.members ?? [],
-      achievedAt: claim.achievedAt.toISOString(),
-      officialResultRevision: claim.source.snapshotRevision,
-    })),
+    newAndEqualledRecords: claims
+      .filter((claim) => currentClaims.has(claim.id))
+      .map((claim) => ({
+        code: claim.code,
+        resultBasis: claim.resultBasis,
+        eventName: claim.source.eventName,
+        subjectKind: claim.source.subjectKind,
+        subjectName: claim.source.subjectName,
+        nationCode: claim.source.nationCode,
+        scoreX10: claim.source.scoreX10,
+        members: claim.source.members ?? [],
+        achievedAt: claim.achievedAt.toISOString(),
+        officialResultRevision: claim.source.snapshotRevision,
+      })),
     finalResults: projections,
     nameFormat: 'FAMILY NAME, full Given name; Bib Number; IOC nation code',
     eventOrderBasis: 'Championship event sort order must be configured in ISSF 6.14.4(i) order',
@@ -171,12 +174,8 @@ export function composeResultsBook(facts: ResultsBookFacts): ResultsBookBuildRes
     ].filter(Boolean);
     if (missing.length > 0) findings.push(`Participant ${participant.playerName} is missing ${missing.join(', ')}`);
   }
-  const currentByKey = new Map(
-    facts.currentRecordResults.map((candidate) => [recordCandidateKey(candidate), candidate]),
-  );
   for (const claim of claims) {
-    const current = currentByKey.get(recordCandidateKey(claim.source));
-    if (!current || !sameRecordCandidate(current, claim.source)) {
+    if (!currentClaims.has(claim.id)) {
       findings.push(
         `Record claim ${claim.code} for ${claim.source.subjectName} is not based on the current Official result`,
       );
