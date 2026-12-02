@@ -1005,6 +1005,20 @@ A later ordinary filing can be returned for review. Unresolved timing keeps the 
 pending. The decision records its actual issue time. Serve all required recipients,
 then record the manual reconciliation against the signed paper revision or returned request.
 
+For an emergency postponement of office reception or delegate transport, the event can adopt an
+`officePostponementRule` on a schedule-variation policy. Cite the provision, appoint the decision
+authority, specify the consultation roles and identify the recipients for service under
+the event's notice policy. File the previous timetable, the disruption report and the proposed
+revised circular. The organizer cites the first two as evidence and the revised circular as the
+change document. Attach these three documents and the filed proposal command to the case.
+
+In a manual decision, `officePostponement` records the proposal ID and command digest, the original
+and revised schedule revisions, the three document digests, the affected recipients and the
+postponed date (`null` if still unknown). The official obtains the consultations on that exact
+proposal and evidence cut before issuing the decision. File each required receipt of service
+and cite the approved circular when reconciling the office timetable. The original proposal,
+consultations and notice receipts remain available for a later review.
+
 ### Record technical meeting minutes
 
 Enroll the recorder with `permission: "meeting-recorder"`, their `personId`, and
