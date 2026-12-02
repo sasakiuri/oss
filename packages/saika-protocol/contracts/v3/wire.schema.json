@@ -1304,6 +1304,42 @@
       ],
       "additionalProperties": false
     },
+    "EligibilityReviewReference": {
+      "type": "object",
+      "properties": {
+        "decisionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "decisionRevision": {
+          "$ref": "#/$defs/Counter"
+        },
+        "decisionDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "entryId": {
+          "$ref": "#/$defs/Id"
+        },
+        "recordKind": {
+          "enum": [
+            "INDIVIDUAL_STANDINGS",
+            "TEAM_STANDINGS",
+            "SELECTION_LIST"
+          ]
+        },
+        "documentDigest": {
+          "$ref": "#/$defs/Digest"
+        }
+      },
+      "required": [
+        "decisionId",
+        "decisionRevision",
+        "decisionDigest",
+        "entryId",
+        "recordKind",
+        "documentDigest"
+      ],
+      "additionalProperties": false
+    },
     "ProcedureCase": {
       "type": "object",
       "properties": {
@@ -1361,6 +1397,9 @@
           },
           "minItems": 0,
           "maxItems": 1000
+        },
+        "eligibilityReview": {
+          "$ref": "#/$defs/EligibilityReviewReference"
         },
         "reportedByRef": {
           "anyOf": [
@@ -7315,6 +7354,9 @@
             },
             "scope": {
               "$ref": "#/$defs/Scope"
+            },
+            "eligibilityReview": {
+              "$ref": "#/$defs/EligibilityReviewReference"
             },
             "reportedByRef": {
               "anyOf": [
