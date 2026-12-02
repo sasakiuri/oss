@@ -139,6 +139,29 @@ test('operator-verified enrollment and revocation', async (t) => {
     assert.equal(report.state, 'ACTIVE');
     assert.deepEqual(report.issues, []);
     assert.equal(report.coversWindow, true);
+    const clockSource = 'Reading from the registration office reference clock';
+    const observed = (earliest, latest) =>
+      json('window-request.json', {
+        ...issue,
+        clockReference: { source: clockSource, earliest, latest },
+      });
+    const offset = (ms) => new Date(Date.now() + ms).toISOString();
+    observed(offset(-60000), offset(60000));
+    const aligned = inspect();
+    assert.equal(aligned.clockComparison.source, clockSource);
+    assert.equal(aligned.clockComparison.state, 'WITHIN_REFERENCE_WINDOW');
+    assert.equal(aligned.coversWindow, true);
+    for (const delta of [-86400000, 86400000]) {
+      observed(offset(delta - 60000), offset(delta + 60000));
+      const mismatch = inspect();
+      assert.deepEqual(mismatch.issues, ['LOCAL_CLOCK_OUTSIDE_REFERENCE_WINDOW']);
+      assert.equal(mismatch.coversWindow, false);
+      assert.equal(mismatch.clockComparison.state, 'OUTSIDE_REFERENCE_WINDOW');
+      assert.equal(mismatch.clockComparison.checkedAt.endsWith('Z'), true);
+    }
+    observed(offset(2000), offset(-2000));
+    assert.throws(() => inspect(), /clock reference/i);
+    json('window-request.json', issue);
     assert.deepEqual(inspect(new Date(Date.parse(plannedEnd) + 1).toISOString()).issues, ['GRANT_ENDS_EARLY']);
     assert.ok(inspect(plannedEnd, file('server.pem')).issues.includes('CLIENT_CERTIFICATE_MISMATCH'));
     sign('short-server.pem', 'serverAuth', '1');

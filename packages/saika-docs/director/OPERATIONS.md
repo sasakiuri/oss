@@ -349,6 +349,8 @@ node packages/saika-node/src/enrollment.mjs status --config node.json --request 
 node packages/saika-node/src/enrollment.mjs check-window --config node.json --request issue.json --certificate client.pem --planned-end "$PLANNED_END_UTC"
 ```
 
+通信復旧時に時計の照合結果を残すには、確認用の JSON に `clockReference` を追加します。`source` には大会の基準時計の名前を、`earliest` と `latest` には確認時に許容する時刻の下限と上限を UTC で指定してください。`clockComparison.checkedAt` は Node での確認時刻です。範囲外なら原本を保管し、基準時計とのずれを確認します。窓口を再開するときは、担当者の任命がその業務で有効かどうかも確認してください。
+
 受付画面と審理画面には、接続期限の5分前から期限の時刻が表示されます。入力途中の申告や投票があれば、担当者は送信状況を確認してください。期限を過ぎた場合はサインインして再接続し、受付控えや投票の記録を照合してください。
 
 オフラインの受付用 Node は会場に保存した登録情報で権限を確認します。別の窓口から権限取り消しの連絡を受けた管理者は、対象の登録 ID を照合し、会場の Node で権限を取り消してください。会場で取り消すか有効期限を迎えるまで、担当者は元の権限を使えます。再登録した担当者は受付控えを照合し、中断中に送信期限が切れた申告を出し直す前に、原本と受付状況を確認してください。

@@ -19,6 +19,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { grantTerms, permissions } from './auth.mjs';
+import { utcInstantKey } from './utc-instant.mjs';
 import { validateRecord } from './wire.mjs';
 
 const fingerprint = /^(?:[A-F\d]{2}:){31}[A-F\d]{2}$/;
@@ -232,12 +233,30 @@ function grantStatus(entry, request, now) {
   return { ...identity, state, principalId, permission, validFrom, validUntil };
 }
 
-function checkOfficeWindow({ status, entry, now, plannedEnd, clientFile, ca, serverFile }) {
+function compareClock(now, reference) {
+  const source = requiredText(reference?.source, 'clock reference source');
+  const earliest = validateRecord('Timestamp', reference.earliest);
+  const latest = validateRecord('Timestamp', reference.latest);
+  const lower = utcInstantKey(earliest),
+    upper = utcInstantKey(latest);
+  if (lower > upper) throw new Error('Invalid clock reference interval.');
+  const checkedAt = new Date(now).toISOString();
+  const key = utcInstantKey(checkedAt);
+  const state = lower <= key && key <= upper ? 'WITHIN_REFERENCE_WINDOW' : 'OUTSIDE_REFERENCE_WINDOW';
+  return { source, earliest, latest, checkedAt, state };
+}
+
+function checkOfficeWindow({ status, entry, now, plannedEnd, clientFile, ca, serverFile, clockReference }) {
   validateRecord('Timestamp', plannedEnd);
   const end = Date.parse(plannedEnd);
-  if (end <= now) throw new Error('Specify a planned end in the future.');
+  const clockComparison = clockReference === undefined ? undefined : compareClock(now, clockReference);
   const until = end + 86400000;
   const issues = [];
+  if (clockComparison?.state === 'OUTSIDE_REFERENCE_WINDOW') issues.push('LOCAL_CLOCK_OUTSIDE_REFERENCE_WINDOW');
+  if (end <= now) {
+    if (!issues.length) throw new Error('Specify a planned end in the future.');
+    issues.push('PLANNED_END_PASSED_ON_LOCAL_CLOCK');
+  }
   if (status.state !== 'ACTIVE') issues.push('GRANT_' + status.state);
   if (entry && Date.parse(entry.validUntil) < until) issues.push('GRANT_ENDS_EARLY');
 
@@ -250,7 +269,14 @@ function checkOfficeWindow({ status, entry, now, plannedEnd, clientFile, ca, ser
   ]) {
     if (leaf.ca || ![now, until - 1].every((time) => trustedAt(leaf, ca, purpose, time, file))) issues.push(issue);
   }
-  return { ...status, plannedEnd, requiredUntil: new Date(until).toISOString(), coversWindow: !issues.length, issues };
+  return {
+    ...status,
+    plannedEnd,
+    requiredUntil: new Date(until).toISOString(),
+    ...(clockComparison && { clockComparison }),
+    coversWindow: !issues.length,
+    issues,
+  };
 }
 
 /** Change only the local authorization file. A previously checked certificate grants no rights on its own. */
@@ -282,6 +308,7 @@ export function enroll(action, { config: configFile, request: requestFile, certi
       entry,
       now,
       plannedEnd,
+      clockReference: request.clockReference,
       clientFile: certificate,
       ca: resolve(base, requiredText(config.ca, 'ca')),
       serverFile: resolve(base, requiredText(config.cert, 'cert')),
