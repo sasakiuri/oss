@@ -14,6 +14,9 @@ import {
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
+import { open } from 'node:fs/promises';
+import { measureOriginal } from './office-upload.mjs';
+import { checkPostponedOfficeWindow } from './postponed-office-window.mjs';
 import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
@@ -280,7 +283,10 @@ function checkOfficeWindow({ status, entry, now, plannedEnd, clientFile, ca, ser
 }
 
 /** Change only the local authorization file. A previously checked certificate grants no rights on its own. */
-export function enroll(action, { config: configFile, request: requestFile, certificate, tokenFile, plannedEnd }) {
+export function enroll(
+  action,
+  { config: configFile, request: requestFile, certificate, tokenFile, plannedEnd, postponement },
+) {
   const config = JSON.parse(readFileSync(configFile, 'utf8'));
   const request = JSON.parse(readFileSync(requestFile, 'utf8'));
   const base = dirname(resolve(configFile));
@@ -291,6 +297,8 @@ export function enroll(action, { config: configFile, request: requestFile, certi
   }
   validateRecord('Id', request.operatorId);
   requiredText(request.authorizationRef, 'authorizationRef');
+  if (postponement !== undefined && action !== 'check-window')
+    throw new Error('Use the postponement with check-window.');
   if (plannedEnd !== undefined && action !== 'check-window') throw new Error('Use check-window with a planned end.');
   if (action === 'status' || action === 'check-window') {
     validateRecord('Id', request.grantId);
@@ -303,7 +311,7 @@ export function enroll(action, { config: configFile, request: requestFile, certi
     }
     if (tokenFile || !certificate || !plannedEnd)
       throw new Error('Check-window requires a client certificate and a planned end in UTC.');
-    return checkOfficeWindow({
+    const window = checkOfficeWindow({
       status,
       entry,
       now,
@@ -313,6 +321,15 @@ export function enroll(action, { config: configFile, request: requestFile, certi
       ca: resolve(base, requiredText(config.ca, 'ca')),
       serverFile: resolve(base, requiredText(config.cert, 'cert')),
     });
+    return postponement === undefined
+      ? window
+      : checkPostponedOfficeWindow(
+          { ...config, database: resolve(base, requiredText(config.database, 'database')) },
+          entry,
+          postponement,
+          window,
+          now,
+        );
   }
   let terms;
   if (action === 'issue') {
@@ -422,17 +439,33 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const { values, positionals } = parseArgs({
       allowPositionals: true,
       options: Object.fromEntries(
-        ['config', 'request', 'certificate', 'token-file', 'planned-end'].map((key) => [key, { type: 'string' }]),
+        ['config', 'request', 'certificate', 'token-file', 'planned-end', 'postponement', 'timetable'].map((key) => [
+          key,
+          { type: 'string' },
+        ]),
       ),
     });
     if (positionals.length !== 1 || !values.config || !values.request)
       throw new Error(
-        'Usage: enrollment.mjs issue|revoke|status|check-window --config node.json --request request.json [--certificate client.pem] [--token-file new.token] [--planned-end UTC]',
+        'Usage: enrollment.mjs issue|revoke|status|check-window --config node.json --request request.json [--certificate client.pem] [--token-file new.token] [--planned-end UTC] [--postponement DECISION_ID --timetable FILE]',
       );
+    let postponement;
+    if (values.postponement !== undefined || values.timetable !== undefined) {
+      if (positionals[0] !== 'check-window' || !values.postponement || !values.timetable)
+        throw new Error('Use --postponement DECISION_ID and --timetable FILE together with check-window.');
+      const decisionId = validateRecord('Id', values.postponement);
+      const file = await open(values.timetable, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+      try {
+        postponement = { decisionId, timetableDigest: (await measureOriginal(file)).expectedDigest };
+      } finally {
+        await file.close();
+      }
+    }
     const result = enroll(positionals[0], {
       ...values,
       tokenFile: values['token-file'],
       plannedEnd: values['planned-end'],
+      postponement,
     });
     console.log(typeof result === 'string' ? result : JSON.stringify(result));
     if (positionals[0] === 'check-window' && !result.coversWindow) process.exitCode = 2;
