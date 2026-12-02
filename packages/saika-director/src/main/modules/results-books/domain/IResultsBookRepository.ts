@@ -1,3 +1,4 @@
+import type { BookAwardReview, BookAwardReviewInput } from '@/shared/ipc/contracts/bookAwardReview.schema';
 import type {
   BookAwardRecord,
   BookCorrectionNotice,
@@ -50,6 +51,7 @@ export interface IResultsBookRepository {
   findPdfProof(bookId: string): (ResultsBookPdfProof & { bytes: Buffer; publicProjection: number }) | null;
   findPublicationStatus(bookId: string): Omit<ResultsBookPublicationStatus, 'confirmedAt'> | null;
   recordWithdrawal(bookId: string, withdrawal: ResultsBookWithdrawal): boolean;
+  reviewAward(input: BookAwardReviewInput): BookAwardReview;
   recordAward(bookId: string, record: BookAwardRecord): void;
   recordTransferEvent(
     bookId: string,

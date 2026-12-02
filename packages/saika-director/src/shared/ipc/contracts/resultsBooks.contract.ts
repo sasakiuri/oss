@@ -4,6 +4,7 @@ import type { PublicationStatus } from '@sasakiuri/saika-protocol/v3';
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 import { officialSigningEvidenceSchema, officialSigningRequestFields } from './officialSigning.schema';
 import { counterSchema } from './counter.schema';
+import { awardReview, awardReviewInput } from './bookAwardReview.schema';
 import { resultScopeSchema } from './resultScope.schema';
 
 const uuid = z.string().uuid();
@@ -268,6 +269,7 @@ export type ResultsBookDto = z.infer<typeof book>;
 
 export const resultsBooksContract = defineContract('resultsBooks', {
   getPublicationStatus: query(z.object({ bookId: uuid }), queryResponseSchema(publicationStatus)),
+  reviewAward: query(awardReviewInput, queryResponseSchema(awardReview)),
   getWorkspace: query(z.object({ championshipId: uuid }), queryResponseSchema(workspace)),
   appointOfficial: command(
     z.object({
