@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { ArchiveMapReader } from './archive-map-reader.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
@@ -11,6 +12,7 @@ const decoder =
   'sha256:' +
   createHash('sha256')
     .update(readFileSync(new URL(import.meta.url)))
+    .update(readFileSync(new URL('./archive-map-worker.mjs', import.meta.url)))
     .digest('hex');
 const sheetType = 'application/vnd.saika.venue-results+json';
 
@@ -25,6 +27,7 @@ function recorder({ principalId, personId, appointmentId, appointmentGeneration 
 export class ArchivedResultInputs {
   constructor(db, venues, readOnly) {
     this.db = db;
+    this.reader = new ArchiveMapReader();
     this.venues = venues;
     if (!readOnly)
       db.exec(`
@@ -45,12 +48,17 @@ export class ArchivedResultInputs {
         CREATE TRIGGER IF NOT EXISTS preserve_archive_input BEFORE DELETE ON archived_result_inputs
           BEGIN SELECT RAISE(ABORT,'Immutable archive input'); END;
       `);
+    if (
+      !readOnly &&
+      !db.prepare("SELECT 1 FROM pragma_table_info('archived_result_inputs') WHERE name='decode_problem'").get()
+    )
+      db.exec('ALTER TABLE archived_result_inputs ADD COLUMN decode_problem TEXT');
     this.available = !!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='archived_result_inputs'").get();
   }
 
-  import(actor, cmd, bytes) {
-    const { workspaceId, meetId, scopeId, venueId, sourceEpoch, principalId } = actor;
-    const { importId, sourceArtifactDigest, recordManifestDigest, originKind, evidenceRefs } = cmd.payload;
+  #sources(actor, cmd) {
+    const { workspaceId, scopeId, venueId, principalId } = actor;
+    const { importId, originKind, sourceArtifactDigest, recordManifestDigest, evidenceRefs } = cmd.payload;
     check(
       this.venues.assigned(actor, scopeId) && actor.permission === 'venue-result-submitter',
       'VENUE_ASSIGNMENT_REQUIRED',
@@ -77,19 +85,62 @@ export class ArchivedResultInputs {
       422,
     );
     const content = (hash, type) => this.venues.blobs.content(workspaceId, principalId, hash, plan.scope, type);
-    const file = content(recordManifestDigest, sheetType);
-    check(file.size > 0 && file.size <= 262144, 'INVALID_ARCHIVE_RESULT_MAP', 422);
-    const mapBytes = Buffer.concat([...file.chunks]);
+    for (const ref of evidenceRefs) content(ref.digest);
+    check(content(sourceArtifactDigest).size > 0, 'ARCHIVED_RESULT_ORIGINAL_REQUIRED', 422);
+    return { plan, venue, file: content(recordManifestDigest, sheetType) };
+  }
+
+  async prepare(actor, cmd) {
+    const { file } = this.#sources(actor, cmd);
+    if (!file.size || file.size > 262144) return { issue: 'ARCHIVE_MAP_SIZE_LIMIT' };
+    const bytes = Buffer.concat([...file.chunks]);
     check(
-      'sha256:' + createHash('sha256').update(mapBytes).digest('hex') === recordManifestDigest,
+      'sha256:' + createHash('sha256').update(bytes).digest('hex') === cmd.payload.recordManifestDigest,
       'STORAGE_FAULT',
       503,
     );
-    let map;
-    try {
-      map = validateRecord('VenueResultSheet', parseWireJson(mapBytes));
-    } catch {
-      throw new ApiError(422, 'INVALID_ARCHIVE_RESULT_MAP');
+    return this.reader.read(bytes);
+  }
+
+  import(actor, cmd, bytes, { map, issue }) {
+    const { workspaceId, meetId, scopeId, venueId, sourceEpoch } = actor;
+    const { importId, sourceArtifactDigest } = cmd.payload;
+    const { plan, venue } = this.#sources(actor, cmd);
+    const { record, current, ruleStatus } = this.venues.currentHead(actor, plan, venue);
+    if (issue) {
+      const problem = {
+        code: issue,
+        message:
+          'The supplied document map was quarantined. Check the original and file a corrected map with a new import ID.',
+        retryable: false,
+        correlationId: cmd.commandId,
+      };
+      this.db
+        .prepare(
+          `INSERT INTO archived_result_inputs(job,command,workspace,scope,venue,epoch,register_digest,recorder,baseline,decoder,meaning,rows,source_command,resolution,resolution_decoder,status,decode_problem)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,'[]',?,?,?,'QUARANTINED',?)`,
+        )
+        .run(
+          importId,
+          cmd.commandId,
+          workspaceId,
+          scopeId,
+          venueId,
+          sourceEpoch,
+          plan.registerDigest,
+          JSON.stringify(recorder(actor)),
+          record?.submissionId ?? null,
+          decoder,
+          digest(null),
+          bytes,
+          randomUUID(),
+          decoder,
+          JSON.stringify(problem),
+        );
+      // Preserve the original rejection contract and the independently readable quarantine receipt.
+      const error = new ApiError(422, 'INVALID_ARCHIVE_RESULT_MAP', problem.message);
+      error.commitState = true;
+      throw error;
     }
     check(
       map.workspaceId === workspaceId &&
@@ -100,7 +151,6 @@ export class ArchivedResultInputs {
         map.registerDigest === plan.registerDigest,
       'ARCHIVE_RESULT_SCOPE_MISMATCH',
     );
-    const { record, current, ruleStatus } = this.venues.currentHead(actor, plan, venue);
     check(!record || (current && ruleStatus === 'MATCHED'), 'ARCHIVE_RESULT_REGISTER_CHANGED');
     const matchesEdition =
       record &&
@@ -153,9 +203,6 @@ export class ArchivedResultInputs {
       check(!matchesEdition || (same && prior.version === row.resultRevisionId), 'ARCHIVE_FILED_EDITION_CONFLICT');
       if (!same || row.qualification.status === 'UNINTERPRETED') equivalent = false;
     }
-    for (const ref of evidenceRefs) content(ref.digest);
-    const original = content(sourceArtifactDigest);
-    check(original.size > 0, 'ARCHIVED_RESULT_ORIGINAL_REQUIRED', 422);
     // The upload ledger has verified and sealed these bytes. Retain their identity with the mapping and command.
     const meaning = digest(
       rows
@@ -308,11 +355,11 @@ export class ArchivedResultInputs {
     return validateRecord('JobRecord', {
       jobId: row.job,
       commandId: row.command,
-      state: row.cancellation ? 'CANCELLED' : row.resolution ? 'SUCCEEDED' : 'RUNNING',
+      state: row.decode_problem ? 'FAILED' : row.cancellation ? 'CANCELLED' : row.resolution ? 'SUCCEEDED' : 'RUNNING',
       inputDigest: digest(parseWireJson(row.source_command).payload),
       bundleDigest: row.decoder,
       resultRef: resourceRef('interpretations', row.resolution ?? row.job),
-      problem: null,
+      problem: row.decode_problem ? JSON.parse(row.decode_problem) : null,
       attempt: '1',
     });
   }
@@ -324,7 +371,7 @@ export class ArchivedResultInputs {
       eventId: row.job,
       decoderDigest: final ? row.resolution_decoder : row.decoder,
       status: final ? row.status : 'PENDING',
-      meaningDigest: final && !row.cancellation ? row.meaning : null,
+      meaningDigest: final && !row.cancellation && !row.decode_problem ? row.meaning : null,
       affectedScopeIds: [row.scope],
       supersedesInterpretationId: final ? row.job : null,
     });

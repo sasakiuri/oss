@@ -15380,7 +15380,7 @@
           "items": {
             "$ref": "#/$defs/Id"
           },
-          "minItems": 1,
+          "minItems": 0,
           "maxItems": 10000,
           "uniqueItems": true
         },
@@ -15443,6 +15443,20 @@
         "job",
         "interpretation"
       ],
+      "if": {
+        "properties": {
+          "job": { "type": "object", "properties": { "state": { "const": "FAILED" } } }
+        }
+      },
+      "then": {
+        "properties": {
+          "entryIds": { "type": "array", "maxItems": 0 },
+          "interpretation": { "type": "object", "properties": { "status": { "const": "QUARANTINED" } } }
+        }
+      },
+      "else": {
+        "properties": { "entryIds": { "type": "array", "minItems": 1 } }
+      },
       "additionalProperties": false
     },
     "VenueEntryFiling": {
