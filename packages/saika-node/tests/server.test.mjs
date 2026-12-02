@@ -8,6 +8,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomBytes, randomUUID, X509Certificate } from 'node:crypto';
 import { once } from 'node:events';
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -18,6 +19,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { request } from 'node:https';
+import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
@@ -29,7 +31,7 @@ import { verifyDelegations } from './support/delegations.mjs';
 import { verifyMeetingMinutes } from './support/meeting-minutes.mjs';
 import { verifyReferralHearing } from './support/referral-hearing.mjs';
 import { certificates } from './support/certificates.mjs';
-import { createArchive, restoreArchive } from '../src/archive.mjs';
+import { createArchive, restoreArchive, verifyArchive } from '../src/archive.mjs';
 import { authorityPayloadDigest } from '../src/authority-registry.mjs';
 import { startNode } from '../src/main.mjs';
 import { NodeStore } from '../src/node-store.mjs';
@@ -585,6 +587,35 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
       checked.verifiedDecisions,
       handover.decisions.map((d) => d.decisionId),
     );
+    await recovery.test('compares an independently numbered successor to its own immutable row', async () => {
+      const original = handover.decisions[0];
+      const successor = {
+        ...original,
+        decisionId: randomUUID(),
+        decisionRevision: '2',
+        supersedesDecisionId: original.decisionId,
+      };
+      const file = join(dir, 'successor.sqlite3');
+      copyFileSync(join(snapshot, 'ledger.sqlite3'), file);
+      const db = new DatabaseSync(file);
+      try {
+        db.prepare(
+          `INSERT INTO procedure_records (workspace,case_id,kind,id,version,actor,entered_at,record)
+          SELECT workspace,case_id,kind,?,1,actor,entered_at,? FROM procedure_records
+          WHERE workspace=? AND kind='decisions' AND id=? AND version=1`,
+        ).run(successor.decisionId, JSON.stringify(successor), grant.workspaceId, original.decisionId);
+      } finally {
+        db.close();
+      }
+      const backup = join(dir, 'successor-backup');
+      const copy = await createArchive(file, backup);
+      const checked = await verifyArchive(backup, copy.file.sha256, [original, successor]);
+      assert.deepEqual(checked.verifiedDecisions, [original.decisionId, successor.decisionId]);
+      await assert.rejects(
+        verifyArchive(backup, copy.file.sha256, [{ ...successor, decisionRevision: '1' }]),
+        /Expected decision is missing/,
+      );
+    });
     const changed = structuredClone(handover.decisions[1]);
     changed.proposal.reasoning += ' Contradictory external copy.';
     const changedFile = join(dir, 'different-ruling.json');
