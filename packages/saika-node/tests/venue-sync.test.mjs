@@ -416,6 +416,29 @@ test('one disconnected office link reports the affected register and pending del
   assert.equal(venueStatus(name).connectionIncident, undefined);
 });
 
+test('an outstanding filing opens the next receipt window as soon as its predecessor is durable', (t) => {
+  const f = context(t),
+    n = network(f);
+  for (let seq = 1; seq <= 65; seq++) {
+    const cmd = f.command('RecordCaseReceipt');
+    cmd.targetId = cmd.payload.caseId = randomUUID();
+    f.stores[0].submit(f.clerk, Buffer.from(JSON.stringify(cmd)));
+  }
+  n.start();
+  for (let seq = 1; seq <= 64; seq++) {
+    assert.equal(n.pop('record').body.seq, String(seq));
+    assert.equal(n.pop('receipt').body.persistedThrough, String(seq));
+  }
+  assert.equal(n.pop('hello').body.fromSeq, '65');
+  n.pop('challenge');
+  n.pop('proof');
+  n.pop('accept');
+  n.pop('record');
+  n.pop('receipt');
+  assert.equal(f.stores[0].venue.ack(f.A, f.B).persistedThrough, '65');
+  assert.equal(n.frames.length, 0);
+});
+
 test('a stopped records office retains its last local position and the receipts known at shutdown', (t) => {
   const f = context(t);
   const file = join(f.dir, 'shutdown-status.json');
