@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+import { affectedSelectionPapers } from './archive-selection-dependencies.mjs';
 import { validateRecord } from './wire.mjs';
 
 function indexRows(rows, key, label) {
@@ -32,7 +33,7 @@ function readPaper(bytes, edition, entries) {
   return { teams, digest: 'sha256:' + createHash('sha256').update(bytes).digest('hex') };
 }
 
-export function compareRankingPapers(original, latest, teamPapers) {
+export function compareRankingPapers(original, latest, teamPapers, selections) {
   const beforeEntries = indexRows(original.rows.values(), 'entryId', 'individual entry');
   const afterEntries = indexRows(latest.rows.values(), 'entryId', 'individual entry');
   const first = readPaper(teamPapers[0], original.assessment, beforeEntries);
@@ -69,7 +70,26 @@ export function compareRankingPapers(original, latest, teamPapers) {
     )
       teams.push({ teamId, before, after, affectedEntries });
   }
+  if (selections) {
+    for (const paper of selections) {
+      if (!paper.entryIds.length && !paper.teamIds.length && !paper.parentSelectionIds.length)
+        throw new Error('Selection paper contains no declared source');
+      if (
+        paper.scopeId !== original.assessment.scopeId ||
+        paper.publicationId !== original.assessment.publicationId ||
+        paper.documentDigest !== original.assessment.issuedDocumentDigest ||
+        paper.teamPaperDigest !== first.digest
+      )
+        throw new Error('Selection dependency cites a different edition of the ranking papers');
+      if (paper.entryIds.some((id) => !beforeEntries.has(id)) || paper.teamIds.some((id) => !first.teams.has(id)))
+        throw new Error('Selection dependency is absent from the cited ranking papers');
+    }
+  }
   return {
+    ...(selections && {
+      reviewedSelectionCount: selections.length,
+      affectedSelections: affectedSelectionPapers(selections, changedEntries, new Set(teams.map((t) => t.teamId))),
+    }),
     state: 'PAPERS_COMPARED',
     originalPaperDigest: first.digest,
     revisedPaperDigest: last.digest,
