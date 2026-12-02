@@ -29,11 +29,19 @@ export function applyDecisionEffects(context) {
         : current.admissibility === 'ADMISSIBLE') &&
       status.currentHeadId === decisionId &&
       status.reviewStatus === 'CURRENT' &&
-      !status.stayedEffectIds.length &&
       request.decisionRevision === decisionRevision &&
       request.decisionId === decisionId,
     'DECISION_NOT_CURRENT',
   );
+  if (status.stayedEffectIds.length) {
+    const known = new Set(proposal.effects.map((item) => item.effectId));
+    requireValue(
+      proposal.effects.every((item) => item.kind === 'MANUAL_OUTCOME_ONLY') &&
+        status.stayedEffectIds.every((id) => known.has(id)),
+      'DECISION_NOT_CURRENT',
+    );
+    requireValue(!confirming && !status.stayedEffectIds.includes(request.effectId), 'DECISION_EFFECT_STAYED');
+  }
   if (outbox.entryInputs) {
     requireValue(
       effect.kind === 'SET_ENTRY_STATUS' &&

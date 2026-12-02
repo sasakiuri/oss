@@ -2462,6 +2462,12 @@
                 "decisionId": {
                   "$ref": "#/$defs/Id"
                 },
+                "appealCaseId": {
+                  "$ref": "#/$defs/Id"
+                },
+                "stayOrderId": {
+                  "$ref": "#/$defs/Id"
+                },
                 "effectIds": {
                   "type": "array",
                   "items": {

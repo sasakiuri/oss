@@ -472,7 +472,7 @@ test('operator-verified enrollment and revocation', async (t) => {
       json(permission + '.json', { ...holder, grantId: randomUUID(), caseIds: [] });
       assert.throws(() => enroll('issue', { ...options, tokenFile: file('invalid-' + permission + '.token') }));
     });
-  for (const field of ['referralOwner', 'manualOutcomeOwner', 'admissibilityOwner'])
+  for (const field of ['referralOwner', 'manualOutcomeOwner', 'admissibilityOwner', 'stayOwner'])
     await t.test('reissuing an official grant requires the same ' + field + ' and epoch', () => {
       const referralOwner = { nodeId: randomUUID(), epoch: randomUUID() };
       json('official-node.json', {
