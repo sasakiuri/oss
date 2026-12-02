@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { TeamResultsService } from '@/main/modules/team-results/application/TeamResultsService';
 import { EventId, Participant, ParticipantId } from '@/main/modules/championship';
 import type { IResultScoreCorrectionSource, ResultClassificationOverlay } from '@/main/modules/results';
 import { QualificationResultsReader } from '@/main/modules/results/application/QualificationResultsReader';
@@ -72,16 +73,31 @@ describe('QualificationResultsReader', () => {
       remarks: [],
       issues: [],
     });
+    const entrants = {
+      findByEventId: () => [
+        Participant.create(
+          result.participantId,
+          result.eventId,
+          result.playerName,
+          result.affiliation,
+          null,
+          0,
+          result.familyName,
+          {
+            teamId: 'club',
+            teamName: 'Club',
+            nationCode: 'JPN',
+            gender: 'F',
+          },
+        ),
+      ],
+    };
     const reader = new QualificationResultsReader(
       queryBus,
       resultRepository,
       decisionRepository,
       registry,
-      {
-        findByEventId: () => [
-          Participant.create(result.participantId, result.eventId, result.playerName, result.affiliation),
-        ],
-      },
+      entrants,
       {
         findByEventId: () => [...overlays],
       },
@@ -141,7 +157,7 @@ describe('QualificationResultsReader', () => {
         index === 0
           ? {
               scoreX10: 109,
-              ranking: { ...shot.ranking, decimalScore: 10.9 },
+              ranking: { ...shot.ranking, decimalScore: 10.9, innerTen: false },
             }
           : shot,
       ),
@@ -157,6 +173,14 @@ describe('QualificationResultsReader', () => {
       seriesScores: [102.7, 102, 102, 102, 102, 102],
       decisionCount: 2,
     });
+    const teams = new TeamResultsService(entrants, reader, { resolve: async () => 'ISSF_FULL_RING' });
+    const [team] = await teams.getQualification(result.eventId.value, 'THREE_MEMBER');
+    expect(team?.tieEvidence.innerTens).toBe(29);
+    expect(team?.members[0]).toMatchObject({
+      totalScore: corrected.totalScore,
+      sourceResult: { id: corrected.id, revision: corrected.revision },
+    });
+    expect(result.rankingShots[0]?.innerTen).toBe(true);
     expect(corrected.revision).not.toBe(after.revision);
     expect(result.shots[0]).toBe(10.2);
     expect(result.totalScore).toBe(612);

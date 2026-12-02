@@ -16,6 +16,7 @@ export interface BackupDetailCheck {
 }
 export interface OfficialBackupSubject extends BackupScoreDetails {
   resultBinding?: BackupResultBinding;
+  memberResultBindings?: BackupResultBinding[];
   key: string;
   name: string;
   rank: number;
@@ -30,6 +31,7 @@ export interface BackupRecord extends BackupScoreDetails {
 export interface BackupComparisonItem {
   detailChecks?: BackupDetailCheck[];
   resultBinding?: BackupResultBinding;
+  memberResultBindings?: BackupResultBinding[];
   key: string;
   name: string;
   officialRank: number | null;
@@ -60,9 +62,13 @@ export function compareEstBackup(
   const items = official.map((subject): BackupComparisonItem => {
     const record = backupByKey.get(subject.key);
     backupByKey.delete(subject.key);
+    const bindings = {
+      ...(subject.resultBinding && { resultBinding: subject.resultBinding }),
+      ...(subject.memberResultBindings && { memberResultBindings: subject.memberResultBindings }),
+    };
     if (!record)
       return {
-        ...(subject.resultBinding ? { resultBinding: subject.resultBinding } : {}),
+        ...bindings,
         key: subject.key,
         name: subject.name,
         officialRank: subject.rank,
@@ -78,7 +84,7 @@ export function compareEstBackup(
     const scoreMatches = Math.abs(record.totalScore - subject.totalScore) < 0.000_001;
     const rankMatches = record.rank === undefined || record.rank === null || record.rank === subject.rank;
     return {
-      ...(subject.resultBinding ? { resultBinding: subject.resultBinding } : {}),
+      ...bindings,
       key: subject.key,
       name: subject.name,
       officialRank: subject.rank,

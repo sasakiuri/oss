@@ -56,8 +56,12 @@ export class QualificationResultsReader implements IQualificationResultsReader, 
     private readonly corrections: IResultScoreCorrectionSource = noResultScoreCorrections,
   ) {}
 
+  getProjectionsByEvent(eventId: string) {
+    return this.projectAndRank(this.results.findByEventId(eventId), eventId);
+  }
+
   async getByEvent(eventId: string): Promise<RankedResultDto[]> {
-    return (await this.projectAndRank(this.results.findByEventId(eventId), eventId)).map((value) => value.result);
+    return (await this.getProjectionsByEvent(eventId)).map((value) => value.result);
   }
 
   async getByRelay(eventId: string, relayNumber: number): Promise<RankedResultDto[]> {
@@ -67,7 +71,7 @@ export class QualificationResultsReader implements IQualificationResultsReader, 
   }
 
   async getDisplayByEvent(eventId: string): Promise<ResultDisplayProjection[]> {
-    return (await this.projectAndRank(this.results.findByEventId(eventId), eventId)).map((value) => value.display);
+    return (await this.getProjectionsByEvent(eventId)).map((value) => value.display);
   }
 
   private async projectAndRank(
