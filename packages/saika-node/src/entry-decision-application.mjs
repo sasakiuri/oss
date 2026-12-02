@@ -8,38 +8,49 @@ function check(value, code) {
   if (!value) throw new ApiError(409, code);
 }
 
-// Executed in the same transaction as the authenticated venue edition. A receipt cannot survive a refused edition.
-export function recordEntryApplication({ edition, row, decision, status, outbox, venues, read, save }) {
+export function entryOrder(decision, outbox, effectId) {
+  const input = outbox.entryInputs?.find((i) => i.effectId === effectId);
+  const effect = decision.proposal.effects.find((e) => e.effectId === effectId);
+  check(input && effect?.kind === 'SET_ENTRY_STATUS', 'ENTRY_APPLICATION_MISMATCH');
+  return {
+    decisionId: decision.decisionId,
+    decisionRevision: decision.decisionRevision,
+    proposalDigest: decision.proposal.proposalDigest,
+    targetSetDigest: digest(decision.proposal.affectedTargets),
+    input,
+    expectedRevision: effect.target.expectedRevision,
+    status: effect.payload.status,
+  };
+}
+
+export function verifyEntryReport({ order, edition, row, previous, venues }) {
+  const { input } = order;
   const receipt = row.decisionApplication;
-  const { decisionId, decisionRevision, proposal } = decision;
-  const effect = proposal.effects.find((e) => e.effectId === receipt.effectId);
-  const input = outbox.entryInputs?.find((i) => i.effectId === receipt.effectId);
   check(
-    input &&
-      input.entryId === row.entryId &&
+    input.entryId === row.entryId &&
       input.venueId === edition.venueId &&
       input.scopeId === edition.scopeId &&
       input.sourceEpoch === edition.sourceEpoch &&
       isDeepStrictEqual(input.resultOwner, edition.resultOwner) &&
       receipt.ownerNodeId === input.resultOwner.nodeId &&
       receipt.ownerEpoch === input.resultOwner.epoch &&
-      effect?.kind === 'SET_ENTRY_STATUS' &&
-      receipt.targetId === row.entryId &&
-      receipt.decisionRevision === decisionRevision &&
-      receipt.proposalDigest === proposal.proposalDigest &&
-      receipt.targetSetDigest === digest(proposal.affectedTargets) &&
+      receipt.effectId === input.effectId &&
+      receipt.targetId === input.entryId &&
+      receipt.decisionId === order.decisionId &&
+      receipt.decisionRevision === order.decisionRevision &&
+      receipt.proposalDigest === order.proposalDigest &&
+      receipt.targetSetDigest === order.targetSetDigest &&
       !receipt.manualReconciliation,
     'ENTRY_APPLICATION_MISMATCH',
   );
-  const previous = outbox.entryReceipts[effect.effectId];
   if (previous?.revision === receipt.applicationRevision) {
     check(
-      isDeepStrictEqual(read('application-receipts', previous.id), receipt) &&
+      isDeepStrictEqual(previous.receipt, receipt) &&
         previous.resultRevisionId === row.resultRevisionId &&
         venues.matchesEntry(input, previous.resultRevisionId, previous.submissionId),
       'APPLICATION_RECEIPT_CONFLICT',
     );
-    return;
+    return false;
   }
   check(
     previous?.status !== 'APPLIED' && receipt.applicationRevision === String(BigInt(previous?.revision ?? '0') + 1n),
@@ -54,7 +65,7 @@ export function recordEntryApplication({ edition, row, decision, status, outbox,
     applied
       ? receipt.resultingRevision === edition.sourceRevision &&
           row.resultRevisionId !== input.resultRevisionId &&
-          row.qualification?.status === effect.payload.status &&
+          row.qualification?.status === order.status &&
           receipt.evidenceRefs.some((r) => r.digest === row.qualification.sourceDigest)
       : receipt.resultingRevision === null && row.resultRevisionId === input.resultRevisionId,
     'ENTRY_OUTCOME_MISMATCH',
@@ -63,11 +74,22 @@ export function recordEntryApplication({ edition, row, decision, status, outbox,
     receipt.evidenceRefs.every((ref) => edition.artifactRefs.some((artifact) => artifact.digest === ref.digest)),
     'ENTRY_APPLICATION_EVIDENCE_MISSING',
   );
+  return true;
+}
+
+// Both the accepted edition and its receipt are recorded in the caller's transaction.
+export function recordEntryApplication({ edition, row, decision, status, outbox, venues, read, save }) {
+  const receipt = row.decisionApplication;
+  const { decisionId } = decision;
+  const order = entryOrder(decision, outbox, receipt.effectId);
+  const last = outbox.entryReceipts[receipt.effectId];
+  const previous = last && { ...last, receipt: read('application-receipts', last.id) };
+  if (!verifyEntryReport({ order, edition, row, previous, venues })) return;
   const id = randomUUID();
   save('application-receipts', id, 1, receipt);
   const entryReceipts = {
     ...outbox.entryReceipts,
-    [effect.effectId]: {
+    [receipt.effectId]: {
       id,
       status: receipt.status,
       revision: receipt.applicationRevision,

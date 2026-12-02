@@ -3,7 +3,7 @@ import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseArgs } from 'node:util';
+import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { checkEnrollment, openOfficeClient, readLocalRecord } from './office-client.mjs';
 import { measureOriginal, uploadOriginal } from './office-upload.mjs';
@@ -13,6 +13,23 @@ import { readCommand, validateRecord } from './wire.mjs';
 export async function venueResultsDesk(action, options) {
   const client = await openOfficeClient(options.enrollment);
   const caps = await checkEnrollment(client);
+  if (action === 'entry-order') {
+    const decision = validateRecord('Id', options.decision);
+    const entryId = validateRecord('Id', options.entry);
+    const order = validateRecord(
+      'ArchivedEntryOrder',
+      await client.exchange('resources/decisions/' + decision + '/entry-order?' + new URLSearchParams({ entryId })),
+    );
+    if (
+      caps.mode !== 'ACTIVE' ||
+      order.decisionId !== decision ||
+      order.input.entryId !== entryId ||
+      order.workspaceId !== client.workspaceId ||
+      order.meetId !== client.meetId
+    )
+      throw new Error('Unexpected archived entry order.');
+    return order;
+  }
   if (action === 'status') {
     const scopeId = validateRecord('Id', options['scope-id']);
     const path = 'result-scopes/' + scopeId + '/venue-results';
@@ -84,7 +101,27 @@ export async function venueResultsDesk(action, options) {
       await file.close();
     }
   }
-  if (action !== 'submit' || !caps.supportedCommands.includes(cmd.operation))
+  if (action === 'forward') {
+    const owner = await openOfficeClient(options['owner-enrollment']);
+    const source = await checkEnrollment(owner);
+    if (source.mode !== 'ACTIVE' || owner.meetId !== client.meetId || owner.workspaceId !== client.workspaceId)
+      throw new Error('The owner enrollment belongs to another meet or workspace.');
+    const stored = validateRecord(
+      'VenueSubmissionRecord',
+      await owner.exchange('resources/venue-submissions/' + cmd.targetId),
+    );
+    if (
+      !stored.ownerAttestation ||
+      stored.submissionId !== cmd.targetId ||
+      stored.workspaceId !== client.workspaceId ||
+      stored.meetId !== client.meetId ||
+      stored.venueId !== cmd.payload.manifest.venueId ||
+      stored.manifestDigest !== authorityPayloadDigest(cmd.payload.manifest)
+    )
+      throw new Error('The owner ledger has no attestation for this exact submission.');
+    cmd.payload.ownerAttestation = stored.ownerAttestation;
+  }
+  if (!['submit', 'forward'].includes(action) || !caps.supportedCommands.includes(cmd.operation))
     throw new Error('Venue submission is unavailable.');
   const id = await client.command(cmd, 'venue-submissions', cmd.targetId);
   const receipt = validateRecord('VenueSubmissionRecord', await client.exchange('resources/venue-submissions/' + id));
@@ -93,6 +130,7 @@ export async function venueResultsDesk(action, options) {
     receipt.workspaceId !== client.workspaceId ||
     receipt.meetId !== client.meetId ||
     receipt.venueId !== cmd.payload.manifest.venueId ||
+    (cmd.payload.ownerAttestation && !isDeepStrictEqual(receipt.ownerAttestation, cmd.payload.ownerAttestation)) ||
     receipt.manifestDigest !== authorityPayloadDigest(cmd.payload.manifest)
   )
     throw new Error('The receipt differs from the submitted edition.');
@@ -104,14 +142,19 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const { values, positionals } = parseArgs({
       allowPositionals: true,
       options: Object.fromEntries(
-        ['enrollment', 'scope-id', 'scope', 'command', 'file'].map((k) => [k, { type: 'string' }]),
+        ['enrollment', 'scope-id', 'scope', 'command', 'file', 'entry', 'decision', 'owner-enrollment'].map((k) => [
+          k,
+          { type: 'string' },
+        ]),
       ),
     });
     const [action] = positionals;
     const fields = {
       status: ['enrollment', 'scope-id'],
+      'entry-order': ['enrollment', 'entry', 'decision'],
       attach: ['enrollment', 'scope', 'command', 'file'],
       submit: ['enrollment', 'command'],
+      forward: ['enrollment', 'owner-enrollment', 'command'],
       'candidate-sources': ['enrollment', 'command'],
     }[action];
     if (
@@ -121,7 +164,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       fields.some((k) => !values[k])
     )
       throw new Error(
-        'Use --enrollment FILE with status --scope-id ID, attach --scope FILE --command FILE --file ORIGINAL, submit --command FILE or candidate-sources --command FILE.',
+        'Use --enrollment FILE with status --scope-id ID, entry-order --decision ID --entry ID, attach --scope FILE --command FILE --file ORIGINAL, submit --command FILE, forward --owner-enrollment FILE --command FILE or candidate-sources --command FILE.',
       );
     console.log(JSON.stringify(await venueResultsDesk(action, values), null, 2));
   } catch (error) {

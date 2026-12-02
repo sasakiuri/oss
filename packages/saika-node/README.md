@@ -976,6 +976,40 @@ Use `RecordAppealReceipt` to preserve an appeal and the decision identified by t
 appellant. A receipt starts a separate case even when the cited decision is unavailable
 or ordinary appeal is restricted. Admissibility and stays require a separate determination.
 
+### Exchange archived rulings between independent venue ledgers
+
+Configure the same venue result register and adopted rule digest on the office and venue Nodes.
+Use a different SQLite database, Node ID, owner epoch and Ed25519 signing key at each installation.
+In each Node's configuration set `venueRecordExchange.signingKeyFile` to its local private key file.
+At the office, populate `venueRecordExchange.owners` with one object per venue containing its
+`nodeId`, `epoch` and `publicKeyFile`. At a venue, set `venueRecordExchange.issuer` to an object
+with those fields for the issuing office. Paths resolve relative to that Node's configuration.
+Verify public keys with their operators during enrollment. A signing key change requires a new epoch.
+
+1. On the venue Node, attach the originals and submit the baseline edition. The stored receipt
+   contains its `ownerAttestation`. Attach the same originals to the office and forward the edition.
+   Keep the manifest and submission ID identical. Use the receiving ledger's current
+   `expectedMeetRevision` and a command ID for that filing.
+2. Once the official issues the ruling, retrieve this entry's signed instruction with the venue's
+   office enrollment. Include it in the venue sheet row as `issuedOrder`, alongside `decisionApplication`.
+3. Attach the originals, then submit the correction to the venue Node. Its transaction checks the
+   issuing office, the custodian's appointment, the original venue edition and the reported effect.
+   Forward the accepted edition to the office as in step 1. The office verifies the venue signature
+   and checks the instruction against the current ruling. If a link is interrupted, keep the command
+   and originals and retry. Pending venues remain visible in Director until their corrections arrive.
+
+```sh
+node packages/saika-node/src/venue-results-desk.mjs entry-order --enrollment venue-at-office.json --decision DECISION_UUID --entry ENTRY_UUID
+node packages/saika-node/src/venue-results-desk.mjs forward --enrollment venue-at-office.json --owner-enrollment venue-local.json --command office-submission.json
+```
+
+For an independent implementation, remove `signature` from the wire object to get `value`.
+Use Ed25519 on the restricted canonical JSON bytes of `{"domain": D, "value": value}`.
+For the instruction, `D` is `saika.archived-results.v1/ArchivedEntryOrder`. For the stored
+edition, use `saika.archived-results.v1/VenueEditionAttestation`. Encode the 64-byte signature
+as unpadded base64url. The office retains the venue's signed recording time and appointment
+alongside the office's own filing time and appointment.
+
 ### Record dispatch and receipt of a decision
 
 Assign the notifier to the case and give their current appointment the

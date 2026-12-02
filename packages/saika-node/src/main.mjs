@@ -7,6 +7,7 @@ import { NodeStore } from './node-store.mjs';
 import { createNodeServer } from './server.mjs';
 import { startVenueSync } from './venue-sync/service.mjs';
 import { readVenueConfig } from './venue-sync/wire.mjs';
+import { readVenueRecordKeys } from './venue-record-signatures.mjs';
 import { validateRecord } from './wire.mjs';
 
 function readConfiguration(filename) {
@@ -87,6 +88,8 @@ export function startNode(filename) {
   }
   if (config.venueSync !== undefined && config.mode === 'ACTIVE')
     config.venueSync = readVenueConfig(localFile('venueSync'), config);
+  if (config.venueRecordExchange && config.mode === 'ACTIVE')
+    config.venueRecordKeys = readVenueRecordKeys(base, config);
   const store = new NodeStore(config);
   let server, exchange;
   try {
