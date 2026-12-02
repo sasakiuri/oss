@@ -39,6 +39,16 @@ export function HearingRecord({ detail }: { detail: BallotHearing | IndividualDe
           <p key={effect.effectId}>
             Rule the ordinary appeal against decision {filing.appealedDecisionId} inadmissible.
           </p>
+        ) : effect.kind === 'SET_ENTRY_STATUS' ? (
+          <div className="break-all" key={effect.effectId}>
+            <p>
+              Entry {effect.target.targetId} · Set status to {effect.payload.status}
+            </p>
+            <p>
+              Owner {effect.target.ownerNodeId} · Epoch {effect.target.ownerEpoch} · Source revision{' '}
+              {effect.target.expectedRevision}
+            </p>
+          </div>
         ) : (
           <div key={effect.effectId}>
             <p>Manual outcome · {effect.payload.description}</p>

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { confirmEntryApplications } from './entry-decision-application.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
@@ -33,6 +34,20 @@ export function applyDecisionEffects(context) {
       request.decisionId === decisionId,
     'DECISION_NOT_CURRENT',
   );
+  if (outbox.entryInputs) {
+    requireValue(
+      effect.kind === 'SET_ENTRY_STATUS' &&
+        digest(proposalBody) === proposalDigest &&
+        policy.permittedEffectKinds.includes(effect.kind) &&
+        outbox.decisionId === decisionId &&
+        isDeepStrictEqual(
+          outbox.effects,
+          proposal.effects.map((e) => e.effectId),
+        ),
+      'EFFECT_UNAVAILABLE',
+    );
+    return confirmEntryApplications(context);
+  }
   requireValue(
     digest(proposalBody) === proposalDigest &&
       proposal.affectedTargets.length === 1 &&

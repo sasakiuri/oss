@@ -144,13 +144,20 @@ export class BallotDeskClient {
     hearing: { proposalId: string; caseId: string; proposalDigest: string; evidenceCutDigest: string },
     proposal: z.infer<typeof proposalDetails>,
   ) {
+    const targets = new Map(proposal.affectedTargets.map((target) => [target.targetId, target]));
     if (
       proposal.proposalId !== hearing.proposalId ||
       proposal.caseId !== hearing.caseId ||
       proposal.scope.meetId !== this.connection.context.meetId ||
       proposal.proposalDigest !== hearing.proposalDigest ||
       proposal.evidenceCutDigest !== hearing.evidenceCutDigest ||
-      proposal.effects.some((e) => e.target.targetId !== hearing.caseId)
+      targets.size !== proposal.affectedTargets.length ||
+      new Set(proposal.effects.map((e) => e.target.targetId)).size !== targets.size ||
+      proposal.effects.some(
+        (e) =>
+          !isDeepStrictEqual(e.target, targets.get(e.target.targetId)) ||
+          (e.target.targetKind === 'PROCEDURE' && e.target.targetId !== hearing.caseId),
+      )
     )
       throw new Error('The decision proposal does not match this hearing.');
     const [filing, evidence] = await Promise.all([

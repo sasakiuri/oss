@@ -43,6 +43,13 @@ export const hearingState = ballotPins.extend({
   }),
 });
 const procedureTarget = z.object({ targetKind: z.literal('PROCEDURE'), targetId: id });
+const entryTarget = z.object({
+  targetKind: z.literal('ENTRY'),
+  targetId: id,
+  ownerNodeId: id,
+  ownerEpoch: id,
+  expectedRevision: revision,
+});
 export const proposalDetails = z.object({
   proposalId: id,
   caseId: id,
@@ -54,6 +61,7 @@ export const proposalDetails = z.object({
   findings: z.string(),
   reasoning: z.string(),
   ruleRefs: z.array(z.object({ edition: z.string(), clause: z.string() })),
+  affectedTargets: z.array(z.union([procedureTarget, entryTarget])).min(1),
   effects: z
     .array(
       z.discriminatedUnion('kind', [
@@ -69,6 +77,14 @@ export const proposalDetails = z.object({
           target: procedureTarget,
           payload: z.object({ caseId: id, status: z.literal('INADMISSIBLE'), deadlineDispositionId: z.null() }),
         }),
+        z
+          .object({
+            effectId: id,
+            kind: z.literal('SET_ENTRY_STATUS'),
+            target: entryTarget,
+            payload: z.object({ entryId: id, status: z.enum(['DNS', 'DNF', 'DSQ']) }),
+          })
+          .refine((effect) => effect.target.targetId === effect.payload.entryId),
         z.object({
           effectId: id,
           kind: z.literal('MANUAL_OUTCOME_ONLY'),

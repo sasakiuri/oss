@@ -37,9 +37,12 @@ export function reviewCases(store, workspace, scope, pendingProtests) {
     const current = decision ? read('decision-status') : null,
       outbox = decision ? read('decision-outbox') : null;
     const closed = filing.lifecycle === 'CLOSED' && filing.closureRecord?.closure === 'RESOLVED';
+    const staleEntryResults =
+      outbox?.entryInputs && outbox.applicationState === 'APPLIED' && !store.venueResults.applicationsCurrent(outbox);
     const open = !closed || ['UNDER_APPEAL', 'REVIEW_REQUIRED'].includes(current?.reviewStatus);
     if (open) unresolved++;
-    if (decision && (!current || !outbox || !applicationConfirmed(decision, current, outbox))) applicationPending++;
+    if (decision && (!current || !outbox || staleEntryResults || !applicationConfirmed(decision, current, outbox)))
+      applicationPending++;
     if (pendingProtests) {
       if (!decision && filing.lifecycle !== 'CLOSED' && ['GENERAL_PROTEST', 'SCORE_PROTEST'].includes(filing.caseKind))
         pendingProtests.add(filing.caseId);
@@ -47,6 +50,7 @@ export function reviewCases(store, workspace, scope, pendingProtests) {
         // A policy can tolerate outstanding applications only for a known, current decision.
         const states = ['PENDING', 'PARTIALLY_APPLIED', 'APPLIED'];
         if (
+          staleEntryResults ||
           (!closed && filing.lifecycle !== 'DECIDED') ||
           current?.currentHeadId !== decision ||
           current.reviewStatus !== 'CURRENT' ||
@@ -63,6 +67,7 @@ export function reviewCases(store, workspace, scope, pendingProtests) {
         revision: filing.caseRevision,
         caseDigest: filing.caseDigest,
         decision,
+        ...(outbox?.entryInputs && { staleEntryResults: Boolean(staleEntryResults) }),
         currentStatus: current ? digest(current) : null,
         application: outbox ? digest(outbox) : null,
       }),

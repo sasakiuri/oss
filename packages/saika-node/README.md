@@ -911,6 +911,31 @@ statement in `manualReconciliation`. An official appointed for
 The Node checks the issued case revision and clears the restriction. The original
 case evidence, results and service records retain their own revisions.
 
+For a ruling that corrects archived individual entries, set `resultOwner` to the
+custodian's `nodeId` and `epoch` on both the venue register and its submitter
+grant. File a venue edition with that binding. In `DraftDecision`, identify
+each `ENTRY` by its entry ID, owner and the filed venue's `sourceRevision`.
+An expected entry missing from that edition stays unclassified until the
+venue submits its documented result.
+Give each target one `SET_ENTRY_STATUS` effect with the adjudicated `DNS`,
+`DNF` or `DSQ` and its entry ID. The venue's rule basis must include the
+manifest adopted for that procedure. Review and issue the proposal as usual.
+
+Each custodian submits a venue sheet through `SubmitVenueResult`. Include
+the effect's `ApplicationReceipt` in the entry's `decisionApplication`.
+Receipt and storage reports retain the original entry version and leave
+`resultingRevision` null. For `APPLIED`, file a new result version with the
+ordered `qualification.status`, set `resultingRevision` to the sheet's
+`sourceRevision`, and reference the attached qualification original in
+`evidenceRefs`. The submitter's appointment must cover both venue submission
+and application recording. Number reports for each effect from one.
+
+An appointed official can read the per-effect reports in `application-receipts`.
+Use the current `APPLIED` receipt ID for each effect in
+`ConfirmDecisionApplication`. The office checks every entry's current version
+before confirmation, closure and final publication. Earlier submissions and
+their receipts remain available in the ledger.
+
 After service, open the case in Director and choose **Close resolved case**.
 Review the decision and service references, enter the reason and confirm.
 Closure requires a current appointment, confirmed receipt by every required

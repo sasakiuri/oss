@@ -71,6 +71,9 @@ export const procedureView = deskReceipt.extend({
   selectedAppealNotice: appealNotice.optional(),
   deskActions: z.object({
     appealSource: appealSource.optional(),
+    entryApplicationReview: z
+      .object({ pendingEntryIds: z.array(id).max(1000), changedEntryIds: z.array(id).max(1000) })
+      .optional(),
     decisionEffectStatus: z
       .enum(['PENDING', 'PARTIALLY_APPLIED', 'APPLIED', 'MANUAL_RECONCILIATION_REQUIRED'])
       .optional(),
