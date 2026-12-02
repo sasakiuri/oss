@@ -88,7 +88,7 @@ const signature = signer.extend({
 });
 const exportFormat = z.enum(['JSON', 'HTML', 'PDF']);
 const exportAttempt = z.object({
-  purpose: z.enum(['REVIEW', 'DISTRIBUTION']).optional(),
+  purpose: z.enum(['REVIEW', 'DISTRIBUTION', 'ARCHIVE']).optional(),
   id: uuid,
   format: exportFormat,
   startedAt: z.string().datetime(),
@@ -114,7 +114,26 @@ const certificationInput = z.object({
   officialName: z.string().trim().min(1).max(200),
   statement: z.string().trim().min(1).max(2000),
 });
+const withdrawalFacts = z.object({
+  issuedBy: z.string().trim().min(1).max(200),
+  reason: z.string().trim().min(1).max(2000),
+  evidenceReference: z.string().trim().min(1).max(1000),
+});
+const withdrawBook = withdrawalFacts.extend({
+  championshipId: uuid,
+  bookId: uuid,
+  recordedBy: z.string().trim().max(200).optional(),
+});
+const withdrawalRecord = withdrawalFacts.extend({
+  recordedBy: z.string().min(1),
+  recorderActorId: uuid.nullable(),
+  recordedAt: z.string().datetime(),
+});
+export type WithdrawBookInput = z.infer<typeof withdrawBook>;
+export type ResultsBookWithdrawal = z.infer<typeof withdrawalRecord>;
+
 const book = z.object({
+  withdrawal: withdrawalRecord.nullable().optional(),
   pdfProof: pdfProof.nullable().optional(),
   exports: z.array(exportAttempt),
   id: uuid,
@@ -127,10 +146,11 @@ const book = z.object({
   signatures: z.array(signature),
   createdBy: z.string().min(1),
   createdAt: z.string().datetime(),
-  status: z.enum(['DRAFT', 'CERTIFIED']),
+  status: z.enum(['DRAFT', 'CERTIFIED', 'WITHDRAWN']),
   finalizedAt: z.string().datetime().nullable(),
 });
 const workspace = z.object({
+  currentBookId: uuid.nullable(),
   officials: z.array(official),
   eligibleRecordResults: z.array(eligibleResult),
   recordClaims: z.array(claim),
@@ -218,7 +238,9 @@ export const resultsBooksContract = defineContract('resultsBooks', {
     commandDataResponseSchema(workspace),
   ),
   prepareBookPdf: command(certificationInput, commandDataResponseSchema(workspace)),
+  withdrawBook: command(withdrawBook, commandDataResponseSchema(workspace)),
   finalizeBook: command(certificationInput.extend({ pdfSha256: pdfDigest }), commandDataResponseSchema(workspace)),
+  exportArchivedBook: command(z.object({ bookId: uuid, format: exportFormat }), commandDataResponseSchema(bookExport)),
   exportBook: command(
     z.object({ bookId: uuid, format: exportFormat.optional() }),
     commandDataResponseSchema(bookExport),

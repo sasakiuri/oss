@@ -1,7 +1,8 @@
 import type Database from 'better-sqlite3';
 
+import { BookDistributionStopped } from '../application/IResultsBookDocumentExporter';
 import { selectGroupedBy } from '@/main/infrastructure/database/selectGroupedBy';
-import type { ResultsBookExportAttempt } from '@/shared/ipc/contracts';
+import type { ResultsBookExportAttempt, ResultsBookWithdrawal } from '@/shared/ipc/contracts';
 import type { IResultsBookRepository, ResultsBookExportOutcome } from '../domain/IResultsBookRepository';
 import type {
   ChampionshipOfficialEntry,
@@ -224,15 +225,23 @@ export class SqliteResultsBookRepository implements IResultsBookRepository {
       .prepare(
         `
       SELECT b.id, b.championship_id, b.version_number, b.source_hash, b.findings_json, b.required_signers_json,
-        b.created_by, b.created_at, f.finalized_at,
-        p.sha256, p.renderer_digest AS rendererDigest, p.official_name AS officialName, p.statement, p.prepared_at AS preparedAt, p.review_saved_at AS reviewSavedAt
+        b.created_by, b.created_at, f.finalized_at, ps.status AS publicationStatus,
+        p.sha256, p.renderer_digest AS rendererDigest, p.official_name AS officialName, p.statement, p.prepared_at AS preparedAt, p.review_saved_at AS reviewSavedAt,
+        w.issued_by AS issuedBy, w.reason, w.evidence_reference AS evidenceReference, w.recorded_by AS recordedBy,
+        w.recorder_actor_id AS recorderActorId, w.recorded_at AS recordedAt
       FROM results_book_versions b LEFT JOIN results_book_finalizations f ON f.book_id = b.id
       LEFT JOIN results_book_pdf_proofs p ON p.book_id = b.id
+      LEFT JOIN results_book_publication_status ps ON ps.book_id=b.id
+      LEFT JOIN results_book_withdrawals w ON w.book_id=b.id
       WHERE b.championship_id = ? ORDER BY b.version_number
     `,
       )
       .all(championshipId) as Array<
-      Omit<BookRow, 'content_json'> & { finalized_at: string | null } & ResultsBookPdfProof
+      Omit<BookRow, 'content_json'> & {
+        finalized_at: string | null;
+        publicationStatus: ResultsBookSummary['publicationStatus'];
+      } & ResultsBookPdfProof &
+        ResultsBookWithdrawal
     >;
     const summaries = new Map(
       versions.map((row) => [
@@ -250,6 +259,18 @@ export class SqliteResultsBookRepository implements IResultsBookRepository {
               }
             : null,
           finalizedAt: row.finalized_at === null ? null : new Date(row.finalized_at),
+          withdrawal:
+            row.publicationStatus === 'WITHDRAWN'
+              ? {
+                  issuedBy: row.issuedBy,
+                  reason: row.reason,
+                  evidenceReference: row.evidenceReference,
+                  recordedBy: row.recordedBy,
+                  recorderActorId: row.recorderActorId,
+                  recordedAt: row.recordedAt,
+                }
+              : null,
+          publicationStatus: row.publicationStatus,
           signatures: [] as ResultsBookSignature[],
           exports: [] as ResultsBookExportAttempt[],
         },
@@ -288,7 +309,7 @@ export class SqliteResultsBookRepository implements IResultsBookRepository {
     id: string,
     bookId: string,
     format: ResultsBookExportAttempt['format'],
-    purpose: 'REVIEW' | 'DISTRIBUTION',
+    purpose: 'REVIEW' | 'DISTRIBUTION' | 'ARCHIVE',
     startedAt: Date,
   ): void {
     this.db
@@ -361,6 +382,45 @@ export class SqliteResultsBookRepository implements IResultsBookRepository {
         )
         .get(bookId) as (ResultsBookPdfProof & { bytes: Buffer }) | undefined) ?? null
     );
+  }
+
+  recordWithdrawal(bookId: string, withdrawal: ResultsBookWithdrawal): boolean {
+    return this.db
+      .transaction(() => {
+        const result = this.db
+          .prepare(
+            `INSERT INTO results_book_withdrawals
+        (book_id, issued_by, reason, evidence_reference, recorded_by, recorder_actor_id, recorded_at)
+        VALUES (@bookId, @issuedBy, @reason, @evidenceReference, @recordedBy, @recorderActorId, @recordedAt)
+        ON CONFLICT(book_id) DO NOTHING`,
+          )
+          .run({ bookId, ...withdrawal });
+        if (result.changes === 1) return true;
+        const sameDecision = this.db
+          .prepare(
+            `SELECT 1 FROM results_book_withdrawals
+        WHERE book_id=@bookId AND issued_by=@issuedBy AND reason=@reason AND evidence_reference=@evidenceReference`,
+          )
+          .get({ bookId, ...withdrawal });
+        if (!sameDecision) throw new Error('This edition is already withdrawn under a different decision');
+        return false;
+      })
+      .immediate();
+  }
+
+  commitDistribution(bookId: string, replaceFile: () => void): void {
+    this.db
+      .transaction(() => {
+        if (
+          !this.db
+            .prepare("SELECT 1 FROM results_book_publication_status WHERE book_id=? AND status='CURRENT'")
+            .get(bookId)
+        ) {
+          throw new BookDistributionStopped();
+        }
+        replaceFile();
+      })
+      .immediate();
   }
 
   appendFinalization(finalization: ResultsBookFinalization): void {

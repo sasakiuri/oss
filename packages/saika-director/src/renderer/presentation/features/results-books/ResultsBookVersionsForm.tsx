@@ -7,6 +7,7 @@ import { Button } from '../shared/common/Button';
 import { inputClass, stackedLabelClass } from '../shared/common/formClasses';
 import { officialSigningRequest } from '../shared/common/officialSigningRequest';
 
+import { ResultsBookWithdrawalForm } from './ResultsBookWithdrawalForm';
 import { ResultsBookField } from './ResultsBookField';
 import { roleLabel } from './resultsBookPresentation';
 import type { ResultsBookCommands } from './useResultsBookWorkspace';
@@ -20,12 +21,16 @@ const exportStatus = {
 
 interface ResultsBookVersionsFormProps {
   books: ResultsBookDto[] | undefined;
+  currentBookId: string | null | undefined;
   busy: boolean;
-  commands: Pick<ResultsBookCommands, 'generateBook' | 'signBook' | 'prepareBookPdf' | 'finalizeBook' | 'exportBook'>;
+  commands: Pick<
+    ResultsBookCommands,
+    'generateBook' | 'signBook' | 'prepareBookPdf' | 'finalizeBook' | 'withdrawBook' | 'exportBook'
+  >;
 }
 
 /** Generates Results Book versions, records their signatures, certifies and exports them. */
-export function ResultsBookVersionsForm({ books, busy, commands }: ResultsBookVersionsFormProps) {
+export function ResultsBookVersionsForm({ books, currentBookId, busy, commands }: ResultsBookVersionsFormProps) {
   const [bookCreatedBy, setBookCreatedBy] = useState('');
   const [signatureStatement, setSignatureStatement] = useState('I certify this Results Book version');
   const [signatureMethod, setSignatureMethod] = useState<OfficialSigningMethod>('SELF');
@@ -96,6 +101,7 @@ export function ResultsBookVersionsForm({ books, busy, commands }: ResultsBookVe
       <ul className="mt-3 space-y-3">
         {[...(books ?? [])].reverse().map((book) => {
           const proof = book.pdfProof;
+          const archive = book.status === 'WITHDRAWN' || (book.status === 'CERTIFIED' && book.id !== currentBookId);
           const signedAppointments = new Set(book.signatures.map((signature) => signature.appointmentId));
           const allSigned = book.requiredSigners.every((signer) => signedAppointments.has(signer.appointmentId));
           return (
@@ -146,7 +152,7 @@ export function ResultsBookVersionsForm({ books, busy, commands }: ResultsBookVe
                       )}
                     </>
                   )}
-                  {book.status === 'CERTIFIED' && (
+                  {book.status !== 'DRAFT' && (
                     <>
                       {(['JSON', 'HTML', 'PDF'] as const).map((format) => (
                         <Button
@@ -154,9 +160,9 @@ export function ResultsBookVersionsForm({ books, busy, commands }: ResultsBookVe
                           size="sm"
                           variant="secondary"
                           disabled={busy}
-                          onClick={() => void commands.exportBook(book.id, format)}
+                          onClick={() => void commands.exportBook(book.id, format, archive)}
                         >
-                          <Download size={13} aria-hidden="true" /> Export {format}
+                          <Download size={13} aria-hidden="true" /> {archive ? 'Save archive' : 'Export'} {format}
                         </Button>
                       ))}
                     </>
@@ -174,14 +180,32 @@ export function ResultsBookVersionsForm({ books, busy, commands }: ResultsBookVe
                   )}
                 </div>
               )}
+              {book.status === 'CERTIFIED' && (
+                <ResultsBookWithdrawalForm bookId={book.id} busy={busy} withdraw={commands.withdrawBook} />
+              )}
+              {book.withdrawal && (
+                <div className="mt-2 text-vscode-warning">
+                  <p>
+                    Withdrawn by {book.withdrawal.issuedBy} · {book.withdrawal.reason}
+                  </p>
+                  <p>
+                    Decision reference: {book.withdrawal.evidenceReference} · Recorded by {book.withdrawal.recordedBy} ·{' '}
+                    {new Date(book.withdrawal.recordedAt).toLocaleString()}
+                  </p>
+                </div>
+              )}
               {book.exports.length > 0 && (
                 <details className="mt-2">
                   <summary>Export history ({book.exports.length})</summary>
                   <ul className="mt-1 space-y-1">
                     {book.exports.map((attempt) => (
                       <li key={attempt.id}>
-                        {attempt.purpose === 'REVIEW' ? 'Review PDF' : attempt.format} · {exportStatus[attempt.status]}{' '}
-                        · {new Date(attempt.startedAt).toLocaleString()}
+                        {attempt.purpose === 'REVIEW'
+                          ? 'Review PDF'
+                          : attempt.purpose === 'ARCHIVE'
+                            ? `Archive ${attempt.format}`
+                            : attempt.format}{' '}
+                        · {exportStatus[attempt.status]} · {new Date(attempt.startedAt).toLocaleString()}
                         {attempt.error && ` · ${attempt.error}`}
                         {attempt.sha256 && <code className="block break-all">SHA-256 {attempt.sha256}</code>}
                       </li>

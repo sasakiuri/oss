@@ -139,6 +139,9 @@ export type LaneControlPatchedEvent = z.infer<typeof laneControlPatchedSchema>;
 // ---------------------------------------------------------------------------
 
 export const eventsContract = defineEventContract('event', {
+  resultsBookPublicationChanged: defineEvent(
+    z.object({ championshipId: z.string().uuid(), bookId: z.string().uuid() }),
+  ),
   appUpdateStateChanged: defineEvent(AppUpdateStateSchema),
   shotReceived: defineEvent(shotReceivedSchema),
   laneConnected: defineEvent(laneConnectedSchema),

@@ -8,7 +8,7 @@ import {
   type IOfficialSigningPolicy,
   type OfficialSigningRequest,
 } from '@/main/modules/official-signing';
-import type { ResultsBookWorkspaceDto, ResultScope } from '@/shared/ipc/contracts';
+import type { ResultsBookWorkspaceDto, ResultScope, WithdrawBookInput } from '@/shared/ipc/contracts';
 
 import {
   describeBookExportFailure,
@@ -55,6 +55,7 @@ export class ResultsBookService {
     private readonly now: () => Date = () => new Date(),
     private readonly documentExporter?: IResultsBookDocumentExporter,
     private readonly signing: IOfficialSigningPolicy = new OfficialSigningPolicy(),
+    private readonly publicationChanged?: (championshipId: string, bookId: string) => void,
   ) {}
 
   async getWorkspace(championshipId: string): Promise<ResultsBookWorkspaceDto> {
@@ -63,6 +64,7 @@ export class ResultsBookService {
     const certifiers = officials.filter((entry) => isResultsBookCertifier(entry.role));
     const claims = this.repository.findRecordClaims(championshipId);
     const claimEntries = this.repository.findRecordClaimEntries(claims.map((claim) => claim.id));
+    const eligibleRecordResults = (await this.source.eligibleRecordResults(championshipId)).map(toEligibleResultDto);
     const books = this.repository.findBookSummaries(championshipId);
     return {
       officials: officials.map((entry) => ({
@@ -73,7 +75,8 @@ export class ResultsBookService {
         organization: entry.organization,
         appointedAt: entry.recordedAt.toISOString(),
       })),
-      eligibleRecordResults: (await this.source.eligibleRecordResults(championshipId)).map(toEligibleResultDto),
+      currentBookId: books.find((book) => book.publicationStatus === 'CURRENT')?.id ?? null,
+      eligibleRecordResults,
       recordClaims: claims.map((claim) => toClaimDto(claim, claimEntries.get(claim.id) ?? [])),
       books: books.map((book) => toBookDto(book, certifiers)),
     };
@@ -376,6 +379,7 @@ export class ResultsBookService {
       finalizedAt: this.now(),
       pdfSha256: proof.sha256,
     });
+    this.publicationChanged?.(input.championshipId, book.id);
     return this.getWorkspace(input.championshipId);
   }
 
@@ -412,20 +416,47 @@ export class ResultsBookService {
     return book;
   }
 
-  async exportBook(bookId: string, format: 'JSON' | ResultsBookDocumentFormat = 'JSON') {
+  async withdrawBook(input: WithdrawBookInput): Promise<ResultsBookWorkspaceDto> {
+    const book = this.requireBook(input.bookId, input.championshipId);
+    if (!this.repository.findFinalization(book.id)) throw new Error('Only a certified Results Book can be withdrawn');
+    const issuedBy = requiredText(input.issuedBy, 'Issuing authority');
+    const evidenceReference = requiredText(input.evidenceReference, 'Withdrawal decision reference');
+    const recorder = this.signing.authorize({
+      method: 'EXTERNAL',
+      officialName: issuedBy,
+      evidenceReference,
+      recordedBy: input.recordedBy,
+    });
+    const changed = this.repository.recordWithdrawal(book.id, {
+      issuedBy,
+      evidenceReference,
+      reason: requiredText(input.reason, 'Withdrawal reason'),
+      recordedBy: recorder.recordedBy,
+      recorderActorId: recorder.actorId,
+      recordedAt: this.now().toISOString(),
+    });
+    if (changed) this.publicationChanged?.(input.championshipId, book.id);
+    return this.getWorkspace(input.championshipId);
+  }
+
+  async exportBook(
+    bookId: string,
+    format: 'JSON' | ResultsBookDocumentFormat = 'JSON',
+    purpose: 'DISTRIBUTION' | 'ARCHIVE' = 'DISTRIBUTION',
+  ) {
     const book = this.repository.findBookById(bookId);
     if (!book) throw new Error('Results Book not found');
     const finalization = this.repository.findFinalization(book.id);
     if (!finalization) throw new Error('Only a certified Results Book can be exported as official');
-    return this.recordFileAttempt(book.id, format, 'DISTRIBUTION', () =>
-      this.writeCertifiedBook(book, finalization, format),
+    return this.recordFileAttempt(book.id, format, purpose, () =>
+      this.writeCertifiedBook(book, finalization, format, purpose),
     );
   }
 
   private async recordFileAttempt(
     bookId: string,
     format: 'JSON' | ResultsBookDocumentFormat,
-    purpose: 'REVIEW' | 'DISTRIBUTION',
+    purpose: 'REVIEW' | 'DISTRIBUTION' | 'ARCHIVE',
     write: () => Promise<ResultsBookExportResult>,
   ) {
     const id = crypto.randomUUID();
@@ -451,30 +482,30 @@ export class ResultsBookService {
     book: ResultsBookVersion,
     finalization: ResultsBookFinalization,
     format: 'JSON' | ResultsBookDocumentFormat,
+    purpose: 'ARCHIVE' | 'DISTRIBUTION',
   ): Promise<ResultsBookExportResult> {
+    const commit =
+      purpose === 'DISTRIBUTION'
+        ? (replaceFile: () => void) => this.repository.commitDistribution(book.id, replaceFile)
+        : undefined;
+    const fileName = `${purpose === 'DISTRIBUTION' ? 'official' : 'archived'}-results-book-v${book.versionNumber}.${format.toLowerCase()}`;
     if (format === 'PDF' && finalization.pdfSha256 !== null) {
       const proof = this.repository.findPdfProof(book.id);
       if (!proof || proof.sha256 !== finalization.pdfSha256 || pdfDigest(proof.bytes) !== finalization.pdfSha256) {
         throw new Error('The certified PDF could not be verified');
       }
-      return this.requireDocumentExporter().savePdf(proof.bytes, `official-results-book-v${book.versionNumber}.pdf`);
+      return this.requireDocumentExporter().savePdf(proof.bytes, fileName, commit);
     }
     const document = this.bookDocument(book, finalization.officialName, finalization.statement, {
       finalizedAt: finalization.finalizedAt.toISOString(),
     });
     if (format !== 'JSON') {
-      return this.requireDocumentExporter().export(
-        document,
-        format,
-        `official-results-book-v${book.versionNumber}.${format.toLowerCase()}`,
-      );
+      return this.requireDocumentExporter().export(document, format, fileName, commit);
     }
-    const destination = await this.files.chooseResultsBookDestination(
-      `official-results-book-v${book.versionNumber}.json`,
-    );
+    const destination = await this.files.chooseResultsBookDestination(fileName);
     if (!destination) return { status: 'CANCELLED' };
     const output = `${JSON.stringify(document)}\n`;
-    await this.files.writeUtf8Atomic(destination, output);
+    await this.files.writeUtf8Atomic(destination, output, commit);
     return {
       status: 'COMPLETED',
       path: destination,
@@ -569,7 +600,8 @@ function toBookDto(
     signatures: book.signatures.map((signature) => ({ id: signature.id, ...toSignatureDto(signature) })),
     createdBy: book.createdBy,
     createdAt: book.createdAt.toISOString(),
-    status: book.finalizedAt ? 'CERTIFIED' : 'DRAFT',
+    status: book.withdrawal ? 'WITHDRAWN' : book.finalizedAt ? 'CERTIFIED' : 'DRAFT',
+    withdrawal: book.withdrawal,
     finalizedAt: book.finalizedAt?.toISOString() ?? null,
   };
 }

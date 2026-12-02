@@ -30,6 +30,7 @@ const {
   finalizeBook: vi.fn(),
   exportBook: vi.fn(),
 }));
+vi.mock('@/renderer/presentation/hooks/useEvent', () => ({ useEvent: vi.fn() }));
 vi.mock('@/renderer/services', () => ({
   resultsBooksService: {
     getWorkspace,
@@ -50,6 +51,7 @@ describe('ResultsBookPanel signing', () => {
   it('requires external evidence and displays the separate recorder returned by the service', async () => {
     const signer = { appointmentId: 'appointment', role: 'TECHNICAL_DELEGATE' as const, officialName: 'Delegate' };
     const workspace: ResultsBookWorkspaceDto = {
+      currentBookId: null,
       officials: [],
       eligibleRecordResults: [],
       recordClaims: [],
@@ -129,7 +131,7 @@ type EligibleResult = Workspace['eligibleRecordResults'][number];
 type Claim = Workspace['recordClaims'][number];
 type Book = Workspace['books'][number];
 
-const EMPTY: Workspace = { officials: [], eligibleRecordResults: [], recordClaims: [], books: [] };
+const EMPTY: Workspace = { currentBookId: null, officials: [], eligibleRecordResults: [], recordClaims: [], books: [] };
 const APPOINTMENT_STATEMENT = 'Appointment recorded for this championship';
 const CLAIM_STATEMENT = 'Evidence reviewed and action recorded';
 
@@ -528,7 +530,7 @@ describe('ResultsBookPanel commands', () => {
       signatures: [{ ...signer, id: 'signature', statement: 'Checked', signedAt: '2026-09-08T12:00:00Z' }],
     });
     const certified = book({ ...signed, id: 'certified', versionNumber: 2, status: 'CERTIFIED' });
-    await renderPanel({ ...EMPTY, books: [signed, certified] });
+    await renderPanel({ ...EMPTY, currentBookId: 'certified', books: [signed, certified] });
     fireEvent.change(screen.getByLabelText('Finalized by'), { target: { value: 'Chair' } });
     expect(screen.getByRole('button', { name: 'Save PDF for review' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Certify' })).toBeNull();
@@ -541,6 +543,7 @@ describe('ResultsBookPanel commands', () => {
     const signer = { appointmentId: 'td', role: 'TECHNICAL_DELEGATE' as const, officialName: 'Delegate' };
     await renderPanel({
       ...EMPTY,
+      currentBookId: 'book-1',
       books: [
         book({ id: 'book-1', status: 'CERTIFIED', finalizedAt: '2026-09-08T13:00:00.000Z' }),
         book({ id: 'book-2', versionNumber: 2, sourceHash: 'b'.repeat(64), requiredSigners: [signer] }),
@@ -626,6 +629,7 @@ describe('ResultsBookPanel commands', () => {
       ...EMPTY,
       officials: [official()],
       recordClaims: [claim()],
+      currentBookId: 'book-1',
       books: [book({ id: 'book-1', status: 'CERTIFIED' })],
     });
     let finish: (value: unknown) => void = () => {};

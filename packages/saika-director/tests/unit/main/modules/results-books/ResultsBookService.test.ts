@@ -261,7 +261,9 @@ describe('ResultsBookService', () => {
       { status: 'SUCCEEDED', format: 'PDF', sha256: repository.findPdfProof(book.id)!.sha256, error: null },
       { id: pending!.id, status: 'FAILED', error: 'The save location is not writable.', sha256: null },
     ]);
-    expect(documentExporter.savePdf.mock.calls[0]).toEqual(documentExporter.savePdf.mock.calls[1]);
+    expect(documentExporter.savePdf.mock.calls[0]?.slice(0, 2)).toEqual(
+      documentExporter.savePdf.mock.calls[1]?.slice(0, 2),
+    );
     expect(() => repository.finishExport(pending!.id, { status: 'CANCELLED' })).toThrow();
     vi.spyOn(repository, 'finishExport').mockImplementationOnce(() => {
       throw new Error('Receipt storage unavailable');
@@ -313,6 +315,79 @@ describe('ResultsBookService', () => {
     );
   });
 
+  it('withdraws the signed edition once and withholds every official download while preserving the proof', async () => {
+    const { service, repository, files, documentExporter } = setup();
+    await appointCertifiers(service);
+    const book = (await service.generateBook(CHAMPIONSHIP_ID, 'Registrar')).books[0]!;
+    const decision = {
+      championshipId: CHAMPIONSHIP_ID,
+      bookId: book.id,
+      issuedBy: 'Review panel',
+      evidenceReference: 'Signed order 19',
+      reason: 'Replace the published roster',
+      recordedBy: 'Registrar',
+    };
+    await expect(service.withdrawBook(decision)).rejects.toThrow('certified');
+    for (const signer of book.requiredSigners) {
+      await service.signBook({
+        championshipId: CHAMPIONSHIP_ID,
+        bookId: book.id,
+        appointmentId: signer.appointmentId,
+        statement: 'Checked',
+      });
+    }
+    await certify(service, {
+      championshipId: CHAMPIONSHIP_ID,
+      bookId: book.id,
+      officialName: 'Chair',
+      statement: 'Approved',
+    });
+    const proof = repository.findPdfProof(book.id)!;
+    const certified = repository.findFinalization(book.id);
+    let allowSave!: (path: string) => void;
+    vi.mocked(files.chooseResultsBookDestination).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          allowSave = resolve;
+        }),
+    );
+    const replaceFile = vi.fn();
+    vi.mocked(files.writeUtf8Atomic).mockImplementationOnce(async (_path, _content, commit) => {
+      if (!commit) throw new Error('Official export must verify the edition before replacing the file');
+      commit(replaceFile);
+    });
+    const pendingExport = service.exportBook(book.id, 'JSON');
+    const withdrawn = await service.withdrawBook(decision);
+    expect(withdrawn.currentBookId).toBeNull();
+    expect(withdrawn.books[0]).toMatchObject({
+      status: 'WITHDRAWN',
+      withdrawal: {
+        reason: decision.reason,
+        issuedBy: decision.issuedBy,
+        recordedBy: decision.recordedBy,
+        evidenceReference: decision.evidenceReference,
+      },
+    });
+    await service.withdrawBook(decision);
+    await expect(service.withdrawBook({ ...decision, reason: 'Another order' })).rejects.toThrow('already withdrawn');
+    for (const format of ['HTML', 'JSON', 'PDF'] as const)
+      await expect(service.exportBook(book.id, format)).rejects.toThrow('withdrawn');
+    expect(repository.findFinalization(book.id)).toEqual(certified);
+    expect(repository.findPdfProof(book.id)).toEqual(proof);
+    expect(documentExporter.export).not.toHaveBeenCalled();
+    expect(files.chooseResultsBookDestination).toHaveBeenCalledTimes(1);
+    allowSave('selected.json');
+    await expect(pendingExport).rejects.toThrow('withdrawn');
+    expect(replaceFile).not.toHaveBeenCalled();
+    await service.exportBook(book.id, 'PDF', 'ARCHIVE');
+    expect(documentExporter.savePdf).toHaveBeenLastCalledWith(proof.bytes, 'archived-results-book-v1.pdf', undefined);
+    expect(repository.findBookSummaries(CHAMPIONSHIP_ID)[0]!.exports).toMatchObject([
+      { purpose: 'ARCHIVE', status: 'SUCCEEDED' },
+      { purpose: 'DISTRIBUTION', status: 'FAILED' },
+      { purpose: 'REVIEW', status: 'SUCCEEDED' },
+    ]);
+  });
+
   it('migrates previous certified editions with their original export receipts and no attested PDF', async () => {
     const { service, documentExporter, repository: repo } = setup('COMPETING', [], undefined, 96);
     const db = database!;
@@ -360,6 +435,7 @@ describe('ResultsBookService', () => {
       }),
       'PDF',
       'official-results-book-v7.pdf',
+      expect.any(Function),
     );
     expect(documentExporter.savePdf).not.toHaveBeenCalled();
     const next = crypto.randomUUID();
@@ -635,10 +711,12 @@ describe('ResultsBookService', () => {
       JSON.parse(written.content),
       'HTML',
       `official-results-book-v${book.versionNumber}.html`,
+      expect.any(Function),
     );
     expect(documentExporter.savePdf).toHaveBeenLastCalledWith(
       repository.findPdfProof(book.id)!.bytes,
       `official-results-book-v${book.versionNumber}.pdf`,
+      expect.any(Function),
     );
 
     database!.prepare('UPDATE participants SET entry_status = ? WHERE id = ?').run('OOC', PARTICIPANT_ID);

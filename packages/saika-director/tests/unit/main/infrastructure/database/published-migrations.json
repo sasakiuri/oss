@@ -568,5 +568,11 @@
     "name": "results_book_pdf_proofs",
     "file": "097_results_book_pdf_proofs.ts",
     "sha256": "2ce016ee5fcfb68a34edb32e1effcf4b688ef11432fe806429c60c5c005f8f8b"
+  },
+  {
+    "version": 98,
+    "name": "results_book_withdrawals",
+    "file": "098_results_book_withdrawals.ts",
+    "sha256": "7a7eed1858e8c4e03d219163e69a5ebdc97cfa99085a9590508b74da44394bda"
   }
 ]
