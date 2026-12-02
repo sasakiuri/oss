@@ -523,8 +523,28 @@ To cancel, pass `cancel --enrollment meet.json --command cancel.json` to the sam
 target and `jobId` to the job ID, and use the `jobRevision` from `review` as `expectedJobRevision`.
 After a revision conflict, read the job again. A completed job retains its document. Cancelled and
 failed jobs retain their reservations. An ACTIVE restart resumes interrupted rendering from the
-saved venue editions. Formal standings, approval and publication require a separate validated result
-capability. This renderer produces an information sheet.
+saved venue editions.
+
+For an individual qualification `FINAL_RESULTS` candidate based on adjudicated venue records,
+adopt a `MANUAL_ADJUDICATED` manifest and a final publication procedure covering the result scope.
+The calculation bundle is a UTF-8 `QualificationRankingPolicy` uploaded as
+`application/vnd.saika.qualification-ranking-policy+json`. Its exact file digest must be the
+manifest's `calculationBundleDigest` and the venue register's ENGINE digest. Set `form` to
+`ADJUDICATED_INDIVIDUAL_QUALIFICATION_V1`, name the register's `scopeId` and the adopted
+clause in `ruleRef`. Within equal totals, specify the applicable `tieBreaks` in priority order
+(`INNER_TENS`, `REVERSE_SERIES_X10`, or an empty array). Include the expected `seriesCount`
+for series countback, otherwise set it to null. Set `completeTie` to `SHARED_RANK` or
+`REQUIRE_DECISION` according to the adopted clause. Use this capability only when its criteria
+express the applicable ranking procedure in full.
+
+Attach the reviewed original to the venue submission and put its digest in each applicable
+`qualification.sourceDigest`. A `RANKED` record has `totalX10`, `innerTens` and `seriesTotalsX10`
+in original series order. Scores are integer tenths. Use null for unavailable tie evidence.
+`DNS`, `DNF`, `DSQ` and `UNINTERPRETED` carry the source digest and status only.
+Corrections require a new result version ID. Prepare and export with the same commands above.
+All expected entries and venues must reconcile. Job review identifies the entry when a technical
+interpretation, comparison value or tie decision is outstanding. The saved candidate contains
+its policy and links to the underlying submissions. Approval and publication are separate operations.
 
 For each edition, retain a UTF-8 `VenueResultSheet` JSON file with media type
 `application/vnd.saika.venue-results+json`. The sheet names `workspaceId`, `meetId`, `scopeId`,

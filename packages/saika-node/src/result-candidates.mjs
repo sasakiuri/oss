@@ -5,14 +5,17 @@ import { setImmediate as nextTurn } from 'node:timers/promises';
 import { applicationConfirmed } from './case-disposition.mjs';
 import { candidateSources } from './candidate-sources.mjs';
 import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
+import { qualificationPolicy, qualificationStandings } from './qualification-standings.mjs';
 import { venueBulletin } from './venue-bulletin.mjs';
 import { ApiError, problem, resourceRef, validateRecord } from './wire.mjs';
 
-const renderer =
+const rendererDigest = (name) =>
   'sha256:' +
   createHash('sha256')
-    .update(readFileSync(new URL('./venue-bulletin.mjs', import.meta.url)))
+    .update(readFileSync(new URL(name, import.meta.url)))
     .digest('hex');
+const informationRenderer = rendererDigest('./venue-bulletin.mjs');
+const qualificationRenderer = rendererDigest('./qualification-standings.mjs');
 const mediaType = 'text/html; charset=utf-8';
 
 function transaction(db, action) {
@@ -152,8 +155,11 @@ export class ResultCandidates {
         purpose,
         coverageId,
       );
-      const caseReview = reviewCases(this.store, actor.workspaceId, this.store.venueResults.plans.get(scopeId).scope);
+      const plan = this.store.venueResults.plans.get(scopeId);
+      const caseReview = reviewCases(this.store, actor.workspaceId, plan.scope);
       const input = { ...sources, venueCutDigest, caseReview };
+      if (purpose === 'FINAL_RESULTS' && sources.procedure)
+        input.qualification = qualificationPolicy(this.store, actor.workspaceId, plan);
       const cut = { ...input, cutDigest: digest(input) };
       if (!cut.receipt.dependency) throw new ApiError(409, 'RECEIPT_COVERAGE_REQUIRED');
       if (!cut.procedure) throw new ApiError(409, cut.procedureProblem);
@@ -176,8 +182,11 @@ export class ResultCandidates {
     if (expectedDependencyRevision !== dependencyRevision) throw new ApiError(409, 'CANDIDATE_DEPENDENCIES_CHANGED');
     if (purpose === 'FINAL_RESULTS' && (cut.caseReview.unresolved !== '0' || cut.caseReview.applicationPending !== '0'))
       throw new ApiError(409, 'RESULT_CASE_REVIEW_PENDING');
-    // Venue-reported text is a supported information sheet. Formal standings need a validated results capability.
-    if (purpose !== 'LIVE_INFORMATION') throw new ApiError(503, 'FORMAL_RESULT_CAPABILITY_UNAVAILABLE');
+    if (purpose !== 'LIVE_INFORMATION') {
+      if (!cut.qualification) throw new ApiError(503, 'FORMAL_RESULT_CAPABILITY_UNAVAILABLE');
+      if (cut.sources.length !== cut.inputSubmissionIds.length)
+        throw new ApiError(409, 'QUALIFICATION_VENUE_INPUT_INCOMPLETE');
+    }
     const { workspaceId, meetId, scopeDigest, principalId, personId } = actor;
     if (
       this.db
@@ -234,7 +243,7 @@ export class ResultCandidates {
         dependencyRevision,
         JSON.stringify(cut),
         JSON.stringify(deps),
-        renderer,
+        cut.qualification ? qualificationRenderer : informationRenderer,
         bytes,
       );
     this.db.prepare("INSERT INTO candidate_job_status VALUES(?,'QUEUED',1,0,NULL,NULL)").run(job);
@@ -371,6 +380,7 @@ export class ResultCandidates {
 
   async render(r) {
     const cut = JSON.parse(r.cut);
+    const renderer = cut.qualification ? qualificationRenderer : informationRenderer;
     if (r.renderer !== renderer) throw new ApiError(409, 'RESERVED_RENDERER_UNAVAILABLE');
     transaction(this.db, () => {
       this.db.prepare('DELETE FROM candidate_artifact_chunks WHERE job=?').run(r.job);
@@ -383,11 +393,14 @@ export class ResultCandidates {
     const hash = createHash('sha256');
     let size = 0,
       ordinal = 0;
-    for (const segment of venueBulletin(this.db, r, cut)) {
-      const bytes = Buffer.from(segment);
-      insert.run(r.job, ordinal++, bytes);
-      hash.update(bytes);
-      size += bytes.length;
+    const document = cut.qualification ? qualificationStandings : venueBulletin;
+    for (const segment of document(this.db, r, cut)) {
+      if (segment !== null) {
+        const bytes = Buffer.from(segment);
+        insert.run(r.job, ordinal++, bytes);
+        hash.update(bytes);
+        size += bytes.length;
+      }
       await nextTurn();
       if (this.closed || status.get(r.job).state !== 'RUNNING') return;
     }
@@ -407,7 +420,8 @@ export class ResultCandidates {
       dependencies: JSON.parse(r.dependencies),
       technicalCompleteness: cut.inputSubmissionIds.length === cut.sources.length ? 'RECONCILED' : 'INCOMPLETE',
       result: {
-        form: 'VENUE_REPORTED_INFORMATION',
+        form: cut.qualification ? 'ADJUDICATED_INDIVIDUAL_QUALIFICATION' : 'VENUE_REPORTED_INFORMATION',
+        ...(cut.qualification ? { rankingPolicy: cut.qualification } : {}),
         preparedBy: { principalId: r.principal, personId: r.person },
         caseReview: cut.caseReview,
         plannedEdition: r.edition,
