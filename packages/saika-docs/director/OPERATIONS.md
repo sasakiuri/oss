@@ -443,6 +443,14 @@ node packages/saika-node/src/archive.mjs compare-rules ARCHIVE --publication PUB
 node packages/saika-node/src/archive.mjs compare-ranking-papers BACKUP FILED_LIST ORIGINAL_TEAMS REVISED_TEAMS --sha256 BACKUP_SHA256
 ```
 
+選考名簿が複数ある場合は、同じコマンドに `--selection-register FILE` を加えます。一覧ファイルの `selections` に各名簿の `paper` を記入してください。開始状況を記録した書類があれば、`commencement` も添えます。どちらも事務用 Node へ提出した原本の `uploadId` と `documentDigest` で指定します。
+
+名簿の原本には、元の個人成績の `scopeId`、`publicationId`、`documentDigest` を記載します。元の団体表の `teamPaperDigest` と名簿の `selectionId` も必要です。選考の根拠となった選手、団体、他の名簿の ID を、それぞれ `entryIds`、`teamIds`、`parentSelectionIds` に記入してください。
+
+開始状況の原本には同じ `scopeId` と `selectionId`、名簿の `selectionDocumentDigest`、観察時刻 `observedAt` を記入します。`status` は、開始を確認した場合に `REPORTED_STARTED`、未開始を確認した場合に `REPORTED_NOT_STARTED` とします。
+
+照合結果の `affectedSelections` で、再確認が必要な名簿と、その根拠となる選手・団体・名簿を確認できます。開始状況の資料がなければ `UNKNOWN` と表示されます。担当者は該当する名簿ごとに影響を案件として登録してください。
+
 訂正後の最終成績が公表されると、個人の順位・得点・成績版の変更と、再確認が必要な団体を照合できます。団体の順位と得点は提出された各表の記載値です。合計点が変わらず順位だけが動いた団体も確認してください。順位、得点、構成員の記載が不足した団体は `incompleteTeams` に表示されます。照合結果と新旧の団体成績表、選考名簿を審査案件に添付してください。
 
 失格の正式判断を受けて、個人成績表、団体成績表、選考名簿を再確認する場合は、帳票ごとに審査案件を登録します。各案件の `eligibilityReview` に判断の ID・版・ダイジェスト、出場 ID、帳票の種類、原本のダイジェストを記入し、該当する帳票を添付してください。受付後、事務用 Node の配布先で次のコマンドを実行します。

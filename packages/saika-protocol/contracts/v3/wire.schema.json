@@ -17750,6 +17750,144 @@
       ],
       "additionalProperties": false
     },
+    "FiledSelectionDossier": {
+      "type": "object",
+      "properties": {
+        "selections": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "paper": {
+                "type": "object",
+                "properties": {
+                  "uploadId": {
+                    "$ref": "#/$defs/Id"
+                  },
+                  "documentDigest": {
+                    "$ref": "#/$defs/Digest"
+                  }
+                },
+                "required": [
+                  "uploadId",
+                  "documentDigest"
+                ],
+                "additionalProperties": false
+              },
+              "commencement": {
+                "type": "object",
+                "properties": {
+                  "uploadId": {
+                    "$ref": "#/$defs/Id"
+                  },
+                  "documentDigest": {
+                    "$ref": "#/$defs/Digest"
+                  }
+                },
+                "required": [
+                  "uploadId",
+                  "documentDigest"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "paper"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "selections"
+      ],
+      "additionalProperties": false
+    },
+    "FiledSelectionDependencies": {
+      "type": "object",
+      "properties": {
+        "scopeId": {
+          "$ref": "#/$defs/Id"
+        },
+        "publicationId": {
+          "$ref": "#/$defs/Id"
+        },
+        "documentDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "teamPaperDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "selectionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "entryIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "uniqueItems": true
+        },
+        "teamIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "parentSelectionIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "scopeId",
+        "publicationId",
+        "documentDigest",
+        "teamPaperDigest",
+        "selectionId",
+        "entryIds",
+        "teamIds",
+        "parentSelectionIds"
+      ],
+      "additionalProperties": false
+    },
+    "FiledSelectionCommencement": {
+      "type": "object",
+      "properties": {
+        "scopeId": {
+          "$ref": "#/$defs/Id"
+        },
+        "selectionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "selectionDocumentDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "status": {
+          "enum": [
+            "REPORTED_STARTED",
+            "REPORTED_NOT_STARTED"
+          ]
+        },
+        "observedAt": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "scopeId",
+        "selectionId",
+        "selectionDocumentDigest",
+        "status",
+        "observedAt"
+      ],
+      "additionalProperties": false
+    },
     "FiledTeamStandings": {
       "type": "object",
       "properties": {
