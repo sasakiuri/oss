@@ -25,6 +25,7 @@ export interface ResultsBookCommands {
   generateBook: (input: Input<typeof resultsBooksService.generateBook>) => Promise<boolean>;
   signBook: (input: Input<typeof resultsBooksService.signBook>) => Promise<boolean>;
   prepareBookPdf: (input: Input<typeof resultsBooksService.prepareBookPdf>) => Promise<boolean>;
+  downloadStatus: (bookId: string) => Promise<boolean>;
   withdrawBook: (input: Input<typeof resultsBooksService.withdrawBook>) => Promise<boolean>;
   finalizeBook: (input: Input<typeof resultsBooksService.finalizeBook>) => Promise<boolean>;
   exportBook: (bookId: string, format: 'JSON' | 'HTML' | 'PDF', archive?: boolean) => Promise<boolean>;
@@ -94,6 +95,20 @@ export function useResultsBookWorkspace(championshipId: string) {
         } catch (error) {
           await load();
           throw error;
+        }
+      }),
+    downloadStatus: (bookId) =>
+      run(async () => {
+        const notice = unwrap(await resultsBooksService.getPublicationStatus({ bookId }));
+        const blob = new Blob([JSON.stringify(notice, null, 2) + '\n'], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        try {
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = `results-book-${notice.publicationId}-status-r${notice.statusRevision}.json`;
+          link.click();
+        } finally {
+          URL.revokeObjectURL(url);
         }
       }),
     withdrawBook: (input) => mutate(() => resultsBooksService.withdrawBook({ championshipId, ...input })),
