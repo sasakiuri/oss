@@ -70,6 +70,8 @@ export function approvedAction(workspace, principal, operation, payloadDigest, n
     verificationMethod: pin.verificationMethod,
     evidenceRefs: evidence(pin.evidenceRefs),
   };
+  if (operation === 'VerifyExternalDecision')
+    approval.externalDecisionReview = validateRecord('ExternalDecisionReview', pin.externalDecisionReview);
   if (operation === 'RecordDelegation')
     approval.delegationTerms = validateRecord('DelegationTerms', pin.delegationTerms);
   if (operation === 'RegisterOfficialAppointment') {

@@ -232,6 +232,7 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
       },
     ],
   });
+  const originalEditionConfirmedAt = new Date().toISOString();
   function buildProposal(caseId, routed, cut, policy, edition) {
     const { proposal } = example('DraftDecision');
     const target = {
@@ -517,6 +518,7 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
     const serviceNotice = example('RecordDecisionNotice').notice,
       recipient = routed.reportedByRef,
       servedContentDigest = digest(decision);
+    const deliveredAt = new Date().toISOString();
     Object.assign(serviceNotice, {
       caseId,
       noticeId: randomUUID(),
@@ -525,8 +527,8 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
       recipientRefs: [recipient],
       channel: 'PERSONAL_DELIVERY',
       fact: {
-        occurredAt: decision.issuedAt.occurredAt,
-        recordedAt: decision.issuedAt.recordedAt,
+        occurredAt: deliveredAt,
+        recordedAt: deliveredAt,
         uncertaintyMs: null,
         basis: 'OFFICIAL_ATTESTATION',
         evidenceRefs: [{ kind: 'NOTICE_PROOF', digest: proofDigest }],
@@ -539,6 +541,16 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
       recordingAppointmentId: servingAppointment.appointmentId,
       appointmentGeneration: servingAppointment.generation,
     });
+    if (decision.recordOrigin === 'VERIFIED_EXTERNAL_FACT') {
+      const premature = {
+        ...serviceNotice,
+        fact: { ...serviceNotice.fact, occurredAt: new Date(Date.parse(grant.validFrom) - 1).toISOString() },
+      };
+      assert.equal(
+        (await send({ ...command('RecordDecisionNotice', { notice: premature }), targetId: caseId })).body.code,
+        'NOTICE_TIME_INVALID',
+      );
+    }
     const sent = await read(await act('RecordDecisionNotice', { notice: serviceNotice }));
     const decisionStatus = { kind: 'decision-status', id: decision.decisionId };
     assert.equal((await read(decisionStatus)).noticeState, 'PENDING');
@@ -1055,6 +1067,10 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
     official: { ...official, caseIds: [primary] },
     decisions: [firstDecision, nextDecision],
     specialist,
+    buildProposal,
+    applyAndServe,
+    originalManifest: manifest,
+    originalEditionConfirmedAt,
     meetingContext: {
       register,
       registrar,

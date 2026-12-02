@@ -40,6 +40,7 @@ const operationsByPermission = {
     'CloseBallot',
     'RecordCastingVote',
     'IssueDecision',
+    'VerifyExternalDecision',
   ],
   'evidence-submitter': ['BeginBlobUpload', 'CompleteBlobUpload'],
   'authority-registrar': [
@@ -94,9 +95,13 @@ export class NodeStore {
       const { nodeId, ownerEpoch } = this.config;
       return operations.filter((operation) => {
         if (
-          ['DraftDecision', 'IssueDecision', 'ConfirmDecisionApplication', 'RecordDecisionApplication'].includes(
-            operation,
-          ) &&
+          [
+            'DraftDecision',
+            'IssueDecision',
+            'VerifyExternalDecision',
+            'ConfirmDecisionApplication',
+            'RecordDecisionApplication',
+          ].includes(operation) &&
           !(nodeId && ownerEpoch)
         )
           return false;
