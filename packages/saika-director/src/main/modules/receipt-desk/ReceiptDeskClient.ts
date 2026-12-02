@@ -8,6 +8,7 @@ import type {
 } from '@sasakiuri/saika-protocol/v3';
 import { readClerkAttribution } from '@sasakiuri/saika-protocol/v3/clerk-attribution';
 import { z } from 'zod';
+import { filedRosterRuling } from '@/shared/ipc/contracts/teamRosterRequest.schema';
 import {
   deskReceipt,
   originalReceipt,
@@ -202,6 +203,28 @@ export class ReceiptDeskClient {
       evidenceEntryId,
       checkedAt: new Date().toISOString(),
     };
+  }
+
+  async approvedRoster(original: Awaited<ReturnType<ReceiptDeskClient['reviewRosterCase']>>, localCaseId: string) {
+    const ruling = filedRosterRuling
+      .nullable()
+      .parse(
+        await this.connection.exchange(
+          '/api/v3/resources/cases/' + encodeURIComponent(original.caseId) + '/roster-ruling',
+        ),
+      );
+    if (!ruling || ruling.state !== 'CURRENT' || ruling.disposition !== 'APPROVE_PROSPECTIVE_CHANGE')
+      throw new Error('This case has no current, confirmed prospective roster approval.');
+    if (
+      ruling.workspaceId !== this.context.workspaceId ||
+      ruling.meetId !== this.context.meetId ||
+      ruling.caseId !== original.caseId ||
+      ruling.requestId !== localCaseId ||
+      original.decisionHeadId !== ruling.decisionId ||
+      original.documentDigest !== ruling.documentDigest
+    )
+      throw new Error('The ruling differs from the verified roster receipt.');
+    return ruling;
   }
 
   async recordSubmission(submission: PartyCommand): Promise<PartyResult> {

@@ -10,6 +10,7 @@ import { InlineError } from '../shared/common/InlineError';
 export function FiledRosterReview({ caseId }: { caseId: string }) {
   const [saving, setSaving] = useState(false);
   const [digest, setDigest] = useState('');
+  const [filedRevision, setFiledRevision] = useState('');
   const [error, setError] = useState('');
   const [review, setReview] = useState<{ record: RosterCaseReview; expiresAt: string } | null>(null);
   useEffect(() => {
@@ -25,6 +26,7 @@ export function FiledRosterReview({ caseId }: { caseId: string }) {
     const evidenceEntryId = String(data.get('entryId') ?? '').trim() || null;
     setSaving(true);
     setReview(null);
+    setFiledRevision('');
     setError('');
     try {
       const { context, expiresAt } = unwrap(await receiptDeskService.connect());
@@ -34,6 +36,28 @@ export function FiledRosterReview({ caseId }: { caseId: string }) {
       if (Date.parse(expiresAt) > Date.now()) setReview({ record, expiresAt });
     } catch (cause) {
       setError(errorMessage(cause, 'Could not verify the eligibility receipt'));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function fileApprovedRoster() {
+    if (!review) return;
+    setSaving(true);
+    setError('');
+    try {
+      const { context } = unwrap(await receiptDeskService.connect());
+      const ruling = unwrap(
+        await receiptDeskService.fileApprovedRoster({
+          context,
+          localCaseId: caseId,
+          centralCaseId: review.record.caseId,
+          evidenceEntryId: review.record.evidenceEntryId,
+        }),
+      );
+      setFiledRevision(ruling.resultingRevision);
+    } catch (cause) {
+      setError(errorMessage(cause, 'Could not file an approved roster'));
     } finally {
       setSaving(false);
     }
@@ -94,6 +118,14 @@ export function FiledRosterReview({ caseId }: { caseId: string }) {
           <p>Document digest matches · {review.record.documentDigest}</p>
           <p>Checked · {new Date(review.record.checkedAt).toLocaleString()}</p>
           {review.record.decisionHeadId && <p>Current decision ID · {review.record.decisionHeadId}</p>}
+          {review.record.decisionHeadId &&
+            (filedRevision ? (
+              <p>Roster revision {filedRevision} filed for future requests.</p>
+            ) : (
+              <Button size="sm" variant="secondary" disabled={saving} onClick={() => void fileApprovedRoster()}>
+                File approved roster for future requests
+              </Button>
+            ))}
           {review.record.closureRecord && (
             <p>
               Recorded disposition · {review.record.closureRecord.closure} · {review.record.closureRecord.reason}
