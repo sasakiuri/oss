@@ -259,7 +259,7 @@ async function windowsDirectory(stage, destination = '') {
   }
 }
 
-async function publishDirectory(destination, subdirectory, produce) {
+export async function publishDirectory(destination, subdirectory, produce) {
   const target = resolve(destination);
   const parent = dirname(target);
   const windows = process.platform === 'win32';
