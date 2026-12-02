@@ -838,6 +838,29 @@ Keep the report with its source copies. Records for which no copy was supplied
 still need independent review. Use `restore` with the selected digest and
 required records to create an isolated recovery ledger.
 
+To compare one docket across two verified snapshots, use the saved digests in
+the same order as the archive paths.
+
+```sh
+node packages/saika-node/src/archive.mjs compare-case /archives/left /archives/right --case CASE_ID --sha256 LEFT_DIGEST --other-sha256 RIGHT_DIGEST
+```
+
+Check the workspace, meet, and each snapshot's writer node and epoch. Older
+ledgers may have no recorded writer. The report identifies the last common
+case revision and the first differing entry. `DIVERGED` means both snapshots
+contain a different entry at that revision. `LEFT_ONLY_REVISIONS` and
+`RIGHT_ONLY_REVISIONS` identify a longer history on one side. `MATCH` covers
+the receipt and consecutive case revisions. `MISSING` means neither snapshot
+contains the case. Exit codes are 0 for a match, 2 for differences or absence,
+and 1 when the comparison cannot be performed.
+
+Preserve both snapshots. Restore a candidate into an isolated recovery directory
+and check the disputed entries against independent receipts, rulings and original
+documents. Use `compare-records` for individual rulings, which have their own
+versions. An authorized official can file the surviving accounts as evidence and
+record a reconciliation under the applicable procedure. Keep the comparison and
+the decision with the case. A comparison never chooses a writer or merges ledgers.
+
 Keep the `file.sha256` from each completed backup with its workspace, meet and time
 on an independent system. Supply that digest with `--sha256` to verify or restore a
 specific snapshot. A different valid snapshot fails the check before the restore
