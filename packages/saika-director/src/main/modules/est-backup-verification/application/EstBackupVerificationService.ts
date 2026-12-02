@@ -211,7 +211,10 @@ export class EstBackupVerificationService implements ITeamResultVerificationRead
     const teams = (
       await this.teamResults.getQualification(eventId, resultKind === 'MIXED_TEAM' ? 'MIXED_PAIR' : 'THREE_MEMBER')
     )
-      .filter((team) => team.eligible && team.rank > 0)
+      .filter(
+        (team): team is TeamResultDto & { totalScore: number } =>
+          team.eligible && team.rank > 0 && team.totalScore !== null,
+      )
       .sort((left, right) => left.rank - right.rank)
       .slice(0, ISSF_TEAM_RESULTS_TO_VERIFY);
     return {

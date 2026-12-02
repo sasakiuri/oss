@@ -11,7 +11,7 @@ const TeamResultSchema = z.object({
   teamName: z.string(),
   nationCode: z.string().nullable(),
   eligible: z.boolean(),
-  totalScore: z.number(),
+  totalScore: z.number().nullable(),
   issues: z.array(z.string()),
   unresolvedTie: z.boolean(),
   ruleReferences: z.string(),
