@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+import { verifyEntryReport } from './entry-decision-application.mjs';
 import { requireAppointment } from './authority-registry.mjs';
 import { authorityPayloadDigest as digest, containsScope, receiptScopeKey } from './procedure-validation.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
@@ -77,6 +78,13 @@ export class VenueResults {
         source_command BLOB NOT NULL, UNIQUE(workspace,id)) STRICT;
       CREATE INDEX IF NOT EXISTS venue_result_heads ON venue_result_submissions(workspace,meet,scope,venue,seq);
       CREATE INDEX IF NOT EXISTS venue_result_epochs ON venue_result_submissions(workspace,meet,scope,venue,epoch);
+      CREATE TABLE IF NOT EXISTS venue_record_keys(node TEXT NOT NULL, epoch TEXT NOT NULL, spki TEXT NOT NULL,
+        PRIMARY KEY(node,epoch)) STRICT;
+      CREATE TABLE IF NOT EXISTS venue_entry_applications(
+        workspace TEXT NOT NULL, decision TEXT NOT NULL, effect TEXT NOT NULL, revision INTEGER NOT NULL,
+        submission TEXT NOT NULL, version TEXT NOT NULL, receipt TEXT NOT NULL, instruction TEXT NOT NULL,
+        PRIMARY KEY(workspace,decision,effect,revision),
+        FOREIGN KEY(workspace,submission) REFERENCES venue_result_submissions(workspace,id)) STRICT;
       CREATE TABLE IF NOT EXISTS venue_result_versions(workspace TEXT NOT NULL, version TEXT NOT NULL, venue TEXT NOT NULL,
         entry TEXT NOT NULL, reported TEXT NOT NULL, PRIMARY KEY(workspace,version)) STRICT;
       CREATE TABLE IF NOT EXISTS venue_qualification_results(workspace TEXT NOT NULL, version TEXT NOT NULL,
@@ -90,6 +98,8 @@ export class VenueResults {
     if (config.mode === 'ACTIVE')
       for (const table of [
         'venue_result_submissions',
+        'venue_entry_applications',
+        'venue_record_keys',
         'venue_result_versions',
         'venue_result_members',
         'venue_qualification_results',
@@ -97,6 +107,8 @@ export class VenueResults {
         for (const mutation of ['UPDATE', 'DELETE'])
           db.exec(`CREATE TRIGGER IF NOT EXISTS preserve_${table}_${mutation} BEFORE ${mutation} ON ${table}
         BEGIN SELECT RAISE(ABORT,'Immutable venue result'); END;`);
+    if (config.mode === 'ACTIVE' && config.venueRecordKeys)
+      this.#transaction('BEGIN IMMEDIATE', () => config.venueRecordKeys.bind(db));
     this.available = !!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='venue_result_submissions'").get();
     if (this.available) {
       const previousScope = db.prepare(
@@ -276,6 +288,62 @@ export class VenueResults {
       })
     );
   }
+  applyIssuedOrder(edition, row, actor) {
+    const order = this.config.venueRecordKeys.verifyOrder(row.issuedOrder);
+    const { input } = order;
+    const { workspaceId, meetId, scopeId } = edition;
+    requireValue(
+      order.workspaceId === workspaceId && order.meetId === meetId && input.scopeId === scopeId,
+      'ENTRY_ORDER_SCOPE_MISMATCH',
+    );
+    requireAppointment(
+      this.db,
+      actor,
+      this.plans.get(scopeId).scope,
+      'RecordDecisionApplication',
+      Date.now(),
+      'TARGET_OWNER_MANDATE_REQUIRED',
+    );
+    const baseline = this.get(actor, input.submissionId);
+    requireValue(
+      baseline.sourceRevision === order.expectedRevision &&
+        baseline.venueId === input.venueId &&
+        baseline.scopeId === scopeId &&
+        baseline.sourceEpoch === input.sourceEpoch &&
+        isDeepStrictEqual(baseline.resultOwner, input.resultOwner) &&
+        baseline.ruleDependencies.some((dep) => dep.kind === 'RULE' && dep.digest === input.ruleManifestDigest) &&
+        (this.entryVersion(workspaceId, input.submissionId, input.entryId) ?? null) === input.resultRevisionId,
+      'TARGET_REVISION_STALE',
+    );
+    const key = [workspaceId, order.decisionId, input.effectId];
+    const last = this.db
+      .prepare(
+        'SELECT receipt,instruction,version,submission,CAST(revision AS TEXT) AS applicationRevision FROM venue_entry_applications WHERE workspace=? AND decision=? AND effect=? ORDER BY revision DESC LIMIT 1',
+      )
+      .get(...key);
+    const receipt = row.decisionApplication;
+    requireValue(!last || isDeepStrictEqual(JSON.parse(last.instruction), row.issuedOrder), 'ENTRY_ORDER_CONFLICT');
+    const lastReceipt = last && JSON.parse(last.receipt);
+    const previous = last && {
+      receipt: lastReceipt,
+      revision: last.applicationRevision,
+      status: lastReceipt.status,
+      resultRevisionId: last.version,
+      submissionId: last.submission,
+    };
+    if (verifyEntryReport({ order, edition, row, previous, venues: this })) {
+      this.db
+        .prepare('INSERT INTO venue_entry_applications VALUES(?,?,?,?,?,?,?,?)')
+        .run(
+          ...key,
+          BigInt(receipt.applicationRevision),
+          edition.submissionId,
+          row.resultRevisionId,
+          JSON.stringify(receipt),
+          JSON.stringify(row.issuedOrder),
+        );
+    }
+  }
   #readSheets(actor, plan, venue, submissionId, manifest) {
     const { workspaceId, meetId, scopeId, venueId, sourceEpoch } = actor;
     const seenArtifacts = new Set(),
@@ -387,11 +455,19 @@ export class VenueResults {
     requireAppointment(this.db, actor, plan.scope, 'SubmitVenueResult', now, 'VENUE_RESULT_MANDATE_REQUIRED');
     const manifestDigest = digest(manifest),
       ref = resourceRef('venue-submissions', submissionId);
+    const keys = this.config.venueRecordKeys;
+    const proof = cmd.payload.ownerAttestation;
+    const remoteOwner = keys?.requiresOwner(venue.resultOwner);
+    requireValue(!proof || remoteOwner, 'UNREGISTERED_VENUE_ATTESTATION');
     const prior = this.db
       .prepare('SELECT record FROM venue_result_submissions WHERE workspace=? AND id=?')
       .get(workspaceId, submissionId);
     if (prior) {
       const stored = this.get(actor, submissionId);
+      if (remoteOwner) {
+        keys.verifyEdition(proof, stored);
+        requireValue(isDeepStrictEqual(proof, stored.ownerAttestation), 'VENUE_OWNER_ATTESTATION_MISMATCH');
+      }
       requireValue(stored.manifestDigest === manifestDigest, 'SUBMISSION_ID_CONFLICT');
       return ref;
     }
@@ -409,6 +485,10 @@ export class VenueResults {
     const head = headRow && JSON.parse(headRow.record);
     requireValue(origin.previousSubmissionId === (head?.submissionId ?? null), 'VENUE_LINEAGE_CHANGED');
     const sameEpoch = head?.sourceEpoch === sourceEpoch;
+    requireValue(
+      !sameEpoch || !head.ownerAttestation || remoteOwner || keys?.isLocal(venue.resultOwner),
+      'VENUE_OWNER_ATTESTATION_REQUIRED',
+    );
     requireValue(
       BigInt(origin.sourceRevision) === (sameEpoch ? BigInt(head.sourceRevision) + 1n : 1n),
       'VENUE_LINEAGE_CHANGED',
@@ -437,6 +517,10 @@ export class VenueResults {
       appointmentGeneration: actor.appointmentGeneration,
       receivedAt: new Date(now).toISOString(),
     });
+    if (remoteOwner) {
+      keys.verifyEdition(proof, record);
+      record.ownerAttestation = proof;
+    } else if (keys?.isLocal(venue.resultOwner)) record.ownerAttestation = keys.attest(record);
     this.db
       .prepare('INSERT INTO venue_result_submissions VALUES(?,?,?,?,?,?,?,?,?,?)')
       .run(
