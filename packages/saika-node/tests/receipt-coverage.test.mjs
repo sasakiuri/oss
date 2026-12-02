@@ -290,6 +290,24 @@ test('checks registered receipt desks, preserves unknown channels and invalidate
   assert.equal(store.coverage.review(registrar, reviewed.targetId).mode, 'RECOVERY');
   assert.throws(() => candidateInput(reviewed.targetId), { code: 'RECEIPT_COVERAGE_UNAVAILABLE' });
   assert.deepEqual(store.supportedCommands(registrar), []);
+
+  store.close();
+  store = new NodeStore({ ...config, receiptDeskRegisters: [otherRoster] });
+  const localCut = [cut(local, '2')];
+  const signed = confirm(localCut, [], localCut.map(closure), otherRoster);
+  issue(signed);
+  const otherEvent = { ...otherRoster.scope, eventIds: [id()] };
+  for (const [incomingScope, expected] of [
+    [otherEvent, 'SCOPE_UNCHANGED'],
+    [otherRoster.scope, 'CHANGED'],
+  ]) {
+    const item = { ...filing, caseId: id(), sourceReceiptNumber: id(), scope: incomingScope };
+    issue(command('RecordCaseReceipt', item.caseId, item), clerk);
+    const desk = store.coverage.review(registrar, signed.targetId).desks[0];
+    assert.equal(desk.state, expected);
+    assert.equal(desk.cut.through, '2');
+    assert.equal(desk.through, expected === 'SCOPE_UNCHANGED' ? '3' : '4');
+  }
 });
 
 test('migration assigns existing original receipts stable positions before subsequent filings', (t) => {

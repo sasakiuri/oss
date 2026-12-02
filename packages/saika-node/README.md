@@ -372,6 +372,8 @@ node packages/saika-node/src/receipt-coverage-desk.mjs confirm --registrar regis
 node packages/saika-node/src/receipt-coverage-desk.mjs review --registrar registrar.json --coverage COVERAGE_UUID
 ```
 
+A local desk can receive filings for several events. During review, `SCOPE_UNCHANGED` means that every receipt after the signed position was checked against its immutable original and belongs outside the signed scope. The review shows both positions. An overlapping or meet-wide filing requires a new confirmation for each affected scope. Remote desks retain their own confirmation requirements.
+
 Use the returned desk IDs, epochs and observed positions to prepare a `ConfirmReceiptCoverage`
 command. Its target is the `coverageId`. Hash the canonical wire JSON of the coverage fields
 excluding `coverageDigest` with SHA-256 and prefix the hex digest with `sha256:`.
