@@ -16,6 +16,7 @@ export class TechnicalMeetings {
         PRIMARY KEY(workspace,id)
       ) STRICT;
       CREATE INDEX IF NOT EXISTS meetings_by_recorder ON technical_meetings(workspace,meet,principal,person,id);
+      CREATE INDEX IF NOT EXISTS meetings_by_minutes ON technical_meetings(workspace,meet,json_extract(record,'$.minutesDigest'));
       CREATE TRIGGER IF NOT EXISTS preserve_meeting_update BEFORE UPDATE ON technical_meetings
         BEGIN SELECT RAISE(ABORT,'Immutable technical meeting'); END;
       CREATE TRIGGER IF NOT EXISTS preserve_meeting_delete BEFORE DELETE ON technical_meetings
