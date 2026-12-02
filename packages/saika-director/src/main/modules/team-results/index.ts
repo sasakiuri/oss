@@ -1,4 +1,5 @@
 export { teamResultsModule } from './teamResults.module';
+export { SqliteFiledTeamEntries } from './infra/SqliteFiledTeamEntries';
 export { TeamResultsService } from './application/TeamResultsService';
 export type { ITeamTieBreakPolicyResolver } from './application/TeamResultPorts';
 export * from './domain/TeamResultPolicy';

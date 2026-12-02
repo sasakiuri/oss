@@ -25,6 +25,7 @@ function teamResult(rank: number, totalScore: number, options: { decisionCount?:
     members: [
       {
         participantId: `participant-${rank}-f`,
+        teamEntrySource: 'FIRST_RESULT',
         sourceResult: { id: `10000000-0000-4000-8000-0000000000${rank}1`, revision: 'a'.repeat(64) },
         playerName: `Female ${rank}`,
         familyName: `Female ${rank}`,
@@ -37,6 +38,7 @@ function teamResult(rank: number, totalScore: number, options: { decisionCount?:
       },
       {
         participantId: `participant-${rank}-m`,
+        teamEntrySource: 'FIRST_RESULT',
         sourceResult: { id: `10000000-0000-4000-8000-0000000000${rank}2`, revision: 'a'.repeat(64) },
         playerName: `Male ${rank}`,
         familyName: `Male ${rank}`,
