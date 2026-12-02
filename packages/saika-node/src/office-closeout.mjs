@@ -38,7 +38,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   try {
     const { positionals, values } = parseArgs({
       allowPositionals: true,
-      options: Object.fromEntries(['archive', 'sha256', 'key', 'statement'].map((k) => [k, { type: 'string' }])),
+      options: {
+        ...Object.fromEntries(['archive', 'sha256', 'key', 'statement'].map((k) => [k, { type: 'string' }])),
+        original: { type: 'string', multiple: true },
+      },
     });
     const [action] = positionals;
     if (
@@ -52,7 +55,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       throw new Error(
         'Use sign or verify with --archive DIRECTORY, --sha256 ARCHIVE_DIGEST and --key PEM. Verification also requires --statement FILE.',
       );
-    const statement = await inspectOfficeCloseout(values.archive, values.sha256);
+    const statement = await inspectOfficeCloseout(values.archive, values.sha256, values.original);
     const pem = await readLocalRecord(values.key);
     if (action === 'sign') console.log(JSON.stringify(signOfficeCloseout(statement, createPrivateKey(pem)), null, 2));
     else {
