@@ -199,6 +199,11 @@ export async function verifyExternalRuling({ dir, grant, call, send, saveGrants,
   }
   approve(pin);
   assert.equal((await send(cmd)).status, 403);
+  saveGrants(registrar, reviewer);
+  assert.equal((await send({ ...cmd, commandId: randomUUID() })).body.code, 'CAPABILITY_UNAVAILABLE');
+  saveGrants({ ...grant, permission: 'procedure-official', caseIds: [caseId], personId: randomUUID() }, reviewer);
+  assert.equal((await send({ ...cmd, commandId: randomUUID() })).body.code, 'MANDATE_REQUIRED');
+  saveGrants(reviewer);
   const verified = ok(await reviewSend(cmd));
   assert.equal(ok(await reviewSend(cmd)).replayed, true);
   const decisionPath = '/resources/decisions/' + verified.resultRef.id;
