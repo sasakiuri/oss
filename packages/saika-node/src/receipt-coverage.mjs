@@ -54,6 +54,16 @@ export class ReceiptCoverage {
         CREATE INDEX IF NOT EXISTS receipt_coverage_reader ON receipt_coverages(workspace,meet,principal,id);
         CREATE TRIGGER IF NOT EXISTS preserve_coverage_update BEFORE UPDATE ON receipt_coverages BEGIN SELECT RAISE(ABORT,'Immutable receipt coverage'); END;
         CREATE TRIGGER IF NOT EXISTS preserve_coverage_delete BEFORE DELETE ON receipt_coverages BEGIN SELECT RAISE(ABORT,'Immutable receipt coverage'); END;`);
+      db.exec(`CREATE TABLE IF NOT EXISTS receipt_coverage_scopes (
+          seq INTEGER PRIMARY KEY, workspace TEXT NOT NULL, scope TEXT NOT NULL, id TEXT NOT NULL,
+          UNIQUE(workspace,id), FOREIGN KEY(workspace,id) REFERENCES receipt_coverages(workspace,id)) STRICT;
+          CREATE INDEX IF NOT EXISTS receipt_coverage_scope_order ON receipt_coverage_scopes(workspace,scope,seq);`);
+      const index = db.prepare('INSERT INTO receipt_coverage_scopes(workspace,scope,id) VALUES(?,?,?)');
+      const missing = db.prepare(`SELECT c.workspace,c.id,c.record FROM receipt_coverages c
+        WHERE NOT EXISTS (SELECT 1 FROM receipt_coverage_scopes s WHERE s.workspace=c.workspace AND s.id=c.id)
+        ORDER BY c.rowid`);
+      for (const row of missing.iterate())
+        index.run(row.workspace, receiptScopeKey(JSON.parse(row.record).scope), row.id);
     }
     this.available = !!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='receipt_coverages'").get();
   }
@@ -97,6 +107,39 @@ export class ReceiptCoverage {
     return { scopeDigest: key, deskRegisterDigest: digest(registration), desks: this.positions(registration) };
   }
 
+  paperHistory(workspace, key) {
+    // Confirmations belong to their registrar. Compare their signed cuts internally across the whole scope.
+    const rows = this.db.prepare(`SELECT c.id,c.record,c.approval,c.registration FROM receipt_coverage_scopes s
+      JOIN receipt_coverages c ON c.workspace=s.workspace AND c.id=s.id
+      WHERE s.workspace=? AND s.scope=? ORDER BY s.seq`);
+    const desks = new Map();
+    let latestId = null;
+    for (const row of rows.iterate(workspace, key)) {
+      latestId = row.id;
+      const { deskCuts } = JSON.parse(row.record);
+      const { deskAttestations } = JSON.parse(row.approval);
+      const registration = JSON.parse(row.registration);
+      for (const cut of deskCuts) {
+        if (!cut.paperRegisterDigest) continue;
+        const { closedAt, paperReceipts } = deskAttestations.find((a) => a.deskId === cut.deskId);
+        const channel = registration.desks.find((d) => d.deskId === cut.deskId).channel;
+        const deskKey = cut.deskId + '/' + cut.storeEpoch;
+        const desk = desks.get(deskKey) ?? { through: 0n, closedAt: -Infinity, items: new Map() };
+        const at = Date.parse(closedAt);
+        desk.channel = channel;
+        desk.through = BigInt(cut.through) > desk.through ? BigInt(cut.through) : desk.through;
+        desk.closedAt = Math.max(desk.closedAt, at);
+        for (const { sourceReceiptNumber, caseId } of paperReceipts) {
+          if (sourceReceiptNumber === null) continue;
+          const previous = desk.items.get(sourceReceiptNumber);
+          if (!previous || previous.at <= at) desk.items.set(sourceReceiptNumber, { at, caseId });
+        }
+        desks.set(deskKey, desk);
+      }
+    }
+    return { latestId, desks };
+  }
+
   record(actor, cmd, bytes) {
     const { coverageDigest, ...facts } = cmd.payload.coverage;
     const { scope, deskCuts, unknownChannels, coverageId } = facts;
@@ -121,8 +164,9 @@ export class ReceiptCoverage {
       this.db.prepare('SELECT 1 FROM receipt_coverages WHERE workspace=? AND id=?').get(actor.workspaceId, coverageId)
     )
       throw new ApiError(404, 'NOT_FOUND');
-    const inputs = this.inputs(receiptScopeKey(scope)),
-      registration = this.registers.get(receiptScopeKey(scope));
+    const key = receiptScopeKey(scope);
+    const inputs = this.inputs(key),
+      registration = this.registers.get(key);
     check(approval.deskRegisterDigest === inputs.deskRegisterDigest, 'RECEIPT_DESK_REGISTER_CHANGED');
     const cuts = new Map(deskCuts.map((c) => [c.deskId, c]));
     check(
@@ -142,6 +186,7 @@ export class ReceiptCoverage {
       'DESK_ATTESTATION_REQUIRED',
     );
     const hashes = new Set(approval.evidenceRefs.map((r) => r.digest));
+    const history = this.paperHistory(actor.workspaceId, key);
     const findPaper = this.db.prepare('SELECT record FROM case_receipts WHERE workspace=? AND meet_id=? AND case_id=?');
     for (const desk of inputs.desks) {
       const cut = cuts.get(desk.deskId);
@@ -199,8 +244,20 @@ export class ReceiptCoverage {
             'PAPER_RECEIPT_NOT_RECONCILED',
           );
         }
+        const deskKey = desk.deskId + '/' + desk.storeEpoch;
+        const earlier = history.desks.get(deskKey);
+        if (earlier && !unknownChannels.includes(desk.channel)) {
+          check(BigInt(cut.through) >= earlier.through && at >= earlier.closedAt, 'PAPER_CONFIRMATION_OUTDATED');
+          for (const [number, item] of earlier.items)
+            check(item.caseId !== null || numbers.has(number), 'PAPER_RECEIPTS_OUTSTANDING');
+        }
+        history.desks.delete(deskKey);
       } else check(a.paperReceipts === undefined, 'PAPER_REGISTER_REQUIRED');
     }
+    // A changed or omitted desk cannot clear a known pending original from its former register.
+    for (const earlier of history.desks.values())
+      if (!unknownChannels.includes(earlier.channel))
+        for (const item of earlier.items.values()) check(item.caseId !== null, 'PAPER_RECEIPTS_OUTSTANDING');
     for (const hash of hashes) this.blobs.content(actor.workspaceId, actor.principalId, hash, scope);
     this.db
       .prepare('INSERT INTO receipt_coverages VALUES(?,?,?,?,?,?,?,?,?)')
@@ -215,6 +272,9 @@ export class ReceiptCoverage {
         new Date(now).toISOString(),
         bytes,
       );
+    this.db
+      .prepare('INSERT INTO receipt_coverage_scopes(workspace,scope,id) VALUES(?,?,?)')
+      .run(actor.workspaceId, key, coverageId);
     return ref;
   }
 
@@ -248,9 +308,14 @@ export class ReceiptCoverage {
     const coverage = JSON.parse(row.record),
       registration = JSON.parse(row.registration),
       approval = JSON.parse(row.approval);
-    const current = this.registers.get(receiptScopeKey(coverage.scope));
+    const key = receiptScopeKey(coverage.scope);
+    const current = this.registers.get(key);
     const registerCurrent =
       this.config.mode === 'ACTIVE' && !!current && digest(current) === approval.deskRegisterDigest;
+    const paper =
+      registerCurrent && registration.desks.some((d) => d.source === 'PAPER')
+        ? this.paperHistory(actor.workspaceId, key)
+        : null;
     const desks = this.positions(registration).map((desk) => {
       const cut = coverage.deskCuts.find((c) => c.deskId === desk.deskId);
       const attestation = approval.deskAttestations.find((a) => a.deskId === desk.deskId);
@@ -258,8 +323,16 @@ export class ReceiptCoverage {
       if (!cut) state = 'UNCONFIRMED';
       else if (this.config.mode !== 'ACTIVE') state = 'ARCHIVED';
       else if (!registerCurrent) state = 'REGISTER_CHANGED';
-      else if (desk.source === 'PAPER') state = 'PAPER_ATTESTED';
-      else if (state === 'NO_MARKERS' && cut.through === '0') state = 'ATTESTED_ZERO';
+      else if (desk.source === 'PAPER') {
+        const prior = paper.desks.get(desk.deskId + '/' + desk.storeEpoch);
+        const currentCut =
+          paper.latestId === id &&
+          BigInt(cut.through) >= prior.through &&
+          Date.parse(attestation.closedAt) >= prior.closedAt &&
+          (coverage.unknownChannels.includes(desk.channel) ||
+            !Array.from(prior.items.values()).some((item) => item.caseId === null));
+        state = currentCut ? 'PAPER_ATTESTED' : 'CHANGED';
+      } else if (state === 'NO_MARKERS' && cut.through === '0') state = 'ATTESTED_ZERO';
       else if (state === 'OBSERVED') state = cut.through === desk.through ? 'MATCHED' : 'CHANGED';
       let confirmation = null;
       if (attestation) {

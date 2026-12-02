@@ -296,9 +296,15 @@ filing and leave the channel outstanding. If an already transcribed original has
 identify it by its case ID and keep the supporting document. An attested empty list records the
 signer's check of the register.
 
+The Node carries pending paper numbers across registrars in the same registered scope. To clear a
+paper desk, link each outstanding number for that desk and store epoch to its transcribed case.
+Use a signed closure time and register position at least as recent as the ones already recorded.
+When replacing a register with outstanding originals, keep its channel outstanding until reconciled.
+
 Keep the returned coverage ID with the office paperwork. Review shows the recorded and observed
 positions, outstanding channels, signers, closure references and paper reconciliation counts.
-`CHANGED` calls for a fresh comparison; `PAPER_ATTESTED` refers to the dated paper confirmation.
+`PAPER_ATTESTED` refers to the dated paper confirmation. Recording another confirmation for the
+same scope changes the previous paper review to `CHANGED`. Compare it with the current register.
 `ATTESTED_ZERO` means the desk attested a zero cut and the receiving ledger has no remote markers.
 File late reports with their original receipt times, then make a new confirmation with a fresh ID.
 The earlier coverage remains available. Admissibility and result publication require their own
