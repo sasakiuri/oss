@@ -186,6 +186,14 @@ and the public certificate of the enrolled client.
 node packages/saika-node/src/enrollment.mjs check-window --config node.json --request issue.json --certificate client.pem --planned-end "$PLANNED_END_UTC"
 ```
 
+For a postponed records office, add `--postponement DECISION_ID --timetable FILE`
+to the schedule organizer's window check. It hashes the local circular and compares
+it with the issued revision, current rule adoption, confirmed notices and applied
+office decision in the ledger. It checks the organizer's appointment at the later
+of the recorded reopening time and the time of the check. The grant and certificate
+checks still cover the planned end and the documented 24-hour reserve. Review
+the returned issues before relying on this circular for the next shift.
+
 The read-only check uses the local grant and the Node's configured server
 certificate and CA. It matches the client fingerprint and checks whether the
 grant and both TLS chains cover the period from now until 24 hours after the

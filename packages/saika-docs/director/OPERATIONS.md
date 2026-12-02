@@ -351,6 +351,14 @@ node packages/saika-node/src/enrollment.mjs status --config node.json --request 
 node packages/saika-node/src/enrollment.mjs check-window --config node.json --request issue.json --certificate client.pem --planned-end "$PLANNED_END_UTC"
 ```
 
+受付を翌日に延期した場合は、日程の担当者が、延期の決定 ID と使用予定の日程表を指定して照合します。`--planned-end` には、延期後の受付終了予定を UTC で指定してください。
+
+```sh
+node packages/saika-node/src/enrollment.mjs check-window --config node.json --request organizer.json --certificate organizer.pem --planned-end "$PLANNED_END_UTC" --postponement DECISION_ID --timetable revised-circular.pdf
+```
+
+決定の通知・適用状況、日程表の版、採用規則、再開時点の任命、接続権限の有効期間を確認できます。`coversWindow` が `false` の場合は、`issues` に示された項目を確認してください。前日の申請と決定は保存し、追加の変更が必要なときは改訂後の版を指定して別の申請を提出します。
+
 通信復旧時に時計の照合結果を残すには、確認用の JSON に `clockReference` を追加します。`source` には大会の基準時計の名前を、`earliest` と `latest` には確認時に許容する時刻の下限と上限を UTC で指定してください。`clockComparison.checkedAt` は Node での確認時刻です。範囲外なら原本を保管し、基準時計とのずれを確認します。窓口を再開するときは、担当者の任命がその業務で有効かどうかも確認してください。
 
 同じ受付担当者が台帳に保存した2件の間隔を調べるには、案件 ID を受付順に指定します。`--max-drift-ms` には、照合に使う許容差をミリ秒で指定してください。
