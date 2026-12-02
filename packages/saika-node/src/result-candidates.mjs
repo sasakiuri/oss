@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { createHash, randomUUID } from 'node:crypto';
+import { on } from 'node:events';
 import { readFileSync } from 'node:fs';
-import { setImmediate as nextTurn } from 'node:timers/promises';
+import { Worker } from 'node:worker_threads';
 import { checkResultCases, reviewCases } from './result-case-review.mjs';
 import { candidateSources } from './candidate-sources.mjs';
 import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
@@ -306,6 +307,13 @@ export class ResultCandidates {
       this.db
         .prepare("UPDATE candidate_job_status SET state='CANCELLED',revision=revision+1,cancellation=? WHERE job=?")
         .run(bytes, jobId);
+      // Recheck after the enclosing command transaction has committed.
+      if (this.renderTask?.job === jobId) {
+        setImmediate(() => {
+          if (!this.closed && this.renderTask?.job === jobId && this.owned(actor, 'jobs', jobId).state === 'CANCELLED')
+            void this.renderTask.worker.terminate();
+        });
+      }
     }
     return resourceRef('jobs', jobId);
   }
@@ -328,6 +336,8 @@ export class ResultCandidates {
             await this.render(r);
           } catch (error) {
             if (this.closed) break;
+            if (this.db.prepare('SELECT state FROM candidate_job_status WHERE job=?').get(r.job).state === 'CANCELLED')
+              continue;
             transaction(this.db, () => {
               this.db.prepare('DELETE FROM candidate_artifact_chunks WHERE job=?').run(r.job);
               this.db
@@ -346,7 +356,7 @@ export class ResultCandidates {
 
   async render(r) {
     const cut = JSON.parse(r.cut);
-    const { digest: renderer, document } = rendererFor(cut);
+    const { digest: renderer } = rendererFor(cut);
     if (r.renderer !== renderer) throw new ApiError(409, 'RESERVED_RENDERER_UNAVAILABLE');
     transaction(this.db, () => {
       this.db.prepare('DELETE FROM candidate_artifact_chunks WHERE job=?').run(r.job);
@@ -359,16 +369,34 @@ export class ResultCandidates {
     const hash = createHash('sha256');
     let size = 0,
       ordinal = 0;
-    for (const segment of document(this.db, r, cut)) {
-      if (segment !== null) {
-        const bytes = Buffer.from(segment);
+    const worker = new Worker(new URL('./candidate-render-worker.mjs', import.meta.url), {
+      workerData: { database: this.db.location(), reservation: r },
+    });
+    this.renderTask = { job: r.job, worker };
+    let finished = false;
+    try {
+      for await (const [message] of on(worker, 'message', { close: ['exit'] })) {
+        if (this.closed || status.get(r.job).state !== 'RUNNING') return;
+        if (message.problem) {
+          const { status, body } = message.problem;
+          throw new ApiError(status, body.code, body.message);
+        }
+        if (message.done) {
+          finished = true;
+          continue;
+        }
+        const bytes = Buffer.from(message.segment);
         insert.run(r.job, ordinal++, bytes);
         hash.update(bytes);
         size += bytes.length;
+        worker.postMessage('persisted');
       }
-      await nextTurn();
-      if (this.closed || status.get(r.job).state !== 'RUNNING') return;
+    } finally {
+      if (worker.threadId !== -1) await worker.terminate();
+      this.renderTask = null;
     }
+    if (this.closed || status.get(r.job).state !== 'RUNNING') return;
+    if (!finished) throw new ApiError(503, 'CANDIDATE_RENDERER_EXITED');
     const artifact = {
       digest: 'sha256:' + hash.digest('hex'),
       sizeBytes: String(size),
@@ -419,5 +447,6 @@ export class ResultCandidates {
   close() {
     this.closed = true;
     clearImmediate(this.timer);
+    void this.renderTask?.worker.terminate();
   }
 }
