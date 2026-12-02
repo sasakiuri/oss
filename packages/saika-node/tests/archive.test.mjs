@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { createArchive, restoreArchive, verifyArchive } from '../src/archive.mjs';
+import { createArchive, inspectOfficeCloseout, restoreArchive, verifyArchive } from '../src/archive.mjs';
 import { BlobStore } from '../src/blob-store.mjs';
 import { NodeStore } from '../src/node-store.mjs';
 
@@ -153,6 +153,21 @@ test('a caller-pinned archive digest detects a rollback to an otherwise valid sn
   const receipt = run('restore', latest, f.restore, '--sha256', current.file.sha256);
   assert.equal(receipt.state, 'RECOVERY_HOLD');
   assert.equal(receipt.archiveSha256, current.file.sha256);
+});
+
+test('a records handover binds the collected copies to verified originals in this archive', async (t) => {
+  const f = await fixture(t);
+  const snapshot = await createArchive(f.source, f.archive);
+  const copy = join(f.root, 'recovered-paper.bin');
+  await writeFile(copy, f.bytes);
+  const check = (...files) => inspectOfficeCloseout(f.archive, snapshot.file.sha256, files);
+  assert.deepEqual((await check(copy, copy)).collectedOriginals, {
+    distinctContents: 1,
+    listSha256: createHash('sha256').update(f.upload.expectedDigest).digest('hex'),
+  });
+  assert.equal((await check()).collectedOriginals, undefined);
+  await writeFile(copy, Buffer.from('modified evidence'));
+  await assert.rejects(check(copy), /collected original is missing/i);
 });
 
 test('publication verification only reports findings from the currently inspected ledger', async (t) => {

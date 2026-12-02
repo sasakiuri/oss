@@ -251,6 +251,13 @@ position and a pending count at the archived cutoff. A null count, gaps or missi
 destination information call for a register review. Document retention and field resource
 release are separate responsibilities. Include the field custodian’s record in the handover.
 
+When moving an office, pass `--original FILE` for each collected electronic
+original on both commands. Signing checks that each file matches a verified
+upload in the archive. The signature covers the number of distinct contents and
+the SHA-256 of their sorted, newline-separated digest strings. At receipt, supply
+the collected files again, in any order. Compare them with the transfer order to
+confirm the set covers the papers assigned to the receiving office.
+
 ### Prepare an offline installation
 
 On the build machine use the Node and npm versions pinned in the root package manifest.
