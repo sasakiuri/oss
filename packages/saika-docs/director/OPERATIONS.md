@@ -455,6 +455,8 @@ node packages/saika-node/src/archive.mjs eligibility-reviews BACKUP DECISION_ID 
 
 受付用 Node は既存の台帳で受付を再開する前に、書き込み済みの変更を含めて SQLite の整合性と外部キーを検査します。検査に失敗したら、管理者は元の台帳と同じ場所にあるジャーナルを一緒に保全してください。別に控えたハッシュと受付控えでバックアップを照合し、新しいフォルダーに復元して `RECOVERY` モードで記録を確認します。
 
+復元端末で使う通信仕様と SDK の版を固定する場合は、検証済み配布物の `distribution.json` にある `officeProtocolSha256` を別に保管してください。復元時は `archive.mjs restore` に `--protocol-sha256 保管した値` を付けます。復元した台帳を開くときも、`main.mjs --config recovery.json` に同じ引数を付けてください。端末に入っている SDK が保管した値と一致すれば、処理が進みます。
+
 元台帳とバックアップの保管先を調べるには、archive.mjs の `verify` に `--compare-storage-with 元台帳のパス` を追加してください。`storageComparison.filesystem` が「SAME」なら同じファイルシステム上にあります。「DIFFERENT」でも、1台のディスクを分割している場合があります。独立した保管先として数える前に、実際の媒体と、一方の故障が他方に及ぶ範囲を確認してください。
 
 バックアップの作成時と復元時に、Node は保全指定と保存対象の資料番号を照合します。転送途中の資料は、受信済みと記録した位置までデータが連続しているかを検査します。保全対象や受信済みの部分に欠落があると処理が止まります。
