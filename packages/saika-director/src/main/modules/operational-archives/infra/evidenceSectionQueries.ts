@@ -33,6 +33,10 @@ function children(foreignKey: string, parent: string, parentRows: string): strin
 
 const DIRECT_EVENT_TABLES = [
   'participants',
+  'participant_roster_imports',
+  'filed_team_entries',
+  'team_composition_versions',
+  'team_composition_members',
   'firing_point_assignments',
   'results',
   'final_results',

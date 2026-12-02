@@ -111,6 +111,58 @@ describe('CompetitionEvidenceBundleBuilder', () => {
     expect(first.sections.every((section) => section.sha256.length === 64)).toBe(true);
   });
 
+  it('exports the selected team roster at filing and the later import as separate evidence', () => {
+    const db = (database = migratedDatabase());
+    db.pragma('foreign_keys = ON');
+    for (const meet of ['selected', 'other']) {
+      const event = 'event-' + meet;
+      seedChampionship(db, { id: meet, name: meet, date: '2026-12-02', venue: 'Records office' });
+      seedEvent(db, { id: event, championship_id: meet, name: 'Teams', event_type: 'AR60', round: 'Qualification' });
+      for (const member of ['filed', 'waiting']) {
+        seedParticipant(db, { id: member + meet, event_id: event, player_name: member, team_id: 'original' });
+      }
+      db.prepare(
+        "INSERT INTO results(id,event_id,participant_id,player_name,relay_number,total_score,shots_detail) VALUES (?,?,?,'Filed member',1,10,'[10]')",
+      ).run('result-' + meet, event, 'filed' + meet);
+      db.prepare("UPDATE participants SET team_id='next' WHERE event_id=?").run(event);
+      db.prepare('INSERT INTO participant_roster_imports(event_id,recorded_at,rows_json) VALUES (?,?,?)').run(
+        event,
+        '2026-12-02T10:00:00Z',
+        JSON.stringify([
+          { participantId: 'waiting' + meet, changes: [{ field: 'teamId', before: 'original', after: 'next' }] },
+        ]),
+      );
+    }
+    const sections = new SqliteCompetitionEvidenceSource(db).collect('selected');
+    const rows = (id: string) => sections.find((s) => s.id === id)?.records;
+    expect(rows('filed-team-entries')).toMatchObject([
+      { event_id: 'event-selected', team_id: 'original', source_result_id: 'result-selected' },
+    ]);
+    expect(rows('team-composition-versions')).toMatchObject([
+      {
+        event_id: 'event-selected',
+        team_id: 'original',
+        revision: 1,
+        source: 'FIRST_TEAM_RESULT',
+        source_result_id: 'result-selected',
+      },
+    ]);
+    expect(
+      rows('team-composition-members')
+        ?.map((row) => [row.event_id, row.team_id, row.revision, row.participant_id])
+        .sort(),
+    ).toEqual([
+      ['event-selected', 'original', 1, 'filedselected'],
+      ['event-selected', 'original', 1, 'waitingselected'],
+    ]);
+    const imports = rows('participant-roster-imports');
+    expect(imports).toHaveLength(1);
+    expect(JSON.parse(String(imports![0]!.rows_json))).toMatchObject([
+      { participantId: 'waitingselected', changes: [{ field: 'teamId', before: 'original', after: 'next' }] },
+    ]);
+    expect(rows('participants')?.map((row) => row.team_id)).toEqual(['next', 'next']);
+  });
+
   it('canonicalizes object keys recursively', () => {
     expect(canonicalJson({ z: 1, a: { y: 2, b: 3 } })).toBe('{"a":{"b":3,"y":2},"z":1}');
   });
