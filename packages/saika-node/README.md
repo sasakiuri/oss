@@ -1267,6 +1267,22 @@ delivery supplies evidence and an observation time within the approved window,
 at or after confirmed receipt by every required recipient. The office can file
 that attestation after expiry. The original approval period stays fixed.
 
+For a conditional copy desk, include a `correction` in the change. Identify the
+initial inspection paper by `findingDigest`, the responsible person by
+`responsiblePersonId`, the reserved corrective filing by `workOrderCaseId` and
+the UTC deadline by `dueAt`. Cite the finding in the frozen case and the manual
+effect. State the outstanding work in `recheckCondition`.
+
+After issuance the assigned person files the work order under a named clerk
+enrollment. Include the finding, the v3 canonical JSON of the issued decision
+and the completion report as documents. The appointed reviewer checks the work
+and files a `STORED` application receipt by the deadline. Its `officeCopyInspection`
+identifies the reviewer's person ID in `verifiedByPersonId`, the inspection time
+in `verifiedAt` and the separate completion and verification documents in
+`completionDigest` and `verificationDigest`. Cite both documents in the receipt.
+The office records actual collection with a later application revision after
+the inspection has been registered and the required notices received.
+
 After checking the actual outcome, record `APPLIED` with the case revision
 after issuance in `resultingRevision`. Include uploaded proof in `evidenceRefs`
 and the official's `personId`, observation time (`observedAt`) and signed-off
