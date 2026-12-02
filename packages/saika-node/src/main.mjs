@@ -73,6 +73,18 @@ export function startNode(filename) {
   config.database = localFile('database');
   config.grants = localFile('grants');
   if (config.authorityApprovals !== undefined) config.authorityApprovals = localFile('authorityApprovals');
+  if (config.directorPublicationSource && config.mode === 'ACTIVE') {
+    const source = config.directorPublicationSource;
+    if (
+      source.meetId !== config.meetId ||
+      typeof source.database !== 'string' ||
+      !source.database ||
+      typeof source.fileIdentity !== 'string' ||
+      !/^\d+:\d+:\d+$/.test(source.fileIdentity)
+    )
+      throw new Error('Register the Director publication source with publication-source.mjs.');
+    config.directorPublicationSource = { database: resolve(base, source.database), fileIdentity: source.fileIdentity };
+  }
   if (config.venueSync !== undefined && config.mode === 'ACTIVE')
     config.venueSync = readVenueConfig(localFile('venueSync'), config);
   const store = new NodeStore(config);

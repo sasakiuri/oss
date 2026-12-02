@@ -4,6 +4,7 @@ import { createServer } from 'node:https';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { coverageReviewPage } from './receipt-coverage.mjs';
+import { publicationStatusResponse } from './publication-source.mjs';
 import { identify } from './auth.mjs';
 import { bindServiceIdentity } from './ledger-format.mjs';
 import { ApiError, problem, resourceRef, validateRecord } from './wire.mjs';
@@ -22,10 +23,10 @@ async function readBody(req, type, limit) {
   return Buffer.concat(chunks, total);
 }
 
-function json(res, status, value) {
+function json(res, status, value, cacheControl = 'no-store') {
   res.writeHead(status, {
     'content-type': 'application/json',
-    'cache-control': 'no-store',
+    'cache-control': cacheControl,
     'x-content-type-options': 'nosniff',
   });
   res.end(JSON.stringify(value));
@@ -180,6 +181,25 @@ export function createNodeServer(config, tls, store) {
               mode: config.mode,
               supportedCommands: store.supportedCommands(principal),
             });
+          if (
+            route === 'publications' &&
+            path.length === 6 &&
+            suffix === 'status' &&
+            principal.permission === 'publication-reader' &&
+            config.mode === 'ACTIVE' &&
+            config.directorPublicationSource
+          ) {
+            const { value, etag, notModified } = publicationStatusResponse(
+              config.directorPublicationSource,
+              principal.meetId,
+              validateRecord('Id', id),
+              req.headers['if-none-match'],
+            );
+            res.setHeader('etag', etag);
+            res.setHeader('vary', 'Authorization');
+            if (notModified) return res.writeHead(304, { 'cache-control': 'private, no-cache' }).end();
+            return json(res, 200, value, 'private, no-cache');
+          }
           if (
             route === 'receipt-coverage-inputs' &&
             path.length === 5 &&

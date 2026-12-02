@@ -3160,3 +3160,10 @@ CREATE VIEW results_book_publication_status AS
           ELSE 'CURRENT' END AS status
       FROM results_book_versions b JOIN results_book_finalizations f ON f.book_id = b.id
       LEFT JOIN results_book_withdrawals w ON w.book_id = b.id;
+
+CREATE VIEW results_book_reader_status AS
+      SELECT championship_id, book_id AS publication_id, status AS current_status,
+        MAX(CASE WHEN status='CURRENT' THEN book_id END) OVER championship AS head_publication_id,
+        CAST((COUNT(*) OVER championship) + (COUNT(*) FILTER (WHERE status='WITHDRAWN') OVER championship) AS TEXT) AS status_revision
+      FROM results_book_publication_status
+      WINDOW championship AS (PARTITION BY championship_id);
