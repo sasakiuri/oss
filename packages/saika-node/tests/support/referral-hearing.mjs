@@ -1055,6 +1055,13 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
     official: { ...official, caseIds: [primary] },
     decisions: [firstDecision, nextDecision],
     specialist,
-    meetingContext: { register, registrar, appointment, manifest: updated, bundle: newBundle },
+    meetingContext: {
+      register,
+      registrar,
+      appointment,
+      manifest: updated,
+      bundle: newBundle,
+      routingPolicy: individual,
+    },
   };
 }

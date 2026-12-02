@@ -13888,6 +13888,130 @@
         "offset"
       ],
       "additionalProperties": false
+    },
+    "DelegationTerms": {
+      "type": "object",
+      "properties": {
+        "delegationId": {
+          "$ref": "#/$defs/Id"
+        },
+        "delegatingPersonId": {
+          "$ref": "#/$defs/Id"
+        },
+        "manifestId": {
+          "$ref": "#/$defs/Id"
+        },
+        "parentGeneration": {
+          "$ref": "#/$defs/Counter"
+        },
+        "delegateGeneration": {
+          "$ref": "#/$defs/Counter"
+        },
+        "manifestRevision": {
+          "$ref": "#/$defs/Counter"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "validFrom": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "sourceDelegationId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mayRedelegate": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "delegationId",
+        "delegatingPersonId",
+        "manifestId",
+        "parentGeneration",
+        "delegateGeneration",
+        "manifestRevision",
+        "scope",
+        "validFrom",
+        "sourceDelegationId",
+        "mayRedelegate"
+      ],
+      "additionalProperties": false
+    },
+    "DelegationRecord": {
+      "type": "object",
+      "properties": {
+        "terms": {
+          "$ref": "#/$defs/DelegationTerms"
+        },
+        "parentAppointmentId": {
+          "$ref": "#/$defs/Id"
+        },
+        "delegateAppointmentId": {
+          "$ref": "#/$defs/Id"
+        },
+        "permittedFunctions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "minItems": 1,
+          "maxItems": 32
+        },
+        "validUntil": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "ruleRefs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RuleRef"
+          },
+          "minItems": 1,
+          "maxItems": 16
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "minItems": 0,
+          "maxItems": 64
+        },
+        "recordedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "recordedByPrincipalId": {
+          "$ref": "#/$defs/Id"
+        },
+        "verifiedByPersonId": {
+          "$ref": "#/$defs/Id"
+        },
+        "authorityId": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "terms",
+        "parentAppointmentId",
+        "delegateAppointmentId",
+        "permittedFunctions",
+        "validUntil",
+        "ruleRefs",
+        "evidenceRefs",
+        "recordedAt",
+        "recordedByPrincipalId",
+        "verifiedByPersonId",
+        "authorityId"
+      ],
+      "additionalProperties": false
     }
   }
 }

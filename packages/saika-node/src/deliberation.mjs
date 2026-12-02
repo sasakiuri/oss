@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { effectiveAppointment } from './delegations.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { createHash } from 'node:crypto';
 import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
@@ -156,14 +157,19 @@ export class DeliberationStore {
     requireValue(row, 'NOT_FOUND', 404);
     return { owner: row.owner, current: this.entries.project(w, JSON.parse(row.record)) };
   }
-  #assignments(w, meet, id, generation = null) {
+  #assignments(w, scope, id, generation = null) {
     const rows = this.db
       .prepare(
-        `SELECT record FROM authority_registry a WHERE workspace=? AND meet=? AND kind='appointments'
+        `SELECT record, EXISTS(SELECT 1 FROM authority_registry d WHERE d.workspace=a.workspace AND d.meet=a.meet
+        AND d.kind='delegations' AND json_extract(d.record,'$.delegateAppointmentId')=a.id) AS delegated
+        FROM authority_registry a WHERE workspace=? AND meet=? AND kind='appointments'
       AND (? IS NULL OR id=?) AND version=COALESCE(?, (SELECT MAX(version) FROM authority_registry b WHERE b.workspace=a.workspace AND b.kind=a.kind AND b.id=a.id))`,
       )
-      .all(w, meet, id ?? null, id ?? null, generation);
-    return rows.map((row) => JSON.parse(row.record));
+      .all(w, scope.meetId, id ?? null, id ?? null, generation);
+    return rows.map(({ record, delegated }) => {
+      const a = JSON.parse(record);
+      return delegated && generation === null ? effectiveAppointment(this.db, w, a, scope, this.clock()) : a;
+    });
   }
   #active(record, scope) {
     const now = this.clock();
@@ -176,7 +182,7 @@ export class DeliberationStore {
     );
   }
   #authorized(w, person, scope, policy, operation) {
-    const valid = this.#assignments(w, scope.meetId).filter((a) => a.personId === person && this.#active(a, scope));
+    const valid = this.#assignments(w, scope).filter((a) => a.personId === person && this.#active(a, scope));
     const caseRead = operation === 'ReadCase';
     return valid.some((a) => {
       if (
@@ -271,7 +277,7 @@ export class DeliberationStore {
       .get(w, caseId, personId);
   }
   #members(w, scope, policy, panel, requireAttendance = true) {
-    const appointments = panel.memberAppointmentIds.map((id) => this.#assignments(w, scope.meetId, id)[0]);
+    const appointments = panel.memberAppointmentIds.map((id) => this.#assignments(w, scope, id)[0]);
     requireValue(
       sameIds(
         panel.appointmentGenerations.map((x) => x.appointmentId),
@@ -360,7 +366,7 @@ export class DeliberationStore {
       policy.approvalMethod === 'DOCUMENTED_EXTERNAL'
     )
       return [];
-    return this.#assignments(w, actor.meetId).filter(
+    return this.#assignments(w, current.scope).filter(
       (app) =>
         app.personId === actor.personId &&
         this.#active(app, current.scope) &&
@@ -597,7 +603,7 @@ export class DeliberationStore {
       )
       .get(w, caseId, decisionId);
     const pin = snapshot ? JSON.parse(snapshot.record) : historicalNoticePolicy(this.db, w, decision, current);
-    const mandates = this.#assignments(w, actor.meetId).filter(
+    const mandates = this.#assignments(w, current.scope).filter(
       (a) => a.personId === actor.personId && this.#active(a, current.scope),
     );
     const recorders = mandates.filter(
@@ -856,11 +862,11 @@ export class DeliberationStore {
     if (op === 'RecordConflictDeclaration' || op === 'ResolveConflictDeclaration') {
       for (const ref of x.evidenceRefs) this.blobs.content(w, actor.principalId, ref.digest, current.scope);
       if (op === 'RecordConflictDeclaration') {
-        const appointment = this.#assignments(w, actor.meetId, x.appointmentId)[0];
+        const appointment = this.#assignments(w, current.scope, x.appointmentId)[0];
         requireValue(appointment && containsScope(appointment.scope, current.scope), 'APPOINTMENT_MISSING');
         requireValue(
           appointment.personId === actor.personId ||
-            this.#assignments(w, actor.meetId).some(
+            this.#assignments(w, current.scope).some(
               (a) =>
                 a.role === 'CLERK' &&
                 a.personId === actor.personId &&
@@ -942,10 +948,10 @@ export class DeliberationStore {
         );
         const oldPin = existing.appointmentGenerations.find((pin) => pin.appointmentId === x.oldAppointmentId);
         requireValue(oldPin, 'APPOINTMENT_GENERATION_STALE');
-        const oldMember = this.#assignments(w, actor.meetId, x.oldAppointmentId, BigInt(oldPin.generation))[0];
+        const oldMember = this.#assignments(w, current.scope, x.oldAppointmentId, BigInt(oldPin.generation))[0];
         requireValue(oldMember, 'APPOINTMENT_MISSING');
         const oldPerson = oldMember.personId;
-        const newMember = this.#assignments(w, actor.meetId, x.newAppointmentId)[0];
+        const newMember = this.#assignments(w, current.scope, x.newAppointmentId)[0];
         requireValue(newMember, 'APPOINTMENT_MISSING');
         p = {
           ...existing,
@@ -1046,7 +1052,7 @@ export class DeliberationStore {
     }
     if (op === 'RecordConsultation') {
       const proposal = get('decision-proposals', x.proposalId);
-      const app = this.#assignments(w, actor.meetId, x.consultedAppointmentId)[0];
+      const app = this.#assignments(w, current.scope, x.consultedAppointmentId)[0];
       requireValue(
         proposal.expectedCaseRevision === current.caseRevision &&
           x.evidenceCutDigest === proposal.evidenceCutDigest &&
@@ -1560,7 +1566,7 @@ export class DeliberationStore {
     ) {
       const { current } = this.#receipt(w, actor, id);
       requireValue(
-        this.#assignments(w, actor.meetId).some(
+        this.#assignments(w, current.scope).some(
           (a) =>
             a.personId === actor.personId &&
             this.#active(a, current.scope) &&

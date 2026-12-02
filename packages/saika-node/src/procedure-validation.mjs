@@ -8,6 +8,19 @@ export function authorityPayloadDigest(value) {
   return 'sha256:' + createHash('sha256').update(bytes).digest('hex');
 }
 
+export function containsScope(parent, child) {
+  const contains = (source, values) => values.length > 0 && values.every((id) => source.includes(id));
+  if (parent.meetId !== child.meetId || (parent.cellIds.length && !contains(parent.cellIds, child.cellIds)))
+    return false;
+  if (parent.coverage === 'MEET') return true;
+  if (child.coverage === 'MEET' || !contains(parent.eventIds, child.eventIds)) return false;
+  if (parent.coverage === 'EVENTS') return true;
+  if (parent.coverage !== child.coverage) return false;
+  return parent.coverage === 'ROUNDS'
+    ? contains(parent.roundIds, child.roundIds)
+    : contains(parent.attemptIds, child.attemptIds);
+}
+
 function orderedPolicyPins(pins) {
   return pins.every((pin, index) => index === 0 || pins[index - 1].policyId < pin.policyId);
 }

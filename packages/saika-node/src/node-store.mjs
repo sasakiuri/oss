@@ -48,6 +48,7 @@ const operationsByPermission = {
     'RegisterProcedureBundle',
     'RegisterOfficialAppointment',
     'EndOfficialAppointment',
+    'RecordDelegation',
   ],
   'case-clerk': ['RecordCaseReceipt', 'RecordAppealReceipt', 'RecordPartySubmission', 'RecordExternalDecisionEvidence'],
 };
