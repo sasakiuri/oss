@@ -85,12 +85,16 @@ function checkClosure(manifest, policies, bundle) {
     );
   }
   for (const policy of bundle.publicationPolicies) {
-    if (policy.archivedSelection)
+    if (policy.archivedSelection) {
+      const openingRules = policy.archivedSelection.openingScoreRules ?? [];
       requireVerified(
         policy.purpose === 'FINAL_RESULTS' &&
+          new Set(openingRules.map((rule) => rule.roundId)).size === openingRules.length &&
+          openingRules.every((rule) => policy.ruleRefs.some((ref) => isDeepStrictEqual(ref, rule.ruleRef))) &&
           policy.ruleRefs.some((ref) => isDeepStrictEqual(ref, policy.archivedSelection.ruleRef)),
         'SELECTION_RULE_NOT_ADOPTED',
       );
+    }
     requireVerified(
       policy.ruleRefs.every((ref) => isAdoptedRuleRef(manifest, ref)),
       'PUBLICATION_RULE_NOT_ADOPTED',
