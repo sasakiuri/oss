@@ -334,6 +334,7 @@ it('shows the named external office and sends the reviewed procedure edition wit
   fireEvent.click(await screen.findByRole('button', { name: current.caseId }));
   fireEvent.click(await screen.findByRole('button', { name: 'Select referral procedure' }));
   expect(screen.getByRole('option', { name: /Inspection office/ })).toHaveValue(policyId);
+  expect(screen.getByText(/Use the original receipt to compare any copies it returns/)).toBeVisible();
   expect(screen.queryByLabelText('Admissibility finding')).toBeNull();
   fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Review the inspection report' } });
   fireEvent.click(screen.getByRole('button', { name: 'Review operation' }));

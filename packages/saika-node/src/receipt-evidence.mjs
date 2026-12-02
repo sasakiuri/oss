@@ -14,6 +14,16 @@ function verifyDocument(submitter, caseId, digest) {
   return submitter.exchange('blobs/' + digest + '/cases/' + caseId, { content: 'digest', expectedDigest: digest });
 }
 
+async function compareDocument(submitter, reference, documentDigest, suppliedDigest) {
+  await verifyDocument(submitter, reference.caseId, documentDigest);
+  return {
+    ...reference,
+    documentDigest,
+    suppliedDigest,
+    comparison: documentDigest === suppliedDigest ? 'MATCH' : 'DIFFERENT_BYTES',
+  };
+}
+
 async function preserve(submitter, file, source, submission, scope) {
   const { expectedDigest } = source;
   try {
@@ -63,10 +73,15 @@ export async function receiptEvidence(action, options) {
   if (action === 'inspect-hold') return inspectHold(options);
   if (!['submit', 'compare'].includes(action) || !options.clerk || !options.submitter || !options.file)
     throw new Error('Use submit or compare with --clerk, --submitter and --file.');
-  if (action === 'submit' && (!options.command || options.case || options.entry))
+  const intake = options['intake-document'];
+  if (action === 'submit' && (!options.command || options.case || options.entry || intake !== undefined))
     throw new Error('Submit requires the reviewed --command file.');
-  if (action === 'compare' && (!options.case || !options.entry || options.command))
-    throw new Error('Compare requires the recorded --case and --entry IDs.');
+  if (
+    action === 'compare' &&
+    (!options.case || (options.entry !== undefined) === (intake !== undefined) || options.command)
+  )
+    throw new Error('Compare requires --case and exactly one of --entry or --intake-document.');
+  if (intake !== undefined) validateRecord('Digest', intake);
   const [clerk, submitter] = await Promise.all([openOfficeClient(options.clerk), openOfficeClient(options.submitter)]);
   for (const field of ['origin', 'workspaceId', 'meetId', 'principalId', 'serverPublicKeySha256']) {
     if (clerk[field] !== submitter[field])
@@ -94,7 +109,10 @@ export async function receiptEvidence(action, options) {
   }
   const receipt = validateRecord(
     'ProcedureCase',
-    readClerkAttribution(await clerk.exchange('resources/cases/' + caseId), 'enteredBy'),
+    readClerkAttribution(
+      await clerk.exchange('resources/cases/' + caseId + (intake ? '?revision=1' : '')),
+      'enteredBy',
+    ),
   );
   if (
     receipt.caseId !== caseId ||
@@ -118,6 +136,16 @@ export async function receiptEvidence(action, options) {
           { cause: error },
         );
       }
+    }
+    if (intake) {
+      if (receipt.caseRevision !== '1' || !receipt.evidenceRefs.some((ref) => ref.digest === intake))
+        throw new Error('The selected document is not attached to the original receipt.');
+      return await compareDocument(
+        submitter,
+        { caseId, receiptNumber: receipt.receiptNumber, caseRevision: receipt.caseRevision },
+        intake,
+        source.expectedDigest,
+      );
     }
     const entryId = validateRecord('Id', options.entry);
     const entry = validateRecord('LedgerOutcome', await clerk.exchange('resources/ledger-outcomes/' + entryId));
@@ -151,14 +179,7 @@ export async function receiptEvidence(action, options) {
       recordedByPersonId: record.recordedByPersonId,
     });
     const documentDigest = documentRef(operation, record);
-    await verifyDocument(submitter, caseId, documentDigest);
-    return {
-      caseId,
-      entryId,
-      documentDigest,
-      suppliedDigest: source.expectedDigest,
-      comparison: documentDigest === source.expectedDigest ? 'MATCH' : 'DIFFERENT_BYTES',
-    };
+    return await compareDocument(submitter, { caseId, entryId }, documentDigest, source.expectedDigest);
   } finally {
     await file.close();
   }
@@ -172,10 +193,18 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     } = parseArgs({
       allowPositionals: true,
       options: Object.fromEntries(
-        ['clerk', 'submitter', 'file', 'command', 'case', 'entry', 'custodian', 'hold', 'upload'].map((key) => [
-          key,
-          { type: 'string' },
-        ]),
+        [
+          'clerk',
+          'submitter',
+          'file',
+          'command',
+          'case',
+          'entry',
+          'intake-document',
+          'custodian',
+          'hold',
+          'upload',
+        ].map((key) => [key, { type: 'string' }]),
       ),
     });
     const result = await receiptEvidence(action, values);
