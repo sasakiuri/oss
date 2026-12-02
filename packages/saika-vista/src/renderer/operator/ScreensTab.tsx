@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 import type { AppState, NodeState, ScreenConfig, ScreenStatus } from '../../shared/model';
-import { defaultConfig, displayConfirmed, VIEW_LABEL } from '../viewModel';
+import { defaultConfig, renderConfirmed, VIEW_LABEL } from '../viewModel';
 
+import { RenderStatus } from './DisplayConfirmation';
 import { ScreenEditor } from './ScreenEditor';
-import { StatusPill } from './StatusPill';
 import type { Run } from './types';
 
 export type ScreenSelection = { nodeId: string; id: string; initial?: ScreenConfig };
@@ -50,9 +50,9 @@ export function ScreensTab({
       {!!screens.length && (
         <div className="screen-summary" aria-label="Screen status">
           <span>
-            Display confirmed{' '}
+            Windows rendered{' '}
             <strong>
-              {screens.filter(({ screen }) => displayConfirmed(screen)).length} / {screens.length}
+              {screens.filter(({ screen }) => renderConfirmed(screen)).length} / {screens.length}
             </strong>
           </span>
           <span>
@@ -134,15 +134,7 @@ export function ScreensTab({
                           {screen.config.selections.length}{' '}
                           {screen.config.selections.length === 1 ? 'source' : 'sources'}
                         </p>
-                        <StatusPill good={displayConfirmed(screen)}>
-                          {!screen.monitorAvailable
-                            ? 'Monitor missing'
-                            : displayConfirmed(screen)
-                              ? screen.config.standby
-                                ? 'On standby'
-                                : 'Displaying'
-                              : 'Display unconfirmed'}
-                        </StatusPill>
+                        <RenderStatus status={screen} />
                       </div>
                     </button>
                     <div className="card-actions">

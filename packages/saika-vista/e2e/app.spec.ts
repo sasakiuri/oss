@@ -113,10 +113,10 @@ test('pairs a source, applies a monitor, renders live targets and restores stand
     await expect(apply).toBeInViewport();
     await apply.click();
     await expect(operator.getByText('No changes', { exact: true })).toBeVisible();
-    await expect(operator.getByRole('status', { name: 'Display status' })).toContainText('Displaying');
-    await operator.getByText('Settings and display confirmation', { exact: true }).click();
-    await expect(operator.getByText('Confirmed v2', { exact: true })).toBeVisible();
-    await operator.getByText('Settings and display confirmation', { exact: true }).click();
+    await expect(operator.getByRole('status', { name: 'Display status' })).toContainText('Audience window rendered');
+    await operator.getByText('Settings and rendering', { exact: true }).click();
+    await expect(operator.getByText('Rendered v2', { exact: true })).toBeVisible();
+    await operator.getByText('Settings and rendering', { exact: true }).click();
     expect(await operator.evaluate(async () => (await window.vista.getState()).local.screens[0]!.config.name)).toBe(
       'East stand',
     );
@@ -129,9 +129,9 @@ test('pairs a source, applies a monitor, renders live targets and restores stand
     await operator.getByLabel('Recent shot count').fill('6');
     await expect(apply).toBeInViewport();
     await apply.click();
-    await operator.getByText('Settings and display confirmation', { exact: true }).click();
-    await expect(operator.getByText('Confirmed v3', { exact: true })).toBeVisible();
-    await operator.getByText('Settings and display confirmation', { exact: true }).click();
+    await operator.getByText('Settings and rendering', { exact: true }).click();
+    await expect(operator.getByText('Rendered v3', { exact: true })).toBeVisible();
+    await operator.getByText('Settings and rendering', { exact: true }).click();
     expect(
       await operator.evaluate(async () => (await window.vista.getState()).local.screens[0]!.config.recentShots),
     ).toBe(6);
@@ -145,8 +145,8 @@ test('pairs a source, applies a monitor, renders live targets and restores stand
     expect(await operator.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await operator.screenshot({ path: join('test-results', 'vista-editor-minimum-scrolled.png') });
     await apply.click();
-    await operator.getByText('Settings and display confirmation', { exact: true }).click();
-    await expect(operator.getByText('Confirmed v4', { exact: true })).toBeVisible();
+    await operator.getByText('Settings and rendering', { exact: true }).click();
+    await expect(operator.getByText('Rendered v4', { exact: true })).toBeVisible();
     expect(
       await operator.evaluate(async () => (await window.vista.getState()).local.screens[0]!.config.recentShots),
     ).toBe(7);

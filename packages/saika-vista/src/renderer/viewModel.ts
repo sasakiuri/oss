@@ -25,8 +25,8 @@ export const VIEW_LABEL: Record<ScreenConfig['view'], string> = {
   ranking: 'Ranking',
   final: 'Final',
 };
-/** Whether the audience window shows the requested revision on a connected monitor. */
-export function displayConfirmed(status: ScreenStatus): boolean {
+/** Whether the audience window acknowledged the current revision and the OS still lists its monitor. */
+export function renderConfirmed(status: ScreenStatus): boolean {
   return status.renderAlive && status.monitorAvailable && status.renderedRevision === status.config.revision;
 }
 /** The entry as shown at `now`: live data received over five seconds ago, or in the future, is stale. */
