@@ -98,6 +98,13 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
   };
   const saveGrants = (...items) => writeFileSync(join(dir, 'grants.json'), JSON.stringify(items));
   saveGrants(grant);
+  await t.test('an office extension request is declined before a ledger is created', () => {
+    for (const plugins of [['unreviewed-paper-index'], { module: 'unreviewed-paper-index' }]) {
+      writeFileSync(filename, JSON.stringify({ ...config, mode: 'ACTIVE', plugins }));
+      assert.throws(() => startNode(filename), /External plugins are disabled/);
+      assert.equal(existsSync(join(dir, config.database)), false);
+    }
+  });
   await start('ACTIVE');
   function call(method, path, body, headers = {}, cert = true) {
     const identity = typeof cert === 'string' ? cert : 'client';
