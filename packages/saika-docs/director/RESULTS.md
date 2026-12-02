@@ -282,6 +282,14 @@ Saika は次の構成条件を検査します。
 
 受取人に冊子の状態を知らせるには、該当する版の「Download status notice」で JSON を保存します。通知には、その冊子の ID、確認時刻、その時点の公開状態、状態の版、現行の冊子 ID が入ります。現行版がない場合、`headPublicationId` は `null` です。決定書の参照と記録者名は Director の撤回記録で確認できます。後日照会を受けたら、新しい通知を保存してください。
 
+v3 の公開状態を照会できる大会では、冊子の受取人も再確認できます。大会事務局から受け取った閲覧用の登録ファイルと冊子の ID を用意し、Saika Node 配布物のルートで次のコマンドを実行してください。
+
+```sh
+node packages/saika-node/src/publication-status.mjs --reader reader.json --publication BOOK_UUID --notice saved-status.json
+```
+
+`BOOK_UUID` を冊子の ID に置き換えます。保存した通知がない場合は `--notice saved-status.json` を省略します。`CONFIRMED` のときは `status.currentStatus` を確認してください。`WITHDRAWN` は撤回済みです。`UNCONFIRMED` のときは、最後の通知を `lastKnown` で確認できます。`lastCheckedAt` は最後に照会できた時刻です。一度も照会できていない場合は `null` です。`--watch` を付けると、切断後も照会を繰り返します。大会が公開状態の照会先を用意していない場合は、事務局に最新の通知を依頼してください。
+
 役員の氏名や所属を探すには、保存した HTML をブラウザーで開き、ページ内検索に登録時の表記を入力してください。
 
 冊子の作成を始めると、その大会の版番号が予約されます。途中で作成が止まると、その番号は欠番になります。署名前に版番号と「Book ID」を確認してください。配布用 PDF では「Results Certification」で同じ ID と版番号を照合できます。

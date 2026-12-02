@@ -1,167 +1,18 @@
 // SPDX-License-Identifier: MIT
 import { readClerkAttribution } from '@sasakiuri/saika-protocol/v3/clerk-attribution';
-import { createHash, X509Certificate } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
-import { open, readFile } from 'node:fs/promises';
-import { request } from 'node:https';
-import { dirname, resolve } from 'node:path';
+import { open } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
-import {
-  checkClientCertificateTime,
-  peerCertificateTimeProblem,
-  serverIdentityOptions,
-} from '@sasakiuri/saika-protocol/v3/node-tls-identity';
-import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+import { checkEnrollment, officeBlobLimit, openOfficeClient, readLocalRecord } from './office-client.mjs';
 import { readCommand, resourceRef, validateRecord } from './wire.mjs';
-
-const wireLimit = 256 * 1024;
-const blobLimit = 512 * 1024 * 1024;
-
-async function readLocalRecord(filename) {
-  const file = await open(filename, constants.O_RDONLY | constants.O_NONBLOCK);
-  try {
-    if (!(await file.stat()).isFile()) throw new Error('Expected a local JSON file.');
-    const bytes = Buffer.alloc(wireLimit + 1);
-    let offset = 0;
-    while (offset < bytes.length) {
-      const { bytesRead } = await file.read(bytes, offset, bytes.length - offset, offset);
-      if (bytesRead === 0) return bytes.subarray(0, offset);
-      offset += bytesRead;
-    }
-    throw new Error('The local JSON file exceeds the wire size limit.');
-  } finally {
-    await file.close();
-  }
-}
-
-function heldUploadReport(headers, receivedSize, receivedDigest) {
-  const uploadState = headers['saika-upload-state'];
-  const expectedDigest = validateRecord('Digest', headers['saika-expected-digest']);
-  const expectedSize = validateRecord('Counter', headers['saika-expected-size']);
-  if (
-    !['OPEN', 'CANCELLED', 'VERIFIED', 'FAILED'].includes(uploadState) ||
-    headers['content-length'] !== String(receivedSize) ||
-    Number(expectedSize) > blobLimit ||
-    receivedSize > Number(expectedSize)
-  )
-    throw new Error('The held upload response has inconsistent state or size.');
-  if (uploadState === 'VERIFIED' && (receivedDigest !== expectedDigest || String(receivedSize) !== expectedSize))
-    throw new Error('Archived bytes failed digest verification.');
-  return { uploadState, expectedDigest, expectedSize, receivedSize: String(receivedSize), receivedDigest };
-}
-
-async function client(filename) {
-  const config = parseWireJson(await readLocalRecord(filename));
-  const origin = new URL(config.origin);
-  if (origin.protocol !== 'https:' || origin.href !== origin.origin + '/') throw new Error('Expected an HTTPS origin.');
-  for (const field of ['workspaceId', 'meetId', 'principalId']) validateRecord('Id', config[field]);
-  const identity = serverIdentityOptions(config.serverPublicKeySha256);
-  const [ca, cert, key, bearer] = await Promise.all(
-    ['caFile', 'certificateFile', 'keyFile', 'bearerTokenFile'].map((field) =>
-      readFile(resolve(dirname(filename), config[field])),
-    ),
-  );
-  const clientCertificate = new X509Certificate(cert);
-  const token = bearer.toString('utf8').trim();
-  if (!/^[A-Za-z0-9._~-]{32,512}$/.test(token)) throw new Error('Invalid local bearer credential.');
-
-  async function exchange(path, { method = 'GET', body, headers, content = 'json', expectedDigest } = {}) {
-    checkClientCertificateTime(clientCertificate);
-    const req = request(new URL('/api/v3/' + path, origin), {
-      method,
-      ca,
-      cert,
-      key,
-      agent: false,
-      minVersion: 'TLSv1.2',
-      rejectUnauthorized: true,
-      ...identity,
-      headers: { authorization: 'Bearer ' + token, 'If-Saika-Principal': config.principalId, ...headers },
-    });
-    req.setTimeout(30000, () => req.destroy(new Error('The connection to the Node timed out.')));
-    const res = await new Promise((resolveResponse, reject) => {
-      req.once('error', (error) => reject(peerCertificateTimeProblem(error) ?? error));
-      req.once('response', resolveResponse);
-      req.end(body);
-    });
-    try {
-      const success = res.statusCode === 200;
-      const data = success && content !== 'json';
-      if (res.headers['content-type']?.split(';')[0] !== (data ? 'application/octet-stream' : 'application/json'))
-        throw new Error('Unexpected Node response type.');
-      const hash = data ? createHash('sha256') : null;
-      const digestOnly = success && (content === 'digest' || content === 'held');
-      const chunks = [];
-      let size = 0;
-      for await (const part of res) {
-        size += part.length;
-        if (size > (digestOnly ? blobLimit : wireLimit)) throw new Error('Node response too large.');
-        hash?.update(part);
-        if (!digestOnly) chunks.push(part);
-      }
-      if (data) {
-        const receivedDigest = 'sha256:' + hash.digest('hex');
-        if (content === 'held') return heldUploadReport(res.headers, size, receivedDigest);
-        if (receivedDigest !== expectedDigest) throw new Error('Archived bytes failed digest verification.');
-      }
-      if (success && content === 'digest') return;
-      const value = parseWireJson(Buffer.concat(chunks, size));
-      if (!success) {
-        validateRecord('Problem', value);
-        const recovery =
-          res.statusCode === 403 && value.code === 'ACCESS_DENIED'
-            ? ' Check the enrollment for this certificate and account before retrying.'
-            : '';
-        throw Object.assign(
-          new Error(`Node declined the request (HTTP ${res.statusCode}, ${value.code}).` + recovery),
-          {
-            status: res.statusCode,
-            code: value.code,
-          },
-        );
-      }
-      return value;
-    } finally {
-      res.destroy();
-    }
-  }
-
-  async function command(cmd, kind, expectedId) {
-    const result = validateRecord(
-      'CommandResult',
-      await exchange('commands', {
-        method: 'POST',
-        body: JSON.stringify(cmd),
-        headers: { 'content-type': 'application/json' },
-      }),
-    );
-    if (
-      result.commandId !== cmd.commandId ||
-      result.operation !== cmd.operation ||
-      result.targetId !== cmd.targetId ||
-      result.phase !== 'COMMITTED' ||
-      !result.resultRef ||
-      result.resultRef.kind !== kind ||
-      (expectedId && result.resultRef.id !== expectedId)
-    )
-      throw new Error('Unexpected command acknowledgement.');
-    return result.resultRef.id;
-  }
-  return {
-    origin: origin.origin,
-    serverPublicKeySha256: config.serverPublicKeySha256,
-    workspaceId: config.workspaceId,
-    meetId: config.meetId,
-    principalId: config.principalId,
-    exchange,
-    command,
-  };
-}
 
 async function measure(file) {
   const stat = await file.stat();
-  if (!stat.isFile() || stat.size > blobLimit) throw new Error('Expected a regular source file of at most 512 MiB.');
+  if (!stat.isFile() || stat.size > officeBlobLimit)
+    throw new Error('Expected a regular source file of at most 512 MiB.');
   const hash = createHash('sha256');
   let size = 0;
   for await (const chunk of file.createReadStream({ autoClose: false, start: 0 })) {
@@ -268,25 +119,13 @@ function documentRef(operation, payload) {
   return references[0].digest;
 }
 
-async function checkEnrollment(reader) {
-  const caps = await reader.exchange('capabilities');
-  if (
-    caps.wireMajor !== 3 ||
-    caps.workspaceId !== reader.workspaceId ||
-    caps.meetId !== reader.meetId ||
-    caps.principalId !== reader.principalId
-  )
-    throw new Error('The enrollment does not match the current Node.');
-  return caps;
-}
-
 async function inspectHold(options) {
   if (!options.custodian || !options.case || !options.hold || !options.upload)
     throw new Error('Use inspect-hold with --custodian, --case, --hold and --upload.');
   const caseId = validateRecord('Id', options.case);
   const holdId = validateRecord('Id', options.hold);
   const uploadId = validateRecord('Id', options.upload);
-  const custodian = await client(options.custodian);
+  const custodian = await openOfficeClient(options.custodian);
   await checkEnrollment(custodian);
   const path = 'resources/evidence-holds/' + holdId;
   const hold = validateRecord('EvidenceHoldRecord', await custodian.exchange(path));
@@ -309,7 +148,7 @@ export async function receiptEvidence(action, options) {
     throw new Error('Submit requires the reviewed --command file.');
   if (action === 'compare' && (!options.case || !options.entry || options.command))
     throw new Error('Compare requires the recorded --case and --entry IDs.');
-  const [clerk, submitter] = await Promise.all([client(options.clerk), client(options.submitter)]);
+  const [clerk, submitter] = await Promise.all([openOfficeClient(options.clerk), openOfficeClient(options.submitter)]);
   for (const field of ['origin', 'workspaceId', 'meetId', 'principalId', 'serverPublicKeySha256']) {
     if (clerk[field] !== submitter[field])
       throw new Error('Both grants must belong to the same Node, workspace, meet and person.');
