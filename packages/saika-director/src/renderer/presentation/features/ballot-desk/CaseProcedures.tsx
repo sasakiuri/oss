@@ -257,7 +257,11 @@ export function CaseProcedures({ session }: { session: BallotSession }) {
   const [next, setNext] = useState<string | null>(null);
   const [record, setRecord] = useState<ProcedureView | null>(null);
   const [operation, setOperation] = useState<Operation | null>(null);
-  const [review, setReview] = useState<{ request: ProcedureRequest; cases: ProcedureView[] } | null>(null);
+  const [review, setReview] = useState<{
+    context: BallotSession['context'];
+    request: ProcedureRequest;
+    cases: ProcedureView[];
+  } | null>(null);
   const pending = review?.request;
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -313,6 +317,7 @@ export function CaseProcedures({ session }: { session: BallotSession }) {
       }
     }
     setReview({
+      context: session.context,
       request: {
         commandId: crypto.randomUUID(),
         expiresAt: new Date(Date.now() + 60000).toISOString(),
@@ -538,6 +543,12 @@ export function CaseProcedures({ session }: { session: BallotSession }) {
               {pending && (
                 <div className="space-y-2">
                   <h3 className="font-semibold">Review {actionName(pending.action.operation).toLowerCase()}</h3>
+                  <section aria-label="Reviewed records desk">
+                    <p>Records desk · {review.context.origin}</p>
+                    {review.context.profileId && <p>Profile · {review.context.profileId}</p>}
+                    <p>Meet · {review.context.meetId}</p>
+                    <p>Receipt · {record.receiptNumber}</p>
+                  </section>
                   {pending.action.operation === 'LinkCases' && (
                     <section aria-label="Cases to link" className="space-y-2">
                       <p>
@@ -581,7 +592,7 @@ export function CaseProcedures({ session }: { session: BallotSession }) {
                     onClick={() =>
                       void run(async () => {
                         const result = unwrapData(
-                          await ballotDeskService.recordProcedure({ context: session.context, request: pending }),
+                          await ballotDeskService.recordProcedure({ context: review.context, request: pending }),
                           'The case acknowledgement is missing.',
                         );
                         await select(result);

@@ -148,6 +148,8 @@ export function identify(req, config) {
   );
   if (!grant || !grant.principalId || !permissions.has(grant.permission)) throw new ApiError(403, 'ACCESS_DENIED');
   const terms = grantTerms(grant);
+  if (req.headers['if-saika-profile'] !== undefined && req.headers['if-saika-profile'] !== config.profileId)
+    throw new ApiError(412, 'PROFILE_CHANGED');
   if (req.headers['if-saika-principal'] !== undefined && req.headers['if-saika-principal'] !== grant.principalId)
     throw new ApiError(412, 'PRINCIPAL_CHANGED');
   if (

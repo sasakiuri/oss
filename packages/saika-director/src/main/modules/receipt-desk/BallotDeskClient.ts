@@ -55,7 +55,11 @@ export class BallotDeskClient {
   async status() {
     const capabilities = await this.connection.capabilities();
     return {
-      context: ballotContext.parse({ ...this.connection.context, personId: this.connection.personId }),
+      context: ballotContext.parse({
+        ...this.connection.context,
+        profileId: capabilities.profileId,
+        personId: this.connection.personId,
+      }),
       mode: capabilities.mode,
     };
   }
@@ -101,7 +105,8 @@ export class BallotDeskClient {
     try {
       response = await this.connection.exchange('/api/v3/commands', command);
     } catch (error) {
-      if (error instanceof NodeProblem) throw new Error('The Node declined the case operation (' + error.code + ').');
+      if (error instanceof NodeProblem && error.code !== 'PROFILE_CHANGED')
+        throw new Error('The Node declined the case operation (' + error.code + ').');
       throw error;
     }
     const ack = z

@@ -167,6 +167,13 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
       .status,
     412,
   );
+  const otherDesk = await call('POST', '/commands', '{}', {
+    'if-saika-profile': randomUUID(),
+    'content-type': 'application/json',
+  });
+  assert.equal(otherDesk.status, 412);
+  assert.equal(otherDesk.body.code, 'PROFILE_CHANGED');
+  assert.equal((await call('GET', '/capabilities', null, { 'if-saika-profile': caps.profileId })).status, 200);
   const uploadId = randomUUID();
   const content = Buffer.from('record');
   const digest = 'sha256:' + sha(content);
