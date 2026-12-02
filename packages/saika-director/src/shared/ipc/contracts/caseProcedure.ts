@@ -83,6 +83,10 @@ export const procedureView = deskReceipt.extend({
   selectedAppealNotice: appealNotice.optional(),
   deskActions: z.object({
     appealSource: appealSource.optional(),
+    appealMeritsHandoff: z.object({ admissionDecisionId: id, policyId: id, policyPin: routingPin }).optional(),
+    rehearingOrder: z
+      .object({ decisionId: id, originalDecisionId: id, unresolvedIssues: z.array(z.string().min(1)).min(1).max(64) })
+      .optional(),
     officeCopyDelivery: z
       .object({
         state: z.enum(['SCHEDULED', 'AWAITING_NOTICE', 'WITHIN_APPROVED_PERIOD', 'EXPIRED', 'REVIEW_REQUIRED']),
