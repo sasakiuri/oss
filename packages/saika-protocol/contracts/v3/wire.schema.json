@@ -3519,6 +3519,30 @@
             "statement"
           ],
           "additionalProperties": false
+        },
+        "officeCopyInspection": {
+          "type": "object",
+          "properties": {
+            "completionDigest": {
+              "$ref": "#/$defs/Digest"
+            },
+            "verificationDigest": {
+              "$ref": "#/$defs/Digest"
+            },
+            "verifiedAt": {
+              "$ref": "#/$defs/Timestamp"
+            },
+            "verifiedByPersonId": {
+              "$ref": "#/$defs/Id"
+            }
+          },
+          "required": [
+            "completionDigest",
+            "verificationDigest",
+            "verifiedAt",
+            "verifiedByPersonId"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -13475,7 +13499,9 @@
                 "AWAITING_NOTICE",
                 "WITHIN_APPROVED_PERIOD",
                 "EXPIRED",
-                "REVIEW_REQUIRED"
+                "REVIEW_REQUIRED",
+                "CORRECTION_REQUIRED",
+                "CORRECTION_OVERDUE"
               ]
             },
             "change": {
@@ -17351,6 +17377,30 @@
         },
         "changeDigest": {
           "$ref": "#/$defs/Digest"
+        },
+        "correction": {
+          "type": "object",
+          "properties": {
+            "findingDigest": {
+              "$ref": "#/$defs/Digest"
+            },
+            "workOrderCaseId": {
+              "$ref": "#/$defs/Id"
+            },
+            "responsiblePersonId": {
+              "$ref": "#/$defs/Id"
+            },
+            "dueAt": {
+              "$ref": "#/$defs/Timestamp"
+            }
+          },
+          "required": [
+            "findingDigest",
+            "workOrderCaseId",
+            "responsiblePersonId",
+            "dueAt"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [

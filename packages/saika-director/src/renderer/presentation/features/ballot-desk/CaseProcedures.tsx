@@ -482,6 +482,13 @@ export function CaseProcedures({ session }: { session: BallotSession }) {
               </p>
               <p>{available.officeCopyDelivery.change.impact}</p>
               <p>Recheck · {available.officeCopyDelivery.change.recheckCondition}</p>
+              {available.officeCopyDelivery.change.correction && (
+                <div>
+                  <p>Correction assigned to {available.officeCopyDelivery.change.correction.responsiblePersonId}</p>
+                  <p>Due {available.officeCopyDelivery.change.correction.dueAt}</p>
+                  <p>Work order {available.officeCopyDelivery.change.correction.workOrderCaseId}</p>
+                </div>
+              )}
               <p className="break-all">Change digest · {available.officeCopyDelivery.change.changeDigest}</p>
             </section>
           ) : null}

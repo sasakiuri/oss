@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
 import { isDeepStrictEqual } from 'node:util';
+import { citedAtFreeze } from './case-entries.mjs';
 import { authorityPayloadDigest as digest, isAdoptedRuleRef } from './procedure-validation.mjs';
 import { ApiError } from './wire.mjs';
 
-export function checkOfficeCopyDelivery(proposal, policy, manifest, now) {
+export function checkOfficeCopyDelivery(proposal, policy, manifest, now, db, workspace, current) {
   for (const effect of proposal.effects) {
     const change = effect.payload.officeCopyDelivery;
     if (!change) continue;
@@ -27,13 +28,74 @@ export function checkOfficeCopyDelivery(proposal, policy, manifest, now) {
       !(Date.parse(change.validFrom) < Date.parse(change.validUntil) && now < Date.parse(change.validUntil))
     )
       throw new ApiError(409, 'OFFICE_COPY_DELIVERY_CHANGE_INVALID');
+    const condition = change.correction;
+    if (
+      condition &&
+      (condition.workOrderCaseId === proposal.caseId ||
+        now > Date.parse(condition.dueAt) ||
+        Date.parse(condition.dueAt) > Date.parse(change.validUntil) ||
+        !effect.payload.evidenceRefs.some((r) => r.kind === 'DOCUMENT' && r.digest === condition.findingDigest) ||
+        !citedAtFreeze(db, workspace, current, proposal, condition.findingDigest))
+    )
+      throw new ApiError(409, 'OFFICE_COPY_FINDING_REQUIRED');
   }
 }
 
-export function officeCopyDeliveryState(change, status, now) {
+export function officeCopyDeliveryState(change, status, now, inspectedAt) {
   if (now >= Date.parse(change.validUntil)) return 'EXPIRED';
   if (status.currentHeadId !== status.decisionId || status.reviewStatus !== 'CURRENT' || status.stayedEffectIds.length)
     return 'REVIEW_REQUIRED';
+  if (change.correction && !(inspectedAt <= now))
+    return now > Date.parse(change.correction.dueAt) ? 'CORRECTION_OVERDUE' : 'CORRECTION_REQUIRED';
   if (now < Date.parse(change.validFrom)) return 'SCHEDULED';
   return status.noticeState === 'RECIPIENTS_CONFIRMED' ? 'WITHIN_APPROVED_PERIOD' : 'AWAITING_NOTICE';
+}
+
+export function officeCopyInspectionTime(db, workspace, decision) {
+  const row = db
+    .prepare(
+      `
+    SELECT entered_at AS recorded
+    FROM procedure_records WHERE workspace=? AND case_id=? AND kind='application-receipts'
+    AND json_extract(record,'$.decisionId')=? AND json_extract(record,'$.effectId')=?
+    AND json_extract(record,'$.status')='STORED' AND json_type(record,'$.officeCopyInspection')='object'
+    ORDER BY rowid LIMIT 1`,
+    )
+    .get(workspace, decision.proposal.caseId, decision.decisionId, decision.proposal.effects[0].effectId);
+  return row && Date.parse(row.recorded);
+}
+
+export function verifyOfficeCopyInspection(db, blobs, workspace, actor, decision, receipt, now) {
+  const condition = decision.proposal.effects[0].payload.officeCopyDelivery?.correction;
+  const inspection = receipt.officeCopyInspection;
+  if (
+    !condition ||
+    receipt.status !== 'STORED' ||
+    decision.recordOrigin !== 'NATIVE_ISSUANCE' ||
+    inspection.verifiedByPersonId !== actor.personId
+  )
+    throw new ApiError(409, 'OFFICE_COPY_INSPECTION_NOT_AUTHORIZED');
+  const row = db
+    .prepare('SELECT owner, record FROM case_receipts WHERE workspace=? AND case_id=?')
+    .get(workspace, condition.workOrderCaseId);
+  const order = row && JSON.parse(row.record);
+  const observed = Date.parse(inspection.verifiedAt);
+  const recorded = Date.parse(now);
+  const sourceDigests = [condition.findingDigest, digest(decision), inspection.completionDigest];
+  const cites = (refs, digest) => refs.some((ref) => ref.kind === 'DOCUMENT' && ref.digest === digest);
+  if (
+    !order ||
+    order.enteredByPersonId !== condition.responsiblePersonId ||
+    !isDeepStrictEqual(order.scope, decision.proposal.scope) ||
+    Date.parse(order.enteredAt) < Date.parse(decision.issuedAt.recordedAt) ||
+    Date.parse(order.enteredAt) > observed ||
+    observed > recorded ||
+    recorded > Date.parse(condition.dueAt) ||
+    new Set([...sourceDigests, inspection.verificationDigest]).size !== 4 ||
+    !sourceDigests.every((hash) => cites(order.evidenceRefs, hash)) ||
+    !cites(receipt.evidenceRefs, inspection.completionDigest) ||
+    !cites(receipt.evidenceRefs, inspection.verificationDigest)
+  )
+    throw new ApiError(409, 'OFFICE_COPY_CORRECTION_PROOF_REQUIRED');
+  for (const hash of sourceDigests) blobs.content(workspace, row.owner, hash, order.scope);
 }

@@ -90,3 +90,21 @@ test('the desk evaluates the start, receipt, review and exact expiry independent
   assert.equal(officeCopyDeliveryState(change, { ...status, stayedEffectIds: ['held'] }, until - 1), 'REVIEW_REQUIRED');
   assert.equal(officeCopyDeliveryState(change, status, until), 'EXPIRED');
 });
+
+test('a served conditional collection point stays on hold until the office inspection is verified', async () => {
+  const { officeCopyDeliveryState } = await import('../src/office-copy-delivery.mjs');
+  const from = Date.parse(change.validFrom);
+  const correction = { dueAt: new Date(from + 60000).toISOString() };
+  const conditional = { ...change, correction };
+  const status = {
+    decisionId: 'd',
+    currentHeadId: 'd',
+    reviewStatus: 'CURRENT',
+    stayedEffectIds: [],
+    noticeState: 'RECIPIENTS_CONFIRMED',
+  };
+  assert.equal(officeCopyDeliveryState(conditional, status, from), 'CORRECTION_REQUIRED');
+  assert.equal(officeCopyDeliveryState(conditional, status, from + 60001), 'CORRECTION_OVERDUE');
+  assert.equal(officeCopyDeliveryState(conditional, status, from + 5000, from + 4000), 'WITHIN_APPROVED_PERIOD');
+  assert.equal(officeCopyDeliveryState(conditional, status, from + 3000, from + 4000), 'CORRECTION_REQUIRED');
+});

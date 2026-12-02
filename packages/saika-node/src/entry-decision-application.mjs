@@ -40,7 +40,8 @@ export function verifyEntryReport({ order, edition, row, previous, venues }) {
       receipt.decisionRevision === order.decisionRevision &&
       receipt.proposalDigest === order.proposalDigest &&
       receipt.targetSetDigest === order.targetSetDigest &&
-      !receipt.manualReconciliation,
+      !receipt.manualReconciliation &&
+      !receipt.officeCopyInspection,
     'ENTRY_APPLICATION_MISMATCH',
   );
   if (previous?.revision === receipt.applicationRevision) {

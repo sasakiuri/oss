@@ -425,10 +425,26 @@ it('shows the collection point, approved period and expiry when reloading the as
     caseId,
     deskActions: { canLink: false, routePolicyIds: [], referralAuthorities: [], officeCopyDelivery: { change, state } },
   });
+  const conditional = record('CORRECTION_REQUIRED');
+  const correction = {
+    findingDigest: 'sha256:' + '2'.repeat(64),
+    dueAt: '2026-12-01T12:10:00Z',
+    responsiblePersonId: crypto.randomUUID(),
+    workOrderCaseId: crypto.randomUUID(),
+  };
   service.cases.mockResolvedValue(wrap({ items: [caseId], next: null }));
   service.procedure
     .mockResolvedValueOnce(wrap(record('AWAITING_NOTICE')))
-    .mockResolvedValueOnce(wrap(record('EXPIRED')));
+    .mockResolvedValueOnce(wrap(record('EXPIRED')))
+    .mockResolvedValueOnce(
+      wrap({
+        ...conditional,
+        deskActions: {
+          ...conditional.deskActions,
+          officeCopyDelivery: { change: { ...change, correction }, state: 'CORRECTION_REQUIRED' },
+        },
+      }),
+    );
   await open();
   fireEvent.click(screen.getByRole('button', { name: 'Manage assigned cases' }));
   fireEvent.click(await screen.findByRole('button', { name: caseId }));
@@ -445,4 +461,9 @@ it('shows the collection point, approved period and expiry when reloading the as
     expect(panel).toHaveTextContent(field);
   fireEvent.click(screen.getByRole('button', { name: 'Reload case' }));
   expect(await screen.findByText('At last load · expired')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Reload case' }));
+  expect(await screen.findByText('At last load · correction required')).toBeVisible();
+  const reloaded = screen.getByRole('region', { name: 'Temporary document copy collection point' });
+  for (const value of [correction.dueAt, correction.workOrderCaseId, correction.responsiblePersonId])
+    expect(reloaded).toHaveTextContent(value);
 });
