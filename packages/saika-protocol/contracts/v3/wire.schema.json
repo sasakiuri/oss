@@ -12467,6 +12467,78 @@
         "canCloseAfterReferral": {
           "type": "boolean",
           "description": "Whether the referral can close without outstanding work."
+        },
+        "appealSource": {
+          "type": "object",
+          "properties": {
+            "caseId": {
+              "$ref": "#/$defs/Id"
+            },
+            "receiptNumber": {
+              "$ref": "#/$defs/Id"
+            },
+            "deadlinePolicy": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/DeadlinePolicy"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "service": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "statusRevision": {
+                      "$ref": "#/$defs/Counter"
+                    },
+                    "noticeState": {
+                      "anyOf": [
+                        {
+                          "enum": [
+                            "PENDING",
+                            "PARTIALLY_RECEIVED",
+                            "RECIPIENTS_CONFIRMED",
+                            "RECIPIENT_REVIEW_REQUIRED"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "noticeIds": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/Id"
+                      },
+                      "minItems": 0,
+                      "maxItems": 1000
+                    }
+                  },
+                  "required": [
+                    "statusRevision",
+                    "noticeState",
+                    "noticeIds"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "caseId",
+            "receiptNumber",
+            "deadlinePolicy",
+            "service"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [

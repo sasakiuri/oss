@@ -60,7 +60,8 @@ export const receiptDeskModule = defineModule({
         ballot(event, context, (client) => client.individualReview(proposalId)),
       issueIndividual: (input, event) => ballot(event, input.context, (client) => client.issueIndividual(input)),
       cases: ({ context, after }, event) => ballot(event, context, (client) => client.cases(after)),
-      procedure: ({ context, caseId }, event) => ballot(event, context, (client) => client.procedure(caseId)),
+      procedure: ({ context, caseId, noticeId }, event) =>
+        ballot(event, context, (client) => client.procedure(caseId, noticeId)),
       recordProcedure: ({ context, request }, event) =>
         ballot(event, context, (client) => client.recordProcedure(request)),
       connect: (event) =>
