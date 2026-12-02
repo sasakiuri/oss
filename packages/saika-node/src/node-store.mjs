@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { createHash } from 'node:crypto';
 import { canonicalizeWireJson } from '@sasakiuri/saika-protocol/v3/json';
+import { ArchivedResultInputs } from './archived-result-inputs.mjs';
 import { AuthorityRegistry } from './authority-registry.mjs';
 import { DeliberationStore } from './deliberation.mjs';
 import { CaseEntries } from './case-entries.mjs';
@@ -24,7 +25,7 @@ import { ApiError, problem, readCommand, resourceRef } from './wire.mjs';
 const operationsByPermission = {
   'result-reviewer': ['ApproveCandidate'],
   'result-publisher': ['IssuePreliminaryResults', 'CertifyFinalResults'],
-  'venue-result-submitter': ['SubmitVenueResult'],
+  'venue-result-submitter': ['SubmitVenueResult', 'ImportManualEvidence', 'CancelJob'],
   'candidate-preparer': ['CreateResultCandidate', 'CancelJob'],
   cashier: ['RecordFeeMovement'],
   'evidence-custodian': ['HoldEvidence', 'ReleaseEvidenceHold'],
@@ -77,8 +78,10 @@ export class NodeStore {
         this.blobs = new BlobStore(db, { readOnly, quotaBytes: config.blobQuotaBytes });
         this.venueResults = new VenueResults(db, this.blobs, config, (edition, entries, actor) => {
           this.deliberations.recordEntryApplications(edition, entries, actor);
+          this.archivedInputs.filed(edition, entries);
           this.certification.venueChanged(edition);
         });
+        this.archivedInputs = new ArchivedResultInputs(db, this.venueResults, readOnly);
         this.coverage = new ReceiptCoverage(db, this.blobs, config);
         this.candidates = new ResultCandidates(db, this, readOnly);
         this.certification = new FinalCertification(this, db, readOnly);
@@ -179,6 +182,12 @@ export class NodeStore {
     if (['result-reviewer', 'result-publisher'].includes(principal.permission))
       this.certification.get(principal, result.resultRef.kind, result.resultRef.id);
     if (principal.permission === 'candidate-preparer') this.candidates.get(principal, 'jobs', result.resultRef.id);
+    if (
+      principal.permission === 'venue-result-submitter' &&
+      ['ImportManualEvidence', 'CancelJob'].includes(result.operation) &&
+      result.resultRef
+    )
+      this.archivedInputs.get(principal, 'jobs', result.resultRef.id);
     if (result.operation === 'SubmitVenueResult') this.venueResults.get(principal, result.targetId);
     if (result.operation === 'ConfirmReceiptCoverage') this.coverage.get(principal, result.targetId);
     if (principal.permission === 'report-official') {
@@ -241,6 +250,10 @@ export class NodeStore {
         ref = this.certification.apply(principal, cmd, bytes, grants);
       } else if (cmd.operation === 'CreateResultCandidate') {
         ref = this.candidates.reserve(principal, cmd, bytes);
+      } else if (cmd.operation === 'ImportManualEvidence') {
+        ref = this.archivedInputs.import(principal, cmd, bytes);
+      } else if (cmd.operation === 'CancelJob' && principal.permission === 'venue-result-submitter') {
+        ref = this.archivedInputs.cancel(principal, cmd, bytes);
       } else if (cmd.operation === 'CancelJob') {
         ref = this.candidates.cancel(principal, cmd, bytes);
       } else if (cmd.operation === 'SubmitVenueResult') {

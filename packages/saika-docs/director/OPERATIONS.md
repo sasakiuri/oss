@@ -487,6 +487,23 @@ node packages/saika-node/src/venue-results-desk.mjs compare-entry --enrollment v
 
 `differences` に変わった項目と訂正前後の値が表示されます。`before` と `after` の受付控えで提出担当者と任命 ID を確認してください。別の訂正文書を根拠にした場合は、各成績版の `sourceDigest` を対応する原資料と照合します。
 
+保存済みの予選原資料を再取得したときは、会場担当者が `ImportManualEvidence` で照合できます。原資料と、対象のエントリー・成績版・原資料の SHA-256 を記した会場成績表（`VenueResultSheet`）を用意します。原資料の SHA-256 は `sourceArtifactDigest`、会場成績表の SHA-256 は `recordManifestDigest` に指定します。`originKind` は `OFFLINE_MEDIA` です。
+
+```sh
+node packages/saika-node/src/venue-results-desk.mjs attach-source --enrollment evidence.json --scope scope.json --command import.json --file archived-original
+node packages/saika-node/src/venue-results-desk.mjs attach-source --enrollment evidence.json --scope scope.json --command import.json --file venue-sheet.json
+node packages/saika-node/src/venue-results-desk.mjs import-source --enrollment venue.json --command import.json
+node packages/saika-node/src/venue-results-desk.mjs input-status --enrollment venue.json --job IMPORT_UUID
+```
+
+控えには受付担当者と任命、対象のエントリー、原資料と成績表の SHA-256、照合した提出版の ID が残ります。`SAME_MEANING` なら承認済みの候補を公表できます。`PENDING` なら、会場担当者が原資料と提出済みの成績を照合してください。該当する訂正版を正式に提出すると、対応する受付だけが `CHANGED_MEANING` になります。本部は同じ範囲の保留がすべて解消してから、新しい候補を確認します。
+
+対応付けに誤りがあったときは、同じ原資料を使った後続の正式な提出版で対象者の成績を確認します。撤回する受付担当者は権限を確認し、`CancelJob` に理由を記入してください。次のコマンドで送信します。控えに `QUARANTINED`、提出版の ID、担当者、理由が残ります。
+
+```sh
+node packages/saika-node/src/venue-results-desk.mjs withdraw-input --enrollment venue.json --command cancel.json
+```
+
 本部では、大会が採用した順位規則に従って同点者を比較します。インナーテンの数やシリーズ順の得点が必要な場合、その値が欠けていると `review` に対象のエントリー ID と理由が表示されます。会場に原資料を照会し、訂正版を受け取ってから新しい候補を作成してください。完全同点を同順位とする規則なら、帳票には同じ順位が記載されます。役員の判断が必要な規則なら、候補の作成は保留になります。
 
 順位表を公表する大会では、候補を作成する前に最終結果の公表手続に閲覧対象と承認人数を登録します。承認者は事務用 Node の `result-candidate-desk.mjs` を使います。`inspect` で候補 ID とダイジェストを確認してください。`export` で帳票を開き、内容を確認してから `approve` で承認します。`club` は承認者 1 人で、同じ人が公表も担当できます。`audited` は別々のアカウントを持つ 2 人の承認が必要です。

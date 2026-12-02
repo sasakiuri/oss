@@ -486,7 +486,7 @@
     "authorizationGuard": "job owner; success already committed cannot be erased",
     "resultSchema": "JobRecord",
     "controlRevisionRequired": false,
-    "status": "IMPLEMENTED_FOR_CANDIDATE_PREPARATION_JOBS"
+    "status": "IMPLEMENTED_FOR_CANDIDATE_PREPARATION_AND_ARCHIVED_INPUT_JOBS"
   },
   "ResolveBlockingCondition": {
     "module": "runtime",
@@ -514,7 +514,7 @@
     "authorizationGuard": "verified importer; quarantine then mapping; cannot forge MEASUREMENT",
     "resultSchema": "JobRecord",
     "controlRevisionRequired": false,
-    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+    "status": "IMPLEMENTED_FOR_MAPPED_OFFLINE_VENUE_RESULT_FILES"
   },
   "RequestNodeShutdown": {
     "module": "lifecycle",

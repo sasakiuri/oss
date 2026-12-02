@@ -112,6 +112,7 @@ export class ResultCandidates {
     return transaction(this.db, () => {
       const plan = this.store.venueResults.plans.get(scopeId);
       if (!plan || !this.store.venueResults.assigned(actor, scopeId)) throw new ApiError(404, 'NOT_FOUND');
+      this.store.archivedInputs.assertResolved(actor.workspaceId, scopeId);
       const pendingProtests = purpose === 'PRELIMINARY_RESULTS' ? new Set() : undefined;
       const caseReview = reviewCases(this.store, actor.workspaceId, plan.scope, pendingProtests);
       const { cutDigest: venueCutDigest, ...sources } = candidateSources(

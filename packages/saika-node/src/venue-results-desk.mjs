@@ -55,6 +55,24 @@ async function compareEntry(client, submissionId, entryId) {
 export async function venueResultsDesk(action, options) {
   const client = await openOfficeClient(options.enrollment);
   const caps = await checkEnrollment(client);
+  async function archiveStatus(id) {
+    const receipt = validateRecord(
+      'ArchivedInputReceipt',
+      await client.exchange('resources/jobs/' + id + '/archived-input'),
+    );
+    const { job, interpretation } = receipt;
+    if (
+      receipt.workspaceId !== client.workspaceId ||
+      receipt.meetId !== client.meetId ||
+      job.jobId !== id ||
+      job.resultRef?.kind !== 'interpretations' ||
+      job.resultRef.id !== interpretation.interpretationId ||
+      interpretation.eventId !== id
+    )
+      throw new Error('Unexpected archive input receipt.');
+    return receipt;
+  }
+  if (action === 'input-status') return archiveStatus(validateRecord('Id', options.job));
   if (action === 'compare-entry')
     return compareEntry(client, validateRecord('Id', options.submission), validateRecord('Id', options.entry));
   if (action === 'entry-order') {
@@ -116,15 +134,28 @@ export async function venueResultsDesk(action, options) {
       throw new Error('The venue input cut differs from the requested basis.');
     return result;
   }
+  if (['import-source', 'withdraw-input'].includes(action)) {
+    const operation = action === 'import-source' ? 'ImportManualEvidence' : 'CancelJob';
+    if (
+      caps.mode !== 'ACTIVE' ||
+      cmd.workspaceId !== client.workspaceId ||
+      cmd.operation !== operation ||
+      !caps.supportedCommands.includes(operation)
+    )
+      throw new Error('An authorized archived input command for this workspace is required.');
+    return archiveStatus(await client.command(cmd, 'jobs', cmd.targetId));
+  }
   if (
     caps.mode !== 'ACTIVE' ||
     cmd.workspaceId !== client.workspaceId ||
-    cmd.operation !== 'SubmitVenueResult' ||
-    cmd.targetId !== cmd.payload.submissionId ||
-    cmd.payload.manifest.meetId !== client.meetId
+    (action === 'attach-source'
+      ? cmd.operation !== 'ImportManualEvidence' || cmd.targetId !== cmd.payload.importId
+      : cmd.operation !== 'SubmitVenueResult' ||
+        cmd.targetId !== cmd.payload.submissionId ||
+        cmd.payload.manifest.meetId !== client.meetId)
   )
     throw new Error('Expected a reviewed venue submission for the active workspace and meet.');
-  if (action === 'attach') {
+  if (action === 'attach' || action === 'attach-source') {
     const scope = validateRecord('Scope', parseWireJson(await readLocalRecord(options.scope)));
     if (
       scope.meetId !== client.meetId ||
@@ -135,6 +166,16 @@ export async function venueResultsDesk(action, options) {
     const file = await open(options.file, constants.O_RDONLY | constants.O_NONBLOCK);
     try {
       const source = await measureOriginal(file);
+      if (action === 'attach-source') {
+        const { sourceArtifactDigest, recordManifestDigest } = cmd.payload;
+        const hash = source.expectedDigest;
+        if (hash !== sourceArtifactDigest && hash !== recordManifestDigest)
+          throw new Error('File does not match the reviewed import command.');
+        const mediaType =
+          hash === recordManifestDigest ? 'application/vnd.saika.venue-results+json' : 'application/octet-stream';
+        await uploadOriginal(client, file, source, cmd, scope, mediaType, cmd.commandId + '/' + hash);
+        return { digest: hash, sizeBytes: source.expectedSize, mediaType };
+      }
       const artifact = cmd.payload.manifest.artifactRefs.find(
         (a) => a.digest === source.expectedDigest && a.sizeBytes === source.expectedSize,
       );
@@ -195,6 +236,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
           'entry',
           'decision',
           'submission',
+          'job',
           'owner-enrollment',
         ].map((k) => [k, { type: 'string' }]),
       ),
@@ -202,6 +244,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const [action] = positionals;
     const fields = {
       status: ['enrollment', 'scope-id'],
+      'attach-source': ['enrollment', 'scope', 'command', 'file'],
+      'import-source': ['enrollment', 'command'],
+      'withdraw-input': ['enrollment', 'command'],
+      'input-status': ['enrollment', 'job'],
       'compare-entry': ['enrollment', 'submission', 'entry'],
       'entry-order': ['enrollment', 'entry', 'decision'],
       attach: ['enrollment', 'scope', 'command', 'file'],
@@ -216,7 +262,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       fields.some((k) => !values[k])
     )
       throw new Error(
-        'Use --enrollment FILE with status --scope-id ID, compare-entry --submission ID --entry ID, entry-order --decision ID --entry ID, attach --scope FILE --command FILE --file ORIGINAL, submit --command FILE, forward --owner-enrollment FILE --command FILE or candidate-sources --command FILE.',
+        'Use --enrollment FILE with attach-source --scope FILE --command FILE --file ORIGINAL, import-source --command FILE, input-status --job ID, withdraw-input --command FILE, status --scope-id ID, compare-entry --submission ID --entry ID, entry-order --decision ID --entry ID, attach --scope FILE --command FILE --file ORIGINAL, submit --command FILE, forward --owner-enrollment FILE --command FILE or candidate-sources --command FILE.',
       );
     console.log(JSON.stringify(await venueResultsDesk(action, values), null, 2));
   } catch (error) {
