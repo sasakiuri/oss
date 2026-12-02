@@ -395,6 +395,10 @@ node packages/saika-node/src/archive.mjs compare-rules ARCHIVE --publication PUB
 
 `changes` には順位が変わる選手のエントリー ID、成績版、公表順位と試算順位が並びます。試算には指定した公表版の成績を使います。同点の解消に役員の判断や追加資料が要る場合は `UNRESOLVED` と理由が表示されます。試算結果は台帳とは別に保管してください。
 
+提出済みの選考名簿を照合するには、正式成績の `publicationId`、`scopeId`、`documentDigest` を JSON に保存します。名簿に記載された出場 ID を配列 `entryIds` に入れてください。
+
+`archive.mjs check-selection ARCHIVE FILED_LIST.json --sha256 LEDGER_SHA256` を実行してください。最終枠で同順位の選手が並んだ場合、順位の付いた選手が定員に足りない場合、または公表時の規則に定員の定めがない場合は、`OFFICIAL_REVIEW_REQUIRED` と理由が表示されます。担当役員は提出済み名簿、正式成績、採用条項を照合してください。
+
 受付用 Node は既存の台帳で受付を再開する前に、書き込み済みの変更を含めて SQLite の整合性と外部キーを検査します。検査に失敗したら、管理者は元の台帳と同じ場所にあるジャーナルを一緒に保全してください。別に控えたハッシュと受付控えでバックアップを照合し、新しいフォルダーに復元して `RECOVERY` モードで記録を確認します。
 
 元台帳とバックアップの保管先を調べるには、archive.mjs の `verify` に `--compare-storage-with 元台帳のパス` を追加してください。`storageComparison.filesystem` が「SAME」なら同じファイルシステム上にあります。「DIFFERENT」でも、1台のディスクを分割している場合があります。独立した保管先として数える前に、実際の媒体と、一方の故障が他方に及ぶ範囲を確認してください。

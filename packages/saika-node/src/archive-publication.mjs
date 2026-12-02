@@ -2,11 +2,15 @@
 import { createHash, createPublicKey } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+import { isDeepStrictEqual } from 'node:util';
+import { reviewFiledSelection } from './archived-selection.mjs';
+import { readQualificationRows, reportLines } from './qualification-table.mjs';
 import { compareArchivedRules } from './archive-rule-comparison.mjs';
 import { BlobStore } from './blob-store.mjs';
 import {
   authorityPayloadDigest as digest,
   candidateMatchesPublication,
+  isAdoptedRuleRef,
   resultIssueFormats,
 } from './procedure-validation.mjs';
 import { qualificationPolicy } from './qualification-standings.mjs';
@@ -180,6 +184,47 @@ function verifyArtifact(parts, artifact) {
 export function comparePublicationRules(db, identity, publicationId, policyBytes) {
   const { r, cut, artifact } = readIssuedPublication(db, identity, publicationId);
   return compareArchivedRules(db, r, cut, artifact, policyBytes);
+}
+
+export function checkArchivedSelection(db, identity, listBytes) {
+  const list = validateRecord('FiledSelectionList', parseWireJson(listBytes));
+  const { r, cut, rules, artifact } = readIssuedPublication(db, identity, list.publicationId);
+  check(
+    r.scope === list.scopeId && artifact.digest === list.documentDigest,
+    'selection list cites a different scope or issued document',
+  );
+  check(cut.purpose === 'FINAL_RESULTS', 'selection review requires issued final standings');
+  const basis = {
+    publicationId: list.publicationId,
+    scopeId: r.scope,
+    edition: r.edition,
+    issuedDocumentDigest: artifact.digest,
+    sourceCutDigest: cut.cutDigest,
+    filedListDigest: 'sha256:' + createHash('sha256').update(listBytes).digest('hex'),
+  };
+  let terms;
+  for (const dep of rules) {
+    const bundle = readBundle(db, r.workspace, r.meet, dep.procedureBundleDigest);
+    const policies = bundle.publicationPolicies.filter((p) => p.purpose === cut.purpose);
+    const [policy] = policies;
+    check(
+      policies.length === 1 &&
+        policy.policyId === cut.procedure.policyId &&
+        digest(policy) === cut.procedure.policyDigest,
+      'issued publication policy differs',
+    );
+    if (!policy.archivedSelection)
+      return { ...basis, state: 'OFFICIAL_REVIEW_REQUIRED', reason: 'NO_ADOPTED_SELECTION_TERMS' };
+    terms = validateRecord('ArchivedSelectionTerms', policy.archivedSelection);
+    check(
+      policy.ruleRefs.some((ref) => isDeepStrictEqual(ref, terms.ruleRef)) &&
+        isAdoptedRuleRef({ documents: dep.documents }, terms.ruleRef),
+      'selection clause differs from the issued adoption',
+    );
+  }
+  check(terms, 'missing adopted selection policy');
+  const rows = readQualificationRows(reportLines(candidateChunks(db, r.job)));
+  return { ...basis, ruleRef: terms.ruleRef, ...reviewFiledSelection(rows.values(), terms.places, list.entryIds) };
 }
 
 export function replayArchivedPublication(db, identity, publicationId) {

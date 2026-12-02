@@ -84,11 +84,18 @@ function checkClosure(manifest, policies, bundle) {
         ref.applicabilityId === source.applicabilityId,
     );
   }
-  for (const policy of bundle.publicationPolicies)
+  for (const policy of bundle.publicationPolicies) {
+    if (policy.archivedSelection)
+      requireVerified(
+        policy.purpose === 'FINAL_RESULTS' &&
+          policy.ruleRefs.some((ref) => isDeepStrictEqual(ref, policy.archivedSelection.ruleRef)),
+        'SELECTION_RULE_NOT_ADOPTED',
+      );
     requireVerified(
       policy.ruleRefs.every((ref) => isAdoptedRuleRef(manifest, ref)),
       'PUBLICATION_RULE_NOT_ADOPTED',
     );
+  }
   const fees = bundle.feePolicies ?? [];
   for (const fee of fees)
     requireVerified(
