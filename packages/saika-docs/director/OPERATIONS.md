@@ -415,6 +415,14 @@ node packages/saika-node/src/archive.mjs compare-rules ARCHIVE --publication PUB
 
 選考の根拠にした成績が訂正された場合は、訂正後のバックアップを指定し、同じコマンドに `--check-current` を追加してください。訂正の審理中は、確認を保留した理由と元の成績による照合結果が表示されます。新しい最終成績が公表された後は、提出済みの同じ名簿を新旧の成績で照合できます。根拠にした版が替わった場合は、該当者が同じでも、名簿と両方の照合結果を役員の再確認に回してください。
 
+罰点の訂正が団体順位や提出済みの選考名簿にも及ぶ場合は、訂正前後の団体成績表を用意します。両方の表に、参照した正式な個人成績の `scopeId`、`publicationId`、`documentDigest` を記入してください。各団体の `teamId`、順位 `rank`、0.1 点単位の合計 `totalX10` と、集計対象の各選手の `entryId`、`resultRevisionId` を記録します。
+
+```bash
+node packages/saika-node/src/archive.mjs compare-ranking-papers BACKUP FILED_LIST ORIGINAL_TEAMS REVISED_TEAMS --sha256 BACKUP_SHA256
+```
+
+訂正後の最終成績が公表されると、個人の順位・得点・成績版の変更と、再確認が必要な団体を照合できます。団体の順位と得点は提出された各表の記載値です。合計点が変わらず順位だけが動いた団体も確認してください。順位、得点、構成員の記載が不足した団体は `incompleteTeams` に表示されます。照合結果と新旧の団体成績表、選考名簿を審査案件に添付してください。
+
 失格の正式判断を受けて、個人成績表、団体成績表、選考名簿を再確認する場合は、帳票ごとに審査案件を登録します。各案件の `eligibilityReview` に判断の ID・版・ダイジェスト、出場 ID、帳票の種類、原本のダイジェストを記入し、該当する帳票を添付してください。受付後、事務用 Node の配布先で次のコマンドを実行します。
 
 ```bash

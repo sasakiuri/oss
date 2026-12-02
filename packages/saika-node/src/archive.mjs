@@ -140,6 +140,7 @@ function inspectDatabase(
     publicDecisionId,
     eligibilitySource,
     selectionList,
+    teamPapers,
     checkCurrent,
     officeCloseout,
   } = {},
@@ -182,7 +183,9 @@ function inspectDatabase(
         verifiedBlobs,
       },
       ...(officeCloseout && { officeInventory: archivedOfficeInventory(db, identity) }),
-      ...(selectionList && { selection: checkArchivedSelection(db, identity, selectionList, checkCurrent) }),
+      ...(selectionList && {
+        selection: checkArchivedSelection(db, identity, selectionList, checkCurrent, teamPapers),
+      }),
       ...(eligibilitySource && { eligibilityReviews: readEligibilityReviews(db, identity, eligibilitySource) }),
       ...(publicDecisionId && { publicRuling: readPublicRuling(db, identity, publicDecisionId) }),
       ...(origin && { register: readArchivedOrigin(db, identity, origin) }),
@@ -626,15 +629,18 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       const inspect = command === 'inspect-return' ? inspectVenueReturn : inspectResultCopy;
       result = await inspect(args[0], values.paper, values['document-sha256']);
     } else if (
-      command === 'check-selection' &&
-      args.length === 2 &&
+      ((command === 'check-selection' && args.length === 2) ||
+        (command === 'compare-ranking-papers' && args.length === 4)) &&
       !values.decision.length &&
       !values.receipt.length
     ) {
       const selectionList = await readLocalRecord(args[1]);
       const { manifest, selection } = await inspectArchive(args[0], values.sha256, [], [], {
         selectionList,
-        checkCurrent: values['check-current'],
+        checkCurrent: values['check-current'] || command === 'compare-ranking-papers',
+        ...(command === 'compare-ranking-papers' && {
+          teamPapers: await Promise.all(args.slice(2).map((file) => readLocalRecord(file))),
+        }),
       });
       result = { archivedAt: manifest.createdAt, archiveSha256: manifest.file.sha256, ...selection };
       if (selection.state !== 'CONSISTENT_WITH_ISSUED_RANKS') process.exitCode = 2;
@@ -746,7 +752,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       }
     } else
       throw new Error(
-        'Usage: archive.mjs create DATABASE NEW_DIRECTORY | eligibility-reviews ARCHIVE DECISION_ID ENTRY_ID [--sha256 DIGEST] | public-ruling ARCHIVE DECISION_ID [--sha256 DIGEST] | check-selection ARCHIVE FILED_LIST.json [--sha256 DIGEST] [--check-current] | inspect-return SHEET.json [--paper FILE] [--document-sha256 DIGEST] | inspect-result REPORT.html [--paper FILE] [--document-sha256 DIGEST] | compare-rules ARCHIVE --publication ID --policy FILE [--sha256 DIGEST] [--document-sha256 DIGEST] | compare-origin SENDER RECEIVER --origin NODE_ID --epoch STORE_EPOCH [--origin-key PUBLIC.pem] [--sha256 SENDER_DIGEST] [--other-sha256 RECEIVER_DIGEST] | compare-case LEFT RIGHT --case CASE_ID [--sha256 LEFT_DIGEST] [--other-sha256 RIGHT_DIGEST] | compare-records ARCHIVE [--sha256 DIGEST] [--receipt FILE] [--decision FILE] | verify ARCHIVE [--publication ID [--document-sha256 DIGEST]] [--compare-storage-with DATABASE] [--sha256 DIGEST] [--decision FILE] [--receipt FILE] | restore ARCHIVE NEW_DIRECTORY [--sha256 DIGEST] [--decision FILE] [--receipt FILE]',
+        'Usage: archive.mjs create DATABASE NEW_DIRECTORY | eligibility-reviews ARCHIVE DECISION_ID ENTRY_ID [--sha256 DIGEST] | public-ruling ARCHIVE DECISION_ID [--sha256 DIGEST] | compare-ranking-papers ARCHIVE FILED_LIST ORIGINAL_TEAMS REVISED_TEAMS [--sha256 DIGEST] | check-selection ARCHIVE FILED_LIST.json [--sha256 DIGEST] [--check-current] | inspect-return SHEET.json [--paper FILE] [--document-sha256 DIGEST] | inspect-result REPORT.html [--paper FILE] [--document-sha256 DIGEST] | compare-rules ARCHIVE --publication ID --policy FILE [--sha256 DIGEST] [--document-sha256 DIGEST] | compare-origin SENDER RECEIVER --origin NODE_ID --epoch STORE_EPOCH [--origin-key PUBLIC.pem] [--sha256 SENDER_DIGEST] [--other-sha256 RECEIVER_DIGEST] | compare-case LEFT RIGHT --case CASE_ID [--sha256 LEFT_DIGEST] [--other-sha256 RIGHT_DIGEST] | compare-records ARCHIVE [--sha256 DIGEST] [--receipt FILE] [--decision FILE] | verify ARCHIVE [--publication ID [--document-sha256 DIGEST]] [--compare-storage-with DATABASE] [--sha256 DIGEST] [--decision FILE] [--receipt FILE] | restore ARCHIVE NEW_DIRECTORY [--sha256 DIGEST] [--decision FILE] [--receipt FILE]',
       );
     console.log(JSON.stringify(result, null, 2));
   } catch (error) {
