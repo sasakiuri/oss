@@ -36,6 +36,7 @@ export interface ResultsBookCommands {
       recipientSystem: string;
     },
   ) => Promise<boolean>;
+  recordAward: (input: Input<typeof resultsBooksService.recordAward>) => Promise<boolean>;
   recordTransferEvent: (input: Input<typeof resultsBooksService.recordTransferEvent>) => Promise<boolean>;
   recordCorrectionNotice: (input: Input<typeof resultsBooksService.recordCorrectionNotice>) => Promise<boolean>;
   withdrawBook: (input: Input<typeof resultsBooksService.withdrawBook>) => Promise<boolean>;
@@ -131,6 +132,7 @@ export function useResultsBookWorkspace(championshipId: string) {
           URL.revokeObjectURL(url);
         }
       }),
+    recordAward: (input) => mutate(() => resultsBooksService.recordAward({ championshipId, ...input })),
     recordTransferEvent: (input) => mutate(() => resultsBooksService.recordTransferEvent({ championshipId, ...input })),
     recordCorrectionNotice: (input) =>
       mutate(() => resultsBooksService.recordCorrectionNotice({ championshipId, ...input })),
