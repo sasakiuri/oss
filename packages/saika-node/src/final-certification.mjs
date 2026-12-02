@@ -3,18 +3,29 @@ import { createHash } from 'node:crypto';
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { resultGrantDigest } from './auth.mjs';
 import { approvedAction, requireAppointment } from './authority-registry.mjs';
-import { authorityPayloadDigest as digest, containsScope } from './procedure-validation.mjs';
-import { candidateChunks, reviewCases } from './result-candidates.mjs';
+import {
+  authorityPayloadDigest as digest,
+  containsScope,
+  candidateMatchesPublication,
+  resultIssueFormats,
+} from './procedure-validation.mjs';
+import { candidateChunks } from './result-candidates.mjs';
+import { checkResultCases, reviewCases } from './result-case-review.mjs';
 import { publicationStatusResponse } from './publication-source.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 
 function check(condition, code, status = 409) {
   if (!condition) throw new ApiError(status, code);
 }
-const resources = {
-  'candidate-approvals': 'candidate_approvals',
-  'final-certifications': 'final_certifications',
-};
+// Historical final receipts omit publicationPurpose. Both issue operations share one immutable publication series.
+function resourceSelection(kind) {
+  if (kind === 'candidate-approvals') return 'candidate_approvals WHERE workspace=? AND scope=?';
+  const table = 'final_certifications WHERE workspace=? AND scope=?';
+  if (kind === 'preliminary-issues')
+    return table + " AND json_extract(record,'$.publicationPurpose')='PRELIMINARY_RESULTS'";
+  if (kind === 'final-certifications') return table + " AND json_extract(record,'$.publicationPurpose') IS NULL";
+  throw new ApiError(404, 'NOT_FOUND');
+}
 const official = (actor) => ['result-reviewer', 'result-publisher'].includes(actor.permission);
 function validGrant(grants, pin, permission, now) {
   const g = grants.find((item) => item.grantId === pin.grantId);
@@ -46,7 +57,7 @@ export class FinalCertification {
         CREATE TABLE IF NOT EXISTS result_publication_outbox(workspace TEXT NOT NULL,scope TEXT NOT NULL,
         revision INTEGER NOT NULL,head TEXT NOT NULL,state TEXT NOT NULL,cause TEXT NOT NULL,
         PRIMARY KEY(workspace,scope,revision),FOREIGN KEY(workspace,head) REFERENCES final_certifications(workspace,id)) STRICT;`);
-      for (const table of [...Object.values(resources), 'result_publication_outbox'])
+      for (const table of ['candidate_approvals', 'final_certifications', 'result_publication_outbox'])
         for (const op of ['UPDATE', 'DELETE'])
           db.exec(`CREATE TRIGGER IF NOT EXISTS immutable_${table}_${op} BEFORE ${op} ON ${table}
           BEGIN SELECT RAISE(ABORT,'Immutable publication history'); END;`);
@@ -80,7 +91,10 @@ export class FinalCertification {
     const candidate = JSON.parse(r.record),
       cut = JSON.parse(r.cut);
     check(
-      candidate.publicationPurpose === 'FINAL_RESULTS' && cut.procedure.resultRelease && cut.qualification,
+      ['FINAL_RESULTS', 'PRELIMINARY_RESULTS'].includes(candidate.publicationPurpose) &&
+        candidate.publicationPurpose === cut.purpose &&
+        cut.procedure.resultRelease &&
+        cut.qualification,
       'NOT_FOUND',
       404,
     );
@@ -90,12 +104,9 @@ export class FinalCertification {
   get(actor, kind, id) {
     check(this.available && this.assigned(actor), 'NOT_FOUND', 404);
     if (kind === 'result-candidates') return this.candidate(actor, id).candidate;
-    const table = resources[kind];
-    const row =
-      table &&
-      this.db
-        .prepare(`SELECT record FROM ${table} WHERE workspace=? AND scope=? AND id=?`)
-        .get(actor.workspaceId, actor.scopeId, id);
+    const row = this.db
+      .prepare(`SELECT record FROM ${resourceSelection(kind)} AND id=?`)
+      .get(actor.workspaceId, actor.scopeId, id);
     check(row, 'NOT_FOUND', 404);
     return JSON.parse(row.record);
   }
@@ -106,7 +117,7 @@ export class FinalCertification {
       kind === 'result-candidates'
         ? `SELECT r.candidate AS id FROM candidate_reservations r JOIN result_candidates c USING(job)
       WHERE r.workspace=? AND r.scope=? AND json_extract(c.record,'$.result.resultRelease.audience')='ENROLLED_MEET_READERS' AND r.candidate>? ORDER BY r.candidate LIMIT ?`
-        : `SELECT id FROM ${resources[kind]} WHERE workspace=? AND scope=? AND id>? ORDER BY id LIMIT ?`;
+        : `SELECT id FROM ${resourceSelection(kind)} AND id>? ORDER BY id LIMIT ?`;
     return this.db
       .prepare(sql)
       .all(actor.workspaceId, actor.scopeId, after ?? '', limit)
@@ -135,14 +146,12 @@ export class FinalCertification {
     );
     const { workspaceId, scopeId, scopeDigest, personId, principalId, grantId, grantDigest } = actor;
     const coverage = cut.receipt.coverageId;
-    const current = this.store.candidates.currentInput(actor, scopeId, 'FINAL_RESULTS', coverage);
+    const current = this.store.candidates.currentInput(actor, scopeId, cut.purpose, coverage);
     check(
-      current.cut.cutDigest === cut.cutDigest &&
-        current.dependencyRevision === candidate.dependencyRevision &&
-        current.cut.caseReview.unresolved === '0' &&
-        current.cut.caseReview.applicationPending === '0',
+      current.cut.cutDigest === cut.cutDigest && current.dependencyRevision === candidate.dependencyRevision,
       'CANDIDATE_DEPENDENCIES_CHANGED',
     );
+    checkResultCases(current.cut);
     const revision = this.db
       .prepare(
         'SELECT CAST(publication_revision AS TEXT) AS revision FROM result_publication_series WHERE workspace=? AND scope=?',
@@ -177,6 +186,7 @@ export class FinalCertification {
       return resourceRef('candidate-approvals', cmd.targetId);
     }
 
+    check(candidateMatchesPublication(cmd, candidate), 'PUBLICATION_PURPOSE_MISMATCH');
     check(cmd.targetId === candidate.plannedPublicationId, 'PUBLICATION_RESERVATION_MISMATCH');
     check(cmd.payload.expectedPublicationRevision === revision, 'PUBLICATION_REVISION_CHANGED');
     check(cmd.payload.caseCoverageId === coverage, 'RECEIPT_COVERAGE_CHANGED');
@@ -214,7 +224,9 @@ export class FinalCertification {
     }
     const resultRelease = cut.procedure.resultRelease;
     const approvals = this.approvals(actor, candidate, scope, resultRelease.profile, grants, now);
-    const receipt = validateRecord('FinalCertificationRecord', {
+    const format = resultIssueFormats[cmd.operation];
+    const receipt = validateRecord(format.schema, {
+      ...(cmd.operation === 'IssuePreliminaryResults' && { publicationPurpose: cut.purpose }),
       publicationId: cmd.targetId,
       candidateId: candidate.candidateId,
       candidateDigest,
@@ -245,36 +257,31 @@ export class FinalCertification {
       bytes,
     );
     this.advance(workspaceId, scopeId, revision, cmd.targetId, 'CURRENT', cmd.commandId);
-    return resourceRef('final-certifications', cmd.targetId);
+    return resourceRef(format.kind, cmd.targetId);
   }
 
   authorityEvidence(actor, cmd, pin, scope) {
     const { workspaceId, principalId } = actor;
+    const { mediaType } = resultIssueFormats[cmd.operation];
     const upload = this.db
       .prepare(
         `SELECT expected_digest AS digest,scope FROM blob_uploads WHERE workspace=? AND owner=? AND upload_id=? AND state='VERIFIED'
-      AND media_type='application/vnd.saika.final-result-authority+json'`,
+      AND media_type=?`,
       )
-      .get(workspaceId, principalId, cmd.payload.authorityEvidenceId);
+      .get(workspaceId, principalId, cmd.payload.authorityEvidenceId, mediaType);
     check(
       upload &&
         containsScope(JSON.parse(upload.scope), scope) &&
         pin.evidenceRefs.some((ref) => ref.digest === upload.digest),
       'CERTIFICATION_EVIDENCE_REQUIRED',
     );
-    const file = this.store.blobs.content(
-      workspaceId,
-      principalId,
-      upload.digest,
-      scope,
-      'application/vnd.saika.final-result-authority+json',
-    );
+    const file = this.store.blobs.content(workspaceId, principalId, upload.digest, scope, mediaType);
     check(file.size <= 262144, 'CERTIFICATION_EVIDENCE_INVALID');
     const bytes = Buffer.concat([...file.chunks]);
     check('sha256:' + createHash('sha256').update(bytes).digest('hex') === upload.digest, 'STORAGE_FAULT', 503);
     let statement;
     try {
-      statement = validateRecord('FinalResultAuthorityStatement', parseWireJson(bytes));
+      statement = validateRecord('ResultAuthorityStatement', parseWireJson(bytes));
     } catch {
       throw new ApiError(422, 'CERTIFICATION_EVIDENCE_INVALID');
     }

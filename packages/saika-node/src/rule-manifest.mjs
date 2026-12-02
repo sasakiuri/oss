@@ -308,6 +308,10 @@ export function resolvePublicationBasis(db, workspace, scope, basis, purpose) {
           requiredOfficialRoles: publicationPolicy.policy.requiredOfficialRoles,
         }
       : {}),
+    ...(purpose === 'PRELIMINARY_RESULTS' && {
+      allowAnnotatedUnresolvedProtests: publicationPolicy.policy.allowAnnotatedUnresolvedProtests,
+      requireAllRelatedDecisionEffectsApplied: publicationPolicy.policy.requireAllRelatedDecisionEffectsApplied,
+    }),
     policyId: publicationPolicy.id,
     policyDigest: publicationPolicy.digest,
     procedureDigest: authorityPayloadDigest(procedurePins),

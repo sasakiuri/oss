@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
+import { reviewCases } from './result-case-review.mjs';
 import { resolvePublicationBasis } from './rule-manifest.mjs';
 import { ApiError } from './wire.mjs';
 
@@ -10,7 +11,7 @@ const reviewable = new Set([
   'PUBLICATION_ENGINE_NOT_ADOPTED',
 ]);
 
-export function candidateSources(store, actor, scopeId, purpose, caseCoverageId) {
+export function candidateSources(store, actor, scopeId, purpose, caseCoverageId, pendingProtests) {
   const { db, coverage, venueResults } = store;
   if (
     !['candidate-preparer', 'result-reviewer', 'result-publisher'].includes(actor.permission) ||
@@ -21,7 +22,7 @@ export function candidateSources(store, actor, scopeId, purpose, caseCoverageId)
   if (!db.isTransaction) {
     db.exec('BEGIN');
     try {
-      const result = candidateSources(store, actor, scopeId, purpose, caseCoverageId);
+      const result = candidateSources(store, actor, scopeId, purpose, caseCoverageId, pendingProtests);
       db.exec('COMMIT');
       return result;
     } catch (error) {
@@ -52,7 +53,18 @@ export function candidateSources(store, actor, scopeId, purpose, caseCoverageId)
     else {
       if (ruleStatus !== 'MATCHED') issues.push('RULE_BASIS_DIFFERS');
       if (reported !== venue.entries.size) issues.push('MISSING_ENTRIES');
-      if (record.unresolvedCaseCount !== '0') issues.push('VENUE_CASES_REQUIRE_REVIEW');
+      if (record.unresolvedCaseCount !== '0') {
+        if (purpose === 'PRELIMINARY_RESULTS' && procedure?.allowAnnotatedUnresolvedProtests && !pendingProtests) {
+          pendingProtests = new Set();
+          reviewCases(store, actor.workspaceId, plan.scope, pendingProtests);
+        }
+        if (
+          !procedure?.allowAnnotatedUnresolvedProtests ||
+          !pendingProtests ||
+          !venueResults.hasOnlyRegisteredProtests(actor.workspaceId, record, pendingProtests)
+        )
+          issues.push('VENUE_CASES_REQUIRE_REVIEW');
+      }
     }
     if (!issues.length && procedure && receipt.dependency) submissions.push(record.submissionId);
     sources.push({

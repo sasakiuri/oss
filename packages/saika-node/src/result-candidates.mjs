@@ -2,20 +2,27 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { setImmediate as nextTurn } from 'node:timers/promises';
-import { applicationConfirmed } from './case-disposition.mjs';
+import { checkResultCases, reviewCases } from './result-case-review.mjs';
 import { candidateSources } from './candidate-sources.mjs';
 import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
 import { qualificationPolicy, qualificationStandings } from './qualification-standings.mjs';
+import { preliminaryStandings } from './preliminary-standings.mjs';
 import { venueBulletin } from './venue-bulletin.mjs';
 import { ApiError, problem, resourceRef, validateRecord } from './wire.mjs';
 
-const rendererDigest = (name) =>
-  'sha256:' +
-  createHash('sha256')
-    .update(readFileSync(new URL(name, import.meta.url)))
-    .digest('hex');
+function rendererDigest(...files) {
+  const hash = createHash('sha256');
+  for (const file of files) hash.update(readFileSync(new URL(file, import.meta.url)));
+  return 'sha256:' + hash.digest('hex');
+}
 const informationRenderer = rendererDigest('./venue-bulletin.mjs');
 const qualificationRenderer = rendererDigest('./qualification-standings.mjs');
+const preliminaryRenderer = rendererDigest('./preliminary-standings.mjs', './qualification-standings.mjs');
+function rendererFor(cut) {
+  if (cut.purpose === 'PRELIMINARY_RESULTS') return { digest: preliminaryRenderer, document: preliminaryStandings };
+  if (cut.qualification) return { digest: qualificationRenderer, document: qualificationStandings };
+  return { digest: informationRenderer, document: venueBulletin };
+}
 const mediaType = 'text/html; charset=utf-8';
 
 function transaction(db, action) {
@@ -29,64 +36,6 @@ function transaction(db, action) {
     if (db.isTransaction) db.exec('ROLLBACK');
     throw error;
   }
-}
-
-// Each dimension can rule out overlap only when both records restrict it.
-function overlaps(a, b) {
-  const disjoint = (left, right) => left.length && right.length && !left.some((id) => right.includes(id));
-  return (
-    a.meetId === b.meetId &&
-    !disjoint(a.cellIds, b.cellIds) &&
-    !(a.coverage !== 'MEET' && b.coverage !== 'MEET' && disjoint(a.eventIds, b.eventIds)) &&
-    !(a.coverage === 'ROUNDS' && b.coverage === 'ROUNDS' && disjoint(a.roundIds, b.roundIds)) &&
-    !(a.coverage === 'TARGETS' && b.coverage === 'TARGETS' && disjoint(a.attemptIds, b.attemptIds))
-  );
-}
-
-export function reviewCases(store, workspace, scope) {
-  const hash = createHash('sha256');
-  let count = 0,
-    unresolved = 0,
-    applicationPending = 0;
-  const status = store.db
-    .prepare(`SELECT record FROM procedure_records WHERE workspace=? AND case_id=? AND kind=? AND id=?
-    ORDER BY version DESC LIMIT 1`);
-  const receipts = store.db.prepare(
-    'SELECT record FROM case_receipts WHERE workspace=? AND meet_id=? ORDER BY case_id',
-  );
-  for (const { record } of receipts.iterate(workspace, scope.meetId)) {
-    const receipt = JSON.parse(record);
-    if (!overlaps(scope, receipt.scope)) continue;
-    const filing = store.entries.project(workspace, receipt);
-    const decision = filing.decisionHeadId;
-    const read = (kind) => JSON.parse(status.get(workspace, filing.caseId, kind, decision)?.record ?? 'null');
-    const current = decision ? read('decision-status') : null,
-      outbox = decision ? read('decision-outbox') : null;
-    if (
-      filing.lifecycle !== 'CLOSED' ||
-      filing.closureRecord?.closure !== 'RESOLVED' ||
-      (current && ['UNDER_APPEAL', 'REVIEW_REQUIRED'].includes(current.reviewStatus))
-    )
-      unresolved++;
-    if (decision && (!current || !outbox || !applicationConfirmed(decision, current, outbox))) applicationPending++;
-    hash.update(
-      digest({
-        caseId: filing.caseId,
-        revision: filing.caseRevision,
-        caseDigest: filing.caseDigest,
-        decision,
-        currentStatus: current ? digest(current) : null,
-        application: outbox ? digest(outbox) : null,
-      }),
-    );
-    count++;
-  }
-  return {
-    count: String(count),
-    unresolved: String(unresolved),
-    applicationPending: String(applicationPending),
-    digest: 'sha256:' + hash.digest('hex'),
-  };
 }
 
 export function* candidateChunks(db, job) {
@@ -161,17 +110,20 @@ export class ResultCandidates {
   currentInput(actor, scopeId, purpose, coverageId) {
     if (this.store.config.mode !== 'ACTIVE') throw new ApiError(503, 'CAPABILITY_UNAVAILABLE');
     return transaction(this.db, () => {
+      const plan = this.store.venueResults.plans.get(scopeId);
+      if (!plan || !this.store.venueResults.assigned(actor, scopeId)) throw new ApiError(404, 'NOT_FOUND');
+      const pendingProtests = purpose === 'PRELIMINARY_RESULTS' ? new Set() : undefined;
+      const caseReview = reviewCases(this.store, actor.workspaceId, plan.scope, pendingProtests);
       const { cutDigest: venueCutDigest, ...sources } = candidateSources(
         this.store,
         actor,
         scopeId,
         purpose,
         coverageId,
+        pendingProtests,
       );
-      const plan = this.store.venueResults.plans.get(scopeId);
-      const caseReview = reviewCases(this.store, actor.workspaceId, plan.scope);
       const input = { ...sources, venueCutDigest, caseReview };
-      if (purpose === 'FINAL_RESULTS' && sources.procedure)
+      if (['FINAL_RESULTS', 'PRELIMINARY_RESULTS'].includes(purpose) && sources.procedure)
         input.qualification = qualificationPolicy(this.store, actor.workspaceId, plan);
       if (input.qualification && sources.procedure.resultRelease) {
         const { nodeId, ownerEpoch, profileId } = this.store.config;
@@ -201,8 +153,7 @@ export class ResultCandidates {
     const plan = this.store.venueResults.plans.get(scopeId);
     const { cut, dependencyRevision } = this.input(actor, scopeId, purpose, caseCoverageId);
     if (expectedDependencyRevision !== dependencyRevision) throw new ApiError(409, 'CANDIDATE_DEPENDENCIES_CHANGED');
-    if (purpose === 'FINAL_RESULTS' && (cut.caseReview.unresolved !== '0' || cut.caseReview.applicationPending !== '0'))
-      throw new ApiError(409, 'RESULT_CASE_REVIEW_PENDING');
+    checkResultCases(cut);
     if (purpose !== 'LIVE_INFORMATION') {
       if (!cut.qualification) throw new ApiError(503, 'FORMAL_RESULT_CAPABILITY_UNAVAILABLE');
       if (cut.sources.length !== cut.inputSubmissionIds.length)
@@ -264,7 +215,7 @@ export class ResultCandidates {
         dependencyRevision,
         JSON.stringify(cut),
         JSON.stringify(deps),
-        cut.qualification ? qualificationRenderer : informationRenderer,
+        rendererFor(cut).digest,
         bytes,
       );
     this.db.prepare("INSERT INTO candidate_job_status VALUES(?,'QUEUED',1,0,NULL,NULL)").run(job);
@@ -393,7 +344,7 @@ export class ResultCandidates {
 
   async render(r) {
     const cut = JSON.parse(r.cut);
-    const renderer = cut.qualification ? qualificationRenderer : informationRenderer;
+    const { digest: renderer, document } = rendererFor(cut);
     if (r.renderer !== renderer) throw new ApiError(409, 'RESERVED_RENDERER_UNAVAILABLE');
     transaction(this.db, () => {
       this.db.prepare('DELETE FROM candidate_artifact_chunks WHERE job=?').run(r.job);
@@ -406,7 +357,6 @@ export class ResultCandidates {
     const hash = createHash('sha256');
     let size = 0,
       ordinal = 0;
-    const document = cut.qualification ? qualificationStandings : venueBulletin;
     for (const segment of document(this.db, r, cut)) {
       if (segment !== null) {
         const bytes = Buffer.from(segment);
@@ -444,6 +394,10 @@ export class ResultCandidates {
               preparedBy: { principalId: r.principal, personId: r.person },
               caseReview: cut.caseReview,
             }),
+        ...(cut.purpose === 'PRELIMINARY_RESULTS' && {
+          protestPending: cut.caseReview.unresolvedProtests !== '0',
+          applicationPending: cut.caseReview.applicationPending !== '0',
+        }),
         plannedEdition: r.edition,
         sourceCutDigest: cut.cutDigest,
         inputSubmissionIds: cut.inputSubmissionIds,

@@ -96,7 +96,7 @@ export function approvedAction(workspace, principal, operation, payloadDigest, n
       clearanceEvidenceRefs: evidence(pin.clearanceEvidenceRefs),
     });
   }
-  if (['ConfirmRuleManifest', 'CertifyFinalResults'].includes(operation)) {
+  if (['ConfirmRuleManifest', 'IssuePreliminaryResults', 'CertifyFinalResults'].includes(operation)) {
     if (
       !Array.isArray(pin.verifierAttestations) ||
       !pin.verifierAttestations.length ||

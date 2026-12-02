@@ -64,7 +64,7 @@ function visibleResources(store, kind, principal) {
   const { workspaceId, principalId, permission } = principal;
   if (
     ['result-reviewer', 'result-publisher'].includes(permission) &&
-    ['result-candidates', 'candidate-approvals', 'final-certifications'].includes(kind)
+    ['result-candidates', 'candidate-approvals', 'preliminary-issues', 'final-certifications'].includes(kind)
   )
     return {
       list: (after, limit) => store.certification.list(principal, kind, after, limit),

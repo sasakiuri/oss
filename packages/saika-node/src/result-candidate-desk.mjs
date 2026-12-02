@@ -8,7 +8,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { checkEnrollment, openOfficeClient, readLocalRecord } from './office-client.mjs';
-import { authorityPayloadDigest } from './procedure-validation.mjs';
+import { authorityPayloadDigest, resultIssueFormats } from './procedure-validation.mjs';
 import { readCommand, validateRecord } from './wire.mjs';
 
 export async function resultCandidateDesk(action, options) {
@@ -86,15 +86,16 @@ export async function resultCandidateDesk(action, options) {
     return { candidateId: result.candidateId, plannedPublicationId: result.plannedPublicationId, artifact };
   }
   const cmd = readCommand(await readLocalRecord(options.command));
+  const format = resultIssueFormats[cmd.operation];
   if (action === 'attach') {
     const statementBytes = await readLocalRecord(options.statement);
-    const statement = validateRecord('FinalResultAuthorityStatement', parseWireJson(statementBytes));
+    const statement = validateRecord('ResultAuthorityStatement', parseWireJson(statementBytes));
     const scope = validateRecord('Scope', parseWireJson(await readLocalRecord(options.scope)));
     if (
       caps.mode !== 'ACTIVE' ||
       !caps.supportedCommands.includes('CompleteBlobUpload') ||
       cmd.workspaceId !== client.workspaceId ||
-      cmd.operation !== 'CertifyFinalResults' ||
+      !format ||
       scope.meetId !== client.meetId ||
       statement.candidateId !== cmd.payload.candidateId ||
       statement.candidateDigest !== cmd.payload.candidateDigest
@@ -116,7 +117,7 @@ export async function resultCandidateDesk(action, options) {
         source,
         cmd,
         scope,
-        isStatement ? 'application/vnd.saika.final-result-authority+json' : 'application/octet-stream',
+        isStatement ? format.mediaType : 'application/octet-stream',
         cmd.commandId + '/' + source.expectedDigest,
         isStatement ? cmd.payload.authorityEvidenceId : undefined,
       );
@@ -133,16 +134,17 @@ export async function resultCandidateDesk(action, options) {
         cancel: 'CancelJob',
         approve: 'ApproveCandidate',
         certify: 'CertifyFinalResults',
+        issue: 'IssuePreliminaryResults',
         input: 'CreateResultCandidate',
         create: 'CreateResultCandidate',
       }[action] ||
     !caps.supportedCommands.includes(cmd.operation)
   )
     throw new Error('This enrollment cannot perform the requested candidate operation.');
-  if (action === 'approve' || action === 'certify') {
+  if (['approve', 'issue', 'certify'].includes(action)) {
     const value = await candidate(cmd.payload.candidateId);
     if (value.candidateDigest !== cmd.payload.candidateDigest || value.artifacts.length !== 1)
-      throw new Error('The command differs from the reviewed final candidate.');
+      throw new Error('The command differs from the reviewed candidate.');
     const [artifact] = value.artifacts;
     await client.exchange('resources/result-candidates/' + value.candidateId + '/document', {
       content: 'document',
@@ -150,13 +152,10 @@ export async function resultCandidateDesk(action, options) {
       expectedSize: artifact.sizeBytes,
       writeChunk: () => {},
     });
-    const approving = action === 'approve',
-      kind = approving ? 'candidate-approvals' : 'final-certifications';
+    const approving = action === 'approve';
+    const { kind, schema } = approving ? { kind: 'candidate-approvals', schema: 'CandidateApprovalRecord' } : format;
     const id = await client.command(cmd, kind, cmd.targetId);
-    const receipt = validateRecord(
-      approving ? 'CandidateApprovalRecord' : 'FinalCertificationRecord',
-      await client.exchange('resources/' + kind + '/' + id),
-    );
+    const receipt = validateRecord(schema, await client.exchange('resources/' + kind + '/' + id));
     if (
       receipt.candidateDigest !== value.candidateDigest ||
       receipt.candidateId !== value.candidateId ||
@@ -206,6 +205,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       inspect: ['candidate'],
       approve: ['command'],
       certify: ['command'],
+      issue: ['command'],
       'published-export': ['publication', 'output'],
       input: ['command'],
       create: ['command'],
@@ -221,7 +221,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       Object.keys(values).length !== fields.length + 1
     )
       throw new Error(
-        'Use --enrollment FILE with input/create/cancel/approve/certify --command FILE, review --job ID, inspect --candidate ID, export --candidate ID --output FILE published-export --publication ID --output FILE, or attach --scope FILE --command FILE --statement FILE --file ORIGINAL.',
+        'Use --enrollment FILE with input/create/cancel/approve/issue/certify --command FILE, review --job ID, inspect --candidate ID, export --candidate ID --output FILE published-export --publication ID --output FILE, or attach --scope FILE --command FILE --statement FILE --file ORIGINAL.',
       );
     console.log(JSON.stringify(await resultCandidateDesk(action, values), null, 2));
   } catch (error) {
