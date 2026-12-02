@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { readEligibilityReviews } from './archive-eligibility-reviews.mjs';
 import { readPublicRuling } from './archive-public-ruling.mjs';
 import { inspectResultCopy, inspectVenueReturn } from './archive-result-copy.mjs';
 import { readArchivedOrigin } from './archive-venue-origin.mjs';
@@ -131,7 +132,17 @@ function inspectDatabase(
   file,
   decisions = [],
   receipts = [],
-  { caseId, publicationId, trialPolicy, origin, publicDecisionId, selectionList, checkCurrent, officeCloseout } = {},
+  {
+    caseId,
+    publicationId,
+    trialPolicy,
+    origin,
+    publicDecisionId,
+    eligibilitySource,
+    selectionList,
+    checkCurrent,
+    officeCloseout,
+  } = {},
 ) {
   // The snapshot is standalone and checkpointed. Immutable access also avoids creating WAL sidecars on read-only media.
   const uri = pathToFileURL(file);
@@ -172,6 +183,7 @@ function inspectDatabase(
       },
       ...(officeCloseout && { officeInventory: archivedOfficeInventory(db, identity) }),
       ...(selectionList && { selection: checkArchivedSelection(db, identity, selectionList, checkCurrent) }),
+      ...(eligibilitySource && { eligibilityReviews: readEligibilityReviews(db, identity, eligibilitySource) }),
       ...(publicDecisionId && { publicRuling: readPublicRuling(db, identity, publicDecisionId) }),
       ...(origin && { register: readArchivedOrigin(db, identity, origin) }),
       ...(caseId && { history: readArchivedCase(db, identity, caseId) }),
@@ -385,15 +397,14 @@ async function inspectArchive(archive, expectedSha256, decisions, receipts, opti
   if (!isDeepStrictEqual(actual, manifest.file)) throw new Error('Archive database checksum mismatch');
   if (expectedSha256 !== undefined && actual.sha256 !== expectedSha256)
     throw new Error('Snapshot does not match the expected archive digest');
-  const { metadata, comparisons, history, publication, register, publicRuling, selection, officeInventory } =
-    inspectDatabase(file, decisions, receipts, options);
+  const { metadata, ...observations } = inspectDatabase(file, decisions, receipts, options);
   if (!isDeepStrictEqual(metadata, manifest.metadata)) throw new Error('Archive database metadata mismatch');
   // An external comparison is an observation by this verifier, never an assertion from the archive.
   delete manifest.storageComparison;
   delete manifest.verifiedDecisions;
   delete manifest.verifiedReceipts;
   delete manifest.verifiedPublication;
-  return { manifest, comparisons, history, publication, register, publicRuling, selection, officeInventory };
+  return { manifest, ...observations };
 }
 
 export async function inspectOfficeCloseout(archive, expectedSha256) {
@@ -627,6 +638,18 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       });
       result = { archivedAt: manifest.createdAt, archiveSha256: manifest.file.sha256, ...selection };
       if (selection.state !== 'CONSISTENT_WITH_ISSUED_RANKS') process.exitCode = 2;
+    } else if (
+      command === 'eligibility-reviews' &&
+      args.length === 3 &&
+      !values.decision.length &&
+      !values.receipt.length
+    ) {
+      const eligibilitySource = { decisionId: validateRecord('Id', args[1]), entryId: validateRecord('Id', args[2]) };
+      const { manifest, eligibilityReviews } = await inspectArchive(args[0], values.sha256, [], [], {
+        eligibilitySource,
+      });
+      result = { archivedAt: manifest.createdAt, archiveSha256: manifest.file.sha256, ...eligibilityReviews };
+      if (eligibilityReviews.state !== 'REVIEW_CASES_FILED') process.exitCode = 2;
     } else if (command === 'public-ruling' && args.length === 2 && !values.decision.length && !values.receipt.length) {
       const publicDecisionId = validateRecord('Id', args[1]);
       const { manifest, publicRuling } = await inspectArchive(args[0], values.sha256, [], [], { publicDecisionId });
@@ -723,7 +746,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       }
     } else
       throw new Error(
-        'Usage: archive.mjs create DATABASE NEW_DIRECTORY | public-ruling ARCHIVE DECISION_ID [--sha256 DIGEST] | check-selection ARCHIVE FILED_LIST.json [--sha256 DIGEST] [--check-current] | inspect-return SHEET.json [--paper FILE] [--document-sha256 DIGEST] | inspect-result REPORT.html [--paper FILE] [--document-sha256 DIGEST] | compare-rules ARCHIVE --publication ID --policy FILE [--sha256 DIGEST] [--document-sha256 DIGEST] | compare-origin SENDER RECEIVER --origin NODE_ID --epoch STORE_EPOCH [--origin-key PUBLIC.pem] [--sha256 SENDER_DIGEST] [--other-sha256 RECEIVER_DIGEST] | compare-case LEFT RIGHT --case CASE_ID [--sha256 LEFT_DIGEST] [--other-sha256 RIGHT_DIGEST] | compare-records ARCHIVE [--sha256 DIGEST] [--receipt FILE] [--decision FILE] | verify ARCHIVE [--publication ID [--document-sha256 DIGEST]] [--compare-storage-with DATABASE] [--sha256 DIGEST] [--decision FILE] [--receipt FILE] | restore ARCHIVE NEW_DIRECTORY [--sha256 DIGEST] [--decision FILE] [--receipt FILE]',
+        'Usage: archive.mjs create DATABASE NEW_DIRECTORY | eligibility-reviews ARCHIVE DECISION_ID ENTRY_ID [--sha256 DIGEST] | public-ruling ARCHIVE DECISION_ID [--sha256 DIGEST] | check-selection ARCHIVE FILED_LIST.json [--sha256 DIGEST] [--check-current] | inspect-return SHEET.json [--paper FILE] [--document-sha256 DIGEST] | inspect-result REPORT.html [--paper FILE] [--document-sha256 DIGEST] | compare-rules ARCHIVE --publication ID --policy FILE [--sha256 DIGEST] [--document-sha256 DIGEST] | compare-origin SENDER RECEIVER --origin NODE_ID --epoch STORE_EPOCH [--origin-key PUBLIC.pem] [--sha256 SENDER_DIGEST] [--other-sha256 RECEIVER_DIGEST] | compare-case LEFT RIGHT --case CASE_ID [--sha256 LEFT_DIGEST] [--other-sha256 RIGHT_DIGEST] | compare-records ARCHIVE [--sha256 DIGEST] [--receipt FILE] [--decision FILE] | verify ARCHIVE [--publication ID [--document-sha256 DIGEST]] [--compare-storage-with DATABASE] [--sha256 DIGEST] [--decision FILE] [--receipt FILE] | restore ARCHIVE NEW_DIRECTORY [--sha256 DIGEST] [--decision FILE] [--receipt FILE]',
       );
     console.log(JSON.stringify(result, null, 2));
   } catch (error) {
