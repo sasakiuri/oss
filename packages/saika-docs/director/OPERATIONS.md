@@ -541,7 +541,7 @@ node packages/saika-node/src/result-candidate-desk.mjs export --enrollment meet.
 
 元の裁定に適用された規則が誤記更正の担当機関を指定している場合、「Appeal procedure」にその役職、権限を定めた規則の ID と版が表示されます。通常上訴の受理を判断する機関は「Admissibility authority policy」で確認してください。受理不能の裁定には、元の裁定 ID、根拠条項、誤記更正の窓口の有無が記録されます。申立人に送達する際は、この内容を伝えてください。
 
-裁定で議事録の追補などを手作業で行う場合、審議画面の「Manual outcome」に作業内容と根拠資料が表示されます。発行後は「Manage assigned cases」で案件を開くと「Manual reconciliation required」と表示されます。担当者は原資料と実際の結果を照合し、結果ごとに確認内容と証拠を Node に登録してください。すべての照合記録を確認すると、案件の「Decision effects」が「applied」に変わります。裁定の送達は別途記録してください。
+裁定で議事録の追補などを手作業で行う場合、審議画面の「Manual outcome」に作業内容と根拠資料が表示されます。発行後は「Manage assigned cases」で案件を開くと「Manual reconciliation required」と表示されます。担当者は、裁定を受け取った時点で「RECEIVED」、保存した時点で「STORED」を事務用 Node に記録できます。指示された作業ごとに原資料と実際の結果を照合し、確認内容と証拠を添えて「APPLIED」を記録してください。役員がすべての作業の「APPLIED」を確認すると、案件の「Decision effects」が「applied」に変わります。裁定の送達は別途記録してください。
 
 照合と送達が済んだ案件は「Manage assigned cases」で開き、「Close resolved case」を選びます。終結理由を入力して「Review operation」を押し、裁定と送達記録を確かめてから「Confirm operation」を押してください。未処理の上訴や期限の確認が残っている場合、または照合後に資料が追加された場合は終結できません。終結した案件には、担当者、理由、照合と送達の記録が残ります。
 

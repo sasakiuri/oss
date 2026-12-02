@@ -243,6 +243,30 @@ test('manual outcomes retain their restrictions until the designated owner attes
   assert.deepEqual(f.entries.getCase(f.workspace, f.clerk, f.caseId), before);
   assert.equal(f.db.prepare("SELECT count(*) AS n FROM procedure_records WHERE kind='referral-register'").get().n, 0);
 });
+test('manual delivery reports retain their revisions and cannot discharge an unapplied effect', (t) => {
+  const { decision, receipt, record, confirm, status } = issued(t, { manual: true });
+  const { manualReconciliation, ...base } = receipt;
+  const second = record({ ...receipt, effectId: decision.proposal.effects[1].effectId });
+  let revision = 0;
+  for (const state of ['UNKNOWN', 'RECEIVED', 'STORED', 'REJECTED', 'NOT_APPLICABLE']) {
+    const report = { ...base, status: state, resultingRevision: null, applicationRevision: String(++revision) };
+    assert.throws(() => record({ ...report, applicationRevision: String(revision + 1) }), {
+      code: 'APPLICATION_REVISION_STALE',
+    });
+    const ref = record(report);
+    assert.deepEqual(record(report), ref);
+    assert.throws(() => record({ ...report, evidenceRefs: [] }), { code: 'APPLICATION_RECEIPT_CONFLICT' });
+    assert.throws(() => confirm([ref.id, second.id]), { code: 'APPLICATION_RECEIPT_SET_MISMATCH' });
+    assert.equal(status().effectStatus, 'MANUAL_RECONCILIATION_REQUIRED');
+  }
+  const applied = record({ ...receipt, applicationRevision: String(++revision) });
+  assert.throws(
+    () => record({ ...base, status: 'UNKNOWN', resultingRevision: null, applicationRevision: String(revision + 1) }),
+    { code: 'APPLICATION_REVISION_STALE' },
+  );
+  confirm([second.id, applied.id]);
+  assert.equal(status().effectStatus, 'APPLIED');
+});
 test('manual reconciliation remains pending when the case changes after attestation', (t) => {
   const { decision, receipt, record, confirm, newEvidence, status } = issued(t, { manual: true });
   const ids = decision.proposal.effects.map(({ effectId }) => record({ ...receipt, effectId }).id);
