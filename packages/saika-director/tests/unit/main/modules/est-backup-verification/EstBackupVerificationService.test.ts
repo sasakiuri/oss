@@ -217,6 +217,44 @@ describe('EstBackupVerificationService team readiness', () => {
     expect(blocked.issues).toContain('A required team result has an unresolved ranking tie');
   });
 
+  it('keeps a competing declaration awaiting review on the list even when a different pair passed its comparison', async () => {
+    const { service, setTeams } = harness();
+    const valid = teamResult(1, 600);
+    const invalid = teamResult(0, 599);
+    invalid.eligible = false;
+    invalid.members[0]!.gender = 'M';
+    invalid.issues = ['A Mixed Team must contain one male and one female athlete'];
+    setTeams([valid]);
+    await service.verify({
+      id: VERIFIED_RUN_ID,
+      eventId: EVENT_ID,
+      resultKind: 'MIXED_TEAM',
+      keyType: 'TEAM_ID',
+      sourceName: 'Independent ledger',
+      records: matchingRecords([valid]),
+      officialName: 'RTS Jury',
+    });
+    const original = await service.assess(missingRequest());
+    expect(original.issues).toEqual([]);
+    const unassigned = await service.assess({ ...missingRequest(), competingResultIds: ['unassigned'] });
+    expect(unassigned.issues).toEqual(['Competing result unassigned has no declared Mixed Team']);
+    expect(unassigned.snapshotRevision).not.toEqual(original.snapshotRevision);
+    setTeams([valid, invalid]);
+    for (const configuredChecks of [3, 0]) {
+      const review = await service.assess({ ...missingRequest(), configuredChecks });
+      expect(review.issues).toContain(
+        'Mixed Team team-0 requires entry review: A Mixed Team must contain one male and one female athlete',
+      );
+      expect(review.snapshotRevision).not.toBe(original.snapshotRevision);
+      expect(review.currentVerificationId).toBe(VERIFIED_RUN_ID);
+    }
+    invalid.members.forEach((m) => {
+      m.classificationCode = 'DSQ';
+    });
+    setTeams([valid, invalid]);
+    expect((await service.assess(missingRequest())).snapshotRevision).toBe(original.snapshotRevision);
+  });
+
   it('requires a Mixed Team result but does not block an individual event with no published teams', async () => {
     const { service, setTeams } = harness();
     setTeams([]);

@@ -424,6 +424,7 @@ describe('ResultVerificationService', () => {
       resultKind: 'MIXED_TEAM',
       configuredChecks: 3,
       requireResults: true,
+      competingResultIds: [RESULT_ONE_ID, RESULT_TWO_ID],
     });
     expect(status).toMatchObject({
       configuredTeamChecks: 3,
