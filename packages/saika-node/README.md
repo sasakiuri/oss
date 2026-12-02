@@ -1668,6 +1668,24 @@ with the destination `roundId`, an adopted `ruleRef` and the method specified by
 with that rule and cites the prior result revision. A mismatch returns `FILED_OPENING_SCORES_DIFFER`.
 A round without a matching clause requires official review.
 
+### Review the papers affected by a disqualification
+
+File a separate `RecordCaseReceipt` for each affected paper. The optional `eligibilityReview`
+identifies the issued `decisionId`, `decisionRevision`, canonical wire `decisionDigest`,
+and the disqualified `entryId`. Use `INDIVIDUAL_STANDINGS`, `TEAM_STANDINGS`, or
+`SELECTION_LIST` for `recordKind`. Attach the cited edition as a `DOCUMENT` in `evidenceRefs`
+and use its byte SHA-256 for `documentDigest`. Preserve the source even when a filing is disputed.
+
+```sh
+node packages/saika-node/src/archive.mjs eligibility-reviews BACKUP DECISION_ID ENTRY_ID --sha256 BACKUP_SHA256
+```
+
+The private report identifies the deciding authority, adopted rules, scope and evidence cut.
+It lists the receipts and their archived lifecycle, including disputed references and missing
+originals. Exit code 2 requests review when a paper lacks a verified filing, a cited source
+differs, or the source decision or the specified disqualification is under review or stayed.
+A complete set records receipt of the three papers. Each case retains its own disposition.
+
 ## Exchange venue case registers
 
 An ACTIVE Node can replicate case register revisions to enrolled venues in the same
