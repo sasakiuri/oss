@@ -1520,6 +1520,12 @@
           "minItems": 0,
           "maxItems": 1000
         },
+        "remandDecisionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "appealAdmissionDecisionId": {
+          "$ref": "#/$defs/Id"
+        },
         "eligibilityReview": {
           "$ref": "#/$defs/EligibilityReviewReference"
         },
@@ -2666,6 +2672,35 @@
                 },
                 "targetDecisionId": {
                   "$ref": "#/$defs/Id"
+                },
+                "remand": {
+                  "type": "object",
+                  "properties": {
+                    "rehearingCaseId": {
+                      "$ref": "#/$defs/Id"
+                    },
+                    "scope": {
+                      "$ref": "#/$defs/Scope"
+                    },
+                    "unresolvedIssues": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/Reason"
+                      },
+                      "minItems": 1,
+                      "maxItems": 64
+                    },
+                    "evidenceDigest": {
+                      "$ref": "#/$defs/Digest"
+                    }
+                  },
+                  "required": [
+                    "rehearingCaseId",
+                    "scope",
+                    "unresolvedIssues",
+                    "evidenceDigest"
+                  ],
+                  "additionalProperties": false
                 },
                 "disposition": {
                   "enum": [
@@ -4761,6 +4796,30 @@
               "type": "null"
             }
           ]
+        },
+        "remandRule": {
+          "type": "object",
+          "properties": {
+            "rehearingPolicyId": {
+              "$ref": "#/$defs/Id"
+            },
+            "ruleRef": {
+              "$ref": "#/$defs/RuleRef"
+            },
+            "excludeOriginalDecisionMakers": {
+              "type": "boolean"
+            },
+            "excludeAppealDecisionMakers": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "rehearingPolicyId",
+            "ruleRef",
+            "excludeOriginalDecisionMakers",
+            "excludeAppealDecisionMakers"
+          ],
+          "additionalProperties": false
         },
         "reconsiderationAuthorityPolicyId": {
           "$ref": "#/$defs/Id"
@@ -7694,6 +7753,9 @@
             },
             "scope": {
               "$ref": "#/$defs/Scope"
+            },
+            "remandDecisionId": {
+              "$ref": "#/$defs/Id"
             },
             "eligibilityReview": {
               "$ref": "#/$defs/EligibilityReviewReference"
@@ -12990,6 +13052,51 @@
         "latestTranslationCorrectionId": {
           "$ref": "#/$defs/Id",
           "description": "Latest reported translation revision above one filed after the evidence considered by the current decision, or before any decision."
+        },
+        "appealMeritsHandoff": {
+          "type": "object",
+          "properties": {
+            "admissionDecisionId": {
+              "$ref": "#/$defs/Id"
+            },
+            "policyId": {
+              "$ref": "#/$defs/Id"
+            },
+            "policyPin": {
+              "$ref": "#/$defs/RoutingPolicyPin"
+            }
+          },
+          "required": [
+            "admissionDecisionId",
+            "policyId",
+            "policyPin"
+          ],
+          "additionalProperties": false
+        },
+        "rehearingOrder": {
+          "type": "object",
+          "properties": {
+            "decisionId": {
+              "$ref": "#/$defs/Id"
+            },
+            "originalDecisionId": {
+              "$ref": "#/$defs/Id"
+            },
+            "unresolvedIssues": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Reason"
+              },
+              "minItems": 1,
+              "maxItems": 64
+            }
+          },
+          "required": [
+            "decisionId",
+            "originalDecisionId",
+            "unresolvedIssues"
+          ],
+          "additionalProperties": false
         },
         "routePolicyIds": {
           "type": "array",

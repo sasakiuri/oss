@@ -342,6 +342,7 @@ export function enroll(action, { config: configFile, request: requestFile, certi
       [
         terms.referralOwner,
         terms.manualOutcomeOwner,
+        terms.appealDispositionOwner,
         terms.admissibilityOwner,
         terms.reconsiderationOwner,
         terms.stayOwner,
@@ -381,6 +382,7 @@ export function enroll(action, { config: configFile, request: requestFile, certi
         !isDeepStrictEqual(entry.referralOwner, terms.referralOwner) ||
         !isDeepStrictEqual(entry.manualOutcomeOwner, terms.manualOutcomeOwner) ||
         !isDeepStrictEqual(entry.stayOwner, terms.stayOwner) ||
+        !isDeepStrictEqual(entry.appealDispositionOwner, terms.appealDispositionOwner) ||
         !isDeepStrictEqual(entry.admissibilityOwner, terms.admissibilityOwner) ||
         !isDeepStrictEqual(entry.reconsiderationOwner, terms.reconsiderationOwner) ||
         Object.entries(terms).some(([key, value]) => !isDeepStrictEqual(storedTerms[key], value))

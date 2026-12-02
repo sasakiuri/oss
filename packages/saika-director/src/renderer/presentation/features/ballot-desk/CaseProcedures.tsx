@@ -41,12 +41,14 @@ function readAction(record: ProcedureView, op: Operation, form: HTMLFormElement)
     case 'RouteCase': {
       const policyId = value('policy');
       const hearing = record.deskActions.hearingPolicies?.find((p) => p.policyId === policyId);
-      const policy = hearing ?? record.deskActions.externalProcedures?.find((p) => p.policyId === policyId);
+      const handoff = record.deskActions.appealMeritsHandoff;
+      const merits = handoff?.policyId === policyId ? handoff : undefined;
+      const policy = merits ?? hearing ?? record.deskActions.externalProcedures?.find((p) => p.policyId === policyId);
       payload = {
         caseId,
         expectedCaseRevision,
         policyId,
-        admissibility: hearing && value('admission') === 'ADMISSIBLE' ? 'ADMISSIBLE' : 'UNDECIDED',
+        admissibility: merits || (hearing && value('admission') === 'ADMISSIBLE') ? 'ADMISSIBLE' : 'UNDECIDED',
         ...(policy && { policyPin: policy.policyPin }),
         bodyId: null,
         routeReason: reason,
@@ -107,7 +109,9 @@ function RoutingFields({ record }: { record: ProcedureView }) {
   const hearing = hearingPolicies?.find((p) => p.policyId === selected);
   const label =
     record.caseKind === 'APPEAL'
-      ? 'Admissibility authority policy'
+      ? record.deskActions.appealMeritsHandoff
+        ? 'Merits authority policy'
+        : 'Admissibility authority policy'
       : hearingPolicies?.length
         ? 'Adopted case procedure'
         : 'Adopted external procedure';
@@ -326,7 +330,9 @@ export function CaseProcedures({ session }: { session: BallotSession }) {
   if (available?.canCloseHandover || available?.canCloseResolved) operations.push('CloseProcedureCase');
   const actionName = (op: Operation) =>
     op === 'RouteCase' && record?.caseKind === 'APPEAL'
-      ? 'Route appeal for admissibility review'
+      ? available?.appealMeritsHandoff
+        ? 'Route admitted appeal for hearing'
+        : 'Route appeal for admissibility review'
       : op === 'RouteCase' && available?.hearingPolicies?.length
         ? record?.lifecycle === 'ROUTED'
           ? 'Review admissibility'
@@ -376,6 +382,20 @@ export function CaseProcedures({ session }: { session: BallotSession }) {
         <>
           <ReceiptDetails record={record} />
           <p>Case revision {record.caseRevision}</p>
+          {available?.appealMeritsHandoff && (
+            <p>Admission decision · {available.appealMeritsHandoff.admissionDecisionId}</p>
+          )}
+          {available?.rehearingOrder && (
+            <section aria-label="Remitted issues">
+              <p>Remand decision · {available.rehearingOrder.decisionId}</p>
+              <p>Original decision · {available.rehearingOrder.originalDecisionId}</p>
+              <ul>
+                {available.rehearingOrder.unresolvedIssues.map((issue, index) => (
+                  <li key={index}>{issue}</li>
+                ))}
+              </ul>
+            </section>
+          )}
           {record.deskActions.latestTranslationCorrectionId && (
             <section aria-label="Translation correction">
               <p>Corrected translation · Entry {record.deskActions.latestTranslationCorrectionId}</p>

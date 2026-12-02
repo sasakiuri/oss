@@ -96,6 +96,7 @@ export function officialGrantTerms(grant) {
   const terms = { personId: validateRecord('Id', personId), caseIds: assignedCases(caseIds) };
   for (const [field, error] of [
     ['referralOwner', 'INVALID_REFERRAL_OWNER_BINDING'],
+    ['appealDispositionOwner', 'INVALID_APPEAL_DISPOSITION_OWNER_BINDING'],
     ['admissibilityOwner', 'INVALID_ADMISSIBILITY_OWNER_BINDING'],
     ['stayOwner', 'INVALID_STAY_OWNER_BINDING'],
     ['reconsiderationOwner', 'INVALID_RECONSIDERATION_OWNER_BINDING'],
