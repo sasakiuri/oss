@@ -321,9 +321,11 @@ function manualOutcome(
       'MANUAL_RECONCILIATION_PROOF_REQUIRED',
       422,
     );
-    const { officeCopyDelivery: change, officeTimetableReview } = effects.find(
-      (effect) => effect.effectId === receipt.effectId,
-    ).payload;
+    const {
+      officeCopyDelivery: change,
+      officeTimetableReview,
+      officePostponement,
+    } = effects.find((effect) => effect.effectId === receipt.effectId).payload;
     if (change) {
       const observed = Date.parse(attestation.observedAt);
       requireValue(
@@ -331,7 +333,16 @@ function manualOutcome(
         'OFFICE_COPY_DELIVERY_OUTSIDE_PERIOD',
       );
     }
-    if (change || officeTimetableReview) {
+    if (officePostponement)
+      requireValue(
+        receipt.evidenceRefs.some(
+          (ref) =>
+            ['DOCUMENT', 'SIGNED_MINUTES'].includes(ref.kind) &&
+            ref.digest === officePostponement.revisedTimetableDigest,
+        ),
+        'OFFICE_POSTPONEMENT_PAPER_REQUIRED',
+      );
+    if (change || officeTimetableReview || officePostponement) {
       const observed = Date.parse(attestation.observedAt);
       const pin = get('decision-notice-policy', decisionId);
       const served = new Set(
