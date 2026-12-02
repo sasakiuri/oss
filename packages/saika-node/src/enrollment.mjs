@@ -327,11 +327,7 @@ export function enroll(action, { config: configFile, request: requestFile, certi
     throw new Error('Expected issue, revoke, status or check-window');
   }
 
-  // The OS releases SQLite's writer lock even on process death. Always read the latest file inside the lock.
-  const lock = new DatabaseSync(ledger + '.enrollment-lock.sqlite');
-  try {
-    lock.exec('PRAGMA busy_timeout=10000; BEGIN IMMEDIATE');
-    const grants = readGrants(ledger);
+  return withEnrollmentGrants(ledger, (grants) => {
     const entry = findGrant(grants, request);
     if (action === 'revoke') {
       if (!entry) throw new Error('Grant not found');
@@ -370,6 +366,16 @@ export function enroll(action, { config: configFile, request: requestFile, certi
     });
     storeGrants(ledger, grants);
     return 'issued';
+  });
+}
+
+// Enrollment changes and result certification share this lock through the ledger COMMIT.
+export function withEnrollmentGrants(path, operation) {
+  const ledger = realpathSync(path);
+  const lock = new DatabaseSync(ledger + '.enrollment-lock.sqlite');
+  try {
+    lock.exec('PRAGMA busy_timeout=10000; BEGIN IMMEDIATE');
+    return operation(readGrants(ledger));
   } finally {
     lock.close();
   }

@@ -43,7 +43,7 @@ function overlaps(a, b) {
   );
 }
 
-function reviewCases(store, workspace, scope) {
+export function reviewCases(store, workspace, scope) {
   const hash = createHash('sha256');
   let count = 0,
     unresolved = 0,
@@ -87,6 +87,15 @@ function reviewCases(store, workspace, scope) {
     applicationPending: String(applicationPending),
     digest: 'sha256:' + hash.digest('hex'),
   };
+}
+
+export function* candidateChunks(db, job) {
+  const read = db.prepare('SELECT bytes FROM candidate_artifact_chunks WHERE job=? AND ordinal=?');
+  for (let i = 0; ; i++) {
+    const row = read.get(job, i);
+    if (!row) return;
+    yield row.bytes;
+  }
 }
 
 export class ResultCandidates {
@@ -146,6 +155,10 @@ export class ResultCandidates {
 
   input(actor, scopeId, purpose, coverageId) {
     if (!this.assigned(actor) || actor.scopeId !== scopeId) throw new ApiError(404, 'NOT_FOUND');
+    return this.currentInput(actor, scopeId, purpose, coverageId);
+  }
+
+  currentInput(actor, scopeId, purpose, coverageId) {
     if (this.store.config.mode !== 'ACTIVE') throw new ApiError(503, 'CAPABILITY_UNAVAILABLE');
     return transaction(this.db, () => {
       const { cutDigest: venueCutDigest, ...sources } = candidateSources(
@@ -160,6 +173,14 @@ export class ResultCandidates {
       const input = { ...sources, venueCutDigest, caseReview };
       if (purpose === 'FINAL_RESULTS' && sources.procedure)
         input.qualification = qualificationPolicy(this.store, actor.workspaceId, plan);
+      if (input.qualification && sources.procedure.resultRelease) {
+        const { nodeId, ownerEpoch, profileId } = this.store.config;
+        input.publicationOwner = {
+          nodeId: validateRecord('Id', nodeId),
+          ownerEpoch: validateRecord('Id', ownerEpoch),
+          profileId: validateRecord('Id', profileId),
+        };
+      }
       const cut = { ...input, cutDigest: digest(input) };
       if (!cut.receipt.dependency) throw new ApiError(409, 'RECEIPT_COVERAGE_REQUIRED');
       if (!cut.procedure) throw new ApiError(409, cut.procedureProblem);
@@ -320,15 +341,7 @@ export class ResultCandidates {
   }
   document(actor, id) {
     const r = this.owned(actor, 'result-candidates', id);
-    return { size: Number(JSON.parse(r.record).artifacts[0].sizeBytes), chunks: this.chunks(r.job) };
-  }
-  *chunks(job) {
-    const read = this.db.prepare('SELECT bytes FROM candidate_artifact_chunks WHERE job=? AND ordinal=?');
-    for (let i = 0; ; i++) {
-      const row = read.get(job, i);
-      if (!row) return;
-      yield row.bytes;
-    }
+    return { size: Number(JSON.parse(r.record).artifacts[0].sizeBytes), chunks: candidateChunks(this.db, r.job) };
   }
   cancel(actor, cmd, bytes) {
     const { jobId, expectedJobRevision } = cmd.payload;
@@ -421,9 +434,16 @@ export class ResultCandidates {
       technicalCompleteness: cut.inputSubmissionIds.length === cut.sources.length ? 'RECONCILED' : 'INCOMPLETE',
       result: {
         form: cut.qualification ? 'ADJUDICATED_INDIVIDUAL_QUALIFICATION' : 'VENUE_REPORTED_INFORMATION',
-        ...(cut.qualification ? { rankingPolicy: cut.qualification } : {}),
-        preparedBy: { principalId: r.principal, personId: r.person },
-        caseReview: cut.caseReview,
+        ...(cut.qualification && cut.procedure.resultRelease
+          ? {
+              rankingPolicyDigest: cut.qualification.digest,
+              resultRelease: cut.procedure.resultRelease,
+            }
+          : {
+              ...(cut.qualification ? { rankingPolicy: cut.qualification } : {}),
+              preparedBy: { principalId: r.principal, personId: r.person },
+              caseReview: cut.caseReview,
+            }),
         plannedEdition: r.edition,
         sourceCutDigest: cut.cutDigest,
         inputSubmissionIds: cut.inputSubmissionIds,

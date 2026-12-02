@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: MIT
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { authorityPayloadDigest } from './procedure-validation.mjs';
 import { ApiError, validateRecord } from './wire.mjs';
 
 export const permissions = new Set([
   'publication-reader',
+  'result-reviewer',
+  'result-publisher',
   'candidate-preparer',
   'venue-result-submitter',
   'evidence-submitter',
@@ -19,6 +22,23 @@ export const permissions = new Set([
 
 // Enrollment and request authentication must bind the same person and assignment.
 export function grantTerms(grant) {
+  if (['result-reviewer', 'result-publisher'].includes(grant.permission)) {
+    const terms = {
+      scopeId: validateRecord('Id', grant.scopeId),
+      scopeDigest: validateRecord('Digest', grant.scopeDigest),
+      personId: validateRecord('Id', grant.personId),
+    };
+    if (
+      grant.permission === 'result-publisher' ||
+      grant.appointmentId !== undefined ||
+      grant.appointmentGeneration !== undefined
+    )
+      Object.assign(terms, {
+        appointmentId: validateRecord('Id', grant.appointmentId),
+        appointmentGeneration: validateRecord('Counter', grant.appointmentGeneration),
+      });
+    return terms;
+  }
   if (grant.permission === 'venue-result-submitter')
     return {
       scopeId: validateRecord('Id', grant.scopeId),
@@ -81,6 +101,22 @@ export function officialGrantTerms(grant) {
   return terms;
 }
 
+export function resultGrantDigest(grant) {
+  const { grantId, workspaceId, meetId, principalId, permission, certificateFingerprint256, validFrom, validUntil } =
+    grant;
+  return authorityPayloadDigest({
+    grantId,
+    workspaceId,
+    meetId,
+    principalId,
+    permission,
+    certificateFingerprint256,
+    validFrom,
+    validUntil,
+    ...grantTerms(grant),
+  });
+}
+
 // The operator binds the local account, client certificate and workspace during enrollment.
 // Re-read grants on each request so revocation also applies to existing TLS connections.
 export function identify(req, config) {
@@ -115,6 +151,8 @@ export function identify(req, config) {
       'cashier',
       'venue-result-submitter',
       'candidate-preparer',
+      'result-reviewer',
+      'result-publisher',
     ].includes(grant.permission) ||
       req.headers['if-saika-person'] !== terms.personId)
   )
@@ -122,10 +160,14 @@ export function identify(req, config) {
   let approvals;
   return {
     ...terms,
+    ...(['result-reviewer', 'result-publisher'].includes(grant.permission)
+      ? { grantId: validateRecord('Id', grant.grantId), grantDigest: resultGrantDigest(grant) }
+      : {}),
     get authorityApprovals() {
       return (approvals ??=
-        ['authority-registrar', 'evidence-custodian', 'cashier', 'procedure-official'].includes(grant.permission) &&
-        config.authorityApprovals
+        ['authority-registrar', 'evidence-custodian', 'cashier', 'procedure-official', 'result-publisher'].includes(
+          grant.permission,
+        ) && config.authorityApprovals
           ? JSON.parse(readFileSync(config.authorityApprovals, 'utf8'))
           : []);
     },

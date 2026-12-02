@@ -95,7 +95,14 @@ export function* qualificationStandings(db, reservation, cut) {
     '合計点',
     ...policy.tieBreaks.map((key) => (key === 'INNER_TENS' ? 'インナーテン数' : '最後のシリーズからの得点比較')),
   ];
-  yield '<!doctype html><html lang="ja"><meta charset="utf-8"><title>個人予選順位表（最終結果候補）</title><h1>個人予選順位表（最終結果候補）</h1>' +
+  const release = cut.procedure?.resultRelease;
+  const title = release ? '個人予選順位表' : '個人予選順位表（最終結果候補）';
+  yield '<!doctype html><html lang="ja"><meta charset="utf-8"><title>' +
+    title +
+    '</title><h1>' +
+    title +
+    '</h1>' +
+    (release ? '<p>公表状態の確認先 /api/v3/publications/' + reservation.publication + '/status</p>' : '') +
     '<p>公表予定 ID ' +
     reservation.publication +
     ' ／ 予定版 ' +

@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: MIT
+import { createHash } from 'node:crypto';
+import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+import { measureOriginal, uploadOriginal } from './office-upload.mjs';
 import { constants } from 'node:fs';
 import { copyFile, link, mkdtemp, open, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
@@ -19,11 +22,14 @@ export async function resultCandidateDesk(action, options) {
     if (progress.job.jobId !== id) throw new Error('Unexpected candidate job.');
     return progress;
   }
-  async function candidate(id) {
-    const value = validateRecord('ResultCandidate', await client.exchange('resources/result-candidates/' + id));
+  async function candidate(id, published = false) {
+    const value = validateRecord(
+      'ResultCandidate',
+      await client.exchange(published ? 'publications/' + id + '/content' : 'resources/result-candidates/' + id),
+    );
     const { candidateDigest, ...fields } = value;
     if (
-      value.candidateId !== id ||
+      (published ? value.plannedPublicationId : value.candidateId) !== id ||
       value.workspaceId !== client.workspaceId ||
       authorityPayloadDigest(fields) !== candidateDigest
     )
@@ -44,9 +50,11 @@ export async function resultCandidateDesk(action, options) {
       throw new Error('The candidate differs from its reservation.');
     return { ...progress, candidate: result };
   }
-  if (action === 'export') {
-    const id = validateRecord('Id', options.candidate),
-      result = await candidate(id);
+  if (action === 'inspect') return candidate(validateRecord('Id', options.candidate));
+  if (action === 'export' || action === 'published-export') {
+    const published = action === 'published-export';
+    const id = validateRecord('Id', published ? options.publication : options.candidate),
+      result = await candidate(id, published);
     const [artifact] = result.artifacts;
     if (result.artifacts.length !== 1 || artifact.mediaType !== 'text/html; charset=utf-8')
       throw new Error('Unsupported candidate document.');
@@ -56,7 +64,7 @@ export async function resultCandidateDesk(action, options) {
     try {
       const file = await open(filename, 'wx', 0o600);
       try {
-        await client.exchange('resources/result-candidates/' + id + '/document', {
+        await client.exchange((published ? 'publications/' : 'resources/result-candidates/') + id + '/document', {
           content: 'document',
           expectedDigest: artifact.digest,
           expectedSize: artifact.sizeBytes,
@@ -75,16 +83,88 @@ export async function resultCandidateDesk(action, options) {
     } finally {
       await rm(temp, { recursive: true, force: true });
     }
-    return { candidateId: id, plannedPublicationId: result.plannedPublicationId, artifact };
+    return { candidateId: result.candidateId, plannedPublicationId: result.plannedPublicationId, artifact };
   }
   const cmd = readCommand(await readLocalRecord(options.command));
+  if (action === 'attach') {
+    const statementBytes = await readLocalRecord(options.statement);
+    const statement = validateRecord('FinalResultAuthorityStatement', parseWireJson(statementBytes));
+    const scope = validateRecord('Scope', parseWireJson(await readLocalRecord(options.scope)));
+    if (
+      caps.mode !== 'ACTIVE' ||
+      !caps.supportedCommands.includes('CompleteBlobUpload') ||
+      cmd.workspaceId !== client.workspaceId ||
+      cmd.operation !== 'CertifyFinalResults' ||
+      scope.meetId !== client.meetId ||
+      statement.candidateId !== cmd.payload.candidateId ||
+      statement.candidateDigest !== cmd.payload.candidateDigest
+    )
+      throw new Error('Expected a certification statement and command for the active meet.');
+    const file = await open(options.file, constants.O_RDONLY | constants.O_NONBLOCK);
+    try {
+      const source = await measureOriginal(file);
+      const isStatement =
+        'sha256:' + createHash('sha256').update(statementBytes).digest('hex') === source.expectedDigest;
+      if (
+        !isStatement &&
+        !statement.verifierAttestations.some((a) => a.evidenceRefs.some((r) => r.digest === source.expectedDigest))
+      )
+        throw new Error('The original is not listed in the authority statement.');
+      await uploadOriginal(
+        client,
+        file,
+        source,
+        cmd,
+        scope,
+        isStatement ? 'application/vnd.saika.final-result-authority+json' : 'application/octet-stream',
+        cmd.commandId + '/' + source.expectedDigest,
+        isStatement ? cmd.payload.authorityEvidenceId : undefined,
+      );
+      return { ...source, authorityEvidenceId: cmd.payload.authorityEvidenceId };
+    } finally {
+      await file.close();
+    }
+  }
   if (
     caps.mode !== 'ACTIVE' ||
     cmd.workspaceId !== client.workspaceId ||
-    cmd.operation !== (action === 'cancel' ? 'CancelJob' : 'CreateResultCandidate') ||
+    cmd.operation !==
+      {
+        cancel: 'CancelJob',
+        approve: 'ApproveCandidate',
+        certify: 'CertifyFinalResults',
+        input: 'CreateResultCandidate',
+        create: 'CreateResultCandidate',
+      }[action] ||
     !caps.supportedCommands.includes(cmd.operation)
   )
     throw new Error('This enrollment cannot perform the requested candidate operation.');
+  if (action === 'approve' || action === 'certify') {
+    const value = await candidate(cmd.payload.candidateId);
+    if (value.candidateDigest !== cmd.payload.candidateDigest || value.artifacts.length !== 1)
+      throw new Error('The command differs from the reviewed final candidate.');
+    const [artifact] = value.artifacts;
+    await client.exchange('resources/result-candidates/' + value.candidateId + '/document', {
+      content: 'document',
+      expectedDigest: artifact.digest,
+      expectedSize: artifact.sizeBytes,
+      writeChunk: () => {},
+    });
+    const approving = action === 'approve',
+      kind = approving ? 'candidate-approvals' : 'final-certifications';
+    const id = await client.command(cmd, kind, cmd.targetId);
+    const receipt = validateRecord(
+      approving ? 'CandidateApprovalRecord' : 'FinalCertificationRecord',
+      await client.exchange('resources/' + kind + '/' + id),
+    );
+    if (
+      receipt.candidateDigest !== value.candidateDigest ||
+      receipt.candidateId !== value.candidateId ||
+      (approving ? receipt.approvalId : receipt.publicationId) !== id
+    )
+      throw new Error('Unexpected result authority receipt.');
+    return receipt;
+  }
   if (action === 'input') {
     const { scopeId, purpose, caseCoverageId } = cmd.payload;
     const input = validateRecord(
@@ -115,11 +195,18 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const { values, positionals } = parseArgs({
       allowPositionals: true,
       options: Object.fromEntries(
-        ['enrollment', 'command', 'job', 'candidate', 'output'].map((k) => [k, { type: 'string' }]),
+        ['enrollment', 'command', 'job', 'candidate', 'publication', 'output', 'statement', 'scope', 'file'].map(
+          (k) => [k, { type: 'string' }],
+        ),
       ),
     });
     const [action] = positionals;
     const fields = {
+      attach: ['scope', 'command', 'statement', 'file'],
+      inspect: ['candidate'],
+      approve: ['command'],
+      certify: ['command'],
+      'published-export': ['publication', 'output'],
       input: ['command'],
       create: ['command'],
       review: ['job'],
@@ -134,7 +221,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       Object.keys(values).length !== fields.length + 1
     )
       throw new Error(
-        'Use --enrollment FILE with input/create/cancel --command FILE, review --job ID, or export --candidate ID --output FILE.',
+        'Use --enrollment FILE with input/create/cancel/approve/certify --command FILE, review --job ID, inspect --candidate ID, export --candidate ID --output FILE published-export --publication ID --output FILE, or attach --scope FILE --command FILE --statement FILE --file ORIGINAL.',
       );
     console.log(JSON.stringify(await resultCandidateDesk(action, values), null, 2));
   } catch (error) {

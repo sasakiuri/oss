@@ -12,7 +12,10 @@ const reviewable = new Set([
 
 export function candidateSources(store, actor, scopeId, purpose, caseCoverageId) {
   const { db, coverage, venueResults } = store;
-  if (actor.permission !== 'candidate-preparer' || !venueResults.assigned(actor, scopeId))
+  if (
+    !['candidate-preparer', 'result-reviewer', 'result-publisher'].includes(actor.permission) ||
+    !venueResults.assigned(actor, scopeId)
+  )
     throw new ApiError(404, 'NOT_FOUND');
   if (store.config.mode !== 'ACTIVE') throw new ApiError(503, 'VENUE_RESULTS_UNAVAILABLE');
   if (!db.isTransaction) {

@@ -37,9 +37,9 @@ export async function uploadOriginal(
   scope,
   mediaType,
   stepKey = submission.commandId,
+  uploadId = stepId(stepKey, 'upload'),
 ) {
   const { expectedDigest, expectedSize } = source;
-  const uploadId = stepId(stepKey, 'upload');
   const upload = async (operation, payload) =>
     submitter.command(
       {

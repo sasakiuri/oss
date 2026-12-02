@@ -34,5 +34,7 @@
   "report-dispatches": "ReportDispatchRecord",
   "delegations": "DelegationRecord",
   "external-verifications": "ExternalDecisionVerification",
-  "venue-submissions": "VenueSubmissionRecord"
+  "venue-submissions": "VenueSubmissionRecord",
+  "candidate-approvals": "CandidateApprovalRecord",
+  "final-certifications": "FinalCertificationRecord"
 }
