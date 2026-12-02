@@ -37,14 +37,15 @@ export function readVenueConfig(filename, { workspaceId, meetId, nodeId }) {
     throw new Error('Venue exchange belongs to another workspace or meet');
   const url = new URL(cfg.broker);
   if (
-    url.protocol !== 'mqtts:' ||
+    !['mqtts:', 'wss:'].includes(url.protocol) ||
+    !url.hostname ||
     url.username ||
     url.password ||
     url.search ||
     url.hash ||
-    (url.pathname && url.pathname !== '/')
+    (url.protocol === 'mqtts:' && url.pathname && url.pathname !== '/')
   )
-    throw new Error('Use an MQTT over TLS broker origin');
+    throw new Error('Use a secure MQTT broker origin or a secure WebSocket endpoint');
   const read = (p) => readFileSync(resolve(base, p));
   const identity = (item, publicKey) => {
     validateRecord('Id', item.nodeId);
