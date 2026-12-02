@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { createHash } from 'node:crypto';
+import { requireReportSpace } from './report-capacity.mjs';
 import { requireAppointment } from './authority-registry.mjs';
 import { authorityPayloadDigest } from './procedure-validation.mjs';
 import { containsScope, resolveReportPolicy } from './rule-manifest.mjs';
@@ -192,6 +193,7 @@ export class OfficialsReports {
       ...input,
     });
     const document = Buffer.from(JSON.stringify(artifact) + '\n');
+    requireReportSpace(this.db, document.length);
     const job = validateRecord('JobRecord', {
       jobId: reportId,
       commandId,
