@@ -3,7 +3,7 @@ import { createHash, createPublicKey } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { isDeepStrictEqual } from 'node:util';
-import { reviewFiledSelection } from './archived-selection.mjs';
+import { reviewFiledSelection, reviewFiledOpeningScores } from './archived-selection.mjs';
 import { readQualificationRows, reportLines } from './qualification-table.mjs';
 import { compareArchivedRules } from './archive-rule-comparison.mjs';
 import { BlobStore } from './blob-store.mjs';
@@ -216,15 +216,29 @@ export function checkArchivedSelection(db, identity, listBytes) {
     if (!policy.archivedSelection)
       return { ...basis, state: 'OFFICIAL_REVIEW_REQUIRED', reason: 'NO_ADOPTED_SELECTION_TERMS' };
     terms = validateRecord('ArchivedSelectionTerms', policy.archivedSelection);
+    const openingRules = terms.openingScoreRules ?? [];
+    const adopted = (ref) =>
+      policy.ruleRefs.some((item) => isDeepStrictEqual(item, ref)) &&
+      isAdoptedRuleRef({ documents: dep.documents }, ref);
     check(
-      policy.ruleRefs.some((ref) => isDeepStrictEqual(ref, terms.ruleRef)) &&
-        isAdoptedRuleRef({ documents: dep.documents }, terms.ruleRef),
+      adopted(terms.ruleRef) &&
+        new Set(openingRules.map((rule) => rule.roundId)).size === openingRules.length &&
+        openingRules.every((rule) => adopted(rule.ruleRef)),
       'selection clause differs from the issued adoption',
     );
   }
   check(terms, 'missing adopted selection policy');
   const rows = readQualificationRows(reportLines(candidateChunks(db, r.job)));
-  return { ...basis, ruleRef: terms.ruleRef, ...reviewFiledSelection(rows.values(), terms.places, list.entryIds) };
+  const review = {
+    ...basis,
+    ruleRef: terms.ruleRef,
+    ...reviewFiledSelection(rows.values(), terms.places, list.entryIds),
+  };
+  if (!list.nextRound || review.state !== 'CONSISTENT_WITH_ISSUED_RANKS') return review;
+  return {
+    ...review,
+    ...reviewFiledOpeningScores(rows.values(), list.entryIds, list.nextRound, terms.openingScoreRules),
+  };
 }
 
 export function replayArchivedPublication(db, identity, publicationId) {

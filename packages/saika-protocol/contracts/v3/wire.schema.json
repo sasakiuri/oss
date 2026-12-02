@@ -16673,6 +16673,32 @@
         },
         "ruleRef": {
           "$ref": "#/$defs/RuleRef"
+        },
+        "openingScoreRules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "roundId": {
+                "$ref": "#/$defs/Id"
+              },
+              "method": {
+                "enum": [
+                  "START_AT_ZERO",
+                  "CARRY_ISSUED_TOTAL"
+                ]
+              },
+              "ruleRef": {
+                "$ref": "#/$defs/RuleRef"
+              }
+            },
+            "required": [
+              "roundId",
+              "method",
+              "ruleRef"
+            ],
+            "additionalProperties": false
+          }
         }
       },
       "required": [
@@ -16745,6 +16771,40 @@
             "$ref": "#/$defs/Id"
           },
           "uniqueItems": true
+        },
+        "nextRound": {
+          "type": "object",
+          "properties": {
+            "roundId": {
+              "$ref": "#/$defs/Id"
+            },
+            "openingScores": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "entryId": {
+                    "$ref": "#/$defs/Id"
+                  },
+                  "initialScoreX10": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "entryId",
+                  "initialScoreX10"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "roundId",
+            "openingScores"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
