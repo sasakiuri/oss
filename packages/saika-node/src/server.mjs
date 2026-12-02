@@ -398,6 +398,21 @@ export function createNodeServer(config, tls, store) {
             route === 'resources' &&
             path.length === 7 &&
             id === 'cases' &&
+            path[6] === 'recording-clock' &&
+            principal.permission === 'case-clerk'
+          ) {
+            const from = validateRecord('Id', suffix);
+            if (!url.searchParams.size) return json(res, 200, store.cases.recordingClock(workspaceId, principal, from));
+            if (url.searchParams.size !== 2 || !url.searchParams.has('until') || !url.searchParams.has('maxDriftMs'))
+              throw new ApiError(400, 'INVALID_RECEIPT_CLOCK_QUERY');
+            const until = validateRecord('Id', url.searchParams.get('until'));
+            const drift = validateRecord('Counter', url.searchParams.get('maxDriftMs'));
+            return json(res, 200, store.cases.recordingInterval(workspaceId, principal, from, until, drift));
+          }
+          if (
+            route === 'resources' &&
+            path.length === 7 &&
+            id === 'cases' &&
             path[6] === 'roster-ruling' &&
             principal.permission === 'case-clerk'
           ) {

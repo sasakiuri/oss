@@ -587,6 +587,21 @@ identity. For an attachment listed on the original receipt, select its digest wi
 `--intake-document`. The command reads revision 1 and verifies the stored bytes for
 that case before comparing the local file. The clerk records the source and physical custody separately.
 
+To compare when the same clerk's two case receipts were recorded, specify their
+IDs in filing order and the allowed UTC drift in milliseconds.
+
+```sh
+node packages/saika-node/src/receipt-evidence.mjs clock-interval --clerk clerk.json --from-case FIRST_CASE_UUID --to-case SECOND_CASE_UUID --max-drift-ms TOLERANCE_MS
+```
+
+The report includes the original UTC readings and sequence numbers. Within one
+service process, it compares the monotonic samples with UTC for each intervening
+filing accessible to the clerk. Exit status 0 reports lower and upper elapsed
+bounds in nanoseconds. Exit status 2 withholds the interval after a restart, a
+clock discrepancy, missing timing evidence or reversed filing order. Exit status
+1 indicates a command or service error. The readings describe recording at the
+office. Use the original notice and service receipts to determine a party's deadline.
+
 When another venue delivers a results file on removable media, use the same
 commands to file and compare the unopened file. In the party evidence submission,
 record the delivering person, venue, reported edition, receipt time and checks
