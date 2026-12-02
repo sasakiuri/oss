@@ -422,6 +422,7 @@ test('a connected office wakes for a committed filing and leaves a rolled-back f
     published = [];
   const client = Object.assign(new EventEmitter(), {
     connected: true,
+    options: {},
     subscribe(topics, options, callback) {
       callback(
         null,
@@ -639,6 +640,7 @@ test('a broker disconnect before and after acceptance retries the same live hand
   const clients = f.stores.map((store, i) => {
     const client = Object.assign(new EventEmitter(), {
       connected: true,
+      options: {},
       subscribe: (topics, options, cb) =>
         cb(
           null,
@@ -1297,4 +1299,38 @@ test('reports gaps and conflicting histories without assuming that matching sequ
   const conflict = await snapshot('conflict');
   assert.equal(conflict.state, 'CONFLICTING_PREFIX');
   assert.equal(conflict.commonThrough, null);
+});
+
+test('office broker retry periods grow with jitter, cap at 30 s and reset only after subscription', (t) => {
+  const f = context(t);
+  t.mock.method(Math, 'random', () => 0.5);
+  let opts;
+  let subscribed;
+  const client = Object.assign(new EventEmitter(), {
+    connected: true,
+    subscribe(_channels, _options, done) {
+      subscribed = done;
+    },
+    end() {},
+  });
+  const service = startVenueSync(f.stores[0].venue, (_url, options) => {
+    opts = client.options = options;
+    return client;
+  });
+  try {
+    assert.equal(opts.reconnectPeriod, 1500);
+    for (const expected of [3000, 6000, 12000, 22500, 22500]) {
+      client.emit('reconnect');
+      assert.equal(opts.reconnectPeriod, expected);
+    }
+    client.emit('connect');
+    assert.equal(opts.reconnectPeriod, 22500);
+    subscribed(null, [{ qos: 1 }]);
+    assert.equal(opts.reconnectPeriod, 1500);
+    t.mock.method(Math, 'random', () => 0);
+    client.emit('reconnect');
+    assert.equal(opts.reconnectPeriod, 2000);
+  } finally {
+    service.close();
+  }
 });
