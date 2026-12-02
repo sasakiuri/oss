@@ -282,6 +282,14 @@ Saika は次の構成条件を検査します。
 
 受取人に冊子の状態を知らせるには、該当する版の「Download status notice」で JSON を保存します。通知には、その冊子の ID、確認時刻、その時点の公開状態、状態の版、現行の冊子 ID が入ります。現行版がない場合、`headPublicationId` は `null` です。決定書の参照と記録者名は Director の撤回記録で確認できます。後日照会を受けたら、新しい通知を保存してください。
 
+事務局が照会を受け付けるには、Director と同じ端末の事務用 Node に公表履歴の読取元を登録します。更新した Director で大会を開き、Node の `meetId` が大会 ID と一致することを確認してください。配布物のルートで次のコマンドを実行します。
+
+```sh
+node packages/saika-node/src/publication-source.mjs --database /path/to/saika.db --meet CHAMPIONSHIP_UUID
+```
+
+出力された `directorPublicationSource` を Node の設定に追加して再起動します。受取人には `publication-reader` 権限を登録してください。データベースを復元してファイルが入れ替わると照会は止まります。事務局は認証・撤回の履歴を照合し、現行のファイルを再登録してください。
+
 v3 の公開状態を照会できる大会では、冊子の受取人も再確認できます。大会事務局から受け取った閲覧用の登録ファイルと冊子の ID を用意し、Saika Node 配布物のルートで次のコマンドを実行してください。
 
 ```sh

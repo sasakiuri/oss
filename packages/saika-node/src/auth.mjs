@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { ApiError, validateRecord } from './wire.mjs';
 
 export const permissions = new Set([
+  'publication-reader',
   'evidence-submitter',
   'case-clerk',
   'authority-registrar',
