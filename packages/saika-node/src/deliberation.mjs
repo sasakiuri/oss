@@ -8,6 +8,7 @@ import { authorityPayloadDigest as digest, receiptScopeKey } from './procedure-v
 import { historicalNoticePolicy, pinNoticePolicy, recordDecisionNotice } from './decision-notices.mjs';
 import { verifyCorrectedCopy } from './notice-copy-correction.mjs';
 import { entryOrder, recordEntryApplication } from './entry-decision-application.mjs';
+import { checkOfficeTimetableReview } from './office-timetable-review.mjs';
 import { checkOfficeCopyDelivery, officeCopyDeliveryState } from './office-copy-delivery.mjs';
 import { applyPaperStay, reconcilePaperStay, stayedEffects } from './paper-effect-stays.mjs';
 import { applyReconsideration } from './reconsideration.mjs';
@@ -1579,6 +1580,8 @@ export class DeliberationStore {
       );
       if (entryInputs) save('entry-decision-inputs', p.proposalId, 1, entryInputs);
       requireCaseEffectAuthority(ctx, p);
+      if (external && ctx.policy.officeTimetableRule) throw new ApiError(409, 'OFFICE_TIMETABLE_RULE_REQUIRED');
+      checkOfficeTimetableReview(this.db, this.blobs, actor, current, p, policy, external);
       checkOfficeCopyDelivery(p, policy, manifest, this.clock());
       requireValue(hasDecisionBasis(p), 'DECISION_BASIS_REQUIRED');
       for (const effect of p.effects) {
@@ -1932,6 +1935,13 @@ export class DeliberationStore {
     const effectStatus =
       proposal.effects[0].kind === 'MANUAL_OUTCOME_ONLY' ? 'MANUAL_RECONCILIATION_REQUIRED' : 'PENDING';
     const noticePin = pinNoticePolicy(this.db, w, decision, current, policy, bundle);
+    const reviewedTimetable = proposal.effects[0].payload.officeTimetableReview;
+    if (reviewedTimetable)
+      requireValue(
+        noticePin.recipientsKnown &&
+          reviewedTimetable.affectedRecipientRefs.every((id) => noticePin.requiredRecipients.includes(id)),
+        'OFFICE_TIMETABLE_RECIPIENTS_REQUIRED',
+      );
     const variation = proposal.effects[0].payload.officeCopyDelivery;
     if (variation) {
       requireValue(this.clock() < Date.parse(variation.validUntil), 'OFFICE_COPY_DELIVERY_CHANGE_INVALID');

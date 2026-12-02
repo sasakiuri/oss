@@ -321,13 +321,18 @@ function manualOutcome(
       'MANUAL_RECONCILIATION_PROOF_REQUIRED',
       422,
     );
-    const change = effects.find((effect) => effect.effectId === receipt.effectId).payload.officeCopyDelivery;
+    const { officeCopyDelivery: change, officeTimetableReview } = effects.find(
+      (effect) => effect.effectId === receipt.effectId,
+    ).payload;
     if (change) {
       const observed = Date.parse(attestation.observedAt);
       requireValue(
         Date.parse(change.validFrom) <= observed && observed < Date.parse(change.validUntil),
         'OFFICE_COPY_DELIVERY_OUTSIDE_PERIOD',
       );
+    }
+    if (change || officeTimetableReview) {
+      const observed = Date.parse(attestation.observedAt);
       const pin = get('decision-notice-policy', decisionId);
       const served = new Set(
         status.noticeIds.flatMap((id) => {
@@ -341,7 +346,7 @@ function manualOutcome(
         status.noticeState === 'RECIPIENTS_CONFIRMED' &&
           pin.recipientsKnown &&
           pin.requiredRecipients.every((id) => served.has(id)),
-        'OFFICE_COPY_DELIVERY_NOTICE_REQUIRED',
+        change ? 'OFFICE_COPY_DELIVERY_NOTICE_REQUIRED' : 'OFFICE_TIMETABLE_NOTICE_REQUIRED',
       );
     }
   } else
