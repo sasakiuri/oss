@@ -395,6 +395,17 @@ node packages/saika-node/src/archive.mjs compare-rules ARCHIVE --publication PUB
 
 Director の「Championships」から「Receipt desk」を開きます。接続先の大会と受付担当者を確認してから、申告者、代理関係、言語、受付方法、申告内容を入力してください。紙や口頭で受けた申告では、現場で受け取った時刻を記録します。
 
+「Case route」では紙の受付票に記録した申告の種類を選びます。
+
+| 紙の申告の種類       | Case route                                 |
+| -------------------- | ------------------------------------------ |
+| 得点への抗議         | Score protest                              |
+| 表示への申告         | Electronic target display complaint        |
+| 決勝での表示への申告 | Finals electronic target display complaint |
+| 用具検査の所見       | Equipment inspection finding               |
+
+分類が分からないときは「Other or not yet classified」を選び、申告者の言葉をそのまま記録してください。
+
 別会場の記録を入力するときは、「Source time zone」に原本の時間帯を指定します。初期値は受付端末の時間帯です。夏時間の終了で同じ現地時刻が二度現れる場合は、該当する時刻欄で原本の UTC オフセットを選んでください。夏時間の開始で存在しない現地時刻を入力すると、時刻の確認を求められます。受付控えと案件履歴には原本から入力した現地時刻、時間帯、オフセットが UTC 時刻とともに表示されます。受領時刻だけが分かる申告は、発生時刻と申告時刻を空欄にして、受領時刻とその根拠を記録してください。
 
 受付と追記の詳細には、入力に使ったアカウントを表示します。受付担当者の個人 ID は、権限を登録するときに本人との対応を確認した場合に表示します。過去の記録や個人 ID を登録していないアカウントでは「Not recorded」と表示します。
@@ -604,7 +615,7 @@ node packages/saika-node/src/venue-results-desk.mjs withdraw-input --enrollment 
 
 「Deciding appointment」で今回の任命を選び、「Issue individual decision」を押します。紹介先を確認して「Confirm individual decision」を押すと、裁定 ID が表示されます。確認中に任命や案件が変わったときは、提案を開き直してください。書面で異議が届いたら別の案件として登録し、元の案件に関連付けます。合議で審理する場合は、新しい提案について委員が投票します。
 
-専門機関に判断を委ねる案件では、「Select referral procedure」で大会が採用した手続を選び、「Record external referral」で紹介先と理由を記録します。紹介状や資料は大会が指定した方法で届けてください。引継ぎ後は「Close with handover」で引き受けた人の ID、次の作業、受領と通知の証拠を記録します。元の裁定について未決の上訴や送達の確認が残っていると、終結方法は「Closed with outstanding work」に限られます。残っている作業を1行に1件ずつ入力してください。「Review operation」で内容を確認し、「Confirm operation」で確定します。
+専門機関に判断を委ねる案件では「Select referral procedure」で窓口名を確認し、大会が採用した手続を選びます。選択後に手続が改訂された場合は、案件を開き直して窓口名を確認してください。「Record external referral」で紹介先と理由を記録します。紹介状や資料は大会が指定した方法で届けてください。引継ぎ後は「Close with handover」で引き受けた人の ID、次の作業、受領と通知の証拠を記録します。元の裁定について未決の上訴や送達の確認が残っていると、終結方法は「Closed with outstanding work」に限られます。残っている作業を1行に1件ずつ入力してください。「Review operation」で内容を確認し、「Confirm operation」で確定します。
 
 大会終了後に未了案件を引き継ぐ場合、管理者は後任者の証明書を登録し、後任者のアカウントに担当案件の権限を付与します。後任者の任命には対象範囲、職務、有効期間を記録してください。前任者の権限を取り消した後、後任者は自分のアカウントで元の受付番号、引き受けた人の ID、残っている作業、受領と通知の証拠を照合します。
 

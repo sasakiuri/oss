@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { caseKindLabels } from './caseKindLabels';
 import type { DeskReceipt } from '@/shared/ipc/contracts/receiptDesk.contract';
 import { displayTime } from './receiptEvidence';
 
@@ -34,7 +35,7 @@ export function ReceiptDetails({ record }: { record: DeskReceipt }) {
     <section className="space-y-2 border-t border-vscode-border pt-3">
       <h2 className="text-sm font-semibold">Receipt {record.receiptNumber}</h2>
       <p>
-        {record.caseKind.replaceAll('_', ' ')} · {record.lifecycle} · Admissibility {record.admissibility}
+        {caseKindLabels[record.caseKind]} · {record.lifecycle} · Admissibility {record.admissibility}
       </p>
       <p className="whitespace-pre-wrap">{record.facts}</p>
       {!!record.relatedCaseIds?.length && <p>Related cases · {record.relatedCaseIds.join(', ')}</p>}
