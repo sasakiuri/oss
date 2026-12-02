@@ -2,6 +2,7 @@
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 import { z } from 'zod';
 
+import { filedRosterRuling } from './teamRosterRequest.schema';
 import { counterSchema as revision } from './counter.schema';
 
 export const receiptDeskId = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
@@ -248,6 +249,10 @@ const rosterCaseReview = deskReceipt
   });
 export type RosterCaseReview = z.infer<typeof rosterCaseReview>;
 export const receiptDeskContract = defineContract('receiptDesk', {
+  fileApprovedRoster: command(
+    z.object({ context: receiptDeskContext, localCaseId: id, centralCaseId: id, evidenceEntryId: id.nullable() }),
+    commandDataResponseSchema(filedRosterRuling),
+  ),
   reviewRosterCase: query(
     z.object({ context: receiptDeskContext, localCaseId: id, centralCaseId: id, evidenceEntryId: id.nullable() }),
     queryResponseSchema(rosterCaseReview),

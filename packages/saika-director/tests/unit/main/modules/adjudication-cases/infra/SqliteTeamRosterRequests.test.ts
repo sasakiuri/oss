@@ -77,6 +77,37 @@ it('files the reviewed version in one case, retaining its evidence when the rost
     expect(db.prepare('SELECT count(*) FROM adjudication_cases').pluck().get()).toBe(1);
     expect(db.prepare('SELECT max(revision) FROM team_composition_versions').pluck().get()).toBe(1);
     expect(() => db.prepare('DELETE FROM team_roster_requests').run()).toThrow('immutable');
+    const ruling = {
+      workspaceId: randomUUID(),
+      meetId: 'meet',
+      requestId: request.id,
+      eventId,
+      teamId,
+      caseId: randomUUID(),
+      decisionId: randomUUID(),
+      decisionDigest: 'sha256:' + 'a'.repeat(64),
+      decisionRevision: '1',
+      documentDigest: original.digest,
+      baseRevision: '1',
+      resultingRevision: '2',
+      state: 'CURRENT' as const,
+      disposition: 'APPROVE_PROSPECTIVE_CHANGE' as const,
+      recordedAt: '2026-12-02T10:00:00.000Z',
+    };
+    expect(() => repo.fileRuling({ ...ruling, documentDigest: 'sha256:' + '0'.repeat(64) })).toThrow('document');
+    expect(() => repo.fileRuling({ ...ruling, state: 'REVIEW_REQUIRED' })).toThrow('current');
+    expect(repo.fileRuling(ruling)).toEqual(ruling);
+    expect(repo.fileRuling(ruling)).toEqual(ruling);
+    expect(() => repo.fileRuling({ ...ruling, decisionId: randomUUID() })).toThrow('different');
+    const next = repo.preview(target);
+    expect(next.basis).toMatchObject({
+      revision: 2,
+      source: 'APPROVED_ROSTER',
+      filed: saved.basis.proposed,
+      resultSources: saved.basis.resultSources,
+    });
+    expect(repo.filedDocument(request.id)).toEqual(original);
+    expect(db.prepare('SELECT max(revision) FROM team_composition_versions').pluck().get()).toBe(1);
   } finally {
     db.close();
   }

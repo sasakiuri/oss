@@ -17074,6 +17074,83 @@
       ],
       "additionalProperties": false
     },
+    "FiledRosterRulingReceipt": {
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "meetId": {
+          "$ref": "#/$defs/Id"
+        },
+        "caseId": {
+          "$ref": "#/$defs/Id"
+        },
+        "requestId": {
+          "$ref": "#/$defs/Id"
+        },
+        "decisionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "eventId": {
+          "$ref": "#/$defs/Id"
+        },
+        "teamId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "decisionDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "decisionRevision": {
+          "$ref": "#/$defs/PositiveCounter"
+        },
+        "documentDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "baseRevision": {
+          "$ref": "#/$defs/PositiveCounter"
+        },
+        "resultingRevision": {
+          "$ref": "#/$defs/PositiveCounter"
+        },
+        "state": {
+          "enum": [
+            "CURRENT",
+            "REVIEW_REQUIRED",
+            "SUPERSEDED"
+          ]
+        },
+        "disposition": {
+          "enum": [
+            "APPROVE_PROSPECTIVE_CHANGE",
+            "DENY_CHANGE",
+            "RETURN_FOR_REVIEW"
+          ]
+        },
+        "recordedAt": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "workspaceId",
+        "meetId",
+        "caseId",
+        "requestId",
+        "decisionId",
+        "eventId",
+        "teamId",
+        "decisionDigest",
+        "decisionRevision",
+        "documentDigest",
+        "baseRevision",
+        "resultingRevision",
+        "state",
+        "disposition",
+        "recordedAt"
+      ],
+      "additionalProperties": false
+    },
     "FiledTeamStandings": {
       "type": "object",
       "properties": {

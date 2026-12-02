@@ -1719,6 +1719,11 @@ identifies the deciding authority, deadline, central filing time, original membe
 members and previously credited result IDs and teams. It retains denied requests alongside
 the approved revisions. An empty history or a decision under review returns status 2.
 
+The clerk who filed the eligibility case can obtain its reconciled ruling receipt at
+`GET /api/v3/resources/cases/{caseId}/roster-ruling`. A case without a confirmed roster
+disposition returns `null`. The receipt identifies the reviewed document, decision, scope and
+revision. Director uses a current approval to file the next local roster for future applications.
+
 ### Review the papers affected by a disqualification
 
 File a separate `RecordCaseReceipt` for each affected paper. The optional `eligibilityReview`

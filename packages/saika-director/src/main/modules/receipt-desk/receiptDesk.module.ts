@@ -73,6 +73,22 @@ export const receiptDeskModule = defineModule({
       close: (input, event) => ballot(event, input.context, (client) => client.close(input)),
     });
     ipcRouter.register(receiptDeskContract, {
+      fileApprovedRoster: ({ context, localCaseId, centralCaseId, evidenceEntryId }, event) =>
+        run(event, context, async (client) => {
+          const requests = new SqliteTeamRosterRequests(database);
+          const { eventId, digest } = requests.filedDocument(localCaseId);
+          const original = await client.reviewRosterCase({
+            localCaseId,
+            centralCaseId,
+            evidenceEntryId,
+            eventId,
+            digest,
+          });
+          const ruling = await client.approvedRoster(original, localCaseId);
+          if (access(event).actorId !== context.principalId)
+            throw new Error('Records desk account changed. Reconnect.');
+          return requests.fileRuling(ruling);
+        }),
       reviewRosterCase: ({ context, localCaseId, centralCaseId, evidenceEntryId }, event) =>
         run(event, context, async (client) => {
           const { digest, eventId } = new SqliteTeamRosterRequests(database).filedDocument(localCaseId);

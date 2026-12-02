@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { isDeepStrictEqual } from 'node:util';
 import { createHash } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import { sha256Json } from '@/main/domain/sha256Json';
@@ -6,6 +7,7 @@ import { SqliteParticipantRepository } from '@/main/modules/championship';
 import { SqliteFiledTeamEntries, teamEntryDetailsDiffer } from '@/main/modules/team-results';
 import type {
   FiledRosterRequest,
+  FiledRosterRuling,
   RosterRequestInput,
   TeamRosterBasis,
   TeamRosterTarget,
@@ -80,8 +82,92 @@ export class SqliteTeamRosterRequests {
       .immediate();
   }
 
+  fileRuling(ruling: FiledRosterRuling): FiledRosterRuling {
+    return this.db
+      .transaction(() => {
+        const { requestId, eventId, teamId } = ruling;
+        const request = this.findByCaseIds([requestId]).get(requestId);
+        const { digest } = this.filedDocument(requestId);
+        if (
+          !request ||
+          digest !== ruling.documentDigest ||
+          request.basis.eventId !== eventId ||
+          request.basis.teamId !== teamId
+        )
+          throw new Error('The decision identifies a different roster document.');
+        if (ruling.state !== 'CURRENT' || ruling.disposition !== 'APPROVE_PROSPECTIVE_CHANGE')
+          throw new Error('A current prospective approval is required.');
+        const meet = this.db
+          .prepare<[string], { championship_id: string }>('SELECT championship_id FROM events WHERE id=?')
+          .get(eventId);
+        if (meet?.championship_id !== ruling.meetId)
+          throw new Error('The approved roster belongs to a different meet.');
+        const old = this.db
+          .prepare<[string], { ruling_json: string }>(
+            'SELECT ruling_json FROM approved_team_rosters WHERE request_id=?',
+          )
+          .get(requestId);
+        if (old) {
+          const copy: FiledRosterRuling = JSON.parse(old.ruling_json);
+          if (!isDeepStrictEqual(copy, ruling))
+            throw new Error('A different ruling is already filed for this request.');
+          return copy;
+        }
+        const version = this.filedVersion({ eventId, teamId });
+        const sortIds = (members: TeamRosterBasis['filed']) =>
+          [...members].sort((a, b) => a.participantId.localeCompare(b.participantId));
+        if (
+          !version ||
+          (version.workspaceId && version.workspaceId !== ruling.workspaceId) ||
+          version.revision !== request.basis.revision ||
+          ruling.baseRevision !== String(version.revision) ||
+          ruling.resultingRevision !== String(version.revision + 1) ||
+          !isDeepStrictEqual(sortIds(version.members), sortIds(request.basis.filed))
+        )
+          throw new Error('The filed composition differs from the approved base version.');
+        this.db
+          .prepare(
+            'INSERT INTO approved_team_rosters(request_id,event_id,team_id,revision,decision_id,ruling_json) VALUES(?,?,?,?,?,?)',
+          )
+          .run(requestId, eventId, teamId, version.revision + 1, ruling.decisionId, JSON.stringify(ruling));
+        return ruling;
+      })
+      .immediate();
+  }
+
+  private filedVersion({ eventId, teamId }: TeamRosterTarget) {
+    const copy = this.db
+      .prepare<[string, string], { revision: number; ruling_json: string; payload_json: string }>(
+        `
+      SELECT a.revision,a.ruling_json,r.payload_json FROM approved_team_rosters a
+      JOIN team_roster_requests r ON r.case_id=a.request_id WHERE a.event_id=? AND a.team_id=? ORDER BY a.revision DESC LIMIT 1
+    `,
+      )
+      .get(eventId, teamId);
+    if (copy) {
+      const request: FiledRosterRequest = JSON.parse(copy.payload_json);
+      const ruling: FiledRosterRuling = JSON.parse(copy.ruling_json);
+      return {
+        revision: copy.revision,
+        source: 'APPROVED_ROSTER' as const,
+        sourceResultId: null,
+        members: request.basis.proposed,
+        workspaceId: ruling.workspaceId,
+        approval: {
+          workspaceId: ruling.workspaceId,
+          caseId: ruling.caseId,
+          decisionId: ruling.decisionId,
+          decisionDigest: ruling.decisionDigest,
+          requestId: ruling.requestId,
+        },
+      };
+    }
+    const scored = new SqliteFiledTeamEntries(this.db).compositions(eventId).find((v) => v.teamId === teamId);
+    return scored && { ...scored, workspaceId: null, approval: undefined };
+  }
+
   private readPreview({ eventId, teamId }: TeamRosterTarget) {
-    const version = new SqliteFiledTeamEntries(this.db).compositions(eventId).find((v) => v.teamId === teamId);
+    const version = this.filedVersion({ eventId, teamId });
     if (!version) throw new Error('A filed team roster is required for this request');
     const sortMembers = (members: TeamRosterBasis['filed']) =>
       members.sort((a, b) => a.participantId.localeCompare(b.participantId));
@@ -113,6 +199,7 @@ export class SqliteTeamRosterRequests {
       revision: version.revision,
       source: version.source,
       sourceResultId: version.sourceResultId,
+      ...(version.approval && { approval: version.approval }),
       filed,
       proposed,
       resultSources,
