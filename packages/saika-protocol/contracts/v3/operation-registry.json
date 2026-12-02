@@ -81,7 +81,7 @@
     "authorizationGuard": "role + resource scope + current mode; normative RFC guards",
     "resultSchema": "ResourceRef",
     "controlRevisionRequired": false,
-    "status": "IMPLEMENTED_FOR_ADJUDICATED_FINAL_RESULTS"
+    "status": "IMPLEMENTED_FOR_ADJUDICATED_RESULT_CANDIDATES"
   },
   "WithdrawPublication": {
     "module": "publication",
@@ -123,7 +123,7 @@
     "authorizationGuard": "publisher + purpose-specific procedure/appointment/coverage + frozen candidate CAS",
     "resultSchema": "ResourceRef",
     "controlRevisionRequired": false,
-    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+    "status": "IMPLEMENTED_FOR_ADJUDICATED_PRELIMINARY_RESULTS"
   },
   "CertifyFinalResults": {
     "module": "publication",
