@@ -546,6 +546,19 @@ All expected entries and venues must reconcile. Job review identifies the entry 
 interpretation, comparison value or tie decision is outstanding. The saved candidate contains
 its policy or policy digest and links to the underlying submissions.
 
+To review a correction, select its submission and entry:
+
+```sh
+node packages/saika-node/src/venue-results-desk.mjs compare-entry --enrollment venue.json --submission SUBMISSION_UUID --entry ENTRY_UUID
+```
+
+The desk follows the recorded predecessor and shows both receipts, result versions and changed
+values. Each receipt identifies the confirming official and their appointment. For a paper
+transcription, compare the entry's source digest with the original sheet or written correction.
+An entry missing from an edition has a null result. A first edition has no previous filing.
+The venue submitter can read their assigned venue and source epoch. A meet candidate preparer
+can review editions across the venue assignments in their result scope.
+
 #### Approve and certify an individual qualification result
 
 Before preparing a candidate for enrolled meet readers, include `resultRelease` in the adopted
