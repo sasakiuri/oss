@@ -388,7 +388,7 @@
     "authorizationGuard": "registered receiving desks + cuts; no assertion of unobserved absence",
     "resultSchema": "ResourceRef",
     "controlRevisionRequired": false,
-    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+    "status": "IMPLEMENTED_FOR_REGISTERED_RECEIPT_DESKS"
   },
   "RecordDeadlineDisposition": {
     "module": "procedure",

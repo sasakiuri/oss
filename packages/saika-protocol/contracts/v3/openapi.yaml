@@ -938,6 +938,59 @@ paths:
         '422': *id009
         '429': *id010
         '503': *id011
+  /receipt-coverage-inputs/{scopeDigest}:
+    get:
+      operationId: getReceiptCoverageInputs
+      parameters:
+      - name: scopeDigest
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Digest
+      responses:
+        '200':
+          description: Registered receiving desks and observed electronic positions for the registrar.
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/ReceiptCoverageInputs
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '422': *id008
+  /resources/case-coverages/{id}/review:
+    get:
+      operationId: getReceiptCoverageReview
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      - name: from
+        in: query
+        schema:
+          $ref: ./wire.schema.json#/$defs/Counter
+      - name: snapshot
+        in: query
+        description: Required with a continuation position.
+        schema:
+          $ref: ./wire.schema.json#/$defs/Digest
+      responses:
+        '200':
+          description: Recorded desk confirmations, outstanding channels and the observed positions available to the recording registrar.
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/ReceiptCoverageReviewPage
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '422': *id008
   /resources/case-coverages/{id}:
     get:
       operationId: getResourcesCase-CoveragesByid

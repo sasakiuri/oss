@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { approvedAction, requireAppointment } from './authority-registry.mjs';
+import { approvedAction, historicalMandate, requireAppointment } from './authority-registry.mjs';
 import { authorityPayloadDigest as digest, containsScope } from './procedure-validation.mjs';
 import { resolveRecordedProcedure } from './rule-manifest.mjs';
 import { ApiError, validateRecord } from './wire.mjs';
@@ -16,30 +16,6 @@ function sameMembers(left, right) {
     new Set(right).size === right.length &&
     right.every((id) => members.has(id))
   );
-}
-
-function historicalMandate(db, workspace, scope, pin, from, through) {
-  const rows = db
-    .prepare(
-      "SELECT record,operation,CAST(version AS TEXT) AS generation FROM authority_registry WHERE workspace=? AND meet=? AND kind='appointments' AND id=? AND version>=? ORDER BY version LIMIT 2",
-    )
-    .all(workspace, scope.meetId, pin.appointmentId, BigInt(pin.generation));
-  const first = rows[0];
-  requireFact(
-    first?.generation === pin.generation && first.operation === 'RegisterOfficialAppointment',
-    'HISTORICAL_AUTHORITY_UNCONFIRMED',
-  );
-  const a = JSON.parse(first.record);
-  let end = Date.parse(a.validUntil);
-  if (rows[1]) {
-    const next = JSON.parse(rows[1].record);
-    end = Math.min(end, Date.parse(next.endedAt ?? next.validFrom));
-  }
-  requireFact(
-    containsScope(a.scope, scope) && Date.parse(a.validFrom) <= from && through < end,
-    'HISTORICAL_AUTHORITY_UNCONFIRMED',
-  );
-  return a;
 }
 
 export function externalDecisionAuthority(db, blobs, workspace, actor, cmd, ctx, cut, now) {
