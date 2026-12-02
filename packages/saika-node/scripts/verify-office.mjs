@@ -311,8 +311,43 @@ try {
     );
     console.log(buildEvidence.trim());
   }
+  await stop();
+  const keptFiles = ['state.sqlite', 'node.json', 'grants.json', 'server.key', 'server.pem', 'ca.pem'];
+  const fingerprints = () =>
+    Promise.all(
+      keptFiles.map(async (name) =>
+        createHash('sha256')
+          .update(await read(name))
+          .digest('hex'),
+      ),
+    );
+  const beforeRemoval = await fingerprints();
+  // Only this disposable extracted program is removed. All operator state is in its sibling directory.
+  await rm(installed, { recursive: true });
+  assert.deepEqual(await fingerprints(), beforeRemoval, 'Removing the program changed retained office files');
+  tar('-xzf', archive, '-C', work);
+  assert.deepEqual(
+    runOfficeCli(
+      'archive.mjs',
+      'verify',
+      backupDirectory,
+      '--sha256',
+      saved.file.sha256,
+      '--receipt',
+      independentReceipt,
+    ),
+    checked,
+  );
+  const exhibits = runOfficeCli(
+    'archive.mjs',
+    'verify',
+    join(drill.directory, 'backup'),
+    '--sha256',
+    drill.archiveSha256,
+  );
+  assert.equal(exhibits.metadata.verifiedBlobs, 1);
   console.log(
-    `${process.platform} ${process.arch}, Node ${process.versions.node}, ${files.length} regular files: SHA-256 and packaged manual links verified, fresh startup, mTLS filing, durable lookup after restart, missing configuration, offline identity and receipt comparison, rejection of a different workspace, restart with the retained configuration and offline recovery drill passed.`,
+    `${process.platform} ${process.arch}, Node ${process.versions.node}, ${files.length} regular files: SHA-256 and packaged manual links verified, fresh startup, mTLS filing, durable lookup after restart, missing configuration, offline identity and receipt comparison, rejection of a different workspace, restart with the retained configuration and offline recovery drill passed. Removing the installed program preserved the ledger and credentials. A fresh copy verified the archived receipt and exhibit offline.`,
   );
 } finally {
   try {
