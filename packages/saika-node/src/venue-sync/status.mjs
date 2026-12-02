@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { checkLedgerFile, inspectLedger } from '../ledger-format.mjs';
 import { validateRecord } from '../wire.mjs';
+import { readVenueStreams } from './ranges.mjs';
 
 export function venueStatus(filename, { peer, after = '0', limit = '50' } = {}) {
   const config = JSON.parse(readFileSync(filename, 'utf8'));
@@ -22,22 +23,7 @@ export function venueStatus(filename, { peer, after = '0', limit = '50' } = {}) 
     if (config.workspaceId !== workspaceId || config.meetId !== meetId) throw new Error('Ledger identity mismatch');
     if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='venue_identities'").get())
       return { workspaceId, meetId, streams: [], receipts: [], holds: [], records: [] };
-    const streams = db
-      .prepare(
-        `WITH markers AS (
-          SELECT sender,epoch,seq,ROW_NUMBER() OVER (PARTITION BY sender,epoch ORDER BY seq) AS position
-          FROM venue_events
-        ), ranges AS (
-          SELECT sender,epoch,MAX(CASE WHEN seq=position THEN seq END) AS contiguous,MAX(seq) AS highest
-          FROM markers GROUP BY sender,epoch
-        )
-        SELECT i.node,i.epoch,i.active,i.is_local AS isLocal,
-          CAST(COALESCE(r.contiguous,0) AS TEXT) AS persistedThrough,
-          CAST(COALESCE(r.highest,0) AS TEXT) AS highestStoredSeq
-        FROM venue_identities i LEFT JOIN ranges r ON r.sender=i.node AND r.epoch=i.epoch
-        ORDER BY i.node,i.epoch`,
-      )
-      .all();
+    const streams = readVenueStreams(db);
     const receipts = db
       .prepare(
         'SELECT sender,source_epoch AS senderEpoch,receiver,receiver_epoch AS receiverEpoch,CAST(through_seq AS TEXT) AS persistedThrough FROM venue_receipts ORDER BY sender,receiver',

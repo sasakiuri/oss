@@ -66,7 +66,7 @@ export class VenueExchange {
       if (!state) {
         const next = BigInt(this.store.ack(self, peer)?.persistedThrough ?? '0') + 1n;
         if (!this.store.event(self, next)) {
-          if (this.store.frontier(self) >= next) this.store.hold(self, peer, 'UNRECOVERABLE_RANGE');
+          if (this.store.highestStoredSeq(self) >= next) this.store.hold(self, peer, 'UNRECOVERABLE_RANGE');
           continue;
         }
         const hello = {
@@ -102,7 +102,7 @@ export class VenueExchange {
     }
     const event = this.store.event(self, seq);
     if (!event) {
-      if (this.store.frontier(self) >= seq) this.store.hold(self, peer, 'UNRECOVERABLE_RANGE');
+      if (this.store.highestStoredSeq(self) >= seq) this.store.hold(self, peer, 'UNRECOVERABLE_RANGE');
       return;
     }
     state.lastSent = this.now();
