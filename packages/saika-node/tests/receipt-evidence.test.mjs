@@ -202,6 +202,25 @@ test('preserve and reconcile private paper records against a selected receipt ov
   const compare = { ...common, case: caseId, entry: result.entryId };
   assert.equal((await receiptEvidence('compare', compare)).comparison, 'MATCH');
 
+  await t.test('compares the selected intake attachment independently of later party evidence', async () => {
+    const attached = { ...receipt, caseId: randomUUID(), evidenceRefs: [{ kind: 'DOCUMENT', digest: documentDigest }] };
+    store.submit(grants[0], Buffer.from(JSON.stringify(cmd('RecordCaseReceipt', attached))));
+    const original = store.cases.get(workspaceId, grants[0], attached.caseId);
+    const options = { ...common, case: attached.caseId, 'intake-document': documentDigest };
+    const matched = await receiptEvidence('compare', options);
+    assert.deepEqual(matched, {
+      caseId: attached.caseId,
+      receiptNumber: original.receiptNumber,
+      caseRevision: '1',
+      documentDigest,
+      suppliedDigest: documentDigest,
+      comparison: 'MATCH',
+    });
+    await assert.rejects(receiptEvidence('compare', { ...options, case: caseId }), /original receipt/);
+    await assert.rejects(receiptEvidence('compare', { ...options, entry: result.entryId }), /exactly one/);
+    assert.deepEqual(store.cases.get(workspaceId, grants[0], attached.caseId), original);
+  });
+
   const second = {
     ...filing,
     commandId: randomUUID(),

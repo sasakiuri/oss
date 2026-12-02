@@ -444,6 +444,7 @@ evidence, including corrections received after service.
 ```sh
 node packages/saika-node/src/receipt-evidence.mjs submit --clerk clerk.json --submitter evidence.json --file paper-scan.pdf --command filing.json
 node packages/saika-node/src/receipt-evidence.mjs compare --clerk clerk.json --submitter evidence.json --file returned-scan.pdf --case CASE_UUID --entry ENTRY_UUID
+node packages/saika-node/src/receipt-evidence.mjs compare --clerk clerk.json --submitter evidence.json --file returned-scan.pdf --case CASE_UUID --intake-document sha256:DIGEST
 ```
 
 Submission returns the case ID, ledger entry ID and verified document digest. An
@@ -452,7 +453,9 @@ changed, review its latest history before submitting a new command. Verified ori
 bytes remain available while the clerk reviews the conflict. Comparison reads the case,
 entry and original bytes using the current grants. Its exit status is 0 for identical
 bytes, 2 for different bytes and 1 for an error. A digest comparison establishes byte
-identity. The clerk records the source and physical custody separately.
+identity. For an attachment listed on the original receipt, select its digest with
+`--intake-document`. The command reads revision 1 and verifies the stored bytes for
+that case before comparing the local file. The clerk records the source and physical custody separately.
 
 When another venue delivers a results file on removable media, use the same
 commands to file and compare the unopened file. In the party evidence submission,
