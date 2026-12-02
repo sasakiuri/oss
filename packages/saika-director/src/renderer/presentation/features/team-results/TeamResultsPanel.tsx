@@ -7,6 +7,12 @@ import { Button } from '../shared/common/Button';
 import { InlineError } from '../shared/common/InlineError';
 import { spacedPanelClass } from '../shared/common/formClasses';
 
+const registrationChangeLabels = {
+  ADDED: 'Added to registration',
+  REMOVED: 'Removed from registration',
+  DETAILS_CHANGED: 'Team details changed in registration',
+} as const;
+
 export function TeamResultsPanel({ eventId, onClose }: { eventId: string; onClose: () => void }) {
   const [format, setFormat] = useState<TeamResultFormatDto>('THREE_MEMBER');
   const [results, setResults] = useState<TeamResultDto[]>([]);
@@ -81,12 +87,35 @@ export function TeamResultsPanel({ eventId, onClose }: { eventId: string; onClos
                   <td className="px-2 py-1.5">
                     {team.teamName}
                     <span className="block text-vscode-dimmed">{team.teamId}</span>
+                    {team.composition && (
+                      <details className="text-xs text-vscode-text-muted">
+                        <summary className="cursor-pointer">Team roster · revision {team.composition.revision}</summary>
+                        <p>
+                          {team.composition.source === 'MIGRATED_ROSTER'
+                            ? 'Roster at database upgrade. Check the original team list.'
+                            : 'Roster at first filed team member result.'}
+                        </p>
+                        <p>Recorded {new Date(team.composition.recordedAt).toLocaleString()}</p>
+                        {team.composition.sourceResultId && (
+                          <p className="break-all">First result ID {team.composition.sourceResultId}</p>
+                        )}
+                      </details>
+                    )}
                   </td>
                   <td className="px-2 py-1.5">{team.nationCode ?? '—'}</td>
                   <td className="px-2 py-1.5">
                     {team.members.map((member) => (
                       <div key={member.participantId}>
-                        {member.playerName} ({member.gender}) · {member.totalScore?.toFixed(1) ?? 'no result'}
+                        {member.playerName} ({member.gender}) ·{' '}
+                        {member.totalScore?.toFixed(1) ?? (member.withheldResult ? 'not credited' : 'no result')}
+                        {member.withheldResult && (
+                          <details className="text-xs text-vscode-warning">
+                            <summary className="cursor-pointer">Individual result requires attribution review</summary>
+                            <p>Filed team ID {member.withheldResult.filedTeamId ?? '(individual entry)'}</p>
+                            <p className="break-all">Result ID {member.withheldResult.id}</p>
+                            <p className="break-all">Revision {member.withheldResult.revision}</p>
+                          </details>
+                        )}
                         {member.sourceResult && (
                           <details className="text-xs text-vscode-text-muted">
                             <summary className="cursor-pointer">Individual result reference</summary>
@@ -116,6 +145,21 @@ export function TeamResultsPanel({ eventId, onClose }: { eventId: string; onClos
                           {issue}
                         </span>
                       ))
+                    )}
+                    {team.composition && team.composition.rosterChanges.length > 0 && (
+                      <details className="text-xs text-vscode-warning">
+                        <summary className="cursor-pointer">
+                          Registration changes to review ({team.composition.rosterChanges.length})
+                        </summary>
+                        <ul>
+                          {team.composition.rosterChanges.map(({ participantId, playerName, change }) => (
+                            <li key={participantId}>
+                              {playerName} · {registrationChangeLabels[change]}{' '}
+                              <span className="break-all">({participantId})</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
                     )}
                     {team.tieEvidence.manualReviewRequired && (
                       <span className="block text-vscode-warning">

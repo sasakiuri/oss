@@ -122,6 +122,7 @@ function toCandidate(
     kind: 'QUALIFICATION_THREE_MEMBER_TEAM',
     eventId: event.id,
     officialResultRevision,
+    ...(team.composition && { teamCompositionRevision: team.composition.revision }),
     teamId: team.teamId,
     teamName: team.teamName,
     nationCode: team.nationCode,

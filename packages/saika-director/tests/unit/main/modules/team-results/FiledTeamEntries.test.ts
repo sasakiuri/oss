@@ -50,10 +50,47 @@ it('distinguishes the upgraded roster from first filing and keeps even an indivi
       source: 'FIRST_RESULT',
     });
     expect(entries.has('waiting')).toBe(false);
+    const upgraded = new SqliteFiledTeamEntries(db).compositions('event');
+    expect(upgraded).toHaveLength(1);
+    expect(upgraded[0]).toMatchObject({
+      teamId: 'legacy',
+      source: 'MIGRATED_ROSTER',
+      sourceResultId: null,
+      members: [{ participantId: 'old' }],
+    });
     expect(db.prepare('SELECT source_result_id FROM filed_team_entries ORDER BY participant_id').pluck().all()).toEqual(
       ['first', 'original'],
     );
     expect(new SqliteFiledTeamEntries(db).findByEventId('another-event').size).toBe(0);
+  } finally {
+    db.close();
+  }
+});
+
+it('captures the complete roster at the first result, including the unscored member and the original over-capacity list', () => {
+  const db = migratedDatabase();
+  try {
+    db.pragma('foreign_keys=ON');
+    seedChampionship(db, { id: 'meet', name: 'Office', date: '2026-12-02', venue: 'Archive' });
+    seedEvent(db, { id: 'event', championship_id: 'meet', name: 'Teams', event_type: 'BP60', round: 'Qualification' });
+    const add = (id: string, team: string) =>
+      seedParticipant(db, { id, event_id: 'event', player_name: id, team_id: team, gender: 'F', nation_code: 'JPN' });
+    for (const id of ['a', 'b', 'c', 'd']) add(id, 'first');
+    add('next', 'second');
+    const file = db.prepare(
+      "INSERT OR REPLACE INTO results (id,event_id,participant_id,player_name,relay_number,total_score,shots_detail) VALUES (?,'event',?,'Athlete',1,10,'[10]')",
+    );
+    file.run('1', 'a');
+    db.prepare("UPDATE participants SET team_id='second' WHERE id='b'").run();
+    db.prepare("DELETE FROM participants WHERE id='c'").run();
+    add('late', 'first');
+    file.run('2', 'next');
+    file.run('3', 'late');
+    file.run('replacement', 'a');
+    const [first, second] = new SqliteFiledTeamEntries(db).compositions('event');
+    expect(first).toMatchObject({ teamId: 'first', revision: 1, sourceResultId: '1', source: 'FIRST_TEAM_RESULT' });
+    expect(first!.members.map((m) => m.participantId)).toEqual(['a', 'b', 'c', 'd']);
+    expect(second!.members.map((m) => m.participantId)).toEqual(['next']);
   } finally {
     db.close();
   }

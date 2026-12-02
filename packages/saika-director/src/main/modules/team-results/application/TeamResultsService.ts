@@ -8,6 +8,7 @@ import {
   type ITeamResultPolicy,
   type TeamResultMemberInput,
 } from '../domain/TeamResultPolicy';
+import { teamResultRosters } from './teamResultRosters';
 import type { IFiledTeamEntrySource, ITeamTieBreakPolicyResolver } from './TeamResultPorts';
 
 export class TeamResultsService {
@@ -24,45 +25,59 @@ export class TeamResultsService {
     const projections = await this.qualificationResults.getProjectionsByEvent(eventId);
     const officialByParticipant = new Map(projections.map((entry) => [entry.result.participantId, entry]));
     const filedEntries = this.filedEntries.findByEventId(eventId);
-    const groups = new Map<string, { names: Set<string>; members: TeamResultMemberInput[] }>();
-    for (const participant of this.participants.findByEventId(eventId)) {
-      const participantId = participant.id.value;
-      const projection = officialByParticipant.get(participantId);
-      const official = projection?.result;
-      const filed = official && filedEntries.get(participantId);
-      if (official && !filed) throw new Error(`Missing filed team entry for result ${official.id}`);
-      const entry = filed ?? participant.officialEntry;
-      if (!entry.teamId) continue;
-      const group = groups.get(entry.teamId) ?? { names: new Set<string>(), members: Array<TeamResultMemberInput>() };
-      if (entry.teamName) group.names.add(entry.teamName);
-      group.members.push({
-        participantId,
-        playerName: participant.playerName,
-        familyName: participant.familyName,
-        nationCode: entry.nationCode,
-        gender: entry.gender,
-        entryStatus: official?.entryStatus ?? participant.officialEntry.entryStatus,
-        totalScore: official?.totalScore ?? null,
-        seriesScores: official?.seriesScores ?? [],
-        rankingShots: projection?.display.rankingShots ?? [],
-        sourceResult: official ? { id: official.id, revision: official.revision } : null,
-        teamEntrySource: filed?.source ?? 'CURRENT_ROSTER',
-        classificationCode: official?.classificationCode ?? null,
-        decisionCount: official?.decisionCount ?? 0,
+    const rosters = teamResultRosters(
+      this.participants.findByEventId(eventId),
+      this.filedEntries.compositions(eventId),
+      filedEntries,
+    );
+    const evaluated = [...rosters.entries()].map(([teamId, roster]) => {
+      const names = new Set(roster.members.map((member) => member.teamName).filter(Boolean));
+      const members = roster.members.map((entry): TeamResultMemberInput => {
+        const { participantId } = entry;
+        const filed = filedEntries.get(participantId);
+        const projection = officialByParticipant.get(participantId);
+        if (projection && !filed) throw new Error(`Missing filed team entry for result ${projection.result.id}`);
+        const credit = filed?.teamId === teamId ? projection : undefined;
+        const official = credit?.result;
+        return {
+          participantId,
+          playerName: entry.playerName,
+          familyName: entry.familyName,
+          nationCode: entry.nationCode,
+          gender: entry.gender,
+          entryStatus: official?.entryStatus ?? entry.entryStatus,
+          totalScore: official?.totalScore ?? null,
+          seriesScores: official?.seriesScores ?? [],
+          rankingShots: credit?.display.rankingShots ?? [],
+          ...(projection &&
+            filed &&
+            !credit && {
+              withheldResult: {
+                id: projection.result.id,
+                revision: projection.result.revision,
+                filedTeamId: filed.teamId,
+              },
+            }),
+          sourceResult: official ? { id: official.id, revision: official.revision } : null,
+          teamEntrySource: credit && filed ? filed.source : roster.composition ? 'TEAM_COMPOSITION' : 'CURRENT_ROSTER',
+          classificationCode: official?.classificationCode ?? null,
+          decisionCount: official?.decisionCount ?? 0,
+        };
       });
-      groups.set(entry.teamId, group);
-    }
-
-    const evaluated = [...groups.entries()].map(([teamId, { names, members }]) => {
       const result = this.policy.evaluate(
         { teamId, teamName: [...names][0] ?? teamId, members },
         format,
         tieBreakPolicy,
       );
       if (names.size > 1) {
-        return { ...result, eligible: false, issues: [...result.issues, 'Team members have inconsistent team names'] };
+        return {
+          ...result,
+          composition: roster.composition,
+          eligible: false,
+          issues: [...result.issues, 'Team members have inconsistent team names'],
+        };
       }
-      return result;
+      return { ...result, composition: roster.composition };
     });
 
     const eligible = evaluated.filter((team) => team.eligible).sort((a, b) => this.policy.compare(a, b));
@@ -90,11 +105,16 @@ function hasUnresolvedTie(
   return teams.some((candidate) => candidate !== team && policy.compare(candidate, team) === 0);
 }
 
-function toDto(team: EvaluatedTeamResult, rank: number, unresolvedTie: boolean): TeamResultDto {
+function toDto(
+  team: EvaluatedTeamResult & { composition: TeamResultDto['composition'] },
+  rank: number,
+  unresolvedTie: boolean,
+): TeamResultDto {
   return {
     rank,
     teamId: team.teamId,
     teamName: team.teamName,
+    composition: team.composition,
     nationCode: team.nationCode,
     eligible: team.eligible,
     totalScore: team.totalScore,
@@ -108,6 +128,7 @@ function toDto(team: EvaluatedTeamResult, rank: number, unresolvedTie: boolean):
     },
     members: team.members.map((member) => ({
       participantId: member.participantId,
+      ...(member.withheldResult && { withheldResult: member.withheldResult }),
       sourceResult: member.sourceResult,
       teamEntrySource: member.teamEntrySource,
       playerName: member.playerName,

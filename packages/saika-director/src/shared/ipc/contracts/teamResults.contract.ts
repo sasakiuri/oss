@@ -6,11 +6,26 @@ const formatSchema = z.enum(['THREE_MEMBER', 'MIXED_PAIR']);
 const genderSchema = z.enum(['M', 'F', 'X', 'UNSPECIFIED']);
 const entryStatusSchema = z.enum(['COMPETING', 'RPO', 'MQS', 'OOC', 'DNS', 'DNF', 'DSQ', 'DQB']);
 
+const teamCompositionSchema = z.object({
+  revision: z.number().int().positive(),
+  source: z.enum(['FIRST_TEAM_RESULT', 'MIGRATED_ROSTER']),
+  sourceResultId: z.string().nullable(),
+  recordedAt: z.string(),
+  rosterChanges: z.array(
+    z.object({
+      participantId: z.string(),
+      playerName: z.string(),
+      change: z.enum(['ADDED', 'REMOVED', 'DETAILS_CHANGED']),
+    }),
+  ),
+});
+
 const TeamResultSchema = z.object({
   rank: z.number().int().nonnegative(),
   teamId: z.string(),
   teamName: z.string(),
   nationCode: z.string().nullable(),
+  composition: teamCompositionSchema.nullable(),
   eligible: z.boolean(),
   totalScore: z.number().nullable(),
   issues: z.array(z.string()),
@@ -24,7 +39,10 @@ const TeamResultSchema = z.object({
   members: z.array(
     z.object({
       participantId: z.string(),
-      teamEntrySource: z.enum(['CURRENT_ROSTER', 'FIRST_RESULT', 'MIGRATED_ROSTER']),
+      teamEntrySource: z.enum(['CURRENT_ROSTER', 'FIRST_RESULT', 'MIGRATED_ROSTER', 'TEAM_COMPOSITION']),
+      withheldResult: RankedResultDtoSchema.pick({ id: true, revision: true })
+        .extend({ filedTeamId: z.string().nullable() })
+        .optional(),
       sourceResult: RankedResultDtoSchema.pick({ id: true, revision: true }).nullable(),
       playerName: z.string(),
       familyName: z.string(),
