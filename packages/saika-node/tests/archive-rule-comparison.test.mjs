@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
 import { compareArchivedRules } from '../src/archive-rule-comparison.mjs';
+import { venueBulletin } from '../src/venue-bulletin.mjs';
 import { qualificationStandings } from '../src/qualification-standings.mjs';
 
-test('a comparison reads the issued ranks across chunk boundaries and leaves a tie requiring a decision unresolved', (t) => {
+function qualificationReport(t) {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
   db.exec(`CREATE TABLE venue_result_members(workspace,submission,entry,version);
@@ -54,6 +59,58 @@ test('a comparison reads the issued ranks across chunk boundaries and leaves a t
     );
   }
   const published = Buffer.from([...qualificationStandings(db, r, cut)].join(''));
+  return { db, r, submission, entries, hash, policy, cut, published };
+}
+
+test('an independent result copy identifies the printed edition, source references and unavailable originals', (t) => {
+  const { r, hash, published } = qualificationReport(t);
+  const root = process.env.SAIKA_TEST_WORKDIR || process.env.TMPDIR || process.cwd();
+  const dir = mkdtempSync(join(root, 'result-copy-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const report = join(dir, 'issued.html');
+  writeFileSync(report, published);
+  const paper = join(dir, 'independent-copy');
+  writeFileSync(paper, 'Separate paper register');
+  const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
+  const inspect = (...args) =>
+    spawnSync(
+      process.execPath,
+      [fileURLToPath(new URL('../src/archive.mjs', import.meta.url)), 'inspect-result', report, ...args],
+      { encoding: 'utf8' },
+    );
+  const inspected = inspect('--paper', paper, '--document-sha256', sha(published));
+  assert.equal(inspected.status, 0, inspected.stderr);
+  const inventory = JSON.parse(inspected.stdout);
+  assert.equal(inventory.state, 'PARTIAL_EVIDENCE');
+  assert.equal(inventory.publicationId, r.publication);
+  assert.equal(inventory.edition, '1');
+  assert.equal(inventory.rulings, 'NOT_AVAILABLE_FROM_RESULT');
+  assert.deepEqual(inventory.missingSourceDigests, [hash]);
+  assert.equal(inventory.entries.length, 2);
+  assert.equal(inventory.entries[0].reportedTotal, '100.0');
+  assert.equal(inventory.papers[0].matchesReferencedSource, false);
+  assert.equal(inspect('--document-sha256', '0'.repeat(64)).status, 1);
+  writeFileSync(report, Buffer.from(published.toString().replaceAll(hash, 'sha256:' + sha('Separate paper register'))));
+  const matched = inspect('--paper', paper);
+  assert.equal(matched.status, 0, matched.stderr);
+  assert.deepEqual(JSON.parse(matched.stdout).missingSourceDigests, []);
+  assert.equal(JSON.parse(matched.stdout).state, 'PARTIAL_EVIDENCE');
+  writeFileSync(report, published.subarray(0, published.length - 35));
+  assert.equal(inspect().status, 1);
+  const header = venueBulletin(null, r, { scopeId: r.scope }).next().value;
+  const bulletin = header + '<section>' + '印刷記録'.repeat(20000) + '</section></html>';
+  writeFileSync(report, bulletin);
+  const result = inspect('--paper', paper, '--document-sha256', sha(bulletin));
+  assert.equal(result.status, 0, result.stderr);
+  const reference = JSON.parse(result.stdout);
+  assert.equal(reference.form, 'VENUE_REPORTED_INFORMATION');
+  assert.equal(reference.entries, null);
+  assert.equal(reference.missingSourceDigests, null);
+  assert.equal(reference.independentDocumentDigestMatched, true);
+});
+
+test('a comparison reads the issued ranks across chunk boundaries and leaves a tie requiring a decision unresolved', (t) => {
+  const { db, r, submission, entries, hash, policy, cut, published } = qualificationReport(t);
   const insert = db.prepare('INSERT INTO candidate_artifact_chunks VALUES(?,?,?)');
   for (let i = 0; i < published.length; i += 11) insert.run(r.job, i / 11, published.subarray(i, i + 11));
   db.exec('PRAGMA query_only=ON');

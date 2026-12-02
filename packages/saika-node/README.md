@@ -1301,6 +1301,23 @@ versions. An authorized official can file the surviving accounts as evidence and
 record a reconciliation under the applicable procedure. Keep the comparison and
 the decision with the case. A comparison never chooses a writer or merges ledgers.
 
+If only an issued result HTML and independent paper copies survive, inventory them locally:
+
+```sh
+node packages/saika-node/src/archive.mjs inspect-result issued.html --paper venue-original.json --paper independent-scan.pdf
+```
+
+Add `--document-sha256 HEX` when an independently retained hash is available. The
+inventory includes the identifiers and edition printed on the form. For qualification
+standings it also includes each printed rank, total or status, venue submission,
+result version and source digest. `missingSourceDigests` lists references with no
+byte-identical file among the supplied copies. A venue information sheet only supplies
+header identification. Compare the visible values on independent scans by hand.
+Issuance status, acquisition history and previous rulings require separate evidence.
+To supplement the record, file the copies and inventory in a new case. An appointed
+official can issue a manual outcome documenting the evidence and remaining gaps.
+Retain its decision ID alongside the original edition.
+
 Keep the `file.sha256` from each completed backup with its workspace, meet and time
 on an independent system. Supply that digest with `--sha256` to verify or restore a
 specific snapshot. A different valid snapshot fails the check before the restore
