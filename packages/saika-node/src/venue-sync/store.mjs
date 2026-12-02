@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { validateRecord } from '../wire.mjs';
+import { installVenueRanges } from './ranges.mjs';
 import { digest, streamId, windowLimit } from './wire.mjs';
 
 const limit = 9223372036854775807n;
@@ -32,6 +33,7 @@ export class VenueStore {
         sender TEXT NOT NULL, source_epoch TEXT NOT NULL, receiver TEXT NOT NULL, receiver_epoch TEXT NOT NULL,
         reason TEXT NOT NULL, recorded_at TEXT NOT NULL, PRIMARY KEY(sender,source_epoch,receiver,receiver_epoch)
       ) STRICT;`);
+    installVenueRanges(db);
     const owner = db.prepare('SELECT node FROM venue_identities WHERE is_local=1 LIMIT 1').get();
     if (owner && owner.node !== config.self.id) throw new Error('Venue node identity does not match the ledger');
     this.register(config.self, true);
@@ -117,10 +119,16 @@ export class VenueStore {
       if (prior.digest !== hash) throw new Error('Local case revision changed its digest');
       return;
     }
-    this.insert(self, this.frontier(self) + 1n, record, hash);
+    this.insert(self, this.highestStoredSeq(self) + 1n, record, hash);
   }
 
   frontier(sender) {
+    const row = this.db
+      .prepare('SELECT CAST(last_seq AS TEXT) AS n FROM venue_ranges WHERE sender=? AND epoch=? AND first_seq=1')
+      .get(sender.id, sender.epoch);
+    return BigInt(row?.n ?? '0');
+  }
+  highestStoredSeq(sender) {
     return BigInt(
       this.db
         .prepare('SELECT CAST(COALESCE(MAX(seq),0) AS TEXT) AS n FROM venue_events WHERE sender=? AND epoch=?')
