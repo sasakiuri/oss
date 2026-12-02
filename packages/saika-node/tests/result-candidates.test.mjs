@@ -93,7 +93,7 @@ test('a restarted renderer retains its edition, reads only the frozen submission
     version.run(workspaceId, revised, venueId, entry, 'newer edition');
     member.run(workspaceId, correction, entry, revised);
   }
-  const reserve = (jobId, candidateId, pubId, edition, rendererDigest = renderer) =>
+  const reserve = (jobId, candidateId, pubId, edition, rendererDigest = renderer, preparer = actor) =>
     store.db
       .prepare('INSERT INTO candidate_reservations VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
       .run(
@@ -103,8 +103,8 @@ test('a restarted renderer retains its edition, reads only the frozen submission
         meetId,
         scopeId,
         actor.scopeDigest,
-        actor.principalId,
-        actor.personId,
+        preparer.principalId,
+        preparer.personId,
         candidateId,
         pubId,
         edition,
@@ -203,6 +203,15 @@ test('a restarted renderer retains its edition, reads only the frozen submission
   await nextTurn();
   const active = store.candidates.progress(actor, cancelledJob);
   assert.equal(active.job.state, 'RUNNING');
+  const waiting = store.candidates.queue(actor, followingJob);
+  assert.equal(waiting.progress.job.state, 'QUEUED');
+  assert.equal(waiting.requestedByPersonId, actor.personId);
+  assert.equal(waiting.predecessor.jobId, cancelledJob);
+  assert.equal(waiting.predecessor.jobRevision, active.jobRevision);
+  assert.equal(waiting.predecessor.recordedState, 'RUNNING');
+  assert.equal(waiting.predecessor.requestedByPersonId, actor.personId);
+  assert.equal(store.candidates.queue(actor, cancelledJob).predecessor, null);
+  assert.throws(() => store.candidates.queue({ ...actor, principalId: id() }, followingJob), { code: 'NOT_FOUND' });
   store.candidates.cancel(
     actor,
     {
@@ -213,6 +222,7 @@ test('a restarted renderer retains its edition, reads only the frozen submission
   );
   assert.equal((await waitForTerminal(followingJob)).job.state, 'SUCCEEDED');
   assert.equal(store.candidates.progress(actor, cancelledJob).job.state, 'CANCELLED');
+  assert.equal(store.candidates.queue(actor, followingJob).predecessor, null);
   assert.throws(() => store.candidates.document(actor, cancelledCandidate), { code: 'NOT_FOUND' });
   assert.equal(
     store.db.prepare('SELECT count(*) AS n FROM candidate_artifact_chunks WHERE job=?').get(cancelledJob).n,
@@ -236,4 +246,12 @@ test('a restarted renderer retains its edition, reads only the frozen submission
     0,
   );
   assert.deepEqual(Buffer.concat([...store.candidates.document(actor, candidate).chunks]), doc);
+  const privateJob = id(),
+    ownJob = id();
+  reserve(privateJob, id(), id(), 12, renderer, { ...actor, personId: id() });
+  reserve(ownJob, id(), id(), 13);
+  enqueue.run(privateJob);
+  enqueue.run(ownJob);
+  assert.deepEqual(store.candidates.queue(actor, ownJob).predecessor, { access: 'OTHER_ASSIGNMENT' });
+  assert.throws(() => store.candidates.queue(actor, privateJob), { code: 'NOT_FOUND' });
 });

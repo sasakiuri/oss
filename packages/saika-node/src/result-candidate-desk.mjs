@@ -36,6 +36,18 @@ export async function resultCandidateDesk(action, options) {
       throw new Error('The frozen candidate identity or digest differs.');
     return value;
   }
+  if (action === 'queue') {
+    const id = validateRecord('Id', options.job);
+    const queue = validateRecord('CandidateQueueReview', await client.exchange('resources/jobs/' + id + '/queue'));
+    if (queue.progress.job.jobId !== id) throw new Error('Unexpected candidate queue reservation.');
+    const actions = [];
+    if (caps.mode === 'ACTIVE' && ['RUNNING', 'QUEUED'].includes(queue.progress.job.state)) {
+      if (queue.predecessor?.access === 'ASSIGNED') actions.push('REVIEW_EARLIER_JOB_BEFORE_CANCELLING');
+      if (queue.predecessor?.access === 'OTHER_ASSIGNMENT') actions.push('REFER_TO_RECORDS_OFFICE');
+      actions.push('CANCEL_THIS_JOB_AT_RECORDED_REVISION');
+    }
+    return { ...queue, actions };
+  }
   if (action === 'review') {
     const progress = await review(validateRecord('Id', options.job));
     if (!progress.job.resultRef) return progress;
@@ -210,6 +222,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       input: ['command'],
       create: ['command'],
       review: ['job'],
+      queue: ['job'],
       cancel: ['command'],
       export: ['candidate', 'output'],
     }[action];
@@ -221,7 +234,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       Object.keys(values).length !== fields.length + 1
     )
       throw new Error(
-        'Use --enrollment FILE with input/create/cancel/approve/issue/certify --command FILE, review --job ID, inspect --candidate ID, export --candidate ID --output FILE published-export --publication ID --output FILE, or attach --scope FILE --command FILE --statement FILE --file ORIGINAL.',
+        'Use --enrollment FILE with input/create/cancel/approve/issue/certify --command FILE, review/queue --job ID, inspect --candidate ID, export --candidate ID --output FILE published-export --publication ID --output FILE, or attach --scope FILE --command FILE --statement FILE --file ORIGINAL.',
       );
     console.log(JSON.stringify(await resultCandidateDesk(action, values), null, 2));
   } catch (error) {
