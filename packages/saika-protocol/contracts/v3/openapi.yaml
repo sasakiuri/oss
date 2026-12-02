@@ -553,6 +553,68 @@ paths:
         '403': *id003
         '404': *id004
         '503': *id011
+  /resources/venue-submissions/{id}:
+    get:
+      operationId: getVenueSubmissionById
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Receipt for an authenticated venue submission.
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/VenueSubmissionRecord
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /result-scopes/{scopeId}/venue-results:
+    get:
+      operationId: getVenueResultPage
+      parameters:
+      - name: scopeId
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      - name: from
+        in: query
+        schema:
+          $ref: ./wire.schema.json#/$defs/Counter
+      - name: snapshot
+        in: query
+        schema:
+          $ref: ./wire.schema.json#/$defs/Digest
+      responses:
+        '200':
+          description: Scheduled entries and the latest venue editions accessible under the current enrollment.
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/VenueResultPage
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
   /resources/external-verifications/{id}:
     get:
       operationId: getExternalVerificationById
@@ -1510,6 +1572,7 @@ paths:
           - technical-meetings
           - delegations
           - external-verifications
+          - venue-submissions
           - fee-movements
           - evidence-holds
           - decision-proposals

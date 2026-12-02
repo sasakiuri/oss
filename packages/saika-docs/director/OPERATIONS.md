@@ -450,6 +450,19 @@ node packages/saika-node/src/receipt-coverage-desk.mjs candidate --preparer prep
 
 他会場から記録媒体で届いた成績ファイルは、中央の受付担当者が案件の参考資料として保管します。提出者、会場、申告された版、受領日時、出所と署名の確認状況を申述に記入し、受け取ったファイルをそのまま添付してください。版の異なるファイルは同じ案件に別々に添付します。再提出された写しは元の追記 ID で照合できます。添付した成績は中央の公式集計には入りません。
 
+登録済みの会場から本部へ成績を提出するときは、事務用 Node の配布物で次のコマンドを使います。管理者は、大会で使う規則と集計プログラムの版、会場ごとの予定エントリーを本部に登録します。会場の提出担当者には、対象範囲で有効な任命と提出権限が必要です。
+
+```sh
+node packages/saika-node/src/venue-results-desk.mjs status --enrollment venue.json --scope-id RESULT_SCOPE_UUID
+node packages/saika-node/src/venue-results-desk.mjs attach --enrollment evidence.json --scope scope.json --command submission.json --file results.json
+node packages/saika-node/src/venue-results-desk.mjs submit --enrollment venue.json --command submission.json
+node packages/saika-node/src/venue-results-desk.mjs status --enrollment meet.json --scope-id RESULT_SCOPE_UUID
+```
+
+会場の担当者は、自会場の予定エントリーと直前の提出 ID を確認します。成績原本を添付し、提出後に受付控えを保管してください。本部の担当者が最後のコマンドを実行すると、各会場の提出 ID、成績の版と申告値を確認できます。未提出の会場には `AWAITING_SUBMISSION`、提出分に成績がないエントリーには `MISSING_ENTRY` と表示され、成績欄は空になります。会場が欠場を申告した場合は、その申告値が残ります。
+
+訂正時は直前の提出 ID を指定し、新しい版を提出してください。`REVIEW_REQUIRED` が表示された会場は、本部が登録した規則または集計プログラムの版と異なります。公式順位を作成する前に根拠を確認してください。
+
 資料の送信中に証明書の期限が切れたら、原本と送信に使った申告ファイルを保管してください。受付端末の証明書が期限切れの場合、管理者は証明書を更新し、旧証明書の権限を取り消します。元の担当者、大会、作業領域、権限を指定して新しい証明書を登録し、端末の接続設定を更新してください。受付用 Node の証明書か、その発行元の証明書が期限切れの場合は、Node の管理者に更新を依頼します。申告とアップロードが有効な間は、同じファイルで再実行すると、受信済みの続きから送信できます。
 
 審理に使う資料の転送が中断したときは、案件に割り当てられた保全担当者が Node の `HoldEvidence` でアップロードを保全できます。保全中に転送期限を過ぎても、受信済みのバイトは残ります。保全記録から受信分を取得し、予定サイズと照合して未受信の範囲を確認してください。容量不足で新しい資料を保存できない場合も、保全中の資料は残ります。

@@ -1,0 +1,422 @@
+// SPDX-License-Identifier: MIT
+import { createHash } from 'node:crypto';
+import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+import { requireAppointment } from './authority-registry.mjs';
+import { authorityPayloadDigest as digest, receiptScopeKey } from './procedure-validation.mjs';
+import { ApiError, resourceRef, validateRecord } from './wire.mjs';
+
+const sheetType = 'application/vnd.saika.venue-results+json';
+function requireValue(valid, code, status = 409) {
+  if (!valid) throw new ApiError(status, code);
+}
+function sameIds(actual, expected) {
+  return (
+    actual.length === expected.size && new Set(actual).size === actual.length && actual.every((id) => expected.has(id))
+  );
+}
+
+function ruleBasis(dependencies) {
+  const basis = dependencies.filter((dep) => dep.kind === 'RULE' || dep.kind === 'ENGINE');
+  requireValue(
+    basis.some((dep) => dep.kind === 'RULE'),
+    'VENUE_RULE_MANIFEST_REQUIRED',
+  );
+  const byKey = new Map(basis.map((dep) => [JSON.stringify([dep.kind, dep.id]), dep]));
+  requireValue(byKey.size === basis.length, 'DUPLICATE_RULE_BASIS');
+  return [...byKey.keys()].sort().map((key) => byKey.get(key));
+}
+
+function registers(config) {
+  const plans = new Map();
+  for (const value of config.venueResultRegisters ?? []) {
+    const { scopeId, scope, ruleDependencies, venues } = validateRecord('VenueResultRegister', value);
+    requireValue(scope.meetId === config.meetId && !plans.has(scopeId), 'INVALID_VENUE_RESULT_REGISTER');
+    const basis = ruleBasis(ruleDependencies);
+    requireValue(basis.length === ruleDependencies.length, 'INVALID_RULE_BASIS');
+    const byVenue = new Map(),
+      assigned = new Set();
+    const scopeDigest = receiptScopeKey(scope);
+    for (const { venueId, sourceEpoch, entryIds } of venues) {
+      requireValue(!byVenue.has(venueId), 'DUPLICATE_RESULT_VENUE');
+      for (const entryId of entryIds) {
+        requireValue(!assigned.has(entryId), 'CONFLICTING_VENUE_ENTRY_ASSIGNMENT');
+        assigned.add(entryId);
+      }
+      const ordered = [...entryIds].sort();
+      const entryDigest = 'sha256:' + createHash('sha256').update(JSON.stringify(ordered)).digest('hex');
+      byVenue.set(venueId, { venueId, sourceEpoch, entryDigest, ordered, entries: new Set(ordered) });
+    }
+    const orderedVenues = [...byVenue.keys()].sort();
+    const registerDigest = digest({
+      scopeId,
+      scopeDigest,
+      basis,
+      venues: orderedVenues.map((id) => {
+        const { venueId, sourceEpoch, entryDigest } = byVenue.get(id);
+        return { venueId, sourceEpoch, entryDigest };
+      }),
+    });
+    plans.set(scopeId, { scopeId, scope, scopeDigest, basis, byVenue, orderedVenues, registerDigest });
+  }
+  return plans;
+}
+
+export class VenueResults {
+  constructor(db, blobs, config) {
+    this.db = db;
+    this.blobs = blobs;
+    this.config = config;
+    this.plans = registers(config);
+    if (config.mode === 'ACTIVE')
+      db.exec(`
+      CREATE TABLE IF NOT EXISTS venue_result_submissions(
+        seq INTEGER PRIMARY KEY, workspace TEXT NOT NULL, meet TEXT NOT NULL, id TEXT NOT NULL, scope TEXT NOT NULL,
+        venue TEXT NOT NULL, epoch TEXT NOT NULL, entry_digest TEXT NOT NULL, record TEXT NOT NULL,
+        source_command BLOB NOT NULL, UNIQUE(workspace,id)) STRICT;
+      CREATE INDEX IF NOT EXISTS venue_result_heads ON venue_result_submissions(workspace,meet,scope,venue,seq);
+      CREATE INDEX IF NOT EXISTS venue_result_epochs ON venue_result_submissions(workspace,meet,scope,venue,epoch);
+      CREATE TABLE IF NOT EXISTS venue_result_versions(workspace TEXT NOT NULL, version TEXT NOT NULL, venue TEXT NOT NULL,
+        entry TEXT NOT NULL, reported TEXT NOT NULL, PRIMARY KEY(workspace,version)) STRICT;
+      CREATE TABLE IF NOT EXISTS venue_result_members(workspace TEXT NOT NULL, submission TEXT NOT NULL,
+        entry TEXT NOT NULL, version TEXT NOT NULL, PRIMARY KEY(workspace,submission,entry),
+        FOREIGN KEY(workspace,submission) REFERENCES venue_result_submissions(workspace,id),
+        FOREIGN KEY(workspace,version) REFERENCES venue_result_versions(workspace,version)) STRICT;
+    `);
+    if (config.mode === 'ACTIVE')
+      for (const table of ['venue_result_submissions', 'venue_result_versions', 'venue_result_members'])
+        for (const mutation of ['UPDATE', 'DELETE'])
+          db.exec(`CREATE TRIGGER IF NOT EXISTS preserve_${table}_${mutation} BEFORE ${mutation} ON ${table}
+        BEGIN SELECT RAISE(ABORT,'Immutable venue result'); END;`);
+    this.available = !!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='venue_result_submissions'").get();
+    if (this.available) {
+      const previousScope = db.prepare(
+        "SELECT 1 FROM venue_result_submissions WHERE workspace=? AND scope=? AND json_extract(record,'$.scopeDigest')<>? LIMIT 1",
+      );
+      for (const plan of this.plans.values())
+        requireValue(!previousScope.get(config.workspaceId, plan.scopeId, plan.scopeDigest), 'RESULT_SCOPE_ID_REBOUND');
+    }
+  }
+  assigned(actor, scopeId) {
+    const plan = this.plans.get(scopeId);
+    return (
+      !!plan &&
+      actor.workspaceId === this.config.workspaceId &&
+      actor.meetId === this.config.meetId &&
+      actor.scopeId === scopeId &&
+      actor.scopeDigest === plan.scopeDigest &&
+      (actor.permission === 'candidate-preparer' ||
+        (actor.permission === 'venue-result-submitter' &&
+          !!actor.sourceEpoch &&
+          plan.byVenue.get(actor.venueId)?.sourceEpoch === actor.sourceEpoch))
+    );
+  }
+  revision() {
+    return this.db.prepare('SELECT CAST(COALESCE(MAX(seq),0) AS TEXT) AS revision FROM venue_result_submissions').get()
+      .revision;
+  }
+  head(actor, scopeId, venueId) {
+    return this.db
+      .prepare(
+        'SELECT record,entry_digest FROM venue_result_submissions WHERE workspace=? AND meet=? AND scope=? AND venue=? ORDER BY seq DESC LIMIT 1',
+      )
+      .get(actor.workspaceId, actor.meetId, scopeId, venueId);
+  }
+  #readSheets(actor, plan, venue, submissionId, manifest) {
+    const { workspaceId, meetId, scopeId, venueId, sourceEpoch } = actor;
+    const seenArtifacts = new Set(),
+      entries = new Map(),
+      versions = new Set();
+    let origin;
+    for (const artifact of manifest.artifactRefs) {
+      requireValue(!seenArtifacts.has(artifact.digest), 'DUPLICATE_VENUE_ARTIFACT', 422);
+      seenArtifacts.add(artifact.digest);
+      const file = this.blobs.content(workspaceId, actor.principalId, artifact.digest, plan.scope, artifact.mediaType);
+      requireValue(String(file.size) === artifact.sizeBytes, 'VENUE_ARTIFACT_SIZE_MISMATCH');
+      if (artifact.mediaType !== sheetType) continue;
+      requireValue(file.size <= 262144, 'VENUE_SHEET_TOO_LARGE', 413);
+      const bytes = Buffer.concat([...file.chunks]);
+      requireValue(
+        'sha256:' + createHash('sha256').update(bytes).digest('hex') === artifact.digest,
+        'STORAGE_FAULT',
+        503,
+      );
+      let parsed;
+      try {
+        parsed = parseWireJson(bytes);
+      } catch {
+        throw new ApiError(422, 'INVALID_VENUE_SHEET');
+      }
+      const { entries: rows, ...header } = validateRecord('VenueResultSheet', parsed);
+      requireValue(
+        header.workspaceId === workspaceId &&
+          header.meetId === meetId &&
+          header.scopeId === scopeId &&
+          header.venueId === venueId &&
+          header.sourceEpoch === sourceEpoch &&
+          header.submissionId === submissionId &&
+          header.registerDigest === plan.registerDigest,
+        'VENUE_SHEET_IDENTITY_MISMATCH',
+      );
+      requireValue(
+        !origin ||
+          (origin.sourceRevision === header.sourceRevision &&
+            origin.previousSubmissionId === header.previousSubmissionId),
+        'VENUE_SHEET_LINEAGE_CONFLICT',
+      );
+      origin = header;
+      for (const row of rows) {
+        requireValue(
+          venue.entries.has(row.entryId) &&
+            !entries.has(row.entryId) &&
+            !versions.has(row.resultRevisionId) &&
+            row.reportedResult.trim().length,
+          'INVALID_VENUE_RESULT_ENTRY',
+          422,
+        );
+        entries.set(row.entryId, row);
+        versions.add(row.resultRevisionId);
+      }
+    }
+    requireValue(origin && sameIds(manifest.resultRevisionIds, versions), 'VENUE_RESULT_VERSIONS_UNVERIFIED');
+    return { origin, entries };
+  }
+
+  #transaction(begin, operation) {
+    if (this.db.isTransaction) return operation();
+    this.db.exec(begin);
+    try {
+      const result = operation();
+      this.db.exec('COMMIT');
+      return result;
+    } catch (error) {
+      if (this.db.isTransaction) this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  record(actor, cmd, raw) {
+    return this.#transaction('BEGIN IMMEDIATE', () => this.#record(actor, cmd, raw));
+  }
+
+  #record(actor, cmd, raw) {
+    const { submissionId, expectedMeetRevision, manifest } = cmd.payload;
+    const { workspaceId, meetId, scopeId, sourceEpoch, venueId } = actor;
+    requireValue(
+      this.config.mode === 'ACTIVE' &&
+        actor.permission === 'venue-result-submitter' &&
+        this.assigned(actor, scopeId) &&
+        manifest.venueId === venueId &&
+        manifest.meetId === meetId,
+      'VENUE_ASSIGNMENT_REQUIRED',
+      403,
+    );
+    requireValue(cmd.targetId === submissionId, 'SUBMISSION_ID_MISMATCH', 422);
+    const plan = this.plans.get(scopeId),
+      venue = plan.byVenue.get(venueId);
+    const now = Date.now();
+    requireAppointment(this.db, actor, plan.scope, 'SubmitVenueResult', now, 'VENUE_RESULT_MANDATE_REQUIRED');
+    const manifestDigest = digest(manifest),
+      ref = resourceRef('venue-submissions', submissionId);
+    const prior = this.db
+      .prepare('SELECT record FROM venue_result_submissions WHERE workspace=? AND id=?')
+      .get(workspaceId, submissionId);
+    if (prior) {
+      const stored = this.get(actor, submissionId);
+      requireValue(stored.manifestDigest === manifestDigest, 'SUBMISSION_ID_CONFLICT');
+      return ref;
+    }
+    requireValue(expectedMeetRevision === this.revision(), 'MEET_REVISION_CHANGED');
+    requireValue(sameIds(manifest.entryIds, venue.entries), 'VENUE_ENTRY_REGISTER_CHANGED');
+    const basis = ruleBasis(manifest.dependencies);
+    requireValue(
+      new Set(manifest.dependencies.map((d) => JSON.stringify([d.kind, d.id]))).size === manifest.dependencies.length &&
+        new Set(manifest.unresolvedCaseIds).size === manifest.unresolvedCaseIds.length,
+      'DUPLICATE_VENUE_INPUT',
+      422,
+    );
+    const { origin, entries } = this.#readSheets(actor, plan, venue, submissionId, manifest);
+    const headRow = this.head(actor, scopeId, venueId);
+    const head = headRow && JSON.parse(headRow.record);
+    requireValue(origin.previousSubmissionId === (head?.submissionId ?? null), 'VENUE_LINEAGE_CHANGED');
+    const sameEpoch = head?.sourceEpoch === sourceEpoch;
+    requireValue(
+      BigInt(origin.sourceRevision) === (sameEpoch ? BigInt(head.sourceRevision) + 1n : 1n),
+      'VENUE_LINEAGE_CHANGED',
+    );
+    if (!sameEpoch)
+      requireValue(
+        !this.db
+          .prepare(
+            'SELECT 1 FROM venue_result_submissions WHERE workspace=? AND meet=? AND scope=? AND venue=? AND epoch=?',
+          )
+          .get(workspaceId, meetId, scopeId, venueId, sourceEpoch),
+        'VENUE_EPOCH_RETIRED',
+      );
+    const meetRevision = (BigInt(expectedMeetRevision) + 1n).toString();
+    const record = validateRecord('VenueSubmissionRecord', {
+      ...origin,
+      scopeDigest: plan.scopeDigest,
+      meetRevision,
+      manifestDigest,
+      ruleDependencies: basis,
+      unresolvedCaseCount: String(manifest.unresolvedCaseIds.length),
+      artifactRefs: manifest.artifactRefs,
+      confirmedByPersonId: actor.personId,
+      appointmentId: actor.appointmentId,
+      appointmentGeneration: actor.appointmentGeneration,
+      receivedAt: new Date(now).toISOString(),
+    });
+    this.db
+      .prepare('INSERT INTO venue_result_submissions VALUES(?,?,?,?,?,?,?,?,?,?)')
+      .run(
+        BigInt(meetRevision),
+        workspaceId,
+        meetId,
+        submissionId,
+        scopeId,
+        venueId,
+        sourceEpoch,
+        venue.entryDigest,
+        JSON.stringify(record),
+        raw,
+      );
+    const insert = this.db.prepare(
+      'INSERT INTO venue_result_versions VALUES(?,?,?,?,?) ON CONFLICT(workspace,version) DO NOTHING',
+    );
+    const find = this.db.prepare(
+      'SELECT entry,venue,reported FROM venue_result_versions WHERE workspace=? AND version=?',
+    );
+    const member = this.db.prepare('INSERT INTO venue_result_members VALUES(?,?,?,?)');
+    for (const { entryId, resultRevisionId, reportedResult } of entries.values()) {
+      if (!insert.run(workspaceId, resultRevisionId, venueId, entryId, reportedResult).changes) {
+        const old = find.get(workspaceId, resultRevisionId);
+        requireValue(
+          old.venue === venueId && old.entry === entryId && old.reported === reportedResult,
+          'RESULT_VERSION_CONFLICT',
+        );
+      }
+      member.run(workspaceId, submissionId, entryId, resultRevisionId);
+    }
+    return ref;
+  }
+  get(actor, id) {
+    const row =
+      this.available &&
+      this.db
+        .prepare('SELECT record FROM venue_result_submissions WHERE workspace=? AND meet=? AND id=?')
+        .get(actor.workspaceId, actor.meetId, id);
+    const record = row && JSON.parse(row.record);
+    requireValue(
+      record &&
+        this.assigned(actor, record.scopeId) &&
+        actor.scopeDigest === record.scopeDigest &&
+        (actor.permission === 'candidate-preparer' ||
+          (record.venueId === actor.venueId && record.sourceEpoch === actor.sourceEpoch)),
+      'NOT_FOUND',
+      404,
+    );
+    return record;
+  }
+  list(actor, after, limit) {
+    if (!this.available || !this.assigned(actor, actor.scopeId)) return [];
+    const submitter = actor.permission === 'venue-result-submitter';
+    return this.db
+      .prepare(
+        `SELECT id FROM venue_result_submissions WHERE workspace=? AND meet=? AND scope=?
+      AND json_extract(record,'$.scopeDigest')=? AND id>? ${submitter ? 'AND venue=? AND epoch=?' : ''} ORDER BY id LIMIT ?`,
+      )
+      .all(
+        actor.workspaceId,
+        actor.meetId,
+        actor.scopeId,
+        actor.scopeDigest,
+        after ?? '',
+        ...(submitter ? [actor.venueId, actor.sourceEpoch] : []),
+        limit,
+      )
+      .map((r) => r.id);
+  }
+  page(actor, scopeId, params) {
+    requireValue(this.assigned(actor, scopeId), 'NOT_FOUND', 404);
+    requireValue(this.config.mode === 'ACTIVE', 'VENUE_RESULTS_UNAVAILABLE', 503);
+    for (const key of params.keys()) {
+      requireValue(['from', 'snapshot'].includes(key) && params.getAll(key).length === 1, 'INVALID_VENUE_PAGE', 400);
+    }
+    return this.#transaction('BEGIN', () => this.#page(actor, scopeId, params));
+  }
+
+  #page(actor, scopeId, params) {
+    const plan = this.plans.get(scopeId),
+      meetRevision = this.revision();
+    const ids = actor.permission === 'candidate-preparer' ? plan.orderedVenues : [actor.venueId];
+    const snapshot = digest({ meetRevision, registerDigest: plan.registerDigest, venues: ids });
+    const from = params.get('from') ?? '0';
+    requireValue(/^(0|[1-9][0-9]{0,7})$/.test(from), 'INVALID_VENUE_PAGE', 400);
+    if (from !== '0' || params.has('snapshot'))
+      requireValue(params.get('snapshot') === snapshot, 'VENUE_RESULTS_CHANGED');
+    const start = Number(from),
+      rows = [];
+    let offset = 0;
+    const find = this.db.prepare(`SELECT v.version,v.reported FROM venue_result_members m JOIN venue_result_versions v
+      ON v.workspace=m.workspace AND v.version=m.version WHERE m.workspace=? AND m.submission=? AND m.entry=?`);
+    for (const venueId of ids) {
+      const venue = plan.byVenue.get(venueId);
+      const count = Math.max(1, venue.entries.size);
+      if (offset + count <= start || rows.length === 32) {
+        offset += count;
+        continue;
+      }
+      const head = this.head(actor, scopeId, venueId),
+        record = head && JSON.parse(head.record);
+      const current =
+        record &&
+        record.sourceEpoch === venue.sourceEpoch &&
+        record.scopeDigest === plan.scopeDigest &&
+        head.entry_digest === venue.entryDigest;
+      const ruleStatus = !current
+        ? 'UNRECEIVED'
+        : digest(record.ruleDependencies) === digest(plan.basis)
+          ? 'MATCHED'
+          : 'REVIEW_REQUIRED';
+      const visible = (venue.entries.size ? venue.ordered : [null]).slice(
+        Math.max(0, start - offset),
+        Math.max(0, start - offset) + 32 - rows.length,
+      );
+      for (const entryId of visible) {
+        const item = entryId && current && find.get(actor.workspaceId, record.submissionId, entryId);
+        const state = !record
+          ? 'AWAITING_SUBMISSION'
+          : !current
+            ? 'REGISTER_CHANGED'
+            : !entryId
+              ? 'NO_ENTRIES_EXPECTED'
+              : item
+                ? 'RECEIVED'
+                : 'MISSING_ENTRY';
+        rows.push({
+          venueId,
+          sourceEpoch: venue.sourceEpoch,
+          headSourceEpoch: record?.sourceEpoch ?? null,
+          entryId,
+          submissionId: record?.submissionId ?? null,
+          sourceRevision: record?.sourceRevision ?? null,
+          resultRevisionId: item?.version ?? null,
+          reportedResult: item?.reported ?? null,
+          state,
+          ruleStatus,
+          unresolvedCaseCount: current ? record.unresolvedCaseCount : null,
+        });
+      }
+      offset += count;
+    }
+    requireValue(start < offset, 'INVALID_VENUE_PAGE', 400);
+    return {
+      scopeId,
+      registerDigest: plan.registerDigest,
+      meetRevision,
+      snapshot,
+      next: start + rows.length < offset ? String(start + rows.length) : null,
+      rows,
+    };
+  }
+}
