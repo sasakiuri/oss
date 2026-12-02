@@ -1155,6 +1155,19 @@ document the examiner used to decide that condition. Record the findings and
 reasoning, confirm application and serve the decision. The appeal receipt
 continues to identify the original ruling.
 
+An appeal policy can authorize remand through `remandRule`. Identify the
+rehearing panel policy, its adopted clause and which previous decision makers
+must recuse themselves. After the admission ruling is confirmed and served,
+route the admitted appeal to its designated merits panel. The panel can
+issue `SET_APPEAL_DISPOSITION` with `REMIT`, identifying the original decision,
+a new hearing case ID, the narrower or equal scope, the unresolved issues
+and the supporting exhibit. An official with the local `appealDispositionOwner`
+binding records application. Once service and application are confirmed,
+file the new case with `remandDecisionId`, the designated case ID and the
+ordered scope. The newly appointed panel freezes its evidence and votes
+under its own hearing record. The earlier rulings, ballots, receipts and
+notices retain their original references.
+
 To reconsider an issued archival ruling, file a `RECONSIDERATION` case under
 the authority named by `reconsiderationAuthorityPolicyId` in the original
 adopted appeal policy. The authorization proposal targets the original case

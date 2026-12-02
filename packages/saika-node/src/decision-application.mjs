@@ -90,13 +90,16 @@ export function applyDecisionEffects(context) {
   );
   const manual = proposal.effects.every((e) => e.kind === 'MANUAL_OUTCOME_ONLY');
   requireValue(
-    manual || (proposal.effects.length === 1 && ['REFERRAL_ONLY', 'SET_ADMISSIBILITY'].includes(effect.kind)),
+    manual ||
+      (proposal.effects.length === 1 &&
+        ['REFERRAL_ONLY', 'SET_ADMISSIBILITY', 'SET_APPEAL_DISPOSITION'].includes(effect.kind)),
     'EFFECT_UNAVAILABLE',
   );
   const binding = {
     MANUAL_OUTCOME_ONLY: actor.manualOutcomeOwner,
     REFERRAL_ONLY: actor.referralOwner,
     SET_ADMISSIBILITY: actor.admissibilityOwner,
+    SET_APPEAL_DISPOSITION: actor.appealDispositionOwner,
   }[effect.kind];
   if (!confirming)
     requireValue(binding?.nodeId === ownerNodeId && binding.epoch === ownerEpoch, 'TARGET_OWNER_MANDATE_REQUIRED', 403);
@@ -175,8 +178,13 @@ function applyLocalProcedure(
     effect = proposal.effects[0];
   const resultingRevision = String(issuedRevision + 1n);
   const finality = effect.kind === 'SET_ADMISSIBILITY';
-  const kind = finality ? 'admissibility-register' : 'referral-register';
-  const entryId = finality ? effect.effectId : effect.payload.referralId;
+  const remit = effect.kind === 'SET_APPEAL_DISPOSITION';
+  const kind = {
+    SET_ADMISSIBILITY: 'admissibility-register',
+    SET_APPEAL_DISPOSITION: 'remand-register',
+    REFERRAL_ONLY: 'referral-register',
+  }[effect.kind];
+  const entryId = effect.kind === 'REFERRAL_ONLY' ? effect.payload.referralId : effect.effectId;
   const patch = finality ? { admissibility: effect.payload.status } : {};
   const event = {
     decisionId,
@@ -186,7 +194,13 @@ function applyLocalProcedure(
     effectId: effect.effectId,
     ...(finality
       ? { caseId: current.caseId, appealedDecisionId: current.appealedDecisionId, ...patch }
-      : { referralId: effect.payload.referralId, externalAuthorityName: effect.payload.externalAuthorityName }),
+      : remit
+        ? {
+            appealCaseId: current.caseId,
+            targetDecisionId: effect.payload.targetDecisionId,
+            rehearingCaseId: effect.payload.remand.rehearingCaseId,
+          }
+        : { referralId: effect.payload.referralId, externalAuthorityName: effect.payload.externalAuthorityName }),
   };
   const appliedDigest = digest({ previous: issuedDigest, event });
   const existing = db

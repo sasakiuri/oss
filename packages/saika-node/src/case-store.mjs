@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { checkRemandReceipt } from './appeal-remand.mjs';
 import { readClerkAttribution } from '@sasakiuri/saika-protocol/v3/clerk-attribution';
 import { createHash, randomUUID } from 'node:crypto';
 import { canonicalizeWireJson } from '@sasakiuri/saika-protocol/v3/json';
@@ -70,6 +71,7 @@ export class CaseStore {
       throw conflict;
     }
 
+    checkRemandReceipt(this.db, workspace, payload);
     const enteredAt = new Date().toISOString();
     const receiptNumber = randomUUID();
     const attribution = { enteredByPrincipalId: principalId, enteredByPersonId: principal.personId ?? null };

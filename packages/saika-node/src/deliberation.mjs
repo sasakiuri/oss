@@ -1,4 +1,11 @@
 // SPDX-License-Identifier: MIT
+import {
+  checkRemandProposal,
+  filedRemand,
+  releasedRemand,
+  releasedRuling,
+  reserveRehearing,
+} from './appeal-remand.mjs';
 import { checkAdmissionReview } from './appeal-admission.mjs';
 import { citedAtFreeze } from './case-entries.mjs';
 import { externalDecisionAuthority } from './external-decision.mjs';
@@ -280,6 +287,7 @@ export class DeliberationStore {
       ...(current.referral && { referral: current.referral }),
       ...(current.closureRecord && { closureRecord: current.closureRecord }),
       ...(current.reconsideration && { reconsideration: current.reconsideration }),
+      ...(current.appealAdmissionDecisionId && { appealAdmissionDecisionId: current.appealAdmissionDecisionId }),
       ...patch,
       caseRevision: String(version),
       caseDigest: digest({ previous: current.caseDigest, event }),
@@ -341,6 +349,12 @@ export class DeliberationStore {
       'APPOINTMENT_GENERATION_STALE',
     );
     const people = appointments.map((a) => a.personId);
+    const remand = filedRemand(this.db, w, panel.caseId);
+    if (remand)
+      requireValue(
+        people.every((person) => !remand.excludedPeople.includes(person) || panel.recusedPersonIds.includes(person)),
+        'REMAND_PANEL_CONFLICT',
+      );
     requireValue(
       distinct(people) &&
         distinct(panel.presentPersonIds) &&
@@ -689,7 +703,10 @@ export class DeliberationStore {
         'EXTERNAL_CLASSIFICATION_REQUIRED',
         'Refer the request to the classification authority. File its written determination as external decision evidence.',
       );
-    if (ctx.ordinaryAdmission) {
+    if (ctx.appealMerits) {
+      requireValue(hasDecisionBasis(proposal), 'DECISION_BASIS_REQUIRED');
+      checkRemandProposal(ctx, proposal, (hash) => citedAtFreeze(this.db, w, ctx.current, proposal, hash));
+    } else if (ctx.ordinaryAdmission) {
       const [effect] = proposal.effects;
       requireValue(
         proposal.effects.length === 1 && effect.kind === 'SET_ADMISSIBILITY' && hasDecisionBasis(proposal),
@@ -733,6 +750,13 @@ export class DeliberationStore {
     const sourceCase = this.#receipt(w, actor, row.case_id).current;
     return {
       authority,
+      original,
+      remandRule: remedy.remandRule,
+      meritsPin: manifest.authorityPolicyPins.find((pin) => pin.policyId === remedy.meritsAuthorityPolicyId),
+      rehearingPin: manifest.authorityPolicyPins.find((pin) => pin.policyId === remedy.remandRule?.rehearingPolicyId),
+      rehearingPolicy:
+        remedy.remandRule &&
+        resolveManifestPolicy(this.db, w, actor.meetId, manifest, remedy.remandRule.rehearingPolicyId),
       sourceCurrent:
         sourceCase.decisionHeadId === original.decisionId &&
         originalStatus.currentHeadId === original.decisionId &&
@@ -752,6 +776,21 @@ export class DeliberationStore {
         finalityRuleRefs: remedy.finalityRuleRefs,
       },
     };
+  }
+  #confirmedAdmission(w, current) {
+    if (current.caseKind !== 'APPEAL' || current.admissibility !== 'ADMISSIBLE') return null;
+    const id = current.appealAdmissionDecisionId ?? current.decisionHeadId;
+    if (!id || !releasedRuling(this.db, w, id)) return null;
+    const { caseId, value } = this.#row(w, 'decisions', id);
+    const [effect] = value.proposal.effects;
+    return caseId === current.caseId &&
+      value.recordOrigin === 'NATIVE_ISSUANCE' &&
+      effect.kind === 'SET_ADMISSIBILITY' &&
+      effect.payload.status === 'ADMISSIBLE' &&
+      effect.payload.admissionReview &&
+      value.appealReview?.decisionId === current.appealedDecisionId
+      ? id
+      : null;
   }
   #appealDesk(w, actor, appeal) {
     let service = null;
@@ -774,6 +813,20 @@ export class DeliberationStore {
       ? resolveRecordedProcedure(this.db, w, actor.meetId, route)
       : this.resolvePolicy(w, actor.meetId, policyId ?? route.policyId);
     const appeal = ctx.current.caseKind === 'APPEAL' ? this.#appealBasis(w, actor, ctx.current) : null;
+    const meritsRoute =
+      appeal?.remandRule &&
+      (ctx.current.appealAdmissionDecisionId || (operation === 'RouteCase' && ctx.current.decisionHeadId));
+    const admissionId = meritsRoute && this.#confirmedAdmission(w, ctx.current);
+    const appealMerits = Boolean(meritsRoute && admissionId && appeal.sourceCurrent);
+    if (meritsRoute) requireValue(appealMerits, 'APPEAL_MERITS_HANDOFF_REQUIRED');
+    const remand = ctx.current.remandDecisionId && filedRemand(this.db, w, id);
+    if (remand)
+      requireValue(
+        remand.policyPin.policyId === policy.policyId &&
+          remand.policyPin.policyDigest === digest(policy) &&
+          releasedRemand(this.db, w, remand),
+        'REMAND_HEARING_AUTHORITY_REQUIRED',
+      );
     const finalityReview = Boolean(
       appeal &&
       !appeal.review.ordinaryAppealAllowed &&
@@ -791,9 +844,8 @@ export class DeliberationStore {
     );
     if (appeal) {
       requireValue(
-        appeal.authority.policyId === policy.policyId &&
-          appeal.authority.policyRevision === policy.policyRevision &&
-          appeal.authority.policyDigest === digest(policy),
+        (appealMerits ? appeal.meritsPin : appeal.authority)?.policyId === policy.policyId &&
+          (appealMerits ? appeal.meritsPin : appeal.authority)?.policyDigest === digest(policy),
         'APPEAL_JURISDICTION_MISMATCH',
       );
       if (
@@ -801,9 +853,9 @@ export class DeliberationStore {
         !['RouteCase', 'ReadCase', 'LinkCases', 'RecordConflictDeclaration', 'ResolveConflictDeclaration'].includes(
           operation,
         ) &&
-        ((!finalityReview && !ordinaryAdmission) ||
+        ((!finalityReview && !ordinaryAdmission && !appealMerits) ||
           ['ReferToExternalAuthority', 'CloseProcedureCase'].includes(operation) ||
-          (ordinaryAdmission && operation === 'VerifyExternalDecision'))
+          ((ordinaryAdmission || appealMerits) && operation === 'VerifyExternalDecision'))
       )
         throw new ApiError(409, 'APPEAL_ADMISSIBILITY_REVIEW_REQUIRED');
     }
@@ -836,7 +888,19 @@ export class DeliberationStore {
         'ROUTING_STALE',
       );
     requireValue(this.#authorized(w, actor.personId, ctx.current.scope, policy, operation), 'MANDATE_REQUIRED', 403);
-    return { ...ctx, manifest, policy, bundle, route, appeal, finalityReview, ordinaryAdmission };
+    return {
+      ...ctx,
+      manifest,
+      policy,
+      bundle,
+      route,
+      appeal,
+      finalityReview,
+      ordinaryAdmission,
+      appealMerits,
+      admissionId,
+      remand,
+    };
   }
   apply(w, actor, cmd, bytes = Buffer.from(JSON.stringify(cmd))) {
     requireValue(!this.readOnly, 'READ_ONLY_MODE', 403);
@@ -1370,7 +1434,13 @@ export class DeliberationStore {
       return resourceRef('cases', id);
     }
     requireValue(current.lifecycle !== 'REFERRED', 'CASE_REFERRED');
-    requireValue(this.#meritsReady(w, current), 'CASE_ALREADY_DECIDED');
+    const handoff =
+      op === 'RouteCase' &&
+      ctx.appealMerits &&
+      current.lifecycle === 'DECIDED' &&
+      current.decisionHeadId === ctx.admissionId &&
+      !current.appealAdmissionDecisionId;
+    requireValue(handoff || this.#meritsReady(w, current), 'CASE_ALREADY_DECIDED');
     if (current.reconsideration)
       requireValue(!['RouteCase', 'VerifyExternalDecision'].includes(op), 'RECONSIDERATION_ROUTE_PINNED');
     if (op === 'RouteCase') {
@@ -1379,7 +1449,9 @@ export class DeliberationStore {
       requireValue(x.routeReason.trim(), 'ROUTE_REASON_REQUIRED', 422);
       if (ctx.appeal)
         requireValue(
-          x.admissibility === 'UNDECIDED' && x.bodyId === null && x.routeReason.trim(),
+          (handoff ? x.admissibility === 'ADMISSIBLE' : !ctx.appealMerits && x.admissibility === 'UNDECIDED') &&
+            x.bodyId === null &&
+            x.routeReason.trim(),
           'APPEAL_ADMISSIBILITY_REVIEW_REQUIRED',
         );
       if (policy.method === 'EXTERNAL_RECORD_ONLY') {
@@ -1401,7 +1473,16 @@ export class DeliberationStore {
         issuedBy: actor.personId,
       };
       save('routing', id, BigInt(last) + 1n, routing);
-      this.#change(w, current, { lifecycle: 'ROUTED', admissibility: x.admissibility }, routing);
+      this.#change(
+        w,
+        current,
+        {
+          lifecycle: 'ROUTED',
+          admissibility: x.admissibility,
+          ...(handoff && { decisionHeadId: null, appealAdmissionDecisionId: ctx.admissionId }),
+        },
+        routing,
+      );
       return resourceRef('cases', id);
     }
     if (op === 'RecordConflictDeclaration' || op === 'ResolveConflictDeclaration') {
@@ -1587,6 +1668,11 @@ export class DeliberationStore {
           'RECONSIDERATION_SCOPE_MISMATCH',
         );
       }
+      if (ctx.remand)
+        requireValue(
+          !external && p.effects.every((e) => e.kind === 'MANUAL_OUTCOME_ONLY'),
+          'REMAND_HEARING_AUTHORITY_REQUIRED',
+        );
       const entryInputs =
         p.effects[0].kind === 'SET_ENTRY_STATUS' && !ctx.appeal && !external && this.venueResults?.decisionInputs(p);
       const localCase =
@@ -1954,6 +2040,7 @@ export class DeliberationStore {
       ...(ctx.appeal && { appealReview: appealInformation(ctx.appeal) }),
       recordOrigin: 'NATIVE_ISSUANCE',
     };
+    if (ctx.appealMerits) reserveRehearing(this.db, w, ctx, decision, save);
     return this.#publishDecision(w, current, policy, bundle, decision, save);
   }
   #publishDecision(w, current, policy, bundle, decision, save) {
@@ -2083,7 +2170,8 @@ export class DeliberationStore {
     let policies;
     if (current.caseKind === 'APPEAL') {
       try {
-        policies = [this.#appealBasis(w, actor, current).authority];
+        const appeal = this.#appealBasis(w, actor, current);
+        policies = [appeal.remandRule && this.#confirmedAdmission(w, current) ? appeal.meritsPin : appeal.authority];
       } catch (error) {
         if (!(error instanceof ApiError) || ![403, 409].includes(error.status)) throw error;
         return actions;
@@ -2100,9 +2188,21 @@ export class DeliberationStore {
     }
     for (const { policyId } of policies) {
       try {
-        const { policy, appeal, manifest } = this.#context(w, actor, id, 'RouteCase', policyId);
+        const { policy, appeal, manifest, appealMerits, admissionId } = this.#context(
+          w,
+          actor,
+          id,
+          'RouteCase',
+          policyId,
+        );
         if (appeal) {
           Object.assign(actions, this.#appealDesk(w, actor, appeal));
+          if (appealMerits)
+            actions.appealMeritsHandoff = {
+              admissionDecisionId: admissionId,
+              policyId,
+              policyPin: routingPin(manifest, policy),
+            };
           actions.routePolicyIds.push(policyId);
         } else if (policy.method !== 'EXTERNAL_RECORD_ONLY') offerHearing(actions, manifest, policy);
         else if (current.lifecycle === 'OPEN' && policy.referralAuthorities?.length) {
@@ -2137,7 +2237,15 @@ export class DeliberationStore {
       ORDER BY revision DESC LIMIT 1`,
         )
         .get(w, id, BigInt(reviewedRevision));
+    const rehearing = current.remandDecisionId && filedRemand(this.db, w, id);
     const actions = {
+      ...(rehearing && {
+        rehearingOrder: {
+          decisionId: rehearing.decisionId,
+          originalDecisionId: rehearing.originalDecisionId,
+          unresolvedIssues: rehearing.unresolvedIssues,
+        },
+      }),
       ...(correction && { latestTranslationCorrectionId: correction.entry_id }),
       ...(status && { decisionEffectStatus: status.effectStatus }),
       ...(variation && {
@@ -2152,7 +2260,11 @@ export class DeliberationStore {
     };
     if (this.readOnly || current.lifecycle === 'CLOSED' || this.#unresolved(w, id, actor.personId))
       return { ...current, deskActions: actions };
-    if (current.lifecycle === 'OPEN' || pendingHearing(current))
+    if (
+      current.lifecycle === 'OPEN' ||
+      pendingHearing(current) ||
+      (!current.appealAdmissionDecisionId && this.#confirmedAdmission(w, current))
+    )
       Object.assign(actions, this.#routeOptions(w, actor, current));
     if (current.lifecycle !== 'OPEN') {
       let policy, bundle, appeal;
@@ -2307,6 +2419,12 @@ export class DeliberationStore {
         // Read the filed disposition under its adopted edition and the reader's present assignment.
         return this.#context(w, actor, item.caseId, 'ReadCase', undefined, true).current;
       }
+      if (
+        current.caseKind === 'APPEAL' &&
+        this.#confirmedAdmission(w, current) &&
+        this.#routeOptions(w, actor, current).routePolicyIds.length
+      )
+        return current;
       if (!pendingHearing(current) || !this.#routeOptions(w, actor, current).hearingPolicies?.length) throw error;
       return current;
     }

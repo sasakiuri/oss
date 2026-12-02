@@ -240,6 +240,23 @@ function checkClosure(manifest, policies, bundle) {
   for (const appeal of bundle.appealPolicies) {
     requireVerified(containsScope(bundle.scope, appeal.scope));
     requireVerified(appeal.ordinaryAppealAllowed === (appeal.meritsAuthorityPolicyId !== null));
+    if (appeal.remandRule) {
+      const rule = appeal.remandRule;
+      const merits = policies.find((p) => p.policyId === appeal.meritsAuthorityPolicyId);
+      const rehearing = policies.find((p) => p.policyId === rule.rehearingPolicyId);
+      requireVerified(
+        appeal.ordinaryAppealAllowed &&
+          merits?.decisionKind === 'APPEAL' &&
+          merits.method === 'PANEL' &&
+          merits.permittedEffectKinds.includes('SET_APPEAL_DISPOSITION') &&
+          isAdoptedRuleRef(manifest, rule.ruleRef) &&
+          merits.ruleRefs.some((ref) => isDeepStrictEqual(ref, rule.ruleRef)) &&
+          rehearing?.method === 'PANEL' &&
+          rehearing.permittedEffectKinds.includes('MANUAL_OUTCOME_ONLY') &&
+          containsScope(rehearing.scope, appeal.scope),
+        'APPEAL_REMAND_RULE_REQUIRED',
+      );
+    }
     if (appeal.reconsiderationAuthorityPolicyId) {
       requireVerified(
         policies.some(
