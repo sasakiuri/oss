@@ -40,7 +40,7 @@ export interface EvaluatedTeamResult {
   teamName: string;
   nationCode: string | null;
   eligible: boolean;
-  totalScore: number;
+  totalScore: number | null;
   issues: string[];
   members: readonly TeamResultMemberInput[];
   tieBreakPolicy: TeamTieBreakPolicy;
@@ -89,12 +89,16 @@ export class IssfTeamResultPolicy implements ITeamResultPolicy {
       issues.push('All team members must have the same recorded nation code');
     }
     const tieEvidence = aggregateTieEvidence(input.members);
+    const scores = input.members.map((member) => member.totalScore);
     return {
       teamId: input.teamId,
       teamName: input.teamName,
       nationCode: nations.length === 1 ? nations[0]! : null,
       eligible: issues.length === 0,
-      totalScore: input.members.reduce((sum, member) => sum + (member.totalScore ?? 0), 0),
+      totalScore:
+        scores.length === expectedMembers && scores.every((score) => score !== null)
+          ? scores.reduce((sum, score) => sum + score, 0)
+          : null,
       issues,
       members: input.members,
       tieBreakPolicy,
@@ -105,6 +109,9 @@ export class IssfTeamResultPolicy implements ITeamResultPolicy {
   compare(left: EvaluatedTeamResult, right: EvaluatedTeamResult): number {
     if (left.tieBreakPolicy !== right.tieBreakPolicy) {
       throw new Error('Team results using different tie-break policies cannot be compared');
+    }
+    if (left.totalScore === null || right.totalScore === null) {
+      throw new Error('Incomplete team results cannot be ranked');
     }
     if (left.totalScore !== right.totalScore) return right.totalScore - left.totalScore;
     const leftEvidence = left.tieEvidence;

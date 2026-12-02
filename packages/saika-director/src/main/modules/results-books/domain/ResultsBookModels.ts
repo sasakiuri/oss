@@ -166,7 +166,7 @@ export interface ResultsBookQualificationTeamResult {
   readonly teamName: string;
   readonly nationCode: string | null;
   readonly eligible: boolean;
-  readonly totalScore: number;
+  readonly totalScore: number | null;
   readonly members: readonly {
     readonly participantId: string;
     readonly playerName: string;

@@ -90,7 +90,9 @@ export function TeamResultsPanel({ eventId, onClose }: { eventId: string; onClos
                       </span>
                     ))}
                   </td>
-                  <td className="px-2 py-1.5 text-right font-semibold tabular-nums">{team.totalScore.toFixed(1)}</td>
+                  <td className="px-2 py-1.5 text-right font-semibold tabular-nums">
+                    {team.totalScore?.toFixed(1) ?? 'Incomplete'}
+                  </td>
                   <td className="px-2 py-1.5">
                     {team.eligible ? (
                       <span className={team.unresolvedTie ? 'text-vscode-warning' : 'text-vscode-success'}>
