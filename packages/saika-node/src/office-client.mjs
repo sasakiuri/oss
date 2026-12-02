@@ -63,7 +63,10 @@ export async function openOfficeClient(filename) {
   const token = bearer.toString('utf8').trim();
   if (!/^[A-Za-z0-9._~-]{32,512}$/.test(token)) throw new Error('Invalid local bearer credential.');
 
-  async function exchange(path, { method = 'GET', body, headers, content = 'json', expectedDigest } = {}) {
+  async function exchange(
+    path,
+    { method = 'GET', body, headers, content = 'json', expectedDigest, expectedSize, writeChunk } = {},
+  ) {
     checkClientCertificateTime(clientCertificate);
     const req = request(new URL('/api/v3/' + path, origin), {
       method,
@@ -91,20 +94,26 @@ export async function openOfficeClient(filename) {
         throw new Error('Unexpected Node response type.');
       const hash = data ? createHash('sha256') : null;
       const digestOnly = success && (content === 'digest' || content === 'held');
+      const toFile = success && content === 'document';
+      if (toFile && (typeof writeChunk !== 'function' || res.headers['content-length'] !== expectedSize))
+        throw new Error('The archived document size differs from the candidate.');
       const chunks = [];
       let size = 0;
       for await (const part of res) {
         size += part.length;
-        if (size > (digestOnly ? officeBlobLimit : wireLimit)) throw new Error('Node response too large.');
+        if (size > (toFile ? Number(expectedSize) : digestOnly ? officeBlobLimit : wireLimit))
+          throw new Error('Node response too large.');
         hash?.update(part);
-        if (!digestOnly) chunks.push(part);
+        if (toFile) await writeChunk(part);
+        else if (!digestOnly) chunks.push(part);
       }
       if (data) {
         const receivedDigest = 'sha256:' + hash.digest('hex');
         if (content === 'held') return heldUploadReport(res.headers, size, receivedDigest);
         if (receivedDigest !== expectedDigest) throw new Error('Archived bytes failed digest verification.');
       }
-      if (success && content === 'digest') return;
+      if (toFile && String(size) !== expectedSize) throw new Error('Incomplete candidate document.');
+      if (toFile || (success && content === 'digest')) return;
       const value = parseWireJson(Buffer.concat(chunks, size));
       if (!success) {
         validateRecord('Problem', value);
