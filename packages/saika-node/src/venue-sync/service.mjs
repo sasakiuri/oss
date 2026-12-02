@@ -7,6 +7,7 @@ export function startVenueSync(store, connectBroker = connect) {
   const { config } = store;
   const client = connectBroker(config.broker, {
     ...config.tls,
+    ...(config.broker?.startsWith('wss:') && { wsOptions: { minVersion: 'TLSv1.2', followRedirects: false } }),
     rejectUnauthorized: true,
     minVersion: 'TLSv1.2',
     protocolVersion: 5,
