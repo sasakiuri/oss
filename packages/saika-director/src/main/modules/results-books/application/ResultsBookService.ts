@@ -40,6 +40,13 @@ import {
   type RecordResultBasis,
 } from '../domain/ResultsBookPolicy';
 
+interface BookCertificationInput {
+  championshipId: string;
+  bookId: string;
+  officialName: string;
+  statement: string;
+}
+
 export class ResultsBookService {
   constructor(
     private readonly repository: IResultsBookRepository,
@@ -310,12 +317,69 @@ export class ResultsBookService {
     return this.getWorkspace(input.championshipId);
   }
 
-  async finalizeBook(input: {
-    championshipId: string;
-    bookId: string;
-    officialName: string;
-    statement: string;
-  }): Promise<ResultsBookWorkspaceDto> {
+  async prepareBookPdf(input: BookCertificationInput): Promise<ResultsBookWorkspaceDto> {
+    const book = await this.bookForCertification(input);
+    await this.recordFileAttempt(book.id, 'PDF', 'REVIEW', () => this.saveReviewCopy(book, input));
+    return this.getWorkspace(input.championshipId);
+  }
+
+  private async saveReviewCopy(book: ResultsBookVersion, input: BookCertificationInput) {
+    const exporter = this.requireDocumentExporter();
+    let proof = this.repository.findPdfProof(book.id);
+    if (!proof) {
+      const preparedAt = this.now().toISOString();
+      const document = this.bookDocument(book, input.officialName, input.statement, { preparedAt });
+      const { bytes, rendererDigest } = await exporter.renderPdf(document);
+      this.repository.savePdfProof(
+        book.id,
+        {
+          sha256: pdfDigest(bytes),
+          rendererDigest,
+          preparedAt,
+          officialName: input.officialName,
+          statement: input.statement,
+        },
+        bytes,
+      );
+      proof = this.repository.findPdfProof(book.id);
+    }
+    if (!proof || proof.officialName !== input.officialName || proof.statement !== input.statement) {
+      throw new Error('This edition already has a different PDF proof. Review that proof or generate a new edition.');
+    }
+    if (pdfDigest(proof.bytes) !== proof.sha256) throw new Error('The stored PDF differs from its recorded digest');
+    const copy = await exporter.savePdf(proof.bytes, `review-results-book-v${book.versionNumber}.pdf`);
+    if (copy.status === 'COMPLETED') {
+      if (copy.sha256 !== proof.sha256) throw new Error('Saved PDF differs from the proof');
+      this.repository.recordPdfReviewCopy(book.id, proof.sha256, this.now().toISOString());
+    }
+    return copy;
+  }
+
+  async finalizeBook(input: BookCertificationInput & { pdfSha256: string }): Promise<ResultsBookWorkspaceDto> {
+    const book = await this.bookForCertification(input);
+    const proof = this.repository.findPdfProof(book.id);
+    if (
+      !proof?.reviewSavedAt ||
+      proof.sha256 !== input.pdfSha256 ||
+      pdfDigest(proof.bytes) !== input.pdfSha256 ||
+      proof.officialName !== input.officialName ||
+      proof.statement !== input.statement
+    ) {
+      throw new Error('Review the matching PDF proof before certifying this edition');
+    }
+    this.repository.appendFinalization({
+      id: crypto.randomUUID(),
+      bookId: book.id,
+      sourceHash: book.sourceHash,
+      statement: proof.statement,
+      officialName: proof.officialName,
+      finalizedAt: this.now(),
+      pdfSha256: proof.sha256,
+    });
+    return this.getWorkspace(input.championshipId);
+  }
+
+  private async bookForCertification(input: BookCertificationInput) {
     const book = this.requireBook(input.bookId, input.championshipId);
     if (this.repository.findFinalization(book.id)) throw new Error('This Results Book is already certified');
     if (book.findings.length > 0) throw new Error(`Resolve Results Book findings: ${book.findings.join('; ')}`);
@@ -345,15 +409,7 @@ export class ResultsBookService {
     if (current.sourceHash !== book.sourceHash) {
       throw new Error('Results Book source data changed; generate and sign a new version');
     }
-    this.repository.appendFinalization({
-      id: crypto.randomUUID(),
-      bookId: book.id,
-      sourceHash: book.sourceHash,
-      statement: requiredText(input.statement, 'statement'),
-      officialName: requiredText(input.officialName, 'officialName'),
-      finalizedAt: this.now(),
-    });
-    return this.getWorkspace(input.championshipId);
+    return book;
   }
 
   async exportBook(bookId: string, format: 'JSON' | ResultsBookDocumentFormat = 'JSON') {
@@ -361,11 +417,22 @@ export class ResultsBookService {
     if (!book) throw new Error('Results Book not found');
     const finalization = this.repository.findFinalization(book.id);
     if (!finalization) throw new Error('Only a certified Results Book can be exported as official');
+    return this.recordFileAttempt(book.id, format, 'DISTRIBUTION', () =>
+      this.writeCertifiedBook(book, finalization, format),
+    );
+  }
+
+  private async recordFileAttempt(
+    bookId: string,
+    format: 'JSON' | ResultsBookDocumentFormat,
+    purpose: 'REVIEW' | 'DISTRIBUTION',
+    write: () => Promise<ResultsBookExportResult>,
+  ) {
     const id = crypto.randomUUID();
-    this.repository.startExport(id, book.id, format, this.now());
+    this.repository.startExport(id, bookId, format, purpose, this.now());
     let result: ResultsBookExportResult;
     try {
-      result = await this.writeCertifiedBook(book, finalization, format);
+      result = await write();
     } catch (error) {
       this.repository.finishExport(id, {
         status: 'FAILED',
@@ -385,24 +452,18 @@ export class ResultsBookService {
     finalization: ResultsBookFinalization,
     format: 'JSON' | ResultsBookDocumentFormat,
   ): Promise<ResultsBookExportResult> {
-    const content = JSON.parse(book.contentJson) as Record<string, unknown>;
-    const draftCertification = isRecord(content.resultsCertification) ? content.resultsCertification : {};
-    const document = {
-      ...content,
-      publicationVersion: { bookId: book.id, number: book.versionNumber, createdAt: book.createdAt.toISOString() },
-      resultsCertification: {
-        ...draftCertification,
-        sourceHash: book.sourceHash,
-        requiredSigners: book.requiredSigners,
-        signatures: this.repository.findSignatures(book.id).map(toSignatureDto),
-        finalizedBy: finalization.officialName,
-        finalizedAt: finalization.finalizedAt.toISOString(),
-        statement: finalization.statement,
-      },
-    };
+    if (format === 'PDF' && finalization.pdfSha256 !== null) {
+      const proof = this.repository.findPdfProof(book.id);
+      if (!proof || proof.sha256 !== finalization.pdfSha256 || pdfDigest(proof.bytes) !== finalization.pdfSha256) {
+        throw new Error('The certified PDF could not be verified');
+      }
+      return this.requireDocumentExporter().savePdf(proof.bytes, `official-results-book-v${book.versionNumber}.pdf`);
+    }
+    const document = this.bookDocument(book, finalization.officialName, finalization.statement, {
+      finalizedAt: finalization.finalizedAt.toISOString(),
+    });
     if (format !== 'JSON') {
-      if (!this.documentExporter) throw new Error('Readable Results Book export is unavailable');
-      return this.documentExporter.export(
+      return this.requireDocumentExporter().export(
         document,
         format,
         `official-results-book-v${book.versionNumber}.${format.toLowerCase()}`,
@@ -420,6 +481,34 @@ export class ResultsBookService {
       fileName: basename(destination),
       sizeBytes: Buffer.byteLength(output),
       sha256: createHash('sha256').update(output).digest('hex'),
+    };
+  }
+
+  private requireDocumentExporter() {
+    if (!this.documentExporter) throw new Error('Readable Results Book export is unavailable');
+    return this.documentExporter;
+  }
+
+  private bookDocument(
+    book: ResultsBookVersion,
+    officialName: string,
+    statement: string,
+    date: { preparedAt: string } | { finalizedAt: string },
+  ) {
+    const content = JSON.parse(book.contentJson) as Record<string, unknown>;
+    const draftCertification = isRecord(content.resultsCertification) ? content.resultsCertification : {};
+    return {
+      ...content,
+      publicationVersion: { bookId: book.id, number: book.versionNumber, createdAt: book.createdAt.toISOString() },
+      resultsCertification: {
+        ...draftCertification,
+        sourceHash: book.sourceHash,
+        requiredSigners: book.requiredSigners,
+        signatures: this.repository.findSignatures(book.id).map(toSignatureDto),
+        finalizedBy: officialName,
+        ...date,
+        statement,
+      },
     };
   }
 
@@ -472,6 +561,7 @@ function toBookDto(
     championshipId: book.championshipId,
     versionNumber: book.versionNumber,
     exports: [...book.exports],
+    pdfProof: book.pdfProof,
     sourceHash: book.sourceHash,
     findings: [...book.findings],
     requiredSigners: [...book.requiredSigners],
@@ -544,4 +634,8 @@ function validDate(value: string, name: string): Date {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function pdfDigest(bytes: Buffer): string {
+  return createHash('sha256').update(bytes).digest('hex');
 }

@@ -88,6 +88,7 @@ const signature = signer.extend({
 });
 const exportFormat = z.enum(['JSON', 'HTML', 'PDF']);
 const exportAttempt = z.object({
+  purpose: z.enum(['REVIEW', 'DISTRIBUTION']).optional(),
   id: uuid,
   format: exportFormat,
   startedAt: z.string().datetime(),
@@ -98,7 +99,23 @@ const exportAttempt = z.object({
     .regex(/^[a-f0-9]{64}$/)
     .nullable(),
 });
+const pdfDigest = z.string().regex(/^[a-f0-9]{64}$/);
+const pdfProof = z.object({
+  sha256: pdfDigest,
+  rendererDigest: pdfDigest,
+  officialName: z.string(),
+  statement: z.string(),
+  preparedAt: z.string().datetime(),
+  reviewSavedAt: z.string().datetime().nullable(),
+});
+const certificationInput = z.object({
+  championshipId: uuid,
+  bookId: uuid,
+  officialName: z.string().trim().min(1).max(200),
+  statement: z.string().trim().min(1).max(2000),
+});
 const book = z.object({
+  pdfProof: pdfProof.nullable().optional(),
   exports: z.array(exportAttempt),
   id: uuid,
   championshipId: uuid,
@@ -200,15 +217,8 @@ export const resultsBooksContract = defineContract('resultsBooks', {
     }),
     commandDataResponseSchema(workspace),
   ),
-  finalizeBook: command(
-    z.object({
-      championshipId: uuid,
-      bookId: uuid,
-      officialName: z.string().trim().min(1).max(200),
-      statement: z.string().trim().min(1).max(2000),
-    }),
-    commandDataResponseSchema(workspace),
-  ),
+  prepareBookPdf: command(certificationInput, commandDataResponseSchema(workspace)),
+  finalizeBook: command(certificationInput.extend({ pdfSha256: pdfDigest }), commandDataResponseSchema(workspace)),
   exportBook: command(
     z.object({ bookId: uuid, format: exportFormat.optional() }),
     commandDataResponseSchema(bookExport),

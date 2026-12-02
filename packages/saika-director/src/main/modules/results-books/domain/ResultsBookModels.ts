@@ -85,7 +85,16 @@ export interface ResultsBookVersion {
   readonly createdAt: Date;
 }
 
+export interface ResultsBookPdfProof {
+  readonly sha256: string;
+  readonly rendererDigest: string;
+  readonly reviewSavedAt: string | null;
+  readonly officialName: string;
+  readonly statement: string;
+  readonly preparedAt: string;
+}
 export interface ResultsBookSummary extends Omit<ResultsBookVersion, 'contentJson'> {
+  readonly pdfProof: ResultsBookPdfProof | null;
   readonly exports: readonly ResultsBookExportAttempt[];
   readonly signatures: readonly ResultsBookSignature[];
   readonly finalizedAt: Date | null;
@@ -110,6 +119,7 @@ export interface ResultsBookFinalization {
   readonly statement: string;
   readonly officialName: string;
   readonly finalizedAt: Date;
+  readonly pdfSha256: string | null;
 }
 
 export interface ResultsBookBuildResult {

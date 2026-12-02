@@ -36,6 +36,8 @@ export function describeBookExportFailure(error: unknown): string {
 
 /** Receives the same certified snapshot used by JSON export. Owns no scoring or certification policy. */
 export interface IResultsBookDocumentExporter {
+  renderPdf(document: Readonly<Record<string, unknown>>): Promise<{ bytes: Buffer; rendererDigest: string }>;
+  savePdf(bytes: Buffer, suggestedName: string): Promise<ResultsBookExportResult>;
   export(
     document: Readonly<Record<string, unknown>>,
     format: ResultsBookDocumentFormat,

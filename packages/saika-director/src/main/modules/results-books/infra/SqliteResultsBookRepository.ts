@@ -9,6 +9,7 @@ import type {
   RecordClaimEntry,
   ResultsBookFinalization,
   ResultsBookSignature,
+  ResultsBookPdfProof,
   ResultsBookSummary,
   ResultsBookVersion,
 } from '../domain/ResultsBookModels';
@@ -77,6 +78,7 @@ interface FinalizationRow {
   statement: string;
   official_name: string;
   finalized_at: string;
+  pdf_sha256: string | null;
 }
 
 export class SqliteResultsBookRepository implements IResultsBookRepository {
@@ -222,17 +224,31 @@ export class SqliteResultsBookRepository implements IResultsBookRepository {
       .prepare(
         `
       SELECT b.id, b.championship_id, b.version_number, b.source_hash, b.findings_json, b.required_signers_json,
-        b.created_by, b.created_at, f.finalized_at
+        b.created_by, b.created_at, f.finalized_at,
+        p.sha256, p.renderer_digest AS rendererDigest, p.official_name AS officialName, p.statement, p.prepared_at AS preparedAt, p.review_saved_at AS reviewSavedAt
       FROM results_book_versions b LEFT JOIN results_book_finalizations f ON f.book_id = b.id
+      LEFT JOIN results_book_pdf_proofs p ON p.book_id = b.id
       WHERE b.championship_id = ? ORDER BY b.version_number
     `,
       )
-      .all(championshipId) as Array<Omit<BookRow, 'content_json'> & { finalized_at: string | null }>;
+      .all(championshipId) as Array<
+      Omit<BookRow, 'content_json'> & { finalized_at: string | null } & ResultsBookPdfProof
+    >;
     const summaries = new Map(
       versions.map((row) => [
         row.id,
         {
           ...toBookHeader(row),
+          pdfProof: row.sha256
+            ? {
+                sha256: row.sha256,
+                rendererDigest: row.rendererDigest,
+                officialName: row.officialName,
+                statement: row.statement,
+                preparedAt: row.preparedAt,
+                reviewSavedAt: row.reviewSavedAt,
+              }
+            : null,
           finalizedAt: row.finalized_at === null ? null : new Date(row.finalized_at),
           signatures: [] as ResultsBookSignature[],
           exports: [] as ResultsBookExportAttempt[],
@@ -253,7 +269,7 @@ export class SqliteResultsBookRepository implements IResultsBookRepository {
     const attempts = this.db
       .prepare(
         `
-        SELECT e.book_id AS bookId, e.id, e.format, e.started_at AS startedAt, e.status, e.error, e.sha256
+        SELECT e.book_id AS bookId, e.id, e.format, e.purpose, e.started_at AS startedAt, e.status, e.error, e.sha256
         FROM results_book_exports e JOIN results_book_versions b ON b.id = e.book_id
         WHERE b.championship_id = ? ORDER BY e.rowid DESC
       `,
@@ -268,10 +284,16 @@ export class SqliteResultsBookRepository implements IResultsBookRepository {
     return row ? { ...toBookHeader(row), contentJson: row.content_json } : null;
   }
 
-  startExport(id: string, bookId: string, format: ResultsBookExportAttempt['format'], startedAt: Date): void {
+  startExport(
+    id: string,
+    bookId: string,
+    format: ResultsBookExportAttempt['format'],
+    purpose: 'REVIEW' | 'DISTRIBUTION',
+    startedAt: Date,
+  ): void {
     this.db
-      .prepare('INSERT INTO results_book_exports (id, book_id, format, started_at) VALUES (?, ?, ?, ?)')
-      .run(id, bookId, format, startedAt.toISOString());
+      .prepare('INSERT INTO results_book_exports (id, book_id, format, purpose, started_at) VALUES (?, ?, ?, ?, ?)')
+      .run(id, bookId, format, purpose, startedAt.toISOString());
   }
 
   finishExport(id: string, outcome: ResultsBookExportOutcome): void {
@@ -310,12 +332,43 @@ export class SqliteResultsBookRepository implements IResultsBookRepository {
     ).map(toSignature);
   }
 
+  savePdfProof(bookId: string, proof: Omit<ResultsBookPdfProof, 'reviewSavedAt'>, bytes: Buffer): void {
+    this.db
+      .prepare(
+        `
+      INSERT INTO results_book_pdf_proofs (book_id, sha256, renderer_digest, official_name, statement, prepared_at, pdf)
+      VALUES (@bookId, @sha256, @rendererDigest, @officialName, @statement, @preparedAt, @bytes)
+      ON CONFLICT(book_id) DO NOTHING
+    `,
+      )
+      .run({ bookId, ...proof, bytes });
+  }
+
+  recordPdfReviewCopy(bookId: string, sha256: string, savedAt: string): void {
+    this.db
+      .prepare(
+        'UPDATE results_book_pdf_proofs SET review_saved_at = ? WHERE book_id = ? AND sha256 = ? AND review_saved_at IS NULL',
+      )
+      .run(savedAt, bookId, sha256);
+  }
+
+  findPdfProof(bookId: string): (ResultsBookPdfProof & { bytes: Buffer }) | null {
+    return (
+      (this.db
+        .prepare(
+          `SELECT sha256, renderer_digest AS rendererDigest, official_name AS officialName,
+      statement, prepared_at AS preparedAt, review_saved_at AS reviewSavedAt, pdf AS bytes FROM results_book_pdf_proofs WHERE book_id=?`,
+        )
+        .get(bookId) as (ResultsBookPdfProof & { bytes: Buffer }) | undefined) ?? null
+    );
+  }
+
   appendFinalization(finalization: ResultsBookFinalization): void {
     this.db
       .prepare(
         `INSERT INTO results_book_finalizations (
-      id, book_id, source_hash, statement, official_name, finalized_at
-    ) VALUES (@id, @bookId, @sourceHash, @statement, @officialName, @finalizedAt)`,
+      id, book_id, source_hash, statement, official_name, finalized_at, pdf_sha256
+    ) VALUES (@id, @bookId, @sourceHash, @statement, @officialName, @finalizedAt, @pdfSha256)`,
       )
       .run({
         ...finalization,
@@ -334,6 +387,7 @@ export class SqliteResultsBookRepository implements IResultsBookRepository {
           statement: row.statement,
           officialName: row.official_name,
           finalizedAt: new Date(row.finalized_at),
+          pdfSha256: row.pdf_sha256,
         }
       : null;
   }
