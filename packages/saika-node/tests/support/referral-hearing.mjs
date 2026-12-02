@@ -34,6 +34,7 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
     return reply.body;
   };
   const actOn = (targetId) => (op, payload) => acted({ ...command(op, payload), targetId });
+  const contestedCaseId = caseId;
   const act = actOn(caseId);
   const registrar = { ...grant, permission: 'authority-registrar' };
   const register = async (op, payload, targetId, extra = {}) => {
@@ -554,6 +555,39 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
     const sent = await read(await act('RecordDecisionNotice', { notice: serviceNotice }));
     const decisionStatus = { kind: 'decision-status', id: decision.decisionId };
     assert.equal((await read(decisionStatus)).noticeState, 'PENDING');
+    if (caseId === contestedCaseId) {
+      const failed = await read(
+        await act('RecordDecisionNotice', {
+          notice: {
+            ...serviceNotice,
+            noticeId: randomUUID(),
+            service: { ...serviceNotice.service, event: 'UNDELIVERABLE', sourceNoticeId: sent.noticeId },
+          },
+        }),
+      );
+      const successor = { ...assignee, personId: appealPanel[0].personId, caseIds: [appealId, caseId] };
+      saveGrants({ ...successor, caseIds: [appealId] });
+      assert.equal((await desk(appealId)).deskActions.appealSource, undefined);
+      saveGrants(successor);
+      const pendingAppeal = await desk(appealId);
+      assert.equal(pendingAppeal.admissibility, 'UNDECIDED');
+      assert.equal(pendingAppeal.receiptNumber, appeal.receiptNumber);
+      assert.deepEqual(pendingAppeal.deskActions.appealSource, {
+        caseId,
+        receiptNumber: routed.receiptNumber,
+        deadlinePolicy: null,
+        service: {
+          statusRevision: (await read(decisionStatus)).statusRevision,
+          noticeState: 'PENDING',
+          noticeIds: [sent.noticeId, failed.noticeId],
+        },
+      });
+      const evidence = await read({ kind: 'notices', id: failed.noticeId });
+      assert.equal(evidence.service.event, 'UNDELIVERABLE');
+      assert.equal(evidence.legalTriggerPolicyId, null);
+      assert.deepEqual(evidence.fact.evidenceRefs, serviceNotice.fact.evidenceRefs);
+      saveGrants(assignee);
+    }
     const receivedNotice = {
       ...serviceNotice,
       noticeId: randomUUID(),

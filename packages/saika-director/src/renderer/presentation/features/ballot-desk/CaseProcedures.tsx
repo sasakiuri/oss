@@ -15,6 +15,7 @@ import { blockInputClass } from '../shared/common/formClasses';
 import { InlineError } from '../shared/common/InlineError';
 import { ReceiptDetails } from '../receipt-desk/ReceiptDetails';
 import { readEvidenceRefs } from '../receipt-desk/receiptEvidence';
+import { AppealNoticeReview } from './AppealNoticeReview';
 
 type Operation = ProcedureRequest['action']['operation'];
 const names: Record<Operation, string> = {
@@ -273,6 +274,16 @@ export function CaseProcedures({ session }: { session: BallotSession }) {
     setReview(null);
     setRecord(unwrap(await ballotDeskService.procedure({ context: session.context, caseId })));
   }
+  async function openNotice(caseId: string, noticeId: string) {
+    try {
+      setRecord(unwrap(await ballotDeskService.procedure({ context: session.context, caseId, noticeId })));
+    } catch (error) {
+      setRecord(null);
+      setReview(null);
+      setOperation(null);
+      throw error;
+    }
+  }
   async function prepareReview(current: ProcedureView, op: Operation, form: HTMLFormElement) {
     const action = readAction(current, op, form);
     const cases: ProcedureView[] = [];
@@ -411,6 +422,11 @@ export function CaseProcedures({ session }: { session: BallotSession }) {
                   Finality rules ·{' '}
                   {available.appealReview.finalityRuleRefs.map((ref) => ref.edition + ' ' + ref.clause).join(', ')}
                 </p>
+                <AppealNoticeReview
+                  record={record}
+                  busy={busy}
+                  openNotice={(noticeId) => void run(() => openNotice(record.caseId, noticeId))}
+                />
               </section>
             ) : (
               <p>The original decision and its adopted appeal procedure require review.</p>
