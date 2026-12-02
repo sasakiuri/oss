@@ -1818,6 +1818,22 @@ with the destination `roundId`, an adopted `ruleRef` and the method specified by
 with that rule and cites the prior result revision. A mismatch returns `FILED_OPENING_SCORES_DIFFER`.
 A round without a matching clause requires official review.
 
+### Check a historical interval against filed compensation papers
+
+Run `archive.mjs check-filed-interval ARCHIVE DECISION_ID ATTEMPT_ID INTERVAL_ID --sha256 LEDGER_SHA256`.
+Attach the frozen interval and compensation records to the historical case as
+`application/vnd.saika.filed-interval-accounting+json`. Each `FiledIntervalAccounting`
+identifies the attempt, interval and original register digest. Use `DOCUMENTED_FREEZE`,
+`ELAPSED_CREDIT` or `SEPARATE_ALLOWANCE` for its kind. Record the supporting document
+in `basisDigest` and give the inclusive start and exclusive end as millisecond offsets
+from the original interval. Admit the papers and their sources in the receipt or a frozen
+evidence submission and cite the accounting papers in the documentary decision.
+
+The report identifies overlaps and the two documents involved. Different interval
+originals, missing records and a separate allowance citing only the interval original
+require review. Exit status 0 records that the supplied freeze and credit papers had
+no overlapping portion. The command reads the archive and leaves the decision intact.
+
 ### Compare values filed with a historical ruling
 
 Use `archive.mjs compare-filed-readings ARCHIVE DECISION_ID ENTRY_ID SOURCE_DIGEST --sha256 LEDGER_SHA256`.
