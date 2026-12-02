@@ -1168,6 +1168,24 @@ rule document editions and clauses, schema and renderer digests and, for each si
 submission, the SHA-256 fingerprint of its verification key. Unsigned submissions
 have a null fingerprint. The command opens no service and reads the snapshot in place.
 
+To try another qualification ranking policy against a published edition, use its
+publication ID and a separate UTF-8 `QualificationRankingPolicy` file. Set its
+scope to the original scope and cite the trial rule edition and clause. For
+example, an empty `tieBreaks` array, null `seriesCount` and `SHARED_RANK` assign
+a shared rank to equal totals.
+
+```sh
+node packages/saika-node/src/archive.mjs compare-rules ARCHIVE --publication PUBLICATION_ID --policy trial.json --sha256 LEDGER_SHA256 --document-sha256 HTML_SHA256
+```
+
+The installed engine uses the inputs frozen for that edition. The JSON report
+identifies the issued and trial policies and renderers, and lists each changed
+rank with its entry, venue submission and result revision. Its comparison input
+digest identifies a repeat run with the same inputs. `UNRESOLVED` (exit code 2)
+reports missing tie evidence or an outstanding decision. Keep the report separately.
+The command reads the issued ranks from the archived table and opens the ledger
+in read-only mode. Use the retained renderer and `verify` to reproduce the original.
+
 To practise offline, run the [recovery drill](src/recovery-drill.mjs) from the extracted distribution:
 
 ```sh

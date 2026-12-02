@@ -2,6 +2,7 @@
 import { createHash, createPublicKey } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+import { compareArchivedRules } from './archive-rule-comparison.mjs';
 import { BlobStore } from './blob-store.mjs';
 import {
   authorityPayloadDigest as digest,
@@ -57,6 +58,7 @@ function readRules(db, r, cut, dependencies) {
       );
       check(policy && digest(policy) === cut.procedure.policyDigest, 'publication policy differs');
       bundles.push({ id: bundle.bundleId, revision: bundle.revision, digest: bundle.bundleDigest });
+      blobs.content(r.workspace, row.principal, manifest.calculationBundleDigest, manifest.scope);
       for (const ref of manifest.documents) {
         // inspectDatabase verified all blob chunks. Resolve each reference under its original custodian and scope.
         blobs.content(r.workspace, row.principal, ref.documentDigest, manifest.scope);
@@ -64,9 +66,6 @@ function readRules(db, r, cut, dependencies) {
       return { ...dep, procedureBundleDigest: bundle.bundleDigest, documents: manifest.documents };
     });
   check(rules.length && digest(bundles) === cut.procedure.procedureDigest, 'missing or different procedure bundle');
-  const plan = { scopeId: r.scope, scope: { meetId: r.meet }, basis };
-  const qualification = qualificationPolicy({ db, blobs }, r.workspace, plan);
-  check(qualification && digest(qualification) === digest(cut.qualification), 'filed calculation policy differs');
   return rules;
 }
 
@@ -118,7 +117,7 @@ function readSources(db, r, cut) {
 }
 
 // The caller opens the archive in immutable, query-only mode and verifies its original blobs.
-export function replayArchivedPublication(db, identity, publicationId) {
+function readIssuedPublication(db, identity, publicationId) {
   const r = db
     .prepare(
       `SELECT r.job,r.workspace,r.meet,r.scope,r.publication,r.candidate,CAST(r.edition AS TEXT) AS edition,
@@ -161,21 +160,36 @@ export function replayArchivedPublication(db, identity, publicationId) {
       digest(cut.inputSubmissionIds) === digest(candidate.result.inputSubmissionIds),
     'reserved inputs differ',
   );
-  const renderer = rendererFor(cut);
   const [artifact] = candidate.artifacts;
-  check(
-    candidate.artifacts.length === 1 && renderer.digest === r.renderer && artifact.rendererDigest === r.renderer,
-    'this reader does not contain the reserved renderer',
-  );
+  check(candidate.artifacts.length === 1 && artifact.rendererDigest === r.renderer, 'reserved artifact differs');
   const rules = readRules(db, r, cut, candidate.dependencies);
   const sources = readSources(db, r, cut);
-  for (const parts of [candidateChunks(db, r.job), renderer.document(db, r, cut)]) {
-    const actual = measure(parts);
-    check(
-      actual.digest === artifact.digest && actual.sizeBytes === artifact.sizeBytes,
-      'filed or reproduced document differs from the issued artifact',
-    );
-  }
+  verifyArtifact(candidateChunks(db, r.job), artifact);
+  return { r, cut: { ...cut, cutDigest }, rules, sources, artifact };
+}
+
+function verifyArtifact(parts, artifact) {
+  const actual = measure(parts);
+  check(
+    actual.digest === artifact.digest && actual.sizeBytes === artifact.sizeBytes,
+    'filed or reproduced document differs from the issued artifact',
+  );
+}
+
+// A new engine compares against the ranks actually issued. Only reproduction requires the archived renderer.
+export function comparePublicationRules(db, identity, publicationId, policyBytes) {
+  const { r, cut, artifact } = readIssuedPublication(db, identity, publicationId);
+  return compareArchivedRules(db, r, cut, artifact, policyBytes);
+}
+
+export function replayArchivedPublication(db, identity, publicationId) {
+  const { r, cut, rules, sources, artifact } = readIssuedPublication(db, identity, publicationId);
+  const plan = { scopeId: r.scope, scope: { meetId: r.meet }, basis: rules };
+  const qualification = qualificationPolicy({ db, blobs: new BlobStore(db, { readOnly: true }) }, r.workspace, plan);
+  check(qualification && digest(qualification) === digest(cut.qualification), 'filed calculation policy differs');
+  const renderer = rendererFor(cut);
+  check(renderer.digest === r.renderer, 'this reader does not contain the reserved renderer');
+  verifyArtifact(renderer.document(db, r, cut), artifact);
   const schemaBytes = readFileSync(
     new URL(import.meta.resolve('@sasakiuri/saika-protocol/v3/contracts/wire.schema.json')),
   );
@@ -183,7 +197,7 @@ export function replayArchivedPublication(db, identity, publicationId) {
     publicationId,
     edition: r.edition,
     candidateId: r.candidate,
-    sourceCutDigest: cutDigest,
+    sourceCutDigest: cut.cutDigest,
     artifact,
     readerSchemaSha256: createHash('sha256').update(schemaBytes).digest('hex'),
     calculationBundleDigest: cut.qualification.digest,
