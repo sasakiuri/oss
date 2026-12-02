@@ -15271,6 +15271,12 @@
                   },
                   "minItems": 1,
                   "maxItems": 16
+                },
+                "allowAnnotatedUnresolvedProtests": {
+                  "type": "boolean"
+                },
+                "requireAllRelatedDecisionEffectsApplied": {
+                  "type": "boolean"
                 }
               },
               "required": [
@@ -15454,6 +15460,12 @@
             },
             "digest": {
               "$ref": "#/$defs/Digest"
+            },
+            "unresolvedProtests": {
+              "$ref": "#/$defs/Counter"
+            },
+            "blockingCases": {
+              "$ref": "#/$defs/Counter"
             }
           },
           "required": [
@@ -15738,6 +15750,9 @@
       ]
     },
     "FinalResultAuthorityStatement": {
+      "$ref": "#/$defs/ResultAuthorityStatement"
+    },
+    "ResultAuthorityStatement": {
       "type": "object",
       "properties": {
         "candidateId": {
@@ -15790,6 +15805,75 @@
         "candidateDigest",
         "scopeId",
         "verifierAttestations"
+      ]
+    },
+    "PreliminaryIssueRecord": {
+      "type": "object",
+      "properties": {
+        "publicationId": {
+          "$ref": "#/$defs/Id"
+        },
+        "candidateId": {
+          "$ref": "#/$defs/Id"
+        },
+        "candidateDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "scopeId": {
+          "$ref": "#/$defs/Id"
+        },
+        "publicationRevision": {
+          "$ref": "#/$defs/PositiveCounter"
+        },
+        "edition": {
+          "$ref": "#/$defs/PositiveCounter"
+        },
+        "authorityEvidenceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "authorityEvidenceDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "publisherPersonId": {
+          "$ref": "#/$defs/Id"
+        },
+        "publisherAppointmentId": {
+          "$ref": "#/$defs/Id"
+        },
+        "publishedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "approvalIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "minItems": 1,
+          "maxItems": 2
+        },
+        "resultRelease": {
+          "$ref": "#/$defs/ResultReleasePolicy"
+        },
+        "publicationPurpose": {
+          "const": "PRELIMINARY_RESULTS"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "publicationId",
+        "candidateId",
+        "candidateDigest",
+        "scopeId",
+        "publicationRevision",
+        "edition",
+        "authorityEvidenceId",
+        "authorityEvidenceDigest",
+        "publisherPersonId",
+        "publisherAppointmentId",
+        "publishedAt",
+        "approvalIds",
+        "resultRelease",
+        "publicationPurpose"
       ]
     }
   }

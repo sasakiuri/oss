@@ -588,6 +588,29 @@ put the issued edition into `REVIEW_REQUIRED`. Check its status before using a d
 The public endpoints for enrolled readers serve the frozen content and document by publication
 ID. A subsequent edition supersedes the old edition and preserves its original bytes.
 
+#### Issue a preliminary qualification result
+
+Adopt a separate publication policy with purpose `PRELIMINARY_RESULTS` for the registered
+scope. Its `resultRelease` names the review profile and audience. `allowAnnotatedUnresolvedProtests`
+allows pending score and general protests to be noted on the bulletin. Each unresolved case
+reported by a venue must match an open protest in the scope of the office register.
+Other unresolved matters and missing or uninterpreted results require review. When
+`requireAllRelatedDecisionEffectsApplied` is set, required decision applications must be complete.
+The current candidate covers all entries in the registered scope.
+
+Reserve a new preliminary candidate after confirming coverage at the receiving desks. Review
+the document and approve its digest. The publisher and confirming officials need current
+appointments authorizing `IssuePreliminaryResults`. The command targets the reserved publication
+ID and references the verified authority statement and originals attached with `attach`.
+
+```sh
+node packages/saika-node/src/result-candidate-desk.mjs issue --enrollment publisher.json --command preliminary.json
+```
+
+The `preliminary-issues` resource retains the issuance receipt. The document identifies itself
+as preliminary and discloses pending protest or application status without revealing the private
+filing. Record the actual official posting and any deadline determination separately.
+
 For each edition, retain a UTF-8 `VenueResultSheet` JSON file with media type
 `application/vnd.saika.venue-results+json`. The sheet names `workspaceId`, `meetId`, `scopeId`,
 `venueId`, `sourceEpoch`, `submissionId`, and the current `registerDigest` returned by

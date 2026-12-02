@@ -36,5 +36,6 @@
   "external-verifications": "ExternalDecisionVerification",
   "venue-submissions": "VenueSubmissionRecord",
   "candidate-approvals": "CandidateApprovalRecord",
-  "final-certifications": "FinalCertificationRecord"
+  "final-certifications": "FinalCertificationRecord",
+  "preliminary-issues": "PreliminaryIssueRecord"
 }

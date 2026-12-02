@@ -144,6 +144,19 @@ export function decisionPoliciesMatch(proposal, authorityPolicy, bundle, manifes
   );
 }
 
+export const resultIssueFormats = {
+  IssuePreliminaryResults: {
+    kind: 'preliminary-issues',
+    schema: 'PreliminaryIssueRecord',
+    mediaType: 'application/vnd.saika.preliminary-result-authority+json',
+  },
+  CertifyFinalResults: {
+    kind: 'final-certifications',
+    schema: 'FinalCertificationRecord',
+    mediaType: 'application/vnd.saika.final-result-authority+json',
+  },
+};
+
 const officialPurposes = new Map([
   ['IssuePreliminaryResults', 'PRELIMINARY_RESULTS'],
   ['CertifyFinalResults', 'FINAL_RESULTS'],

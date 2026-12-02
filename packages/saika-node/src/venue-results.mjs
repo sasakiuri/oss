@@ -120,6 +120,15 @@ export class VenueResults {
           plan.byVenue.get(actor.venueId)?.sourceEpoch === actor.sourceEpoch))
     );
   }
+  hasOnlyRegisteredProtests(workspace, record, pendingProtests) {
+    const row = this.db
+      .prepare('SELECT source_command FROM venue_result_submissions WHERE workspace=? AND id=?')
+      .get(workspace, record.submissionId);
+    const { manifest } = parseWireJson(row.source_command).payload;
+    return (
+      digest(manifest) === record.manifestDigest && manifest.unresolvedCaseIds.every((id) => pendingProtests.has(id))
+    );
+  }
   revision() {
     return this.db.prepare('SELECT CAST(COALESCE(MAX(seq),0) AS TEXT) AS revision FROM venue_result_submissions').get()
       .revision;

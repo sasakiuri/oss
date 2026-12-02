@@ -23,7 +23,7 @@ import { ApiError, problem, readCommand, resourceRef } from './wire.mjs';
 
 const operationsByPermission = {
   'result-reviewer': ['ApproveCandidate'],
-  'result-publisher': ['CertifyFinalResults'],
+  'result-publisher': ['IssuePreliminaryResults', 'CertifyFinalResults'],
   'venue-result-submitter': ['SubmitVenueResult'],
   'candidate-preparer': ['CreateResultCandidate', 'CancelJob'],
   cashier: ['RecordFeeMovement'],
@@ -195,7 +195,7 @@ export class NodeStore {
     const { workspaceId } = this.config;
     if (cmd.workspaceId !== workspaceId) throw new ApiError(404, 'NOT_FOUND');
     if (!this.supportedCommands(principal).includes(cmd.operation)) throw new ApiError(503, 'CAPABILITY_UNAVAILABLE');
-    if (['ApproveCandidate', 'CertifyFinalResults'].includes(cmd.operation))
+    if (['ApproveCandidate', 'IssuePreliminaryResults', 'CertifyFinalResults'].includes(cmd.operation))
       return withEnrollmentGrants(this.config.grants, (grants) => {
         this.certification.checkGrant(principal, grants);
         return this.#commitCommand(principal, cmd, bytes, grants);
@@ -232,7 +232,7 @@ export class NodeStore {
       }
       if (Date.parse(cmd.expiresAt) <= Date.now()) throw new ApiError(410, 'COMMAND_EXPIRED');
       let ref;
-      if (['ApproveCandidate', 'CertifyFinalResults'].includes(cmd.operation)) {
+      if (['ApproveCandidate', 'IssuePreliminaryResults', 'CertifyFinalResults'].includes(cmd.operation)) {
         ref = this.certification.apply(principal, cmd, bytes, grants);
       } else if (cmd.operation === 'CreateResultCandidate') {
         ref = this.candidates.reserve(principal, cmd, bytes);
