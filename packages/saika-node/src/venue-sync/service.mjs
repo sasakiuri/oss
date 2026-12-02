@@ -5,32 +5,6 @@ import { topic } from './wire.mjs';
 
 export function startVenueSync(store, connectBroker = connect) {
   const { config } = store;
-  const client = connectBroker(config.broker, {
-    ...config.tls,
-    ...(config.broker?.startsWith('wss:') && { wsOptions: { minVersion: 'TLSv1.2', followRedirects: false } }),
-    rejectUnauthorized: true,
-    minVersion: 'TLSv1.2',
-    protocolVersion: 5,
-    clientId: config.self.id,
-    clean: true,
-    reconnectPeriod: 3_000,
-    resubscribe: false,
-    properties: { maximumPacketSize: 262144, receiveMaximum: 8 },
-    queueQoSZero: false,
-  });
-  let ready = false,
-    closed = false;
-  const inFlight = new Map();
-  const exchange = new VenueExchange(store, ({ channel, bytes }) => {
-    if (!ready || !client.connected || inFlight.has(channel)) return false;
-    const message = Symbol();
-    inFlight.set(channel, message);
-    client.publish(channel, bytes, { qos: 1, retain: false, properties: { messageExpiryInterval: 120 } }, (error) => {
-      if (inFlight.get(channel) === message) inFlight.delete(channel);
-      if (error && !closed) warn(error);
-    });
-    return true;
-  });
   let lastWarning = -Infinity;
   const warn = (error, force = false) => {
     if (force || Date.now() - lastWarning > 30_000) {
@@ -45,6 +19,34 @@ export function startVenueSync(store, connectBroker = connect) {
       warn(error, state === 'STOPPED');
     }
   };
+  if (store.identityConflict()) return { close: () => observe('STOPPED') };
+  const client = connectBroker(config.broker, {
+    ...config.tls,
+    ...(config.broker?.startsWith('wss:') && { wsOptions: { minVersion: 'TLSv1.2', followRedirects: false } }),
+    rejectUnauthorized: true,
+    minVersion: 'TLSv1.2',
+    protocolVersion: 5,
+    clientId: config.self.id,
+    clean: true,
+    reconnectPeriod: 3_000,
+    resubscribe: false,
+    properties: { maximumPacketSize: 262144, receiveMaximum: 8 },
+    queueQoSZero: false,
+  });
+  let ready = false,
+    closed = false,
+    quarantined = false;
+  const inFlight = new Map();
+  const exchange = new VenueExchange(store, ({ channel, bytes }) => {
+    if (!ready || !client.connected || inFlight.has(channel)) return false;
+    const message = Symbol();
+    inFlight.set(channel, message);
+    client.publish(channel, bytes, { qos: 1, retain: false, properties: { messageExpiryInterval: 120 } }, (error) => {
+      if (inFlight.get(channel) === message) inFlight.delete(channel);
+      if (error && !closed) warn(error);
+    });
+    return true;
+  });
   observe('CONNECTING');
   const tick = () => {
     if (ready && !closed) {
@@ -56,9 +58,10 @@ export function startVenueSync(store, connectBroker = connect) {
     }
   };
   client.on('connect', () => {
+    if (closed || quarantined) return;
     const channels = [...config.peers.keys()].map((id) => topic(config.workspaceId, id, config.self.id, '+'));
     client.subscribe(channels, { qos: 1, rap: true, rh: 2 }, (error, grants) => {
-      if (closed || !client.connected) return;
+      if (closed || quarantined || !client.connected) return;
       if (error || grants?.length !== channels.length || grants.some((g) => g.qos !== 1)) {
         warn(new Error('Venue subscription was refused'));
         client.stream.destroy();
@@ -79,7 +82,7 @@ export function startVenueSync(store, connectBroker = connect) {
     }
   });
   client.on('close', () => {
-    if (!closed) observe('DISCONNECTED');
+    if (!closed && !quarantined) observe('DISCONNECTED');
     ready = false;
     inFlight.clear();
     exchange.disconnect();
@@ -87,14 +90,28 @@ export function startVenueSync(store, connectBroker = connect) {
   client.on('error', warn);
   const timer = setInterval(tick, 1000);
   timer.unref();
+  client.on('disconnect', ({ reasonCode }) => {
+    if (closed || quarantined || reasonCode !== 0x8e) return;
+    quarantined = true;
+    ready = false;
+    clearInterval(timer);
+    try {
+      store.recordIdentityConflict();
+    } catch (error) {
+      warn(error, true);
+    } finally {
+      client.end(true);
+    }
+  });
   return {
     close() {
+      if (closed) return;
       closed = true;
       observe('STOPPED');
       ready = false;
       clearInterval(timer);
       exchange.reset();
-      client.end(true);
+      if (!quarantined) client.end(true);
     },
   };
 }
