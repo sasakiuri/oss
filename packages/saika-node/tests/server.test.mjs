@@ -607,6 +607,21 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
         assert.equal(latest.decisions[2].decisionId, changed.decisionId);
         assert.equal(latest.decisions[2].decisionRevision, changed.decisionRevision);
         assert.equal(inspect(backup, manifest.file.sha256, expected, 0).decisions.length, 2);
+        const history = compare(
+          'compare-case',
+          backup,
+          backup,
+          '--case',
+          handover.caseId,
+          '--sha256',
+          manifest.file.sha256,
+          '--other-sha256',
+          manifest.file.sha256,
+        );
+        assert.equal(history.state, 'MATCH');
+        assert.equal(history.left.head.kind, 'PROCEDURE');
+        assert.equal(history.commonThrough, history.left.head.revision);
+        assert.equal(history.left.writer.ownerEpoch, config.ownerEpoch);
         assert.equal(existsSync(restored), false);
       },
     );
