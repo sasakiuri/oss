@@ -197,6 +197,23 @@ Run the service from the extracted tree using the absolute path to the local con
 node packages/saika-node/src/main.mjs --config /path/to/node.json
 ```
 
+### Remove an offline installation
+
+Stop the office service and record who will keep the original filings. With the program
+still available, create and verify a ledger archive against its independently retained
+digest and receipt copies. Have the records custodian match the workspace and meet IDs,
+confirm the archive location, and acknowledge custody of the ledger, evidence and paper
+originals. The ledger archive does not include the local configuration, grants or TLS
+keys. Agree with the credential custodian where those files will remain.
+
+Remove only the extracted program directory after confirming that all of these records
+are stored outside it. If local files are mixed with the program, keep the directory
+intact until the custodian has identified and verified those files. With the supplied
+Linux service layout the program is in `/opt/saika`, configuration is in
+`/etc/saika-node` and the ledger is in `/var/lib/saika-node`. On Windows check the
+paths from the configuration used to start the service. A hardware transfer or disposal
+of originals requires a separate decision from the responsible owner.
+
 ## API
 
 Read `GET /api/v3/capabilities` with the caller's credentials to discover the commands
