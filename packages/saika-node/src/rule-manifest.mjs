@@ -106,6 +106,12 @@ function checkClosure(manifest, policies, bundle) {
     );
   for (const policy of policies) {
     requireVerified(containsScope(manifest.scope, policy.scope));
+    if (policy.publicExtractRule)
+      requireVerified(
+        isAdoptedRuleRef(manifest, policy.publicExtractRule) &&
+          policy.ruleRefs.some((ref) => isDeepStrictEqual(ref, policy.publicExtractRule)),
+        'PUBLIC_EXTRACT_NOT_AUTHORIZED',
+      );
     if (policy.officeCopyDeliveryRule)
       requireVerified(
         policy.permittedEffectKinds.includes('MANUAL_OUTCOME_ONLY') &&

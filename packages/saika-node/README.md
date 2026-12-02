@@ -1282,6 +1282,18 @@ for referral and closure, and the returned notice and application references
 for closing an issued referral. Keep the original command ID when retrying after
 an interrupted acknowledgement.
 
+## Public extract of an issued ruling
+
+An authority policy may name an adopted disclosure clause in `publicExtractRule`. A native decision proposal can then include a separately written `publicExtract` with a public reference, outcome, reasons and review instructions. Include the disclosure clause in the proposal's rule references. The deciding officials review the public wording alongside the private proposal before approving its digest.
+
+Create a fresh archive at the records office and use its independently saved digest to extract the current ruling. The command emits JSON only after verifying the archive, the issued decision, its current status in that snapshot and the policy edition governing the ruling.
+
+```sh
+node packages/saika-node/src/archive.mjs public-ruling ARCHIVE DECISION_ID --sha256 LEDGER_SHA256
+```
+
+The public copy gives the snapshot time, the adopted disclosure clause and the original ordinary appeal provisions. Its deadline fields describe the governing rule. Individual service and any resulting filing deadline remain in the private case file. Keep names, medical information and private submissions out of the four public text fields when drafting. A decision under review, superseded or subject to a recorded stay needs a fresh review before another public copy can be prepared.
+
 ## Back up and restore
 
 Before reopening an existing ledger in `ACTIVE` mode, Node reads the committed

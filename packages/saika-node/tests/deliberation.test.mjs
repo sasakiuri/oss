@@ -814,3 +814,32 @@ test('routes an office case across large SQLite revision numbers and leaves the 
   assert.equal(count(), commands);
   assert.equal(versions()[0], String(max));
 });
+
+test('public extracts require the disclosure clause and both ordinary voters approve the exact public wording', (t) => {
+  const publicExtract = {
+    reference: 'Ruling 12',
+    outcome: 'The request was referred.',
+    reasons: 'The designated office must review this request.',
+    reviewInstructions: 'Contact the registry for the adopted review procedure.',
+  };
+  const edit = (p) => {
+    p.publicExtract = publicExtract;
+  };
+  const privateCase = setup(t);
+  privateCase.route();
+  const privateCut = privateCase.freeze();
+  assert.throws(() => privateCase.proposal(privateCut, edit), { code: 'PUBLIC_EXTRACT_NOT_AUTHORIZED' });
+
+  const rule = sample('RegisterAuthorityPolicy').policy.ruleRefs[0];
+  const f = setup(t, { publicExtractRule: rule });
+  const meeting = f.open(edit);
+  const votes = [meeting.vote(f.officials[0], 'YES'), meeting.vote(f.officials[1], 'YES')];
+  const ruling = meeting.issue(meeting.close(2), votes);
+  assert.deepEqual(ruling.proposal.publicExtract, publicExtract);
+  const { proposalDigest, ...body } = ruling.proposal;
+  assert.equal(digest(body), proposalDigest);
+  assert.notEqual(
+    digest({ ...body, publicExtract: { ...publicExtract, outcome: 'A different ruling' } }),
+    proposalDigest,
+  );
+});

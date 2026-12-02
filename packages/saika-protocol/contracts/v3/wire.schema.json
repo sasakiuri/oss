@@ -1254,6 +1254,9 @@
         },
         "officeCopyDeliveryRule": {
           "$ref": "#/$defs/RuleRef"
+        },
+        "publicExtractRule": {
+          "$ref": "#/$defs/RuleRef"
         }
       },
       "required": [
@@ -2738,6 +2741,42 @@
         },
         "proposalDigest": {
           "$ref": "#/$defs/Digest"
+        },
+        "publicExtract": {
+          "type": "object",
+          "properties": {
+            "reference": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "\\S"
+            },
+            "outcome": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "pattern": "\\S"
+            },
+            "reasons": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "pattern": "\\S"
+            },
+            "reviewInstructions": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "pattern": "\\S"
+            }
+          },
+          "required": [
+            "reference",
+            "outcome",
+            "reasons",
+            "reviewInstructions"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
