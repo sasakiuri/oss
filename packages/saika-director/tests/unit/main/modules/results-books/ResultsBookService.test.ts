@@ -360,6 +360,32 @@ describe('ResultsBookService', () => {
       service.recordAward({ ...followUp, action: { ...followUp.action, presentationId: crypto.randomUUID() } }, actor),
     ).rejects.toThrow('presentation');
     const workspace = await service.recordAward(followUp, actor);
+    const comparison = {
+      championshipId: CHAMPIONSHIP_ID,
+      bookId: first.id,
+      revisedBookId: revised.id,
+      presentationId: facts.id,
+    };
+    expect(service.reviewAward(comparison)).toMatchObject({
+      state: 'RESULT_CHANGED',
+      original: { resultId: RESULT_ID, totalScore: 632.4 },
+      revised: [{ resultId: RESULT_ID, totalScore: 633.4 }],
+      rosterRequests: [],
+      corrections: [],
+    });
+    expect(() => service.reviewAward({ ...comparison, revisedBookId: first.id })).toThrow('certified original');
+    expect(() => service.reviewAward({ ...comparison, presentationId: followUp.id })).toThrow('presentation');
+    const unlinked = {
+      ...facts,
+      id: crypto.randomUUID(),
+      action: { kind: 'PRESENTED' as const, recipient: 'Aiko Sato', award: 'Club certificate' },
+    };
+    await service.recordAward(unlinked, actor);
+    expect(service.reviewAward({ ...comparison, presentationId: unlinked.id })).toMatchObject({
+      state: 'ORIGINAL_RESULT_UNIDENTIFIED',
+      original: null,
+      revised: [],
+    });
     expect(workspace.books[0]?.awards).toMatchObject([
       { id: facts.id, action: facts.action, reference: facts.reference, recorderActorId: actor.id },
       { id: followUp.id, action: followUp.action, reference: followUp.reference, recorderActorId: actor.id },

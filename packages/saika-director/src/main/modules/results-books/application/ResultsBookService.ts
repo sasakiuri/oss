@@ -1,3 +1,4 @@
+import type { BookAwardReviewInput } from '@/shared/ipc/contracts/bookAwardReview.schema';
 import { createHash } from 'node:crypto';
 import { basename } from 'node:path';
 
@@ -457,6 +458,10 @@ export class ResultsBookService {
     });
     if (changed) this.publicationChanged?.(input.championshipId, book.id);
     return this.getWorkspace(input.championshipId);
+  }
+
+  reviewAward(input: BookAwardReviewInput) {
+    return this.repository.reviewAward(input);
   }
 
   async recordAward(

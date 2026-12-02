@@ -1,3 +1,5 @@
+import type { BookAwardReviewInput } from '@/shared/ipc/contracts/bookAwardReview.schema';
+import { readBookAwardReview } from './readBookAwardReview';
 import { isDeepStrictEqual } from 'node:util';
 import type Database from 'better-sqlite3';
 
@@ -462,6 +464,10 @@ export class SqliteResultsBookRepository implements IResultsBookRepository {
         return false;
       })
       .immediate();
+  }
+
+  reviewAward(input: BookAwardReviewInput) {
+    return this.db.transaction(() => readBookAwardReview(this.db, input))();
   }
 
   recordAward(bookId: string, record: BookAwardRecord): void {

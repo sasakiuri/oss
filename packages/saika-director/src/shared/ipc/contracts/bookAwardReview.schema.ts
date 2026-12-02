@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: MIT
+import { z } from 'zod';
+import { resultScopeSchema } from './resultScope.schema';
+
+const id = z.string().uuid();
+const digest = z.string().regex(/^[a-f0-9]{64}$/);
+export const awardReviewInput = z.object({ championshipId: id, bookId: id, presentationId: id, revisedBookId: id });
+const result = z.object({
+  eventId: id,
+  scope: resultScopeSchema,
+  participantId: id,
+  resultId: id,
+  subjectKind: z.enum(['INDIVIDUAL', 'MIXED_TEAM']),
+  name: z.string(),
+  rank: z.number(),
+  totalScore: z.number(),
+  classificationCode: z.string().nullable(),
+  entryStatus: z.string(),
+  snapshotRevision: z.string().nullable(),
+  rowDigest: digest,
+});
+const edition = z.object({
+  bookId: id,
+  version: z.number().int().positive(),
+  sourceHash: digest,
+  certified: z.boolean(),
+});
+export const awardReview = z.object({
+  presentationId: id,
+  originalEdition: edition,
+  revisedEdition: edition,
+  state: z.enum([
+    'ORIGINAL_RESULT_UNIDENTIFIED',
+    'RESULT_MISSING',
+    'RESULT_AMBIGUOUS',
+    'RESULT_REPLACED',
+    'RESULT_CHANGED',
+    'RESULT_SOURCE_CHANGED',
+    'RESULT_UNCHANGED',
+  ]),
+  original: result.nullable(),
+  revised: z.array(result),
+  corrections: z.array(
+    z.object({ applicationId: id, caseId: id, decisionId: id, recordedAt: z.string(), withdrawn: z.boolean() }),
+  ),
+  rosterRequests: z.array(
+    z.object({
+      caseId: id,
+      teamId: z.string(),
+      rosterRevision: z.number(),
+      rosterDigest: digest,
+      receivedAt: z.string(),
+      previouslyListed: z.boolean(),
+      proposed: z.boolean(),
+    }),
+  ),
+});
+export type BookAwardReviewInput = z.infer<typeof awardReviewInput>;
+export type BookAwardReview = z.infer<typeof awardReview>;

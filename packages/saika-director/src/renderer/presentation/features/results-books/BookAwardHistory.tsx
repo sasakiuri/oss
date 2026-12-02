@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { useState, type FormEvent } from 'react';
 import type { ResultsBookDto } from '@/shared/ipc/contracts';
+import { BookAwardComparison } from './BookAwardComparison';
 import { Button } from '../shared/common/Button';
 import { inputClass, stackedLabelClass } from '../shared/common/formClasses';
 import type { ResultsBookCommands } from './useResultsBookWorkspace';
@@ -62,6 +63,7 @@ export function BookAwardHistory({
               <>
                 <p>Presentation ID {id}</p>
                 {action.sourceResultId && <p>Source result ID {action.sourceResultId}</p>}
+                <BookAwardComparison book={book} editions={editions} presentationId={id} />
               </>
             ) : (
               <p>
