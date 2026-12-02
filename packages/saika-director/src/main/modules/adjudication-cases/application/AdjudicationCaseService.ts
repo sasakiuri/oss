@@ -16,8 +16,12 @@ import {
 } from '../domain/AdjudicationCase';
 import { assertCaseTransition, caseStatus } from '@/main/domain/caseLifecycle';
 
+type RosterRequest = NonNullable<AdjudicationCaseDto['rosterRequest']>;
 export class AdjudicationCaseService {
-  constructor(private readonly repository: IAdjudicationCaseRepository) {}
+  constructor(
+    private readonly repository: IAdjudicationCaseRepository,
+    private readonly rosterRequests?: { findByCaseIds(ids: readonly string[]): ReadonlyMap<string, RosterRequest> },
+  ) {}
 
   list(input: AdjudicationCaseScopePayload): AdjudicationCaseDto[] {
     return this.project(this.repository.findCasesByScope(input.scopeType, input.scopeId));
@@ -102,6 +106,7 @@ export class AdjudicationCaseService {
 
   private project(cases: readonly AdjudicationCase[]): AdjudicationCaseDto[] {
     const ids = cases.map((value) => value.id);
+    const requests = this.rosterRequests?.findByCaseIds(ids);
     const entriesByCase = this.repository.findEntries(ids);
     const linksByCase = this.repository.findLinks(ids);
     return cases.map((value) => {
@@ -118,6 +123,7 @@ export class AdjudicationCaseService {
         openedAt: value.openedAt.toISOString(),
         createdAt: value.createdAt.toISOString(),
         status: caseStatus(entries),
+        ...(requests?.has(value.id) && { rosterRequest: requests.get(value.id) }),
         entries: entries.map(toEntryDto),
         links: activeAdjudicationLinks(linkHistory).map(toLinkDto),
         linkHistory: linkHistory.map(toLinkDto),

@@ -4,6 +4,13 @@ import { command, commandDataResponseSchema, defineContract, query, queryRespons
 
 import { caseScopeTypeSchema as scopeType } from './caseScope.schema';
 
+import {
+  teamRosterTarget,
+  filedRosterRequest,
+  rosterRequestInput,
+  rosterRequestPreview,
+} from './teamRosterRequest.schema';
+
 const uuid = z.string().uuid();
 const category = z.enum([
   'SCORING',
@@ -67,6 +74,7 @@ const adjudicationCase = z.object({
   entries: z.array(entry),
   links: z.array(link),
   linkHistory: z.array(link),
+  rosterRequest: filedRosterRequest.optional(),
 });
 
 const scope = z.object({ scopeType, scopeId: uuid });
@@ -109,6 +117,8 @@ export type UnlinkAdjudicationArtifactPayload = z.infer<typeof unlinkArtifact>;
 export type AdjudicationCaseDto = z.infer<typeof adjudicationCase>;
 
 export const adjudicationCasesContract = defineContract('adjudicationCases', {
+  previewRosterRequest: query(teamRosterTarget, queryResponseSchema(rosterRequestPreview)),
+  fileRosterRequest: command(rosterRequestInput, commandDataResponseSchema(filedRosterRequest)),
   list: query(scope, queryResponseSchema(z.array(adjudicationCase))),
   create: command(create, commandDataResponseSchema(adjudicationCase)),
   appendEntry: command(appendEntry, commandDataResponseSchema(adjudicationCase)),
