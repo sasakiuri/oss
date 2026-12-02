@@ -12,6 +12,7 @@ import { checkLedgerFile, openLedger } from './ledger-format.mjs';
 import { BlobStore } from './blob-store.mjs';
 import { FeeRegister } from './fee-register.mjs';
 import { OfficialsReports } from './officials-reports.mjs';
+import { ScheduleProposals } from './schedule-proposals.mjs';
 import { TechnicalMeetings } from './technical-meetings.mjs';
 import { VenueStore } from './venue-sync/store.mjs';
 import { withEnrollmentGrants } from './enrollment.mjs';
@@ -31,6 +32,7 @@ const operationsByPermission = {
   'evidence-custodian': ['HoldEvidence', 'ReleaseEvidenceHold'],
   'report-official': ['GenerateOfficialsReport', 'RecordReportDispatch'],
   'meeting-recorder': ['RecordTechnicalMeeting'],
+  'schedule-organizer': ['ProposeScheduleChange'],
   'procedure-official': [
     'RecordConflictDeclaration',
     'ResolveConflictDeclaration',
@@ -87,6 +89,7 @@ export class NodeStore {
         this.certification = new FinalCertification(this, db, readOnly);
         this.fees = new FeeRegister(db, this.blobs, readOnly);
         this.meetings = new TechnicalMeetings(db, this.blobs, readOnly);
+        this.scheduleProposals = new ScheduleProposals(db, this.blobs, readOnly);
         this.authority = new AuthorityRegistry(db, { readOnly, blobs: this.blobs });
         this.entries = new CaseEntries(db, { readOnly, cases: this.cases, blobs: this.blobs });
         this.reports = new OfficialsReports(db, this.entries, this.blobs, readOnly);
@@ -197,6 +200,7 @@ export class NodeStore {
     }
     if (principal.permission === 'cashier') this.fees.get(principal, result.resultRef.id);
     if (principal.permission === 'evidence-custodian') this.blobs.holds.get(principal, result.targetId);
+    if (principal.permission === 'schedule-organizer') this.scheduleProposals.get(principal, result.targetId);
     if (principal.permission === 'meeting-recorder') this.meetings.get(principal, result.targetId);
     if (principal.permission === 'procedure-official') {
       if (!result.resultRef) throw new ApiError(404, 'NOT_FOUND');
@@ -293,6 +297,8 @@ export class NodeStore {
           cmd.operation === 'GenerateOfficialsReport'
             ? this.reports.generate(principal, cmd)
             : this.reports.dispatch(principal, cmd);
+      } else if (principal.permission === 'schedule-organizer') {
+        ref = this.scheduleProposals.record(principal, cmd, bytes);
       } else if (principal.permission === 'meeting-recorder') {
         ref = this.meetings.record(principal, cmd, bytes);
       } else if (principal.permission === 'procedure-official') {

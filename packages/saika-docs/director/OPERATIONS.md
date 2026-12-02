@@ -649,6 +649,8 @@ node packages/saika-node/src/source-retention.mjs /office/ledger.sqlite3 sha256:
 
 `WAIT_FOR_JOBS` の行には、作成待ち・作成中の帳票のジョブ ID と候補 ID が載ります。`--follow` を指定すると、該当する作業が終わった時点で保存方針を再確認します。保全指示が残っていれば `EVIDENCE_HOLD` の行で指示の ID を確認してください。`RETAIN_VERIFIED_ORIGINAL` は、確認済みの原本を台帳に残すという判定です。確認時刻と結果を大会の保存記録に添付してください。
 
+交通や書類受付の予定を変えたい主催者は、元の予定表の版、変更理由、影響を受ける人・会場・期限を変更案に記載します。事務用 Node の `schedule-desk.mjs attach` で原本と引用資料を添付し、`file` で提出してください。`show` で提出時の案を確認できます。記録には、主催者が申告した会議の前後関係と、提出時に対象の範囲で登録済みだった引用議事録のハッシュが載ります。予定を改訂する前に、担当役員が適用条項、承認、関係者への通知を確認してください。
+
 技術会議の議事録は、任命された記録担当者が受付用 Node に保存します。開催時刻とその根拠、出席者の任命 ID、議事録原本を用意してください。`RecordTechnicalMeeting` では、議事録に記された提案、合意、正式決定を区別して登録できます。採用規則を改訂する場合は、大会の規則を別途確定してください。記録担当者は保存後も会議 ID から議事録原本を取得できます。
 
 管理者は Director のユーザーデータフォルダーに `receipt-desk.json` を置きます。`origin` に Node の HTTPS 接続先、`workspaceId`、`meetId`、`principalId` に接続先と担当者の ID を指定します。`caFile`、`certificateFile`、`keyFile`、`bearerTokenFile` はそれぞれ認証局証明書、クライアント証明書、秘密鍵、トークンを保存したファイルのパスです。相対パスは設定ファイルの場所を基準にします。

@@ -4869,6 +4869,56 @@
           },
           "minItems": 0,
           "maxItems": 128
+        },
+        "filing": {
+          "type": "object",
+          "properties": {
+            "changeReason": {
+              "$ref": "#/$defs/Reason"
+            },
+            "reportedAfterTechnicalMeeting": {
+              "type": "boolean"
+            },
+            "evidenceRefs": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/EvidenceRef"
+              }
+            },
+            "citedMinutesAtFiling": {
+              "type": "array",
+              "maxItems": 64,
+              "uniqueItems": true,
+              "items": { "$ref": "#/$defs/Digest" }
+            },
+            "filedAt": {
+              "$ref": "#/$defs/Timestamp"
+            },
+            "filedByPrincipalId": {
+              "$ref": "#/$defs/Id"
+            },
+            "filedByPersonId": {
+              "$ref": "#/$defs/Id"
+            },
+            "appointmentId": {
+              "$ref": "#/$defs/Id"
+            },
+            "appointmentGeneration": {
+              "$ref": "#/$defs/Counter"
+            }
+          },
+          "required": [
+            "changeReason",
+            "reportedAfterTechnicalMeeting",
+            "evidenceRefs",
+            "citedMinutesAtFiling",
+            "filedAt",
+            "filedByPrincipalId",
+            "filedByPersonId",
+            "appointmentId",
+            "appointmentGeneration"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [

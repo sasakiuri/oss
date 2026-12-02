@@ -139,6 +139,11 @@ function visibleResources(store, kind, principal) {
       list: (after, limit) => store.reports.list(principal, kind, after, limit),
       get: (id) => store.reports.get(principal, kind, id),
     };
+  if (permission === 'schedule-organizer' && kind === 'schedule-proposals')
+    return {
+      list: (after, limit) => store.scheduleProposals.list(principal, after, limit),
+      get: (id) => store.scheduleProposals.get(principal, id),
+    };
   if (permission === 'meeting-recorder' && kind === 'technical-meetings') {
     return {
       list: (after, limit) => store.meetings.list(principal, after, limit),
@@ -193,6 +198,7 @@ export function createNodeServer(config, tls, store) {
                 'procedure-official',
                 'report-official',
                 'meeting-recorder',
+                'schedule-organizer',
                 'venue-result-submitter',
                 'candidate-preparer',
                 'result-reviewer',

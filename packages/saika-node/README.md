@@ -942,6 +942,29 @@ The authority registrar checks the signed instrument and the clause adopted for 
 
 Read the instrument at `GET /api/v3/resources/delegations/{id}`. Each onward assignment needs its own verified instrument. It can cover only the functions, scope and term permitted by its source. The receiving official uses their own account and appointment for new work. If the chain ends or its rule basis loses applicability, obtain the required authority before making another filing. Existing minutes and delegation records remain available to their authorized readers.
 
+### File an organizer's proposed timetable change
+
+Enroll the organizer with `schedule-organizer` and the person, appointment ID and generation
+of an active `ORGANIZER` appointment authorized for `ProposeScheduleChange` in the affected
+scope. Use an evidence-submitter enrollment for the same account to attach the source files.
+
+Prepare a v3 `ProposeScheduleChange` command. Set the target to the proposal ID. Identify the
+schedule revision reviewed, the affected scope, the reason and the digest of the proposed
+change document. In the document, identify the affected people, desks, venues, transport
+arrangements and deadlines. Include the digests of supporting documents in `evidenceRefs`.
+
+```sh
+node packages/saika-node/src/schedule-desk.mjs attach --enrollment evidence.json --command proposal.json --file change.pdf
+node packages/saika-node/src/schedule-desk.mjs file --enrollment organizer.json --command proposal.json
+node packages/saika-node/src/schedule-desk.mjs show --enrollment organizer.json --proposal PROPOSAL_ID
+```
+
+Repeat `attach` for each cited source. The filing records the organizer's statement about
+meeting timing and the digests of any cited minutes already filed for that scope. An empty
+list leaves meeting timing unverified. The original draft preserves the timing evidence
+available at filing. A draft has no decision or notice IDs. The responsible official must
+review the applicable authority, timing and notifications before the timetable is revised.
+
 ### Record technical meeting minutes
 
 Enroll the recorder with `permission: "meeting-recorder"`, their `personId`, and

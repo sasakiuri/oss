@@ -451,7 +451,7 @@
     "authorizationGuard": "organizer may propose; authorized TD decision required for approval",
     "resultSchema": "ResourceRef",
     "controlRevisionRequired": false,
-    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+    "status": "IMPLEMENTED_FOR_ORGANIZER_DOCUMENT_FILING"
   },
   "RecordTechnicalMeeting": {
     "module": "governance",
