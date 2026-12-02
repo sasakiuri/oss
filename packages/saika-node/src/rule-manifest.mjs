@@ -1,22 +1,12 @@
 // SPDX-License-Identifier: MIT
-import { authorityPayloadDigest, manifestPoliciesMatch } from './procedure-validation.mjs';
+import { effectiveAppointment } from './delegations.mjs';
+import { authorityPayloadDigest, containsScope, manifestPoliciesMatch } from './procedure-validation.mjs';
 import { ApiError, validateRecord } from './wire.mjs';
+
+export { containsScope };
 
 function requireVerified(condition, code = 'RULE_REFERENCES_INCOMPLETE') {
   if (!condition) throw new ApiError(409, code);
-}
-
-export function containsScope(parent, child) {
-  const contains = (source, values) => values.length > 0 && values.every((id) => source.includes(id));
-  if (parent.meetId !== child.meetId || (parent.cellIds.length && !contains(parent.cellIds, child.cellIds)))
-    return false;
-  if (parent.coverage === 'MEET') return true;
-  if (child.coverage === 'MEET' || !contains(parent.eventIds, child.eventIds)) return false;
-  if (parent.coverage === 'EVENTS') return true;
-  if (parent.coverage !== child.coverage) return false;
-  return parent.coverage === 'ROUNDS'
-    ? contains(parent.roundIds, child.roundIds)
-    : contains(parent.attemptIds, child.attemptIds);
 }
 
 function snapshot(db, workspace, meet, kind, id, version = null) {
@@ -158,7 +148,13 @@ export function verifyManifest(db, blobs, workspace, principal, manifest, approv
   const people = new Set();
   const appointments = new Set();
   for (const id of manifest.verifiedByAppointmentIds) {
-    const app = snapshot(db, workspace, meet, 'appointments', id);
+    const app = effectiveAppointment(
+      db,
+      workspace,
+      snapshot(db, workspace, meet, 'appointments', id),
+      manifest.scope,
+      now,
+    );
     const attestation = attestations.find(
       (entry) => entry.appointmentId === id && entry.generation === app.generation && entry.personId === app.personId,
     );

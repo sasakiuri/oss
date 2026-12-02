@@ -539,6 +539,33 @@ paths:
         '403': *id003
         '404': *id004
         '503': *id011
+  /resources/delegations/{id}:
+    get:
+      operationId: getDelegationById
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Verified delegation instrument, appointment generations and scope.
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/DelegationRecord
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
   /resources/technical-meetings/{id}:
     get:
       operationId: getTechnicalMeetingById
@@ -1328,6 +1355,7 @@ paths:
           - officials-reports
           - report-dispatches
           - technical-meetings
+          - delegations
           - fee-movements
           - evidence-holds
           - decision-proposals

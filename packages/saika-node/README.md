@@ -408,6 +408,20 @@ or bundle that you registered, pass its exact revision in the `revision` query p
 The collection lists current revisions registered by your account. An event's adoption
 continues to reference its pinned editions when a different registrar records a later revision.
 
+### Register an official delegation
+
+The authority registrar checks the signed instrument and the clause adopted for the meet. Submit `RecordDelegation` with the instrument ID as `targetId`. Its payload names both appointments, the permitted functions, expiry, rule references and the evidence for the instrument. If you have already attached the instrument to the local approval, you can leave the payload’s evidence list empty. The local approval for that payload must include `delegationTerms` with these fields.
+
+| Field                                    | What to verify                                                                                                                                                                          |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `delegationId`, `delegatingPersonId`     | The instrument ID and the person issuing it under the parent appointment                                                                                                                |
+| `parentGeneration`, `delegateGeneration` | The current generation of each appointment                                                                                                                                              |
+| `scope`, `validFrom`                     | The authorized meet, events or narrower scope, and when duties start                                                                                                                    |
+| `manifestId`, `manifestRevision`         | The current adopted edition covering the instrument and its rule references                                                                                                             |
+| `sourceDelegationId`, `mayRedelegate`    | Use `null` for functions held by direct appointment. For an onward assignment, identify the previous instrument that permits it. Record whether the new recipient may delegate further. |
+
+Read the instrument at `GET /api/v3/resources/delegations/{id}`. Each onward assignment needs its own verified instrument. It can cover only the functions, scope and term permitted by its source. The receiving official uses their own account and appointment for new work. If the chain ends or its rule basis loses applicability, obtain the required authority before making another filing. Existing minutes and delegation records remain available to their authorized readers.
+
 ### Record technical meeting minutes
 
 Enroll the recorder with `permission: "meeting-recorder"`, their `personId`, and

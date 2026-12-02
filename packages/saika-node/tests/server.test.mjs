@@ -23,6 +23,7 @@ import test from 'node:test';
 import { verifyEvidenceHolds, verifyHeldArchiveIntegrity } from './support/evidence-holds.mjs';
 import { verifyFeeRegister } from './support/fee-register.mjs';
 import { verifyRetentionReview } from './support/retention-review.mjs';
+import { verifyDelegations } from './support/delegations.mjs';
 import { verifyMeetingMinutes } from './support/meeting-minutes.mjs';
 import { verifyReferralHearing } from './support/referral-hearing.mjs';
 import { certificates } from './support/certificates.mjs';
@@ -353,6 +354,24 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
   await t.test('records technical meeting minutes and leaves the adopted edition unchanged', async () => {
     meeting = await verifyMeetingMinutes({ call, command, send, grant, saveGrants, refs, ...handover.meetingContext });
   });
+  let delegation;
+  await t.test(
+    'a documented delegation permits scoped filings and requires an instrument for every onward assignment',
+    async () => {
+      delegation = await verifyDelegations({
+        filing: fixture,
+        call,
+        command,
+        send,
+        grant,
+        saveGrants,
+        refs,
+        approve,
+        meeting,
+        ...handover.meetingContext,
+      });
+    },
+  );
   let held;
   await t.test('case-authorized evidence holds require an explicit documented release', async () => {
     const custodianProfile = join(dir, 'custodian.json');
@@ -639,6 +658,17 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
           assert.deepEqual((await call('GET', reports.dispatchRef.href.slice('/api/v3'.length))).body, reports.proof);
           assert.deepEqual((await call('GET', reports.receiptRef.href.slice('/api/v3'.length))).body, reports.received);
         }
+      }
+      for (const [actor, url, expected] of [
+        [delegation.registrar, delegation.url, delegation.original],
+        [delegation.recorder, delegation.filedUrl, delegation.filed],
+      ]) {
+        inspectionGrants({
+          ...actor,
+          tokenSha256: inspectionGrant.tokenSha256,
+          certificateFingerprint256: inspectionGrant.certificateFingerprint256,
+        });
+        assert.deepEqual((await call('GET', url)).body, expected);
       }
       inspectionGrants({
         ...meeting.enrollment,
