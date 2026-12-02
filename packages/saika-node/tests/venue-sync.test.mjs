@@ -474,6 +474,59 @@ test('a stopped records office retains its last local position and the receipts 
   assert.equal(status().streams.find((s) => s.isLocal).persistedThrough, '3');
 });
 
+test('a broker-reported client identity conflict quarantines its enrollment across restart', (t) => {
+  const f = context(t);
+  const filename = join(f.dir, 'conflict.json');
+  writeFileSync(
+    filename,
+    JSON.stringify({ workspaceId: f.workspaceId, meetId: f.meetId, database: f.configs[0].database }),
+  );
+  const status = () => venueStatus(filename);
+  f.stores[0].db.exec('DROP TABLE venue_identity_conflicts'); // A ledger from before conflict recording.
+  assert.equal(status().identityConflicts, undefined);
+  f.reopen();
+  const client = Object.assign(new EventEmitter(), { end: t.mock.fn() });
+  const transport = startVenueSync(f.stores[0].venue, () => client);
+  try {
+    f.submit('RecordCaseReceipt');
+    client.emit('disconnect', { reasonCode: 0x8b }); // Broker shutdown is recoverable.
+    assert.equal(client.end.mock.callCount(), 0);
+    client.emit('disconnect', { reasonCode: 0x8e });
+    assert.equal(client.end.mock.callCount(), 1);
+    client.emit('close');
+    const [conflict] = status().identityConflicts;
+    assert.equal(conflict.nodeId, f.A.id);
+    assert.equal(conflict.epoch, f.A.epoch);
+    assert.equal(conflict.active, 1);
+    assert.ok(Number.isFinite(Date.parse(conflict.recordedAt)));
+    f.submit('RecordPartySubmission');
+    assert.equal(f.stores[0].venue.frontier(f.A), 2n);
+    assert.equal(status().receipts.length, 0);
+    transport.close();
+    f.reopen();
+    const blocked = startVenueSync(f.stores[0].venue, () => assert.fail('quarantined identity reconnected'));
+    blocked.close();
+    assert.deepEqual(status().identityConflicts, [conflict]);
+    assert.equal(status().streams.filter((stream) => stream.active && stream.isLocal).length, 1);
+    const renewed = { ...identity(), id: f.A.id, previousEpoch: f.A.epoch };
+    assert.throws(
+      () => f.stores[0].venue.register({ ...f.A, epoch: renewed.epoch, previousEpoch: f.A.epoch }, true),
+      /new signing key/,
+    );
+    f.configs[0].venueSync.self = renewed;
+    f.configs[0].venueSync.privateKey = renewed.privateKey;
+    f.reopen();
+    const connect = t.mock.fn(() => Object.assign(new EventEmitter(), { end() {} }));
+    const resumed = startVenueSync(f.stores[0].venue, connect);
+    resumed.close();
+    assert.equal(connect.mock.callCount(), 1);
+    assert.deepEqual({ ...status().identityConflicts[0] }, { ...conflict, active: 0 });
+    assert.equal(f.stores[0].venue.frontier(f.A), 2n);
+  } finally {
+    transport.close();
+  }
+});
+
 test('a broker disconnect before and after acceptance retries the same live handshake', (t) => {
   const f = context(t);
   f.submit('RecordCaseReceipt');
