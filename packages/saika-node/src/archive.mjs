@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { compareArchivedCases, readArchivedCase } from './archive-case-history.mjs';
-import { replayArchivedPublication } from './archive-publication.mjs';
+import { readLocalRecord } from './office-client.mjs';
+import { comparePublicationRules, replayArchivedPublication } from './archive-publication.mjs';
 import { readClerkAttribution } from '@sasakiuri/saika-protocol/v3/clerk-attribution';
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { sqliteRuntime } from './sqlite-runtime.mjs';
@@ -122,7 +123,7 @@ function checkHeldUploads(db) {
   }
 }
 
-function inspectDatabase(file, decisions = [], receipts = [], { caseId, publicationId } = {}) {
+function inspectDatabase(file, decisions = [], receipts = [], { caseId, publicationId, trialPolicy } = {}) {
   // The snapshot is standalone and checkpointed. Immutable access also avoids creating WAL sidecars on read-only media.
   const uri = pathToFileURL(file);
   uri.searchParams.set('immutable', '1');
@@ -161,7 +162,12 @@ function inspectDatabase(file, decisions = [], receipts = [], { caseId, publicat
         verifiedBlobs,
       },
       ...(caseId && { history: readArchivedCase(db, identity, caseId) }),
-      ...(publicationId && { publication: replayArchivedPublication(db, identity, publicationId) }),
+      ...(publicationId && {
+        publication:
+          trialPolicy === undefined
+            ? replayArchivedPublication(db, identity, publicationId)
+            : comparePublicationRules(db, identity, publicationId, trialPolicy),
+      }),
       comparisons: {
         decisions: compareDecisions(db, identity.workspaceId, decisions),
         receipts: compareReceipts(db, identity.workspaceId, receipts),
@@ -483,6 +489,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       options: {
         sha256: { type: 'string' },
         publication: { type: 'string' },
+        policy: { type: 'string' },
         'document-sha256': { type: 'string' },
         case: { type: 'string' },
         'other-sha256': { type: 'string' },
@@ -493,14 +500,38 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       allowPositionals: true,
     });
     const compareWith = values['compare-storage-with'];
-    if (command !== 'verify' && (values.publication !== undefined || values['document-sha256'] !== undefined))
-      throw new Error('--publication and --document-sha256 require verify');
+    if (values.policy !== undefined && command !== 'compare-rules') throw new Error('--policy requires compare-rules');
+    if (
+      !['verify', 'compare-rules'].includes(command) &&
+      (values.publication !== undefined || values['document-sha256'] !== undefined)
+    )
+      throw new Error('--publication and --document-sha256 require verify or compare-rules');
     if (compareWith !== undefined && (command !== 'verify' || !compareWith))
       throw new Error('--compare-storage-with requires verify and a source ledger path');
     let result;
     if (command !== 'compare-case' && (values.case !== undefined || values['other-sha256'] !== undefined))
       throw new Error('--case and --other-sha256 require compare-case');
-    if (command === 'compare-case' && args.length === 2 && !values.receipt.length && !values.decision.length) {
+    if (command === 'compare-rules' && args.length === 1 && !values.decision.length && !values.receipt.length) {
+      const publicationId = validateRecord('Id', values.publication);
+      if (!values.policy) throw new Error('Supply a qualification ranking policy with --policy');
+      const trialPolicy = await readLocalRecord(values.policy);
+      const { manifest, publication } = await inspectArchive(args[0], values.sha256, [], [], {
+        publicationId,
+        trialPolicy,
+      });
+      if (
+        values['document-sha256'] !== undefined &&
+        publication.issuedDocumentDigest !== 'sha256:' + values['document-sha256']
+      )
+        throw new Error('Issued document differs from the independent digest');
+      result = {
+        archiveSha256: manifest.file.sha256,
+        workspaceId: manifest.metadata.workspaceId,
+        meetId: manifest.metadata.meetId,
+        ...publication,
+      };
+      if (publication.state === 'UNRESOLVED') process.exitCode = 2;
+    } else if (command === 'compare-case' && args.length === 2 && !values.receipt.length && !values.decision.length) {
       const caseId = validateRecord('Id', values.case);
       const left = await inspectArchive(args[0], values.sha256, [], [], { caseId });
       const right = await inspectArchive(args[1], values['other-sha256'], [], [], { caseId });
@@ -554,7 +585,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       }
     } else
       throw new Error(
-        'Usage: archive.mjs create DATABASE NEW_DIRECTORY | compare-case LEFT RIGHT --case CASE_ID [--sha256 LEFT_DIGEST] [--other-sha256 RIGHT_DIGEST] | compare-records ARCHIVE [--sha256 DIGEST] [--receipt FILE] [--decision FILE] | verify ARCHIVE [--publication ID [--document-sha256 DIGEST]] [--compare-storage-with DATABASE] [--sha256 DIGEST] [--decision FILE] [--receipt FILE] | restore ARCHIVE NEW_DIRECTORY [--sha256 DIGEST] [--decision FILE] [--receipt FILE]',
+        'Usage: archive.mjs create DATABASE NEW_DIRECTORY | compare-rules ARCHIVE --publication ID --policy FILE [--sha256 DIGEST] [--document-sha256 DIGEST] | compare-case LEFT RIGHT --case CASE_ID [--sha256 LEFT_DIGEST] [--other-sha256 RIGHT_DIGEST] | compare-records ARCHIVE [--sha256 DIGEST] [--receipt FILE] [--decision FILE] | verify ARCHIVE [--publication ID [--document-sha256 DIGEST]] [--compare-storage-with DATABASE] [--sha256 DIGEST] [--decision FILE] [--receipt FILE] | restore ARCHIVE NEW_DIRECTORY [--sha256 DIGEST] [--decision FILE] [--receipt FILE]',
       );
     console.log(JSON.stringify(result, null, 2));
   } catch (error) {
