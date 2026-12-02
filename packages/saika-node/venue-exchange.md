@@ -73,4 +73,6 @@ For workspace, meet, sender, receiver, sender epoch, receiver epoch, case and re
 | Marker digest                   | `sha256:d1961154a5d6265dcc34d206e157230e894f58973e6cc2b0566fd9318d090dee` |
 | Checkpoint for sequence 1 alone | `sha256:ddb52c46c13932e1340e149e4785294acea50504acf758eeb176ace493312341` |
 
+For a checkpoint spanning sequences 9 and 10, use the same marker with `caseRevision` set to `"9"` and `"10"` respectively. The expected digest is `sha256:26a0d794b47d6fdb4287766588602fe0980d659c585b8874244a26d1df451c50`.
+
 The [signed Hello vector](../saika-protocol/contracts/v3/venue-signature-vector.json) contains the verification public key, exact topic and signed envelope for checking an independent implementation.

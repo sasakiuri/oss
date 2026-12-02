@@ -185,7 +185,7 @@ export class VenueStore {
     if (through < from || through - from >= BigInt(windowLimit)) throw new Error('Invalid venue checkpoint window');
     const entries = this.db
       .prepare(
-        'SELECT CAST(seq AS TEXT) AS seq,digest AS eventDigest FROM venue_events WHERE sender=? AND epoch=? AND seq BETWEEN ? AND ? ORDER BY seq',
+        'SELECT CAST(seq AS TEXT) AS seq,digest AS eventDigest FROM venue_events WHERE sender=? AND epoch=? AND seq BETWEEN ? AND ? ORDER BY venue_events.seq',
       )
       .all(sender.id, sender.epoch, from, through);
     if (BigInt(entries.length) !== through - from + 1n) throw new Error('Incomplete venue checkpoint range');
