@@ -310,6 +310,24 @@ File late reports with their original receipt times, then make a new confirmatio
 The earlier coverage remains available. Admissibility and result publication require their own
 authorized procedures.
 
+For result preparation, assign the result's unique `scopeId` to the corresponding
+`receiptDeskRegisters` entry. The registrar's `inputs` command returns its `scopeDigest`.
+Enroll the second terminal with the `candidate-preparer` permission and these two values.
+After adding or changing the result scope ID, confirm the updated register.
+
+```sh
+node packages/saika-node/src/receipt-coverage-desk.mjs candidate --preparer preparer.json --scope-id RESULT_SCOPE_UUID
+node packages/saika-node/src/receipt-coverage-desk.mjs candidate --preparer preparer.json --command create-candidate.json
+```
+
+The first command reads the latest receipt confirmation for the assigned scope. The second checks
+the `scopeId` and `caseCoverageId` in a prepared `CreateResultCandidate` command against the live
+office ledger. Both return a `CASE_COVERAGE` dependency when all registered desks have current
+confirmations and all known paper numbers are reconciled. An outstanding check returns its reasons
+in `blockers` and exit code 2. For `COVERAGE_CHANGED`, obtain the current confirmation and review the
+candidate input again. The check is read-only. Candidate creation, case resolution and publication
+approval are separate steps.
+
 ## API
 
 Read `GET /api/v3/capabilities` with the caller's credentials to discover the commands

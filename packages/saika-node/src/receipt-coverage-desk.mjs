@@ -8,8 +8,30 @@ import { authorityPayloadDigest, receiptScopeKey } from './procedure-validation.
 import { readCommand, validateRecord } from './wire.mjs';
 
 export async function receiptCoverageDesk(action, options) {
-  const client = await openOfficeClient(options.registrar);
+  const client = await openOfficeClient(action === 'candidate' ? options.preparer : options.registrar);
   const caps = await checkEnrollment(client);
+  if (action === 'candidate') {
+    let scopeId = options['scope-id'];
+    let expectedId;
+    if (options.command) {
+      const cmd = readCommand(await readLocalRecord(options.command));
+      if (cmd.operation !== 'CreateResultCandidate' || cmd.workspaceId !== client.workspaceId)
+        throw new Error('Expected a CreateResultCandidate command for this enrollment.');
+      scopeId = cmd.payload.scopeId;
+      expectedId = cmd.payload.caseCoverageId;
+    }
+    validateRecord('Id', scopeId);
+    const url = 'result-scopes/' + scopeId + '/receipt-coverage';
+    const suffix = expectedId ? '?' + new URLSearchParams({ caseCoverageId: expectedId }) : '';
+    const input = validateRecord('CandidateReceiptInput', await client.exchange(url + suffix));
+    if (
+      caps.mode !== 'ACTIVE' ||
+      input.scopeId !== scopeId ||
+      (input.dependency && expectedId && expectedId !== input.coverageId)
+    )
+      throw new Error('The Node returned an inconsistent candidate receipt dependency.');
+    return input;
+  }
   if (action === 'inputs') {
     const scope = validateRecord('Scope', parseWireJson(await readLocalRecord(options.scope)));
     if (scope.meetId !== client.meetId) throw new Error('Scope belongs to another meet.');
@@ -66,20 +88,31 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   try {
     const { values, positionals } = parseArgs({
       allowPositionals: true,
-      options: Object.fromEntries(['registrar', 'scope', 'command', 'coverage'].map((k) => [k, { type: 'string' }])),
+      options: Object.fromEntries(
+        ['registrar', 'scope', 'command', 'coverage', 'preparer', 'scope-id'].map((k) => [k, { type: 'string' }]),
+      ),
     });
-    const selected = { inputs: 'scope', confirm: 'command', review: 'coverage' }[positionals[0]];
+    const [action] = positionals;
+    const candidate = action === 'candidate';
+    const selected = {
+      inputs: 'scope',
+      confirm: 'command',
+      review: 'coverage',
+      candidate: values.command ? 'command' : 'scope-id',
+    }[action];
     if (
       positionals.length !== 1 ||
       !selected ||
-      !values.registrar ||
+      !values[candidate ? 'preparer' : 'registrar'] ||
       !values[selected] ||
       Object.keys(values).length !== 2
     )
       throw new Error(
-        'Use --registrar FILE with inputs --scope FILE, confirm --command FILE, or review --coverage ID.',
+        'Use --registrar FILE with inputs --scope FILE, confirm --command FILE, or review --coverage ID. For candidate use --preparer FILE with --scope-id ID or --command FILE.',
       );
-    console.log(JSON.stringify(await receiptCoverageDesk(positionals[0], values), null, 2));
+    const result = await receiptCoverageDesk(action, values);
+    console.log(JSON.stringify(result, null, 2));
+    if (candidate && result.blockers.length) process.exitCode = 2;
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

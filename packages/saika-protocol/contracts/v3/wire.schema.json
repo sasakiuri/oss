@@ -14388,6 +14388,9 @@
           },
           "minItems": 1,
           "maxItems": 256
+        },
+        "scopeId": {
+          "$ref": "#/$defs/Id"
         }
       },
       "required": [
@@ -14770,6 +14773,59 @@
         "desks",
         "snapshot",
         "next"
+      ],
+      "additionalProperties": false
+    },
+    "CandidateReceiptInput": {
+      "type": "object",
+      "properties": {
+        "scopeId": {
+          "$ref": "#/$defs/Id"
+        },
+        "coverageId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "blockers": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "NO_CONFIRMATION",
+              "COVERAGE_CHANGED",
+              "REGISTER_CHANGED",
+              "UNKNOWN_CHANNELS",
+              "PAPER_OUTSTANDING",
+              "DESK_HELD",
+              "DESK_GAP",
+              "DESK_CHANGED",
+              "DESK_UNCONFIRMED"
+            ]
+          },
+          "uniqueItems": true,
+          "maxItems": 9
+        },
+        "dependency": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Dependency"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "scopeId",
+        "coverageId",
+        "blockers",
+        "dependency"
       ],
       "additionalProperties": false
     }

@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
 import { NodeStore } from '../src/node-store.mjs';
-import { authorityPayloadDigest as digest } from '../src/procedure-validation.mjs';
+import { authorityPayloadDigest as digest, receiptScopeKey } from '../src/procedure-validation.mjs';
 
 test('checks registered receipt desks, preserves unknown channels and invalidates an electronic cut after a late filing', (t) => {
   const root = process.env.SAIKA_TEST_WORKDIR ?? fileURLToPath(new URL('../../../.local/', import.meta.url));
@@ -24,7 +24,8 @@ test('checks registered receipt desks, preserves unknown channels and invalidate
   const scope = { meetId, coverage: 'MEET', eventIds: [], roundIds: [], cellIds: [], attemptIds: [] };
   const local = { deskId: nodeId, storeEpoch: ownerEpoch, channel: 'Office', source: 'LOCAL' };
   const paper = { deskId: id(), storeEpoch: id(), channel: 'Paper annex', source: 'PAPER' };
-  const roster = { scope, desks: [local, paper] };
+  const scopeId = id();
+  const roster = { scopeId, scope, desks: [local, paper] };
   const config = {
     workspaceId,
     meetId,
@@ -50,6 +51,21 @@ test('checks registered receipt desks, preserves unknown channels and invalidate
     authorityApprovals: [],
   };
   const clerk = { workspaceId, meetId, principalId: id(), permission: 'case-clerk' };
+  const preparer = {
+    workspaceId,
+    meetId,
+    principalId: id(),
+    permission: 'candidate-preparer',
+    scopeId,
+    scopeDigest: receiptScopeKey(scope),
+  };
+  const candidateInput = (expectedId) => store.coverage.candidateInput(preparer, scopeId, expectedId);
+  assert.deepEqual(candidateInput(), { scopeId, coverageId: null, dependency: null, blockers: ['NO_CONFIRMATION'] });
+  assert.throws(() => store.coverage.candidateInput(preparer, id()), { code: 'NOT_FOUND' });
+  assert.throws(() => store.coverage.candidateInput({ ...preparer, scopeDigest: digest({}) }, scopeId), {
+    code: 'NOT_FOUND',
+  });
+  assert.throws(() => store.coverage.candidateInput(registrar, scopeId), { code: 'NOT_FOUND' });
   const command = (operation, targetId, payload) => ({
     schemaVersion: '3.0',
     workspaceId,
@@ -173,9 +189,27 @@ test('checks registered receipt desks, preserves unknown channels and invalidate
   paperEntries = [];
   const clear = confirm([cut(local, '0'), cut(paper, '0')], []);
   issue(clear);
+  assert.deepEqual(candidateInput(clear.targetId), {
+    scopeId,
+    coverageId: clear.targetId,
+    blockers: [],
+    dependency: {
+      kind: 'CASE_COVERAGE',
+      id: clear.targetId,
+      digest: clear.payload.coverage.coverageDigest,
+      revision: '2',
+    },
+  });
   paperEntries = [{ sourceReceiptNumber: 'ANNEX-01', caseId: null }];
   const pending = confirm([cut(local, '0'), cut(paper, '1')], [paper.channel]);
   issueFromColleague(pending);
+  assert.deepEqual(candidateInput(clear.targetId), {
+    scopeId,
+    coverageId: pending.targetId,
+    dependency: null,
+    blockers: ['COVERAGE_CHANGED', 'UNKNOWN_CHANNELS', 'PAPER_OUTSTANDING'],
+  });
+  assert.equal(candidateInput(pending.targetId).dependency, null);
   store.close();
   // Simulate the previous format, which stored these exact confirmations without the scope index.
   const previous = new DatabaseSync(config.database);
@@ -242,9 +276,19 @@ test('checks registered receipt desks, preserves unknown channels and invalidate
   );
   const read = store.entries.getCase(workspaceId, clerk, filing.caseId);
   assert.equal(read.admissibility, 'UNDECIDED');
+  assert.equal(candidateInput(reviewed.targetId).dependency.digest, reviewed.payload.coverage.coverageDigest);
+  const later = { ...filing, caseId: id(), sourceReceiptNumber: 'ANNEX-02' };
+  issue(command('RecordCaseReceipt', later.caseId, later), clerk);
+  assert.deepEqual(candidateInput(reviewed.targetId).blockers, ['DESK_CHANGED']);
+  assert.equal(candidateInput(reviewed.targetId).dependency, null);
+  store.db.exec('BEGIN IMMEDIATE');
+  assert.deepEqual(candidateInput(reviewed.targetId).blockers, ['DESK_CHANGED']);
+  assert.equal(store.db.isTransaction, true);
+  store.db.exec('ROLLBACK');
   store.close();
   store = new NodeStore({ ...config, mode: 'RECOVERY' });
   assert.equal(store.coverage.review(registrar, reviewed.targetId).mode, 'RECOVERY');
+  assert.throws(() => candidateInput(reviewed.targetId), { code: 'RECEIPT_COVERAGE_UNAVAILABLE' });
   assert.deepEqual(store.supportedCommands(registrar), []);
 });
 
