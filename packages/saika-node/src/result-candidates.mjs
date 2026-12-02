@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { on } from 'node:events';
 import { readFileSync } from 'node:fs';
 import { Worker } from 'node:worker_threads';
+import { requireReportSpace } from './report-capacity.mjs';
 import { checkResultCases, reviewCases } from './result-case-review.mjs';
 import { candidateSources } from './candidate-sources.mjs';
 import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
@@ -152,6 +153,7 @@ export class ResultCandidates {
   reserve(actor, cmd, bytes) {
     const { scopeId, purpose, caseCoverageId, expectedDependencyRevision, plannedPublicationId } = cmd.payload;
     if (actor.scopeId !== scopeId || !this.assigned(actor)) throw new ApiError(404, 'NOT_FOUND');
+    requireReportSpace(this.db);
     const plan = this.store.venueResults.plans.get(scopeId);
     const { cut, dependencyRevision } = this.input(actor, scopeId, purpose, caseCoverageId);
     if (expectedDependencyRevision !== dependencyRevision) throw new ApiError(409, 'CANDIDATE_DEPENDENCIES_CHANGED');
@@ -358,6 +360,7 @@ export class ResultCandidates {
     const cut = JSON.parse(r.cut);
     const { digest: renderer } = rendererFor(cut);
     if (r.renderer !== renderer) throw new ApiError(409, 'RESERVED_RENDERER_UNAVAILABLE');
+    requireReportSpace(this.db);
     transaction(this.db, () => {
       this.db.prepare('DELETE FROM candidate_artifact_chunks WHERE job=?').run(r.job);
       this.db
@@ -386,6 +389,7 @@ export class ResultCandidates {
           continue;
         }
         const bytes = Buffer.from(message.segment);
+        requireReportSpace(this.db, bytes.length);
         insert.run(r.job, ordinal++, bytes);
         hash.update(bytes);
         size += bytes.length;
@@ -440,7 +444,9 @@ export class ResultCandidates {
     };
     const candidate = validateRecord('ResultCandidate', { ...fields, candidateDigest: digest(fields) });
     transaction(this.db, () => {
-      this.db.prepare('INSERT INTO result_candidates VALUES(?,?)').run(r.job, JSON.stringify(candidate));
+      const record = JSON.stringify(candidate);
+      requireReportSpace(this.db, Buffer.byteLength(record));
+      this.db.prepare('INSERT INTO result_candidates VALUES(?,?)').run(r.job, record);
       this.db.prepare("UPDATE candidate_job_status SET state='SUCCEEDED',revision=revision+1 WHERE job=?").run(r.job);
     });
   }

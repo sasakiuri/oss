@@ -218,4 +218,22 @@ test('a restarted renderer retains its edition, reads only the frozen submission
     store.db.prepare('SELECT count(*) AS n FROM candidate_artifact_chunks WHERE job=?').get(cancelledJob).n,
     0,
   );
+
+  const lowSpaceJob = id();
+  reserve(lowSpaceJob, id(), id(), 11);
+  enqueue.run(lowSpaceJob);
+  store.candidates.schedule();
+  await nextTurn();
+  assert.equal(store.candidates.progress(actor, lowSpaceJob).job.state, 'RUNNING');
+  const pages = store.db.prepare('PRAGMA page_count').get().page_count;
+  store.db.exec('PRAGMA max_page_count=' + (pages + 2048));
+  const deferred = await waitForTerminal(lowSpaceJob);
+  assert.equal(deferred.job.state, 'FAILED');
+  assert.equal(deferred.job.problem.code, 'REPORT_STORAGE_CRITICAL');
+  assert.equal(deferred.job.resultRef, null);
+  assert.equal(
+    store.db.prepare('SELECT count(*) AS n FROM candidate_artifact_chunks WHERE job=?').get(lowSpaceJob).n,
+    0,
+  );
+  assert.deepEqual(Buffer.concat([...store.candidates.document(actor, candidate).chunks]), doc);
 });
