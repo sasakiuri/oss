@@ -16,6 +16,9 @@ export class VenueStore {
         PRIMARY KEY(node,epoch)
       ) STRICT;
       CREATE UNIQUE INDEX IF NOT EXISTS venue_current_epoch ON venue_identities(node) WHERE active=1;
+      CREATE TABLE IF NOT EXISTS venue_identity_conflicts (
+        node TEXT NOT NULL, epoch TEXT NOT NULL, recorded_at TEXT NOT NULL, PRIMARY KEY(node,epoch)
+      ) STRICT;
       CREATE TABLE IF NOT EXISTS venue_events (
         sender TEXT NOT NULL, epoch TEXT NOT NULL, seq INTEGER NOT NULL CHECK(seq>0), case_id TEXT NOT NULL,
         revision TEXT NOT NULL, digest TEXT NOT NULL, record TEXT NOT NULL, source_frame BLOB,
@@ -97,12 +100,27 @@ export class VenueStore {
     }
     if (previous && previous.epoch !== identity.previousEpoch)
       throw new Error('Venue epoch change requires the exact previous epoch');
+    if (local && previous?.fingerprint === identity.keyFingerprint && this.identityConflict(identity.previousEpoch))
+      throw new Error('A quarantined venue identity requires a new signing key');
     if (this.db.prepare('SELECT 1 FROM venue_identities WHERE node=? AND epoch=?').get(identity.id, identity.epoch))
       throw new Error('Retired venue epoch cannot be reactivated');
     this.db.prepare('UPDATE venue_identities SET active=0 WHERE node=?').run(identity.id);
     this.db
       .prepare('INSERT INTO venue_identities VALUES(?,?,?,1,?)')
       .run(identity.id, identity.epoch, local ? 1 : 0, identity.keyFingerprint);
+  }
+
+  identityConflict(epoch = this.config.self.epoch) {
+    return this.db
+      .prepare('SELECT 1 FROM venue_identity_conflicts WHERE node=? AND epoch=?')
+      .get(this.config.self.id, epoch);
+  }
+
+  recordIdentityConflict() {
+    const { id, epoch } = this.config.self;
+    this.db
+      .prepare('INSERT OR IGNORE INTO venue_identity_conflicts VALUES(?,?,?)')
+      .run(id, epoch, new Date().toISOString());
   }
 
   catchUp() {

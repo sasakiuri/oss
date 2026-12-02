@@ -53,6 +53,8 @@ npm run venue:status -w @sasakiuri/saika-node -- --config /venue/node.json
 npm run venue:status -w @sasakiuri/saika-node -- --config /venue/node.json --peer PEER_UUID --after 0 --limit 50
 ```
 
+If the broker reports that another connection used the same client ID (MQTT 5 reason 0x8E), the displaced office records the conflict and stops its register exchange. Restarting that enrollment keeps it quarantined. Local filings remain available. Run the status summary on the affected office. Isolate both installations, reconcile their originals and revoke the duplicated broker credentials. Re-enroll the verified office with the exact previous epoch, a new epoch and signing key, and have its peers verify the replacement. Historical incidents remain in the JSON status under `identityConflicts`. A connection loss without a broker reason continues to be reported as a disconnection.
+
 After restoring an archive, inspect it in RECOVERY. Reconcile the source originals, peer positions and independent archive with the responsible operators. Keep the old writer isolated. Enroll a recovered writer under a new verified store epoch after this review. When changing an existing local or peer epoch on an active ledger, include its exact `previousStoreEpoch` in the corresponding identity object. The previous identity, holds and streams remain in the ledger. A signing key change also needs a new epoch. An archived ledger carrying a recovery hold requires its own recovery procedure. Stop and restart the Node to apply configuration or remove a peer. RECOVERY and REPLAY have no venue broker connection.
 
 ## Wire profile

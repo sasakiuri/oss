@@ -85,7 +85,17 @@ export function venueStatus(filename, { peer, after = '0', limit = '50' } = {}) 
           .all(peer, BigInt(after), Number(limit))
           .map(({ n, record }) => ({ seq: n, ...JSON.parse(record) }))
       : [];
-    const connectionIncident = registerConnectionIncident(db, streams, receipts);
+    const identityConflicts = db.prepare("SELECT 1 FROM sqlite_schema WHERE name='venue_identity_conflicts'").get()
+      ? db
+          .prepare(
+            `SELECT c.node AS nodeId,c.epoch,c.recorded_at AS recordedAt,i.active
+        FROM venue_identity_conflicts c JOIN venue_identities i USING(node,epoch) ORDER BY c.recorded_at,c.node,c.epoch`,
+          )
+          .all()
+      : [];
+    const connectionIncident = identityConflicts.some((c) => c.active)
+      ? undefined
+      : registerConnectionIncident(db, streams, receipts);
     const hasShutdown = db
       .prepare("SELECT 1 FROM pragma_table_info('venue_transport_status') WHERE name='last_shutdown'")
       .get();
@@ -104,6 +114,7 @@ export function venueStatus(filename, { peer, after = '0', limit = '50' } = {}) 
       receipts,
       holds,
       records,
+      ...(identityConflicts.length && { identityConflicts }),
       ...(connectionIncident && { connectionIncident }),
       ...(shutdown && { lastShutdown: JSON.parse(shutdown) }),
     };
@@ -127,7 +138,14 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   if (values.summary) {
     const incident = result.connectionIncident;
     console.log('Case register · meet ' + result.meetId);
-    if (incident) {
+    const conflict = result.identityConflicts?.find((c) => c.active);
+    if (conflict) {
+      console.log('ACTION_REQUIRED · Broker reported the same client ID in use · ' + conflict.recordedAt);
+      console.log('Quarantined venue ' + conflict.nodeId + ' · ' + conflict.epoch);
+      console.log(
+        'Venue records administrator · Isolate both copies, reconcile the original filings and re-enroll the verified writer.',
+      );
+    } else if (incident) {
       const state = incident.state === 'RECOVERING' ? 'Register delivery recovering' : 'Broker connection lost';
       console.log(incident.priority + ' · ' + state + ' · last observed ' + incident.lastChangedAt);
       console.log('Origin ' + incident.localNodeId + ' · ' + incident.localEpoch);
