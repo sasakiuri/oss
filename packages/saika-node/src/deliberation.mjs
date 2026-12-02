@@ -6,7 +6,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { createHash } from 'node:crypto';
 import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
 import { historicalNoticePolicy, pinNoticePolicy, recordDecisionNotice } from './decision-notices.mjs';
-import { recordEntryApplication } from './entry-decision-application.mjs';
+import { entryOrder, recordEntryApplication } from './entry-decision-application.mjs';
 import { applyDecisionEffects } from './decision-application.mjs';
 import {
   applicationConfirmed,
@@ -721,53 +721,94 @@ export class DeliberationStore {
       now: this.clock(),
     });
   }
+  #entryContext(actor, decisionId, entryId) {
+    const w = actor.workspaceId;
+    const { caseId, value: decision } = this.#row(w, 'decisions', decisionId);
+    const outbox = this.#row(w, 'decision-outbox', decision.decisionId);
+    const status = this.#row(w, 'decision-status', decision.decisionId).value;
+    const source = this.db.prepare('SELECT record FROM case_receipts WHERE workspace=? AND case_id=?').get(w, caseId);
+    const current = this.entries.project(w, JSON.parse(source.record));
+    const { proposal } = decision;
+    requireValue(
+      outbox.value.entryInputs?.some(
+        (input) =>
+          input.entryId === entryId &&
+          input.scopeId === actor.scopeId &&
+          input.venueId === actor.venueId &&
+          isDeepStrictEqual(input.resultOwner, actor.resultOwner),
+      ),
+      'NOT_FOUND',
+      404,
+    );
+    const { policy, bundle, manifest } = this.resolvePolicy(w, actor.meetId, proposal.procedurePolicyId);
+    requireValue(
+      decision.statusAtRecord === 'ISSUED' &&
+        decision.recordOrigin === 'NATIVE_ISSUANCE' &&
+        current.lifecycle === 'DECIDED' &&
+        current.admissibility === 'ADMISSIBLE' &&
+        current.decisionHeadId === decision.decisionId &&
+        current.caseRevision === String(BigInt(proposal.expectedCaseRevision) + 1n) &&
+        status.reviewStatus === 'CURRENT' &&
+        status.currentHeadId === decision.decisionId &&
+        !status.stayedEffectIds.length &&
+        !this.#unresolved(w, caseId, actor.personId) &&
+        digest(manifest) === proposal.ruleManifestDigest &&
+        policy.permittedEffectKinds.includes('SET_ENTRY_STATUS') &&
+        bundle.appealPolicies.some((p) => p.policyId === proposal.appealPolicyId && p.automaticStay === 'NONE'),
+      'DECISION_NOT_CURRENT',
+    );
+    requireAppointment(
+      this.db,
+      actor,
+      this.venueResults.plans.get(actor.scopeId).scope,
+      'RecordDecisionApplication',
+      this.clock(),
+      'TARGET_OWNER_MANDATE_REQUIRED',
+    );
+    return { caseId, decision, outbox, status };
+  }
+  signedEntryOrder(actor, decisionId, entryId) {
+    const keys = this.venueResults.config.venueRecordKeys;
+    requireValue(
+      keys && actor.permission === 'venue-result-submitter' && this.venueResults.assigned(actor, actor.scopeId),
+      'NOT_FOUND',
+      404,
+    );
+    const { decision, outbox } = this.#entryContext(actor, decisionId, entryId);
+    const input = outbox.value.entryInputs.find((i) => i.entryId === entryId);
+    const applied = outbox.value.entryReceipts[input.effectId];
+    const baseline = applied?.status === 'APPLIED' ? applied : input;
+    requireValue(
+      this.venueResults.matchesEntry(input, baseline.resultRevisionId, baseline.submissionId),
+      'TARGET_REVISION_STALE',
+    );
+    return this.#signEntryOrder(actor, decision, outbox.value, input.effectId);
+  }
+  #signEntryOrder(actor, decision, outbox, effectId) {
+    return this.venueResults.config.venueRecordKeys.issue({
+      workspaceId: actor.workspaceId,
+      meetId: actor.meetId,
+      ...entryOrder(decision, outbox, effectId),
+    });
+  }
   recordEntryApplications(edition, entries, actor) {
     for (const row of entries.values()) {
       const receipt = row.decisionApplication;
+      if (row.issuedOrder && !receipt) throw new ApiError(422, 'APPLICATION_RECEIPT_REQUIRED');
       if (!receipt) continue;
       const w = edition.workspaceId;
-      const { caseId, value: decision } = this.#row(w, 'decisions', receipt.decisionId);
-      const outbox = this.#row(w, 'decision-outbox', decision.decisionId);
-      const status = this.#row(w, 'decision-status', decision.decisionId).value;
-      const source = this.db.prepare('SELECT record FROM case_receipts WHERE workspace=? AND case_id=?').get(w, caseId);
-      const current = this.entries.project(w, JSON.parse(source.record));
-      const { proposal } = decision;
-      requireValue(
-        outbox.value.entryInputs?.some(
-          (input) =>
-            input.entryId === row.entryId &&
-            input.scopeId === edition.scopeId &&
-            input.venueId === edition.venueId &&
-            isDeepStrictEqual(input.resultOwner, actor.resultOwner),
-        ),
-        'NOT_FOUND',
-        404,
-      );
-      const { policy, bundle, manifest } = this.resolvePolicy(w, edition.meetId, proposal.procedurePolicyId);
-      requireValue(
-        decision.statusAtRecord === 'ISSUED' &&
-          decision.recordOrigin === 'NATIVE_ISSUANCE' &&
-          current.lifecycle === 'DECIDED' &&
-          current.admissibility === 'ADMISSIBLE' &&
-          current.decisionHeadId === decision.decisionId &&
-          current.caseRevision === String(BigInt(proposal.expectedCaseRevision) + 1n) &&
-          status.reviewStatus === 'CURRENT' &&
-          status.currentHeadId === decision.decisionId &&
-          !status.stayedEffectIds.length &&
-          !this.#unresolved(w, caseId, actor.personId) &&
-          digest(manifest) === proposal.ruleManifestDigest &&
-          policy.permittedEffectKinds.includes('SET_ENTRY_STATUS') &&
-          bundle.appealPolicies.some((p) => p.policyId === proposal.appealPolicyId && p.automaticStay === 'NONE'),
-        'DECISION_NOT_CURRENT',
-      );
-      requireAppointment(
-        this.db,
-        actor,
-        this.venueResults.plans.get(edition.scopeId).scope,
-        'RecordDecisionApplication',
-        this.clock(),
-        'TARGET_OWNER_MANDATE_REQUIRED',
-      );
+      if (row.issuedOrder && this.venueResults.config.venueRecordKeys?.isLocal(edition.resultOwner)) {
+        this.venueResults.applyIssuedOrder(edition, row, actor);
+        continue;
+      }
+      const { caseId, decision, outbox, status } = this.#entryContext(actor, receipt.decisionId, row.entryId);
+      if (this.venueResults.config.venueRecordKeys?.requiresOwner(edition.resultOwner)) {
+        requireValue(
+          row.issuedOrder &&
+            isDeepStrictEqual(row.issuedOrder, this.#signEntryOrder(actor, decision, outbox.value, receipt.effectId)),
+          'ENTRY_ORDER_MISMATCH',
+        );
+      } else requireValue(!row.issuedOrder, 'UNREGISTERED_ENTRY_ORDER');
       recordEntryApplication({
         edition,
         row,

@@ -258,6 +258,19 @@ export function createNodeServer(config, tls, store) {
             }
             return json(res, 200, candidateSources(store, principal, scopeId, purpose, coverageId));
           }
+          if (route === 'resources' && id === 'decisions' && path.length === 7 && path[6] === 'entry-order') {
+            if (url.searchParams.size !== 1 || !url.searchParams.has('entryId'))
+              throw new ApiError(400, 'INVALID_ENTRY_ORDER_QUERY');
+            return json(
+              res,
+              200,
+              store.deliberations.signedEntryOrder(
+                principal,
+                validateRecord('Id', suffix),
+                validateRecord('Id', url.searchParams.get('entryId')),
+              ),
+            );
+          }
           if (route === 'result-scopes' && suffix === 'venue-results' && path.length === 6)
             return json(res, 200, store.venueResults.page(principal, validateRecord('Id', id), url.searchParams));
           if (

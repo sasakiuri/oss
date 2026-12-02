@@ -5668,6 +5668,9 @@
                 "artifactRefs"
               ],
               "additionalProperties": false
+            },
+            "ownerAttestation": {
+              "$ref": "#/$defs/VenueEditionAttestation"
             }
           },
           "required": [
@@ -14976,6 +14979,9 @@
               },
               "decisionApplication": {
                 "$ref": "#/$defs/ApplicationReceipt"
+              },
+              "issuedOrder": {
+                "$ref": "#/$defs/ArchivedEntryOrder"
               }
             },
             "required": [
@@ -15082,6 +15088,9 @@
         },
         "resultOwner": {
           "$ref": "#/$defs/VenueResultOwner"
+        },
+        "ownerAttestation": {
+          "$ref": "#/$defs/VenueEditionAttestation"
         }
       },
       "required": [
@@ -15924,6 +15933,191 @@
       "required": [
         "nodeId",
         "epoch"
+      ],
+      "additionalProperties": false
+    },
+    "ArchivedEntryOrder": {
+      "type": "object",
+      "properties": {
+        "issuer": {
+          "$ref": "#/$defs/VenueResultOwner"
+        },
+        "workspaceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "meetId": {
+          "$ref": "#/$defs/Id"
+        },
+        "decisionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "decisionRevision": {
+          "$ref": "#/$defs/Counter"
+        },
+        "proposalDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "targetSetDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "input": {
+          "type": "object",
+          "properties": {
+            "effectId": {
+              "$ref": "#/$defs/Id"
+            },
+            "entryId": {
+              "$ref": "#/$defs/Id"
+            },
+            "scopeId": {
+              "$ref": "#/$defs/Id"
+            },
+            "venueId": {
+              "$ref": "#/$defs/Id"
+            },
+            "sourceEpoch": {
+              "$ref": "#/$defs/Id"
+            },
+            "submissionId": {
+              "$ref": "#/$defs/Id"
+            },
+            "resultOwner": {
+              "$ref": "#/$defs/VenueResultOwner"
+            },
+            "resultRevisionId": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Id"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "ruleManifestDigest": {
+              "$ref": "#/$defs/Digest"
+            }
+          },
+          "required": [
+            "effectId",
+            "entryId",
+            "scopeId",
+            "venueId",
+            "sourceEpoch",
+            "submissionId",
+            "resultOwner",
+            "resultRevisionId",
+            "ruleManifestDigest"
+          ],
+          "additionalProperties": false
+        },
+        "expectedRevision": {
+          "$ref": "#/$defs/Counter"
+        },
+        "status": {
+          "enum": [
+            "DNS",
+            "DNF",
+            "DSQ"
+          ]
+        },
+        "signature": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{86}$"
+        }
+      },
+      "required": [
+        "issuer",
+        "workspaceId",
+        "meetId",
+        "decisionId",
+        "decisionRevision",
+        "proposalDigest",
+        "targetSetDigest",
+        "input",
+        "expectedRevision",
+        "status",
+        "signature"
+      ],
+      "additionalProperties": false
+    },
+    "VenueEditionAttestation": {
+      "type": "object",
+      "properties": {
+        "resultOwner": {
+          "$ref": "#/$defs/VenueResultOwner"
+        },
+        "workspaceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "meetId": {
+          "$ref": "#/$defs/Id"
+        },
+        "scopeId": {
+          "$ref": "#/$defs/Id"
+        },
+        "venueId": {
+          "$ref": "#/$defs/Id"
+        },
+        "sourceEpoch": {
+          "$ref": "#/$defs/Id"
+        },
+        "submissionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "sourceRevision": {
+          "$ref": "#/$defs/PositiveCounter"
+        },
+        "previousSubmissionId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "manifestDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "registerDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "confirmedByPersonId": {
+          "$ref": "#/$defs/Id"
+        },
+        "appointmentId": {
+          "$ref": "#/$defs/Id"
+        },
+        "appointmentGeneration": {
+          "$ref": "#/$defs/Counter"
+        },
+        "receivedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "signature": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{86}$"
+        }
+      },
+      "required": [
+        "resultOwner",
+        "workspaceId",
+        "meetId",
+        "scopeId",
+        "venueId",
+        "sourceEpoch",
+        "submissionId",
+        "sourceRevision",
+        "previousSubmissionId",
+        "manifestDigest",
+        "registerDigest",
+        "confirmedByPersonId",
+        "appointmentId",
+        "appointmentGeneration",
+        "receivedAt",
+        "signature"
       ],
       "additionalProperties": false
     }
