@@ -56,6 +56,8 @@ export class NodeProblem extends Error {
       message = 'Ledger storage is unavailable (STORAGE_FAULT). Check the saved record after storage is restored.';
     if (status === 403 && code === 'ACCESS_DENIED')
       message += ' Check the enrollment for this certificate and account before retrying.';
+    if (status === 412 && code === 'PROFILE_CHANGED')
+      message = 'The records desk profile changed. Reconnect and review the filing again.';
     super(message);
   }
 }
@@ -92,12 +94,16 @@ export class DeskConnection {
     if (
       expected &&
       (context.origin !== expected.origin ||
+        (config.profileId !== undefined &&
+          expected.profileId !== undefined &&
+          config.profileId !== expected.profileId) ||
         context.serverPublicKeySha256 !== expected.serverPublicKeySha256 ||
         context.meetId !== expected.meetId ||
         context.workspaceId !== expected.workspaceId ||
         context.principalId !== expected.principalId)
     )
       throw new Error('Records desk enrollment changed. Reconnect before continuing.');
+    if (expected?.profileId) context.profileId = expected.profileId;
     const personId = ballot ? receiptDeskId.parse(config.personId) : undefined;
     if (ballot && expected && personId !== expected.personId) throw new Error('The enrolled voter changed. Reconnect.');
     try {
@@ -116,6 +122,8 @@ export class DeskConnection {
 
   async capabilities() {
     const result = capabilities.parse(await this.exchange('/api/v3/capabilities'));
+    if (this.context.profileId && result.profileId !== this.context.profileId)
+      throw new NodeProblem(412, 'PROFILE_CHANGED');
     if (
       result.workspaceId !== this.context.workspaceId ||
       result.meetId !== this.context.meetId ||
@@ -125,7 +133,7 @@ export class DeskConnection {
       throw new Error('The authenticated records desk differs from the local enrollment.');
     return result;
   }
-  exchange(
+  async exchange(
     path: string,
     command?:
       | IssueDecisionCommand
@@ -140,6 +148,8 @@ export class DeskConnection {
       | RecordPartySubmissionCommand,
     expectedDigest?: string,
   ): Promise<unknown> {
+    // Earlier Nodes can report their profile but do not evaluate the profile header on a write.
+    if (command && this.context.profileId) await this.capabilities();
     const { ca, cert, key, token } = this.credentials;
     const mediaType = expectedDigest ? 'application/octet-stream' : 'application/json';
     const body = command ? Buffer.from(JSON.stringify(command)) : undefined;
@@ -160,6 +170,7 @@ export class DeskConnection {
           headers: {
             authorization: 'Bearer ' + token,
             'If-Saika-Principal': this.context.principalId,
+            ...(this.context.profileId && { 'If-Saika-Profile': this.context.profileId }),
             ...(this.personId ? { 'If-Saika-Person': this.personId } : {}),
             accept: mediaType,
             ...(body ? { 'content-type': 'application/json', 'content-length': body.length } : {}),

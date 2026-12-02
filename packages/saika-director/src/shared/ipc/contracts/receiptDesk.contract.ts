@@ -9,6 +9,7 @@ export const receiptDeskId = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]
 const id = receiptDeskId;
 export const receiptDeskContext = z.object({
   origin: z.url(),
+  profileId: id.optional(),
   workspaceId: id,
   meetId: id,
   principalId: id,

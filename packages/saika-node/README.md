@@ -219,6 +219,11 @@ receipt-evidence profiles. The HTTPS client checks the CA, host name and pinned
 key before sending the request. After a server key change, confirm the replacement
 key with the operator, update the profiles and reconnect.
 
+Director retains the service profile ID returned when a records desk connects.
+Subsequent reads and writes for that session include `If-Saika-Profile`. A
+different enrolled service returns HTTP 412 (`PROFILE_CHANGED`) before
+processing the request. Reconnect and review the receipt at its intended desk.
+
 ### Sign the records office closeout
 
 After the final paper intake, create an archive and retain its SHA-256 separately.

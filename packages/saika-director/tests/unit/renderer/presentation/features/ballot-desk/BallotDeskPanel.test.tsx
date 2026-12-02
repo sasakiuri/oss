@@ -19,6 +19,7 @@ const service = vi.hoisted(() => ({
 vi.mock('@/renderer/services', () => ({ ballotDeskService: service }));
 const context = {
   origin: 'https://desk.test',
+  profileId: 'office-profile',
   principalId: 'account',
   personId: 'voter',
   meetId: 'meet',
@@ -318,6 +319,9 @@ it('requires a readable receipt for every case before confirming a link', async 
   expect(await screen.findByText('Case unavailable')).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Confirm operation' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Review operation' }));
+  const office = await screen.findByRole('region', { name: 'Reviewed records desk' });
+  for (const id of [context.origin, context.meetId, context.profileId, current.receiptNumber])
+    expect(office).toHaveTextContent(id);
   const review = await screen.findByRole('region', { name: 'Cases to link' });
   for (const identifier of [current.receiptNumber, other.receiptNumber, other.sourceReceiptNumber, other.facts])
     expect(review).toHaveTextContent(identifier);
