@@ -44,6 +44,8 @@ pattern read saika/v3/WORKSPACE_UUID/venues/%u/from/+/+
 
 Check progress locally. The summary gives each recorded stream's durable position, verified outbound acknowledgments and holds. For each stream, `persistedThrough` is the last sequence stored continuously from 1, and `highestStoredSeq` is the largest sequence present. If those values differ, inspect the missing range against an independent archive. An `UNRECOVERABLE_RANGE` hold preserves the last acknowledged position until the operators reconcile the missing markers. A `STORE_REGRESSION` hold at reconnection means the receiver is missing a marker that the sender already counted as received. Compare the sender’s receipt with the receiver’s contiguous position. The optional query pages through markers of the peer's currently enrolled epoch.
 
+Use `node packages/saika-node/src/venue-sync/status.mjs --config node.json --summary` for the operations terminal. A broker disconnection appears once with its meet, origin, priority, responsible operator, next action and pending marker count per enrolled sending destination. After reconnecting, the report tracks acknowledgements through the position recorded at reconnect. Later filings do not reopen that incident. A missing local sequence or inconsistent acknowledgement makes the pending count unknown. The JSON output includes the same details under `connectionIncident` while the incident is open.
+
 ```sh
 npm run venue:status -w @sasakiuri/saika-node -- --config /venue/node.json
 npm run venue:status -w @sasakiuri/saika-node -- --config /venue/node.json --peer PEER_UUID --after 0 --limit 50

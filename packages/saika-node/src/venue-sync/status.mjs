@@ -9,6 +9,45 @@ import { checkLedgerFile, inspectLedger } from '../ledger-format.mjs';
 import { validateRecord } from '../wire.mjs';
 import { readVenueStreams } from './ranges.mjs';
 
+function registerConnectionIncident(db, streams, receipts) {
+  if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='venue_transport_status'").get()) return;
+  const local = streams.find((s) => s.active && s.isLocal);
+  if (!local) return;
+  const record = db
+    .prepare(
+      "SELECT state,changed_at,destinations,CAST(through_at_connect AS TEXT) AS cut FROM venue_transport_status WHERE node=? AND epoch=? AND state IN ('DISCONNECTED','CONNECTED')",
+    )
+    .get(local.node, local.epoch);
+  if (!record) return;
+  const recovering = record.state === 'CONNECTED';
+  const end = BigInt(record.cut ?? local.highestStoredSeq);
+  const destinations = JSON.parse(record.destinations).map(({ nodeId, epoch }) => {
+    const ack = receipts.find(
+      (r) =>
+        r.sender === local.node && r.senderEpoch === local.epoch && r.receiver === nodeId && r.receiverEpoch === epoch,
+    );
+    const through = ack?.persistedThrough ?? '0';
+    const pending = end > BigInt(through) ? end - BigInt(through) : 0n;
+    const complete =
+      local.persistedThrough === local.highestStoredSeq && BigInt(through) <= BigInt(local.highestStoredSeq);
+    return { nodeId, epoch, through, pending: complete ? String(pending) : null };
+  });
+  const waiting = destinations.some((d) => d.pending !== '0');
+  if (recovering && !waiting) return;
+  return {
+    state: recovering ? 'RECOVERING' : 'DISCONNECTED',
+    lastChangedAt: record.changed_at,
+    localNodeId: local.node,
+    localEpoch: local.epoch,
+    priority: !recovering && waiting ? 'ACTION_REQUIRED' : 'MONITOR',
+    responsible: 'Venue records administrator',
+    nextAction: recovering
+      ? 'Confirm each destination receipt against the reconnect position.'
+      : 'Check the enrolled broker connection and confirm each destination receipt after reconnecting.',
+    destinations,
+  };
+}
+
 export function venueStatus(filename, { peer, after = '0', limit = '50' } = {}) {
   const config = JSON.parse(readFileSync(filename, 'utf8'));
   const database = localLedgerPath(resolve(dirname(resolve(filename)), config.database));
@@ -18,7 +57,7 @@ export function venueStatus(filename, { peer, after = '0', limit = '50' } = {}) 
   checkLedgerFile({ ...config, database, mode: 'RECOVERY' });
   const db = new DatabaseSync(database, { readOnly: true });
   try {
-    db.exec('PRAGMA query_only=ON; PRAGMA trusted_schema=OFF');
+    db.exec('PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; BEGIN');
     const { workspaceId, meetId } = inspectLedger(db);
     if (config.workspaceId !== workspaceId || config.meetId !== meetId) throw new Error('Ledger identity mismatch');
     if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='venue_identities'").get())
@@ -43,7 +82,16 @@ export function venueStatus(filename, { peer, after = '0', limit = '50' } = {}) 
           .all(peer, BigInt(after), Number(limit))
           .map(({ n, record }) => ({ seq: n, ...JSON.parse(record) }))
       : [];
-    return { workspaceId, meetId, streams, receipts, holds, records };
+    const connectionIncident = registerConnectionIncident(db, streams, receipts);
+    return {
+      workspaceId,
+      meetId,
+      streams,
+      receipts,
+      holds,
+      records,
+      ...(connectionIncident && { connectionIncident }),
+    };
   } finally {
     db.close();
   }
@@ -56,8 +104,35 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       peer: { type: 'string' },
       after: { type: 'string' },
       limit: { type: 'string' },
+      summary: { type: 'boolean' },
     },
   });
   if (!values.config) throw new Error('Specify --config /path/to/node.json');
-  console.log(JSON.stringify(venueStatus(values.config, values), null, 2));
+  const result = venueStatus(values.config, values);
+  if (values.summary) {
+    const incident = result.connectionIncident;
+    console.log('Case register · meet ' + result.meetId);
+    if (incident) {
+      const state = incident.state === 'RECOVERING' ? 'Register delivery recovering' : 'Broker connection lost';
+      console.log(incident.priority + ' · ' + state + ' · last observed ' + incident.lastChangedAt);
+      console.log('Origin ' + incident.localNodeId + ' · ' + incident.localEpoch);
+      for (const peer of incident.destinations)
+        console.log(
+          'Destination ' +
+            peer.nodeId +
+            ' · ' +
+            peer.epoch +
+            ' · pending ' +
+            (peer.pending ?? 'unknown') +
+            ' · confirmed through ' +
+            peer.through,
+        );
+      console.log(incident.responsible + ' · ' + incident.nextAction);
+    } else {
+      console.log('No recorded connection incident awaiting action.');
+    }
+    console.log('Register holds · ' + result.holds.length);
+  } else {
+    console.log(JSON.stringify(result, null, 2));
+  }
 }
