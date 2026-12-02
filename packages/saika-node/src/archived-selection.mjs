@@ -24,6 +24,38 @@ export function reviewFiledSelection(rows, places, selected) {
   return { ...counts, state: matches ? 'CONSISTENT_WITH_ISSUED_RANKS' : 'FILED_LIST_DIFFERS' };
 }
 
+// Both papers are supplied by the records office. Compare the submitted change with the issued ranks.
+export function reviewFiledReplacement(rows, before, after, withdrawn, mode, filingTime, earlierWithdrawals = []) {
+  const pending = (reason) => ({ state: 'OFFICIAL_REVIEW_REQUIRED', reason });
+  if (filingTime !== 'TIMELY' && filingTime !== 'LATE') return pending('FILING_TIME_UNRESOLVED');
+  const previous = new Set(before);
+  const revised = new Set(after);
+  if (!previous.has(withdrawn)) return pending('WITHDRAWN_ENTRY_NOT_ON_ORIGINAL');
+  if (revised.has(withdrawn)) return pending('WITHDRAWN_ENTRY_RETAINED');
+  if (revised.size !== after.length || before.some((id) => id !== withdrawn && !revised.has(id)))
+    return pending('RETAINED_ENTRIES_DIFFER');
+  const added = after.filter((id) => !previous.has(id));
+  if (!added.length) return { state: 'VACANCY_VERIFIED' };
+  if (added.length !== 1) return pending('RETAINED_ENTRIES_DIFFER');
+  if (mode !== 'NEXT_ISSUED_RANK') return pending('SUBSTITUTION_NOT_PERMITTED');
+  if (filingTime !== 'TIMELY') return pending('SUBSTITUTION_OUTSIDE_DEADLINE');
+  const unavailable = new Set([...previous, ...earlierWithdrawals]);
+  let best = Infinity,
+    tied = false,
+    submittedRank = null;
+  for (const { entryId, rank } of rows) {
+    if (rank === null || unavailable.has(entryId)) continue;
+    if (entryId === added[0]) submittedRank = rank;
+    if (rank < best) {
+      best = rank;
+      tied = false;
+    } else if (rank === best) tied = true;
+  }
+  if (submittedRank !== best) return pending('SUBMITTED_RANK_DIFFERS');
+  if (tied) return pending('SUBSTITUTE_RANK_TIED');
+  return { state: 'SUBSTITUTE_VERIFIED', entryId: added[0], issuedRank: submittedRank };
+}
+
 // Selection has already been checked against the sealed qualification table.
 export function reviewFiledOpeningScores(rows, selected, { roundId, openingScores }, rules = []) {
   const rule = rules.find((item) => item.roundId === roundId);
