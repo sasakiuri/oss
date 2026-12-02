@@ -1538,6 +1538,15 @@ stops the restore before it creates the destination. The output lists the matche
 receipt numbers in `verifiedReceipts`. Later changes to the case require separate
 reconciliation.
 
+To check a previously filed selection list against its issued final standings, run
+`archive.mjs check-selection ARCHIVE FILED_LIST.json --sha256 LEDGER_SHA256`. The list identifies
+the source `publicationId`, `scopeId`, `documentDigest` and the filed `entryIds`. For a fixed
+number of places, the event's adopted final publication policy must contain `archivedSelection`
+with `method: "FIXED_PLACES_BY_ISSUED_RANK"`, the number of `places` and its adopted `ruleRef`.
+The report records the archive, list and published document digests. A tie spanning the last place,
+too few ranked entrants or missing terms returns `OFFICIAL_REVIEW_REQUIRED`. A list inconsistent
+with the recorded places returns `FILED_LIST_DIFFERS`. Both need review and exit with status 2.
+
 ## Exchange venue case registers
 
 An ACTIVE Node can replicate case register revisions to enrolled venues in the same
