@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { TeamRosterRequestEvidence } from './TeamRosterRequestEvidence';
 
 import type { AdjudicationCaseDto } from '@/shared/ipc/contracts';
 
@@ -49,6 +50,24 @@ export function AdjudicationCaseDetail({
           <span className="text-xs text-vscode-text-muted">{value.status}</span>
         </div>
         <p className="mt-2 whitespace-pre-wrap text-xs leading-5 text-vscode-text-muted">{value.summary}</p>
+        {value.rosterRequest && (
+          <section aria-label="Filed team roster request" className="mt-3 space-y-2 text-xs">
+            <p>Applicant · {value.rosterRequest.request.applicant}</p>
+            <p>
+              Received by {value.openedBy} · {new Date(value.openedAt).toLocaleString()}
+            </p>
+            <p>Recorded · {new Date(value.rosterRequest.recordedAt).toLocaleString()}</p>
+            <p>
+              Applicable deadline ·{' '}
+              {value.rosterRequest.request.deadlineAt
+                ? new Date(value.rosterRequest.request.deadlineAt).toLocaleString()
+                : 'Unconfirmed'}
+            </p>
+            <p>Adopted rule · {value.rosterRequest.request.ruleReference ?? 'Unconfirmed'}</p>
+            <p>Authority · {value.rosterRequest.request.authorityReference ?? 'Unconfirmed'}</p>
+            <TeamRosterRequestEvidence basis={value.rosterRequest.basis} />
+          </section>
+        )}
       </div>
 
       <section>

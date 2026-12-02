@@ -604,5 +604,11 @@
     "name": "team_composition_versions",
     "file": "103_team_composition_versions.ts",
     "sha256": "c307b3bf73e85863ec819d1f2e16cf329f30423a62ccae452fc36ac3ca2c6f7a"
+  },
+  {
+    "version": 104,
+    "name": "team_roster_requests",
+    "file": "104_team_roster_requests.ts",
+    "sha256": "aca9814883230b35315d6812bc8d986c9491d9250ab69e507ec81a397574e267"
   }
 ]

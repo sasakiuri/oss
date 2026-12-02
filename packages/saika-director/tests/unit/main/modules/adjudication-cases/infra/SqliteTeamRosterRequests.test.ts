@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: MIT
+import { randomUUID } from 'node:crypto';
+import { expect, it } from 'vitest';
+import { SqliteTeamRosterRequests } from '@/main/modules/adjudication-cases/infra/SqliteTeamRosterRequests';
+import { migratedDatabase, seedChampionship, seedEvent, seedParticipant } from '../../../../../helpers/database';
+
+it('files the reviewed version in one case, retaining its evidence when the roster changes again', () => {
+  const db = migratedDatabase();
+  try {
+    db.pragma('foreign_keys=ON');
+    const eventId = randomUUID(),
+      teamId = 'Blue',
+      target = { eventId, teamId };
+    seedChampionship(db, { id: 'meet', name: 'Test', date: '2026-12-02', venue: 'Office' });
+    seedEvent(db, {
+      id: eventId,
+      championship_id: 'meet',
+      event_type: 'AR60',
+      name: 'Filed archive',
+      round: 'Qualification',
+    });
+    for (const id of ['filed', 'pending', 'replacement'])
+      seedParticipant(db, { id, event_id: eventId, player_name: id, team_id: id === 'replacement' ? null : teamId });
+    const repo = new SqliteTeamRosterRequests(db);
+    expect(() => repo.preview(target)).toThrow('filed team roster');
+    db.prepare(
+      "INSERT INTO results(id,event_id,participant_id,player_name,relay_number,total_score,shots_detail) VALUES('source',?,'filed','Filed',1,10,'[10]')",
+    ).run(eventId);
+    expect(() => repo.preview(target)).toThrow('no team composition changes');
+    db.prepare("UPDATE participants SET team_id=NULL WHERE id='pending'").run();
+    const old = repo.preview(target);
+    const app = {
+      ...target,
+      id: randomUUID(),
+      expectedDigest: old.digest,
+      applicant: 'Team contact',
+      receivedBy: 'Records clerk',
+      reason: 'Nomination amendment',
+      receivedAt: '2026-12-02T08:00:00Z',
+      deadlineAt: null,
+      authorityReference: null,
+      ruleReference: null,
+    };
+    db.prepare("UPDATE participants SET team_id=? WHERE id='replacement'").run(teamId);
+    expect(() => repo.file(app)).toThrow('changed');
+    expect(db.prepare('SELECT count(*) FROM adjudication_cases').pluck().get()).toBe(0);
+    const request = { ...app, expectedDigest: repo.preview(target).digest };
+    const saved = repo.file(request);
+    expect(saved.basis.filed.map((r) => r.participantId)).toEqual(['filed', 'pending']);
+    expect(saved.basis.proposed.map((r) => r.participantId)).toEqual(['filed', 'replacement']);
+    expect(saved.basis.resultSources).toEqual([{ participantId: 'filed', resultId: 'source', filedTeamId: teamId }]);
+    db.prepare("UPDATE participants SET entry_status='OOC' WHERE id='replacement'").run();
+    expect(repo.preview(target).digest).not.toBe(request.expectedDigest);
+    expect(repo.file(request)).toEqual(saved);
+    expect(repo.findByCaseIds([request.id]).get(request.id)).toEqual(saved);
+    expect(() => repo.file({ ...request, reason: 'Another request' })).toThrow('different roster request');
+    expect(db.prepare('SELECT count(*) FROM adjudication_cases').pluck().get()).toBe(1);
+    expect(db.prepare('SELECT max(revision) FROM team_composition_versions').pluck().get()).toBe(1);
+    expect(() => db.prepare('DELETE FROM team_roster_requests').run()).toThrow('immutable');
+  } finally {
+    db.close();
+  }
+});

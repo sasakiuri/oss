@@ -7,6 +7,8 @@ import { Button } from '../shared/common/Button';
 import { InlineError } from '../shared/common/InlineError';
 import { spacedPanelClass } from '../shared/common/formClasses';
 
+import { TeamRosterRequestForm } from './TeamRosterRequestForm';
+
 const registrationChangeLabels = {
   ADDED: 'Added to registration',
   REMOVED: 'Removed from registration',
@@ -160,6 +162,9 @@ export function TeamResultsPanel({ eventId, onClose }: { eventId: string; onClos
                           ))}
                         </ul>
                       </details>
+                    )}
+                    {team.composition && team.composition.rosterChanges.length > 0 && (
+                      <TeamRosterRequestForm key={eventId + team.teamId} eventId={eventId} teamId={team.teamId} />
                     )}
                     {team.tieEvidence.manualReviewRequired && (
                       <span className="block text-vscode-warning">

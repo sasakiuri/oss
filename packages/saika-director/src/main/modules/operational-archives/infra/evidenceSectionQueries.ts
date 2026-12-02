@@ -37,6 +37,7 @@ const DIRECT_EVENT_TABLES = [
   'filed_team_entries',
   'team_composition_versions',
   'team_composition_members',
+  'team_roster_requests',
   'firing_point_assignments',
   'results',
   'final_results',

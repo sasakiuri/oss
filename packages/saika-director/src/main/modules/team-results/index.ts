@@ -10,3 +10,4 @@ export type {
   MixedTeamFinalResultRecord,
 } from './domain/IMixedTeamFinalResultRepository';
 export { SqliteMixedTeamFinalResultRepository } from './infra/SqliteMixedTeamFinalResultRepository';
+export { teamEntryDetailsDiffer } from './application/teamResultRosters';
