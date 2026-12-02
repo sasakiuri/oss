@@ -102,6 +102,7 @@ try {
     'venue-exchange.md',
     'deploy/saika-node.service',
     'deploy/paper-intake.html',
+    'deploy/book-status.html',
   ]) {
     await copyFile(join(root, nodePath, file), join(stage, nodePath, file));
   }
