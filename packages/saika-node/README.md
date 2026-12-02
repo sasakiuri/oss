@@ -1500,6 +1500,20 @@ database with a new sender node ID, store epoch and keys, then enroll the new
 sender on the receiving node. Preserve the receiver's existing ledger so that
 its old stream can still be checked independently of the new stream.
 
+When a venue retains its original submission sheet but the office ledger is unavailable,
+use the offline command below. Supply a separate paper file for each original you wish to compare.
+
+```sh
+node packages/saika-node/src/archive.mjs inspect-return venue-sheet.json --paper venue-original.json
+```
+
+The inventory preserves the written values, entry versions, submitting venue, epoch and
+submission revision. `entriesWithoutSourceDigest` identifies entries whose source was
+unspecified. `missingSourceDigests` identifies referenced originals without a matching
+copy among the files supplied. Add `--document-sha256 HEX` to check the independently
+recorded digest of the submission sheet. Verify receipt by the office, decisions, their
+application and publication against separate records.
+
 If only an issued result HTML and independent paper copies survive, inventory them locally:
 
 ```sh

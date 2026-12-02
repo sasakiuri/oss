@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+import { readLocalRecord } from './office-client.mjs';
 import { createHash } from 'node:crypto';
 import { closeSync, constants, fstatSync, openSync, readSync } from 'node:fs';
 import { readQualificationRows, reportLines } from './qualification-table.mjs';
@@ -66,18 +68,53 @@ function readResult(chunks) {
   return { ...edition, entries };
 }
 
+function comparePapers(paperFiles, sourceDigests) {
+  const sources = new Set(sourceDigests);
+  const missing = new Set(sources);
+  const papers = paperFiles.map((filename) => {
+    const { digest, sizeBytes } = readCopy(filename);
+    missing.delete(digest);
+    return { filename, digest, sizeBytes, matchesReferencedSource: sources.has(digest) };
+  });
+  return { missingSourceDigests: sourceDigests ? [...missing] : null, papers };
+}
+
+export async function inspectVenueReturn(document, paperFiles, expectedSha256) {
+  const bytes = await readLocalRecord(document);
+  const documentDigest = 'sha256:' + createHash('sha256').update(bytes).digest('hex');
+  if (expectedSha256 !== undefined && documentDigest !== 'sha256:' + expectedSha256)
+    throw new Error('Venue return differs from the independent document digest.');
+  const sheet = validateRecord('VenueResultSheet', parseWireJson(bytes));
+  const entries = new Set(),
+    versions = new Set(),
+    sources = new Set(),
+    entriesWithoutSourceDigest = [];
+  for (const { entryId, resultRevisionId, reportedResult, qualification } of sheet.entries) {
+    if (!reportedResult.trim() || entries.has(entryId) || versions.has(resultRevisionId))
+      throw new Error('Expected distinct entries and result revisions with a written result.');
+    entries.add(entryId);
+    versions.add(resultRevisionId);
+    if (qualification) sources.add(qualification.sourceDigest);
+    else entriesWithoutSourceDigest.push(entryId);
+  }
+  return {
+    state: 'PARTIAL_EVIDENCE',
+    ...sheet,
+    documentDigest,
+    independentDocumentDigestMatched: expectedSha256 === undefined ? null : true,
+    filingStatus: 'UNCONFIRMED',
+    publicationStatus: 'UNCONFIRMED',
+    rulings: 'NOT_AVAILABLE_FROM_RETURN',
+    applicationHistory: 'NOT_AVAILABLE_FROM_RETURN',
+    entriesWithoutSourceDigest,
+    ...comparePapers(paperFiles, sources),
+  };
+}
+
 export function inspectResultCopy(document, paperFiles, expectedSha256) {
   const { information: copy, digest: documentDigest } = readCopy(document, readResult);
   if (expectedSha256 !== undefined && documentDigest !== 'sha256:' + expectedSha256)
     throw new Error('Result copy differs from the independent document digest.');
-  const sources = new Set(copy.entries?.map((r) => r.sourceDigest));
-  const missing = new Set(sources);
-  const papers = [];
-  for (const filename of paperFiles) {
-    const { digest, sizeBytes } = readCopy(filename);
-    papers.push({ filename, digest, sizeBytes, matchesReferencedSource: sources.has(digest) });
-    missing.delete(digest);
-  }
   return {
     state: 'PARTIAL_EVIDENCE',
     ...copy,
@@ -86,7 +123,9 @@ export function inspectResultCopy(document, paperFiles, expectedSha256) {
     publicationStatus: 'UNCONFIRMED',
     rulings: 'NOT_AVAILABLE_FROM_RESULT',
     acquisitionHistory: 'NOT_AVAILABLE_FROM_RESULT',
-    missingSourceDigests: copy.entries ? [...missing] : null,
-    papers,
+    ...comparePapers(
+      paperFiles,
+      copy.entries?.map((row) => row.sourceDigest),
+    ),
   };
 }
