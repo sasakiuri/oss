@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { reviewFiledSelection, reviewFiledOpeningScores } from '../src/archived-selection.mjs';
+import { reviewFiledSelection, reviewFiledOpeningScores, reviewFiledReplacement } from '../src/archived-selection.mjs';
 
 test('a fixed-place selection audit keeps a tie at the boundary unresolved for every ordering', () => {
   const rows = [
@@ -44,4 +44,29 @@ test('a filed opening score is compared only with the rule for the named next ro
   assert.equal(check('round-4', [score(0)]).reason, 'NO_ADOPTED_OPENING_SCORE_RULE');
   for (const filed of [[], [score(0), score(0)], [score(0, 'unselected')]])
     assert.equal(check('round-2', filed).state, 'FILED_OPENING_SCORES_DIFFER');
+});
+
+test('checks the submitted vacancy or substitute against the original paper and the adopted terms', () => {
+  const rows = [
+    { entryId: 'a', rank: 1 },
+    { entryId: 'b', rank: 2 },
+    { entryId: 'c', rank: 3 },
+    { entryId: 'd', rank: 4 },
+    { entryId: 'e', rank: null },
+  ];
+  const review = (after, mode = 'NEXT_ISSUED_RANK', when = 'TIMELY', ranked = rows) =>
+    reviewFiledReplacement(ranked, ['b', 'a'], after, 'b', mode, when);
+  assert.equal(review(['a', 'c']).state, 'SUBSTITUTE_VERIFIED');
+  assert.equal(review(['a']).state, 'VACANCY_VERIFIED');
+  assert.equal(review(['a', 'c'], 'NO_SUBSTITUTION').reason, 'SUBSTITUTION_NOT_PERMITTED');
+  assert.equal(review(['a', 'c'], 'NEXT_ISSUED_RANK', 'LATE').reason, 'SUBSTITUTION_OUTSIDE_DEADLINE');
+  assert.equal(review(['a', 'd']).reason, 'SUBMITTED_RANK_DIFFERS');
+  assert.equal(review(['c', 'd']).reason, 'RETAINED_ENTRIES_DIFFER');
+  assert.equal(review(['a', 'b']).reason, 'WITHDRAWN_ENTRY_RETAINED');
+  assert.equal(review(['a', 'e']).reason, 'SUBMITTED_RANK_DIFFERS');
+  assert.equal(
+    review(['a', 'c'], 'NEXT_ISSUED_RANK', 'TIMELY', [...rows, { entryId: 'f', rank: 3 }]).reason,
+    'SUBSTITUTE_RANK_TIED',
+  );
+  assert.equal(review(['a'], 'NO_SUBSTITUTION', 'REVIEW_REQUIRED').reason, 'FILING_TIME_UNRESOLVED');
 });

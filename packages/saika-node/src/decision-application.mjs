@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { recordRosterDisposition } from './office-roster-ruling.mjs';
+import { withdrawalBasisCurrent } from './filed-selection-withdrawal.mjs';
 import { confirmEntryApplications } from './entry-decision-application.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
@@ -284,6 +285,10 @@ function manualOutcome(
   const records = `FROM procedure_records WHERE workspace=? AND case_id=? AND kind='application-receipts'
     AND json_extract(record,'$.decisionId')=?`;
   const keys = [cmd.workspaceId, current.caseId, decisionId];
+  if (effects[0].payload.selectionWithdrawal && (confirming || cmd.payload.receipt.status === 'APPLIED')) {
+    const check = get('selection-withdrawals', decisionId);
+    requireValue(withdrawalBasisCurrent(db, cmd.workspaceId, check), 'SELECTION_WITHDRAWAL_STANDINGS_REVIEW_REQUIRED');
+  }
   if (confirming) {
     const applied = db
       .prepare(
@@ -329,6 +334,7 @@ function manualOutcome(
       officePostponement,
       officeRosterChange,
       entryCategoryCorrection,
+      selectionWithdrawal,
     } = effects.find((effect) => effect.effectId === receipt.effectId).payload;
     if (change) {
       const observed = Date.parse(attestation.observedAt);
@@ -353,7 +359,21 @@ function manualOutcome(
         ),
         'ENTRY_CATEGORY_REVISED_PAPER_REQUIRED',
       );
-    if (change || officeTimetableReview || officePostponement || officeRosterChange || entryCategoryCorrection) {
+    if (selectionWithdrawal)
+      requireValue(
+        receipt.evidenceRefs.some(
+          (ref) => ref.kind === 'DOCUMENT' && ref.digest === selectionWithdrawal.revisedListDigest,
+        ),
+        'SELECTION_WITHDRAWAL_REVISED_LIST_REQUIRED',
+      );
+    if (
+      change ||
+      officeTimetableReview ||
+      officePostponement ||
+      officeRosterChange ||
+      entryCategoryCorrection ||
+      selectionWithdrawal
+    ) {
       const observed = Date.parse(attestation.observedAt);
       const pin = get('decision-notice-policy', decisionId);
       const served = new Set(
@@ -368,13 +388,15 @@ function manualOutcome(
         status.noticeState === 'RECIPIENTS_CONFIRMED' &&
           pin.recipientsKnown &&
           pin.requiredRecipients.every((id) => served.has(id)),
-        entryCategoryCorrection
-          ? 'ENTRY_CATEGORY_NOTICE_REQUIRED'
-          : change
-            ? 'OFFICE_COPY_DELIVERY_NOTICE_REQUIRED'
-            : officeRosterChange
-              ? 'ROSTER_RULING_NOTICE_REQUIRED'
-              : 'OFFICE_TIMETABLE_NOTICE_REQUIRED',
+        selectionWithdrawal
+          ? 'SELECTION_WITHDRAWAL_NOTICE_REQUIRED'
+          : entryCategoryCorrection
+            ? 'ENTRY_CATEGORY_NOTICE_REQUIRED'
+            : change
+              ? 'OFFICE_COPY_DELIVERY_NOTICE_REQUIRED'
+              : officeRosterChange
+                ? 'ROSTER_RULING_NOTICE_REQUIRED'
+                : 'OFFICE_TIMETABLE_NOTICE_REQUIRED',
       );
     }
   } else

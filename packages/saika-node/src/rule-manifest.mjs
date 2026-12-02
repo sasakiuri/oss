@@ -138,6 +138,35 @@ function checkClosure(manifest, policies, bundle) {
           ),
         'OFFICE_TIMETABLE_RULE_REQUIRED',
       );
+    if (policy.selectionWithdrawalRule) {
+      const rule = policy.selectionWithdrawalRule;
+      const deadline = bundle.deadlinePolicies.find((p) => p.policyId === rule.deadlinePolicyId);
+      requireVerified(
+        policy.decisionKind === 'ELIGIBILITY' &&
+          ['INDIVIDUAL', 'PANEL'].includes(policy.method) &&
+          containsScope(policy.scope, {
+            meetId: manifest.scope.meetId,
+            coverage: 'ROUNDS',
+            eventIds: [rule.eventId],
+            roundIds: [rule.roundId],
+            cellIds: [],
+            attemptIds: [],
+          }) &&
+          policy.permittedEffectKinds.includes('MANUAL_OUTCOME_ONLY') &&
+          isAdoptedRuleRef(manifest, rule.ruleRef) &&
+          policy.ruleRefs.some((r) => isDeepStrictEqual(r, rule.ruleRef)) &&
+          deadline?.trigger === 'FIXED_TIME' &&
+          deadline.ruleRefs.every((r) => isAdoptedRuleRef(manifest, r)) &&
+          bundle.publicationPolicies.some((p) => p.purpose === 'FINAL_RESULTS' && p.archivedSelection) &&
+          bundle.noticePolicies.some(
+            (p) =>
+              p.policyId === policy.noticePolicyId &&
+              p.purpose === 'DECISION_SERVICE' &&
+              p.recipientSources?.includes('REPORTER'),
+          ),
+        'SELECTION_WITHDRAWAL_RULE_REQUIRED',
+      );
+    }
     if (policy.entryCategoryRule)
       requireVerified(
         policy.decisionKind === 'ELIGIBILITY' &&

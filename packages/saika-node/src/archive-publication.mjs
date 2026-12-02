@@ -188,6 +188,43 @@ export function comparePublicationRules(db, identity, publicationId, policyBytes
   return compareArchivedRules(db, r, cut, artifact, policyBytes);
 }
 
+export function readWithdrawalStandings(
+  db,
+  identity,
+  list,
+  originalListDigest,
+  ruleManifestDigest,
+  revised,
+  requireCurrent,
+) {
+  const issued = readIssuedPublication(db, identity, list.publicationId);
+  const head = readNativePublicationHead(db, identity.workspaceId, list.publicationId);
+  if (requireCurrent)
+    check(
+      head?.head === list.publicationId && head.state === 'CURRENT',
+      'withdrawal requires current issued standings',
+    );
+  check(
+    issued.r.scope === list.scopeId &&
+      issued.artifact.digest === list.documentDigest &&
+      issued.rules.some((dep) => dep.digest === ruleManifestDigest),
+    'withdrawal paper refers to another scope, adoption or document',
+  );
+  const rows = readQualificationRows(reportLines(candidateChunks(db, issued.r.job)));
+  const assessment = assessSelection(db, list, issued, originalListDigest, rows);
+  if (revised.nextRound) {
+    const terms = readSelectionTerms(db, issued.r, issued.cut, issued.rules);
+    check(
+      terms &&
+        revised.entryIds.every((id) => rows.has(id)) &&
+        reviewFiledOpeningScores(rows.values(), revised.entryIds, revised.nextRound, terms.openingScoreRules).state ===
+          'CONSISTENT_WITH_ISSUED_RANKS',
+      'the revised paper contains unconfirmed opening entries',
+    );
+  }
+  return { rows, assessment };
+}
+
 export function checkArchivedSelection(db, identity, listBytes, checkCurrent = false, teamPapers) {
   const list = validateRecord('FiledSelectionList', parseWireJson(listBytes));
   const filedListDigest = 'sha256:' + createHash('sha256').update(listBytes).digest('hex');
@@ -251,16 +288,7 @@ export function checkArchivedSelection(db, identity, listBytes, checkCurrent = f
   };
 }
 
-function assessSelection(db, list, { r, cut, rules, artifact }, filedListDigest, providedRows) {
-  check(cut.purpose === 'FINAL_RESULTS', 'selection review requires issued final standings');
-  const basis = {
-    publicationId: r.publication,
-    scopeId: r.scope,
-    edition: r.edition,
-    issuedDocumentDigest: artifact.digest,
-    sourceCutDigest: cut.cutDigest,
-    filedListDigest,
-  };
+function readSelectionTerms(db, r, cut, rules) {
   let terms;
   for (const dep of rules) {
     const bundle = readBundle(db, r.workspace, r.meet, dep.procedureBundleDigest);
@@ -272,8 +300,7 @@ function assessSelection(db, list, { r, cut, rules, artifact }, filedListDigest,
         digest(policy) === cut.procedure.policyDigest,
       'issued publication policy differs',
     );
-    if (!policy.archivedSelection)
-      return { ...basis, state: 'OFFICIAL_REVIEW_REQUIRED', reason: 'NO_ADOPTED_SELECTION_TERMS' };
+    if (!policy.archivedSelection) return null;
     terms = validateRecord('ArchivedSelectionTerms', policy.archivedSelection);
     const openingRules = terms.openingScoreRules ?? [];
     const adopted = (ref) =>
@@ -287,6 +314,21 @@ function assessSelection(db, list, { r, cut, rules, artifact }, filedListDigest,
     );
   }
   check(terms, 'missing adopted selection policy');
+  return terms;
+}
+
+function assessSelection(db, list, { r, cut, rules, artifact }, filedListDigest, providedRows) {
+  check(cut.purpose === 'FINAL_RESULTS', 'selection review requires issued final standings');
+  const basis = {
+    publicationId: r.publication,
+    scopeId: r.scope,
+    edition: r.edition,
+    issuedDocumentDigest: artifact.digest,
+    sourceCutDigest: cut.cutDigest,
+    filedListDigest,
+  };
+  const terms = readSelectionTerms(db, r, cut, rules);
+  if (!terms) return { ...basis, state: 'OFFICIAL_REVIEW_REQUIRED', reason: 'NO_ADOPTED_SELECTION_TERMS' };
   const rows = providedRows ?? readQualificationRows(reportLines(candidateChunks(db, r.job)));
   const review = {
     ...basis,
