@@ -232,6 +232,8 @@ export class ResultsBookService {
   }
 
   async generateBook(championshipId: string, createdBy: string): Promise<ResultsBookWorkspaceDto> {
+    const id = crypto.randomUUID();
+    this.repository.reserveBook(id, championshipId, requiredText(createdBy, 'createdBy'), this.now());
     const officialEntries = this.repository.findOfficialEntries(championshipId);
     const officials = activeChampionshipOfficials(officialEntries);
     const { verified: claims, unresolved } = this.classifyBookClaims(championshipId);
@@ -263,14 +265,11 @@ export class ResultsBookService {
       );
     }
     this.repository.appendBook({
-      id: crypto.randomUUID(),
-      championshipId,
+      id,
       sourceHash: built.sourceHash,
       contentJson: JSON.stringify(built.content),
       findings: [...new Set(findings)],
       requiredSigners,
-      createdBy: requiredText(createdBy, 'createdBy'),
-      createdAt: this.now(),
     });
     return this.getWorkspace(championshipId);
   }

@@ -21,7 +21,10 @@ export interface IResultsBookRepository {
   findRecordClaims(championshipId: string): RecordClaim[];
   findRecordClaimById(claimId: string): RecordClaim | null;
   findRecordClaimEntries(claimIds: readonly string[]): Map<string, RecordClaimEntry[]>;
-  appendBook(book: Omit<ResultsBookVersion, 'versionNumber'>): void;
+  reserveBook(id: string, championshipId: string, createdBy: string, reservedAt: Date): void;
+  appendBook(
+    book: Pick<ResultsBookVersion, 'id' | 'sourceHash' | 'contentJson' | 'findings' | 'requiredSigners'>,
+  ): void;
   findBookSummaries(championshipId: string): ResultsBookSummary[];
   findBookById(bookId: string): ResultsBookVersion | null;
   startExport(id: string, bookId: string, format: ResultsBookExportAttempt['format'], startedAt: Date): void;

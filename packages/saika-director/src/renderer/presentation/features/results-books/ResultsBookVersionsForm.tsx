@@ -145,6 +145,7 @@ export function ResultsBookVersionsForm({ books, busy, commands }: ResultsBookVe
                   )}
                 </div>
               </div>
+              <p className="mt-1 break-all text-vscode-text-muted">Book ID {book.id}</p>
               {book.exports.length > 0 && (
                 <details className="mt-2">
                   <summary>Export history ({book.exports.length})</summary>
