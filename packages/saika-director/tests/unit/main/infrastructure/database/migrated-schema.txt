@@ -1920,6 +1920,15 @@ CREATE TABLE results_book_finalizations (
         finalized_at TEXT NOT NULL
       );
 
+CREATE TABLE results_book_reservations (
+        id TEXT PRIMARY KEY NOT NULL,
+        championship_id TEXT NOT NULL REFERENCES championships(id) ON DELETE CASCADE,
+        version_number INTEGER NOT NULL CHECK (version_number > 0),
+        created_by TEXT NOT NULL,
+        reserved_at TEXT NOT NULL,
+        UNIQUE (championship_id, version_number)
+      );
+
 CREATE TABLE results_book_signatures (
         id TEXT PRIMARY KEY,
         book_id TEXT NOT NULL REFERENCES results_book_versions(id),

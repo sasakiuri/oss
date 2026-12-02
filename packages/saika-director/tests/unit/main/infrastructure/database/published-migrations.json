@@ -556,5 +556,11 @@
     "name": "results_book_exports",
     "file": "095_results_book_exports.ts",
     "sha256": "27295054b856b37dddcfcc8608d10f6cc50287d722d47fb24b9d92945fc71571"
+  },
+  {
+    "version": 96,
+    "name": "results_book_reservations",
+    "file": "096_results_book_reservations.ts",
+    "sha256": "009111e0da1bf755d38cece89e0a32d362b41ed4552233930071b2ebba388a31"
   }
 ]
