@@ -7,7 +7,7 @@ import { readArchivedIssuedDecision } from './archive-issued-decision.mjs';
 import { resolveIssuedProcedure } from './rule-manifest.mjs';
 import { containsScope } from './procedure-validation.mjs';
 import { utcInstantKey } from './utc-instant.mjs';
-import { ApiError } from './wire.mjs';
+import { ApiError, validateRecord } from './wire.mjs';
 
 export function rosterFilingTime(enteredAt, deadline) {
   if (deadline?.trigger !== 'FIXED_TIME' || deadline.boundary === 'OFFICIAL_REVIEW') return 'REVIEW_REQUIRED';
@@ -104,20 +104,33 @@ function currentRoster(db, workspace, meet, event, team, checkStatus = true) {
   if (!row) return null;
   const edition = JSON.parse(row.record);
   if (!checkStatus) return edition;
-  const { current, status } = readArchivedIssuedDecision(
+  const { current, status, decisionDigest } = readArchivedIssuedDecision(
     db,
     { workspaceId: workspace, meetId: meet },
     edition.decisionId,
   );
   if (!current || status.effectStatus !== 'APPLIED' || status.stayedEffectIds.length)
     throw new ApiError(409, 'ROSTER_REGISTER_REVIEW_REQUIRED');
-  return edition;
+  return { ...edition, decisionDigest, workspaceId: workspace };
 }
 
 function checkEdition(previous, change, basis) {
+  if (!previous) {
+    if (!['FIRST_TEAM_RESULT', 'MIGRATED_ROSTER'].includes(basis.source) || basis.approval !== undefined)
+      throw new ApiError(409, 'ROSTER_REGISTER_REVISION_CHANGED');
+    return;
+  }
   if (
-    previous &&
-    (previous.resultingRevision !== change.baseRevision || !isDeepStrictEqual(previous.members, basis.filed))
+    basis.source !== 'APPROVED_ROSTER' ||
+    previous.resultingRevision !== change.baseRevision ||
+    !isDeepStrictEqual(previous.members, basis.filed) ||
+    !isDeepStrictEqual(basis.approval, {
+      workspaceId: previous.workspaceId,
+      caseId: previous.caseId,
+      decisionId: previous.decisionId,
+      decisionDigest: previous.decisionDigest,
+      requestId: previous.requestId,
+    })
   )
     throw new ApiError(409, 'ROSTER_REGISTER_REVISION_CHANGED');
 }
@@ -266,4 +279,56 @@ export function readArchivedRosterRegister(db, identity, { eventId, teamId }) {
     dispositions.push(disposition);
   }
   return { eventId, teamId, latestApproval, dispositions };
+}
+
+export function servedRosterRuling(db, actor, receipt) {
+  const { workspaceId, meetId } = actor;
+  if (
+    receipt.caseKind !== 'ELIGIBILITY' ||
+    !db.prepare("SELECT 1 FROM sqlite_schema WHERE name='procedure_records'").get()
+  )
+    return null;
+  const row = db
+    .prepare(
+      "SELECT record FROM procedure_records WHERE workspace=? AND case_id=? AND kind='office-roster-dispositions' ORDER BY rowid DESC LIMIT 1",
+    )
+    .get(workspaceId, receipt.caseId);
+  if (!row) return null;
+  const filed = JSON.parse(row.record);
+  const { decision, decisionDigest, current, status } = readArchivedIssuedDecision(
+    db,
+    { workspaceId, meetId },
+    filed.decisionId,
+  );
+  const change = decision.proposal.effects[0].payload.officeRosterChange;
+  if (
+    !change ||
+    change.requestId !== receipt.sourceReceiptNumber ||
+    change.documentDigest !== filed.documentDigest ||
+    filed.meetId !== meetId ||
+    decision.proposal.caseId !== receipt.caseId
+  )
+    throw sourceMismatch();
+  const latest = currentRoster(db, workspaceId, meetId, change.eventId, change.teamId, false);
+  let state = 'CURRENT';
+  if (
+    !current ||
+    status.stayedEffectIds.length ||
+    status.effectStatus !== 'APPLIED' ||
+    status.noticeState !== 'RECIPIENTS_CONFIRMED'
+  )
+    state = 'REVIEW_REQUIRED';
+  else if (change.disposition === 'APPROVE_PROSPECTIVE_CHANGE' && latest?.decisionId !== decision.decisionId)
+    state = 'SUPERSEDED';
+  return validateRecord('FiledRosterRulingReceipt', {
+    ...change,
+    workspaceId,
+    meetId,
+    caseId: receipt.caseId,
+    decisionId: decision.decisionId,
+    decisionDigest,
+    decisionRevision: decision.decisionRevision,
+    recordedAt: filed.recordedAt,
+    state,
+  });
 }

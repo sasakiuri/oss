@@ -4,6 +4,7 @@ import { createServer } from 'node:https';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { candidateSources } from './candidate-sources.mjs';
+import { servedRosterRuling } from './office-roster-ruling.mjs';
 import { coverageReviewPage } from './receipt-coverage.mjs';
 import { publicationStatusResponse } from './publication-source.mjs';
 import { identify } from './auth.mjs';
@@ -393,6 +394,16 @@ export function createNodeServer(config, tls, store) {
                 url.searchParams.get('revision') ?? undefined,
               ),
             );
+          if (
+            route === 'resources' &&
+            path.length === 7 &&
+            id === 'cases' &&
+            path[6] === 'roster-ruling' &&
+            principal.permission === 'case-clerk'
+          ) {
+            const receipt = store.cases.get(workspaceId, principal, validateRecord('Id', suffix));
+            return json(res, 200, servedRosterRuling(store.db, principal, receipt));
+          }
           if (route === 'commands' && path.length === 5)
             return json(res, 200, store.result(principal, validateRecord('Id', id)));
           if (route === 'resources' && (path.length === 5 || path.length === 6)) {
