@@ -257,7 +257,7 @@ from the notice into the summary. Use the issue time for `claimedDecisionTime`.
 If the notice names only an organization, file it as a party evidence submission
 and identify the organization in the submission text. Retain any dates marked
 as unknown. The designated authority determines what the notice means for the
-case.
+case. In a classification referral, the local hearing can refer the matter to the specialist. A local manual outcome cannot assign a class. Preserve the external determination and keep medical details out of the case summary.
 
 For a translation, file each revision as a separate party submission. Keep the
 source and target languages, translator, revision, confirmation and original digest
