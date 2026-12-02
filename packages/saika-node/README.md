@@ -670,6 +670,12 @@ an interrupted acknowledgement.
 
 ## Back up and restore
 
+Before reopening an existing ledger in `ACTIVE` mode, Node reads the committed
+database and its WAL and checks SQLite integrity and foreign keys. If the check
+fails, preserve the database and its journals together. Verify a backup against
+its independently retained digest and receipt, restore it to a new directory,
+and inspect that copy in `RECOVERY` mode.
+
 If the configuration file is missing and the original ledger remains on disk, use the
 archive tool from the extracted distribution to identify the ledger offline:
 

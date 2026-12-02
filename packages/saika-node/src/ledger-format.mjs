@@ -55,6 +55,12 @@ export function inspectLedger(db) {
   return { applicationId, userVersion, workspaceId: owners[0].workspace, meetId: owners[0].meet };
 }
 
+export function verifyLedgerIntegrity(db) {
+  const result = db.prepare('PRAGMA integrity_check(1)').get();
+  if (result?.integrity_check !== 'ok') throw new Error('SQLite integrity check failed');
+  if (db.prepare('PRAGMA foreign_key_check').get()) throw new Error('SQLite foreign key check failed');
+}
+
 function inspectInstallation(db, { workspaceId, meetId, mode }) {
   const owner = inspectLedger(db);
   if (owner.workspaceId !== workspaceId || owner.meetId !== meetId) {
@@ -147,6 +153,16 @@ function inspectWriterIdentity(db, { nodeId, ownerEpoch }, readOnly) {
 /** Construct every module schema in the same transaction as the initial format stamp and owner row. */
 export function openLedger(config, initializeModules) {
   const readOnly = config.mode !== 'ACTIVE';
+  if (!readOnly && existsSync(config.database)) {
+    // Include committed WAL records. Closing a writable connection here could checkpoint damaged evidence.
+    const inspection = new DatabaseSync(config.database, { readOnly: true });
+    try {
+      inspection.exec('PRAGMA trusted_schema=OFF; BEGIN');
+      verifyLedgerIntegrity(inspection);
+    } finally {
+      inspection.close();
+    }
+  }
   const db = new DatabaseSync(config.database, { readOnly });
   try {
     db.exec('PRAGMA trusted_schema=OFF; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA synchronous=FULL');
