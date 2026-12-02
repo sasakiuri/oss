@@ -20,6 +20,8 @@ export function startVenueSync(store, connectBroker = connect) {
     }
   };
   if (store.identityConflict()) return { close: () => observe('STOPPED') };
+  let retryBaseMs = 1000;
+  const retryDelay = () => retryBaseMs + Math.floor(Math.random() * retryBaseMs);
   const client = connectBroker(config.broker, {
     ...config.tls,
     ...(config.broker?.startsWith('wss:') && { wsOptions: { minVersion: 'TLSv1.2', followRedirects: false } }),
@@ -28,7 +30,7 @@ export function startVenueSync(store, connectBroker = connect) {
     protocolVersion: 5,
     clientId: config.self.id,
     clean: true,
-    reconnectPeriod: 3_000,
+    reconnectPeriod: retryDelay(),
     resubscribe: false,
     properties: { maximumPacketSize: 262144, receiveMaximum: 8 },
     queueQoSZero: false,
@@ -69,6 +71,10 @@ export function startVenueSync(store, connectBroker = connect) {
     });
   }
   store.onEnqueue = schedule;
+  client.on('reconnect', () => {
+    retryBaseMs = Math.min(15_000, retryBaseMs * 2);
+    client.options.reconnectPeriod = retryDelay();
+  });
   client.on('connect', () => {
     if (closed || quarantined) return;
     const channels = [...config.peers.keys()].map((id) => topic(config.workspaceId, id, config.self.id, '+'));
@@ -79,6 +85,8 @@ export function startVenueSync(store, connectBroker = connect) {
         client.stream.destroy();
         return;
       }
+      retryBaseMs = 1000;
+      client.options.reconnectPeriod = retryDelay();
       ready = true;
       observe('CONNECTED');
       tick();
