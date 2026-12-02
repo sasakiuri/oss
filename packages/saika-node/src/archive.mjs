@@ -64,7 +64,8 @@ function compareDecisions(db, workspaceId, decisions) {
   const lookup =
     hasDecisions &&
     db.prepare(
-      "SELECT record FROM procedure_records WHERE workspace=? AND kind='decisions' AND id=? AND version=? AND case_id=?",
+      `SELECT record FROM procedure_records WHERE workspace=? AND kind='decisions' AND id=? AND case_id=?
+       AND json_extract(record,'$.decisionRevision')=? ORDER BY version DESC LIMIT 1`,
     );
   return decisions.map((decision) => {
     validateRecord('DecisionRecord', decision);
@@ -73,7 +74,7 @@ function compareDecisions(db, workspaceId, decisions) {
       decisionRevision,
       proposal: { caseId },
     } = decision;
-    const row = lookup?.get(workspaceId, decisionId, BigInt(decisionRevision), caseId);
+    const row = lookup?.get(workspaceId, decisionId, caseId, decisionRevision);
     return { caseId, decisionId, decisionRevision, status: recordStatus(row && JSON.parse(row.record), decision) };
   });
 }
