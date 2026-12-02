@@ -654,6 +654,15 @@ node packages/saika-node/src/venue-results-desk.mjs compare-entry --enrollment v
 
 For a completed venue file, upload its original bytes and entry mapping with `venue-results-desk.mjs attach-source`, then use `import-source` under the venue's `ImportManualEvidence` appointment. The reviewed command binds the original and mapping digests. Identify a recovered electronic original as `OFFLINE_MEDIA` and a paper copy as `PAPER`. The mapping uses a `VenueResultSheet` for the current or succeeding edition. Each receipt covers the entries referring to that original. The upload and venue enrollments belong to the same principal. Use `input-status --job IMPORT_UUID` to retrieve the source references, recorder, matching filed submission and interpretation. The scope remains on hold while any input needs reconciliation. A later authenticated filing resolves the matching entries. The appointed importer can withdraw their own incorrect mapping with `CancelJob` and a recorded reason after another official filing addresses the same original for all its affected entries.
 
+If `import-source` rejects a document map with `INVALID_ARCHIVE_RESULT_MAP`, read
+`input-status --job IMPORT_ID` using the same venue enrollment. A failed import
+records the original and map digests, the receiving official and the reason for
+quarantine. File a corrected map under a new import ID. The reader accepts up to
+256 KiB of JSON with at most 32 nesting levels. It runs outside the filing thread,
+with one active reader per Node, a five-second deadline and a 64 MiB old-generation
+heap limit. If the reader returns `ARCHIVE_READER_BUSY`, retry the same command
+when the current read finishes. Ordinary case filing remains available.
+
 When paper and recovered electronic records cover the same entries, retain each original and its own mapping. The appointed importer can withdraw a pending duplicate with `withdraw-input`. In the `CancelJob` payload, give the comparison reason and set `duplicateOf.inputId` to the other intake job, `submissionId` to its current official filing, and `sourceDigest` to the other original's SHA-256. The office checks the source kinds, registered entries, status, reported values, totals, inner tens and series against both filings. Read the returned withdrawal and its paired source reference. Each unresolved discrepancy keeps its own review open.
 
 The desk follows the recorded predecessor and shows both receipts, result versions and changed

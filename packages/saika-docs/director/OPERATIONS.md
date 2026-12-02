@@ -605,6 +605,8 @@ node packages/saika-node/src/venue-results-desk.mjs import-source --enrollment v
 node packages/saika-node/src/venue-results-desk.mjs input-status --enrollment venue.json --job IMPORT_UUID
 ```
 
+提出内容の対応表を読み取れない場合、会場の担当者は `input-status --job IMPORT_ID` で隔離理由と原資料・対応表のハッシュを確認してください。対応表を直したら、新しい取込 ID で提出します。`ARCHIVE_READER_BUSY` は別の対応表を読み取り中という意味です。読み取りが終わったら同じ申請を再送できます。その間も事務窓口は別の届出を台帳に登録できます。
+
 紙の補足と復元した電子記録が重なった場合は、双方の原資料と対応表を別々に登録します。担当者は登録番号、内訳、正式な提出記録を照合してください。重複を確認した取込担当者は `withdraw-input` で保留を解消できます。`CancelJob` には照合理由を記入します。`duplicateOf` に相手の取込 ID（`inputId`）、正式な提出 ID（`submissionId`）、原資料の SHA-256（`sourceDigest`）を指定してください。取下げの控えには相手の原資料への参照が残ります。内訳や登録番号が合わない項目は個別に確認してください。
 
 控えには受付担当者と任命、対象のエントリー、原資料と成績表の SHA-256、照合した提出版の ID が残ります。`SAME_MEANING` なら承認済みの候補を公表できます。`PENDING` なら、会場担当者が原資料と提出済みの成績を照合してください。該当する訂正版を正式に提出すると、対応する受付だけが `CHANGED_MEANING` になります。本部は同じ範囲の保留がすべて解消してから、新しい候補を確認します。

@@ -186,9 +186,9 @@ export class NodeStore {
     if (
       principal.permission === 'venue-result-submitter' &&
       ['ImportManualEvidence', 'CancelJob'].includes(result.operation) &&
-      result.resultRef
+      (result.resultRef || result.problem?.code === 'INVALID_ARCHIVE_RESULT_MAP')
     )
-      this.archivedInputs.get(principal, 'jobs', result.resultRef.id);
+      this.archivedInputs.get(principal, 'jobs', result.resultRef?.id ?? result.targetId);
     if (result.operation === 'SubmitVenueResult') this.venueResults.get(principal, result.targetId);
     if (result.operation === 'ConfirmReceiptCoverage') this.coverage.get(principal, result.targetId);
     if (principal.permission === 'report-official') {
@@ -205,11 +205,36 @@ export class NodeStore {
     }
   }
 
-  submit(principal, bytes) {
+  submit(principal, bytes, currentPrincipal = () => principal) {
     const cmd = readCommand(bytes);
     const { workspaceId } = this.config;
     if (cmd.workspaceId !== workspaceId) throw new ApiError(404, 'NOT_FOUND');
     if (!this.supportedCommands(principal).includes(cmd.operation)) throw new ApiError(503, 'CAPABILITY_UNAVAILABLE');
+    if (
+      cmd.operation === 'ImportManualEvidence' &&
+      !this.db.prepare('SELECT 1 FROM commands WHERE id=?').get(cmd.commandId)
+    ) {
+      if (Date.parse(cmd.expiresAt) <= Date.now()) throw new ApiError(410, 'COMMAND_EXPIRED');
+      return this.archivedInputs.prepare(principal, cmd).then((decoded) => {
+        const actor = currentPrincipal();
+        if (
+          ![
+            'principalId',
+            'workspaceId',
+            'meetId',
+            'scopeId',
+            'venueId',
+            'sourceEpoch',
+            'personId',
+            'appointmentId',
+            'appointmentGeneration',
+          ].every((field) => actor[field] === principal[field]) ||
+          !this.supportedCommands(actor).includes(cmd.operation)
+        )
+          throw new ApiError(403, 'ARCHIVE_IMPORT_MANDATE_REQUIRED');
+        return this.#commitCommand(actor, cmd, bytes, undefined, decoded);
+      });
+    }
     if (['ApproveCandidate', 'IssuePreliminaryResults', 'CertifyFinalResults'].includes(cmd.operation))
       return withEnrollmentGrants(this.config.grants, (grants) => {
         this.certification.checkGrant(principal, grants);
@@ -218,7 +243,7 @@ export class NodeStore {
     return this.#commitCommand(principal, cmd, bytes);
   }
 
-  #commitCommand(principal, cmd, bytes, grants) {
+  #commitCommand(principal, cmd, bytes, grants, decoded) {
     const { workspaceId, meetId, uploadLifetimeMs } = this.config;
     const digest = createHash('sha256').update(canonicalizeWireJson(bytes)).digest('hex');
     const measurement =
@@ -252,7 +277,7 @@ export class NodeStore {
       } else if (cmd.operation === 'CreateResultCandidate') {
         ref = this.candidates.reserve(principal, cmd, bytes);
       } else if (cmd.operation === 'ImportManualEvidence') {
-        ref = this.archivedInputs.import(principal, cmd, bytes);
+        ref = this.archivedInputs.import(principal, cmd, bytes, decoded);
       } else if (cmd.operation === 'CancelJob' && principal.permission === 'venue-result-submitter') {
         ref = this.archivedInputs.cancel(principal, cmd, bytes);
       } else if (cmd.operation === 'CancelJob') {
@@ -342,6 +367,7 @@ export class NodeStore {
     try {
       this.published?.close();
       this.candidates?.close();
+      this.archivedInputs?.reader.close();
       this.db?.close();
     } finally {
       this.lease?.close();

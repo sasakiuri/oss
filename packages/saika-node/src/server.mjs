@@ -183,7 +183,7 @@ export function createNodeServer(config, tls, store) {
         const [, , , route, id, suffix] = path;
         if (req.method === 'POST' && route === 'commands' && path.length === 4) {
           const bytes = await readBody(req, 'application/json', 262144);
-          return json(res, 200, store.submit(identify(req, config), bytes));
+          return json(res, 200, await store.submit(identify(req, config), bytes, () => identify(req, config)));
         }
         if (req.method === 'GET') {
           if (route === 'capabilities' && path.length === 4)
