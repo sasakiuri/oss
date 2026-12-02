@@ -4082,6 +4082,148 @@
       ],
       "additionalProperties": false
     },
+    "ReceiptClockInterval": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/ReceiptRecordingClock"
+        },
+        "to": {
+          "$ref": "#/$defs/ReceiptRecordingClock"
+        },
+        "allowedDriftMs": {
+          "$ref": "#/$defs/Counter"
+        },
+        "state": {
+          "enum": [
+            "SAME_EPOCH",
+            "WALL_CLOCK_REVIEW_REQUIRED",
+            "CLOCK_EPOCH_CHANGED",
+            "RECEIPT_ORDER_REVERSED",
+            "CLOCK_EVIDENCE_UNAVAILABLE"
+          ]
+        },
+        "elapsedNs": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "minimum": {
+                  "$ref": "#/$defs/Counter"
+                },
+                "maximum": {
+                  "$ref": "#/$defs/Counter"
+                }
+              },
+              "required": [
+                "minimum",
+                "maximum"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "from",
+        "to",
+        "allowedDriftMs",
+        "state",
+        "elapsedNs"
+      ],
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "state": {
+            "const": "SAME_EPOCH"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "elapsedNs": {
+            "type": "object"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "elapsedNs": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    "ReceiptRecordingClock": {
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "meetId": {
+          "$ref": "#/$defs/Id"
+        },
+        "caseId": {
+          "$ref": "#/$defs/Id"
+        },
+        "receiptNumber": {
+          "$ref": "#/$defs/Id"
+        },
+        "enteredAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "sequence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PositiveCounter"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sample": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "clockEpoch": {
+                  "$ref": "#/$defs/Id"
+                },
+                "beforeNs": {
+                  "$ref": "#/$defs/Counter"
+                },
+                "afterNs": {
+                  "$ref": "#/$defs/Counter"
+                }
+              },
+              "required": [
+                "clockEpoch",
+                "beforeNs",
+                "afterNs"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "workspaceId",
+        "meetId",
+        "caseId",
+        "receiptNumber",
+        "enteredAt",
+        "sequence",
+        "sample"
+      ],
+      "additionalProperties": false
+    },
     "CaseReceiptCoverage": {
       "type": "object",
       "properties": {

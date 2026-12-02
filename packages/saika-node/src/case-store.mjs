@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { assessReceiptInterval } from './receipt-clock.mjs';
 import { checkRemandReceipt } from './appeal-remand.mjs';
 import { readClerkAttribution } from '@sasakiuri/saika-protocol/v3/clerk-attribution';
 import { createHash, randomUUID } from 'node:crypto';
@@ -21,7 +22,11 @@ export function authorizeClerk(workspace, principal) {
 export class CaseStore {
   constructor(db, { readOnly = false } = {}) {
     this.db = db;
+    this.hasClockColumn = Boolean(
+      db.prepare("SELECT 1 FROM pragma_table_info('case_receipts') WHERE name='recording_clock'").get(),
+    );
     if (readOnly) return;
+    this.clockEpoch = randomUUID();
     db.exec(`
       CREATE TABLE IF NOT EXISTS case_receipts (
         workspace TEXT NOT NULL, case_id TEXT NOT NULL, meet_id TEXT NOT NULL, owner TEXT NOT NULL,
@@ -44,6 +49,11 @@ export class CaseStore {
       CREATE TRIGGER IF NOT EXISTS preserve_case_conflict_delete BEFORE DELETE ON case_receipt_conflicts
         BEGIN SELECT RAISE(ABORT, 'Immutable case receipt conflict'); END;
     `);
+    if (!this.hasClockColumn)
+      db.exec(
+        'ALTER TABLE case_receipts ADD COLUMN recording_clock TEXT CHECK(recording_clock IS NULL OR json_valid(recording_clock))',
+      );
+    this.hasClockColumn = true;
   }
 
   receive(workspace, principal, payload, sourceCommandBytes = null) {
@@ -72,7 +82,9 @@ export class CaseStore {
     }
 
     checkRemandReceipt(this.db, workspace, payload);
+    const beforeNs = String(process.hrtime.bigint());
     const enteredAt = new Date().toISOString();
+    const sample = { clockEpoch: this.clockEpoch, beforeNs, afterNs: String(process.hrtime.bigint()) };
     const receiptNumber = randomUUID();
     const attribution = { enteredByPrincipalId: principalId, enteredByPersonId: principal.personId ?? null };
     const record = validateRecord('ProcedureCase', {
@@ -91,16 +103,65 @@ export class CaseStore {
     });
     this.db
       .prepare(
-        `INSERT INTO case_receipts (workspace, case_id, meet_id, owner, receipt_digest, record, source_command)
-                     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO case_receipts (workspace, case_id, meet_id, owner, receipt_digest, record, source_command, recording_clock)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(workspace, caseId, meetId, principalId, receiptDigest, JSON.stringify(record), sourceCommandBytes);
+      .run(
+        workspace,
+        caseId,
+        meetId,
+        principalId,
+        receiptDigest,
+        JSON.stringify(record),
+        sourceCommandBytes,
+        JSON.stringify(sample),
+      );
     return record;
   }
 
   get(workspace, principal, id) {
     authorizeClerk(workspace, principal);
     return this.#ownedReceipt(workspace, principal, id);
+  }
+
+  recordingClock(workspace, principal, id) {
+    const { receiptNumber, enteredAt } = this.get(workspace, principal, id);
+    const stored =
+      this.hasClockColumn &&
+      this.db.prepare('SELECT recording_clock FROM case_receipts WHERE workspace=? AND case_id=?').get(workspace, id)
+        .recording_clock;
+    const sequenced = this.db.prepare("SELECT 1 FROM sqlite_schema WHERE name='local_receipt_sequence'").get();
+    const sequence =
+      sequenced &&
+      this.db
+        .prepare('SELECT CAST(seq AS TEXT) AS seq FROM local_receipt_sequence WHERE workspace=? AND case_id=?')
+        .get(workspace, id);
+    return validateRecord('ReceiptRecordingClock', {
+      workspaceId: workspace,
+      meetId: principal.meetId,
+      caseId: id,
+      receiptNumber,
+      enteredAt,
+      sequence: sequence?.seq ?? null,
+      sample: stored ? JSON.parse(stored) : null,
+    });
+  }
+
+  recordingInterval(workspace, principal, fromId, toId, allowedDriftMs) {
+    const from = this.recordingClock(workspace, principal, fromId);
+    const to = this.recordingClock(workspace, principal, toId);
+    const db = this.db;
+    function* intervening() {
+      const query =
+        db.prepare(`SELECT CAST(s.seq AS TEXT) AS sequence, json_extract(r.record,'$.enteredAt') AS enteredAt,
+        r.recording_clock AS sample FROM local_receipt_sequence s JOIN case_receipts r
+        ON r.workspace=s.workspace AND r.case_id=s.case_id WHERE s.workspace=? AND r.meet_id=? AND r.owner=?
+        AND s.seq>? AND s.seq<? ORDER BY s.seq`);
+      for (const row of query.iterate(workspace, principal.meetId, principal.principalId, from.sequence, to.sequence))
+        yield { sequence: row.sequence, enteredAt: row.enteredAt, sample: JSON.parse(row.sample) };
+    }
+    const assessment = assessReceiptInterval(from, to, allowedDriftMs, intervening);
+    return validateRecord('ReceiptClockInterval', { from, to, allowedDriftMs, ...assessment });
   }
 
   evidenceScope(workspace, principal, id) {

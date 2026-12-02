@@ -70,7 +70,32 @@ async function inspectHold(options) {
   return { caseId, holdId, uploadId, ...report };
 }
 
+async function compareFiledReceiptClocks(options) {
+  const keys = ['clerk', 'from-case', 'to-case', 'max-drift-ms'];
+  if (Object.keys(options).length !== keys.length || !keys.every((k) => options[k]))
+    throw new Error('Use clock-interval with --clerk, --from-case, --to-case and --max-drift-ms.');
+  const fromId = validateRecord('Id', options['from-case']),
+    toId = validateRecord('Id', options['to-case']);
+  const allowed = validateRecord('Counter', options['max-drift-ms']);
+  const client = await openOfficeClient(options.clerk);
+  await checkEnrollment(client);
+  const params = new URLSearchParams({ until: toId, maxDriftMs: allowed });
+  const report = validateRecord(
+    'ReceiptClockInterval',
+    await client.exchange('resources/cases/' + fromId + '/recording-clock?' + params),
+  );
+  if (
+    report.from.caseId !== fromId ||
+    report.to.caseId !== toId ||
+    report.allowedDriftMs !== allowed ||
+    [report.from, report.to].some((r) => r.meetId !== client.meetId || r.workspaceId !== client.workspaceId)
+  )
+    throw new Error('The returned comparison belongs to a different filing or tolerance.');
+  return report;
+}
+
 export async function receiptEvidence(action, options) {
+  if (action === 'clock-interval') return compareFiledReceiptClocks(options);
   if (action === 'inspect-hold') return inspectHold(options);
   const schedule = action === 'check-schedule';
   if (schedule) {
@@ -227,6 +252,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       options: Object.fromEntries(
         [
           'clerk',
+          'from-case',
+          'to-case',
+          'max-drift-ms',
           'submitter',
           'file',
           'command',
@@ -241,7 +269,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     });
     const result = await receiptEvidence(action, values);
     console.log(JSON.stringify(result));
-    if (result.comparison === 'DIFFERENT_BYTES' || (action === 'inspect-hold' && result.uploadState !== 'VERIFIED'))
+    if (
+      (action === 'clock-interval' && result.state !== 'SAME_EPOCH') ||
+      result.comparison === 'DIFFERENT_BYTES' ||
+      (action === 'inspect-hold' && result.uploadState !== 'VERIFIED')
+    )
       process.exitCode = 2;
   } catch (error) {
     console.error(error.message);
