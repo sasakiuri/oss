@@ -17750,6 +17750,46 @@
       ],
       "additionalProperties": false
     },
+    "FiledResultReading": {
+      "type": "object",
+      "properties": {
+        "entryId": {
+          "$ref": "#/$defs/Id"
+        },
+        "sourceDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "method": {
+          "enum": [
+            "DEVICE_REPORTED",
+            "NATIVE_VERIFIED",
+            "MANUAL_ADJUDICATED"
+          ]
+        },
+        "profileDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "unit": {
+          "enum": [
+            "WHOLE_POINTS",
+            "TENTH_POINTS",
+            "HIT_COUNT"
+          ]
+        },
+        "value": {
+          "$ref": "#/$defs/Counter"
+        }
+      },
+      "required": [
+        "entryId",
+        "sourceDigest",
+        "method",
+        "profileDigest",
+        "unit",
+        "value"
+      ],
+      "additionalProperties": false
+    },
     "FiledAssessmentPaper": {
       "type": "object",
       "properties": {
