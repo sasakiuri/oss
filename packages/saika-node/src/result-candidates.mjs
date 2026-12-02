@@ -226,9 +226,9 @@ export class ResultCandidates {
     return resourceRef('jobs', job);
   }
 
-  owned(actor, kind, id) {
+  #findOwned(actor, kind, id) {
     if (!this.available || actor.permission !== 'candidate-preparer' || actor.prepareCandidates !== true)
-      throw new ApiError(404, 'NOT_FOUND');
+      return undefined;
     const field = kind === 'jobs' ? 'job' : 'candidate';
     const row = this.db
       .prepare(
@@ -245,7 +245,12 @@ export class ResultCandidates {
         actor.principalId,
         actor.personId ?? null,
       );
-    if (!row || (kind !== 'jobs' && !row.record)) throw new ApiError(404, 'NOT_FOUND');
+    return kind === 'jobs' || row?.record ? row : undefined;
+  }
+
+  owned(actor, kind, id) {
+    const row = this.#findOwned(actor, kind, id);
+    if (!row) throw new ApiError(404, 'NOT_FOUND');
     return row;
   }
 
@@ -268,6 +273,36 @@ export class ResultCandidates {
       candidateId: r.candidate,
       plannedPublicationId: r.publication,
       plannedEdition: r.edition,
+    };
+  }
+  queue(actor, id) {
+    const progress = this.progress(actor, id);
+    const review = { progress, requestedByPersonId: actor.personId ?? null, predecessor: null };
+    if (progress.job.state !== 'QUEUED') return review;
+    // Use the same ordering as the one office report worker. Only the caller's own assignment may be disclosed.
+    const prior = this.db
+      .prepare(
+        `SELECT r.job FROM candidate_reservations r JOIN candidate_job_status s ON s.job=r.job
+        WHERE r.rowid < (SELECT rowid FROM candidate_reservations WHERE job=?)
+          AND s.state IN ('QUEUED','RUNNING') ORDER BY r.rowid LIMIT 1`,
+      )
+      .get(id);
+    if (!prior) return review;
+    const assigned = this.#findOwned(actor, 'jobs', prior.job);
+    if (!assigned) return { ...review, predecessor: { access: 'OTHER_ASSIGNMENT' } };
+    const { parts } = this.db
+      .prepare('SELECT CAST(COUNT(*) AS TEXT) AS parts FROM candidate_artifact_chunks WHERE job=?')
+      .get(prior.job);
+    return {
+      ...review,
+      predecessor: {
+        access: 'ASSIGNED',
+        jobId: prior.job,
+        jobRevision: assigned.job_revision,
+        recordedState: assigned.state,
+        requestedByPersonId: review.requestedByPersonId,
+        persistedParts: parts,
+      },
     };
   }
   get(actor, kind, id) {

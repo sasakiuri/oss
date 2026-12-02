@@ -16658,6 +16658,91 @@
       ],
       "additionalProperties": false
     },
+    "CandidateQueueReview": {
+      "type": "object",
+      "properties": {
+        "progress": {
+          "$ref": "#/$defs/CandidateJobProgress"
+        },
+        "requestedByPersonId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "predecessor": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "access": {
+                  "const": "OTHER_ASSIGNMENT"
+                }
+              },
+              "required": [
+                "access"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "access": {
+                  "const": "ASSIGNED"
+                },
+                "jobId": {
+                  "$ref": "#/$defs/Id"
+                },
+                "jobRevision": {
+                  "$ref": "#/$defs/PositiveCounter"
+                },
+                "recordedState": {
+                  "enum": [
+                    "QUEUED",
+                    "RUNNING"
+                  ]
+                },
+                "requestedByPersonId": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/Id"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "persistedParts": {
+                  "$ref": "#/$defs/Counter"
+                }
+              },
+              "required": [
+                "access",
+                "jobId",
+                "jobRevision",
+                "recordedState",
+                "requestedByPersonId",
+                "persistedParts"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "progress",
+        "requestedByPersonId",
+        "predecessor"
+      ],
+      "additionalProperties": false
+    },
     "CandidateInputRevision": {
       "type": "object",
       "properties": {
