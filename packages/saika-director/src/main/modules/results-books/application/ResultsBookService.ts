@@ -8,7 +8,12 @@ import {
   type IOfficialSigningPolicy,
   type OfficialSigningRequest,
 } from '@/main/modules/official-signing';
-import type { ResultsBookWorkspaceDto, ResultScope, WithdrawBookInput } from '@/shared/ipc/contracts';
+import type {
+  ResultsBookWorkspaceDto,
+  ResultScope,
+  WithdrawBookInput,
+  RecordBookCorrectionNoticeInput,
+} from '@/shared/ipc/contracts';
 
 import {
   describeBookExportFailure,
@@ -16,6 +21,7 @@ import {
   type ResultsBookDocumentFormat,
   type ResultsBookExportResult,
 } from './IResultsBookDocumentExporter';
+import { publicResultsBookContent } from '../domain/publicResultsBookContent';
 import type { IResultsBookRepository } from '../domain/IResultsBookRepository';
 import type {
   ChampionshipOfficialEntry,
@@ -353,6 +359,7 @@ export class ResultsBookService {
     if (!proof || proof.officialName !== input.officialName || proof.statement !== input.statement) {
       throw new Error('This edition already has a different PDF proof. Review that proof or generate a new edition.');
     }
+    this.requirePublicPdf(book.id, proof.publicProjection);
     if (pdfDigest(proof.bytes) !== proof.sha256) throw new Error('The stored PDF differs from its recorded digest');
     const copy = await exporter.savePdf(proof.bytes, `review-results-book-v${book.versionNumber}.pdf`);
     if (copy.status === 'COMPLETED') {
@@ -374,6 +381,7 @@ export class ResultsBookService {
     ) {
       throw new Error('Review the matching PDF proof before certifying this edition');
     }
+    this.requirePublicPdf(book.id, proof.publicProjection);
     this.repository.appendFinalization({
       id: crypto.randomUUID(),
       bookId: book.id,
@@ -449,6 +457,44 @@ export class ResultsBookService {
     return this.getWorkspace(input.championshipId);
   }
 
+  async recordCorrectionNotice(
+    input: RecordBookCorrectionNoticeInput,
+    recorder: { id: string; name: string } | null,
+  ): Promise<ResultsBookWorkspaceDto> {
+    const book = this.requireBook(input.bookId, input.championshipId);
+    if (this.repository.findPublicationStatus(book.id)?.currentStatus !== 'WITHDRAWN') {
+      throw new Error('Withdraw the affected edition before recording a correction notice');
+    }
+    const recordedAt = this.now();
+    const notifiedAt = validDate(input.notifiedAt, 'Notification time');
+    if (notifiedAt > recordedAt) throw new Error('Record the correction after notice has been given');
+    this.repository.recordCorrectionNotice(book.id, {
+      id: input.id,
+      audience: requiredText(input.audience, 'Recipients and channel'),
+      noticeReference: requiredText(input.noticeReference, 'Correction notice reference'),
+      recoveryLimits: requiredText(input.recoveryLimits, 'Recovery limits'),
+      notifiedAt: notifiedAt.toISOString(),
+      recordedBy: recorder?.name ?? requiredText(input.recordedBy ?? '', 'Recorder name'),
+      recorderActorId: recorder?.id ?? null,
+      recordedAt: recordedAt.toISOString(),
+    });
+    return this.getWorkspace(input.championshipId);
+  }
+
+  private requirePublicPdf(bookId: string, publicProjection: number): void {
+    if (publicProjection === 1) return;
+    const privateSignature = this.repository
+      .findSignatures(bookId)
+      .some(
+        ({ officialName, signingEvidence }) =>
+          signingEvidence && (signingEvidence.evidenceReference || signingEvidence.recordedBy !== officialName),
+      );
+    if (privateSignature)
+      throw new Error(
+        'This earlier PDF contains private signing details. Generate and certify a new edition for distribution.',
+      );
+  }
+
   async exportBook(
     bookId: string,
     format: 'JSON' | ResultsBookDocumentFormat = 'JSON',
@@ -504,6 +550,7 @@ export class ResultsBookService {
       if (!proof || proof.sha256 !== finalization.pdfSha256 || pdfDigest(proof.bytes) !== finalization.pdfSha256) {
         throw new Error('The certified PDF could not be verified');
       }
+      if (purpose === 'DISTRIBUTION') this.requirePublicPdf(book.id, proof.publicProjection);
       return this.requireDocumentExporter().savePdf(proof.bytes, fileName, commit);
     }
     const document = this.bookDocument(book, finalization.officialName, finalization.statement, {
@@ -536,16 +583,21 @@ export class ResultsBookService {
     statement: string,
     date: { preparedAt: string } | { finalizedAt: string },
   ) {
-    const content = JSON.parse(book.contentJson) as Record<string, unknown>;
-    const draftCertification = isRecord(content.resultsCertification) ? content.resultsCertification : {};
+    const content = publicResultsBookContent(JSON.parse(book.contentJson));
     return {
       ...content,
       publicationVersion: { bookId: book.id, number: book.versionNumber, createdAt: book.createdAt.toISOString() },
       resultsCertification: {
-        ...draftCertification,
+        ...content.resultsCertification,
         sourceHash: book.sourceHash,
-        requiredSigners: book.requiredSigners,
-        signatures: this.repository.findSignatures(book.id).map(toSignatureDto),
+        requiredSigners: book.requiredSigners.map(({ role, officialName }) => ({ role, officialName })),
+        signatures: this.repository.findSignatures(book.id).map((signature) => ({
+          role: signature.role,
+          officialName: signature.officialName,
+          statement: signature.statement,
+          signedAt: signature.signedAt.toISOString(),
+          signingEvidence: signature.signingEvidence ? { method: signature.signingEvidence.method } : null,
+        })),
         finalizedBy: officialName,
         ...date,
         statement,
@@ -612,6 +664,7 @@ function toBookDto(
     createdAt: book.createdAt.toISOString(),
     status: book.withdrawal ? 'WITHDRAWN' : book.finalizedAt ? 'CERTIFIED' : 'DRAFT',
     withdrawal: book.withdrawal,
+    correctionNotices: [...book.correctionNotices],
     finalizedAt: book.finalizedAt?.toISOString() ?? null,
   };
 }
@@ -673,10 +726,6 @@ function validDate(value: string, name: string): Date {
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) throw new Error(`${name} must be valid`);
   return date;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function pdfDigest(bytes: Buffer): string {

@@ -144,7 +144,8 @@ export class OperatorAccessService implements IpcInvocationMiddleware {
     // Public displays keep reading; the safety-stop path must remain available even when signed out.
     if (
       invocation.namespace === 'operatorAccess' ||
-      invocation.kind === 'query' ||
+      (invocation.kind === 'query' &&
+        !(invocation.namespace === 'resultsBooks' && invocation.operation === 'getWorkspace')) ||
       (invocation.namespace === 'mqtt' && invocation.operation === 'activateSafetyStop')
     )
       return next();

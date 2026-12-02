@@ -553,7 +553,7 @@ describe('ResultsBookService', () => {
       authenticationRequired: () => true,
       findActiveAccount: (id) => (id === actor.id ? actor : null),
     });
-    const { service, repository } = setup('COMPETING', [], signing);
+    const { service, repository, written, documentExporter } = setup('COMPETING', [], signing);
     await service.appointOfficial({
       championshipId: CHAMPIONSHIP_ID,
       role: 'TECHNICAL_DELEGATE',
@@ -618,6 +618,56 @@ describe('ResultsBookService', () => {
       statement: 'Checked',
     });
     await service.exportBook(book.id, 'HTML');
+    await service.exportBook(book.id, 'JSON');
+    const publicDocument = JSON.parse(written.content);
+    for (const document of [
+      publicDocument,
+      documentExporter.renderPdf.mock.calls[0]![0],
+      documentExporter.export.mock.calls[0]![0],
+    ]) {
+      expect(JSON.stringify(document)).not.toContain('Cabinet 2 / form 5');
+      expect(JSON.stringify(document)).not.toContain(actor.id);
+      expect(JSON.stringify(document)).not.toContain('recordedBy');
+    }
+    expect(publicDocument.resultsCertification.signatures[1]).toMatchObject({
+      officialName: 'RTS Chair',
+      signingEvidence: { method: 'EXTERNAL' },
+    });
+    const notice = {
+      championshipId: CHAMPIONSHIP_ID,
+      bookId: book.id,
+      id: crypto.randomUUID(),
+      audience: 'Press by email',
+      noticeReference: 'Correction 44',
+      recoveryLimits: 'Forwarded copies inaccessible',
+      notifiedAt: '2026-09-02T06:59:00.000Z',
+      recordedBy: 'Untrusted screen label',
+    };
+    await expect(service.recordCorrectionNotice(notice, actor)).rejects.toThrow('Withdraw');
+    await service.withdrawBook({
+      championshipId: CHAMPIONSHIP_ID,
+      bookId: book.id,
+      issuedBy: actor.name,
+      evidenceReference: 'Order A',
+      reason: 'Replace edition',
+    });
+    await service.recordCorrectionNotice(notice, actor);
+    const replay = await service.recordCorrectionNotice(notice, actor);
+    expect(replay.books[0]!.correctionNotices).toMatchObject([
+      { recordedBy: actor.name, recoveryLimits: notice.recoveryLimits },
+    ]);
+    await expect(service.recordCorrectionNotice({ ...notice, audience: 'Other' }, actor)).rejects.toThrow(
+      'different details',
+    );
+    await expect(
+      service.recordCorrectionNotice(
+        { ...notice, id: crypto.randomUUID(), notifiedAt: '2026-09-03T00:00:00.000Z' },
+        actor,
+      ),
+    ).rejects.toThrow('after notice');
+    expect(JSON.stringify(service.getPublicationStatus(book.id))).not.toContain('Correction 44');
+    expect(() => database!.exec('DELETE FROM results_book_correction_notices')).toThrow('append-only');
+    expect(() => database!.exec('UPDATE results_book_pdf_proofs SET public_projection = 0')).toThrow('Immutable');
     const stored = repository.findSignatures(book.id);
     expect(stored[0]!.signingEvidence?.actorId).toBe(actor.id);
   });

@@ -45,8 +45,6 @@ ${table(
   rows(certification.signatures).map((signature) => ({
     ...signature,
     method: row(signature.signingEvidence).method ?? 'LEGACY',
-    recordedBy: row(signature.signingEvidence).recordedBy ?? '',
-    evidenceReference: row(signature.signingEvidence).evidenceReference ?? '',
   })),
   [
     ['Role', 'role'],
@@ -54,8 +52,6 @@ ${table(
     ['Statement', 'statement'],
     ['Signed at', 'signedAt'],
     ['Method', 'method'],
-    ['Recorded by', 'recordedBy'],
-    ['Evidence', 'evidenceReference'],
   ],
 )}
 <p class="revision">Source revision: ${escape(certification.sourceHash)}<br>Book: ${escape(version.bookId)} · Version ${escape(version.number)}</p></section>

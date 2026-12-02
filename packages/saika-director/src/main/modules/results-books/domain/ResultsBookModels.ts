@@ -1,4 +1,9 @@
-import type { ResultsBookExportAttempt, ResultsBookWithdrawal, ResultScope } from '@/shared/ipc/contracts';
+import type {
+  BookCorrectionNotice,
+  ResultsBookExportAttempt,
+  ResultsBookWithdrawal,
+  ResultScope,
+} from '@/shared/ipc/contracts';
 import type { ChampionshipOfficialRole, RecordCode, RecordResultBasis } from './ResultsBookPolicy';
 import type { OfficialSigningEvidence } from '../../official-signing';
 
@@ -97,6 +102,7 @@ export interface ResultsBookSummary extends Omit<ResultsBookVersion, 'contentJso
   readonly pdfProof: ResultsBookPdfProof | null;
   readonly withdrawal: ResultsBookWithdrawal | null;
   readonly publicationStatus: 'CURRENT' | 'WITHDRAWN' | 'SUPERSEDED' | null;
+  readonly correctionNotices: readonly BookCorrectionNotice[];
   readonly exports: readonly ResultsBookExportAttempt[];
   readonly signatures: readonly ResultsBookSignature[];
   readonly finalizedAt: Date | null;

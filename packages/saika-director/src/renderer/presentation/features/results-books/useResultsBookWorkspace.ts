@@ -26,6 +26,7 @@ export interface ResultsBookCommands {
   signBook: (input: Input<typeof resultsBooksService.signBook>) => Promise<boolean>;
   prepareBookPdf: (input: Input<typeof resultsBooksService.prepareBookPdf>) => Promise<boolean>;
   downloadStatus: (bookId: string) => Promise<boolean>;
+  recordCorrectionNotice: (input: Input<typeof resultsBooksService.recordCorrectionNotice>) => Promise<boolean>;
   withdrawBook: (input: Input<typeof resultsBooksService.withdrawBook>) => Promise<boolean>;
   finalizeBook: (input: Input<typeof resultsBooksService.finalizeBook>) => Promise<boolean>;
   exportBook: (bookId: string, format: 'JSON' | 'HTML' | 'PDF', archive?: boolean) => Promise<boolean>;
@@ -46,11 +47,14 @@ export function useResultsBookWorkspace(championshipId: string) {
         resultsBooksService.getWorkspace({ championshipId }),
         operatorAccessService.getSigningAccounts(),
       ]);
-      if (!response.success) setError(response.error.message);
-      else setWorkspace(response.data);
+      if (!response.success) {
+        setWorkspace(null);
+        setError(response.error.message);
+      } else setWorkspace(response.data);
       if (accounts.success) setSigningAccounts(accounts.data);
       else setError(accounts.error.message);
     } catch (caught) {
+      setWorkspace(null);
       setError(errorMessage(caught));
     }
   }, [championshipId, setError]);
@@ -111,6 +115,8 @@ export function useResultsBookWorkspace(championshipId: string) {
           URL.revokeObjectURL(url);
         }
       }),
+    recordCorrectionNotice: (input) =>
+      mutate(() => resultsBooksService.recordCorrectionNotice({ championshipId, ...input })),
     withdrawBook: (input) => mutate(() => resultsBooksService.withdrawBook({ championshipId, ...input })),
     finalizeBook: (input) => mutate(() => resultsBooksService.finalizeBook({ championshipId, ...input })),
     exportBook: (bookId, format, archive) =>
