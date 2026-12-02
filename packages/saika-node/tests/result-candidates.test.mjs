@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { setImmediate as nextTurn } from 'node:timers/promises';
+import { constants } from 'node:sqlite';
+import { setImmediate as nextTurn, setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { NodeStore } from '../src/node-store.mjs';
@@ -127,11 +128,16 @@ test('a restarted renderer retains its edition, reads only the frozen submission
   assert.throws(() => store.candidates.document(actor, candidate), { code: 'NOT_FOUND' });
   store.close();
   store = new NodeStore(config);
+  // The records connection must remain available without reading any report rows itself.
+  store.db.setAuthorizer((action, table) =>
+    action === constants.SQLITE_READ && table === 'venue_result_versions' ? constants.SQLITE_DENY : constants.SQLITE_OK,
+  );
   async function waitForTerminal(id) {
-    for (let turn = 0; turn < 200; turn++) {
+    const deadline = Date.now() + 10_000;
+    while (Date.now() < deadline) {
       const record = store.candidates.progress(actor, id);
       if (!['QUEUED', 'RUNNING'].includes(record.job.state)) return record;
-      await nextTurn();
+      await delay(5);
     }
     assert.fail('Candidate job remained active after the render queue drained.');
   }
@@ -183,4 +189,33 @@ test('a restarted renderer retains its edition, reads only the frozen submission
   assert.deepEqual(store.candidates.list(actor, 'result-candidates', null, 10), [candidate]);
   assert.deepEqual(store.candidates.list(actor, 'jobs', null, 10), [job, failedJob].sort());
   assert.deepEqual(store.candidates.list({ ...actor, principalId: id() }, 'jobs', null, 10), []);
+
+  const cancelledJob = id(),
+    cancelledCandidate = id(),
+    followingJob = id(),
+    followingCandidate = id();
+  reserve(cancelledJob, cancelledCandidate, id(), 9);
+  reserve(followingJob, followingCandidate, id(), 10);
+  const enqueue = store.db.prepare("INSERT INTO candidate_job_status VALUES(?,'QUEUED',1,0,NULL,NULL)");
+  enqueue.run(cancelledJob);
+  enqueue.run(followingJob);
+  store.candidates.schedule();
+  await nextTurn();
+  const active = store.candidates.progress(actor, cancelledJob);
+  assert.equal(active.job.state, 'RUNNING');
+  store.candidates.cancel(
+    actor,
+    {
+      targetId: cancelledJob,
+      payload: { jobId: cancelledJob, expectedJobRevision: active.jobRevision, reason: 'Wrong edition requested' },
+    },
+    Buffer.from('{}'),
+  );
+  assert.equal((await waitForTerminal(followingJob)).job.state, 'SUCCEEDED');
+  assert.equal(store.candidates.progress(actor, cancelledJob).job.state, 'CANCELLED');
+  assert.throws(() => store.candidates.document(actor, cancelledCandidate), { code: 'NOT_FOUND' });
+  assert.equal(
+    store.db.prepare('SELECT count(*) AS n FROM candidate_artifact_chunks WHERE job=?').get(cancelledJob).n,
+    0,
+  );
 });
