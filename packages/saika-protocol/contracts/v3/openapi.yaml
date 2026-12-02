@@ -1455,6 +1455,33 @@ paths:
         '422': *id009
         '429': *id010
         '503': *id011
+  /resources/jobs/{id}/archived-input:
+    get:
+      operationId: getArchivedInputReceipt
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Archived result source, mapping, appointed recorder and reconciliation status.
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/ArchivedInputReceipt
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
   /resources/jobs/{id}/progress:
     get:
       operationId: getCandidateJobProgress

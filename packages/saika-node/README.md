@@ -552,6 +552,8 @@ To review a correction, select its submission and entry:
 node packages/saika-node/src/venue-results-desk.mjs compare-entry --enrollment venue.json --submission SUBMISSION_UUID --entry ENTRY_UUID
 ```
 
+For a completed venue file, upload its original bytes and entry mapping with `venue-results-desk.mjs attach-source`, then use `import-source` under the venue's `ImportManualEvidence` appointment. The reviewed command binds the original and mapping digests. Its `OFFLINE_MEDIA` mapping uses a `VenueResultSheet` for the current or succeeding edition. Each receipt covers the entries referring to that original. The upload and venue enrollments belong to the same principal. Use `input-status --job IMPORT_UUID` to retrieve the source references, recorder, matching filed submission and interpretation. The scope remains on hold while any input needs reconciliation. A later authenticated filing resolves the matching entries. The appointed importer can withdraw their own incorrect mapping with `CancelJob` and a recorded reason after another official filing addresses the same original for all its affected entries.
+
 The desk follows the recorded predecessor and shows both receipts, result versions and changed
 values. Each receipt identifies the confirming official and their appointment. For a paper
 transcription, compare the entry's source digest with the original sheet or written correction.
