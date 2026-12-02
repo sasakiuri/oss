@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { FinalResultDeclaration, SqliteFinalResultDeclarationRepository } from '@/main/modules/result-publication';
 
+import { ResultNoticeRegister } from '@/main/modules/result-publication/infra/ResultNoticeRegister';
+
 import { migratedDatabase, seedChampionship, seedEvent } from '../../../../helpers/database';
 
 const EVENT_ID = '11111111-1111-4111-8111-111111111111';
@@ -49,6 +51,17 @@ describe('SqliteFinalResultDeclarationRepository', () => {
       declaredAt: new Date('2026-08-01T01:00:00.000Z'),
     });
     repository.append(declaration);
+    const register = new ResultNoticeRegister(database!);
+    expect(
+      register.notice({
+        eventId: EVENT_ID,
+        resultScope: 'FINAL',
+        publicationId: declaration.id,
+        channel: 'EMAIL',
+        officialPosting: false,
+      }),
+    ).toMatchObject({ purpose: 'FINALS_DECLARATION', version: 1, snapshotRevision: declaration.snapshotRevision });
+    expect(register.read({ eventId: EVENT_ID, resultScope: 'QUALIFICATION' }).editions).toEqual([]);
 
     expect(repository.findByEvent(EVENT_ID)).toEqual(declaration);
     expect(() => database!.prepare('UPDATE final_result_declarations SET statement = statement').run()).toThrow(

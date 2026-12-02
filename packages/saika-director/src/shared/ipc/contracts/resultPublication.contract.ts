@@ -4,6 +4,7 @@ import { command, commandDataResponseSchema, defineContract, query, queryRespons
 
 import { counterSchema } from './counter.schema';
 import { participantEntryStatusSchema } from './championship.contract';
+import { resultNoticeOperations } from './resultNotice.schema';
 import { resultScopeSchema } from './resultScope.schema';
 
 const uuidSchema = z.string().uuid();
@@ -208,6 +209,7 @@ export const reviewSettingsSchema = z.object({
 export type ResultPublicationReviewSettingsDto = z.infer<typeof reviewSettingsSchema>;
 
 export const resultPublicationContract = defineContract('resultPublication', {
+  ...resultNoticeOperations,
   getBoardSnapshot: query(eventScopeInput, queryResponseSchema(ResultBoardSnapshotDtoSchema)),
   getReviewSettings: query(queryResponseSchema(reviewSettingsSchema)),
   setReviewSettings: command(reviewSettingsSchema, commandDataResponseSchema(reviewSettingsSchema)),
