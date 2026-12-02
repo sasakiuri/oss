@@ -15,6 +15,7 @@ export const permissions = new Set([
   'authority-registrar',
   'procedure-official',
   'meeting-recorder',
+  'schedule-organizer',
   'report-official',
   'evidence-custodian',
   'cashier',
@@ -66,7 +67,11 @@ export function grantTerms(grant) {
   }
   if (grant.permission === 'case-clerk')
     return { personId: grant.personId == null ? null : validateRecord('Id', grant.personId) };
-  if (['report-official', 'meeting-recorder', 'evidence-custodian', 'cashier'].includes(grant.permission))
+  if (
+    ['report-official', 'meeting-recorder', 'schedule-organizer', 'evidence-custodian', 'cashier'].includes(
+      grant.permission,
+    )
+  )
     return {
       personId: validateRecord('Id', grant.personId),
       appointmentId: validateRecord('Id', grant.appointmentId),
@@ -150,6 +155,7 @@ export function identify(req, config) {
       'procedure-official',
       'report-official',
       'meeting-recorder',
+      'schedule-organizer',
       'evidence-custodian',
       'cashier',
       'venue-result-submitter',
