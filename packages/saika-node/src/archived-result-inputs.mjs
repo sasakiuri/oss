@@ -72,7 +72,7 @@ export class ArchivedResultInputs {
       'ARCHIVE_IMPORT_ID_CONFLICT',
     );
     check(
-      originKind === 'OFFLINE_MEDIA' && sourceArtifactDigest !== recordManifestDigest,
+      ['PAPER', 'OFFLINE_MEDIA'].includes(originKind) && sourceArtifactDigest !== recordManifestDigest,
       'ARCHIVED_RESULT_FILES_REQUIRED',
       422,
     );
@@ -277,7 +277,8 @@ export class ArchivedResultInputs {
 
   receipt(actor, id) {
     const row = this.owned(actor, 'jobs', id);
-    const { sourceArtifactDigest, recordManifestDigest } = parseWireJson(row.source_command).payload;
+    const { sourceArtifactDigest, recordManifestDigest, originKind } = parseWireJson(row.source_command).payload;
+    const withdrawal = row.cancellation && parseWireJson(row.cancellation).payload;
     return validateRecord('ArchivedInputReceipt', {
       workspaceId: row.workspace,
       meetId: actor.meetId,
@@ -286,12 +287,17 @@ export class ArchivedResultInputs {
       sourceEpoch: row.epoch,
       sourceArtifactDigest,
       recordManifestDigest,
+      originKind,
       entryIds: JSON.parse(row.rows).map((r) => r.entryId),
       filedAtIntake: row.baseline,
       resolvedBySubmissionId: row.submission,
       receivedBy: JSON.parse(row.recorder),
-      withdrawal: row.cancellation
-        ? { reason: parseWireJson(row.cancellation).payload.reason, recorder: JSON.parse(row.reviewer) }
+      withdrawal: withdrawal
+        ? {
+            reason: withdrawal.reason,
+            recorder: JSON.parse(row.reviewer),
+            ...(withdrawal.duplicateOf && { duplicateOf: withdrawal.duplicateOf }),
+          }
         : null,
       job: this.job(row),
       interpretation: this.interpretation(row, row.resolution ?? row.job),
@@ -340,6 +346,39 @@ export class ArchivedResultInputs {
       .map((r) => r.id);
   }
 
+  #checkDuplicate(actor, row, reference, submissionId) {
+    const paired = this.owned(actor, 'jobs', reference.inputId);
+    const source = parseWireJson(row.source_command).payload;
+    const other = parseWireJson(paired.source_command).payload;
+    check(
+      reference.submissionId === submissionId &&
+        paired.submission === submissionId &&
+        reference.sourceDigest === other.sourceArtifactDigest &&
+        reference.sourceDigest !== source.sourceArtifactDigest &&
+        source.originKind !== other.originKind &&
+        ['PAPER', 'OFFLINE_MEDIA'].includes(source.originKind) &&
+        ['PAPER', 'OFFLINE_MEDIA'].includes(other.originKind) &&
+        paired.register_digest === row.register_digest &&
+        ['SAME_MEANING', 'CHANGED_MEANING'].includes(paired.status),
+      'ARCHIVE_DUPLICATE_NOT_VERIFIED',
+    );
+    const pairedRows = new Map(JSON.parse(paired.rows).map((r) => [r.entryId, r]));
+    for (const expected of JSON.parse(row.rows)) {
+      const otherRow = pairedRows.get(expected.entryId);
+      const filed = this.venues.entry(actor, submissionId, expected.entryId).result;
+      const qualification = { ...expected.qualification, sourceDigest: reference.sourceDigest };
+      check(
+        expected.qualification.sourceDigest === source.sourceArtifactDigest &&
+          expected.qualification.status !== 'UNINTERPRETED' &&
+          otherRow?.reportedResult === expected.reportedResult &&
+          filed?.reportedResult === expected.reportedResult &&
+          isDeepStrictEqual(otherRow.qualification, qualification) &&
+          isDeepStrictEqual(filed.qualification, qualification),
+        'ARCHIVE_DUPLICATE_NOT_VERIFIED',
+      );
+    }
+  }
+
   cancel(actor, cmd, bytes) {
     const row = this.owned(actor, 'jobs', cmd.payload.jobId);
     requireAppointment(
@@ -364,16 +403,19 @@ export class ArchivedResultInputs {
     const { record, current, ruleStatus } = this.venues.currentHead(actor, plan, plan.byVenue.get(actor.venueId));
     const hash = parseWireJson(row.source_command).payload.sourceArtifactDigest;
     check(
-      current &&
-        ruleStatus === 'MATCHED' &&
-        record.submissionId !== row.baseline &&
-        plan.registerDigest === row.register_digest &&
-        JSON.parse(row.rows).every((r) => {
-          const qualified = this.venues.entry(actor, record.submissionId, r.entryId).result?.qualification;
-          return qualified && qualified.status !== 'UNINTERPRETED' && qualified.sourceDigest === hash;
-        }),
+      current && ruleStatus === 'MATCHED' && plan.registerDigest === row.register_digest,
       'ARCHIVE_REVIEW_REQUIRES_FILED_SOURCE',
     );
+    if (cmd.payload.duplicateOf) this.#checkDuplicate(actor, row, cmd.payload.duplicateOf, record.submissionId);
+    else
+      check(
+        record.submissionId !== row.baseline &&
+          JSON.parse(row.rows).every((r) => {
+            const qualified = this.venues.entry(actor, record.submissionId, r.entryId).result?.qualification;
+            return qualified && qualified.status !== 'UNINTERPRETED' && qualified.sourceDigest === hash;
+          }),
+        'ARCHIVE_REVIEW_REQUIRES_FILED_SOURCE',
+      );
     this.resolve(row.job, 'QUARANTINED', record.submissionId, bytes, recorder(actor));
     return resourceRef('jobs', row.job);
   }

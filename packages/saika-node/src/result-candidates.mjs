@@ -296,6 +296,7 @@ export class ResultCandidates {
     return { size: Number(JSON.parse(r.record).artifacts[0].sizeBytes), chunks: candidateChunks(this.db, r.job) };
   }
   cancel(actor, cmd, bytes) {
+    if (cmd.payload.duplicateOf) throw new ApiError(422, 'ARCHIVED_INPUT_JOB_REQUIRED');
     const { jobId, expectedJobRevision } = cmd.payload;
     if (cmd.targetId !== jobId) throw new ApiError(422, 'JOB_ID_MISMATCH');
     const r = this.owned(actor, 'jobs', jobId);
