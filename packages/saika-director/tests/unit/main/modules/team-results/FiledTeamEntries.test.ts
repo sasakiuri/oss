@@ -50,6 +50,18 @@ it('distinguishes the upgraded roster from first filing and keeps even an indivi
       source: 'FIRST_RESULT',
     });
     expect(entries.has('waiting')).toBe(false);
+    db.prepare("UPDATE participants SET entry_status='OOC' WHERE event_id='event'").run();
+    file.run('updated', 'individual');
+    const classifications = db
+      .prepare(
+        'SELECT participant_id,entry_status,source,source_result_id FROM filed_qualification_entry_statuses ORDER BY participant_id',
+      )
+      .all();
+    expect(classifications).toEqual([
+      { participant_id: 'individual', entry_status: 'COMPETING', source: 'FIRST_RESULT', source_result_id: 'first' },
+      { participant_id: 'old', entry_status: 'COMPETING', source: 'MIGRATED_ROSTER', source_result_id: 'original' },
+    ]);
+
     const upgraded = new SqliteFiledTeamEntries(db).compositions('event');
     expect(upgraded).toHaveLength(1);
     expect(upgraded[0]).toMatchObject({

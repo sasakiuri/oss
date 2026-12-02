@@ -51,10 +51,14 @@ export class SqliteParticipantRepository implements IParticipantRepository {
         entry_status = excluded.entry_status,
         team_id = excluded.team_id,
         team_name = excluded.team_name
+      WHERE participants.entry_status = excluded.entry_status OR NOT EXISTS (
+        SELECT 1 FROM filed_qualification_entry_statuses f
+        WHERE f.event_id=participants.event_id AND f.participant_id=participants.id
+      )
     `);
     const transaction = this.db.transaction((items: Participant[]) => {
       for (const p of items) {
-        stmt.run({
+        const written = stmt.run({
           id: p.id.value,
           eventId: p.eventId.value,
           playerName: p.playerName,
@@ -64,6 +68,11 @@ export class SqliteParticipantRepository implements IParticipantRepository {
           sortOrder: p.sortOrder,
           ...p.officialEntry,
         });
+        if (!written.changes) {
+          throw new Error(
+            `The qualification result for ${p.playerName} already has a filed entry status. File an eligibility case for the proposed ${p.officialEntry.entryStatus} status before changing the official classification.`,
+          );
+        }
       }
     });
     transaction(participants);
