@@ -4,6 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { authorityPayloadDigest as digest } from '../../src/procedure-validation.mjs';
 
 export async function verifyManualOutcome({
+  restart,
   serveDecision,
   call,
   command,
@@ -109,9 +110,35 @@ export async function verifyManualOutcome({
       statement: 'I checked the filed addendum against the signed original.',
     },
   };
-  const record = () => ({ ...command('RecordDecisionApplication', { receipt }), targetId: caseId });
+  const record = (report = receipt) => ({
+    ...command('RecordDecisionApplication', { receipt: report }),
+    targetId: caseId,
+  });
   assert.equal((await send(record())).body.code, 'TARGET_OWNER_MANDATE_REQUIRED');
   saveGrants({ ...assigned, manualOutcomeOwner: owner });
+  const { manualReconciliation, ...delivery } = receipt;
+  const received = { ...delivery, resultingRevision: null, status: 'RECEIVED' };
+  const receivedRef = await acted(record(received));
+  const stored = { ...received, applicationRevision: '2', status: 'STORED' };
+  const storedCmd = record(stored);
+  const storedRef = await acted(storedCmd);
+  await restart?.();
+  assert.equal((await send(storedCmd)).body.replayed, true);
+  assert.deepEqual(await read(receivedRef), received);
+  assert.deepEqual(await read(storedRef), stored);
+  assert.deepEqual(await acted(record(received)), receivedRef);
+  assert.equal((await desk()).decisionEffectStatus, 'MANUAL_RECONCILIATION_REQUIRED');
+  const premature = {
+    ...command('ConfirmDecisionApplication', {
+      decisionId: issued.id,
+      decisionRevision: decision.decisionRevision,
+      targetSetDigest: receipt.targetSetDigest,
+      receiptIds: [storedRef.id],
+    }),
+    targetId: caseId,
+  };
+  assert.equal((await send(premature)).body.code, 'APPLICATION_RECEIPT_SET_MISMATCH');
+  receipt.applicationRevision = '3';
   const cmd = record(),
     saved = await acted(cmd);
   assert.equal((await send(cmd)).body.replayed, true);
