@@ -85,6 +85,10 @@ export class VenueResults {
         submission TEXT NOT NULL, version TEXT NOT NULL, receipt TEXT NOT NULL, instruction TEXT NOT NULL,
         PRIMARY KEY(workspace,decision,effect,revision),
         FOREIGN KEY(workspace,submission) REFERENCES venue_result_submissions(workspace,id)) STRICT;
+      CREATE INDEX IF NOT EXISTS venue_entry_order_history ON venue_entry_applications(
+        workspace, json_extract(instruction,'$.input.entryId'),
+        coalesce(json_extract(instruction,'$.priorDecisions[0].decisionId'),decision),
+        coalesce(json_array_length(instruction,'$.priorDecisions'),0) DESC);
       CREATE TABLE IF NOT EXISTS venue_result_versions(workspace TEXT NOT NULL, version TEXT NOT NULL, venue TEXT NOT NULL,
         entry TEXT NOT NULL, reported TEXT NOT NULL, PRIMARY KEY(workspace,version)) STRICT;
       CREATE TABLE IF NOT EXISTS venue_qualification_results(workspace TEXT NOT NULL, version TEXT NOT NULL,
@@ -315,6 +319,32 @@ export class VenueResults {
         (this.entryVersion(workspaceId, input.submissionId, input.entryId) ?? null) === input.resultRevisionId,
       'TARGET_REVISION_STALE',
     );
+    const ancestry = order.priorDecisions ?? [];
+    const root = ancestry[0]?.decisionId ?? order.decisionId;
+    requireValue(
+      order.decisionRevision === String(ancestry.length + 1) &&
+        new Set([...ancestry.map((prior) => prior.decisionId), order.decisionId]).size === ancestry.length + 1,
+      'ENTRY_ORDER_LINEAGE_INVALID',
+    );
+    const seen = this.db
+      .prepare(
+        `
+      SELECT instruction FROM venue_entry_applications
+      WHERE workspace=? AND json_extract(instruction,'$.input.entryId')=? AND
+        coalesce(json_extract(instruction,'$.priorDecisions[0].decisionId'),decision)=?
+      ORDER BY coalesce(json_array_length(instruction,'$.priorDecisions'),0) DESC LIMIT 1
+    `,
+      )
+      .get(workspaceId, input.entryId, root);
+    if (seen) {
+      const latest = JSON.parse(seen.instruction);
+      const known = [
+        ...(latest.priorDecisions ?? []),
+        { decisionId: latest.decisionId, proposalDigest: latest.proposalDigest },
+      ];
+      const supplied = [...ancestry, { decisionId: order.decisionId, proposalDigest: order.proposalDigest }];
+      requireValue(isDeepStrictEqual(supplied.slice(0, known.length), known), 'ENTRY_ORDER_SUPERSEDED');
+    }
     const key = [workspaceId, order.decisionId, input.effectId];
     const last = this.db
       .prepare(

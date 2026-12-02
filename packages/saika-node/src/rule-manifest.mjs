@@ -117,6 +117,17 @@ function checkClosure(manifest, policies, bundle) {
   for (const appeal of bundle.appealPolicies) {
     requireVerified(containsScope(bundle.scope, appeal.scope));
     requireVerified(appeal.ordinaryAppealAllowed === (appeal.meritsAuthorityPolicyId !== null));
+    if (appeal.reconsiderationAuthorityPolicyId) {
+      requireVerified(
+        policies.some(
+          (policy) =>
+            policy.policyId === appeal.reconsiderationAuthorityPolicyId &&
+            policy.decisionKind === 'RECONSIDERATION' &&
+            policy.permittedEffectKinds.includes('AUTHORIZE_RECONSIDERATION') &&
+            containsScope(policy.scope, appeal.scope),
+        ),
+      );
+    }
     for (const id of [
       appeal.admissibilityAuthorityPolicyId,
       appeal.meritsAuthorityPolicyId,

@@ -156,7 +156,9 @@ export class BallotDeskClient {
       proposal.effects.some(
         (e) =>
           !isDeepStrictEqual(e.target, targets.get(e.target.targetId)) ||
-          (e.target.targetKind === 'PROCEDURE' && e.target.targetId !== hearing.caseId),
+          (e.kind === 'AUTHORIZE_RECONSIDERATION'
+            ? e.target.targetId === hearing.caseId
+            : e.target.targetKind === 'PROCEDURE' && e.target.targetId !== hearing.caseId),
       )
     )
       throw new Error('The decision proposal does not match this hearing.');
@@ -247,7 +249,7 @@ export class BallotDeskClient {
           proposalId,
           proposalDigest,
           expectedCaseRevision,
-          expectedDecisionHeadId: null,
+          expectedDecisionHeadId: input.expectedDecisionHeadId ?? null,
           authority: {
             policyId,
             policyRevision,

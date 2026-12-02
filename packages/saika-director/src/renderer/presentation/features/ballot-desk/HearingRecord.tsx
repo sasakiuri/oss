@@ -30,6 +30,13 @@ export function HearingRecord({ detail }: { detail: BallotHearing | IndividualDe
         )}
       </p>
       <h3 className="font-semibold">Proposal {view.proposalId}</h3>
+      {filing.reconsideration && (
+        <p className="break-all">
+          Reconsidering decision {filing.reconsideration.previousDecisionId} · Revision{' '}
+          {filing.reconsideration.previousDecisionRevision} · Authorized by decision{' '}
+          {filing.reconsideration.authorizationDecisionId}
+        </p>
+      )}
       <p>Findings · {detail.proposal.findings}</p>
       <p>Reasoning · {detail.proposal.reasoning}</p>
       {detail.proposal.effects.map((effect) =>
@@ -38,6 +45,11 @@ export function HearingRecord({ detail }: { detail: BallotHearing | IndividualDe
         ) : effect.kind === 'SET_ADMISSIBILITY' ? (
           <p key={effect.effectId}>
             Rule the ordinary appeal against decision {filing.appealedDecisionId} inadmissible.
+          </p>
+        ) : effect.kind === 'AUTHORIZE_RECONSIDERATION' ? (
+          <p key={effect.effectId} className="break-all">
+            Authorize reconsideration of decision {effect.payload.decisionId} · Case {effect.target.targetId} · Case
+            revision {effect.target.expectedRevision} · Permitted scope {effect.payload.permittedScopeDigest}
           </p>
         ) : effect.kind === 'SET_ENTRY_STATUS' ? (
           <div className="break-all" key={effect.effectId}>

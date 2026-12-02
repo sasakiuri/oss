@@ -50,9 +50,12 @@ export function canCloseResolvedCase({ current, decision, status, outbox, bundle
   return (
     (outbox.entryInputs
       ? venueResults?.applicationsCurrent(outbox) && proposal.effects.every((e) => e.kind === 'SET_ENTRY_STATUS')
-      : proposal.affectedTargets.length === 1 &&
-        proposal.affectedTargets[0].targetId === current.caseId &&
-        proposal.effects.every((effect) => effect.kind === 'MANUAL_OUTCOME_ONLY')) &&
+      : (proposal.effects.length === 1 &&
+          proposal.effects[0].kind === 'AUTHORIZE_RECONSIDERATION' &&
+          !!outbox.reconsiderationReceiptId) ||
+        (proposal.affectedTargets.length === 1 &&
+          proposal.affectedTargets[0].targetId === current.caseId &&
+          proposal.effects.every((effect) => effect.kind === 'MANUAL_OUTCOME_ONLY'))) &&
     current.caseRevision === String(BigInt(proposal.expectedCaseRevision) + 1n) &&
     outbox.applicationReceiptIds?.length === proposal.effects.length
   );

@@ -4,9 +4,10 @@ import { requireAppointment } from './authority-registry.mjs';
 import { effectiveAppointment } from './delegations.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { createHash } from 'node:crypto';
-import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
+import { authorityPayloadDigest as digest, receiptScopeKey } from './procedure-validation.mjs';
 import { historicalNoticePolicy, pinNoticePolicy, recordDecisionNotice } from './decision-notices.mjs';
 import { entryOrder, recordEntryApplication } from './entry-decision-application.mjs';
+import { applyReconsideration } from './reconsideration.mjs';
 import { applyDecisionEffects } from './decision-application.mjs';
 import {
   applicationConfirmed,
@@ -264,6 +265,7 @@ export class DeliberationStore {
       relatedCaseIds: current.relatedCaseIds,
       ...(current.referral && { referral: current.referral }),
       ...(current.closureRecord && { closureRecord: current.closureRecord }),
+      ...(current.reconsideration && { reconsideration: current.reconsideration }),
       ...patch,
       caseRevision: String(version),
       caseDigest: digest({ previous: current.caseDigest, event }),
@@ -407,7 +409,79 @@ export class DeliberationStore {
         policy.requiredSeats.every((seat) => seat.count === 1 && seat.role === app.role),
     );
   }
-  #currentTargets(w, proposal, current) {
+  #reconsiderationSource(w, actor, current, proposal, { applied = false } = {}) {
+    const [effect] = proposal.effects;
+    const target = effect.target;
+    requireValue(
+      current.caseKind === 'RECONSIDERATION' &&
+        proposal.effects.length === 1 &&
+        effect.kind === 'AUTHORIZE_RECONSIDERATION' &&
+        target.targetKind === 'PROCEDURE' &&
+        target.targetId !== current.caseId &&
+        target.ownerNodeId === this.ownerNodeId &&
+        target.ownerEpoch === this.ownerEpoch,
+      'RECONSIDERATION_TARGET_MISMATCH',
+    );
+    const { current: source } = this.#receipt(w, actor, target.targetId);
+    const previous = this.#row(w, 'decisions', effect.payload.decisionId);
+    const original = previous.value;
+    requireValue(
+      previous.caseId === source.caseId &&
+        original.decisionId === source.decisionHeadId &&
+        original.recordOrigin === 'NATIVE_ISSUANCE' &&
+        original.proposal.effects.every((e) => ['MANUAL_OUTCOME_ONLY', 'SET_ENTRY_STATUS'].includes(e.kind)) &&
+        isDeepStrictEqual(source.scope, proposal.scope) &&
+        effect.payload.permittedScopeDigest === receiptScopeKey(source.scope) &&
+        !this.#hasOpenAppeal(w, actor.meetId, original.decisionId),
+      'RECONSIDERATION_SOURCE_MISMATCH',
+    );
+    const { bundle, manifest } = resolveIssuedProcedure(this.db, w, actor.meetId, original);
+    const remedy = bundle.appealPolicies.find((p) => p.policyId === original.proposal.appealPolicyId);
+    requireValue(
+      remedy?.reconsiderationAuthorityPolicyId === proposal.procedurePolicyId &&
+        proposal.ruleManifestDigest === digest(manifest) &&
+        remedy.automaticStay === 'NONE',
+      'RECONSIDERATION_AUTHORITY_REQUIRED',
+    );
+    const previousStatus = this.#row(w, 'decision-status', original.decisionId).value;
+    requireValue(
+      previousStatus.currentHeadId === original.decisionId &&
+        !previousStatus.stayedEffectIds.length &&
+        (applied && source.reconsideration
+          ? previousStatus.reviewStatus === 'REVIEW_REQUIRED'
+          : previousStatus.reviewStatus === 'CURRENT' &&
+            !source.reconsideration &&
+            source.caseRevision === target.expectedRevision &&
+            (source.lifecycle === 'DECIDED' ||
+              (source.lifecycle === 'CLOSED' && source.closureRecord?.closure === 'RESOLVED'))),
+      'TARGET_REVISION_STALE',
+    );
+    return { source, original, previousStatus };
+  }
+  #meritsReady(w, current) {
+    if (!current.reconsideration) return !current.decisionHeadId;
+    const { authorizationDecisionId, previousDecisionId } = current.reconsideration;
+    const permit = this.#row(w, 'decision-status', authorizationDecisionId).value;
+    return (
+      current.lifecycle === 'ROUTED' &&
+      current.decisionHeadId === previousDecisionId &&
+      !this.#hasOpenAppeal(w, current.scope.meetId, previousDecisionId) &&
+      permit.effectStatus === 'APPLIED' &&
+      permit.currentHeadId === authorizationDecisionId &&
+      permit.reviewStatus === 'CURRENT' &&
+      !permit.stayedEffectIds.length
+    );
+  }
+  #currentTargets(w, proposal, current, actor) {
+    if (proposal.effects[0].kind === 'AUTHORIZE_RECONSIDERATION') {
+      try {
+        this.#reconsiderationSource(w, actor, current, proposal);
+        return true;
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 409) return false;
+        throw error;
+      }
+    }
     if (proposal.effects[0].kind === 'SET_ENTRY_STATUS') {
       const frozen = this.#row(w, 'entry-decision-inputs', proposal.proposalId);
       return (
@@ -434,7 +508,7 @@ export class DeliberationStore {
     }));
     let state = 'READY';
     if (this.readOnly) state = 'READ_ONLY';
-    else if (current.decisionHeadId) state = 'CASE_DECIDED';
+    else if (!this.#meritsReady(w, current)) state = 'CASE_DECIDED';
     else if (
       !hearingEligible(ctx) ||
       requiresExternalClassification(current, proposal) ||
@@ -449,7 +523,7 @@ export class DeliberationStore {
     else if (!appointments.length) state = 'MANDATE_REQUIRED';
     else if (missing.length) state = 'CONSULTATION_REQUIRED';
     else if (advice.length > 64) state = 'CONSULTATION_LIMIT';
-    else if (!this.#currentTargets(w, proposal, current)) state = 'OWNER_UNAVAILABLE';
+    else if (!this.#currentTargets(w, proposal, current, actor)) state = 'OWNER_UNAVAILABLE';
     return {
       proposalId: id,
       caseId,
@@ -500,7 +574,7 @@ export class DeliberationStore {
     } else if (
       !this.readOnly &&
       hearingEligible(ctx) &&
-      !current.decisionHeadId &&
+      this.#meritsReady(w, current) &&
       !this.#unresolved(w, current.caseId, actor.personId)
     ) {
       try {
@@ -785,7 +859,21 @@ export class DeliberationStore {
     return this.#signEntryOrder(actor, decision, outbox.value, input.effectId);
   }
   #signEntryOrder(actor, decision, outbox, effectId) {
+    const priorDecisions = [];
+    let revision = decision;
+    while (revision.supersedesDecisionId) {
+      const prior = this.#row(actor.workspaceId, 'decisions', revision.supersedesDecisionId).value;
+      requireValue(
+        prior.proposal.caseId === decision.proposal.caseId &&
+          BigInt(prior.decisionRevision) + 1n === BigInt(revision.decisionRevision),
+        'ENTRY_ORDER_LINEAGE_INVALID',
+      );
+      priorDecisions.push({ decisionId: prior.decisionId, proposalDigest: prior.proposal.proposalDigest });
+      revision = prior;
+    }
+    requireValue(revision.decisionRevision === '1', 'ENTRY_ORDER_LINEAGE_INVALID');
     return this.venueResults.config.venueRecordKeys.issue({
+      ...(priorDecisions.length > 0 && { priorDecisions: priorDecisions.reverse() }),
       workspaceId: actor.workspaceId,
       meetId: actor.meetId,
       ...entryOrder(decision, outbox, effectId),
@@ -863,6 +951,46 @@ export class DeliberationStore {
       'AUTOMATIC_STAY_REVIEW_REQUIRED',
     );
     const now = new Date(this.clock()).toISOString();
+    if (decision.proposal.effects[0].kind === 'AUTHORIZE_RECONSIDERATION') {
+      const { source, original, previousStatus } = this.#reconsiderationSource(w, actor, current, decision.proposal, {
+        applied: true,
+      });
+      requireValue(!this.#unresolved(w, source.caseId, actor.personId), 'CONFLICT_REVIEW_REQUIRED');
+      const outbox = this.#row(w, 'decision-outbox', rid);
+      return applyReconsideration({
+        cmd,
+        actor,
+        decision,
+        current,
+        source,
+        original,
+        status: get('decision-status', rid),
+        outbox: outbox.value,
+        get,
+        save: (kind, id, rev, value) =>
+          this.#save(w, caseId, kind, id, rev === 'next' ? BigInt(outbox.version) + 1n : rev, value, actor),
+        recordActor: () => this.#recordCommand(w, caseId, actor, cmd.commandId, bytes),
+        verifyEvidence: (ref) => this.blobs.content(w, actor.principalId, ref.digest, current.scope),
+        reopen: (basis) => {
+          const rev = BigInt(previousStatus.statusRevision) + 1n;
+          this.#save(
+            w,
+            source.caseId,
+            'decision-status',
+            original.decisionId,
+            rev,
+            { ...previousStatus, statusRevision: String(rev), reviewStatus: 'REVIEW_REQUIRED' },
+            actor,
+          );
+          this.#change(
+            w,
+            source,
+            { lifecycle: 'ROUTED', closureRecord: undefined, reconsideration: basis },
+            { authorizationDecisionId: rid, receiptId: cmd.commandId, basis },
+          );
+        },
+      });
+    }
     return applyDecisionEffects({
       venueResults: this.venueResults,
       db: this.db,
@@ -1021,7 +1149,9 @@ export class DeliberationStore {
       return resourceRef('cases', id);
     }
     requireValue(current.lifecycle !== 'REFERRED', 'CASE_REFERRED');
-    requireValue(current.decisionHeadId === null, 'CASE_ALREADY_DECIDED');
+    requireValue(this.#meritsReady(w, current), 'CASE_ALREADY_DECIDED');
+    if (current.reconsideration)
+      requireValue(!['RouteCase', 'VerifyExternalDecision'].includes(op), 'RECONSIDERATION_ROUTE_PINNED');
     if (op === 'RouteCase') {
       requireValue(current.caseRevision === x.expectedCaseRevision, 'CASE_REVISION_MISMATCH');
       requireValue(!x.policyPin || isDeepStrictEqual(x.policyPin, routingPin(manifest, policy)), 'ROUTING_STALE');
@@ -1217,6 +1347,23 @@ export class DeliberationStore {
           ),
         'PROPOSAL_POLICY_MISMATCH',
       );
+      const permit =
+        p.effects[0].kind === 'AUTHORIZE_RECONSIDERATION' &&
+        !external &&
+        this.#reconsiderationSource(w, actor, current, p);
+      if (current.caseKind === 'RECONSIDERATION') requireValue(permit, 'RECONSIDERATION_TARGET_MISMATCH');
+      if (current.reconsideration) {
+        const previous = this.#row(w, 'decisions', current.reconsideration.previousDecisionId).value;
+        requireValue(
+          p.procedurePolicyId === previous.proposal.procedurePolicyId &&
+            p.ruleManifestDigest === previous.proposal.ruleManifestDigest &&
+            previous.proposal.affectedTargets.every((t) =>
+              p.affectedTargets.some((n) => n.targetId === t.targetId && n.targetKind === t.targetKind),
+            ) &&
+            p.effects.every((e) => ['MANUAL_OUTCOME_ONLY', 'SET_ENTRY_STATUS'].includes(e.kind)),
+          'RECONSIDERATION_SCOPE_MISMATCH',
+        );
+      }
       const entryInputs =
         p.effects[0].kind === 'SET_ENTRY_STATUS' && !ctx.appeal && !external && this.venueResults?.decisionInputs(p);
       const localCase =
@@ -1235,7 +1382,8 @@ export class DeliberationStore {
           p.effects.every(
             (e) => policy.permittedEffectKinds.includes(e.kind) && ctx.policy.permittedEffectKinds.includes(e.kind),
           ) &&
-          (entryInputs ||
+          (permit ||
+            entryInputs ||
             (localCase &&
               (ctx.appeal ||
                 (p.effects.length === 1 && p.effects[0].kind === 'REFERRAL_ONLY') ||
@@ -1548,19 +1696,22 @@ export class DeliberationStore {
       x.proposalDigest === proposal.proposalDigest &&
         x.expectedCaseRevision === current.caseRevision &&
         x.expectedDecisionHeadId === current.decisionHeadId &&
-        this.#currentTargets(w, proposal, current),
+        this.#currentTargets(w, proposal, current, actor),
       'CASE_REVISION_MISMATCH',
     );
     const when = new Date(this.clock()).toISOString();
     const decision = {
       decisionId: commandId,
-      decisionRevision: '1',
+      decisionRevision: current.reconsideration
+        ? String(BigInt(current.reconsideration.previousDecisionRevision) + 1n)
+        : '1',
       proposal,
       authority: x.authority,
       issuedAt: { occurredAt: when, recordedAt: when, uncertaintyMs: null, basis: 'RECEIPT', evidenceRefs: [] },
       recordedByPersonId: actor.personId,
       decidedByPersonIds,
-      supersedesDecisionId: null,
+      supersedesDecisionId: current.reconsideration?.previousDecisionId ?? null,
+      ...(current.reconsideration && { reconsideration: current.reconsideration }),
       statusAtRecord: 'ISSUED',
       ...(ctx.appeal && { appealReview: appealInformation(ctx.appeal) }),
       recordOrigin: 'NATIVE_ISSUANCE',
@@ -1569,6 +1720,25 @@ export class DeliberationStore {
   }
   #publishDecision(w, current, policy, bundle, decision, save) {
     const { decisionId, proposal } = decision;
+    if (current.reconsideration) {
+      const predecessor = decision.supersedesDecisionId;
+      requireValue(
+        predecessor && predecessor === current.decisionHeadId && this.#meritsReady(w, current),
+        'RECONSIDERATION_SOURCE_MISMATCH',
+      );
+      const old = this.#row(w, 'decision-status', predecessor).value;
+      requireValue(
+        old.reviewStatus === 'REVIEW_REQUIRED' && old.currentHeadId === predecessor,
+        'RECONSIDERATION_SOURCE_MISMATCH',
+      );
+      const rev = BigInt(old.statusRevision) + 1n;
+      save('decision-status', predecessor, rev, {
+        ...old,
+        statusRevision: String(rev),
+        currentHeadId: decisionId,
+        reviewStatus: 'SUPERSEDED',
+      });
+    }
     const ref = save('decisions', decisionId, 1, validateRecord('DecisionRecord', decision));
     const effectStatus =
       proposal.effects[0].kind === 'MANUAL_OUTCOME_ONLY' ? 'MANUAL_RECONCILIATION_REQUIRED' : 'PENDING';
@@ -1606,7 +1776,7 @@ export class DeliberationStore {
     this.#change(
       w,
       current,
-      { lifecycle: 'DECIDED', decisionHeadId: decisionId },
+      { lifecycle: 'DECIDED', decisionHeadId: decisionId, reconsideration: undefined },
       {
         decisionId,
         cutDigest: decision.authority.ballotCutDigest ?? proposal.evidenceCutDigest,

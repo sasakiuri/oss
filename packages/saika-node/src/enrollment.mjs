@@ -312,7 +312,7 @@ export function enroll(action, { config: configFile, request: requestFile, certi
     );
     Object.assign(terms, grantTerms(request));
     if (
-      [terms.referralOwner, terms.manualOutcomeOwner, terms.admissibilityOwner].some(
+      [terms.referralOwner, terms.manualOutcomeOwner, terms.admissibilityOwner, terms.reconsiderationOwner].some(
         (binding) => binding && (binding.nodeId !== config.nodeId || binding.epoch !== config.ownerEpoch),
       )
     )
@@ -350,6 +350,7 @@ export function enroll(action, { config: configFile, request: requestFile, certi
         !isDeepStrictEqual(entry.referralOwner, terms.referralOwner) ||
         !isDeepStrictEqual(entry.manualOutcomeOwner, terms.manualOutcomeOwner) ||
         !isDeepStrictEqual(entry.admissibilityOwner, terms.admissibilityOwner) ||
+        !isDeepStrictEqual(entry.reconsiderationOwner, terms.reconsiderationOwner) ||
         Object.entries(terms).some(([key, value]) => !isDeepStrictEqual(storedTerms[key], value))
       ) {
         throw new Error('Grant ID has already been used with revoked or different terms');
