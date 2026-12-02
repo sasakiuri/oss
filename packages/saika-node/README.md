@@ -1145,6 +1145,16 @@ application. Use the appeal case revision after application for
 `resultingRevision`. Confirm the receipt and record service to the required
 recipients. The original decision remains on its own case.
 
+For an ordinary appeal, use the admissibility authority designated in the
+original ruling's appeal policy. An appointed examiner or panel with an
+`APPEAL` mandate permitting `SET_ADMISSIBILITY` can issue an affirmative
+finding after freezing the exhibits. In `admissionReview`, identify the
+appellant, the applicable standing category and its supporting document. For
+each deadline or fee policy in the original remedy, cite its ID and the filed
+document the examiner used to decide that condition. Record the findings and
+reasoning, confirm application and serve the decision. The appeal receipt
+continues to identify the original ruling.
+
 To reconsider an issued archival ruling, file a `RECONSIDERATION` case under
 the authority named by `reconsiderationAuthorityPolicyId` in the original
 adopted appeal policy. The authorization proposal targets the original case

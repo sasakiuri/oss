@@ -2551,6 +2551,74 @@
                     "WITHDRAWAL_ACCEPTED"
                   ]
                 },
+                "admissionReview": {
+                  "type": "object",
+                  "properties": {
+                    "appellantRef": {
+                      "$ref": "#/$defs/Id"
+                    },
+                    "standingCategory": {
+                      "enum": [
+                        "ATHLETE",
+                        "TEAM_REPRESENTATIVE",
+                        "OTHER_RULE_AUTHORIZED"
+                      ]
+                    },
+                    "standingEvidenceDigest": {
+                      "$ref": "#/$defs/Digest"
+                    },
+                    "deadlinePolicyId": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/Id"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "deadlineEvidenceDigest": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/Digest"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "feePolicyId": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/Id"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "feeEvidenceDigest": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/Digest"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "appellantRef",
+                    "standingCategory",
+                    "standingEvidenceDigest",
+                    "deadlinePolicyId",
+                    "deadlineEvidenceDigest",
+                    "feePolicyId",
+                    "feeEvidenceDigest"
+                  ],
+                  "additionalProperties": false
+                },
                 "deadlineDispositionId": {
                   "anyOf": [
                     {
