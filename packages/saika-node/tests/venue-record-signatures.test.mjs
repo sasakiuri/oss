@@ -72,6 +72,23 @@ test('issued orders and archived editions bind their issuer, owner generation, r
   assert.throws(() => venue.verifyOrder({ ...order, input: { ...input, resultOwner: replacement } }), {
     code: 'ENTRY_ORDER_ISSUER_MISMATCH',
   });
+  const original = venue.verifyOrder(order);
+  const successor = issuer.issue({
+    ...original,
+    decisionId: id(),
+    decisionRevision: '2',
+    priorDecisions: [{ decisionId: order.decisionId, proposalDigest: order.proposalDigest }],
+    proposalDigest: digest('reconsidered proposal'),
+  });
+  assert.deepEqual(venue.verifyOrder(successor).priorDecisions, successor.priorDecisions);
+  const { priorDecisions, ...missingHistory } = successor;
+  assert.throws(() => venue.verifyOrder(missingHistory), { code: 'VENUE_RECORD_SIGNATURE_INVALID' });
+  assert.throws(
+    () => venue.verifyOrder({ ...successor, priorDecisions: [{ ...priorDecisions[0], decisionId: id() }] }),
+    {
+      code: 'VENUE_RECORD_SIGNATURE_INVALID',
+    },
+  );
   const record = {
     workspaceId,
     meetId,

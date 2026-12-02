@@ -58,7 +58,7 @@ export function IndividualDecisions({ session }: { session: BallotSession }) {
     setDetail(value);
     setAppointmentId(value.review.appointments.length === 1 ? value.review.appointments[0]!.appointmentId : '');
   }
-  function prepare({ review, proposal }: IndividualDetail) {
+  function prepare({ review, proposal, filing }: IndividualDetail) {
     const app = review.appointments.find((a) => a.appointmentId === appointmentId);
     if (!app || review.state !== 'READY') return;
     setPending({
@@ -69,6 +69,7 @@ export function IndividualDecisions({ session }: { session: BallotSession }) {
       proposalId: review.proposalId,
       proposalDigest: review.proposalDigest,
       expectedCaseRevision: proposal.expectedCaseRevision,
+      ...(filing.reconsideration && { expectedDecisionHeadId: filing.reconsideration.previousDecisionId }),
       policyId: review.policyId,
       policyRevision: review.policyRevision,
       appointmentId,

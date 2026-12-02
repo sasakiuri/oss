@@ -42,7 +42,13 @@ export const hearingState = ballotPins.extend({
     closedBallotIds: z.array(id).max(32),
   }),
 });
-const procedureTarget = z.object({ targetKind: z.literal('PROCEDURE'), targetId: id });
+const procedureTarget = z.object({
+  targetKind: z.literal('PROCEDURE'),
+  targetId: id,
+  expectedRevision: revision.optional(),
+  ownerNodeId: id.optional(),
+  ownerEpoch: id.optional(),
+});
 const entryTarget = z.object({
   targetKind: z.literal('ENTRY'),
   targetId: id,
@@ -65,6 +71,12 @@ export const proposalDetails = z.object({
   effects: z
     .array(
       z.discriminatedUnion('kind', [
+        z.object({
+          effectId: id,
+          kind: z.literal('AUTHORIZE_RECONSIDERATION'),
+          target: procedureTarget.extend({ expectedRevision: revision }),
+          payload: z.object({ decisionId: id, permittedScopeDigest: digest }),
+        }),
         z.object({
           effectId: id,
           kind: z.literal('REFERRAL_ONLY'),
@@ -99,19 +111,30 @@ export const proposalDetails = z.object({
     )
     .min(1),
 });
-export const ballotCase = deskReceipt.pick({
-  evidenceRefs: true,
-  received: true,
-  reportedTime: true,
-  incidentTime: true,
-  caseId: true,
-  scope: true,
-  caseKind: true,
-  appealedDecisionId: true,
-  facts: true,
-  receiptNumber: true,
-  caseRevision: true,
-});
+export const ballotCase = deskReceipt
+  .pick({
+    evidenceRefs: true,
+    received: true,
+    reportedTime: true,
+    incidentTime: true,
+    caseId: true,
+    scope: true,
+    caseKind: true,
+    appealedDecisionId: true,
+    facts: true,
+    receiptNumber: true,
+    caseRevision: true,
+  })
+  .extend({
+    reconsideration: z
+      .object({
+        authorizationDecisionId: id,
+        previousDecisionId: id,
+        previousDecisionRevision: revision,
+        permittedScopeDigest: digest,
+      })
+      .optional(),
+  });
 export const evidenceDetails = z.object({
   caseId: id,
   cutId: id,
@@ -189,6 +212,7 @@ const issueIndividual = z.object({
   proposalId: id,
   proposalDigest: digest,
   expectedCaseRevision: revision,
+  expectedDecisionHeadId: id.nullable().optional(),
   policyId: id,
   policyRevision: revision,
   appointmentId: id,

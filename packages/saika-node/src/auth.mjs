@@ -92,6 +92,7 @@ export function officialGrantTerms(grant) {
   for (const [field, error] of [
     ['referralOwner', 'INVALID_REFERRAL_OWNER_BINDING'],
     ['admissibilityOwner', 'INVALID_ADMISSIBILITY_OWNER_BINDING'],
+    ['reconsiderationOwner', 'INVALID_RECONSIDERATION_OWNER_BINDING'],
     ['manualOutcomeOwner', 'INVALID_MANUAL_OWNER_BINDING'],
   ]) {
     const binding = grant[field];
