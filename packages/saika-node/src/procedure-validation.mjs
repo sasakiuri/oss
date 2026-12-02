@@ -21,6 +21,21 @@ export function containsScope(parent, child) {
     : contains(parent.attemptIds, child.attemptIds);
 }
 
+export function isAdoptedRuleRef(manifest, ref) {
+  return (
+    ref.verification === 'EVENT_ADOPTED' &&
+    Boolean(ref.clause.trim()) &&
+    manifest.documents.some(
+      (doc) =>
+        doc.documentId === ref.documentId &&
+        doc.documentDigest === ref.documentDigest &&
+        doc.edition === ref.edition &&
+        doc.applicabilityId === ref.applicabilityId &&
+        doc.verification === 'EVENT_ADOPTED',
+    )
+  );
+}
+
 function orderedPolicyPins(pins) {
   return pins.every((pin, index) => index === 0 || pins[index - 1].policyId < pin.policyId);
 }

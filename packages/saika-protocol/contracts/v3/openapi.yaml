@@ -788,6 +788,39 @@ paths:
         '422': *id009
         '429': *id010
         '503': *id011
+  /resources/appointments/{id}/athlete-review:
+    get:
+      operationId: getAppointmentAthleteReview
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      - name: revision
+        in: query
+        required: false
+        description: Read a specific revision registered by the current registrar.
+        schema:
+          $ref: ./wire.schema.json#/$defs/Counter
+      responses:
+        '200':
+          description: The domestic dual-role review retained for this appointment generation.
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/DomesticAthleteReviewRecord
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
   /resources/authority-policies/{id}:
     get:
       operationId: getResourcesAuthority-PoliciesByid

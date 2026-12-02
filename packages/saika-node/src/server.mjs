@@ -201,6 +201,23 @@ export function createNodeServer(config, tls, store) {
             });
             return res.end(bytes);
           }
+          if (
+            route === 'resources' &&
+            id === 'appointments' &&
+            path.length === 7 &&
+            path[6] === 'athlete-review' &&
+            principal.permission === 'authority-registrar'
+          )
+            return json(
+              res,
+              200,
+              store.authority.athleteReview(
+                workspaceId,
+                principal,
+                validateRecord('Id', suffix),
+                url.searchParams.get('revision') ?? undefined,
+              ),
+            );
           if (route === 'commands' && path.length === 5)
             return json(res, 200, store.result(principal, validateRecord('Id', id)));
           if (route === 'resources' && (path.length === 5 || path.length === 6)) {
