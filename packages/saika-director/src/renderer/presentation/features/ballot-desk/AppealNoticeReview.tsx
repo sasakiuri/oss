@@ -2,6 +2,7 @@
 import type { ProcedureView } from '@/shared/ipc/contracts/caseProcedure';
 import { Field } from '../shared/common/Field';
 import { blockInputClass } from '../shared/common/formClasses';
+import { compareAppealDeadline } from './appealDeadline';
 
 export function AppealNoticeReview({
   record,
@@ -16,6 +17,13 @@ export function AppealNoticeReview({
   if (!source) return null;
   const { deadlinePolicy, service } = source;
   const notice = record.selectedAppealNotice;
+  const personalReceipt =
+    notice?.purpose === 'DECISION_SERVICE' &&
+    notice.service?.event === 'RECEIVED' &&
+    notice.recipientRefs.length === 1 &&
+    notice.recipientRefs[0] === record.reportedByRef
+      ? notice.fact
+      : null;
   return (
     <section aria-label="Original decision notices" className="space-y-1 border-t border-vscode-border pt-2">
       <h3 className="font-semibold">Original decision notices</h3>
@@ -28,6 +36,20 @@ export function AppealNoticeReview({
           </p>
           {deadlinePolicy.durationSeconds !== null && <p>Interval (seconds) · {deadlinePolicy.durationSeconds}</p>}
           {deadlinePolicy.fixedAt && <p>Fixed time · {deadlinePolicy.fixedAt}</p>}
+          {['FIXED_TIME', 'PERSONAL_NOTICE'].includes(deadlinePolicy.trigger) && (
+            <>
+              <p>
+                Appeal received · {record.received.occurredAt ?? 'Unknown'} · Uncertainty (ms) ·{' '}
+                {record.received.uncertaintyMs ?? 'Unknown'}
+              </p>
+              <p>
+                {deadlinePolicy.trigger === 'FIXED_TIME'
+                  ? 'Against the fixed deadline'
+                  : 'Against the selected delivery receipt'}{' '}
+                · {compareAppealDeadline(deadlinePolicy, record.received, personalReceipt)}
+              </p>
+            </>
+          )}
           <p>
             Rule · {deadlinePolicy.ruleRefs.map((r) => r.edition + ' ' + r.clause).join(', ')} ·{' '}
             {deadlinePolicy.policyId}
