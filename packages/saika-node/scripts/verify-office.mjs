@@ -78,6 +78,18 @@ try {
   assert.deepEqual(checkDocuments(installed, manuals), [], 'Broken link in a packaged manual');
   const manifest = JSON.parse(await readFile(join(installed, 'distribution.json'), 'utf8'));
   assert.equal(process.versions.node, manifest.node);
+  if (manifest.officeProtocolSha256 !== undefined) {
+    const info = execFileSync(
+      process.execPath,
+      [join(installed, 'packages/saika-node/src/archive.mjs'), 'protocol-info'],
+      { encoding: 'utf8' },
+    );
+    assert.equal(
+      JSON.parse(info).sha256,
+      manifest.officeProtocolSha256,
+      'The installed office SDK differs from the distribution manifest',
+    );
+  }
   await mkdir(state, { mode: 0o700 });
   certificates(state);
   const read = (name) => readFile(join(state, name));

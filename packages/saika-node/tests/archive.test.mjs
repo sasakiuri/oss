@@ -136,6 +136,16 @@ test('a caller-pinned archive digest detects a rollback to an otherwise valid sn
   const run = (...args) =>
     JSON.parse(execFileSync(process.execPath, [cli, ...args], { encoding: 'utf8', stdio: 'pipe' }));
   assert.deepEqual(run('verify', latest, '--sha256', current.file.sha256), current);
+  const protocol = run('protocol-info');
+  assert.deepEqual(
+    run('verify', latest, '--sha256', current.file.sha256, '--protocol-sha256', protocol.sha256),
+    current,
+  );
+  assert.throws(
+    () => run('restore', latest, f.restore, '--sha256', current.file.sha256, '--protocol-sha256', '0'.repeat(64)),
+    /installed office protocol differs/,
+  );
+  await assert.rejects(stat(f.restore), { code: 'ENOENT' });
   assert.throws(() => run('verify', latest, '--sha256', ''), /Invalid expected archive digest/);
   await assert.rejects(verifyArchive(f.archive, current.file.sha256), /expected archive digest/i);
   await assert.rejects(restoreArchive(f.archive, f.restore, current.file.sha256), /expected archive digest/i);
