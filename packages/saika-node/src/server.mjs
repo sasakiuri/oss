@@ -61,6 +61,11 @@ function resourcePage(list, kind, params) {
 
 function visibleResources(store, kind, principal) {
   const { workspaceId, principalId, permission } = principal;
+  if (kind === 'venue-submissions' && ['candidate-preparer', 'venue-result-submitter'].includes(permission))
+    return {
+      list: (after, limit) => store.venueResults.list(principal, after, limit),
+      get: (id) => store.venueResults.get(principal, id),
+    };
   if (permission === 'authority-registrar' && kind === 'case-coverages')
     return {
       list: (after, limit) => store.coverage.list(principal, after, limit),
@@ -169,6 +174,7 @@ export function createNodeServer(config, tls, store) {
                 'procedure-official',
                 'report-official',
                 'meeting-recorder',
+                'venue-result-submitter',
                 'evidence-custodian',
                 'cashier',
               ].includes(principal.permission)
@@ -200,6 +206,8 @@ export function createNodeServer(config, tls, store) {
             if (notModified) return res.writeHead(304, { 'cache-control': 'private, no-cache' }).end();
             return json(res, 200, value, 'private, no-cache');
           }
+          if (route === 'result-scopes' && suffix === 'venue-results' && path.length === 6)
+            return json(res, 200, store.venueResults.page(principal, validateRecord('Id', id), url.searchParams));
           if (
             route === 'result-scopes' &&
             suffix === 'receipt-coverage' &&

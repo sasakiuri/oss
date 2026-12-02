@@ -33,5 +33,6 @@
   "officials-reports": "OfficialsReportRecord",
   "report-dispatches": "ReportDispatchRecord",
   "delegations": "DelegationRecord",
-  "external-verifications": "ExternalDecisionVerification"
+  "external-verifications": "ExternalDecisionVerification",
+  "venue-submissions": "VenueSubmissionRecord"
 }

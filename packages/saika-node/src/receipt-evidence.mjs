@@ -1,109 +1,28 @@
 // SPDX-License-Identifier: MIT
 import { readClerkAttribution } from '@sasakiuri/saika-protocol/v3/clerk-attribution';
-import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
-import { checkEnrollment, officeBlobLimit, openOfficeClient, readLocalRecord } from './office-client.mjs';
+import { checkEnrollment, openOfficeClient, readLocalRecord } from './office-client.mjs';
 import { readCommand, resourceRef, validateRecord } from './wire.mjs';
 
-async function measure(file) {
-  const stat = await file.stat();
-  if (!stat.isFile() || stat.size > officeBlobLimit)
-    throw new Error('Expected a regular source file of at most 512 MiB.');
-  const hash = createHash('sha256');
-  let size = 0;
-  for await (const chunk of file.createReadStream({ autoClose: false, start: 0 })) {
-    size += chunk.length;
-    if (size > stat.size) throw new Error('The original changed during reading.');
-    hash.update(chunk);
-  }
-  if (size !== stat.size) throw new Error('The original changed during reading.');
-  return { expectedDigest: 'sha256:' + hash.digest('hex'), expectedSize: String(size) };
-}
-
-// Allocate reproducible UUIDv8 identifiers for the preparatory steps of one signed-in clerk's command.
-function stepId(id, step) {
-  const bytes = createHash('sha256')
-    .update('saika.receipt-evidence/' + id + '/' + step)
-    .digest();
-  bytes[6] = (bytes[6] & 15) | 128;
-  bytes[8] = (bytes[8] & 63) | 128;
-  const hex = bytes.toString('hex', 0, 16);
-  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
-}
+import { measureOriginal, uploadOriginal } from './office-upload.mjs';
 
 function verifyDocument(submitter, caseId, digest) {
   return submitter.exchange('blobs/' + digest + '/cases/' + caseId, { content: 'digest', expectedDigest: digest });
 }
 
 async function preserve(submitter, file, source, submission, scope) {
-  const { expectedDigest, expectedSize } = source;
+  const { expectedDigest } = source;
   try {
     await verifyDocument(submitter, submission.payload.caseId, expectedDigest);
     return;
   } catch (error) {
     if (error.status !== 404 || error.code !== 'NOT_FOUND') throw error;
   }
-  const uploadId = stepId(submission.commandId, 'upload');
-  const upload = async (operation, payload) =>
-    submitter.command(
-      {
-        schemaVersion: '3.0',
-        workspaceId: submission.workspaceId,
-        operation,
-        commandId: stepId(submission.commandId, operation),
-        targetId: uploadId,
-        expiresAt: submission.expiresAt,
-        payload: { uploadId, ...source, ...payload },
-      },
-      'blob-uploads',
-      uploadId,
-    );
-  await upload('BeginBlobUpload', { scope, mediaType: 'application/octet-stream' });
-  const get = () => submitter.exchange('resources/blob-uploads/' + uploadId);
-  const check = (value) => {
-    const session = validateRecord('BlobUploadSession', value);
-    if (
-      session.uploadId !== uploadId ||
-      session.expectedDigest !== expectedDigest ||
-      session.expectedSize !== expectedSize ||
-      Number(session.acceptedOffset) > Number(expectedSize) ||
-      !['OPEN', 'VERIFIED'].includes(session.state) ||
-      (session.state === 'VERIFIED' && session.acceptedOffset !== expectedSize)
-    )
-      throw new Error('The original cannot resume from this upload session.');
-    return session;
-  };
-  let session = check(await get());
-  while (Number(session.acceptedOffset) < Number(expectedSize)) {
-    const start = Number(session.acceptedOffset);
-    const length = Math.min(session.maximumChunkBytes, Number(expectedSize) - start);
-    const bytes = Buffer.alloc(length);
-    let offset = 0;
-    while (offset < length) {
-      const { bytesRead } = await file.read(bytes, offset, length - offset, start + offset);
-      if (!bytesRead) throw new Error('The original changed during upload.');
-      offset += bytesRead;
-    }
-    session = check(
-      await submitter.exchange('blob-uploads/' + uploadId + '/content', {
-        method: 'PUT',
-        body: bytes,
-        headers: {
-          'content-type': 'application/octet-stream',
-          'content-range': `bytes ${start}-${start + length - 1}/${expectedSize}`,
-        },
-      }),
-    );
-    if (Number(session.acceptedOffset) < start + length) throw new Error('The Node did not confirm the byte range.');
-  }
-  if (session.state !== 'VERIFIED') {
-    await upload('CompleteBlobUpload', {});
-    if (check(await get()).state !== 'VERIFIED') throw new Error('Original verification is incomplete.');
-  }
+  return uploadOriginal(submitter, file, source, submission, scope, 'application/octet-stream');
 }
 
 function documentRef(operation, payload) {
@@ -185,7 +104,7 @@ export async function receiptEvidence(action, options) {
     throw new Error('The receipt is outside this desk.');
   const file = await open(options.file, constants.O_RDONLY | constants.O_NONBLOCK);
   try {
-    const source = await measure(file);
+    const source = await measureOriginal(file);
     if (submission) {
       if (documentRef(submission.operation, submission.payload) !== source.expectedDigest)
         throw new Error('The supplied original does not match the document reference.');

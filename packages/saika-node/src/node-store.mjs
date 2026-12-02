@@ -13,10 +13,12 @@ import { FeeRegister } from './fee-register.mjs';
 import { OfficialsReports } from './officials-reports.mjs';
 import { TechnicalMeetings } from './technical-meetings.mjs';
 import { VenueStore } from './venue-sync/store.mjs';
+import { VenueResults } from './venue-results.mjs';
 import { acquireWriterLease } from './writer-lease.mjs';
 import { ApiError, problem, readCommand, resourceRef } from './wire.mjs';
 
 const operationsByPermission = {
+  'venue-result-submitter': ['SubmitVenueResult'],
   cashier: ['RecordFeeMovement'],
   'evidence-custodian': ['HoldEvidence', 'ReleaseEvidenceHold'],
   'report-official': ['GenerateOfficialsReport', 'RecordReportDispatch'],
@@ -66,6 +68,7 @@ export class NodeStore {
       this.db = openLedger(config, (db, readOnly) => {
         this.cases = new CaseStore(db, { readOnly });
         this.blobs = new BlobStore(db, { readOnly, quotaBytes: config.blobQuotaBytes });
+        this.venueResults = new VenueResults(db, this.blobs, config);
         this.coverage = new ReceiptCoverage(db, this.blobs, config);
         this.fees = new FeeRegister(db, this.blobs, readOnly);
         this.meetings = new TechnicalMeetings(db, this.blobs, readOnly);
@@ -94,6 +97,8 @@ export class NodeStore {
   supportedCommands(principal) {
     if (this.config.mode !== 'ACTIVE') return [];
     const operations = operationsByPermission[principal.permission] ?? [];
+    if (principal.permission === 'venue-result-submitter')
+      return this.venueResults.assigned(principal, principal.scopeId) ? operations : [];
     if (principal.permission === 'procedure-official') {
       const { nodeId, ownerEpoch } = this.config;
       return operations.filter((operation) => {
@@ -147,6 +152,7 @@ export class NodeStore {
   }
 
   checkResultAccess(principal, result) {
+    if (result.operation === 'SubmitVenueResult') this.venueResults.get(principal, result.targetId);
     if (result.operation === 'ConfirmReceiptCoverage') this.coverage.get(principal, result.targetId);
     if (principal.permission === 'report-official') {
       if (!result.resultRef) throw new ApiError(404, 'NOT_FOUND');
@@ -194,7 +200,9 @@ export class NodeStore {
       }
       if (Date.parse(cmd.expiresAt) <= Date.now()) throw new ApiError(410, 'COMMAND_EXPIRED');
       let ref;
-      if (principal.permission === 'cashier') {
+      if (cmd.operation === 'SubmitVenueResult') {
+        ref = this.venueResults.record(principal, cmd, bytes);
+      } else if (principal.permission === 'cashier') {
         ref = this.fees.record(principal, cmd, bytes);
       } else if (principal.permission === 'evidence-custodian') {
         ref = this.blobs.holds.apply(principal, cmd, bytes, this.blobs);

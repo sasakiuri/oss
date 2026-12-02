@@ -6,6 +6,7 @@ import { ApiError, validateRecord } from './wire.mjs';
 export const permissions = new Set([
   'publication-reader',
   'candidate-preparer',
+  'venue-result-submitter',
   'evidence-submitter',
   'case-clerk',
   'authority-registrar',
@@ -18,6 +19,16 @@ export const permissions = new Set([
 
 // Enrollment and request authentication must bind the same person and assignment.
 export function grantTerms(grant) {
+  if (grant.permission === 'venue-result-submitter')
+    return {
+      scopeId: validateRecord('Id', grant.scopeId),
+      scopeDigest: validateRecord('Digest', grant.scopeDigest),
+      venueId: validateRecord('Id', grant.venueId),
+      sourceEpoch: validateRecord('Id', grant.sourceEpoch),
+      personId: validateRecord('Id', grant.personId),
+      appointmentId: validateRecord('Id', grant.appointmentId),
+      appointmentGeneration: validateRecord('Counter', grant.appointmentGeneration),
+    };
   if (grant.permission === 'candidate-preparer')
     return { scopeId: validateRecord('Id', grant.scopeId), scopeDigest: validateRecord('Digest', grant.scopeDigest) };
   if (grant.permission === 'case-clerk')
@@ -83,9 +94,14 @@ export function identify(req, config) {
     throw new ApiError(412, 'PRINCIPAL_CHANGED');
   if (
     req.headers['if-saika-person'] !== undefined &&
-    (!['procedure-official', 'report-official', 'meeting-recorder', 'evidence-custodian', 'cashier'].includes(
-      grant.permission,
-    ) ||
+    (![
+      'procedure-official',
+      'report-official',
+      'meeting-recorder',
+      'evidence-custodian',
+      'cashier',
+      'venue-result-submitter',
+    ].includes(grant.permission) ||
       req.headers['if-saika-person'] !== grant.personId)
   )
     throw new ApiError(412, 'PERSON_CHANGED');

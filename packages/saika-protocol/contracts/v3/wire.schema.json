@@ -14828,6 +14828,397 @@
         "dependency"
       ],
       "additionalProperties": false
+    },
+    "VenueResultRegister": {
+      "type": "object",
+      "properties": {
+        "scopeId": {
+          "$ref": "#/$defs/Id"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "venues": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "venueId": {
+                "$ref": "#/$defs/Id"
+              },
+              "sourceEpoch": {
+                "$ref": "#/$defs/Id"
+              },
+              "entryIds": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/Id"
+                },
+                "minItems": 0,
+                "maxItems": 10000,
+                "uniqueItems": true
+              }
+            },
+            "required": [
+              "venueId",
+              "sourceEpoch",
+              "entryIds"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "maxItems": 256
+        },
+        "ruleDependencies": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Dependency"
+          },
+          "minItems": 1,
+          "maxItems": 256
+        }
+      },
+      "required": [
+        "scopeId",
+        "scope",
+        "ruleDependencies",
+        "venues"
+      ],
+      "additionalProperties": false
+    },
+    "VenueResultSheet": {
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "meetId": {
+          "$ref": "#/$defs/Id"
+        },
+        "scopeId": {
+          "$ref": "#/$defs/Id"
+        },
+        "venueId": {
+          "$ref": "#/$defs/Id"
+        },
+        "sourceEpoch": {
+          "$ref": "#/$defs/Id"
+        },
+        "sourceRevision": {
+          "$ref": "#/$defs/PositiveCounter"
+        },
+        "submissionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "previousSubmissionId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "registerDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "entryId": {
+                "$ref": "#/$defs/Id"
+              },
+              "resultRevisionId": {
+                "$ref": "#/$defs/Id"
+              },
+              "reportedResult": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              }
+            },
+            "required": [
+              "entryId",
+              "resultRevisionId",
+              "reportedResult"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0,
+          "maxItems": 10000
+        }
+      },
+      "required": [
+        "workspaceId",
+        "meetId",
+        "scopeId",
+        "venueId",
+        "sourceEpoch",
+        "sourceRevision",
+        "submissionId",
+        "previousSubmissionId",
+        "registerDigest",
+        "entries"
+      ],
+      "additionalProperties": false
+    },
+    "VenueSubmissionRecord": {
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "meetId": {
+          "$ref": "#/$defs/Id"
+        },
+        "scopeId": {
+          "$ref": "#/$defs/Id"
+        },
+        "venueId": {
+          "$ref": "#/$defs/Id"
+        },
+        "sourceEpoch": {
+          "$ref": "#/$defs/Id"
+        },
+        "sourceRevision": {
+          "$ref": "#/$defs/PositiveCounter"
+        },
+        "submissionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "previousSubmissionId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "registerDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "scopeDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "meetRevision": {
+          "$ref": "#/$defs/PositiveCounter"
+        },
+        "manifestDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "unresolvedCaseCount": {
+          "$ref": "#/$defs/Counter"
+        },
+        "artifactRefs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Artifact"
+          },
+          "minItems": 1,
+          "maxItems": 32
+        },
+        "confirmedByPersonId": {
+          "$ref": "#/$defs/Id"
+        },
+        "appointmentId": {
+          "$ref": "#/$defs/Id"
+        },
+        "appointmentGeneration": {
+          "$ref": "#/$defs/Counter"
+        },
+        "receivedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "ruleDependencies": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Dependency"
+          },
+          "minItems": 1,
+          "maxItems": 256
+        }
+      },
+      "required": [
+        "workspaceId",
+        "meetId",
+        "scopeId",
+        "venueId",
+        "sourceEpoch",
+        "sourceRevision",
+        "submissionId",
+        "previousSubmissionId",
+        "registerDigest",
+        "scopeDigest",
+        "meetRevision",
+        "manifestDigest",
+        "ruleDependencies",
+        "unresolvedCaseCount",
+        "artifactRefs",
+        "confirmedByPersonId",
+        "appointmentId",
+        "appointmentGeneration",
+        "receivedAt"
+      ],
+      "additionalProperties": false
+    },
+    "VenueResultPage": {
+      "type": "object",
+      "properties": {
+        "scopeId": {
+          "$ref": "#/$defs/Id"
+        },
+        "registerDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "meetRevision": {
+          "$ref": "#/$defs/Counter"
+        },
+        "snapshot": {
+          "$ref": "#/$defs/Digest"
+        },
+        "next": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Counter"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "venueId": {
+                "$ref": "#/$defs/Id"
+              },
+              "sourceEpoch": {
+                "$ref": "#/$defs/Id"
+              },
+              "entryId": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Id"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "submissionId": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Id"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "sourceRevision": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/PositiveCounter"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "resultRevisionId": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Id"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "reportedResult": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "state": {
+                "enum": [
+                  "AWAITING_SUBMISSION",
+                  "REGISTER_CHANGED",
+                  "MISSING_ENTRY",
+                  "RECEIVED",
+                  "NO_ENTRIES_EXPECTED"
+                ]
+              },
+              "ruleStatus": {
+                "enum": [
+                  "UNRECEIVED",
+                  "MATCHED",
+                  "REVIEW_REQUIRED"
+                ]
+              },
+              "unresolvedCaseCount": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Counter"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "headSourceEpoch": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Id"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "venueId",
+              "sourceEpoch",
+              "entryId",
+              "submissionId",
+              "sourceRevision",
+              "resultRevisionId",
+              "reportedResult",
+              "state",
+              "ruleStatus",
+              "unresolvedCaseCount",
+              "headSourceEpoch"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0,
+          "maxItems": 32
+        }
+      },
+      "required": [
+        "scopeId",
+        "registerDigest",
+        "meetRevision",
+        "snapshot",
+        "next",
+        "rows"
+      ],
+      "additionalProperties": false
     }
   }
 }

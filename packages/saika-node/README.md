@@ -469,6 +469,54 @@ or its issuing certificate expired, the Node administrator renews the server
 credentials. Retry with the same files while the command and upload are still
 valid. The client reads the accepted offset before sending the remaining bytes.
 
+### Receive results from registered venues
+
+Set `venueResultRegisters` on the meet Node. Each register contains the result `scopeId`, wire
+`scope`, `ruleDependencies` (the expected `RULE` manifest and applicable `ENGINE` dependencies)
+and a `venues` array. Give each venue its `venueId`, registered `sourceEpoch` and scheduled
+`entryIds`. Assign each entry to one venue within a result scope. Keep the scope ID with its
+original scope. Use `receiptScopeKey(scope)` from `src/procedure-validation.mjs` for the
+enrollment's `scopeDigest`. It is also returned by the receipt desk's `inputs` for the same scope.
+
+Give the venue official a `venue-result-submitter` grant with `scopeId`, `scopeDigest`, `venueId`,
+`sourceEpoch`, `personId`, `appointmentId` and `appointmentGeneration`. The current appointment
+must cover the scope and `SubmitVenueResult`. Issue an `evidence-submitter` grant for the same
+principal to upload the originals. The meet office uses a `candidate-preparer` enrollment for the
+scope to see all its venues. Run the following from the distribution root:
+
+```sh
+node packages/saika-node/src/venue-results-desk.mjs status --enrollment venue.json --scope-id RESULT_SCOPE_UUID
+node packages/saika-node/src/venue-results-desk.mjs attach --enrollment evidence.json --scope scope.json --command submission.json --file results.json
+node packages/saika-node/src/venue-results-desk.mjs submit --enrollment venue.json --command submission.json
+node packages/saika-node/src/venue-results-desk.mjs status --enrollment meet.json --scope-id RESULT_SCOPE_UUID
+```
+
+For each edition, retain a UTF-8 `VenueResultSheet` JSON file with media type
+`application/vnd.saika.venue-results+json`. The sheet names `workspaceId`, `meetId`, `scopeId`,
+`venueId`, `sourceEpoch`, `submissionId`, and the current `registerDigest` returned by
+`status`. Start `sourceRevision` at `"1"` and `previousSubmissionId` at null. A correction uses
+the current submission ID as its parent and increments the venue revision. A newly enrolled
+epoch also names the previous head and starts at `"1"`. Each item of `entries` records the
+scheduled `entryId`, immutable `resultRevisionId` and the venue's `reportedResult` text. An
+explicit result such as DNS is preserved. Omit entries for which no result arrived. For a sheet
+over 256 KiB, split entries across files with the same edition header.
+
+Use the submission ID as the command target. In `SubmitVenueResult`, set `expectedMeetRevision`
+from `status` and supply the manifest's meet and venue IDs, full scheduled `entryIds`, received
+`resultRevisionIds`, dependency vector and `unresolvedCaseIds`. List each sheet and supporting
+original in `artifactRefs` with its actual SHA-256 digest, byte size, media type and renderer
+digest. Run `attach` for each original. `submit` returns a receipt with the venue revision, meet
+revision, confirming official, manifest digest and artifact references. If another venue advanced
+the meet revision first, review the current register and resubmit with a fresh command ID and the
+current meet revision. Preserve the venue's original sheet and predecessor.
+
+The meet view shows every scheduled entry with its submitted value or missing status.
+`AWAITING_SUBMISSION` identifies an outstanding venue and `MISSING_ENTRY` identifies a missing
+entry in a received edition. `REGISTER_CHANGED` calls for a fresh venue submission.
+`ruleStatus: REVIEW_REQUIRED` retains differing rule or engine editions for review. This
+register reports the source values. Ranking and publication require the applicable result
+and approval procedures.
+
 ### Record case fees during a payment outage
 
 For office filings, `occurredAt`, `recordedAt` and `synchronizedAt` are UTC.
