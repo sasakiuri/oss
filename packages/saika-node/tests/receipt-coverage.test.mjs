@@ -131,11 +131,11 @@ test('checks registered receipt desks, preserves unknown channels and invalidate
     evidenceRefs: refs,
     ...(c.paperRegisterDigest && { paperReceipts: paperEntries }),
   });
-  function confirm(deskCuts, unknownChannels, attestations = deskCuts.map(closure)) {
-    const facts = { coverageId: id(), scope, deskCuts, unknownChannels };
+  function confirm(deskCuts, unknownChannels, attestations = deskCuts.map(closure), register = roster) {
+    const facts = { coverageId: id(), scope: register.scope, deskCuts, unknownChannels };
     return approve(
       command('ConfirmReceiptCoverage', facts.coverageId, { coverage: { ...facts, coverageDigest: digest(facts) } }),
-      { deskRegisterDigest: digest(roster), deskAttestations: attestations },
+      { deskRegisterDigest: digest(register), deskAttestations: attestations },
     );
   }
   const invalidSigner = closure(cut(local, '0'));
@@ -160,6 +160,52 @@ test('checks registered receipt desks, preserves unknown channels and invalidate
   });
   const alibi = { ...cut(paper, '1'), paperRegisterDigest: null };
   assert.throws(() => issue(confirm([cut(local, '0'), alibi], [])), { code: 'PAPER_REGISTER_REQUIRED' });
+  // Two independently enrolled registrars consult the same office before an original is transcribed.
+  const colleague = { ...registrar, principalId: id(), authorityApprovals: [] };
+  const secondUpload = { ...upload, uploadId: id() };
+  store.blobs.begin(workspaceId, colleague.principalId, secondUpload, future);
+  store.blobs.put(workspaceId, colleague.principalId, secondUpload.uploadId, 0, bytes.length, bytes);
+  store.blobs.complete(workspaceId, colleague.principalId, secondUpload);
+  function issueFromColleague(cmd) {
+    colleague.authorityApprovals.push({ ...registrar.authorityApprovals.at(-1), principalId: colleague.principalId });
+    return issue(cmd, colleague);
+  }
+  paperEntries = [];
+  const clear = confirm([cut(local, '0'), cut(paper, '0')], []);
+  issue(clear);
+  paperEntries = [{ sourceReceiptNumber: 'ANNEX-01', caseId: null }];
+  const pending = confirm([cut(local, '0'), cut(paper, '1')], [paper.channel]);
+  issueFromColleague(pending);
+  store.close();
+  // Simulate the previous format, which stored these exact confirmations without the scope index.
+  const previous = new DatabaseSync(config.database);
+  previous.exec('DROP TABLE receipt_coverage_scopes');
+  previous.close();
+  store = new NodeStore(config);
+  assert.deepEqual(
+    store.coverage.review(registrar, clear.targetId).desks.map((d) => d.state),
+    ['MATCHED', 'CHANGED'],
+  );
+  assert.throws(() => store.coverage.get(registrar, pending.targetId), { code: 'NOT_FOUND' });
+  paperEntries = [];
+  assert.throws(() => issue(confirm([cut(local, '0'), cut(paper, '1')], [])), { code: 'PAPER_RECEIPTS_OUTSTANDING' });
+  assert.throws(() => issue(confirm([cut(local, '0'), cut(paper, '0')], [])), { code: 'PAPER_CONFIRMATION_OUTDATED' });
+  const stale = [cut(local, '0'), cut(paper, '1')];
+  const oldSignatures = stale.map((c) => ({ ...closure(c), closedAt: past }));
+  assert.throws(() => issue(confirm(stale, [], oldSignatures)), { code: 'PAPER_CONFIRMATION_OUTDATED' });
+  store.close();
+  const localOnly = { scope, desks: [local] };
+  const otherRoster = { ...localOnly, scope: { ...scope, coverage: 'EVENTS', eventIds: [id()] } };
+  store = new NodeStore({ ...config, receiptDeskRegisters: [localOnly, otherRoster] });
+  const electronic = [cut(local, '0')];
+  issue(confirm(electronic, [], electronic.map(closure), otherRoster));
+  assert.throws(() => issue(confirm(electronic, [], electronic.map(closure), localOnly)), {
+    code: 'PAPER_RECEIPTS_OUTSTANDING',
+  });
+  issue(confirm(electronic, [paper.channel], electronic.map(closure), localOnly));
+  store.close();
+  store = new NodeStore(config);
+  paperEntries = [{ sourceReceiptNumber: 'ANNEX-01', caseId: null }];
   const filing = {
     ...base('RecordCaseReceipt'),
     caseId: id(),
