@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { inspectResultCopy } from './archive-result-copy.mjs';
 import { compareArchivedCases, readArchivedCase } from './archive-case-history.mjs';
 import { readLocalRecord } from './office-client.mjs';
 import { comparePublicationRules, replayArchivedPublication } from './archive-publication.mjs';
@@ -490,6 +491,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         sha256: { type: 'string' },
         publication: { type: 'string' },
         policy: { type: 'string' },
+        paper: { type: 'string', multiple: true, default: [] },
         'document-sha256': { type: 'string' },
         case: { type: 'string' },
         'other-sha256': { type: 'string' },
@@ -501,17 +503,25 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     });
     const compareWith = values['compare-storage-with'];
     if (values.policy !== undefined && command !== 'compare-rules') throw new Error('--policy requires compare-rules');
-    if (
-      !['verify', 'compare-rules'].includes(command) &&
-      (values.publication !== undefined || values['document-sha256'] !== undefined)
-    )
-      throw new Error('--publication and --document-sha256 require verify or compare-rules');
+    if (values.paper.length && command !== 'inspect-result') throw new Error('--paper requires inspect-result');
+    if (values.publication !== undefined && !['verify', 'compare-rules'].includes(command))
+      throw new Error('--publication requires verify or compare-rules');
+    if (values['document-sha256'] !== undefined && !['verify', 'compare-rules', 'inspect-result'].includes(command))
+      throw new Error('--document-sha256 requires verify, compare-rules or inspect-result');
     if (compareWith !== undefined && (command !== 'verify' || !compareWith))
       throw new Error('--compare-storage-with requires verify and a source ledger path');
     let result;
     if (command !== 'compare-case' && (values.case !== undefined || values['other-sha256'] !== undefined))
       throw new Error('--case and --other-sha256 require compare-case');
-    if (command === 'compare-rules' && args.length === 1 && !values.decision.length && !values.receipt.length) {
+    if (
+      command === 'inspect-result' &&
+      args.length === 1 &&
+      !values.receipt.length &&
+      !values.decision.length &&
+      values.sha256 === undefined
+    ) {
+      result = inspectResultCopy(args[0], values.paper, values['document-sha256']);
+    } else if (command === 'compare-rules' && args.length === 1 && !values.decision.length && !values.receipt.length) {
       const publicationId = validateRecord('Id', values.publication);
       if (!values.policy) throw new Error('Supply a qualification ranking policy with --policy');
       const trialPolicy = await readLocalRecord(values.policy);
@@ -585,7 +595,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       }
     } else
       throw new Error(
-        'Usage: archive.mjs create DATABASE NEW_DIRECTORY | compare-rules ARCHIVE --publication ID --policy FILE [--sha256 DIGEST] [--document-sha256 DIGEST] | compare-case LEFT RIGHT --case CASE_ID [--sha256 LEFT_DIGEST] [--other-sha256 RIGHT_DIGEST] | compare-records ARCHIVE [--sha256 DIGEST] [--receipt FILE] [--decision FILE] | verify ARCHIVE [--publication ID [--document-sha256 DIGEST]] [--compare-storage-with DATABASE] [--sha256 DIGEST] [--decision FILE] [--receipt FILE] | restore ARCHIVE NEW_DIRECTORY [--sha256 DIGEST] [--decision FILE] [--receipt FILE]',
+        'Usage: archive.mjs create DATABASE NEW_DIRECTORY | inspect-result REPORT.html [--paper FILE] [--document-sha256 DIGEST] | compare-rules ARCHIVE --publication ID --policy FILE [--sha256 DIGEST] [--document-sha256 DIGEST] | compare-case LEFT RIGHT --case CASE_ID [--sha256 LEFT_DIGEST] [--other-sha256 RIGHT_DIGEST] | compare-records ARCHIVE [--sha256 DIGEST] [--receipt FILE] [--decision FILE] | verify ARCHIVE [--publication ID [--document-sha256 DIGEST]] [--compare-storage-with DATABASE] [--sha256 DIGEST] [--decision FILE] [--receipt FILE] | restore ARCHIVE NEW_DIRECTORY [--sha256 DIGEST] [--decision FILE] [--receipt FILE]',
       );
     console.log(JSON.stringify(result, null, 2));
   } catch (error) {
