@@ -639,6 +639,8 @@ node packages/saika-node/src/source-retention.mjs /office/ledger.sqlite3 sha256:
 
 役員は `GET /api/v3/report-inputs/{policyId}` で、自分の報告に含まれる受付番号、裁定、通知、付託先、未了事項を確認します。
 
+一部の種目を中止した大会では、案件ごとの種目 ID と裁定の版を照合し、どの種目の結果が有効かを確認します。古い報告書で案件の範囲が省略されている場合は、受付原本を参照してください。
+
 内容を確認した時点の `cutDigest` を指定し、`GenerateOfficialsReport` で報告書を作成します。案件が更新されていたら、内容を確認し直してください。返されたジョブの `resultRef` から報告書を開き、同じ URL の末尾に `/document` を付けると原本を保存できます。
 
 指定の方法で宛先に原本を送り、`RecordReportDispatch` に原本の `artifactDigest` と送付証跡を登録します。受領連絡が届いたら、送付記録の `entryId` を `dispatchId` に指定し、受領証跡を別途登録します。
