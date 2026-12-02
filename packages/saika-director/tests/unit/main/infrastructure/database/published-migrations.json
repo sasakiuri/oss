@@ -610,5 +610,11 @@
     "name": "team_roster_requests",
     "file": "104_team_roster_requests.ts",
     "sha256": "aca9814883230b35315d6812bc8d986c9491d9250ab69e507ec81a397574e267"
+  },
+  {
+    "version": 105,
+    "name": "results_book_transfers",
+    "file": "105_results_book_transfers.ts",
+    "sha256": "b2e32d7222a5982abf69c645d4f19e652018b990c5e218d8f0368cf91d3fbbc7"
   }
 ]

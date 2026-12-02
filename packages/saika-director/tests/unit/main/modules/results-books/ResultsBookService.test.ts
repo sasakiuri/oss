@@ -220,6 +220,78 @@ describe('ResultsBookService', () => {
     }
   });
 
+  it("tracks the recipient's receipt and adoption separately from saving a certified export", async () => {
+    const { service, repository } = setup();
+    await appointCertifiers(service);
+    const book = (await service.generateBook(CHAMPIONSHIP_ID, 'Recorder')).books[0]!;
+    for (const signer of book.requiredSigners) {
+      await service.signBook({
+        championshipId: CHAMPIONSHIP_ID,
+        bookId: book.id,
+        appointmentId: signer.appointmentId,
+        statement: 'Checked',
+      });
+    }
+    await certify(service, {
+      championshipId: CHAMPIONSHIP_ID,
+      bookId: book.id,
+      officialName: 'Chair',
+      statement: 'Certified',
+    });
+
+    await service.exportBook(book.id, 'JSON');
+    const transferId = crypto.randomUUID(),
+      actor = { id: crypto.randomUUID(), name: 'Office clerk' };
+    const attempt = repository
+      .findBookSummaries(CHAMPIONSHIP_ID)[0]!
+      .exports.find((x) => x.purpose === 'DISTRIBUTION')!;
+    const facts = {
+      championshipId: CHAMPIONSHIP_ID,
+      bookId: book.id,
+      exportId: attempt.id,
+      transferId,
+      recipientSystem: 'Regional records archive',
+      sha256: attempt.sha256!,
+      occurredAt: '2026-09-02T07:00:00.000Z',
+    };
+    const sent = { ...facts, id: transferId, event: 'DISPATCHED' as const, reference: 'Outgoing register 1' };
+    const received = { ...facts, id: crypto.randomUUID(), event: 'RECEIVED' as const, reference: 'Receiver receipt 1' };
+    const adopted = { ...facts, id: crypto.randomUUID(), event: 'ADOPTED' as const, reference: 'Receiver adoption 1' };
+    const events = () =>
+      repository.findBookSummaries(CHAMPIONSHIP_ID)[0]!.exports.find((x) => x.id === attempt.id)!.transferEvents;
+    await expect(service.recordTransferEvent(received, actor)).rejects.toThrow('dispatch');
+    await expect(service.recordTransferEvent({ ...sent, sha256: '0'.repeat(64) }, actor)).rejects.toThrow('digest');
+    await service.recordTransferEvent(sent, actor);
+    await service.recordTransferEvent(sent, actor);
+    expect(events()?.map((e) => e.event)).toEqual(['DISPATCHED']);
+    await expect(service.recordTransferEvent(adopted, actor)).rejects.toThrow('receipt');
+    await expect(
+      service.recordTransferEvent({ ...received, recipientSystem: 'Unrelated receiver' }, actor),
+    ).rejects.toThrow('recipient');
+    await service.recordTransferEvent(received, actor);
+    await service.recordTransferEvent(adopted, actor);
+    await expect(
+      service.recordTransferEvent({ ...adopted, reference: 'Conflicting reference' }, actor),
+    ).rejects.toThrow('different');
+    const correction = { ...facts, id: crypto.randomUUID(), event: 'CORRECTION_SENT' as const, reference: 'Notice 1' };
+    await expect(service.recordTransferEvent(correction, actor)).rejects.toThrow('edition');
+    await service.withdrawBook({
+      championshipId: CHAMPIONSHIP_ID,
+      bookId: book.id,
+      issuedBy: 'Chair',
+      evidenceReference: 'Withdrawal record 1',
+      reason: 'Replaced',
+      recordedBy: actor.name,
+    });
+    await service.recordTransferEvent(correction, actor);
+    expect(events()?.map((e) => [e.event, e.publicationStatus])).toEqual([
+      ['DISPATCHED', 'CURRENT'],
+      ['RECEIVED', 'CURRENT'],
+      ['ADOPTED', 'CURRENT'],
+      ['CORRECTION_SENT', 'WITHDRAWN'],
+    ]);
+  });
+
   it('keeps independent export outcomes on the certified input, including an unconfirmed file write', async () => {
     const { service, repository, files, documentExporter } = setup();
     await appointCertifiers(service);
