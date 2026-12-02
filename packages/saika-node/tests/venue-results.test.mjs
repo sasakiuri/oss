@@ -176,6 +176,11 @@ test('the meet reconciles expected entries with authenticated venue editions and
   issue(actors[0], next);
   fork.payload.expectedMeetRevision = overview().meetRevision;
   assert.throws(() => issue(actors[0], fork), { code: 'VENUE_LINEAGE_CHANGED' });
+  const unproven = cmd(0, next.targetId, '3', [
+    { ...corrected, qualification: { status: 'DNS', sourceDigest: digest('unattached original') } },
+    nextRow,
+  ]);
+  assert.throws(() => issue(actors[0], unproven), { code: 'QUALIFICATION_ORIGINAL_REQUIRED' });
   const reused = cmd(0, next.targetId, '3', [{ ...corrected, reportedResult: '599.0' }, nextRow]);
   assert.throws(() => issue(actors[0], reused), { code: 'RESULT_VERSION_CONFLICT' });
   assert.throws(() => store.venueResults.get(actors[1], next.targetId), { code: 'NOT_FOUND' });

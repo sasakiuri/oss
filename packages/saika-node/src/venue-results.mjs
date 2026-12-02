@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { requireAppointment } from './authority-registry.mjs';
 import { authorityPayloadDigest as digest, receiptScopeKey } from './procedure-validation.mjs';
@@ -77,13 +78,21 @@ export class VenueResults {
       CREATE INDEX IF NOT EXISTS venue_result_epochs ON venue_result_submissions(workspace,meet,scope,venue,epoch);
       CREATE TABLE IF NOT EXISTS venue_result_versions(workspace TEXT NOT NULL, version TEXT NOT NULL, venue TEXT NOT NULL,
         entry TEXT NOT NULL, reported TEXT NOT NULL, PRIMARY KEY(workspace,version)) STRICT;
+      CREATE TABLE IF NOT EXISTS venue_qualification_results(workspace TEXT NOT NULL, version TEXT NOT NULL,
+        record TEXT NOT NULL, PRIMARY KEY(workspace,version),
+        FOREIGN KEY(workspace,version) REFERENCES venue_result_versions(workspace,version)) STRICT;
       CREATE TABLE IF NOT EXISTS venue_result_members(workspace TEXT NOT NULL, submission TEXT NOT NULL,
         entry TEXT NOT NULL, version TEXT NOT NULL, PRIMARY KEY(workspace,submission,entry),
         FOREIGN KEY(workspace,submission) REFERENCES venue_result_submissions(workspace,id),
         FOREIGN KEY(workspace,version) REFERENCES venue_result_versions(workspace,version)) STRICT;
     `);
     if (config.mode === 'ACTIVE')
-      for (const table of ['venue_result_submissions', 'venue_result_versions', 'venue_result_members'])
+      for (const table of [
+        'venue_result_submissions',
+        'venue_result_versions',
+        'venue_result_members',
+        'venue_qualification_results',
+      ])
         for (const mutation of ['UPDATE', 'DELETE'])
           db.exec(`CREATE TRIGGER IF NOT EXISTS preserve_${table}_${mutation} BEFORE ${mutation} ON ${table}
         BEGIN SELECT RAISE(ABORT,'Immutable venue result'); END;`);
@@ -141,13 +150,17 @@ export class VenueResults {
     const seenArtifacts = new Set(),
       entries = new Map(),
       versions = new Set();
+    const originals = new Map();
     let origin;
     for (const artifact of manifest.artifactRefs) {
       requireValue(!seenArtifacts.has(artifact.digest), 'DUPLICATE_VENUE_ARTIFACT', 422);
       seenArtifacts.add(artifact.digest);
       const file = this.blobs.content(workspaceId, actor.principalId, artifact.digest, plan.scope, artifact.mediaType);
       requireValue(String(file.size) === artifact.sizeBytes, 'VENUE_ARTIFACT_SIZE_MISMATCH');
-      if (artifact.mediaType !== sheetType) continue;
+      if (artifact.mediaType !== sheetType) {
+        originals.set(artifact.digest, file);
+        continue;
+      }
       requireValue(file.size <= 262144, 'VENUE_SHEET_TOO_LARGE', 413);
       const bytes = Buffer.concat([...file.chunks]);
       requireValue(
@@ -193,6 +206,17 @@ export class VenueResults {
       }
     }
     requireValue(origin && sameIds(manifest.resultRevisionIds, versions), 'VENUE_RESULT_VERSIONS_UNVERIFIED');
+    const referenced = new Set();
+    for (const { qualification } of entries.values()) {
+      if (qualification) referenced.add(qualification.sourceDigest);
+    }
+    for (const hash of referenced) {
+      const file = originals.get(hash);
+      requireValue(file && file.size > 0, 'QUALIFICATION_ORIGINAL_REQUIRED', 422);
+      const actual = createHash('sha256');
+      for (const chunk of file.chunks) actual.update(chunk);
+      requireValue('sha256:' + actual.digest('hex') === hash, 'STORAGE_FAULT', 503);
+    }
     return { origin, entries };
   }
 
@@ -302,14 +326,22 @@ export class VenueResults {
       'SELECT entry,venue,reported FROM venue_result_versions WHERE workspace=? AND version=?',
     );
     const member = this.db.prepare('INSERT INTO venue_result_members VALUES(?,?,?,?)');
-    for (const { entryId, resultRevisionId, reportedResult } of entries.values()) {
+    const qualification = this.db.prepare(
+      'SELECT record FROM venue_qualification_results WHERE workspace=? AND version=?',
+    );
+    const addQualification = this.db.prepare('INSERT INTO venue_qualification_results VALUES(?,?,?)');
+    for (const { entryId, resultRevisionId, reportedResult, qualification: result } of entries.values()) {
       if (!insert.run(workspaceId, resultRevisionId, venueId, entryId, reportedResult).changes) {
         const old = find.get(workspaceId, resultRevisionId);
+        const saved = qualification.get(workspaceId, resultRevisionId);
         requireValue(
-          old.venue === venueId && old.entry === entryId && old.reported === reportedResult,
+          old.venue === venueId &&
+            old.entry === entryId &&
+            old.reported === reportedResult &&
+            isDeepStrictEqual(result, saved ? JSON.parse(saved.record) : undefined),
           'RESULT_VERSION_CONFLICT',
         );
-      }
+      } else if (result) addQualification.run(workspaceId, resultRevisionId, JSON.stringify(result));
       member.run(workspaceId, submissionId, entryId, resultRevisionId);
     }
     return ref;
