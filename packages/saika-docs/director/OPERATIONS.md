@@ -564,6 +564,8 @@ node packages/saika-node/src/result-candidate-desk.mjs export --enrollment meet.
 
 `input` で受付確認の ID と未解決の案件数を確認し、返された `dependencyRevision` をコマンドの `expectedDependencyRevision` に転記します。`create` の控えには、ジョブ ID、公表予定 ID、予定版が記載されます。`review` で `SUCCEEDED` を確認したら、`export` で新しいファイルに保存してください。掲載を保留した会場には理由を表示します。公式順位の確定や公表は別の手続です。
 
+帳票の作成中も、本部で新しい案件を登録できます。受付控えや公表済みの成績表も照会できます。
+
 生成を中止するときは、`review` で確認した `jobRevision` を `expectedJobRevision` に指定します。同じツールで `cancel --enrollment meet.json --command cancel.json` を実行してください。中止の要求が届く前に生成が完了した場合は、控えのジョブ ID で帳票を取得できます。中止したジョブの予定版は欠番として残ります。
 
 競技後に役員が確認した個人予選の成績から最終結果の候補を作るには、`FINAL_RESULTS` を指定します。各会場の担当者は確認に使った原資料を提出票に添付します。各エントリーの `qualification` に原資料のダイジェスト、成績区分、確定した数値を記入してください。合計点とシリーズ得点は 0.1 点単位の整数で記録します。
