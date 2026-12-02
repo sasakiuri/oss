@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
+import { ArchiveMapReader } from '../src/archive-map-reader.mjs';
 import { ArchivedResultInputs } from '../src/archived-result-inputs.mjs';
 import { authorityPayloadDigest as digest } from '../src/procedure-validation.mjs';
 
@@ -185,4 +186,28 @@ test('an archived paper duplicate requires agreement of the current, archived an
   assert.doesNotThrow(() => store.assertResolved(workspaceId, scopeId));
   assert.equal(store.get(actor, 'jobs', paired).state, 'SUCCEEDED');
   assert.equal(store.get(actor, 'jobs', job).state, 'CANCELLED');
+});
+
+test('a bounded office map reader releases its slot after a deadline and accepts a later file', async () => {
+  const bytes = Buffer.from('{}');
+  const reader = new ArchiveMapReader({ deadlineMs: 1 });
+  const pending = reader.read(bytes);
+  await assert.rejects(reader.read(bytes), { code: 'ARCHIVE_READER_BUSY' });
+  assert.deepEqual(await pending, { issue: 'ARCHIVE_MAP_READ_TIMEOUT' });
+  assert.deepEqual(await reader.read(bytes), { issue: 'ARCHIVE_MAP_READ_TIMEOUT' });
+  const normal = new ArchiveMapReader();
+  assert.deepEqual(await normal.read(bytes), { issue: 'INVALID_ARCHIVE_RESULT_MAP' });
+  const sheet = {
+    workspaceId: randomUUID(),
+    meetId: randomUUID(),
+    scopeId: randomUUID(),
+    venueId: randomUUID(),
+    sourceEpoch: randomUUID(),
+    sourceRevision: '1',
+    submissionId: randomUUID(),
+    previousSubmissionId: null,
+    registerDigest: digest('original register'),
+    entries: [],
+  };
+  assert.deepEqual(await normal.read(Buffer.from(JSON.stringify(sheet))), { map: sheet });
 });
