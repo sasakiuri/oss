@@ -240,6 +240,28 @@ Run the service from the extracted tree using the absolute path to the local con
 node packages/saika-node/src/main.mjs --config /path/to/node.json
 ```
 
+### Retire an installation for read-only reproduction
+
+When the records owner withdraws an installed build from operational use, stop its active
+service. Retain the verified archive, the historical package and runtime, and a record of
+the withdrawal. Run the following command from a maintained package on the original
+office host. Supply the old configuration so the tool can match the workspace, meet and
+recorded active profile before applying the withdrawal.
+
+```sh
+node packages/saika-node/src/retire-writer.mjs --config /office/old-active.json --reason "Maintenance decision R-10"
+```
+
+Save the JSON receipt. Repeating the same request returns the same retirement time.
+The office ledger and its adjacent `.writer-lock.sqlite` file form one retired installation.
+Keep them together when storing the original directory. The lock prevents an active
+start on that ledger, including from older office builds that require an empty writer
+lock. Historical builds that predate the local writer lock require isolation from writable
+operational storage. Use a separate read-only service identity and `REPLAY` configuration
+for historical access. To move the data to a reproduction host, use `archive.mjs restore`
+with the independently retained archive hash. Its recovery hold travels with the restored
+ledger. A maintained installation uses its own operational configuration and storage.
+
 ### Remove an offline installation
 
 Stop the office service and record who will keep the original filings. With the program

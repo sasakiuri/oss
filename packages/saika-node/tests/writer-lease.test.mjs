@@ -94,6 +94,47 @@ test('only one process wins first creation through two directory names and its d
   }
 });
 
+test('retiring a stopped office writer seals its existing lock and keeps the original ledger readable', (t) => {
+  const dir = directory(t);
+  const database = join(dir, 'old.sqlite'),
+    config = { database, workspaceId: randomUUID(), meetId: randomUUID(), profileId: randomUUID(), mode: 'ACTIVE' };
+  const profile = join(dir, 'old.json');
+  const run = (reason) =>
+    spawnSync(
+      process.execPath,
+      [fileURLToPath(new URL('../src/retire-writer.mjs', import.meta.url)), '--config', profile, '--reason', reason],
+      { encoding: 'utf8' },
+    );
+  writeFileSync(profile, JSON.stringify({ ...config, database: 'old.sqlite' }));
+  const store = new NodeStore(config);
+  try {
+    store.db.exec(
+      'CREATE TABLE saika_active_service_identities(profile_id TEXT,key_sha256 TEXT,PRIMARY KEY(profile_id,key_sha256)) STRICT',
+    );
+    store.db.prepare('INSERT INTO saika_active_service_identities VALUES(?,?)').run(config.profileId, 'a'.repeat(64));
+    assert.match(run('Archive the retired installation').stderr, /already owns/);
+  } finally {
+    store.close();
+  }
+  const bytes = readFileSync(database);
+  writeFileSync(profile, JSON.stringify({ ...config, database: 'old.sqlite', meetId: randomUUID() }));
+  assert.match(run('Archive the retired installation').stderr, /workspace or meet/);
+  writeFileSync(profile, JSON.stringify({ ...config, database: 'old.sqlite', profileId: randomUUID() }));
+  assert.match(run('Archive the retired installation').stderr, /profile/);
+  writeFileSync(profile, JSON.stringify({ ...config, database: 'old.sqlite' }));
+  const first = run('Archive the retired installation');
+  assert.equal(first.status, 0, first.stderr);
+  const record = JSON.parse(first.stdout);
+  assert.equal(record.state, 'RETIRED_TO_READ_ONLY');
+  assert.equal(record.profileId, config.profileId);
+  assert.deepEqual(JSON.parse(run(record.reason).stdout), record);
+  assert.match(run('change the prior decision').stderr, /different retirement/);
+  assert.throws(() => new NodeStore(config), /retired/);
+  assert.throws(() => new NodeStore({ ...config, profileId: randomUUID() }), /retired/);
+  new NodeStore({ ...config, mode: 'REPLAY' }).close();
+  assert.deepEqual(readFileSync(database), bytes);
+});
+
 test('a file alias resolves to the same writer and ambiguous or broken links fail closed', (t) => {
   const dir = directory(t);
   const ledger = join(dir, 'records.sqlite');
