@@ -138,6 +138,19 @@ function checkClosure(manifest, policies, bundle) {
           ),
         'OFFICE_TIMETABLE_RULE_REQUIRED',
       );
+    if (policy.entryCategoryRule)
+      requireVerified(
+        policy.decisionKind === 'ELIGIBILITY' &&
+          ['INDIVIDUAL', 'PANEL'].includes(policy.method) &&
+          policy.permittedEffectKinds.includes('MANUAL_OUTCOME_ONLY') &&
+          isAdoptedRuleRef(manifest, policy.entryCategoryRule) &&
+          policy.ruleRefs.some((r) => isDeepStrictEqual(r, policy.entryCategoryRule)) &&
+          bundle.noticePolicies.some(
+            (n) =>
+              n.policyId === policy.noticePolicyId && n.purpose === 'DECISION_SERVICE' && n.recipientSources?.length,
+          ),
+        'ENTRY_CATEGORY_AUTHORITY_REQUIRED',
+      );
     if (policy.officeRosterRule) {
       const rule = policy.officeRosterRule;
       const deadline = bundle.deadlinePolicies.find((p) => p.policyId === rule.deadlinePolicyId);

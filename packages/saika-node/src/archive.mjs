@@ -670,7 +670,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         eligibilitySource,
       });
       result = { archivedAt: manifest.createdAt, archiveSha256: manifest.file.sha256, ...eligibilityReviews };
-      if (eligibilityReviews.state !== 'REVIEW_CASES_FILED') process.exitCode = 2;
+      if (!['REVIEW_CASES_FILED', 'PAPER_REVIEWS_CONFIRMED'].includes(eligibilityReviews.state)) process.exitCode = 2;
     } else if (command === 'public-ruling' && args.length === 2 && !values.decision.length && !values.receipt.length) {
       const publicDecisionId = validateRecord('Id', args[1]);
       const { manifest, publicRuling } = await inspectArchive(args[0], values.sha256, [], [], { publicDecisionId });
