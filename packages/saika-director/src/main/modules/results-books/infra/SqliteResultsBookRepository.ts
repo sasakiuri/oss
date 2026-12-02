@@ -484,6 +484,17 @@ export class SqliteResultsBookRepository implements IResultsBookRepository {
           return;
         }
         if (!this.findFinalization(bookId)) throw new Error('A certified original edition is required');
+        if (record.action.kind === 'PRESENTED' && record.action.sourceResultId) {
+          const matches = this.db
+            .prepare<[string, string], { count: number }>(
+              `
+              SELECT COUNT(*) AS count FROM results_book_versions v,
+                json_each(v.content_json, '$.finalResults') event, json_each(event.value, '$.results') result
+              WHERE v.id=? AND json_extract(result.value, '$.resultId')=?`,
+            )
+            .get(bookId, record.action.sourceResultId);
+          if (matches?.count !== 1) throw new Error('Select a result recorded once in the certified edition');
+        }
         if (record.action.kind === 'FOLLOW_UP') {
           const { presentationId, revisedBookId } = record.action;
           const presentation = read(presentationId);

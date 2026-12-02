@@ -106,6 +106,7 @@ const awardFacts = z.object({
   action: z.discriminatedUnion('kind', [
     z.object({
       kind: z.literal('PRESENTED'),
+      sourceResultId: uuid.optional(),
       recipient: z.string().trim().min(1).max(500),
       award: z.string().trim().min(1).max(500),
     }),
