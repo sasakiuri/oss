@@ -4,7 +4,7 @@ import { inspectResultCopy } from './archive-result-copy.mjs';
 import { readArchivedOrigin } from './archive-venue-origin.mjs';
 import { compareArchivedCases, readArchivedCase } from './archive-case-history.mjs';
 import { readLocalRecord } from './office-client.mjs';
-import { comparePublicationRules, replayArchivedPublication } from './archive-publication.mjs';
+import { checkArchivedSelection, comparePublicationRules, replayArchivedPublication } from './archive-publication.mjs';
 import { readClerkAttribution } from '@sasakiuri/saika-protocol/v3/clerk-attribution';
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { sqliteRuntime } from './sqlite-runtime.mjs';
@@ -130,7 +130,7 @@ function inspectDatabase(
   file,
   decisions = [],
   receipts = [],
-  { caseId, publicationId, trialPolicy, origin, publicDecisionId } = {},
+  { caseId, publicationId, trialPolicy, origin, publicDecisionId, selectionList } = {},
 ) {
   // The snapshot is standalone and checkpointed. Immutable access also avoids creating WAL sidecars on read-only media.
   const uri = pathToFileURL(file);
@@ -169,6 +169,7 @@ function inspectDatabase(
         schemaSha256: createHash('sha256').update(JSON.stringify(schema)).digest('hex'),
         verifiedBlobs,
       },
+      ...(selectionList && { selection: checkArchivedSelection(db, identity, selectionList) }),
       ...(publicDecisionId && { publicRuling: readPublicRuling(db, identity, publicDecisionId) }),
       ...(origin && { register: readArchivedOrigin(db, identity, origin) }),
       ...(caseId && { history: readArchivedCase(db, identity, caseId) }),
@@ -355,7 +356,7 @@ async function compareStorage(database, snapshot, { workspaceId, meetId }) {
   return { filesystem, independentStorageConfirmed: false };
 }
 
-async function inspectArchive(archive, expectedSha256, decisions, receipts, selection) {
+async function inspectArchive(archive, expectedSha256, decisions, receipts, options) {
   if (expectedSha256 !== undefined && (typeof expectedSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(expectedSha256)))
     throw new Error('Invalid expected archive digest');
   const snapshot = join(resolve(archive), 'snapshot');
@@ -382,11 +383,11 @@ async function inspectArchive(archive, expectedSha256, decisions, receipts, sele
   if (!isDeepStrictEqual(actual, manifest.file)) throw new Error('Archive database checksum mismatch');
   if (expectedSha256 !== undefined && actual.sha256 !== expectedSha256)
     throw new Error('Snapshot does not match the expected archive digest');
-  const { metadata, comparisons, history, publication, register, publicRuling } = inspectDatabase(
+  const { metadata, comparisons, history, publication, register, publicRuling, selection } = inspectDatabase(
     file,
     decisions,
     receipts,
-    selection,
+    options,
   );
   if (!isDeepStrictEqual(metadata, manifest.metadata)) throw new Error('Archive database metadata mismatch');
   // An external comparison is an observation by this verifier, never an assertion from the archive.
@@ -394,7 +395,7 @@ async function inspectArchive(archive, expectedSha256, decisions, receipts, sele
   delete manifest.verifiedDecisions;
   delete manifest.verifiedReceipts;
   delete manifest.verifiedPublication;
-  return { manifest, comparisons, history, publication, register, publicRuling };
+  return { manifest, comparisons, history, publication, register, publicRuling, selection };
 }
 
 export async function compareVenueOrigin(
@@ -597,6 +598,16 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       values.sha256 === undefined
     ) {
       result = inspectResultCopy(args[0], values.paper, values['document-sha256']);
+    } else if (
+      command === 'check-selection' &&
+      args.length === 2 &&
+      !values.decision.length &&
+      !values.receipt.length
+    ) {
+      const selectionList = await readLocalRecord(args[1]);
+      const { manifest, selection } = await inspectArchive(args[0], values.sha256, [], [], { selectionList });
+      result = { archivedAt: manifest.createdAt, archiveSha256: manifest.file.sha256, ...selection };
+      if (selection.state !== 'CONSISTENT_WITH_ISSUED_RANKS') process.exitCode = 2;
     } else if (command === 'public-ruling' && args.length === 2 && !values.decision.length && !values.receipt.length) {
       const publicDecisionId = validateRecord('Id', args[1]);
       const { manifest, publicRuling } = await inspectArchive(args[0], values.sha256, [], [], { publicDecisionId });
@@ -693,7 +704,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       }
     } else
       throw new Error(
-        'Usage: archive.mjs create DATABASE NEW_DIRECTORY | public-ruling ARCHIVE DECISION_ID [--sha256 DIGEST] | inspect-result REPORT.html [--paper FILE] [--document-sha256 DIGEST] | compare-rules ARCHIVE --publication ID --policy FILE [--sha256 DIGEST] [--document-sha256 DIGEST] | compare-origin SENDER RECEIVER --origin NODE_ID --epoch STORE_EPOCH [--origin-key PUBLIC.pem] [--sha256 SENDER_DIGEST] [--other-sha256 RECEIVER_DIGEST] | compare-case LEFT RIGHT --case CASE_ID [--sha256 LEFT_DIGEST] [--other-sha256 RIGHT_DIGEST] | compare-records ARCHIVE [--sha256 DIGEST] [--receipt FILE] [--decision FILE] | verify ARCHIVE [--publication ID [--document-sha256 DIGEST]] [--compare-storage-with DATABASE] [--sha256 DIGEST] [--decision FILE] [--receipt FILE] | restore ARCHIVE NEW_DIRECTORY [--sha256 DIGEST] [--decision FILE] [--receipt FILE]',
+        'Usage: archive.mjs create DATABASE NEW_DIRECTORY | public-ruling ARCHIVE DECISION_ID [--sha256 DIGEST] | check-selection ARCHIVE FILED_LIST.json [--sha256 DIGEST] | inspect-result REPORT.html [--paper FILE] [--document-sha256 DIGEST] | compare-rules ARCHIVE --publication ID --policy FILE [--sha256 DIGEST] [--document-sha256 DIGEST] | compare-origin SENDER RECEIVER --origin NODE_ID --epoch STORE_EPOCH [--origin-key PUBLIC.pem] [--sha256 SENDER_DIGEST] [--other-sha256 RECEIVER_DIGEST] | compare-case LEFT RIGHT --case CASE_ID [--sha256 LEFT_DIGEST] [--other-sha256 RIGHT_DIGEST] | compare-records ARCHIVE [--sha256 DIGEST] [--receipt FILE] [--decision FILE] | verify ARCHIVE [--publication ID [--document-sha256 DIGEST]] [--compare-storage-with DATABASE] [--sha256 DIGEST] [--decision FILE] [--receipt FILE] | restore ARCHIVE NEW_DIRECTORY [--sha256 DIGEST] [--decision FILE] [--receipt FILE]',
       );
     console.log(JSON.stringify(result, null, 2));
   } catch (error) {

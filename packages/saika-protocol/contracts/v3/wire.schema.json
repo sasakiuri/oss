@@ -4370,6 +4370,9 @@
             },
             "resultRelease": {
               "$ref": "#/$defs/ResultReleasePolicy"
+            },
+            "archivedSelection": {
+              "$ref": "#/$defs/ArchivedSelectionTerms"
             }
           },
           "required": [
@@ -16633,6 +16636,56 @@
         "inputId",
         "submissionId",
         "sourceDigest"
+      ],
+      "additionalProperties": false
+    },
+    "ArchivedSelectionTerms": {
+      "type": "object",
+      "properties": {
+        "method": {
+          "const": "FIXED_PLACES_BY_ISSUED_RANK"
+        },
+        "places": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "ruleRef": {
+          "$ref": "#/$defs/RuleRef"
+        }
+      },
+      "required": [
+        "method",
+        "places",
+        "ruleRef"
+      ],
+      "additionalProperties": false
+    },
+    "FiledSelectionList": {
+      "type": "object",
+      "properties": {
+        "publicationId": {
+          "$ref": "#/$defs/Id"
+        },
+        "scopeId": {
+          "$ref": "#/$defs/Id"
+        },
+        "documentDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "entryIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "publicationId",
+        "scopeId",
+        "documentDigest",
+        "entryIds"
       ],
       "additionalProperties": false
     }
