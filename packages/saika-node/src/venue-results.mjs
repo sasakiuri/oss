@@ -611,6 +611,29 @@ export class VenueResults {
     );
     return record;
   }
+  entry(actor, submissionId, entryId) {
+    requireValue(['venue-result-submitter', 'candidate-preparer'].includes(actor.permission), 'NOT_FOUND', 404);
+    const receipt = this.get(actor, submissionId);
+    const result = this.db
+      .prepare(
+        `SELECT v.version AS resultRevisionId, v.reported AS reportedResult
+      FROM venue_result_members m JOIN venue_result_versions v ON v.workspace=m.workspace AND v.version=m.version
+      WHERE m.workspace=? AND m.submission=? AND m.entry=? AND v.entry=m.entry AND v.venue=?`,
+      )
+      .get(actor.workspaceId, submissionId, entryId, receipt.venueId);
+    // Earlier archives can contain filed text before structured qualification results were introduced.
+    if (
+      result &&
+      this.db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='venue_qualification_results'").get()
+    ) {
+      const qualified = this.db
+        .prepare('SELECT record FROM venue_qualification_results WHERE workspace=? AND version=?')
+        .get(actor.workspaceId, result.resultRevisionId);
+      if (qualified) result.qualification = JSON.parse(qualified.record);
+    }
+    return validateRecord('VenueEntryFiling', { receipt, entryId, result: result ? { ...result } : null });
+  }
+
   list(actor, after, limit) {
     if (!this.available || !this.assigned(actor, actor.scopeId)) return [];
     const submitter = actor.permission === 'venue-result-submitter';

@@ -10,9 +10,53 @@ import { measureOriginal, uploadOriginal } from './office-upload.mjs';
 import { authorityPayloadDigest } from './procedure-validation.mjs';
 import { readCommand, validateRecord } from './wire.mjs';
 
+async function compareEntry(client, submissionId, entryId) {
+  const read = async (id) => {
+    const filing = validateRecord(
+      'VenueEntryFiling',
+      await client.exchange('resources/venue-submissions/' + id + '/entries/' + entryId),
+    );
+    const { receipt, result } = filing;
+    if (
+      filing.entryId !== entryId ||
+      receipt.submissionId !== id ||
+      receipt.meetId !== client.meetId ||
+      receipt.workspaceId !== client.workspaceId
+    )
+      throw new Error('The filing belongs to a different entry, edition or meet.');
+    if (result?.qualification && !receipt.artifactRefs.some((ref) => ref.digest === result.qualification.sourceDigest))
+      throw new Error('The qualification source is missing from the filed edition.');
+    return filing;
+  };
+  const after = await read(submissionId);
+  const parent = after.receipt.previousSubmissionId;
+  const before = parent ? await read(parent) : null;
+  if (
+    before &&
+    (before.receipt.venueId !== after.receipt.venueId ||
+      before.receipt.scopeId !== after.receipt.scopeId ||
+      before.receipt.scopeDigest !== after.receipt.scopeDigest ||
+      BigInt(before.receipt.meetRevision) >= BigInt(after.receipt.meetRevision))
+  )
+    throw new Error('The previous filing belongs to a different venue or submission history.');
+  if (!before?.result && !after.result) throw new Error('Neither edition contains a filing for this entry.');
+
+  const values = (result) => (result ? { reportedResult: result.reportedResult, ...result.qualification } : {});
+  const previous = values(before?.result),
+    current = values(after.result);
+  const differences = [];
+  for (const field of new Set([...Object.keys(previous), ...Object.keys(current)])) {
+    if (!isDeepStrictEqual(previous[field], current[field]))
+      differences.push({ field, before: previous[field], after: current[field] });
+  }
+  return { entryId, before, after, differences };
+}
+
 export async function venueResultsDesk(action, options) {
   const client = await openOfficeClient(options.enrollment);
   const caps = await checkEnrollment(client);
+  if (action === 'compare-entry')
+    return compareEntry(client, validateRecord('Id', options.submission), validateRecord('Id', options.entry));
   if (action === 'entry-order') {
     const decision = validateRecord('Id', options.decision);
     const entryId = validateRecord('Id', options.entry);
@@ -142,15 +186,23 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const { values, positionals } = parseArgs({
       allowPositionals: true,
       options: Object.fromEntries(
-        ['enrollment', 'scope-id', 'scope', 'command', 'file', 'entry', 'decision', 'owner-enrollment'].map((k) => [
-          k,
-          { type: 'string' },
-        ]),
+        [
+          'enrollment',
+          'scope-id',
+          'scope',
+          'command',
+          'file',
+          'entry',
+          'decision',
+          'submission',
+          'owner-enrollment',
+        ].map((k) => [k, { type: 'string' }]),
       ),
     });
     const [action] = positionals;
     const fields = {
       status: ['enrollment', 'scope-id'],
+      'compare-entry': ['enrollment', 'submission', 'entry'],
       'entry-order': ['enrollment', 'entry', 'decision'],
       attach: ['enrollment', 'scope', 'command', 'file'],
       submit: ['enrollment', 'command'],
@@ -164,7 +216,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       fields.some((k) => !values[k])
     )
       throw new Error(
-        'Use --enrollment FILE with status --scope-id ID, entry-order --decision ID --entry ID, attach --scope FILE --command FILE --file ORIGINAL, submit --command FILE, forward --owner-enrollment FILE --command FILE or candidate-sources --command FILE.',
+        'Use --enrollment FILE with status --scope-id ID, compare-entry --submission ID --entry ID, entry-order --decision ID --entry ID, attach --scope FILE --command FILE --file ORIGINAL, submit --command FILE, forward --owner-enrollment FILE --command FILE or candidate-sources --command FILE.',
       );
     console.log(JSON.stringify(await venueResultsDesk(action, values), null, 2));
   } catch (error) {

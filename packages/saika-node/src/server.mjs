@@ -258,6 +258,14 @@ export function createNodeServer(config, tls, store) {
             }
             return json(res, 200, candidateSources(store, principal, scopeId, purpose, coverageId));
           }
+          if (route === 'resources' && id === 'venue-submissions' && path.length === 8 && path[6] === 'entries') {
+            if (url.searchParams.size) throw new ApiError(400, 'INVALID_VENUE_ENTRY_QUERY');
+            return json(
+              res,
+              200,
+              store.venueResults.entry(principal, validateRecord('Id', suffix), validateRecord('Id', path[7])),
+            );
+          }
           if (route === 'resources' && id === 'decisions' && path.length === 7 && path[6] === 'entry-order') {
             if (url.searchParams.size !== 1 || !url.searchParams.has('entryId'))
               throw new ApiError(400, 'INVALID_ENTRY_ORDER_QUERY');
