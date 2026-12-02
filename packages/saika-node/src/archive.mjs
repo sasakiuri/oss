@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { readPublicRuling } from './archive-public-ruling.mjs';
 import { inspectResultCopy } from './archive-result-copy.mjs';
 import { readArchivedOrigin } from './archive-venue-origin.mjs';
 import { compareArchivedCases, readArchivedCase } from './archive-case-history.mjs';
@@ -125,7 +126,12 @@ function checkHeldUploads(db) {
   }
 }
 
-function inspectDatabase(file, decisions = [], receipts = [], { caseId, publicationId, trialPolicy, origin } = {}) {
+function inspectDatabase(
+  file,
+  decisions = [],
+  receipts = [],
+  { caseId, publicationId, trialPolicy, origin, publicDecisionId } = {},
+) {
   // The snapshot is standalone and checkpointed. Immutable access also avoids creating WAL sidecars on read-only media.
   const uri = pathToFileURL(file);
   uri.searchParams.set('immutable', '1');
@@ -163,6 +169,7 @@ function inspectDatabase(file, decisions = [], receipts = [], { caseId, publicat
         schemaSha256: createHash('sha256').update(JSON.stringify(schema)).digest('hex'),
         verifiedBlobs,
       },
+      ...(publicDecisionId && { publicRuling: readPublicRuling(db, identity, publicDecisionId) }),
       ...(origin && { register: readArchivedOrigin(db, identity, origin) }),
       ...(caseId && { history: readArchivedCase(db, identity, caseId) }),
       ...(publicationId && {
@@ -375,7 +382,7 @@ async function inspectArchive(archive, expectedSha256, decisions, receipts, sele
   if (!isDeepStrictEqual(actual, manifest.file)) throw new Error('Archive database checksum mismatch');
   if (expectedSha256 !== undefined && actual.sha256 !== expectedSha256)
     throw new Error('Snapshot does not match the expected archive digest');
-  const { metadata, comparisons, history, publication, register } = inspectDatabase(
+  const { metadata, comparisons, history, publication, register, publicRuling } = inspectDatabase(
     file,
     decisions,
     receipts,
@@ -387,7 +394,7 @@ async function inspectArchive(archive, expectedSha256, decisions, receipts, sele
   delete manifest.verifiedDecisions;
   delete manifest.verifiedReceipts;
   delete manifest.verifiedPublication;
-  return { manifest, comparisons, history, publication, register };
+  return { manifest, comparisons, history, publication, register, publicRuling };
 }
 
 export async function compareVenueOrigin(
@@ -590,6 +597,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       values.sha256 === undefined
     ) {
       result = inspectResultCopy(args[0], values.paper, values['document-sha256']);
+    } else if (command === 'public-ruling' && args.length === 2 && !values.decision.length && !values.receipt.length) {
+      const publicDecisionId = validateRecord('Id', args[1]);
+      const { manifest, publicRuling } = await inspectArchive(args[0], values.sha256, [], [], { publicDecisionId });
+      result = { archivedAt: manifest.createdAt, ...publicRuling };
     } else if (command === 'compare-rules' && args.length === 1 && !values.decision.length && !values.receipt.length) {
       const publicationId = validateRecord('Id', values.publication);
       if (!values.policy) throw new Error('Supply a qualification ranking policy with --policy');
@@ -682,7 +693,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       }
     } else
       throw new Error(
-        'Usage: archive.mjs create DATABASE NEW_DIRECTORY | inspect-result REPORT.html [--paper FILE] [--document-sha256 DIGEST] | compare-rules ARCHIVE --publication ID --policy FILE [--sha256 DIGEST] [--document-sha256 DIGEST] | compare-origin SENDER RECEIVER --origin NODE_ID --epoch STORE_EPOCH [--origin-key PUBLIC.pem] [--sha256 SENDER_DIGEST] [--other-sha256 RECEIVER_DIGEST] | compare-case LEFT RIGHT --case CASE_ID [--sha256 LEFT_DIGEST] [--other-sha256 RIGHT_DIGEST] | compare-records ARCHIVE [--sha256 DIGEST] [--receipt FILE] [--decision FILE] | verify ARCHIVE [--publication ID [--document-sha256 DIGEST]] [--compare-storage-with DATABASE] [--sha256 DIGEST] [--decision FILE] [--receipt FILE] | restore ARCHIVE NEW_DIRECTORY [--sha256 DIGEST] [--decision FILE] [--receipt FILE]',
+        'Usage: archive.mjs create DATABASE NEW_DIRECTORY | public-ruling ARCHIVE DECISION_ID [--sha256 DIGEST] | inspect-result REPORT.html [--paper FILE] [--document-sha256 DIGEST] | compare-rules ARCHIVE --publication ID --policy FILE [--sha256 DIGEST] [--document-sha256 DIGEST] | compare-origin SENDER RECEIVER --origin NODE_ID --epoch STORE_EPOCH [--origin-key PUBLIC.pem] [--sha256 SENDER_DIGEST] [--other-sha256 RECEIVER_DIGEST] | compare-case LEFT RIGHT --case CASE_ID [--sha256 LEFT_DIGEST] [--other-sha256 RIGHT_DIGEST] | compare-records ARCHIVE [--sha256 DIGEST] [--receipt FILE] [--decision FILE] | verify ARCHIVE [--publication ID [--document-sha256 DIGEST]] [--compare-storage-with DATABASE] [--sha256 DIGEST] [--decision FILE] [--receipt FILE] | restore ARCHIVE NEW_DIRECTORY [--sha256 DIGEST] [--decision FILE] [--receipt FILE]',
       );
     console.log(JSON.stringify(result, null, 2));
   } catch (error) {

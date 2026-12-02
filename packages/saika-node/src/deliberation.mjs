@@ -82,6 +82,15 @@ function hasDecisionBasis(proposal) {
     proposal.ruleRefs.every((ref) => ref.edition.trim() && ref.clause.trim()),
   );
 }
+function checkPublicExtract(proposal, policy, native) {
+  if (proposal.publicExtract)
+    requireValue(
+      native &&
+        policy.publicExtractRule &&
+        proposal.ruleRefs.some((ref) => isDeepStrictEqual(ref, policy.publicExtractRule)),
+      'PUBLIC_EXTRACT_NOT_AUTHORIZED',
+    );
+}
 function requiresExternalClassification(current, proposal) {
   return (
     current.caseKind === 'CLASSIFICATION_REFERRAL' && proposal.effects.some((effect) => effect.kind !== 'REFERRAL_ONLY')
@@ -1326,6 +1335,7 @@ export class DeliberationStore {
           ? externalDecisionAuthority(this.db, this.blobs, w, actor, cmd, ctx, cut, this.clock())
           : null;
       const { policy, bundle, manifest } = external ?? ctx;
+      checkPublicExtract(p, policy, !external);
       requireValue(
         cut.cutDigest === p.evidenceCutDigest &&
           cut.caseRevision === current.caseRevision &&
@@ -1722,6 +1732,7 @@ export class DeliberationStore {
   }
   #publishDecision(w, current, policy, bundle, decision, save) {
     const { decisionId, proposal } = decision;
+    checkPublicExtract(proposal, policy, decision.recordOrigin === 'NATIVE_ISSUANCE');
     if (current.reconsideration) {
       const predecessor = decision.supersedesDecisionId;
       requireValue(

@@ -88,6 +88,20 @@ it('shows the upcoming desk connection expiry to the assigned official', async (
   expect(warning.querySelector('time')?.dateTime).toMatch(/^\d{4}-/);
 });
 
+it('shows each public field to the voting official before approval', async () => {
+  const base = detail();
+  const publicExtract = {
+    reference: 'Bulletin 12',
+    outcome: 'Request referred',
+    reasons: 'The local office lacks jurisdiction.',
+    reviewInstructions: 'Write to the appeal office.',
+  };
+  await open(viewer, 'ACTIVE', { ...base, proposal: { ...base.proposal, publicExtract } });
+  const publicText = screen.getByRole('region', { name: 'Public decision extract' });
+  for (const value of Object.values(publicExtract)) expect(publicText.textContent).toContain(value);
+  expect(publicText.textContent).not.toContain(base.proposal.findings);
+});
+
 it('identifies the original ruling, its case revision and the permitted scope before a reconsideration vote', async () => {
   const base = detail();
   const permit = {

@@ -39,6 +39,14 @@ export function HearingRecord({ detail }: { detail: BallotHearing | IndividualDe
       )}
       <p>Findings · {detail.proposal.findings}</p>
       <p>Reasoning · {detail.proposal.reasoning}</p>
+      {detail.proposal.publicExtract && (
+        <section aria-label="Public decision extract" className="space-y-1">
+          <h3 className="font-semibold">Wording for public release · {detail.proposal.publicExtract.reference}</h3>
+          <p>Outcome · {detail.proposal.publicExtract.outcome}</p>
+          <p>Public reasons · {detail.proposal.publicExtract.reasons}</p>
+          <p>Review instructions · {detail.proposal.publicExtract.reviewInstructions}</p>
+        </section>
+      )}
       {detail.proposal.effects.map((effect) =>
         effect.kind === 'REFERRAL_ONLY' ? (
           <p key={effect.effectId}>Referral to {effect.payload.externalAuthorityName}</p>
