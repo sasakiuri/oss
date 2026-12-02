@@ -17,6 +17,18 @@ export function receiptScopeKey(scope) {
   });
 }
 
+// Each dimension can rule out overlap only when both records restrict it.
+export function scopesOverlap(a, b) {
+  const disjoint = (left, right) => left.length && right.length && !left.some((id) => right.includes(id));
+  return (
+    a.meetId === b.meetId &&
+    !disjoint(a.cellIds, b.cellIds) &&
+    !(a.coverage !== 'MEET' && b.coverage !== 'MEET' && disjoint(a.eventIds, b.eventIds)) &&
+    !(a.coverage === 'ROUNDS' && b.coverage === 'ROUNDS' && disjoint(a.roundIds, b.roundIds)) &&
+    !(a.coverage === 'TARGETS' && b.coverage === 'TARGETS' && disjoint(a.attemptIds, b.attemptIds))
+  );
+}
+
 export function containsScope(parent, child) {
   const contains = (source, values) => values.length > 0 && values.every((id) => source.includes(id));
   if (parent.meetId !== child.meetId || (parent.cellIds.length && !contains(parent.cellIds, child.cellIds)))

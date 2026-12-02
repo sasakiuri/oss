@@ -14866,6 +14866,7 @@
                   "REGISTER_CHANGED",
                   "PAPER_ATTESTED",
                   "ATTESTED_ZERO",
+                  "SCOPE_UNCHANGED",
                   "MATCHED",
                   "CHANGED"
                 ]

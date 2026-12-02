@@ -2,7 +2,12 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { approvedAction, historicalMandate } from './authority-registry.mjs';
-import { authorityPayloadDigest as digest, containsScope, receiptScopeKey } from './procedure-validation.mjs';
+import {
+  authorityPayloadDigest as digest,
+  containsScope,
+  receiptScopeKey,
+  scopesOverlap,
+} from './procedure-validation.mjs';
 import { readVenueStreams } from './venue-sync/ranges.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 
@@ -71,6 +76,26 @@ export class ReceiptCoverage {
         index.run(row.workspace, receiptScopeKey(JSON.parse(row.record).scope), row.id);
     }
     this.available = !!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='receipt_coverages'").get();
+  }
+
+  #localCutState(workspace, scope, signedThrough, observedThrough) {
+    const start = BigInt(signedThrough);
+    const end = BigInt(observedThrough);
+    if (end <= start) return end === start ? 'MATCHED' : 'CHANGED';
+    // The sequence is shared across event scopes. Only complete, disjoint original receipts
+    // can establish that this specific signed cut still covers its event.
+    const laterScopes = this.db.prepare(
+      `SELECT json_extract(r.record,'$.scope') AS scope, CAST(COUNT(*) AS TEXT) AS n
+       FROM local_receipt_sequence s LEFT JOIN case_receipts r
+         ON r.workspace=s.workspace AND r.case_id=s.case_id AND r.workspace=?
+       WHERE s.seq>? AND s.seq<=? GROUP BY json_extract(r.record,'$.scope')`,
+    );
+    let accounted = 0n;
+    for (const group of laterScopes.iterate(workspace, start, end)) {
+      if (!group.scope || scopesOverlap(scope, validateRecord('Scope', JSON.parse(group.scope)))) return 'CHANGED';
+      accounted += BigInt(group.n);
+    }
+    return accounted === end - start ? 'SCOPE_UNCHANGED' : 'CHANGED';
   }
 
   positions(registration) {
@@ -345,7 +370,14 @@ export class ReceiptCoverage {
             !Array.from(prior.items.values()).some((item) => item.caseId === null));
         state = currentCut ? 'PAPER_ATTESTED' : 'CHANGED';
       } else if (state === 'NO_MARKERS' && cut.through === '0') state = 'ATTESTED_ZERO';
-      else if (state === 'OBSERVED') state = cut.through === desk.through ? 'MATCHED' : 'CHANGED';
+      else if (state === 'OBSERVED') {
+        state =
+          desk.source === 'LOCAL'
+            ? this.#localCutState(workspace, coverage.scope, cut.through, desk.through)
+            : cut.through === desk.through
+              ? 'MATCHED'
+              : 'CHANGED';
+      }
       let confirmation = null;
       if (attestation) {
         const { paperReceipts, ...signer } = attestation;
@@ -405,7 +437,9 @@ export class ReceiptCoverage {
     for (const desk of review.desks) {
       if (desk.state === 'HELD' || desk.state === 'GAP') blockers.add('DESK_' + desk.state);
       else if (desk.state === 'CHANGED') blockers.add('DESK_CHANGED');
-      else if (!['MATCHED', 'ATTESTED_ZERO', 'PAPER_ATTESTED', 'REGISTER_CHANGED'].includes(desk.state))
+      else if (
+        !['MATCHED', 'SCOPE_UNCHANGED', 'ATTESTED_ZERO', 'PAPER_ATTESTED', 'REGISTER_CHANGED'].includes(desk.state)
+      )
         blockers.add('DESK_UNCONFIRMED');
     }
     const dependency = blockers.size
