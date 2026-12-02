@@ -26,6 +26,10 @@ function readConfiguration(filename) {
 
 export function startNode(filename) {
   const config = readConfiguration(filename);
+  if (config.plugins !== undefined && !(Array.isArray(config.plugins) && config.plugins.length === 0))
+    throw new Error(
+      'External plugins are disabled. Retain the package and its review request as office exhibits. Start with the approved configuration.',
+    );
   for (const key of ['workspaceId', 'meetId', 'profileId']) validateRecord('Id', config[key]);
   if (config.nodeId !== undefined || config.ownerEpoch !== undefined) {
     validateRecord('Id', config.nodeId);
