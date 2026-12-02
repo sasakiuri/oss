@@ -17750,6 +17750,46 @@
       ],
       "additionalProperties": false
     },
+    "FiledIntervalAccounting": {
+      "type": "object",
+      "properties": {
+        "attemptId": {
+          "$ref": "#/$defs/Id"
+        },
+        "intervalId": {
+          "$ref": "#/$defs/Id"
+        },
+        "intervalDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "basisDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "kind": {
+          "enum": [
+            "DOCUMENTED_FREEZE",
+            "ELAPSED_CREDIT",
+            "SEPARATE_ALLOWANCE"
+          ]
+        },
+        "fromMs": {
+          "$ref": "#/$defs/Counter"
+        },
+        "untilMs": {
+          "$ref": "#/$defs/Counter"
+        }
+      },
+      "required": [
+        "attemptId",
+        "intervalId",
+        "intervalDigest",
+        "basisDigest",
+        "kind",
+        "fromMs",
+        "untilMs"
+      ],
+      "additionalProperties": false
+    },
     "FiledResultReading": {
       "type": "object",
       "properties": {
