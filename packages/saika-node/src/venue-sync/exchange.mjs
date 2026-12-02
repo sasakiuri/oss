@@ -53,43 +53,46 @@ export class VenueExchange {
   }
 
   tick() {
-    const self = this.config.self,
-      now = this.now();
+    const now = this.now();
     for (const peer of this.config.peers.values()) {
       if (this.incoming.get(peer.id)?.deadline <= now) this.incoming.delete(peer.id);
-      if (!peer.send || this.store.held(self, peer)) continue;
-      let state = this.outgoing.get(peer.id);
-      if (state?.deadline <= now) {
-        this.outgoing.delete(peer.id);
-        state = undefined;
-      }
-      if (!state) {
-        const next = BigInt(this.store.ack(self, peer)?.persistedThrough ?? '0') + 1n;
-        if (!this.store.event(self, next)) {
-          if (this.store.highestStoredSeq(self) >= next) this.store.hold(self, peer, 'UNRECOVERABLE_RANGE');
-          continue;
-        }
-        const hello = {
-          type: 'SyncHello',
-          senderId: self.id,
-          senderStoreEpoch: self.epoch,
-          workspaceId: this.config.workspaceId,
-          requestId: randomUUID(),
-          nonce: nonce(),
-          streamIds: [this.stream(self)],
-          fromSeq: String(next),
-          capabilityDigest,
-          expiresAt: new Date(now + handshakeMs).toISOString(),
-        };
-        state = { hello, deadline: now + handshakeMs, lastSent: -Infinity };
-        this.outgoing.set(peer.id, state);
-      }
-      if (now - state.lastSent < retryMs) continue;
-      state.lastSent = now;
-      if (state.accept) this.nextRecord(peer, state);
-      else if (state.proof) this.send(peer, 'proof', state.proof);
-      else this.send(peer, 'hello', state.hello);
+      if (peer.send && !this.store.held(this.config.self, peer)) this.sendPending(peer, now);
     }
+  }
+
+  sendPending(peer, now) {
+    const self = this.config.self;
+    let state = this.outgoing.get(peer.id);
+    if (state?.deadline <= now) {
+      this.outgoing.delete(peer.id);
+      state = undefined;
+    }
+    if (!state) {
+      const next = BigInt(this.store.ack(self, peer)?.persistedThrough ?? '0') + 1n;
+      if (!this.store.event(self, next)) {
+        if (this.store.highestStoredSeq(self) >= next) this.store.hold(self, peer, 'UNRECOVERABLE_RANGE');
+        return;
+      }
+      const hello = {
+        type: 'SyncHello',
+        senderId: self.id,
+        senderStoreEpoch: self.epoch,
+        workspaceId: this.config.workspaceId,
+        requestId: randomUUID(),
+        nonce: nonce(),
+        streamIds: [this.stream(self)],
+        fromSeq: String(next),
+        capabilityDigest,
+        expiresAt: new Date(now + handshakeMs).toISOString(),
+      };
+      state = { hello, deadline: now + handshakeMs, lastSent: -Infinity };
+      this.outgoing.set(peer.id, state);
+    }
+    if (now - state.lastSent < retryMs) return;
+    state.lastSent = now;
+    if (state.accept) this.nextRecord(peer, state);
+    else if (state.proof) this.send(peer, 'proof', state.proof);
+    else this.send(peer, 'hello', state.hello);
   }
 
   nextRecord(peer, state) {
@@ -98,6 +101,7 @@ export class VenueExchange {
     const seq = BigInt(this.store.ack(self, peer)?.persistedThrough ?? '0') + 1n;
     if (seq - BigInt(a.fromSeq) >= BigInt(windowLimit)) {
       this.outgoing.delete(peer.id);
+      this.sendPending(peer, this.now());
       return;
     }
     const event = this.store.event(self, seq);
