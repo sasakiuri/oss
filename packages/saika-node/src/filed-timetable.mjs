@@ -1,15 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { validateRecord } from './wire.mjs';
 
-// Input is validated UTC. Dropping trailing zeroes preserves fractional precision across comparisons.
-function instant(value) {
-  const utc = value.slice(0, -1).toUpperCase().replace(' ', 'T');
-  const point = utc.indexOf('.');
-  if (point < 0) return utc;
-  let end = utc.length;
-  while (utc[end - 1] === '0') end--;
-  return utc.slice(0, end === point + 1 ? point : end);
-}
+import { utcInstantKey } from './utc-instant.mjs';
 
 const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -47,8 +39,8 @@ export function reviewFiledTimetable(record, scope) {
   for (const slot of slots) {
     if (scope.coverage === 'EVENTS' && !events.has(slot.eventId))
       throw new Error('The timetable includes an event outside the selected receipt.');
-    const start = instant(slot.startsAt),
-      end = instant(slot.endsAt);
+    const start = utcInstantKey(slot.startsAt),
+      end = utcInstantKey(slot.endsAt);
     if (end <= start) throw new Error('Each timetable slot must end after its start.');
     if (!people.has(slot.personId)) people.set(slot.personId, []);
     people.get(slot.personId).push({ slot, start, end });

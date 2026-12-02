@@ -1697,6 +1697,28 @@ with the destination `roundId`, an adopted `ruleRef` and the method specified by
 with that rule and cites the prior result revision. A mismatch returns `FILED_OPENING_SCORES_DIFFER`.
 A round without a matching clause requires official review.
 
+### Record a decision on a filed team roster
+
+Export the filed roster request from Director. Open an `ELIGIBILITY` case for the event with
+the Director request ID as the source receipt number. Attach the exact export as a `DOCUMENT`
+when filing or as an evidence submission included in the frozen case. The export identifies
+the submitted and proposed members, composition revision and original result credits.
+
+When the event uses the central registration time for a fixed deadline, the adopted authority
+policy can specify an `officeRosterRule` with the cited `ruleRef`, `deadlinePolicyId`,
+`filingClock: CENTRAL_RECEIPT_ENTRY` and `amendments: PROSPECTIVE_ONLY`. The authorized official
+files a manual decision with `officeRosterChange`, naming the request, document digest, event,
+team and base revision. An approval advances the paper composition by one revision for
+prospective use. A denial or a return for review retains the submitted revision. Issue an
+individual finding on a late filing. Unresolved timing, an unrelated source or a stale base
+prevents prospective approval.
+
+After the required notices have been received and the officer has reconciled the decision,
+use `archive.mjs roster-history ARCHIVE EVENT_ID TEAM_ID --sha256 LEDGER_SHA256`. The history
+identifies the deciding authority, deadline, central filing time, original members, resulting
+members and previously credited result IDs and teams. It retains denied requests alongside
+the approved revisions. An empty history or a decision under review returns status 2.
+
 ### Review the papers affected by a disqualification
 
 File a separate `RecordCaseReceipt` for each affected paper. The optional `eligibilityReview`

@@ -9,6 +9,7 @@ import { historicalNoticePolicy, pinNoticePolicy, recordDecisionNotice } from '.
 import { verifyCorrectedCopy } from './notice-copy-correction.mjs';
 import { entryOrder, recordEntryApplication } from './entry-decision-application.mjs';
 import { checkOfficeTimetableReview } from './office-timetable-review.mjs';
+import { checkOfficeRosterRuling, checkRosterIssue } from './office-roster-ruling.mjs';
 import { checkOfficeCopyDelivery, officeCopyDeliveryState } from './office-copy-delivery.mjs';
 import { applyPaperStay, reconcilePaperStay, stayedEffects } from './paper-effect-stays.mjs';
 import { applyReconsideration } from './reconsideration.mjs';
@@ -165,6 +166,8 @@ export class DeliberationStore {
       ) STRICT;
       CREATE TRIGGER IF NOT EXISTS preserve_procedure_command_update BEFORE UPDATE ON procedure_commands BEGIN SELECT RAISE(ABORT,'Immutable procedure command'); END;
       CREATE TRIGGER IF NOT EXISTS preserve_procedure_command_delete BEFORE DELETE ON procedure_commands BEGIN SELECT RAISE(ABORT,'Immutable procedure command'); END;
+      CREATE UNIQUE INDEX IF NOT EXISTS office_roster_edition ON procedure_records(workspace,json_extract(record,'$.meetId'),json_extract(record,'$.eventId'),json_extract(record,'$.teamId'),json_extract(record,'$.resultingRevision'))
+        WHERE kind='office-roster-dispositions' AND json_extract(record,'$.disposition')='APPROVE_PROSPECTIVE_CHANGE';
       CREATE INDEX IF NOT EXISTS procedure_case_index ON procedure_records(workspace,case_id,kind,id);
       CREATE TABLE IF NOT EXISTS procedure_case_changes (
         workspace TEXT NOT NULL, case_id TEXT NOT NULL, revision INTEGER NOT NULL, record TEXT NOT NULL CHECK(json_valid(record)),
@@ -1582,6 +1585,7 @@ export class DeliberationStore {
       requireCaseEffectAuthority(ctx, p);
       if (external && ctx.policy.officePostponementRule) throw new ApiError(409, 'OFFICE_POSTPONEMENT_RULE_REQUIRED');
       if (external && ctx.policy.officeTimetableRule) throw new ApiError(409, 'OFFICE_TIMETABLE_RULE_REQUIRED');
+      checkOfficeRosterRuling(this.db, this.blobs, actor, current, p, ctx.policy, bundle, external);
       checkOfficeTimetableReview(this.db, this.blobs, actor, current, p, policy, external);
       checkOfficeCopyDelivery(p, policy, manifest, this.clock());
       requireValue(hasDecisionBasis(p), 'DECISION_BASIS_REQUIRED');
@@ -1881,6 +1885,7 @@ export class DeliberationStore {
     );
   }
   #issue(w, actor, cmd, ctx, proposal, decidedByPersonIds, save) {
+    checkRosterIssue(this.db, w, proposal);
     const { commandId, payload: x } = cmd;
     const { current, policy, bundle } = ctx;
     requireCaseEffectAuthority(ctx, proposal);

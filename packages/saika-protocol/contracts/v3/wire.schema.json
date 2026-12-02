@@ -1252,6 +1252,30 @@
           "uniqueItems": true,
           "description": "External bodies designated for this procedure by the adopted event policy."
         },
+        "officeRosterRule": {
+          "type": "object",
+          "properties": {
+            "ruleRef": {
+              "$ref": "#/$defs/RuleRef"
+            },
+            "deadlinePolicyId": {
+              "$ref": "#/$defs/Id"
+            },
+            "filingClock": {
+              "const": "CENTRAL_RECEIPT_ENTRY"
+            },
+            "amendments": {
+              "const": "PROSPECTIVE_ONLY"
+            }
+          },
+          "required": [
+            "ruleRef",
+            "deadlinePolicyId",
+            "filingClock",
+            "amendments"
+          ],
+          "additionalProperties": false
+        },
         "officePostponementRule": {
           "$ref": "#/$defs/RuleRef"
         },
@@ -2718,6 +2742,47 @@
                 },
                 "automaticApplication": {
                   "const": false
+                },
+                "officeRosterChange": {
+                  "type": "object",
+                  "properties": {
+                    "requestId": {
+                      "$ref": "#/$defs/Id"
+                    },
+                    "documentDigest": {
+                      "$ref": "#/$defs/Digest"
+                    },
+                    "eventId": {
+                      "$ref": "#/$defs/Id"
+                    },
+                    "teamId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "baseRevision": {
+                      "$ref": "#/$defs/PositiveCounter"
+                    },
+                    "resultingRevision": {
+                      "$ref": "#/$defs/PositiveCounter"
+                    },
+                    "disposition": {
+                      "enum": [
+                        "APPROVE_PROSPECTIVE_CHANGE",
+                        "DENY_CHANGE",
+                        "RETURN_FOR_REVIEW"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "requestId",
+                    "documentDigest",
+                    "eventId",
+                    "teamId",
+                    "baseRevision",
+                    "resultingRevision",
+                    "disposition"
+                  ],
+                  "additionalProperties": false
                 },
                 "officePostponement": {
                   "type": "object",
