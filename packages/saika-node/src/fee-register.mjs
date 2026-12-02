@@ -110,7 +110,7 @@ export class FeeRegister {
     const pin = this.db
       .prepare('SELECT record FROM fee_movements WHERE workspace=? AND case_id=? AND currency=? LIMIT 1')
       .get(workspaceId, caseId, currency);
-    const { manifest, fee } = resolveCaseFee(
+    const { manifest, fee, resolutionId } = resolveCaseFee(
       this.db,
       workspaceId,
       filing,
@@ -154,6 +154,7 @@ export class FeeRegister {
       manifestDigest: authorityPayloadDigest(manifest),
       procedureBundleDigest: manifest.procedureBundleDigest,
       ruleRefs: fee.ruleRefs,
+      ...(resolutionId && { feeResolutionId: resolutionId }),
       ...proof,
     });
     this.db

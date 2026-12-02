@@ -7,6 +7,7 @@ import { containsScope, resolveAdoptedPolicy, verifyManifest } from './rule-mani
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 
 export { authorityPayloadDigest };
+export { historicalMandate } from './delegations.mjs';
 
 const operations = {
   ConfirmRuleManifest: 'rules',
@@ -27,6 +28,12 @@ function registrar(workspace, principal) {
 function evidence(refs) {
   if (!Array.isArray(refs) || !refs.length || refs.length > 64) throw new ApiError(403, 'AUTHORITY_EVIDENCE_REQUIRED');
   return refs.map((ref) => validateRecord('EvidenceRef', ref));
+}
+
+function validateResolutionDigests(values) {
+  if (!Array.isArray(values) || values.length > 128 || new Set(values).size !== values.length)
+    throw new ApiError(403, 'FEE_RESOLUTION_ATTESTATION_REQUIRED');
+  return values.map((value) => validateRecord('Digest', value));
 }
 
 export function approvedAction(workspace, principal, operation, payloadDigest, now, targetId) {
@@ -104,35 +111,19 @@ export function approvedAction(workspace, principal, operation, payloadDigest, n
     )
       throw new ApiError(403, 'VERIFIER_ATTESTATION_REQUIRED');
     approval.verifierAttestations = pin.verifierAttestations.map(
-      ({ appointmentId, personId, generation, evidenceRefs }) => ({
+      ({ appointmentId, personId, generation, evidenceRefs, feeResolutionDigests }) => ({
         appointmentId: validateRecord('Id', appointmentId),
         personId: validateRecord('Id', personId),
         generation: validateRecord('Counter', generation),
         evidenceRefs: evidence(evidenceRefs),
+        ...(operation === 'ConfirmRuleManifest' &&
+          feeResolutionDigests !== undefined && {
+            feeResolutionDigests: validateResolutionDigests(feeResolutionDigests),
+          }),
       }),
     );
   }
   return approval;
-}
-
-export function historicalMandate(db, workspace, scope, pin, from, through) {
-  const rows = db
-    .prepare(
-      "SELECT record,operation,CAST(version AS TEXT) AS generation FROM authority_registry WHERE workspace=? AND meet=? AND kind='appointments' AND id=? AND version>=? ORDER BY version LIMIT 2",
-    )
-    .all(workspace, scope.meetId, pin.appointmentId, BigInt(pin.generation));
-  const first = rows[0];
-  if (first?.generation !== pin.generation || first.operation !== 'RegisterOfficialAppointment')
-    throw new ApiError(409, 'HISTORICAL_AUTHORITY_UNCONFIRMED');
-  const a = JSON.parse(first.record);
-  let end = Date.parse(a.validUntil);
-  if (rows[1]) {
-    const next = JSON.parse(rows[1].record);
-    end = Math.min(end, Date.parse(next.endedAt ?? next.validFrom));
-  }
-  if (!containsScope(a.scope, scope) || Date.parse(a.validFrom) > from || through >= end)
-    throw new ApiError(409, 'HISTORICAL_AUTHORITY_UNCONFIRMED');
-  return a;
 }
 
 export function requireAppointment(
@@ -179,7 +170,7 @@ function draftBundle(bundle) {
     )
   )
     throw new ApiError(403, 'SCOPE_DENIED');
-  return [
+  const policyDocuments = [
     ...bundle.noticePolicies,
     ...bundle.deadlinePolicies,
     ...bundle.publicationPolicies,
@@ -189,6 +180,9 @@ function draftBundle(bundle) {
   ]
     .flatMap((policy) => [...(policy.ruleRefs ?? policy.finalityRuleRefs ?? []), ...(policy.waiverRuleRefs ?? [])])
     .map((ref) => ref.documentDigest);
+  return policyDocuments.concat(
+    (bundle.feeConflictResolutions ?? []).flatMap((r) => [r.authorityRule.documentDigest, r.decisionEvidence.digest]),
+  );
 }
 
 export class AuthorityRegistry {

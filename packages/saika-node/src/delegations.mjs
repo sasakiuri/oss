@@ -2,6 +2,26 @@
 import { containsScope, isAdoptedRuleRef } from './procedure-validation.mjs';
 import { ApiError, validateRecord } from './wire.mjs';
 
+export function historicalMandate(db, workspace, scope, pin, from, through) {
+  const rows = db
+    .prepare(
+      "SELECT record,operation,CAST(version AS TEXT) AS generation FROM authority_registry WHERE workspace=? AND meet=? AND kind='appointments' AND id=? AND version>=? ORDER BY version LIMIT 2",
+    )
+    .all(workspace, scope.meetId, pin.appointmentId, BigInt(pin.generation));
+  const first = rows[0];
+  if (first?.generation !== pin.generation || first.operation !== 'RegisterOfficialAppointment')
+    throw new ApiError(409, 'HISTORICAL_AUTHORITY_UNCONFIRMED');
+  const a = JSON.parse(first.record);
+  let end = Date.parse(a.validUntil);
+  if (rows[1]) {
+    const next = JSON.parse(rows[1].record);
+    end = Math.min(end, Date.parse(next.endedAt ?? next.validFrom));
+  }
+  if (!containsScope(a.scope, scope) || Date.parse(a.validFrom) > from || through >= end)
+    throw new ApiError(409, 'HISTORICAL_AUTHORITY_UNCONFIRMED');
+  return a;
+}
+
 function head(db, workspace, meet, kind, id) {
   const row = db
     .prepare(
