@@ -1149,6 +1149,25 @@ and a receipt retained by the office. Compare the verified `metadata.workspaceId
 and `metadata.meetId` with the independently retained service configuration. Restore
 that configuration and confirm the original database path before restarting the service.
 
+For a published individual qualification report, retain its exported HTML digest
+and publication ID separately. Preserve the verified office distribution (including
+its wire schema and renderer) and a compatible Node.js runtime with independently
+recorded package and runtime hashes. Keep these alongside the archive, outside its
+`snapshot` directory. Repeat this check offline at archival review and after media
+migration, using the retained binaries:
+
+```sh
+node packages/saika-node/src/archive.mjs verify ARCHIVE --sha256 LEDGER_SHA256 --publication PUBLICATION_ID --document-sha256 HTML_SHA256
+```
+
+The tool re-renders the issued edition from its frozen sources and adopted rule
+revision, verifies signed venue submissions with their archived public keys, and
+compares both the stored and reproduced report with the issued artifact. Keep the
+dated output with the independent receipt. The report lists the calculation bundle,
+rule document editions and clauses, schema and renderer digests and, for each signed
+submission, the SHA-256 fingerprint of its verification key. Unsigned submissions
+have a null fingerprint. The command opens no service and reads the snapshot in place.
+
 To practise offline, run the [recovery drill](src/recovery-drill.mjs) from the extracted distribution:
 
 ```sh

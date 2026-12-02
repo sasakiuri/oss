@@ -18,7 +18,7 @@ function rendererDigest(...files) {
 const informationRenderer = rendererDigest('./venue-bulletin.mjs');
 const qualificationRenderer = rendererDigest('./qualification-standings.mjs');
 const preliminaryRenderer = rendererDigest('./preliminary-standings.mjs', './qualification-standings.mjs');
-function rendererFor(cut) {
+export function rendererFor(cut) {
   if (cut.purpose === 'PRELIMINARY_RESULTS') return { digest: preliminaryRenderer, document: preliminaryStandings };
   if (cut.qualification) return { digest: qualificationRenderer, document: qualificationStandings };
   return { digest: informationRenderer, document: venueBulletin };

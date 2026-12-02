@@ -26,7 +26,7 @@ function snapshot(db, workspace, meet, kind, id, version = null) {
   return JSON.parse(row.record);
 }
 
-function readBundle(db, workspace, meet, digest) {
+export function readBundle(db, workspace, meet, digest) {
   const rows = db
     .prepare(
       `SELECT record FROM authority_registry WHERE workspace=? AND meet=? AND kind='procedure-bundles'

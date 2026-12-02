@@ -145,6 +145,18 @@ test('a caller-pinned archive digest detects a rollback to an otherwise valid sn
   assert.equal(receipt.archiveSha256, current.file.sha256);
 });
 
+test('publication verification only reports findings from the currently inspected ledger', async (t) => {
+  const f = await fixture(t);
+  const manifest = await createArchive(f.source, f.archive);
+  const id = randomUUID();
+  await writeFile(
+    join(f.archive, 'snapshot', 'manifest.json'),
+    JSON.stringify({ ...manifest, verifiedPublication: { publicationId: id } }),
+  );
+  assert.deepEqual(await verifyArchive(f.archive, manifest.file.sha256), manifest);
+  await assert.rejects(verifyArchive(f.archive, manifest.file.sha256, [], [], undefined, id), /no issued results/);
+});
+
 test('an administrator compares the current archive and ledger filesystems without qualifying independent storage', async (t) => {
   const f = await fixture(t);
   const manifest = await createArchive(f.source, f.archive);
