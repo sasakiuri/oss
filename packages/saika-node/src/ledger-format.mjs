@@ -108,6 +108,16 @@ export function bindServiceIdentity(db, { mode, profileId, recoverySourceIdentit
   throw new Error('Use a separate service identity with a different profile ID and TLS key for read-only access.');
 }
 
+function checkWalInstallation(filename, config) {
+  const db = new DatabaseSync(filename, { readOnly: true });
+  try {
+    db.exec('PRAGMA trusted_schema=OFF; BEGIN');
+    inspectInstallation(db, config);
+  } finally {
+    db.close();
+  }
+}
+
 /** Reject foreign files before taking a writer lease or opening their journals. */
 export function checkLedgerFile(config) {
   if (!uuid.test(config.workspaceId) || !uuid.test(config.meetId)) throw new Error('Invalid installation identity');
@@ -119,15 +129,34 @@ export function checkLedgerFile(config) {
     uri.searchParams.set('immutable', '1');
     uri.searchParams.set('mode', 'ro');
     const db = new DatabaseSync(uri.href, { readOnly: true });
+    let recognized = false;
+    let inspectWal = false;
     try {
       db.exec('PRAGMA trusted_schema=OFF');
-      if (!empty(db)) {
-        inspectInstallation(db, config);
-        return;
+      // The initial format stamp reaches the main file before WAL is enabled. Only open journals of a known format.
+      const stamped =
+        db.prepare('PRAGMA application_id').get().application_id === applicationId &&
+        db.prepare('PRAGMA user_version').get().user_version === userVersion;
+      const hasWal = () => stamped && existsSync(filename + '-wal');
+      inspectWal = hasWal();
+      if (!inspectWal) {
+        try {
+          if (!empty(db)) {
+            inspectInstallation(db, config);
+            recognized = true;
+          }
+        } catch (error) {
+          if (!hasWal()) throw error;
+          inspectWal = true;
+        }
+        inspectWal ||= hasWal();
       }
     } finally {
       db.close();
     }
+    // A checkpoint can change main-file pages while the writer owns the WAL. Read its schema in a SQLite transaction.
+    if (inspectWal) return checkWalInstallation(filename, config);
+    if (recognized) return;
   }
   // An apparently blank main file with an outstanding journal may belong to another application.
   if (config.mode !== 'ACTIVE' || ['-wal', '-shm', '-journal'].some((suffix) => existsSync(filename + suffix))) {
