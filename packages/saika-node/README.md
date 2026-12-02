@@ -150,7 +150,10 @@ the installation media. The enrollment CLI also uses OpenSSL.
 
 The [Japanese paper intake form](./deploy/paper-intake.html) opens in a browser
 without a network connection. Print copies for each receiving desk and enter
-its local contact details. Keep the paper number when recording the filing in Director.
+its local contact details. Use the handover table for the technical recovery
+contact, the appointed official for the ruling and the venue safety contact.
+Record who took responsibility, when, and which questions remain open. Keep the
+paper number when recording the filing in Director.
 
 An active writer records its operating system, architecture, Node executable and
 loaded SQLite build in its ledger. The record includes SQLite's version, source ID,
