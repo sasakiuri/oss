@@ -8,6 +8,15 @@ interface TeamRoster {
   composition: TeamResultDto['composition'];
 }
 
+export function teamEntryDetailsDiffer(left: TeamCompositionMember, right: TeamCompositionMember) {
+  return (
+    left.teamName !== right.teamName ||
+    left.nationCode !== right.nationCode ||
+    left.gender !== right.gender ||
+    left.entryStatus !== right.entryStatus
+  );
+}
+
 export function teamResultRosters(
   participants: readonly Participant[],
   versions: readonly FiledTeamComposition[],
@@ -34,7 +43,7 @@ export function teamResultRosters(
       nominated.add(participantId);
       const now = byId.get(participantId);
       if (!now) rosterChanges.push({ participantId, playerName, change: 'REMOVED' });
-      else if (member.gender !== now.gender || member.nationCode !== now.nationCode || member.teamName !== now.teamName)
+      else if (teamEntryDetailsDiffer(member, now))
         rosterChanges.push({ participantId, playerName, change: 'DETAILS_CHANGED' });
     }
     for (const { participantId, playerName } of live) {
