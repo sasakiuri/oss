@@ -395,7 +395,9 @@ node packages/saika-node/src/receipt-coverage-desk.mjs confirm --registrar regis
 node packages/saika-node/src/receipt-coverage-desk.mjs review --registrar registrar.json --coverage COVERAGE_UUID
 ```
 
-`confirm` には、窓口ごとの確認番号、役員の任命、署名済み資料を照合して承認したコマンドを渡します。紙の受付票が未入力なら、その番号を控え、窓口名を `unknownChannels` に残してください。`review` に `CHANGED` と表示された窓口では、記録した番号と現在の番号を照合してください。`PAPER_ATTESTED` は紙台帳を確認した時点の記録です。後から届いた申告は元の受領時刻で入力し、あらためて受付範囲を確認します。申告の受理や成績の公表は、それぞれの担当者が判断します。
+`confirm` には、窓口ごとの確認番号、役員の任命、署名済み資料を照合して承認したコマンドを渡します。紙の受付票が未入力なら、その番号を控え、窓口名を `unknownChannels` に残してください。担当者が交代しても、未入力の番号は台帳に残ります。窓口の受付票をすべて入力したと報告するには、残っている番号ごとに案件 ID を示してください。
+
+`review` の `PAPER_ATTESTED` は、紙台帳を確認した時点の記録です。同じ受付範囲で別の確認を記録すると、以前の紙台帳の表示は `CHANGED` になります。`CHANGED` と表示された窓口では、元の記録を残し、現在の台帳と照合してください。後から届いた申告は元の受領時刻で入力し、あらためて受付範囲を確認します。申告の受理や成績の公表は、それぞれの担当者が判断します。
 
 受付端末が使えないときに備え、事務用配布物の `packages/saika-node/deploy/paper-intake.html` をブラウザーで開いて印刷し、窓口の連絡先を記入しておきます。紙で申告を受けたら、受付番号、申告と受領の日時、時刻の根拠、原資料の保管先を記録してください。後日 Director に入力した担当者は、電子台帳の受付番号を用紙に追記します。
 
