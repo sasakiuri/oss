@@ -408,6 +408,14 @@ or bundle that you registered, pass its exact revision in the `revision` query p
 The collection lists current revisions registered by your account. An event's adoption
 continues to reference its pinned editions when a different registrar records a later revision.
 
+### Review an entrant for office duties in other events
+
+When the appointing authority relies on a domestic provision for duties outside an entrant’s own events, check the applicable clause and the complete entry list for that person at the meet. Upload the reviewed roster cut with meet-wide scope under the registrar’s evidence account. Its JSON contains the `meetId`, `personId`, UTC `asOf` timestamp and `enteredEventIds` array of all events entered by that person as of the cut.
+
+Include that upload’s digest in `compatibilityEvidenceRefs` with kind `SOURCE_SNAPSHOT`. In the local approval for `RegisterOfficialAppointment`, set `domesticAthleteReview` to the current `manifestId` and `manifestRevision`, the exact eligibility `ruleRef` cited in the appointment’s basis, and the `entrySnapshotDigest`. Submit the appointment ID as the command target. The registrar checks the JRSF manifest adopted for the appointment scope, the named person and every assigned event. Meet-wide appointments and assignments that include an entered event fail this review.
+
+The recording registrar can retrieve the decision at `GET /api/v3/resources/appointments/{id}/athlete-review?revision={generation}`. The response identifies the verifier, authority, assigned scope, applicable clause and roster digest. The roster cut reflects the time recorded in `asOf`. If entries or regulations change, review the appointment against the new sources and record the end or replacement of the mandate as applicable. An ended appointment’s original review remains available by generation.
+
 ### Register an official delegation
 
 The authority registrar checks the signed instrument and the clause adopted for the meet. Submit `RecordDelegation` with the instrument ID as `targetId`. Its payload names both appointments, the permitted functions, expiry, rule references and the evidence for the instrument. If you have already attached the instrument to the local approval, you can leave the payload’s evidence list empty. The local approval for that payload must include `delegationTerms` with these fields.

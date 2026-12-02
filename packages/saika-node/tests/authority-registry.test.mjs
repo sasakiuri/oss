@@ -387,6 +387,95 @@ test('adopts an exact policy and closed procedure at the event, with appointed v
   assert.throws(() => f.registry.resolvePolicy(f.workspace, randomUUID(), policy.policyId), {
     code: 'RULE_ADOPTION_REQUIRED',
   });
+  await t.test('checks a domestic dual appointment against the entered events of that person', () => {
+    const entry = randomUUID();
+    const duty = randomUUID();
+    const request = f.cmd('RegisterOfficialAppointment');
+    const candidate = request.payload.appointment;
+    Object.assign(candidate, {
+      appointmentId: randomUUID(),
+      personId: randomUUID(),
+      basis: [document],
+      scope: { ...f.scope, coverage: 'EVENTS', eventIds: [duty, entry] },
+    });
+    request.targetId = candidate.appointmentId;
+    const snapshot = {
+      meetId: f.meet,
+      personId: candidate.personId,
+      enteredEventIds: [entry],
+      asOf: new Date(now).toISOString(),
+    };
+    function retainedSnapshot(bytes, scope = f.scope) {
+      const upload = {
+        ...f.doc,
+        uploadId: randomUUID(),
+        scope,
+        expectedSize: String(bytes.length),
+        expectedDigest: 'sha256:' + createHash('sha256').update(bytes).digest('hex'),
+      };
+      f.blobs.begin(f.workspace, f.registrar.principalId, upload, '2026-06-02T12:00:00Z');
+      f.blobs.put(f.workspace, f.registrar.principalId, upload.uploadId, 0, bytes.length, bytes);
+      f.blobs.complete(f.workspace, f.registrar.principalId, upload);
+      return upload.expectedDigest;
+    }
+    function reviewOf(entrySnapshotDigest) {
+      return {
+        domesticAthleteReview: {
+          manifestId: manifest.manifestId,
+          manifestRevision: manifest.revision,
+          ruleRef: document,
+          entrySnapshotDigest,
+        },
+        compatibilityEvidenceRefs: [{ kind: 'SOURCE_SNAPSHOT', digest: entrySnapshotDigest }],
+      };
+    }
+    const approval = reviewOf(retainedSnapshot(Buffer.from(JSON.stringify(snapshot, null, 2))));
+    const { domesticAthleteReview } = approval;
+    f.approve(request, approval);
+    assert.throws(() => f.apply(request), { code: 'ATHLETE_DUTY_EVENTS_OVERLAP' });
+    assert.throws(() => f.registry.get(f.workspace, f.registrar, 'appointments', candidate.appointmentId), {
+      status: 404,
+    });
+    candidate.scope.eventIds = [duty];
+    const pin = f.approve(request, approval);
+    function refused(change, code) {
+      assert.throws(() => f.apply(request, { ...f.registrar, authorityApprovals: [{ ...pin, ...change }] }), { code });
+    }
+    assert.throws(() => f.apply({ ...request, targetId: randomUUID() }), { code: 'APPOINTMENT_ID_MISMATCH' });
+    for (const [changedSnapshot, code] of [
+      [{ ...snapshot, meetId: randomUUID() }, 'ENTRY_SNAPSHOT_MISMATCH'],
+      [{ ...snapshot, asOf: '2027-01-01T00:00:00Z' }, 'ENTRY_SNAPSHOT_MISMATCH'],
+      [{ ...snapshot, enteredEventIds: [] }, 'INVALID_RECORD'],
+      [{ ...snapshot, enteredEventIds: [entry, entry] }, 'INVALID_RECORD'],
+    ])
+      refused(reviewOf(retainedSnapshot(Buffer.from(JSON.stringify(changedSnapshot)))), code);
+    refused(reviewOf(retainedSnapshot(Buffer.from('private handwritten record'))), 'INVALID_ENTRY_SNAPSHOT');
+    refused(reviewOf(retainedSnapshot(Buffer.from(JSON.stringify(snapshot)), candidate.scope)), 'NOT_FOUND');
+    refused({ compatibilityEvidenceRefs: f.refs }, 'ENTRY_SNAPSHOT_REQUIRED');
+    refused(
+      { domesticAthleteReview: { ...domesticAthleteReview, manifestRevision: '0' } },
+      'ATHLETE_REVIEW_RULE_NOT_ADOPTED',
+    );
+    refused(
+      { domesticAthleteReview: { ...domesticAthleteReview, ruleRef: { ...document, clause: 'Unapproved clause' } } },
+      'ATHLETE_REVIEW_RULE_NOT_ADOPTED',
+    );
+    assert.equal(f.apply(request).id, candidate.appointmentId);
+    const receipt = f.registry.athleteReview(f.workspace, f.registrar, candidate.appointmentId, candidate.generation);
+    assert.deepEqual(receipt.review, domesticAthleteReview);
+    assert.equal(receipt.verifiedByPersonId, pin.verifiedByPersonId);
+    assert.deepEqual(receipt.dutyScope, candidate.scope);
+    assert.equal(receipt.personId, candidate.personId);
+    const generic = { ...pin };
+    delete generic.domesticAthleteReview;
+    assert.throws(() => f.apply(request, { ...f.registrar, authorityApprovals: [generic] }), {
+      code: 'ATHLETE_REVIEW_ALREADY_RECORDED',
+    });
+    const other = { ...f.registrar, principalId: randomUUID() };
+    assert.throws(() => f.registry.athleteReview(f.workspace, other, candidate.appointmentId, candidate.generation), {
+      status: 404,
+    });
+  });
   await t.test('a newer international document and draft procedure do not replace the adopted domestic edition', () => {
     const bytes = Buffer.from('Synthetic later international bulletin for the filing desk');
     const newer = {

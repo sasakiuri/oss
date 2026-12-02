@@ -14012,6 +14012,104 @@
         "authorityId"
       ],
       "additionalProperties": false
+    },
+    "AthleteEntrySnapshot": {
+      "type": "object",
+      "properties": {
+        "meetId": {
+          "$ref": "#/$defs/Id"
+        },
+        "personId": {
+          "$ref": "#/$defs/Id"
+        },
+        "asOf": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "enteredEventIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "Every event entered by this person in the meet as of the reviewed roster cut."
+        }
+      },
+      "required": [
+        "meetId",
+        "personId",
+        "asOf",
+        "enteredEventIds"
+      ],
+      "additionalProperties": false
+    },
+    "DomesticAthleteReview": {
+      "type": "object",
+      "properties": {
+        "manifestId": {
+          "$ref": "#/$defs/Id"
+        },
+        "manifestRevision": {
+          "$ref": "#/$defs/Counter"
+        },
+        "ruleRef": {
+          "$ref": "#/$defs/RuleRef"
+        },
+        "entrySnapshotDigest": {
+          "$ref": "#/$defs/Digest"
+        }
+      },
+      "required": [
+        "manifestId",
+        "manifestRevision",
+        "ruleRef",
+        "entrySnapshotDigest"
+      ],
+      "additionalProperties": false
+    },
+    "DomesticAthleteReviewRecord": {
+      "type": "object",
+      "properties": {
+        "appointmentId": {
+          "$ref": "#/$defs/Id"
+        },
+        "generation": {
+          "$ref": "#/$defs/Counter"
+        },
+        "personId": {
+          "$ref": "#/$defs/Id"
+        },
+        "dutyScope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "review": {
+          "$ref": "#/$defs/DomesticAthleteReview"
+        },
+        "authorityId": {
+          "$ref": "#/$defs/Id"
+        },
+        "verifiedByPersonId": {
+          "$ref": "#/$defs/Id"
+        },
+        "recordedByPrincipalId": {
+          "$ref": "#/$defs/Id"
+        },
+        "recordedAt": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "appointmentId",
+        "generation",
+        "personId",
+        "dutyScope",
+        "review",
+        "authorityId",
+        "verifiedByPersonId",
+        "recordedByPrincipalId",
+        "recordedAt"
+      ],
+      "additionalProperties": false
     }
   }
 }

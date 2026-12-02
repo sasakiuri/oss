@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+import { isDeepStrictEqual } from 'node:util';
+import { checkDomesticAthleteReview } from './athlete-appointment.mjs';
 import { delegationRecord, effectiveAppointment } from './delegations.mjs';
 import { authorityPayloadDigest } from './procedure-validation.mjs';
 import { containsScope, resolveAdoptedPolicy, verifyManifest } from './rule-manifest.mjs';
@@ -73,6 +75,8 @@ export function approvedAction(workspace, principal, operation, payloadDigest, n
   if (operation === 'RegisterOfficialAppointment') {
     approval.qualificationEvidenceRefs = evidence(pin.qualificationEvidenceRefs);
     approval.compatibilityEvidenceRefs = evidence(pin.compatibilityEvidenceRefs);
+    if (Object.hasOwn(pin, 'domesticAthleteReview'))
+      approval.domesticAthleteReview = validateRecord('DomesticAthleteReview', pin.domesticAthleteReview);
   }
   if (operation === 'ReleaseEvidenceHold') {
     if (pin.proceedingsCleared !== true || pin.retentionCleared !== true)
@@ -208,6 +212,8 @@ export class AuthorityRegistry {
     const digest = authorityPayloadDigest(payload);
     const now = this.clock();
     const approval = approvedAction(workspace, principal, operation, digest, now, command.targetId);
+    if (approval.domesticAthleteReview && command.targetId !== payload.appointment.appointmentId)
+      throw new ApiError(422, 'APPOINTMENT_ID_MISMATCH');
     const kind = operations[operation];
     const id =
       approval.delegationTerms?.delegationId ??
@@ -232,6 +238,11 @@ export class AuthorityRegistry {
       .get(workspace, kind, id, digest);
     if (previous) {
       if (previous.principal !== principal.principalId) throw new ApiError(409, 'REGISTRATION_ALREADY_RECORDED');
+      if (
+        operation === 'RegisterOfficialAppointment' &&
+        !isDeepStrictEqual(JSON.parse(previous.approval).domesticAthleteReview, approval.domesticAthleteReview)
+      )
+        throw new ApiError(409, 'ATHLETE_REVIEW_ALREADY_RECORDED');
       if (
         operation === 'RecordDelegation' &&
         authorityPayloadDigest(JSON.parse(previous.approval).delegationTerms) !==
@@ -282,6 +293,8 @@ export class AuthorityRegistry {
         throw new ApiError(403, 'APPOINTING_AUTHORITY_MISMATCH');
       if (Object.hasOwn(record, 'endedAt') || Object.hasOwn(record, 'endReason'))
         throw new ApiError(422, 'INVALID_APPOINTMENT_REGISTRATION');
+      if (approval.domesticAthleteReview)
+        checkDomesticAthleteReview(this.db, this.blobs, workspace, principal, record, approval, now);
       refs.push(...evidence(record.instrumentRefs));
       for (const basis of record.basis) documents.add(basis.documentDigest);
     } else {
@@ -330,7 +343,7 @@ export class AuthorityRegistry {
     return resolveAdoptedPolicy(this.db, workspace, meet, policyId);
   }
 
-  get(workspace, principal, kind, id, revision) {
+  #revision(workspace, principal, kind, id, revision) {
     registrar(workspace, principal);
     if (revision !== undefined && !['authority-policies', 'rules', 'appointments', 'procedure-bundles'].includes(kind))
       throw new ApiError(400, 'UNEXPECTED_REVISION');
@@ -339,12 +352,34 @@ export class AuthorityRegistry {
       this.available &&
       this.db
         .prepare(
-          `SELECT record FROM authority_registry r WHERE workspace=? AND meet=? AND kind=? AND id=? AND principal=?
+          `SELECT record,approval,recorded_at FROM authority_registry r WHERE workspace=? AND meet=? AND kind=? AND id=? AND principal=?
           AND version=COALESCE(?,(SELECT MAX(h.version) FROM authority_registry h WHERE h.workspace=r.workspace AND h.kind=r.kind AND h.id=r.id))`,
         )
         .get(workspace, principal.meetId, kind, id, principal.principalId, version);
     if (!row) throw new ApiError(404, 'NOT_FOUND');
-    return JSON.parse(row.record);
+    return row;
+  }
+
+  get(workspace, principal, kind, id, revision) {
+    return JSON.parse(this.#revision(workspace, principal, kind, id, revision).record);
+  }
+
+  athleteReview(workspace, principal, id, revision) {
+    const row = this.#revision(workspace, principal, 'appointments', id, revision);
+    const approval = JSON.parse(row.approval);
+    if (!approval.domesticAthleteReview) throw new ApiError(404, 'NOT_FOUND');
+    const appointment = JSON.parse(row.record);
+    return validateRecord('DomesticAthleteReviewRecord', {
+      appointmentId: id,
+      generation: appointment.generation,
+      personId: appointment.personId,
+      dutyScope: appointment.scope,
+      review: approval.domesticAthleteReview,
+      authorityId: approval.authorityId,
+      verifiedByPersonId: approval.verifiedByPersonId,
+      recordedByPrincipalId: approval.principalId,
+      recordedAt: row.recorded_at,
+    });
   }
 
   list(workspace, principal, kind, after, limit) {
