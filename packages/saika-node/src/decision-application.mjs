@@ -260,7 +260,7 @@ function applyLocalProcedure(
 }
 
 function manualOutcome(
-  { db, cmd, actor, decision, current, status, outbox, save, verifyEvidence, recordActor, now },
+  { db, cmd, actor, decision, current, status, outbox, get, save, verifyEvidence, recordActor, now },
   { issuedRevision, issuedDigest },
 ) {
   const { decisionId, proposal } = decision;
@@ -313,6 +313,29 @@ function manualOutcome(
       'MANUAL_RECONCILIATION_PROOF_REQUIRED',
       422,
     );
+    const change = effects.find((effect) => effect.effectId === receipt.effectId).payload.officeCopyDelivery;
+    if (change) {
+      const observed = Date.parse(attestation.observedAt);
+      requireValue(
+        Date.parse(change.validFrom) <= observed && observed < Date.parse(change.validUntil),
+        'OFFICE_COPY_DELIVERY_OUTSIDE_PERIOD',
+      );
+      const pin = get('decision-notice-policy', decisionId);
+      const served = new Set(
+        status.noticeIds.flatMap((id) => {
+          const notice = get('notices', id);
+          return notice.service?.event === 'RECEIVED' && Date.parse(notice.fact.occurredAt) <= observed
+            ? notice.recipientRefs
+            : [];
+        }),
+      );
+      requireValue(
+        status.noticeState === 'RECIPIENTS_CONFIRMED' &&
+          pin.recipientsKnown &&
+          pin.requiredRecipients.every((id) => served.has(id)),
+        'OFFICE_COPY_DELIVERY_NOTICE_REQUIRED',
+      );
+    }
   } else
     requireValue(receipt.resultingRevision === null && !receipt.manualReconciliation, 'APPLICATION_RECEIPT_MISMATCH');
   const effectRecords = records + " AND json_extract(record,'$.effectId')=?";

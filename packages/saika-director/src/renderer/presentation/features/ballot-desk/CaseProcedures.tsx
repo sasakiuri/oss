@@ -441,6 +441,25 @@ export function CaseProcedures({ session }: { session: BallotSession }) {
             ) : (
               <p>The original decision and its adopted appeal procedure require review.</p>
             ))}
+          {available?.officeCopyDelivery ? (
+            <section aria-label="Temporary document copy collection point">
+              <p>
+                Copy collection point · {available.officeCopyDelivery.change.fromDesk} →{' '}
+                {available.officeCopyDelivery.change.toDesk}
+              </p>
+              <p>At last load · {available.officeCopyDelivery.state.toLowerCase().replaceAll('_', ' ')}</p>
+              <p>
+                {available.officeCopyDelivery.change.validFrom} to {available.officeCopyDelivery.change.validUntil}
+              </p>
+              <p>
+                {available.officeCopyDelivery.change.ruleRef.edition} ·{' '}
+                {available.officeCopyDelivery.change.ruleRef.clause}
+              </p>
+              <p>{available.officeCopyDelivery.change.impact}</p>
+              <p>Recheck · {available.officeCopyDelivery.change.recheckCondition}</p>
+              <p className="break-all">Change digest · {available.officeCopyDelivery.change.changeDigest}</p>
+            </section>
+          ) : null}
           {available?.decisionEffectStatus && (
             <p role="status">
               Decision effects ·{' '}
