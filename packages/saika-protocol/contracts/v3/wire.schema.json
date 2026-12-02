@@ -17750,6 +17750,43 @@
       ],
       "additionalProperties": false
     },
+    "FiledAssessmentPaper": {
+      "type": "object",
+      "properties": {
+        "subjectDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "category": {
+          "enum": [
+            "COMMUNICATION",
+            "INTERPRETATION",
+            "PHYSICAL_INSPECTION",
+            "EVENT_APPROVAL"
+          ]
+        },
+        "finding": {
+          "enum": [
+            "SUPPORTED",
+            "NOT_SUPPORTED",
+            "INCONCLUSIVE"
+          ]
+        },
+        "sourceDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "examinedAt": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "subjectDigest",
+        "category",
+        "finding",
+        "sourceDigest",
+        "examinedAt"
+      ],
+      "additionalProperties": false
+    },
     "FiledSelectionDossier": {
       "type": "object",
       "properties": {

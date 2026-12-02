@@ -1818,6 +1818,20 @@ with the destination `roundId`, an adopted `ruleRef` and the method specified by
 with that rule and cites the prior result revision. A mismatch returns `FILED_OPENING_SCORES_DIFFER`.
 A round without a matching clause requires official review.
 
+### Review filed equipment assessments
+
+To inspect the filed assessment of one equipment or software edition, run
+`archive.mjs assessment-papers ARCHIVE CASE_ID SUBJECT_DIGEST --sha256 LEDGER_SHA256`.
+Use the SHA-256 of the assessed edition, with the `sha256:` prefix. The report lists
+communication, interpretation, physical inspection and event approval independently.
+It includes only the original receipt and party submissions in the specified case.
+For each finding, attach a `FiledAssessmentPaper` as
+`application/vnd.saika.assessment-paper+json` and its supporting original under the
+same filing account and scope. Cite both digests as `DOCUMENT` in that filing.
+The paper contains `subjectDigest`, `category`, `finding`, `sourceDigest` and
+`examinedAt`. A reported finding identifies its source and filing account.
+A missing report yields `NO_REPORT`. Differing findings retain all cited reports.
+
 ### Record a decision on a filed team roster
 
 Export the filed roster request from Director. Open an `ELIGIBILITY` case for the event with
