@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { expect, it } from 'vitest';
 import { SqliteTeamRosterRequests } from '@/main/modules/adjudication-cases/infra/SqliteTeamRosterRequests';
+import { AdjudicationCaseService } from '@/main/modules/adjudication-cases/application/AdjudicationCaseService';
+import { SqliteAdjudicationCaseRepository } from '@/main/modules/adjudication-cases/infra/SqliteAdjudicationCaseRepository';
 import { migratedDatabase, seedChampionship, seedEvent, seedParticipant } from '../../../../../helpers/database';
 
 it('files the reviewed version in one case, retaining its evidence when the roster changes again', () => {
@@ -50,6 +52,24 @@ it('files the reviewed version in one case, retaining its evidence when the rost
     expect(saved.basis.proposed.map((r) => r.participantId)).toEqual(['filed', 'replacement']);
     expect(saved.basis.resultSources).toEqual([{ participantId: 'filed', resultId: 'source', filedTeamId: teamId }]);
     db.prepare("UPDATE participants SET entry_status='OOC' WHERE id='replacement'").run();
+    const original = repo.filedDocument(request.id);
+    expect(JSON.parse(original.content.toString())).toEqual({
+      format: 'saika-team-roster-request',
+      version: 1,
+      receipt: saved,
+    });
+    expect(original.digest).toBe('sha256:' + createHash('sha256').update(original.content).digest('hex'));
+    expect(() => repo.filedDocument(randomUUID())).toThrow('No filed roster request');
+    const service = new AdjudicationCaseService(new SqliteAdjudicationCaseRepository(db), repo);
+    const note = { caseId: request.id, officialName: 'Clerk', statement: 'Filed for review' };
+    for (const type of ['RESOLVED', 'CLOSED', 'VOID'] as const) {
+      expect(() => service.appendEntry({ ...note, type, ruleReference: 'Submitted reference' })).toThrow(
+        'verified disposition',
+      );
+    }
+    expect(service.appendEntry({ ...note, type: 'NOTE' }).status).toBe('OPEN');
+    expect(service.appendEntry({ ...note, type: 'REFERRED' }).status).toBe('REFERRED');
+    expect(repo.filedDocument(request.id)).toEqual(original);
     expect(repo.preview(target).digest).not.toBe(request.expectedDigest);
     expect(repo.file(request)).toEqual(saved);
     expect(repo.findByCaseIds([request.id]).get(request.id)).toEqual(saved);

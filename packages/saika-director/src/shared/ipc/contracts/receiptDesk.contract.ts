@@ -230,7 +230,28 @@ const partyResult = z.discriminatedUnion('status', [
 export type PartyCommand = z.infer<typeof partyCommand>;
 export type ReceiptHistoryEntry = z.infer<typeof historyEntry>;
 export type PartyResult = z.infer<typeof partyResult>;
+const rosterCaseReview = deskReceipt
+  .pick({
+    caseId: true,
+    receiptNumber: true,
+    caseRevision: true,
+    lifecycle: true,
+    admissibility: true,
+    decisionHeadId: true,
+    closureRecord: true,
+  })
+  .extend({
+    documentDigest: evidence.shape.digest,
+    originalReceiptDigest: evidence.shape.digest,
+    evidenceEntryId: id.nullable(),
+    checkedAt: timestamp,
+  });
+export type RosterCaseReview = z.infer<typeof rosterCaseReview>;
 export const receiptDeskContract = defineContract('receiptDesk', {
+  reviewRosterCase: query(
+    z.object({ context: receiptDeskContext, localCaseId: id, centralCaseId: id, evidenceEntryId: id.nullable() }),
+    queryResponseSchema(rosterCaseReview),
+  ),
   history: query(
     z.object({ context: receiptDeskContext, caseId: id, after: id.nullable() }),
     queryResponseSchema(partyPage),

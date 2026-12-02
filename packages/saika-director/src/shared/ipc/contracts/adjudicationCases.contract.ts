@@ -116,7 +116,20 @@ export type LinkAdjudicationArtifactPayload = z.infer<typeof linkArtifact>;
 export type UnlinkAdjudicationArtifactPayload = z.infer<typeof unlinkArtifact>;
 export type AdjudicationCaseDto = z.infer<typeof adjudicationCase>;
 
+export function rosterDispositionRequiresDecision(type: AppendAdjudicationCaseEntryPayload['type']) {
+  return type === 'RESOLVED' || type === 'CLOSED' || type === 'VOID';
+}
+
 export const adjudicationCasesContract = defineContract('adjudicationCases', {
+  exportRosterRequest: command(
+    z.object({ caseId: uuid }),
+    commandDataResponseSchema(
+      z.discriminatedUnion('status', [
+        z.object({ status: z.literal('CANCELLED') }),
+        z.object({ status: z.literal('COMPLETED'), digest: z.string().regex(/^sha256:[0-9a-f]{64}$/) }),
+      ]),
+    ),
+  ),
   previewRosterRequest: query(teamRosterTarget, queryResponseSchema(rosterRequestPreview)),
   fileRosterRequest: command(rosterRequestInput, commandDataResponseSchema(filedRosterRequest)),
   list: query(scope, queryResponseSchema(z.array(adjudicationCase))),
