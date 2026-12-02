@@ -141,11 +141,13 @@ export class OperatorAccessService implements IpcInvocationMiddleware {
     return this.status(senderId);
   }
   async invoke<T>(invocation: IpcInvocation, next: () => Promise<T>): Promise<T> {
+    const officeQuery =
+      (invocation.namespace === 'resultsBooks' && invocation.operation === 'getWorkspace') ||
+      (invocation.namespace === 'resultPublication' && invocation.operation === 'getNoticeRegister');
     // Public displays keep reading; the safety-stop path must remain available even when signed out.
     if (
       invocation.namespace === 'operatorAccess' ||
-      (invocation.kind === 'query' &&
-        !(invocation.namespace === 'resultsBooks' && invocation.operation === 'getWorkspace')) ||
+      (invocation.kind === 'query' && !officeQuery) ||
       (invocation.namespace === 'mqtt' && invocation.operation === 'activateSafetyStop')
     )
       return next();

@@ -61,6 +61,14 @@ description: Director の成績確認・公表、得点修正、事故報告・�
 
 三姿勢の切り替え忘れによる無効弾（`NULLIFIED_POSITION_EXTRA`）も観測資料の確認対象です。未確認の間は成績公開を保留します。制御画面の「Target observation evidence」で対象資料を確認します。「Target observation review (N pending)」で担当者・根拠を付けて確認を記録してください。得点変更がなければ「No score change after official review」を使います。決勝の余分な射撃に対する ISSF 6.17.1.14(l) の減点は自動適用しません。Jury の判断がある場合は、確認とは別に [得点修正](#資料に基づいて得点を修正する) の `DEDUCTION` で記録します。
 
+### 公表した成績の配布を記録する
+
+予選は「Publication」、決勝は「Results final」で「Result distribution notices」を開きます。「Published edition」で公表した版、「Distribution channel」で連絡手段を選んでください。その経路での配布を大会が公式掲示と定めている場合は「Official posting on the designated channel」を選び、指定の根拠を入力します。選手への参考メールや観客に渡す控えには「Information copy」と表示されます。
+
+「Download recipient notice」で通知文を保存できます。通知文には公表の目的、版番号、公表 ID、成績一覧の版、連絡手段、配布区分（公式掲示または参考配布）、確認時点の状態が入ります。メール本文や印刷物に使い、必要に応じて同じ版の成績一覧を添えてください。
+
+Director で保存した通知文には「Notice file SHA-256」に照合用の値が入ります。別の時に保存した通知文は、そのファイルの SHA-256 を入力してください。事務局が別途作成した通知では空欄にします。実際に配布したら、受取人、配布日時、送信控えや掲示記録の参照を入力し、「Record completed delivery」を押します。古いメールを差し替えた場合は元の配布記録を開き、「Copy follow-up」で「Replacement sent」と差し替え先の版を選びます。回収できない印刷物には「Copy cannot be recovered」を選んでください。対応した日時と記録の参照を入力し、「Record follow-up」で保存します。
+
 ### RTS 照合と承認を記録する
 
 予選・決勝とも、種目の「Results」→「RTS verification」を開きます。表示された対象成績を、標的の印刷物や独立した記憶元の記録と照合します。

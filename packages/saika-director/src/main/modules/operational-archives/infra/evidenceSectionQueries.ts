@@ -41,6 +41,8 @@ const DIRECT_EVENT_TABLES = [
   'result_verification_checks',
   'result_list_approval_entries',
   'result_publication_entries',
+  'result_notice_records',
+  'result_notice_files',
   'publication_review_policies',
   'final_result_declarations',
   'final_placement_review_entries',
