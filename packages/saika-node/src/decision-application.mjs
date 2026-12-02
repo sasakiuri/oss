@@ -20,7 +20,7 @@ export function applyDecisionEffects(context) {
     effect = proposal.effects[0];
   requireValue(
     decision.statusAtRecord === 'ISSUED' &&
-      decision.recordOrigin === 'NATIVE_ISSUANCE' &&
+      ['NATIVE_ISSUANCE', 'VERIFIED_EXTERNAL_FACT'].includes(decision.recordOrigin) &&
       current.decisionHeadId === decisionId &&
       current.lifecycle === 'DECIDED' &&
       (effect.kind === 'SET_ADMISSIBILITY'

@@ -32,5 +32,6 @@
   "fee-movements": "FeeMovementRecord",
   "officials-reports": "OfficialsReportRecord",
   "report-dispatches": "ReportDispatchRecord",
-  "delegations": "DelegationRecord"
+  "delegations": "DelegationRecord",
+  "external-verifications": "ExternalDecisionVerification"
 }

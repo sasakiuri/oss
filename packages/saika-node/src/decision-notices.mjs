@@ -56,6 +56,7 @@ export function historicalNoticePolicy(db, workspace, decision, receipt) {
 export function recordDecisionNotice({
   notice,
   decision,
+  issuedThrough,
   pin,
   previous,
   status,
@@ -102,7 +103,7 @@ export function recordDecisionNotice({
   );
   check(
     notice.fact.occurredAt &&
-      Date.parse(notice.fact.occurredAt) >= Date.parse(decision.issuedAt.occurredAt) &&
+      Date.parse(notice.fact.occurredAt) >= Date.parse(issuedThrough) &&
       Date.parse(notice.fact.occurredAt) <= now,
     'NOTICE_TIME_INVALID',
   );
