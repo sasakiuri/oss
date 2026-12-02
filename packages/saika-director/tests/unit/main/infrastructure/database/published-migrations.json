@@ -562,5 +562,11 @@
     "name": "results_book_reservations",
     "file": "096_results_book_reservations.ts",
     "sha256": "009111e0da1bf755d38cece89e0a32d362b41ed4552233930071b2ebba388a31"
+  },
+  {
+    "version": 97,
+    "name": "results_book_pdf_proofs",
+    "file": "097_results_book_pdf_proofs.ts",
+    "sha256": "2ce016ee5fcfb68a34edb32e1effcf4b688ef11432fe806429c60c5c005f8f8b"
   }
 ]

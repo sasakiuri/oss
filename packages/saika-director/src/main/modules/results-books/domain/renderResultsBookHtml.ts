@@ -7,6 +7,8 @@ export function renderResultsBookHtml(document: Row): string {
   const championship = row(document.championship);
   const certification = row(document.resultsCertification);
   const version = row(document.publicationVersion);
+  const prepared = typeof certification.preparedAt === 'string';
+  const date = prepared ? certification.preparedAt : certification.finalizedAt;
   const sections: Array<readonly [string, string]> = [
     ['certification', 'Results Certification'],
     ['officials', 'Competition Officials'],
@@ -31,13 +33,13 @@ td { white-space: pre-wrap; } tr { break-inside: avoid; } thead { display: table
 .muted { color: #526170; } .revision { font-size: 11px; overflow-wrap: anywhere; } .event + .event { break-before: page; }
 @media print { body { margin: 0; padding: 0; font-size: 10pt; max-width: none; } table { font-size: 8pt; } a { color: inherit; text-decoration: none; } nav { break-after: page; } }
 </style></head><body>
-<header><p class="muted">Certified Results Book · Version ${escape(version.number)}</p>
+<header><p class="muted">${prepared ? 'Results Book' : 'Certified Results Book'} · Version ${escape(version.number)}</p>
 <h1>${escape(championship.name)}</h1><p>${escape(championship.date)} · ${escape(championship.venue)}</p>
-<p class="revision">${escape(document.ruleReference)} · Certified <time datetime="${escape(certification.finalizedAt)}">${escape(certification.finalizedAt)}</time></p>
+<p class="revision">${escape(document.ruleReference)} · ${prepared ? 'PDF prepared' : 'Certified'} <time datetime="${escape(date)}">${escape(date)}</time></p>
 <p class="muted">For corrections issued after certification, check the edition with the event office.</p></header>
 <nav aria-label="Contents"><h2>Contents</h2><ol>${sections.map(([id, name]) => `<li><a href="#${id}">${name}</a></li>`).join('')}</ol></nav>
 <section id="certification"><h2>Results Certification</h2>
-<p>Certified by ${escape(certification.finalizedBy)} · ${escape(certification.finalizedAt)}</p>
+<p>${prepared ? 'Certification statement' : 'Certified'} by ${escape(certification.finalizedBy)} · ${escape(date)}</p>
 <p>${escape(certification.statement)}</p>
 ${table(
   rows(certification.signatures).map((signature) => ({
@@ -128,7 +130,7 @@ ${table(
 <p class="revision">Result revision: ${escape(event.snapshotRevision)}<br>Rule Pack: ${escape(event.rulePackId)} · ${escape(event.rulePackFingerprint)}</p></article>`,
     )
     .join('')}</section>
-<footer><p class="revision">This document presents certified version ${escape(version.number)}. Later corrections are issued as separate versions. Signature entries record official confirmations; they are not cryptographic signatures.</p></footer>
+<footer><p class="revision">${prepared ? `Version ${escape(version.number)}. Confirm certification of this PDF with the event office using the book ID.` : `This document presents certified version ${escape(version.number)}.`} Later corrections are issued as separate versions. Signature entries record official confirmations; they are not cryptographic signatures.</p></footer>
 </body></html>`;
 }
 

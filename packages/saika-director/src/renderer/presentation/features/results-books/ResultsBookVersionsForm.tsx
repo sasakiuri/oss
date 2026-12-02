@@ -21,7 +21,7 @@ const exportStatus = {
 interface ResultsBookVersionsFormProps {
   books: ResultsBookDto[] | undefined;
   busy: boolean;
-  commands: Pick<ResultsBookCommands, 'generateBook' | 'signBook' | 'finalizeBook' | 'exportBook'>;
+  commands: Pick<ResultsBookCommands, 'generateBook' | 'signBook' | 'prepareBookPdf' | 'finalizeBook' | 'exportBook'>;
 }
 
 /** Generates Results Book versions, records their signatures, certifies and exports them. */
@@ -44,13 +44,6 @@ export function ResultsBookVersionsForm({ books, busy, commands }: ResultsBookVe
       appointmentId,
       statement: signatureStatement.trim(),
       ...officialSigningRequest(signatureMethod, signatureRecorder, signatureEvidence),
-    });
-
-  const finalizeBook = (bookId: string) =>
-    commands.finalizeBook({
-      bookId,
-      officialName: finalizedBy.trim(),
-      statement: finalizationStatement.trim(),
     });
 
   return (
@@ -102,6 +95,7 @@ export function ResultsBookVersionsForm({ books, busy, commands }: ResultsBookVe
       </Button>
       <ul className="mt-3 space-y-3">
         {[...(books ?? [])].reverse().map((book) => {
+          const proof = book.pdfProof;
           const signedAppointments = new Set(book.signatures.map((signature) => signature.appointmentId));
           const allSigned = book.requiredSigners.every((signer) => signedAppointments.has(signer.appointmentId));
           return (
@@ -113,20 +107,44 @@ export function ResultsBookVersionsForm({ books, busy, commands }: ResultsBookVe
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {book.status === 'DRAFT' && (
-                    <Button
-                      size="sm"
-                      disabled={
-                        busy ||
-                        book.findings.length > 0 ||
-                        !book.signerAppointmentsCurrent ||
-                        !allSigned ||
-                        !finalizedBy.trim() ||
-                        !finalizationStatement.trim()
-                      }
-                      onClick={() => void finalizeBook(book.id)}
-                    >
-                      Certify
-                    </Button>
+                    <>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={
+                          busy ||
+                          book.findings.length > 0 ||
+                          !book.signerAppointmentsCurrent ||
+                          !allSigned ||
+                          (!proof && (!finalizedBy.trim() || !finalizationStatement.trim()))
+                        }
+                        onClick={() =>
+                          void commands.prepareBookPdf({
+                            bookId: book.id,
+                            officialName: proof?.officialName ?? finalizedBy.trim(),
+                            statement: proof?.statement ?? finalizationStatement.trim(),
+                          })
+                        }
+                      >
+                        Save PDF for review
+                      </Button>
+                      {proof?.reviewSavedAt && (
+                        <Button
+                          size="sm"
+                          disabled={busy || !book.signerAppointmentsCurrent || !allSigned}
+                          onClick={() =>
+                            void commands.finalizeBook({
+                              bookId: book.id,
+                              officialName: proof.officialName,
+                              statement: proof.statement,
+                              pdfSha256: proof.sha256,
+                            })
+                          }
+                        >
+                          Certify
+                        </Button>
+                      )}
+                    </>
                   )}
                   {book.status === 'CERTIFIED' && (
                     <>
@@ -146,14 +164,24 @@ export function ResultsBookVersionsForm({ books, busy, commands }: ResultsBookVe
                 </div>
               </div>
               <p className="mt-1 break-all text-vscode-text-muted">Book ID {book.id}</p>
+              {proof && (
+                <div className="mt-1 text-vscode-text-muted">
+                  <p className="break-all">PDF SHA-256 {proof.sha256}</p>
+                  {book.status === 'DRAFT' && (
+                    <p>
+                      {proof.officialName} · {proof.statement}
+                    </p>
+                  )}
+                </div>
+              )}
               {book.exports.length > 0 && (
                 <details className="mt-2">
                   <summary>Export history ({book.exports.length})</summary>
                   <ul className="mt-1 space-y-1">
                     {book.exports.map((attempt) => (
                       <li key={attempt.id}>
-                        {attempt.format} · {exportStatus[attempt.status]} ·{' '}
-                        {new Date(attempt.startedAt).toLocaleString()}
+                        {attempt.purpose === 'REVIEW' ? 'Review PDF' : attempt.format} · {exportStatus[attempt.status]}{' '}
+                        · {new Date(attempt.startedAt).toLocaleString()}
                         {attempt.error && ` · ${attempt.error}`}
                         {attempt.sha256 && <code className="block break-all">SHA-256 {attempt.sha256}</code>}
                       </li>

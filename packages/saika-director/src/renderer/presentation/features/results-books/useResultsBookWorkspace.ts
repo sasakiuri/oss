@@ -23,6 +23,7 @@ export interface ResultsBookCommands {
   appendRecordClaimEntry: (input: Input<typeof resultsBooksService.appendRecordClaimEntry>) => Promise<boolean>;
   generateBook: (input: Input<typeof resultsBooksService.generateBook>) => Promise<boolean>;
   signBook: (input: Input<typeof resultsBooksService.signBook>) => Promise<boolean>;
+  prepareBookPdf: (input: Input<typeof resultsBooksService.prepareBookPdf>) => Promise<boolean>;
   finalizeBook: (input: Input<typeof resultsBooksService.finalizeBook>) => Promise<boolean>;
   exportBook: (bookId: string, format: 'JSON' | 'HTML' | 'PDF') => Promise<boolean>;
 }
@@ -80,6 +81,15 @@ export function useResultsBookWorkspace(championshipId: string) {
       mutate(() => resultsBooksService.appendRecordClaimEntry({ championshipId, ...input })),
     generateBook: (input) => mutate(() => resultsBooksService.generateBook({ championshipId, ...input })),
     signBook: (input) => mutate(() => resultsBooksService.signBook({ championshipId, ...input })),
+    prepareBookPdf: (input) =>
+      run(async () => {
+        try {
+          setWorkspace(unwrap(await resultsBooksService.prepareBookPdf({ championshipId, ...input })));
+        } catch (error) {
+          await load();
+          throw error;
+        }
+      }),
     finalizeBook: (input) => mutate(() => resultsBooksService.finalizeBook({ championshipId, ...input })),
     exportBook: (bookId, format) =>
       run(async () => {

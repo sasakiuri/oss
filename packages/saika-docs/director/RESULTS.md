@@ -260,18 +260,19 @@ Saika は次の構成条件を検査します。
 1. 「Generate, certify and export Results Book」で作成者を入力し、「Generate book version」を押す。
 2. 表示された未完了項目を確認する。元の成績や登録情報を修正した場合は、新しい版を作成する。
 3. 「Signer statement」を入力し、必要な署名を「Sign」または「Record signature」で記録する。「Personal signature」は関連付けた本人がサインインして実行する。外部で取得した署名を記録する場合は「Record an external signature」を選び、記録者と署名済み資料の参照を入力する。
-4. 確認者と確認文を入力して「Certify」を押し、`CERTIFIED` を確認する。
-5. 「Export HTML」、「Export PDF」、「Export JSON」から選んで保存し、出力した版と内容を確認する。
+4. 確認者と確認文を入力して「Save PDF for review」で校正用 PDF を保存する。内容と版番号を確認し、ファイルの SHA-256 を画面の「PDF SHA-256」と照合する。確認文や内容を直す場合は新しい版を作成する。
+5. 照合した版の「Certify」を押し、`CERTIFIED` を確認する。
+6. 「Export HTML」、「Export PDF」、「Export JSON」から選んで保存し、出力した版と内容を確認する。
 
 認証前に署名役員の任命が変わると、その版には「Signer appointments changed」と表示されます。同じ人を再任した場合も、新しい版を作成し、必要な役員全員から署名を集め直してください。以前の署名は元の版で確認できます。
 
-保存結果は各版の「Export history」で確認できます。失敗した行には「Failed」と理由が表示されます。再出力するときはその版の「Export PDF」などを押してください。正常に保存できた行には「Saved」とファイルの SHA-256 が表示されます。「Completion unconfirmed」のまま Director が終了した場合は、保存先のファイルを確認してください。
+保存結果は各版の「Export history」で確認できます。校正用 PDF の作成・保存は「Review PDF」と表示されます。失敗した行には「Failed」と理由が表示されます。校正用 PDF を再保存するには「Save PDF for review」を、配布用 PDF を再保存するには「Export PDF」を押してください。正常に保存できた行には「Saved」とファイルの SHA-256 が表示されます。「Completion unconfirmed」のまま Director が終了した場合は、保存先のファイルを確認してください。
 
 役員の氏名や所属を探すには、保存した HTML をブラウザーで開き、ページ内検索に登録時の表記を入力してください。
 
 冊子の作成を始めると、その大会の版番号が予約されます。途中で作成が止まると、その番号は欠番になります。署名前に版番号と「Book ID」を確認してください。配布用 PDF では「Results Certification」で同じ ID と版番号を照合できます。
 
-保存した HTML・PDF には、表紙に冊子の版番号と認証時刻が残ります。後日開くときは、その版番号を大会事務局に伝えて訂正版の有無を確認してください。掲示画面で更新が途切れたときは、「Last successful update」と「Result list revision」で最後に取得した成績一覧を特定できます。
+新しく認証した版の「Export PDF」では、校正用 PDF とバイト単位で同じファイルを保存します。PDF の「PDF prepared」は校正用 PDF の作成時刻です。認証時刻は HTML の表紙または JSON で確認できます。この機能の導入前に認証された版では、保存済みの冊子データから PDF を再生成します。後日、訂正版の有無を確認するには、その版番号を大会事務局に伝えてください。掲示画面の更新が途切れた場合は、「Last successful update」と「Result list revision」で最後に取得した成績一覧を特定できます。
 
 サインインを必須にしない運用で、未サインインのまま「Personal signature」を使うと手動確認として記録されます。外部署名も本人のサインインとは区別して保存されます。
 

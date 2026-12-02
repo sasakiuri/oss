@@ -1900,8 +1900,9 @@ CREATE TABLE results (
 
 CREATE TABLE results_book_exports (
         id TEXT PRIMARY KEY NOT NULL,
-        book_id TEXT NOT NULL REFERENCES results_book_finalizations(book_id),
+        book_id TEXT NOT NULL REFERENCES results_book_versions(id),
         format TEXT NOT NULL CHECK (format IN ('HTML', 'PDF', 'JSON')),
+        purpose TEXT NOT NULL CHECK (purpose IN ('REVIEW','DISTRIBUTION')),
         started_at TEXT NOT NULL,
         status TEXT NOT NULL DEFAULT 'UNCONFIRMED' CHECK (status IN ('UNCONFIRMED', 'FAILED', 'SUCCEEDED', 'CANCELLED')),
         error TEXT,
@@ -1918,6 +1919,17 @@ CREATE TABLE results_book_finalizations (
         statement TEXT NOT NULL,
         official_name TEXT NOT NULL,
         finalized_at TEXT NOT NULL
+      , pdf_sha256 TEXT);
+
+CREATE TABLE results_book_pdf_proofs (
+        book_id TEXT PRIMARY KEY NOT NULL REFERENCES results_book_versions(id),
+        sha256 TEXT NOT NULL CHECK (length(sha256) = 64),
+        renderer_digest TEXT NOT NULL CHECK (length(renderer_digest) = 64),
+        pdf BLOB NOT NULL CHECK (length(pdf) > 0),
+        official_name TEXT NOT NULL,
+        statement TEXT NOT NULL,
+        prepared_at TEXT NOT NULL,
+        review_saved_at TEXT
       );
 
 CREATE TABLE results_book_reservations (
@@ -3001,11 +3013,27 @@ CREATE TRIGGER trg_result_publication_entries_no_update
         SELECT RAISE(ABORT, 'Result publication entries are append-only');
       END;
 
+CREATE TRIGGER trg_results_book_certified_pdf BEFORE INSERT ON results_book_finalizations
+      WHEN NOT EXISTS (
+        SELECT 1 FROM results_book_pdf_proofs WHERE book_id = NEW.book_id AND sha256 = NEW.pdf_sha256
+          AND review_saved_at IS NOT NULL AND official_name = NEW.official_name AND statement = NEW.statement
+      ) BEGIN SELECT RAISE(ABORT, 'PDF proof does not match certification'); END;
+
+CREATE TRIGGER trg_results_book_distribution_certified BEFORE INSERT ON results_book_exports
+      WHEN NEW.purpose = 'DISTRIBUTION' AND NOT EXISTS (SELECT 1 FROM results_book_finalizations WHERE book_id = NEW.book_id)
+      BEGIN SELECT RAISE(ABORT, 'A certified Results Book is required'); END;
+
 CREATE TRIGGER trg_results_book_finalizations_no_delete BEFORE DELETE ON results_book_finalizations
       BEGIN SELECT RAISE(ABORT, 'Results Book finalizations are append-only'); END;
 
 CREATE TRIGGER trg_results_book_finalizations_no_update BEFORE UPDATE ON results_book_finalizations
       BEGIN SELECT RAISE(ABORT, 'Results Book finalizations are append-only'); END;
+
+CREATE TRIGGER trg_results_book_pdf_no_change BEFORE UPDATE OF book_id, sha256, renderer_digest, pdf, official_name, statement, prepared_at ON results_book_pdf_proofs
+      BEGIN SELECT RAISE(ABORT, 'Immutable PDF proof'); END;
+
+CREATE TRIGGER trg_results_book_pdf_no_delete BEFORE DELETE ON results_book_pdf_proofs
+      BEGIN SELECT RAISE(ABORT, 'Immutable PDF proof'); END;
 
 CREATE TRIGGER trg_results_book_signatures_no_delete BEFORE DELETE ON results_book_signatures
       BEGIN SELECT RAISE(ABORT, 'Results Book signatures are append-only'); END;
