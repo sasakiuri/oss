@@ -119,3 +119,31 @@ it('keeps external identifiers opaque while comparing normalized display and off
   expect(() => apply('externalRowId,playerName\n1,"unclosed')).toThrow(/unterminated/);
   expect(desk.history({ eventId }).imports).toHaveLength(1);
 });
+
+it('keeps a filed classification and rolls back the other CSV rows when its change requires an eligibility decision', () => {
+  const initial = 'externalRowId,playerName,affiliation,entryStatus\na,A,Club A,COMPETING\nb,B,Club B,RPO';
+  apply(initial);
+  const participant = db
+    .prepare("SELECT id FROM participants WHERE roster_row_id='b' AND event_id=?")
+    .pluck()
+    .get(eventId);
+  db.prepare(
+    "INSERT INTO results(id,event_id,participant_id,player_name,relay_number,total_score,shots_detail) VALUES(?,?,?,'B',1,100,'[]')",
+  ).run(randomUUID(), eventId, participant);
+  const before = imported();
+  const proposal = initial.replace('Club A,COMPETING', 'New club,COMPETING').replace('Club B,RPO', 'Club B,OOC');
+  expect(() => apply(proposal)).toThrow(/file an eligibility case/i);
+  expect(imported()).toEqual(before);
+  expect(desk.history({ eventId }).imports).toHaveLength(1);
+  expect(
+    db
+      .prepare('SELECT entry_status FROM filed_qualification_entry_statuses WHERE participant_id=?')
+      .pluck()
+      .get(participant),
+  ).toBe('RPO');
+  const allowed = initial.replace('Club A,COMPETING', 'Club A,OOC');
+  apply(allowed);
+  expect(
+    db.prepare("SELECT entry_status FROM participants WHERE roster_row_id='a' AND event_id=?").pluck().get(eventId),
+  ).toBe('OOC');
+});

@@ -35,6 +35,7 @@ const DIRECT_EVENT_TABLES = [
   'participants',
   'participant_roster_imports',
   'filed_team_entries',
+  'filed_qualification_entry_statuses',
   'team_composition_versions',
   'team_composition_members',
   'team_roster_requests',

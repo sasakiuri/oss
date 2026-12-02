@@ -622,5 +622,11 @@
     "name": "results_book_awards",
     "file": "106_results_book_awards.ts",
     "sha256": "3782bf16954e869ade72b33d7b288403ef78a10e06949d35aaca9490ba76f03c"
+  },
+  {
+    "version": 107,
+    "name": "filed_qualification_entry_statuses",
+    "file": "107_filed_qualification_entry_statuses.ts",
+    "sha256": "697ec1cd47e479070639d9affc993230bed637b6941224da1d605dfa524dc6a6"
   }
 ]
