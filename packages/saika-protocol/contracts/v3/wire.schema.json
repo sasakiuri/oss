@@ -12510,6 +12510,32 @@
             "service"
           ],
           "additionalProperties": false
+        },
+        "entryApplicationReview": {
+          "type": "object",
+          "properties": {
+            "pendingEntryIds": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Id"
+              },
+              "uniqueItems": true,
+              "maxItems": 1000
+            },
+            "changedEntryIds": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Id"
+              },
+              "uniqueItems": true,
+              "maxItems": 1000
+            }
+          },
+          "required": [
+            "pendingEntryIds",
+            "changedEntryIds"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -14860,6 +14886,9 @@
                 "minItems": 0,
                 "maxItems": 10000,
                 "uniqueItems": true
+              },
+              "resultOwner": {
+                "$ref": "#/$defs/VenueResultOwner"
               }
             },
             "required": [
@@ -14944,6 +14973,9 @@
               },
               "qualification": {
                 "$ref": "#/$defs/VenueQualificationResult"
+              },
+              "decisionApplication": {
+                "$ref": "#/$defs/ApplicationReceipt"
               }
             },
             "required": [
@@ -15047,6 +15079,9 @@
           },
           "minItems": 1,
           "maxItems": 256
+        },
+        "resultOwner": {
+          "$ref": "#/$defs/VenueResultOwner"
         }
       },
       "required": [
@@ -15875,6 +15910,22 @@
         "resultRelease",
         "publicationPurpose"
       ]
+    },
+    "VenueResultOwner": {
+      "type": "object",
+      "properties": {
+        "nodeId": {
+          "$ref": "#/$defs/Id"
+        },
+        "epoch": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "nodeId",
+        "epoch"
+      ],
+      "additionalProperties": false
     }
   }
 }

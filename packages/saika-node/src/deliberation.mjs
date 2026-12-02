@@ -6,10 +6,11 @@ import { isDeepStrictEqual } from 'node:util';
 import { createHash } from 'node:crypto';
 import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
 import { historicalNoticePolicy, pinNoticePolicy, recordDecisionNotice } from './decision-notices.mjs';
+import { recordEntryApplication } from './entry-decision-application.mjs';
 import { applyDecisionEffects } from './decision-application.mjs';
 import {
   applicationConfirmed,
-  canCloseManualCase,
+  canCloseResolvedCase,
   hasPendingReview,
   recordCaseDisposition,
 } from './case-disposition.mjs';
@@ -112,13 +113,24 @@ function finalityProposal(proposal, { current, finalityReview, appeal }) {
 export class DeliberationStore {
   constructor(
     db,
-    { entries, blobs, resolvePolicy, readOnly = false, ownerNodeId, ownerEpoch, clock = Date.now, onCaseRevision },
+    {
+      entries,
+      blobs,
+      venueResults,
+      resolvePolicy,
+      readOnly = false,
+      ownerNodeId,
+      ownerEpoch,
+      clock = Date.now,
+      onCaseRevision,
+    },
   ) {
     Object.assign(this, {
       db,
       entries,
       blobs,
       resolvePolicy,
+      venueResults,
       readOnly,
       ownerNodeId,
       ownerEpoch,
@@ -395,6 +407,20 @@ export class DeliberationStore {
         policy.requiredSeats.every((seat) => seat.count === 1 && seat.role === app.role),
     );
   }
+  #currentTargets(w, proposal, current) {
+    if (proposal.effects[0].kind === 'SET_ENTRY_STATUS') {
+      const frozen = this.#row(w, 'entry-decision-inputs', proposal.proposalId);
+      return (
+        frozen.caseId === current.caseId && isDeepStrictEqual(frozen.value, this.venueResults?.decisionInputs(proposal))
+      );
+    }
+    return proposal.affectedTargets.every(
+      (t) =>
+        t.ownerNodeId === this.ownerNodeId &&
+        t.ownerEpoch === this.ownerEpoch &&
+        t.expectedRevision === current.caseRevision,
+    );
+  }
   #individualReview(w, actor, id) {
     const { caseId, value: proposal } = this.#row(w, 'decision-proposals', id);
     const ctx = this.#context(w, actor, caseId, 'IssueDecision');
@@ -423,10 +449,7 @@ export class DeliberationStore {
     else if (!appointments.length) state = 'MANDATE_REQUIRED';
     else if (missing.length) state = 'CONSULTATION_REQUIRED';
     else if (advice.length > 64) state = 'CONSULTATION_LIMIT';
-    else if (
-      !proposal.affectedTargets.every((t) => t.ownerNodeId === this.ownerNodeId && t.ownerEpoch === this.ownerEpoch)
-    )
-      state = 'OWNER_UNAVAILABLE';
+    else if (!this.#currentTargets(w, proposal, current)) state = 'OWNER_UNAVAILABLE';
     return {
       proposalId: id,
       caseId,
@@ -698,6 +721,66 @@ export class DeliberationStore {
       now: this.clock(),
     });
   }
+  recordEntryApplications(edition, entries, actor) {
+    for (const row of entries.values()) {
+      const receipt = row.decisionApplication;
+      if (!receipt) continue;
+      const w = edition.workspaceId;
+      const { caseId, value: decision } = this.#row(w, 'decisions', receipt.decisionId);
+      const outbox = this.#row(w, 'decision-outbox', decision.decisionId);
+      const status = this.#row(w, 'decision-status', decision.decisionId).value;
+      const source = this.db.prepare('SELECT record FROM case_receipts WHERE workspace=? AND case_id=?').get(w, caseId);
+      const current = this.entries.project(w, JSON.parse(source.record));
+      const { proposal } = decision;
+      requireValue(
+        outbox.value.entryInputs?.some(
+          (input) =>
+            input.entryId === row.entryId &&
+            input.scopeId === edition.scopeId &&
+            input.venueId === edition.venueId &&
+            isDeepStrictEqual(input.resultOwner, actor.resultOwner),
+        ),
+        'NOT_FOUND',
+        404,
+      );
+      const { policy, bundle, manifest } = this.resolvePolicy(w, edition.meetId, proposal.procedurePolicyId);
+      requireValue(
+        decision.statusAtRecord === 'ISSUED' &&
+          decision.recordOrigin === 'NATIVE_ISSUANCE' &&
+          current.lifecycle === 'DECIDED' &&
+          current.admissibility === 'ADMISSIBLE' &&
+          current.decisionHeadId === decision.decisionId &&
+          current.caseRevision === String(BigInt(proposal.expectedCaseRevision) + 1n) &&
+          status.reviewStatus === 'CURRENT' &&
+          status.currentHeadId === decision.decisionId &&
+          !status.stayedEffectIds.length &&
+          !this.#unresolved(w, caseId, actor.personId) &&
+          digest(manifest) === proposal.ruleManifestDigest &&
+          policy.permittedEffectKinds.includes('SET_ENTRY_STATUS') &&
+          bundle.appealPolicies.some((p) => p.policyId === proposal.appealPolicyId && p.automaticStay === 'NONE'),
+        'DECISION_NOT_CURRENT',
+      );
+      requireAppointment(
+        this.db,
+        actor,
+        this.venueResults.plans.get(edition.scopeId).scope,
+        'RecordDecisionApplication',
+        this.clock(),
+        'TARGET_OWNER_MANDATE_REQUIRED',
+      );
+      recordEntryApplication({
+        edition,
+        row,
+        decision,
+        status,
+        outbox: outbox.value,
+        venues: this.venueResults,
+        read: (kind, id) => this.#row(w, kind, id).value,
+        save: (kind, id, version, value) =>
+          this.#save(w, caseId, kind, id, version ?? BigInt(outbox.version) + 1n, value, actor),
+      });
+    }
+  }
   #applyDecision(w, actor, cmd, bytes) {
     const rid = cmd.payload.decisionId ?? cmd.payload.receipt.decisionId;
     const { caseId, value: decision } = this.#row(w, 'decisions', rid);
@@ -740,6 +823,7 @@ export class DeliberationStore {
     );
     const now = new Date(this.clock()).toISOString();
     return applyDecisionEffects({
+      venueResults: this.venueResults,
       db: this.db,
       cmd,
       actor,
@@ -881,6 +965,7 @@ export class DeliberationStore {
     };
     if (op === 'ReferToExternalAuthority' || op === 'CloseProcedureCase') {
       const patch = recordCaseDisposition({
+        venueResults: this.venueResults,
         cmd,
         current,
         policy,
@@ -1091,26 +1176,32 @@ export class DeliberationStore {
           ),
         'PROPOSAL_POLICY_MISMATCH',
       );
+      const entryInputs =
+        p.effects[0].kind === 'SET_ENTRY_STATUS' && !ctx.appeal && !external && this.venueResults?.decisionInputs(p);
+      const localCase =
+        p.affectedTargets.length === 1 &&
+        p.affectedTargets.every(
+          (t) =>
+            t.targetId === id &&
+            t.targetKind === 'PROCEDURE' &&
+            t.ownerNodeId === this.ownerNodeId &&
+            t.ownerEpoch === this.ownerEpoch &&
+            t.expectedRevision === current.caseRevision,
+        );
       requireValue(
         this.ownerNodeId &&
           this.ownerEpoch &&
-          p.affectedTargets.length === 1 &&
-          p.affectedTargets.every(
-            (t) =>
-              t.targetId === id &&
-              t.targetKind === 'PROCEDURE' &&
-              t.ownerNodeId === this.ownerNodeId &&
-              t.ownerEpoch === this.ownerEpoch &&
-              t.expectedRevision === current.caseRevision,
-          ) &&
           p.effects.every(
             (e) => policy.permittedEffectKinds.includes(e.kind) && ctx.policy.permittedEffectKinds.includes(e.kind),
           ) &&
-          (ctx.appeal ||
-            (p.effects.length === 1 && p.effects[0].kind === 'REFERRAL_ONLY') ||
-            p.effects.every((e) => e.kind === 'MANUAL_OUTCOME_ONLY')),
+          (entryInputs ||
+            (localCase &&
+              (ctx.appeal ||
+                (p.effects.length === 1 && p.effects[0].kind === 'REFERRAL_ONLY') ||
+                p.effects.every((e) => e.kind === 'MANUAL_OUTCOME_ONLY')))),
         'EFFECT_UNAVAILABLE',
       );
+      if (entryInputs) save('entry-decision-inputs', p.proposalId, 1, entryInputs);
       requireCaseEffectAuthority(ctx, p);
       requireValue(hasDecisionBasis(p), 'DECISION_BASIS_REQUIRED');
       for (const effect of p.effects) {
@@ -1416,12 +1507,7 @@ export class DeliberationStore {
       x.proposalDigest === proposal.proposalDigest &&
         x.expectedCaseRevision === current.caseRevision &&
         x.expectedDecisionHeadId === current.decisionHeadId &&
-        proposal.affectedTargets.every(
-          (t) =>
-            t.ownerNodeId === this.ownerNodeId &&
-            t.ownerEpoch === this.ownerEpoch &&
-            t.expectedRevision === current.caseRevision,
-        ),
+        this.#currentTargets(w, proposal, current),
       'CASE_REVISION_MISMATCH',
     );
     const when = new Date(this.clock()).toISOString();
@@ -1471,6 +1557,10 @@ export class DeliberationStore {
       reportState: 'PENDING_REVIEW',
       noticeState: 'PENDING',
       applicationState: effectStatus,
+      ...(proposal.effects[0].kind === 'SET_ENTRY_STATUS' && {
+        entryInputs: this.#row(w, 'entry-decision-inputs', proposal.proposalId).value,
+        entryReceipts: {},
+      }),
     });
     this.#change(
       w,
@@ -1590,6 +1680,21 @@ export class DeliberationStore {
       const decisionId = current.decisionHeadId;
       const status = decisionId && this.#row(w, 'decision-status', decisionId).value;
       const applied = status?.effectStatus === 'APPLIED';
+      if (decisionId && (can('ConfirmDecisionApplication') || can('IssueDecision'))) {
+        const outbox = this.#row(w, 'decision-outbox', decisionId).value;
+        if (outbox.entryInputs) {
+          const changedEntryIds = outbox.entryInputs
+            .filter((input) => {
+              const receipt = outbox.entryReceipts[input.effectId];
+              return (
+                receipt?.status === 'APPLIED' &&
+                !this.venueResults.matchesEntry(input, receipt.resultRevisionId, receipt.submissionId)
+              );
+            })
+            .map((input) => input.entryId);
+          actions.entryApplicationReview = { pendingEntryIds: status.pendingTargetIds, changedEntryIds };
+        }
+      }
       actions.canLink = can('LinkCases') && (!decisionId || applied);
       if (!appeal && can('ReferToExternalAuthority')) {
         if (!decisionId && policy.method === 'EXTERNAL_RECORD_ONLY' && !policy.requiredConsultationRoles.length)
@@ -1604,7 +1709,8 @@ export class DeliberationStore {
         can('CloseProcedureCase') &&
         applied &&
         current.lifecycle === 'DECIDED' &&
-        canCloseManualCase({
+        canCloseResolvedCase({
+          venueResults: this.venueResults,
           current,
           status,
           decision: this.#row(w, 'decisions', decisionId).value,

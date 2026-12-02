@@ -100,6 +100,25 @@ it('shows the current attendance record to a connected official after panel repl
   expect(screen.getByText('Your attendance has not been recorded on this panel.')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Cast ballot' })).toBeNull();
 });
+it('shows each archived entry with its ordered status and responsible owner before voting', async () => {
+  const original = detail();
+  const effects = ['DNS', 'DNF'].map((status, i) => ({
+    effectId: 'correction-' + i,
+    kind: 'SET_ENTRY_STATUS',
+    target: {
+      targetKind: 'ENTRY',
+      targetId: 'entry-' + i,
+      ownerNodeId: 'venue-' + i,
+      ownerEpoch: 'epoch-' + i,
+      expectedRevision: String(i + 1),
+    },
+    payload: { entryId: 'entry-' + i, status },
+  }));
+  await open(viewer, 'ACTIVE', { ...original, proposal: { ...original.proposal, effects } });
+  expect(screen.getByText('Entry entry-0 · Set status to DNS')).toBeVisible();
+  expect(screen.getByText('Entry entry-1 · Set status to DNF')).toBeVisible();
+  expect(screen.getByText('Owner venue-1 · Epoch epoch-1 · Source revision 2')).toBeVisible();
+});
 it('shows the challenged decision and adopted provision before an admissibility vote', async () => {
   const original = detail();
   await open(viewer, 'ACTIVE', {

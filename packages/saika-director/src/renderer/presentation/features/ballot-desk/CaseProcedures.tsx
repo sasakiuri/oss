@@ -439,6 +439,22 @@ export function CaseProcedures({ session }: { session: BallotSession }) {
                 : available.decisionEffectStatus.replaceAll('_', ' ').toLowerCase()}
             </p>
           )}
+          {available?.decisionEffectStatus === 'PARTIALLY_APPLIED' &&
+            available.entryApplicationReview &&
+            !available.entryApplicationReview.pendingEntryIds.length &&
+            !available.entryApplicationReview.changedEntryIds.length && (
+              <p>All entries have reported application. Official confirmation is pending.</p>
+            )}
+          {available?.entryApplicationReview?.pendingEntryIds.length ? (
+            <p className="break-all">
+              Entries awaiting application · {available.entryApplicationReview.pendingEntryIds.join(', ')}
+            </p>
+          ) : null}
+          {available?.entryApplicationReview?.changedEntryIds.length ? (
+            <p className="break-all">
+              Entries revised since application · {available.entryApplicationReview.changedEntryIds.join(', ')}
+            </p>
+          ) : null}
           <Button variant="secondary" size="sm" disabled={busy} onClick={() => void run(() => select(record.caseId))}>
             Reload case
           </Button>

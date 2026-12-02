@@ -45,6 +45,7 @@ export function grantTerms(grant) {
       scopeDigest: validateRecord('Digest', grant.scopeDigest),
       venueId: validateRecord('Id', grant.venueId),
       sourceEpoch: validateRecord('Id', grant.sourceEpoch),
+      ...(grant.resultOwner !== undefined && { resultOwner: validateRecord('VenueResultOwner', grant.resultOwner) }),
       personId: validateRecord('Id', grant.personId),
       appointmentId: validateRecord('Id', grant.appointmentId),
       appointmentGeneration: validateRecord('Counter', grant.appointmentGeneration),

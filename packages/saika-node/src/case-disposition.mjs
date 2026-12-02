@@ -33,8 +33,8 @@ export function hasPendingReview(decision, status, bundle, hasOpenAppeal) {
   );
 }
 
-// A confirmed manual receipt pins the observed case revision. Further filings require a fresh review.
-export function canCloseManualCase({ current, decision, status, outbox, bundle, hasOpenAppeal }) {
+// Closure uses the reviewed case revision and, for venue corrections, the current archived entries.
+export function canCloseResolvedCase({ current, decision, status, outbox, bundle, hasOpenAppeal, venueResults }) {
   if (
     !decision ||
     current.lifecycle !== 'DECIDED' ||
@@ -48,16 +48,29 @@ export function canCloseManualCase({ current, decision, status, outbox, bundle, 
     return false;
   const { proposal } = decision;
   return (
-    proposal.affectedTargets.length === 1 &&
-    proposal.affectedTargets[0].targetId === current.caseId &&
+    (outbox.entryInputs
+      ? venueResults?.applicationsCurrent(outbox) && proposal.effects.every((e) => e.kind === 'SET_ENTRY_STATUS')
+      : proposal.affectedTargets.length === 1 &&
+        proposal.affectedTargets[0].targetId === current.caseId &&
+        proposal.effects.every((effect) => effect.kind === 'MANUAL_OUTCOME_ONLY')) &&
     current.caseRevision === String(BigInt(proposal.expectedCaseRevision) + 1n) &&
-    proposal.effects.every((effect) => effect.kind === 'MANUAL_OUTCOME_ONLY') &&
     outbox.applicationReceiptIds?.length === proposal.effects.length
   );
 }
 
 /** These are local custody records. External transmission and receipt need their own evidence. */
-export function recordCaseDisposition({ cmd, current, policy, bundle, get, verify, personId, now, hasOpenAppeal }) {
+export function recordCaseDisposition({
+  cmd,
+  current,
+  policy,
+  bundle,
+  get,
+  verify,
+  personId,
+  now,
+  hasOpenAppeal,
+  venueResults,
+}) {
   const { operation, payload } = cmd;
   check(payload.expectedCaseRevision === current.caseRevision, 'CASE_REVISION_MISMATCH');
   const decisionId = current.decisionHeadId;
@@ -70,7 +83,7 @@ export function recordCaseDisposition({ cmd, current, policy, bundle, get, verif
       'CLOSURE_BASIS_MISMATCH',
     );
     check(
-      canCloseManualCase({ current, decision, status, outbox, bundle, hasOpenAppeal }),
+      canCloseResolvedCase({ current, decision, status, outbox, bundle, hasOpenAppeal, venueResults }),
       'CLOSURE_OBLIGATIONS_PENDING',
     );
     check(payload.applicationBarrierId === decisionId, 'CLOSURE_BARRIER_MISMATCH');
