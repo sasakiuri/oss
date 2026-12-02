@@ -4440,6 +4440,14 @@
             "$ref": "#/$defs/ReportRecipientPolicy"
           },
           "maxItems": 256
+        },
+        "feeConflictResolutions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FeeConflictResolution"
+          },
+          "minItems": 0,
+          "maxItems": 128
         }
       },
       "required": [
@@ -13225,6 +13233,9 @@
         },
         "assessmentAuthorization": {
           "$ref": "#/$defs/FeeAuthorization"
+        },
+        "feeResolutionId": {
+          "$ref": "#/$defs/Id"
         }
       },
       "required": [
@@ -16452,6 +16463,66 @@
         "impact",
         "recheckCondition",
         "changeDigest"
+      ],
+      "additionalProperties": false
+    },
+    "FeeConflictResolution": {
+      "type": "object",
+      "properties": {
+        "resolutionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "competingPolicyDigests": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Digest"
+          },
+          "minItems": 2,
+          "maxItems": 256,
+          "uniqueItems": true
+        },
+        "selectedPolicyId": {
+          "$ref": "#/$defs/Id"
+        },
+        "authorityRule": {
+          "$ref": "#/$defs/RuleRef"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "appointmentId": {
+          "$ref": "#/$defs/Id"
+        },
+        "generation": {
+          "$ref": "#/$defs/Counter"
+        },
+        "personId": {
+          "$ref": "#/$defs/Id"
+        },
+        "decidedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "decisionEvidence": {
+          "$ref": "#/$defs/EvidenceRef"
+        }
+      },
+      "required": [
+        "resolutionId",
+        "scope",
+        "competingPolicyDigests",
+        "selectedPolicyId",
+        "authorityRule",
+        "reason",
+        "appointmentId",
+        "generation",
+        "personId",
+        "decidedAt",
+        "decisionEvidence"
       ],
       "additionalProperties": false
     }

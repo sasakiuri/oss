@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { isDeepStrictEqual } from 'node:util';
+import { checkFeeResolutions, chooseFeePolicy } from './fee-policy-conflict.mjs';
 import { effectiveAppointment } from './delegations.mjs';
 import {
   authorityPayloadDigest,
@@ -215,6 +216,7 @@ export function verifyManifest(db, blobs, workspace, principal, manifest, approv
     for (const ref of attestation.evidenceRefs)
       blobs.content(workspace, principal.principalId, validateRecord('EvidenceRef', ref).digest, manifest.scope);
   }
+  checkFeeResolutions(db, workspace, manifest, bundle, attestations, now);
   for (const digest of new Set([
     manifest.calculationBundleDigest,
     ...manifest.documents.map((item) => item.documentDigest),
@@ -412,9 +414,9 @@ export function resolveCaseFee(db, workspace, filing, currency, policyId, prior)
         containsScope(fee.scope, filing.scope) &&
         (!requiredId || fee.policyId === requiredId)
       )
-        matches.push({ manifest, fee });
+        matches.push({ manifest, fee, bundle });
     }
   }
-  requireVerified(matches.length === 1 && matches[0].fee.policyId === policyId, 'FEE_POLICY_UNAVAILABLE');
-  return matches[0];
+  const selected = chooseFeePolicy(matches, filing.scope, policyId);
+  return prior?.feeResolutionId ? { ...selected, resolutionId: prior.feeResolutionId } : selected;
 }

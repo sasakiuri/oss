@@ -750,6 +750,27 @@ List the assigned case's records at `GET /api/v3/resources/fee-movements?caseId=
 Open each returned link to check the amount, supporting evidence, recorder and rule
 edition. The same reads are available on a restored ledger.
 
+When several adopted schedules cover the same case and currency, the cashier
+gets `FEE_POLICY_CONFLICT`. Intake and fees in unaffected currencies stay
+available. Send the affected schedule IDs to the official appointed to resolve
+fee conflicts.
+
+To register the decision, include a `FeeConflictResolution` in the procedure
+bundle's `feeConflictResolutions`. Record the scope, the digests of all competing
+schedules, the selected policy ID, the adopted authorizing clause, the reasons,
+the decision time and the signed minutes or external decision. Identify the
+decision maker's appointment, generation and person. The appointment must cover
+the scope and authorize `ResolveFeePolicyConflict` at the recorded time.
+The manifest verifier compares the decision with the signed source and includes
+its evidence reference and the reviewed resolution's canonical digest
+(`feeResolutionDigests`) in the local verifier attestation for `ConfirmRuleManifest`.
+A verified edition can reuse the same resolution ID for identical terms.
+
+Retry the assessment as a new command under the selected schedule. The movement
+identifies the resolution and the exact edition that governed it. Later movements
+on that case and currency use its recorded edition. A conflict spanning multiple
+active manifests needs the applicable edition to be established first.
+
 ### Preserve an upload for a case
 
 Enroll the custodian with permission `evidence-custodian`, their `personId`, assigned
