@@ -425,6 +425,8 @@ node packages/saika-node/src/archive.mjs inspect-result issued.html --paper venu
 node packages/saika-node/src/archive.mjs compare-origin /archives/sender /archives/receiver --origin NODE_ID --epoch STORE_EPOCH --sha256 SENDER_DIGEST --other-sha256 RECEIVER_DIGEST
 ```
 
+受領した各記録の署名を確かめるには、送信元の管理者と別経路で照合した公開鍵を `--origin-key FILE.pem` で指定してください。`receiver.verifiedReceivedMarkers` は署名と台帳の内容が一致した件数です。欠落の有無は送受信側の連番で確認します。仲介サーバーは署名済み記録の配送を遅らせたり止めたりできるため、配送の確認には送信側の控えも使ってください。
+
 `commonThrough` は双方で連続して一致した最後の番号です。`RECEIVER_HAS_LATER_MARKERS` が出たら、`remaining` に示された番号の範囲は受信側だけに残っています。受信側に残るのは案件の版を特定する記録です。申告本文は受付控えや原本と照合してください。欠番や内容の食い違いが出た場合も、双方のバックアップを保管します。
 
 復元した台帳は照会用に保管します。受付を再開するときは、新しいデータベース、送信元 ID、保存世代、鍵を用意して受信側に登録してください。受信側では従来の台帳を使い続けると、旧送信元の記録も後から照合できます。
