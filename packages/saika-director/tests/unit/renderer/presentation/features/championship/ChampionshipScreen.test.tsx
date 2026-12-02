@@ -647,6 +647,32 @@ describe('ChampionshipScreen', () => {
       expect(setSelectedEventId).not.toHaveBeenCalled();
     });
 
+    it('checks mixed team composition while the registrar edits the draft roster', async () => {
+      const members = [participant, { ...participant, id: OTHER_EVENT_ID, playerName: 'Second entrant' }];
+      await openDetail({
+        selectedChampionship: {
+          ...selectedChampionship,
+          events: selectedChampionship.events.map((event) => ({ ...event, teamFormat: 'MIXED_PAIR' })),
+        },
+        participants: members.map((member) => ({
+          ...member,
+          teamId: 'pair-a',
+          gender: 'F',
+          nationCode: 'JPN',
+          entryStatus: 'COMPETING',
+        })),
+      });
+      const label = { name: 'Mixed Team registration checks' };
+      expect(await screen.findByRole('region', label)).toHaveTextContent(
+        'pair-a: A Mixed Team must contain one male and one female athlete',
+      );
+      fireEvent.change(screen.getAllByLabelText('Gender')[1]!, { target: { value: 'M' } });
+      expect(screen.queryByRole('region', label)).toBeNull();
+      fireEvent.change(screen.getAllByLabelText('Entry status')[1]!, { target: { value: 'OOC' } });
+      expect(screen.getByRole('region', label)).toHaveTextContent('Only COMPETING entries');
+      expect(saveParticipants).not.toHaveBeenCalled();
+    });
+
     it('saves the entries without asking and shows the saved participants when nobody is removed', async () => {
       saveParticipants.mockResolvedValue(ok({ participants: [{ ...participant, playerName: 'Alex Saved' }] }));
       await openDetail();

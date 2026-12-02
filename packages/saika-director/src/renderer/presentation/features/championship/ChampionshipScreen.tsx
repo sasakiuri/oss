@@ -267,6 +267,9 @@ export function ChampionshipScreen() {
                     <ParticipantEditor
                       key={selectedEventId}
                       participants={participants}
+                      mixedTeamEntries={
+                        selectedEvent?.teamFormat === 'MIXED_PAIR' && selectedEvent.round === 'Qualification'
+                      }
                       onSave={commands.saveEventParticipants}
                       onOpenRosterImport={() => setRosterImportEventId(selectedEventId)}
                     />

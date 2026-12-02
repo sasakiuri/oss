@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { Plus, Save } from 'lucide-react';
 import { Button } from '../../shared/common/Button';
 import { ParticipantRow as ParticipantRowComponent } from './ParticipantRow';
+import { teamEntryIssues } from '@/shared/teamEntryIssues';
 import type { ParticipantDto } from '@/shared/ipc/contracts';
 
 type ParticipantGender = Exclude<ParticipantDto['gender'], undefined>;
@@ -23,6 +24,7 @@ interface ParticipantRow {
 }
 
 interface ParticipantEditorProps {
+  mixedTeamEntries?: boolean;
   onOpenRosterImport?: () => void;
   participants: ParticipantDto[];
   onSave: (
@@ -64,7 +66,39 @@ function parseClipboardText(text: string): ParticipantRow[] {
     .filter((row) => row.playerName !== '');
 }
 
-export function ParticipantEditor({ participants, onSave, onOpenRosterImport }: ParticipantEditorProps) {
+function mixedTeamEntryFindings(rows: readonly ParticipantRow[]) {
+  const entries = new Map<string, ParticipantRow[]>();
+  const findings: { key: string; reason: string }[] = [];
+  for (const row of rows) {
+    if (!row.playerName.trim()) continue;
+    const id = row.teamId.trim();
+    if (id) {
+      const members = entries.get(id) ?? [];
+      members.push(row);
+      entries.set(id, members);
+    } else if (row.entryStatus === 'COMPETING') {
+      findings.push({
+        key: `entry:${row.tempId}`,
+        reason: `${row.playerName}: team ID required for a competing Mixed Team entry`,
+      });
+    }
+  }
+  for (const [id, members] of entries) {
+    const issues = teamEntryIssues(members, 'MIXED_PAIR');
+    if (new Set(members.map((member) => member.teamName.trim()).filter(Boolean)).size > 1) {
+      issues.push('Team members have inconsistent team names');
+    }
+    if (issues.length) findings.push({ key: `team:${id}`, reason: `${id}: ${issues.join('. ')}` });
+  }
+  return findings;
+}
+
+export function ParticipantEditor({
+  participants,
+  onSave,
+  onOpenRosterImport,
+  mixedTeamEntries,
+}: ParticipantEditorProps) {
   const [rows, setRows] = useState<ParticipantRow[]>([]);
   const [isDirty, setIsDirty] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -238,6 +272,7 @@ export function ParticipantEditor({ participants, onSave, onOpenRosterImport }: 
     setDragOverIndex(null);
   };
 
+  const teamFindings = mixedTeamEntries ? mixedTeamEntryFindings(rows) : [];
   return (
     <div className="space-y-3" onPaste={handlePaste} tabIndex={0}>
       <div className="flex items-center justify-between">
@@ -257,6 +292,16 @@ export function ParticipantEditor({ participants, onSave, onOpenRosterImport }: 
           </Button>
         )}
       </div>
+      {teamFindings.length > 0 && (
+        <section aria-label="Mixed Team registration checks" className="text-xs text-vscode-warning">
+          <h5 className="font-semibold">Mixed Team registration checks</h5>
+          <ul>
+            {teamFindings.map(({ key, reason }) => (
+              <li key={key}>{reason}</li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {rows.length === 0 ? (
         <p className="border-y border-vscode-border py-4 text-[13px] text-vscode-text-muted">No athletes entered.</p>

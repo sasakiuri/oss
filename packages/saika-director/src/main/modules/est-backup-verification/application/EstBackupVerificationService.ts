@@ -91,7 +91,7 @@ export class EstBackupVerificationService implements ITeamResultVerificationRead
     if (!Number.isInteger(request.configuredChecks) || request.configuredChecks < 0) {
       throw new Error('configuredChecks must be a non-negative integer');
     }
-    if (request.configuredChecks === 0) {
+    if (request.configuredChecks === 0 && !request.requireResults) {
       return {
         supported: true,
         configuredChecks: 0,
@@ -106,8 +106,17 @@ export class EstBackupVerificationService implements ITeamResultVerificationRead
     const snapshot = await this.teamSnapshot(request.eventId, request.resultKind);
     const requiredTeams = snapshot.teams.slice(0, request.configuredChecks);
     const requiredChecks = requiredTeams.length;
-    const snapshotRevision = snapshot.subjects.length > 0 ? calculateSubjectRevision(snapshot.subjects) : null;
-    const issues: string[] = [];
+    const comparisonRevision = snapshot.subjects.length > 0 ? calculateSubjectRevision(snapshot.subjects) : null;
+    const unresolved = request.requireResults ? snapshot.unresolvedDeclarations : [];
+    const unassigned = (request.competingResultIds ?? []).filter((id) => !snapshot.declaredResultIds.has(id)).sort();
+    const snapshotRevision =
+      unresolved.length || unassigned.length
+        ? sha256Json({ comparisonRevision, unresolved, unassigned })
+        : comparisonRevision;
+    const issues = [
+      ...unresolved.map((team) => `Mixed Team ${team.teamId} requires entry review: ${team.issues.join('; ')}`),
+      ...unassigned.map((id) => `Competing result ${id} has no declared Mixed Team`),
+    ];
     const supported = request.configuredChecks <= ISSF_TEAM_RESULTS_TO_VERIFY;
 
     if (!supported) {
@@ -115,7 +124,7 @@ export class EstBackupVerificationService implements ITeamResultVerificationRead
         `The EST backup adapter supports at most ${ISSF_TEAM_RESULTS_TO_VERIFY} team results; ${request.configuredChecks} are configured`,
       );
     }
-    if (request.requireResults && requiredChecks === 0) {
+    if (request.requireResults && snapshot.teams.length === 0) {
       issues.push(`No eligible ${teamResultLabel(request.resultKind)} results are available for verification`);
     }
     if (requiredTeams.some((team) => team.unresolvedTie)) {
@@ -126,7 +135,7 @@ export class EstBackupVerificationService implements ITeamResultVerificationRead
     }
 
     const latestCurrentRun =
-      snapshotRevision === null
+      comparisonRevision === null
         ? null
         : (this.repository
             .findByEvent(request.eventId)
@@ -134,7 +143,7 @@ export class EstBackupVerificationService implements ITeamResultVerificationRead
               (run) =>
                 (run.resultScope ?? 'QUALIFICATION') === 'QUALIFICATION' &&
                 run.resultKind === request.resultKind &&
-                run.snapshotRevision === snapshotRevision,
+                run.snapshotRevision === comparisonRevision,
             )
             .at(-1) ?? null);
     const checkedResults = latestCurrentRun?.verified
@@ -204,13 +213,32 @@ export class EstBackupVerificationService implements ITeamResultVerificationRead
     return (await this.teamSnapshot(eventId, resultKind)).subjects;
   }
 
-  private async teamSnapshot(
-    eventId: string,
-    resultKind: TeamResultVerificationKind,
-  ): Promise<{ teams: TeamResultDto[]; subjects: OfficialBackupSubject[] }> {
-    const teams = (
-      await this.teamResults.getQualification(eventId, resultKind === 'MIXED_TEAM' ? 'MIXED_PAIR' : 'THREE_MEMBER')
-    )
+  private async teamSnapshot(eventId: string, resultKind: TeamResultVerificationKind) {
+    const allTeams = await this.teamResults.getQualification(
+      eventId,
+      resultKind === 'MIXED_TEAM' ? 'MIXED_PAIR' : 'THREE_MEMBER',
+    );
+    const unresolvedDeclarations =
+      resultKind !== 'MIXED_TEAM'
+        ? []
+        : allTeams
+            .filter(
+              (team) =>
+                !team.eligible &&
+                team.members.some((m) => m.sourceResult || m.withheldResult) &&
+                team.members.some((member) => member.entryStatus === 'COMPETING') &&
+                team.members.every((member) => member.classificationCode === null),
+            )
+            .map((team) => ({
+              teamId: team.teamId,
+              revision: team.composition?.revision ?? null,
+              issues: team.issues,
+              entries: team.members
+                .map((m) => ({ id: m.participantId, result: m.sourceResult ?? m.withheldResult ?? null }))
+                .sort((a, b) => a.id.localeCompare(b.id)),
+            }))
+            .sort((a, b) => a.teamId.localeCompare(b.teamId));
+    const teams = allTeams
       .filter(
         (team): team is TeamResultDto & { totalScore: number } =>
           team.eligible && team.rank > 0 && team.totalScore !== null,
@@ -219,6 +247,15 @@ export class EstBackupVerificationService implements ITeamResultVerificationRead
       .slice(0, ISSF_TEAM_RESULTS_TO_VERIFY);
     return {
       teams,
+      unresolvedDeclarations,
+      declaredResultIds: new Set(
+        allTeams.flatMap((team) =>
+          team.members.flatMap((member) => {
+            const result = member.sourceResult ?? member.withheldResult;
+            return result ? [result.id] : [];
+          }),
+        ),
+      ),
       subjects: teams.map((team) => ({
         key: team.teamId,
         ...(team.composition && { teamCompositionRevision: team.composition.revision }),

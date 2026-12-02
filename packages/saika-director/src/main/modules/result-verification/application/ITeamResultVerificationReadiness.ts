@@ -5,6 +5,7 @@ export interface TeamResultVerificationReadinessRequest {
   resultKind: TeamResultVerificationKind;
   configuredChecks: number;
   requireResults: boolean;
+  competingResultIds?: readonly string[];
 }
 
 export interface TeamResultVerificationReadiness {
@@ -25,7 +26,7 @@ export interface ITeamResultVerificationReadiness {
 /** Allows unchecked teams only when no team verification checks are configured. */
 export class UnsupportedTeamResultVerificationReadiness implements ITeamResultVerificationReadiness {
   async assess(request: TeamResultVerificationReadinessRequest): Promise<TeamResultVerificationReadiness> {
-    const supported = request.configuredChecks === 0;
+    const supported = request.configuredChecks === 0 && !request.requireResults;
     return {
       supported,
       configuredChecks: request.configuredChecks,
@@ -33,7 +34,13 @@ export class UnsupportedTeamResultVerificationReadiness implements ITeamResultVe
       checkedResults: 0,
       snapshotRevision: null,
       currentVerificationId: null,
-      issues: supported ? [] : [`Verification of the top ${request.configuredChecks} team results is not implemented`],
+      issues: supported
+        ? []
+        : [
+            request.configuredChecks > 0
+              ? `Verification of the top ${request.configuredChecks} team results is not implemented`
+              : 'Mixed Team entry verification is unavailable',
+          ],
     };
   }
 }
