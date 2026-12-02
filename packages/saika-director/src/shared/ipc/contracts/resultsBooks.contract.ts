@@ -99,6 +99,37 @@ const publicationStatus = z.object({
 }) satisfies z.ZodType<PublicationStatus>;
 export type ResultsBookPublicationStatus = z.infer<typeof publicationStatus>;
 
+const awardFacts = z.object({
+  id: uuid,
+  occurredAt: z.string().datetime(),
+  reference: z.string().trim().min(1).max(1000),
+  action: z.discriminatedUnion('kind', [
+    z.object({
+      kind: z.literal('PRESENTED'),
+      recipient: z.string().trim().min(1).max(500),
+      award: z.string().trim().min(1).max(500),
+    }),
+    z.object({
+      kind: z.literal('FOLLOW_UP'),
+      presentationId: uuid,
+      revisedBookId: uuid,
+      disposition: z.string().trim().min(1).max(2000),
+    }),
+  ]),
+});
+const recordAward = awardFacts.extend({
+  championshipId: uuid,
+  bookId: uuid,
+  recordedBy: z.string().trim().min(1).max(200).optional(),
+});
+const awardRecord = awardFacts.extend({
+  recordedBy: z.string().min(1),
+  recorderActorId: uuid.nullable(),
+  recordedAt: z.string().datetime(),
+});
+export type RecordBookAwardInput = z.infer<typeof recordAward>;
+export type BookAwardRecord = z.infer<typeof awardRecord>;
+
 const transferFacts = z.object({
   id: uuid,
   transferId: uuid,
@@ -191,6 +222,7 @@ export type RecordBookCorrectionNoticeInput = z.infer<typeof recordCorrectionNot
 export type BookCorrectionNotice = z.infer<typeof correctionNotice>;
 
 const book = z.object({
+  awards: z.array(awardRecord).optional(),
   correctionNotices: z.array(correctionNotice).optional(),
   withdrawal: withdrawalRecord.nullable().optional(),
   pdfProof: pdfProof.nullable().optional(),
@@ -298,6 +330,7 @@ export const resultsBooksContract = defineContract('resultsBooks', {
     commandDataResponseSchema(workspace),
   ),
   prepareBookPdf: command(certificationInput, commandDataResponseSchema(workspace)),
+  recordAward: command(recordAward, commandDataResponseSchema(workspace)),
   recordTransferEvent: command(recordTransfer, commandDataResponseSchema(workspace)),
   recordCorrectionNotice: command(recordCorrectionNotice, commandDataResponseSchema(workspace)),
   withdrawBook: command(withdrawBook, commandDataResponseSchema(workspace)),

@@ -7,6 +7,7 @@ import { Button } from '../shared/common/Button';
 import { inputClass, stackedLabelClass } from '../shared/common/formClasses';
 import { officialSigningRequest } from '../shared/common/officialSigningRequest';
 
+import { BookAwardHistory } from './BookAwardHistory';
 import { BookTransferHistory } from './BookTransferHistory';
 import { BookCorrectionNotices } from './BookCorrectionNotices';
 import { ResultsBookWithdrawalForm } from './ResultsBookWithdrawalForm';
@@ -33,6 +34,7 @@ interface ResultsBookVersionsFormProps {
     | 'finalizeBook'
     | 'withdrawBook'
     | 'recordCorrectionNotice'
+    | 'recordAward'
     | 'recordTransferEvent'
     | 'exportBook'
     | 'downloadStatus'
@@ -197,6 +199,9 @@ export function ResultsBookVersionsForm({ books, currentBookId, busy, commands }
                     </p>
                   )}
                 </div>
+              )}
+              {book.finalizedAt && (
+                <BookAwardHistory book={book} editions={books ?? []} busy={busy} record={commands.recordAward} />
               )}
               {book.status === 'CERTIFIED' && (
                 <ResultsBookWithdrawalForm bookId={book.id} busy={busy} withdraw={commands.withdrawBook} />

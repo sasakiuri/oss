@@ -13,6 +13,7 @@ import type {
   ResultScope,
   WithdrawBookInput,
   RecordBookCorrectionNoticeInput,
+  RecordBookAwardInput,
   RecordBookTransferInput,
 } from '@/shared/ipc/contracts';
 
@@ -458,6 +459,25 @@ export class ResultsBookService {
     return this.getWorkspace(input.championshipId);
   }
 
+  async recordAward(
+    input: RecordBookAwardInput,
+    recorder: { id: string; name: string } | null,
+  ): Promise<ResultsBookWorkspaceDto> {
+    const { championshipId, bookId, recordedBy, ...facts } = input;
+    this.requireBook(bookId, championshipId);
+    const now = this.now();
+    const occurred = validDate(facts.occurredAt, 'Award event time');
+    if (occurred > now) throw new Error('Record the award event after it occurred');
+    this.repository.recordAward(bookId, {
+      ...facts,
+      occurredAt: occurred.toISOString(),
+      recordedAt: now.toISOString(),
+      recorderActorId: recorder?.id ?? null,
+      recordedBy: recorder?.name ?? requiredText(recordedBy ?? '', 'Recorder name'),
+    });
+    return this.getWorkspace(championshipId);
+  }
+
   async recordTransferEvent(
     input: RecordBookTransferInput,
     recorder: { id: string; name: string } | null,
@@ -686,6 +706,7 @@ function toBookDto(
     createdAt: book.createdAt.toISOString(),
     status: book.withdrawal ? 'WITHDRAWN' : book.finalizedAt ? 'CERTIFIED' : 'DRAFT',
     withdrawal: book.withdrawal,
+    awards: [...book.awards],
     correctionNotices: [...book.correctionNotices],
     finalizedAt: book.finalizedAt?.toISOString() ?? null,
   };
