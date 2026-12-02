@@ -1,24 +1,23 @@
 // SPDX-License-Identifier: MIT
 import type { NodeState, ScreenStatus } from '../../shared/model';
-import { displayConfirmed } from '../viewModel';
+import { renderConfirmed } from '../viewModel';
 
 import { StatusPill } from './StatusPill';
 
-/** Whether the display PC saved the screen's settings and its audience window shows them. */
+/** The most recent report from the audience window. */
+export function RenderStatus({ status }: { status?: ScreenStatus }) {
+  const confirmed = !!status && renderConfirmed(status);
+  let label = 'Render unconfirmed';
+  if (!status) label = 'Screen not created';
+  else if (!status.monitorAvailable) label = 'Monitor disconnected';
+  else if (confirmed) label = status.config.standby ? 'Standby rendered' : 'Audience window rendered';
+  return <StatusPill good={confirmed}>{label}</StatusPill>;
+}
+
 export function DisplayStatus({ status, node }: { status?: ScreenStatus; node: NodeState }) {
   return (
     <div className="display-status" aria-label="Display status" role="status">
-      <StatusPill good={!!status && displayConfirmed(status)}>
-        {!status
-          ? 'Screen not created'
-          : !status.monitorAvailable
-            ? 'Monitor disconnected'
-            : displayConfirmed(status)
-              ? status.config.standby
-                ? 'On standby'
-                : 'Displaying'
-              : 'Display unconfirmed'}
-      </StatusPill>
+      <RenderStatus status={status} />
       <span>
         {node.persistenceError
           ? 'Save not confirmed'
@@ -30,7 +29,7 @@ export function DisplayStatus({ status, node }: { status?: ScreenStatus; node: N
   );
 }
 
-/** The requested, saved and displayed revisions of the screen. */
+/** The requested, saved and rendered revisions of the screen. */
 export function ConfirmationDetails({
   status,
   node,
@@ -43,7 +42,7 @@ export function ConfirmationDetails({
 }) {
   return (
     <details className="connection-details">
-      <summary>Settings and display confirmation</summary>
+      <summary>Settings and rendering</summary>
       <div className="revision-strip">
         <div>
           <span>Requested</span>
@@ -56,16 +55,17 @@ export function ConfirmationDetails({
           </strong>
         </div>
         <div>
-          <span>Audience display</span>
+          <span>Audience window</span>
           <strong>
-            {status && displayConfirmed(status)
-              ? `Confirmed v${status.renderedRevision}`
+            {status && renderConfirmed(status)
+              ? `Rendered v${status.renderedRevision}`
               : status?.renderedRevision
                 ? `Last v${status.renderedRevision} · unconfirmed`
                 : 'Not confirmed'}
           </strong>
         </div>
       </div>
+      <p>Use Identify to check the screen name at the monitor.</p>
     </details>
   );
 }
