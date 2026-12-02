@@ -25,13 +25,19 @@ export function BookAwardHistory({
     const form = event.currentTarget;
     const data = new FormData(form);
     const text = (name: string) => String(data.get(name) ?? '').trim();
+    const sourceResultId = text('sourceResultId');
     if (
       await record({
         bookId: book.id,
         id: recordId,
         action: presentationId
           ? { kind: 'FOLLOW_UP', presentationId, revisedBookId: text('revised'), disposition: text('disposition') }
-          : { kind: 'PRESENTED', recipient: text('recipient'), award: text('award') },
+          : {
+              kind: 'PRESENTED',
+              recipient: text('recipient'),
+              award: text('award'),
+              ...(sourceResultId && { sourceResultId }),
+            },
         occurredAt: new Date(text('time')).toISOString(),
         reference: text('reference'),
         recordedBy: text('recorder') || undefined,
@@ -53,7 +59,10 @@ export function BookAwardHistory({
               {new Date(occurredAt).toLocaleString()} · {reference} · {recordedBy}
             </p>
             {action.kind === 'PRESENTED' ? (
-              <p>Presentation ID {id}</p>
+              <>
+                <p>Presentation ID {id}</p>
+                {action.sourceResultId && <p>Source result ID {action.sourceResultId}</p>}
+              </>
             ) : (
               <p>
                 Presentation ID {action.presentationId} · Revised edition{' '}
@@ -108,6 +117,10 @@ export function BookAwardHistory({
             <label className={stackedLabelClass}>
               Award recipient
               <input className={inputClass} name="recipient" maxLength={500} required />
+            </label>
+            <label className={stackedLabelClass}>
+              Result ID from the certified edition (optional)
+              <input className={inputClass} name="sourceResultId" maxLength={36} />
             </label>
             <label className={stackedLabelClass}>
               Award presented
