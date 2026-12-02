@@ -90,7 +90,42 @@ const signature = signer.extend({
   signingEvidence: officialSigningEvidenceSchema.nullable().optional(),
 });
 const exportFormat = z.enum(['JSON', 'HTML', 'PDF']);
+const publicationStatus = z.object({
+  publicationId: uuid,
+  statusRevision: counterSchema,
+  currentStatus: z.enum(['CURRENT', 'SUPERSEDED', 'WITHDRAWN']),
+  confirmedAt: z.string().datetime(),
+  headPublicationId: uuid.nullable(),
+}) satisfies z.ZodType<PublicationStatus>;
+export type ResultsBookPublicationStatus = z.infer<typeof publicationStatus>;
+
+const transferFacts = z.object({
+  id: uuid,
+  transferId: uuid,
+  exportId: uuid,
+  event: z.enum(['DISPATCHED', 'RECEIVED', 'ADOPTED', 'CORRECTION_SENT']),
+  recipientSystem: z.string().trim().min(1).max(500),
+  reference: z.string().trim().min(1).max(1000),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  occurredAt: z.string().datetime(),
+});
+const recordTransfer = transferFacts.extend({
+  championshipId: uuid,
+  bookId: uuid,
+  recordedBy: z.string().trim().min(1).max(200).optional(),
+});
+const transferEvent = transferFacts.extend({
+  publicationStatus: publicationStatus.shape.currentStatus,
+  statusRevision: counterSchema,
+  headPublicationId: uuid.nullable(),
+  recordedBy: z.string().min(1),
+  recorderActorId: uuid.nullable(),
+  recordedAt: z.string().datetime(),
+});
+export type RecordBookTransferInput = z.infer<typeof recordTransfer>;
+export type BookTransferEvent = z.infer<typeof transferEvent>;
 const exportAttempt = z.object({
+  transferEvents: z.array(transferEvent).optional(),
   purpose: z.enum(['REVIEW', 'DISTRIBUTION', 'ARCHIVE']).optional(),
   id: uuid,
   format: exportFormat,
@@ -102,14 +137,6 @@ const exportAttempt = z.object({
     .regex(/^[a-f0-9]{64}$/)
     .nullable(),
 });
-const publicationStatus = z.object({
-  publicationId: uuid,
-  statusRevision: counterSchema,
-  currentStatus: z.enum(['CURRENT', 'SUPERSEDED', 'WITHDRAWN']),
-  confirmedAt: z.string().datetime(),
-  headPublicationId: uuid.nullable(),
-}) satisfies z.ZodType<PublicationStatus>;
-export type ResultsBookPublicationStatus = z.infer<typeof publicationStatus>;
 const pdfDigest = z.string().regex(/^[a-f0-9]{64}$/);
 const pdfProof = z.object({
   sha256: pdfDigest,
@@ -271,6 +298,7 @@ export const resultsBooksContract = defineContract('resultsBooks', {
     commandDataResponseSchema(workspace),
   ),
   prepareBookPdf: command(certificationInput, commandDataResponseSchema(workspace)),
+  recordTransferEvent: command(recordTransfer, commandDataResponseSchema(workspace)),
   recordCorrectionNotice: command(recordCorrectionNotice, commandDataResponseSchema(workspace)),
   withdrawBook: command(withdrawBook, commandDataResponseSchema(workspace)),
   finalizeBook: command(certificationInput.extend({ pdfSha256: pdfDigest }), commandDataResponseSchema(workspace)),

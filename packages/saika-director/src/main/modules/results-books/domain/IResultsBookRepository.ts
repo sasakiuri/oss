@@ -1,5 +1,6 @@
 import type {
   BookCorrectionNotice,
+  BookTransferEvent,
   ResultsBookExportAttempt,
   ResultsBookWithdrawal,
   ResultsBookPublicationStatus,
@@ -48,6 +49,10 @@ export interface IResultsBookRepository {
   findPdfProof(bookId: string): (ResultsBookPdfProof & { bytes: Buffer; publicProjection: number }) | null;
   findPublicationStatus(bookId: string): Omit<ResultsBookPublicationStatus, 'confirmedAt'> | null;
   recordWithdrawal(bookId: string, withdrawal: ResultsBookWithdrawal): boolean;
+  recordTransferEvent(
+    bookId: string,
+    event: Omit<BookTransferEvent, 'publicationStatus' | 'statusRevision' | 'headPublicationId'>,
+  ): void;
   recordCorrectionNotice(bookId: string, notice: BookCorrectionNotice): void;
   commitDistribution(bookId: string, replaceFile: () => void): void;
   appendFinalization(finalization: ResultsBookFinalization): void;

@@ -7,6 +7,7 @@ import { Button } from '../shared/common/Button';
 import { inputClass, stackedLabelClass } from '../shared/common/formClasses';
 import { officialSigningRequest } from '../shared/common/officialSigningRequest';
 
+import { BookTransferHistory } from './BookTransferHistory';
 import { BookCorrectionNotices } from './BookCorrectionNotices';
 import { ResultsBookWithdrawalForm } from './ResultsBookWithdrawalForm';
 import { ResultsBookField } from './ResultsBookField';
@@ -32,6 +33,7 @@ interface ResultsBookVersionsFormProps {
     | 'finalizeBook'
     | 'withdrawBook'
     | 'recordCorrectionNotice'
+    | 'recordTransferEvent'
     | 'exportBook'
     | 'downloadStatus'
   >;
@@ -230,6 +232,17 @@ export function ResultsBookVersionsForm({ books, currentBookId, busy, commands }
                             ? `Archive ${attempt.format}`
                             : attempt.format}{' '}
                         · {exportStatus[attempt.status]} · {new Date(attempt.startedAt).toLocaleString()}
+                        {attempt.status === 'SUCCEEDED' && attempt.purpose === 'DISTRIBUTION' && attempt.sha256 ? (
+                          <BookTransferHistory
+                            bookId={book.id}
+                            attempt={attempt}
+                            edition={book.versionNumber}
+                            download={commands.downloadStatus}
+                            current={book.status === 'CERTIFIED' && book.id === currentBookId}
+                            busy={busy}
+                            record={commands.recordTransferEvent}
+                          />
+                        ) : null}
                         {attempt.error && ` · ${attempt.error}`}
                         {attempt.sha256 && <code className="block break-all">SHA-256 {attempt.sha256}</code>}
                       </li>

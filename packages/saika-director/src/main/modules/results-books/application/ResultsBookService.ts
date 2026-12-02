@@ -13,6 +13,7 @@ import type {
   ResultScope,
   WithdrawBookInput,
   RecordBookCorrectionNoticeInput,
+  RecordBookTransferInput,
 } from '@/shared/ipc/contracts';
 
 import {
@@ -455,6 +456,27 @@ export class ResultsBookService {
     });
     if (changed) this.publicationChanged?.(input.championshipId, book.id);
     return this.getWorkspace(input.championshipId);
+  }
+
+  async recordTransferEvent(
+    input: RecordBookTransferInput,
+    recorder: { id: string; name: string } | null,
+  ): Promise<ResultsBookWorkspaceDto> {
+    const { championshipId, bookId, recordedBy, ...facts } = input;
+    this.requireBook(bookId, championshipId);
+    const now = this.now(),
+      occurred = validDate(facts.occurredAt, 'Transfer event time');
+    if (occurred > now) throw new Error('Record the transfer event after it occurred');
+    this.repository.recordTransferEvent(bookId, {
+      ...facts,
+      occurredAt: occurred.toISOString(),
+      recordedAt: now.toISOString(),
+      recorderActorId: recorder?.id ?? null,
+      recordedBy: recorder?.name ?? requiredText(recordedBy ?? '', 'Recorder name'),
+      reference: requiredText(facts.reference, 'Transfer evidence reference'),
+      recipientSystem: requiredText(facts.recipientSystem, 'Recipient system'),
+    });
+    return this.getWorkspace(championshipId);
   }
 
   async recordCorrectionNotice(

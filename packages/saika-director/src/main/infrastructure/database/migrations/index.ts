@@ -100,6 +100,7 @@ import { migration101ResultNoticeRecords } from './101_result_notice_records';
 import { migration102FiledTeamEntries } from './102_filed_team_entries';
 import { migration103TeamCompositionVersions } from './103_team_composition_versions';
 import { migration104TeamRosterRequests } from './104_team_roster_requests';
+import { migration105ResultsBookTransfers } from './105_results_book_transfers';
 import type { Migration } from './Migration';
 
 export const allMigrations: Migration[] = [
@@ -205,4 +206,5 @@ export const allMigrations: Migration[] = [
   migration102FiledTeamEntries,
   migration103TeamCompositionVersions,
   migration104TeamRosterRequests,
+  migration105ResultsBookTransfers,
 ];
