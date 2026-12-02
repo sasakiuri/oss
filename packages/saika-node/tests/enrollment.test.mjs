@@ -405,6 +405,35 @@ test('operator-verified enrollment and revocation', async (t) => {
       assert.equal(existsSync(file('invalid-recorder.token')), false);
     }
   });
+  await t.test('candidate preparer enrollment pins the result scope and its exact receiving scope', () => {
+    json('candidate-node.json', { ...config, grants: 'candidate-grants.json' });
+    json('candidate-grants.json', []);
+    const assigned = {
+      ...request,
+      grantId: randomUUID(),
+      permission: 'candidate-preparer',
+      scopeId: randomUUID(),
+      scopeDigest: 'sha256:' + '4'.repeat(64),
+    };
+    const options = {
+      ...opts,
+      config: file('candidate-node.json'),
+      request: file('candidate.json'),
+      tokenFile: file('candidate.token'),
+    };
+    json('candidate.json', assigned);
+    assert.equal(enroll('issue', options), 'issued');
+    assert.equal(enroll('issue', options), 'already-issued');
+    for (const [key, value] of [
+      ['scopeId', randomUUID()],
+      ['scopeDigest', 'sha256:' + '5'.repeat(64)],
+    ]) {
+      json('candidate.json', { ...assigned, [key]: value });
+      assert.throws(() => enroll('issue', options), /different terms/);
+      json('candidate.json', { ...assigned, grantId: randomUUID(), [key]: undefined });
+      assert.throws(() => enroll('issue', options), /Invalid/);
+    }
+  });
   for (const permission of ['evidence-custodian', 'cashier'])
     await t.test(permission + ' enrollment binds a person, appointment generation and assigned cases', () => {
       json(permission + '-node.json', { ...config, grants: permission + '-grants.json' });

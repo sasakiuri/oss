@@ -399,6 +399,15 @@ node packages/saika-node/src/receipt-coverage-desk.mjs review --registrar regist
 
 `review` の `PAPER_ATTESTED` は、紙台帳を確認した時点の記録です。同じ受付範囲で別の確認を記録すると、以前の紙台帳の表示は `CHANGED` になります。`CHANGED` と表示された窓口では、元の記録を残し、現在の台帳と照合してください。後から届いた申告は元の受領時刻で入力し、あらためて受付範囲を確認します。申告の受理や成績の公表は、それぞれの担当者が判断します。
 
+最終成績の候補を準備する担当者は、別端末から受付状況を確認できます。管理者は対象の受付範囲に成績の `scopeId` を設定し、登録担当者が窓口を再確認します。候補の担当者には、その `scopeId` と `inputs` に表示された `scopeDigest` を指定して `candidate-preparer` の権限を付与してください。
+
+```sh
+node packages/saika-node/src/receipt-coverage-desk.mjs candidate --preparer preparer.json --scope-id RESULT_SCOPE_UUID
+node packages/saika-node/src/receipt-coverage-desk.mjs candidate --preparer preparer.json --command create-candidate.json
+```
+
+1 行目で現在の受付確認 ID を取得します。2 行目は候補作成用のコマンドに記載した受付確認 ID を台帳と照合します。`PAPER_OUTSTANDING` が出たら窓口に未入力の受付票を照会してください。`COVERAGE_CHANGED` が出たら新しい受付確認 ID で照合し直します。照合が済むと `CASE_COVERAGE` が返ります。案件の判断と成績の公表には、それぞれの手続が必要です。
+
 受付端末が使えないときに備え、事務用配布物の `packages/saika-node/deploy/paper-intake.html` をブラウザーで開いて印刷し、窓口の連絡先を記入しておきます。紙で申告を受けたら、受付番号、申告と受領の日時、時刻の根拠、原資料の保管先を記録してください。後日 Director に入力した担当者は、電子台帳の受付番号を用紙に追記します。
 
 台帳や端末の復旧は技術担当者に依頼します。申告の受理や裁定を求められたら、大会が任命した役員に取り次いでください。会場の安全に関わる申告は、大会の手順に従い、指定された安全担当者に連絡してください。紙の受付票には担当別の連絡先、実際に引き受けた人と日時、未確認の事項を記録します。

@@ -201,6 +201,18 @@ export function createNodeServer(config, tls, store) {
             return json(res, 200, value, 'private, no-cache');
           }
           if (
+            route === 'result-scopes' &&
+            suffix === 'receipt-coverage' &&
+            path.length === 6 &&
+            principal.permission === 'candidate-preparer'
+          ) {
+            const values = url.searchParams.getAll('caseCoverageId');
+            if (values.length > 1 || [...url.searchParams.keys()].some((key) => key !== 'caseCoverageId'))
+              throw new ApiError(400, 'INVALID_COVERAGE_QUERY');
+            const expectedId = values.length ? validateRecord('Id', values[0]) : undefined;
+            return json(res, 200, store.coverage.candidateInput(principal, validateRecord('Id', id), expectedId));
+          }
+          if (
             route === 'receipt-coverage-inputs' &&
             path.length === 5 &&
             principal.permission === 'authority-registrar'
