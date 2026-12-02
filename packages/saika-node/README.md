@@ -965,6 +965,21 @@ list leaves meeting timing unverified. The original draft preserves the timing e
 available at filing. A draft has no decision or notice IDs. The responsible official must
 review the applicable authority, timing and notifications before the timetable is revised.
 
+An event can adopt an `officeTimetableRule` for ordinary changes to document intake or
+delegate transport. The rule names the controlling meeting, the adopted provision and
+`REVIEW_EARLY_RETURN_LATE`. File the original proposal command, the change document and
+the minutes as exhibits on the schedule variation case. Use the organizer as reporter.
+The organizer can name affected recipients in the command’s `affectedRecipientRefs`.
+
+In a manual decision, supply `officeTimetableReview` with the proposal ID, original
+command file digest, minutes digest, reviewed schedule revision, subject, ordinary
+request classification, disposition and affected recipients. The decision authority
+checks the filing against the independently attested meeting time and its uncertainty.
+For a request lodged before the meeting, the official may authorize the paper revision.
+A later ordinary filing can be returned for review. Unresolved timing keeps the ruling
+pending. The decision records its actual issue time. Serve all required recipients,
+then record the manual reconciliation against the signed paper revision or returned request.
+
 ### Record technical meeting minutes
 
 Enroll the recorder with `permission: "meeting-recorder"`, their `personId`, and

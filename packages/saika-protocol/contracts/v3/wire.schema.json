@@ -1252,6 +1252,26 @@
           "uniqueItems": true,
           "description": "External bodies designated for this procedure by the adopted event policy."
         },
+        "officeTimetableRule": {
+          "type": "object",
+          "properties": {
+            "meetingId": {
+              "$ref": "#/$defs/Id"
+            },
+            "ruleRef": {
+              "$ref": "#/$defs/RuleRef"
+            },
+            "ordinaryChanges": {
+              "const": "REVIEW_EARLY_RETURN_LATE"
+            }
+          },
+          "required": [
+            "meetingId",
+            "ruleRef",
+            "ordinaryChanges"
+          ],
+          "additionalProperties": false
+        },
         "officeCopyDeliveryRule": {
           "$ref": "#/$defs/RuleRef"
         },
@@ -2656,6 +2676,58 @@
                 },
                 "automaticApplication": {
                   "const": false
+                },
+                "officeTimetableReview": {
+                  "type": "object",
+                  "properties": {
+                    "scheduleProposalId": {
+                      "$ref": "#/$defs/Id"
+                    },
+                    "requestDocumentDigest": {
+                      "$ref": "#/$defs/Digest"
+                    },
+                    "minutesDigest": {
+                      "$ref": "#/$defs/Digest"
+                    },
+                    "expectedScheduleRevision": {
+                      "$ref": "#/$defs/Counter"
+                    },
+                    "subject": {
+                      "enum": [
+                        "DOCUMENT_INTAKE",
+                        "DELEGATE_TRANSPORT"
+                      ]
+                    },
+                    "requestKind": {
+                      "const": "ORDINARY"
+                    },
+                    "disposition": {
+                      "enum": [
+                        "APPROVE_PAPER_REVISION",
+                        "RETURN_FOR_REVIEW"
+                      ]
+                    },
+                    "affectedRecipientRefs": {
+                      "type": "array",
+                      "uniqueItems": true,
+                      "minItems": 1,
+                      "maxItems": 256,
+                      "items": {
+                        "$ref": "#/$defs/Id"
+                      }
+                    }
+                  },
+                  "required": [
+                    "scheduleProposalId",
+                    "requestDocumentDigest",
+                    "minutesDigest",
+                    "expectedScheduleRevision",
+                    "subject",
+                    "requestKind",
+                    "disposition",
+                    "affectedRecipientRefs"
+                  ],
+                  "additionalProperties": false
                 },
                 "officeCopyDelivery": {
                   "$ref": "#/$defs/OfficeCopyDeliveryChange"
@@ -4875,6 +4947,15 @@
           "properties": {
             "changeReason": {
               "$ref": "#/$defs/Reason"
+            },
+            "affectedRecipientRefs": {
+              "type": "array",
+              "uniqueItems": true,
+              "minItems": 1,
+              "maxItems": 256,
+              "items": {
+                "$ref": "#/$defs/Id"
+              }
             },
             "reportedAfterTechnicalMeeting": {
               "type": "boolean"
@@ -9716,6 +9797,15 @@
             },
             "changeReason": {
               "$ref": "#/$defs/Reason"
+            },
+            "affectedRecipientRefs": {
+              "type": "array",
+              "uniqueItems": true,
+              "minItems": 1,
+              "maxItems": 256,
+              "items": {
+                "$ref": "#/$defs/Id"
+              }
             },
             "afterTechnicalMeeting": {
               "type": "boolean"
