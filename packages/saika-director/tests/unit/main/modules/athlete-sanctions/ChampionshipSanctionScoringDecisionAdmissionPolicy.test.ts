@@ -11,6 +11,7 @@ const target: ScoringDecisionTargetSnapshot = {
   resultScope: 'QUALIFICATION',
   resultIdAtDecision: '33333333-3333-4333-8333-333333333333',
   sourceCompetitionId: '44444444-4444-4444-8444-444444444444',
+  filedSeriesCount: 6,
   seriesShotCounts: [10, 10, 10, 10, 10, 10],
 };
 

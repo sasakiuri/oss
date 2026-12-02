@@ -41,6 +41,7 @@ export class ScoringDecisionTargetResolver implements IScoringDecisionTargetReso
       resultScope: 'QUALIFICATION',
       resultIdAtDecision: result.id.value,
       sourceCompetitionId: result.sourceCompetitionId,
+      filedSeriesCount: seriesCount,
       seriesShotCounts: getAvailableSeriesShotCounts(declaredCounts, result.shots.length),
     };
   }
@@ -65,6 +66,7 @@ export class ScoringDecisionTargetResolver implements IScoringDecisionTargetReso
       resultScope: 'FINAL',
       resultIdAtDecision: result.id.value,
       sourceCompetitionId: null,
+      filedSeriesCount: result.status === 'in_progress' ? null : seriesShotCounts.length,
       seriesShotCounts,
     };
   }

@@ -1,9 +1,15 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { isAggregateDeduction, type ScoringApplicationPolicy } from '@/shared/scoringDecisionTargets';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 
 import { scoringDecisionsService } from '@/renderer/services';
 import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
 import { errorMessage, unwrap } from '@/renderer/services/serviceError';
-import type { AddScoringDecisionPayload, ScoringDecisionDto } from '@/shared/ipc/contracts';
+import type {
+  AddScoringDecisionPayload,
+  ScoringDecisionDto,
+  RankedResultDto,
+  FinalRankedResultDto,
+} from '@/shared/ipc/contracts';
 
 import { Button } from '../shared/common/Button';
 import { Modal } from '../shared/common/Modal';
@@ -16,6 +22,7 @@ interface ScoringDecisionPanelProps {
   result: {
     id: string;
     playerName: string;
+    status: RankedResultDto['status'] | FinalRankedResultDto['status'];
     baseTotalScore: number;
     totalScore: number;
     classificationCode: 'DSQ' | 'DQB' | 'AD_DSQ' | null;
@@ -43,14 +50,16 @@ const DECISION_OPTIONS: Array<{ value: AddDecisionType; label: string }> = [
 
 export function ScoringDecisionPanel({ result, resultScope, onClose, onChanged }: ScoringDecisionPanelProps) {
   const [decisions, setDecisions] = useState<ScoringDecisionDto[]>([]);
+  const pendingAggregate = useRef<{ payload: string; id: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const { busy: saving, error, setError, run } = useAsyncAction();
   const [type, setType] = useState<AddDecisionType>('DEDUCTION');
-  const [policy, setPolicy] = useState<'SPECIFIC_SHOT' | 'LOWEST_SHOT_IN_SERIES'>('LOWEST_SHOT_IN_SERIES');
+  const [policy, setPolicy] = useState<Exclude<ScoringApplicationPolicy, 'NONE'>>('LOWEST_SHOT_IN_SERIES');
   const [points, setPoints] = useState('2.0');
   const [seriesNumber, setSeriesNumber] = useState('1');
   const [shotNumber, setShotNumber] = useState('1');
-  const [ruleReference, setRuleReference] = useState(resultScope === 'FINAL' ? '6.17 / 6.14.6' : '6.14.6 / 6.14.7');
+  const defaultRuleReference = resultScope === 'FINAL' ? '6.17 / 6.14.6' : '6.14.6 / 6.14.7';
+  const [ruleReference, setRuleReference] = useState(defaultRuleReference);
   const [incidentReportNumber, setIncidentReportNumber] = useState('');
   const [publicRemark, setPublicRemark] = useState('');
   const [internalNote, setInternalNote] = useState('');
@@ -76,7 +85,7 @@ export function ScoringDecisionPanel({ result, resultScope, onClose, onChanged }
   }, [loadDecisions]);
 
   const isShotDecision = type === 'ANNUL_SHOT' || type === 'MARK_MISS';
-  const showSeries = type === 'DEDUCTION' || isShotDecision;
+  const showSeries = (type === 'DEDUCTION' && policy !== 'RESULT_TOTAL') || isShotDecision;
   const showShot = isShotDecision || (type === 'DEDUCTION' && policy === 'SPECIFIC_SHOT');
   const effectivePolicy = useMemo<AddScoringDecisionPayload['applicationPolicy']>(() => {
     if (isShotDecision) return 'SPECIFIC_SHOT';
@@ -104,7 +113,15 @@ export function ScoringDecisionPanel({ result, resultScope, onClose, onChanged }
           ...(showSeries ? { seriesIndex: parsedSeries } : {}),
           ...(showShot ? { shotIndex: parsedShot } : {}),
         };
+        if (isAggregateDeduction(effectivePolicy)) {
+          const serialized = JSON.stringify(payload);
+          if (pendingAggregate.current?.payload !== serialized) {
+            pendingAggregate.current = { payload: serialized, id: crypto.randomUUID() };
+          }
+          payload.decisionId = pendingAggregate.current.id;
+        }
         unwrap(await scoringDecisionsService.add(payload));
+        pendingAggregate.current = null;
         setPublicRemark('');
         setInternalNote('');
         await loadDecisions();
@@ -222,10 +239,23 @@ export function ScoringDecisionPanel({ result, resultScope, onClose, onChanged }
                 <select
                   className={`${fullWidthInputClass} mt-1`}
                   value={policy}
-                  onChange={(event) => setPolicy(event.target.value as typeof policy)}
+                  onChange={(event) => {
+                    const selected = event.target.value as typeof policy;
+                    if (isAggregateDeduction(selected) && !isAggregateDeduction(policy)) {
+                      if (ruleReference === defaultRuleReference) setRuleReference('');
+                      if (points === '2.0') setPoints('');
+                    }
+                    setPolicy(selected);
+                  }}
                 >
                   <option value="LOWEST_SHOT_IN_SERIES">Lowest shot in selected series</option>
                   <option value="SPECIFIC_SHOT">Specific shot</option>
+                  {result.status !== 'in_progress' && (
+                    <>
+                      <option value="SERIES_TOTAL">Series total</option>
+                      <option value="RESULT_TOTAL">Result total</option>
+                    </>
+                  )}
                 </select>
               </label>
               <label className="text-xs text-vscode-text-muted">
@@ -365,6 +395,8 @@ export function ScoringDecisionPanel({ result, resultScope, onClose, onChanged }
               {(decision.pointsX10 !== null || decision.seriesIndex !== null || decision.shotIndex !== null) && (
                 <p className="mt-1 text-vscode-text-muted">
                   {decision.pointsX10 !== null ? `−${(decision.pointsX10 / 10).toFixed(1)} points` : ''}
+                  {decision.applicationPolicy === 'RESULT_TOTAL' && ' · Result total'}
+                  {decision.applicationPolicy === 'SERIES_TOTAL' && ' · Series total'}
                   {decision.seriesIndex !== null ? ` · Series ${decision.seriesIndex + 1}` : ''}
                   {decision.shotIndex !== null ? ` · Shot ${decision.shotIndex + 1}` : ''}
                 </p>

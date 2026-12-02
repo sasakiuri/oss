@@ -1,7 +1,13 @@
+import { isDeepStrictEqual } from 'node:util';
+
+import { isAggregateDeduction } from '@/shared/scoringDecisionTargets';
 import { getSeriesIndexForShot } from '@/shared/competitionTypes';
 import type { AddScoringDecisionPayload, ScoringDecisionDto } from '@/shared/ipc/contracts';
 import type { IScoringDecisionRepository } from '../domain/IScoringDecisionRepository';
-import type { IScoringDecisionTargetResolver } from '../domain/IScoringDecisionTargetResolver';
+import type {
+  IScoringDecisionTargetResolver,
+  ScoringDecisionTargetSnapshot,
+} from '../domain/IScoringDecisionTargetResolver';
 import { ScoringDecision } from '../domain/ScoringDecision';
 import { toScoringDecisionDto } from './toScoringDecisionDto';
 import { allowAllScoringDecisions, type IScoringDecisionAdmissionPolicy } from './ScoringDecisionAdmissionPolicy';
@@ -18,9 +24,15 @@ export class AppendScoringDecisionHandler {
     if (!target) throw new Error(`${formatScope(input.resultScope)} result ${input.resultId} was not found`);
 
     this.admissionPolicy.assertAllowed(input, target);
-    validateTargetBounds(input, target.seriesShotCounts);
+    validateTargetBounds(input, target);
+    const aggregate = isAggregateDeduction(input.applicationPolicy);
+    if (aggregate && !input.decisionId) throw new Error('An aggregate deduction requires a decision ID for retry');
+    const id = aggregate ? input.decisionId : undefined;
+    const existing = id ? this.decisions.findById(id) : null;
     const decision = ScoringDecision.create({
       ...target,
+      id,
+      decidedAt: existing?.decidedAt,
       type: input.type,
       applicationPolicy: input.applicationPolicy,
       pointsX10: input.pointsX10,
@@ -33,13 +45,27 @@ export class AppendScoringDecisionHandler {
       internalNote: input.internalNote,
       officialName: input.officialName,
     });
+    if (existing) {
+      if (!isDeepStrictEqual(existing, decision)) throw new Error('Decision ID already belongs to a different filing');
+      const history = this.decisions.findByTarget(
+        target.eventId,
+        target.participantId,
+        target.relayNumber,
+        target.resultScope,
+      );
+      return toScoringDecisionDto(existing, !history.some((entry) => entry.reversesDecisionId === id));
+    }
     this.decisions.append(decision);
     return toScoringDecisionDto(decision, true);
   }
 }
 
-function validateTargetBounds(input: AddScoringDecisionPayload, seriesShotCounts: readonly number[]): void {
-  const seriesCount = seriesShotCounts.length;
+function validateTargetBounds(
+  input: AddScoringDecisionPayload,
+  { seriesShotCounts, filedSeriesCount }: ScoringDecisionTargetSnapshot,
+): void {
+  const seriesCount = isAggregateDeduction(input.applicationPolicy) ? filedSeriesCount : seriesShotCounts.length;
+  if (seriesCount === null) throw new Error('Aggregate deductions require a completed result.');
   const shotCount = seriesShotCounts.reduce((sum, count) => sum + count, 0);
   if (input.seriesIndex !== undefined && input.seriesIndex >= seriesCount) {
     throw new Error(`Series ${input.seriesIndex + 1} is outside this result`);

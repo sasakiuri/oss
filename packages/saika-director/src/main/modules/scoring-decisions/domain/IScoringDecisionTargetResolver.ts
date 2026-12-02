@@ -2,6 +2,8 @@ import type { ResultScope } from '@/shared/ipc/contracts';
 import type { ScoringDecisionTarget } from './ScoringDecision';
 
 export interface ScoringDecisionTargetSnapshot extends ScoringDecisionTarget {
+  /** Number of recorded series available for post-event aggregate decisions. */
+  readonly filedSeriesCount: number | null;
   readonly seriesShotCounts: readonly number[];
 }
 
