@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { validateRecord } from '../wire.mjs';
-import { installVenueRanges } from './ranges.mjs';
+import { installVenueRanges, pendingAtPosition } from './ranges.mjs';
 import { digest, streamId, windowLimit } from './wire.mjs';
 
 const limit = 9223372036854775807n;
@@ -35,8 +35,10 @@ export class VenueStore {
       ) STRICT;
       CREATE TABLE IF NOT EXISTS venue_transport_status (
         node TEXT NOT NULL, epoch TEXT NOT NULL, state TEXT NOT NULL, changed_at TEXT NOT NULL,
-        destinations TEXT NOT NULL, through_at_connect INTEGER, PRIMARY KEY(node,epoch)
+        destinations TEXT NOT NULL, through_at_connect INTEGER, last_shutdown TEXT, PRIMARY KEY(node,epoch)
       ) STRICT;`);
+    if (!db.prepare("SELECT 1 FROM pragma_table_info('venue_transport_status') WHERE name='last_shutdown'").get())
+      db.exec('ALTER TABLE venue_transport_status ADD COLUMN last_shutdown TEXT');
     installVenueRanges(db);
     const owner = db.prepare('SELECT node FROM venue_identities WHERE is_local=1 LIMIT 1').get();
     if (owner && owner.node !== config.self.id) throw new Error('Venue node identity does not match the ledger');
@@ -51,14 +53,37 @@ export class VenueStore {
     const destinations = [...peers.values()]
       .filter((peer) => peer.send)
       .map(({ id, epoch }) => ({ nodeId: id, epoch }));
+    const changedAt = new Date().toISOString();
     const through = state === 'CONNECTED' ? this.highestStoredSeq(self) : null;
+    let shutdown = null;
+    if (state === 'STOPPED') {
+      const contiguous = this.frontier(self);
+      const highest = this.highestStoredSeq(self);
+      shutdown = JSON.stringify({
+        stoppedAt: changedAt,
+        localNodeId: self.id,
+        localEpoch: self.epoch,
+        persistedThrough: String(contiguous),
+        highestStoredSeq: String(highest),
+        destinations: destinations.map(({ nodeId, epoch }) => {
+          const confirmed = this.ack(self, { id: nodeId, epoch })?.persistedThrough ?? '0';
+          return {
+            nodeId,
+            epoch,
+            through: confirmed,
+            pending: pendingAtPosition(contiguous, highest, BigInt(confirmed)),
+          };
+        }),
+      });
+    }
     this.db
       .prepare(
-        `INSERT INTO venue_transport_status(node,epoch,state,changed_at,destinations,through_at_connect) VALUES(?,?,?,?,?,?)
-      ON CONFLICT(node,epoch) DO UPDATE SET state=excluded.state,changed_at=excluded.changed_at,destinations=excluded.destinations,through_at_connect=excluded.through_at_connect
-      WHERE state!=excluded.state OR destinations!=excluded.destinations`,
+        `INSERT INTO venue_transport_status(node,epoch,state,changed_at,destinations,through_at_connect,last_shutdown) VALUES(?,?,?,?,?,?,?)
+      ON CONFLICT(node,epoch) DO UPDATE SET state=excluded.state,changed_at=excluded.changed_at,destinations=excluded.destinations,through_at_connect=excluded.through_at_connect,
+        last_shutdown=COALESCE(excluded.last_shutdown,venue_transport_status.last_shutdown)
+      WHERE state!=excluded.state OR destinations!=excluded.destinations OR excluded.last_shutdown IS NOT NULL`,
       )
-      .run(self.id, self.epoch, state, new Date().toISOString(), JSON.stringify(destinations), through);
+      .run(self.id, self.epoch, state, changedAt, JSON.stringify(destinations), through, shutdown);
   }
 
   register(identity, local) {

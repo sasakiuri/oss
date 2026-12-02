@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { checkLedgerFile, inspectLedger } from '../ledger-format.mjs';
 import { validateRecord } from '../wire.mjs';
-import { readVenueStreams } from './ranges.mjs';
+import { pendingAtPosition, readVenueStreams } from './ranges.mjs';
 
 function registerConnectionIncident(db, streams, receipts) {
   if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='venue_transport_status'").get()) return;
@@ -27,10 +27,13 @@ function registerConnectionIncident(db, streams, receipts) {
         r.sender === local.node && r.senderEpoch === local.epoch && r.receiver === nodeId && r.receiverEpoch === epoch,
     );
     const through = ack?.persistedThrough ?? '0';
-    const pending = end > BigInt(through) ? end - BigInt(through) : 0n;
-    const complete =
-      local.persistedThrough === local.highestStoredSeq && BigInt(through) <= BigInt(local.highestStoredSeq);
-    return { nodeId, epoch, through, pending: complete ? String(pending) : null };
+    const pending = pendingAtPosition(
+      BigInt(local.persistedThrough),
+      BigInt(local.highestStoredSeq),
+      BigInt(through),
+      end,
+    );
+    return { nodeId, epoch, through, pending };
   });
   const waiting = destinations.some((d) => d.pending !== '0');
   if (recovering && !waiting) return;
@@ -83,6 +86,17 @@ export function venueStatus(filename, { peer, after = '0', limit = '50' } = {}) 
           .map(({ n, record }) => ({ seq: n, ...JSON.parse(record) }))
       : [];
     const connectionIncident = registerConnectionIncident(db, streams, receipts);
+    const hasShutdown = db
+      .prepare("SELECT 1 FROM pragma_table_info('venue_transport_status') WHERE name='last_shutdown'")
+      .get();
+    const shutdown =
+      hasShutdown &&
+      db
+        .prepare(
+          `SELECT t.last_shutdown FROM venue_transport_status t
+      JOIN venue_identities i USING(node,epoch) WHERE i.active=1 AND i.is_local=1`,
+        )
+        .get()?.last_shutdown;
     return {
       workspaceId,
       meetId,
@@ -91,6 +105,7 @@ export function venueStatus(filename, { peer, after = '0', limit = '50' } = {}) 
       holds,
       records,
       ...(connectionIncident && { connectionIncident }),
+      ...(shutdown && { lastShutdown: JSON.parse(shutdown) }),
     };
   } finally {
     db.close();
@@ -130,6 +145,28 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       console.log(incident.responsible + ' · ' + incident.nextAction);
     } else {
       console.log('No recorded connection incident awaiting action.');
+    }
+    if (result.lastShutdown) {
+      const cut = result.lastShutdown;
+      console.log(
+        'Last recorded shutdown · ' +
+          cut.stoppedAt +
+          ' · stored through ' +
+          cut.persistedThrough +
+          ' · highest ' +
+          cut.highestStoredSeq,
+      );
+      for (const peer of cut.destinations)
+        console.log(
+          'At shutdown · destination ' +
+            peer.nodeId +
+            ' · ' +
+            peer.epoch +
+            ' · confirmed through ' +
+            peer.through +
+            ' · pending ' +
+            (peer.pending ?? 'unknown'),
+        );
     }
     console.log('Register holds · ' + result.holds.length);
   } else {

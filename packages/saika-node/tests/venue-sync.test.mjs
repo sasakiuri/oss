@@ -416,6 +416,41 @@ test('one disconnected office link reports the affected register and pending del
   assert.equal(venueStatus(name).connectionIncident, undefined);
 });
 
+test('a stopped records office retains its last local position and the receipts known at shutdown', (t) => {
+  const f = context(t);
+  const file = join(f.dir, 'shutdown-status.json');
+  writeFileSync(
+    file,
+    JSON.stringify({ workspaceId: f.workspaceId, meetId: f.meetId, database: f.configs[0].database }),
+  );
+  const status = () => venueStatus(file);
+  f.stores[0].db.exec('ALTER TABLE venue_transport_status DROP COLUMN last_shutdown');
+  assert.equal(status().lastShutdown, undefined);
+  f.reopen(); // Open a ledger from before shutdown records were supported.
+  assert.equal(status().lastShutdown, undefined);
+  f.submit('RecordCaseReceipt');
+  const updates = network(f);
+  updates.start();
+  updates.pop('record');
+  updates.pop('receipt');
+  f.submit('RecordPartySubmission');
+  f.stores[0].venue.observeTransport('STOPPED');
+  const cut = status().lastShutdown;
+  assert.equal(cut.persistedThrough, '2');
+  assert.equal(cut.highestStoredSeq, '2');
+  assert.equal(cut.localNodeId, f.A.id);
+  assert.equal(cut.localEpoch, f.A.epoch);
+  assert.ok(Number.isFinite(Date.parse(cut.stoppedAt)));
+  assert.deepEqual(cut.destinations, [{ nodeId: f.B.id, epoch: f.B.epoch, through: '1', pending: '1' }]);
+  f.reopen();
+  f.stores[0].venue.observeTransport('CONNECTING');
+  const later = f.command('RecordCaseReceipt');
+  later.targetId = later.payload.caseId = randomUUID();
+  f.stores[0].submit(f.clerk, Buffer.from(JSON.stringify(later)));
+  assert.deepEqual(status().lastShutdown, cut);
+  assert.equal(status().streams.find((s) => s.isLocal).persistedThrough, '3');
+});
+
 test('a broker disconnect before and after acceptance retries the same live handshake', (t) => {
   const f = context(t);
   f.submit('RecordCaseReceipt');

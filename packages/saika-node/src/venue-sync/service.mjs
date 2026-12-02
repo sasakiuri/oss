@@ -32,8 +32,8 @@ export function startVenueSync(store, connectBroker = connect) {
     return true;
   });
   let lastWarning = -Infinity;
-  const warn = (error) => {
-    if (Date.now() - lastWarning > 30_000) {
+  const warn = (error, force = false) => {
+    if (force || Date.now() - lastWarning > 30_000) {
       lastWarning = Date.now();
       console.error('Venue exchange:', error.message);
     }
@@ -42,7 +42,7 @@ export function startVenueSync(store, connectBroker = connect) {
     try {
       store.observeTransport(state);
     } catch (error) {
-      warn(error);
+      warn(error, state === 'STOPPED');
     }
   };
   observe('CONNECTING');
