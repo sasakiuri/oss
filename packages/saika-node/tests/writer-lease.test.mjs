@@ -156,6 +156,30 @@ function fileContents(dir) {
   return new Map(readdirSync(dir).map((name) => [name, readFileSync(join(dir, name))]));
 }
 
+test('refuses active startup on a broken foreign key in the committed WAL or checkpointed ledger', (t) => {
+  const config = ledgerConfig(directory(t));
+  new NodeStore(config).close();
+  const db = new DatabaseSync(config.database);
+  try {
+    db.exec('PRAGMA wal_autocheckpoint=0; PRAGMA foreign_keys=OFF');
+    db.prepare('INSERT INTO blob_chunks VALUES(?, ?, 0, ?)').run(
+      config.workspaceId,
+      randomUUID(),
+      Buffer.from('paper'),
+    );
+    const main = readFileSync(config.database);
+    const wal = readFileSync(config.database + '-wal');
+    assert.throws(() => new NodeStore(config).close(), /foreign key check failed/i);
+    assert.deepEqual(readFileSync(config.database), main);
+    assert.deepEqual(readFileSync(config.database + '-wal'), wal);
+  } finally {
+    db.close();
+  }
+  const checkpointed = readFileSync(config.database);
+  assert.throws(() => new NodeStore(config).close(), /foreign key check failed/i);
+  assert.deepEqual(readFileSync(config.database), checkpointed);
+});
+
 test('refuses a foreign SQLite database without creating a lease, checkpointing its WAL or altering its bytes', (t) => {
   const dir = directory(t);
   const config = ledgerConfig(dir);

@@ -25,7 +25,7 @@ import { DatabaseSync, backup } from 'node:sqlite';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual, parseArgs, promisify } from 'node:util';
-import { inspectLedger } from './ledger-format.mjs';
+import { inspectLedger, verifyLedgerIntegrity } from './ledger-format.mjs';
 import { validateRecord } from './wire.mjs';
 
 const databaseName = 'ledger.sqlite3';
@@ -129,10 +129,7 @@ function inspectDatabase(file, decisions = [], receipts = []) {
   try {
     db.exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON');
     const identity = inspectLedger(db);
-    const integrity = db.prepare('PRAGMA integrity_check').all();
-    if (integrity.length !== 1 || integrity[0].integrity_check !== 'ok')
-      throw new Error('SQLite integrity check failed');
-    if (db.prepare('PRAGMA foreign_key_check').get()) throw new Error('SQLite foreign key check failed');
+    verifyLedgerIntegrity(db);
     const schema = db.prepare('SELECT type,name,tbl_name,sql FROM sqlite_schema ORDER BY type,name').all();
 
     checkHeldUploads(db);
