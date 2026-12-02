@@ -174,6 +174,19 @@ test('the meet reconciles expected entries with authenticated venue editions and
   const next = cmd(0, first.targetId, '2', [corrected, nextRow]);
   const fork = cmd(0, first.targetId, '2', [firstRow, nextRow]);
   issue(actors[0], next);
+  const readEntry = (actor, submission, entry) => store.venueResults.entry(actor, submission.targetId, entry);
+  const initialFiling = readEntry(actors[0], first, firstRow.entryId);
+  assert.equal(initialFiling.receipt.previousSubmissionId, null);
+  assert.deepEqual(initialFiling.result, { resultRevisionId: firstRow.resultRevisionId, reportedResult: '621.4' });
+  assert.deepEqual(readEntry(reader, next, firstRow.entryId).result, {
+    resultRevisionId: corrected.resultRevisionId,
+    reportedResult: '622.0',
+  });
+  assert.equal(readEntry(reader, first, nextRow.entryId).result, null);
+  assert.throws(() => readEntry(actors[1], next, firstRow.entryId), { code: 'NOT_FOUND' });
+  assert.throws(() => readEntry({ ...reader, permission: 'publication-reader' }, next, firstRow.entryId), {
+    code: 'NOT_FOUND',
+  });
   fork.payload.expectedMeetRevision = overview().meetRevision;
   assert.throws(() => issue(actors[0], fork), { code: 'VENUE_LINEAGE_CHANGED' });
   const unproven = cmd(0, next.targetId, '3', [
@@ -228,4 +241,8 @@ test('the meet reconciles expected entries with authenticated venue editions and
   store = new NodeStore(config);
   const retired = cmd(0, replacement.targetId, '1', [firstRow, nextRow]);
   assert.throws(() => issue(actors[0], retired), { code: 'VENUE_EPOCH_RETIRED' });
+  store.db.exec('DROP TABLE venue_qualification_results');
+  store.close();
+  store = new NodeStore({ ...config, mode: 'RECOVERY' });
+  assert.deepEqual(readEntry(reader, first, firstRow.entryId), initialFiling);
 });

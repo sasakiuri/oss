@@ -15128,6 +15128,51 @@
       ],
       "additionalProperties": false
     },
+    "VenueEntryFiling": {
+      "type": "object",
+      "properties": {
+        "receipt": {
+          "$ref": "#/$defs/VenueSubmissionRecord"
+        },
+        "entryId": {
+          "$ref": "#/$defs/Id"
+        },
+        "result": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "resultRevisionId": {
+                  "$ref": "#/$defs/Id"
+                },
+                "reportedResult": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 512
+                },
+                "qualification": {
+                  "$ref": "#/$defs/VenueQualificationResult"
+                }
+              },
+              "required": [
+                "resultRevisionId",
+                "reportedResult"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "receipt",
+        "entryId",
+        "result"
+      ],
+      "additionalProperties": false
+    },
     "VenueResultPage": {
       "type": "object",
       "properties": {
