@@ -53,7 +53,7 @@ export async function verifyOfficialsReports({
     ...filing,
     caseId: incidentId,
     caseKind: 'EMERGENCY',
-    scope: incident.scope,
+    scope: { ...incident.scope, coverage: 'EVENTS', eventIds: [randomUUID()] },
     facts: 'A records-office evacuation was reported.',
     evidenceRefs: refs,
   };
@@ -114,6 +114,7 @@ export async function verifyOfficialsReports({
   }
   const [technical, jury, incidentReport, appeals] = generated;
   const recordedIncident = incidentReport.cut.cases.find((item) => item.caseId === incidentId);
+  assert.deepEqual(recordedIncident.scope, incidentFiling.scope);
   assert.equal(recordedIncident.incident.facts, incidentFiling.facts);
   assert.deepEqual(recordedIncident.incident.evidenceRefs, refs);
   assert.deepEqual(recordedIncident.incident.received, incidentFiling.receiptEvidence);

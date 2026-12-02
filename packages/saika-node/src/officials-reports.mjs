@@ -99,6 +99,7 @@ export class OfficialsReports {
       filing;
     return {
       caseId,
+      scope: filing.scope,
       receiptNumber,
       ...(reportKind === 'APPEAL_REGISTER' && { registerEntry: { received, enteredAt, medium, sourceReceiptNumber } }),
       ...(reportKind === 'INCIDENT' && { incident: { received, incidentTime, reportedTime, facts, evidenceRefs } }),

@@ -971,7 +971,10 @@ generation. Their appointment must authorize the corresponding operation in scop
 1. Read `GET /api/v3/report-inputs/{policyId}` using the author's credentials.
    For a narrower assignment, supply the URL-encoded JSON scope in the `scope`
    query parameter. Review the recipient, rules, case revisions, decisions,
-   notice state, referrals and outstanding work.
+   notice state, referrals and outstanding work. Each case in a newly generated report
+   identifies the scope of its filing. For a partially cancelled meet, use the event IDs
+   and the cited decision revisions to look up each event’s disposition. For an older
+   report without a case scope, check its original receipt.
 2. Submit `GenerateOfficialsReport` with the reviewed `cutDigest`, policy ID,
    scope, kind and a new report ID as target. If the cut has changed, review it
    again. Follow the returned job reference and its `resultRef` to the report.
