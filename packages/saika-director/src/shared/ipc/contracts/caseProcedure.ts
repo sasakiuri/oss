@@ -104,6 +104,15 @@ export const procedureView = deskReceipt.extend({
       .optional(),
     routePolicyIds: z.array(id),
     latestTranslationCorrectionId: id.optional(),
+    externalProcedures: z
+      .array(
+        z.object({
+          policyId: id,
+          referralAuthorities: z.array(z.string().min(1).max(200)).min(1).max(128),
+          policyPin: routingPin,
+        }),
+      )
+      .optional(),
     hearingPolicies: z
       .array(
         z.object({

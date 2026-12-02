@@ -50,11 +50,17 @@ it('reuses the original case and facts after a lost acknowledgement', async () =
   fireEvent.change(await screen.findByLabelText('Original statement'), { target: { value: 'Filing on paper' } });
   fireEvent.change(screen.getByLabelText('Scope'), { target: { value: 'MEET' } });
   fireEvent.change(screen.getByLabelText('Submission medium'), { target: { value: 'PAPER' } });
+  const route = screen.getByLabelText('Case route');
+  expect(route).toHaveValue('');
+  fireEvent.click(screen.getByRole('button', { name: 'Record receipt' }));
+  expect(service.receive).not.toHaveBeenCalled();
+  fireEvent.change(route, { target: { value: 'SCORE_PROTEST' } });
   service.receive.mockRejectedValueOnce(new Error('Offline'));
   fireEvent.click(screen.getByRole('button', { name: 'Record receipt' }));
   await screen.findByText('Offline');
   const submitted = service.receive.mock.calls[0]![0];
   expect(submitted.payload.reportedByRef).toBeNull();
+  expect(submitted.payload.caseKind).toBe('SCORE_PROTEST');
   expect(submitted.payload.facts).toBe('Filing on paper');
   service.receive.mockResolvedValueOnce({ success: true, data: submitted.payload.caseId });
   service.get.mockResolvedValueOnce({
@@ -184,6 +190,7 @@ it('preserves independent paper and oral time evidence on a late entry, includin
   fireEvent.change(screen.getByLabelText('Submission medium'), { target: { value: 'ORAL' } });
   const set = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
   const digest = 'sha256:' + '6'.repeat(64);
+  set('Case route', 'OTHER');
   set('Reported at (local time)', '2026-11-13T09:25');
   set('Report time basis', 'OFFICIAL_ATTESTATION');
   set('Report uncertainty (ms)', '60000');
@@ -233,6 +240,7 @@ it('requires the original offset for a repeated local time and refuses a skipped
   const set = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
   set('Scope', 'MEET');
   set('Submission medium', 'PAPER');
+  set('Case route', 'OTHER');
   set('Source time zone', 'America/New_York');
   set('Reported at (local time)', '2026-03-08T02:30');
   const record = () => fireEvent.click(screen.getByRole('button', { name: 'Record receipt' }));

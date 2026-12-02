@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { caseKindLabels } from './caseKindLabels';
 import { readEvidenceRefs, readSourceTime, readTimeEvidence } from './receiptEvidence';
 import { SourceTimeInput, SourceZoneField, TimeEvidenceFields } from './TimeEvidenceFields';
 import { useState } from 'react';
@@ -107,12 +108,14 @@ export function ReceiptForm({
             <select
               className={blockInputClass}
               name="caseKind"
-              defaultValue="GENERAL_PROTEST"
+              defaultValue=""
+              required
               onChange={(event) => setAppealSelected(event.target.value === 'APPEAL')}
             >
+              <option value="">Choose a case route</option>
               {caseKinds.map((k) => (
                 <option key={k} value={k}>
-                  {k.replaceAll('_', ' ')}
+                  {caseKindLabels[k]}
                 </option>
               ))}
             </select>

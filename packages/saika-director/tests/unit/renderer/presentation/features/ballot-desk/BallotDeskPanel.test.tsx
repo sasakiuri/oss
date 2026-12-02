@@ -312,3 +312,35 @@ it('requires a readable receipt for every case before confirming a link', async 
   expect(screen.queryByRole('button', { name: 'Confirm operation' })).not.toBeInTheDocument();
   expect(service.recordProcedure).not.toHaveBeenCalled();
 });
+
+it('shows the named external office and sends the reviewed procedure edition without admitting the case', async () => {
+  const policyId = crypto.randomUUID();
+  const policyPin = { manifestDigest: 'sha256:' + '1'.repeat(64), policyRevision: '3' };
+  const current = {
+    ...detail().filing,
+    caseId: crypto.randomUUID(),
+    caseKind: 'EQUIPMENT_FINDING',
+    deskActions: {
+      routePolicyIds: [policyId],
+      externalProcedures: [{ policyId, referralAuthorities: ['Inspection office'], policyPin }],
+      referralAuthorities: [],
+    },
+  };
+  service.cases.mockResolvedValue(wrap({ items: [current.caseId], next: null }));
+  service.procedure.mockResolvedValue(wrap(current));
+  service.recordProcedure.mockResolvedValue({ success: false, error: { message: 'Reviewed edition superseded' } });
+  await open();
+  fireEvent.click(screen.getByRole('button', { name: 'Manage assigned cases' }));
+  fireEvent.click(await screen.findByRole('button', { name: current.caseId }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Select referral procedure' }));
+  expect(screen.getByRole('option', { name: /Inspection office/ })).toHaveValue(policyId);
+  expect(screen.queryByLabelText('Admissibility finding')).toBeNull();
+  fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Review the inspection report' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Review operation' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Confirm operation' }));
+  expect(await screen.findByText('Reviewed edition superseded')).toBeVisible();
+  expect(service.recordProcedure.mock.calls[0]?.[0].request.action).toMatchObject({
+    operation: 'RouteCase',
+    payload: { caseId: current.caseId, policyId, policyPin, admissibility: 'UNDECIDED', bodyId: null },
+  });
+});
