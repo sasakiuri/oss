@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Results Book status</title>
+    <style>
+      :root {
+        font:
+          1rem/1.5 Inter,
+          system-ui,
+          sans-serif;
+        color: #212526;
+        background: #f7f8f6;
+      }
+      main {
+        max-width: 39rem;
+        margin: 12vh auto;
+        padding: 0 1.5rem;
+      }
+      h1 {
+        font-size: clamp(1.8rem, 5vw, 2.8rem);
+        line-height: 1.12;
+      }
+      dt {
+        margin-top: 1rem;
+        color: #414849;
+      }
+      dd {
+        margin: 0;
+        overflow-wrap: anywhere;
+      }
+      [role='status'] {
+        font-weight: 650;
+      }
+    </style>
+  </head>
+  <body>
+    <main data-book="BOOK_PUBLICATION_ID">
+      <h1>Results Book status</h1>
+      <p role="status" id="connection">Checking the publication register…</p>
+      <dl>
+        <dt>Edition</dt>
+        <dd id="edition">—</dd>
+        <dt>Publication status</dt>
+        <dd id="publication">—</dd>
+        <dt>Book ID</dt>
+        <dd>BOOK_PUBLICATION_ID</dd>
+        <dt>Current book ID</dt>
+        <dd id="head">—</dd>
+        <dt>Status revision</dt>
+        <dd id="revision">—</dd>
+      </dl>
+    </main>
+    <script type="module" src="/book-status-reader.mjs"></script>
+  </body>
+</html>

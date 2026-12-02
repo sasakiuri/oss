@@ -49,6 +49,33 @@ export function registerPublicationSource(path, meetId) {
   return source;
 }
 
+/** Public metadata of one certified, post-event Director booklet, read in one SQLite snapshot. */
+export function readBookStatusEdition(source, publicationId) {
+  const row = inspectSource(source, (db) =>
+    db
+      .prepare(
+        `SELECT r.publication_id AS publicationId, r.current_status AS currentStatus,
+      r.status_revision AS statusRevision, r.head_publication_id AS headPublicationId,
+      CAST(b.version_number AS TEXT) AS edition
+      FROM results_book_reader_status r JOIN results_book_versions b ON b.id=r.publication_id AND b.championship_id=r.championship_id
+      WHERE r.championship_id=? AND r.publication_id=?`,
+      )
+      .get(source.meetId, publicationId),
+  );
+  if (!row) throw new Error('The selected booklet has no certified publication status.');
+  const { edition, ...status } = row;
+  validateRecord('Counter', edition);
+  validateRecord('PublicationStatus', { ...status, confirmedAt: new Date().toISOString() });
+  if (!['CURRENT', 'WITHDRAWN', 'SUPERSEDED'].includes(status.currentStatus))
+    throw new Error('Unexpected booklet publication state.');
+  return {
+    edition,
+    currentStatus: status.currentStatus,
+    statusRevision: status.statusRevision,
+    headPublicationId: status.headPublicationId,
+  };
+}
+
 export function publicationStatusResponse(source, meetId, publicationId, conditional) {
   let row;
   try {
