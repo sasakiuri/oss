@@ -1393,6 +1393,25 @@ versions. An authorized official can file the surviving accounts as evidence and
 record a reconciliation under the applicable procedure. Keep the comparison and
 the decision with the case. A comparison never chooses a writer or merges ledgers.
 
+When an office sender is restored from an earlier backup, compare it with a
+snapshot from an independent node that received its case markers. Supply the
+original sender's node ID and store epoch, and both separately recorded hashes.
+
+```sh
+node packages/saika-node/src/archive.mjs compare-origin /archives/sender /archives/receiver --origin NODE_ID --epoch STORE_EPOCH --sha256 SENDER_DIGEST --other-sha256 RECEIVER_DIGEST
+```
+
+`commonThrough` is the end of the verified common prefix. If one archive
+extends it, `remaining` gives the first and last sequence numbers held only
+on that side. A conflicting prefix or a gap requires review of both originals.
+Case markers identify docket revisions. Use the original receipts and documents
+to recover the corresponding submissions.
+
+Keep the restored ledger in recovery hold. To resume filing, provision a fresh
+database with a new sender node ID, store epoch and keys, then enroll the new
+sender on the receiving node. Preserve the receiver's existing ledger so that
+its old stream can still be checked independently of the new stream.
+
 If only an issued result HTML and independent paper copies survive, inventory them locally:
 
 ```sh
