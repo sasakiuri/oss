@@ -4,6 +4,26 @@ Saika Node stores private competition records independently of the desktop windo
 It serves the version 3 API over HTTPS and uses a local SQLite ledger for case receipts,
 subsequent submissions, command results and evidence file content.
 
+## Check a distributed publication
+
+An enrolled recipient can check the publication ID printed on a copy against its issuing
+authority. Use the reader enrollment supplied by the office and an authority that serves
+the v3 publication status endpoint. The bundled private case ledger currently does not
+serve Results Book publications. A saved Director status notice supplies the last known
+state when the authority is unreachable.
+
+```sh
+node packages/saika-node/src/publication-status.mjs --reader reader.json --publication BOOK_UUID --notice saved-status.json
+```
+
+A successful check returns `CONFIRMED` with the edition's status, status revision, current
+head and check time. `WITHDRAWN` can be a confirmed status. With `UNCONFIRMED`, the
+one-shot command exits with code 1. `lastKnown` contains the earlier notice, and
+`lastCheckedAt` gives the last successful check in this session, if any.
+Omit `--notice` to start with only the publication ID. Add `--watch` to check again every
+five seconds. After an interruption the reader requests the full status from the active
+authority. The distributed file can be kept for the historical record.
+
 ## Run the service
 
 Keep the live database on a local volume of its Node. On Windows and Linux, startup
