@@ -76,6 +76,22 @@ function hasDecisionBasis(proposal) {
     proposal.ruleRefs.every((ref) => ref.edition.trim() && ref.clause.trim()),
   );
 }
+function requiresExternalClassification(current, proposal) {
+  return (
+    current.caseKind === 'CLASSIFICATION_REFERRAL' && proposal.effects.some((effect) => effect.kind !== 'REFERRAL_ONLY')
+  );
+}
+
+function requireCaseEffectAuthority(ctx, proposal) {
+  if (requiresExternalClassification(ctx.current, proposal))
+    throw new ApiError(
+      409,
+      'EXTERNAL_CLASSIFICATION_REQUIRED',
+      'Refer the request to the classification authority. File its written determination as external decision evidence.',
+    );
+  if (ctx.appeal) requireValue(finalityProposal(proposal, ctx), 'EFFECT_UNAVAILABLE');
+}
+
 function finalityProposal(proposal, { current, finalityReview, appeal }) {
   const effect = proposal.effects[0];
   return (
@@ -391,6 +407,7 @@ export class DeliberationStore {
     else if (current.decisionHeadId) state = 'CASE_DECIDED';
     else if (
       !hearingEligible(ctx) ||
+      requiresExternalClassification(current, proposal) ||
       !hasDecisionBasis(proposal) ||
       current.lifecycle !== 'ROUTED' ||
       proposal.expectedCaseRevision !== current.caseRevision ||
@@ -660,7 +677,7 @@ export class DeliberationStore {
     requireValue(cmd.targetId === caseId || cmd.targetId === rid, 'COMMAND_TARGET_MISMATCH', 422);
     const ctx = this.#context(w, actor, caseId, cmd.operation);
     const { current, policy, manifest, bundle } = ctx;
-    if (ctx.appeal) requireValue(finalityProposal(decision.proposal, ctx), 'EFFECT_UNAVAILABLE');
+    requireCaseEffectAuthority(ctx, decision.proposal);
     requireValue(
       bundle.appealPolicies.find((p) => p.policyId === decision.proposal.appealPolicyId)?.automaticStay === 'NONE',
       'AUTOMATIC_STAY_REVIEW_REQUIRED',
@@ -1031,12 +1048,12 @@ export class DeliberationStore {
               t.expectedRevision === current.caseRevision,
           ) &&
           p.effects.every((e) => policy.permittedEffectKinds.includes(e.kind)) &&
-          (ctx.appeal
-            ? finalityProposal(p, ctx)
-            : (p.effects.length === 1 && p.effects[0].kind === 'REFERRAL_ONLY') ||
-              p.effects.every((e) => e.kind === 'MANUAL_OUTCOME_ONLY')),
+          (ctx.appeal ||
+            (p.effects.length === 1 && p.effects[0].kind === 'REFERRAL_ONLY') ||
+            p.effects.every((e) => e.kind === 'MANUAL_OUTCOME_ONLY')),
         'EFFECT_UNAVAILABLE',
       );
+      requireCaseEffectAuthority(ctx, p);
       requireValue(hasDecisionBasis(p), 'DECISION_BASIS_REQUIRED');
       for (const effect of p.effects) {
         if (effect.kind !== 'MANUAL_OUTCOME_ONLY') continue;
@@ -1317,7 +1334,7 @@ export class DeliberationStore {
   #issue(w, actor, cmd, ctx, proposal, decidedByPersonIds, save) {
     const { commandId, payload: x } = cmd;
     const { current, policy, bundle } = ctx;
-    if (ctx.appeal) requireValue(finalityProposal(proposal, ctx), 'EFFECT_UNAVAILABLE');
+    requireCaseEffectAuthority(ctx, proposal);
     requireValue(
       x.proposalDigest === proposal.proposalDigest &&
         x.expectedCaseRevision === current.caseRevision &&
