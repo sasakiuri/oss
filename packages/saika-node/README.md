@@ -47,6 +47,44 @@ registers the current file and restarts the Node. Use the Director restore proce
 when replacing a database. Overwriting the contents of a live file in place is unsupported.
 A Node in RECOVERY or REPLAY cannot confirm live publication status.
 
+### Display the status of a published Results Book
+
+Use a separate read-only process to display the publication status of one
+certified Director Results Book. Register the Director source with
+`publication-source.mjs`. Give the display process read access
+to that local source and configure a dedicated TLS server certificate, key and
+viewer CA. Store the SHA-256 fingerprints of the enrolled viewer certificates
+in a JSON array in `viewer-fingerprints.json`.
+
+```json
+{
+  "host": "127.0.0.1",
+  "port": 8444,
+  "publicationId": "CERTIFIED_BOOK_UUID",
+  "directorPublicationSource": {
+    "database": "DIRECTOR_DATABASE",
+    "meetId": "CHAMPIONSHIP_UUID",
+    "fileIdentity": "REGISTERED_FILE_IDENTITY"
+  },
+  "cert": "display.pem",
+  "key": "display.key",
+  "ca": "viewer-ca.pem",
+  "viewerFingerprints": "viewer-fingerprints.json"
+}
+```
+
+```sh
+node packages/saika-node/src/book-status-display.mjs display.json
+```
+
+Open the HTTPS address with an enrolled viewer certificate. All viewers share
+one read of the publication register every five seconds. The page shows the
+selected edition, its publication status and the current book ID when available.
+After an interruption the page labels retained values as last known. It resumes
+from its last cursor or requests a new snapshot if the generation changed,
+the requested history expired, or the viewer fell behind. Changes to the viewer
+list start a new generation. The browser receives only public booklet metadata.
+
 ## Run the service
 
 Keep the live database on a local volume of its Node. On Windows and Linux, startup
