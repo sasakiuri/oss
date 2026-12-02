@@ -1515,6 +1515,9 @@
         },
         "synchronizedSource": {
           "$ref": "#/$defs/SourceLocalTime"
+        },
+        "reconsideration": {
+          "$ref": "#/$defs/ReconsiderationBasis"
         }
       },
       "required": [
@@ -2802,6 +2805,9 @@
         },
         "appealReview": {
           "$ref": "#/$defs/AppealReview"
+        },
+        "reconsideration": {
+          "$ref": "#/$defs/ReconsiderationBasis"
         }
       },
       "required": [
@@ -4253,6 +4259,9 @@
               "type": "null"
             }
           ]
+        },
+        "reconsiderationAuthorityPolicyId": {
+          "$ref": "#/$defs/Id"
         }
       },
       "required": [
@@ -7099,6 +7108,7 @@
                 "FINAL_EST_COMPLAINT",
                 "GENERAL_PROTEST",
                 "APPEAL",
+                "RECONSIDERATION",
                 "UNPROVIDED_MATTER",
                 "SCHEDULE_VARIATION",
                 "ELIGIBILITY",
@@ -13023,6 +13033,7 @@
             "FINAL_EST_COMPLAINT",
             "GENERAL_PROTEST",
             "APPEAL",
+            "RECONSIDERATION",
             "UNPROVIDED_MATTER",
             "SCHEDULE_VARIATION",
             "ELIGIBILITY",
@@ -13292,6 +13303,7 @@
         "FINAL_EST_COMPLAINT",
         "GENERAL_PROTEST",
         "APPEAL",
+        "RECONSIDERATION",
         "UNPROVIDED_MATTER",
         "SCHEDULE_VARIATION",
         "ELIGIBILITY",
@@ -16024,6 +16036,26 @@
         "signature": {
           "type": "string",
           "pattern": "^[A-Za-z0-9_-]{86}$"
+        },
+        "priorDecisions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "properties": {
+              "decisionId": {
+                "$ref": "#/$defs/Id"
+              },
+              "proposalDigest": {
+                "$ref": "#/$defs/Digest"
+              }
+            },
+            "required": [
+              "decisionId",
+              "proposalDigest"
+            ],
+            "additionalProperties": false
+          }
         }
       },
       "required": [
@@ -16118,6 +16150,30 @@
         "appointmentGeneration",
         "receivedAt",
         "signature"
+      ],
+      "additionalProperties": false
+    },
+    "ReconsiderationBasis": {
+      "type": "object",
+      "properties": {
+        "authorizationDecisionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "previousDecisionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "previousDecisionRevision": {
+          "$ref": "#/$defs/PositiveCounter"
+        },
+        "permittedScopeDigest": {
+          "$ref": "#/$defs/Digest"
+        }
+      },
+      "required": [
+        "authorizationDecisionId",
+        "previousDecisionId",
+        "previousDecisionRevision",
+        "permittedScopeDigest"
       ],
       "additionalProperties": false
     }

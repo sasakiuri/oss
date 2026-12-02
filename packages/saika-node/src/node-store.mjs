@@ -136,9 +136,12 @@ export class NodeStore {
           return false;
         return (
           operation !== 'RecordDecisionApplication' ||
-          [principal.referralOwner, principal.manualOutcomeOwner, principal.admissibilityOwner].some(
-            (binding) => binding && binding.nodeId === nodeId && binding.epoch === ownerEpoch,
-          )
+          [
+            principal.referralOwner,
+            principal.manualOutcomeOwner,
+            principal.admissibilityOwner,
+            principal.reconsiderationOwner,
+          ].some((binding) => binding && binding.nodeId === nodeId && binding.epoch === ownerEpoch)
         );
       });
     }

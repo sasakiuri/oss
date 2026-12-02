@@ -88,6 +88,21 @@ it('shows the upcoming desk connection expiry to the assigned official', async (
   expect(warning.querySelector('time')?.dateTime).toMatch(/^\d{4}-/);
 });
 
+it('identifies the original ruling, its case revision and the permitted scope before a reconsideration vote', async () => {
+  const base = detail();
+  const permit = {
+    effectId: 'permit',
+    kind: 'AUTHORIZE_RECONSIDERATION',
+    target: { targetId: 'original-case', targetKind: 'PROCEDURE', expectedRevision: '7' },
+    payload: { decisionId: 'original-ruling', permittedScopeDigest: 'reviewed-scope' },
+  };
+  await open(viewer, 'ACTIVE', { ...base, proposal: { ...base.proposal, effects: [permit] } });
+  expect(
+    screen.getByText(
+      'Authorize reconsideration of decision original-ruling · Case original-case · Case revision 7 · Permitted scope reviewed-scope',
+    ),
+  ).toBeVisible();
+});
 it('shows the current attendance record to a connected official after panel replacement', async () => {
   const view = {
     ...viewer,

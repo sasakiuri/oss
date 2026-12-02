@@ -892,6 +892,18 @@ application. Use the appeal case revision after application for
 `resultingRevision`. Confirm the receipt and record service to the required
 recipients. The original decision remains on its own case.
 
+To reconsider an issued archival ruling, file a `RECONSIDERATION` case under
+the authority named by `reconsiderationAuthorityPolicyId` in the original
+adopted appeal policy. The authorization proposal targets the original case
+at its current revision. Its `AUTHORIZE_RECONSIDERATION` effect identifies the
+decision and the digest of its permitted scope. An appointed official with
+the local `reconsiderationOwner` binding records the applied receipt. After
+confirmation, the merits officials freeze fresh evidence and issue a successor
+under the original procedure with the previous decision as `expectedDecisionHeadId`.
+The successor identifies its predecessor and the authorizing decision. Each
+venue checks the signed decision history before recording a revised entry.
+Earlier decisions, service records and published documents remain accessible.
+
 For a manual outcome on the current case, the adopted policy must permit
 `MANUAL_OUTCOME_ONLY`. Give each effect a description, references to uploaded
 source documents and `automaticApplication: false`. Issuance sets
