@@ -1,6 +1,7 @@
 import { defineModule } from '@/main/shared-infra/module/ModuleDefinition';
 import { resultPublicationContract } from '@/shared/ipc/contracts';
 
+import { ResultNoticeRegister } from './infra/ResultNoticeRegister';
 import { ResultBoardSnapshotService } from './application/ResultBoardSnapshotService';
 import { ResultPublicationService } from './application/ResultPublicationService';
 import { toResultPublicationStatusDto } from './application/ResultPublicationDto';
@@ -9,6 +10,7 @@ import { readPublicationReviewSettings, writePublicationReviewSettings } from '.
 export const resultPublicationModule = defineModule({
   name: 'resultPublication',
   deps: [
+    'database',
     'appConfigService',
     'ipcRouter',
     'resultPublicationRepository',
@@ -20,6 +22,7 @@ export const resultPublicationModule = defineModule({
     'resultVerificationService',
   ],
   register({
+    database,
     appConfigService,
     ipcRouter,
     resultPublicationRepository,
@@ -38,7 +41,12 @@ export const resultPublicationModule = defineModule({
       officialSigningPolicy,
     );
     const boards = new ResultBoardSnapshotService(resultVerificationService, service, finalResultDeclarationService);
+    const notices = new ResultNoticeRegister(database);
     ipcRouter.register(resultPublicationContract, {
+      getNoticeRegister: async (input) => notices.read(input),
+      prepareNotice: async (input) =>
+        notices.prepare(input, await boards.getSnapshot(input.eventId, input.resultScope)),
+      recordNotice: async (input) => notices.record(input, operatorAccessService.currentActor()),
       getBoardSnapshot: ({ eventId, resultScope }) => boards.getSnapshot(eventId, resultScope),
       getReviewSettings: async () => readPublicationReviewSettings(appConfigService),
       setReviewSettings: async (input) => writePublicationReviewSettings(appConfigService, input),

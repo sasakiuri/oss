@@ -586,5 +586,11 @@
     "name": "results_book_disclosure",
     "file": "100_results_book_disclosure.ts",
     "sha256": "1c283ec5a73886741e8c51bcf3207d37995f774f99aef62bdda6975661d6df75"
+  },
+  {
+    "version": 101,
+    "name": "result_notice_records",
+    "file": "101_result_notice_records.ts",
+    "sha256": "089cd195bebefd7f0879961e50fe1e3eafcc736927ab4fe3c9d7c443958f0272"
   }
 ]

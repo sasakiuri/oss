@@ -1,3 +1,4 @@
+import { ResultNoticePanel } from './ResultNoticePanel';
 import { Clock3, FileCheck2, History, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 
@@ -501,6 +502,7 @@ export function ResultPublicationPanel({ eventId, eventName, onClose }: ResultPu
           </>
         )}
       </div>
+      <ResultNoticePanel key={status?.publicationRevision} eventId={eventId} resultScope="QUALIFICATION" />
       <details className="mt-4">
         <summary className="cursor-pointer text-sm">Review target observations</summary>
         <ObservationReviewsPanel key={eventId} eventId={eventId} resultScope="QUALIFICATION" />
