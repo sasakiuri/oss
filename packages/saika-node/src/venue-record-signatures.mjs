@@ -36,6 +36,14 @@ function verifyRecord(kind, record, key) {
   return value;
 }
 
+export function verifyVenueEdition(attestation, record, key) {
+  if (key.asymmetricKeyType !== 'ed25519') throw new ApiError(409, 'VENUE_RECORD_SIGNATURE_INVALID');
+  const facts = verifyRecord('VenueEditionAttestation', attestation, key);
+  for (const field of editionFields) {
+    if (!isDeepStrictEqual(record[field], facts[field])) throw new ApiError(409, 'VENUE_OWNER_ATTESTATION_MISMATCH');
+  }
+}
+
 export function readVenueRecordKeys(base, config) {
   const self = validateRecord('VenueResultOwner', { nodeId: config.nodeId, epoch: config.ownerEpoch });
   const { signingKeyFile, issuer, owners = [] } = config.venueRecordExchange;
@@ -93,11 +101,7 @@ export function readVenueRecordKeys(base, config) {
       const peer = byOwner.get(record.resultOwner?.nodeId);
       if (!peer || !isDeepStrictEqual(peer.identity, record.resultOwner) || !attestation)
         throw new ApiError(409, 'VENUE_OWNER_ATTESTATION_REQUIRED');
-      const facts = verifyRecord('VenueEditionAttestation', attestation, peer.key);
-      for (const field of editionFields) {
-        if (!isDeepStrictEqual(record[field], facts[field]))
-          throw new ApiError(409, 'VENUE_OWNER_ATTESTATION_MISMATCH');
-      }
+      verifyVenueEdition(attestation, record, peer.key);
     },
     issue(order) {
       const peer = byOwner.get(order.input.resultOwner.nodeId);
