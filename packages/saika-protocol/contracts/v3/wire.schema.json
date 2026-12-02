@@ -11613,6 +11613,17 @@
       ],
       "additionalProperties": false
     },
+    "VenueCaseRegisterBatch": {
+      "description": "Ordered base64 copies of individually signed VenueRecord envelopes on their original record topic, negotiated by the case-register batch profile.",
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 64,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 262144
+      }
+    },
     "VenueSyncEnvelope": {
       "type": "object",
       "properties": {

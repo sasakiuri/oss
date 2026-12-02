@@ -182,6 +182,7 @@ export class VenueStore {
       return;
     }
     this.insert(self, this.highestStoredSeq(self) + 1n, record, hash);
+    this.onEnqueue?.();
   }
 
   frontier(sender) {
@@ -266,25 +267,30 @@ export class VenueStore {
     });
   }
 
-  receive(sender, session, packet, frame) {
+  receive(sender, session, records) {
     const self = this.config.self,
-      seq = BigInt(packet.seq),
-      from = BigInt(session.fromSeq);
-    if (seq < from || seq - from >= BigInt(windowLimit) || packet.eventDigest !== digest(packet.record))
-      throw new Error('Invalid venue record range or content');
+      from = BigInt(session.fromSeq),
+      first = BigInt(records[0].body.seq);
+    const through = first + BigInt(records.length - 1);
+    if (first < from || through - from >= BigInt(windowLimit)) throw new Error('Invalid venue record range');
     this.db.exec('BEGIN IMMEDIATE');
     try {
-      const prior = this.event(sender, seq);
-      if (prior && prior.digest !== packet.eventDigest) throw new Error('CONTENT_CONFLICT');
-      if (!prior) {
-        if (seq !== this.frontier(sender) + 1n) throw new Error('Venue delivery gap');
-        if (
-          this.db
-            .prepare('SELECT 1 FROM venue_events WHERE sender=? AND epoch=? AND case_id=? AND revision=?')
-            .get(sender.id, sender.epoch, packet.record.caseId, packet.record.caseRevision)
-        )
-          throw new Error('CONTENT_CONFLICT');
-        this.insert(sender, seq, packet.record, packet.eventDigest, frame);
+      for (const [offset, { body: packet, bytes }] of records.entries()) {
+        const seq = first + BigInt(offset);
+        if (String(seq) !== packet.seq) throw new Error('Venue delivery must be contiguous');
+        if (packet.eventDigest !== digest(packet.record)) throw new Error('Invalid venue record content');
+        const prior = this.event(sender, seq);
+        if (prior && prior.digest !== packet.eventDigest) throw new Error('CONTENT_CONFLICT');
+        if (!prior) {
+          if (seq !== this.frontier(sender) + 1n) throw new Error('Venue delivery gap');
+          if (
+            this.db
+              .prepare('SELECT 1 FROM venue_events WHERE sender=? AND epoch=? AND case_id=? AND revision=?')
+              .get(sender.id, sender.epoch, packet.record.caseId, packet.record.caseRevision)
+          )
+            throw new Error('CONTENT_CONFLICT');
+          this.insert(sender, seq, packet.record, packet.eventDigest, bytes);
+        }
       }
       const receipt = {
         schemaVersion: '3.0',
@@ -295,9 +301,9 @@ export class VenueStore {
         windowId: session.windowId,
         sourceStreamId: session.sourceStreamId,
         fromSeq: session.fromSeq,
-        persistedThrough: packet.seq,
-        receiptRevision: packet.seq,
-        checkpointDigest: this.checkpoint(sender, self, from, seq),
+        persistedThrough: String(through),
+        receiptRevision: String(through),
+        checkpointDigest: this.checkpoint(sender, self, from, through),
       };
       this.db.exec('COMMIT');
       return receipt;
