@@ -339,6 +339,14 @@ node packages/saika-node/src/enrollment.mjs check-window --config node.json --re
 
 Director を閉じても、稼働中の Node は他の窓口からの受付を続けます。端末のターミナルから Node を起動した場合は、受付中はターミナルとログインセッションを維持してください。Linux でログアウト後も受付を続ける会場では、管理者が配布用の systemd ユニットを使って Node を起動します。
 
+事務用 Node をオフラインで更新するときは、現在の設定に登録した署名用証明書と、リリースの承認記録にある SHA-256 を使います。保守用 PC の時計を確認し、導入済みの検証ツールに配布物と署名ファイルを渡してください。
+
+```sh
+node packages/saika-node/src/office-update.mjs --config /office/node.json --archive office.tgz --signature office.sig --sha256 APPROVED_SHA256 --output /office/staging/update-01
+```
+
+`SIGNATURE_VERIFIED` が表示されたら、出力先の `update/office.tgz` を導入試験に使います。結果にある配布物と証明書のハッシュを承認記録と一緒に保管してください。署名者が未登録の場合、証明書が有効期間外の場合、署名や配布物のハッシュが合わない場合は更新を保留します。現在の受付を続け、保管担当者が別の経路で署名者と承認内容を確認してください。
+
 旧版の保守を終了して記録の再現用に残すときは、保管担当者が元のサービスを止めます。検証済みのバックアップ、当時の配布物と実行環境を保存し、保守中の事務用 Node の配布物から次のコマンドを実行してください。元の設定ファイルと保守終了の理由を指定します。
 
 ```sh

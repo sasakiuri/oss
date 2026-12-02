@@ -240,6 +240,41 @@ Run the service from the extracted tree using the absolute path to the local con
 node packages/saika-node/src/main.mjs --config /path/to/node.json
 ```
 
+### Stage a signed offline update
+
+For an existing office, use the maintained `office-update.mjs` already approved
+on the maintenance host. Provision the release authority's code-signing certificate
+and its independently confirmed SHA-256 fingerprint in the current node configuration.
+The fingerprint is computed over the DER certificate. Relative paths start at the
+configuration directory.
+
+```json
+{
+  "officeUpdateSigner": {
+    "certificate": "trust/office-release.pem",
+    "certificateSha256": "64 lowercase hexadecimal digits"
+  }
+}
+```
+
+Obtain the reviewed archive digest from the release approval record. The signing
+authority supplies a detached binary SHA-256 signature over the exact compressed archive
+(equivalent to `openssl dgst -sha256 -sign SIGNING_KEY -out office.sig office.tgz`).
+Use a dedicated RSA or EC end-entity certificate with code-signing extended key usage.
+Keep the signing key with the issuing authority.
+
+```sh
+node packages/saika-node/src/office-update.mjs --config /office/node.json --archive office.tgz --signature office.sig --sha256 APPROVED_SHA256 --output /office/staging/update-01
+```
+
+The verifier checks the configured certificate fingerprint and validity against the
+host clock, the release digest, and the signature over the same bytes it stages.
+After a successful check, `update/office.tgz` appears in the new directory and the
+JSON receipt identifies the archive and signer. Use that staged copy for the installation
+checks and scheduled service change. If the clock or release authority is in doubt,
+keep the current service running while the custodian confirms the approval separately.
+Record a signer change in the local configuration only after independent verification.
+
 ### Retire an installation for read-only reproduction
 
 When the records owner withdraws an installed build from operational use, stop its active
