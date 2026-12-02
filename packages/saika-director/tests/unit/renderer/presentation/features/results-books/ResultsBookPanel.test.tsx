@@ -14,6 +14,7 @@ const {
   createRecordClaim,
   appendRecordClaimEntry,
   generateBook,
+  prepareBookPdf,
   finalizeBook,
   exportBook,
 } = vi.hoisted(() => ({
@@ -25,6 +26,7 @@ const {
   createRecordClaim: vi.fn(),
   appendRecordClaimEntry: vi.fn(),
   generateBook: vi.fn(),
+  prepareBookPdf: vi.fn(),
   finalizeBook: vi.fn(),
   exportBook: vi.fn(),
 }));
@@ -37,6 +39,7 @@ vi.mock('@/renderer/services', () => ({
     createRecordClaim,
     appendRecordClaimEntry,
     generateBook,
+    prepareBookPdf,
     finalizeBook,
     exportBook,
   },
@@ -527,7 +530,8 @@ describe('ResultsBookPanel commands', () => {
     const certified = book({ ...signed, id: 'certified', versionNumber: 2, status: 'CERTIFIED' });
     await renderPanel({ ...EMPTY, books: [signed, certified] });
     fireEvent.change(screen.getByLabelText('Finalized by'), { target: { value: 'Chair' } });
-    expect(screen.getByRole('button', { name: 'Certify' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save PDF for review' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Certify' })).toBeNull();
     expect(screen.getByText(/Signer appointments changed/)).toBeVisible();
     expect(screen.getAllByText(/Delegate · signed/)).toHaveLength(2);
     expect(screen.getByRole('button', { name: 'Export PDF' })).toBeEnabled();
@@ -576,14 +580,14 @@ describe('ResultsBookPanel commands', () => {
       method: 'SELF',
     });
 
-    const certify = screen.getAllByRole('button', { name: 'Certify' });
+    const certify = screen.getAllByRole('button', { name: 'Save PDF for review' });
     expect(certify.map((button) => (button as HTMLButtonElement).disabled)).toEqual([true, true, true]);
     fireEvent.change(screen.getByLabelText('Finalized by'), { target: { value: ' Chair ' } });
     expect(certify.map((button) => (button as HTMLButtonElement).disabled)).toEqual([false, true, true]);
-    finalizeBook.mockResolvedValueOnce(fail('Signatures are missing'));
+    prepareBookPdf.mockResolvedValueOnce(fail('Signatures are missing'));
     fireEvent.click(certify[0]!);
     expect(await screen.findByText(/^Signatures are missing$/)).toBeVisible();
-    expect(finalizeBook).toHaveBeenCalledWith({
+    expect(prepareBookPdf).toHaveBeenCalledWith({
       championshipId: 'championship',
       bookId: 'book-4',
       officialName: 'Chair',

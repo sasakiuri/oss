@@ -6,6 +6,7 @@ import type {
   RecordClaimEntry,
   ResultsBookFinalization,
   ResultsBookSignature,
+  ResultsBookPdfProof,
   ResultsBookSummary,
   ResultsBookVersion,
 } from './ResultsBookModels';
@@ -27,10 +28,19 @@ export interface IResultsBookRepository {
   ): void;
   findBookSummaries(championshipId: string): ResultsBookSummary[];
   findBookById(bookId: string): ResultsBookVersion | null;
-  startExport(id: string, bookId: string, format: ResultsBookExportAttempt['format'], startedAt: Date): void;
+  startExport(
+    id: string,
+    bookId: string,
+    format: ResultsBookExportAttempt['format'],
+    purpose: 'REVIEW' | 'DISTRIBUTION',
+    startedAt: Date,
+  ): void;
   finishExport(id: string, outcome: ResultsBookExportOutcome): void;
   appendSignature(signature: ResultsBookSignature): void;
   findSignatures(bookId: string): ResultsBookSignature[];
+  savePdfProof(bookId: string, proof: Omit<ResultsBookPdfProof, 'reviewSavedAt'>, bytes: Buffer): void;
+  recordPdfReviewCopy(bookId: string, sha256: string, savedAt: string): void;
+  findPdfProof(bookId: string): (ResultsBookPdfProof & { bytes: Buffer }) | null;
   appendFinalization(finalization: ResultsBookFinalization): void;
   findFinalization(bookId: string): ResultsBookFinalization | null;
 }

@@ -13,6 +13,7 @@ export const resultsBooksModule = defineModule({
       appendRecordClaimEntry: (input) => resultsBookService.appendRecordClaimEntry(input),
       generateBook: (input) => resultsBookService.generateBook(input.championshipId, input.createdBy),
       signBook: (input) => resultsBookService.signBook(input),
+      prepareBookPdf: (input) => resultsBookService.prepareBookPdf(input),
       finalizeBook: (input) => resultsBookService.finalizeBook(input),
       exportBook: (input) => resultsBookService.exportBook(input.bookId, input.format),
     });

@@ -92,6 +92,7 @@ import { migration093ParticipantRosterImports } from './093_participant_roster_i
 import { migration094PublicationCommandReceipts } from './094_publication_command_receipts';
 import { migration095ResultsBookExports } from './095_results_book_exports';
 import { migration096ResultsBookReservations } from './096_results_book_reservations';
+import { migration097ResultsBookPdfProofs } from './097_results_book_pdf_proofs';
 import type { Migration } from './Migration';
 
 export const allMigrations: Migration[] = [
@@ -189,4 +190,5 @@ export const allMigrations: Migration[] = [
   migration094PublicationCommandReceipts,
   migration095ResultsBookExports,
   migration096ResultsBookReservations,
+  migration097ResultsBookPdfProofs,
 ];

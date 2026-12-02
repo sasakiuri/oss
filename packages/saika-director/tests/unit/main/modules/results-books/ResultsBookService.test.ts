@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -11,6 +12,9 @@ import {
   SqliteResultsBookSource,
 } from '@/main/modules/results-books';
 
+import type { ResultsBookExportResult } from '@/main/modules/results-books/application/IResultsBookDocumentExporter';
+import { allMigrations } from '@/main/infrastructure/database/migrations';
+import { MigrationRunner } from '@/main/infrastructure/database/migrations/MigrationRunner';
 import { migratedDatabase } from '../../../../helpers/database';
 
 const CHAMPIONSHIP_ID = '11111111-1111-4111-8111-111111111111';
@@ -28,8 +32,9 @@ describe('ResultsBookService', () => {
     entryStatus = 'COMPETING',
     additionalRecordCandidates: readonly IResultsBookRecordCandidateSource[] = [],
     signing?: IOfficialSigningPolicy,
+    migrationVersion?: number,
   ) {
-    database = migratedDatabase();
+    database = migratedDatabase(migrationVersion);
     database.pragma('foreign_keys = ON');
     database
       .prepare('INSERT INTO championships (id, name, date, venue) VALUES (?, ?, ?, ?)')
@@ -115,6 +120,17 @@ describe('ResultsBookService', () => {
       }),
     };
     const documentExporter = {
+      renderPdf: vi.fn(async (document: Readonly<Record<string, unknown>>) => ({
+        bytes: Buffer.from(JSON.stringify(document)),
+        rendererDigest: 'b'.repeat(64),
+      })),
+      savePdf: vi.fn(async (bytes: Buffer, fileName: string): Promise<ResultsBookExportResult> => ({
+        status: 'COMPLETED',
+        path: fileName,
+        fileName,
+        sizeBytes: bytes.length,
+        sha256: createHash('sha256').update(bytes).digest('hex'),
+      })),
       export: vi.fn(
         async (_document: Readonly<Record<string, unknown>>, _format: 'HTML' | 'PDF', fileName: string) => ({
           status: 'COMPLETED' as const,
@@ -134,6 +150,14 @@ describe('ResultsBookService', () => {
       signing,
     );
     return { service, repository, written, files, snapshotState, documentExporter };
+  }
+
+  async function certify(service: ResultsBookService, input: Parameters<ResultsBookService['prepareBookPdf']>[0]) {
+    const { books } = await service.prepareBookPdf(input);
+    return service.finalizeBook({
+      ...input,
+      pdfSha256: books.find((book) => book.id === input.bookId)!.pdfProof!.sha256,
+    });
   }
 
   async function appointCertifiers(service: ResultsBookService) {
@@ -208,15 +232,17 @@ describe('ResultsBookService', () => {
         statement: 'Checked',
       });
     }
-    await service.finalizeBook({
+    await certify(service, {
       championshipId: CHAMPIONSHIP_ID,
       bookId: book.id,
       officialName: 'Chair',
       statement: 'Certified',
     });
-    const history = () => repository.findBookSummaries(CHAMPIONSHIP_ID)[0]!.exports;
+    const history = () =>
+      repository.findBookSummaries(CHAMPIONSHIP_ID)[0]!.exports.filter((row) => row.purpose === 'DISTRIBUTION');
     let rejectFirst!: (reason: Error) => void;
-    documentExporter.export.mockImplementationOnce(
+    documentExporter.savePdf.mockClear();
+    documentExporter.savePdf.mockImplementationOnce(
       () =>
         new Promise((_resolve, reject) => {
           rejectFirst = reject;
@@ -232,10 +258,10 @@ describe('ResultsBookService', () => {
     await expect(service.exportBook(book.id)).resolves.toEqual({ status: 'CANCELLED' });
     expect(history()).toMatchObject([
       { status: 'CANCELLED', format: 'JSON', sha256: null, error: null },
-      { status: 'SUCCEEDED', format: 'PDF', sha256: 'a'.repeat(64), error: null },
+      { status: 'SUCCEEDED', format: 'PDF', sha256: repository.findPdfProof(book.id)!.sha256, error: null },
       { id: pending!.id, status: 'FAILED', error: 'The save location is not writable.', sha256: null },
     ]);
-    expect(documentExporter.export.mock.calls[0]).toEqual(documentExporter.export.mock.calls[1]);
+    expect(documentExporter.savePdf.mock.calls[0]).toEqual(documentExporter.savePdf.mock.calls[1]);
     expect(() => repository.finishExport(pending!.id, { status: 'CANCELLED' })).toThrow();
     vi.spyOn(repository, 'finishExport').mockImplementationOnce(() => {
       throw new Error('Receipt storage unavailable');
@@ -243,6 +269,104 @@ describe('ResultsBookService', () => {
     await expect(service.exportBook(book.id)).rejects.toThrow('Receipt storage unavailable');
     expect(files.writeUtf8Atomic).toHaveBeenCalledTimes(1);
     expect(history()[0]).toMatchObject({ status: 'UNCONFIRMED', sha256: null });
+  });
+
+  it('certifies only the saved proof and keeps a cancelled proof available for another review', async () => {
+    const { service, documentExporter, repository, snapshotState } = setup();
+    await appointCertifiers(service);
+    const book = (await service.generateBook(CHAMPIONSHIP_ID, 'Recorder')).books[0]!;
+    for (const signer of book.requiredSigners)
+      await service.signBook({
+        championshipId: CHAMPIONSHIP_ID,
+        bookId: book.id,
+        appointmentId: signer.appointmentId,
+        statement: 'Checked',
+      });
+    const input = {
+      championshipId: CHAMPIONSHIP_ID,
+      bookId: book.id,
+      officialName: 'Chair',
+      statement: 'Reviewed edition',
+    };
+    documentExporter.savePdf.mockResolvedValueOnce({ status: 'CANCELLED' });
+    const proof = (await service.prepareBookPdf(input)).books[0]!.pdfProof!;
+    expect(proof.reviewSavedAt).toBeNull();
+    await expect(service.finalizeBook({ ...input, pdfSha256: proof.sha256 })).rejects.toThrow('matching PDF proof');
+    const review = (await service.prepareBookPdf(input)).books[0]!.pdfProof!;
+    expect(review.sha256).toBe(proof.sha256);
+    expect(review.reviewSavedAt).not.toBeNull();
+    await expect(service.finalizeBook({ ...input, pdfSha256: '0'.repeat(64) })).rejects.toThrow('matching PDF proof');
+    await expect(service.finalizeBook({ ...input, statement: 'Different', pdfSha256: proof.sha256 })).rejects.toThrow(
+      'matching PDF proof',
+    );
+    snapshotState.revision = 'c'.repeat(64);
+    await expect(service.finalizeBook({ ...input, pdfSha256: proof.sha256 })).rejects.toThrow(
+      'does not match the current result revision',
+    );
+    snapshotState.revision = SNAPSHOT_REVISION;
+    expect(repository.findFinalization(book.id)).toBeNull();
+    await service.finalizeBook({ ...input, pdfSha256: proof.sha256 });
+    await service.exportBook(book.id, 'PDF');
+    expect(documentExporter.renderPdf).toHaveBeenCalledTimes(1);
+    expect(documentExporter.savePdf.mock.calls.map(([bytes]) => bytes)).toEqual(
+      Array(3).fill(repository.findPdfProof(book.id)!.bytes),
+    );
+  });
+
+  it('migrates previous certified editions with their original export receipts and no attested PDF', async () => {
+    const { service, documentExporter, repository: repo } = setup('COMPETING', [], undefined, 96);
+    const db = database!;
+    const bookId = crypto.randomUUID(),
+      saved = new Date('2026-09-02T15:00:00Z').toISOString();
+    db.prepare('INSERT INTO results_book_versions VALUES (?, ?, 7, ?, ?, ?, ?, ?, ?)').run(
+      bookId,
+      CHAMPIONSHIP_ID,
+      SNAPSHOT_REVISION,
+      '{}',
+      '[]',
+      '[]',
+      'Registrar',
+      saved,
+    );
+    db.prepare('INSERT INTO results_book_finalizations VALUES (?, ?, ?, ?, ?, ?)').run(
+      crypto.randomUUID(),
+      bookId,
+      SNAPSHOT_REVISION,
+      'Old review',
+      'Chair',
+      saved,
+    );
+    const receipt = crypto.randomUUID();
+    db.prepare("INSERT INTO results_book_exports VALUES (?, ?, 'PDF', ?, 'SUCCEEDED', NULL, ?)").run(
+      receipt,
+      bookId,
+      saved,
+      SNAPSHOT_REVISION,
+    );
+    new MigrationRunner(db).run(allMigrations);
+    expect(repo.findFinalization(bookId)).toMatchObject({ officialName: 'Chair', pdfSha256: null });
+    expect(repo.findPdfProof(bookId)).toBeNull();
+    expect(repo.findBookSummaries(CHAMPIONSHIP_ID)).toMatchObject([
+      {
+        id: bookId,
+        versionNumber: 7,
+        exports: [{ id: receipt, status: 'SUCCEEDED', purpose: 'DISTRIBUTION', sha256: SNAPSHOT_REVISION }],
+      },
+    ]);
+    await expect(service.exportBook(bookId, 'PDF')).resolves.toMatchObject({ status: 'COMPLETED' });
+    expect(documentExporter.export).toHaveBeenCalledWith(
+      expect.objectContaining({
+        resultsCertification: expect.objectContaining({ finalizedAt: saved, finalizedBy: 'Chair' }),
+      }),
+      'PDF',
+      'official-results-book-v7.pdf',
+    );
+    expect(documentExporter.savePdf).not.toHaveBeenCalled();
+    const next = crypto.randomUUID();
+    repo.reserveBook(next, CHAMPIONSHIP_ID, 'Recorder', new Date());
+    expect(db.prepare('SELECT version_number FROM results_book_reservations WHERE id=?').get(next)).toEqual({
+      version_number: 8,
+    });
   });
 
   it('numbers and lists book versions within each championship', async () => {
@@ -264,14 +388,23 @@ describe('ResultsBookService', () => {
   });
 
   it('rejects a stored finalization with an empty date when listing books', async () => {
-    const { service } = setup();
+    const { service, repository } = setup();
     const book = (await service.generateBook(CHAMPIONSHIP_ID, 'Recorder')).books[0]!;
-    database!
-      .prepare(
-        `INSERT INTO results_book_finalizations (id, book_id, source_hash, statement, official_name, finalized_at)
-         VALUES (?, ?, ?, 'Approved', 'Recorder', '')`,
-      )
-      .run(crypto.randomUUID(), book.id, book.sourceHash);
+    const insert = database!.prepare(
+      `INSERT INTO results_book_finalizations (id, book_id, source_hash, statement, official_name, finalized_at, pdf_sha256)
+       VALUES (?, ?, ?, 'Approved', 'Recorder', '', ?)`,
+    );
+    expect(() => insert.run(crypto.randomUUID(), book.id, book.sourceHash, null)).toThrow('PDF proof does not match');
+    const bytes = Buffer.from('proof fixture');
+    const sha256 = createHash('sha256').update(bytes).digest('hex');
+    const preparedAt = new Date().toISOString();
+    repository.savePdfProof(
+      book.id,
+      { sha256, rendererDigest: 'a'.repeat(64), officialName: 'Recorder', statement: 'Approved', preparedAt },
+      bytes,
+    );
+    repository.recordPdfReviewCopy(book.id, sha256, preparedAt);
+    insert.run(crypto.randomUUID(), book.id, book.sourceHash, sha256);
 
     await expect(service.getWorkspace(CHAMPIONSHIP_ID)).rejects.toThrow(RangeError);
   });
@@ -341,7 +474,7 @@ describe('ResultsBookService', () => {
       { method: 'EXTERNAL', actorId: actor.id, recordedBy: actor.name, evidenceReference: 'Cabinet 2 / form 5' },
     ]);
     expect(() => database!.prepare('UPDATE results_book_signatures SET signing_evidence_json = NULL').run()).toThrow();
-    await service.finalizeBook({
+    await certify(service, {
       championshipId: CHAMPIONSHIP_ID,
       bookId: book.id,
       officialName: actor.name,
@@ -386,6 +519,7 @@ describe('ResultsBookService', () => {
     });
     await expect(
       service.finalizeBook({
+        pdfSha256: SNAPSHOT_REVISION,
         championshipId: CHAMPIONSHIP_ID,
         bookId: book.id,
         officialName: 'RTS Chair',
@@ -471,7 +605,7 @@ describe('ResultsBookService', () => {
         statement: 'I certify this Results Book version',
       });
     }
-    workspace = await service.finalizeBook({
+    workspace = await certify(service, {
       championshipId: CHAMPIONSHIP_ID,
       bookId: book.id,
       officialName: 'Results Officer A',
@@ -502,10 +636,8 @@ describe('ResultsBookService', () => {
       'HTML',
       `official-results-book-v${book.versionNumber}.html`,
     );
-    expect(documentExporter.export).toHaveBeenNthCalledWith(
-      2,
-      JSON.parse(written.content),
-      'PDF',
+    expect(documentExporter.savePdf).toHaveBeenLastCalledWith(
+      repository.findPdfProof(book.id)!.bytes,
       `official-results-book-v${book.versionNumber}.pdf`,
     );
 
@@ -679,6 +811,7 @@ describe('ResultsBookService', () => {
 
     await expect(
       service.finalizeBook({
+        pdfSha256: SNAPSHOT_REVISION,
         championshipId: CHAMPIONSHIP_ID,
         bookId: book.id,
         officialName: 'Results Officer A',
