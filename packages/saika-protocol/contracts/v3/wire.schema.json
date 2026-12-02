@@ -10013,6 +10013,9 @@
             },
             "reason": {
               "$ref": "#/$defs/Reason"
+            },
+            "duplicateOf": {
+              "$ref": "#/$defs/ArchivedInputDuplicateReference"
             }
           },
           "required": [
@@ -15332,6 +15335,9 @@
                 },
                 "recorder": {
                   "$ref": "#/$defs/ArchivedInputRecorder"
+                },
+                "duplicateOf": {
+                  "$ref": "#/$defs/ArchivedInputDuplicateReference"
                 }
               },
               "required": [
@@ -15350,6 +15356,13 @@
         },
         "interpretation": {
           "$ref": "#/$defs/Interpretation"
+        },
+        "originKind": {
+          "enum": [
+            "PAPER",
+            "MANUAL_TRANSCRIPTION",
+            "OFFLINE_MEDIA"
+          ]
         }
       },
       "required": [
@@ -16562,6 +16575,26 @@
         "personId",
         "decidedAt",
         "decisionEvidence"
+      ],
+      "additionalProperties": false
+    },
+    "ArchivedInputDuplicateReference": {
+      "type": "object",
+      "properties": {
+        "inputId": {
+          "$ref": "#/$defs/Id"
+        },
+        "submissionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "sourceDigest": {
+          "$ref": "#/$defs/Digest"
+        }
+      },
+      "required": [
+        "inputId",
+        "submissionId",
+        "sourceDigest"
       ],
       "additionalProperties": false
     }
