@@ -1,4 +1,5 @@
 import type {
+  BookCorrectionNotice,
   ResultsBookExportAttempt,
   ResultsBookWithdrawal,
   ResultsBookPublicationStatus,
@@ -44,9 +45,10 @@ export interface IResultsBookRepository {
   findSignatures(bookId: string): ResultsBookSignature[];
   savePdfProof(bookId: string, proof: Omit<ResultsBookPdfProof, 'reviewSavedAt'>, bytes: Buffer): void;
   recordPdfReviewCopy(bookId: string, sha256: string, savedAt: string): void;
-  findPdfProof(bookId: string): (ResultsBookPdfProof & { bytes: Buffer }) | null;
+  findPdfProof(bookId: string): (ResultsBookPdfProof & { bytes: Buffer; publicProjection: number }) | null;
   findPublicationStatus(bookId: string): Omit<ResultsBookPublicationStatus, 'confirmedAt'> | null;
   recordWithdrawal(bookId: string, withdrawal: ResultsBookWithdrawal): boolean;
+  recordCorrectionNotice(bookId: string, notice: BookCorrectionNotice): void;
   commitDistribution(bookId: string, replaceFile: () => void): void;
   appendFinalization(finalization: ResultsBookFinalization): void;
   findFinalization(bookId: string): ResultsBookFinalization | null;

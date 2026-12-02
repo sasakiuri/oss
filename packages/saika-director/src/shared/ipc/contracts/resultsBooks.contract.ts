@@ -143,7 +143,28 @@ const withdrawalRecord = withdrawalFacts.extend({
 export type WithdrawBookInput = z.infer<typeof withdrawBook>;
 export type ResultsBookWithdrawal = z.infer<typeof withdrawalRecord>;
 
+const correctionNoticeFacts = z.object({
+  id: uuid,
+  audience: z.string().trim().min(1).max(500),
+  noticeReference: z.string().trim().min(1).max(1000),
+  recoveryLimits: z.string().trim().min(1).max(2000),
+  notifiedAt: z.string().datetime(),
+});
+const recordCorrectionNotice = correctionNoticeFacts.extend({
+  championshipId: uuid,
+  bookId: uuid,
+  recordedBy: z.string().trim().max(200).optional(),
+});
+const correctionNotice = correctionNoticeFacts.extend({
+  recordedBy: z.string().min(1),
+  recorderActorId: uuid.nullable(),
+  recordedAt: z.string().datetime(),
+});
+export type RecordBookCorrectionNoticeInput = z.infer<typeof recordCorrectionNotice>;
+export type BookCorrectionNotice = z.infer<typeof correctionNotice>;
+
 const book = z.object({
+  correctionNotices: z.array(correctionNotice).optional(),
   withdrawal: withdrawalRecord.nullable().optional(),
   pdfProof: pdfProof.nullable().optional(),
   exports: z.array(exportAttempt),
@@ -250,6 +271,7 @@ export const resultsBooksContract = defineContract('resultsBooks', {
     commandDataResponseSchema(workspace),
   ),
   prepareBookPdf: command(certificationInput, commandDataResponseSchema(workspace)),
+  recordCorrectionNotice: command(recordCorrectionNotice, commandDataResponseSchema(workspace)),
   withdrawBook: command(withdrawBook, commandDataResponseSchema(workspace)),
   finalizeBook: command(certificationInput.extend({ pdfSha256: pdfDigest }), commandDataResponseSchema(workspace)),
   exportArchivedBook: command(z.object({ bookId: uuid, format: exportFormat }), commandDataResponseSchema(bookExport)),

@@ -1,3 +1,4 @@
+import { useState, useEffect } from 'react';
 import { BookOpen, RefreshCw } from 'lucide-react';
 
 import { Button } from '../shared/common/Button';
@@ -11,6 +12,21 @@ import { ResultsBookVersionsForm } from './ResultsBookVersionsForm';
 import { useResultsBookWorkspace } from './useResultsBookWorkspace';
 
 export function ResultsBookPanel({ championshipId }: { championshipId: string }) {
+  const [changingSession, setChangingSession] = useState(false);
+  useEffect(() => {
+    const clear = () => setChangingSession(true);
+    const reload = () => setChangingSession(false);
+    window.addEventListener('saika-operator-session-change', clear);
+    window.addEventListener('saika-operator-session-settled', reload);
+    return () => {
+      window.removeEventListener('saika-operator-session-change', clear);
+      window.removeEventListener('saika-operator-session-settled', reload);
+    };
+  }, []);
+  return changingSession ? null : <ResultsBookWorkspace key={championshipId} championshipId={championshipId} />;
+}
+
+function ResultsBookWorkspace({ championshipId }: { championshipId: string }) {
   const { workspace, signingAccounts, busy, error, load, commands } = useResultsBookWorkspace(championshipId);
 
   return (

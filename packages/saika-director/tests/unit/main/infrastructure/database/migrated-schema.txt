@@ -259,6 +259,8 @@ CREATE INDEX idx_result_publication_entries_event
 CREATE INDEX idx_result_verification_checks_event_result
         ON result_verification_checks(event_id, result_id, checked_at, id);
 
+CREATE INDEX idx_results_book_correction_notices_book ON results_book_correction_notices(book_id);
+
 CREATE INDEX idx_results_book_exports_book ON results_book_exports(book_id);
 
 CREATE INDEX idx_results_book_signatures_book
@@ -1898,6 +1900,13 @@ CREATE TABLE results (
         FOREIGN KEY (event_id, participant_id) REFERENCES participants(event_id, id)
       );
 
+CREATE TABLE results_book_correction_notices (
+        id TEXT PRIMARY KEY NOT NULL,
+        book_id TEXT NOT NULL REFERENCES results_book_withdrawals(book_id),
+        audience TEXT NOT NULL, notice_reference TEXT NOT NULL, recovery_limits TEXT NOT NULL,
+        notified_at TEXT NOT NULL, recorded_by TEXT NOT NULL, recorder_actor_id TEXT, recorded_at TEXT NOT NULL
+      );
+
 CREATE TABLE results_book_exports (
         id TEXT PRIMARY KEY NOT NULL,
         book_id TEXT NOT NULL REFERENCES results_book_versions(id),
@@ -1929,7 +1938,8 @@ CREATE TABLE results_book_pdf_proofs (
         statement TEXT NOT NULL,
         prepared_at TEXT NOT NULL,
         review_saved_at TEXT
-      );
+      , public_projection INTEGER NOT NULL DEFAULT 0
+        CHECK (public_projection IN (0, 1)));
 
 CREATE TABLE results_book_reservations (
         id TEXT PRIMARY KEY NOT NULL,
@@ -3024,6 +3034,12 @@ CREATE TRIGGER trg_results_book_certified_pdf BEFORE INSERT ON results_book_fina
           AND review_saved_at IS NOT NULL AND official_name = NEW.official_name AND statement = NEW.statement
       ) BEGIN SELECT RAISE(ABORT, 'PDF proof does not match certification'); END;
 
+CREATE TRIGGER trg_results_book_correction_notices_no_delete BEFORE DELETE ON results_book_correction_notices
+      BEGIN SELECT RAISE(ABORT, 'Correction notices are append-only'); END;
+
+CREATE TRIGGER trg_results_book_correction_notices_no_update BEFORE UPDATE ON results_book_correction_notices
+      BEGIN SELECT RAISE(ABORT, 'Correction notices are append-only'); END;
+
 CREATE TRIGGER trg_results_book_export_certified BEFORE INSERT ON results_book_exports
       WHEN NEW.purpose IN ('ARCHIVE','DISTRIBUTION') AND NOT EXISTS (SELECT 1 FROM results_book_finalizations WHERE book_id=NEW.book_id)
       BEGIN SELECT RAISE(ABORT, 'A certified Results Book is required'); END;
@@ -3042,6 +3058,9 @@ CREATE TRIGGER trg_results_book_pdf_no_change BEFORE UPDATE OF book_id, sha256, 
       BEGIN SELECT RAISE(ABORT, 'Immutable PDF proof'); END;
 
 CREATE TRIGGER trg_results_book_pdf_no_delete BEFORE DELETE ON results_book_pdf_proofs
+      BEGIN SELECT RAISE(ABORT, 'Immutable PDF proof'); END;
+
+CREATE TRIGGER trg_results_book_pdf_projection_no_change BEFORE UPDATE OF public_projection ON results_book_pdf_proofs
       BEGIN SELECT RAISE(ABORT, 'Immutable PDF proof'); END;
 
 CREATE TRIGGER trg_results_book_signatures_no_delete BEFORE DELETE ON results_book_signatures

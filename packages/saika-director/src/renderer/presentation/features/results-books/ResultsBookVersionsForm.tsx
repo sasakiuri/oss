@@ -7,6 +7,7 @@ import { Button } from '../shared/common/Button';
 import { inputClass, stackedLabelClass } from '../shared/common/formClasses';
 import { officialSigningRequest } from '../shared/common/officialSigningRequest';
 
+import { BookCorrectionNotices } from './BookCorrectionNotices';
 import { ResultsBookWithdrawalForm } from './ResultsBookWithdrawalForm';
 import { ResultsBookField } from './ResultsBookField';
 import { roleLabel } from './resultsBookPresentation';
@@ -25,7 +26,14 @@ interface ResultsBookVersionsFormProps {
   busy: boolean;
   commands: Pick<
     ResultsBookCommands,
-    'generateBook' | 'signBook' | 'prepareBookPdf' | 'finalizeBook' | 'withdrawBook' | 'exportBook' | 'downloadStatus'
+    | 'generateBook'
+    | 'signBook'
+    | 'prepareBookPdf'
+    | 'finalizeBook'
+    | 'withdrawBook'
+    | 'recordCorrectionNotice'
+    | 'exportBook'
+    | 'downloadStatus'
   >;
 }
 
@@ -201,6 +209,14 @@ export function ResultsBookVersionsForm({ books, currentBookId, busy, commands }
                     {new Date(book.withdrawal.recordedAt).toLocaleString()}
                   </p>
                 </div>
+              )}
+              {book.withdrawal && (
+                <BookCorrectionNotices
+                  bookId={book.id}
+                  notices={book.correctionNotices ?? []}
+                  busy={busy}
+                  record={commands.recordCorrectionNotice}
+                />
               )}
               {book.exports.length > 0 && (
                 <details className="mt-2">
