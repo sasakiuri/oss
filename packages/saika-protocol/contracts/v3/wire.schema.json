@@ -1252,6 +1252,45 @@
           "uniqueItems": true,
           "description": "External bodies designated for this procedure by the adopted event policy."
         },
+        "selectionWithdrawalRule": {
+          "type": "object",
+          "properties": {
+            "scopeId": {
+              "$ref": "#/$defs/Id"
+            },
+            "roundId": {
+              "$ref": "#/$defs/Id"
+            },
+            "ruleRef": {
+              "$ref": "#/$defs/RuleRef"
+            },
+            "deadlinePolicyId": {
+              "$ref": "#/$defs/Id"
+            },
+            "replacement": {
+              "enum": [
+                "NEXT_ISSUED_RANK",
+                "NO_SUBSTITUTION"
+              ]
+            },
+            "filingClock": {
+              "const": "CENTRAL_RECEIPT_ENTRY"
+            },
+            "eventId": {
+              "$ref": "#/$defs/Id"
+            }
+          },
+          "required": [
+            "scopeId",
+            "roundId",
+            "ruleRef",
+            "deadlinePolicyId",
+            "replacement",
+            "filingClock",
+            "eventId"
+          ],
+          "additionalProperties": false
+        },
         "entryCategoryRule": {
           "$ref": "#/$defs/RuleRef"
         },
@@ -2798,6 +2837,34 @@
                 },
                 "automaticApplication": {
                   "const": false
+                },
+                "selectionWithdrawal": {
+                  "type": "object",
+                  "properties": {
+                    "entryId": {
+                      "$ref": "#/$defs/Id"
+                    },
+                    "originalListDigest": {
+                      "$ref": "#/$defs/Digest"
+                    },
+                    "revisedListDigest": {
+                      "$ref": "#/$defs/Digest"
+                    },
+                    "withdrawalDigest": {
+                      "$ref": "#/$defs/Digest"
+                    },
+                    "roundStatusDigest": {
+                      "$ref": "#/$defs/Digest"
+                    }
+                  },
+                  "required": [
+                    "entryId",
+                    "originalListDigest",
+                    "revisedListDigest",
+                    "withdrawalDigest",
+                    "roundStatusDigest"
+                  ],
+                  "additionalProperties": false
                 },
                 "entryCategoryCorrection": {
                   "type": "object",
@@ -17314,6 +17381,78 @@
       ],
       "additionalProperties": false
     },
+    "FiledSelectionWithdrawal": {
+      "type": "object",
+      "properties": {
+        "scopeId": {
+          "$ref": "#/$defs/Id"
+        },
+        "roundId": {
+          "$ref": "#/$defs/Id"
+        },
+        "entryId": {
+          "$ref": "#/$defs/Id"
+        },
+        "publicationId": {
+          "$ref": "#/$defs/Id"
+        },
+        "signedByRef": {
+          "$ref": "#/$defs/Id"
+        },
+        "declaration": {
+          "const": "WITHDRAW"
+        },
+        "signedAt": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "scopeId",
+        "roundId",
+        "entryId",
+        "publicationId",
+        "signedByRef",
+        "declaration",
+        "signedAt"
+      ],
+      "additionalProperties": false
+    },
+    "FiledSelectionRoundStatus": {
+      "type": "object",
+      "properties": {
+        "scopeId": {
+          "$ref": "#/$defs/Id"
+        },
+        "roundId": {
+          "$ref": "#/$defs/Id"
+        },
+        "reportedByRef": {
+          "$ref": "#/$defs/Id"
+        },
+        "observedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "state": {
+          "enum": [
+            "NOT_STARTED",
+            "STARTED",
+            "UNKNOWN"
+          ]
+        },
+        "withdrawalDigest": {
+          "$ref": "#/$defs/Digest"
+        }
+      },
+      "required": [
+        "scopeId",
+        "roundId",
+        "reportedByRef",
+        "observedAt",
+        "state",
+        "withdrawalDigest"
+      ],
+      "additionalProperties": false
+    },
     "FiledSelectionList": {
       "type": "object",
       "properties": {
@@ -17325,6 +17464,9 @@
         },
         "documentDigest": {
           "$ref": "#/$defs/Digest"
+        },
+        "selectionRoundId": {
+          "$ref": "#/$defs/Id"
         },
         "entryIds": {
           "type": "array",

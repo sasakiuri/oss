@@ -1682,6 +1682,28 @@ When the replacement is a current final edition, the response also compares the 
 submitted list against its ranks and adopted selection terms. File both assessments
 with the selection review case, even if the listed entrants still match.
 
+When a selected entrant withdraws before the next round, file an eligibility case for
+the affected round. Include the signed `FiledSelectionWithdrawal`, the separate
+`FiledSelectionRoundStatus` for that withdrawal, and the original and proposed
+`FiledSelectionList`. Both lists must name the same `selectionRoundId`, result scope
+and issued standings. Identify the signer as the reporter and retain the independent
+source of the round-status paper.
+
+The hearing's adopted `selectionWithdrawalRule` identifies the event, round, result
+scope, governing clause, fixed deadline and substitution terms. The official records a
+manual `selectionWithdrawal` decision citing the four document digests and the withdrawn
+entry. The central receipt time determines whether the filing met the cutoff.
+`NO_SUBSTITUTION` permits a vacancy. Under `NEXT_ISSUED_RANK`, a timely filing can
+name an untied eligible substitute from the issued ranks. A tied substitute place,
+unresolved start status, or standings under review requires further review. Serve the
+recipients and reconcile the exact revised paper. A later withdrawal cites the last
+confirmed list and retains the earlier decisions.
+
+Run `archive.mjs selection-withdrawal ARCHIVE DECISION_ID --sha256 LEDGER_SHA256`
+to compare the filed papers with the ruling, the authority, the deadline and the
+archived standings. The report also identifies a superseded decision or a source that
+subsequently went under review.
+
 To review a deduction across archived individual standings, team standings and the filed selection,
 use `archive.mjs compare-ranking-papers ARCHIVE FILED_LIST ORIGINAL_TEAMS REVISED_TEAMS --sha256 LEDGER_SHA256`.
 Each team paper follows `FiledTeamStandings` and identifies the individual edition it cites by

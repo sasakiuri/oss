@@ -11,6 +11,7 @@ import { entryOrder, recordEntryApplication } from './entry-decision-application
 import { checkOfficeTimetableReview } from './office-timetable-review.mjs';
 import { checkOfficeRosterRuling, checkRosterIssue } from './office-roster-ruling.mjs';
 import { readEntryCategoryCorrection } from './entry-category-correction.mjs';
+import { checkSelectionWithdrawal } from './filed-selection-withdrawal.mjs';
 import { checkOfficeCopyDelivery, officeCopyDeliveryState } from './office-copy-delivery.mjs';
 import { applyPaperStay, reconcilePaperStay, stayedEffects } from './paper-effect-stays.mjs';
 import { applyReconsideration } from './reconsideration.mjs';
@@ -1584,6 +1585,10 @@ export class DeliberationStore {
       );
       if (entryInputs) save('entry-decision-inputs', p.proposalId, 1, entryInputs);
       requireCaseEffectAuthority(ctx, p);
+      if (ctx.policy.selectionWithdrawalRule || p.effects.some((e) => e.payload.selectionWithdrawal)) {
+        requireValue(!external, 'SELECTION_WITHDRAWAL_RULE_REQUIRED');
+        checkSelectionWithdrawal(this.db, this.blobs, w, p, ctx.policy, bundle, new Date(this.clock()).toISOString());
+      }
       if (ctx.policy.entryCategoryRule || p.effects.some((e) => e.payload.entryCategoryCorrection)) {
         requireValue(!external, 'ENTRY_CATEGORY_AUTHORITY_REQUIRED');
         readEntryCategoryCorrection(this.db, this.blobs, w, p, ctx.policy);
@@ -1922,6 +1927,18 @@ export class DeliberationStore {
   }
   #publishDecision(w, current, policy, bundle, decision, save) {
     const { decisionId, proposal } = decision;
+    if (proposal.effects[0].payload.selectionWithdrawal) {
+      const checked = checkSelectionWithdrawal(
+        this.db,
+        this.blobs,
+        w,
+        proposal,
+        policy,
+        bundle,
+        new Date(this.clock()).toISOString(),
+      );
+      save('selection-withdrawals', decisionId, 1, { ...checked.record, decisionId, caseId: current.caseId });
+    }
     checkPublicExtract(proposal, policy, decision.recordOrigin === 'NATIVE_ISSUANCE');
     if (current.reconsideration) {
       const predecessor = decision.supersedesDecisionId;

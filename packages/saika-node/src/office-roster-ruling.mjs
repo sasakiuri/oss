@@ -7,15 +7,9 @@ import { BlobStore } from './blob-store.mjs';
 import { readArchivedIssuedDecision } from './archive-issued-decision.mjs';
 import { resolveIssuedProcedure } from './rule-manifest.mjs';
 import { containsScope } from './procedure-validation.mjs';
-import { utcInstantKey } from './utc-instant.mjs';
+import { fixedFilingTime } from './utc-instant.mjs';
+export { fixedFilingTime as rosterFilingTime };
 import { ApiError, validateRecord } from './wire.mjs';
-
-export function rosterFilingTime(enteredAt, deadline) {
-  if (deadline?.trigger !== 'FIXED_TIME' || deadline.boundary === 'OFFICIAL_REVIEW') return 'REVIEW_REQUIRED';
-  const when = utcInstantKey(enteredAt),
-    cutoff = utcInstantKey(deadline.fixedAt);
-  return when < cutoff || (when === cutoff && deadline.boundary === 'INCLUSIVE') ? 'TIMELY' : 'LATE';
-}
 
 function sourceMismatch() {
   return new ApiError(409, 'ROSTER_RULING_SOURCE_MISMATCH');
@@ -200,7 +194,7 @@ export function checkOfficeRosterRuling(db, blobs, actor, current, proposal, pol
   if (approved)
     checkEdition(currentRoster(db, actor.workspaceId, actor.meetId, change.eventId, change.teamId), change, basis);
   const deadline = bundle.deadlinePolicies.find((p) => p.policyId === rule.deadlinePolicyId);
-  if (approved && rosterFilingTime(current.enteredAt, deadline) !== 'TIMELY')
+  if (approved && fixedFilingTime(current.enteredAt, deadline) !== 'TIMELY')
     throw new ApiError(409, 'ROSTER_RULING_DEADLINE_REVIEW_REQUIRED');
 }
 
@@ -250,7 +244,7 @@ export function readArchivedRosterRegister(db, identity, { eventId, teamId }) {
       decisionDigest,
       receiptNumber,
       enteredAt,
-      filingTime: rosterFilingTime(enteredAt, deadline),
+      filingTime: fixedFilingTime(enteredAt, deadline),
       deadline,
       ruleRef: policy.officeRosterRule.ruleRef,
       authority: decision.authority,
