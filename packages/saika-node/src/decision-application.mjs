@@ -27,7 +27,7 @@ export function applyDecisionEffects(context) {
       current.decisionHeadId === decisionId &&
       current.lifecycle === 'DECIDED' &&
       (effect.kind === 'SET_ADMISSIBILITY'
-        ? current.caseKind === 'APPEAL' && ['UNDECIDED', 'INADMISSIBLE'].includes(current.admissibility)
+        ? current.caseKind === 'APPEAL' && ['UNDECIDED', effect.payload.status].includes(current.admissibility)
         : current.admissibility === 'ADMISSIBLE') &&
       status.currentHeadId === decisionId &&
       status.reviewStatus === 'CURRENT' &&
@@ -216,7 +216,7 @@ function applyLocalProcedure(
     });
     requireValue(isDeepStrictEqual(request, receipt), 'APPLICATION_RECEIPT_MISMATCH');
     if (entry) {
-      requireValue(!finality || current.admissibility === 'INADMISSIBLE', 'APPLICATION_HEAD_STALE');
+      requireValue(!finality || current.admissibility === effect.payload.status, 'APPLICATION_HEAD_STALE');
       requireValue(
         isDeepStrictEqual(get('application-receipts', entry.receiptId), receipt),
         'APPLICATION_RECEIPT_CONFLICT',
@@ -250,7 +250,7 @@ function applyLocalProcedure(
   requireValue(entry && isDeepStrictEqual(payload.receiptIds, [entry.receiptId]), 'APPLICATION_RECEIPT_SET_MISMATCH');
   const receipt = get('application-receipts', entry.receiptId);
   requireValue(
-    (!finality || current.admissibility === 'INADMISSIBLE') &&
+    (!finality || current.admissibility === effect.payload.status) &&
       receipt.status === 'APPLIED' &&
       receipt.decisionId === decisionId &&
       receipt.decisionRevision === decisionRevision &&
