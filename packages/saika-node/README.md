@@ -195,6 +195,14 @@ and 1 means the command could not perform the check. An early grant expiry
 requires a new authorization. For a certificate-window issue, check the
 indicated certificate, its purpose and its issuer before renewing it.
 
+When reopening after an interruption, the administrator can include a fresh
+`clockReference` in the check request. Set `source` to the independent event
+clock or time bulletin and `earliest` and `latest` to the accepted UTC interval
+for this reading. The report records these values and the Node's own `checkedAt`.
+If the reading falls outside the interval, the command exits with status 2.
+Keep the original filing, recheck the time source and verify the appointment
+for the particular desk function before resuming it.
+
 An offline records Node uses its own grant registry. Revocation at another office
 takes effect here when the local administrator records it. When a revocation
 notice arrives, identify the grant by its ID and revoke it on this Node.
