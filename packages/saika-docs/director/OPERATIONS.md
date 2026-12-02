@@ -569,6 +569,14 @@ node packages/saika-node/src/venue-results-desk.mjs withdraw-input --enrollment 
 
 保全の解除には、保存義務と係属中の手続を確認した記録が必要です。解除の決裁文書と理由を添えて `ReleaseEvidenceHold` を実行します。同じ資料に複数の保全指定がある場合、最後の指定を解除するまで受信分を保持します。
 
+大会で定めた原資料の保存期限が来たら、保全担当者は事務用 Node の台帳で、どの帳票がその資料を使っているかを確認できます。会場提出資料または採用した計算規則の SHA-256 と、大会の保存記録にある期限（UTC）を指定してください。
+
+```sh
+node packages/saika-node/src/source-retention.mjs /office/ledger.sqlite3 sha256:HEX --retain-until 2026-12-02T10:00:00Z --follow
+```
+
+`WAIT_FOR_JOBS` の行には、作成待ち・作成中の帳票のジョブ ID と候補 ID が載ります。`--follow` を指定すると、該当する作業が終わった時点で保存方針を再確認します。保全指示が残っていれば `EVIDENCE_HOLD` の行で指示の ID を確認してください。`RETAIN_VERIFIED_ORIGINAL` は、確認済みの原本を台帳に残すという判定です。確認時刻と結果を大会の保存記録に添付してください。
+
 技術会議の議事録は、任命された記録担当者が受付用 Node に保存します。開催時刻とその根拠、出席者の任命 ID、議事録原本を用意してください。`RecordTechnicalMeeting` では、議事録に記された提案、合意、正式決定を区別して登録できます。採用規則を改訂する場合は、大会の規則を別途確定してください。記録担当者は保存後も会議 ID から議事録原本を取得できます。
 
 管理者は Director のユーザーデータフォルダーに `receipt-desk.json` を置きます。`origin` に Node の HTTPS 接続先、`workspaceId`、`meetId`、`principalId` に接続先と担当者の ID を指定します。`caFile`、`certificateFile`、`keyFile`、`bearerTokenFile` はそれぞれ認証局証明書、クライアント証明書、秘密鍵、トークンを保存したファイルのパスです。相対パスは設定ファイルの場所を基準にします。

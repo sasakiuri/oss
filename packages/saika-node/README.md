@@ -752,6 +752,24 @@ The record retains both the placement and the release. Normal expiry cleanup can
 reclaim the unfinished upload after its last hold is released. Verified originals
 and quarantined bytes keep their existing retention.
 
+When a verified result source reaches its retention deadline, a custodian with local
+ledger access can check which candidate jobs are using it. Use the SHA-256 from the
+venue submission or the adopted calculation policy and the UTC deadline from the
+event's retention record.
+
+```sh
+node packages/saika-node/src/source-retention.mjs /office/ledger.sqlite3 sha256:HEX --retain-until 2026-12-02T10:00:00Z --follow
+```
+
+The JSON output includes the review time, job and candidate IDs, and active hold
+IDs on verified copies. `WITHIN_RETENTION_PERIOD` means the supplied deadline is
+still ahead. After the deadline, `WAIT_FOR_JOBS` lists queued or running jobs that
+reference the source. With `--follow`, each change appears on a new line and the
+review runs again when those jobs finish. Save the output with the retention record.
+`EVIDENCE_HOLD` identifies an outstanding hold. `RETAIN_VERIFIED_ORIGINAL` records
+the office ledger's policy of keeping verified originals after the review.
+The upload transfer deadline is separate from the event's retention period.
+
 ### Register an appointment or draft procedure bundle
 
 The operator may set `authorityApprovals` in the node configuration to the path of a
