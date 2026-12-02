@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
+import { useEvent } from '@/renderer/presentation/hooks/useEvent';
 import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
 import { operatorAccessService, resultsBooksService } from '@/renderer/services';
 import { errorMessage, unwrap } from '@/renderer/services/serviceError';
@@ -24,8 +25,9 @@ export interface ResultsBookCommands {
   generateBook: (input: Input<typeof resultsBooksService.generateBook>) => Promise<boolean>;
   signBook: (input: Input<typeof resultsBooksService.signBook>) => Promise<boolean>;
   prepareBookPdf: (input: Input<typeof resultsBooksService.prepareBookPdf>) => Promise<boolean>;
+  withdrawBook: (input: Input<typeof resultsBooksService.withdrawBook>) => Promise<boolean>;
   finalizeBook: (input: Input<typeof resultsBooksService.finalizeBook>) => Promise<boolean>;
-  exportBook: (bookId: string, format: 'JSON' | 'HTML' | 'PDF') => Promise<boolean>;
+  exportBook: (bookId: string, format: 'JSON' | 'HTML' | 'PDF', archive?: boolean) => Promise<boolean>;
 }
 
 type WorkspaceResponse = Awaited<ReturnType<typeof resultsBooksService.appointOfficial>>;
@@ -51,6 +53,10 @@ export function useResultsBookWorkspace(championshipId: string) {
       setError(errorMessage(caught));
     }
   }, [championshipId, setError]);
+
+  useEvent('resultsBookPublicationChanged', (event) => {
+    if (event.championshipId === championshipId) void load();
+  });
 
   useEffect(() => {
     void load();
@@ -90,11 +96,13 @@ export function useResultsBookWorkspace(championshipId: string) {
           throw error;
         }
       }),
+    withdrawBook: (input) => mutate(() => resultsBooksService.withdrawBook({ championshipId, ...input })),
     finalizeBook: (input) => mutate(() => resultsBooksService.finalizeBook({ championshipId, ...input })),
-    exportBook: (bookId, format) =>
+    exportBook: (bookId, format, archive) =>
       run(async () => {
         try {
-          unwrap(await resultsBooksService.exportBook({ bookId, format }));
+          const request = archive ? resultsBooksService.exportArchivedBook : resultsBooksService.exportBook;
+          unwrap(await request({ bookId, format }));
         } finally {
           await load();
         }

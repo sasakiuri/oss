@@ -66,7 +66,19 @@ export function ResultsBookPanel({ championshipId }: { championshipId: string })
 
       <details className={sectionClass} open>
         <summary className={summaryClass}>3. Generate, certify and export Results Book</summary>
-        <ResultsBookVersionsForm books={workspace?.books} busy={busy} commands={commands} />
+        {workspace?.books.some((book) => book.finalizedAt) && (
+          <p role="status" className="mt-2 text-xs text-vscode-text">
+            {workspace.currentBookId
+              ? `Current certified edition: Version ${workspace.books.find((book) => book.id === workspace.currentBookId)?.versionNumber}`
+              : 'No current certified edition'}
+          </p>
+        )}
+        <ResultsBookVersionsForm
+          currentBookId={workspace?.currentBookId}
+          books={workspace?.books}
+          busy={busy}
+          commands={commands}
+        />
       </details>
     </div>
   );

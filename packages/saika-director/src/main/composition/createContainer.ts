@@ -227,6 +227,8 @@ export function createApp(
     finalResultDeclarationService,
     resultPublicationPolicyResolver,
   } = createPublicationServices({
+    bookPublicationChanged: (championshipId, bookId) =>
+      windowManager.broadcast(eventsContract.channels.resultsBookPublicationChanged, { championshipId, bookId }),
     resultVerificationRepository,
     queryBus,
     qualificationResultsReader,

@@ -1,6 +1,6 @@
 import { dialog } from 'electron';
 
-import { writeFileAtomic } from '@/main/shared-infra/files/writeFileAtomic';
+import { writeFileAtomic, type FileCommitGuard } from '@/main/shared-infra/files/writeFileAtomic';
 
 import type { ArchiveFileGateway } from '../application/OperationalArchivePorts';
 
@@ -41,7 +41,7 @@ export class ElectronArchiveFileGateway implements ArchiveFileGateway {
     return result.canceled ? null : (result.filePaths[0] ?? null);
   }
 
-  writeUtf8Atomic(destination: string, content: string): Promise<void> {
-    return writeFileAtomic(destination, content, 0o666);
+  writeUtf8Atomic(destination: string, content: string, commit?: FileCommitGuard): Promise<void> {
+    return writeFileAtomic(destination, content, 0o666, commit);
   }
 }

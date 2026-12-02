@@ -92,6 +92,7 @@ export const evidenceSectionQueries: readonly EvidenceSectionQuery[] = [
   section('results_book_signatures', resultsBookChildren),
   section('results_book_finalizations', resultsBookChildren),
   section('results_book_exports', resultsBookChildren),
+  section('results_book_withdrawals', resultsBookChildren),
   {
     id: 'results-book-pdf-proofs',
     sql: `SELECT book_id, sha256, renderer_digest, length(pdf) AS size_bytes, official_name, statement, prepared_at, review_saved_at FROM results_book_pdf_proofs WHERE ${resultsBookChildren}`,
