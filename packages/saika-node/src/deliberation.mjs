@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+import { checkAdmissionReview } from './appeal-admission.mjs';
+import { citedAtFreeze } from './case-entries.mjs';
 import { externalDecisionAuthority } from './external-decision.mjs';
 import { requireAppointment } from './authority-registry.mjs';
 import { effectiveAppointment } from './delegations.mjs';
@@ -77,8 +79,11 @@ function offerHearing(actions, manifest, policy) {
 function pendingHearing(current) {
   return current.caseKind !== 'APPEAL' && current.lifecycle === 'ROUTED' && current.admissibility === 'UNDECIDED';
 }
-function hearingEligible({ current, finalityReview }) {
-  return current.admissibility === 'ADMISSIBLE' || (finalityReview && current.admissibility === 'UNDECIDED');
+function hearingEligible({ current, finalityReview, ordinaryAdmission }) {
+  return (
+    current.admissibility === 'ADMISSIBLE' ||
+    ((finalityReview || ordinaryAdmission) && current.admissibility === 'UNDECIDED')
+  );
 }
 function hasDecisionBasis(proposal) {
   return Boolean(
@@ -103,16 +108,6 @@ function requiresExternalClassification(current, proposal) {
   );
 }
 
-function requireCaseEffectAuthority(ctx, proposal) {
-  if (requiresExternalClassification(ctx.current, proposal))
-    throw new ApiError(
-      409,
-      'EXTERNAL_CLASSIFICATION_REQUIRED',
-      'Refer the request to the classification authority. File its written determination as external decision evidence.',
-    );
-  if (ctx.appeal) requireValue(finalityProposal(proposal, ctx), 'EFFECT_UNAVAILABLE');
-}
-
 function finalityProposal(proposal, { current, finalityReview, appeal }) {
   const effect = proposal.effects[0];
   return (
@@ -121,6 +116,7 @@ function finalityProposal(proposal, { current, finalityReview, appeal }) {
     effect.kind === 'SET_ADMISSIBILITY' &&
     effect.payload.caseId === current.caseId &&
     effect.payload.status === 'INADMISSIBLE' &&
+    !effect.payload.admissionReview &&
     effect.payload.deadlineDispositionId === null &&
     hasDecisionBasis(proposal) &&
     proposal.ruleRefs.some((ref) => appeal.review.finalityRuleRefs.some((rule) => isDeepStrictEqual(rule, ref)))
@@ -686,6 +682,25 @@ export class DeliberationStore {
     }
     return { ...meeting, viewer };
   }
+  #checkCaseEffect(w, ctx, proposal) {
+    if (requiresExternalClassification(ctx.current, proposal))
+      throw new ApiError(
+        409,
+        'EXTERNAL_CLASSIFICATION_REQUIRED',
+        'Refer the request to the classification authority. File its written determination as external decision evidence.',
+      );
+    if (ctx.ordinaryAdmission) {
+      const [effect] = proposal.effects;
+      requireValue(
+        proposal.effects.length === 1 && effect.kind === 'SET_ADMISSIBILITY' && hasDecisionBasis(proposal),
+        'EFFECT_UNAVAILABLE',
+      );
+      checkAdmissionReview(effect.payload, ctx.current, ctx.appeal, (hash) =>
+        citedAtFreeze(this.db, w, ctx.current, proposal, hash),
+      );
+    } else if (ctx.appeal) requireValue(finalityProposal(proposal, ctx), 'EFFECT_UNAVAILABLE');
+  }
+
   #appealBasis(w, actor, current) {
     const row =
       current.appealedDecisionId &&
@@ -714,8 +729,15 @@ export class DeliberationStore {
       const { policyId, policyRevision, authorityRoles } = correction;
       correctionAuthority = { policyId, policyRevision, authorityRoles };
     }
+    const originalStatus = this.#row(w, 'decision-status', original.decisionId).value;
+    const sourceCase = this.#receipt(w, actor, row.case_id).current;
     return {
       authority,
+      sourceCurrent:
+        sourceCase.decisionHeadId === original.decisionId &&
+        originalStatus.currentHeadId === original.decisionId &&
+        ['CURRENT', 'UNDER_APPEAL'].includes(originalStatus.reviewStatus),
+      feePolicyRef: remedy.feePolicyRef,
       source: { caseId: row.case_id, receiptNumber: row.receiptNumber, deadlinePolicy },
       correctionAuthority,
       standing: remedy.standing,
@@ -760,6 +782,13 @@ export class DeliberationStore {
       ['PANEL', 'INDIVIDUAL'].includes(policy.method) &&
       policy.permittedEffectKinds.includes('SET_ADMISSIBILITY'),
     );
+    const ordinaryAdmission = Boolean(
+      appeal?.review.ordinaryAppealAllowed &&
+      isDeepStrictEqual(route?.appealReview, appeal.review) &&
+      policy.decisionKind === 'APPEAL' &&
+      ['PANEL', 'INDIVIDUAL'].includes(policy.method) &&
+      policy.permittedEffectKinds.includes('SET_ADMISSIBILITY'),
+    );
     if (appeal) {
       requireValue(
         appeal.authority.policyId === policy.policyId &&
@@ -772,7 +801,9 @@ export class DeliberationStore {
         !['RouteCase', 'ReadCase', 'LinkCases', 'RecordConflictDeclaration', 'ResolveConflictDeclaration'].includes(
           operation,
         ) &&
-        (!finalityReview || ['ReferToExternalAuthority', 'CloseProcedureCase'].includes(operation))
+        ((!finalityReview && !ordinaryAdmission) ||
+          ['ReferToExternalAuthority', 'CloseProcedureCase'].includes(operation) ||
+          (ordinaryAdmission && operation === 'VerifyExternalDecision'))
       )
         throw new ApiError(409, 'APPEAL_ADMISSIBILITY_REVIEW_REQUIRED');
     }
@@ -805,7 +836,7 @@ export class DeliberationStore {
         'ROUTING_STALE',
       );
     requireValue(this.#authorized(w, actor.personId, ctx.current.scope, policy, operation), 'MANDATE_REQUIRED', 403);
-    return { ...ctx, manifest, policy, bundle, route, appeal, finalityReview };
+    return { ...ctx, manifest, policy, bundle, route, appeal, finalityReview, ordinaryAdmission };
   }
   apply(w, actor, cmd, bytes = Buffer.from(JSON.stringify(cmd))) {
     requireValue(!this.readOnly, 'READ_ONLY_MODE', 403);
@@ -1062,7 +1093,7 @@ export class DeliberationStore {
     const ctx = this.#context(w, actor, caseId, cmd.operation);
     const { current, manifest } = ctx;
     let { policy, bundle } = ctx;
-    requireCaseEffectAuthority(ctx, decision.proposal);
+    this.#checkCaseEffect(w, ctx, decision.proposal);
     requireValue(!this.#unresolved(w, caseId, actor.personId), 'CONFLICT_REVIEW_REQUIRED');
     const get = (kind, id) => {
       const row = this.#row(w, kind, id);
@@ -1584,7 +1615,7 @@ export class DeliberationStore {
         'EFFECT_UNAVAILABLE',
       );
       if (entryInputs) save('entry-decision-inputs', p.proposalId, 1, entryInputs);
-      requireCaseEffectAuthority(ctx, p);
+      this.#checkCaseEffect(w, ctx, p);
       if (ctx.policy.selectionWithdrawalRule || p.effects.some((e) => e.payload.selectionWithdrawal)) {
         requireValue(!external, 'SELECTION_WITHDRAWAL_RULE_REQUIRED');
         checkSelectionWithdrawal(this.db, this.blobs, w, p, ctx.policy, bundle, new Date(this.clock()).toISOString());
@@ -1898,7 +1929,7 @@ export class DeliberationStore {
     checkRosterIssue(this.db, w, proposal);
     const { commandId, payload: x } = cmd;
     const { current, policy, bundle } = ctx;
-    requireCaseEffectAuthority(ctx, proposal);
+    this.#checkCaseEffect(w, ctx, proposal);
     requireValue(
       x.proposalDigest === proposal.proposalDigest &&
         x.expectedCaseRevision === current.caseRevision &&
