@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url';
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
 import operations from '@sasakiuri/saika-protocol/v3/contracts/operation-registry.json' with { type: 'json' };
 import { permissions } from '../src/auth.mjs';
+import { checkLedgerFile } from '../src/ledger-format.mjs';
 import { NodeStore } from '../src/node-store.mjs';
 import { receiptScopeKey } from '../src/procedure-validation.mjs';
 import { acquireWriterLease } from '../src/writer-lease.mjs';
@@ -220,6 +221,20 @@ test('refuses active startup on a broken foreign key in the committed WAL or che
   const checkpointed = readFileSync(config.database);
   assert.throws(() => new NodeStore(config).close(), /foreign key check failed/i);
   assert.deepEqual(readFileSync(config.database), checkpointed);
+});
+
+test('preflight sees the complete committed WAL while another connection keeps the ledger open', (t) => {
+  const config = ledgerConfig(directory(t));
+  new NodeStore(config).close();
+  const writer = new DatabaseSync(config.database);
+  try {
+    writer.exec('PRAGMA wal_autocheckpoint=0; CREATE TABLE saika_recovery_hold(reason TEXT) STRICT');
+    assert.ok(existsSync(config.database + '-wal'));
+    assert.throws(() => checkLedgerFile(config), /restored archive requires recovery mode/);
+    checkLedgerFile({ ...config, mode: 'RECOVERY' });
+  } finally {
+    writer.close();
+  }
 });
 
 test('refuses a foreign SQLite database without creating a lease, checkpointing its WAL or altering its bytes', (t) => {
