@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { isDeepStrictEqual } from 'node:util';
 import { effectiveAppointment } from './delegations.mjs';
 import {
   authorityPayloadDigest,
@@ -104,6 +105,19 @@ function checkClosure(manifest, policies, bundle) {
     );
   for (const policy of policies) {
     requireVerified(containsScope(manifest.scope, policy.scope));
+    if (policy.officeCopyDeliveryRule)
+      requireVerified(
+        policy.permittedEffectKinds.includes('MANUAL_OUTCOME_ONLY') &&
+          isAdoptedRuleRef(manifest, policy.officeCopyDeliveryRule) &&
+          policy.ruleRefs.some((ref) => isDeepStrictEqual(ref, policy.officeCopyDeliveryRule)) &&
+          bundle.noticePolicies.some(
+            (notice) =>
+              notice.policyId === policy.noticePolicyId &&
+              notice.purpose === 'DECISION_SERVICE' &&
+              notice.recipientSources?.length,
+          ),
+        'OFFICE_COPY_DELIVERY_NOT_AUTHORIZED',
+      );
     requireVerified(bundle.noticePolicies.some((item) => item.policyId === policy.noticePolicyId));
     requireVerified(
       bundle.appealPolicies.some(

@@ -345,3 +345,42 @@ it('shows the named external office and sends the reviewed procedure edition wit
     payload: { caseId: current.caseId, policyId, policyPin, admissibility: 'UNDECIDED', bodyId: null },
   });
 });
+
+it('shows the collection point, approved period and expiry when reloading the assigned case', async () => {
+  const caseId = crypto.randomUUID();
+  const change = {
+    fromDesk: 'Main desk',
+    toDesk: 'Archive counter',
+    validFrom: '2026-12-01T12:00:00Z',
+    validUntil: '2026-12-01T13:00:00Z',
+    ruleRef: { edition: 'Local procedures', clause: '4' },
+    impact: 'Collect the paper copy in person.',
+    recheckCondition: 'Ask the records clerk if the counter closes.',
+    changeDigest: 'sha256:' + '1'.repeat(64),
+  };
+  const record = (state: string) => ({
+    ...detail().filing,
+    caseId,
+    deskActions: { canLink: false, routePolicyIds: [], referralAuthorities: [], officeCopyDelivery: { change, state } },
+  });
+  service.cases.mockResolvedValue(wrap({ items: [caseId], next: null }));
+  service.procedure
+    .mockResolvedValueOnce(wrap(record('AWAITING_NOTICE')))
+    .mockResolvedValueOnce(wrap(record('EXPIRED')));
+  await open();
+  fireEvent.click(screen.getByRole('button', { name: 'Manage assigned cases' }));
+  fireEvent.click(await screen.findByRole('button', { name: caseId }));
+  const panel = await screen.findByRole('region', { name: 'Temporary document copy collection point' });
+  for (const field of [
+    change.fromDesk,
+    change.toDesk,
+    change.validUntil,
+    change.ruleRef.edition,
+    change.recheckCondition,
+    change.changeDigest,
+    'awaiting notice',
+  ])
+    expect(panel).toHaveTextContent(field);
+  fireEvent.click(screen.getByRole('button', { name: 'Reload case' }));
+  expect(await screen.findByText('At last load · expired')).toBeVisible();
+});

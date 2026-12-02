@@ -1008,6 +1008,23 @@ receipt as `RECEIVED` and storage as `STORED`. The owner can also report
 `UNKNOWN`, `REJECTED` or `NOT_APPLICABLE`. Use `null` for `resultingRevision`
 in these reports. Each report has its own immutable receipt ID.
 
+A temporary collection point for a paper document copy uses one manual effect.
+The adopted authority policy must name the enabling clause in
+`officeCopyDeliveryRule` and `ruleRefs`, with a decision-service policy that
+identifies the recipients. Include the same clause in the proposal and in
+`payload.officeCopyDelivery.ruleRef`. Record the old and new counters in
+`fromDesk` and `toDesk`, UTC `validFrom` and exclusive `validUntil`, the
+`impact` on recipients and the `recheckCondition`. Set `changeDigest` to the
+v3 canonical SHA-256 of the change fields excluding the digest, with the
+proposal's `scope` as an additional property. The decision retains the issuing
+appointments, adopted manifest digest and original scope.
+
+Reload the case desk to read `deskActions.officeCopyDelivery`. Its state
+uses the server clock and the recorded service receipts. An owner reporting
+delivery supplies evidence and an observation time within the approved window,
+at or after confirmed receipt by every required recipient. The office can file
+that attestation after expiry. The original approval period stays fixed.
+
 After checking the actual outcome, record `APPLIED` with the case revision
 after issuance in `resultingRevision`. Include uploaded proof in `evidenceRefs`
 and the official's `personId`, observation time (`observedAt`) and signed-off
