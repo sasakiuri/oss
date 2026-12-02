@@ -187,7 +187,13 @@ export class ChampionshipService {
     if (!championship) return null;
 
     const events = this.events.findByChampionshipId(id);
-    return { ...toChampionshipSummary(championship), events: events.map(toEventDto) };
+    return {
+      ...toChampionshipSummary(championship),
+      events: events.map((event) => ({
+        ...toEventDto(event),
+        teamFormat: this.competitionTypes.get(event.eventType.value).teamFormat,
+      })),
+    };
   }
 
   getParticipants(eventId: string): ParticipantListResponse {

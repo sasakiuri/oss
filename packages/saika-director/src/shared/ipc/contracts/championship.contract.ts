@@ -146,6 +146,7 @@ const eventDtoSchema = z.object({
   eventType: eventTypeSchema,
   round: roundSchema,
   sortOrder: z.number(),
+  teamFormat: z.literal('MIXED_PAIR').optional(),
   rulePackIdentity: RulePackIdentitySchema.nullable().optional(),
 });
 

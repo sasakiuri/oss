@@ -35,7 +35,12 @@ export class QualificationResultVerificationSource implements IResultVerificatio
       eventId,
       resultKind: teamResultKind,
       configuredChecks: policy.topTeamResults,
-      requireResults: definition.teamFormat === 'MIXED_PAIR' && policy.topTeamResults > 0,
+      requireResults: definition.teamFormat === 'MIXED_PAIR',
+      ...(definition.teamFormat === 'MIXED_PAIR' && {
+        competingResultIds: results
+          .filter((result) => result.entryStatus === 'COMPETING' && result.classificationCode === null)
+          .map((result) => result.id),
+      }),
     });
 
     return {
