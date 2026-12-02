@@ -62,6 +62,11 @@ function resourcePage(list, kind, params) {
 
 function visibleResources(store, kind, principal) {
   const { workspaceId, principalId, permission } = principal;
+  if (permission === 'candidate-preparer' && ['jobs', 'result-candidates'].includes(kind))
+    return {
+      list: (after, limit) => store.candidates.list(principal, kind, after, limit),
+      get: (id) => store.candidates.get(principal, kind, id),
+    };
   if (kind === 'venue-submissions' && ['candidate-preparer', 'venue-result-submitter'].includes(permission))
     return {
       list: (after, limit) => store.venueResults.list(principal, after, limit),
@@ -176,6 +181,7 @@ export function createNodeServer(config, tls, store) {
                 'report-official',
                 'meeting-recorder',
                 'venue-result-submitter',
+                'candidate-preparer',
                 'evidence-custodian',
                 'cashier',
               ].includes(principal.permission)
@@ -207,21 +213,29 @@ export function createNodeServer(config, tls, store) {
             if (notModified) return res.writeHead(304, { 'cache-control': 'private, no-cache' }).end();
             return json(res, 200, value, 'private, no-cache');
           }
-          if (route === 'result-scopes' && suffix === 'candidate-sources' && path.length === 6) {
+          if (
+            route === 'result-scopes' &&
+            ['candidate-sources', 'candidate-input'].includes(suffix) &&
+            path.length === 6
+          ) {
             const params = url.searchParams;
             if (params.size !== 2 || !params.has('purpose') || !params.has('caseCoverageId'))
               throw new ApiError(400, 'INVALID_CANDIDATE_SOURCE_QUERY');
-            return json(
-              res,
-              200,
-              candidateSources(
-                store,
-                principal,
-                validateRecord('Id', id),
-                validateRecord('PublicationPurpose', params.get('purpose')),
-                validateRecord('Id', params.get('caseCoverageId')),
-              ),
-            );
+            const scopeId = validateRecord('Id', id),
+              purpose = validateRecord('PublicationPurpose', params.get('purpose')),
+              coverageId = validateRecord('Id', params.get('caseCoverageId'));
+            if (suffix === 'candidate-input') {
+              const { cut, dependencyRevision } = store.candidates.input(principal, scopeId, purpose, coverageId);
+              return json(res, 200, {
+                scopeId,
+                purpose,
+                caseCoverageId: coverageId,
+                cutDigest: cut.cutDigest,
+                caseReview: cut.caseReview,
+                dependencyRevision,
+              });
+            }
+            return json(res, 200, candidateSources(store, principal, scopeId, purpose, coverageId));
           }
           if (route === 'result-scopes' && suffix === 'venue-results' && path.length === 6)
             return json(res, 200, store.venueResults.page(principal, validateRecord('Id', id), url.searchParams));
@@ -266,6 +280,14 @@ export function createNodeServer(config, tls, store) {
               validateRecord('Scope', scope);
             }
             return json(res, 200, store.reports.preview(principal, validateRecord('Id', id), scope));
+          }
+          if (route === 'resources' && path.length === 7 && principal.permission === 'candidate-preparer') {
+            if (id === 'jobs' && path[6] === 'progress')
+              return json(res, 200, store.candidates.progress(principal, validateRecord('Id', suffix)));
+            if (id === 'result-candidates' && path[6] === 'document') {
+              await sendFile(res, store.candidates.document(principal, validateRecord('Id', suffix)));
+              return;
+            }
           }
           if (
             route === 'resources' &&

@@ -15376,6 +15376,87 @@
         "cutDigest"
       ],
       "additionalProperties": false
+    },
+    "CandidateJobProgress": {
+      "type": "object",
+      "properties": {
+        "job": {
+          "$ref": "#/$defs/JobRecord"
+        },
+        "jobRevision": {
+          "$ref": "#/$defs/PositiveCounter"
+        },
+        "candidateId": {
+          "$ref": "#/$defs/Id"
+        },
+        "plannedPublicationId": {
+          "$ref": "#/$defs/Id"
+        },
+        "plannedEdition": {
+          "$ref": "#/$defs/PositiveCounter"
+        }
+      },
+      "required": [
+        "job",
+        "jobRevision",
+        "candidateId",
+        "plannedPublicationId",
+        "plannedEdition"
+      ],
+      "additionalProperties": false
+    },
+    "CandidateInputRevision": {
+      "type": "object",
+      "properties": {
+        "scopeId": {
+          "$ref": "#/$defs/Id"
+        },
+        "purpose": {
+          "$ref": "#/$defs/PublicationPurpose"
+        },
+        "caseCoverageId": {
+          "$ref": "#/$defs/Id"
+        },
+        "cutDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "dependencyRevision": {
+          "$ref": "#/$defs/PositiveCounter"
+        },
+        "caseReview": {
+          "type": "object",
+          "properties": {
+            "count": {
+              "$ref": "#/$defs/Counter"
+            },
+            "unresolved": {
+              "$ref": "#/$defs/Counter"
+            },
+            "applicationPending": {
+              "$ref": "#/$defs/Counter"
+            },
+            "digest": {
+              "$ref": "#/$defs/Digest"
+            }
+          },
+          "required": [
+            "count",
+            "unresolved",
+            "applicationPending",
+            "digest"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "scopeId",
+        "purpose",
+        "caseCoverageId",
+        "cutDigest",
+        "dependencyRevision",
+        "caseReview"
+      ],
+      "additionalProperties": false
     }
   }
 }

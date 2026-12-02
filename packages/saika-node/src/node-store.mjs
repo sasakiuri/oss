@@ -13,12 +13,14 @@ import { FeeRegister } from './fee-register.mjs';
 import { OfficialsReports } from './officials-reports.mjs';
 import { TechnicalMeetings } from './technical-meetings.mjs';
 import { VenueStore } from './venue-sync/store.mjs';
+import { ResultCandidates } from './result-candidates.mjs';
 import { VenueResults } from './venue-results.mjs';
 import { acquireWriterLease } from './writer-lease.mjs';
 import { ApiError, problem, readCommand, resourceRef } from './wire.mjs';
 
 const operationsByPermission = {
   'venue-result-submitter': ['SubmitVenueResult'],
+  'candidate-preparer': ['CreateResultCandidate', 'CancelJob'],
   cashier: ['RecordFeeMovement'],
   'evidence-custodian': ['HoldEvidence', 'ReleaseEvidenceHold'],
   'report-official': ['GenerateOfficialsReport', 'RecordReportDispatch'],
@@ -70,6 +72,7 @@ export class NodeStore {
         this.blobs = new BlobStore(db, { readOnly, quotaBytes: config.blobQuotaBytes });
         this.venueResults = new VenueResults(db, this.blobs, config);
         this.coverage = new ReceiptCoverage(db, this.blobs, config);
+        this.candidates = new ResultCandidates(db, this, readOnly);
         this.fees = new FeeRegister(db, this.blobs, readOnly);
         this.meetings = new TechnicalMeetings(db, this.blobs, readOnly);
         this.authority = new AuthorityRegistry(db, { readOnly, blobs: this.blobs });
@@ -88,6 +91,7 @@ export class NodeStore {
         });
         if (!readOnly && config.venueSync) this.venue = new VenueStore(db, config.venueSync);
       });
+      this.candidates.schedule();
     } catch (error) {
       this.close();
       throw error;
@@ -97,6 +101,10 @@ export class NodeStore {
   supportedCommands(principal) {
     if (this.config.mode !== 'ACTIVE') return [];
     const operations = operationsByPermission[principal.permission] ?? [];
+    if (principal.permission === 'candidate-preparer') {
+      if (this.candidates.assigned(principal)) return operations;
+      return this.candidates.list(principal, 'jobs', null, 1).length ? ['CancelJob'] : [];
+    }
     if (principal.permission === 'venue-result-submitter')
       return this.venueResults.assigned(principal, principal.scopeId) ? operations : [];
     if (principal.permission === 'procedure-official') {
@@ -152,6 +160,7 @@ export class NodeStore {
   }
 
   checkResultAccess(principal, result) {
+    if (principal.permission === 'candidate-preparer') this.candidates.get(principal, 'jobs', result.resultRef.id);
     if (result.operation === 'SubmitVenueResult') this.venueResults.get(principal, result.targetId);
     if (result.operation === 'ConfirmReceiptCoverage') this.coverage.get(principal, result.targetId);
     if (principal.permission === 'report-official') {
@@ -200,7 +209,11 @@ export class NodeStore {
       }
       if (Date.parse(cmd.expiresAt) <= Date.now()) throw new ApiError(410, 'COMMAND_EXPIRED');
       let ref;
-      if (cmd.operation === 'SubmitVenueResult') {
+      if (cmd.operation === 'CreateResultCandidate') {
+        ref = this.candidates.reserve(principal, cmd, bytes);
+      } else if (cmd.operation === 'CancelJob') {
+        ref = this.candidates.cancel(principal, cmd, bytes);
+      } else if (cmd.operation === 'SubmitVenueResult') {
         ref = this.venueResults.record(principal, cmd, bytes);
       } else if (principal.permission === 'cashier') {
         ref = this.fees.record(principal, cmd, bytes);
@@ -255,6 +268,7 @@ export class NodeStore {
       this.venue?.recordCommand(cmd, ref);
       save(200, result);
       this.db.exec('COMMIT');
+      if (cmd.operation === 'CreateResultCandidate') this.candidates.schedule();
       return result;
     } catch (error) {
       try {
@@ -281,6 +295,7 @@ export class NodeStore {
 
   close() {
     try {
+      this.candidates?.close();
       this.db?.close();
     } finally {
       this.lease?.close();

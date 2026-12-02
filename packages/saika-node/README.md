@@ -501,6 +501,31 @@ the original references and reasons for withholding a venue. An unavailable proc
 confirmation withholds every submission. Keep the returned `cutDigest` with the review.
 Candidate rendering, case decisions, approval and publication are separate operations.
 
+To prepare a printable information sheet of completed venue submissions, enroll the preparer with
+the scope and `prepareCandidates: true`. Include the operator’s `personId` when known. The job
+retains the enrolled principal and person. The existing scope-only enrollment can inspect venue inputs. Adopt a `LIVE_INFORMATION` publication policy for the meet.
+
+```sh
+node packages/saika-node/src/result-candidate-desk.mjs input --enrollment meet.json --command candidate.json
+node packages/saika-node/src/result-candidate-desk.mjs create --enrollment meet.json --command candidate.json
+node packages/saika-node/src/result-candidate-desk.mjs review --enrollment meet.json --job JOB_UUID
+node packages/saika-node/src/result-candidate-desk.mjs export --enrollment meet.json --candidate CANDIDATE_UUID --output venue-results.html
+```
+
+Use a new candidate ID as the command target and a new `plannedPublicationId`. Review the input,
+then copy its `dependencyRevision` to `expectedDependencyRevision` before sending the command.
+The acknowledgement identifies the job, reserved publication ID and edition. Check the job until
+it reaches `SUCCEEDED`, then export to a new filename. The sheet contains venue-reported values,
+withheld venues and the counts of unresolved cases and pending decision applications. A correction
+requires a new candidate. Earlier candidate documents remain available by their original IDs.
+
+To cancel, pass `cancel --enrollment meet.json --command cancel.json` to the same desk. Set both the
+target and `jobId` to the job ID, and use the `jobRevision` from `review` as `expectedJobRevision`.
+After a revision conflict, read the job again. A completed job retains its document. Cancelled and
+failed jobs retain their reservations. An ACTIVE restart resumes interrupted rendering from the
+saved venue editions. Formal standings, approval and publication require a separate validated result
+capability. This renderer produces an information sheet.
+
 For each edition, retain a UTF-8 `VenueResultSheet` JSON file with media type
 `application/vnd.saika.venue-results+json`. The sheet names `workspaceId`, `meetId`, `scopeId`,
 `venueId`, `sourceEpoch`, `submissionId`, and the current `registerDigest` returned by

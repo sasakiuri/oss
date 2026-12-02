@@ -424,6 +424,14 @@ test('operator-verified enrollment and revocation', async (t) => {
     json('candidate.json', assigned);
     assert.equal(enroll('issue', options), 'issued');
     assert.equal(enroll('issue', options), 'already-issued');
+    const [readGrant] = JSON.parse(readFileSync(file('candidate-grants.json'), 'utf8'));
+    assert.equal(readGrant.prepareCandidates, undefined);
+    assert.equal(readGrant.personId, undefined);
+    const writer = { ...assigned, grantId: randomUUID(), prepareCandidates: true, personId: randomUUID() };
+    json('candidate.json', writer);
+    assert.equal(enroll('issue', { ...options, tokenFile: file('writer-candidate.token') }), 'issued');
+    json('candidate.json', { ...writer, grantId: randomUUID(), prepareCandidates: 'true' });
+    assert.throws(() => enroll('issue', { ...options, tokenFile: file('invalid-candidate.token') }));
     for (const [key, value] of [
       ['scopeId', randomUUID()],
       ['scopeDigest', 'sha256:' + '5'.repeat(64)],

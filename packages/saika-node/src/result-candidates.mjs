@@ -1,0 +1,433 @@
+// SPDX-License-Identifier: MIT
+import { createHash, randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { setImmediate as nextTurn } from 'node:timers/promises';
+import { applicationConfirmed } from './case-disposition.mjs';
+import { candidateSources } from './candidate-sources.mjs';
+import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
+import { venueBulletin } from './venue-bulletin.mjs';
+import { ApiError, problem, resourceRef, validateRecord } from './wire.mjs';
+
+const renderer =
+  'sha256:' +
+  createHash('sha256')
+    .update(readFileSync(new URL('./venue-bulletin.mjs', import.meta.url)))
+    .digest('hex');
+const mediaType = 'text/html; charset=utf-8';
+
+function transaction(db, action) {
+  if (db.isTransaction) return action();
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const value = action();
+    db.exec('COMMIT');
+    return value;
+  } catch (error) {
+    if (db.isTransaction) db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
+// Each dimension can rule out overlap only when both records restrict it.
+function overlaps(a, b) {
+  const disjoint = (left, right) => left.length && right.length && !left.some((id) => right.includes(id));
+  return (
+    a.meetId === b.meetId &&
+    !disjoint(a.cellIds, b.cellIds) &&
+    !(a.coverage !== 'MEET' && b.coverage !== 'MEET' && disjoint(a.eventIds, b.eventIds)) &&
+    !(a.coverage === 'ROUNDS' && b.coverage === 'ROUNDS' && disjoint(a.roundIds, b.roundIds)) &&
+    !(a.coverage === 'TARGETS' && b.coverage === 'TARGETS' && disjoint(a.attemptIds, b.attemptIds))
+  );
+}
+
+function reviewCases(store, workspace, scope) {
+  const hash = createHash('sha256');
+  let count = 0,
+    unresolved = 0,
+    applicationPending = 0;
+  const status = store.db
+    .prepare(`SELECT record FROM procedure_records WHERE workspace=? AND case_id=? AND kind=? AND id=?
+    ORDER BY version DESC LIMIT 1`);
+  const receipts = store.db.prepare(
+    'SELECT record FROM case_receipts WHERE workspace=? AND meet_id=? ORDER BY case_id',
+  );
+  for (const { record } of receipts.iterate(workspace, scope.meetId)) {
+    const receipt = JSON.parse(record);
+    if (!overlaps(scope, receipt.scope)) continue;
+    const filing = store.entries.project(workspace, receipt);
+    const decision = filing.decisionHeadId;
+    const read = (kind) => JSON.parse(status.get(workspace, filing.caseId, kind, decision)?.record ?? 'null');
+    const current = decision ? read('decision-status') : null,
+      outbox = decision ? read('decision-outbox') : null;
+    if (
+      filing.lifecycle !== 'CLOSED' ||
+      filing.closureRecord?.closure !== 'RESOLVED' ||
+      (current && ['UNDER_APPEAL', 'REVIEW_REQUIRED'].includes(current.reviewStatus))
+    )
+      unresolved++;
+    if (decision && (!current || !outbox || !applicationConfirmed(decision, current, outbox))) applicationPending++;
+    hash.update(
+      digest({
+        caseId: filing.caseId,
+        revision: filing.caseRevision,
+        caseDigest: filing.caseDigest,
+        decision,
+        currentStatus: current ? digest(current) : null,
+        application: outbox ? digest(outbox) : null,
+      }),
+    );
+    count++;
+  }
+  return {
+    count: String(count),
+    unresolved: String(unresolved),
+    applicationPending: String(applicationPending),
+    digest: 'sha256:' + hash.digest('hex'),
+  };
+}
+
+export class ResultCandidates {
+  constructor(db, store, readOnly) {
+    this.db = db;
+    this.store = store;
+    this.closed = false;
+    this.running = false;
+    if (!readOnly)
+      db.exec(`
+      CREATE TABLE IF NOT EXISTS candidate_source_heads(
+        workspace TEXT NOT NULL,scope TEXT NOT NULL,purpose TEXT NOT NULL,digest TEXT NOT NULL,
+        revision INTEGER NOT NULL,PRIMARY KEY(workspace,scope,purpose)) STRICT;
+      CREATE TABLE IF NOT EXISTS result_publication_series(
+        workspace TEXT NOT NULL,scope TEXT NOT NULL,last_edition INTEGER NOT NULL,publication_revision INTEGER NOT NULL,
+        PRIMARY KEY(workspace,scope)) STRICT;
+      CREATE TABLE IF NOT EXISTS candidate_reservations(
+        job TEXT PRIMARY KEY, command TEXT NOT NULL UNIQUE,workspace TEXT NOT NULL,meet TEXT NOT NULL,
+        scope TEXT NOT NULL,scope_digest TEXT NOT NULL,principal TEXT NOT NULL,person TEXT,
+        candidate TEXT NOT NULL,publication TEXT NOT NULL,edition INTEGER NOT NULL,
+        publication_revision TEXT NOT NULL,dependency_revision TEXT NOT NULL,cut TEXT NOT NULL,
+        dependencies TEXT NOT NULL,renderer TEXT NOT NULL,source_command BLOB NOT NULL,
+        UNIQUE(workspace,candidate),UNIQUE(workspace,publication),UNIQUE(workspace,scope,edition)) STRICT;
+      CREATE TABLE IF NOT EXISTS candidate_job_status(
+        job TEXT PRIMARY KEY REFERENCES candidate_reservations(job),state TEXT NOT NULL,revision INTEGER NOT NULL,
+        attempt INTEGER NOT NULL,problem TEXT,cancellation BLOB) STRICT;
+      CREATE INDEX IF NOT EXISTS candidate_job_queue ON candidate_job_status(state,job);
+      CREATE TABLE IF NOT EXISTS candidate_artifact_chunks(
+        job TEXT NOT NULL REFERENCES candidate_reservations(job),ordinal INTEGER NOT NULL,bytes BLOB NOT NULL,
+        PRIMARY KEY(job,ordinal)) STRICT;
+      CREATE TABLE IF NOT EXISTS result_candidates(
+        job TEXT PRIMARY KEY REFERENCES candidate_reservations(job),record TEXT NOT NULL) STRICT;
+    `);
+    if (!readOnly) {
+      for (const table of ['candidate_reservations', 'result_candidates'])
+        for (const op of ['UPDATE', 'DELETE'])
+          db.exec(`CREATE TRIGGER IF NOT EXISTS preserve_${table}_${op} BEFORE ${op} ON ${table}
+            BEGIN SELECT RAISE(ABORT,'Immutable candidate record'); END;`);
+      for (const op of ['INSERT', 'UPDATE', 'DELETE']) {
+        const row = op === 'INSERT' ? 'NEW' : 'OLD';
+        db.exec(`CREATE TRIGGER IF NOT EXISTS sealed_candidate_chunks_${op} BEFORE ${op} ON candidate_artifact_chunks
+          WHEN EXISTS(SELECT 1 FROM result_candidates WHERE job=${row}.job)
+          BEGIN SELECT RAISE(ABORT,'Sealed candidate document'); END;`);
+      }
+    }
+    this.available = !!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='candidate_reservations'").get();
+  }
+
+  assigned(actor) {
+    return (
+      actor.permission === 'candidate-preparer' &&
+      actor.prepareCandidates === true &&
+      this.store.venueResults.assigned(actor, actor.scopeId) &&
+      this.store.coverage.registers.get(actor.scopeDigest)?.scopeId === actor.scopeId
+    );
+  }
+
+  input(actor, scopeId, purpose, coverageId) {
+    if (!this.assigned(actor) || actor.scopeId !== scopeId) throw new ApiError(404, 'NOT_FOUND');
+    if (this.store.config.mode !== 'ACTIVE') throw new ApiError(503, 'CAPABILITY_UNAVAILABLE');
+    return transaction(this.db, () => {
+      const { cutDigest: venueCutDigest, ...sources } = candidateSources(
+        this.store,
+        actor,
+        scopeId,
+        purpose,
+        coverageId,
+      );
+      const caseReview = reviewCases(this.store, actor.workspaceId, this.store.venueResults.plans.get(scopeId).scope);
+      const input = { ...sources, venueCutDigest, caseReview };
+      const cut = { ...input, cutDigest: digest(input) };
+      if (!cut.receipt.dependency) throw new ApiError(409, 'RECEIPT_COVERAGE_REQUIRED');
+      if (!cut.procedure) throw new ApiError(409, cut.procedureProblem);
+      const head = this.db
+        .prepare(
+          `INSERT INTO candidate_source_heads VALUES(?,?,?,?,1)
+        ON CONFLICT(workspace,scope,purpose) DO UPDATE SET digest=excluded.digest,
+        revision=revision+(digest<>excluded.digest) RETURNING CAST(revision AS TEXT) AS revision`,
+        )
+        .get(actor.workspaceId, scopeId, purpose, cut.cutDigest);
+      return { cut, dependencyRevision: head.revision };
+    });
+  }
+
+  reserve(actor, cmd, bytes) {
+    const { scopeId, purpose, caseCoverageId, expectedDependencyRevision, plannedPublicationId } = cmd.payload;
+    if (actor.scopeId !== scopeId || !this.assigned(actor)) throw new ApiError(404, 'NOT_FOUND');
+    const plan = this.store.venueResults.plans.get(scopeId);
+    const { cut, dependencyRevision } = this.input(actor, scopeId, purpose, caseCoverageId);
+    if (expectedDependencyRevision !== dependencyRevision) throw new ApiError(409, 'CANDIDATE_DEPENDENCIES_CHANGED');
+    if (purpose === 'FINAL_RESULTS' && (cut.caseReview.unresolved !== '0' || cut.caseReview.applicationPending !== '0'))
+      throw new ApiError(409, 'RESULT_CASE_REVIEW_PENDING');
+    // Venue-reported text is a supported information sheet. Formal standings need a validated results capability.
+    if (purpose !== 'LIVE_INFORMATION') throw new ApiError(503, 'FORMAL_RESULT_CAPABILITY_UNAVAILABLE');
+    const { workspaceId, meetId, scopeDigest, principalId, personId } = actor;
+    if (
+      this.db
+        .prepare('SELECT 1 FROM candidate_reservations WHERE workspace=? AND (candidate=? OR publication=?)')
+        .get(workspaceId, cmd.targetId, plannedPublicationId)
+    )
+      throw new ApiError(409, 'PUBLICATION_RESERVATION_CONFLICT');
+    const series = this.db
+      .prepare(
+        `INSERT INTO result_publication_series VALUES(?,?,1,0)
+      ON CONFLICT(workspace,scope) DO UPDATE SET last_edition=last_edition+1
+      RETURNING CAST(last_edition AS TEXT) AS edition, CAST(publication_revision AS TEXT) AS publicationRevision`,
+      )
+      .get(workspaceId, scopeId);
+    const deps = [
+      ...plan.basis,
+      cut.receipt.dependency,
+      { kind: 'LIFECYCLE', id: scopeId, revision: dependencyRevision, digest: cut.caseReview.digest },
+      { kind: 'ROSTER', id: scopeId, revision: dependencyRevision, digest: cut.registerDigest },
+      {
+        kind: 'PUBLICATION_POLICY',
+        id: cut.procedure.policyId,
+        revision: dependencyRevision,
+        digest: cut.procedure.policyDigest,
+      },
+      { kind: 'PROCEDURE_POLICY', id: scopeId, revision: dependencyRevision, digest: cut.procedure.procedureDigest },
+    ];
+    for (const source of cut.sources)
+      if (source.submissionId) {
+        const edition = this.store.venueResults.get(actor, source.submissionId);
+        deps.push({
+          kind: 'ASSESSMENT',
+          id: edition.submissionId,
+          revision: edition.sourceRevision,
+          digest: edition.manifestDigest,
+        });
+      }
+    const job = randomUUID();
+    this.db
+      .prepare('INSERT INTO candidate_reservations VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      .run(
+        job,
+        cmd.commandId,
+        workspaceId,
+        meetId,
+        scopeId,
+        scopeDigest,
+        principalId,
+        personId ?? null,
+        cmd.targetId,
+        plannedPublicationId,
+        BigInt(series.edition),
+        series.publicationRevision,
+        dependencyRevision,
+        JSON.stringify(cut),
+        JSON.stringify(deps),
+        renderer,
+        bytes,
+      );
+    this.db.prepare("INSERT INTO candidate_job_status VALUES(?,'QUEUED',1,0,NULL,NULL)").run(job);
+    return resourceRef('jobs', job);
+  }
+
+  owned(actor, kind, id) {
+    if (!this.available || actor.permission !== 'candidate-preparer' || actor.prepareCandidates !== true)
+      throw new ApiError(404, 'NOT_FOUND');
+    const field = kind === 'jobs' ? 'job' : 'candidate';
+    const row = this.db
+      .prepare(
+        `SELECT r.job,r.command,r.candidate,r.publication,r.renderer,r.cut,CAST(r.edition AS TEXT) AS edition,s.state,CAST(s.revision AS TEXT) AS job_revision,
+      CAST(s.attempt AS TEXT) AS attempt,s.problem,c.record FROM candidate_reservations r JOIN candidate_job_status s ON s.job=r.job
+      LEFT JOIN result_candidates c ON c.job=r.job WHERE r.${field}=? AND r.workspace=? AND r.meet=? AND r.scope=? AND r.scope_digest=? AND r.principal=? AND r.person IS ?`,
+      )
+      .get(
+        id,
+        actor.workspaceId,
+        actor.meetId,
+        actor.scopeId,
+        actor.scopeDigest,
+        actor.principalId,
+        actor.personId ?? null,
+      );
+    if (!row || (kind !== 'jobs' && !row.record)) throw new ApiError(404, 'NOT_FOUND');
+    return row;
+  }
+
+  progress(actor, id) {
+    const r = this.owned(actor, 'jobs', id),
+      cut = JSON.parse(r.cut);
+    const job = validateRecord('JobRecord', {
+      jobId: id,
+      commandId: r.command,
+      state: r.state,
+      inputDigest: cut.cutDigest,
+      bundleDigest: r.renderer,
+      resultRef: r.record ? resourceRef('result-candidates', r.candidate) : null,
+      problem: r.problem ? JSON.parse(r.problem) : null,
+      attempt: r.attempt,
+    });
+    return {
+      job,
+      jobRevision: r.job_revision,
+      candidateId: r.candidate,
+      plannedPublicationId: r.publication,
+      plannedEdition: r.edition,
+    };
+  }
+  get(actor, kind, id) {
+    return kind === 'jobs' ? this.progress(actor, id).job : JSON.parse(this.owned(actor, kind, id).record);
+  }
+  list(actor, kind, after, limit) {
+    if (!this.available || actor.prepareCandidates !== true) return [];
+    const field = kind === 'jobs' ? 'job' : 'candidate';
+    return this.db
+      .prepare(
+        `SELECT r.${field} AS id FROM candidate_reservations r
+      ${kind === 'jobs' ? '' : 'JOIN result_candidates c ON c.job=r.job'} WHERE r.workspace=? AND r.meet=? AND r.scope=?
+      AND r.scope_digest=? AND r.principal=? AND r.person IS ? AND r.${field}>? ORDER BY r.${field} LIMIT ?`,
+      )
+      .all(
+        actor.workspaceId,
+        actor.meetId,
+        actor.scopeId,
+        actor.scopeDigest,
+        actor.principalId,
+        actor.personId ?? null,
+        after ?? '',
+        limit,
+      )
+      .map((r) => r.id);
+  }
+  document(actor, id) {
+    const r = this.owned(actor, 'result-candidates', id);
+    return { size: Number(JSON.parse(r.record).artifacts[0].sizeBytes), chunks: this.chunks(r.job) };
+  }
+  *chunks(job) {
+    const read = this.db.prepare('SELECT bytes FROM candidate_artifact_chunks WHERE job=? AND ordinal=?');
+    for (let i = 0; ; i++) {
+      const row = read.get(job, i);
+      if (!row) return;
+      yield row.bytes;
+    }
+  }
+  cancel(actor, cmd, bytes) {
+    const { jobId, expectedJobRevision } = cmd.payload;
+    if (cmd.targetId !== jobId) throw new ApiError(422, 'JOB_ID_MISMATCH');
+    const r = this.owned(actor, 'jobs', jobId);
+    if (r.job_revision !== expectedJobRevision) throw new ApiError(409, 'JOB_REVISION_CHANGED');
+    if (['RUNNING', 'QUEUED'].includes(r.state)) {
+      this.db.prepare('DELETE FROM candidate_artifact_chunks WHERE job=?').run(jobId);
+      this.db
+        .prepare("UPDATE candidate_job_status SET state='CANCELLED',revision=revision+1,cancellation=? WHERE job=?")
+        .run(bytes, jobId);
+    }
+    return resourceRef('jobs', jobId);
+  }
+
+  schedule() {
+    if (this.closed || this.running || this.store.config.mode !== 'ACTIVE') return;
+    this.running = true;
+    this.timer = setImmediate(async () => {
+      try {
+        while (!this.closed) {
+          const r = this.db
+            .prepare(
+              `SELECT r.job,r.workspace,r.scope,r.candidate,r.publication,r.cut,r.dependencies,r.principal,r.person,r.renderer,
+              r.publication_revision,r.dependency_revision,CAST(r.edition AS TEXT) AS edition FROM candidate_reservations r
+            JOIN candidate_job_status s ON s.job=r.job WHERE s.state IN ('QUEUED','RUNNING') ORDER BY r.rowid LIMIT 1`,
+            )
+            .get();
+          if (!r) break;
+          try {
+            await this.render(r);
+          } catch (error) {
+            if (this.closed) break;
+            transaction(this.db, () => {
+              this.db.prepare('DELETE FROM candidate_artifact_chunks WHERE job=?').run(r.job);
+              this.db
+                .prepare("UPDATE candidate_job_status SET state='FAILED',revision=revision+1,problem=? WHERE job=?")
+                .run(JSON.stringify(problem(error).body), r.job);
+            });
+          }
+        }
+      } catch (error) {
+        console.error('Could not persist candidate job state:', error.message);
+      } finally {
+        this.running = false;
+      }
+    });
+  }
+
+  async render(r) {
+    const cut = JSON.parse(r.cut);
+    if (r.renderer !== renderer) throw new ApiError(409, 'RESERVED_RENDERER_UNAVAILABLE');
+    transaction(this.db, () => {
+      this.db.prepare('DELETE FROM candidate_artifact_chunks WHERE job=?').run(r.job);
+      this.db
+        .prepare("UPDATE candidate_job_status SET state='RUNNING',attempt=attempt+1,revision=revision+1 WHERE job=?")
+        .run(r.job);
+    });
+    const insert = this.db.prepare('INSERT INTO candidate_artifact_chunks VALUES(?,?,?)');
+    const status = this.db.prepare('SELECT state FROM candidate_job_status WHERE job=?');
+    const hash = createHash('sha256');
+    let size = 0,
+      ordinal = 0;
+    for (const segment of venueBulletin(this.db, r, cut)) {
+      const bytes = Buffer.from(segment);
+      insert.run(r.job, ordinal++, bytes);
+      hash.update(bytes);
+      size += bytes.length;
+      await nextTurn();
+      if (this.closed || status.get(r.job).state !== 'RUNNING') return;
+    }
+    const artifact = {
+      digest: 'sha256:' + hash.digest('hex'),
+      sizeBytes: String(size),
+      mediaType,
+      rendererDigest: renderer,
+    };
+    const fields = {
+      schemaVersion: '3.0',
+      candidateId: r.candidate,
+      workspaceId: r.workspace,
+      scopeId: r.scope,
+      expectedPublicationRevision: r.publication_revision,
+      dependencyRevision: r.dependency_revision,
+      dependencies: JSON.parse(r.dependencies),
+      technicalCompleteness: cut.inputSubmissionIds.length === cut.sources.length ? 'RECONCILED' : 'INCOMPLETE',
+      result: {
+        form: 'VENUE_REPORTED_INFORMATION',
+        preparedBy: { principalId: r.principal, personId: r.person },
+        caseReview: cut.caseReview,
+        plannedEdition: r.edition,
+        sourceCutDigest: cut.cutDigest,
+        inputSubmissionIds: cut.inputSubmissionIds,
+      },
+      artifacts: [artifact],
+      plannedPublicationId: r.publication,
+      publicationPurpose: cut.purpose,
+      caseCoverageDigest: cut.receipt.dependency.digest,
+      procedurePolicyDigest: cut.procedure.policyDigest,
+    };
+    const candidate = validateRecord('ResultCandidate', { ...fields, candidateDigest: digest(fields) });
+    transaction(this.db, () => {
+      this.db.prepare('INSERT INTO result_candidates VALUES(?,?)').run(r.job, JSON.stringify(candidate));
+      this.db.prepare("UPDATE candidate_job_status SET state='SUCCEEDED',revision=revision+1 WHERE job=?").run(r.job);
+    });
+  }
+  close() {
+    this.closed = true;
+    clearImmediate(this.timer);
+  }
+}

@@ -652,6 +652,43 @@ paths:
         '422': *id009
         '429': *id010
         '503': *id011
+  /result-scopes/{scopeId}/candidate-input:
+    get:
+      operationId: getCandidateInputRevision
+      parameters:
+      - name: scopeId
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      - name: purpose
+        in: query
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/PublicationPurpose
+      - name: caseCoverageId
+        in: query
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Current revision and digest for a candidate command.
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/CandidateInputRevision
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
   /resources/external-verifications/{id}:
     get:
       operationId: getExternalVerificationById
@@ -1259,6 +1296,61 @@ paths:
             application/json:
               schema:
                 $ref: ./wire.schema.json#/$defs/JobRecord
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /resources/jobs/{id}/progress:
+    get:
+      operationId: getCandidateJobProgress
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Candidate job progress and permanent publication reservation.
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/CandidateJobProgress
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /resources/result-candidates/{id}/document:
+    get:
+      operationId: getCandidateDocument
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Frozen rendered candidate document.
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
         '400': *id001
         '401': *id002
         '403': *id003

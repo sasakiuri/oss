@@ -464,6 +464,19 @@ node packages/saika-node/src/venue-results-desk.mjs candidate-sources --enrollme
 
 本部で候補を作成する担当者は、`candidate-sources` に作成予定の候補のコマンドを渡します。大会が採用した公表手続と指定の受付確認が有効なら、`inputSubmissionIds` に照合を通った会場の提出 ID が入ります。規則版や計算根拠が異なる会場、結果の欠落や未決案件がある会場は、`sources` の理由と提出 ID を確認し、必要に応じて会場に原資料を照会してください。用途に合う手続を特定できない場合や受付確認が古い場合、入力一覧は空になります。照合結果の `cutDigest` を控えてください。
 
+競技後の会場報告を参考帳票にまとめるときは、公表目的に `LIVE_INFORMATION` を指定します。本部の管理者は担当者の登録に対象範囲と `prepareCandidates: true` を指定します。
+
+```sh
+node packages/saika-node/src/result-candidate-desk.mjs input --enrollment meet.json --command candidate.json
+node packages/saika-node/src/result-candidate-desk.mjs create --enrollment meet.json --command candidate.json
+node packages/saika-node/src/result-candidate-desk.mjs review --enrollment meet.json --job JOB_UUID
+node packages/saika-node/src/result-candidate-desk.mjs export --enrollment meet.json --candidate CANDIDATE_UUID --output venue-results.html
+```
+
+`input` で受付確認の ID と未解決の案件数を確認し、返された `dependencyRevision` をコマンドの `expectedDependencyRevision` に転記します。`create` の控えには、ジョブ ID、公表予定 ID、予定版が記載されます。`review` で `SUCCEEDED` を確認したら、`export` で新しいファイルに保存してください。掲載を保留した会場には理由を表示します。公式順位の確定や公表は別の手続です。
+
+生成を中止するときは、`review` で確認した `jobRevision` を `expectedJobRevision` に指定します。同じツールで `cancel --enrollment meet.json --command cancel.json` を実行してください。中止の要求が届く前に生成が完了した場合は、控えのジョブ ID で帳票を取得できます。中止したジョブの予定版は欠番として残ります。
+
 訂正時は直前の提出 ID を指定し、新しい版を提出してください。`REVIEW_REQUIRED` が表示された会場は、本部が登録した規則または集計プログラムの版と異なります。公式順位を作成する前に根拠を確認してください。
 
 資料の送信中に証明書の期限が切れたら、原本と送信に使った申告ファイルを保管してください。受付端末の証明書が期限切れの場合、管理者は証明書を更新し、旧証明書の権限を取り消します。元の担当者、大会、作業領域、権限を指定して新しい証明書を登録し、端末の接続設定を更新してください。受付用 Node の証明書か、その発行元の証明書が期限切れの場合は、Node の管理者に更新を依頼します。申告とアップロードが有効な間は、同じファイルで再実行すると、受信済みの続きから送信できます。
