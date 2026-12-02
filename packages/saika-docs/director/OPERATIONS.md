@@ -461,11 +461,11 @@ node packages/saika-node/src/receipt-coverage-desk.mjs candidate --preparer prep
 
 確認した役員は事務用 Node の `VerifyExternalDecision` で採用する記録と根拠資料を指定します。判断時刻が不明な場合は、元の裁定の時刻を空欄にします。確認記録には資料で裏付けられる期間を入力してください。採用後は裁定に記載された当時の判断者と、確認記録に記載された今回の担当役員を照合してください。裁定の適用と送達は、それぞれの手続で記録します。
 
-外部機関から出場資格やクラス分けの通知書が届いたら、「Case route」で「ELIGIBILITY」または「CLASSIFICATION REFERRAL」を選びます。原本を案件に添付し、発行機関、文書番号、対象者、適用開始日を要旨に転記してください。発行日時は別に記録します。決定者の個人名が分からない通知書は「EVIDENCE」で登録し、発行機関を記載してください。大会での扱いは所管の担当者が判断します。
+外部機関から出場資格やクラス分けの通知書が届いたら、「Case route」で「Eligibility」または「Classification referral」を選びます。原本を案件に添付し、発行機関、文書番号、対象者、適用開始日を要旨に転記してください。発行日時は別に記録します。決定者の個人名が分からない通知書は「EVIDENCE」で登録し、発行機関を記載してください。大会での扱いは所管の担当者が判断します。
 
 クラス分けを求められた場合は専門機関に照会してください。会場の審理で判断できるのは紹介の手続です。要旨には外部機関の通知を特定できる情報を記載し、診断や病歴は記入しません。
 
-上訴は「Case route」で「APPEAL」を選びます。対象の裁定 ID が分かる場合は「Decision ID (if known)」に入力してください。通常の上訴が認められない案件でも、申出を記録できます。上訴の担当者は「Appeal procedure」の「Automatic stay on filing」で、受付に伴う執行停止の定めを確認します。「None」の場合、受付だけでは元の裁定の効力は変わりません。
+上訴は「Case route」で「Appeal」を選びます。対象の裁定 ID が分かる場合は「Decision ID (if known)」に入力してください。通常の上訴が認められない案件でも、申出を記録できます。上訴の担当者は「Appeal procedure」の「Automatic stay on filing」で、受付に伴う執行停止の定めを確認します。「None」の場合、受付だけでは元の裁定の効力は変わりません。
 
 大会が採用した国内規程に基づき、選手を別種目の事務に任命する場合は、該当する条項と本人の全出場種目を確認します。受付用 Node に本人の出場記録を保存してください。記録には大会 ID、本人の ID、名簿の基準日時、すべての出場種目の ID を記載します。任命の承認記録には採用規程の改訂番号と条項、出場記録のダイジェストを指定します。本人の出場種目を含む任命や、大会全体を担当する任命は登録できません。
 
@@ -583,7 +583,7 @@ node packages/saika-node/src/venue-results-desk.mjs withdraw-input --enrollment 
 
 申告を審理に回すには、「Manage assigned cases」で受付の種類と申告内容を確認し、「Route case for hearing」を選びます。「Adopted case procedure」には、その案件を担当できる役職と規則の ID が表示されます。受理を保留するときは「Leave undecided」のまま理由を入力し、「Review operation」で内容を確かめて「Confirm operation」を押してください。後から受理を決めるときは、案件を開き直し、「Review admissibility」で「Admit for hearing」を選びます。大会の規則が変わった場合は、最新の担当機関と規則を確認してから確定してください。
 
-該当する規則が不明な申告は、「Case route」で「UNPROVIDED MATTER」を選び、申立人の説明を原文のまま入力します。審理担当者は、対象となる記録と似た事例を照合してください。参照した規則を発行年や改訂番号で特定し、検討した条項を示します。協議が必要な場合は、任命された役員の回答と根拠資料を裁定案に結び付けます。既存の条項が適用できるときは、その条項と判断理由を記録します。
+該当する規則が不明な申告は、「Case route」で「Matter not covered by the rules」を選び、申立人の説明を原文のまま入力します。審理担当者は、対象となる記録と似た事例を照合してください。参照した規則を発行年や改訂番号で特定し、検討した条項を示します。協議が必要な場合は、任命された役員の回答と根拠資料を裁定案に結び付けます。既存の条項が適用できるときは、その条項と判断理由を記録します。
 
 上訴の担当者は「Manage assigned cases」で上訴案件を開き、元の裁定の版、通常上訴に関する条項、受理の可否を判断する機関を確認します。元の裁定がある案件の閲覧権限も必要です。「Route appeal for admissibility review」で理由を入力し、「Review operation」「Confirm operation」の順に押してください。振り分けた後も、受理の可否は未決です。
 
@@ -599,7 +599,7 @@ node packages/saika-node/src/venue-results-desk.mjs withdraw-input --enrollment 
 
 裁定で議事録の追補などを手作業で行う場合、審議画面の「Manual outcome」に作業内容と根拠資料が表示されます。発行後は「Manage assigned cases」で案件を開くと「Manual reconciliation required」と表示されます。担当者は、裁定を受け取った時点で「RECEIVED」、保存した時点で「STORED」を事務用 Node に記録できます。指示された作業ごとに原資料と実際の結果を照合し、確認内容と証拠を添えて「APPLIED」を記録してください。役員がすべての作業の「APPLIED」を確認すると、案件の「Decision effects」が「applied」に変わります。裁定の送達は別途記録してください。
 
-発行済みの裁定を再審査するときは、元の裁定に適用された規則で再審査を許可できる役員を確認し、「RECONSIDERATION」を選んで案件を登録します。担当役員は「Ballot desk」で対象案件、元の裁定、許可の範囲を確認して許可を発行します。許可の適用を確認した後、元の案件で追加資料を含む証拠を確認し、新しい裁定を発行してください。旧裁定と公表済みの成績は引き続き閲覧できます。
+発行済みの裁定を再審査するときは、元の裁定に適用された規則で再審査を許可できる役員を確認し、「Reconsideration」を選んで案件を登録します。担当役員は「Ballot desk」で対象案件、元の裁定、許可の範囲を確認して許可を発行します。許可の適用を確認した後、元の案件で追加資料を含む証拠を確認し、新しい裁定を発行してください。旧裁定と公表済みの成績は引き続き閲覧できます。
 
 同じ裁定で複数の選手の事後成績を訂正するときは、裁定案に各選手の出場 ID、担当会場の Node ID と世代、訂正前の会場成績の版を記録します。各会場の担当者は、指示された欠場（DNS）、棄権（DNF）、失格（DSQ）の区分と根拠資料を訂正版に添え、該当する出場 ID の行に「APPLIED」を記録して提出してください。会場が裁定を保存した時点では「STORED」を記録できます。一部の選手だけ訂正が済むと「Decision effects」に「partially applied」と表示されます。役員が全員分の適用記録を確認し、送達と案件の終結を済ませるまで、正式成績の発行は保留されます。
 
@@ -616,6 +616,16 @@ node packages/saika-node/src/venue-results-desk.mjs withdraw-input --enrollment 
 「Deciding appointment」で今回の任命を選び、「Issue individual decision」を押します。紹介先を確認して「Confirm individual decision」を押すと、裁定 ID が表示されます。確認中に任命や案件が変わったときは、提案を開き直してください。書面で異議が届いたら別の案件として登録し、元の案件に関連付けます。合議で審理する場合は、新しい提案について委員が投票します。
 
 専門機関に判断を委ねる案件では「Select referral procedure」で窓口名を確認し、大会が採用した手続を選びます。選択後に手続が改訂された場合は、案件を開き直して窓口名を確認してください。「Record external referral」で紹介先と理由を記録します。紹介状や資料は大会が指定した方法で届けてください。引継ぎ後は「Close with handover」で引き受けた人の ID、次の作業、受領と通知の証拠を記録します。元の裁定について未決の上訴や送達の確認が残っていると、終結方法は「Closed with outstanding work」に限られます。残っている作業を1行に1件ずつ入力してください。「Review operation」で内容を確認し、「Confirm operation」で確定します。
+
+大会が採用した規則に救済の定めがあっても、ソフトウェアでその手続を扱えない場合は、受付番号、申告の原文、添付資料を保管してください。担当役員は大会が指定した外部の手続に照会し、回答が届くまで判断を保留します。
+
+受付担当者は外部から返った資料と受付時の添付原本を次のコマンドで照合できます。「Intake details」を開き、「Referenced materials」から対象の SHA-256 を選び、先頭の `sha256:` も含めて指定します。
+
+```sh
+node packages/saika-node/src/receipt-evidence.mjs compare --clerk clerk.json --submitter evidence.json --case CASE_ID --intake-document sha256:DIGEST --file returned.pdf
+```
+
+`MATCH` は手元の資料と保存済みの添付原本の内容が一致したことを示します。`DIFFERENT_BYTES` の場合は両方の資料を保管し、違いを担当役員に伝えてください。照合は読み取り専用です。
 
 大会終了後に未了案件を引き継ぐ場合、管理者は後任者の証明書を登録し、後任者のアカウントに担当案件の権限を付与します。後任者の任命には対象範囲、職務、有効期間を記録してください。前任者の権限を取り消した後、後任者は自分のアカウントで元の受付番号、引き受けた人の ID、残っている作業、受領と通知の証拠を照合します。
 

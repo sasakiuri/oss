@@ -134,6 +134,12 @@ function RoutingFields({ record }: { record: ProcedureView }) {
           })}
         </select>
       </Field>
+      {externalProcedures?.some((policy) => policy.policyId === selected) && (
+        <p>
+          Keep the original filing and refer the request to the designated office. Leave the remedy pending until the
+          office responds. Use the original receipt to compare any copies it returns.
+        </p>
+      )}
       {hearing && (
         <div key={selected}>
           <p>
