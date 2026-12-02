@@ -19,7 +19,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
 import signatureVector from '@sasakiuri/saika-protocol/v3/contracts/venue-signature-vector.json' with { type: 'json' };
-import { createArchive, restoreArchive, verifyArchive } from '../src/archive.mjs';
+import { compareVenueOrigin, createArchive, restoreArchive, verifyArchive } from '../src/archive.mjs';
 import { receiptScopeKey } from '../src/procedure-validation.mjs';
 import { NodeStore } from '../src/node-store.mjs';
 import { VenueExchange } from '../src/venue-sync/exchange.mjs';
@@ -973,4 +973,72 @@ test('verifies the independent Ed25519 wire vector with its typed envelope', () 
   };
   const decoded = decodeFrame(config, topic, Buffer.from(JSON.stringify(envelope)));
   assert.deepEqual(decoded.body, envelope.body);
+});
+
+test('compares a rolled-back office sender with independently received case markers for the same origin', async (t) => {
+  const f = context(t);
+  f.submit('RecordCaseReceipt');
+  const n = network(f);
+  n.start();
+  n.pop('record');
+  n.pop('receipt');
+  const sender = join(f.dir, 'sender-backup'),
+    peer = join(f.dir, 'peer-backup'),
+    earlyPeer = join(f.dir, 'early-peer'),
+    later = join(f.dir, 'later-sender');
+  const oldPin = (await createArchive(f.configs[0].database, sender)).file.sha256;
+  await createArchive(f.configs[1].database, earlyPeer);
+  f.submit('RecordPartySubmission');
+  const laterNetwork = network(f);
+  laterNetwork.start();
+  laterNetwork.pop('record');
+  laterNetwork.pop('receipt');
+  const peerPin = (await createArchive(f.configs[1].database, peer)).file.sha256;
+  await createArchive(f.configs[0].database, later);
+  const check = (a, b, origin = f.A.id, epoch = f.A.epoch, leftPin, rightPin) =>
+    compareVenueOrigin(a, b, origin, epoch, leftPin, rightPin);
+  const result = await check(sender, peer, f.A.id, f.A.epoch, oldPin, peerPin);
+  assert.equal(result.state, 'RECEIVER_HAS_LATER_MARKERS');
+  assert.equal(result.commonThrough, '1');
+  assert.deepEqual(result.remaining, { first: '2', last: '2' });
+  assert.equal(result.sender.identity.nodeId, f.A.id);
+  assert.equal(result.receiver.identity.nodeId, f.B.id);
+  assert.equal(result.sourceStreamId, streamId(f.workspaceId, f.meetId, f.A.id));
+  assert.equal((await check(later, peer)).state, 'MATCH');
+  const ahead = await check(later, earlyPeer);
+  assert.equal(ahead.state, 'SENDER_HAS_LATER_MARKERS');
+  assert.deepEqual(ahead.remaining, { first: '2', last: '2' });
+  await assert.rejects(check(peer, sender), /sender|receiver/i);
+  await assert.rejects(check(sender, peer, f.A.id, randomUUID()), /origin/i);
+  await assert.rejects(check(sender, peer, f.A.id, f.A.epoch, peerPin, oldPin), /digest/i);
+});
+
+test('reports gaps and conflicting histories without assuming that matching sequence numbers prove agreement', async (t) => {
+  const f = context(t);
+  f.submit('RecordCaseReceipt');
+  const source = join(f.dir, 'source');
+  await createArchive(f.configs[0].database, source);
+  const receiver = f.stores[1].venue;
+  const marker = {
+    type: 'CASE_REGISTER',
+    caseId: randomUUID(),
+    receiptNumber: randomUUID(),
+    caseRevision: '1',
+    caseDigest: digest({ copy: 1 }),
+  };
+  receiver.insert(f.A, 3n, marker, digest(marker));
+  const snapshot = async (name) => {
+    const destination = join(f.dir, name);
+    await createArchive(f.configs[1].database, destination);
+    return compareVenueOrigin(source, destination, f.A.id, f.A.epoch);
+  };
+  const gap = await snapshot('gap');
+  assert.equal(gap.state, 'INCOMPLETE_SEQUENCE');
+  assert.equal(gap.commonThrough, '0');
+  assert.equal(gap.receiver.highestStored, '3');
+  const differing = { ...marker, caseRevision: '2' };
+  receiver.insert(f.A, 1n, differing, digest(differing));
+  const conflict = await snapshot('conflict');
+  assert.equal(conflict.state, 'CONFLICTING_PREFIX');
+  assert.equal(conflict.commonThrough, null);
 });
