@@ -1750,6 +1750,24 @@ originals. Exit code 2 requests review when a paper lacks a verified filing, a c
 differs, or the source decision or the specified disqualification is under review or stayed.
 A complete set records receipt of the three papers. Each case retains its own disposition.
 
+For a correction to a registered entry category, file the old and revised registration
+papers as separate JSON documents. Each `FiledEntryCategory` contains the same
+`eventId` and `entryId`, a positive decimal-string `revision`, and a `category` of
+`COMPETING`, `RPO`, `MQS` or `OOC`. Supply `ageGroup` and `affiliation` as text
+or `null` when absent. The revised paper must have a later revision and identify an
+actual change. Keep the papers with the eligibility receipt or in its frozen party evidence.
+
+Under an adopted eligibility policy with an `entryCategoryRule`, the appointed official
+cites that rule and both document hashes in the manual decision.
+`entryCategoryCorrection` identifies the event, entry, `originalDigest` and
+`revisedDigest`. Serve the required recipients, then attach the approved revised paper
+to the manual application receipt. The archive report shows both editions and the fields
+that changed. File the individual standings, team standings and selection papers with
+the same decision reference as above. Each subsequent eligibility decision must cite
+its own paper. The report shows its findings, disposition, authority and evidence cut.
+`PAPER_REVIEWS_CONFIRMED` means the archived decisions on all three documents have been
+served and their applications confirmed. A pending or disputed review returns exit code 2.
+
 ## Exchange venue case registers
 
 An ACTIVE Node can replicate case register revisions to enrolled venues in the same
