@@ -24,7 +24,7 @@ interface RecordClaimReviewProps {
 /** Lists the record claims and appends Technical Delegate, submission and verification entries. */
 export function RecordClaimReview({ officials, recordClaims, busy, appendRecordClaimEntry }: RecordClaimReviewProps) {
   const [claimActor, setClaimActor] = useState('');
-  const [claimStatement, setClaimStatement] = useState('Evidence reviewed and action recorded');
+  const [claimStatement, setClaimStatement] = useState('');
   const [technicalReference, setTechnicalReference] = useState('');
   const [technicalDelegateId, setTechnicalDelegateId] = useState('');
 
@@ -39,7 +39,7 @@ export function RecordClaimReview({ officials, recordClaims, busy, appendRecordC
 
   const appendClaimEntry = async (claim: RecordClaim, type: RecordEntryType) => {
     const delegate = officials?.find((official) => official.appointmentId === technicalDelegateId);
-    await appendRecordClaimEntry({
+    const saved = await appendRecordClaimEntry({
       claimId: claim.id,
       type,
       statement: claimStatement.trim(),
@@ -50,6 +50,7 @@ export function RecordClaimReview({ officials, recordClaims, busy, appendRecordC
         ? { reference: technicalReference.trim() }
         : {}),
     });
+    if (saved) setClaimStatement((current) => (current === claimStatement ? '' : current));
   };
 
   const delegates = officials?.filter((official) => official.role === 'TECHNICAL_DELEGATE') ?? [];
@@ -92,6 +93,11 @@ export function RecordClaimReview({ officials, recordClaims, busy, appendRecordC
                 <p className="mt-1 text-vscode-text-muted">
                   {claim.status} · {recordBasisLabel(claim.resultBasis)} · {claim.ruleReference}
                 </p>
+                {!claim.sourceCurrent ? (
+                  <p className="mt-1 text-vscode-warning">
+                    Review the current Official result. This claim no longer matches it.
+                  </p>
+                ) : null}
                 {claim.source.members?.length ? (
                   <p className="mt-1 text-vscode-text-muted">
                     Members:{' '}
@@ -110,6 +116,23 @@ export function RecordClaimReview({ officials, recordClaims, busy, appendRecordC
                 onAction={(type) => void appendClaimEntry(claim, type)}
               />
             </div>
+            {claim.entries.length > 0 ? (
+              <details className="mt-2">
+                <summary className="cursor-pointer">Claim history</summary>
+                <ol className="mt-1 space-y-2">
+                  {claim.entries.map((entry) => (
+                    <li key={entry.id}>
+                      <p>
+                        {entry.type} · {entry.officialName} ·{' '}
+                        <time dateTime={entry.recordedAt}>{entry.recordedAt}</time>
+                      </p>
+                      <p>{entry.statement}</p>
+                      {entry.reference ? <p>Reference · {entry.reference}</p> : null}
+                    </li>
+                  ))}
+                </ol>
+              </details>
+            ) : null}
           </li>
         ))}
         {recordClaims?.length === 0 && <li className="text-xs text-vscode-text-muted">No record claims.</li>}

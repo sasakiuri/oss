@@ -133,7 +133,7 @@ type Book = Workspace['books'][number];
 
 const EMPTY: Workspace = { currentBookId: null, officials: [], eligibleRecordResults: [], recordClaims: [], books: [] };
 const APPOINTMENT_STATEMENT = 'Appointment recorded for this championship';
-const CLAIM_STATEMENT = 'Evidence reviewed and action recorded';
+const CLAIM_STATEMENT = 'Checked event conditions and eligibility against application A-03.';
 
 function official(overrides: Partial<Official> = {}): Official {
   return {
@@ -177,6 +177,7 @@ function claim(overrides: Partial<Claim> = {}): Claim {
     achievedAt: '2026-09-08T09:00:00.000Z',
     createdAt: '2026-09-08T09:10:00.000Z',
     status: 'DRAFT',
+    sourceCurrent: true,
     entries: [],
     ...overrides,
   };
@@ -436,6 +437,18 @@ describe('ResultsBookPanel commands', () => {
         claim({ id: 'submitted', code: 'QWR', status: 'SUBMITTED' }),
         claim({
           id: 'verified',
+          sourceCurrent: false,
+          entries: [
+            {
+              id: 'committee-record',
+              type: 'TECHNICAL_COMMITTEE_VERIFIED',
+              statement: 'Filed verification report',
+              reference: 'TC-12',
+              officialName: 'Recording secretary',
+              appointmentId: null,
+              recordedAt: '2026-09-08T10:15:00.000Z',
+            },
+          ],
           code: 'EWR',
           status: 'VERIFIED',
           source: eligible({ subjectKind: 'MIXED_TEAM', members }),
@@ -445,6 +458,7 @@ describe('ResultsBookPanel commands', () => {
         claim({ id: 'void', code: 'QOR', status: 'VOID' }),
       ],
     });
+    fireEvent.click(screen.getByText('2. Record claims and verification'));
     const delegate = screen.getByLabelText('Technical Delegate for confirmation');
     await waitFor(() => expect(delegate).toHaveValue('td'));
     expect(
@@ -455,6 +469,14 @@ describe('ResultsBookPanel commands', () => {
     expect(screen.getByText('Members: Ana 316.5')).toBeInTheDocument();
     expect(within(claimItem('EWR')).getByText(/Mixed Team/)).toBeInTheDocument();
     expect(within(claimItem('QOR')).queryByRole('button')).not.toBeInTheDocument();
+    expect(within(claimItem('EWR')).getByText(/review the current official result/i)).toBeVisible();
+    expect(within(claimItem('WR')).queryByText(/review the current official result/i)).toBeNull();
+    fireEvent.click(within(claimItem('EWR')).getByText('Claim history'));
+    expect(within(claimItem('EWR')).getByText('Filed verification report')).toBeVisible();
+    expect(within(claimItem('EWR')).getByText(/TC-12/)).toBeVisible();
+    expect(screen.getByLabelText('Action statement')).toHaveValue('');
+    expect(within(claimItem('WR')).getByRole('button', { name: 'TD confirm' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Action statement'), { target: { value: CLAIM_STATEMENT } });
     expect(within(claimItem('WR')).getByRole('button', { name: 'TD confirm' })).toBeEnabled();
     expect(within(claimItem('WR')).getByRole('button', { name: 'Void' })).toBeDisabled();
     expect(within(claimItem('EOR')).getByRole('button', { name: 'Record submission' })).toBeDisabled();

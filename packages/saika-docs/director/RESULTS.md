@@ -255,7 +255,13 @@ Saika は次の構成条件を検査します。
 
 成績冊子を作る前に、必要な結果公表と役員の登録を済ませます。「Championship official appointments」で「Role」、氏名、記録者、任命の根拠を入力し、「Record appointment」で登録します。本人がサインインして署名する場合は「Signing account (optional)」でその人のアカウントを関連付けてください。認証が必須の運用では、役員登録に管理者権限が必要です。
 
-登録後は次の順で作成します。
+記録を申請する場合は「2. Record claims and verification」を開きます。「Officially published result」で対象の公表結果を選び、記録の種別、比較する記録の得点、申請者、達成日時を入力して「Create record claim」を押します。比較する記録を上回っても、この時点では申請中です。
+
+技術代表は、会場、参加資格、用具検査記録、適用規則など、確認に使った資料の番号と判断理由を「Action statement」に入力して「TD confirm」を押します。提出を記録する担当者は「Actor for other actions」に氏名を入力し、提出先と根拠を書いて「Record submission」を押します。技術委員会から認定の決定を受けたら、決定書の参照を「Technical Committee reference」に、決定内容を「Action statement」に入力して「Verify」を押します。各段階の記録者、日時、確認文、決定書の参照は申請の「Claim history」で確認できます。
+
+申請元の公表結果や参加資格が変わり、現在の結果と一致しなくなると、申請に「Review the current Official result」と表示されます。認定済みの申請でも、新しく作る冊子の記録一覧からは外れ、その版の認証は保留になります。過去の認定内容は申請履歴と当時の認証済み冊子で確認できます。
+
+成績冊子は次の順で作成します。
 
 1. 「Generate, certify and export Results Book」で作成者を入力し、「Generate book version」を押す。
 2. 表示された未完了項目を確認する。元の成績や登録情報を修正した場合は、新しい版を作成する。
