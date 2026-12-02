@@ -514,7 +514,7 @@
     "authorizationGuard": "verified importer; quarantine then mapping; cannot forge MEASUREMENT",
     "resultSchema": "JobRecord",
     "controlRevisionRequired": false,
-    "status": "IMPLEMENTED_FOR_MAPPED_OFFLINE_VENUE_RESULT_FILES"
+    "status": "IMPLEMENTED_FOR_MAPPED_PAPER_AND_OFFLINE_VENUE_RESULT_FILES"
   },
   "RequestNodeShutdown": {
     "module": "lifecycle",

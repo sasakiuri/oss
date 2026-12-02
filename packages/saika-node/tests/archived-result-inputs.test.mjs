@@ -79,3 +79,110 @@ test('filing one archived input preserves unrelated pending interpretations and 
     /Immutable archive/,
   );
 });
+
+test('an archived paper duplicate requires agreement of the current, archived and paper entries', (t) => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  const id = randomUUID;
+  const workspaceId = id(),
+    scopeId = id(),
+    venueId = id(),
+    sourceEpoch = id(),
+    meetId = id(),
+    entryId = id();
+  const scope = { meetId, coverage: 'MEET', eventIds: [], roundIds: [], cellIds: [], attemptIds: [] };
+  const actor = {
+    workspaceId,
+    scopeId,
+    venueId,
+    sourceEpoch,
+    meetId,
+    principalId: id(),
+    personId: id(),
+    appointmentId: id(),
+    appointmentGeneration: '1',
+    permission: 'venue-result-submitter',
+  };
+  db.exec('CREATE TABLE authority_registry(workspace,meet,kind,id,version,record)');
+  db.prepare('INSERT INTO authority_registry VALUES(?,?,?,?,?,?)').run(
+    workspaceId,
+    meetId,
+    'appointments',
+    actor.appointmentId,
+    1,
+    JSON.stringify({
+      appointmentId: actor.appointmentId,
+      personId: actor.personId,
+      generation: '1',
+      scope,
+      validFrom: '2000-01-01T00:00:00Z',
+      validUntil: '2100-01-01T00:00:00Z',
+      eligibleFunctions: ['ImportManualEvidence', 'CancelJob'],
+    }),
+  );
+  const plan = { scope, registerDigest: digest('registration'), byVenue: new Map([[venueId, {}]]) };
+  const submissionId = id();
+  const row = (sourceDigest) => ({
+    entryId,
+    resultRevisionId: id(),
+    reportedResult: 'Filed',
+    qualification: { status: 'RANKED', sourceDigest, totalX10: 2000, innerTens: 1, seriesTotalsX10: [990, 1010] },
+  });
+  const paper = row(digest('paper')),
+    digital = row(digest('electronic'));
+  let current = structuredClone(digital);
+  const store = new ArchivedResultInputs(
+    db,
+    {
+      plans: new Map([[scopeId, plan]]),
+      assigned: () => true,
+      currentHead: () => ({ record: { submissionId }, current: true, ruleStatus: 'MATCHED' }),
+      entry: () => ({ result: current }),
+    },
+    false,
+  );
+  const add = (originKind, item) => {
+    const importId = id(),
+      commandId = id();
+    db.prepare(
+      'INSERT INTO archived_result_inputs(job,command,workspace,scope,venue,epoch,register_digest,recorder,baseline,decoder,meaning,rows,source_command) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
+    ).run(
+      importId,
+      commandId,
+      workspaceId,
+      scopeId,
+      venueId,
+      sourceEpoch,
+      plan.registerDigest,
+      JSON.stringify(actor),
+      submissionId,
+      digest('decoder'),
+      digest(item),
+      JSON.stringify([item]),
+      Buffer.from(JSON.stringify({ payload: { originKind, sourceArtifactDigest: item.qualification.sourceDigest } })),
+    );
+    return importId;
+  };
+  const job = add('PAPER', paper),
+    paired = add('OFFLINE_MEDIA', digital);
+  const cancel = {
+    targetId: job,
+    payload: {
+      jobId: job,
+      expectedJobRevision: '1',
+      reason: 'Verified original register.',
+      duplicateOf: { inputId: paired, submissionId, sourceDigest: digital.qualification.sourceDigest },
+    },
+  };
+  const withdraw = () => store.cancel(actor, cancel, Buffer.from(JSON.stringify(cancel)));
+  assert.throws(withdraw, { code: 'ARCHIVE_DUPLICATE_NOT_VERIFIED' });
+  store.resolve(paired, 'SAME_MEANING', submissionId);
+  current.qualification.seriesTotalsX10.reverse();
+  assert.throws(withdraw, { code: 'ARCHIVE_DUPLICATE_NOT_VERIFIED' });
+  assert.throws(() => store.assertResolved(workspaceId, scopeId), { code: 'ARCHIVED_RESULT_INPUT_PENDING' });
+  current = digital;
+  withdraw();
+  assert.doesNotThrow(() => store.assertResolved(workspaceId, scopeId));
+  assert.equal(store.get(actor, 'jobs', paired).state, 'SUCCEEDED');
+  assert.equal(store.get(actor, 'jobs', job).state, 'CANCELLED');
+});

@@ -568,7 +568,7 @@ node packages/saika-node/src/venue-results-desk.mjs compare-entry --enrollment v
 
 `differences` に変わった項目と訂正前後の値が表示されます。`before` と `after` の受付控えで提出担当者と任命 ID を確認してください。別の訂正文書を根拠にした場合は、各成績版の `sourceDigest` を対応する原資料と照合します。
 
-保存済みの予選原資料を再取得したときは、会場担当者が `ImportManualEvidence` で照合できます。原資料と、対象のエントリー・成績版・原資料の SHA-256 を記した会場成績表（`VenueResultSheet`）を用意します。原資料の SHA-256 は `sourceArtifactDigest`、会場成績表の SHA-256 は `recordManifestDigest` に指定します。`originKind` は `OFFLINE_MEDIA` です。
+保存済みの予選原資料を再取得したときは、会場担当者が `ImportManualEvidence` で照合できます。原資料と、対象のエントリー・成績版・原資料の SHA-256 を記した会場成績表（`VenueResultSheet`）を用意します。原資料の SHA-256 は `sourceArtifactDigest`、会場成績表の SHA-256 は `recordManifestDigest` に指定します。電子媒体から復元した原資料は `originKind` に `OFFLINE_MEDIA`、紙面の写しは `PAPER` を指定します。
 
 ```sh
 node packages/saika-node/src/venue-results-desk.mjs attach-source --enrollment evidence.json --scope scope.json --command import.json --file archived-original
@@ -576,6 +576,8 @@ node packages/saika-node/src/venue-results-desk.mjs attach-source --enrollment e
 node packages/saika-node/src/venue-results-desk.mjs import-source --enrollment venue.json --command import.json
 node packages/saika-node/src/venue-results-desk.mjs input-status --enrollment venue.json --job IMPORT_UUID
 ```
+
+紙の補足と復元した電子記録が重なった場合は、双方の原資料と対応表を別々に登録します。担当者は登録番号、内訳、正式な提出記録を照合してください。重複を確認した取込担当者は `withdraw-input` で保留を解消できます。`CancelJob` には照合理由を記入します。`duplicateOf` に相手の取込 ID（`inputId`）、正式な提出 ID（`submissionId`）、原資料の SHA-256（`sourceDigest`）を指定してください。取下げの控えには相手の原資料への参照が残ります。内訳や登録番号が合わない項目は個別に確認してください。
 
 控えには受付担当者と任命、対象のエントリー、原資料と成績表の SHA-256、照合した提出版の ID が残ります。`SAME_MEANING` なら承認済みの候補を公表できます。`PENDING` なら、会場担当者が原資料と提出済みの成績を照合してください。該当する訂正版を正式に提出すると、対応する受付だけが `CHANGED_MEANING` になります。本部は同じ範囲の保留がすべて解消してから、新しい候補を確認します。
 
