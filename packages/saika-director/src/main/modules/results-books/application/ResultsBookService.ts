@@ -416,6 +416,12 @@ export class ResultsBookService {
     return book;
   }
 
+  getPublicationStatus(bookId: string) {
+    const status = this.repository.findPublicationStatus(bookId);
+    if (!status) throw new Error('No published edition with this ID');
+    return { ...status, confirmedAt: this.now().toISOString() };
+  }
+
   async withdrawBook(input: WithdrawBookInput): Promise<ResultsBookWorkspaceDto> {
     const book = this.requireBook(input.bookId, input.championshipId);
     if (!this.repository.findFinalization(book.id)) throw new Error('Only a certified Results Book can be withdrawn');

@@ -6,6 +6,7 @@ export const resultsBooksModule = defineModule({
   deps: ['ipcRouter', 'resultsBookService'],
   register({ ipcRouter, resultsBookService }) {
     ipcRouter.register(resultsBooksContract, {
+      getPublicationStatus: async (input) => resultsBookService.getPublicationStatus(input.bookId),
       getWorkspace: (input) => resultsBookService.getWorkspace(input.championshipId),
       appointOfficial: (input) => resultsBookService.appointOfficial(input),
       revokeOfficial: (input) => resultsBookService.revokeOfficial(input),

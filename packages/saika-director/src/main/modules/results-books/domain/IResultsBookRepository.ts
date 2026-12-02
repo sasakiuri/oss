@@ -1,4 +1,8 @@
-import type { ResultsBookExportAttempt, ResultsBookWithdrawal } from '@/shared/ipc/contracts';
+import type {
+  ResultsBookExportAttempt,
+  ResultsBookWithdrawal,
+  ResultsBookPublicationStatus,
+} from '@/shared/ipc/contracts';
 
 import type {
   ChampionshipOfficialEntry,
@@ -41,6 +45,7 @@ export interface IResultsBookRepository {
   savePdfProof(bookId: string, proof: Omit<ResultsBookPdfProof, 'reviewSavedAt'>, bytes: Buffer): void;
   recordPdfReviewCopy(bookId: string, sha256: string, savedAt: string): void;
   findPdfProof(bookId: string): (ResultsBookPdfProof & { bytes: Buffer }) | null;
+  findPublicationStatus(bookId: string): Omit<ResultsBookPublicationStatus, 'confirmedAt'> | null;
   recordWithdrawal(bookId: string, withdrawal: ResultsBookWithdrawal): boolean;
   commitDistribution(bookId: string, replaceFile: () => void): void;
   appendFinalization(finalization: ResultsBookFinalization): void;

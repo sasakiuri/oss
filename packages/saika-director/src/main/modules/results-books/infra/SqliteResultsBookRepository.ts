@@ -2,7 +2,11 @@ import type Database from 'better-sqlite3';
 
 import { BookDistributionStopped } from '../application/IResultsBookDocumentExporter';
 import { selectGroupedBy } from '@/main/infrastructure/database/selectGroupedBy';
-import type { ResultsBookExportAttempt, ResultsBookWithdrawal } from '@/shared/ipc/contracts';
+import type {
+  ResultsBookExportAttempt,
+  ResultsBookWithdrawal,
+  ResultsBookPublicationStatus,
+} from '@/shared/ipc/contracts';
 import type { IResultsBookRepository, ResultsBookExportOutcome } from '../domain/IResultsBookRepository';
 import type {
   ChampionshipOfficialEntry,
@@ -382,6 +386,25 @@ export class SqliteResultsBookRepository implements IResultsBookRepository {
         )
         .get(bookId) as (ResultsBookPdfProof & { bytes: Buffer }) | undefined) ?? null
     );
+  }
+
+  findPublicationStatus(bookId: string): Omit<ResultsBookPublicationStatus, 'confirmedAt'> | null {
+    // Certification and withdrawal are append-only. Both can change the head without changing any PDF bytes.
+    const row = this.db
+      .prepare(
+        `
+      WITH editions AS MATERIALIZED (
+        SELECT book_id, status FROM results_book_publication_status
+        WHERE championship_id = (SELECT championship_id FROM results_book_versions WHERE id = @bookId)
+      )
+      SELECT book_id AS publicationId, status AS currentStatus,
+        (SELECT book_id FROM editions WHERE status = 'CURRENT') AS headPublicationId,
+        (SELECT CAST(COUNT(*) + COUNT(*) FILTER (WHERE status = 'WITHDRAWN') AS TEXT) FROM editions) AS statusRevision
+      FROM editions WHERE book_id = @bookId
+    `,
+      )
+      .get({ bookId }) as Omit<ResultsBookPublicationStatus, 'confirmedAt'> | undefined;
+    return row ?? null;
   }
 
   recordWithdrawal(bookId: string, withdrawal: ResultsBookWithdrawal): boolean {

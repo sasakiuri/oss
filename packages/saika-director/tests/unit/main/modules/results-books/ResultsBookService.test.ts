@@ -388,6 +388,67 @@ describe('ResultsBookService', () => {
     ]);
   });
 
+  it('reports the status revision and latest public book without private withdrawal records', async () => {
+    const { service } = setup();
+    await appointCertifiers(service);
+    async function publishEdition() {
+      const book = (await service.generateBook(CHAMPIONSHIP_ID, 'Registrar')).books.at(-1)!;
+      expect(() => service.getPublicationStatus(book.id)).toThrow('published edition');
+      for (const signer of book.requiredSigners)
+        await service.signBook({
+          championshipId: CHAMPIONSHIP_ID,
+          bookId: book.id,
+          appointmentId: signer.appointmentId,
+          statement: 'Verified',
+        });
+      await certify(service, {
+        championshipId: CHAMPIONSHIP_ID,
+        bookId: book.id,
+        officialName: 'Chair',
+        statement: 'Reviewed',
+      });
+      return book.id;
+    }
+    const first = await publishEdition();
+    expect(service.getPublicationStatus(first)).toEqual({
+      publicationId: first,
+      currentStatus: 'CURRENT',
+      headPublicationId: first,
+      statusRevision: '1',
+      confirmedAt: '2026-09-02T07:00:00.000Z',
+    });
+    const latest = await publishEdition();
+    expect(service.getPublicationStatus(first)).toMatchObject({
+      currentStatus: 'SUPERSEDED',
+      headPublicationId: latest,
+      statusRevision: '2',
+    });
+    const decision = {
+      championshipId: CHAMPIONSHIP_ID,
+      bookId: latest,
+      reason: 'Private reason',
+      issuedBy: 'External panel',
+      evidenceReference: 'Internal record',
+      recordedBy: 'Recorder',
+    };
+    await service.withdrawBook(decision);
+    const notice = service.getPublicationStatus(latest);
+    expect(notice).toEqual({
+      publicationId: latest,
+      currentStatus: 'WITHDRAWN',
+      headPublicationId: null,
+      statusRevision: '3',
+      confirmedAt: '2026-09-02T07:00:00.000Z',
+    });
+    expect(service.getPublicationStatus(first)).toMatchObject({
+      currentStatus: 'SUPERSEDED',
+      headPublicationId: null,
+      statusRevision: '3',
+    });
+    await service.withdrawBook(decision);
+    expect(service.getPublicationStatus(latest)).toEqual(notice);
+  });
+
   it('migrates previous certified editions with their original export receipts and no attested PDF', async () => {
     const { service, documentExporter, repository: repo } = setup('COMPETING', [], undefined, 96);
     const db = database!;
