@@ -6,6 +6,7 @@ import { inspectResultCopy, inspectVenueReturn } from './archive-result-copy.mjs
 import { readArchivedOrigin } from './archive-venue-origin.mjs';
 import { compareArchivedCases, readArchivedCase } from './archive-case-history.mjs';
 import { readLocalRecord } from './office-client.mjs';
+import { measureOriginal } from './office-upload.mjs';
 import { readArchivedRosterRegister } from './office-roster-ruling.mjs';
 import { readArchivedSelectionWithdrawal } from './filed-selection-withdrawal.mjs';
 import { checkArchivedSelection, comparePublicationRules, replayArchivedPublication } from './archive-publication.mjs';
@@ -15,7 +16,7 @@ import { sqliteRuntime } from './sqlite-runtime.mjs';
 import { localLedgerPath } from './ledger-location.mjs';
 import { execFile } from 'node:child_process';
 import { createHash, createPublicKey, randomUUID } from 'node:crypto';
-import { createReadStream, createWriteStream } from 'node:fs';
+import { constants, createReadStream, createWriteStream } from 'node:fs';
 import {
   chmod,
   lstat,
@@ -148,6 +149,7 @@ function inspectDatabase(
     teamPapers,
     checkCurrent,
     officeCloseout,
+    collectedOriginals,
   } = {},
 ) {
   // The snapshot is standalone and checkpointed. Immutable access also avoids creating WAL sidecars on read-only media.
@@ -179,8 +181,11 @@ function inspectDatabase(
       }
       if (offset !== item.expected_size || `sha256:${hash.digest('hex')}` !== item.expected_digest)
         throw new Error('Verified blob content differs from ledger');
+      if (item.workspace === identity.workspaceId) collectedOriginals?.delete(item.expected_digest);
       verifiedBlobs++;
     }
+    if (collectedOriginals?.size)
+      throw new Error('Collected original is missing from the archive: ' + collectedOriginals.values().next().value);
     return {
       metadata: {
         ...identity,
@@ -417,15 +422,35 @@ async function inspectArchive(archive, expectedSha256, decisions, receipts, opti
   return { manifest, ...observations };
 }
 
-export async function inspectOfficeCloseout(archive, expectedSha256) {
+export async function inspectOfficeCloseout(archive, expectedSha256, originalFiles = []) {
   if (!expectedSha256) throw new Error('Supply the independently retained archive SHA-256.');
-  const { manifest, officeInventory } = await inspectArchive(archive, expectedSha256, [], [], { officeCloseout: true });
+  const digests = new Set();
+  for (const filename of originalFiles) {
+    const file = await open(filename, constants.O_RDONLY | constants.O_NONBLOCK);
+    try {
+      digests.add((await measureOriginal(file)).expectedDigest);
+    } finally {
+      await file.close();
+    }
+  }
+  const { manifest, officeInventory } = await inspectArchive(archive, expectedSha256, [], [], {
+    officeCloseout: true,
+    collectedOriginals: new Set(digests),
+  });
   return {
     format: 'saika-office-closeout-v1',
     workspaceId: manifest.metadata.workspaceId,
     meetId: manifest.metadata.meetId,
     archiveSha256: manifest.file.sha256,
     verifiedOriginals: manifest.metadata.verifiedBlobs,
+    ...(digests.size && {
+      collectedOriginals: {
+        distinctContents: digests.size,
+        listSha256: createHash('sha256')
+          .update([...digests].sort().join('\n'))
+          .digest('hex'),
+      },
+    }),
     ...officeInventory,
   };
 }
