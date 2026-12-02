@@ -66,6 +66,14 @@ export const proposalDetails = z.object({
   expectedCaseRevision: revision,
   findings: z.string(),
   reasoning: z.string(),
+  publicExtract: z
+    .object({
+      reference: z.string(),
+      outcome: z.string(),
+      reasons: z.string(),
+      reviewInstructions: z.string(),
+    })
+    .optional(),
   ruleRefs: z.array(z.object({ edition: z.string(), clause: z.string() })),
   affectedTargets: z.array(z.union([procedureTarget, entryTarget])).min(1),
   effects: z
