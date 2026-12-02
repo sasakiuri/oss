@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: MIT
 import { effectiveAppointment } from './delegations.mjs';
-import { authorityPayloadDigest, containsScope, manifestPoliciesMatch } from './procedure-validation.mjs';
+import {
+  authorityPayloadDigest,
+  containsScope,
+  isAdoptedRuleRef,
+  manifestPoliciesMatch,
+} from './procedure-validation.mjs';
 import { ApiError, validateRecord } from './wire.mjs';
 
 export { containsScope };
@@ -77,6 +82,11 @@ function checkClosure(manifest, policies, bundle) {
         ref.applicabilityId === source.applicabilityId,
     );
   }
+  for (const policy of bundle.publicationPolicies)
+    requireVerified(
+      policy.ruleRefs.every((ref) => isAdoptedRuleRef(manifest, ref)),
+      'PUBLICATION_RULE_NOT_ADOPTED',
+    );
   const fees = bundle.feePolicies ?? [];
   for (const fee of fees)
     requireVerified(
@@ -248,6 +258,55 @@ function currentManifests(db, workspace, meet) {
     )
     .all(workspace, meet)
     .map((row) => JSON.parse(row.record));
+}
+
+// The register identifies the editions expected for this result scope. Recheck current adoption,
+// including bundles registered before publication-clause validation was introduced.
+export function resolvePublicationBasis(db, workspace, scope, basis, purpose) {
+  const rules = basis.filter((item) => item.kind === 'RULE');
+  const engines = basis.filter((item) => item.kind === 'ENGINE');
+  const calculationDigests = new Set();
+  const procedurePins = [];
+  let publicationPolicy;
+  const current = db.prepare(`SELECT record FROM authority_registry
+    WHERE workspace=? AND meet=? AND kind='rules' AND id=? ORDER BY version DESC LIMIT 1`);
+  requireVerified(rules.length, 'PUBLICATION_RULE_NOT_CURRENT');
+  for (const rule of rules) {
+    const row = current.get(workspace, scope.meetId, rule.id);
+    const manifest = row && JSON.parse(row.record);
+    requireVerified(
+      manifest &&
+        manifest.activation === 'VERIFIED_FOR_EVENT' &&
+        manifest.revision === rule.revision &&
+        authorityPayloadDigest(manifest) === rule.digest &&
+        containsScope(manifest.scope, scope),
+      'PUBLICATION_RULE_NOT_CURRENT',
+    );
+    calculationDigests.add(manifest.calculationBundleDigest);
+    const bundle = readBundle(db, workspace, scope.meetId, manifest.procedureBundleDigest);
+    const applicable = bundle.publicationPolicies.filter((policy) => policy.purpose === purpose);
+    requireVerified(containsScope(bundle.scope, scope) && applicable.length === 1, 'PUBLICATION_POLICY_UNRESOLVED');
+    const policy = applicable[0];
+    requireVerified(
+      policy.ruleRefs.every((ref) => isAdoptedRuleRef(manifest, ref)),
+      'PUBLICATION_RULE_NOT_ADOPTED',
+    );
+    const policyDigest = authorityPayloadDigest(policy);
+    requireVerified(!publicationPolicy || publicationPolicy.digest === policyDigest, 'PUBLICATION_POLICY_UNRESOLVED');
+    publicationPolicy = { id: policy.policyId, digest: policyDigest };
+    procedurePins.push({ id: bundle.bundleId, revision: bundle.revision, digest: bundle.bundleDigest });
+  }
+  const declared = new Set(engines.map((engine) => engine.digest));
+  requireVerified(
+    declared.size === calculationDigests.size && [...calculationDigests].every((hash) => declared.has(hash)),
+    'PUBLICATION_ENGINE_NOT_ADOPTED',
+  );
+  return {
+    policyId: publicationPolicy.id,
+    policyDigest: publicationPolicy.digest,
+    procedureDigest: authorityPayloadDigest(procedurePins),
+    ruleBasisDigest: authorityPayloadDigest(basis),
+  };
 }
 
 export function resolveReportPolicy(db, workspace, meet, policyId, scope) {

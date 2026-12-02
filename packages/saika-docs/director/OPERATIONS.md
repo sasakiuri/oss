@@ -457,9 +457,12 @@ node packages/saika-node/src/venue-results-desk.mjs status --enrollment venue.js
 node packages/saika-node/src/venue-results-desk.mjs attach --enrollment evidence.json --scope scope.json --command submission.json --file results.json
 node packages/saika-node/src/venue-results-desk.mjs submit --enrollment venue.json --command submission.json
 node packages/saika-node/src/venue-results-desk.mjs status --enrollment meet.json --scope-id RESULT_SCOPE_UUID
+node packages/saika-node/src/venue-results-desk.mjs candidate-sources --enrollment meet.json --command create-candidate.json
 ```
 
 会場の担当者は、自会場の予定エントリーと直前の提出 ID を確認します。成績原本を添付し、提出後に受付控えを保管してください。本部の担当者が最後のコマンドを実行すると、各会場の提出 ID、成績の版と申告値を確認できます。未提出の会場には `AWAITING_SUBMISSION`、提出分に成績がないエントリーには `MISSING_ENTRY` と表示され、成績欄は空になります。会場が欠場を申告した場合は、その申告値が残ります。
+
+本部で候補を作成する担当者は、`candidate-sources` に作成予定の候補のコマンドを渡します。大会が採用した公表手続と指定の受付確認が有効なら、`inputSubmissionIds` に照合を通った会場の提出 ID が入ります。規則版や計算根拠が異なる会場、結果の欠落や未決案件がある会場は、`sources` の理由と提出 ID を確認し、必要に応じて会場に原資料を照会してください。用途に合う手続を特定できない場合や受付確認が古い場合、入力一覧は空になります。照合結果の `cutDigest` を控えてください。
 
 訂正時は直前の提出 ID を指定し、新しい版を提出してください。`REVIEW_REQUIRED` が表示された会場は、本部が登録した規則または集計プログラムの版と異なります。公式順位を作成する前に根拠を確認してください。
 

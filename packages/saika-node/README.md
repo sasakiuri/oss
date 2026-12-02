@@ -489,7 +489,17 @@ node packages/saika-node/src/venue-results-desk.mjs status --enrollment venue.js
 node packages/saika-node/src/venue-results-desk.mjs attach --enrollment evidence.json --scope scope.json --command submission.json --file results.json
 node packages/saika-node/src/venue-results-desk.mjs submit --enrollment venue.json --command submission.json
 node packages/saika-node/src/venue-results-desk.mjs status --enrollment meet.json --scope-id RESULT_SCOPE_UUID
+node packages/saika-node/src/venue-results-desk.mjs candidate-sources --enrollment meet.json --command create-candidate.json
 ```
+
+The meet office can use `candidate-sources` to check the scope, purpose and receipt confirmation in a
+prepared `CreateResultCandidate` command. Each expected RULE names a current adopted manifest ID,
+revision and digest. The expected ENGINE digests must match those manifests' calculation bundles.
+The Node resolves the publication clauses adopted for the requested purpose. The response names
+the qualifying immutable venue submissions in `inputSubmissionIds`. The `sources` rows retain
+the original references and reasons for withholding a venue. An unavailable procedure or receipt
+confirmation withholds every submission. Keep the returned `cutDigest` with the review.
+Candidate rendering, case decisions, approval and publication are separate operations.
 
 For each edition, retain a UTF-8 `VenueResultSheet` JSON file with media type
 `application/vnd.saika.venue-results+json`. The sheet names `workspaceId`, `meetId`, `scopeId`,

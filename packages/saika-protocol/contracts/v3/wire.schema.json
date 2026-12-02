@@ -15219,6 +15219,163 @@
         "rows"
       ],
       "additionalProperties": false
+    },
+    "CandidateVenueSources": {
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "scopeId": {
+          "$ref": "#/$defs/Id"
+        },
+        "purpose": {
+          "$ref": "#/$defs/PublicationPurpose"
+        },
+        "registerDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "receipt": {
+          "$ref": "#/$defs/CandidateReceiptInput"
+        },
+        "procedure": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "policyId": {
+                  "$ref": "#/$defs/Id"
+                },
+                "policyDigest": {
+                  "$ref": "#/$defs/Digest"
+                },
+                "procedureDigest": {
+                  "$ref": "#/$defs/Digest"
+                },
+                "ruleBasisDigest": {
+                  "$ref": "#/$defs/Digest"
+                }
+              },
+              "required": [
+                "policyId",
+                "policyDigest",
+                "procedureDigest",
+                "ruleBasisDigest"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "procedureProblem": {
+          "anyOf": [
+            {
+              "enum": [
+                "PUBLICATION_RULE_NOT_CURRENT",
+                "PUBLICATION_RULE_NOT_ADOPTED",
+                "PUBLICATION_POLICY_UNRESOLVED",
+                "PUBLICATION_ENGINE_NOT_ADOPTED"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "venueId": {
+                "$ref": "#/$defs/Id"
+              },
+              "submissionId": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Id"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "manifestDigest": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Digest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "expectedEntries": {
+                "$ref": "#/$defs/Counter"
+              },
+              "reportedEntries": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Counter"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "issues": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "AWAITING_SUBMISSION",
+                    "REGISTER_CHANGED",
+                    "RULE_BASIS_DIFFERS",
+                    "MISSING_ENTRIES",
+                    "VENUE_CASES_REQUIRE_REVIEW"
+                  ]
+                },
+                "maxItems": 3
+              }
+            },
+            "required": [
+              "venueId",
+              "submissionId",
+              "manifestDigest",
+              "expectedEntries",
+              "reportedEntries",
+              "issues"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 256
+        },
+        "inputSubmissionIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "maxItems": 256,
+          "uniqueItems": true
+        },
+        "cutDigest": {
+          "$ref": "#/$defs/Digest"
+        }
+      },
+      "required": [
+        "workspaceId",
+        "scopeId",
+        "purpose",
+        "registerDigest",
+        "receipt",
+        "procedure",
+        "procedureProblem",
+        "sources",
+        "inputSubmissionIds",
+        "cutDigest"
+      ],
+      "additionalProperties": false
     }
   }
 }
