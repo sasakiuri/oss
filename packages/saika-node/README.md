@@ -229,6 +229,12 @@ digest in `distribution.json`. The destination needs the matching Node.js 24.16.
 its operating system and architecture. Provision that runtime in advance or bring it on
 the installation media. The enrollment CLI also uses OpenSSL.
 
+The office service uses the input readers bundled in the distribution. A configuration
+that requests external packages in `plugins` is rejected before the ledger opens.
+For an extension review, retain the proposed package and its documentation as exhibits
+and record the requested use, reason for referral and responsible review office on a case.
+Use the approved configuration to resume document intake.
+
 The [Japanese paper intake form](./deploy/paper-intake.html) opens in a browser
 without a network connection. Print copies for each receiving desk and enter
 its local contact details. Use the handover table for the technical recovery
