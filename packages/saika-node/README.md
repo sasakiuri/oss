@@ -1818,6 +1818,21 @@ with the destination `roundId`, an adopted `ruleRef` and the method specified by
 with that rule and cites the prior result revision. A mismatch returns `FILED_OPENING_SCORES_DIFFER`.
 A round without a matching clause requires official review.
 
+### Compare values filed with a historical ruling
+
+Use `archive.mjs compare-filed-readings ARCHIVE DECISION_ID ENTRY_ID SOURCE_DIGEST --sha256 LEDGER_SHA256`.
+The archive resolves the score authority from the rule edition pinned by the issued ruling.
+It reads the documentary effects for the specified entry and original. It returns the
+filed values, their provenance and whether they agree. Exit status 2 calls for review,
+including when the designated source is missing, no comparison source was filed,
+or the filed profiles or units differ.
+
+Attach each `FiledResultReading` as `application/vnd.saika.filed-result-reading+json`.
+Give its `entryId`, original `sourceDigest`, reported `method`, evaluation
+`profileDigest`, `unit` and decimal-string `value`. Include the reading, original and
+profile documents in the original case receipt or an `EVIDENCE` submission included in the frozen case. Cite the reading in the manual decision.
+The archive reports each value in its submitted unit.
+
 ### Review filed equipment assessments
 
 To inspect the filed assessment of one equipment or software edition, run
