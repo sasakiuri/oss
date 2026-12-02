@@ -29,8 +29,20 @@ export function grantTerms(grant) {
       appointmentId: validateRecord('Id', grant.appointmentId),
       appointmentGeneration: validateRecord('Counter', grant.appointmentGeneration),
     };
-  if (grant.permission === 'candidate-preparer')
-    return { scopeId: validateRecord('Id', grant.scopeId), scopeDigest: validateRecord('Digest', grant.scopeDigest) };
+  if (grant.permission === 'candidate-preparer') {
+    const terms = {
+      scopeId: validateRecord('Id', grant.scopeId),
+      scopeDigest: validateRecord('Digest', grant.scopeDigest),
+    };
+    if (grant.prepareCandidates !== undefined && typeof grant.prepareCandidates !== 'boolean')
+      throw new ApiError(403, 'INVALID_CANDIDATE_GRANT');
+    if (grant.prepareCandidates)
+      Object.assign(terms, {
+        prepareCandidates: true,
+        personId: grant.personId == null ? null : validateRecord('Id', grant.personId),
+      });
+    return terms;
+  }
   if (grant.permission === 'case-clerk')
     return { personId: grant.personId == null ? null : validateRecord('Id', grant.personId) };
   if (['report-official', 'meeting-recorder', 'evidence-custodian', 'cashier'].includes(grant.permission))
@@ -90,6 +102,7 @@ export function identify(req, config) {
       now < Date.parse(item.validUntil),
   );
   if (!grant || !grant.principalId || !permissions.has(grant.permission)) throw new ApiError(403, 'ACCESS_DENIED');
+  const terms = grantTerms(grant);
   if (req.headers['if-saika-principal'] !== undefined && req.headers['if-saika-principal'] !== grant.principalId)
     throw new ApiError(412, 'PRINCIPAL_CHANGED');
   if (
@@ -101,13 +114,14 @@ export function identify(req, config) {
       'evidence-custodian',
       'cashier',
       'venue-result-submitter',
+      'candidate-preparer',
     ].includes(grant.permission) ||
-      req.headers['if-saika-person'] !== grant.personId)
+      req.headers['if-saika-person'] !== terms.personId)
   )
     throw new ApiError(412, 'PERSON_CHANGED');
   let approvals;
   return {
-    ...grantTerms(grant),
+    ...terms,
     get authorityApprovals() {
       return (approvals ??=
         ['authority-registrar', 'evidence-custodian', 'cashier', 'procedure-official'].includes(grant.permission) &&

@@ -479,14 +479,14 @@
     "authorizationGuard": "candidate job guard pending=0 or explicit permitted preliminary cut; rule authority fixed",
     "resultSchema": "JobRecord",
     "controlRevisionRequired": false,
-    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+    "status": "IMPLEMENTED_FOR_VENUE_INFORMATION_SHEETS"
   },
   "CancelJob": {
     "module": "runtime",
     "authorizationGuard": "job owner; success already committed cannot be erased",
     "resultSchema": "JobRecord",
     "controlRevisionRequired": false,
-    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+    "status": "IMPLEMENTED_FOR_CANDIDATE_PREPARATION_JOBS"
   },
   "ResolveBlockingCondition": {
     "module": "runtime",

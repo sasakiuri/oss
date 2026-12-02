@@ -354,6 +354,7 @@ test('every operation marked implemented is reachable under the scoped records-s
     },
   ];
   const scopeId = randomUUID();
+  config.receiptDeskRegisters[0].scopeId = scopeId;
   const scope = config.receiptDeskRegisters[0].scope;
   const venue = { venueId: randomUUID(), sourceEpoch: randomUUID(), entryIds: [randomUUID()] };
   config.venueResultRegisters = [
@@ -377,6 +378,11 @@ test('every operation marked implemented is reachable under the scoped records-s
       store.supportedCommands({
         ...principal,
         permission,
+        ...(permission === 'candidate-preparer' && {
+          scopeId,
+          scopeDigest: receiptScopeKey(scope),
+          prepareCandidates: true,
+        }),
         ...(permission === 'venue-result-submitter' && {
           scopeId,
           scopeDigest: receiptScopeKey(scope),
