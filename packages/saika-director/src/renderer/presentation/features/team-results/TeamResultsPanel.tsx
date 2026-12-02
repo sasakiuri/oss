@@ -90,6 +90,11 @@ export function TeamResultsPanel({ eventId, onClose }: { eventId: string; onClos
                         {member.sourceResult && (
                           <details className="text-xs text-vscode-text-muted">
                             <summary className="cursor-pointer">Individual result reference</summary>
+                            <p>
+                              {member.teamEntrySource === 'MIGRATED_ROSTER'
+                                ? 'Team entry from the roster at database upgrade. Check the original entry list.'
+                                : 'Team entry at first qualification result'}
+                            </p>
                             <p className="break-all">Result ID {member.sourceResult.id}</p>
                             <p className="break-all">Revision {member.sourceResult.revision}</p>
                           </details>

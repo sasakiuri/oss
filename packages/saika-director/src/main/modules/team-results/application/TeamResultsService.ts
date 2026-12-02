@@ -8,11 +8,12 @@ import {
   type ITeamResultPolicy,
   type TeamResultMemberInput,
 } from '../domain/TeamResultPolicy';
-import type { ITeamTieBreakPolicyResolver } from './TeamResultPorts';
+import type { IFiledTeamEntrySource, ITeamTieBreakPolicyResolver } from './TeamResultPorts';
 
 export class TeamResultsService {
   constructor(
     private readonly participants: Pick<IParticipantRepository, 'findByEventId'>,
+    private readonly filedEntries: IFiledTeamEntrySource,
     private readonly qualificationResults: Pick<QualificationResultsReader, 'getProjectionsByEvent'>,
     private readonly tieBreakPolicies: ITeamTieBreakPolicyResolver,
     private readonly policy: ITeamResultPolicy = new IssfTeamResultPolicy(),
@@ -20,48 +21,45 @@ export class TeamResultsService {
 
   async getQualification(eventId: string, format: TeamResultFormatDto): Promise<TeamResultDto[]> {
     const tieBreakPolicy = await this.tieBreakPolicies.resolve(eventId);
-    const participants = this.participants
-      .findByEventId(eventId)
-      .filter((participant) => participant.officialEntry.teamId);
     const projections = await this.qualificationResults.getProjectionsByEvent(eventId);
     const officialByParticipant = new Map(projections.map((entry) => [entry.result.participantId, entry]));
-    const groups = new Map<string, typeof participants>();
-    for (const participant of participants) {
-      const teamId = participant.officialEntry.teamId!;
-      const group = groups.get(teamId) ?? [];
-      group.push(participant);
-      groups.set(teamId, group);
+    const filedEntries = this.filedEntries.findByEventId(eventId);
+    const groups = new Map<string, { names: Set<string>; members: TeamResultMemberInput[] }>();
+    for (const participant of this.participants.findByEventId(eventId)) {
+      const participantId = participant.id.value;
+      const projection = officialByParticipant.get(participantId);
+      const official = projection?.result;
+      const filed = official && filedEntries.get(participantId);
+      if (official && !filed) throw new Error(`Missing filed team entry for result ${official.id}`);
+      const entry = filed ?? participant.officialEntry;
+      if (!entry.teamId) continue;
+      const group = groups.get(entry.teamId) ?? { names: new Set<string>(), members: Array<TeamResultMemberInput>() };
+      if (entry.teamName) group.names.add(entry.teamName);
+      group.members.push({
+        participantId,
+        playerName: participant.playerName,
+        familyName: participant.familyName,
+        nationCode: entry.nationCode,
+        gender: entry.gender,
+        entryStatus: official?.entryStatus ?? participant.officialEntry.entryStatus,
+        totalScore: official?.totalScore ?? null,
+        seriesScores: official?.seriesScores ?? [],
+        rankingShots: projection?.display.rankingShots ?? [],
+        sourceResult: official ? { id: official.id, revision: official.revision } : null,
+        teamEntrySource: filed?.source ?? 'CURRENT_ROSTER',
+        classificationCode: official?.classificationCode ?? null,
+        decisionCount: official?.decisionCount ?? 0,
+      });
+      groups.set(entry.teamId, group);
     }
 
-    const evaluated = [...groups.entries()].map(([teamId, members]) => {
-      const teamNames = [...new Set(members.map((member) => member.officialEntry.teamName).filter(Boolean))];
+    const evaluated = [...groups.entries()].map(([teamId, { names, members }]) => {
       const result = this.policy.evaluate(
-        {
-          teamId,
-          teamName: teamNames[0] ?? teamId,
-          members: members.map((participant): TeamResultMemberInput => {
-            const projection = officialByParticipant.get(participant.id.value);
-            const official = projection?.result;
-            return {
-              participantId: participant.id.value,
-              playerName: participant.playerName,
-              familyName: participant.familyName,
-              nationCode: participant.officialEntry.nationCode,
-              gender: participant.officialEntry.gender,
-              entryStatus: participant.officialEntry.entryStatus,
-              totalScore: official?.totalScore ?? null,
-              seriesScores: official?.seriesScores ?? [],
-              rankingShots: projection?.display.rankingShots ?? [],
-              sourceResult: official ? { id: official.id, revision: official.revision } : null,
-              classificationCode: official?.classificationCode ?? null,
-              decisionCount: official?.decisionCount ?? 0,
-            };
-          }),
-        },
+        { teamId, teamName: [...names][0] ?? teamId, members },
         format,
         tieBreakPolicy,
       );
-      if (teamNames.length > 1) {
+      if (names.size > 1) {
         return { ...result, eligible: false, issues: [...result.issues, 'Team members have inconsistent team names'] };
       }
       return result;
@@ -111,6 +109,7 @@ function toDto(team: EvaluatedTeamResult, rank: number, unresolvedTie: boolean):
     members: team.members.map((member) => ({
       participantId: member.participantId,
       sourceResult: member.sourceResult,
+      teamEntrySource: member.teamEntrySource,
       playerName: member.playerName,
       familyName: member.familyName,
       nationCode: member.nationCode,

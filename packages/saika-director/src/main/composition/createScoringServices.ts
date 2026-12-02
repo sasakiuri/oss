@@ -32,7 +32,11 @@ import {
   SqliteScoreCorrectionRepository,
   StoredScoreCorrectionTargetSource,
 } from '@/main/modules/score-corrections';
-import { CompetitionTypeTeamTieBreakPolicyResolver, TeamResultsService } from '@/main/modules/team-results';
+import {
+  CompetitionTypeTeamTieBreakPolicyResolver,
+  SqliteFiledTeamEntries,
+  TeamResultsService,
+} from '@/main/modules/team-results';
 import type { ServiceRegistry } from '@/main/shared-infra/module/ModuleDefinition';
 
 import type { CompetitionServices } from './createCompetitionServices';
@@ -134,6 +138,7 @@ export function createScoringServices({
   );
   const teamResultsService = new TeamResultsService(
     participantRepository,
+    new SqliteFiledTeamEntries(database),
     qualificationResultsReader,
     new CompetitionTypeTeamTieBreakPolicyResolver(queryBus, competitionTypeRegistry),
   );

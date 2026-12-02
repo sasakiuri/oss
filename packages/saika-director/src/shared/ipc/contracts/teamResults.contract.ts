@@ -24,6 +24,7 @@ const TeamResultSchema = z.object({
   members: z.array(
     z.object({
       participantId: z.string(),
+      teamEntrySource: z.enum(['CURRENT_ROSTER', 'FIRST_RESULT', 'MIGRATED_ROSTER']),
       sourceResult: RankedResultDtoSchema.pick({ id: true, revision: true }).nullable(),
       playerName: z.string(),
       familyName: z.string(),
