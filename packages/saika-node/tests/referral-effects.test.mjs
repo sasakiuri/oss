@@ -250,6 +250,36 @@ test('manual reconciliation remains pending when the case changes after attestat
   assert.throws(() => confirm(ids), { code: 'APPLICATION_HEAD_STALE' });
   assert.equal(status().effectStatus, 'MANUAL_RECONCILIATION_REQUIRED');
 });
+test('a classification referral cannot turn a local opinion into a class decision', (t) => {
+  const f = setup(
+    t,
+    { permittedEffectKinds: ['REFERRAL_ONLY', 'MANUAL_OUTCOME_ONLY'] },
+    { receipt: { caseKind: 'CLASSIFICATION_REFERRAL' } },
+  );
+  f.route();
+  const cut = f.freeze();
+  assert.throws(
+    () =>
+      f.proposal(cut, (proposal) => {
+        proposal.effects[0] = {
+          ...proposal.effects[0],
+          kind: 'MANUAL_OUTCOME_ONLY',
+          payload: {
+            description: 'Assign a class from an unverified local assessment.',
+            automaticApplication: false,
+            evidenceRefs: [f.evidence],
+          },
+        };
+      }),
+    { code: 'EXTERNAL_CLASSIFICATION_REQUIRED' },
+  );
+  const referral = f.proposal(cut);
+  assert.equal(referral.effects[0].kind, 'REFERRAL_ONLY');
+  const receipt = f.entries.getCase(f.workspace, f.clerk, f.caseId);
+  assert.equal(receipt.decisionHeadId, null);
+  assert.equal(receipt.caseKind, 'CLASSIFICATION_REFERRAL');
+});
+
 test('a manual proposal requires an adopted effect, a description and accessible source evidence', (t) => {
   for (const withPolicy of [true, false]) {
     const f = setup(t, withPolicy ? { permittedEffectKinds: ['MANUAL_OUTCOME_ONLY'] } : {});
