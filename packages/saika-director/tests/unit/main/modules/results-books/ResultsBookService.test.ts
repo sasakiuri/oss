@@ -320,8 +320,23 @@ describe('ResultsBookService', () => {
       occurredAt: '2026-09-02T07:00:00.000Z',
       reference: 'Presentation register 1',
       id: crypto.randomUUID(),
-      action: { kind: 'PRESENTED' as const, recipient: 'Aiko Sato', award: 'First place certificate' },
+      action: {
+        kind: 'PRESENTED' as const,
+        recipient: 'Aiko Sato',
+        award: 'First place certificate',
+        sourceResultId: RESULT_ID,
+      },
     };
+    await expect(
+      service.recordAward(
+        {
+          ...facts,
+          id: crypto.randomUUID(),
+          action: { ...facts.action, sourceResultId: crypto.randomUUID() },
+        },
+        actor,
+      ),
+    ).rejects.toThrow('certified edition');
     await service.recordAward(facts, actor);
     await service.recordAward(facts, actor);
     await expect(service.recordAward({ ...facts, reference: 'Another register' }, actor)).rejects.toThrow('different');
