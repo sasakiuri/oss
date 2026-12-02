@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { requireAppointment } from './authority-registry.mjs';
-import { authorityPayloadDigest as digest, receiptScopeKey } from './procedure-validation.mjs';
+import { authorityPayloadDigest as digest, containsScope, receiptScopeKey } from './procedure-validation.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 
 const sheetType = 'application/vnd.saika.venue-results+json';
@@ -37,7 +37,7 @@ function registers(config) {
     const byVenue = new Map(),
       assigned = new Set();
     const scopeDigest = receiptScopeKey(scope);
-    for (const { venueId, sourceEpoch, entryIds } of venues) {
+    for (const { venueId, sourceEpoch, resultOwner, entryIds } of venues) {
       requireValue(!byVenue.has(venueId), 'DUPLICATE_RESULT_VENUE');
       for (const entryId of entryIds) {
         requireValue(!assigned.has(entryId), 'CONFLICTING_VENUE_ENTRY_ASSIGNMENT');
@@ -45,7 +45,7 @@ function registers(config) {
       }
       const ordered = [...entryIds].sort();
       const entryDigest = 'sha256:' + createHash('sha256').update(JSON.stringify(ordered)).digest('hex');
-      byVenue.set(venueId, { venueId, sourceEpoch, entryDigest, ordered, entries: new Set(ordered) });
+      byVenue.set(venueId, { venueId, sourceEpoch, resultOwner, entryDigest, ordered, entries: new Set(ordered) });
     }
     const orderedVenues = [...byVenue.keys()].sort();
     const registerDigest = digest({
@@ -53,8 +53,8 @@ function registers(config) {
       scopeDigest,
       basis,
       venues: orderedVenues.map((id) => {
-        const { venueId, sourceEpoch, entryDigest } = byVenue.get(id);
-        return { venueId, sourceEpoch, entryDigest };
+        const { venueId, sourceEpoch, resultOwner, entryDigest } = byVenue.get(id);
+        return { venueId, sourceEpoch, entryDigest, ...(resultOwner && { resultOwner }) };
       }),
     });
     plans.set(scopeId, { scopeId, scope, scopeDigest, basis, byVenue, orderedVenues, registerDigest });
@@ -117,6 +117,7 @@ export class VenueResults {
       (['candidate-preparer', 'result-reviewer', 'result-publisher'].includes(actor.permission) ||
         (actor.permission === 'venue-result-submitter' &&
           !!actor.sourceEpoch &&
+          isDeepStrictEqual(plan.byVenue.get(actor.venueId)?.resultOwner, actor.resultOwner) &&
           plan.byVenue.get(actor.venueId)?.sourceEpoch === actor.sourceEpoch))
     );
   }
@@ -146,6 +147,7 @@ export class VenueResults {
     const current =
       !!record &&
       record.sourceEpoch === venue.sourceEpoch &&
+      isDeepStrictEqual(record.resultOwner, venue.resultOwner) &&
       record.scopeDigest === plan.scopeDigest &&
       head.entry_digest === venue.entryDigest;
     const ruleStatus = !current
@@ -154,6 +156,125 @@ export class VenueResults {
         ? 'MATCHED'
         : 'REVIEW_REQUIRED';
     return { record, current, ruleStatus };
+  }
+  entryVersion(workspace, submissionId, entryId) {
+    return this.db
+      .prepare('SELECT version FROM venue_result_members WHERE workspace=? AND submission=? AND entry=?')
+      .get(workspace, submissionId, entryId)?.version;
+  }
+  // Resolve the cut on the authenticated venue edition, including the owner registered when it was filed.
+  decisionInputs(proposal) {
+    const { workspaceId } = this.config,
+      inputs = [];
+    if (!this.available || proposal.effects.length !== proposal.affectedTargets.length) return null;
+    for (const effect of proposal.effects) {
+      const { target, payload } = effect;
+      if (
+        effect.kind !== 'SET_ENTRY_STATUS' ||
+        target.targetKind !== 'ENTRY' ||
+        payload.entryId !== target.targetId ||
+        !['DNS', 'DNF', 'DSQ'].includes(payload.status)
+      )
+        return null;
+      let input;
+      for (const plan of this.plans.values()) {
+        if (
+          !containsScope(proposal.scope, plan.scope) ||
+          !plan.basis.some((dep) => dep.kind === 'RULE' && dep.digest === proposal.ruleManifestDigest)
+        )
+          continue;
+        for (const venue of plan.byVenue.values()) {
+          if (
+            !venue.entries.has(target.targetId) ||
+            venue.resultOwner?.nodeId !== target.ownerNodeId ||
+            venue.resultOwner.epoch !== target.ownerEpoch
+          )
+            continue;
+          if (input) return null;
+          const { current, record, ruleStatus } = this.currentHead(this.config, plan, venue);
+          if (!current || ruleStatus !== 'MATCHED' || record.sourceRevision !== target.expectedRevision) return null;
+          const version = this.entryVersion(workspaceId, record.submissionId, target.targetId);
+          input = {
+            effectId: effect.effectId,
+            entryId: target.targetId,
+            scopeId: plan.scopeId,
+            venueId: venue.venueId,
+            sourceEpoch: venue.sourceEpoch,
+            resultOwner: venue.resultOwner,
+            submissionId: record.submissionId,
+            resultRevisionId: version ?? null,
+            ruleManifestDigest: proposal.ruleManifestDigest,
+          };
+        }
+      }
+      if (!input) return null;
+      inputs.push(input);
+    }
+    return inputs;
+  }
+  heldEntryThrough(input, previousId) {
+    if (!previousId) return false;
+    const w = this.config.workspaceId;
+    // A missing entry, reassignment or intervening correction breaks the frozen input even if the old version later returns.
+    const result = this.db
+      .prepare(
+        `SELECT COUNT(*) AS n,
+      COUNT(*) FILTER (WHERE s.epoch!=? OR json_extract(s.record,'$.resultOwner.nodeId') IS NOT ? OR
+        json_extract(s.record,'$.resultOwner.epoch') IS NOT ? OR m.version IS NOT ?) AS changed
+      FROM venue_result_submissions s LEFT JOIN venue_result_members m ON m.workspace=s.workspace AND m.submission=s.id AND m.entry=?
+      WHERE s.workspace=? AND s.scope=? AND s.venue=? AND s.seq BETWEEN
+      (SELECT seq FROM venue_result_submissions WHERE workspace=? AND id=?) AND
+      (SELECT seq FROM venue_result_submissions WHERE workspace=? AND id=?)`,
+      )
+      .get(
+        input.sourceEpoch,
+        input.resultOwner.nodeId,
+        input.resultOwner.epoch,
+        input.resultRevisionId,
+        input.entryId,
+        w,
+        input.scopeId,
+        input.venueId,
+        w,
+        input.submissionId,
+        w,
+        previousId,
+      );
+    return result.n > 0 && result.changed === 0;
+  }
+  matchesEntry(input, version, sinceSubmission) {
+    const plan = this.plans.get(input.scopeId),
+      venue = plan?.byVenue.get(input.venueId);
+    if (
+      !venue ||
+      venue.sourceEpoch !== input.sourceEpoch ||
+      !isDeepStrictEqual(venue.resultOwner, input.resultOwner) ||
+      !venue.entries.has(input.entryId)
+    )
+      return false;
+    const { record, current, ruleStatus } = this.currentHead(this.config, plan, venue);
+    return (
+      current &&
+      ruleStatus === 'MATCHED' &&
+      record.ruleDependencies.some((dep) => dep.kind === 'RULE' && dep.digest === input.ruleManifestDigest) &&
+      (sinceSubmission
+        ? this.heldEntryThrough(
+            { ...input, submissionId: sinceSubmission, resultRevisionId: version },
+            record.submissionId,
+          )
+        : this.entryVersion(this.config.workspaceId, record.submissionId, input.entryId) === version)
+    );
+  }
+  applicationsCurrent(outbox) {
+    return (
+      !outbox?.entryInputs ||
+      outbox.entryInputs.every((input) => {
+        const applied = outbox.entryReceipts?.[input.effectId];
+        return (
+          applied?.status === 'APPLIED' && this.matchesEntry(input, applied.resultRevisionId, applied.submissionId)
+        );
+      })
+    );
   }
   #readSheets(actor, plan, venue, submissionId, manifest) {
     const { workspaceId, meetId, scopeId, venueId, sourceEpoch } = actor;
@@ -304,6 +425,7 @@ export class VenueResults {
     const meetRevision = (BigInt(expectedMeetRevision) + 1n).toString();
     const record = validateRecord('VenueSubmissionRecord', {
       ...origin,
+      ...(venue.resultOwner && { resultOwner: venue.resultOwner }),
       scopeDigest: plan.scopeDigest,
       meetRevision,
       manifestDigest,
@@ -354,7 +476,7 @@ export class VenueResults {
       } else if (result) addQualification.run(workspaceId, resultRevisionId, JSON.stringify(result));
       member.run(workspaceId, submissionId, entryId, resultRevisionId);
     }
-    this.onSubmission?.(record);
+    this.onSubmission?.(record, entries, actor);
     return ref;
   }
   get(actor, id) {

@@ -346,6 +346,7 @@ export function enroll(action, { config: configFile, request: requestFile, certi
       const storedTerms = { ...entry, ...grantTerms(entry) };
       if (
         entry.revokedAt ||
+        !isDeepStrictEqual(entry.resultOwner, terms.resultOwner) ||
         !isDeepStrictEqual(entry.referralOwner, terms.referralOwner) ||
         !isDeepStrictEqual(entry.manualOutcomeOwner, terms.manualOutcomeOwner) ||
         !isDeepStrictEqual(entry.admissibilityOwner, terms.admissibilityOwner) ||

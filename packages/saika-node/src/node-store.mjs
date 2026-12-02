@@ -75,9 +75,10 @@ export class NodeStore {
       this.db = openLedger(config, (db, readOnly) => {
         this.cases = new CaseStore(db, { readOnly });
         this.blobs = new BlobStore(db, { readOnly, quotaBytes: config.blobQuotaBytes });
-        this.venueResults = new VenueResults(db, this.blobs, config, (edition) =>
-          this.certification.venueChanged(edition),
-        );
+        this.venueResults = new VenueResults(db, this.blobs, config, (edition, entries, actor) => {
+          this.deliberations.recordEntryApplications(edition, entries, actor);
+          this.certification.venueChanged(edition);
+        });
         this.coverage = new ReceiptCoverage(db, this.blobs, config);
         this.candidates = new ResultCandidates(db, this, readOnly);
         this.certification = new FinalCertification(this, db, readOnly);
@@ -87,6 +88,7 @@ export class NodeStore {
         this.entries = new CaseEntries(db, { readOnly, cases: this.cases, blobs: this.blobs });
         this.reports = new OfficialsReports(db, this.entries, this.blobs, readOnly);
         this.deliberations = new DeliberationStore(db, {
+          venueResults: this.venueResults,
           entries: this.entries,
           blobs: this.blobs,
           readOnly,
