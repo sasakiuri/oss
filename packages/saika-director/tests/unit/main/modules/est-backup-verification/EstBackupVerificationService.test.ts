@@ -80,7 +80,10 @@ function harness() {
 }
 
 function matchingRecords(teams: readonly TeamResultDto[]) {
-  return teams.map((team) => ({ key: team.teamId, rank: team.rank, totalScore: team.totalScore }));
+  return teams.map((team) => {
+    if (team.totalScore === null) throw new Error('A matching record requires a team total');
+    return { key: team.teamId, rank: team.rank, totalScore: team.totalScore };
+  });
 }
 
 describe('EstBackupVerificationService team readiness', () => {

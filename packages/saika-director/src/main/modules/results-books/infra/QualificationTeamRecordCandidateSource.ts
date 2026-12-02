@@ -57,7 +57,9 @@ function isSameCurrentOfficial(before: ResultsBookResultSnapshot, after: Results
   return isCurrentOfficial(after) && before.snapshotRevision === after.snapshotRevision;
 }
 
-function isEligibleTeam(team: ResultsBookQualificationTeamResult): boolean {
+function isEligibleTeam(
+  team: ResultsBookQualificationTeamResult,
+): team is ResultsBookQualificationTeamResult & { totalScore: number } {
   if (
     !team.eligible ||
     !Number.isInteger(team.rank) ||
@@ -65,6 +67,7 @@ function isEligibleTeam(team: ResultsBookQualificationTeamResult): boolean {
     !team.teamId.trim() ||
     !team.teamName.trim() ||
     !team.nationCode?.trim() ||
+    team.totalScore === null ||
     !Number.isFinite(team.totalScore) ||
     team.totalScore < 0 ||
     team.members.length !== 3
@@ -100,7 +103,7 @@ function isEligibleTeam(team: ResultsBookQualificationTeamResult): boolean {
 function toCandidate(
   event: EventRow,
   officialResultRevision: string,
-  team: ResultsBookQualificationTeamResult,
+  team: ResultsBookQualificationTeamResult & { totalScore: number },
 ): EligibleRecordResult {
   const members = [...team.members]
     .map((member) => ({

@@ -46,12 +46,27 @@ function evaluate(
 }
 
 describe('IssfTeamResultPolicy', () => {
+  it('withholds the team total when a member or result is missing and includes a recorded zero', () => {
+    const members = [member('first', [8], false), member('second', [7], false)];
+    const third = member('third', [0], false);
+    const evaluateMembers = (roster: TeamResultMemberInput[]) =>
+      evaluate({ teamId: 'club', teamName: 'Club', members: roster }, 'ISSF_FULL_RING');
+
+    expect(evaluateMembers(members)).toMatchObject({ eligible: false, totalScore: null });
+    expect(evaluateMembers([...members, { ...third, totalScore: null }])).toMatchObject({
+      eligible: false,
+      totalScore: null,
+    });
+    expect(evaluateMembers([...members, third])).toMatchObject({ eligible: true, totalScore: 15 });
+  });
+
   it('skips inner tens and uses reverse decimal shots for decimal rifle teams', () => {
     const policy = new IssfTeamResultPolicy();
     const left = evaluate(team('left', [10.2, 10.0], true), 'ISSF_DECIMAL_RIFLE');
     const right = evaluate(team('right', [10.1, 10.1], false), 'ISSF_DECIMAL_RIFLE');
 
-    expect(left.totalScore).toBeCloseTo(right.totalScore);
+    expect(left.totalScore).toBeCloseTo(60.6);
+    expect(right.totalScore).toBeCloseTo(60.6);
     expect(left.tieEvidence.innerTens).toBeGreaterThan(right.tieEvidence.innerTens ?? 0);
     expect(policy.compare(left, right)).toBeGreaterThan(0);
   });
