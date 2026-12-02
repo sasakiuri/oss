@@ -8,7 +8,8 @@ export type TeamTieBreakPolicy = (typeof TEAM_TIE_BREAK_POLICIES)[number];
 
 export interface TeamResultMemberInput {
   participantId: string;
-  teamEntrySource: 'CURRENT_ROSTER' | 'FIRST_RESULT' | 'MIGRATED_ROSTER';
+  teamEntrySource: 'CURRENT_ROSTER' | 'FIRST_RESULT' | 'MIGRATED_ROSTER' | 'TEAM_COMPOSITION';
+  withheldResult?: { id: string; revision: string; filedTeamId: string | null };
   sourceResult: { readonly id: string; readonly revision: string } | null;
   playerName: string;
   familyName: string;

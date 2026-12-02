@@ -167,6 +167,7 @@ export interface IResultsBookRecordCandidateSource {
 }
 
 export interface ResultsBookQualificationTeamResult {
+  readonly composition?: { readonly revision: number } | null;
   readonly rank: number;
   readonly teamId: string;
   readonly teamName: string;

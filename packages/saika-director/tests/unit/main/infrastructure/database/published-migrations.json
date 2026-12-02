@@ -598,5 +598,11 @@
     "name": "filed_team_entries",
     "file": "102_filed_team_entries.ts",
     "sha256": "2074c8062fa0eb094c1fceb356def22f080f384b51fc4fdb3703a6f9ae59edde"
+  },
+  {
+    "version": 103,
+    "name": "team_composition_versions",
+    "file": "103_team_composition_versions.ts",
+    "sha256": "c307b3bf73e85863ec819d1f2e16cf329f30423a62ccae452fc36ac3ca2c6f7a"
   }
 ]

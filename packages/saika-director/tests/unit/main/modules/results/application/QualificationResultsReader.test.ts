@@ -183,9 +183,33 @@ describe('QualificationResultsReader', () => {
         },
       ],
     ]);
-    const teams = new TeamResultsService(entrants, { findByEventId: () => filedEntries }, reader, {
-      resolve: async () => 'ISSF_FULL_RING',
-    });
+    const teams = new TeamResultsService(
+      entrants,
+      {
+        findByEventId: () => filedEntries,
+        compositions: () => [
+          {
+            teamId: 'original-club',
+            revision: 1,
+            source: 'FIRST_TEAM_RESULT',
+            sourceResultId: result.id.value,
+            recordedAt: result.confirmedAt.toISOString(),
+            members: [
+              {
+                participantId: result.participantId.value,
+                playerName: result.playerName,
+                familyName: result.familyName,
+                ...entrants.findByEventId()[0]!.officialEntry,
+              },
+            ],
+          },
+        ],
+      },
+      reader,
+      {
+        resolve: async () => 'ISSF_FULL_RING',
+      },
+    );
     const [team] = await teams.getQualification(result.eventId.value, 'THREE_MEMBER');
     expect(team?.teamId).toBe('original-club');
     expect(team?.tieEvidence.innerTens).toBe(29);

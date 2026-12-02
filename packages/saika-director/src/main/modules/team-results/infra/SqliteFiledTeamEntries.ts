@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: MIT
 import type Database from 'better-sqlite3';
-import type { FiledTeamEntry, IFiledTeamEntrySource } from '../application/TeamResultPorts';
+import type {
+  FiledTeamComposition,
+  FiledTeamEntry,
+  IFiledTeamEntrySource,
+  TeamCompositionMember,
+} from '../application/TeamResultPorts';
 
 export class SqliteFiledTeamEntries implements IFiledTeamEntrySource {
   constructor(private readonly db: Database.Database) {}
@@ -16,5 +21,31 @@ export class SqliteFiledTeamEntries implements IFiledTeamEntrySource {
       )
       .all(eventId);
     return new Map(rows.map((row) => [row.participantId, row]));
+  }
+
+  compositions(eventId: string): FiledTeamComposition[] {
+    type Row = Omit<FiledTeamComposition, 'members'> & TeamCompositionMember;
+    const rows = this.db.prepare<[string], Row>(`
+      SELECT v.team_id AS teamId, v.revision, v.source, v.source_result_id AS sourceResultId, v.recorded_at AS recordedAt,
+        m.participant_id AS participantId, m.player_name AS playerName, m.family_name AS familyName,
+        m.team_name AS teamName, m.nation_code AS nationCode, m.gender, m.entry_status AS entryStatus
+      FROM current_team_composition_versions v
+      JOIN team_composition_members m USING (event_id,team_id,revision)
+      WHERE v.event_id=? ORDER BY v.team_id, m.sort_order, m.participant_id
+    `);
+    const teams = new Map<string, FiledTeamComposition>();
+    for (const { teamId, revision, source, sourceResultId, recordedAt, ...member } of rows.iterate(eventId)) {
+      const team = teams.get(teamId) ?? {
+        teamId,
+        revision,
+        source,
+        sourceResultId,
+        recordedAt,
+        members: Array<TeamCompositionMember>(),
+      };
+      team.members.push(member);
+      teams.set(teamId, team);
+    }
+    return [...teams.values()];
   }
 }

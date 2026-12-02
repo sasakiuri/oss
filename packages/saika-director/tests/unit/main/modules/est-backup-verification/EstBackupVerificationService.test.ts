@@ -13,6 +13,13 @@ const RETIED_RUN_ID = '44444444-4444-4444-8444-444444444444';
 function teamResult(rank: number, totalScore: number, options: { decisionCount?: number } = {}): TeamResultDto {
   return {
     rank,
+    composition: {
+      revision: 1,
+      source: 'FIRST_TEAM_RESULT',
+      recordedAt: '2026-12-02T08:00:00Z',
+      sourceResultId: 'archived',
+      rosterChanges: [],
+    },
     teamId: `team-${rank}`,
     teamName: `Team ${rank}`,
     nationCode: `N${rank}`,
@@ -159,6 +166,12 @@ describe('EstBackupVerificationService team readiness', () => {
     teams[0]!.members.reverse();
     setTeams(teams);
     expect((await service.assess(missingRequest())).currentVerificationId).toBe(compared.id);
+    teams[0]!.composition!.rosterChanges.push({ participantId: 'x', playerName: 'New', change: 'ADDED' });
+    setTeams(teams);
+    expect((await service.assess(missingRequest())).currentVerificationId).toBe(compared.id);
+    teams[0]!.composition!.revision++;
+    expect((await service.assess(missingRequest())).currentVerificationId).toBeNull();
+    teams[0]!.composition!.revision--;
     const member = teams[0]!.members[0]!;
     member.sourceResult = { ...member.sourceResult!, revision: 'b'.repeat(64) };
     setTeams(teams);

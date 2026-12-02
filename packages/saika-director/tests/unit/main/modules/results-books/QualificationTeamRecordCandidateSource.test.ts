@@ -45,6 +45,7 @@ describe('QualificationTeamRecordCandidateSource', () => {
     };
     const team = {
       rank: 1,
+      composition: { revision: 1 },
       teamId: 'JPN-WOMEN-A',
       teamName: 'Japan',
       nationCode: 'JPN',
@@ -110,6 +111,11 @@ describe('QualificationTeamRecordCandidateSource', () => {
     const reordered = await source.eligibleRecordResults(CHAMPIONSHIP_ID);
     expect(reordered[0]?.snapshotRevision).toBe(first[0]?.snapshotRevision);
 
+    team.composition.revision++;
+    expect((await source.eligibleRecordResults(CHAMPIONSHIP_ID))[0]?.snapshotRevision).not.toBe(
+      first[0]?.snapshotRevision,
+    );
+    team.composition.revision--;
     team.teamName = 'Japan A';
     const changed = await source.eligibleRecordResults(CHAMPIONSHIP_ID);
     expect(changed[0]?.resultId).toBe(first[0]?.resultId);
