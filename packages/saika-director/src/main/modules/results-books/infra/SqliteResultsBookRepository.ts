@@ -3,6 +3,7 @@ import type Database from 'better-sqlite3';
 import { BookDistributionStopped } from '../application/IResultsBookDocumentExporter';
 import { selectGroupedBy } from '@/main/infrastructure/database/selectGroupedBy';
 import type {
+  BookCorrectionNotice,
   ResultsBookExportAttempt,
   ResultsBookWithdrawal,
   ResultsBookPublicationStatus,
@@ -275,6 +276,7 @@ export class SqliteResultsBookRepository implements IResultsBookRepository {
                 }
               : null,
           publicationStatus: row.publicationStatus,
+          correctionNotices: [] as BookCorrectionNotice[],
           signatures: [] as ResultsBookSignature[],
           exports: [] as ResultsBookExportAttempt[],
         },
@@ -301,6 +303,17 @@ export class SqliteResultsBookRepository implements IResultsBookRepository {
       )
       .all(championshipId) as Array<ResultsBookExportAttempt & { bookId: string }>;
     for (const { bookId, ...attempt } of attempts) summaries.get(bookId)?.exports.push(attempt);
+    const notices = this.db
+      .prepare(
+        `
+      SELECT n.id, n.book_id AS bookId, n.audience, n.notice_reference AS noticeReference, n.recovery_limits AS recoveryLimits,
+        n.notified_at AS notifiedAt, n.recorded_by AS recordedBy, n.recorder_actor_id AS recorderActorId, n.recorded_at AS recordedAt
+      FROM results_book_correction_notices n JOIN results_book_versions b ON b.id=n.book_id
+      WHERE b.championship_id=? ORDER BY n.rowid
+    `,
+      )
+      .all(championshipId) as Array<BookCorrectionNotice & { bookId: string }>;
+    for (const { bookId, ...notice } of notices) summaries.get(bookId)?.correctionNotices.push(notice);
     return [...summaries.values()];
   }
 
@@ -361,8 +374,8 @@ export class SqliteResultsBookRepository implements IResultsBookRepository {
     this.db
       .prepare(
         `
-      INSERT INTO results_book_pdf_proofs (book_id, sha256, renderer_digest, official_name, statement, prepared_at, pdf)
-      VALUES (@bookId, @sha256, @rendererDigest, @officialName, @statement, @preparedAt, @bytes)
+      INSERT INTO results_book_pdf_proofs (book_id, sha256, renderer_digest, official_name, statement, prepared_at, pdf, public_projection)
+      VALUES (@bookId, @sha256, @rendererDigest, @officialName, @statement, @preparedAt, @bytes, 1)
       ON CONFLICT(book_id) DO NOTHING
     `,
       )
@@ -377,14 +390,14 @@ export class SqliteResultsBookRepository implements IResultsBookRepository {
       .run(savedAt, bookId, sha256);
   }
 
-  findPdfProof(bookId: string): (ResultsBookPdfProof & { bytes: Buffer }) | null {
+  findPdfProof(bookId: string): (ResultsBookPdfProof & { bytes: Buffer; publicProjection: number }) | null {
     return (
       (this.db
         .prepare(
           `SELECT sha256, renderer_digest AS rendererDigest, official_name AS officialName,
-      statement, prepared_at AS preparedAt, review_saved_at AS reviewSavedAt, pdf AS bytes FROM results_book_pdf_proofs WHERE book_id=?`,
+      statement, prepared_at AS preparedAt, review_saved_at AS reviewSavedAt, public_projection AS publicProjection, pdf AS bytes FROM results_book_pdf_proofs WHERE book_id=?`,
         )
-        .get(bookId) as (ResultsBookPdfProof & { bytes: Buffer }) | undefined) ?? null
+        .get(bookId) as (ResultsBookPdfProof & { bytes: Buffer; publicProjection: number }) | undefined) ?? null
     );
   }
 
@@ -423,6 +436,37 @@ export class SqliteResultsBookRepository implements IResultsBookRepository {
           .get({ bookId, ...withdrawal });
         if (!sameDecision) throw new Error('This edition is already withdrawn under a different decision');
         return false;
+      })
+      .immediate();
+  }
+
+  recordCorrectionNotice(bookId: string, notice: BookCorrectionNotice): void {
+    this.db
+      .transaction(() => {
+        const params = { bookId, ...notice };
+        const result = this.db
+          .prepare(
+            `
+        INSERT INTO results_book_correction_notices
+          (id,book_id,audience,notice_reference,recovery_limits,notified_at,recorded_by,recorder_actor_id,recorded_at)
+        VALUES (@id,@bookId,@audience,@noticeReference,@recoveryLimits,@notifiedAt,@recordedBy,@recorderActorId,@recordedAt)
+        ON CONFLICT(id) DO NOTHING
+      `,
+          )
+          .run(params);
+        if (
+          result.changes === 0 &&
+          !this.db
+            .prepare(
+              `
+        SELECT 1 FROM results_book_correction_notices WHERE id=@id AND book_id=@bookId AND audience=@audience
+          AND notice_reference=@noticeReference AND recovery_limits=@recoveryLimits AND notified_at=@notifiedAt
+          AND recorded_by=@recordedBy AND recorder_actor_id IS @recorderActorId
+      `,
+            )
+            .get(params)
+        )
+          throw new Error('This correction notice ID already records different details');
       })
       .immediate();
   }

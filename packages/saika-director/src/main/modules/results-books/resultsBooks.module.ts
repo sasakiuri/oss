@@ -3,8 +3,8 @@ import { resultsBooksContract } from '@/shared/ipc/contracts';
 
 export const resultsBooksModule = defineModule({
   name: 'resultsBooks',
-  deps: ['ipcRouter', 'resultsBookService'],
-  register({ ipcRouter, resultsBookService }) {
+  deps: ['ipcRouter', 'resultsBookService', 'operatorAccessService'],
+  register({ ipcRouter, resultsBookService, operatorAccessService }) {
     ipcRouter.register(resultsBooksContract, {
       getPublicationStatus: async (input) => resultsBookService.getPublicationStatus(input.bookId),
       getWorkspace: (input) => resultsBookService.getWorkspace(input.championshipId),
@@ -15,6 +15,8 @@ export const resultsBooksModule = defineModule({
       generateBook: (input) => resultsBookService.generateBook(input.championshipId, input.createdBy),
       signBook: (input) => resultsBookService.signBook(input),
       prepareBookPdf: (input) => resultsBookService.prepareBookPdf(input),
+      recordCorrectionNotice: (input) =>
+        resultsBookService.recordCorrectionNotice(input, operatorAccessService.currentActor()),
       withdrawBook: (input) => resultsBookService.withdrawBook(input),
       finalizeBook: (input) => resultsBookService.finalizeBook(input),
       exportArchivedBook: (input) => resultsBookService.exportBook(input.bookId, input.format, 'ARCHIVE'),

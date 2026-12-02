@@ -119,6 +119,24 @@ describe('Operator access', { timeout: 30_000 }, () => {
     expect(store.entries.at(-1)).toMatchObject({ operation: 'mqtt.startMatch', outcome: 'DENIED' });
     await expect(service.invoke({ ...request, operation: 'clearSafetyStop' }, next)).rejects.toThrow('Sign in');
   });
+  it('keeps publication status readable and requires an officiating account for signature and correction records', async () => {
+    const { service } = await setup();
+    const publicStatus = {
+      ...request,
+      namespace: 'resultsBooks',
+      operation: 'getPublicationStatus',
+      kind: 'query' as const,
+    };
+    const workspace = { ...publicStatus, operation: 'getWorkspace' };
+    const read = vi.fn(async () => true);
+    expect(await service.invoke(publicStatus, read)).toBe(true);
+    await expect(service.invoke(workspace, read)).rejects.toThrow('Sign in');
+    await service.saveAccount(1, { ...administrator, name: 'Clerk', permissions: ['EQUIPMENT'] });
+    await service.signIn(2, 'Clerk', administrator.password);
+    await expect(service.invoke(workspace, read)).rejects.toThrow('authorized');
+    expect(await service.invoke({ ...workspace, senderId: 1 }, read)).toBe(true);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
   it('separates equipment access from competition operation and scopes sessions to the calling window', async () => {
     const { service } = await setup();
     await service.saveAccount(1, { ...administrator, name: 'Equipment official', permissions: ['EQUIPMENT'] });

@@ -28,7 +28,7 @@ export class ElectronResultsBookDocumentExporter implements IResultsBookDocument
   async renderPdf(document: Readonly<Record<string, unknown>>) {
     const bytes = await renderPdf(renderResultsBookHtml(document));
     const rendererDigest = createHash('sha256')
-      .update(JSON.stringify(['saika-results-book-pdf-v2', process.versions.chrome, printOptions]))
+      .update(JSON.stringify(['saika-results-book-pdf-v3', process.versions.chrome, printOptions]))
       .digest('hex');
     return { bytes, rendererDigest };
   }

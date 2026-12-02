@@ -87,6 +87,7 @@ export function OperatorAccessPanel() {
     } finally {
       busyRef.current = false;
       setBusy(false);
+      window.dispatchEvent(new Event('saika-operator-session-settled'));
     }
   }
   const admin = status?.actor?.permissions.includes('ADMIN');
