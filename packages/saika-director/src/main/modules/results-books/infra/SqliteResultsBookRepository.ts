@@ -180,25 +180,41 @@ export class SqliteResultsBookRepository implements IResultsBookRepository {
     );
   }
 
-  appendBook(book: Omit<ResultsBookVersion, 'versionNumber'>): void {
+  reserveBook(id: string, championshipId: string, createdBy: string, reservedAt: Date): void {
     this.db
       .prepare(
-        `INSERT INTO results_book_versions (
-      id, championship_id, version_number, source_hash, content_json, findings_json, required_signers_json,
-      created_by, created_at
-    ) VALUES (
-      @id, @championshipId,
-      (SELECT COALESCE(MAX(version_number), 0) + 1 FROM results_book_versions WHERE championship_id = @championshipId),
-      @sourceHash, @contentJson, @findingsJson, @requiredSignersJson,
-      @createdBy, @createdAt
-    )`,
+        `
+      INSERT INTO results_book_reservations (id, championship_id, version_number, created_by, reserved_at)
+      VALUES (@id, @championshipId, 1 + max(
+        COALESCE((SELECT MAX(version_number) FROM results_book_versions WHERE championship_id = @championshipId), 0),
+        COALESCE((SELECT MAX(version_number) FROM results_book_reservations WHERE championship_id = @championshipId), 0)
+      ), @createdBy, @reservedAt)
+    `,
+      )
+      .run({ id, championshipId, createdBy, reservedAt: reservedAt.toISOString() });
+  }
+
+  appendBook(
+    book: Pick<ResultsBookVersion, 'id' | 'sourceHash' | 'contentJson' | 'findings' | 'requiredSigners'>,
+  ): void {
+    const result = this.db
+      .prepare(
+        `
+      INSERT INTO results_book_versions (
+        id, championship_id, version_number, source_hash, content_json, findings_json, required_signers_json, created_by, created_at
+      )
+      SELECT id, championship_id, version_number, @sourceHash, @contentJson, @findingsJson, @requiredSignersJson, created_by, reserved_at
+      FROM results_book_reservations WHERE id = @id
+    `,
       )
       .run({
-        ...book,
+        id: book.id,
+        sourceHash: book.sourceHash,
+        contentJson: book.contentJson,
         findingsJson: JSON.stringify(book.findings),
         requiredSignersJson: JSON.stringify(book.requiredSigners),
-        createdAt: book.createdAt.toISOString(),
       });
+    if (result.changes !== 1) throw new Error('Results Book reservation not found');
   }
 
   findBookSummaries(championshipId: string): ResultsBookSummary[] {

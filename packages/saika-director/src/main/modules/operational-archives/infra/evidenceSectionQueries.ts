@@ -87,6 +87,7 @@ export const evidenceSectionQueries: readonly EvidenceSectionQuery[] = [
   section('championship_official_entries', championshipRows),
   section('record_claims', championshipRows),
   section('record_claim_entries', children('claim_id', 'record_claims', championshipRows)),
+  section('results_book_reservations', championshipRows),
   section('results_book_versions', championshipRows),
   section('results_book_signatures', resultsBookChildren),
   section('results_book_finalizations', resultsBookChildren),

@@ -154,6 +154,48 @@ describe('ResultsBookService', () => {
     return workspace;
   }
 
+  it('preserves the reservation of an edition whose source could not be collected', async () => {
+    const { service } = setup();
+    const build = vi
+      .spyOn(SqliteResultsBookSource.prototype, 'build')
+      .mockRejectedValueOnce(new Error('Source unavailable'));
+    try {
+      await expect(service.generateBook(CHAMPIONSHIP_ID, 'Recorder')).rejects.toThrow('Source unavailable');
+      expect((await service.generateBook(CHAMPIONSHIP_ID, 'Recorder')).books).toMatchObject([{ versionNumber: 2 }]);
+    } finally {
+      build.mockRestore();
+    }
+  });
+
+  it('assigns editions in request order when a later source collection finishes first', async () => {
+    const { service } = setup();
+    const original = SqliteResultsBookSource.prototype.build;
+    let resume!: () => void;
+    const delayed = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    const build = vi.spyOn(SqliteResultsBookSource.prototype, 'build').mockImplementationOnce(async function (
+      this: SqliteResultsBookSource,
+      ...args
+    ) {
+      await delayed;
+      return original.apply(this, args);
+    });
+    try {
+      const first = service.generateBook(CHAMPIONSHIP_ID, 'First registrar');
+      const second = await service.generateBook(CHAMPIONSHIP_ID, 'Second registrar');
+      expect(second.books).toMatchObject([{ versionNumber: 2, createdBy: 'Second registrar' }]);
+      resume();
+      expect((await first).books).toMatchObject([
+        { versionNumber: 1, createdBy: 'First registrar' },
+        { versionNumber: 2, id: second.books[0]!.id },
+      ]);
+    } finally {
+      resume();
+      build.mockRestore();
+    }
+  });
+
   it('keeps independent export outcomes on the certified input, including an unconfirmed file write', async () => {
     const { service, repository, files, documentExporter } = setup();
     await appointCertifiers(service);
