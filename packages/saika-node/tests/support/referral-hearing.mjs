@@ -13,7 +13,17 @@ function seal(record, field) {
   record[field] = digest(fields);
 }
 
-export async function verifyReferralHearing({ call, command, send, grant, saveGrants, approve, refs, config }) {
+export async function verifyReferralHearing({
+  call,
+  command,
+  send,
+  grant,
+  saveGrants,
+  approve,
+  refs,
+  config,
+  restart,
+}) {
   const { workspaceId, meetId, nodeId, ownerEpoch } = config;
   const scope = { meetId, coverage: 'MEET', cellIds: [], eventIds: [], roundIds: [], attemptIds: [] };
   const caseId = randomUUID(),
@@ -647,6 +657,7 @@ export async function verifyReferralHearing({ call, command, send, grant, saveGr
   saveGrants({ ...official, caseIds: [randomUUID()] });
   assert.equal((await call('GET', '/commands/' + issue.commandId)).status, 404);
   await verifyManualOutcome({
+    restart,
     serveDecision,
     call,
     command,

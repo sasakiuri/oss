@@ -248,7 +248,7 @@ function manualOutcome(
   { db, cmd, actor, decision, current, status, outbox, save, verifyEvidence, recordActor, now },
   { issuedRevision, issuedDigest },
 ) {
-  const { decisionId, decisionRevision, proposal } = decision;
+  const { decisionId, proposal } = decision;
   const { effects, proposalDigest } = proposal;
   const target = proposal.affectedTargets[0];
   const confirming = cmd.operation === 'ConfirmDecisionApplication';
@@ -256,20 +256,18 @@ function manualOutcome(
     current.caseRevision === String(issuedRevision) && current.caseDigest === issuedDigest,
     confirming ? 'APPLICATION_HEAD_STALE' : 'TARGET_REVISION_STALE',
   );
-  const entries = db
-    .prepare(
-      `SELECT id,record FROM procedure_records WHERE workspace=? AND case_id=? AND kind='application-receipts'
-    AND json_extract(record,'$.decisionId')=?`,
-    )
-    .all(cmd.workspaceId, current.caseId, decisionId);
-  const receipts = new Map(
-    entries.map(({ id, record }) => {
-      const receipt = JSON.parse(record);
-      return [receipt.effectId, { id, receipt }];
-    }),
-  );
+  const records = `FROM procedure_records WHERE workspace=? AND case_id=? AND kind='application-receipts'
+    AND json_extract(record,'$.decisionId')=?`;
+  const keys = [cmd.workspaceId, current.caseId, decisionId];
   if (confirming) {
-    const receiptIds = effects.map((effect) => receipts.get(effect.effectId)?.id);
+    const applied = db
+      .prepare(
+        `SELECT id,json_extract(record,'$.effectId') AS effectId ${records}
+      AND json_extract(record,'$.status')='APPLIED'`,
+      )
+      .all(...keys);
+    const byEffect = new Map(applied.map(({ id, effectId }) => [effectId, id]));
+    const receiptIds = effects.map((effect) => byEffect.get(effect.effectId));
     requireValue(
       receiptIds.every(Boolean) &&
         receiptIds.length === cmd.payload.receiptIds.length &&
@@ -279,34 +277,48 @@ function manualOutcome(
     return receiptIds;
   }
   const receipt = cmd.payload.receipt;
-  const attestation = receipt.manualReconciliation;
   requireValue(
-    attestation &&
-      attestation.personId === actor.personId &&
-      attestation.statement.trim() &&
-      Date.parse(attestation.observedAt) >= Date.parse(decision.issuedAt.recordedAt) &&
-      Date.parse(attestation.observedAt) <= Date.parse(now) &&
-      receipt.evidenceRefs.length,
-    'MANUAL_RECONCILIATION_PROOF_REQUIRED',
-    422,
-  );
-  requireValue(
-    receipt.status === 'APPLIED' &&
-      receipt.decisionRevision === decisionRevision &&
-      receipt.proposalDigest === proposalDigest &&
+    receipt.proposalDigest === proposalDigest &&
       receipt.targetId === target.targetId &&
       receipt.ownerNodeId === target.ownerNodeId &&
       receipt.ownerEpoch === target.ownerEpoch &&
-      receipt.applicationRevision === '1' &&
-      receipt.resultingRevision === current.caseRevision &&
       effects.some((effect) => effect.effectId === receipt.effectId),
     'APPLICATION_RECEIPT_MISMATCH',
   );
-  const existing = receipts.get(receipt.effectId);
+  if (receipt.status === 'APPLIED') {
+    requireValue(receipt.resultingRevision === current.caseRevision, 'APPLICATION_RECEIPT_MISMATCH');
+    const attestation = receipt.manualReconciliation;
+    requireValue(
+      attestation &&
+        attestation.personId === actor.personId &&
+        attestation.statement.trim() &&
+        Date.parse(attestation.observedAt) >= Date.parse(decision.issuedAt.recordedAt) &&
+        Date.parse(attestation.observedAt) <= Date.parse(now) &&
+        receipt.evidenceRefs.length,
+      'MANUAL_RECONCILIATION_PROOF_REQUIRED',
+      422,
+    );
+  } else
+    requireValue(receipt.resultingRevision === null && !receipt.manualReconciliation, 'APPLICATION_RECEIPT_MISMATCH');
+  const effectRecords = records + " AND json_extract(record,'$.effectId')=?";
+  const key = [...keys, receipt.effectId];
+  const existing = db
+    .prepare(`SELECT id, record ${effectRecords} AND json_extract(record,'$.applicationRevision')=?`)
+    .get(...key, receipt.applicationRevision);
   if (existing) {
-    requireValue(isDeepStrictEqual(existing.receipt, receipt), 'APPLICATION_RECEIPT_CONFLICT');
+    requireValue(isDeepStrictEqual(JSON.parse(existing.record), receipt), 'APPLICATION_RECEIPT_CONFLICT');
     return resourceRef('application-receipts', existing.id);
   }
+  const last = db
+    .prepare(
+      `SELECT json_extract(record,'$.applicationRevision') AS revision,
+    json_extract(record,'$.status') AS status ${effectRecords} ORDER BY rowid DESC LIMIT 1`,
+    )
+    .get(...key);
+  requireValue(
+    last?.status !== 'APPLIED' && receipt.applicationRevision === String(BigInt(last?.revision ?? '0') + 1n),
+    'APPLICATION_REVISION_STALE',
+  );
   requireValue(
     status.effectStatus === 'MANUAL_RECONCILIATION_REQUIRED' &&
       outbox.applicationState === status.effectStatus &&

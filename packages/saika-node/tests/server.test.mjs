@@ -334,7 +334,20 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
   assert.ok(beforeManifest.metadata.verifiedBlobs > 0);
   let handover;
   await t.test('individual ruling, panel challenge, appeal, handover and manual reconciliation over mTLS', async () => {
-    handover = await verifyReferralHearing({ call, command, send, grant, saveGrants, approve, refs, config });
+    handover = await verifyReferralHearing({
+      call,
+      command,
+      send,
+      grant,
+      saveGrants,
+      approve,
+      refs,
+      config,
+      restart: async () => {
+        await stop();
+        await start('ACTIVE');
+      },
+    });
   });
   let external;
   await t.test(

@@ -897,12 +897,17 @@ For a manual outcome on the current case, the adopted policy must permit
 source documents and `automaticApplication: false`. Issuance sets
 `MANUAL_RECONCILIATION_REQUIRED`. To attest to reconciliation, the enrolled
 official needs a `manualOutcomeOwner` grant with the local `nodeId` and `epoch`,
-and an appointment for `RecordDecisionApplication`. Submit one application
-receipt per effect. Use the case revision after issuance for `resultingRevision`,
-`"1"` for `applicationRevision`, and `APPLIED` for the receipt status. Include
-uploaded proof in `evidenceRefs` and the official's `personId`, observation time
-(`observedAt`) and signed-off statement in `manualReconciliation`. An official
-appointed for `ConfirmDecisionApplication` submits all the receipt IDs together.
+and an appointment for `RecordDecisionApplication`. For each effect, start
+`applicationRevision` at `"1"` and increment it for each new report. Record
+receipt as `RECEIVED` and storage as `STORED`. The owner can also report
+`UNKNOWN`, `REJECTED` or `NOT_APPLICABLE`. Use `null` for `resultingRevision`
+in these reports. Each report has its own immutable receipt ID.
+
+After checking the actual outcome, record `APPLIED` with the case revision
+after issuance in `resultingRevision`. Include uploaded proof in `evidenceRefs`
+and the official's `personId`, observation time (`observedAt`) and signed-off
+statement in `manualReconciliation`. An official appointed for
+`ConfirmDecisionApplication` submits the `APPLIED` receipt ID for every effect.
 The Node checks the issued case revision and clears the restriction. The original
 case evidence, results and service records retain their own revisions.
 
