@@ -11853,6 +11853,43 @@
         },
         "appointmentGeneration": {
           "$ref": "#/$defs/Counter"
+        },
+        "copyCorrection": {
+          "type": "object",
+          "properties": {
+            "originalNoticeId": {
+              "$ref": "#/$defs/Id"
+            },
+            "authorityPolicyId": {
+              "$ref": "#/$defs/Id"
+            },
+            "policyRevision": {
+              "$ref": "#/$defs/Counter"
+            },
+            "changedFields": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "findings",
+                  "reasoning"
+                ]
+              },
+              "minItems": 1,
+              "maxItems": 2,
+              "uniqueItems": true
+            },
+            "reason": {
+              "$ref": "#/$defs/Reason"
+            }
+          },
+          "required": [
+            "originalNoticeId",
+            "authorityPolicyId",
+            "policyRevision",
+            "changedFields",
+            "reason"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
