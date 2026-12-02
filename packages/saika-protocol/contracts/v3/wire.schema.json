@@ -12413,6 +12413,38 @@
         "appealReview": {
           "$ref": "#/$defs/AppealReview"
         },
+        "externalProcedures": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "policyId": {
+                "$ref": "#/$defs/Id"
+              },
+              "referralAuthorities": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200,
+                  "pattern": "\\S"
+                },
+                "minItems": 1,
+                "maxItems": 128,
+                "uniqueItems": true
+              },
+              "policyPin": {
+                "$ref": "#/$defs/RoutingPolicyPin"
+              }
+            },
+            "required": [
+              "policyId",
+              "referralAuthorities",
+              "policyPin"
+            ],
+            "additionalProperties": false
+          }
+        },
         "hearingPolicies": {
           "type": "array",
           "items": {

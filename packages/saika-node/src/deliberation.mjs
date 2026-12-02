@@ -1838,8 +1838,14 @@ export class DeliberationStore {
           Object.assign(actions, this.#appealDesk(w, actor, appeal));
           actions.routePolicyIds.push(policyId);
         } else if (policy.method !== 'EXTERNAL_RECORD_ONLY') offerHearing(actions, manifest, policy);
-        else if (current.lifecycle === 'OPEN' && policy.referralAuthorities?.length)
+        else if (current.lifecycle === 'OPEN' && policy.referralAuthorities?.length) {
           actions.routePolicyIds.push(policyId);
+          (actions.externalProcedures ??= []).push({
+            policyId,
+            referralAuthorities: policy.referralAuthorities,
+            policyPin: routingPin(manifest, policy),
+          });
+        }
       } catch (error) {
         if (!(error instanceof ApiError) || ![403, 409].includes(error.status)) throw error;
       }

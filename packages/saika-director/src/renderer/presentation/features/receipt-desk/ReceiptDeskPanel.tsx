@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { caseKindLabels } from './caseKindLabels';
 import { useEffect, useRef, useState } from 'react';
 import { receiptDeskService } from '@/renderer/services';
 import { errorMessage, unwrap } from '@/renderer/services/serviceError';
@@ -228,7 +229,7 @@ export function ReceiptDeskPanel({ onBack }: { onBack: () => void }) {
                 {items?.map((item) => (
                   <li key={item.caseId}>
                     <Button variant="secondary" size="sm" disabled={busy} onClick={() => void get(item.caseId)}>
-                      {item.receiptNumber} · {item.caseKind.replaceAll('_', ' ')} · {item.enteredAt}
+                      {item.receiptNumber} · {caseKindLabels[item.caseKind]} · {item.enteredAt}
                     </Button>
                   </li>
                 ))}

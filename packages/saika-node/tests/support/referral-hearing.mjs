@@ -859,12 +859,22 @@ export async function verifyReferralHearing({
   saveGrants({ ...official, caseIds: privateIds });
 
   for (const id of privateIds) {
-    assert.deepEqual((await desk(id)).deskActions.routePolicyIds, [specialist.policyId]);
+    const { routePolicyIds, externalProcedures } = (await desk(id)).deskActions;
+    assert.deepEqual(routePolicyIds, [specialist.policyId]);
+    const policyPin = { manifestDigest: digest(updated), policyRevision: specialist.policyRevision };
+    assert.deepEqual(externalProcedures, [
+      {
+        policyId: specialist.policyId,
+        referralAuthorities: specialist.referralAuthorities,
+        policyPin,
+      },
+    ]);
     await acted({
       ...command('RouteCase', {
         caseId: id,
         expectedCaseRevision: '1',
         policyId: specialist.policyId,
+        policyPin,
         bodyId: null,
         admissibility: 'UNDECIDED',
         routeReason: 'Specialist jurisdiction',

@@ -39,12 +39,14 @@ function readAction(record: ProcedureView, op: Operation, form: HTMLFormElement)
   let payload;
   switch (op) {
     case 'RouteCase': {
-      const policy = record.deskActions.hearingPolicies?.find((p) => p.policyId === value('policy'));
+      const policyId = value('policy');
+      const hearing = record.deskActions.hearingPolicies?.find((p) => p.policyId === policyId);
+      const policy = hearing ?? record.deskActions.externalProcedures?.find((p) => p.policyId === policyId);
       payload = {
         caseId,
         expectedCaseRevision,
-        policyId: value('policy'),
-        admissibility: policy && value('admission') === 'ADMISSIBLE' ? 'ADMISSIBLE' : 'UNDECIDED',
+        policyId,
+        admissibility: hearing && value('admission') === 'ADMISSIBLE' ? 'ADMISSIBLE' : 'UNDECIDED',
         ...(policy && { policyPin: policy.policyPin }),
         bodyId: null,
         routeReason: reason,
@@ -100,7 +102,7 @@ function readAction(record: ProcedureView, op: Operation, form: HTMLFormElement)
 }
 
 function RoutingFields({ record }: { record: ProcedureView }) {
-  const { routePolicyIds, hearingPolicies } = record.deskActions;
+  const { routePolicyIds, hearingPolicies, externalProcedures } = record.deskActions;
   const [selected, select] = useState(routePolicyIds.length === 1 ? routePolicyIds[0] : '');
   const hearing = hearingPolicies?.find((p) => p.policyId === selected);
   const label =
@@ -121,10 +123,12 @@ function RoutingFields({ record }: { record: ProcedureView }) {
         >
           {routePolicyIds.length > 1 && <option value="">Select a procedure</option>}
           {routePolicyIds.map((id) => {
-            const policy = hearingPolicies?.find((p) => p.policyId === id);
+            const roles = hearingPolicies?.find((p) => p.policyId === id)?.authorityRoles;
+            const authorities = externalProcedures?.find((p) => p.policyId === id)?.referralAuthorities;
+            const names = roles ?? authorities;
             return (
               <option key={id} value={id}>
-                {policy ? policy.authorityRoles.join(', ') + ' · ' + id : id}
+                {names ? names.join(', ') + ' · ' + id : id}
               </option>
             );
           })}
