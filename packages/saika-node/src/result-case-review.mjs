@@ -1,20 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { createHash } from 'node:crypto';
 import { applicationConfirmed } from './case-disposition.mjs';
-import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
+import { authorityPayloadDigest as digest, scopesOverlap } from './procedure-validation.mjs';
 import { ApiError } from './wire.mjs';
-
-// Each dimension can rule out overlap only when both records restrict it.
-function overlaps(a, b) {
-  const disjoint = (left, right) => left.length && right.length && !left.some((id) => right.includes(id));
-  return (
-    a.meetId === b.meetId &&
-    !disjoint(a.cellIds, b.cellIds) &&
-    !(a.coverage !== 'MEET' && b.coverage !== 'MEET' && disjoint(a.eventIds, b.eventIds)) &&
-    !(a.coverage === 'ROUNDS' && b.coverage === 'ROUNDS' && disjoint(a.roundIds, b.roundIds)) &&
-    !(a.coverage === 'TARGETS' && b.coverage === 'TARGETS' && disjoint(a.attemptIds, b.attemptIds))
-  );
-}
 
 export function reviewCases(store, workspace, scope, pendingProtests) {
   const hash = createHash('sha256');
@@ -30,7 +18,7 @@ export function reviewCases(store, workspace, scope, pendingProtests) {
   );
   for (const { record } of receipts.iterate(workspace, scope.meetId)) {
     const receipt = JSON.parse(record);
-    if (!overlaps(scope, receipt.scope)) continue;
+    if (!scopesOverlap(scope, receipt.scope)) continue;
     const filing = store.entries.project(workspace, receipt);
     const decision = filing.decisionHeadId;
     const read = (kind) => JSON.parse(status.get(workspace, filing.caseId, kind, decision)?.record ?? 'null');
