@@ -44,6 +44,7 @@ export function startVenueSync(store, connectBroker = connect) {
     client.publish(channel, bytes, { qos: 1, retain: false, properties: { messageExpiryInterval: 120 } }, (error) => {
       if (inFlight.get(channel) === message) inFlight.delete(channel);
       if (error && !closed) warn(error);
+      schedule();
     });
     return true;
   });
@@ -57,6 +58,17 @@ export function startVenueSync(store, connectBroker = connect) {
       }
     }
   };
+  let scheduled = false;
+  function schedule() {
+    if (!ready || closed || scheduled) return;
+    scheduled = true;
+    // Read the durable queue after the filing transaction has returned.
+    queueMicrotask(() => {
+      scheduled = false;
+      tick();
+    });
+  }
+  store.onEnqueue = schedule;
   client.on('connect', () => {
     if (closed || quarantined) return;
     const channels = [...config.peers.keys()].map((id) => topic(config.workspaceId, id, config.self.id, '+'));
@@ -107,6 +119,7 @@ export function startVenueSync(store, connectBroker = connect) {
     close() {
       if (closed) return;
       closed = true;
+      store.onEnqueue = undefined;
       observe('STOPPED');
       ready = false;
       clearInterval(timer);

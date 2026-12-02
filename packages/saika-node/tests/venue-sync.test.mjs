@@ -416,6 +416,110 @@ test('one disconnected office link reports the affected register and pending del
   assert.equal(venueStatus(name).connectionIncident, undefined);
 });
 
+test('a connected office wakes for a committed filing and leaves a rolled-back filing unsent', async (t) => {
+  const f = context(t);
+  const serviceStore = f.stores[0],
+    published = [];
+  const client = Object.assign(new EventEmitter(), {
+    connected: true,
+    subscribe(topics, options, callback) {
+      callback(
+        null,
+        topics.map(() => ({ qos: 1 })),
+      );
+    },
+    publish(channel, bytes, options, callback) {
+      published.push(JSON.parse(Buffer.from(bytes)));
+      callback();
+    },
+    end() {},
+  });
+  const service = startVenueSync(serviceStore.venue, () => client);
+  try {
+    client.emit('connect');
+    serviceStore.db.exec('BEGIN');
+    serviceStore.venue.enqueue({
+      caseId: randomUUID(),
+      receiptNumber: randomUUID(),
+      caseRevision: '1',
+      caseDigest: digest('Cancelled test intake'),
+    });
+    serviceStore.db.exec('ROLLBACK');
+    await Promise.resolve();
+    assert.equal(published.length, 0);
+    f.submit('RecordCaseReceipt');
+    assert.equal(published.length, 0);
+    await Promise.resolve();
+    assert.deepEqual(
+      published.map((frame) => frame.kind),
+      ['hello'],
+    );
+  } finally {
+    service.close();
+  }
+});
+
+test('a peer must accept the batch profile before receiving any grouped records', (t) => {
+  const f = context(t);
+  f.submit('RecordCaseReceipt');
+  const sender = f.stores[0].venue.config.peers.get(f.B.id);
+  sender.batchCaseRegister = true;
+  const n = network(f);
+  n.x[0].tick();
+  n.pop('hello');
+  assert.equal(n.pop('reject').body.code, 'CAPABILITY_MISMATCH');
+  assert.equal(f.stores[1].venue.frontier(f.A), 0n);
+  n.x.forEach((exchange) => exchange.reset());
+  sender.batchCaseRegister = false;
+  f.stores[1].venue.config.peers.get(f.A.id).batchCaseRegister = true;
+  n.start();
+  assert.equal(n.pop('record').body.seq, '1');
+  n.pop('receipt');
+  assert.equal(f.stores[0].venue.ack(f.A, f.B).persistedThrough, '1');
+});
+
+test('a batched register receipt commits contiguous signed filings together and retries a lost acknowledgement', (t) => {
+  const f = context(t);
+  f.stores[0].venue.config.peers.get(f.B.id).batchCaseRegister = true;
+  f.stores[1].venue.config.peers.get(f.A.id).batchCaseRegister = true;
+  for (let i = 0; i < 65; i++) {
+    const cmd = f.command('RecordCaseReceipt');
+    cmd.targetId = cmd.payload.caseId = randomUUID();
+    f.stores[0].submit(f.clerk, Buffer.from(JSON.stringify(cmd)));
+  }
+  const n = network(f);
+  n.start();
+  const first = n.pop('record', false);
+  const members = JSON.parse(Buffer.from(first.bytes)).map((value) => Buffer.from(value, 'base64'));
+  assert.equal(members.length, 64);
+  const withoutSecond = members.filter((_, i) => i !== 1).map((value) => value.toString('base64'));
+  assert.throws(() => n.route({ ...first, bytes: Buffer.from(JSON.stringify(withoutSecond)) }), /contiguous|gap/);
+  assert.equal(f.stores[1].venue.frontier(f.A), 0n);
+  n.route(first);
+  assert.equal(n.pop('receipt', false).body.persistedThrough, '64');
+  assert.equal(f.stores[0].venue.ack(f.A, f.B), null);
+  n.advance(2500);
+  n.pop('record');
+  n.pop('receipt');
+  assert.equal(f.stores[0].venue.ack(f.A, f.B).persistedThrough, '64');
+  for (const [index, bytes] of members.entries()) {
+    const seq = index + 1;
+    const row = f.stores[1].db
+      .prepare('SELECT source_frame FROM venue_events WHERE sender=? AND epoch=? AND seq=?')
+      .get(f.A.id, f.A.epoch, seq);
+    assert.deepEqual(Buffer.from(row.source_frame), bytes);
+  }
+  n.pop('hello');
+  n.pop('challenge');
+  n.pop('proof');
+  n.pop('accept');
+  n.pop('record');
+  n.pop('receipt');
+  f.reopen();
+  assert.equal(f.stores[0].venue.ack(f.A, f.B).persistedThrough, '65');
+  assert.equal(f.stores[1].venue.frontier(f.A), 65n);
+});
+
 test('an outstanding filing opens the next receipt window as soon as its predecessor is durable', (t) => {
   const f = context(t),
     n = network(f);

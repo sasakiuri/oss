@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: MIT
 import { randomBytes, randomUUID } from 'node:crypto';
-import { capabilityDigest, decodeFrame, digest, encodeFrame, streamId, windowLimit } from './wire.mjs';
+import {
+  batchCapabilityDigest,
+  capabilityDigest,
+  decodeDelivery,
+  digest,
+  encodeFrame,
+  streamId,
+  windowLimit,
+} from './wire.mjs';
 
 const handshakeMs = 30_000;
 const retryMs = 2_000;
@@ -82,7 +90,7 @@ export class VenueExchange {
         nonce: nonce(),
         streamIds: [this.stream(self)],
         fromSeq: String(next),
-        capabilityDigest,
+        capabilityDigest: peer.batchCaseRegister ? batchCapabilityDigest : capabilityDigest,
         expiresAt: new Date(now + handshakeMs).toISOString(),
       };
       state = { hello, deadline: now + handshakeMs, lastSent: -Infinity };
@@ -104,22 +112,40 @@ export class VenueExchange {
       this.sendPending(peer, this.now());
       return;
     }
-    const event = this.store.event(self, seq);
-    if (!event) {
+    const frames = [];
+    const count = a.capabilityDigest === batchCapabilityDigest ? windowLimit - Number(seq - BigInt(a.fromSeq)) : 1;
+    for (let offset = 0; offset < count; offset++) {
+      const next = seq + BigInt(offset),
+        event = this.store.event(self, next);
+      if (!event) break;
+      frames.push(
+        encodeFrame(this.config, peer, 'record', {
+          type: 'VenueRecord',
+          syncSessionId: a.syncSessionId,
+          windowId: a.windowId,
+          sourceStreamId: a.sourceStreamId,
+          seq: String(next),
+          eventDigest: event.digest,
+          record: JSON.parse(event.record),
+        }),
+      );
+    }
+    if (!frames.length) {
       if (this.store.highestStoredSeq(self) >= seq) this.store.hold(self, peer, 'UNRECOVERABLE_RANGE');
+      state.lastSent = -Infinity;
       return;
     }
-    state.lastSent = this.now();
-    const sent = this.send(peer, 'record', {
-      type: 'VenueRecord',
-      syncSessionId: a.syncSessionId,
-      windowId: a.windowId,
-      sourceStreamId: a.sourceStreamId,
-      seq: String(seq),
-      eventDigest: event.digest,
-      record: JSON.parse(event.record),
-    });
-    if (sent) state.sentThrough = seq;
+    const delivery =
+      frames.length === 1
+        ? frames[0]
+        : {
+            channel: frames[0].channel,
+            bytes: Buffer.from(JSON.stringify(frames.map(({ bytes }) => Buffer.from(bytes).toString('base64')))),
+          };
+    if (this.publish(delivery)) {
+      state.lastSent = this.now();
+      state.sentThrough = seq + BigInt(frames.length - 1);
+    } else state.lastSent = -Infinity;
   }
 
   fresh(expiresAt) {
@@ -130,7 +156,7 @@ export class VenueExchange {
   receive(channel, bytes, packet) {
     // Retain-as-published subscriptions expose the original retain flag on live delivery as well.
     if (packet.retain || packet.qos !== 1) throw new Error('Invalid venue MQTT delivery');
-    const { kind, body, peer } = decodeFrame(this.config, channel, bytes);
+    const { kind, body, peer, records } = decodeDelivery(this.config, channel, bytes);
     const self = this.config.self;
     const inbound = ['hello', 'proof', 'record'].includes(kind);
     if (inbound ? !peer.receive : !peer.send) return;
@@ -147,19 +173,24 @@ export class VenueExchange {
       case 'proof':
         return this.proof(peer, current, body);
       case 'record': {
-        const a = current?.accept;
+        const a = current?.accept,
+          delivery = records ?? [{ body, bytes }];
         if (
-          a &&
-          body.syncSessionId === a.syncSessionId &&
-          body.windowId === a.windowId &&
-          body.sourceStreamId === a.sourceStreamId
-        ) {
-          try {
-            this.send(peer, 'receipt', this.store.receive(peer, a, body, bytes));
-          } catch (error) {
-            if (error.message === 'CONTENT_CONFLICT') this.reject(peer, current.hello.requestId, 'CONTENT_CONFLICT');
-            else throw error;
-          }
+          !a ||
+          (records && a.capabilityDigest !== batchCapabilityDigest) ||
+          !delivery.every(
+            ({ body: record }) =>
+              record.syncSessionId === a.syncSessionId &&
+              record.windowId === a.windowId &&
+              record.sourceStreamId === a.sourceStreamId,
+          )
+        )
+          return;
+        try {
+          this.send(peer, 'receipt', this.store.receive(peer, a, delivery));
+        } catch (error) {
+          if (error.message === 'CONTENT_CONFLICT') this.reject(peer, current.hello.requestId, 'CONTENT_CONFLICT');
+          else throw error;
         }
         break;
       }
@@ -191,7 +222,7 @@ export class VenueExchange {
           body.transcriptDigest !== current.proof.transcriptDigest ||
           body.receiverStoreEpoch !== peer.epoch ||
           body.fromSeq !== current.hello.fromSeq ||
-          body.capabilityDigest !== capabilityDigest ||
+          body.capabilityDigest !== current.hello.capabilityDigest ||
           body.sourceStreamId !== this.stream(self)
         )
           return;
@@ -225,7 +256,8 @@ export class VenueExchange {
     )
       return;
     if (
-      body.capabilityDigest !== capabilityDigest ||
+      (body.capabilityDigest !== capabilityDigest &&
+        !(peer.batchCaseRegister && body.capabilityDigest === batchCapabilityDigest)) ||
       body.streamIds.length !== 1 ||
       body.streamIds[0] !== this.stream(peer)
     ) {
@@ -287,7 +319,7 @@ export class VenueExchange {
       sourceStreamId: this.stream(peer),
       fromSeq: String(from),
       receiverStoreEpoch: self.epoch,
-      capabilityDigest,
+      capabilityDigest: state.hello.capabilityDigest,
       transcriptDigest: body.transcriptDigest,
     };
     state.deadline = this.now() + sessionMs;

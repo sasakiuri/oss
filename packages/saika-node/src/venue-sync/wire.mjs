@@ -18,6 +18,11 @@ export const windowLimit = 64;
 export const canonical = (value) => canonicalizeWireJson(Buffer.from(JSON.stringify(value)));
 export const digest = (value) => 'sha256:' + createHash('sha256').update(canonical(value)).digest('hex');
 export const capabilityDigest = digest({ profile: 'saika.venue.case-register.v1', wireMajor: 3, windowLimit });
+export const batchCapabilityDigest = digest({
+  profile: 'saika.venue.case-register.batch.v1',
+  wireMajor: 3,
+  windowLimit,
+});
 
 export function streamId(workspaceId, meetId, senderId) {
   const bytes = createHash('sha256')
@@ -95,11 +100,17 @@ export function readVenueConfig(filename, { workspaceId, meetId, nodeId }) {
       keys.has(peer.keyFingerprint) ||
       typeof p.sendCaseRegister !== 'boolean' ||
       typeof p.receiveCaseRegister !== 'boolean' ||
+      (p.batchCaseRegister !== undefined && typeof p.batchCaseRegister !== 'boolean') ||
       !(p.sendCaseRegister || p.receiveCaseRegister)
     )
       throw new Error('Invalid or ambiguous venue peer');
     keys.add(peer.keyFingerprint);
-    peers.set(peer.id, { ...peer, send: p.sendCaseRegister, receive: p.receiveCaseRegister });
+    peers.set(peer.id, {
+      ...peer,
+      send: p.sendCaseRegister,
+      receive: p.receiveCaseRegister,
+      batchCaseRegister: p.batchCaseRegister === true,
+    });
   }
   return { workspaceId, meetId, self, peers, privateKey, broker: url.href, tls };
 }
@@ -131,7 +142,10 @@ export function encodeFrame(config, peer, kind, body) {
 }
 
 export function decodeFrame(config, channel, bytes) {
-  const frame = parseWireJson(bytes);
+  return decodeEnvelope(config, channel, parseWireJson(bytes));
+}
+
+function decodeEnvelope(config, channel, frame) {
   const peer = config.peers.get(frame?.senderId);
   if (
     !peer ||
@@ -154,4 +168,21 @@ export function decodeFrame(config, channel, bytes) {
     throw new Error('Invalid venue signature');
   validateRecord(bodyTypes[frame.kind], frame.body);
   return { peer, kind: frame.kind, body: frame.body };
+}
+
+export function decodeDelivery(config, channel, bytes) {
+  const value = parseWireJson(bytes);
+  if (!Array.isArray(value)) return { ...decodeEnvelope(config, channel, value), bytes };
+  validateRecord('VenueCaseRegisterBatch', value);
+  const readMember = (encoded) => {
+    const frame = Buffer.from(encoded, 'base64');
+    if (frame.toString('base64') !== encoded) throw new Error('Invalid venue record encoding');
+    return { ...decodeFrame(config, channel, frame), bytes: frame };
+  };
+  const first = readMember(value[0]);
+  if (first.kind !== 'record' || !first.peer.batchCaseRegister || !first.peer.receive)
+    throw new Error('Invalid venue batch route');
+  // Every member verifies against the same directed record topic, which binds both endpoints and the frame kind.
+  const records = [first, ...value.slice(1).map(readMember)];
+  return { ...first, records };
 }
