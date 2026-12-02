@@ -215,7 +215,7 @@
     "authorizationGuard": "explicit delegability + scope subset + non-transitive unless basis permits",
     "resultSchema": "ResourceRef",
     "controlRevisionRequired": false,
-    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+    "status": "IMPLEMENTED_IN_RECORDS_NODE_WITH_LOCAL_APPROVAL"
   },
   "RecordConflictDeclaration": {
     "module": "governance",

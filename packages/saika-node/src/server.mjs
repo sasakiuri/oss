@@ -61,7 +61,7 @@ function visibleResources(store, kind, principal) {
   const { workspaceId, principalId, permission } = principal;
   if (
     permission === 'authority-registrar' &&
-    ['appointments', 'authority-policies', 'procedure-bundles', 'rules'].includes(kind)
+    ['appointments', 'delegations', 'authority-policies', 'procedure-bundles', 'rules'].includes(kind)
   ) {
     return {
       list: (after, limit) => store.authority.list(workspaceId, principal, kind, after, limit),

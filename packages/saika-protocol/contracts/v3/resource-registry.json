@@ -31,5 +31,6 @@
   "evidence-holds": "EvidenceHoldRecord",
   "fee-movements": "FeeMovementRecord",
   "officials-reports": "OfficialsReportRecord",
-  "report-dispatches": "ReportDispatchRecord"
+  "report-dispatches": "ReportDispatchRecord",
+  "delegations": "DelegationRecord"
 }

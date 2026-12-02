@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { delegationRecord, effectiveAppointment } from './delegations.mjs';
 import { authorityPayloadDigest } from './procedure-validation.mjs';
 import { containsScope, resolveAdoptedPolicy, verifyManifest } from './rule-manifest.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
@@ -11,6 +12,7 @@ const operations = {
   RegisterProcedureBundle: 'procedure-bundles',
   RegisterOfficialAppointment: 'appointments',
   EndOfficialAppointment: 'appointments',
+  RecordDelegation: 'delegations',
 };
 
 function registrar(workspace, principal) {
@@ -25,7 +27,7 @@ function evidence(refs) {
   return refs.map((ref) => validateRecord('EvidenceRef', ref));
 }
 
-export function approvedAction(workspace, principal, operation, payloadDigest, now) {
+export function approvedAction(workspace, principal, operation, payloadDigest, now, targetId) {
   const matches = (Array.isArray(principal.authorityApprovals) ? principal.authorityApprovals : []).filter(
     (pin) =>
       pin &&
@@ -34,6 +36,7 @@ export function approvedAction(workspace, principal, operation, payloadDigest, n
       pin.principalId === principal.principalId &&
       pin.operation === operation &&
       pin.payloadDigest === payloadDigest &&
+      (operation !== 'RecordDelegation' || pin.delegationTerms?.delegationId === targetId) &&
       !pin.revokedAt &&
       Date.parse(pin.validFrom) <= now &&
       now < Date.parse(pin.validUntil),
@@ -65,6 +68,8 @@ export function approvedAction(workspace, principal, operation, payloadDigest, n
     verificationMethod: pin.verificationMethod,
     evidenceRefs: evidence(pin.evidenceRefs),
   };
+  if (operation === 'RecordDelegation')
+    approval.delegationTerms = validateRecord('DelegationTerms', pin.delegationTerms);
   if (operation === 'RegisterOfficialAppointment') {
     approval.qualificationEvidenceRefs = evidence(pin.qualificationEvidenceRefs);
     approval.compatibilityEvidenceRefs = evidence(pin.compatibilityEvidenceRefs);
@@ -111,7 +116,7 @@ export function requireAppointment(
       "SELECT record FROM authority_registry WHERE workspace=? AND meet=? AND kind='appointments' AND id=? ORDER BY version DESC LIMIT 1",
     )
     .get(workspaceId, meetId, appointmentId);
-  const mandate = row && JSON.parse(row.record);
+  const mandate = row && effectiveAppointment(db, workspaceId, JSON.parse(row.record), scope, now);
   if (
     !mandate ||
     mandate.personId !== personId ||
@@ -169,6 +174,7 @@ export class AuthorityRegistry {
         PRIMARY KEY(workspace,kind,id,version), UNIQUE(workspace,kind,id,payload_digest)
       ) STRICT;
       CREATE INDEX IF NOT EXISTS authority_registry_reader ON authority_registry(workspace,meet,principal,kind,id);
+      CREATE INDEX IF NOT EXISTS authority_delegated_appointment ON authority_registry(workspace,meet,json_extract(record,'$.delegateAppointmentId')) WHERE kind='delegations';
       CREATE TRIGGER IF NOT EXISTS preserve_registry_update BEFORE UPDATE ON authority_registry
         BEGIN SELECT RAISE(ABORT,'Immutable authority record'); END;
       CREATE TRIGGER IF NOT EXISTS preserve_registry_delete BEFORE DELETE ON authority_registry
@@ -201,9 +207,10 @@ export class AuthorityRegistry {
     if (command.workspaceId !== workspace) throw new ApiError(404, 'NOT_FOUND');
     const digest = authorityPayloadDigest(payload);
     const now = this.clock();
-    const approval = approvedAction(workspace, principal, operation, digest, now);
+    const approval = approvedAction(workspace, principal, operation, digest, now, command.targetId);
     const kind = operations[operation];
     const id =
+      approval.delegationTerms?.delegationId ??
       payload.manifest?.manifestId ??
       payload.appointmentId ??
       payload.appointment?.appointmentId ??
@@ -219,10 +226,18 @@ export class AuthorityRegistry {
       throw new ApiError(404, 'NOT_FOUND');
     const ref = resourceRef(kind, id);
     const previous = this.db
-      .prepare('SELECT principal FROM authority_registry WHERE workspace=? AND kind=? AND id=? AND payload_digest=?')
+      .prepare(
+        'SELECT principal,approval FROM authority_registry WHERE workspace=? AND kind=? AND id=? AND payload_digest=?',
+      )
       .get(workspace, kind, id, digest);
     if (previous) {
       if (previous.principal !== principal.principalId) throw new ApiError(409, 'REGISTRATION_ALREADY_RECORDED');
+      if (
+        operation === 'RecordDelegation' &&
+        authorityPayloadDigest(JSON.parse(previous.approval).delegationTerms) !==
+          authorityPayloadDigest(approval.delegationTerms)
+      )
+        throw new ApiError(409, 'DELEGATION_ALREADY_RECORDED');
       return ref;
     }
     const refs = [
@@ -243,6 +258,12 @@ export class AuthorityRegistry {
       )
         throw new ApiError(409, 'MANIFEST_VERSION_CONFLICT');
       verifyManifest(this.db, this.blobs, workspace, principal, record, approval, now);
+    } else if (operation === 'RecordDelegation') {
+      if (row) throw new ApiError(409, 'DELEGATION_ALREADY_RECORDED');
+      record = delegationRecord(this.db, workspace, principal, command, approval, now);
+      version = '1';
+      refs.push(...evidence(record.evidenceRefs));
+      for (const basis of record.ruleRefs) documents.add(basis.documentDigest);
     } else if (operation === 'RegisterAuthorityPolicy') {
       record = payload.policy;
       version = record.policyRevision;
@@ -277,10 +298,11 @@ export class AuthorityRegistry {
       };
       refs.push(...evidence(payload.evidenceRefs));
     }
-    if (record.scope.meetId !== principal.meetId) throw new ApiError(403, 'SCOPE_DENIED');
+    const scope = operation === 'RecordDelegation' ? record.terms.scope : record.scope;
+    if (scope.meetId !== principal.meetId) throw new ApiError(403, 'SCOPE_DENIED');
     nextVersion(row?.current_version, version);
     for (const item of refs) documents.add(item.digest);
-    for (const hash of documents) this.blobs.content(workspace, principal.principalId, hash, record.scope);
+    for (const hash of documents) this.blobs.content(workspace, principal.principalId, hash, scope);
     this.db
       .prepare(
         `INSERT INTO authority_registry (workspace,meet,kind,id,version,authority,principal,operation,payload_digest,recorded_at,approval,record,source_command)
