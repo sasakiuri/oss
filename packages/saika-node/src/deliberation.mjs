@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { authorityPayloadDigest as digest, receiptScopeKey } from './procedure-validation.mjs';
 import { historicalNoticePolicy, pinNoticePolicy, recordDecisionNotice } from './decision-notices.mjs';
 import { entryOrder, recordEntryApplication } from './entry-decision-application.mjs';
+import { checkOfficeCopyDelivery, officeCopyDeliveryState } from './office-copy-delivery.mjs';
 import { applyReconsideration } from './reconsideration.mjs';
 import { applyDecisionEffects } from './decision-application.mjs';
 import {
@@ -1392,6 +1393,7 @@ export class DeliberationStore {
       );
       if (entryInputs) save('entry-decision-inputs', p.proposalId, 1, entryInputs);
       requireCaseEffectAuthority(ctx, p);
+      checkOfficeCopyDelivery(p, policy, manifest, this.clock());
       requireValue(hasDecisionBasis(p), 'DECISION_BASIS_REQUIRED');
       for (const effect of p.effects) {
         if (effect.kind !== 'MANUAL_OUTCOME_ONLY') continue;
@@ -1743,6 +1745,14 @@ export class DeliberationStore {
     const effectStatus =
       proposal.effects[0].kind === 'MANUAL_OUTCOME_ONLY' ? 'MANUAL_RECONCILIATION_REQUIRED' : 'PENDING';
     const noticePin = pinNoticePolicy(this.db, w, decision, current, policy, bundle);
+    const variation = proposal.effects[0].payload.officeCopyDelivery;
+    if (variation) {
+      requireValue(this.clock() < Date.parse(variation.validUntil), 'OFFICE_COPY_DELIVERY_CHANGE_INVALID');
+      requireValue(
+        noticePin.recipientsKnown && noticePin.policy.purpose === 'DECISION_SERVICE',
+        'OFFICE_COPY_DELIVERY_NOTICE_REQUIRED',
+      );
+    }
     save('decision-notice-policy', decisionId, 1, noticePin);
     save(
       'decision-status',
@@ -1854,9 +1864,11 @@ export class DeliberationStore {
   }
   caseDesk(w, actor, id) {
     const current = this.get(w, actor, 'cases', id);
-    const reviewedRevision = current.decisionHeadId
-      ? this.#row(w, 'decisions', current.decisionHeadId).value.proposal.expectedCaseRevision
-      : '0';
+    const decisionId = current.decisionHeadId;
+    const decision = decisionId && this.#row(w, 'decisions', decisionId).value;
+    const status = decisionId && this.#row(w, 'decision-status', decisionId).value;
+    const reviewedRevision = decision?.proposal.expectedCaseRevision ?? '0';
+    const variation = decision?.proposal.effects[0].payload.officeCopyDelivery;
     const correction =
       this.entries.available &&
       this.db
@@ -1870,8 +1882,9 @@ export class DeliberationStore {
         .get(w, id, BigInt(reviewedRevision));
     const actions = {
       ...(correction && { latestTranslationCorrectionId: correction.entry_id }),
-      ...(current.decisionHeadId && {
-        decisionEffectStatus: this.#row(w, 'decision-status', current.decisionHeadId).value.effectStatus,
+      ...(status && { decisionEffectStatus: status.effectStatus }),
+      ...(variation && {
+        officeCopyDelivery: { state: officeCopyDeliveryState(variation, status, this.clock()), change: variation },
       }),
       routePolicyIds: [],
       canLink: false,
@@ -1894,8 +1907,6 @@ export class DeliberationStore {
         return { ...current, deskActions: actions };
       }
       const can = (op) => this.#authorized(w, actor.personId, current.scope, policy, op);
-      const decisionId = current.decisionHeadId;
-      const status = decisionId && this.#row(w, 'decision-status', decisionId).value;
       const applied = status?.effectStatus === 'APPLIED';
       if (decisionId && (can('ConfirmDecisionApplication') || can('IssueDecision'))) {
         const outbox = this.#row(w, 'decision-outbox', decisionId).value;
@@ -1946,7 +1957,6 @@ export class DeliberationStore {
         current.referral?.caseRevision === current.caseRevision
       ) {
         if (decisionId) {
-          const decision = this.#row(w, 'decisions', decisionId).value;
           const outbox = this.#row(w, 'decision-outbox', decisionId).value;
           if (applicationConfirmed(decisionId, status, outbox) && outbox.applicationReceiptIds?.length === 1) {
             actions.canCloseHandover = true;

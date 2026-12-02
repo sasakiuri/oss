@@ -1251,6 +1251,9 @@
           "maxItems": 128,
           "uniqueItems": true,
           "description": "External bodies designated for this procedure by the adopted event policy."
+        },
+        "officeCopyDeliveryRule": {
+          "$ref": "#/$defs/RuleRef"
         }
       },
       "required": [
@@ -2644,6 +2647,9 @@
                 },
                 "automaticApplication": {
                   "const": false
+                },
+                "officeCopyDelivery": {
+                  "$ref": "#/$defs/OfficeCopyDeliveryChange"
                 }
               },
               "required": [
@@ -12581,6 +12587,28 @@
             "changedEntryIds"
           ],
           "additionalProperties": false
+        },
+        "officeCopyDelivery": {
+          "type": "object",
+          "properties": {
+            "state": {
+              "enum": [
+                "SCHEDULED",
+                "AWAITING_NOTICE",
+                "WITHIN_APPROVED_PERIOD",
+                "EXPIRED",
+                "REVIEW_REQUIRED"
+              ]
+            },
+            "change": {
+              "$ref": "#/$defs/OfficeCopyDeliveryChange"
+            }
+          },
+          "required": [
+            "state",
+            "change"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -16384,6 +16412,46 @@
         "previousDecisionId",
         "previousDecisionRevision",
         "permittedScopeDigest"
+      ],
+      "additionalProperties": false
+    },
+    "OfficeCopyDeliveryChange": {
+      "type": "object",
+      "properties": {
+        "fromDesk": {
+          "$ref": "#/$defs/Reason"
+        },
+        "toDesk": {
+          "$ref": "#/$defs/Reason"
+        },
+        "ruleRef": {
+          "$ref": "#/$defs/RuleRef"
+        },
+        "validFrom": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "validUntil": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "impact": {
+          "$ref": "#/$defs/Reason"
+        },
+        "recheckCondition": {
+          "$ref": "#/$defs/Reason"
+        },
+        "changeDigest": {
+          "$ref": "#/$defs/Digest"
+        }
+      },
+      "required": [
+        "fromDesk",
+        "toDesk",
+        "ruleRef",
+        "validFrom",
+        "validUntil",
+        "impact",
+        "recheckCondition",
+        "changeDigest"
       ],
       "additionalProperties": false
     }
