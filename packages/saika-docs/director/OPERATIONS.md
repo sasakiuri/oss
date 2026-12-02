@@ -331,6 +331,14 @@ Lane の再起動後、一覧に「Interrupted — official resume required」�
 
 OS が強制再起動した場合は、元の台帳と紙の受付簿を照合してください。バックアップから復元した台帳は、読み取り専用の `RECOVERY_HOLD` で照合に使います。運用中の台帳で受付済みの原票を再送するときは、最初と同じコマンド ID を使います。未受付の原票には、受領後に発行された受付番号を紙の受付簿に記入してください。
 
+裁定に添付された数値を照合するには、事務用バックアップで次のコマンドを実行します。選手のエントリー ID と、裁定で使用した原資料の SHA-256 を指定してください。
+
+```sh
+node packages/saika-node/src/archive.mjs compare-filed-readings ARCHIVE DECISION_ID ENTRY_ID SOURCE_DIGEST --sha256 LEDGER_SHA256
+```
+
+照合には、裁定を出した時点の大会規則を使います。「authority」は、その規則が採用する値の出所です。「designated」にはその出所の報告値、「readings」には比較用の報告値も載ります。「MEASURES_DIFFER」は、単位または評価基準の資料が異なるため、数値をそのまま比較できないことを示します。「REPORTED_VALUES_DIFFER」の場合は原資料と裁定を照合してください。
+
 機器やソフトウェアの審査資料を照合するには、事務用バックアップで次のコマンドを実行します。`SUBJECT_DIGEST` には審査した版の SHA-256 を `sha256:` 付きで指定してください。
 
 ```sh
