@@ -346,6 +346,12 @@ test('every operation marked implemented is reachable under the scoped records-s
     blobQuotaBytes: 1024,
     uploadLifetimeMs: 60000,
   };
+  config.receiptDeskRegisters = [
+    {
+      scope: { meetId: config.meetId, coverage: 'MEET', eventIds: [], roundIds: [], cellIds: [], attemptIds: [] },
+      desks: [{ deskId: config.nodeId, storeEpoch: config.ownerEpoch, channel: 'Office', source: 'LOCAL' }],
+    },
+  ];
   const store = new NodeStore(config);
   try {
     const principal = { principalId: randomUUID(), workspaceId: config.workspaceId, meetId: config.meetId };

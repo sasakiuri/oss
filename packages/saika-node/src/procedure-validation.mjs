@@ -8,6 +8,15 @@ export function authorityPayloadDigest(value) {
   return 'sha256:' + createHash('sha256').update(bytes).digest('hex');
 }
 
+export function receiptScopeKey(scope) {
+  return authorityPayloadDigest({
+    ...scope,
+    ...Object.fromEntries(
+      ['eventIds', 'cellIds', 'roundIds', 'attemptIds'].map((key) => [key, [...scope[key]].sort()]),
+    ),
+  });
+}
+
 export function containsScope(parent, child) {
   const contains = (source, values) => values.length > 0 && values.every((id) => source.includes(id));
   if (parent.meetId !== child.meetId || (parent.cellIds.length && !contains(parent.cellIds, child.cellIds)))

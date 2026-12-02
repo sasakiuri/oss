@@ -3551,39 +3551,7 @@
         "deskCuts": {
           "type": "array",
           "items": {
-            "type": "object",
-            "properties": {
-              "deskId": {
-                "$ref": "#/$defs/Id"
-              },
-              "storeEpoch": {
-                "$ref": "#/$defs/Id"
-              },
-              "through": {
-                "$ref": "#/$defs/Counter"
-              },
-              "paperRegisterDigest": {
-                "anyOf": [
-                  {
-                    "$ref": "#/$defs/Digest"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "confirmedByAppointmentId": {
-                "$ref": "#/$defs/Id"
-              }
-            },
-            "required": [
-              "deskId",
-              "storeEpoch",
-              "through",
-              "paperRegisterDigest",
-              "confirmedByAppointmentId"
-            ],
-            "additionalProperties": false
+            "$ref": "#/$defs/ReceiptDeskCut"
           },
           "minItems": 1,
           "maxItems": 256
@@ -14374,6 +14342,434 @@
       "required": [
         "appointmentId",
         "generation"
+      ],
+      "additionalProperties": false
+    },
+    "ReceivingDesk": {
+      "type": "object",
+      "properties": {
+        "deskId": {
+          "$ref": "#/$defs/Id"
+        },
+        "storeEpoch": {
+          "$ref": "#/$defs/Id"
+        },
+        "channel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "source": {
+          "enum": [
+            "LOCAL",
+            "VENUE",
+            "PAPER"
+          ]
+        }
+      },
+      "required": [
+        "deskId",
+        "storeEpoch",
+        "channel",
+        "source"
+      ],
+      "additionalProperties": false
+    },
+    "ReceivingDeskRegister": {
+      "type": "object",
+      "properties": {
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "desks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ReceivingDesk"
+          },
+          "minItems": 1,
+          "maxItems": 256
+        }
+      },
+      "required": [
+        "scope",
+        "desks"
+      ],
+      "additionalProperties": false
+    },
+    "ReceiptDeskAttestation": {
+      "type": "object",
+      "properties": {
+        "deskId": {
+          "$ref": "#/$defs/Id"
+        },
+        "appointmentId": {
+          "$ref": "#/$defs/Id"
+        },
+        "personId": {
+          "$ref": "#/$defs/Id"
+        },
+        "generation": {
+          "$ref": "#/$defs/Counter"
+        },
+        "closedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "minItems": 1,
+          "maxItems": 64
+        },
+        "paperReceipts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "sourceReceiptNumber": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "caseId": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Id"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "sourceReceiptNumber",
+              "caseId"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0
+        }
+      },
+      "required": [
+        "deskId",
+        "appointmentId",
+        "personId",
+        "generation",
+        "closedAt",
+        "evidenceRefs"
+      ],
+      "additionalProperties": false
+    },
+    "ReceiptDeskCut": {
+      "type": "object",
+      "properties": {
+        "deskId": {
+          "$ref": "#/$defs/Id"
+        },
+        "storeEpoch": {
+          "$ref": "#/$defs/Id"
+        },
+        "through": {
+          "$ref": "#/$defs/Counter"
+        },
+        "paperRegisterDigest": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "confirmedByAppointmentId": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "deskId",
+        "storeEpoch",
+        "through",
+        "paperRegisterDigest",
+        "confirmedByAppointmentId"
+      ],
+      "additionalProperties": false
+    },
+    "ReceiptDeskPosition": {
+      "type": "object",
+      "properties": {
+        "deskId": {
+          "$ref": "#/$defs/Id"
+        },
+        "storeEpoch": {
+          "$ref": "#/$defs/Id"
+        },
+        "channel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "source": {
+          "enum": [
+            "LOCAL",
+            "VENUE",
+            "PAPER"
+          ]
+        },
+        "through": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Counter"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "enum": [
+            "UNAVAILABLE",
+            "PAPER_REGISTER",
+            "OBSERVED",
+            "HELD",
+            "GAP",
+            "NO_MARKERS"
+          ]
+        }
+      },
+      "required": [
+        "deskId",
+        "storeEpoch",
+        "channel",
+        "source",
+        "through",
+        "state"
+      ],
+      "additionalProperties": false
+    },
+    "ReceiptCoverageInputs": {
+      "type": "object",
+      "properties": {
+        "scopeDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "deskRegisterDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "desks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ReceiptDeskPosition"
+          },
+          "minItems": 1,
+          "maxItems": 256
+        }
+      },
+      "required": [
+        "scopeDigest",
+        "deskRegisterDigest",
+        "desks"
+      ],
+      "additionalProperties": false
+    },
+    "ReceiptDeskConfirmation": {
+      "type": "object",
+      "properties": {
+        "deskId": {
+          "$ref": "#/$defs/Id"
+        },
+        "appointmentId": {
+          "$ref": "#/$defs/Id"
+        },
+        "personId": {
+          "$ref": "#/$defs/Id"
+        },
+        "generation": {
+          "$ref": "#/$defs/Counter"
+        },
+        "closedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "minItems": 1,
+          "maxItems": 64
+        },
+        "paperReceiptCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "pendingPaperCount": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "deskId",
+        "appointmentId",
+        "personId",
+        "generation",
+        "closedAt",
+        "evidenceRefs",
+        "paperReceiptCount",
+        "pendingPaperCount"
+      ],
+      "additionalProperties": false
+    },
+    "ReceiptCoverageReviewPage": {
+      "type": "object",
+      "properties": {
+        "coverageId": {
+          "$ref": "#/$defs/Id"
+        },
+        "coverageDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "recordedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "mode": {
+          "enum": [
+            "ACTIVE",
+            "RECOVERY",
+            "REPLAY"
+          ]
+        },
+        "registerCurrent": {
+          "type": "boolean"
+        },
+        "unknownChannels": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "minItems": 0,
+          "maxItems": 64
+        },
+        "desks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "deskId": {
+                "$ref": "#/$defs/Id"
+              },
+              "storeEpoch": {
+                "$ref": "#/$defs/Id"
+              },
+              "channel": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "source": {
+                "enum": [
+                  "LOCAL",
+                  "VENUE",
+                  "PAPER"
+                ]
+              },
+              "through": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Counter"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "state": {
+                "enum": [
+                  "UNAVAILABLE",
+                  "PAPER_REGISTER",
+                  "OBSERVED",
+                  "HELD",
+                  "GAP",
+                  "NO_MARKERS",
+                  "UNCONFIRMED",
+                  "ARCHIVED",
+                  "REGISTER_CHANGED",
+                  "PAPER_ATTESTED",
+                  "ATTESTED_ZERO",
+                  "MATCHED",
+                  "CHANGED"
+                ]
+              },
+              "cut": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/ReceiptDeskCut"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "attestation": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/ReceiptDeskConfirmation"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "deskId",
+              "storeEpoch",
+              "channel",
+              "source",
+              "through",
+              "state",
+              "cut",
+              "attestation"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "maxItems": 16
+        },
+        "snapshot": {
+          "$ref": "#/$defs/Digest"
+        },
+        "next": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Counter"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "coverageId",
+        "coverageDigest",
+        "recordedAt",
+        "mode",
+        "registerCurrent",
+        "unknownChannels",
+        "desks",
+        "snapshot",
+        "next"
       ],
       "additionalProperties": false
     }

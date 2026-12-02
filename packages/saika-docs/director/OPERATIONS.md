@@ -387,6 +387,16 @@ Director の「Championships」から「Receipt desk」を開きます。接続�
 
 「My receipts」に表示されるのは、自分が電子台帳に入力した申告です。一覧を取得できなかった場合は「Refresh list」で再取得します。受付を締め切る前に、他の窓口で受領した申告と、電子台帳に未入力の紙の受付票も確認してください。
 
+大会の登録担当者は窓口を閉じた役員の確認書と紙台帳を集め、事務用 Node の配布物で受付範囲を記録します。登録した窓口と電子台帳の位置を確認するには、次のコマンドを使います。
+
+```sh
+node packages/saika-node/src/receipt-coverage-desk.mjs inputs --registrar registrar.json --scope scope.json
+node packages/saika-node/src/receipt-coverage-desk.mjs confirm --registrar registrar.json --command confirmation.json
+node packages/saika-node/src/receipt-coverage-desk.mjs review --registrar registrar.json --coverage COVERAGE_UUID
+```
+
+`confirm` には、窓口ごとの確認番号、役員の任命、署名済み資料を照合して承認したコマンドを渡します。紙の受付票が未入力なら、その番号を控え、窓口名を `unknownChannels` に残してください。`review` に `CHANGED` と表示された窓口では、記録した番号と現在の番号を照合してください。`PAPER_ATTESTED` は紙台帳を確認した時点の記録です。後から届いた申告は元の受領時刻で入力し、あらためて受付範囲を確認します。申告の受理や成績の公表は、それぞれの担当者が判断します。
+
 受付端末が使えないときに備え、事務用配布物の `packages/saika-node/deploy/paper-intake.html` をブラウザーで開いて印刷し、窓口の連絡先を記入しておきます。紙で申告を受けたら、受付番号、申告と受領の日時、時刻の根拠、原資料の保管先を記録してください。後日 Director に入力した担当者は、電子台帳の受付番号を用紙に追記します。
 
 台帳や端末の復旧は技術担当者に依頼します。申告の受理や裁定を求められたら、大会が任命した役員に取り次いでください。会場の安全に関わる申告は、大会の手順に従い、指定された安全担当者に連絡してください。紙の受付票には担当別の連絡先、実際に引き受けた人と日時、未確認の事項を記録します。

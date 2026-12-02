@@ -234,6 +234,53 @@ Linux service layout the program is in `/opt/saika`, configuration is in
 paths from the configuration used to start the service. A hardware transfer or disposal
 of originals requires a separate decision from the responsible owner.
 
+### Confirm coverage of receiving desks
+
+For each scope used at the records office, set `receiptDeskRegisters` in the Node configuration.
+Each entry contains the wire `scope` and its independently registered `desks`. Give each desk a
+unique `deskId`, `storeEpoch`, `channel` (the name on the office register) and `source`.
+
+| Source  | Position checked by the Node                                                                                                                                                                         |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `LOCAL` | The original receipt sequence on this Node. Use its `nodeId` and `ownerEpoch`. Each new case or appeal advances the sequence once. Existing originals receive positions when the ledger is upgraded. |
+| `VENUE` | Contiguous case-register markers from the specified enrolled incoming peer and epoch. A gap, a hold and a register with no received markers are distinguished.                                       |
+| `PAPER` | The position in the independently checked paper register. The signed closure and the verified register file supply the evidence for this position.                                                   |
+
+From the distribution root, use the authority registrar's enrollment:
+
+```sh
+node packages/saika-node/src/receipt-coverage-desk.mjs inputs --registrar registrar.json --scope scope.json
+node packages/saika-node/src/receipt-coverage-desk.mjs confirm --registrar registrar.json --command confirmation.json
+node packages/saika-node/src/receipt-coverage-desk.mjs review --registrar registrar.json --coverage COVERAGE_UUID
+```
+
+Use the returned desk IDs, epochs and observed positions to prepare a `ConfirmReceiptCoverage`
+command. Its target is the `coverageId`. Hash the canonical wire JSON of the coverage fields
+excluding `coverageDigest` with SHA-256 and prefix the hex digest with `sha256:`.
+For every desk without a confirmed cut, include the register's channel name in `unknownChannels`.
+Include any other receiving channels that still need checking. A cut can record a partial
+position alongside the outstanding channel.
+
+In the registrar's exact-payload local approval, include the returned `deskRegisterDigest` and
+one `deskAttestations` item per claimed cut. Each item identifies the `deskId`, confirming
+`appointmentId`, `personId`, appointment `generation`, UTC `closedAt` and `evidenceRefs` for the
+signed closure. The appointment must cover the scope and `ConfirmReceiptCoverage` at the recorded
+time. Upload the approval and closure exhibits under the registrar account for that scope.
+For a paper register, attach its verified digest as `paperRegisterDigest` and give the
+attestation a `paperReceipts` list from the signed reconciliation. Each item gives the original
+`sourceReceiptNumber` and the transcribed `caseId`. Use a null case ID for a pending numbered
+filing and leave the channel outstanding. If an already transcribed original has no serial,
+identify it by its case ID and keep the supporting document. An attested empty list records the
+signer's check of the register.
+
+Keep the returned coverage ID with the office paperwork. Review shows the recorded and observed
+positions, outstanding channels, signers, closure references and paper reconciliation counts.
+`CHANGED` calls for a fresh comparison; `PAPER_ATTESTED` refers to the dated paper confirmation.
+`ATTESTED_ZERO` means the desk attested a zero cut and the receiving ledger has no remote markers.
+File late reports with their original receipt times, then make a new confirmation with a fresh ID.
+The earlier coverage remains available. Admissibility and result publication require their own
+authorized procedures.
+
 ## API
 
 Read `GET /api/v3/capabilities` with the caller's credentials to discover the commands
