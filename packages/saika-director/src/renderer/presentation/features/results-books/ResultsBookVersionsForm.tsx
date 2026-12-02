@@ -25,7 +25,7 @@ interface ResultsBookVersionsFormProps {
   busy: boolean;
   commands: Pick<
     ResultsBookCommands,
-    'generateBook' | 'signBook' | 'prepareBookPdf' | 'finalizeBook' | 'withdrawBook' | 'exportBook'
+    'generateBook' | 'signBook' | 'prepareBookPdf' | 'finalizeBook' | 'withdrawBook' | 'exportBook' | 'downloadStatus'
   >;
 }
 
@@ -154,6 +154,14 @@ export function ResultsBookVersionsForm({ books, currentBookId, busy, commands }
                   )}
                   {book.status !== 'DRAFT' && (
                     <>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={busy}
+                        onClick={() => void commands.downloadStatus(book.id)}
+                      >
+                        Download status notice
+                      </Button>
                       {(['JSON', 'HTML', 'PDF'] as const).map((format) => (
                         <Button
                           key={format}

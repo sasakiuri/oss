@@ -1,7 +1,9 @@
 import { z } from 'zod';
+import type { PublicationStatus } from '@sasakiuri/saika-protocol/v3';
 
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 import { officialSigningEvidenceSchema, officialSigningRequestFields } from './officialSigning.schema';
+import { counterSchema } from './counter.schema';
 import { resultScopeSchema } from './resultScope.schema';
 
 const uuid = z.string().uuid();
@@ -99,6 +101,14 @@ const exportAttempt = z.object({
     .regex(/^[a-f0-9]{64}$/)
     .nullable(),
 });
+const publicationStatus = z.object({
+  publicationId: uuid,
+  statusRevision: counterSchema,
+  currentStatus: z.enum(['CURRENT', 'SUPERSEDED', 'WITHDRAWN']),
+  confirmedAt: z.string().datetime(),
+  headPublicationId: uuid.nullable(),
+}) satisfies z.ZodType<PublicationStatus>;
+export type ResultsBookPublicationStatus = z.infer<typeof publicationStatus>;
 const pdfDigest = z.string().regex(/^[a-f0-9]{64}$/);
 const pdfProof = z.object({
   sha256: pdfDigest,
@@ -175,6 +185,7 @@ export type RecordResultBasisDto = z.infer<typeof recordResultBasis>;
 export type ResultsBookDto = z.infer<typeof book>;
 
 export const resultsBooksContract = defineContract('resultsBooks', {
+  getPublicationStatus: query(z.object({ bookId: uuid }), queryResponseSchema(publicationStatus)),
   getWorkspace: query(z.object({ championshipId: uuid }), queryResponseSchema(workspace)),
   appointOfficial: command(
     z.object({
