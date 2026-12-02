@@ -89,7 +89,15 @@ export const procedureView = deskReceipt.extend({
       .optional(),
     officeCopyDelivery: z
       .object({
-        state: z.enum(['SCHEDULED', 'AWAITING_NOTICE', 'WITHIN_APPROVED_PERIOD', 'EXPIRED', 'REVIEW_REQUIRED']),
+        state: z.enum([
+          'SCHEDULED',
+          'AWAITING_NOTICE',
+          'WITHIN_APPROVED_PERIOD',
+          'EXPIRED',
+          'REVIEW_REQUIRED',
+          'CORRECTION_REQUIRED',
+          'CORRECTION_OVERDUE',
+        ]),
         change: z.object({
           fromDesk: z.string(),
           toDesk: z.string(),
@@ -97,6 +105,14 @@ export const procedureView = deskReceipt.extend({
           validUntil: deskReceipt.shape.enteredAt,
           impact: z.string(),
           recheckCondition: z.string(),
+          correction: z
+            .object({
+              findingDigest: routingPin.shape.manifestDigest,
+              workOrderCaseId: id,
+              responsiblePersonId: id,
+              dueAt: deskReceipt.shape.enteredAt,
+            })
+            .optional(),
           ruleRef: z.object({ edition: z.string(), clause: z.string() }),
           changeDigest: routingPin.shape.manifestDigest,
         }),

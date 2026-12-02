@@ -21,7 +21,12 @@ import { checkOfficeTimetableReview } from './office-timetable-review.mjs';
 import { checkOfficeRosterRuling, checkRosterIssue } from './office-roster-ruling.mjs';
 import { readEntryCategoryCorrection } from './entry-category-correction.mjs';
 import { checkSelectionWithdrawal } from './filed-selection-withdrawal.mjs';
-import { checkOfficeCopyDelivery, officeCopyDeliveryState } from './office-copy-delivery.mjs';
+import {
+  checkOfficeCopyDelivery,
+  officeCopyDeliveryState,
+  officeCopyInspectionTime,
+  verifyOfficeCopyInspection,
+} from './office-copy-delivery.mjs';
 import { applyPaperStay, reconcilePaperStay, stayedEffects } from './paper-effect-stays.mjs';
 import { applyReconsideration } from './reconsideration.mjs';
 import { applyDecisionEffects } from './decision-application.mjs';
@@ -1191,6 +1196,8 @@ export class DeliberationStore {
       'AUTOMATIC_STAY_REVIEW_REQUIRED',
     );
     const now = new Date(this.clock()).toISOString();
+    if (cmd.payload.receipt?.officeCopyInspection)
+      verifyOfficeCopyInspection(this.db, this.blobs, w, actor, decision, cmd.payload.receipt, now);
     if (decision.proposal.effects[0].kind === 'SET_STAY') {
       const outbox = this.#row(w, 'decision-outbox', rid);
       const { source, original, sourceStatus, sourceOutbox, orders } = this.#paperStaySource(
@@ -1714,7 +1721,7 @@ export class DeliberationStore {
       if (external && ctx.policy.officeTimetableRule) throw new ApiError(409, 'OFFICE_TIMETABLE_RULE_REQUIRED');
       checkOfficeRosterRuling(this.db, this.blobs, actor, current, p, ctx.policy, bundle, external);
       checkOfficeTimetableReview(this.db, this.blobs, actor, current, p, policy, external);
-      checkOfficeCopyDelivery(p, policy, manifest, this.clock());
+      checkOfficeCopyDelivery(p, policy, manifest, this.clock(), this.db, w, current);
       requireValue(hasDecisionBasis(p), 'DECISION_BASIS_REQUIRED');
       for (const effect of p.effects) {
         if (effect.kind !== 'MANUAL_OUTCOME_ONLY') continue;
@@ -2092,6 +2099,8 @@ export class DeliberationStore {
     const variation = proposal.effects[0].payload.officeCopyDelivery;
     if (variation) {
       requireValue(this.clock() < Date.parse(variation.validUntil), 'OFFICE_COPY_DELIVERY_CHANGE_INVALID');
+      if (variation.correction)
+        requireValue(this.clock() <= Date.parse(variation.correction.dueAt), 'OFFICE_COPY_CORRECTION_OVERDUE');
       requireValue(
         noticePin.recipientsKnown && noticePin.policy.purpose === 'DECISION_SERVICE',
         'OFFICE_COPY_DELIVERY_NOTICE_REQUIRED',
@@ -2249,7 +2258,15 @@ export class DeliberationStore {
       ...(correction && { latestTranslationCorrectionId: correction.entry_id }),
       ...(status && { decisionEffectStatus: status.effectStatus }),
       ...(variation && {
-        officeCopyDelivery: { state: officeCopyDeliveryState(variation, status, this.clock()), change: variation },
+        officeCopyDelivery: {
+          state: officeCopyDeliveryState(
+            variation,
+            status,
+            this.clock(),
+            variation.correction ? officeCopyInspectionTime(this.db, w, decision) : undefined,
+          ),
+          change: variation,
+        },
       }),
       routePolicyIds: [],
       canLink: false,

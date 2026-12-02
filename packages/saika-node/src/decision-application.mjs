@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { recordRosterDisposition } from './office-roster-ruling.mjs';
+import { officeCopyInspectionTime } from './office-copy-delivery.mjs';
 import { withdrawalBasisCurrent } from './filed-selection-withdrawal.mjs';
 import { confirmEntryApplications } from './entry-decision-application.mjs';
 import { isDeepStrictEqual } from 'node:util';
@@ -352,6 +353,11 @@ function manualOutcome(
     } = effects.find((effect) => effect.effectId === receipt.effectId).payload;
     if (change) {
       const observed = Date.parse(attestation.observedAt);
+      if (change.correction)
+        requireValue(
+          officeCopyInspectionTime(db, cmd.workspaceId, decision) <= observed,
+          'OFFICE_COPY_CORRECTION_REQUIRED',
+        );
       requireValue(
         Date.parse(change.validFrom) <= observed && observed < Date.parse(change.validUntil),
         'OFFICE_COPY_DELIVERY_OUTSIDE_PERIOD',
