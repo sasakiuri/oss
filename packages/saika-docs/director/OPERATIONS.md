@@ -331,6 +331,14 @@ Lane の再起動後、一覧に「Interrupted — official resume required」�
 
 OS が強制再起動した場合は、元の台帳と紙の受付簿を照合してください。バックアップから復元した台帳は、読み取り専用の `RECOVERY_HOLD` で照合に使います。運用中の台帳で受付済みの原票を再送するときは、最初と同じコマンド ID を使います。未受付の原票には、受領後に発行された受付番号を紙の受付簿に記入してください。
 
+機器やソフトウェアの審査資料を照合するには、事務用バックアップで次のコマンドを実行します。`SUBJECT_DIGEST` には審査した版の SHA-256 を `sha256:` 付きで指定してください。
+
+```sh
+node packages/saika-node/src/archive.mjs assessment-papers ARCHIVE CASE_ID SUBJECT_DIGEST --sha256 LEDGER_SHA256
+```
+
+通信、データの解釈、実機検査、大会での承認について、原票と追加提出に記録された報告を別々に確認できます。「NO_REPORT」は、その案件に該当する版の報告がないことを示します。「DIFFERING_REPORTS」がある項目は、受付番号と提出 ID から各報告の原資料を照合してください。接続成功の記録だけが提出された場合、大会での承認は「NO_REPORT」のままです。
+
 受付用 Node を正常終了すると、`lastShutdown` に終了時刻と台帳の保存位置が残ります。`--summary` では、終了時に各会場が受領していた番号と未受領件数を確認できます。再起動後もこの値は終了時点を示します。異常終了後は記録の時刻を確認してください。
 
 受付用 Node の `venue:status` で `streams` を確認します。`persistedThrough` は先頭から連続して保存した番号です。`highestStoredSeq` は台帳に残る最大の番号です。値が異なる場合は、独立して保管したバックアップで欠けた範囲を照合してください。`holds` に `UNRECOVERABLE_RANGE` があると、その相手への送信は保留されます。相手が受領した位置は `receipts` で確認できます。
