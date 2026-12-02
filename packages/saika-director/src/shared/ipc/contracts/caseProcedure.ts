@@ -56,6 +56,18 @@ export const appealNotice = z.object({
       decisionRevision: deskReceipt.shape.caseRevision,
       sourceNoticeId: id.nullable(),
       copyVerificationRefs: deskReceipt.shape.evidenceRefs,
+      copyCorrection: z
+        .object({
+          originalNoticeId: id,
+          authorityPolicyId: id,
+          policyRevision: deskReceipt.shape.caseRevision,
+          changedFields: z
+            .array(z.enum(['findings', 'reasoning']))
+            .min(1)
+            .max(2),
+          reason: z.string().min(1).max(2000),
+        })
+        .optional(),
     })
     .optional(),
   serviceEntry: z
