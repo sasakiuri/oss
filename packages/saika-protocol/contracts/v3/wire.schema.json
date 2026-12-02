@@ -13633,6 +13633,10 @@
         "caseId": {
           "$ref": "#/$defs/Id"
         },
+        "scope": {
+          "$ref": "#/$defs/Scope",
+          "description": "Scope of the individual filing. Reports issued by earlier versions omitted this field."
+        },
         "receiptNumber": {
           "$ref": "#/$defs/Id"
         },
