@@ -13,12 +13,17 @@ import { FeeRegister } from './fee-register.mjs';
 import { OfficialsReports } from './officials-reports.mjs';
 import { TechnicalMeetings } from './technical-meetings.mjs';
 import { VenueStore } from './venue-sync/store.mjs';
+import { withEnrollmentGrants } from './enrollment.mjs';
+import { FinalCertification } from './final-certification.mjs';
+import { NativePublicationReader } from './publication-source.mjs';
 import { ResultCandidates } from './result-candidates.mjs';
 import { VenueResults } from './venue-results.mjs';
 import { acquireWriterLease } from './writer-lease.mjs';
 import { ApiError, problem, readCommand, resourceRef } from './wire.mjs';
 
 const operationsByPermission = {
+  'result-reviewer': ['ApproveCandidate'],
+  'result-publisher': ['CertifyFinalResults'],
   'venue-result-submitter': ['SubmitVenueResult'],
   'candidate-preparer': ['CreateResultCandidate', 'CancelJob'],
   cashier: ['RecordFeeMovement'],
@@ -70,9 +75,12 @@ export class NodeStore {
       this.db = openLedger(config, (db, readOnly) => {
         this.cases = new CaseStore(db, { readOnly });
         this.blobs = new BlobStore(db, { readOnly, quotaBytes: config.blobQuotaBytes });
-        this.venueResults = new VenueResults(db, this.blobs, config);
+        this.venueResults = new VenueResults(db, this.blobs, config, (edition) =>
+          this.certification.venueChanged(edition),
+        );
         this.coverage = new ReceiptCoverage(db, this.blobs, config);
         this.candidates = new ResultCandidates(db, this, readOnly);
+        this.certification = new FinalCertification(this, db, readOnly);
         this.fees = new FeeRegister(db, this.blobs, readOnly);
         this.meetings = new TechnicalMeetings(db, this.blobs, readOnly);
         this.authority = new AuthorityRegistry(db, { readOnly, blobs: this.blobs });
@@ -91,6 +99,7 @@ export class NodeStore {
         });
         if (!readOnly && config.venueSync) this.venue = new VenueStore(db, config.venueSync);
       });
+      if (config.mode === 'ACTIVE') this.published = new NativePublicationReader(config);
       this.candidates.schedule();
     } catch (error) {
       this.close();
@@ -101,6 +110,8 @@ export class NodeStore {
   supportedCommands(principal) {
     if (this.config.mode !== 'ACTIVE') return [];
     const operations = operationsByPermission[principal.permission] ?? [];
+    if (['result-reviewer', 'result-publisher'].includes(principal.permission))
+      return this.certification.assigned(principal) ? operations : [];
     if (principal.permission === 'candidate-preparer') {
       if (this.candidates.assigned(principal)) return operations;
       return this.candidates.list(principal, 'jobs', null, 1).length ? ['CancelJob'] : [];
@@ -160,6 +171,8 @@ export class NodeStore {
   }
 
   checkResultAccess(principal, result) {
+    if (['result-reviewer', 'result-publisher'].includes(principal.permission))
+      this.certification.get(principal, result.resultRef.kind, result.resultRef.id);
     if (principal.permission === 'candidate-preparer') this.candidates.get(principal, 'jobs', result.resultRef.id);
     if (result.operation === 'SubmitVenueResult') this.venueResults.get(principal, result.targetId);
     if (result.operation === 'ConfirmReceiptCoverage') this.coverage.get(principal, result.targetId);
@@ -179,9 +192,19 @@ export class NodeStore {
 
   submit(principal, bytes) {
     const cmd = readCommand(bytes);
-    const { workspaceId, meetId, uploadLifetimeMs } = this.config;
+    const { workspaceId } = this.config;
     if (cmd.workspaceId !== workspaceId) throw new ApiError(404, 'NOT_FOUND');
     if (!this.supportedCommands(principal).includes(cmd.operation)) throw new ApiError(503, 'CAPABILITY_UNAVAILABLE');
+    if (['ApproveCandidate', 'CertifyFinalResults'].includes(cmd.operation))
+      return withEnrollmentGrants(this.config.grants, (grants) => {
+        this.certification.checkGrant(principal, grants);
+        return this.#commitCommand(principal, cmd, bytes, grants);
+      });
+    return this.#commitCommand(principal, cmd, bytes);
+  }
+
+  #commitCommand(principal, cmd, bytes, grants) {
+    const { workspaceId, meetId, uploadLifetimeMs } = this.config;
     const digest = createHash('sha256').update(canonicalizeWireJson(bytes)).digest('hex');
     const measurement =
       cmd.operation === 'CompleteBlobUpload'
@@ -209,7 +232,9 @@ export class NodeStore {
       }
       if (Date.parse(cmd.expiresAt) <= Date.now()) throw new ApiError(410, 'COMMAND_EXPIRED');
       let ref;
-      if (cmd.operation === 'CreateResultCandidate') {
+      if (['ApproveCandidate', 'CertifyFinalResults'].includes(cmd.operation)) {
+        ref = this.certification.apply(principal, cmd, bytes, grants);
+      } else if (cmd.operation === 'CreateResultCandidate') {
         ref = this.candidates.reserve(principal, cmd, bytes);
       } else if (cmd.operation === 'CancelJob') {
         ref = this.candidates.cancel(principal, cmd, bytes);
@@ -265,6 +290,7 @@ export class NodeStore {
         resultRef: ref ?? resourceRef('blob-uploads', cmd.payload.uploadId),
         replayed: false,
       };
+      this.certification.reviewAfterCommand(principal, cmd);
       this.venue?.recordCommand(cmd, ref);
       save(200, result);
       this.db.exec('COMMIT');
@@ -295,6 +321,7 @@ export class NodeStore {
 
   close() {
     try {
+      this.published?.close();
       this.candidates?.close();
       this.db?.close();
     } finally {

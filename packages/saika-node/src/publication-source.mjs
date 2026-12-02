@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { localLedgerPath } from './ledger-location.mjs';
+import { candidateChunks } from './result-candidates.mjs';
 import { ApiError, validateRecord } from './wire.mjs';
 
 function fileIdentity(database) {
@@ -56,10 +57,14 @@ export function publicationStatusResponse(source, meetId, publicationId, conditi
     throw new ApiError(503, 'PUBLICATION_SOURCE_UNAVAILABLE');
   }
   if (!row) throw new ApiError(404, 'NOT_FOUND');
+  return statusResponse(source.fileIdentity, meetId, publicationId, row, conditional);
+}
+
+function statusResponse(identity, meetId, publicationId, row, conditional) {
   const value = validateRecord('PublicationStatus', { ...row, confirmedAt: new Date().toISOString() });
   // confirmedAt is a fresh observation time. The weak validator covers the complete publication state.
   const hash = createHash('sha256')
-    .update(JSON.stringify([source.fileIdentity, meetId, publicationId, value.currentStatus, value.headPublicationId]))
+    .update(JSON.stringify([identity, meetId, publicationId, value.currentStatus, value.headPublicationId]))
     .digest('hex');
   const opaque = '"' + hash + '-r' + value.statusRevision + '"';
   const etag = 'W/' + opaque;
@@ -68,6 +73,50 @@ export function publicationStatusResponse(source, meetId, publicationId, conditi
   const notModified =
     header === '*' || (list && [...header.matchAll(/(?:W\/)?("[^"]*")/g)].some((match) => match[1] === opaque));
   return { value, etag, notModified };
+}
+
+// Serve sealed publications from a separate query-only connection. Reader requests never enter the command transaction.
+export class NativePublicationReader {
+  constructor(config) {
+    this.config = config;
+    this.db = new DatabaseSync(config.database, { readOnly: true });
+    this.db.exec('PRAGMA query_only=ON; PRAGMA trusted_schema=OFF');
+  }
+
+  read(id, kind, conditional) {
+    const { workspaceId, meetId } = this.config;
+    const row = this.db
+      .prepare(
+        `SELECT f.job, e.head, e.state,CAST(e.revision AS TEXT) AS revision
+      FROM final_certifications f JOIN result_publication_series s ON s.workspace=f.workspace AND s.scope=f.scope
+      JOIN result_publication_outbox e ON e.workspace=s.workspace AND e.scope=s.scope AND e.revision=s.publication_revision
+      WHERE f.workspace=? AND f.id=?`,
+      )
+      .get(workspaceId, id);
+    if (!row) return null;
+    if (kind === 'status')
+      return statusResponse(
+        workspaceId,
+        meetId,
+        id,
+        {
+          publicationId: id,
+          statusRevision: row.revision,
+          headPublicationId: row.head,
+          currentStatus: row.head === id ? row.state : 'SUPERSEDED',
+        },
+        conditional,
+      );
+    const candidate = JSON.parse(
+      this.db.prepare('SELECT record FROM result_candidates WHERE job=?').get(row.job).record,
+    );
+    if (kind === 'content') return candidate;
+    return { size: Number(candidate.artifacts[0].sizeBytes), chunks: candidateChunks(this.db, row.job) };
+  }
+
+  close() {
+    this.db.close();
+  }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

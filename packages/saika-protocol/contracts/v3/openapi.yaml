@@ -1279,6 +1279,62 @@ paths:
         '422': *id009
         '429': *id010
         '503': *id011
+  /resources/candidate-approvals/{id}:
+    get:
+      operationId: getCandidateApprovalRecord
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Authorized resource; status ETag includes revision; content
+            immutable
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/CandidateApprovalRecord
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /resources/final-certifications/{id}:
+    get:
+      operationId: getFinalCertificationRecord
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Authorized resource; status ETag includes revision; content
+            immutable
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/FinalCertificationRecord
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
   /resources/jobs/{id}:
     get:
       operationId: getResourcesJobsByid
@@ -1346,6 +1402,34 @@ paths:
       responses:
         '200':
           description: Frozen rendered candidate document.
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /publications/{id}/document:
+    get:
+      operationId: getPublishedResultDocument
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Approved document for an enrolled meet reader.
           content:
             application/octet-stream:
               schema:
@@ -1715,6 +1799,8 @@ paths:
           - blocking-conditions
           - interpretations
           - result-candidates
+          - final-certifications
+          - candidate-approvals
           - jobs
           - rules
           - readiness

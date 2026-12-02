@@ -378,14 +378,14 @@ test('every operation marked implemented is reachable under the scoped records-s
       store.supportedCommands({
         ...principal,
         permission,
-        ...(permission === 'candidate-preparer' && {
+        ...(['candidate-preparer', 'result-reviewer', 'result-publisher', 'venue-result-submitter'].includes(
+          permission,
+        ) && {
           scopeId,
           scopeDigest: receiptScopeKey(scope),
-          prepareCandidates: true,
         }),
+        ...(permission === 'candidate-preparer' && { prepareCandidates: true }),
         ...(permission === 'venue-result-submitter' && {
-          scopeId,
-          scopeDigest: receiptScopeKey(scope),
           venueId: venue.venueId,
           sourceEpoch: venue.sourceEpoch,
         }),

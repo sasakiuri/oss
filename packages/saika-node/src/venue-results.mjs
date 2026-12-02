@@ -63,7 +63,8 @@ function registers(config) {
 }
 
 export class VenueResults {
-  constructor(db, blobs, config) {
+  constructor(db, blobs, config, onSubmission) {
+    this.onSubmission = onSubmission;
     this.db = db;
     this.blobs = blobs;
     this.config = config;
@@ -113,7 +114,7 @@ export class VenueResults {
       actor.meetId === this.config.meetId &&
       actor.scopeId === scopeId &&
       actor.scopeDigest === plan.scopeDigest &&
-      (actor.permission === 'candidate-preparer' ||
+      (['candidate-preparer', 'result-reviewer', 'result-publisher'].includes(actor.permission) ||
         (actor.permission === 'venue-result-submitter' &&
           !!actor.sourceEpoch &&
           plan.byVenue.get(actor.venueId)?.sourceEpoch === actor.sourceEpoch))
@@ -344,6 +345,7 @@ export class VenueResults {
       } else if (result) addQualification.run(workspaceId, resultRevisionId, JSON.stringify(result));
       member.run(workspaceId, submissionId, entryId, resultRevisionId);
     }
+    this.onSubmission?.(record);
     return ref;
   }
   get(actor, id) {
@@ -384,7 +386,11 @@ export class VenueResults {
       .map((r) => r.id);
   }
   page(actor, scopeId, params) {
-    requireValue(this.assigned(actor, scopeId), 'NOT_FOUND', 404);
+    requireValue(
+      ['candidate-preparer', 'venue-result-submitter'].includes(actor.permission) && this.assigned(actor, scopeId),
+      'NOT_FOUND',
+      404,
+    );
     requireValue(this.config.mode === 'ACTIVE', 'VENUE_RESULTS_UNAVAILABLE', 503);
     for (const key of params.keys()) {
       requireValue(['from', 'snapshot'].includes(key) && params.getAll(key).length === 1, 'INVALID_VENUE_PAGE', 400);
