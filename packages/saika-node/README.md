@@ -1653,6 +1653,13 @@ The report records the archive, list and published document digests. A tie spann
 too few ranked entrants or missing terms returns `OFFICIAL_REVIEW_REQUIRED`. A list inconsistent
 with the recorded places returns `FILED_LIST_DIFFERS`. Both need review and exit with status 2.
 
+With `--check-current`, the reader also checks the publication status at the
+archived cutoff. If a correction is pending or the source edition has been
+replaced, the command exits with status 2 and preserves the original assessment.
+When the replacement is a current final edition, the response also compares the same
+submitted list against its ranks and adopted selection terms. File both assessments
+with the selection review case, even if the listed entrants still match.
+
 When the filed sheet also specifies opening scores for a subsequent round, include
 `nextRound.roundId` and one `nextRound.openingScores` row per selected entry. Each row has
 `entryId` and `initialScoreX10` in tenths of a point. Configure `archivedSelection.openingScoreRules`

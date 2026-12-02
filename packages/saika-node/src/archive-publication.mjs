@@ -3,6 +3,7 @@ import { createHash, createPublicKey } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { isDeepStrictEqual } from 'node:util';
+import { readNativePublicationHead } from './publication-source.mjs';
 import { reviewFiledSelection, reviewFiledOpeningScores } from './archived-selection.mjs';
 import { readQualificationRows, reportLines } from './qualification-table.mjs';
 import { compareArchivedRules } from './archive-rule-comparison.mjs';
@@ -186,21 +187,59 @@ export function comparePublicationRules(db, identity, publicationId, policyBytes
   return compareArchivedRules(db, r, cut, artifact, policyBytes);
 }
 
-export function checkArchivedSelection(db, identity, listBytes) {
+export function checkArchivedSelection(db, identity, listBytes, checkCurrent = false) {
   const list = validateRecord('FiledSelectionList', parseWireJson(listBytes));
-  const { r, cut, rules, artifact } = readIssuedPublication(db, identity, list.publicationId);
+  const filedListDigest = 'sha256:' + createHash('sha256').update(listBytes).digest('hex');
+  const original = readIssuedPublication(db, identity, list.publicationId);
   check(
-    r.scope === list.scopeId && artifact.digest === list.documentDigest,
+    original.r.scope === list.scopeId && original.artifact.digest === list.documentDigest,
     'selection list cites a different scope or issued document',
   );
+  const filedAssessment = assessSelection(db, list, original, filedListDigest);
+  if (!checkCurrent) return filedAssessment;
+  const head = readNativePublicationHead(db, identity.workspaceId, list.publicationId);
+  if (!head)
+    return {
+      filedListDigest,
+      filedAssessment,
+      state: 'OFFICIAL_REVIEW_REQUIRED',
+      reason: 'ARCHIVED_PUBLICATION_STATUS_UNKNOWN',
+    };
+  const archivedStatus = {
+    headPublicationId: head.head,
+    headState: head.state,
+    statusRevision: head.revision,
+    currentStatus: head.head === list.publicationId ? head.state : 'SUPERSEDED',
+  };
+  if (head.state !== 'CURRENT')
+    return {
+      filedListDigest,
+      filedAssessment,
+      archivedStatus,
+      state: 'OFFICIAL_REVIEW_REQUIRED',
+      reason: head.state === 'REVIEW_REQUIRED' ? 'ARCHIVED_PUBLICATION_UNDER_REVIEW' : 'NO_CURRENT_ISSUED_STANDINGS',
+    };
+  if (head.head === list.publicationId) return { ...filedAssessment, archivedStatus };
+  const latest = readIssuedPublication(db, identity, head.head);
+  check(latest.r.scope === list.scopeId, 'the archived head belongs to a different scope');
+  const pending = { filedListDigest, filedAssessment, archivedStatus, state: 'OFFICIAL_REVIEW_REQUIRED' };
+  if (latest.cut.purpose !== 'FINAL_RESULTS') return { ...pending, reason: 'ARCHIVED_HEAD_IS_NOT_FINAL' };
+  return {
+    ...pending,
+    reason: 'FILED_SELECTION_SOURCE_REPLACED',
+    latestAssessment: assessSelection(db, list, latest, filedListDigest),
+  };
+}
+
+function assessSelection(db, list, { r, cut, rules, artifact }, filedListDigest) {
   check(cut.purpose === 'FINAL_RESULTS', 'selection review requires issued final standings');
   const basis = {
-    publicationId: list.publicationId,
+    publicationId: r.publication,
     scopeId: r.scope,
     edition: r.edition,
     issuedDocumentDigest: artifact.digest,
     sourceCutDigest: cut.cutDigest,
-    filedListDigest: 'sha256:' + createHash('sha256').update(listBytes).digest('hex'),
+    filedListDigest,
   };
   let terms;
   for (const dep of rules) {

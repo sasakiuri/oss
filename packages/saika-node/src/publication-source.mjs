@@ -102,6 +102,17 @@ function statusResponse(identity, meetId, publicationId, row, conditional) {
   return { value, etag, notModified };
 }
 
+export function readNativePublicationHead(db, workspaceId, id) {
+  return db
+    .prepare(
+      `SELECT f.job, e.head, e.state,CAST(e.revision AS TEXT) AS revision
+      FROM final_certifications f JOIN result_publication_series s ON s.workspace=f.workspace AND s.scope=f.scope
+      JOIN result_publication_outbox e ON e.workspace=s.workspace AND e.scope=s.scope AND e.revision=s.publication_revision
+      WHERE f.workspace=? AND f.id=?`,
+    )
+    .get(workspaceId, id);
+}
+
 // Serve sealed publications from a separate query-only connection. Reader requests never enter the command transaction.
 export class NativePublicationReader {
   constructor(config) {
@@ -112,14 +123,7 @@ export class NativePublicationReader {
 
   read(id, kind, conditional) {
     const { workspaceId, meetId } = this.config;
-    const row = this.db
-      .prepare(
-        `SELECT f.job, e.head, e.state,CAST(e.revision AS TEXT) AS revision
-      FROM final_certifications f JOIN result_publication_series s ON s.workspace=f.workspace AND s.scope=f.scope
-      JOIN result_publication_outbox e ON e.workspace=s.workspace AND e.scope=s.scope AND e.revision=s.publication_revision
-      WHERE f.workspace=? AND f.id=?`,
-      )
-      .get(workspaceId, id);
+    const row = readNativePublicationHead(this.db, workspaceId, id);
     if (!row) return null;
     if (kind === 'status')
       return statusResponse(
