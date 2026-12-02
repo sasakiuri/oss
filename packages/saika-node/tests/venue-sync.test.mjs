@@ -790,6 +790,13 @@ test(
         );
         if (i === 0) {
           const venue = JSON.parse(readFileSync(filename, 'utf8'));
+          const endpoint = 'wss://venue.example/mqtt';
+          writeFileSync(filename, JSON.stringify({ ...venue, broker: endpoint }));
+          assert.equal(readVenueConfig(filename, f.configs[i]).broker, endpoint);
+          for (const broker of ['ws://venue.example/mqtt', 'mqtts://venue.example/mqtt', endpoint + '?token=1']) {
+            writeFileSync(filename, JSON.stringify({ ...venue, broker }));
+            assert.throws(() => readVenueConfig(filename, f.configs[i]), /broker/i);
+          }
           for (const conflict of [{ workspaceId: randomUUID() }, { meetId: randomUUID() }]) {
             writeFileSync(filename, JSON.stringify({ ...venue, peers: [{ ...venue.peers[0], ...conflict }] }));
             assert.throws(() => readVenueConfig(filename, f.configs[i]), /peer belongs to another workspace or meet/i);
