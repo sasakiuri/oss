@@ -40,7 +40,7 @@ pattern write saika/v3/WORKSPACE_UUID/venues/+/from/%u/+
 pattern read saika/v3/WORKSPACE_UUID/venues/%u/from/+/+
 ```
 
-Check progress locally. The summary gives each recorded stream's durable position, verified outbound acknowledgments and holds. For each stream, `persistedThrough` is the last sequence stored continuously from 1, and `highestStoredSeq` is the largest sequence present. If those values differ, inspect the missing range against an independent archive. An `UNRECOVERABLE_RANGE` hold preserves the last acknowledged position until the operators reconcile the missing markers. The optional query pages through markers of the peer's currently enrolled epoch.
+Check progress locally. The summary gives each recorded stream's durable position, verified outbound acknowledgments and holds. For each stream, `persistedThrough` is the last sequence stored continuously from 1, and `highestStoredSeq` is the largest sequence present. If those values differ, inspect the missing range against an independent archive. An `UNRECOVERABLE_RANGE` hold preserves the last acknowledged position until the operators reconcile the missing markers. A `STORE_REGRESSION` hold at reconnection means the receiver is missing a marker that the sender already counted as received. Compare the sender’s receipt with the receiver’s contiguous position. The optional query pages through markers of the peer's currently enrolled epoch.
 
 ```sh
 npm run venue:status -w @sasakiuri/saika-node -- --config /venue/node.json

@@ -244,6 +244,85 @@ test('a missing range in the retained register holds delivery and reports only t
   assert.equal(tailOnly.highestStoredSeq, '4');
 });
 
+test('resuming after an acknowledged filing detects a hole even when a later marker survives', (t) => {
+  const f = context(t);
+  const source = f.stores[0].venue;
+  for (let i = 1; i <= 3; i++) {
+    source.enqueue({ caseId: randomUUID(), receiptNumber: randomUUID(), caseRevision: '1', caseDigest: digest(i) });
+  }
+  const original = network(f);
+  original.start();
+  original.pop('record');
+  original.pop('receipt');
+  original.pop('record');
+  original.pop('receipt');
+  const third = original.pop('record', false);
+  const first = original.transcript.find((frame) => frame.kind === 'record');
+  assert.equal(source.ack(f.A, f.B).persistedThrough, '2');
+
+  // A separate receiver fixture retains the first and third envelopes. The sender still holds receipt 2.
+  f.configs[1].database = join(f.dir, 'partial-receiver.sqlite');
+  f.reopen();
+  const receiver = f.stores[1].venue;
+  for (const frame of [first, third]) {
+    receiver.insert(f.A, BigInt(frame.body.seq), frame.body.record, frame.body.eventDigest, frame.bytes);
+  }
+  const resumed = network(f);
+  resumed.x[0].tick();
+  assert.equal(resumed.pop('hello').body.fromSeq, '3');
+  resumed.pop('challenge');
+  resumed.pop('proof');
+  assert.equal(resumed.pop('reject').body.code, 'STORE_REGRESSION');
+  assert.deepEqual(resumed.frames, []);
+  f.reopen();
+  for (const { venue } of f.stores) assert.equal(venue.holdReason(f.A, f.B), 'STORE_REGRESSION');
+  assert.equal(f.stores[0].venue.ack(f.A, f.B).persistedThrough, '2');
+  assert.equal(f.stores[1].venue.event(f.A, 3n).digest, third.body.eventDigest);
+});
+
+test('older retained markers are indexed by epoch and gap fills roll back with the original records', (t) => {
+  const f = context(t);
+  const statusPath = join(f.dir, 'receiver.json');
+  writeFileSync(statusPath, JSON.stringify({ ...f.configs[1], venueSync: undefined }));
+  const marker = {
+    type: 'CASE_REGISTER',
+    caseId: randomUUID(),
+    receiptNumber: randomUUID(),
+    caseDigest: digest('fixture filing'),
+  };
+  function retain(sender, seq) {
+    const record = { ...marker, caseRevision: String(seq) };
+    f.stores[1].venue.insert(sender, BigInt(seq), record, digest(record));
+  }
+  function progress() {
+    const stream = venueStatus(statusPath).streams.find((row) => row.node === f.A.id);
+    return [stream.persistedThrough, stream.highestStoredSeq];
+  }
+  // Recreate the previous schema in this separate receiver database before adding its retained records.
+  f.stores[1].db.exec('DROP TRIGGER extend_venue_ranges; DROP TABLE venue_ranges');
+  for (const seq of [1, 4, 5, 7]) retain(f.A, seq);
+  retain(f.B, 2);
+  assert.deepEqual(progress(), ['1', '7']);
+  f.reopen();
+  assert.deepEqual(progress(), ['1', '7']);
+  const { db, venue } = f.stores[1];
+  db.exec('BEGIN');
+  retain(f.A, 2);
+  retain(f.A, 3);
+  assert.equal(venue.frontier(f.A), 5n);
+  db.exec('ROLLBACK');
+  assert.equal(venue.frontier(f.A), 1n);
+  assert.equal(venue.event(f.A, 2n), undefined);
+  retain(f.A, 3);
+  retain(f.A, 6);
+  assert.deepEqual(progress(), ['1', '7']);
+  retain(f.A, 2);
+  assert.deepEqual(progress(), ['7', '7']);
+  assert.equal(venue.frontier(f.B), 0n);
+  f.reopen();
+  assert.deepEqual(progress(), ['7', '7']);
+});
+
 test('local filing continues through thirty simulated offline minutes and during register catch-up', (t) => {
   const f = context(t);
   const n = network(f);
