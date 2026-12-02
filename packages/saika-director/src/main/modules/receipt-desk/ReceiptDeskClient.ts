@@ -55,7 +55,7 @@ export class ReceiptDeskClient {
   async status() {
     const result = await this.connection.capabilities();
     return {
-      context: this.context,
+      context: { ...this.context, profileId: result.profileId },
       profileId: result.profileId,
       mode: result.mode,
       canLinkAppeal: result.mode === 'ACTIVE' && result.supportedCommands.includes('RecordAppealReceipt'),
