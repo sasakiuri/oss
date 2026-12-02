@@ -4,7 +4,7 @@ import { basename } from 'node:path';
 
 import { BrowserWindow, dialog } from 'electron';
 
-import { writeFileAtomic } from '@/main/shared-infra/files/writeFileAtomic';
+import { writeFileAtomic, type FileCommitGuard } from '@/main/shared-infra/files/writeFileAtomic';
 
 import {
   ResultsBookPdfRenderError,
@@ -33,25 +33,32 @@ export class ElectronResultsBookDocumentExporter implements IResultsBookDocument
     return { bytes, rendererDigest };
   }
 
-  savePdf(bytes: Buffer, suggestedName: string): Promise<ResultsBookExportResult> {
-    return this.save('PDF', suggestedName, () => bytes);
+  savePdf(bytes: Buffer, suggestedName: string, commit?: FileCommitGuard): Promise<ResultsBookExportResult> {
+    return this.save('PDF', suggestedName, () => bytes, commit);
   }
 
   async export(
     document: Readonly<Record<string, unknown>>,
     format: ResultsBookDocumentFormat,
     suggestedName: string,
+    commit?: FileCommitGuard,
   ): Promise<ResultsBookExportResult> {
-    return this.save(format, suggestedName, () => {
-      const html = renderResultsBookHtml(document);
-      return format === 'HTML' ? Buffer.from(html, 'utf8') : renderPdf(html);
-    });
+    return this.save(
+      format,
+      suggestedName,
+      () => {
+        const html = renderResultsBookHtml(document);
+        return format === 'HTML' ? Buffer.from(html, 'utf8') : renderPdf(html);
+      },
+      commit,
+    );
   }
 
   private async save(
     format: ResultsBookDocumentFormat,
     suggestedName: string,
     contentForFile: () => Buffer | Promise<Buffer>,
+    commit?: FileCommitGuard,
   ): Promise<ResultsBookExportResult> {
     const destination = await dialog.showSaveDialog({
       title: `Export Results Book ${format}`,
@@ -60,7 +67,7 @@ export class ElectronResultsBookDocumentExporter implements IResultsBookDocument
     });
     if (destination.canceled || !destination.filePath) return { status: 'CANCELLED' };
     const content = await contentForFile();
-    await writeFileAtomic(destination.filePath, content);
+    await writeFileAtomic(destination.filePath, content, undefined, commit);
     return {
       status: 'COMPLETED',
       path: destination.filePath,

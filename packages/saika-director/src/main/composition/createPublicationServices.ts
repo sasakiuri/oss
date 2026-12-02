@@ -61,7 +61,9 @@ import type { CompetitionServices } from './createCompetitionServices';
 import type { EvidenceServices } from './createEvidenceServices';
 import type { OperatorServices } from './createOperatorServices';
 
-type PublicationServicesDependencies = Pick<
+type PublicationServicesDependencies = {
+  bookPublicationChanged: (championshipId: string, bookId: string) => void;
+} & Pick<
   ServiceRegistry,
   | 'resultVerificationRepository'
   | 'queryBus'
@@ -88,6 +90,7 @@ type PublicationServicesDependencies = Pick<
 
 /** Composes publication services from explicit dependencies. */
 export function createPublicationServices({
+  bookPublicationChanged,
   resultVerificationRepository,
   queryBus,
   qualificationResultsReader,
@@ -209,6 +212,7 @@ export function createPublicationServices({
     undefined,
     new ElectronResultsBookDocumentExporter(),
     officialSigningPolicy,
+    bookPublicationChanged,
   );
   const finalResultDeclarationService = new FinalResultDeclarationService(
     finalResultDeclarationRepository,

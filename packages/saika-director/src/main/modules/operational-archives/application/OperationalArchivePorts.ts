@@ -1,9 +1,11 @@
+import type { FileCommitGuard } from '@/main/shared-infra/files/writeFileAtomic';
+
 export interface ArchiveFileGateway {
   chooseEvidenceDestination(suggestedFileName: string): Promise<string | null>;
   chooseResultsBookDestination(suggestedFileName: string): Promise<string | null>;
   chooseBackupDestination(suggestedFileName: string): Promise<string | null>;
   chooseRestoreSource(): Promise<string | null>;
-  writeUtf8Atomic(destination: string, content: string): Promise<void>;
+  writeUtf8Atomic(destination: string, content: string, commit?: FileCommitGuard): Promise<void>;
 }
 
 export interface DatabaseBackupInspection {

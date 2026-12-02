@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+import type { FileCommitGuard } from '@/main/shared-infra/files/writeFileAtomic';
+
 export type ResultsBookDocumentFormat = 'HTML' | 'PDF';
 export type ResultsBookExportResult =
   | { readonly status: 'CANCELLED' }
@@ -10,6 +12,12 @@ export type ResultsBookExportResult =
       readonly sha256: string;
     };
 
+export class BookDistributionStopped extends Error {
+  constructor() {
+    super('This Results Book has been withdrawn or superseded');
+  }
+}
+
 export class ResultsBookPdfRenderError extends Error {
   constructor(cause: unknown) {
     super('The PDF could not be generated.', { cause });
@@ -18,7 +26,7 @@ export class ResultsBookPdfRenderError extends Error {
 
 /** Only these descriptions may be copied to the edition history. System errors can contain private paths. */
 export function describeBookExportFailure(error: unknown): string {
-  if (error instanceof ResultsBookPdfRenderError) return error.message;
+  if (error instanceof ResultsBookPdfRenderError || error instanceof BookDistributionStopped) return error.message;
   if (error instanceof Error && 'code' in error) {
     switch (error.code) {
       case 'EACCES':
@@ -37,10 +45,11 @@ export function describeBookExportFailure(error: unknown): string {
 /** Receives the same certified snapshot used by JSON export. Owns no scoring or certification policy. */
 export interface IResultsBookDocumentExporter {
   renderPdf(document: Readonly<Record<string, unknown>>): Promise<{ bytes: Buffer; rendererDigest: string }>;
-  savePdf(bytes: Buffer, suggestedName: string): Promise<ResultsBookExportResult>;
+  savePdf(bytes: Buffer, suggestedName: string, commit?: FileCommitGuard): Promise<ResultsBookExportResult>;
   export(
     document: Readonly<Record<string, unknown>>,
     format: ResultsBookDocumentFormat,
     suggestedName: string,
+    commit?: FileCommitGuard,
   ): Promise<ResultsBookExportResult>;
 }
