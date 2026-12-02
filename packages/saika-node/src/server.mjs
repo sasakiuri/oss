@@ -79,6 +79,7 @@ function visibleResources(store, kind, principal) {
       'ballot-cuts',
       'individual-reviews',
       'decisions',
+      'external-verifications',
       'decision-status',
       'consultations',
       'notices',

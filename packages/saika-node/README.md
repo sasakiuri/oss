@@ -251,6 +251,44 @@ reported to have decided, the claimed time and its basis, and a summary in
 and command for each witness account. The clerk can read both accounts in
 Director's case history while their authenticity is under review.
 
+To adopt a paper or oral ruling on an admitted office case, freeze the case record
+with all witness accounts and submissions. Keep conflicting accounts in the cut.
+An assigned `procedure-official` with a current `VerifyExternalDecision`
+appointment reviews the original, its authenticity, the deciding members, any
+required consultations, the adopted rules, the affected case and prior service.
+Use someone independent of the source recorder and the historical decision makers.
+Leave the accounts on file if the evidence cannot establish the ruling.
+
+Submit `VerifyExternalDecision` against the case ID with the selected entry's
+`externalRecordId`, a new `proposedDecisionId`, and the historical
+`authorityPolicyId`. The `proposal` must identify the frozen record, the
+historical rule manifest and policy, the reasons for accepting the selected
+account, and the office effect. Upload the supporting documents under the
+reviewer's principal and include their references in `historicalAppointmentEvidence`
+and `authenticityEvidence`.
+
+The local approval binds the exact payload digest and names the reviewer as
+`verifiedByPersonId`. In its `externalDecisionReview`, record the following.
+
+- Identify the source recorder and the reviewer's active appointment in
+  `sourceRecorderPersonId` and `verifierAppointment`. Each appointment reference
+  contains an `appointmentId` and its `generation`.
+- Give the historical `policyRevision`, the supporting `applicableRuleEvidenceRefs`,
+  and the evidenced interval from `decisionFrom` through `decisionThrough`.
+  All deciding and consulted appointments must cover the whole interval. Put them
+  in `decidingAppointments` and `consultedAppointments`. Preserve an unknown
+  original decision time as null.
+- Include every external account from the cut in `reviewedExternalRecordIds`.
+  Set `noticeStatus` to `DOCUMENTED` with `noticeEvidenceRefs` for earlier
+  service, or to `NOT_DOCUMENTED` when the available material does not establish service.
+
+On acceptance, open the returned decision and its
+`/api/v3/resources/external-verifications/{externalVerificationId}` record.
+The decision preserves the historical deciders and the reported time. The
+verification identifies the current reviewer and the source documents. Record
+application and service through the usual commands. For an unknown decision
+time, service can be recorded from the end of the verified decision interval.
+
 For a written eligibility or classification notice, file it under the matching
 case route. Copy the issuing body, notice reference, subject and effective date
 from the notice into the summary. Use the issue time for `claimedDecisionTime`.

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { verifyExternalRuling } from './support/external-ruling.mjs';
 import { verifyCaseCustody } from './support/case-custody.mjs';
 import { verifyOfflineDeskGrants } from './support/offline-desk-grants.mjs';
 import { verifyOfficialsReports } from './support/officials-reports.mjs';
@@ -72,7 +73,7 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
     database: 'test.db',
     grants: 'grants.json',
     authorityApprovals: 'approvals.json',
-    blobQuotaBytes: 2048,
+    blobQuotaBytes: 4096,
     uploadLifetimeMs: 600000,
   };
   const start = async (mode) => {
@@ -335,6 +336,13 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
   await t.test('individual ruling, panel challenge, appeal, handover and manual reconciliation over mTLS', async () => {
     handover = await verifyReferralHearing({ call, command, send, grant, saveGrants, approve, refs, config });
   });
+  let external;
+  await t.test(
+    'independent review of a historical paper decision over mTLS, including application and service',
+    async () => {
+      external = await verifyExternalRuling({ dir, grant, call, send, saveGrants, command, approve, refs, handover });
+    },
+  );
   await t.test('hands an unresolved office case to its appointed custodian using separate credentials', (subtest) =>
     verifyCaseCustody(subtest, { dir, call, saveGrants, refs, handover }),
   );
@@ -675,6 +683,8 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
         }
       }
       for (const [actor, url, expected] of [
+        [external.reviewer, external.auditPath, external.audit],
+        [external.reviewer, external.decisionPath, external.decision],
         [athlete.registrar, athlete.url, athlete.record],
         [delegation.registrar, delegation.url, delegation.original],
         [delegation.recorder, delegation.filedUrl, delegation.filed],

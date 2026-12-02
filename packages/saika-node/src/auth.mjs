@@ -85,13 +85,16 @@ export function identify(req, config) {
       req.headers['if-saika-person'] !== grant.personId)
   )
     throw new ApiError(412, 'PERSON_CHANGED');
-  const authorityApprovals =
-    ['authority-registrar', 'evidence-custodian', 'cashier'].includes(grant.permission) && config.authorityApprovals
-      ? JSON.parse(readFileSync(config.authorityApprovals, 'utf8'))
-      : [];
+  let approvals;
   return {
     ...grantTerms(grant),
-    authorityApprovals,
+    get authorityApprovals() {
+      return (approvals ??=
+        ['authority-registrar', 'evidence-custodian', 'cashier', 'procedure-official'].includes(grant.permission) &&
+        config.authorityApprovals
+          ? JSON.parse(readFileSync(config.authorityApprovals, 'utf8'))
+          : []);
+    },
     principalId: grant.principalId,
     workspaceId: grant.workspaceId,
     meetId: grant.meetId,

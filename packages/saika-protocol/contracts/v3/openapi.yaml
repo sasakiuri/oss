@@ -539,6 +539,33 @@ paths:
         '403': *id003
         '404': *id004
         '503': *id011
+  /resources/external-verifications/{id}:
+    get:
+      operationId: getExternalVerificationById
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Independent verification of a retained external ruling and historical authority.
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/ExternalDecisionVerification
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
   /resources/delegations/{id}:
     get:
       operationId: getDelegationById
@@ -1389,6 +1416,7 @@ paths:
           - report-dispatches
           - technical-meetings
           - delegations
+          - external-verifications
           - fee-movements
           - evidence-holds
           - decision-proposals

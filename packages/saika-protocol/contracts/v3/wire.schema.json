@@ -1606,20 +1606,7 @@
         "appointmentGenerations": {
           "type": "array",
           "items": {
-            "type": "object",
-            "properties": {
-              "appointmentId": {
-                "$ref": "#/$defs/Id"
-              },
-              "generation": {
-                "$ref": "#/$defs/Counter"
-              }
-            },
-            "required": [
-              "appointmentId",
-              "generation"
-            ],
-            "additionalProperties": false
+            "$ref": "#/$defs/AppointmentGenerationRef"
           },
           "minItems": 1,
           "maxItems": 32
@@ -14108,6 +14095,213 @@
         "verifiedByPersonId",
         "recordedByPrincipalId",
         "recordedAt"
+      ],
+      "additionalProperties": false
+    },
+    "ExternalDecisionReview": {
+      "type": "object",
+      "properties": {
+        "sourceRecorderPersonId": {
+          "$ref": "#/$defs/Id"
+        },
+        "verifierAppointment": {
+          "$ref": "#/$defs/AppointmentGenerationRef"
+        },
+        "policyRevision": {
+          "$ref": "#/$defs/Counter"
+        },
+        "decisionFrom": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "decisionThrough": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "decidingAppointments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AppointmentGenerationRef"
+          },
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true
+        },
+        "consultedAppointments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AppointmentGenerationRef"
+          },
+          "minItems": 0,
+          "maxItems": 32,
+          "uniqueItems": true
+        },
+        "reviewedExternalRecordIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "minItems": 1,
+          "maxItems": 10000,
+          "uniqueItems": true
+        },
+        "noticeStatus": {
+          "enum": [
+            "DOCUMENTED",
+            "NOT_DOCUMENTED"
+          ]
+        },
+        "noticeEvidenceRefs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "minItems": 0,
+          "maxItems": 64,
+          "uniqueItems": true
+        },
+        "applicableRuleEvidenceRefs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "minItems": 1,
+          "maxItems": 64,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "sourceRecorderPersonId",
+        "verifierAppointment",
+        "policyRevision",
+        "decisionFrom",
+        "decisionThrough",
+        "decidingAppointments",
+        "consultedAppointments",
+        "reviewedExternalRecordIds",
+        "noticeStatus",
+        "noticeEvidenceRefs",
+        "applicableRuleEvidenceRefs"
+      ],
+      "additionalProperties": false
+    },
+    "ExternalDecisionVerification": {
+      "type": "object",
+      "properties": {
+        "verificationId": {
+          "$ref": "#/$defs/Id"
+        },
+        "caseId": {
+          "$ref": "#/$defs/Id"
+        },
+        "externalRecordId": {
+          "$ref": "#/$defs/Id"
+        },
+        "decisionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "sourceRecorderPrincipalId": {
+          "$ref": "#/$defs/Id"
+        },
+        "verifiedByPrincipalId": {
+          "$ref": "#/$defs/Id"
+        },
+        "verifiedByPersonId": {
+          "$ref": "#/$defs/Id"
+        },
+        "authorityId": {
+          "$ref": "#/$defs/Id"
+        },
+        "documentDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "sourceRecordDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "proposalDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "verifiedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "verificationMethod": {
+          "$ref": "#/$defs/Reason"
+        },
+        "review": {
+          "$ref": "#/$defs/ExternalDecisionReview"
+        },
+        "historicalAppointmentEvidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "minItems": 1,
+          "maxItems": 64,
+          "uniqueItems": true
+        },
+        "authenticityEvidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "minItems": 1,
+          "maxItems": 64,
+          "uniqueItems": true
+        },
+        "verificationEvidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "minItems": 1,
+          "maxItems": 64,
+          "uniqueItems": true
+        },
+        "reviewingManifestDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "reviewingPolicyId": {
+          "$ref": "#/$defs/Id"
+        },
+        "reviewingPolicyRevision": {
+          "$ref": "#/$defs/Counter"
+        }
+      },
+      "required": [
+        "verificationId",
+        "caseId",
+        "externalRecordId",
+        "decisionId",
+        "sourceRecorderPrincipalId",
+        "verifiedByPrincipalId",
+        "verifiedByPersonId",
+        "authorityId",
+        "documentDigest",
+        "sourceRecordDigest",
+        "proposalDigest",
+        "verifiedAt",
+        "verificationMethod",
+        "review",
+        "historicalAppointmentEvidence",
+        "authenticityEvidence",
+        "verificationEvidence",
+        "reviewingManifestDigest",
+        "reviewingPolicyId",
+        "reviewingPolicyRevision"
+      ],
+      "additionalProperties": false
+    },
+    "AppointmentGenerationRef": {
+      "type": "object",
+      "properties": {
+        "appointmentId": {
+          "$ref": "#/$defs/Id"
+        },
+        "generation": {
+          "$ref": "#/$defs/Counter"
+        }
+      },
+      "required": [
+        "appointmentId",
+        "generation"
       ],
       "additionalProperties": false
     }

@@ -338,7 +338,7 @@
     "authorizationGuard": "independent authorized verifier + historical mandate + no fabricated ballot",
     "resultSchema": "ResourceRef",
     "controlRevisionRequired": false,
-    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+    "status": "IMPLEMENTED_FOR_DOCUMENTED_OFFICE_DECISIONS"
   },
   "RecordDecisionNotice": {
     "module": "procedure",

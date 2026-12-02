@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+import { externalDecisionAuthority } from './external-decision.mjs';
+import { requireAppointment } from './authority-registry.mjs';
 import { effectiveAppointment } from './delegations.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { createHash } from 'node:crypto';
@@ -29,6 +31,7 @@ const publicKinds = [
   'ballot-cuts',
   'individual-reviews',
   'decisions',
+  'external-verifications',
   'decision-status',
   'consultations',
   'notices',
@@ -223,6 +226,7 @@ export class DeliberationStore {
               'DraftDecision',
               'RecordBallot',
               'IssueDecision',
+              'VerifyExternalDecision',
               'OpenDeliberation',
               'CloseBallot',
               'RecordCastingVote',
@@ -657,7 +661,12 @@ export class DeliberationStore {
       )
       .all(w, caseId, decisionId)
       .map((row) => JSON.parse(row.record));
+    const issuedThrough =
+      decision.recordOrigin === 'VERIFIED_EXTERNAL_FACT'
+        ? this.#row(w, 'external-verifications', decision.authority.externalVerificationId).value.review.decisionThrough
+        : decision.issuedAt.occurredAt;
     return recordDecisionNotice({
+      issuedThrough,
       notice,
       decision,
       pin,
@@ -676,19 +685,41 @@ export class DeliberationStore {
     const { caseId, value: decision } = this.#row(w, 'decisions', rid);
     requireValue(cmd.targetId === caseId || cmd.targetId === rid, 'COMMAND_TARGET_MISMATCH', 422);
     const ctx = this.#context(w, actor, caseId, cmd.operation);
-    const { current, policy, manifest, bundle } = ctx;
+    const { current, manifest } = ctx;
+    let { policy, bundle } = ctx;
     requireCaseEffectAuthority(ctx, decision.proposal);
-    requireValue(
-      bundle.appealPolicies.find((p) => p.policyId === decision.proposal.appealPolicyId)?.automaticStay === 'NONE',
-      'AUTOMATIC_STAY_REVIEW_REQUIRED',
-    );
     requireValue(!this.#unresolved(w, caseId, actor.personId), 'CONFLICT_REVIEW_REQUIRED');
-    requireValue(decision.proposal.ruleManifestDigest === digest(manifest), 'ROUTING_STALE');
     const get = (kind, id) => {
       const row = this.#row(w, kind, id);
       requireValue(row.caseId === caseId, 'NOT_FOUND', 404);
       return row.value;
     };
+    const currentManifestDigest = digest(manifest);
+    if (decision.recordOrigin === 'VERIFIED_EXTERNAL_FACT') {
+      const audit = get('external-verifications', decision.authority.externalVerificationId);
+      requireValue(
+        audit.decisionId === rid &&
+          audit.proposalDigest === decision.proposal.proposalDigest &&
+          audit.verifiedByPersonId === decision.recordedByPersonId &&
+          audit.reviewingPolicyId === policy.policyId &&
+          audit.reviewingPolicyRevision === policy.policyRevision &&
+          audit.reviewingManifestDigest === currentManifestDigest,
+        'EXTERNAL_AUTHORITY_STALE',
+      );
+      requireValue(
+        decision.proposal.effects.every((e) => policy.permittedEffectKinds.includes(e.kind)),
+        'EFFECT_UNAVAILABLE',
+      );
+      if (
+        decision.proposal.ruleManifestDigest !== currentManifestDigest ||
+        decision.authority.policyId !== policy.policyId
+      )
+        ({ policy, bundle } = resolveIssuedProcedure(this.db, w, actor.meetId, decision));
+    } else requireValue(decision.proposal.ruleManifestDigest === currentManifestDigest, 'ROUTING_STALE');
+    requireValue(
+      bundle.appealPolicies.find((p) => p.policyId === decision.proposal.appealPolicyId)?.automaticStay === 'NONE',
+      'AUTOMATIC_STAY_REVIEW_REQUIRED',
+    );
     const now = new Date(this.clock()).toISOString();
     return applyDecisionEffects({
       db: this.db,
@@ -807,6 +838,8 @@ export class DeliberationStore {
         id,
         x.panelId,
         x.proposalId,
+        x.proposedDecisionId,
+        x.externalRecordId,
         x.declarationId,
         x.snapshot?.panelId,
         x.proposal?.proposalId,
@@ -1010,9 +1043,14 @@ export class DeliberationStore {
       this.#members(w, current.scope, policy, p, op === 'ConstitutePanel');
       return save('panels', p.panelId, p.panelRevision, p);
     }
-    if (op === 'DraftDecision') {
+    if (op === 'DraftDecision' || op === 'VerifyExternalDecision') {
       const p = x.proposal,
         cut = get('evidence-cuts', p.evidenceCutId);
+      const external =
+        op === 'VerifyExternalDecision'
+          ? externalDecisionAuthority(this.db, this.blobs, w, actor, cmd, ctx, cut, this.clock())
+          : null;
+      const { policy, bundle, manifest } = external ?? ctx;
       requireValue(
         cut.cutDigest === p.evidenceCutDigest &&
           cut.caseRevision === current.caseRevision &&
@@ -1047,7 +1085,9 @@ export class DeliberationStore {
               t.ownerEpoch === this.ownerEpoch &&
               t.expectedRevision === current.caseRevision,
           ) &&
-          p.effects.every((e) => policy.permittedEffectKinds.includes(e.kind)) &&
+          p.effects.every(
+            (e) => policy.permittedEffectKinds.includes(e.kind) && ctx.policy.permittedEffectKinds.includes(e.kind),
+          ) &&
           (ctx.appeal ||
             (p.effects.length === 1 && p.effects[0].kind === 'REFERRAL_ONLY') ||
             p.effects.every((e) => e.kind === 'MANUAL_OUTCOME_ONLY')),
@@ -1064,6 +1104,25 @@ export class DeliberationStore {
         );
         for (const ref of effect.payload.evidenceRefs)
           this.blobs.content(w, actor.principalId, ref.digest, current.scope);
+      }
+      if (external) {
+        const existing = this.db
+          .prepare(
+            "SELECT case_id,record FROM procedure_records WHERE workspace=? AND kind='decision-proposals' AND id=?",
+          )
+          .get(w, p.proposalId);
+        if (existing)
+          requireValue(existing.case_id === id && isDeepStrictEqual(JSON.parse(existing.record), p), 'PROPOSAL_STALE');
+        else save('decision-proposals', p.proposalId, 1, p);
+        save('external-verifications', commandId, 1, external.audit);
+        return this.#publishDecision(
+          w,
+          current,
+          policy,
+          bundle,
+          { ...external.decision, ...(ctx.appeal && { appealReview: appealInformation(ctx.appeal) }) },
+          save,
+        );
       }
       return save('decision-proposals', p.proposalId, 1, p);
     }
@@ -1361,19 +1420,23 @@ export class DeliberationStore {
       ...(ctx.appeal && { appealReview: appealInformation(ctx.appeal) }),
       recordOrigin: 'NATIVE_ISSUANCE',
     };
-    const ref = save('decisions', commandId, 1, validateRecord('DecisionRecord', decision));
+    return this.#publishDecision(w, current, policy, bundle, decision, save);
+  }
+  #publishDecision(w, current, policy, bundle, decision, save) {
+    const { decisionId, proposal } = decision;
+    const ref = save('decisions', decisionId, 1, validateRecord('DecisionRecord', decision));
     const effectStatus =
       proposal.effects[0].kind === 'MANUAL_OUTCOME_ONLY' ? 'MANUAL_RECONCILIATION_REQUIRED' : 'PENDING';
     const noticePin = pinNoticePolicy(this.db, w, decision, current, policy, bundle);
-    save('decision-notice-policy', commandId, 1, noticePin);
+    save('decision-notice-policy', decisionId, 1, noticePin);
     save(
       'decision-status',
-      commandId,
+      decisionId,
       1,
       validateRecord('DecisionStatus', {
-        decisionId: commandId,
+        decisionId,
         statusRevision: '1',
-        currentHeadId: commandId,
+        currentHeadId: decisionId,
         effectStatus,
         reviewStatus: 'CURRENT',
         stayedEffectIds: [],
@@ -1383,8 +1446,8 @@ export class DeliberationStore {
         pendingNoticeRecipientRefs: noticePin.requiredRecipients,
       }),
     );
-    save('decision-outbox', commandId, 1, {
-      decisionId: commandId,
+    save('decision-outbox', decisionId, 1, {
+      decisionId,
       effects: proposal.effects.map((e) => e.effectId),
       noticePolicyId: proposal.noticePolicyId,
       reportState: 'PENDING_REVIEW',
@@ -1394,10 +1457,10 @@ export class DeliberationStore {
     this.#change(
       w,
       current,
-      { lifecycle: 'DECIDED', decisionHeadId: commandId },
+      { lifecycle: 'DECIDED', decisionHeadId: decisionId },
       {
-        decisionId: commandId,
-        cutDigest: x.authority.ballotCutDigest ?? proposal.evidenceCutDigest,
+        decisionId,
+        cutDigest: decision.authority.ballotCutDigest ?? proposal.evidenceCutDigest,
         proposalDigest: proposal.proposalDigest,
       },
     );
@@ -1568,6 +1631,33 @@ export class DeliberationStore {
       kind === 'cases'
         ? { caseId: id }
         : this.#row(w, kind, id, revision === undefined ? null : BigInt(validateRecord('Counter', revision)));
+    if (
+      kind === 'external-verifications' ||
+      (kind === 'decisions' && item.value.recordOrigin === 'VERIFIED_EXTERNAL_FACT')
+    ) {
+      const audit =
+        kind === 'external-verifications'
+          ? item
+          : this.#row(w, 'external-verifications', item.value.authority.externalVerificationId);
+      requireValue(audit.caseId === item.caseId, 'NOT_FOUND', 404);
+      const { current, canReview, recorders } = this.#noticeContext(w, actor, item.caseId, audit.value.decisionId);
+      if (canReview || (kind === 'decisions' && recorders.length)) return item.value;
+      requireValue(
+        audit.value.verifiedByPersonId === actor.personId && audit.value.verifiedByPrincipalId === actor.principalId,
+        'MANDATE_REQUIRED',
+        403,
+      );
+      const pin = audit.value.review.verifierAppointment;
+      requireAppointment(
+        this.db,
+        { ...actor, appointmentId: pin.appointmentId, appointmentGeneration: pin.generation },
+        current.scope,
+        'VerifyExternalDecision',
+        this.clock(),
+        'MANDATE_REQUIRED',
+      );
+      return item.value;
+    }
     if (['notices', 'decision-status', 'decisions', 'cases'].includes(kind)) {
       const { current } = this.#receipt(w, actor, item.caseId);
       const decisionId = kind === 'cases' ? current.decisionHeadId : kind === 'notices' ? item.value.decisionId : id;
