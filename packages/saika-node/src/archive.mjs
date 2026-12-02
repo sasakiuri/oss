@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { compareArchivedCases, readArchivedCase } from './archive-case-history.mjs';
 import { readClerkAttribution } from '@sasakiuri/saika-protocol/v3/clerk-attribution';
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { sqliteRuntime } from './sqlite-runtime.mjs';
@@ -120,7 +121,7 @@ function checkHeldUploads(db) {
   }
 }
 
-function inspectDatabase(file, decisions = [], receipts = []) {
+function inspectDatabase(file, decisions = [], receipts = [], caseId) {
   // The snapshot is standalone and checkpointed. Immutable access also avoids creating WAL sidecars on read-only media.
   const uri = pathToFileURL(file);
   uri.searchParams.set('immutable', '1');
@@ -158,6 +159,7 @@ function inspectDatabase(file, decisions = [], receipts = []) {
         schemaSha256: createHash('sha256').update(JSON.stringify(schema)).digest('hex'),
         verifiedBlobs,
       },
+      ...(caseId && { history: readArchivedCase(db, identity, caseId) }),
       comparisons: {
         decisions: compareDecisions(db, identity.workspaceId, decisions),
         receipts: compareReceipts(db, identity.workspaceId, receipts),
@@ -335,7 +337,7 @@ async function compareStorage(database, snapshot, { workspaceId, meetId }) {
   return { filesystem, independentStorageConfirmed: false };
 }
 
-async function inspectArchive(archive, expectedSha256, decisions, receipts) {
+async function inspectArchive(archive, expectedSha256, decisions, receipts, caseId) {
   if (expectedSha256 !== undefined && (typeof expectedSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(expectedSha256)))
     throw new Error('Invalid expected archive digest');
   const snapshot = join(resolve(archive), 'snapshot');
@@ -362,13 +364,13 @@ async function inspectArchive(archive, expectedSha256, decisions, receipts) {
   if (!isDeepStrictEqual(actual, manifest.file)) throw new Error('Archive database checksum mismatch');
   if (expectedSha256 !== undefined && actual.sha256 !== expectedSha256)
     throw new Error('Snapshot does not match the expected archive digest');
-  const { metadata, comparisons } = inspectDatabase(file, decisions, receipts);
+  const { metadata, comparisons, history } = inspectDatabase(file, decisions, receipts, caseId);
   if (!isDeepStrictEqual(metadata, manifest.metadata)) throw new Error('Archive database metadata mismatch');
   // An external comparison is an observation by this verifier, never an assertion from the archive.
   delete manifest.storageComparison;
   delete manifest.verifiedDecisions;
   delete manifest.verifiedReceipts;
-  return { manifest, comparisons };
+  return { manifest, comparisons, history };
 }
 
 export async function verifyArchive(
@@ -461,6 +463,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     } = parseArgs({
       options: {
         sha256: { type: 'string' },
+        case: { type: 'string' },
+        'other-sha256': { type: 'string' },
         'compare-storage-with': { type: 'string' },
         decision: { type: 'string', multiple: true, default: [] },
         receipt: { type: 'string', multiple: true, default: [] },
@@ -471,7 +475,15 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     if (compareWith !== undefined && (command !== 'verify' || !compareWith))
       throw new Error('--compare-storage-with requires verify and a source ledger path');
     let result;
-    if (
+    if (command !== 'compare-case' && (values.case !== undefined || values['other-sha256'] !== undefined))
+      throw new Error('--case and --other-sha256 require compare-case');
+    if (command === 'compare-case' && args.length === 2 && !values.receipt.length && !values.decision.length) {
+      const caseId = validateRecord('Id', values.case);
+      const left = await inspectArchive(args[0], values.sha256, [], [], caseId);
+      const right = await inspectArchive(args[1], values['other-sha256'], [], [], caseId);
+      result = compareArchivedCases(left, right, caseId);
+      if (result.state !== 'MATCH') process.exitCode = 2;
+    } else if (
       command === 'create' &&
       args.length === 2 &&
       values.sha256 === undefined &&
@@ -511,7 +523,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       }
     } else
       throw new Error(
-        'Usage: archive.mjs create DATABASE NEW_DIRECTORY | compare-records ARCHIVE [--sha256 DIGEST] [--receipt FILE] [--decision FILE] | verify ARCHIVE [--compare-storage-with DATABASE] [--sha256 DIGEST] [--decision FILE] [--receipt FILE] | restore ARCHIVE NEW_DIRECTORY [--sha256 DIGEST] [--decision FILE] [--receipt FILE]',
+        'Usage: archive.mjs create DATABASE NEW_DIRECTORY | compare-case LEFT RIGHT --case CASE_ID [--sha256 LEFT_DIGEST] [--other-sha256 RIGHT_DIGEST] | compare-records ARCHIVE [--sha256 DIGEST] [--receipt FILE] [--decision FILE] | verify ARCHIVE [--compare-storage-with DATABASE] [--sha256 DIGEST] [--decision FILE] [--receipt FILE] | restore ARCHIVE NEW_DIRECTORY [--sha256 DIGEST] [--decision FILE] [--receipt FILE]',
       );
     console.log(JSON.stringify(result, null, 2));
   } catch (error) {
