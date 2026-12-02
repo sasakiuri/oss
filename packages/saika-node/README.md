@@ -211,6 +211,25 @@ receipt-evidence profiles. The HTTPS client checks the CA, host name and pinned
 key before sending the request. After a server key change, confirm the replacement
 key with the operator, update the profiles and reconnect.
 
+### Sign the records office closeout
+
+After the final paper intake, create an archive and retain its SHA-256 separately.
+The records custodian signs the inventory for that particular archive using an
+Ed25519 private key. Keep the signed JSON alongside the archive. Give the verifier
+the custodian’s public key through an independent channel.
+
+```sh
+node packages/saika-node/src/office-closeout.mjs sign --archive ARCHIVE --sha256 LEDGER_SHA256 --key CUSTODIAN_PRIVATE.pem > office-closeout.json
+node packages/saika-node/src/office-closeout.mjs verify --archive ARCHIVE --sha256 LEDGER_SHA256 --key CUSTODIAN_PUBLIC.pem --statement office-closeout.json
+```
+
+Verification reads the database, checks the retained originals, recalculates the inventory
+and checks the signature. The inventory gives case counts by disposition, open and failed
+uploads and active evidence holds. Each recorded outgoing destination has a confirmed
+position and a pending count at the archived cutoff. A null count, gaps or missing
+destination information call for a register review. Document retention and field resource
+release are separate responsibilities. Include the field custodian’s record in the handover.
+
 ### Prepare an offline installation
 
 On the build machine use the Node and npm versions pinned in the root package manifest.
