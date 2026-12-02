@@ -31,6 +31,7 @@ import { DatabaseSync, backup } from 'node:sqlite';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual, parseArgs, promisify } from 'node:util';
+import { archivedOfficeInventory } from './archive-office-closeout.mjs';
 import { inspectLedger, verifyLedgerIntegrity } from './ledger-format.mjs';
 import { validateRecord } from './wire.mjs';
 
@@ -130,7 +131,7 @@ function inspectDatabase(
   file,
   decisions = [],
   receipts = [],
-  { caseId, publicationId, trialPolicy, origin, publicDecisionId, selectionList } = {},
+  { caseId, publicationId, trialPolicy, origin, publicDecisionId, selectionList, officeCloseout } = {},
 ) {
   // The snapshot is standalone and checkpointed. Immutable access also avoids creating WAL sidecars on read-only media.
   const uri = pathToFileURL(file);
@@ -169,6 +170,7 @@ function inspectDatabase(
         schemaSha256: createHash('sha256').update(JSON.stringify(schema)).digest('hex'),
         verifiedBlobs,
       },
+      ...(officeCloseout && { officeInventory: archivedOfficeInventory(db, identity) }),
       ...(selectionList && { selection: checkArchivedSelection(db, identity, selectionList) }),
       ...(publicDecisionId && { publicRuling: readPublicRuling(db, identity, publicDecisionId) }),
       ...(origin && { register: readArchivedOrigin(db, identity, origin) }),
@@ -383,19 +385,28 @@ async function inspectArchive(archive, expectedSha256, decisions, receipts, opti
   if (!isDeepStrictEqual(actual, manifest.file)) throw new Error('Archive database checksum mismatch');
   if (expectedSha256 !== undefined && actual.sha256 !== expectedSha256)
     throw new Error('Snapshot does not match the expected archive digest');
-  const { metadata, comparisons, history, publication, register, publicRuling, selection } = inspectDatabase(
-    file,
-    decisions,
-    receipts,
-    options,
-  );
+  const { metadata, comparisons, history, publication, register, publicRuling, selection, officeInventory } =
+    inspectDatabase(file, decisions, receipts, options);
   if (!isDeepStrictEqual(metadata, manifest.metadata)) throw new Error('Archive database metadata mismatch');
   // An external comparison is an observation by this verifier, never an assertion from the archive.
   delete manifest.storageComparison;
   delete manifest.verifiedDecisions;
   delete manifest.verifiedReceipts;
   delete manifest.verifiedPublication;
-  return { manifest, comparisons, history, publication, register, publicRuling, selection };
+  return { manifest, comparisons, history, publication, register, publicRuling, selection, officeInventory };
+}
+
+export async function inspectOfficeCloseout(archive, expectedSha256) {
+  if (!expectedSha256) throw new Error('Supply the independently retained archive SHA-256.');
+  const { manifest, officeInventory } = await inspectArchive(archive, expectedSha256, [], [], { officeCloseout: true });
+  return {
+    format: 'saika-office-closeout-v1',
+    workspaceId: manifest.metadata.workspaceId,
+    meetId: manifest.metadata.meetId,
+    archiveSha256: manifest.file.sha256,
+    verifiedOriginals: manifest.metadata.verifiedBlobs,
+    ...officeInventory,
+  };
 }
 
 export async function compareVenueOrigin(
