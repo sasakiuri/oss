@@ -1033,6 +1033,12 @@ test('compares a rolled-back office sender with independently received case mark
   const check = (a, b, origin = f.A.id, epoch = f.A.epoch, leftPin, rightPin) =>
     compareVenueOrigin(a, b, origin, epoch, leftPin, rightPin);
   const result = await check(sender, peer, f.A.id, f.A.epoch, oldPin, peerPin);
+  const verified = await compareVenueOrigin(later, peer, f.A.id, f.A.epoch, undefined, peerPin, f.A.publicKey);
+  assert.equal(verified.receiver.verifiedReceivedMarkers, '2');
+  await assert.rejects(
+    compareVenueOrigin(later, peer, f.A.id, f.A.epoch, undefined, peerPin, f.B.publicKey),
+    /signing key/i,
+  );
   assert.equal(result.state, 'RECEIVER_HAS_LATER_MARKERS');
   assert.equal(result.commonThrough, '1');
   assert.deepEqual(result.remaining, { first: '2', last: '2' });

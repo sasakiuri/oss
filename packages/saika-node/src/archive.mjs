@@ -9,7 +9,7 @@ import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { sqliteRuntime } from './sqlite-runtime.mjs';
 import { localLedgerPath } from './ledger-location.mjs';
 import { execFile } from 'node:child_process';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, createPublicKey, randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
 import {
   chmod,
@@ -390,12 +390,20 @@ async function inspectArchive(archive, expectedSha256, decisions, receipts, sele
   return { manifest, comparisons, history, publication, register };
 }
 
-export async function compareVenueOrigin(senderArchive, receiverArchive, nodeId, epoch, senderPin, receiverPin) {
+export async function compareVenueOrigin(
+  senderArchive,
+  receiverArchive,
+  nodeId,
+  epoch,
+  senderPin,
+  receiverPin,
+  publicKey,
+) {
   validateRecord('Id', nodeId);
   validateRecord('Id', epoch);
   async function inspect(path, pin, sender, through) {
     const { manifest, register } = await inspectArchive(path, pin, [], [], {
-      origin: { nodeId, epoch, sender, through },
+      origin: { nodeId, epoch, sender, through, publicKey },
     });
     return { ...register, archiveSha256: manifest.file.sha256 };
   }
@@ -550,6 +558,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         'document-sha256': { type: 'string' },
         case: { type: 'string' },
         'other-sha256': { type: 'string' },
+        'origin-key': { type: 'string' },
         'compare-storage-with': { type: 'string' },
         decision: { type: 'string', multiple: true, default: [] },
         receipt: { type: 'string', multiple: true, default: [] },
@@ -557,6 +566,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       allowPositionals: true,
     });
     const compareWith = values['compare-storage-with'];
+    if (values['origin-key'] !== undefined && command !== 'compare-origin')
+      throw new Error('--origin-key requires compare-origin');
     if (values.policy !== undefined && command !== 'compare-rules') throw new Error('--policy requires compare-rules');
     if (values.paper.length && command !== 'inspect-result') throw new Error('--paper requires inspect-result');
     if (values.publication !== undefined && !['verify', 'compare-rules'].includes(command))
@@ -600,6 +611,13 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       };
       if (publication.state === 'UNRESOLVED') process.exitCode = 2;
     } else if (command === 'compare-origin' && args.length === 2 && !values.receipt.length && !values.decision.length) {
+      let publicKey;
+      if (values['origin-key'] !== undefined) {
+        const pem = await readLocalRecord(values['origin-key']);
+        if (!pem.toString('utf8').trimStart().startsWith('-----BEGIN PUBLIC KEY-----'))
+          throw new Error('Expected an origin public signing key in PEM format.');
+        publicKey = createPublicKey(pem);
+      }
       result = await compareVenueOrigin(
         args[0],
         args[1],
@@ -607,6 +625,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         values.epoch,
         values.sha256,
         values['other-sha256'],
+        publicKey,
       );
       if (result.state !== 'MATCH') process.exitCode = 2;
     } else if (command === 'compare-case' && args.length === 2 && !values.receipt.length && !values.decision.length) {
@@ -663,7 +682,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       }
     } else
       throw new Error(
-        'Usage: archive.mjs create DATABASE NEW_DIRECTORY | inspect-result REPORT.html [--paper FILE] [--document-sha256 DIGEST] | compare-rules ARCHIVE --publication ID --policy FILE [--sha256 DIGEST] [--document-sha256 DIGEST] | compare-origin SENDER RECEIVER --origin NODE_ID --epoch STORE_EPOCH [--sha256 SENDER_DIGEST] [--other-sha256 RECEIVER_DIGEST] | compare-case LEFT RIGHT --case CASE_ID [--sha256 LEFT_DIGEST] [--other-sha256 RIGHT_DIGEST] | compare-records ARCHIVE [--sha256 DIGEST] [--receipt FILE] [--decision FILE] | verify ARCHIVE [--publication ID [--document-sha256 DIGEST]] [--compare-storage-with DATABASE] [--sha256 DIGEST] [--decision FILE] [--receipt FILE] | restore ARCHIVE NEW_DIRECTORY [--sha256 DIGEST] [--decision FILE] [--receipt FILE]',
+        'Usage: archive.mjs create DATABASE NEW_DIRECTORY | inspect-result REPORT.html [--paper FILE] [--document-sha256 DIGEST] | compare-rules ARCHIVE --publication ID --policy FILE [--sha256 DIGEST] [--document-sha256 DIGEST] | compare-origin SENDER RECEIVER --origin NODE_ID --epoch STORE_EPOCH [--origin-key PUBLIC.pem] [--sha256 SENDER_DIGEST] [--other-sha256 RECEIVER_DIGEST] | compare-case LEFT RIGHT --case CASE_ID [--sha256 LEFT_DIGEST] [--other-sha256 RIGHT_DIGEST] | compare-records ARCHIVE [--sha256 DIGEST] [--receipt FILE] [--decision FILE] | verify ARCHIVE [--publication ID [--document-sha256 DIGEST]] [--compare-storage-with DATABASE] [--sha256 DIGEST] [--decision FILE] [--receipt FILE] | restore ARCHIVE NEW_DIRECTORY [--sha256 DIGEST] [--decision FILE] [--receipt FILE]',
       );
     console.log(JSON.stringify(result, null, 2));
   } catch (error) {

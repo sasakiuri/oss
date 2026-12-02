@@ -80,3 +80,7 @@ For workspace, meet, sender, receiver, sender epoch, receiver epoch, case and re
 For a checkpoint spanning sequences 9 and 10, use the same marker with `caseRevision` set to `"9"` and `"10"` respectively. The expected digest is `sha256:26a0d794b47d6fdb4287766588602fe0980d659c585b8874244a26d1df451c50`.
 
 The [signed Hello vector](../saika-protocol/contracts/v3/venue-signature-vector.json) contains the verification public key, exact topic and signed envelope for checking an independent implementation.
+
+For an independent signature check, pass the originating office’s verified Ed25519 public key to `archive.mjs compare-origin` with `--origin-key FILE.pem`. The verifier checks each retained receiving packet against the enrolled sender, recipient and epoch, topic, stream, sequence and archived marker. `receiver.verifiedReceivedMarkers` gives the number checked. A missing frame, a different origin key or a changed packet stops verification. Use the separately recorded archive hashes and compare the two durable positions to find withheld records.
+
+The case-marker signature covers the origin and contents. An approved broker can still observe routing and case metadata, delay delivery or discard traffic. A missing final marker requires an independent sender position to detect. An endpoint signing key or a compromised endpoint can produce valid signatures. Continue to use the enrolled, mutually authenticated broker and its topic ACLs for this administrative stream.
