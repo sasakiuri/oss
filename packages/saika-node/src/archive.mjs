@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { readPublicRuling } from './archive-public-ruling.mjs';
-import { inspectResultCopy } from './archive-result-copy.mjs';
+import { inspectResultCopy, inspectVenueReturn } from './archive-result-copy.mjs';
 import { readArchivedOrigin } from './archive-venue-origin.mjs';
 import { compareArchivedCases, readArchivedCase } from './archive-case-history.mjs';
 import { readLocalRecord } from './office-client.mjs';
@@ -577,11 +577,12 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     if (values['origin-key'] !== undefined && command !== 'compare-origin')
       throw new Error('--origin-key requires compare-origin');
     if (values.policy !== undefined && command !== 'compare-rules') throw new Error('--policy requires compare-rules');
-    if (values.paper.length && command !== 'inspect-result') throw new Error('--paper requires inspect-result');
+    const inspectDocument = ['inspect-result', 'inspect-return'].includes(command);
+    if (values.paper.length && !inspectDocument) throw new Error('--paper requires inspect-result or inspect-return');
     if (values.publication !== undefined && !['verify', 'compare-rules'].includes(command))
       throw new Error('--publication requires verify or compare-rules');
-    if (values['document-sha256'] !== undefined && !['verify', 'compare-rules', 'inspect-result'].includes(command))
-      throw new Error('--document-sha256 requires verify, compare-rules or inspect-result');
+    if (values['document-sha256'] !== undefined && !inspectDocument && !['verify', 'compare-rules'].includes(command))
+      throw new Error('--document-sha256 requires verify, compare-rules, inspect-result or inspect-return');
     if (compareWith !== undefined && (command !== 'verify' || !compareWith))
       throw new Error('--compare-storage-with requires verify and a source ledger path');
     let result;
@@ -591,13 +592,14 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     if ((values.origin !== undefined || values.epoch !== undefined) && command !== 'compare-origin')
       throw new Error('--origin and --epoch require compare-origin');
     if (
-      command === 'inspect-result' &&
+      inspectDocument &&
       args.length === 1 &&
       !values.receipt.length &&
       !values.decision.length &&
       values.sha256 === undefined
     ) {
-      result = inspectResultCopy(args[0], values.paper, values['document-sha256']);
+      const inspect = command === 'inspect-return' ? inspectVenueReturn : inspectResultCopy;
+      result = await inspect(args[0], values.paper, values['document-sha256']);
     } else if (
       command === 'check-selection' &&
       args.length === 2 &&
@@ -704,7 +706,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       }
     } else
       throw new Error(
-        'Usage: archive.mjs create DATABASE NEW_DIRECTORY | public-ruling ARCHIVE DECISION_ID [--sha256 DIGEST] | check-selection ARCHIVE FILED_LIST.json [--sha256 DIGEST] | inspect-result REPORT.html [--paper FILE] [--document-sha256 DIGEST] | compare-rules ARCHIVE --publication ID --policy FILE [--sha256 DIGEST] [--document-sha256 DIGEST] | compare-origin SENDER RECEIVER --origin NODE_ID --epoch STORE_EPOCH [--origin-key PUBLIC.pem] [--sha256 SENDER_DIGEST] [--other-sha256 RECEIVER_DIGEST] | compare-case LEFT RIGHT --case CASE_ID [--sha256 LEFT_DIGEST] [--other-sha256 RIGHT_DIGEST] | compare-records ARCHIVE [--sha256 DIGEST] [--receipt FILE] [--decision FILE] | verify ARCHIVE [--publication ID [--document-sha256 DIGEST]] [--compare-storage-with DATABASE] [--sha256 DIGEST] [--decision FILE] [--receipt FILE] | restore ARCHIVE NEW_DIRECTORY [--sha256 DIGEST] [--decision FILE] [--receipt FILE]',
+        'Usage: archive.mjs create DATABASE NEW_DIRECTORY | public-ruling ARCHIVE DECISION_ID [--sha256 DIGEST] | check-selection ARCHIVE FILED_LIST.json [--sha256 DIGEST] | inspect-return SHEET.json [--paper FILE] [--document-sha256 DIGEST] | inspect-result REPORT.html [--paper FILE] [--document-sha256 DIGEST] | compare-rules ARCHIVE --publication ID --policy FILE [--sha256 DIGEST] [--document-sha256 DIGEST] | compare-origin SENDER RECEIVER --origin NODE_ID --epoch STORE_EPOCH [--origin-key PUBLIC.pem] [--sha256 SENDER_DIGEST] [--other-sha256 RECEIVER_DIGEST] | compare-case LEFT RIGHT --case CASE_ID [--sha256 LEFT_DIGEST] [--other-sha256 RIGHT_DIGEST] | compare-records ARCHIVE [--sha256 DIGEST] [--receipt FILE] [--decision FILE] | verify ARCHIVE [--publication ID [--document-sha256 DIGEST]] [--compare-storage-with DATABASE] [--sha256 DIGEST] [--decision FILE] [--receipt FILE] | restore ARCHIVE NEW_DIRECTORY [--sha256 DIGEST] [--decision FILE] [--receipt FILE]',
       );
     console.log(JSON.stringify(result, null, 2));
   } catch (error) {
