@@ -5,6 +5,7 @@ import { ApiError, validateRecord } from './wire.mjs';
 
 export const permissions = new Set([
   'publication-reader',
+  'candidate-preparer',
   'evidence-submitter',
   'case-clerk',
   'authority-registrar',
@@ -17,6 +18,8 @@ export const permissions = new Set([
 
 // Enrollment and request authentication must bind the same person and assignment.
 export function grantTerms(grant) {
+  if (grant.permission === 'candidate-preparer')
+    return { scopeId: validateRecord('Id', grant.scopeId), scopeDigest: validateRecord('Digest', grant.scopeDigest) };
   if (grant.permission === 'case-clerk')
     return { personId: grant.personId == null ? null : validateRecord('Id', grant.personId) };
   if (['report-official', 'meeting-recorder', 'evidence-custodian', 'cashier'].includes(grant.permission))

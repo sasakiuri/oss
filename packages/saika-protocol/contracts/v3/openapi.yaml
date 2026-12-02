@@ -952,6 +952,32 @@ paths:
         '422': *id009
         '429': *id010
         '503': *id011
+  /result-scopes/{scopeId}/receipt-coverage:
+    get:
+      operationId: getCandidateReceiptInput
+      parameters:
+      - name: scopeId
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      - name: caseCoverageId
+        in: query
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Current receipt dependency or reasons for withholding it in the preparer's assigned result scope.
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/CandidateReceiptInput
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '422': *id008
+        '503': *id011
   /receipt-coverage-inputs/{scopeDigest}:
     get:
       operationId: getReceiptCoverageInputs

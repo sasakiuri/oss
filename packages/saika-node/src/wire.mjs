@@ -56,6 +56,11 @@ const invariants = {
   Receipt: (v) => BigInt(v.persistedThrough) >= BigInt(v.fromSeq) - 1n,
   Delta: (v) => BigInt(v.toCursor) >= BigInt(v.fromCursor),
   Scope: (v) => scopeFields[v.coverage].every((field) => v[field].length > 0),
+  CandidateReceiptInput(v) {
+    if (v.coverageId === null) return v.dependency === null && isDeepStrictEqual(v.blockers, ['NO_CONFIRMATION']);
+    if (v.blockers.length) return v.dependency === null && !v.blockers.includes('NO_CONFIRMATION');
+    return v.dependency?.kind === 'CASE_COVERAGE' && v.dependency.id === v.coverageId && v.dependency.revision !== '0';
+  },
   ResourceRef: (v) => Object.hasOwn(resources, v.kind) && isDeepStrictEqual(resourceRef(v.kind, v.id), v),
   Appointment: (v) => Date.parse(v.validFrom) < Date.parse(v.validUntil),
   DecisionProposal(v) {

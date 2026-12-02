@@ -12,9 +12,14 @@ function check(valid, code, status = 409) {
 
 function registers(config) {
   const result = new Map();
+  const scopeIds = new Set();
   for (const value of config.receiptDeskRegisters ?? []) {
-    const { scope, desks } = validateRecord('ReceivingDeskRegister', value);
+    const { scopeId, scope, desks } = validateRecord('ReceivingDeskRegister', value);
     check(scope.meetId === config.meetId && !result.has(receiptScopeKey(scope)), 'INVALID_RECEIPT_DESK_SCOPE');
+    if (scopeId) {
+      check(!scopeIds.has(scopeId), 'DUPLICATE_RESULT_SCOPE_ID');
+      scopeIds.add(scopeId);
+    }
     const ids = new Set(),
       channels = new Set();
     for (const { deskId, storeEpoch, channel, source } of desks) {
@@ -24,7 +29,7 @@ function registers(config) {
       ids.add(deskId);
       channels.add(channel);
     }
-    result.set(receiptScopeKey(scope), { scope, desks });
+    result.set(receiptScopeKey(scope), value);
   }
   return result;
 }
@@ -109,13 +114,16 @@ export class ReceiptCoverage {
 
   paperHistory(workspace, key) {
     // Confirmations belong to their registrar. Compare their signed cuts internally across the whole scope.
-    const rows = this.db.prepare(`SELECT c.id,c.record,c.approval,c.registration FROM receipt_coverage_scopes s
+    const rows = this.db
+      .prepare(`SELECT c.id,c.record,c.approval,c.registration,c.recorded_at FROM receipt_coverage_scopes s
       JOIN receipt_coverages c ON c.workspace=s.workspace AND c.id=s.id
       WHERE s.workspace=? AND s.scope=? ORDER BY s.seq`);
     const desks = new Map();
-    let latestId = null;
+    let latest = null;
+    let revision = 0n;
     for (const row of rows.iterate(workspace, key)) {
-      latestId = row.id;
+      latest = row;
+      revision++;
       const { deskCuts } = JSON.parse(row.record);
       const { deskAttestations } = JSON.parse(row.approval);
       const registration = JSON.parse(row.registration);
@@ -137,7 +145,7 @@ export class ReceiptCoverage {
         desks.set(deskKey, desk);
       }
     }
-    return { latestId, desks };
+    return { latest, revision: revision.toString(), desks };
   }
 
   record(actor, cmd, bytes) {
@@ -305,6 +313,10 @@ export class ReceiptCoverage {
   review(actor, id) {
     const row = this.row(actor, id);
     check(row, 'NOT_FOUND', 404);
+    return this.#reviewRecord(actor.workspaceId, row);
+  }
+
+  #reviewRecord(workspace, row, history) {
     const coverage = JSON.parse(row.record),
       registration = JSON.parse(row.registration),
       approval = JSON.parse(row.approval);
@@ -314,7 +326,7 @@ export class ReceiptCoverage {
       this.config.mode === 'ACTIVE' && !!current && digest(current) === approval.deskRegisterDigest;
     const paper =
       registerCurrent && registration.desks.some((d) => d.source === 'PAPER')
-        ? this.paperHistory(actor.workspaceId, key)
+        ? (history ?? this.paperHistory(workspace, key))
         : null;
     const desks = this.positions(registration).map((desk) => {
       const cut = coverage.deskCuts.find((c) => c.deskId === desk.deskId);
@@ -326,7 +338,7 @@ export class ReceiptCoverage {
       else if (desk.source === 'PAPER') {
         const prior = paper.desks.get(desk.deskId + '/' + desk.storeEpoch);
         const currentCut =
-          paper.latestId === id &&
+          paper.latest?.id === coverage.coverageId &&
           BigInt(cut.through) >= prior.through &&
           Date.parse(attestation.closedAt) >= prior.closedAt &&
           (coverage.unknownChannels.includes(desk.channel) ||
@@ -346,7 +358,7 @@ export class ReceiptCoverage {
       return { ...desk, state, cut: cut ?? null, attestation: confirmation };
     });
     return {
-      coverageId: id,
+      coverageId: coverage.coverageId,
       coverageDigest: coverage.coverageDigest,
       recordedAt: row.recorded_at,
       mode: this.config.mode,
@@ -354,6 +366,57 @@ export class ReceiptCoverage {
       unknownChannels: coverage.unknownChannels,
       desks,
     };
+  }
+
+  candidateInput(actor, scopeId, expectedId) {
+    check(
+      scopeId &&
+        actor.permission === 'candidate-preparer' &&
+        actor.workspaceId === this.config.workspaceId &&
+        actor.meetId === this.config.meetId &&
+        actor.scopeId === scopeId &&
+        this.registers.get(actor.scopeDigest)?.scopeId === scopeId,
+      'NOT_FOUND',
+      404,
+    );
+    check(this.config.mode === 'ACTIVE', 'RECEIPT_COVERAGE_UNAVAILABLE', 503);
+    // An enclosing candidate transaction can recheck this dependency against its own snapshot.
+    if (!this.db.isTransaction) {
+      this.db.exec('BEGIN');
+      try {
+        const result = this.candidateInput(actor, scopeId, expectedId);
+        this.db.exec('COMMIT');
+        return result;
+      } catch (error) {
+        this.db.exec('ROLLBACK');
+        throw error;
+      }
+    }
+    const history = this.paperHistory(actor.workspaceId, actor.scopeDigest);
+    if (!history.latest) return { scopeId, coverageId: null, blockers: ['NO_CONFIRMATION'], dependency: null };
+    const review = this.#reviewRecord(actor.workspaceId, history.latest, history);
+    const { coverageId } = review;
+    const blockers = new Set();
+    if (expectedId !== undefined && expectedId !== coverageId) blockers.add('COVERAGE_CHANGED');
+    if (!review.registerCurrent) blockers.add('REGISTER_CHANGED');
+    if (review.unknownChannels.length) blockers.add('UNKNOWN_CHANNELS');
+    for (const desk of history.desks.values())
+      if (Array.from(desk.items.values()).some((item) => item.caseId === null)) blockers.add('PAPER_OUTSTANDING');
+    for (const desk of review.desks) {
+      if (desk.state === 'HELD' || desk.state === 'GAP') blockers.add('DESK_' + desk.state);
+      else if (desk.state === 'CHANGED') blockers.add('DESK_CHANGED');
+      else if (!['MATCHED', 'ATTESTED_ZERO', 'PAPER_ATTESTED', 'REGISTER_CHANGED'].includes(desk.state))
+        blockers.add('DESK_UNCONFIRMED');
+    }
+    const dependency = blockers.size
+      ? null
+      : {
+          kind: 'CASE_COVERAGE',
+          id: coverageId,
+          revision: history.revision,
+          digest: review.coverageDigest,
+        };
+    return { scopeId, coverageId, blockers: [...blockers], dependency };
   }
 }
 
