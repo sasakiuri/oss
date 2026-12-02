@@ -123,6 +123,21 @@ function checkClosure(manifest, policies, bundle) {
           policy.ruleRefs.some((ref) => isDeepStrictEqual(ref, policy.publicExtractRule)),
         'PUBLIC_EXTRACT_NOT_AUTHORIZED',
       );
+    if (policy.officeTimetableRule)
+      requireVerified(
+        policy.decisionKind === 'SCHEDULE_VARIATION' &&
+          ['INDIVIDUAL', 'PANEL'].includes(policy.method) &&
+          policy.permittedEffectKinds.includes('MANUAL_OUTCOME_ONLY') &&
+          isAdoptedRuleRef(manifest, policy.officeTimetableRule.ruleRef) &&
+          policy.ruleRefs.some((ref) => isDeepStrictEqual(ref, policy.officeTimetableRule.ruleRef)) &&
+          bundle.noticePolicies.some(
+            (n) =>
+              n.policyId === policy.noticePolicyId &&
+              n.purpose === 'DECISION_SERVICE' &&
+              n.recipientSources?.includes('REPORTER'),
+          ),
+        'OFFICE_TIMETABLE_RULE_REQUIRED',
+      );
     if (policy.officeCopyDeliveryRule)
       requireVerified(
         policy.permittedEffectKinds.includes('MANUAL_OUTCOME_ONLY') &&

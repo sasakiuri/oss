@@ -79,6 +79,7 @@ export class ScheduleProposals {
       noticeIds: [],
       filing: {
         changeReason,
+        ...(payload.affectedRecipientRefs && { affectedRecipientRefs: payload.affectedRecipientRefs }),
         reportedAfterTechnicalMeeting: afterTechnicalMeeting,
         evidenceRefs,
         citedMinutesAtFiling: minutes,
