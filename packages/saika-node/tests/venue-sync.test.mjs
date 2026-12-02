@@ -927,6 +927,14 @@ test('matches independently calculated stream, capability, event and manifest di
     venue.checkpoint(sender, receiver, 1n, 1n),
     'sha256:ddb52c46c13932e1340e149e4785294acea50504acf758eeb176ace493312341',
   );
+  for (const seq of [10n, 9n]) {
+    const record = { ...marker, caseRevision: String(seq) };
+    venue.insert(sender, seq, record, digest(record));
+  }
+  assert.equal(
+    venue.checkpoint(sender, receiver, 9n, 10n),
+    'sha256:26a0d794b47d6fdb4287766588602fe0980d659c585b8874244a26d1df451c50',
+  );
 });
 
 test('verifies the independent Ed25519 wire vector with its typed envelope', () => {
