@@ -142,6 +142,7 @@ export class NodeStore {
           [
             principal.referralOwner,
             principal.manualOutcomeOwner,
+            principal.stayOwner,
             principal.admissibilityOwner,
             principal.reconsiderationOwner,
           ].some((binding) => binding && binding.nodeId === nodeId && binding.epoch === ownerEpoch)

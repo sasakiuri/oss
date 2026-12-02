@@ -1074,6 +1074,23 @@ receipt as `RECEIVED` and storage as `STORED`. The owner can also report
 `UNKNOWN`, `REJECTED` or `NOT_APPLICABLE`. Use `null` for `resultingRevision`
 in these reports. Each report has its own immutable receipt ID.
 
+To suspend selected manual acts during an appeal, first file the appeal against the
+original decision. Open a separate `OTHER` case under the adopted appeal policy's
+`stayScopePolicyId`. This policy must authorize `SET_STAY`. Use the original
+decision ID as the `PROCEDURE` target and its current `decision-status.statusRevision`
+as `expectedRevision`. In the effect payload, name the original `decisionId`,
+the `appealCaseId` and the affected `effectIds`. Use `status: "STAY"` and
+`expiresAt: null` for a stay that requires an explicit release.
+
+After issuance, the appointed official with the local `stayOwner` binding
+records an `APPLIED` receipt with the supporting document and the next decision
+status revision. From that point, `stayedEffectIds` on the original decision
+lists the suspended acts. Other manual acts can still be recorded. A release
+requires its own decision with `status: "LIFT"`, the earlier order's decision
+ID in `stayOrderId`, and the specific acts being released. An act covered by
+another order stays suspended. Confirm the original decision's application
+when each act has its own receipt and all stays have been released.
+
 A temporary collection point for a paper document copy uses one manual effect.
 The adopted authority policy must name the enabling clause in
 `officeCopyDeliveryRule` and `ruleRefs`, with a decision-service policy that

@@ -9,6 +9,7 @@ import { historicalNoticePolicy, pinNoticePolicy, recordDecisionNotice } from '.
 import { verifyCorrectedCopy } from './notice-copy-correction.mjs';
 import { entryOrder, recordEntryApplication } from './entry-decision-application.mjs';
 import { checkOfficeCopyDelivery, officeCopyDeliveryState } from './office-copy-delivery.mjs';
+import { applyPaperStay, reconcilePaperStay, stayedEffects } from './paper-effect-stays.mjs';
 import { applyReconsideration } from './reconsideration.mjs';
 import { applyDecisionEffects } from './decision-application.mjs';
 import {
@@ -420,6 +421,79 @@ export class DeliberationStore {
         policy.requiredSeats.every((seat) => seat.count === 1 && seat.role === app.role),
     );
   }
+  #paperStaySource(w, actor, current, proposal, recorded = false) {
+    const [effect] = proposal.effects,
+      { target, payload } = effect;
+    requireValue(
+      current.caseKind === 'OTHER' &&
+        proposal.effects.length === 1 &&
+        effect.kind === 'SET_STAY' &&
+        proposal.affectedTargets.length === 1 &&
+        isDeepStrictEqual(proposal.affectedTargets[0], target) &&
+        target.targetKind === 'PROCEDURE' &&
+        target.targetId === payload.decisionId &&
+        target.ownerNodeId === this.ownerNodeId &&
+        target.ownerEpoch === this.ownerEpoch &&
+        payload.appealCaseId &&
+        payload.appealCaseId !== current.caseId,
+      'STAY_TARGET_MISMATCH',
+    );
+    const { caseId, value: original } = this.#row(w, 'decisions', payload.decisionId);
+    const source = this.#receipt(w, actor, caseId).current;
+    const appeal = this.#receipt(w, actor, payload.appealCaseId).current;
+    requireValue(
+      caseId !== current.caseId &&
+        appeal.caseKind === 'APPEAL' &&
+        appeal.appealedDecisionId === original.decisionId &&
+        containsScope(appeal.scope, current.scope) &&
+        isDeepStrictEqual(source.scope, current.scope) &&
+        original.recordOrigin === 'NATIVE_ISSUANCE' &&
+        original.statusAtRecord === 'ISSUED' &&
+        original.proposal.effects.every((e) => e.kind === 'MANUAL_OUTCOME_ONLY') &&
+        payload.effectIds.every((id) => original.proposal.effects.some((e) => e.effectId === id)),
+      'STAY_TARGET_MISMATCH',
+    );
+    const { manifest, bundle } = resolveIssuedProcedure(this.db, w, actor.meetId, original);
+    const remedy = bundle.appealPolicies.find((p) => p.policyId === original.proposal.appealPolicyId);
+    requireValue(
+      remedy?.stayScopePolicyId === proposal.procedurePolicyId &&
+        proposal.ruleManifestDigest === digest(manifest) &&
+        remedy.automaticStay === 'NONE',
+      'STAY_AUTHORITY_REQUIRED',
+    );
+    const sourceStatus = this.#row(w, 'decision-status', original.decisionId).value;
+    const sourceOutbox = this.#row(w, 'decision-outbox', original.decisionId);
+    const orders = sourceOutbox.value.paperStayOrders ?? [];
+    if (!recorded) {
+      requireValue(
+        !this.#unresolved(w, caseId, actor.personId) && !this.#unresolved(w, appeal.caseId, actor.personId),
+        'CONFLICT_REVIEW_REQUIRED',
+      );
+      requireValue(
+        source.decisionHeadId === original.decisionId &&
+          sourceStatus.currentHeadId === original.decisionId &&
+          source.lifecycle === 'DECIDED' &&
+          ['CURRENT', 'UNDER_APPEAL'].includes(sourceStatus.reviewStatus) &&
+          sourceStatus.effectStatus === 'MANUAL_RECONCILIATION_REQUIRED' &&
+          sourceStatus.statusRevision === target.expectedRevision &&
+          isDeepStrictEqual(stayedEffects(orders), [...sourceStatus.stayedEffectIds].sort()),
+        'TARGET_REVISION_STALE',
+      );
+      if (payload.status === 'STAY') {
+        requireValue(appeal.lifecycle !== 'CLOSED', 'STAY_APPEAL_CLOSED');
+        const settled = this.db
+          .prepare(
+            `SELECT 1 FROM procedure_records WHERE workspace=? AND case_id=? AND kind='application-receipts'
+          AND json_extract(record,'$.decisionId')=? AND json_extract(record,'$.status')='APPLIED'
+          AND json_extract(record,'$.effectId') IN (SELECT value FROM json_each(?)) LIMIT 1`,
+          )
+          .get(w, caseId, original.decisionId, JSON.stringify(payload.effectIds));
+        requireValue(!settled, 'STAY_EFFECT_ALREADY_APPLIED');
+      }
+      applyPaperStay(orders, proposal.proposalId, payload);
+    }
+    return { source, original, sourceStatus, sourceOutbox, orders };
+  }
   #reconsiderationSource(w, actor, current, proposal, { applied = false } = {}) {
     const [effect] = proposal.effects;
     const target = effect.target;
@@ -484,9 +558,10 @@ export class DeliberationStore {
     );
   }
   #currentTargets(w, proposal, current, actor) {
-    if (proposal.effects[0].kind === 'AUTHORIZE_RECONSIDERATION') {
+    if (['AUTHORIZE_RECONSIDERATION', 'SET_STAY'].includes(proposal.effects[0].kind)) {
       try {
-        this.#reconsiderationSource(w, actor, current, proposal);
+        if (proposal.effects[0].kind === 'SET_STAY') this.#paperStaySource(w, actor, current, proposal);
+        else this.#reconsiderationSource(w, actor, current, proposal);
         return true;
       } catch (error) {
         if (error instanceof ApiError && error.status === 409) return false;
@@ -1015,6 +1090,51 @@ export class DeliberationStore {
       'AUTOMATIC_STAY_REVIEW_REQUIRED',
     );
     const now = new Date(this.clock()).toISOString();
+    if (decision.proposal.effects[0].kind === 'SET_STAY') {
+      const outbox = this.#row(w, 'decision-outbox', rid);
+      const { source, original, sourceStatus, sourceOutbox, orders } = this.#paperStaySource(
+        w,
+        actor,
+        current,
+        decision.proposal,
+        Boolean(outbox.value.stayReceiptId),
+      );
+      return reconcilePaperStay({
+        cmd,
+        actor,
+        decision,
+        current,
+        sourceStatus,
+        orders,
+        status: get('decision-status', rid),
+        outbox: outbox.value,
+        get,
+        recordActor: () => this.#recordCommand(w, caseId, actor, cmd.commandId, bytes),
+        verifyEvidence: (ref) => this.blobs.content(w, actor.principalId, ref.digest, current.scope),
+        save: (kind, id, rev, value) =>
+          this.#save(w, caseId, kind, id, rev === 'next' ? BigInt(outbox.version) + 1n : rev, value, actor),
+        changeSource: (active, next) => {
+          this.#save(
+            w,
+            source.caseId,
+            'decision-outbox',
+            original.decisionId,
+            BigInt(sourceOutbox.version) + 1n,
+            { ...sourceOutbox.value, paperStayOrders: active },
+            actor,
+          );
+          this.#save(
+            w,
+            source.caseId,
+            'decision-status',
+            original.decisionId,
+            next,
+            { ...sourceStatus, statusRevision: next, stayedEffectIds: stayedEffects(active) },
+            actor,
+          );
+        },
+      });
+    }
     if (decision.proposal.effects[0].kind === 'AUTHORIZE_RECONSIDERATION') {
       const { source, original, previousStatus } = this.#reconsiderationSource(w, actor, current, decision.proposal, {
         applied: true,
@@ -1412,6 +1532,7 @@ export class DeliberationStore {
           ),
         'PROPOSAL_POLICY_MISMATCH',
       );
+      const stay = p.effects[0].kind === 'SET_STAY' && !external && this.#paperStaySource(w, actor, current, p);
       const permit =
         p.effects[0].kind === 'AUTHORIZE_RECONSIDERATION' &&
         !external &&
@@ -1448,6 +1569,7 @@ export class DeliberationStore {
             (e) => policy.permittedEffectKinds.includes(e.kind) && ctx.policy.permittedEffectKinds.includes(e.kind),
           ) &&
           (permit ||
+            stay ||
             entryInputs ||
             (localCase &&
               (ctx.appeal ||
