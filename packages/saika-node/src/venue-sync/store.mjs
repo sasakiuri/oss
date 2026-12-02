@@ -32,6 +32,10 @@ export class VenueStore {
       CREATE TABLE IF NOT EXISTS venue_holds (
         sender TEXT NOT NULL, source_epoch TEXT NOT NULL, receiver TEXT NOT NULL, receiver_epoch TEXT NOT NULL,
         reason TEXT NOT NULL, recorded_at TEXT NOT NULL, PRIMARY KEY(sender,source_epoch,receiver,receiver_epoch)
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS venue_transport_status (
+        node TEXT NOT NULL, epoch TEXT NOT NULL, state TEXT NOT NULL, changed_at TEXT NOT NULL,
+        destinations TEXT NOT NULL, through_at_connect INTEGER, PRIMARY KEY(node,epoch)
       ) STRICT;`);
     installVenueRanges(db);
     const owner = db.prepare('SELECT node FROM venue_identities WHERE is_local=1 LIMIT 1').get();
@@ -40,6 +44,21 @@ export class VenueStore {
     for (const peer of config.peers.values()) this.register(peer, false);
     this.sending = [...config.peers.values()].some((peer) => peer.send);
     if (this.sending) this.catchUp();
+  }
+
+  observeTransport(state) {
+    const { self, peers } = this.config;
+    const destinations = [...peers.values()]
+      .filter((peer) => peer.send)
+      .map(({ id, epoch }) => ({ nodeId: id, epoch }));
+    const through = state === 'CONNECTED' ? this.highestStoredSeq(self) : null;
+    this.db
+      .prepare(
+        `INSERT INTO venue_transport_status(node,epoch,state,changed_at,destinations,through_at_connect) VALUES(?,?,?,?,?,?)
+      ON CONFLICT(node,epoch) DO UPDATE SET state=excluded.state,changed_at=excluded.changed_at,destinations=excluded.destinations,through_at_connect=excluded.through_at_connect
+      WHERE state!=excluded.state OR destinations!=excluded.destinations`,
+      )
+      .run(self.id, self.epoch, state, new Date().toISOString(), JSON.stringify(destinations), through);
   }
 
   register(identity, local) {
