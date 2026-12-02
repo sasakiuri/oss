@@ -312,9 +312,13 @@ export function enroll(action, { config: configFile, request: requestFile, certi
     );
     Object.assign(terms, grantTerms(request));
     if (
-      [terms.referralOwner, terms.manualOutcomeOwner, terms.admissibilityOwner, terms.reconsiderationOwner].some(
-        (binding) => binding && (binding.nodeId !== config.nodeId || binding.epoch !== config.ownerEpoch),
-      )
+      [
+        terms.referralOwner,
+        terms.manualOutcomeOwner,
+        terms.admissibilityOwner,
+        terms.reconsiderationOwner,
+        terms.stayOwner,
+      ].some((binding) => binding && (binding.nodeId !== config.nodeId || binding.epoch !== config.ownerEpoch))
     )
       throw new Error('The requested target owner differs from the registered local Node or epoch');
   } else if (action === 'revoke') {
@@ -349,6 +353,7 @@ export function enroll(action, { config: configFile, request: requestFile, certi
         !isDeepStrictEqual(entry.resultOwner, terms.resultOwner) ||
         !isDeepStrictEqual(entry.referralOwner, terms.referralOwner) ||
         !isDeepStrictEqual(entry.manualOutcomeOwner, terms.manualOutcomeOwner) ||
+        !isDeepStrictEqual(entry.stayOwner, terms.stayOwner) ||
         !isDeepStrictEqual(entry.admissibilityOwner, terms.admissibilityOwner) ||
         !isDeepStrictEqual(entry.reconsiderationOwner, terms.reconsiderationOwner) ||
         Object.entries(terms).some(([key, value]) => !isDeepStrictEqual(storedTerms[key], value))

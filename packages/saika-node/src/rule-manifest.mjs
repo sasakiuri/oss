@@ -168,7 +168,18 @@ function checkClosure(manifest, policies, bundle) {
     // A stay requires its own verified scope instrument.
     requireVerified(
       appeal.automaticStay === 'NONE' &&
-        appeal.stayScopePolicyId === null &&
+        (appeal.stayScopePolicyId === null ||
+          policies.some(
+            (policy) =>
+              policy.policyId === appeal.stayScopePolicyId &&
+              policy.decisionKind === 'OTHER' &&
+              ['PANEL', 'INDIVIDUAL'].includes(policy.method) &&
+              policy.permittedEffectKinds.length === 1 &&
+              policy.permittedEffectKinds[0] === 'SET_STAY' &&
+              containsScope(policy.scope, appeal.scope) &&
+              policy.ruleRefs.length &&
+              policy.ruleRefs.every((ref) => isAdoptedRuleRef(manifest, ref)),
+          )) &&
         (appeal.feePolicyRef === null ||
           fees.some(
             (fee) =>

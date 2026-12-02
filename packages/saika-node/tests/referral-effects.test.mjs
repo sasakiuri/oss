@@ -424,3 +424,33 @@ test('manual closure rechecks newly filed appeals and late material even after c
     assert.equal(desk().lifecycle, 'DECIDED');
   }
 });
+
+test('a stay on one filed office effect preserves independent acknowledgements and holds joint confirmation', (t) => {
+  const { f, decision, actor, receipt, record, confirm, status } = issued(t, { manual: true });
+  const [minutes, addendum] = decision.proposal.effects;
+  const restoreStatus = (stayedEffectIds) => {
+    const previous = status(),
+      version = String(BigInt(previous.statusRevision) + 1n);
+    f.db
+      .prepare('INSERT INTO procedure_records VALUES (?,?,?,?,?,?,?,?)')
+      .run(
+        f.workspace,
+        f.caseId,
+        'decision-status',
+        decision.decisionId,
+        version,
+        actor.personId,
+        new Date(fixtureTime).toISOString(),
+        JSON.stringify({ ...previous, statusRevision: version, stayedEffectIds }),
+      );
+  };
+  restoreStatus([minutes.effectId]);
+  const filed = record({ ...receipt, effectId: addendum.effectId });
+  assert.equal(f.store.get(f.workspace, actor, 'application-receipts', filed.id).effectId, addendum.effectId);
+  assert.throws(() => record(), { code: 'DECISION_EFFECT_STAYED' });
+  assert.throws(() => confirm([filed.id]), { code: 'DECISION_EFFECT_STAYED' });
+  restoreStatus([]);
+  const other = record();
+  confirm([filed.id, other.id]);
+  assert.equal(status().effectStatus, 'APPLIED');
+});
