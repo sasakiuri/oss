@@ -574,5 +574,11 @@
     "name": "results_book_withdrawals",
     "file": "098_results_book_withdrawals.ts",
     "sha256": "7a7eed1858e8c4e03d219163e69a5ebdc97cfa99085a9590508b74da44394bda"
+  },
+  {
+    "version": 99,
+    "name": "results_book_reader_status",
+    "file": "099_results_book_reader_status.ts",
+    "sha256": "715aa89f1e6bf42a84318a6dd8be85fda8291a635a5e304aef6072e5d4ebbd83"
   }
 ]

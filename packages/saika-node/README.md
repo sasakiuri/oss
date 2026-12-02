@@ -6,11 +6,10 @@ subsequent submissions, command results and evidence file content.
 
 ## Check a distributed publication
 
-An enrolled recipient can check the publication ID printed on a copy against its issuing
-authority. Use the reader enrollment supplied by the office and an authority that serves
-the v3 publication status endpoint. The bundled private case ledger currently does not
-serve Results Book publications. A saved Director status notice supplies the last known
-state when the authority is unreachable.
+An enrolled recipient can check the publication ID of a Director Results Book against its
+issuing office. The Node can read the current status from Director's live database on the
+same host, including committed changes while Director is open. A saved status notice
+supplies the last known state while the office is unreachable.
 
 ```sh
 node packages/saika-node/src/publication-status.mjs --reader reader.json --publication BOOK_UUID --notice saved-status.json
@@ -23,6 +22,30 @@ one-shot command exits with code 1. `lastKnown` contains the earlier notice, and
 Omit `--notice` to start with only the publication ID. Add `--watch` to check again every
 five seconds. After an interruption the reader requests the full status from the active
 authority. The distributed file can be kept for the historical record.
+
+### Serve the issuing office's Results Book status
+
+On the Director host, use the Node service account and the current Director database.
+The Node needs read access to the database and its live SQLite WAL and shared-memory
+files. Set the Node's `meetId` to the Director championship ID. After opening the
+database with the updated Director, run the following command from the Node distribution:
+
+```sh
+node packages/saika-node/src/publication-source.mjs --database /path/to/saika.db --meet CHAMPIONSHIP_UUID
+```
+
+Copy the returned `directorPublicationSource` object into the Node configuration and
+restart the service in ACTIVE mode. Enroll a `publication-reader` using the office
+enrollment procedure below. Give the recipient their client profile and the independently
+confirmed server public key fingerprint. The status endpoint returns the edition ID,
+status, revision, head and observation time for certified editions of this championship.
+Withdrawal records, signatures, other championships and private case files remain restricted.
+
+Registration binds the source to the local file. If it is unavailable or replaced,
+recipients see an unconfirmed result until the office verifies the authoritative history,
+registers the current file and restarts the Node. Use the Director restore procedure
+when replacing a database. Overwriting the contents of a live file in place is unsupported.
+A Node in RECOVERY or REPLAY cannot confirm live publication status.
 
 ## Run the service
 

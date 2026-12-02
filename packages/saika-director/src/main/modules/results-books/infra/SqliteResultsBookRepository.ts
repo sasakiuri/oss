@@ -393,14 +393,10 @@ export class SqliteResultsBookRepository implements IResultsBookRepository {
     const row = this.db
       .prepare(
         `
-      WITH editions AS MATERIALIZED (
-        SELECT book_id, status FROM results_book_publication_status
-        WHERE championship_id = (SELECT championship_id FROM results_book_versions WHERE id = @bookId)
-      )
-      SELECT book_id AS publicationId, status AS currentStatus,
-        (SELECT book_id FROM editions WHERE status = 'CURRENT') AS headPublicationId,
-        (SELECT CAST(COUNT(*) + COUNT(*) FILTER (WHERE status = 'WITHDRAWN') AS TEXT) FROM editions) AS statusRevision
-      FROM editions WHERE book_id = @bookId
+      SELECT publication_id AS publicationId, current_status AS currentStatus,
+        head_publication_id AS headPublicationId, status_revision AS statusRevision
+      FROM results_book_reader_status WHERE publication_id = @bookId
+        AND championship_id = (SELECT championship_id FROM results_book_versions WHERE id = @bookId)
     `,
       )
       .get({ bookId }) as Omit<ResultsBookPublicationStatus, 'confirmedAt'> | undefined;

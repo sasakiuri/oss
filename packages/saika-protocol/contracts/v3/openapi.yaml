@@ -182,14 +182,28 @@ paths:
         required: true
         schema:
           $ref: ./wire.schema.json#/$defs/Id
+      - name: If-None-Match
+        in: header
+        schema:
+          type: string
       responses:
         '200':
           description: Authorized resource; status ETag includes revision; content
             immutable
+          headers:
+            ETag:
+              schema:
+                type: string
           content:
             application/json:
               schema:
                 $ref: ./wire.schema.json#/$defs/PublicationStatus
+        '304':
+          description: The authorized publication still has the validated status revision
+          headers:
+            ETag:
+              schema:
+                type: string
         '400': *id001
         '401': *id002
         '403': *id003
