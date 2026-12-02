@@ -23,56 +23,84 @@ export function classifyOrdinaryOfficeFiling(filedAt, heldAt, meetingRecordedAt)
 }
 
 export function checkOfficeTimetableReview(db, blobs, actor, current, proposal, policy, external) {
-  const rule = policy.officeTimetableRule,
-    effects = proposal.effects;
-  if (!rule && !effects.some((e) => e.payload.officeTimetableReview)) return;
-  const effect = effects[0],
-    review = effect.payload.officeTimetableReview;
+  const [effect] = proposal.effects;
+  const ordinary = effect.payload.officeTimetableReview;
+  const postponement = effect.payload.officePostponement;
   if (
-    !rule ||
+    !policy.officeTimetableRule &&
+    !policy.officePostponementRule &&
+    !proposal.effects.some((e) => e.payload.officeTimetableReview || e.payload.officePostponement)
+  )
+    return;
+  const review = postponement ?? ordinary;
+  const clause = postponement ? policy.officePostponementRule : policy.officeTimetableRule?.ruleRef;
+  if (
     !review ||
+    !clause ||
+    (postponement && ordinary) ||
     external ||
     current.caseKind !== 'SCHEDULE_VARIATION' ||
-    effects.length !== 1 ||
+    proposal.effects.length !== 1 ||
     effect.kind !== 'MANUAL_OUTCOME_ONLY' ||
     effect.payload.officeCopyDelivery ||
     effect.target.targetKind !== 'PROCEDURE' ||
     effect.target.targetId !== current.caseId ||
-    !proposal.ruleRefs.some((ref) => isDeepStrictEqual(ref, rule.ruleRef))
+    !proposal.ruleRefs.some((ref) => isDeepStrictEqual(ref, clause))
   )
-    throw new ApiError(409, 'OFFICE_TIMETABLE_RULE_REQUIRED');
+    throw new ApiError(
+      409,
+      postponement || (!ordinary && policy.officePostponementRule)
+        ? 'OFFICE_POSTPONEMENT_RULE_REQUIRED'
+        : 'OFFICE_TIMETABLE_RULE_REQUIRED',
+    );
 
   const { workspaceId, meetId, principalId } = actor;
   const includesDocument = (digest) =>
     current.evidenceRefs.some((ref) => ['DOCUMENT', 'SIGNED_MINUTES'].includes(ref.kind) && ref.digest === digest);
-  if (!includesDocument(review.requestDocumentDigest) || !includesDocument(review.minutesDigest))
-    throw new ApiError(409, 'OFFICE_TIMETABLE_SOURCE_MISMATCH');
+  const mismatch = postponement ? 'OFFICE_POSTPONEMENT_SOURCE_MISMATCH' : 'OFFICE_TIMETABLE_SOURCE_MISMATCH';
+  if (!includesDocument(review.requestDocumentDigest)) throw new ApiError(409, mismatch);
   const exhibit = blobs.content(workspaceId, principalId, review.requestDocumentDigest, current.scope);
-  if (exhibit.size > 256 * 1024) throw new ApiError(409, 'OFFICE_TIMETABLE_SOURCE_MISMATCH');
+  if (exhibit.size > 256 * 1024) throw new ApiError(409, mismatch);
   const submitted = readCommand(Buffer.concat([...exhibit.chunks]));
   const original = db
     .prepare('SELECT record,source_command FROM schedule_proposal_filings WHERE workspace=? AND meet=? AND id=?')
     .get(workspaceId, meetId, review.scheduleProposalId);
-  const minute = db
-    .prepare('SELECT record FROM technical_meetings WHERE workspace=? AND meet=? AND id=?')
-    .get(workspaceId, meetId, rule.meetingId);
-  if (!original || !minute || !isDeepStrictEqual(submitted, readCommand(original.source_command)))
-    throw new ApiError(409, 'OFFICE_TIMETABLE_SOURCE_MISMATCH');
-  const filing = JSON.parse(original.record),
-    meeting = JSON.parse(minute.record);
+  if (!original || !isDeepStrictEqual(submitted, readCommand(original.source_command)))
+    throw new ApiError(409, mismatch);
+  const filing = JSON.parse(original.record);
   if (
     filing.scheduleRevision !== review.expectedScheduleRevision ||
     filing.filing.filedByPersonId !== current.reportedByRef ||
     !includesDocument(filing.changeDigest) ||
-    meeting.minutesDigest !== review.minutesDigest ||
-    !containsScope(meeting.scope, current.scope) ||
     receiptScopeKey(filing.affectedScope) !== receiptScopeKey(current.scope)
   )
-    throw new ApiError(409, 'OFFICE_TIMETABLE_SOURCE_MISMATCH');
-  const beforeOrAfter = classifyOrdinaryOfficeFiling(filing.filing.filedAt, meeting.heldAt, meeting.recordedAt);
-  if (beforeOrAfter === 'UNRESOLVED') throw new ApiError(409, 'OFFICE_TIMETABLE_TIMING_UNRESOLVED');
-  if (review.disposition === 'APPROVE_PAPER_REVISION' && beforeOrAfter === 'AFTER')
-    throw new ApiError(409, 'ORDINARY_TIMETABLE_CHANGE_AFTER_MEETING');
+    throw new ApiError(409, mismatch);
+  if (postponement) {
+    const sources = [postponement.previousTimetableDigest, postponement.disruptionEvidenceDigest];
+    const filed = filing.filing.evidenceRefs;
+    if (
+      BigInt(postponement.revisedScheduleRevision) <= BigInt(filing.scheduleRevision) ||
+      postponement.revisedTimetableDigest !== filing.changeDigest ||
+      !sources.every((d) => includesDocument(d) && filed.some((r) => r.digest === d))
+    )
+      throw new ApiError(409, mismatch);
+  } else {
+    const minute = db
+      .prepare('SELECT record FROM technical_meetings WHERE workspace=? AND meet=? AND id=?')
+      .get(workspaceId, meetId, policy.officeTimetableRule.meetingId);
+    const meeting = minute && JSON.parse(minute.record);
+    if (
+      !meeting ||
+      !includesDocument(ordinary.minutesDigest) ||
+      meeting.minutesDigest !== ordinary.minutesDigest ||
+      !containsScope(meeting.scope, current.scope)
+    )
+      throw new ApiError(409, mismatch);
+    const timing = classifyOrdinaryOfficeFiling(filing.filing.filedAt, meeting.heldAt, meeting.recordedAt);
+    if (timing === 'UNRESOLVED') throw new ApiError(409, 'OFFICE_TIMETABLE_TIMING_UNRESOLVED');
+    if (ordinary.disposition === 'APPROVE_PAPER_REVISION' && timing === 'AFTER')
+      throw new ApiError(409, 'ORDINARY_TIMETABLE_CHANGE_AFTER_MEETING');
+  }
   if (
     ![current.reportedByRef, ...(filing.filing.affectedRecipientRefs ?? [])].every((id) =>
       review.affectedRecipientRefs.includes(id),

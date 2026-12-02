@@ -138,6 +138,22 @@ function checkClosure(manifest, policies, bundle) {
           ),
         'OFFICE_TIMETABLE_RULE_REQUIRED',
       );
+    if (policy.officePostponementRule)
+      requireVerified(
+        policy.decisionKind === 'SCHEDULE_VARIATION' &&
+          ['INDIVIDUAL', 'PANEL'].includes(policy.method) &&
+          policy.requiredConsultationRoles.length &&
+          policy.permittedEffectKinds.includes('MANUAL_OUTCOME_ONLY') &&
+          isAdoptedRuleRef(manifest, policy.officePostponementRule) &&
+          policy.ruleRefs.some((ref) => isDeepStrictEqual(ref, policy.officePostponementRule)) &&
+          bundle.noticePolicies.some(
+            (n) =>
+              n.policyId === policy.noticePolicyId &&
+              n.purpose === 'DECISION_SERVICE' &&
+              n.recipientSources?.includes('REPORTER'),
+          ),
+        'OFFICE_POSTPONEMENT_RULE_REQUIRED',
+      );
     if (policy.officeCopyDeliveryRule)
       requireVerified(
         policy.permittedEffectKinds.includes('MANUAL_OUTCOME_ONLY') &&

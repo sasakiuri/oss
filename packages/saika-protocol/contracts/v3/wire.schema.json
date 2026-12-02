@@ -1252,6 +1252,9 @@
           "uniqueItems": true,
           "description": "External bodies designated for this procedure by the adopted event policy."
         },
+        "officePostponementRule": {
+          "$ref": "#/$defs/RuleRef"
+        },
         "officeTimetableRule": {
           "type": "object",
           "properties": {
@@ -2715,6 +2718,63 @@
                 },
                 "automaticApplication": {
                   "const": false
+                },
+                "officePostponement": {
+                  "type": "object",
+                  "properties": {
+                    "scheduleProposalId": {
+                      "$ref": "#/$defs/Id"
+                    },
+                    "requestDocumentDigest": {
+                      "$ref": "#/$defs/Digest"
+                    },
+                    "expectedScheduleRevision": {
+                      "$ref": "#/$defs/Counter"
+                    },
+                    "revisedScheduleRevision": {
+                      "$ref": "#/$defs/Counter"
+                    },
+                    "previousTimetableDigest": {
+                      "$ref": "#/$defs/Digest"
+                    },
+                    "disruptionEvidenceDigest": {
+                      "$ref": "#/$defs/Digest"
+                    },
+                    "revisedTimetableDigest": {
+                      "$ref": "#/$defs/Digest"
+                    },
+                    "postponedUntil": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/Timestamp"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "affectedRecipientRefs": {
+                      "type": "array",
+                      "uniqueItems": true,
+                      "minItems": 1,
+                      "maxItems": 256,
+                      "items": {
+                        "$ref": "#/$defs/Id"
+                      }
+                    }
+                  },
+                  "required": [
+                    "scheduleProposalId",
+                    "requestDocumentDigest",
+                    "expectedScheduleRevision",
+                    "revisedScheduleRevision",
+                    "previousTimetableDigest",
+                    "disruptionEvidenceDigest",
+                    "revisedTimetableDigest",
+                    "postponedUntil",
+                    "affectedRecipientRefs"
+                  ],
+                  "additionalProperties": false
                 },
                 "officeTimetableReview": {
                   "type": "object",
