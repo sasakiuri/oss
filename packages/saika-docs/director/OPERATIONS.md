@@ -549,6 +549,8 @@ node packages/saika-node/src/result-candidate-desk.mjs export --enrollment meet.
 
 中央と会場が別々の台帳を使う場合は、会場の担当者が出場 ID ごとに中央の署名付き裁定を取得し、会場の台帳に訂正版を保存します。次に、原資料と会場の署名が付いた同じ版を中央へ提出します。未提出の会場がある間は、Director の「Decision effects」で対象の出場 ID を確認できます。再接続後に訂正版を提出し、全員分の適用記録を確認してください。
 
+会場で訂正版を保存した後に古い署名付き裁定が届くと、再提出時に `ENTRY_ORDER_SUPERSEDED` と表示されます。元の裁定は中央の記録で閲覧できます。現行の裁定 ID と対象の出場 ID を確認し、会場の台帳で適用済みの版を照合してください。
+
 照合と送達が済んだ案件は「Manage assigned cases」で開き、「Close resolved case」を選びます。終結理由を入力して「Review operation」を押し、裁定と送達記録を確かめてから「Confirm operation」を押してください。未処理の上訴や期限の確認が残っている場合、または照合後に資料が追加された場合は終結できません。終結した案件には、担当者、理由、照合と送達の記録が残ります。
 
 大会が外部機関への紹介を役員個人の判断に委ねている場合は、任命された本人が「Ballot desk」の「Review individual decisions」を開きます。「Review proposal」で提案を選び、事実、理由、紹介先、適用条項と証拠を確認してください。大会が協議を求めている場合は、回答がそろってから裁定を発行できます。
