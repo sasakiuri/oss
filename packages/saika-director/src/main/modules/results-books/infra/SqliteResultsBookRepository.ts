@@ -4,6 +4,7 @@ import { BookDistributionStopped } from '../application/IResultsBookDocumentExpo
 import { selectGroupedBy } from '@/main/infrastructure/database/selectGroupedBy';
 import type {
   BookCorrectionNotice,
+  BookTransferEvent,
   ResultsBookExportAttempt,
   ResultsBookWithdrawal,
   ResultsBookPublicationStatus,
@@ -302,6 +303,20 @@ export class SqliteResultsBookRepository implements IResultsBookRepository {
       `,
       )
       .all(championshipId) as Array<ResultsBookExportAttempt & { bookId: string }>;
+    const deliveries = this.db
+      .prepare(
+        `
+      SELECT t.export_id AS exportId, t.record_json AS record
+      FROM results_book_transfers t JOIN results_book_exports e ON e.id=t.export_id
+      JOIN results_book_versions b ON b.id=e.book_id WHERE b.championship_id=? ORDER BY t.rowid
+    `,
+      )
+      .all(championshipId) as Array<{ exportId: string; record: string }>;
+    const byExport = new Map(attempts.map((attempt) => [attempt.id, attempt]));
+    for (const { exportId, record } of deliveries) {
+      const attempt = byExport.get(exportId)!;
+      (attempt.transferEvents ??= []).push(JSON.parse(record) as BookTransferEvent);
+    }
     for (const { bookId, ...attempt } of attempts) summaries.get(bookId)?.exports.push(attempt);
     const notices = this.db
       .prepare(
@@ -436,6 +451,83 @@ export class SqliteResultsBookRepository implements IResultsBookRepository {
           .get({ bookId, ...withdrawal });
         if (!sameDecision) throw new Error('This edition is already withdrawn under a different decision');
         return false;
+      })
+      .immediate();
+  }
+
+  recordTransferEvent(
+    bookId: string,
+    facts: Omit<BookTransferEvent, 'publicationStatus' | 'statusRevision' | 'headPublicationId'>,
+  ): void {
+    this.db
+      .transaction(() => {
+        const attempt = this.db
+          .prepare(
+            'SELECT status,purpose,sha256,started_at AS startedAt FROM results_book_exports WHERE book_id=? AND id=?',
+          )
+          .get(bookId, facts.exportId) as
+          Pick<ResultsBookExportAttempt, 'status' | 'purpose' | 'sha256' | 'startedAt'> | undefined;
+        if (attempt?.purpose !== 'DISTRIBUTION' || attempt.status !== 'SUCCEEDED' || facts.sha256 !== attempt.sha256)
+          throw new Error('A saved distribution export with the matching digest is required');
+        const byId = this.db.prepare('SELECT record_json AS record FROM results_book_transfers WHERE id=?');
+        const read = (id: string): BookTransferEvent | undefined => {
+          const row = byId.get(id) as { record: string } | undefined;
+          return row && (JSON.parse(row.record) as BookTransferEvent);
+        };
+        const existing = read(facts.id);
+        if (existing) {
+          const keys = [
+            'id',
+            'transferId',
+            'exportId',
+            'event',
+            'recipientSystem',
+            'reference',
+            'sha256',
+            'occurredAt',
+            'recordedBy',
+            'recorderActorId',
+          ] as const;
+          if (!keys.every((k) => existing[k] === facts[k]))
+            throw new Error('This transfer event ID has different evidence');
+          return;
+        }
+        const status = this.findPublicationStatus(bookId);
+        if (!status) throw new Error('The publication status is unavailable');
+        if (facts.event === 'DISPATCHED') {
+          if (
+            facts.id !== facts.transferId ||
+            status.currentStatus !== 'CURRENT' ||
+            facts.occurredAt < attempt.startedAt
+          )
+            throw new Error('Record a dispatch of the current saved edition with its transfer ID');
+        } else {
+          const dispatch = read(facts.transferId);
+          if (dispatch?.event !== 'DISPATCHED') throw new Error('Record the dispatch first');
+          if (dispatch.exportId !== facts.exportId || dispatch.recipientSystem !== facts.recipientSystem)
+            throw new Error('The export or recipient differs from the dispatch');
+          if (facts.occurredAt < dispatch.occurredAt) throw new Error('The event predates the dispatch');
+          if (facts.event === 'ADOPTED') {
+            const received = this.db
+              .prepare(
+                "SELECT json_extract(record_json,'$.occurredAt') AS occurredAt FROM results_book_transfers WHERE transfer_id=? AND event='RECEIVED'",
+              )
+              .get(facts.transferId) as { occurredAt: string } | undefined;
+            if (!received || facts.occurredAt < received.occurredAt)
+              throw new Error('Record the recipient receipt before adoption');
+          }
+          if (facts.event === 'CORRECTION_SENT' && status.currentStatus === 'CURRENT')
+            throw new Error('A correction needs a withdrawn or superseded edition');
+        }
+        const record: BookTransferEvent = {
+          ...facts,
+          publicationStatus: status.currentStatus,
+          statusRevision: status.statusRevision,
+          headPublicationId: status.headPublicationId,
+        };
+        this.db
+          .prepare('INSERT INTO results_book_transfers(id,export_id,transfer_id,event,record_json) VALUES (?,?,?,?,?)')
+          .run(facts.id, facts.exportId, facts.transferId, facts.event, JSON.stringify(record));
       })
       .immediate();
   }

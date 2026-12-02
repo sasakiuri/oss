@@ -4,7 +4,7 @@ import { useEvent } from '@/renderer/presentation/hooks/useEvent';
 import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
 import { operatorAccessService, resultsBooksService } from '@/renderer/services';
 import { errorMessage, unwrap } from '@/renderer/services/serviceError';
-import type { ResultsBookWorkspaceDto } from '@/shared/ipc/contracts';
+import type { ResultsBookExportAttempt, ResultsBookWorkspaceDto } from '@/shared/ipc/contracts';
 
 type Input<F extends (input: never) => unknown> = Omit<Parameters<F>[0], 'championshipId'>;
 
@@ -25,7 +25,18 @@ export interface ResultsBookCommands {
   generateBook: (input: Input<typeof resultsBooksService.generateBook>) => Promise<boolean>;
   signBook: (input: Input<typeof resultsBooksService.signBook>) => Promise<boolean>;
   prepareBookPdf: (input: Input<typeof resultsBooksService.prepareBookPdf>) => Promise<boolean>;
-  downloadStatus: (bookId: string) => Promise<boolean>;
+  downloadStatus: (
+    bookId: string,
+    transfer?: {
+      transferId: string;
+      exportId: string;
+      edition: number;
+      fileFormat: ResultsBookExportAttempt['format'];
+      documentSha256: string;
+      recipientSystem: string;
+    },
+  ) => Promise<boolean>;
+  recordTransferEvent: (input: Input<typeof resultsBooksService.recordTransferEvent>) => Promise<boolean>;
   recordCorrectionNotice: (input: Input<typeof resultsBooksService.recordCorrectionNotice>) => Promise<boolean>;
   withdrawBook: (input: Input<typeof resultsBooksService.withdrawBook>) => Promise<boolean>;
   finalizeBook: (input: Input<typeof resultsBooksService.finalizeBook>) => Promise<boolean>;
@@ -101,20 +112,26 @@ export function useResultsBookWorkspace(championshipId: string) {
           throw error;
         }
       }),
-    downloadStatus: (bookId) =>
+    downloadStatus: (bookId, transfer) =>
       run(async () => {
         const notice = unwrap(await resultsBooksService.getPublicationStatus({ bookId }));
-        const blob = new Blob([JSON.stringify(notice, null, 2) + '\n'], { type: 'application/json' });
+        const contents = transfer
+          ? { format: 'saika-results-book-transfer', formatVersion: 1, transfer, publication: notice }
+          : notice;
+        const blob = new Blob([JSON.stringify(contents, null, 2) + '\n'], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         try {
           const link = document.createElement('a');
           link.href = url;
-          link.download = `results-book-${notice.publicationId}-status-r${notice.statusRevision}.json`;
+          link.download = transfer
+            ? `results-transfer-${transfer.transferId}-r${notice.statusRevision}.json`
+            : `results-book-${notice.publicationId}-status-r${notice.statusRevision}.json`;
           link.click();
         } finally {
           URL.revokeObjectURL(url);
         }
       }),
+    recordTransferEvent: (input) => mutate(() => resultsBooksService.recordTransferEvent({ championshipId, ...input })),
     recordCorrectionNotice: (input) =>
       mutate(() => resultsBooksService.recordCorrectionNotice({ championshipId, ...input })),
     withdrawBook: (input) => mutate(() => resultsBooksService.withdrawBook({ championshipId, ...input })),
