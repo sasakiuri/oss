@@ -43,6 +43,7 @@ export function candidateSources(store, actor, scopeId, purpose, caseCoverageId,
   const count = db.prepare('SELECT count(*) AS n FROM venue_result_members WHERE workspace=? AND submission=?');
   const submissions = [],
     sources = [];
+  const pendingVenues = store.archivedInputs.pendingVenues(actor.workspaceId, scopeId);
   for (const venueId of plan.orderedVenues) {
     const venue = plan.byVenue.get(venueId);
     const { record, current, ruleStatus } = venueResults.currentHead(actor, plan, venue);
@@ -66,6 +67,7 @@ export function candidateSources(store, actor, scopeId, purpose, caseCoverageId,
           issues.push('VENUE_CASES_REQUIRE_REVIEW');
       }
     }
+    if (pendingVenues.has(venueId)) issues.push('ARCHIVED_RESULT_INPUT_PENDING');
     if (!issues.length && procedure && receipt.dependency) submissions.push(record.submissionId);
     sources.push({
       venueId,

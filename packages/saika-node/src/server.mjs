@@ -75,6 +75,11 @@ function visibleResources(store, kind, principal) {
       list: (after, limit) => store.candidates.list(principal, kind, after, limit),
       get: (id) => store.candidates.get(principal, kind, id),
     };
+  if (permission === 'venue-result-submitter' && ['jobs', 'interpretations'].includes(kind))
+    return {
+      list: (after, limit) => store.archivedInputs.list(principal, kind, after, limit),
+      get: (id) => store.archivedInputs.get(principal, kind, id),
+    };
   if (kind === 'venue-submissions' && ['candidate-preparer', 'venue-result-submitter'].includes(permission))
     return {
       list: (after, limit) => store.venueResults.list(principal, after, limit),
@@ -333,6 +338,14 @@ export function createNodeServer(config, tls, store) {
             await sendFile(res, store.certification.document(principal, validateRecord('Id', suffix)));
             return;
           }
+          if (
+            route === 'resources' &&
+            path.length === 7 &&
+            id === 'jobs' &&
+            path[6] === 'archived-input' &&
+            principal.permission === 'venue-result-submitter'
+          )
+            return json(res, 200, store.archivedInputs.receipt(principal, validateRecord('Id', suffix)));
           if (route === 'resources' && path.length === 7 && principal.permission === 'candidate-preparer') {
             if (id === 'jobs' && path[6] === 'progress')
               return json(res, 200, store.candidates.progress(principal, validateRecord('Id', suffix)));

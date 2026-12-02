@@ -15128,6 +15128,138 @@
       ],
       "additionalProperties": false
     },
+    "ArchivedInputRecorder": {
+      "type": "object",
+      "properties": {
+        "personId": {
+          "$ref": "#/$defs/Id"
+        },
+        "principalId": {
+          "$ref": "#/$defs/Id"
+        },
+        "appointmentId": {
+          "$ref": "#/$defs/Id"
+        },
+        "appointmentGeneration": {
+          "$ref": "#/$defs/Counter"
+        },
+        "recordedAt": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "personId",
+        "principalId",
+        "appointmentId",
+        "appointmentGeneration",
+        "recordedAt"
+      ],
+      "additionalProperties": false
+    },
+    "ArchivedInputReceipt": {
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "meetId": {
+          "$ref": "#/$defs/Id"
+        },
+        "scopeId": {
+          "$ref": "#/$defs/Id"
+        },
+        "venueId": {
+          "$ref": "#/$defs/Id"
+        },
+        "sourceEpoch": {
+          "$ref": "#/$defs/Id"
+        },
+        "sourceArtifactDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "recordManifestDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "filedAtIntake": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "resolvedBySubmissionId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "entryIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "minItems": 1,
+          "maxItems": 10000,
+          "uniqueItems": true
+        },
+        "receivedBy": {
+          "$ref": "#/$defs/ArchivedInputRecorder"
+        },
+        "withdrawal": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "reason": {
+                  "$ref": "#/$defs/Reason"
+                },
+                "recorder": {
+                  "$ref": "#/$defs/ArchivedInputRecorder"
+                }
+              },
+              "required": [
+                "reason",
+                "recorder"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "job": {
+          "$ref": "#/$defs/JobRecord"
+        },
+        "interpretation": {
+          "$ref": "#/$defs/Interpretation"
+        }
+      },
+      "required": [
+        "workspaceId",
+        "meetId",
+        "scopeId",
+        "venueId",
+        "sourceEpoch",
+        "sourceArtifactDigest",
+        "recordManifestDigest",
+        "filedAtIntake",
+        "resolvedBySubmissionId",
+        "entryIds",
+        "receivedBy",
+        "withdrawal",
+        "job",
+        "interpretation"
+      ],
+      "additionalProperties": false
+    },
     "VenueEntryFiling": {
       "type": "object",
       "properties": {
@@ -15457,10 +15589,11 @@
                     "REGISTER_CHANGED",
                     "RULE_BASIS_DIFFERS",
                     "MISSING_ENTRIES",
-                    "VENUE_CASES_REQUIRE_REVIEW"
+                    "VENUE_CASES_REQUIRE_REVIEW",
+                    "ARCHIVED_RESULT_INPUT_PENDING"
                   ]
                 },
-                "maxItems": 3
+                "maxItems": 4
               }
             },
             "required": [
