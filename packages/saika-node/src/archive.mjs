@@ -5,6 +5,7 @@ import { inspectResultCopy, inspectVenueReturn } from './archive-result-copy.mjs
 import { readArchivedOrigin } from './archive-venue-origin.mjs';
 import { compareArchivedCases, readArchivedCase } from './archive-case-history.mjs';
 import { readLocalRecord } from './office-client.mjs';
+import { readArchivedRosterRegister } from './office-roster-ruling.mjs';
 import { checkArchivedSelection, comparePublicationRules, replayArchivedPublication } from './archive-publication.mjs';
 import { readClerkAttribution } from '@sasakiuri/saika-protocol/v3/clerk-attribution';
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
@@ -139,6 +140,7 @@ function inspectDatabase(
     origin,
     publicDecisionId,
     eligibilitySource,
+    rosterRegister,
     selectionList,
     teamPapers,
     checkCurrent,
@@ -186,6 +188,7 @@ function inspectDatabase(
       ...(selectionList && {
         selection: checkArchivedSelection(db, identity, selectionList, checkCurrent, teamPapers),
       }),
+      ...(rosterRegister && { rosterHistory: readArchivedRosterRegister(db, identity, rosterRegister) }),
       ...(eligibilitySource && { eligibilityReviews: readEligibilityReviews(db, identity, eligibilitySource) }),
       ...(publicDecisionId && { publicRuling: readPublicRuling(db, identity, publicDecisionId) }),
       ...(origin && { register: readArchivedOrigin(db, identity, origin) }),
@@ -645,6 +648,18 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       result = { archivedAt: manifest.createdAt, archiveSha256: manifest.file.sha256, ...selection };
       if (selection.state !== 'CONSISTENT_WITH_ISSUED_RANKS') process.exitCode = 2;
     } else if (
+      command === 'roster-history' &&
+      args.length === 3 &&
+      args[2].trim() &&
+      !values.decision.length &&
+      !values.receipt.length
+    ) {
+      const rosterRegister = { eventId: validateRecord('Id', args[1]), teamId: args[2] };
+      const { manifest, rosterHistory } = await inspectArchive(args[0], values.sha256, [], [], { rosterRegister });
+      result = { archivedAt: manifest.createdAt, archiveSha256: manifest.file.sha256, ...rosterHistory };
+      if (!rosterHistory.dispositions.length || rosterHistory.dispositions.some((item) => item.reviewRequired))
+        process.exitCode = 2;
+    } else if (
       command === 'eligibility-reviews' &&
       args.length === 3 &&
       !values.decision.length &&
@@ -752,7 +767,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       }
     } else
       throw new Error(
-        'Usage: archive.mjs create DATABASE NEW_DIRECTORY | eligibility-reviews ARCHIVE DECISION_ID ENTRY_ID [--sha256 DIGEST] | public-ruling ARCHIVE DECISION_ID [--sha256 DIGEST] | compare-ranking-papers ARCHIVE FILED_LIST ORIGINAL_TEAMS REVISED_TEAMS [--sha256 DIGEST] | check-selection ARCHIVE FILED_LIST.json [--sha256 DIGEST] [--check-current] | inspect-return SHEET.json [--paper FILE] [--document-sha256 DIGEST] | inspect-result REPORT.html [--paper FILE] [--document-sha256 DIGEST] | compare-rules ARCHIVE --publication ID --policy FILE [--sha256 DIGEST] [--document-sha256 DIGEST] | compare-origin SENDER RECEIVER --origin NODE_ID --epoch STORE_EPOCH [--origin-key PUBLIC.pem] [--sha256 SENDER_DIGEST] [--other-sha256 RECEIVER_DIGEST] | compare-case LEFT RIGHT --case CASE_ID [--sha256 LEFT_DIGEST] [--other-sha256 RIGHT_DIGEST] | compare-records ARCHIVE [--sha256 DIGEST] [--receipt FILE] [--decision FILE] | verify ARCHIVE [--publication ID [--document-sha256 DIGEST]] [--compare-storage-with DATABASE] [--sha256 DIGEST] [--decision FILE] [--receipt FILE] | restore ARCHIVE NEW_DIRECTORY [--sha256 DIGEST] [--decision FILE] [--receipt FILE]',
+        'Usage: archive.mjs create DATABASE NEW_DIRECTORY | roster-history ARCHIVE EVENT_ID TEAM_ID [--sha256 DIGEST] | eligibility-reviews ARCHIVE DECISION_ID ENTRY_ID [--sha256 DIGEST] | public-ruling ARCHIVE DECISION_ID [--sha256 DIGEST] | compare-ranking-papers ARCHIVE FILED_LIST ORIGINAL_TEAMS REVISED_TEAMS [--sha256 DIGEST] | check-selection ARCHIVE FILED_LIST.json [--sha256 DIGEST] [--check-current] | inspect-return SHEET.json [--paper FILE] [--document-sha256 DIGEST] | inspect-result REPORT.html [--paper FILE] [--document-sha256 DIGEST] | compare-rules ARCHIVE --publication ID --policy FILE [--sha256 DIGEST] [--document-sha256 DIGEST] | compare-origin SENDER RECEIVER --origin NODE_ID --epoch STORE_EPOCH [--origin-key PUBLIC.pem] [--sha256 SENDER_DIGEST] [--other-sha256 RECEIVER_DIGEST] | compare-case LEFT RIGHT --case CASE_ID [--sha256 LEFT_DIGEST] [--other-sha256 RIGHT_DIGEST] | compare-records ARCHIVE [--sha256 DIGEST] [--receipt FILE] [--decision FILE] | verify ARCHIVE [--publication ID [--document-sha256 DIGEST]] [--compare-storage-with DATABASE] [--sha256 DIGEST] [--decision FILE] [--receipt FILE] | restore ARCHIVE NEW_DIRECTORY [--sha256 DIGEST] [--decision FILE] [--receipt FILE]',
       );
     console.log(JSON.stringify(result, null, 2));
   } catch (error) {

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { recordRosterDisposition } from './office-roster-ruling.mjs';
 import { confirmEntryApplications } from './entry-decision-application.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
@@ -123,6 +124,7 @@ export function applyDecisionEffects(context) {
       isDeepStrictEqual(status.pendingTargetIds, [current.caseId]),
     'APPLICATION_STATUS_STALE',
   );
+  recordRosterDisposition(context, receiptIds);
   recordActor();
   const next = String(BigInt(status.statusRevision) + 1n);
   const outboxVersion = db
@@ -325,6 +327,7 @@ function manualOutcome(
       officeCopyDelivery: change,
       officeTimetableReview,
       officePostponement,
+      officeRosterChange,
     } = effects.find((effect) => effect.effectId === receipt.effectId).payload;
     if (change) {
       const observed = Date.parse(attestation.observedAt);
@@ -342,7 +345,7 @@ function manualOutcome(
         ),
         'OFFICE_POSTPONEMENT_PAPER_REQUIRED',
       );
-    if (change || officeTimetableReview || officePostponement) {
+    if (change || officeTimetableReview || officePostponement || officeRosterChange) {
       const observed = Date.parse(attestation.observedAt);
       const pin = get('decision-notice-policy', decisionId);
       const served = new Set(
@@ -357,7 +360,11 @@ function manualOutcome(
         status.noticeState === 'RECIPIENTS_CONFIRMED' &&
           pin.recipientsKnown &&
           pin.requiredRecipients.every((id) => served.has(id)),
-        change ? 'OFFICE_COPY_DELIVERY_NOTICE_REQUIRED' : 'OFFICE_TIMETABLE_NOTICE_REQUIRED',
+        change
+          ? 'OFFICE_COPY_DELIVERY_NOTICE_REQUIRED'
+          : officeRosterChange
+            ? 'ROSTER_RULING_NOTICE_REQUIRED'
+            : 'OFFICE_TIMETABLE_NOTICE_REQUIRED',
       );
     }
   } else
