@@ -8,6 +8,7 @@ export type TeamTieBreakPolicy = (typeof TEAM_TIE_BREAK_POLICIES)[number];
 
 export interface TeamResultMemberInput {
   participantId: string;
+  sourceResult: { readonly id: string; readonly revision: string } | null;
   playerName: string;
   familyName: string;
   nationCode: string | null;

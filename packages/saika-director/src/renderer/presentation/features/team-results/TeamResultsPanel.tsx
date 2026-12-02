@@ -85,9 +85,16 @@ export function TeamResultsPanel({ eventId, onClose }: { eventId: string; onClos
                   <td className="px-2 py-1.5">{team.nationCode ?? '—'}</td>
                   <td className="px-2 py-1.5">
                     {team.members.map((member) => (
-                      <span key={member.participantId} className="block">
+                      <div key={member.participantId}>
                         {member.playerName} ({member.gender}) · {member.totalScore?.toFixed(1) ?? 'no result'}
-                      </span>
+                        {member.sourceResult && (
+                          <details className="text-xs text-vscode-text-muted">
+                            <summary className="cursor-pointer">Individual result reference</summary>
+                            <p className="break-all">Result ID {member.sourceResult.id}</p>
+                            <p className="break-all">Revision {member.sourceResult.revision}</p>
+                          </details>
+                        )}
+                      </div>
                     ))}
                   </td>
                   <td className="px-2 py-1.5 text-right font-semibold tabular-nums">

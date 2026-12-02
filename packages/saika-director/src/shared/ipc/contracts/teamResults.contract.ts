@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
+import { RankedResultDtoSchema } from './results.contract';
 
 const formatSchema = z.enum(['THREE_MEMBER', 'MIXED_PAIR']);
 const genderSchema = z.enum(['M', 'F', 'X', 'UNSPECIFIED']);
@@ -23,6 +24,7 @@ const TeamResultSchema = z.object({
   members: z.array(
     z.object({
       participantId: z.string(),
+      sourceResult: RankedResultDtoSchema.pick({ id: true, revision: true }).nullable(),
       playerName: z.string(),
       familyName: z.string(),
       nationCode: z.string().nullable(),

@@ -22,7 +22,7 @@ const ConfirmResultsResponseSchema = z.object({
   confirmedCount: z.number(),
 });
 
-const RankedResultDtoSchema = z.object({
+export const RankedResultDtoSchema = z.object({
   entryStatus: participantEntryStatusSchema,
   shotScores: z.array(z.number()).optional(),
   id: z.string(),
