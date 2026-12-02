@@ -10,6 +10,7 @@ import {
 function member(participantId: string, decimalScores: readonly number[], innerTen: boolean): TeamResultMemberInput {
   return {
     participantId,
+    sourceResult: null,
     playerName: participantId,
     familyName: participantId,
     nationCode: 'JPN',

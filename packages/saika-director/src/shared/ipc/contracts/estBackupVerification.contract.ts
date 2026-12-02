@@ -37,6 +37,11 @@ const backupRecord = z.object({
   totalScore: z.number(),
 });
 export const EstBackupColumnMappingSchema = columnMapping;
+const resultBinding = z.object({
+  resultId: z.string().min(1),
+  participantId: z.string().min(1),
+  resultRevision: z.string().regex(/^[a-f0-9]{64}$/),
+});
 const item = z.object({
   detailChecks: z
     .array(
@@ -62,13 +67,8 @@ const item = z.object({
   backupTotalScore: z.number().nullable(),
   status: z.enum(['MATCH', 'MISMATCH', 'MISSING', 'EXTRA']),
   interventionCount: z.number().int().nonnegative(),
-  resultBinding: z
-    .object({
-      resultId: z.string().uuid(),
-      participantId: z.string().min(1),
-      resultRevision: z.string().regex(/^[a-f0-9]{64}$/),
-    })
-    .optional(),
+  resultBinding: resultBinding.extend({ resultId: z.string().uuid() }).optional(),
+  memberResultBindings: z.array(resultBinding).optional(),
 });
 const run = z.object({
   sourceId: z.string().uuid().nullable().optional(),

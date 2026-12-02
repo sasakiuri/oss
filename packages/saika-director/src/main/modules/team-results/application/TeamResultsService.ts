@@ -1,5 +1,5 @@
 import type { IParticipantRepository } from '@/main/modules/championship';
-import type { IQualificationResultsReader, IResultRepository } from '@/main/modules/results';
+import type { QualificationResultsReader } from '@/main/modules/results';
 import type { TeamResultDto, TeamResultFormatDto } from '@/shared/ipc/contracts';
 
 import {
@@ -13,8 +13,7 @@ import type { ITeamTieBreakPolicyResolver } from './TeamResultPorts';
 export class TeamResultsService {
   constructor(
     private readonly participants: Pick<IParticipantRepository, 'findByEventId'>,
-    private readonly results: IResultRepository,
-    private readonly qualificationResults: IQualificationResultsReader,
+    private readonly qualificationResults: Pick<QualificationResultsReader, 'getProjectionsByEvent'>,
     private readonly tieBreakPolicies: ITeamTieBreakPolicyResolver,
     private readonly policy: ITeamResultPolicy = new IssfTeamResultPolicy(),
   ) {}
@@ -24,9 +23,8 @@ export class TeamResultsService {
     const participants = this.participants
       .findByEventId(eventId)
       .filter((participant) => participant.officialEntry.teamId);
-    const officialResults = await this.qualificationResults.getByEvent(eventId);
-    const officialByParticipant = new Map(officialResults.map((result) => [result.participantId, result]));
-    const sourceById = new Map(this.results.findByEventId(eventId).map((result) => [result.id.value, result]));
+    const projections = await this.qualificationResults.getProjectionsByEvent(eventId);
+    const officialByParticipant = new Map(projections.map((entry) => [entry.result.participantId, entry]));
     const groups = new Map<string, typeof participants>();
     for (const participant of participants) {
       const teamId = participant.officialEntry.teamId!;
@@ -42,8 +40,8 @@ export class TeamResultsService {
           teamId,
           teamName: teamNames[0] ?? teamId,
           members: members.map((participant): TeamResultMemberInput => {
-            const official = officialByParticipant.get(participant.id.value);
-            const source = official ? sourceById.get(official.id) : undefined;
+            const projection = officialByParticipant.get(participant.id.value);
+            const official = projection?.result;
             return {
               participantId: participant.id.value,
               playerName: participant.playerName,
@@ -53,7 +51,8 @@ export class TeamResultsService {
               entryStatus: participant.officialEntry.entryStatus,
               totalScore: official?.totalScore ?? null,
               seriesScores: official?.seriesScores ?? [],
-              rankingShots: source?.rankingShots ?? [],
+              rankingShots: projection?.display.rankingShots ?? [],
+              sourceResult: official ? { id: official.id, revision: official.revision } : null,
               classificationCode: official?.classificationCode ?? null,
               decisionCount: official?.decisionCount ?? 0,
             };
@@ -111,6 +110,7 @@ function toDto(team: EvaluatedTeamResult, rank: number, unresolvedTie: boolean):
     },
     members: team.members.map((member) => ({
       participantId: member.participantId,
+      sourceResult: member.sourceResult,
       playerName: member.playerName,
       familyName: member.familyName,
       nationCode: member.nationCode,

@@ -25,6 +25,7 @@ function teamResult(rank: number, totalScore: number, options: { decisionCount?:
     members: [
       {
         participantId: `participant-${rank}-f`,
+        sourceResult: { id: `10000000-0000-4000-8000-0000000000${rank}1`, revision: 'a'.repeat(64) },
         playerName: `Female ${rank}`,
         familyName: `Female ${rank}`,
         nationCode: `N${rank}`,
@@ -36,6 +37,7 @@ function teamResult(rank: number, totalScore: number, options: { decisionCount?:
       },
       {
         participantId: `participant-${rank}-m`,
+        sourceResult: { id: `10000000-0000-4000-8000-0000000000${rank}2`, revision: 'a'.repeat(64) },
         playerName: `Male ${rank}`,
         familyName: `Male ${rank}`,
         nationCode: `N${rank}`,
@@ -136,6 +138,29 @@ describe('EstBackupVerificationService team readiness', () => {
       currentVerificationId: VERIFIED_RUN_ID,
       issues: [],
     });
+  });
+
+  it('requires a fresh team comparison when only a member result revision changes', async () => {
+    const { service, setTeams } = harness();
+    const teams = [teamResult(1, 630, { decisionCount: 1 }), teamResult(2, 629), teamResult(3, 628)];
+    const compared = await service.verify({
+      id: VERIFIED_RUN_ID,
+      eventId: EVENT_ID,
+      resultKind: 'MIXED_TEAM',
+      keyType: 'TEAM_ID',
+      sourceName: 'Archived paper',
+      records: matchingRecords(teams),
+      interventionReviewStatement: 'Checked the decision.',
+      officialName: 'Results official',
+    });
+    expect((await service.assess(missingRequest())).currentVerificationId).toBe(compared.id);
+    teams[0]!.members.reverse();
+    setTeams(teams);
+    expect((await service.assess(missingRequest())).currentVerificationId).toBe(compared.id);
+    const member = teams[0]!.members[0]!;
+    member.sourceResult = { ...member.sourceResult!, revision: 'b'.repeat(64) };
+    setTeams(teams);
+    expect((await service.assess(missingRequest())).currentVerificationId).toBeNull();
   });
 
   it('rejects stale comparisons and keeps an unresolved team tie as a separate blocker', async () => {

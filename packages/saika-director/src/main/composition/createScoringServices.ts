@@ -134,7 +134,6 @@ export function createScoringServices({
   );
   const teamResultsService = new TeamResultsService(
     participantRepository,
-    resultRepository,
     qualificationResultsReader,
     new CompetitionTypeTeamTieBreakPolicyResolver(queryBus, competitionTypeRegistry),
   );

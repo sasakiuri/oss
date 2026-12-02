@@ -221,6 +221,11 @@ export class EstBackupVerificationService implements ITeamResultVerificationRead
       teams,
       subjects: teams.map((team) => ({
         key: team.teamId,
+        memberResultBindings: team.members
+          .flatMap(({ participantId, sourceResult }) =>
+            sourceResult ? [{ participantId, resultId: sourceResult.id, resultRevision: sourceResult.revision }] : [],
+          )
+          .sort((left, right) => left.participantId.localeCompare(right.participantId)),
         name: team.teamName,
         rank: team.rank,
         totalScore: team.totalScore,
