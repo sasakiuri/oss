@@ -3,6 +3,7 @@ import { createHash, createPublicKey } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { isDeepStrictEqual } from 'node:util';
+import { readFiledSelectionPapers } from './archive-selection-dependencies.mjs';
 import { compareRankingPapers } from './archive-ranking-papers.mjs';
 import { readNativePublicationHead } from './publication-source.mjs';
 import { reviewFiledSelection, reviewFiledOpeningScores } from './archived-selection.mjs';
@@ -225,7 +226,7 @@ export function readWithdrawalStandings(
   return { rows, assessment };
 }
 
-export function checkArchivedSelection(db, identity, listBytes, checkCurrent = false, teamPapers) {
+export function checkArchivedSelection(db, identity, listBytes, checkCurrent = false, teamPapers, selectionRegister) {
   const list = validateRecord('FiledSelectionList', parseWireJson(listBytes));
   const filedListDigest = 'sha256:' + createHash('sha256').update(listBytes).digest('hex');
   const original = readIssuedPublication(db, identity, list.publicationId);
@@ -283,6 +284,7 @@ export function checkArchivedSelection(db, identity, listBytes, checkCurrent = f
         { rows: originalRows, assessment: filedAssessment },
         { rows: latestRows, assessment: latestAssessment },
         teamPapers,
+        selectionRegister && readFiledSelectionPapers(db, identity, selectionRegister),
       ),
     }),
   };
