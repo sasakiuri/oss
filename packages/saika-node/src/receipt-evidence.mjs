@@ -8,6 +8,7 @@ import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { checkEnrollment, openOfficeClient, readLocalRecord } from './office-client.mjs';
 import { readCommand, resourceRef, validateRecord } from './wire.mjs';
 
+import { reviewFiledTimetable } from './filed-timetable.mjs';
 import { measureOriginal, uploadOriginal } from './office-upload.mjs';
 
 function verifyDocument(submitter, caseId, digest) {
@@ -71,8 +72,21 @@ async function inspectHold(options) {
 
 export async function receiptEvidence(action, options) {
   if (action === 'inspect-hold') return inspectHold(options);
-  if (!['submit', 'compare'].includes(action) || !options.clerk || !options.submitter || !options.file)
+  const schedule = action === 'check-schedule';
+  if (schedule) {
+    if (
+      !options.clerk ||
+      !options.submitter ||
+      !options.case ||
+      !options['intake-document'] ||
+      options.entry ||
+      options.file ||
+      options.command
+    )
+      throw new Error('Use check-schedule with --clerk, --submitter, --case and --intake-document.');
+  } else if (!['submit', 'compare'].includes(action) || !options.clerk || !options.submitter || !options.file) {
     throw new Error('Use submit or compare with --clerk, --submitter and --file.');
+  }
   const intake = options['intake-document'];
   if (action === 'submit' && (!options.command || options.case || options.entry || intake !== undefined))
     throw new Error('Submit requires the reviewed --command file.');
@@ -120,6 +134,24 @@ export async function receiptEvidence(action, options) {
     receipt.enteredByPrincipalId !== clerk.principalId
   )
     throw new Error('The receipt is outside this desk.');
+  if (schedule) {
+    if (
+      receipt.caseKind !== 'SCHEDULE_VARIATION' ||
+      receipt.caseRevision !== '1' ||
+      !receipt.evidenceRefs.some((ref) => ref.kind === 'DOCUMENT' && ref.digest === intake)
+    )
+      throw new Error('Select a timetable document on the original schedule variation receipt.');
+    const filed = await submitter.exchange('blobs/' + intake + '/cases/' + caseId, {
+      content: 'record',
+      expectedDigest: intake,
+    });
+    return {
+      caseId,
+      receiptNumber: receipt.receiptNumber,
+      documentDigest: intake,
+      ...reviewFiledTimetable(filed, receipt.scope),
+    };
+  }
   const file = await open(options.file, constants.O_RDONLY | constants.O_NONBLOCK);
   try {
     const source = await measureOriginal(file);
