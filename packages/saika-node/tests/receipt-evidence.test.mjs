@@ -15,6 +15,7 @@ import { NodeStore } from '../src/node-store.mjs';
 import { receiptEvidence } from '../src/receipt-evidence.mjs';
 import { createNodeServer } from '../src/server.mjs';
 import { renewDuringUpload } from './support/office-credential-renewal.mjs';
+import { fileVenueMedia } from './support/venue-media-reference.mjs';
 import { certificates } from './support/certificates.mjs';
 
 const digest = (bytes) => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
@@ -326,6 +327,9 @@ test('preserve and reconcile private paper records against a selected receipt ov
   store.submit(grants[0], Buffer.from(JSON.stringify(cmd('RecordCaseReceipt', otherCase))));
   await assert.rejects(receiptEvidence('compare', { ...compare, case: otherCase.caseId }), /for this case/);
 
+  const verifyVenueMedia = await fileVenueMedia({ dir, common, cmd, receipt });
+  await t.test('separate editions delivered on media remain private reference documents', verifyVenueMedia);
+
   const stopped = once(server, 'close');
   server.close();
   await stopped;
@@ -349,6 +353,7 @@ test('preserve and reconcile private paper records against a selected receipt ov
   await assert.rejects(receiptEvidence('compare', compare), /TLS public key/);
   pinProfiles(serverKey());
   assert.equal((await receiptEvidence('compare', compare)).comparison, 'MATCH');
+  await t.test('both reference editions remain readable in recovery', verifyVenueMedia);
   await assert.rejects(submit(), /not granted/);
   json('grants.json', [grants[0]]);
   await assert.rejects(receiptEvidence('compare', compare), /HTTP 403/);
