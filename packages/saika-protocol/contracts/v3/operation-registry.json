@@ -479,7 +479,7 @@
     "authorizationGuard": "candidate job guard pending=0 or explicit permitted preliminary cut; rule authority fixed",
     "resultSchema": "JobRecord",
     "controlRevisionRequired": false,
-    "status": "IMPLEMENTED_FOR_VENUE_INFORMATION_SHEETS"
+    "status": "IMPLEMENTED_FOR_VENUE_INFORMATION_AND_ADJUDICATED_QUALIFICATION"
   },
   "CancelJob": {
     "module": "runtime",
