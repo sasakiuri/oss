@@ -1252,6 +1252,9 @@
           "uniqueItems": true,
           "description": "External bodies designated for this procedure by the adopted event policy."
         },
+        "entryCategoryRule": {
+          "$ref": "#/$defs/RuleRef"
+        },
         "officeRosterRule": {
           "type": "object",
           "properties": {
@@ -1328,6 +1331,59 @@
         "ruleRefs",
         "activation",
         "noticePolicyId"
+      ],
+      "additionalProperties": false
+    },
+    "FiledEntryCategory": {
+      "type": "object",
+      "properties": {
+        "eventId": {
+          "$ref": "#/$defs/Id"
+        },
+        "entryId": {
+          "$ref": "#/$defs/Id"
+        },
+        "revision": {
+          "$ref": "#/$defs/PositiveCounter"
+        },
+        "category": {
+          "enum": [
+            "COMPETING",
+            "RPO",
+            "MQS",
+            "OOC"
+          ]
+        },
+        "ageGroup": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "affiliation": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "eventId",
+        "entryId",
+        "revision",
+        "category",
+        "ageGroup",
+        "affiliation"
       ],
       "additionalProperties": false
     },
@@ -2742,6 +2798,30 @@
                 },
                 "automaticApplication": {
                   "const": false
+                },
+                "entryCategoryCorrection": {
+                  "type": "object",
+                  "properties": {
+                    "eventId": {
+                      "$ref": "#/$defs/Id"
+                    },
+                    "entryId": {
+                      "$ref": "#/$defs/Id"
+                    },
+                    "originalDigest": {
+                      "$ref": "#/$defs/Digest"
+                    },
+                    "revisedDigest": {
+                      "$ref": "#/$defs/Digest"
+                    }
+                  },
+                  "required": [
+                    "eventId",
+                    "entryId",
+                    "originalDigest",
+                    "revisedDigest"
+                  ],
+                  "additionalProperties": false
                 },
                 "officeRosterChange": {
                   "type": "object",

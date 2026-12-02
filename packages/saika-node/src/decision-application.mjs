@@ -328,6 +328,7 @@ function manualOutcome(
       officeTimetableReview,
       officePostponement,
       officeRosterChange,
+      entryCategoryCorrection,
     } = effects.find((effect) => effect.effectId === receipt.effectId).payload;
     if (change) {
       const observed = Date.parse(attestation.observedAt);
@@ -345,7 +346,14 @@ function manualOutcome(
         ),
         'OFFICE_POSTPONEMENT_PAPER_REQUIRED',
       );
-    if (change || officeTimetableReview || officePostponement || officeRosterChange) {
+    if (entryCategoryCorrection)
+      requireValue(
+        receipt.evidenceRefs.some(
+          (ref) => ref.kind === 'DOCUMENT' && ref.digest === entryCategoryCorrection.revisedDigest,
+        ),
+        'ENTRY_CATEGORY_REVISED_PAPER_REQUIRED',
+      );
+    if (change || officeTimetableReview || officePostponement || officeRosterChange || entryCategoryCorrection) {
       const observed = Date.parse(attestation.observedAt);
       const pin = get('decision-notice-policy', decisionId);
       const served = new Set(
@@ -360,11 +368,13 @@ function manualOutcome(
         status.noticeState === 'RECIPIENTS_CONFIRMED' &&
           pin.recipientsKnown &&
           pin.requiredRecipients.every((id) => served.has(id)),
-        change
-          ? 'OFFICE_COPY_DELIVERY_NOTICE_REQUIRED'
-          : officeRosterChange
-            ? 'ROSTER_RULING_NOTICE_REQUIRED'
-            : 'OFFICE_TIMETABLE_NOTICE_REQUIRED',
+        entryCategoryCorrection
+          ? 'ENTRY_CATEGORY_NOTICE_REQUIRED'
+          : change
+            ? 'OFFICE_COPY_DELIVERY_NOTICE_REQUIRED'
+            : officeRosterChange
+              ? 'ROSTER_RULING_NOTICE_REQUIRED'
+              : 'OFFICE_TIMETABLE_NOTICE_REQUIRED',
       );
     }
   } else

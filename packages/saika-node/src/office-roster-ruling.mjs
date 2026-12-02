@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+import { citedAtFreeze } from './case-entries.mjs';
 import { BlobStore } from './blob-store.mjs';
 import { readArchivedIssuedDecision } from './archive-issued-decision.mjs';
 import { resolveIssuedProcedure } from './rule-manifest.mjs';
@@ -18,25 +19,6 @@ export function rosterFilingTime(enteredAt, deadline) {
 
 function sourceMismatch() {
   return new ApiError(409, 'ROSTER_RULING_SOURCE_MISMATCH');
-}
-
-function citedAtFreeze(db, workspace, current, proposal, digest) {
-  const cited = (refs) => refs.some((r) => r.kind === 'DOCUMENT' && r.digest === digest);
-  if (cited(current.evidenceRefs)) return true;
-  const cut = db
-    .prepare("SELECT record FROM procedure_records WHERE workspace=? AND case_id=? AND kind='evidence-cuts' AND id=?")
-    .get(workspace, current.caseId, proposal.evidenceCutId);
-  if (!cut) return false;
-  const frozen = JSON.parse(cut.record);
-  if (frozen.cutDigest !== proposal.evidenceCutDigest) return false;
-  const submissions = db.prepare(
-    "SELECT record_bytes FROM case_entries WHERE workspace=? AND case_id=? AND operation='RecordPartySubmission' AND entry_id IN (SELECT value FROM json_each(?))",
-  );
-  for (const entry of submissions.iterate(workspace, current.caseId, JSON.stringify(frozen.partySubmissionIds))) {
-    const paper = parseWireJson(entry.record_bytes);
-    if (paper.submissionKind === 'EVIDENCE' && cited(paper.evidenceRefs)) return true;
-  }
-  return false;
 }
 
 function readRosterDocument(change, content) {

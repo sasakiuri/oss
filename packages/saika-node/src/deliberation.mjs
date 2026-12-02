@@ -10,6 +10,7 @@ import { verifyCorrectedCopy } from './notice-copy-correction.mjs';
 import { entryOrder, recordEntryApplication } from './entry-decision-application.mjs';
 import { checkOfficeTimetableReview } from './office-timetable-review.mjs';
 import { checkOfficeRosterRuling, checkRosterIssue } from './office-roster-ruling.mjs';
+import { readEntryCategoryCorrection } from './entry-category-correction.mjs';
 import { checkOfficeCopyDelivery, officeCopyDeliveryState } from './office-copy-delivery.mjs';
 import { applyPaperStay, reconcilePaperStay, stayedEffects } from './paper-effect-stays.mjs';
 import { applyReconsideration } from './reconsideration.mjs';
@@ -1583,6 +1584,10 @@ export class DeliberationStore {
       );
       if (entryInputs) save('entry-decision-inputs', p.proposalId, 1, entryInputs);
       requireCaseEffectAuthority(ctx, p);
+      if (ctx.policy.entryCategoryRule || p.effects.some((e) => e.payload.entryCategoryCorrection)) {
+        requireValue(!external, 'ENTRY_CATEGORY_AUTHORITY_REQUIRED');
+        readEntryCategoryCorrection(this.db, this.blobs, w, p, ctx.policy);
+      }
       if (external && ctx.policy.officePostponementRule) throw new ApiError(409, 'OFFICE_POSTPONEMENT_RULE_REQUIRED');
       if (external && ctx.policy.officeTimetableRule) throw new ApiError(409, 'OFFICE_TIMETABLE_RULE_REQUIRED');
       checkOfficeRosterRuling(this.db, this.blobs, actor, current, p, ctx.policy, bundle, external);
