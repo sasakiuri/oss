@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { requireOfficeProtocol } from './office-protocol.mjs';
 import { NodeStore } from './node-store.mjs';
 import { createNodeServer } from './server.mjs';
 import { startVenueSync } from './venue-sync/service.mjs';
@@ -121,8 +122,9 @@ export function startNode(filename) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { values } = parseArgs({ options: { config: { type: 'string' } } });
+  const { values } = parseArgs({ options: { config: { type: 'string' }, 'protocol-sha256': { type: 'string' } } });
   if (!values.config) throw new Error('Usage: npm start -- --config /path/to/node.json');
+  if (values['protocol-sha256'] !== undefined) requireOfficeProtocol(values['protocol-sha256']);
   const server = startNode(values.config);
   const stop = () => {
     server.close();

@@ -5,7 +5,8 @@ import { constants, createReadStream } from 'node:fs';
 import { copyFile, cp, lstat, mkdir, mkdtemp, readFile, rename, rm, unlink, writeFile } from 'node:fs/promises';
 import { stripTypeScriptTypes } from 'node:module';
 import { basename, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { officeModules, officeContracts } from '../src/office-protocol.mjs';
 import { parseArgs } from 'node:util';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
@@ -72,21 +73,18 @@ try {
     type: 'module',
     license: protocol.license,
     exports: {
-      './v3/node-tls-identity': './node-tls-identity.mjs',
-      './v3/source-time': './source-time.mjs',
-      './v3/json': './json.mjs',
-      './v3/clerk-attribution': './clerk-attribution.mjs',
+      ...Object.fromEntries(officeModules.map((name) => ['./v3/' + name, './' + name + '.mjs'])),
       './v3/contracts/*': './contracts/v3/*',
     },
   });
   // Node does not strip TypeScript under node_modules. Use the same pinned runtime to emit JavaScript.
-  for (const module of ['json', 'clerk-attribution', 'node-tls-identity', 'source-time']) {
+  for (const module of officeModules) {
     await writeFile(
       join(vendor, module + '.mjs'),
       stripTypeScriptTypes(await readFile(join(root, protocolPath, 'src/v3', module + '.ts'), 'utf8')),
     );
   }
-  for (const file of ['wire.schema.json', 'operation-registry.json', 'resource-registry.json']) {
+  for (const file of officeContracts) {
     await copyFile(join(root, protocolPath, 'contracts/v3', file), join(vendor, 'contracts/v3', file));
   }
   await cp(join(root, nodePath, 'src'), join(stage, nodePath, 'src'), {
@@ -126,7 +124,9 @@ try {
     bundleDependencies: true,
     files: ['packages', 'distribution.json', 'LICENSE'],
   });
+  const { officeProtocol } = await import(pathToFileURL(join(stage, nodePath, 'src/office-protocol.mjs')));
   await writeJson(join(stage, 'distribution.json'), {
+    officeProtocolSha256: officeProtocol().sha256,
     node: repo.volta.node,
     npm: repo.volta.npm,
     lockSha256: lockHash,

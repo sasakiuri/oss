@@ -1501,6 +1501,16 @@ and a receipt retained by the office. Compare the verified `metadata.workspaceId
 and `metadata.meetId` with the independently retained service configuration. Restore
 that configuration and confirm the original database path before restarting the service.
 
+For a recovery host with a pinned office protocol SDK, retain `officeProtocolSha256`
+from the independently verified distribution’s `distribution.json`. An older distribution
+may omit this field. The current package lists its SDK modules, schema and registries with
+`node packages/saika-node/src/archive.mjs protocol-info`. To check a mounted backup,
+restore it or start the recovery service, add `--protocol-sha256 APPROVED_DIGEST` to
+`archive.mjs verify`, `archive.mjs restore` or `main.mjs --config recovery.json`.
+A mismatch stops the operation before the ledger is accessed. Check the separate digest
+of the entire distribution when installing it. Consult the authenticated capabilities
+response for the operations available in the selected profile.
+
 For a published individual qualification report, retain its exported HTML digest
 and publication ID separately. Preserve the verified office distribution (including
 its wire schema and renderer) and a compatible Node.js runtime with independently
