@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: MIT
+import { useEffect, useState, type FormEvent } from 'react';
+import type { RosterCaseReview } from '@/shared/ipc/contracts/receiptDesk.contract';
+import { paddedInputClass } from '../shared/common/formClasses';
+import { adjudicationCasesService, receiptDeskService } from '@/renderer/services';
+import { errorMessage, unwrap } from '@/renderer/services/serviceError';
+import { Button } from '../shared/common/Button';
+import { InlineError } from '../shared/common/InlineError';
+
+export function FiledRosterReview({ caseId }: { caseId: string }) {
+  const [saving, setSaving] = useState(false);
+  const [digest, setDigest] = useState('');
+  const [error, setError] = useState('');
+  const [review, setReview] = useState<{ record: RosterCaseReview; expiresAt: string } | null>(null);
+  useEffect(() => {
+    if (!review) return;
+    const timeout = setTimeout(() => setReview(null), Math.max(0, Date.parse(review.expiresAt) - Date.now()));
+    return () => clearTimeout(timeout);
+  }, [review]);
+
+  async function compare(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const centralCaseId = String(data.get('caseId') ?? '').trim();
+    const evidenceEntryId = String(data.get('entryId') ?? '').trim() || null;
+    setSaving(true);
+    setReview(null);
+    setError('');
+    try {
+      const { context, expiresAt } = unwrap(await receiptDeskService.connect());
+      const record = unwrap(
+        await receiptDeskService.reviewRosterCase({ context, localCaseId: caseId, centralCaseId, evidenceEntryId }),
+      );
+      if (Date.parse(expiresAt) > Date.now()) setReview({ record, expiresAt });
+    } catch (cause) {
+      setError(errorMessage(cause, 'Could not verify the eligibility receipt'));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function exportRequest() {
+    setSaving(true);
+    setError('');
+    setDigest('');
+    try {
+      const file = unwrap(await adjudicationCasesService.exportRosterRequest({ caseId }));
+      if (file.status === 'COMPLETED') setDigest(file.digest);
+    } catch (cause) {
+      setError(errorMessage(cause, 'Could not export the filed roster request'));
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <div className="space-y-2">
+      <p>Local case entries record notes and referrals. The roster requires a separate ruling.</p>
+      <p>Original receipt number · {caseId}</p>
+      <Button size="sm" variant="secondary" disabled={saving} onClick={() => void exportRequest()}>
+        Export filed roster request
+      </Button>
+      {digest && (
+        <p role="status" className="break-all">
+          Exported document · {digest}
+        </p>
+      )}
+      <form
+        aria-label="Check eligibility receipt"
+        className="space-y-2"
+        onSubmit={compare}
+        onChange={() => {
+          setReview(null);
+          setError('');
+        }}
+      >
+        <label className="block">
+          Eligibility case ID
+          <input name="caseId" className={paddedInputClass} required disabled={saving} />
+        </label>
+        <label className="block">
+          Evidence entry ID (if attached after intake)
+          <input name="entryId" className={paddedInputClass} disabled={saving} />
+        </label>
+        <Button size="sm" type="submit" variant="secondary" disabled={saving}>
+          Check eligibility receipt
+        </Button>
+      </form>
+      {review && (
+        <div role="status" className="space-y-1 break-all">
+          <p>
+            Receipt {review.record.receiptNumber} · revision {review.record.caseRevision} · {review.record.lifecycle} ·{' '}
+            {review.record.admissibility}
+          </p>
+          <p>Document digest matches · {review.record.documentDigest}</p>
+          <p>Checked · {new Date(review.record.checkedAt).toLocaleString()}</p>
+          {review.record.decisionHeadId && <p>Current decision ID · {review.record.decisionHeadId}</p>}
+          {review.record.closureRecord && (
+            <p>
+              Recorded disposition · {review.record.closureRecord.closure} · {review.record.closureRecord.reason}
+            </p>
+          )}
+        </div>
+      )}
+      {error && <InlineError role="alert">{error}</InlineError>}
+    </div>
+  );
+}

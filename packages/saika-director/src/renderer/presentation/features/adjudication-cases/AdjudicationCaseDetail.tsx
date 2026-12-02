@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { rosterDispositionRequiresDecision } from '@/shared/ipc/contracts/adjudicationCases.contract';
+import { FiledRosterReview } from './FiledRosterReview';
 import { TeamRosterRequestEvidence } from './TeamRosterRequestEvidence';
 
 import type { AdjudicationCaseDto } from '@/shared/ipc/contracts';
@@ -28,7 +30,9 @@ export function AdjudicationCaseDetail({
   const [officialName, setOfficialName] = useState('');
   const [statement, setStatement] = useState('');
   const [ruleReference, setRuleReference] = useState('');
-  const entryTypes = availableEntryTypes(value.status);
+  const entryTypes = availableEntryTypes(value.status).filter(
+    (type) => !value.rosterRequest || !rosterDispositionRequiresDecision(type),
+  );
   const [entryType, setEntryType] = useEntryTypeSelection(entryTypes, 'NOTE');
   const [candidateKey, setCandidateKey] = useState('');
   const availableCandidates = candidates.filter(
@@ -47,7 +51,10 @@ export function AdjudicationCaseDetail({
       <div>
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="text-sm font-semibold text-vscode-text">{value.subject}</h3>
-          <span className="text-xs text-vscode-text-muted">{value.status}</span>
+          <span className="text-xs text-vscode-text-muted">
+            {value.rosterRequest && 'Local case history · '}
+            {value.status}
+          </span>
         </div>
         <p className="mt-2 whitespace-pre-wrap text-xs leading-5 text-vscode-text-muted">{value.summary}</p>
         {value.rosterRequest && (
@@ -66,6 +73,7 @@ export function AdjudicationCaseDetail({
             <p>Adopted rule · {value.rosterRequest.request.ruleReference ?? 'Unconfirmed'}</p>
             <p>Authority · {value.rosterRequest.request.authorityReference ?? 'Unconfirmed'}</p>
             <TeamRosterRequestEvidence basis={value.rosterRequest.basis} />
+            <FiledRosterReview key={value.id} caseId={value.id} />
           </section>
         )}
       </div>

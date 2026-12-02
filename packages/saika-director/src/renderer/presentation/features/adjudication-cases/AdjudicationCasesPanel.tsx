@@ -35,7 +35,8 @@ export function AdjudicationCasesPanel({ eventId }: { eventId: string }) {
             <CaseListItem key={value.id} selected={value.id === selectedId} onSelect={() => setSelectedId(value.id)}>
               <span className="block text-[13px] font-medium text-vscode-text">{value.subject}</span>
               <span className="mt-0.5 block text-xs text-vscode-text-muted">
-                {value.category} · {value.status} · {value.links.length} links
+                {value.category} · {value.rosterRequest && 'Local case history · '}
+                {value.status} · {value.links.length} links
               </span>
             </CaseListItem>
           ))}

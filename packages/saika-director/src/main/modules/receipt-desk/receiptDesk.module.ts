@@ -5,13 +5,14 @@ import { ipcInvokeEvent } from '@/main/shared-infra/ipc/IpcRouter';
 import { defineModule } from '@/main/shared-infra/module/ModuleDefinition';
 import { receiptDeskContract, type DeskContext } from '@/shared/ipc/contracts/receiptDesk.contract';
 import { ballotDeskContract, type BallotContext } from '@/shared/ipc/contracts/ballotDesk.contract';
+import { SqliteTeamRosterRequests } from '@/main/modules/adjudication-cases';
 import { BallotDeskClient } from './BallotDeskClient';
 import { ReceiptDeskClient } from './ReceiptDeskClient';
 
 export const receiptDeskModule = defineModule({
   name: 'receipt-desk',
-  deps: ['ipcRouter', 'operatorAccessService', 'windowManager'],
-  register({ ipcRouter, operatorAccessService, windowManager }) {
+  deps: ['ipcRouter', 'operatorAccessService', 'windowManager', 'database'],
+  register({ ipcRouter, operatorAccessService, windowManager, database }) {
     const access = (event: unknown) => {
       const { sender, senderFrame } = ipcInvokeEvent(event);
       if (windowManager.findWindowIdByWebContents(sender) !== 'main' || senderFrame !== sender.mainFrame)
@@ -72,6 +73,15 @@ export const receiptDeskModule = defineModule({
       close: (input, event) => ballot(event, input.context, (client) => client.close(input)),
     });
     ipcRouter.register(receiptDeskContract, {
+      reviewRosterCase: ({ context, localCaseId, centralCaseId, evidenceEntryId }, event) =>
+        run(event, context, async (client) => {
+          const { digest, eventId } = new SqliteTeamRosterRequests(database).filedDocument(localCaseId);
+          const meetId = database
+            .prepare<[string], { championship_id: string }>('SELECT championship_id FROM events WHERE id=?')
+            .get(eventId)?.championship_id;
+          if (meetId !== context.meetId) throw new Error('The local roster request belongs to a different meet.');
+          return client.reviewRosterCase({ localCaseId, centralCaseId, evidenceEntryId, digest, eventId });
+        }),
       history: ({ context, caseId, after }, event) => run(event, context, (client) => client.history(caseId, after)),
       recordSubmission: ({ context, submission }, event) =>
         run(event, context, (client) => client.recordSubmission(submission)),
