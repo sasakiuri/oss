@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
 import signatureVector from '@sasakiuri/saika-protocol/v3/contracts/venue-signature-vector.json' with { type: 'json' };
 import { createArchive, restoreArchive, verifyArchive } from '../src/archive.mjs';
+import { receiptScopeKey } from '../src/procedure-validation.mjs';
 import { NodeStore } from '../src/node-store.mjs';
 import { VenueExchange } from '../src/venue-sync/exchange.mjs';
 import { startVenueSync } from '../src/venue-sync/service.mjs';
@@ -157,6 +158,26 @@ function network(f) {
     },
   };
 }
+
+test('coverage measures a registered remote desk from the receiving ledger and exposes a held stream', (t) => {
+  const f = context(t, false);
+  const scope = f.receipt.payload.scope;
+  const desk = { deskId: f.A.id, storeEpoch: f.A.epoch, channel: 'Venue annex', source: 'VENUE' };
+  f.configs[1].receiptDeskRegisters = [{ scope, desks: [desk] }];
+  f.reopen();
+  const measure = () => f.stores[1].coverage.inputs(receiptScopeKey(scope)).desks[0];
+  assert.equal(measure().state, 'NO_MARKERS');
+  f.submit('RecordCaseReceipt');
+  assert.equal(measure().through, '0');
+  const net = network(f);
+  net.start();
+  net.pop('record');
+  assert.deepEqual(measure(), { ...desk, through: '1', state: 'OBSERVED' });
+  f.stores[1].venue.hold(f.A, f.B, 'STORE_REGRESSION');
+  assert.equal(measure().state, 'HELD');
+  f.reopen();
+  assert.equal(measure().state, 'HELD');
+});
 
 test('an application receipt follows durable storage; redelivery after restart preserves originals and contiguous ACKs', (t) => {
   const f = context(t);

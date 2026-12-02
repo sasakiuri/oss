@@ -1,0 +1,243 @@
+// SPDX-License-Identifier: MIT
+import assert from 'node:assert/strict';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { CaseStore } from '../src/case-store.mjs';
+import { ReceiptCoverage, coverageReviewPage } from '../src/receipt-coverage.mjs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import test from 'node:test';
+import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
+import { NodeStore } from '../src/node-store.mjs';
+import { authorityPayloadDigest as digest } from '../src/procedure-validation.mjs';
+
+test('checks registered receipt desks, preserves unknown channels and invalidates an electronic cut after a late filing', (t) => {
+  const root = process.env.SAIKA_TEST_WORKDIR ?? fileURLToPath(new URL('../../../.local/', import.meta.url));
+  mkdirSync(root, { recursive: true });
+  const dir = mkdtempSync(join(root, 'coverage-'));
+  const id = randomUUID,
+    workspaceId = id(),
+    meetId = id(),
+    nodeId = id(),
+    ownerEpoch = id();
+  const scope = { meetId, coverage: 'MEET', eventIds: [], roundIds: [], cellIds: [], attemptIds: [] };
+  const local = { deskId: nodeId, storeEpoch: ownerEpoch, channel: 'Office', source: 'LOCAL' };
+  const paper = { deskId: id(), storeEpoch: id(), channel: 'Paper annex', source: 'PAPER' };
+  const roster = { scope, desks: [local, paper] };
+  const config = {
+    workspaceId,
+    meetId,
+    nodeId,
+    ownerEpoch,
+    receiptDeskRegisters: [roster],
+    profileId: id(),
+    database: join(dir, 'ledger.sqlite'),
+    mode: 'ACTIVE',
+    blobQuotaBytes: 500000,
+    uploadLifetimeMs: 600000,
+  };
+  let store = new NodeStore(config);
+  t.after(() => {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const registrar = {
+    workspaceId,
+    meetId,
+    principalId: id(),
+    permission: 'authority-registrar',
+    authorityApprovals: [],
+  };
+  const clerk = { workspaceId, meetId, principalId: id(), permission: 'case-clerk' };
+  const command = (operation, targetId, payload) => ({
+    schemaVersion: '3.0',
+    workspaceId,
+    commandId: id(),
+    operation,
+    targetId,
+    payload,
+    expiresAt: new Date(Date.now() + 600000).toISOString(),
+  });
+  const issue = (cmd, actor = registrar) => store.submit(actor, Buffer.from(JSON.stringify(cmd)));
+  const bytes = Buffer.from('Synthetic signed intake register: one late oral filing.');
+  const proof = 'sha256:' + createHash('sha256').update(bytes).digest('hex');
+  const refs = [{ kind: 'DOCUMENT', digest: proof }],
+    authorityId = id();
+  const upload = {
+    uploadId: id(),
+    expectedDigest: proof,
+    expectedSize: String(bytes.length),
+    mediaType: 'text/plain',
+    scope,
+  };
+  store.blobs.begin(workspaceId, registrar.principalId, upload, new Date(Date.now() + 600000).toISOString());
+  store.blobs.put(workspaceId, registrar.principalId, upload.uploadId, 0, bytes.length, bytes);
+  store.blobs.complete(workspaceId, registrar.principalId, upload);
+  const past = new Date(Date.now() - 60000).toISOString(),
+    future = new Date(Date.now() + 60000).toISOString();
+  function approve(cmd, terms = {}) {
+    registrar.authorityApprovals.push({
+      workspaceId,
+      meetId,
+      principalId: registrar.principalId,
+      operation: cmd.operation,
+      payloadDigest: digest(cmd.payload),
+      validFrom: past,
+      validUntil: future,
+      authorityId,
+      verifiedByPersonId: id(),
+      verificationMethod: 'Independent check of office records',
+      evidenceRefs: refs,
+      ...terms,
+    });
+    return cmd;
+  }
+  const base = (op) => structuredClone(fixtures.find((x) => x.operation === op).value.payload);
+  const official = base('RegisterOfficialAppointment').appointment;
+  Object.assign(official, {
+    appointmentId: id(),
+    personId: id(),
+    generation: '0',
+    scope,
+    role: 'CLERK',
+    validFrom: past,
+    validUntil: future,
+    appointingAuthorityId: authorityId,
+    instrumentRefs: refs,
+    eligibleFunctions: ['ConfirmReceiptCoverage'],
+  });
+  official.basis[0].documentDigest = proof;
+  issue(
+    approve(command('RegisterOfficialAppointment', official.appointmentId, { appointment: official }), {
+      qualificationEvidenceRefs: refs,
+      compatibilityEvidenceRefs: refs,
+    }),
+  );
+  const cut = (desk, through) => ({
+    deskId: desk.deskId,
+    storeEpoch: desk.storeEpoch,
+    through,
+    paperRegisterDigest: desk === paper ? proof : null,
+    confirmedByAppointmentId: official.appointmentId,
+  });
+  let paperEntries = [{ sourceReceiptNumber: 'ANNEX-01', caseId: null }];
+  const closure = (c) => ({
+    deskId: c.deskId,
+    appointmentId: official.appointmentId,
+    personId: official.personId,
+    generation: '0',
+    closedAt: new Date().toISOString(),
+    evidenceRefs: refs,
+    ...(c.paperRegisterDigest && { paperReceipts: paperEntries }),
+  });
+  function confirm(deskCuts, unknownChannels, attestations = deskCuts.map(closure)) {
+    const facts = { coverageId: id(), scope, deskCuts, unknownChannels };
+    return approve(
+      command('ConfirmReceiptCoverage', facts.coverageId, { coverage: { ...facts, coverageDigest: digest(facts) } }),
+      { deskRegisterDigest: digest(roster), deskAttestations: attestations },
+    );
+  }
+  const invalidSigner = closure(cut(local, '0'));
+  assert.throws(() => issue(confirm([cut(local, '0')], [paper.channel], [{ ...invalidSigner, personId: id() }])), {
+    code: 'DESK_CONFIRMATION_MANDATE_REQUIRED',
+  });
+  assert.throws(
+    () => issue(confirm([cut(local, '0')], [paper.channel], [{ ...invalidSigner, closedAt: '2000-01-01T00:00:00Z' }])),
+    { code: 'HISTORICAL_AUTHORITY_UNCONFIRMED' },
+  );
+  assert.throws(() => issue(confirm([{ ...cut(local, '0'), storeEpoch: id() }], [paper.channel], [invalidSigner])), {
+    code: 'UNREGISTERED_RECEIPT_CUT',
+  });
+  const partial = confirm([cut(local, '0')], [paper.channel]);
+  assert.equal(issue(partial).resultRef.id, partial.targetId);
+  assert.deepEqual(store.coverage.get(registrar, partial.targetId), partial.payload.coverage);
+  assert.deepEqual(store.coverage.review(registrar, partial.targetId).unknownChannels, [paper.channel]);
+  assert.throws(() => issue(confirm([cut(local, '0')], [])), { code: 'UNACCOUNTED_RECEIVING_DESK' });
+  assert.throws(() => issue(confirm([cut(local, '1')], [paper.channel])), { code: 'RECEIPT_CUT_UNVERIFIED' });
+  assert.throws(() => issue(confirm([cut(local, '0'), cut(paper, '1')], [], [])), {
+    code: 'DESK_ATTESTATION_REQUIRED',
+  });
+  const alibi = { ...cut(paper, '1'), paperRegisterDigest: null };
+  assert.throws(() => issue(confirm([cut(local, '0'), alibi], [])), { code: 'PAPER_REGISTER_REQUIRED' });
+  const filing = {
+    ...base('RecordCaseReceipt'),
+    caseId: id(),
+    scope,
+    medium: 'ORAL',
+    facts: 'A report arrived before the paper desk closed.',
+    sourceReceiptNumber: 'ANNEX-01',
+  };
+  const first = command('RecordCaseReceipt', filing.caseId, filing);
+  issue(first, clerk);
+  issue({ ...first, commandId: id() }, clerk);
+  assert.equal(
+    store.coverage.review(registrar, partial.targetId).desks.find((r) => r.deskId === nodeId).state,
+    'CHANGED',
+  );
+  assert.throws(() => issue(confirm([cut(local, '1'), cut(paper, '1')], [])), { code: 'PAPER_RECEIPTS_OUTSTANDING' });
+  paperEntries = [{ sourceReceiptNumber: 'ANOTHER-SERIAL', caseId: filing.caseId }];
+  assert.throws(() => issue(confirm([cut(local, '1'), cut(paper, '1')], [])), { code: 'PAPER_RECEIPT_NOT_RECONCILED' });
+  paperEntries = [{ sourceReceiptNumber: null, caseId: filing.caseId }];
+  assert.throws(() => issue(confirm([cut(local, '1'), cut(paper, '1')], [])), { code: 'PAPER_RECEIPT_NOT_RECONCILED' });
+  paperEntries = [{ sourceReceiptNumber: 'ANNEX-01', caseId: filing.caseId }];
+  const reviewed = confirm([cut(local, '1'), cut(paper, '1')], []);
+  assert.equal(issue(reviewed).resultRef.id, reviewed.targetId);
+  assert.equal(issue(reviewed).replayed, true);
+  assert.throws(() => store.coverage.get({ ...registrar, principalId: id() }, reviewed.targetId), {
+    code: 'NOT_FOUND',
+  });
+  store.close();
+  store = new NodeStore(config);
+  assert.deepEqual(store.coverage.get(registrar, reviewed.targetId), reviewed.payload.coverage);
+  assert.deepEqual(
+    store.coverage.review(registrar, reviewed.targetId).desks.map((r) => r.state),
+    ['MATCHED', 'PAPER_ATTESTED'],
+  );
+  const read = store.entries.getCase(workspaceId, clerk, filing.caseId);
+  assert.equal(read.admissibility, 'UNDECIDED');
+  store.close();
+  store = new NodeStore({ ...config, mode: 'RECOVERY' });
+  assert.equal(store.coverage.review(registrar, reviewed.targetId).mode, 'RECOVERY');
+  assert.deepEqual(store.supportedCommands(registrar), []);
+});
+
+test('migration assigns existing original receipts stable positions before subsequent filings', (t) => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  const cases = new CaseStore(db, {});
+  const cmd = structuredClone(fixtures.find((r) => r.operation === 'RecordCaseReceipt').value);
+  const { workspaceId, payload } = cmd,
+    meetId = payload.scope.meetId;
+  const actor = { permission: 'case-clerk', workspaceId, meetId, principalId: randomUUID() };
+  cases.receive(workspaceId, actor, payload);
+  const config = { workspaceId, meetId, mode: 'ACTIVE' };
+  new ReceiptCoverage(db, null, config);
+  const second = { ...payload, caseId: randomUUID() };
+  cases.receive(workspaceId, actor, second);
+  cases.receive(workspaceId, actor, second);
+  new ReceiptCoverage(db, null, config);
+  assert.deepEqual(
+    db
+      .prepare('SELECT seq,case_id FROM local_receipt_sequence ORDER BY seq')
+      .all()
+      .map((r) => [r.seq, r.case_id]),
+    [
+      [1, payload.caseId],
+      [2, second.caseId],
+    ],
+  );
+});
+
+test('a coverage review continuation cannot combine two different office observations', () => {
+  const review = {
+    coverageId: randomUUID(),
+    desks: Array.from({ length: 19 }, () => ({ deskId: randomUUID(), state: 'MATCHED' })),
+  };
+  const first = coverageReviewPage(review, new URLSearchParams());
+  assert.equal(first.desks.length, 16);
+  const params = new URLSearchParams({ from: first.next, snapshot: first.snapshot });
+  assert.deepEqual(coverageReviewPage(review, params).desks, review.desks.slice(16));
+  review.desks[18].state = 'CHANGED';
+  assert.throws(() => coverageReviewPage(review, params), { code: 'RECEIPT_COVERAGE_CHANGED' });
+});

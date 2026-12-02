@@ -4,6 +4,7 @@ import { canonicalizeWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { AuthorityRegistry } from './authority-registry.mjs';
 import { DeliberationStore } from './deliberation.mjs';
 import { CaseEntries } from './case-entries.mjs';
+import { ReceiptCoverage } from './receipt-coverage.mjs';
 import { CaseStore } from './case-store.mjs';
 import { localLedgerPath } from './ledger-location.mjs';
 import { checkLedgerFile, openLedger } from './ledger-format.mjs';
@@ -44,6 +45,7 @@ const operationsByPermission = {
   ],
   'evidence-submitter': ['BeginBlobUpload', 'CompleteBlobUpload'],
   'authority-registrar': [
+    'ConfirmReceiptCoverage',
     'ConfirmRuleManifest',
     'RegisterAuthorityPolicy',
     'RegisterProcedureBundle',
@@ -64,6 +66,7 @@ export class NodeStore {
       this.db = openLedger(config, (db, readOnly) => {
         this.cases = new CaseStore(db, { readOnly });
         this.blobs = new BlobStore(db, { readOnly, quotaBytes: config.blobQuotaBytes });
+        this.coverage = new ReceiptCoverage(db, this.blobs, config);
         this.fees = new FeeRegister(db, this.blobs, readOnly);
         this.meetings = new TechnicalMeetings(db, this.blobs, readOnly);
         this.authority = new AuthorityRegistry(db, { readOnly, blobs: this.blobs });
@@ -115,18 +118,20 @@ export class NodeStore {
     }
     if (principal.permission !== 'authority-registrar') return operations;
     const now = Date.now();
-    return operations.filter((operation) =>
-      principal.authorityApprovals.some(
-        (pin) =>
-          pin &&
-          !pin.revokedAt &&
-          pin.operation === operation &&
-          pin.workspaceId === principal.workspaceId &&
-          pin.meetId === principal.meetId &&
-          pin.principalId === principal.principalId &&
-          Date.parse(pin.validFrom) <= now &&
-          now < Date.parse(pin.validUntil),
-      ),
+    return operations.filter(
+      (operation) =>
+        (operation !== 'ConfirmReceiptCoverage' || this.coverage.registers.size > 0) &&
+        principal.authorityApprovals.some(
+          (pin) =>
+            pin &&
+            !pin.revokedAt &&
+            pin.operation === operation &&
+            pin.workspaceId === principal.workspaceId &&
+            pin.meetId === principal.meetId &&
+            pin.principalId === principal.principalId &&
+            Date.parse(pin.validFrom) <= now &&
+            now < Date.parse(pin.validUntil),
+        ),
     );
   }
 
@@ -142,6 +147,7 @@ export class NodeStore {
   }
 
   checkResultAccess(principal, result) {
+    if (result.operation === 'ConfirmReceiptCoverage') this.coverage.get(principal, result.targetId);
     if (principal.permission === 'report-official') {
       if (!result.resultRef) throw new ApiError(404, 'NOT_FOUND');
       this.reports.get(principal, result.resultRef.kind, result.resultRef.id);
@@ -201,6 +207,8 @@ export class NodeStore {
         ref = this.meetings.record(principal, cmd, bytes);
       } else if (principal.permission === 'procedure-official') {
         ref = this.deliberations.apply(workspaceId, principal, cmd, bytes);
+      } else if (cmd.operation === 'ConfirmReceiptCoverage') {
+        ref = this.coverage.record(principal, cmd, bytes);
       } else if (principal.permission === 'authority-registrar') {
         ref = this.authority.apply(workspaceId, principal, cmd, bytes);
       } else if (['RecordPartySubmission', 'RecordExternalDecisionEvidence'].includes(cmd.operation)) {

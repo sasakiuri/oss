@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { createServer } from 'node:https';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { coverageReviewPage } from './receipt-coverage.mjs';
 import { identify } from './auth.mjs';
 import { bindServiceIdentity } from './ledger-format.mjs';
 import { ApiError, problem, resourceRef, validateRecord } from './wire.mjs';
@@ -59,6 +60,11 @@ function resourcePage(list, kind, params) {
 
 function visibleResources(store, kind, principal) {
   const { workspaceId, principalId, permission } = principal;
+  if (permission === 'authority-registrar' && kind === 'case-coverages')
+    return {
+      list: (after, limit) => store.coverage.list(principal, after, limit),
+      get: (id) => store.coverage.get(principal, id),
+    };
   if (
     permission === 'authority-registrar' &&
     ['appointments', 'delegations', 'authority-policies', 'procedure-bundles', 'rules'].includes(kind)
@@ -174,6 +180,24 @@ export function createNodeServer(config, tls, store) {
               mode: config.mode,
               supportedCommands: store.supportedCommands(principal),
             });
+          if (
+            route === 'receipt-coverage-inputs' &&
+            path.length === 5 &&
+            principal.permission === 'authority-registrar'
+          )
+            return json(res, 200, store.coverage.inputs(validateRecord('Digest', id)));
+          if (
+            route === 'resources' &&
+            id === 'case-coverages' &&
+            path.length === 7 &&
+            path[6] === 'review' &&
+            principal.permission === 'authority-registrar'
+          )
+            return json(
+              res,
+              200,
+              coverageReviewPage(store.coverage.review(principal, validateRecord('Id', suffix)), url.searchParams),
+            );
           if (route === 'report-inputs' && path.length === 5 && principal.permission === 'report-official') {
             let scope;
             if (url.searchParams.has('scope')) {

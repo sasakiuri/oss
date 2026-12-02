@@ -70,6 +70,12 @@ export function approvedAction(workspace, principal, operation, payloadDigest, n
     verificationMethod: pin.verificationMethod,
     evidenceRefs: evidence(pin.evidenceRefs),
   };
+  if (operation === 'ConfirmReceiptCoverage') {
+    approval.deskRegisterDigest = validateRecord('Digest', pin.deskRegisterDigest);
+    if (!Array.isArray(pin.deskAttestations) || pin.deskAttestations.length > 256)
+      throw new ApiError(403, 'DESK_ATTESTATION_REQUIRED');
+    approval.deskAttestations = pin.deskAttestations.map((a) => validateRecord('ReceiptDeskAttestation', a));
+  }
   if (operation === 'VerifyExternalDecision')
     approval.externalDecisionReview = validateRecord('ExternalDecisionReview', pin.externalDecisionReview);
   if (operation === 'RecordDelegation')
@@ -107,6 +113,26 @@ export function approvedAction(workspace, principal, operation, payloadDigest, n
     );
   }
   return approval;
+}
+
+export function historicalMandate(db, workspace, scope, pin, from, through) {
+  const rows = db
+    .prepare(
+      "SELECT record,operation,CAST(version AS TEXT) AS generation FROM authority_registry WHERE workspace=? AND meet=? AND kind='appointments' AND id=? AND version>=? ORDER BY version LIMIT 2",
+    )
+    .all(workspace, scope.meetId, pin.appointmentId, BigInt(pin.generation));
+  const first = rows[0];
+  if (first?.generation !== pin.generation || first.operation !== 'RegisterOfficialAppointment')
+    throw new ApiError(409, 'HISTORICAL_AUTHORITY_UNCONFIRMED');
+  const a = JSON.parse(first.record);
+  let end = Date.parse(a.validUntil);
+  if (rows[1]) {
+    const next = JSON.parse(rows[1].record);
+    end = Math.min(end, Date.parse(next.endedAt ?? next.validFrom));
+  }
+  if (!containsScope(a.scope, scope) || Date.parse(a.validFrom) > from || through >= end)
+    throw new ApiError(409, 'HISTORICAL_AUTHORITY_UNCONFIRMED');
+  return a;
 }
 
 export function requireAppointment(
