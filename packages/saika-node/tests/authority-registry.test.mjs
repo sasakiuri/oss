@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
 import { AuthorityRegistry, authorityPayloadDigest } from '../src/authority-registry.mjs';
+import { resolvePublicationBasis } from '../src/rule-manifest.mjs';
 import { BlobStore } from '../src/blob-store.mjs';
 
 const now = Date.parse('2026-06-01T12:00:00Z');
@@ -324,6 +325,17 @@ test('adopts an exact policy and closed procedure at the event, with appointed v
     finalityRuleRefs: [document],
     feePolicyRef: null,
   });
+  const publication = {
+    policyId: randomUUID(),
+    purpose: 'FINAL_RESULTS',
+    requiredOfficialRoles: ['CLERK'],
+    allowAnnotatedUnresolvedProtests: false,
+    requireNoUninterpretedInput: true,
+    requireReceiptCoverage: true,
+    requireAllRelatedDecisionEffectsApplied: true,
+    ruleRefs: [document],
+  };
+  bundle.publicationPolicies.push(publication);
   seal(bundle);
   f.approve(procedure);
   f.apply(procedure);
@@ -386,6 +398,45 @@ test('adopts an exact policy and closed procedure at the event, with appointed v
   assert.deepEqual(f.registry.get(f.workspace, f.registrar, 'rules', manifest.manifestId, '1'), manifest);
   assert.throws(() => f.registry.resolvePolicy(f.workspace, randomUUID(), policy.policyId), {
     code: 'RULE_ADOPTION_REQUIRED',
+  });
+  const ruleInput = {
+    kind: 'RULE',
+    id: manifest.manifestId,
+    revision: manifest.revision,
+    digest: authorityPayloadDigest(manifest),
+  };
+  const engineInput = { kind: 'ENGINE', id: randomUUID(), revision: '1', digest: manifest.calculationBundleDigest };
+  const publicationBasis = (basis = [ruleInput, engineInput], purpose = 'FINAL_RESULTS', scope = f.scope) =>
+    resolvePublicationBasis(f.db, f.workspace, scope, basis, purpose);
+  assert.equal(publicationBasis().policyDigest, authorityPayloadDigest(publication));
+  for (const [basis, purpose, scope, code] of [
+    [[{ ...ruleInput, revision: '0' }, engineInput], undefined, undefined, 'PUBLICATION_RULE_NOT_CURRENT'],
+    [
+      [ruleInput, { ...engineInput, digest: authorityPayloadDigest('other engine') }],
+      undefined,
+      undefined,
+      'PUBLICATION_ENGINE_NOT_ADOPTED',
+    ],
+    [[ruleInput], undefined, undefined, 'PUBLICATION_ENGINE_NOT_ADOPTED'],
+    [undefined, 'PRELIMINARY_RESULTS', undefined, 'PUBLICATION_POLICY_UNRESOLVED'],
+    [undefined, undefined, { ...f.scope, meetId: randomUUID() }, 'PUBLICATION_RULE_NOT_CURRENT'],
+  ])
+    assert.throws(() => publicationBasis(basis, purpose, scope), { code });
+  await t.test('a publication clause verified only as text cannot be adopted for final results', () => {
+    const draft = structuredClone(procedure);
+    const changed = draft.payload.bundle;
+    changed.bundleId = randomUUID();
+    draft.targetId = changed.bundleId;
+    changed.publicationPolicies[0].ruleRefs = [{ ...document, verification: 'TEXT_VERIFIED' }];
+    seal(changed);
+    f.approve(draft);
+    f.apply(draft);
+    const confirmation = structuredClone(rule);
+    confirmation.payload.expectedManifestRevision = '1';
+    Object.assign(confirmation.payload.manifest, { revision: '2', procedureBundleDigest: changed.bundleDigest });
+    f.approve(confirmation, { verifierAttestations: [attest] });
+    assert.throws(() => f.apply(confirmation), { code: 'PUBLICATION_RULE_NOT_ADOPTED' });
+    assert.deepEqual(f.registry.get(f.workspace, f.registrar, 'rules', manifest.manifestId), manifest);
   });
   await t.test('checks a domestic dual appointment against the entered events of that person', () => {
     const entry = randomUUID();
@@ -531,6 +582,7 @@ test('adopts an exact policy and closed procedure at the event, with appointed v
     );
   authorizeSuccessor(next);
   f.apply(next, successor);
+  assert.throws(() => publicationBasis(), { code: 'PUBLICATION_RULE_NOT_CURRENT' });
   const current = f.registry.resolvePolicy(f.workspace, f.meet, policy.policyId);
   assert.equal(current.manifest.revision, '2');
   assert.deepEqual(current.policy, policy);
