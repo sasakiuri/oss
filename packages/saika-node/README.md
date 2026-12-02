@@ -407,6 +407,13 @@ entry and original bytes using the current grants. Its exit status is 0 for iden
 bytes, 2 for different bytes and 1 for an error. A digest comparison establishes byte
 identity. The clerk records the source and physical custody separately.
 
+When another venue delivers a results file on removable media, use the same
+commands to file and compare the unopened file. In the party evidence submission,
+record the delivering person, venue, reported edition, receipt time and checks
+of origin and signature. Keep a separate entry for each edition, including
+older editions that arrive later. The case history shows the documents pending
+review. Filing a reference document leaves the official results untouched.
+
 If a certificate expires during submission, keep the original document and command
 file. For an expired desk client certificate, have the administrator renew it,
 revoke the old grant and enroll the replacement for the same account, workspace,
