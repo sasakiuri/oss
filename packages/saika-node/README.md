@@ -1660,6 +1660,21 @@ When the replacement is a current final edition, the response also compares the 
 submitted list against its ranks and adopted selection terms. File both assessments
 with the selection review case, even if the listed entrants still match.
 
+To review a deduction across archived individual standings, team standings and the filed selection,
+use `archive.mjs compare-ranking-papers ARCHIVE FILED_LIST ORIGINAL_TEAMS REVISED_TEAMS --sha256 LEDGER_SHA256`.
+Each team paper follows `FiledTeamStandings` and identifies the individual edition it cites by
+`scopeId`, `publicationId` and `documentDigest`. Each row in `teams` gives the filed `teamId`,
+`rank`, `totalX10` in tenths of a point, and the `entryId` and `resultRevisionId` of each
+credited member in `members`. Use `null` for an unknown rank or total.
+
+After a replacement final edition has been issued, `rankingImpact` identifies the changed
+individual entries and affected teams, including a team that moves up with the same total.
+It reports missing ranks, totals or membership under `incompleteTeams` and hashes both team files.
+Keep those files and the report with the review case. The individual ranks come from the archived
+publications. The team ranks and totals come from the supplied papers. The command exits with
+status 2 pending an official review. A team document that cites the wrong edition or an
+unmatched member revision fails validation.
+
 When the filed sheet also specifies opening scores for a subsequent round, include
 `nextRound.roundId` and one `nextRound.openingScores` row per selected entry. Each row has
 `entryId` and `initialScoreX10` in tenths of a point. Configure `archivedSelection.openingScoreRules`
