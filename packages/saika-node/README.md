@@ -1219,6 +1219,16 @@ review status. Read `decision-status` for the notice IDs and the recipients whos
 receipt remains outstanding. A deadline policy is recorded for an official's
 determination. Repeated dispatches preserve earlier evidence and start no clock.
 
+If a served JSON copy transcribed the findings or reasoning incorrectly, the individual official
+named by the issued procedure's correction policy can record a corrected dispatch. The official
+needs a current appointment for issuance and notice recording and access to the archived copy.
+Set `service.copyCorrection` to the original dispatch or receipt ID (`originalNoticeId`), the
+adopted `authorityPolicyId` and `policyRevision`, the affected `changedFields` and the `reason`.
+Use the original recipients and the canonical issued decision digest for `servedContentDigest`.
+The office compares the earlier copy with the issued decision, saves a separate dispatch, and
+preserves the original service history. A change to the ruling itself requires the applicable
+review procedure. Record actual receipt of the corrected copy as a separate event.
+
 ### Link filings and hand over a case
 
 In Director, open **Ballot desk**, connect as the assigned official, then select

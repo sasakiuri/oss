@@ -111,6 +111,17 @@ export function AppealNoticeReview({
           )}
           <p>Recipients · {notice.recipientRefs.join(', ')}</p>
           {notice.service?.sourceNoticeId && <p>Original dispatch · {notice.service.sourceNoticeId}</p>}
+          {notice.service?.copyCorrection && (
+            <>
+              <p>Corrected notice · {notice.service.copyCorrection.originalNoticeId}</p>
+              <p>Corrected fields · {notice.service.copyCorrection.changedFields.join(', ')}</p>
+              <p>Reason · {notice.service.copyCorrection.reason}</p>
+              <p>
+                Correction authority · {notice.service.copyCorrection.authorityPolicyId} · Revision{' '}
+                {notice.service.copyCorrection.policyRevision}
+              </p>
+            </>
+          )}
           <p>Served content · {notice.servedContentDigest}</p>
           {notice.fact.evidenceRefs.map((ref, i) => (
             <p key={i}>

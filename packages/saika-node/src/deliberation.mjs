@@ -6,6 +6,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { createHash } from 'node:crypto';
 import { authorityPayloadDigest as digest, receiptScopeKey } from './procedure-validation.mjs';
 import { historicalNoticePolicy, pinNoticePolicy, recordDecisionNotice } from './decision-notices.mjs';
+import { verifyCorrectedCopy } from './notice-copy-correction.mjs';
 import { entryOrder, recordEntryApplication } from './entry-decision-application.mjs';
 import { checkOfficeCopyDelivery, officeCopyDeliveryState } from './office-copy-delivery.mjs';
 import { applyReconsideration } from './reconsideration.mjs';
@@ -762,19 +763,63 @@ export class DeliberationStore {
     );
     return { decision, pin, current, recorders, canReview };
   }
+  #copyCorrectionAuthority(w, actor, current, decision) {
+    const unavailable = { policy: null, mandates: [] };
+    if (decision.recordOrigin !== 'NATIVE_ISSUANCE' || current.decisionHeadId !== decision.decisionId)
+      return unavailable;
+    let policy;
+    try {
+      const { manifest, bundle } = resolveIssuedProcedure(this.db, w, actor.meetId, decision);
+      const remedy = bundle.appealPolicies.find((p) => p.policyId === decision.proposal.appealPolicyId);
+      if (!remedy?.correctionAuthorityPolicyId || !containsScope(remedy.scope, current.scope)) return unavailable;
+      policy = resolveManifestPolicy(this.db, w, actor.meetId, manifest, remedy.correctionAuthorityPolicyId);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) return unavailable;
+      throw e;
+    }
+    if (
+      policy.method !== 'INDIVIDUAL' ||
+      policy.requiredConsultationRoles.length ||
+      !containsScope(policy.scope, current.scope)
+    )
+      return unavailable;
+    const mandates = this.#unresolved(w, current.caseId, actor.personId)
+      ? []
+      : this.#individualMandates(w, actor, { current, policy }).filter((a) =>
+          a.eligibleFunctions.includes('RecordDecisionNotice'),
+        );
+    return { policy, mandates };
+  }
   #notice(w, actor, cmd, bytes) {
     const notice = cmd.payload.notice,
       { caseId, decisionId, service } = notice;
     requireValue(caseId && decisionId && service, 'NOTICE_SERVICE_REQUIRED', 422);
     requireValue([caseId, decisionId, notice.noticeId].includes(cmd.targetId), 'COMMAND_TARGET_MISMATCH', 422);
-    const { decision, pin, recorders } = this.#noticeContext(w, actor, caseId, decisionId);
-    requireValue(
-      recorders.some(
-        (a) => a.appointmentId === service.recordingAppointmentId && a.generation === service.appointmentGeneration,
-      ),
-      'NOTICE_MANDATE_REQUIRED',
-      403,
-    );
+    const { decision, pin, current, recorders } = this.#noticeContext(w, actor, caseId, decisionId);
+    if (service.copyCorrection) {
+      const { policy, mandates } = this.#copyCorrectionAuthority(w, actor, current, decision);
+      requireValue(
+        policy &&
+          policy.policyId === service.copyCorrection.authorityPolicyId &&
+          policy.policyRevision === service.copyCorrection.policyRevision,
+        'CORRECTION_AUTHORITY_UNAVAILABLE',
+      );
+      requireValue(
+        mandates.some(
+          (a) => a.appointmentId === service.recordingAppointmentId && a.generation === service.appointmentGeneration,
+        ),
+        'CORRECTION_MANDATE_REQUIRED',
+        403,
+      );
+    } else {
+      requireValue(
+        recorders.some(
+          (a) => a.appointmentId === service.recordingAppointmentId && a.generation === service.appointmentGeneration,
+        ),
+        'NOTICE_MANDATE_REQUIRED',
+        403,
+      );
+    }
     this.db
       .prepare('INSERT INTO procedure_commands VALUES (?,?,?,?,?,?,?)')
       .run(w, caseId, cmd.commandId, actor.personId, actor.principalId, new Date(this.clock()).toISOString(), bytes);
@@ -786,6 +831,15 @@ export class DeliberationStore {
       )
       .all(w, caseId, decisionId)
       .map((row) => JSON.parse(row.record));
+    if (service.copyCorrection) {
+      requireValue(
+        status.reviewStatus === 'CURRENT' && status.currentHeadId === decisionId && !status.stayedEffectIds.length,
+        'DECISION_NOT_CURRENT',
+      );
+      verifyCorrectedCopy(notice, decision, previous, (hash) =>
+        this.blobs.content(w, actor.principalId, hash, decision.proposal.scope),
+      );
+    }
     const issuedThrough =
       decision.recordOrigin === 'VERIFIED_EXTERNAL_FACT'
         ? this.#row(w, 'external-verifications', decision.authority.externalVerificationId).value.review.decisionThrough
@@ -2025,7 +2079,12 @@ export class DeliberationStore {
       const decisionId = kind === 'cases' ? current.decisionHeadId : kind === 'notices' ? item.value.decisionId : id;
       if (decisionId) {
         const context = this.#noticeContext(w, actor, item.caseId, decisionId);
-        if (context.recorders.length || context.canReview) return kind === 'cases' ? current : item.value;
+        if (
+          context.recorders.length ||
+          context.canReview ||
+          this.#copyCorrectionAuthority(w, actor, current, context.decision).mandates.length
+        )
+          return kind === 'cases' ? current : item.value;
         requireValue(kind !== 'notices', 'MANDATE_REQUIRED', 403);
       }
     }
