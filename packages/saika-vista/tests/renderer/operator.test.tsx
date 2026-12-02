@@ -98,7 +98,8 @@ describe('operator workflows', () => {
     state.error = state.local.persistenceError;
     render(<Operator />);
     fireEvent.click(await screen.findByRole('button', { name: /North stand/ }));
-    expect(screen.getByText('Confirmed v1')).toBeInTheDocument();
+    expect(screen.getByText('Rendered v1')).toBeInTheDocument();
+    expect(screen.getByText('Use Identify to check the screen name at the monitor.')).toBeInTheDocument();
     expect(screen.getByText('Unconfirmed', { exact: true })).toBeInTheDocument();
     expect(screen.getByText('Storage unconfirmed')).toBeInTheDocument();
     expect(screen.queryByText('No changes')).not.toBeInTheDocument();
@@ -425,7 +426,7 @@ describe('operator workflows', () => {
     render(<Operator />);
     fireEvent.click(await screen.findByRole('button', { name: /North stand/ }));
     const status = screen.getByRole('region', { name: 'Source data for requested settings' });
-    expect(screen.getByText('Confirmed v1')).toBeInTheDocument();
+    expect(screen.getByText('Rendered v1')).toBeInTheDocument();
     expect(screen.getByText('Sources connected')).toHaveTextContent('1 / 1');
     expect(within(status).getByText('Updates paused')).toBeInTheDocument();
     expect(within(status).getByText(/Partial history/)).toBeInTheDocument();
@@ -499,7 +500,7 @@ describe('operator workflows', () => {
     expect(within(status).getByText('Waiting for data')).toBeInTheDocument();
     expect(within(status).getByText('Last received on this PC: Never')).toBeInTheDocument();
     expect(screen.getByText('Last v1 · unconfirmed')).toBeInTheDocument();
-    expect(screen.queryByText('Confirmed v2')).not.toBeInTheDocument();
+    expect(screen.queryByText('Rendered v2')).not.toBeInTheDocument();
   });
   it.each(['targets', 'focus', 'ranking', 'final'] as const)(
     'can select a later fixed page on an inherited remote %s screen without a local snapshot',

@@ -347,19 +347,20 @@ export function Audience() {
   useEffect(() => {
     if (!state) return;
     const revision = state.config.revision;
-    let stopped = false;
-    let frame = requestAnimationFrame(() => {
+    let frame: number;
+    let timer: number | undefined;
+    function requestRenderReport() {
       frame = requestAnimationFrame(() => {
-        if (!stopped) void window.vista.rendered(revision).catch(() => undefined);
+        frame = requestAnimationFrame(() => {
+          void window.vista.rendered(revision).catch(() => undefined);
+          timer = window.setTimeout(requestRenderReport, 750);
+        });
       });
-    });
-    const heartbeat = window.setInterval(() => {
-      void window.vista.rendered(revision).catch(() => undefined);
-    }, 750);
+    }
+    requestRenderReport();
     return () => {
-      stopped = true;
       cancelAnimationFrame(frame);
-      clearInterval(heartbeat);
+      clearTimeout(timer);
     };
   }, [state?.config.revision, state?.config.id]);
   return state ? (

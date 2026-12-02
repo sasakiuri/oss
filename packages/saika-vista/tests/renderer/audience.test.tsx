@@ -50,6 +50,28 @@ function receive() {
   changed();
 }
 
+it('acknowledges rendering only after animation frames run', async () => {
+  value = { ...value, config: { ...value.config, standby: true }, entries: [] };
+  const frames: FrameRequestCallback[] = [];
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => frames.push(callback));
+  await act(async () => {
+    render(<Audience />);
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5000);
+  });
+  expect(window.vista.rendered).not.toHaveBeenCalled();
+  expect(frames).toHaveLength(1);
+  frames.shift()!(performance.now());
+  frames.shift()!(performance.now());
+  expect(window.vista.rendered).toHaveBeenCalledWith(value.config.revision);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5000);
+  });
+  expect(window.vista.rendered).toHaveBeenCalledTimes(1);
+  expect(frames).toHaveLength(1);
+});
+
 it('keeps publication confirmed when a new snapshot arrives between clock ticks', async () => {
   await act(async () => {
     render(<Audience />);
