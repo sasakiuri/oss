@@ -18,13 +18,14 @@ import {
   type BallotContext,
 } from '@/shared/ipc/contracts/ballotDesk.contract';
 import { receiptDeskId as id } from '@/shared/ipc/contracts/receiptDesk.contract';
-import { procedureView, type ProcedureRequest } from '@/shared/ipc/contracts/caseProcedure';
+import { appealNotice, procedureView, type ProcedureRequest } from '@/shared/ipc/contracts/caseProcedure';
 import { DeskConnection, NodeProblem, resourceRef } from './DeskConnection';
 
 const deliberation = resourceRef('deliberations', 'Deliberation');
 const cut = resourceRef('ballot-cuts', 'BallotCut');
 const page = z.object({ items: z.array(deliberation).max(8), next: id.nullable() });
 const caseRef = resourceRef('cases', 'ProcedureCase');
+const caseDeskView = procedureView.omit({ selectedAppealNotice: true });
 const casePage = page.extend({ items: z.array(caseRef).max(8) });
 const acknowledgement = z.object({
   operation: z.enum(['RecordBallot', 'CloseBallot']),
@@ -64,13 +65,25 @@ export class BallotDeskClient {
     );
     return { items: data.items.map((ref) => ref.id), next: data.next };
   }
-  async procedure(caseId: string) {
-    const record = procedureView.parse(
+  async procedure(caseId: string, noticeId?: string) {
+    const record = caseDeskView.parse(
       await this.connection.exchange('/api/v3/resources/cases/' + caseId + '?deskActions=1'),
     );
     if (record.caseId !== caseId || record.scope.meetId !== this.connection.context.meetId)
       throw new Error('The returned case belongs to another desk.');
-    return record;
+    if (!noticeId) return record;
+    const { appealReview, appealSource } = record.deskActions;
+    if (!appealReview || !appealSource?.service?.noticeIds.includes(noticeId))
+      throw new Error('This notice is unavailable for the selected appeal.');
+    const notice = appealNotice.parse(await this.connection.exchange('/api/v3/resources/notices/' + noticeId));
+    if (
+      notice.noticeId !== noticeId ||
+      notice.caseId !== appealSource.caseId ||
+      notice.decisionId !== appealReview.decisionId ||
+      (notice.service && notice.service.decisionRevision !== appealReview.decisionRevision)
+    )
+      throw new Error('The notice does not match the decision under review.');
+    return { ...record, selectedAppealNotice: notice };
   }
   async recordProcedure({ commandId, targetId, expiresAt, action }: ProcedureRequest) {
     const target =

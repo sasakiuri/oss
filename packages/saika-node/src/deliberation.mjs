@@ -502,7 +502,7 @@ export class DeliberationStore {
       current.appealedDecisionId &&
       this.db
         .prepare(
-          `SELECT d.case_id,d.record FROM procedure_records d
+          `SELECT d.case_id,d.record,json_extract(r.record,'$.receiptNumber') AS receiptNumber FROM procedure_records d
       JOIN case_receipts r ON r.workspace=d.workspace AND r.case_id=d.case_id
       WHERE d.workspace=? AND r.meet_id=? AND d.kind='decisions' AND d.id=?`,
         )
@@ -515,6 +515,9 @@ export class DeliberationStore {
     const authority =
       remedy && manifest.authorityPolicyPins.find((pin) => pin.policyId === remedy.admissibilityAuthorityPolicyId);
     requireValue(authority && containsScope(remedy.scope, current.scope), 'APPEAL_PROCEDURE_UNAVAILABLE');
+    const deadlinePolicy =
+      bundle.deadlinePolicies.find((policy) => policy.policyId === remedy.deadlinePolicyId) ?? null;
+    requireValue(!remedy.deadlinePolicyId || deadlinePolicy, 'APPEAL_PROCEDURE_UNAVAILABLE');
     let correctionAuthority = null;
     if (remedy.correctionAuthorityPolicyId) {
       const correction = resolveManifestPolicy(this.db, w, actor.meetId, manifest, remedy.correctionAuthorityPolicyId);
@@ -524,6 +527,7 @@ export class DeliberationStore {
     }
     return {
       authority,
+      source: { caseId: row.case_id, receiptNumber: row.receiptNumber, deadlinePolicy },
       correctionAuthority,
       standing: remedy.standing,
       automaticStay: remedy.automaticStay,
@@ -537,6 +541,20 @@ export class DeliberationStore {
         finalityRuleRefs: remedy.finalityRuleRefs,
       },
     };
+  }
+  #appealDesk(w, actor, appeal) {
+    let service = null;
+    const decisionId = appeal.review.decisionId;
+    try {
+      const { canReview, recorders } = this.#noticeContext(w, actor, appeal.source.caseId, decisionId);
+      if (canReview || recorders.length) {
+        const { statusRevision, noticeState, noticeIds } = this.#row(w, 'decision-status', decisionId).value;
+        service = { statusRevision, noticeState: noticeState ?? null, noticeIds };
+      }
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.code !== 'NOTICE_POLICY_UNAVAILABLE') throw error;
+    }
+    return { appealReview: appealInformation(appeal), appealSource: { ...appeal.source, service } };
   }
   #context(w, actor, id, operation, policyId, recordedRead = false) {
     const ctx = this.#receipt(w, actor, id);
@@ -1516,7 +1534,7 @@ export class DeliberationStore {
       try {
         const { policy, appeal, manifest } = this.#context(w, actor, id, 'RouteCase', policyId);
         if (appeal) {
-          actions.appealReview = appealInformation(appeal);
+          Object.assign(actions, this.#appealDesk(w, actor, appeal));
           actions.routePolicyIds.push(policyId);
         } else if (policy.method !== 'EXTERNAL_RECORD_ONLY') offerHearing(actions, manifest, policy);
         else if (current.lifecycle === 'OPEN' && policy.referralAuthorities?.length)
@@ -1563,7 +1581,7 @@ export class DeliberationStore {
       let policy, bundle, appeal;
       try {
         ({ policy, bundle, appeal } = this.#context(w, actor, id, 'ReadCase'));
-        if (appeal) actions.appealReview = appealInformation(appeal);
+        if (appeal) Object.assign(actions, this.#appealDesk(w, actor, appeal));
       } catch (error) {
         if (!(error instanceof ApiError) || ![403, 409].includes(error.status)) throw error;
         return { ...current, deskActions: actions };

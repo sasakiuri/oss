@@ -192,7 +192,10 @@ export const ballotDeskContract = defineContract('ballotDesk', {
     z.object({ context: ballotContext, after: id.nullable() }),
     queryResponseSchema(z.object({ items: z.array(id).max(8), next: id.nullable() })),
   ),
-  procedure: query(z.object({ context: ballotContext, caseId: id }), queryResponseSchema(procedureView)),
+  procedure: query(
+    z.object({ context: ballotContext, caseId: id, noticeId: id.optional() }),
+    queryResponseSchema(procedureView),
+  ),
   recordProcedure: command(
     z.object({ context: ballotContext, request: procedureRequest }),
     commandDataResponseSchema(id),

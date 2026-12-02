@@ -6,9 +6,71 @@ const routingPin = z.object({
   policyRevision: deskReceipt.shape.caseRevision,
   manifestDigest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
 });
+const ruleClauses = z.array(z.object({ edition: z.string(), clause: z.string() }));
+const appealSource = z.object({
+  caseId: id,
+  receiptNumber: id,
+  deadlinePolicy: z
+    .object({
+      policyId: id,
+      trigger: z.enum([
+        'OFFICIAL_POSTING',
+        'DECISION_ANNOUNCEMENT',
+        'PERSONAL_NOTICE',
+        'INCIDENT',
+        'ROUND_END',
+        'BEFORE_NEXT_ACTION',
+        'IMMEDIATE_REVIEW',
+        'NOT_APPLICABLE',
+        'FIXED_TIME',
+        'DETERMINATION_REQUIRED',
+      ]),
+      durationSeconds: deskReceipt.shape.caseRevision.nullable(),
+      fixedAt: deskReceipt.shape.enteredAt.nullable(),
+      boundary: z.enum(['INCLUSIVE', 'EXCLUSIVE', 'OFFICIAL_REVIEW']),
+      ruleRefs: ruleClauses,
+    })
+    .nullable(),
+  service: z
+    .object({
+      statusRevision: deskReceipt.shape.caseRevision,
+      noticeState: z
+        .enum(['PENDING', 'PARTIALLY_RECEIVED', 'RECIPIENTS_CONFIRMED', 'RECIPIENT_REVIEW_REQUIRED'])
+        .nullable(),
+      noticeIds: z.array(id).max(1000),
+    })
+    .nullable(),
+});
+export const appealNotice = z.object({
+  noticeId: id,
+  caseId: id,
+  decisionId: id,
+  channel: z.string(),
+  purpose: z.string(),
+  recipientRefs: z.array(id),
+  servedContentDigest: routingPin.shape.manifestDigest,
+  fact: deskReceipt.shape.received,
+  service: z
+    .object({
+      event: z.enum(['DISPATCHED', 'RECEIVED', 'REFUSED', 'UNDELIVERABLE']),
+      decisionRevision: deskReceipt.shape.caseRevision,
+      sourceNoticeId: id.nullable(),
+      copyVerificationRefs: deskReceipt.shape.evidenceRefs,
+    })
+    .optional(),
+  serviceEntry: z
+    .object({
+      recordedAt: deskReceipt.shape.enteredAt,
+      recordedByPersonId: id,
+      deadlineReview: z.enum(['NOT_APPLICABLE', 'OFFICIAL_REVIEW_REQUIRED', 'NO_TRIGGER_FROM_DISPATCH']),
+    })
+    .optional(),
+});
 export const procedureView = deskReceipt.extend({
   decisionHeadId: id.nullable(),
+  selectedAppealNotice: appealNotice.optional(),
   deskActions: z.object({
+    appealSource: appealSource.optional(),
     decisionEffectStatus: z
       .enum(['PENDING', 'PARTIALLY_APPLIED', 'APPLIED', 'MANUAL_RECONCILIATION_REQUIRED'])
       .optional(),
@@ -34,7 +96,7 @@ export const procedureView = deskReceipt.extend({
           })
           .nullable()
           .optional(),
-        finalityRuleRefs: z.array(z.object({ edition: z.string(), clause: z.string() })),
+        finalityRuleRefs: ruleClauses,
       })
       .optional(),
     routePolicyIds: z.array(id),
