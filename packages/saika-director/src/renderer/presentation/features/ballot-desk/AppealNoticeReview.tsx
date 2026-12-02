@@ -58,7 +58,24 @@ export function AppealNoticeReview({
       ) : (
         <p>The issuing appeal procedure specifies no deadline policy.</p>
       )}
-      <p>The appointed official reviews timeliness using the applicable rule and evidence.</p>
+      {deadlinePolicy?.trigger === 'BEFORE_NEXT_ACTION' ? (
+        <>
+          <p>Compare the order of the filing and the next action using the original records.</p>
+          {record.evidenceRefs.length ? (
+            <ul className="space-y-1 break-words" aria-label="Evidence cited by the appeal">
+              {record.evidenceRefs.map((ref, index) => (
+                <li key={index}>
+                  {ref.kind} · {ref.digest}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>The appeal receipt cites no evidence.</p>
+          )}
+        </>
+      ) : (
+        <p>The appointed official reviews timeliness using the applicable rule and evidence.</p>
+      )}
       {service ? (
         <>
           <p>

@@ -360,6 +360,50 @@ it('shows the named external office and sends the reviewed procedure edition wit
   });
 });
 
+it('shows the filing evidence for a next-action deadline without deriving a clock cutoff', async () => {
+  const caseId = crypto.randomUUID();
+  const digest = 'sha256:' + '1'.repeat(64);
+  const filing = {
+    ...detail().filing,
+    caseId,
+    caseKind: 'APPEAL',
+    evidenceRefs: [{ kind: 'DOCUMENT', digest }],
+    deskActions: {
+      routePolicyIds: [],
+      referralAuthorities: [],
+      appealReview: {
+        decisionId: crypto.randomUUID(),
+        decisionRevision: '1',
+        admissibilityAuthorityPolicyId: crypto.randomUUID(),
+        ordinaryAppealAllowed: true,
+        finalityRuleRefs: [],
+      },
+      appealSource: {
+        receiptNumber: crypto.randomUUID(),
+        deadlinePolicy: {
+          policyId: crypto.randomUUID(),
+          trigger: 'BEFORE_NEXT_ACTION',
+          boundary: 'OFFICIAL_REVIEW',
+          durationSeconds: null,
+          fixedAt: null,
+          ruleRefs: [{ edition: 'Adopted bulletin', clause: 'Order of filings' }],
+        },
+      },
+    },
+  };
+  service.cases.mockResolvedValue(wrap({ items: [caseId], next: null }));
+  service.procedure.mockResolvedValueOnce(wrap(filing)).mockResolvedValueOnce(wrap({ ...filing, evidenceRefs: [] }));
+  await open();
+  fireEvent.click(screen.getByRole('button', { name: 'Manage assigned cases' }));
+  fireEvent.click(await screen.findByRole('button', { name: caseId }));
+  expect(await screen.findByRole('list', { name: 'Evidence cited by the appeal' })).toHaveTextContent(digest);
+  const review = screen.getByRole('region', { name: 'Original decision notices' });
+  expect(review).toHaveTextContent('Adopted bulletin Order of filings');
+  expect(review).not.toHaveTextContent('Within the stated time limit');
+  fireEvent.click(screen.getByRole('button', { name: 'Reload case' }));
+  expect(await screen.findByText('The appeal receipt cites no evidence.')).toBeVisible();
+});
+
 it('shows the collection point, approved period and expiry when reloading the assigned case', async () => {
   const caseId = crypto.randomUUID();
   const change = {
