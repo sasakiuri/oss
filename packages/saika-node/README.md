@@ -1581,6 +1581,14 @@ The report records the archive, list and published document digests. A tie spann
 too few ranked entrants or missing terms returns `OFFICIAL_REVIEW_REQUIRED`. A list inconsistent
 with the recorded places returns `FILED_LIST_DIFFERS`. Both need review and exit with status 2.
 
+When the filed sheet also specifies opening scores for a subsequent round, include
+`nextRound.roundId` and one `nextRound.openingScores` row per selected entry. Each row has
+`entryId` and `initialScoreX10` in tenths of a point. Configure `archivedSelection.openingScoreRules`
+with the destination `roundId`, an adopted `ruleRef` and the method specified by that clause.
+`START_AT_ZERO` and `CARRY_ISSUED_TOTAL` are supported. The archive compares each filed value
+with that rule and cites the prior result revision. A mismatch returns `FILED_OPENING_SCORES_DIFFER`.
+A round without a matching clause requires official review.
+
 ## Exchange venue case registers
 
 An ACTIVE Node can replicate case register revisions to enrolled venues in the same
