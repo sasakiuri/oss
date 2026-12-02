@@ -365,6 +365,16 @@ node packages/saika-node/src/archive.mjs verify ARCHIVE --sha256 LEDGER_SHA256 -
 
 このコマンドは台帳を読み取り専用で開き、公表時の規則と会場提出版から帳票を再生成します。保管した帳票と再生成した帳票が公表時の SHA-256 に一致したら、確認日と出力を保管してください。`verifiedPublication.rules` に規則文書の版と参照箇所が載ります。署名付きの会場提出版では、台帳内の公開鍵で署名を照合します。`sources` の `signingKeySha256` が `null` の提出版には署名がありません。
 
+公表済みの個人予選で、同点を扱う規則を変えた場合の順位を調べるには、試算用の `QualificationRankingPolicy` を JSON ファイルに保存します。`scopeId` には公表版と同じ対象を、`ruleRef` には試算に使う規則の版と条項を指定してください。同点をすべて同順位とする場合は、`tieBreaks` を空の配列、`seriesCount` を `null`、`completeTie` を `SHARED_RANK` にします。
+
+公表当時の配布物で帳票を照合した後、試算に使う配布物で次のコマンドを実行します。
+
+```sh
+node packages/saika-node/src/archive.mjs compare-rules ARCHIVE --publication PUBLICATION_ID --policy trial.json --sha256 LEDGER_SHA256 --document-sha256 HTML_SHA256
+```
+
+`changes` には順位が変わる選手のエントリー ID、成績版、公表順位と試算順位が並びます。試算には指定した公表版の成績を使います。同点の解消に役員の判断や追加資料が要る場合は `UNRESOLVED` と理由が表示されます。試算結果は台帳とは別に保管してください。
+
 受付用 Node は既存の台帳で受付を再開する前に、書き込み済みの変更を含めて SQLite の整合性と外部キーを検査します。検査に失敗したら、管理者は元の台帳と同じ場所にあるジャーナルを一緒に保全してください。別に控えたハッシュと受付控えでバックアップを照合し、新しいフォルダーに復元して `RECOVERY` モードで記録を確認します。
 
 元台帳とバックアップの保管先を調べるには、archive.mjs の `verify` に `--compare-storage-with 元台帳のパス` を追加してください。`storageComparison.filesystem` が「SAME」なら同じファイルシステム上にあります。「DIFFERENT」でも、1台のディスクを分割している場合があります。独立した保管先として数える前に、実際の媒体と、一方の故障が他方に及ぶ範囲を確認してください。
