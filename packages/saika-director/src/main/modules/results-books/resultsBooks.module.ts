@@ -15,6 +15,7 @@ export const resultsBooksModule = defineModule({
       generateBook: (input) => resultsBookService.generateBook(input.championshipId, input.createdBy),
       signBook: (input) => resultsBookService.signBook(input),
       prepareBookPdf: (input) => resultsBookService.prepareBookPdf(input),
+      recordAward: (input) => resultsBookService.recordAward(input, operatorAccessService.currentActor()),
       recordTransferEvent: (input) =>
         resultsBookService.recordTransferEvent(input, operatorAccessService.currentActor()),
       recordCorrectionNotice: (input) =>

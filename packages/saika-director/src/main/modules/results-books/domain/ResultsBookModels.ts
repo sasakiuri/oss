@@ -1,4 +1,5 @@
 import type {
+  BookAwardRecord,
   BookCorrectionNotice,
   ResultsBookExportAttempt,
   ResultsBookWithdrawal,
@@ -102,6 +103,7 @@ export interface ResultsBookSummary extends Omit<ResultsBookVersion, 'contentJso
   readonly pdfProof: ResultsBookPdfProof | null;
   readonly withdrawal: ResultsBookWithdrawal | null;
   readonly publicationStatus: 'CURRENT' | 'WITHDRAWN' | 'SUPERSEDED' | null;
+  readonly awards: readonly BookAwardRecord[];
   readonly correctionNotices: readonly BookCorrectionNotice[];
   readonly exports: readonly ResultsBookExportAttempt[];
   readonly signatures: readonly ResultsBookSignature[];

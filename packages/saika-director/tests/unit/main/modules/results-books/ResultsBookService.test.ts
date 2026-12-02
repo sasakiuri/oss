@@ -292,6 +292,68 @@ describe('ResultsBookService', () => {
     ]);
   });
 
+  it('preserves the documented award and requires a certified later edition for follow-up', async () => {
+    const { service } = setup();
+    await appointCertifiers(service);
+    const publish = async () => {
+      const book = (await service.generateBook(CHAMPIONSHIP_ID, 'Registrar')).books.at(-1)!;
+      for (const signer of book.requiredSigners)
+        await service.signBook({
+          championshipId: CHAMPIONSHIP_ID,
+          bookId: book.id,
+          appointmentId: signer.appointmentId,
+          statement: 'Reviewed',
+        });
+      await certify(service, {
+        championshipId: CHAMPIONSHIP_ID,
+        bookId: book.id,
+        officialName: 'Chair',
+        statement: 'Certified',
+      });
+      return book;
+    };
+    const first = await publish();
+    const actor = { id: crypto.randomUUID(), name: 'Awards clerk' };
+    const facts = {
+      championshipId: CHAMPIONSHIP_ID,
+      bookId: first.id,
+      occurredAt: '2026-09-02T07:00:00.000Z',
+      reference: 'Presentation register 1',
+      id: crypto.randomUUID(),
+      action: { kind: 'PRESENTED' as const, recipient: 'Aiko Sato', award: 'First place certificate' },
+    };
+    await service.recordAward(facts, actor);
+    await service.recordAward(facts, actor);
+    await expect(service.recordAward({ ...facts, reference: 'Another register' }, actor)).rejects.toThrow('different');
+    const follow = {
+      ...facts,
+      reference: 'Awards committee minute 2',
+      id: crypto.randomUUID(),
+      action: {
+        kind: 'FOLLOW_UP' as const,
+        presentationId: facts.id,
+        revisedBookId: first.id,
+        disposition: 'Certificate replaced under the documented decision',
+      },
+    };
+    await expect(service.recordAward(follow, actor)).rejects.toThrow('later certified');
+    database!.prepare('UPDATE results SET total_score=total_score+1 WHERE id=?').run(RESULT_ID);
+    const revised = await publish();
+    expect(revised.sourceHash).not.toBe(first.sourceHash);
+    const followUp = { ...follow, action: { ...follow.action, revisedBookId: revised.id } };
+    await expect(
+      service.recordAward({ ...followUp, action: { ...followUp.action, presentationId: crypto.randomUUID() } }, actor),
+    ).rejects.toThrow('presentation');
+    const workspace = await service.recordAward(followUp, actor);
+    expect(workspace.books[0]?.awards).toMatchObject([
+      { id: facts.id, action: facts.action, reference: facts.reference, recorderActorId: actor.id },
+      { id: followUp.id, action: followUp.action, reference: followUp.reference, recorderActorId: actor.id },
+    ]);
+    expect(workspace.books[1]?.awards).toEqual([]);
+    expect(workspace.books[0]?.correctionNotices).toEqual([]);
+    expect(service.getPublicationStatus(first.id).headPublicationId).toBe(revised.id);
+  });
+
   it('keeps independent export outcomes on the certified input, including an unconfirmed file write', async () => {
     const { service, repository, files, documentExporter } = setup();
     await appointCertifiers(service);

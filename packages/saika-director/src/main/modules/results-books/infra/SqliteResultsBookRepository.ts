@@ -1,8 +1,10 @@
+import { isDeepStrictEqual } from 'node:util';
 import type Database from 'better-sqlite3';
 
 import { BookDistributionStopped } from '../application/IResultsBookDocumentExporter';
 import { selectGroupedBy } from '@/main/infrastructure/database/selectGroupedBy';
 import type {
+  BookAwardRecord,
   BookCorrectionNotice,
   BookTransferEvent,
   ResultsBookExportAttempt,
@@ -277,6 +279,7 @@ export class SqliteResultsBookRepository implements IResultsBookRepository {
                 }
               : null,
           publicationStatus: row.publicationStatus,
+          awards: [] as BookAwardRecord[],
           correctionNotices: [] as BookCorrectionNotice[],
           signatures: [] as ResultsBookSignature[],
           exports: [] as ResultsBookExportAttempt[],
@@ -303,6 +306,12 @@ export class SqliteResultsBookRepository implements IResultsBookRepository {
       `,
       )
       .all(championshipId) as Array<ResultsBookExportAttempt & { bookId: string }>;
+    const awards = this.db
+      .prepare(
+        'SELECT a.book_id AS bookId,a.record_json AS record FROM results_book_awards a JOIN results_book_versions b ON b.id=a.book_id WHERE b.championship_id=? ORDER BY a.rowid',
+      )
+      .all(championshipId) as Array<{ bookId: string; record: string }>;
+    for (const row of awards) summaries.get(row.bookId)?.awards.push(JSON.parse(row.record) as BookAwardRecord);
     const deliveries = this.db
       .prepare(
         `
@@ -451,6 +460,53 @@ export class SqliteResultsBookRepository implements IResultsBookRepository {
           .get({ bookId, ...withdrawal });
         if (!sameDecision) throw new Error('This edition is already withdrawn under a different decision');
         return false;
+      })
+      .immediate();
+  }
+
+  recordAward(bookId: string, record: BookAwardRecord): void {
+    this.db
+      .transaction(() => {
+        const byId = this.db.prepare(
+          'SELECT book_id AS bookId,record_json AS record FROM results_book_awards WHERE id=?',
+        );
+        const read = (id: string) => {
+          const row = byId.get(id) as { bookId: string; record: string } | undefined;
+          return row && { bookId: row.bookId, record: JSON.parse(row.record) as BookAwardRecord };
+        };
+        const existing = read(record.id);
+        if (existing) {
+          if (
+            existing.bookId !== bookId ||
+            !isDeepStrictEqual(existing.record, { ...record, recordedAt: existing.record.recordedAt })
+          )
+            throw new Error('This award record ID has different evidence');
+          return;
+        }
+        if (!this.findFinalization(bookId)) throw new Error('A certified original edition is required');
+        if (record.action.kind === 'FOLLOW_UP') {
+          const { presentationId, revisedBookId } = record.action;
+          const presentation = read(presentationId);
+          if (presentation?.bookId !== bookId || presentation.record.action.kind !== 'PRESENTED')
+            throw new Error('Select a presentation recorded on this edition');
+          if (record.occurredAt < presentation.record.occurredAt)
+            throw new Error('The follow-up predates the presentation');
+          const revision = this.db
+            .prepare(
+              `
+          SELECT f.finalized_at AS certifiedAt FROM results_book_versions newer
+          JOIN results_book_finalizations f ON f.book_id=newer.id
+          JOIN results_book_versions original ON original.id=? AND original.championship_id=newer.championship_id
+          WHERE newer.id=? AND newer.version_number>original.version_number
+        `,
+            )
+            .get(bookId, revisedBookId) as { certifiedAt: string } | undefined;
+          if (!revision || record.occurredAt < revision.certifiedAt)
+            throw new Error('Select a later certified edition in effect by the time of the follow-up');
+        }
+        this.db
+          .prepare('INSERT INTO results_book_awards(id,book_id,record_json) VALUES (?,?,?)')
+          .run(record.id, bookId, JSON.stringify(record));
       })
       .immediate();
   }

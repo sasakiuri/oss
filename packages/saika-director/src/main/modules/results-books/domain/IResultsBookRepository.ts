@@ -1,4 +1,5 @@
 import type {
+  BookAwardRecord,
   BookCorrectionNotice,
   BookTransferEvent,
   ResultsBookExportAttempt,
@@ -49,6 +50,7 @@ export interface IResultsBookRepository {
   findPdfProof(bookId: string): (ResultsBookPdfProof & { bytes: Buffer; publicProjection: number }) | null;
   findPublicationStatus(bookId: string): Omit<ResultsBookPublicationStatus, 'confirmedAt'> | null;
   recordWithdrawal(bookId: string, withdrawal: ResultsBookWithdrawal): boolean;
+  recordAward(bookId: string, record: BookAwardRecord): void;
   recordTransferEvent(
     bookId: string,
     event: Omit<BookTransferEvent, 'publicationStatus' | 'statusRevision' | 'headPublicationId'>,

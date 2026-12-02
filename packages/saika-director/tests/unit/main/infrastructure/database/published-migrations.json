@@ -616,5 +616,11 @@
     "name": "results_book_transfers",
     "file": "105_results_book_transfers.ts",
     "sha256": "b2e32d7222a5982abf69c645d4f19e652018b990c5e218d8f0368cf91d3fbbc7"
+  },
+  {
+    "version": 106,
+    "name": "results_book_awards",
+    "file": "106_results_book_awards.ts",
+    "sha256": "3782bf16954e869ade72b33d7b288403ef78a10e06949d35aaca9490ba76f03c"
   }
 ]

@@ -28,6 +28,8 @@ CREATE INDEX idx_athlete_sanctions_event
 CREATE INDEX idx_athlete_sanctions_identity
         ON athlete_sanction_decisions(athlete_identity_id, decided_at, id);
 
+CREATE INDEX idx_book_awards_book ON results_book_awards(book_id);
+
 CREATE UNIQUE INDEX idx_book_transfer_correction ON results_book_transfers(transfer_id,json_extract(record_json,'$.statusRevision')) WHERE event='CORRECTION_SENT';
 
 CREATE UNIQUE INDEX idx_book_transfer_stage ON results_book_transfers(transfer_id,event) WHERE event!='CORRECTION_SENT';
@@ -1934,6 +1936,12 @@ CREATE TABLE results (
         FOREIGN KEY (event_id, participant_id) REFERENCES participants(event_id, id)
       );
 
+CREATE TABLE results_book_awards (
+        id TEXT PRIMARY KEY NOT NULL,
+        book_id TEXT NOT NULL REFERENCES results_book_versions(id),
+        record_json TEXT NOT NULL CHECK (json_valid(record_json))
+      );
+
 CREATE TABLE results_book_correction_notices (
         id TEXT PRIMARY KEY NOT NULL,
         book_id TEXT NOT NULL REFERENCES results_book_withdrawals(book_id),
@@ -2540,6 +2548,12 @@ CREATE TRIGGER trg_athlete_sanctions_no_update
       BEGIN
         SELECT RAISE(ABORT, 'Athlete sanction decisions are append-only');
       END;
+
+CREATE TRIGGER trg_book_award_no_delete BEFORE DELETE ON results_book_awards
+      BEGIN SELECT RAISE(ABORT, 'Award evidence is append-only'); END;
+
+CREATE TRIGGER trg_book_award_no_update BEFORE UPDATE ON results_book_awards
+      BEGIN SELECT RAISE(ABORT, 'Award evidence is append-only'); END;
 
 CREATE TRIGGER trg_book_transfer_no_delete BEFORE DELETE ON results_book_transfers
       BEGIN SELECT RAISE(ABORT, 'Transfer evidence is append-only'); END;
