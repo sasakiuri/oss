@@ -28,6 +28,11 @@ export function installVenueRanges(db) {
     RELEASE install_venue_ranges`);
 }
 
+export function pendingAtPosition(contiguous, highest, confirmed, cutoff = highest) {
+  if (contiguous !== highest || confirmed > highest) return null;
+  return String(cutoff > confirmed ? cutoff - confirmed : 0n);
+}
+
 export function readVenueStreams(db) {
   // Read-only archives created before the range index was introduced still expose their original markers.
   const legacy = hasRanges(db) ? '' : `WITH venue_ranges AS (${retainedRanges})`;

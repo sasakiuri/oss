@@ -46,6 +46,8 @@ Check progress locally. The summary gives each recorded stream's durable positio
 
 Use `node packages/saika-node/src/venue-sync/status.mjs --config node.json --summary` for the operations terminal. A broker disconnection appears once with its meet, origin, priority, responsible operator, next action and pending marker count per enrolled sending destination. After reconnecting, the report tracks acknowledgements through the position recorded at reconnect. Later filings do not reopen that incident. A missing local sequence or inconsistent acknowledgement makes the pending count unknown. The JSON output includes the same details under `connectionIncident` while the incident is open.
 
+After a graceful shutdown, `lastShutdown` identifies the local node and epoch, the stop time, the last contiguous filing and the highest stored sequence. Each destination shows its last confirmed position and the number still awaiting receipt at shutdown. The summary displays those saved values after restart. Check current delivery using `streams` and `receipts`. A crash or an older build may leave only an earlier shutdown record, so compare its timestamp with the stop you are investigating.
+
 ```sh
 npm run venue:status -w @sasakiuri/saika-node -- --config /venue/node.json
 npm run venue:status -w @sasakiuri/saika-node -- --config /venue/node.json --peer PEER_UUID --after 0 --limit 50
