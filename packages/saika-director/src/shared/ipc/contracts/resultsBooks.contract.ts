@@ -74,6 +74,7 @@ const claim = z.object({
   achievedAt: z.string().datetime(),
   createdAt: z.string().datetime(),
   status: z.enum(['DRAFT', 'TD_CONFIRMED', 'SUBMITTED', 'VERIFIED', 'REJECTED', 'VOID']),
+  sourceCurrent: z.boolean(),
   entries: z.array(claimEntry),
 });
 const signer = z.object({

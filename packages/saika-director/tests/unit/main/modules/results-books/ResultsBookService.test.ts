@@ -711,7 +711,7 @@ describe('ResultsBookService', () => {
       officialName: 'Technical Committee A',
       reference: 'TC-2026-001',
     });
-    expect(workspace.recordClaims[0]?.status).toBe('VERIFIED');
+    expect(workspace.recordClaims[0]).toMatchObject({ status: 'VERIFIED', sourceCurrent: true });
 
     workspace = await service.generateBook(CHAMPIONSHIP_ID, 'Results Officer A');
     const book = workspace.books[1]!;
@@ -785,6 +785,10 @@ describe('ResultsBookService', () => {
     expect(workspace.books[2]?.findings).toContain(
       'Record claim QWR for Aiko Sato is not based on the current Official result',
     );
+    const staleBook = workspace.books[2]!;
+    expect(JSON.parse(repository.findBookById(staleBook.id)!.contentJson).newAndEqualledRecords).toEqual([]);
+    expect(workspace.recordClaims[0]).toMatchObject({ status: 'VERIFIED', sourceCurrent: false });
+    expect(JSON.parse(repository.findBookById(book.id)!.contentJson).newAndEqualledRecords).toHaveLength(1);
   });
 
   it.each(['RPO', 'MQS', 'OOC'])('rejects an %s entry as a record source', async (entryStatus) => {

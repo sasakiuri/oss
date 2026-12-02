@@ -1,5 +1,5 @@
 import type { ResultScope } from '@/shared/ipc/contracts';
-import type { ChampionshipOfficialEntry, EligibleRecordResult } from './ResultsBookModels';
+import type { ChampionshipOfficialEntry, EligibleRecordResult, RecordClaim } from './ResultsBookModels';
 
 export const CHAMPIONSHIP_OFFICIAL_ROLES = [
   'TECHNICAL_DELEGATE',
@@ -136,6 +136,19 @@ export function sameRecordCandidate(left: EligibleRecordResult, right: EligibleR
     left.snapshotRevision === right.snapshotRevision &&
     JSON.stringify(left.members ?? []) === JSON.stringify(right.members ?? [])
   );
+}
+
+export function currentRecordClaimIds(
+  claims: readonly RecordClaim[],
+  results: readonly EligibleRecordResult[],
+): Set<string> {
+  const currentByKey = new Map(results.map((result) => [recordCandidateKey(result), result]));
+  const matching = new Set<string>();
+  for (const claim of claims) {
+    const current = currentByKey.get(recordCandidateKey(claim.source));
+    if (current && sameRecordCandidate(current, claim.source)) matching.add(claim.id);
+  }
+  return matching;
 }
 
 export function assertRecordTransition(status: RecordClaimStatus, next: RecordClaimEntryLike['type']): void {

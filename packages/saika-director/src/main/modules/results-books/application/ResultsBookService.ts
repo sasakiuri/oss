@@ -31,6 +31,7 @@ import {
   activeChampionshipOfficials,
   assertRecordCode,
   assertRecordTransition,
+  currentRecordClaimIds,
   isJuryChair,
   isResultsBookCertifier,
   recordClaimStatus,
@@ -64,7 +65,8 @@ export class ResultsBookService {
     const certifiers = officials.filter((entry) => isResultsBookCertifier(entry.role));
     const claims = this.repository.findRecordClaims(championshipId);
     const claimEntries = this.repository.findRecordClaimEntries(claims.map((claim) => claim.id));
-    const eligibleRecordResults = (await this.source.eligibleRecordResults(championshipId)).map(toEligibleResultDto);
+    const eligibleRecordResults = await this.source.eligibleRecordResults(championshipId);
+    const currentClaims = currentRecordClaimIds(claims, eligibleRecordResults);
     const books = this.repository.findBookSummaries(championshipId);
     return {
       officials: officials.map((entry) => ({
@@ -76,8 +78,10 @@ export class ResultsBookService {
         appointedAt: entry.recordedAt.toISOString(),
       })),
       currentBookId: books.find((book) => book.publicationStatus === 'CURRENT')?.id ?? null,
-      eligibleRecordResults,
-      recordClaims: claims.map((claim) => toClaimDto(claim, claimEntries.get(claim.id) ?? [])),
+      eligibleRecordResults: eligibleRecordResults.map(toEligibleResultDto),
+      recordClaims: claims.map((claim) =>
+        toClaimDto(claim, claimEntries.get(claim.id) ?? [], currentClaims.has(claim.id)),
+      ),
       books: books.map((book) => toBookDto(book, certifiers)),
     };
   }
@@ -623,7 +627,7 @@ function toSignatureDto(signature: ResultsBookSignature) {
   };
 }
 
-function toClaimDto(claim: RecordClaim, entries: readonly RecordClaimEntry[]) {
+function toClaimDto(claim: RecordClaim, entries: readonly RecordClaimEntry[], sourceCurrent: boolean) {
   return {
     id: claim.id,
     championshipId: claim.championshipId,
@@ -636,6 +640,7 @@ function toClaimDto(claim: RecordClaim, entries: readonly RecordClaimEntry[]) {
     achievedAt: claim.achievedAt.toISOString(),
     createdAt: claim.createdAt.toISOString(),
     status: recordClaimStatus(entries),
+    sourceCurrent,
     entries: entries.map((entry) => ({
       id: entry.id,
       type: entry.type,
