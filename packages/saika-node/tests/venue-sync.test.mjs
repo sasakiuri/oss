@@ -388,6 +388,34 @@ test('local filing continues through thirty simulated offline minutes and during
     assert.deepEqual(source.cases.get(f.workspaceId, f.clerk, original.caseId), original);
 });
 
+test('one disconnected office link reports the affected register and pending deliveries together', (t) => {
+  const f = context(t);
+  const name = join(f.dir, 'status.json');
+  writeFileSync(
+    name,
+    JSON.stringify({ workspaceId: f.workspaceId, meetId: f.meetId, database: f.configs[0].database }),
+  );
+  const store = f.stores[0].venue;
+  f.submit('RecordCaseReceipt');
+  store.observeTransport('DISCONNECTED');
+  const first = venueStatus(name).connectionIncident;
+  assert.equal(first.state, 'DISCONNECTED');
+  assert.equal(first.localNodeId, f.A.id);
+  assert.equal(first.priority, 'ACTION_REQUIRED');
+  assert.deepEqual(first.destinations, [{ nodeId: f.B.id, epoch: f.B.epoch, through: '0', pending: '1' }]);
+  store.observeTransport('DISCONNECTED');
+  assert.deepEqual(venueStatus(name).connectionIncident, first);
+  store.observeTransport('CONNECTED');
+  const recovering = venueStatus(name).connectionIncident;
+  assert.equal(recovering.state, 'RECOVERING');
+  assert.deepEqual(recovering.destinations, first.destinations);
+  const n = network(f);
+  n.start();
+  n.pop('record');
+  n.pop('receipt');
+  assert.equal(venueStatus(name).connectionIncident, undefined);
+});
+
 test('a broker disconnect before and after acceptance retries the same live handshake', (t) => {
   const f = context(t);
   f.submit('RecordCaseReceipt');

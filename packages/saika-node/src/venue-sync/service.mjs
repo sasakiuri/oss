@@ -38,6 +38,14 @@ export function startVenueSync(store, connectBroker = connect) {
       console.error('Venue exchange:', error.message);
     }
   };
+  const observe = (state) => {
+    try {
+      store.observeTransport(state);
+    } catch (error) {
+      warn(error);
+    }
+  };
+  observe('CONNECTING');
   const tick = () => {
     if (ready && !closed) {
       try {
@@ -57,6 +65,7 @@ export function startVenueSync(store, connectBroker = connect) {
         return;
       }
       ready = true;
+      observe('CONNECTED');
       tick();
     });
   });
@@ -70,6 +79,7 @@ export function startVenueSync(store, connectBroker = connect) {
     }
   });
   client.on('close', () => {
+    if (!closed) observe('DISCONNECTED');
     ready = false;
     inFlight.clear();
     exchange.disconnect();
@@ -80,6 +90,7 @@ export function startVenueSync(store, connectBroker = connect) {
   return {
     close() {
       closed = true;
+      observe('STOPPED');
       ready = false;
       clearInterval(timer);
       exchange.reset();
