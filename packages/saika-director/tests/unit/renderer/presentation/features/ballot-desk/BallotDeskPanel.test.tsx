@@ -468,92 +468,106 @@ it('shows the collection point, approved period and expiry when reloading the as
     expect(reloaded).toHaveTextContent(value);
 });
 
-it('shows the original withdrawal request, adopted clause and served ruling before closing the filing', async () => {
-  const id = () => crypto.randomUUID();
-  const decisionId = id(),
-    noticeId = id(),
-    barrierId = id();
-  const withdrawal = {
-    requestId: id(),
-    partyId: id(),
-    ruleRef: {
-      documentId: id(),
-      applicabilityId: id(),
-      documentDigest: 'sha256:' + 'a'.repeat(64),
-      edition: 'Adopted desk procedure',
-      clause: '4.2',
-      verification: 'EVENT_ADOPTED',
-    },
-  };
-  const current = {
-    ...detail().filing,
-    caseId: id(),
-    receiptNumber: id(),
-    lifecycle: 'DECIDED',
-    caseRevision: '4',
-    decisionHeadId: decisionId,
-    deskActions: {
-      routePolicyIds: [],
-      canLink: false,
-      canCloseHandover: false,
-      referralAuthorities: [],
-      acceptedWithdrawal: withdrawal,
-      noticeIds: [noticeId],
-      applicationBarrierId: barrierId,
-    },
-  };
-  const closed = {
-    ...current,
-    lifecycle: 'CLOSED',
-    caseRevision: '5',
-    deskActions: { ...current.deskActions, acceptedWithdrawal: undefined },
-    closureRecord: {
-      closure: 'WITHDRAWAL_ACCEPTED',
-      acceptedWithdrawal: withdrawal,
-      decisionId,
-      decisionRevision: '1',
-      statusRevision: '3',
-      applicationReceiptIds: [id()],
-      applicationBarrierId: barrierId,
-      noticeIds: [noticeId],
-      reason: 'Original withdrawal, application and service checked.',
-      closedByPersonId: id(),
-      closedAt: '2026-12-03T00:00:00Z',
-    },
-  };
-  service.cases.mockResolvedValue(wrap({ items: [current.caseId], next: null }));
-  service.procedure.mockResolvedValueOnce(wrap(current)).mockResolvedValueOnce(wrap(closed));
-  service.recordProcedure.mockResolvedValue(wrap(current.caseId));
-  await open();
-  fireEvent.click(screen.getByRole('button', { name: 'Manage assigned cases' }));
-  fireEvent.click(await screen.findByRole('button', { name: current.caseId }));
-  fireEvent.click(await screen.findByRole('button', { name: 'Close after accepted withdrawal' }));
-  expect(screen.getByText(withdrawal.requestId)).toBeVisible();
-  expect(screen.getByText(withdrawal.partyId)).toBeVisible();
-  expect(screen.getByText('Adopted desk procedure · 4.2')).toBeVisible();
-  fireEvent.change(screen.getByLabelText('Reason'), { target: { value: closed.closureRecord.reason } });
-  fireEvent.click(screen.getByRole('button', { name: 'Review operation' }));
-  expect(await screen.findByText('Service records · ' + noticeId)).toBeVisible();
-  expect(screen.getByText('Decision ' + decisionId)).toBeVisible();
-  expect(service.recordProcedure).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm operation' }));
-  expect(
-    await screen.findByText('Closed after withdrawal was accepted · ' + closed.closureRecord.reason),
-  ).toBeVisible();
-  expect(service.recordProcedure.mock.calls[0]![0]).toMatchObject({
-    request: {
-      action: {
-        operation: 'CloseProcedureCase',
-        payload: {
-          caseId: current.caseId,
-          expectedCaseRevision: '4',
-          closure: 'WITHDRAWAL_ACCEPTED',
-          decisionId,
-          applicationBarrierId: barrierId,
-          noticeIds: [noticeId],
+it.each([
+  {
+    closure: 'WITHDRAWAL_ACCEPTED',
+    action: 'Close after accepted withdrawal',
+    closedLabel: 'Closed after withdrawal was accepted',
+  },
+  { closure: 'INADMISSIBLE', action: 'Close inadmissible appeal', closedLabel: 'Appeal closed as inadmissible' },
+])(
+  'reviews the original record and confirms the served $closure ruling before closure',
+  async ({ closure, action, closedLabel }) => {
+    const isWithdrawal = closure === 'WITHDRAWAL_ACCEPTED';
+    const id = () => crypto.randomUUID();
+    const decisionId = id(),
+      noticeId = id(),
+      barrierId = decisionId,
+      appealedDecisionId = id();
+    const withdrawal = {
+      requestId: id(),
+      partyId: id(),
+      ruleRef: {
+        documentId: id(),
+        applicabilityId: id(),
+        documentDigest: 'sha256:' + 'a'.repeat(64),
+        edition: 'Adopted desk procedure',
+        clause: '4.2',
+        verification: 'EVENT_ADOPTED',
+      },
+    };
+    const current = {
+      ...detail().filing,
+      caseId: id(),
+      receiptNumber: id(),
+      ...(!isWithdrawal && { caseKind: 'APPEAL', admissibility: 'INADMISSIBLE', appealedDecisionId }),
+      lifecycle: 'DECIDED',
+      caseRevision: '4',
+      decisionHeadId: decisionId,
+      deskActions: {
+        routePolicyIds: [],
+        canLink: false,
+        canCloseHandover: false,
+        referralAuthorities: [],
+        ...(isWithdrawal ? { acceptedWithdrawal: withdrawal } : { canCloseInadmissible: true }),
+        noticeIds: [noticeId],
+        applicationBarrierId: barrierId,
+      },
+    };
+    const closed = {
+      ...current,
+      lifecycle: 'CLOSED',
+      caseRevision: '5',
+      deskActions: { ...current.deskActions, acceptedWithdrawal: undefined, canCloseInadmissible: undefined },
+      closureRecord: {
+        closure,
+        ...(isWithdrawal && { acceptedWithdrawal: withdrawal }),
+        decisionId,
+        decisionRevision: '1',
+        statusRevision: '3',
+        applicationReceiptIds: [id()],
+        applicationBarrierId: barrierId,
+        noticeIds: [noticeId],
+        reason: 'Original records, application and service checked.',
+        closedByPersonId: id(),
+        closedAt: '2026-12-03T00:00:00Z',
+      },
+    };
+    service.cases.mockResolvedValue(wrap({ items: [current.caseId], next: null }));
+    service.procedure.mockResolvedValueOnce(wrap(current)).mockResolvedValueOnce(wrap(closed));
+    service.recordProcedure.mockResolvedValue(wrap(current.caseId));
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Manage assigned cases' }));
+    fireEvent.click(await screen.findByRole('button', { name: current.caseId }));
+    fireEvent.click(await screen.findByRole('button', { name: action }));
+    const originalDetails = isWithdrawal
+      ? [withdrawal.requestId, withdrawal.partyId, 'Adopted desk procedure · 4.2']
+      : ['Decision under review · ' + appealedDecisionId];
+    for (const detail of originalDetails) expect(screen.getByText(detail)).toBeVisible();
+    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: closed.closureRecord.reason } });
+    fireEvent.click(screen.getByRole('button', { name: 'Review operation' }));
+    expect(await screen.findByText('Service records · ' + noticeId)).toBeVisible();
+    expect(screen.getByText('Decision ' + decisionId)).toBeVisible();
+    expect(service.recordProcedure).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm operation' }));
+    expect(await screen.findByText(closedLabel + ' · ' + closed.closureRecord.reason)).toBeVisible();
+    expect(service.recordProcedure.mock.calls[0]![0]).toMatchObject({
+      request: {
+        action: {
+          operation: 'CloseProcedureCase',
+          payload: {
+            caseId: current.caseId,
+            expectedCaseRevision: '4',
+            closure,
+            decisionId,
+            applicationBarrierId: barrierId,
+            noticeIds: [noticeId],
+          },
         },
       },
-    },
-  });
-  expect(screen.getByText(withdrawal.requestId)).toBeVisible();
-});
+    });
+    expect(
+      screen.getByText(isWithdrawal ? withdrawal.requestId : 'Decision under review · ' + appealedDecisionId),
+    ).toBeVisible();
+  },
+);

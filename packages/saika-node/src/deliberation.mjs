@@ -33,7 +33,8 @@ import { applyReconsideration } from './reconsideration.mjs';
 import { applyDecisionEffects } from './decision-application.mjs';
 import {
   applicationConfirmed,
-  canCloseResolvedCase,
+  canCloseDecidedCase,
+  decisionClosure,
   checkCaseWithdrawal,
   hasDecisionClosure,
   hasPendingReview,
@@ -861,7 +862,8 @@ export class DeliberationStore {
           operation,
         ) &&
         ((!finalityReview && !ordinaryAdmission && !appealMerits) ||
-          ['ReferToExternalAuthority', 'CloseProcedureCase'].includes(operation) ||
+          operation === 'ReferToExternalAuthority' ||
+          (operation === 'CloseProcedureCase' && !(finalityReview && ctx.current.admissibility === 'INADMISSIBLE')) ||
           ((ordinaryAdmission || appealMerits) && operation === 'VerifyExternalDecision'))
       )
         throw new ApiError(409, 'APPEAL_ADMISSIBILITY_REVIEW_REQUIRED');
@@ -2355,7 +2357,7 @@ export class DeliberationStore {
         can('CloseProcedureCase') &&
         applied &&
         current.lifecycle === 'DECIDED' &&
-        canCloseResolvedCase({
+        canCloseDecidedCase({
           venueResults: this.venueResults,
           current,
           status,
@@ -2367,6 +2369,7 @@ export class DeliberationStore {
       ) {
         const withdrawal = decision.proposal.effects[0].payload.acceptedWithdrawal;
         if (withdrawal) actions.acceptedWithdrawal = withdrawal;
+        else if (decisionClosure(decision) === 'INADMISSIBLE') actions.canCloseInadmissible = true;
         else actions.canCloseResolved = true;
         actions.applicationBarrierId = decisionId;
         actions.noticeIds = status.noticeIds;

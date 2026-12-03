@@ -24,12 +24,14 @@ function caseInventory(db, workspace, meet) {
     .reduce((n, g) => n + g.count, 0);
   const withdrawalsAccepted =
     groups.find((g) => g.lifecycle === 'CLOSED' && g.closure === 'WITHDRAWAL_ACCEPTED')?.count ?? 0;
+  const inadmissible = groups.find((g) => g.lifecycle === 'CLOSED' && g.closure === 'INADMISSIBLE')?.count ?? 0;
   const total = groups.reduce((n, g) => n + g.count, 0);
   return {
     total,
     resolved,
     ...(withdrawalsAccepted && { withdrawalsAccepted }),
-    requiringReview: total - resolved - withdrawalsAccepted,
+    ...(inadmissible && { inadmissible }),
+    requiringReview: total - resolved - withdrawalsAccepted - inadmissible,
     byDisposition: groups,
   };
 }

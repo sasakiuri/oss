@@ -176,6 +176,7 @@ export const procedureView = deskReceipt.extend({
     canCloseAfterReferral: z.boolean().optional(),
     acceptedWithdrawal: acceptedCaseWithdrawal.optional(),
     canCloseResolved: z.boolean().optional(),
+    canCloseInadmissible: z.boolean().optional(),
     noticeIds: z.array(id).max(1000),
     applicationBarrierId: id.nullable(),
   }),
@@ -228,7 +229,7 @@ export const procedureAction = z.discriminatedUnion('operation', [
       z.object({
         caseId,
         expectedCaseRevision,
-        closure: z.enum(['RESOLVED', 'WITHDRAWAL_ACCEPTED']),
+        closure: z.enum(['RESOLVED', 'WITHDRAWAL_ACCEPTED', 'INADMISSIBLE']),
         decisionId: id,
         noticeIds: z.array(id).min(1).max(1000),
         applicationBarrierId: id,

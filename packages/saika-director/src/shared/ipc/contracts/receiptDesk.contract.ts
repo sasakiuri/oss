@@ -65,7 +65,7 @@ const ruleClause = z.object({
 });
 export const acceptedCaseWithdrawal = z.object({ requestId: id, partyId: id, ruleRef: ruleClause });
 const resolvedCase = z.object({
-  closure: z.literal('RESOLVED'),
+  closure: z.enum(['RESOLVED', 'INADMISSIBLE']),
   reason: text,
   closedByPersonId: id,
   closedAt: timestamp,
