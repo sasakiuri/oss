@@ -691,7 +691,9 @@ node packages/saika-node/src/venue-results-desk.mjs import-source --enrollment v
 node packages/saika-node/src/venue-results-desk.mjs input-status --enrollment venue.json --job IMPORT_UUID
 ```
 
-提出内容の対応表を読み取れない場合、会場の担当者は `input-status --job IMPORT_ID` で隔離理由と原資料・対応表のハッシュを確認してください。対応表を直したら、新しい取込 ID で提出します。`ARCHIVE_READER_BUSY` は別の対応表を読み取り中という意味です。読み取りが終わったら同じ申請を再送できます。その間も事務窓口は別の届出を台帳に登録できます。
+提出内容の対応表を読み取れない場合、会場の担当者は `input-status --job IMPORT_ID` で隔離理由と原資料・対応表のハッシュを確認してください。対応表を直したら、新しい取込 ID で提出します。
+
+読み取り中や順番待ちの対応表は、会場ごとに 1 件までです。事務局では 1 件ずつ読み取り、ほかの 3 会場まで受付順に待機できます。`ARCHIVE_READER_BUSY` が返った場合は、読み取りが進んでから同じ申請を再送してください。その間も事務窓口は別の届出を台帳に登録できます。
 
 紙の補足と復元した電子記録が重なった場合は、双方の原資料と対応表を別々に登録します。担当者は登録番号、内訳、正式な提出記録を照合してください。重複を確認した取込担当者は `withdraw-input` で保留を解消できます。`CancelJob` には照合理由を記入します。`duplicateOf` に相手の取込 ID（`inputId`）、正式な提出 ID（`submissionId`）、原資料の SHA-256（`sourceDigest`）を指定してください。取下げの控えには相手の原資料への参照が残ります。内訳や登録番号が合わない項目は個別に確認してください。
 

@@ -99,7 +99,7 @@ export class ArchivedResultInputs {
       'STORAGE_FAULT',
       503,
     );
-    return this.reader.read(bytes);
+    return this.reader.read(bytes, actor.venueId);
   }
 
   import(actor, cmd, bytes, { map, issue }) {
