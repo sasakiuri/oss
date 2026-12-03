@@ -640,7 +640,23 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
           /does not match the expected archive digest/,
         );
         assert.throws(() => compare('compare-records', backup), /at least one independent/);
-        const candidates = [...expected, '--receipt', differentFile, '--decision', changedFile];
+        const noticeFile = join(dir, 'independent-service.json');
+        const alteredFile = join(dir, 'disputed-service.json');
+        const notice = handover.receivedNotice;
+        writeFileSync(noticeFile, JSON.stringify(notice), { mode: 0o600 });
+        const altered = { ...notice, recipientRefs: [randomUUID()] };
+        writeFileSync(alteredFile, JSON.stringify(altered), { mode: 0o600 });
+        const candidates = [
+          ...expected,
+          '--receipt',
+          differentFile,
+          '--decision',
+          changedFile,
+          '--notice',
+          noticeFile,
+          '--notice',
+          alteredFile,
+        ];
         const earlier = inspect(beforeRulings, beforeManifest.file.sha256, candidates, 2);
         const latest = inspect(backup, manifest.file.sha256, candidates, 2);
         assert.deepEqual(
@@ -661,6 +677,18 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
           ['MATCH', 'DIFFERENT'],
         );
         assert.deepEqual(latest.receipts, earlier.receipts);
+        const serviceIdentity = { caseId: notice.caseId, decisionId: notice.decisionId, noticeId: notice.noticeId };
+        assert.deepEqual(
+          earlier.notices,
+          [notice, altered].map(() => ({ ...serviceIdentity, status: 'MISSING' })),
+        );
+        assert.deepEqual(latest.notices, [
+          { ...serviceIdentity, status: 'MATCH' },
+          { ...serviceIdentity, status: 'DIFFERENT' },
+        ]);
+        assert.deepEqual(inspect(backup, manifest.file.sha256, ['--notice', noticeFile], 0).notices, [
+          latest.notices[0],
+        ]);
         assert.equal(earlier.receipts[0].receiptNumber, record.receiptNumber);
         assert.equal(latest.decisions[2].decisionId, changed.decisionId);
         assert.equal(latest.decisions[2].decisionRevision, changed.decisionRevision);

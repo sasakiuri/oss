@@ -1683,17 +1683,20 @@ node --input-type=module -e '
 If the original identity is unknown, the archive can still be verified locally.
 
 When the original ledger is unavailable, check each candidate backup against
-independently retained original receipts and issued decisions. Use a separate
+independently retained original receipts, issued decisions and service notices. Use a separate
 command for each backup, with its own saved digest.
 
 ```sh
-node packages/saika-node/src/archive.mjs compare-records /archives/meet-01 --sha256 EXPECTED_LEDGER_SHA256 --receipt receipt.json --decision decision.json
+node packages/saika-node/src/archive.mjs compare-records /archives/meet-01 --sha256 EXPECTED_LEDGER_SHA256 --receipt receipt.json --decision decision.json --notice service-notice.json
 ```
 
 The report identifies the snapshot, workspace and meet. Each supplied record
 appears in the input order for its type with status `MATCH`, `MISSING` or
 `DIFFERENT`. Several copies of the same receipt or ruling can be checked
-together. Exit status 0 means all supplied records matched, 2 indicates gaps or
+together. For a service notice, supply the full recorded JSON from the authorized
+`notices` resource. The report includes its case, decision and notice IDs.
+Two snapshots can contain the same ruling while only one records delivery.
+Exit status 0 means all supplied records matched, 2 indicates gaps or
 differences, and 1 indicates that the comparison could not be performed.
 Keep the report with its source copies. Records for which no copy was supplied
 still need independent review. Use `restore` with the selected digest and

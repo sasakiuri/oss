@@ -375,6 +375,9 @@ export async function verifyReferralHearing({
   assert.deepEqual(firstDecision.decidedByPersonIds, [official.personId]);
   assert.deepEqual(firstDecision.authority.ballotIds, []);
   await applyAndServe(firstId, firstDecision, firstCase);
+  const firstService = await read({ kind: 'decision-status', id: firstDecision.decisionId });
+  const receivedNotice = await read({ kind: 'notices', id: firstService.noticeIds.at(-1) });
+  assert.equal(receivedNotice.service.event, 'RECEIVED');
   assert.equal((await send(firstIssue)).body.replayed, true);
 
   saveGrants({ ...grant, permission: 'case-clerk' });
@@ -1121,6 +1124,7 @@ export async function verifyReferralHearing({
     transferredCaseId: caseId,
     official: { ...official, caseIds: [primary] },
     decisions: [firstDecision, nextDecision],
+    receivedNotice,
     specialist,
     buildProposal,
     applyAndServe,
