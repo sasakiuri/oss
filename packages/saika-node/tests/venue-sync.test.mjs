@@ -518,7 +518,14 @@ test('a batched register receipt commits contiguous signed filings together and 
   const withoutSecond = members.filter((_, i) => i !== 1).map((value) => value.toString('base64'));
   assert.throws(() => n.route({ ...first, bytes: Buffer.from(JSON.stringify(withoutSecond)) }), /contiguous|gap/);
   assert.equal(f.stores[1].venue.frontier(f.A), 0n);
+  const prepare = t.mock.method(f.stores[1].db, 'prepare');
   n.route(first);
+  const statements = prepare.mock.callCount();
+  prepare.mock.restore();
+  assert.ok(
+    statements < members.length,
+    `Prepared ${statements} SQL statements for ${members.length} received filings`,
+  );
   assert.equal(n.pop('receipt', false).body.persistedThrough, '64');
   assert.equal(f.stores[0].venue.ack(f.A, f.B), null);
   n.advance(2500);

@@ -10,6 +10,8 @@ export class VenueStore {
   #insertEvent;
   #readEvent;
   #readWindow;
+  #readRevision;
+  #readFrontier;
 
   constructor(db, config) {
     this.db = db;
@@ -178,9 +180,7 @@ export class VenueStore {
         caseDigest,
       });
     const hash = digest(record);
-    const prior = this.db
-      .prepare('SELECT digest FROM venue_events WHERE sender=? AND epoch=? AND case_id=? AND revision=?')
-      .get(self.id, self.epoch, caseId, caseRevision);
+    const prior = this.#storedRevision(self, record);
     if (prior) {
       if (prior.digest !== hash) throw new Error('Local case revision changed its digest');
       return;
@@ -190,10 +190,17 @@ export class VenueStore {
   }
 
   frontier(sender) {
-    const row = this.db
-      .prepare('SELECT CAST(last_seq AS TEXT) AS n FROM venue_ranges WHERE sender=? AND epoch=? AND first_seq=1')
-      .get(sender.id, sender.epoch);
+    this.#readFrontier ??= this.db.prepare(
+      'SELECT CAST(last_seq AS TEXT) AS n FROM venue_ranges WHERE sender=? AND epoch=? AND first_seq=1',
+    );
+    const row = this.#readFrontier.get(sender.id, sender.epoch);
     return BigInt(row?.n ?? '0');
+  }
+  #storedRevision(sender, { caseId, caseRevision }) {
+    this.#readRevision ??= this.db.prepare(
+      'SELECT digest FROM venue_events WHERE sender=? AND epoch=? AND case_id=? AND revision=?',
+    );
+    return this.#readRevision.get(sender.id, sender.epoch, caseId, caseRevision);
   }
   highestStoredSeq(sender) {
     return BigInt(
@@ -300,12 +307,7 @@ export class VenueStore {
         if (prior && prior.digest !== packet.eventDigest) throw new Error('CONTENT_CONFLICT');
         if (!prior) {
           if (seq !== this.frontier(sender) + 1n) throw new Error('Venue delivery gap');
-          if (
-            this.db
-              .prepare('SELECT 1 FROM venue_events WHERE sender=? AND epoch=? AND case_id=? AND revision=?')
-              .get(sender.id, sender.epoch, packet.record.caseId, packet.record.caseRevision)
-          )
-            throw new Error('CONTENT_CONFLICT');
+          if (this.#storedRevision(sender, packet.record)) throw new Error('CONTENT_CONFLICT');
           this.insert(sender, seq, packet.record, packet.eventDigest, bytes);
         }
       }
