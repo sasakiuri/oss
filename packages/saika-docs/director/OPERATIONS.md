@@ -497,6 +497,14 @@ node packages/saika-node/src/archive.mjs eligibility-reviews BACKUP DECISION_ID 
 
 復元端末で使う通信仕様と SDK の版を固定する場合は、検証済み配布物の `distribution.json` にある `officeProtocolSha256` を別に保管してください。復元時は `archive.mjs restore` に `--protocol-sha256 保管した値` を付けます。復元した台帳を開くときも、`main.mjs --config recovery.json` に同じ引数を付けてください。端末に入っている SDK が保管した値と一致すれば、処理が進みます。
 
+旧 Director の裁定を案件資料に添付する場合は、閉じた台帳の単独のコピーと、保管時に控えた SHA-256 を用意します。旧台帳の案件 ID と裁定の追記 ID を指定し、新しいフォルダーに報告を書き出してください。
+
+```sh
+node packages/saika-node/src/archive.mjs export-legacy-ruling old.sqlite CASE_ID ENTRY_ID new-folder --sha256 DIGEST
+```
+
+`new-folder/report/ruling.json` には、旧台帳のハッシュ、スキーマ版、案件 ID、追記 ID と、その裁定の内容が入ります。受付担当者は資料を提出した当事者を指定し、`receipt-evidence.mjs submit` で報告を添付してください。旧台帳の役員名は当時の記載として保存します。現在の大会の裁定には、任命された役員による別の手続が必要です。後日照合するときは、同じ旧台帳と ID から報告を書き出し、`receipt-evidence.mjs compare` に渡します。
+
 元台帳とバックアップの保管先を調べるには、archive.mjs の `verify` に `--compare-storage-with 元台帳のパス` を追加してください。`storageComparison.filesystem` が「SAME」なら同じファイルシステム上にあります。「DIFFERENT」でも、1台のディスクを分割している場合があります。独立した保管先として数える前に、実際の媒体と、一方の故障が他方に及ぶ範囲を確認してください。
 
 バックアップの作成時と復元時に、Node は保全指定と保存対象の資料番号を照合します。転送途中の資料は、受信済みと記録した位置までデータが連続しているかを検査します。保全対象や受信済みの部分に欠落があると処理が止まります。
