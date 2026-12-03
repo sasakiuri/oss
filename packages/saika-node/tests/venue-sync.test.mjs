@@ -460,6 +460,28 @@ test('a connected office wakes for a committed filing and leaves a rolled-back f
   }
 });
 
+test('a batched sender stops at the first missing sequence within the requested window', (t) => {
+  const f = context(t);
+  const source = f.stores[0].venue;
+  source.config.peers.get(f.B.id).batchCaseRegister = true;
+  f.stores[1].venue.config.peers.get(f.A.id).batchCaseRegister = true;
+  f.submit('RecordCaseReceipt');
+  const first = JSON.parse(source.event(f.A, 1n).record);
+  const next = f.command('RecordCaseReceipt');
+  next.targetId = next.payload.caseId = randomUUID();
+  f.stores[0].submit(f.clerk, Buffer.from(JSON.stringify(next)));
+  const fourth = { ...first, caseId: randomUUID(), receiptNumber: randomUUID() };
+  source.insert(f.A, 4n, fourth, digest(fourth));
+  const n = network(f);
+  n.start();
+  n.pop('record');
+  assert.equal(n.pop('receipt').body.persistedThrough, '2');
+  assert.equal(source.ack(f.A, f.B).persistedThrough, '2');
+  assert.equal(f.stores[1].venue.frontier(f.A), 2n);
+  assert.equal(source.held(f.A, f.B), true);
+  assert.deepEqual(n.frames, []);
+});
+
 test('a peer must accept the batch profile before receiving any grouped records', (t) => {
   const f = context(t);
   f.submit('RecordCaseReceipt');
