@@ -468,6 +468,63 @@ test('concurrent office receipts acknowledge a durable group, retain individual 
   }
 });
 
+test('concurrent filings keep each transaction within the aggregate source-byte budget', async (t) => {
+  const config = ledgerConfig(directory(t));
+  const store = new NodeStore(config);
+  t.after(() => store.close());
+  const clerk = {
+    workspaceId: config.workspaceId,
+    meetId: config.meetId,
+    principalId: randomUUID(),
+    permission: 'case-clerk',
+  };
+  const example = fixtures.find((row) => row.operation === 'RecordCaseReceipt').value;
+  const aggregate = store.db.prepare('SELECT COALESCE(SUM(length(source_command)),0) AS bytes FROM case_receipts');
+  const batches = [];
+  let stored = 0;
+  const exec = store.db.exec.bind(store.db);
+  t.mock.method(store.db, 'exec', (sql) => {
+    exec(sql);
+    if (sql === 'COMMIT') {
+      const total = aggregate.get().bytes;
+      batches.push(total - stored);
+      stored = total;
+    }
+  });
+  const sources = Array.from({ length: 36 }, () => {
+    const cmd = structuredClone(example);
+    cmd.commandId = randomUUID();
+    cmd.targetId = cmd.payload.caseId = randomUUID();
+    cmd.workspaceId = config.workspaceId;
+    cmd.expiresAt = new Date(Date.now() + 60_000).toISOString();
+    Object.assign(cmd.payload, {
+      caseKind: 'OTHER',
+      facts: '議事録の訂正を申し出ました。'.repeat(138),
+      requestedRelief: '出席簿を確認してください。'.repeat(142),
+      reporterDescription: '資料を提出した会議の書記です。'.repeat(125),
+    });
+    cmd.payload.scope.meetId = config.meetId;
+    return Buffer.from(JSON.stringify(cmd));
+  });
+  const results = await Promise.all(sources.map((bytes) => store.submitRequest(clerk, bytes, () => clerk)));
+  assert.ok(results.every((result) => result.phase === 'COMMITTED'));
+  assert.ok(
+    batches.every((size) => size <= 512 * 1024),
+    'one filing transaction exceeded 512 KiB of source bytes: ' + batches,
+  );
+  assert.equal(
+    stored,
+    sources.reduce((sum, source) => sum + source.length, 0),
+  );
+  assert.deepEqual(
+    store.db
+      .prepare('SELECT source_command FROM case_receipts ORDER BY rowid')
+      .all()
+      .map((row) => Buffer.from(row.source_command)),
+    sources,
+  );
+});
+
 test('an initialized procedure owner and epoch cannot be reassigned by changing the configuration', (t) => {
   const config = {
     database: join(directory(t), 'procedure.sqlite'),
