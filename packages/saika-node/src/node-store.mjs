@@ -70,6 +70,7 @@ const operationsByPermission = {
 
 export class NodeStore {
   #receipts = [];
+  #receiptBytes = 0;
   #receiptTimer;
   #receiptDelayMs = 0;
 
@@ -231,7 +232,9 @@ export class NodeStore {
     if (cmd.workspaceId !== workspaceId) throw new ApiError(404, 'NOT_FOUND');
     if (!this.supportedCommands(principal).includes(cmd.operation)) throw new ApiError(503, 'CAPABILITY_UNAVAILABLE');
     if (queueReceipt) {
+      if (this.#receiptBytes + bytes.byteLength > 512 * 1024) this.#flushReceipts();
       const pending = Promise.withResolvers();
+      this.#receiptBytes += bytes.byteLength;
       this.#receipts.push({
         ...pending,
         file: () => {
@@ -289,6 +292,7 @@ export class NodeStore {
     this.#receiptTimer = undefined;
     const requests = this.#receipts;
     this.#receipts = [];
+    this.#receiptBytes = 0;
     // A lone clerk can file again on the next event-loop turn. Concurrent desks share a brief commit window.
     this.#receiptDelayMs = requests.length === 1 ? 0 : 8;
     try {
