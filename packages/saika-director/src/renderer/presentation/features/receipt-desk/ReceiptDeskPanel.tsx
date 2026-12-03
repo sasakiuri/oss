@@ -172,7 +172,7 @@ export function ReceiptDeskPanel({ onBack }: { onBack: () => void }) {
         {session ? (
           <>
             <section
-              className="space-y-1 border-l-2 border-vscode-border pl-3 text-sm"
+              className="sticky top-0 z-10 space-y-1 break-words border-b border-l-2 border-vscode-border bg-vscode-bg py-2 pl-3 text-sm"
               aria-label="Receipt desk connection"
             >
               <p>
@@ -184,10 +184,10 @@ export function ReceiptDeskPanel({ onBack }: { onBack: () => void }) {
               </p>
               <p>Clerk {session.context.principalId}</p>
               <DeskSessionWarning expiresAt={session.expiresAt} />
-              <Button variant="secondary" size="sm" disabled={busy} onClick={() => void connect()}>
-                Reconnect
-              </Button>
             </section>
+            <Button variant="secondary" size="sm" disabled={busy} onClick={() => void connect()}>
+              Reconnect
+            </Button>
             {session.canReceive ? (
               <ReceiptForm
                 key={formVersion}
