@@ -26,6 +26,19 @@ const names: Record<Operation, string> = {
   CloseProcedureCase: 'Close with handover',
 };
 
+function offeredDecisionClosure(actions?: ProcedureView['deskActions']) {
+  if (actions?.acceptedWithdrawal) return 'WITHDRAWAL_ACCEPTED';
+  if (actions?.canCloseInadmissible) return 'INADMISSIBLE';
+  if (actions?.canCloseResolved) return 'RESOLVED';
+  return null;
+}
+
+const closureNames = {
+  RESOLVED: 'Close resolved case',
+  WITHDRAWAL_ACCEPTED: 'Close after accepted withdrawal',
+  INADMISSIBLE: 'Close inadmissible appeal',
+};
+
 function readAction(record: ProcedureView, op: Operation, form: HTMLFormElement): ProcedureRequest['action'] {
   const data = new FormData(form);
   const value = (name: string) => String(data.get(name) ?? '').trim();
@@ -83,11 +96,7 @@ function readAction(record: ProcedureView, op: Operation, form: HTMLFormElement)
         caseId,
         expectedCaseRevision,
         decisionId: record.decisionHeadId,
-        closure: record.deskActions.acceptedWithdrawal
-          ? 'WITHDRAWAL_ACCEPTED'
-          : record.deskActions.canCloseResolved
-            ? 'RESOLVED'
-            : value('closure'),
+        closure: offeredDecisionClosure(record.deskActions) ?? value('closure'),
         reason,
         noticeIds: record.deskActions.noticeIds,
         applicationBarrierId: record.deskActions.applicationBarrierId,
@@ -333,17 +342,14 @@ export function CaseProcedures({ session }: { session: BallotSession }) {
     });
   }
   const available = record?.deskActions;
+  const decisionClosure = offeredDecisionClosure(available);
   const operations: Operation[] = [];
   if (available?.routePolicyIds.length) operations.push('RouteCase');
   if (available?.canLink) operations.push('LinkCases');
   if (available?.referralAuthorities.length) operations.push('ReferToExternalAuthority');
-  if (available?.canCloseHandover || available?.canCloseResolved || available?.acceptedWithdrawal)
-    operations.push('CloseProcedureCase');
+  if (available?.canCloseHandover || decisionClosure) operations.push('CloseProcedureCase');
   function actionName(op: Operation) {
-    if (op === 'CloseProcedureCase') {
-      if (available?.acceptedWithdrawal) return 'Close after accepted withdrawal';
-      if (available?.canCloseResolved) return 'Close resolved case';
-    }
+    if (op === 'CloseProcedureCase' && decisionClosure) return closureNames[decisionClosure];
     if (op === 'RouteCase') {
       if (record?.caseKind === 'APPEAL')
         return available?.appealMeritsHandoff

@@ -60,8 +60,17 @@ export function checkCaseWithdrawal(db, workspace, current, proposal, policy, cu
   }
 }
 
+const decisionClosures = ['RESOLVED', 'WITHDRAWAL_ACCEPTED', 'INADMISSIBLE'];
+
 export function hasDecisionClosure(current) {
-  return current.lifecycle === 'CLOSED' && ['RESOLVED', 'WITHDRAWAL_ACCEPTED'].includes(current.closureRecord?.closure);
+  return current.lifecycle === 'CLOSED' && decisionClosures.includes(current.closureRecord?.closure);
+}
+
+export function decisionClosure(decision) {
+  const effect = decision.proposal.effects[0];
+  if (effect.payload.acceptedWithdrawal) return 'WITHDRAWAL_ACCEPTED';
+  if (effect.kind === 'SET_ADMISSIBILITY' && effect.payload.status === 'INADMISSIBLE') return 'INADMISSIBLE';
+  return 'RESOLVED';
 }
 
 export function applicationConfirmed(decisionId, status, outbox) {
@@ -92,20 +101,39 @@ export function hasPendingReview(decision, status, bundle, hasOpenAppeal) {
 }
 
 // Closure uses the reviewed case revision and, for venue corrections, the current archived entries.
-export function canCloseResolvedCase({ current, decision, status, outbox, bundle, hasOpenAppeal, venueResults }) {
+export function canCloseDecidedCase({ current, decision, status, outbox, bundle, hasOpenAppeal, venueResults }) {
   if (
     !decision ||
     current.lifecycle !== 'DECIDED' ||
-    current.admissibility !== 'ADMISSIBLE' ||
     decision.decisionId !== current.decisionHeadId ||
     !applicationConfirmed(decision.decisionId, status, outbox) ||
     !status.noticeIds.length ||
     status.pendingNoticeRecipientRefs?.length ||
+    outbox.applicationReceiptIds?.length !== decision.proposal.effects.length ||
     hasPendingReview(decision, status, bundle, hasOpenAppeal)
   )
     return false;
   const { proposal } = decision;
+  const issuedRevision = BigInt(proposal.expectedCaseRevision) + 1n;
+  if (decisionClosure(decision) === 'INADMISSIBLE') {
+    const [effect] = proposal.effects;
+    return (
+      current.caseKind === 'APPEAL' &&
+      current.admissibility === 'INADMISSIBLE' &&
+      !!current.appealedDecisionId &&
+      decision.appealReview?.decisionId === current.appealedDecisionId &&
+      decision.appealReview.ordinaryAppealAllowed === false &&
+      proposal.effects.length === 1 &&
+      effect.payload.caseId === current.caseId &&
+      proposal.affectedTargets.length === 1 &&
+      effect.target.targetKind === 'PROCEDURE' &&
+      effect.target.targetId === current.caseId &&
+      current.caseRevision === String(issuedRevision + 1n)
+    );
+  }
   return (
+    current.admissibility === 'ADMISSIBLE' &&
+    current.caseRevision === String(issuedRevision) &&
     (outbox.entryInputs
       ? venueResults?.applicationsCurrent(outbox) && proposal.effects.every((e) => e.kind === 'SET_ENTRY_STATUS')
       : (proposal.effects.length === 1 &&
@@ -113,9 +141,7 @@ export function canCloseResolvedCase({ current, decision, status, outbox, bundle
           !!outbox.reconsiderationReceiptId) ||
         (proposal.affectedTargets.length === 1 &&
           proposal.affectedTargets[0].targetId === current.caseId &&
-          proposal.effects.every((effect) => effect.kind === 'MANUAL_OUTCOME_ONLY'))) &&
-    current.caseRevision === String(BigInt(proposal.expectedCaseRevision) + 1n) &&
-    outbox.applicationReceiptIds?.length === proposal.effects.length
+          proposal.effects.every((effect) => effect.kind === 'MANUAL_OUTCOME_ONLY')))
   );
 }
 
@@ -138,18 +164,18 @@ export function recordCaseDisposition({
   const decision = decisionId && get('decisions', decisionId);
   const status = decisionId && get('decision-status', decisionId);
   const outbox = decisionId && get('decision-outbox', decisionId);
-  if (operation === 'CloseProcedureCase' && ['RESOLVED', 'WITHDRAWAL_ACCEPTED'].includes(payload.closure)) {
+  if (operation === 'CloseProcedureCase' && decisionClosures.includes(payload.closure)) {
     const withdrawal = decision?.proposal.effects[0].payload.acceptedWithdrawal;
     check(
       !payload.handover &&
         decision &&
         payload.decisionId === decisionId &&
         payload.reason.trim() &&
-        payload.closure === (withdrawal ? 'WITHDRAWAL_ACCEPTED' : 'RESOLVED'),
+        payload.closure === decisionClosure(decision),
       'CLOSURE_BASIS_MISMATCH',
     );
     check(
-      canCloseResolvedCase({ current, decision, status, outbox, bundle, hasOpenAppeal, venueResults }),
+      canCloseDecidedCase({ current, decision, status, outbox, bundle, hasOpenAppeal, venueResults }),
       'CLOSURE_OBLIGATIONS_PENDING',
     );
     check(payload.applicationBarrierId === decisionId, 'CLOSURE_BARRIER_MISMATCH');
