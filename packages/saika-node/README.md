@@ -614,6 +614,20 @@ the evidence then requires the original and all filed translations. The assigned
 official's case view identifies the latest correction outside the issued decision's
 evidence, including corrections received after service.
 
+To file a ruling from an older Director database, use a closed standalone
+copy and its independently recorded SHA-256. Select the original case and
+ruling entry. The destination directory must be new.
+
+```sh
+node packages/saika-node/src/archive.mjs export-legacy-ruling old.sqlite CASE_ID ENTRY_ID new-folder --sha256 DIGEST
+```
+
+File `new-folder/report/ruling.json` as a party evidence submission. It preserves
+the old database digest, schema version, identifiers, ruling text and recorded
+official's name. The party on the submission identifies the person providing
+the exhibit. To check it later, export the same entry again and compare the
+resulting file with the entry on the current case.
+
 ```sh
 node packages/saika-node/src/receipt-evidence.mjs submit --clerk clerk.json --submitter evidence.json --file paper-scan.pdf --command filing.json
 node packages/saika-node/src/receipt-evidence.mjs compare --clerk clerk.json --submitter evidence.json --file returned-scan.pdf --case CASE_UUID --entry ENTRY_UUID
