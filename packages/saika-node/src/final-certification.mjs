@@ -43,6 +43,8 @@ function validGrant(grants, pin, permission, now) {
 }
 
 export class FinalCertification {
+  #currentPublications;
+
   constructor(store, db, readOnly) {
     this.store = store;
     this.db = db;
@@ -341,14 +343,13 @@ export class FinalCertification {
   reviewAfterCommand(actor, cmd) {
     const caseChanged = ['case-clerk', 'procedure-official'].includes(actor.permission);
     if (!caseChanged && !['ConfirmRuleManifest', 'ConfirmReceiptCoverage'].includes(cmd.operation)) return;
-    const current = this.db
-      .prepare(
-        `SELECT e.scope,e.head,CAST(e.revision AS TEXT) AS revision,r.cut,r.dependencies,r.scope_digest
+    this.#currentPublications ??= this.db.prepare(
+      `SELECT e.scope,e.head,CAST(e.revision AS TEXT) AS revision,r.cut,r.dependencies,r.scope_digest
       FROM result_publication_series s JOIN result_publication_outbox e ON e.workspace=s.workspace AND e.scope=s.scope AND e.revision=s.publication_revision
       JOIN final_certifications f ON f.workspace=e.workspace AND f.id=e.head JOIN candidate_reservations r ON f.job=r.job
       WHERE s.workspace=? AND e.state='CURRENT'`,
-      )
-      .all(actor.workspaceId);
+    );
+    const current = this.#currentPublications.all(actor.workspaceId);
     for (const r of current) {
       const cut = JSON.parse(r.cut);
       let changed;
