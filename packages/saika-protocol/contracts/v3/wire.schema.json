@@ -1346,6 +1346,49 @@
         },
         "publicExtractRule": {
           "$ref": "#/$defs/RuleRef"
+        },
+        "partyHearingRule": {
+          "type": "object",
+          "properties": {
+            "ruleRef": {
+              "$ref": "#/$defs/RuleRef"
+            },
+            "parties": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "REPORTER",
+                  "REPRESENTATIVE",
+                  "PARTY_SUBMITTERS"
+                ]
+              },
+              "minItems": 1,
+              "maxItems": 3,
+              "uniqueItems": true
+            },
+            "modes": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "WRITTEN",
+                  "ORAL"
+                ]
+              },
+              "minItems": 1,
+              "maxItems": 2,
+              "uniqueItems": true
+            },
+            "allowExpressDecline": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "ruleRef",
+            "parties",
+            "modes",
+            "allowExpressDecline"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -5574,7 +5617,9 @@
               "type": "array",
               "maxItems": 64,
               "uniqueItems": true,
-              "items": { "$ref": "#/$defs/Digest" }
+              "items": {
+                "$ref": "#/$defs/Digest"
+              }
             },
             "filedAt": {
               "$ref": "#/$defs/Timestamp"
@@ -8298,7 +8343,6 @@
                   "enum": [
                     "STATEMENT",
                     "EVIDENCE",
-                    "RESPONSE",
                     "WITHDRAWAL_REQUEST"
                   ]
                 },
@@ -8315,6 +8359,50 @@
                 },
                 "received": {
                   "$ref": "#/$defs/TemporalEvidence"
+                }
+              },
+              "required": [
+                "caseId",
+                "expectedCaseRevision",
+                "partyId",
+                "submissionKind",
+                "text",
+                "evidenceRefs",
+                "received"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "caseId": {
+                  "$ref": "#/$defs/Id"
+                },
+                "expectedCaseRevision": {
+                  "$ref": "#/$defs/Counter"
+                },
+                "partyId": {
+                  "$ref": "#/$defs/Id"
+                },
+                "submissionKind": {
+                  "const": "RESPONSE"
+                },
+                "text": {
+                  "$ref": "#/$defs/Reason"
+                },
+                "evidenceRefs": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/EvidenceRef"
+                  },
+                  "minItems": 0,
+                  "maxItems": 64
+                },
+                "received": {
+                  "$ref": "#/$defs/TemporalEvidence"
+                },
+                "hearing": {
+                  "$ref": "#/$defs/PartyHearingRecord"
                 }
               },
               "required": [
@@ -16242,17 +16330,39 @@
       ],
       "if": {
         "properties": {
-          "job": { "type": "object", "properties": { "state": { "const": "FAILED" } } }
+          "job": {
+            "type": "object",
+            "properties": {
+              "state": {
+                "const": "FAILED"
+              }
+            }
+          }
         }
       },
       "then": {
         "properties": {
-          "entryIds": { "type": "array", "maxItems": 0 },
-          "interpretation": { "type": "object", "properties": { "status": { "const": "QUARANTINED" } } }
+          "entryIds": {
+            "type": "array",
+            "maxItems": 0
+          },
+          "interpretation": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "const": "QUARANTINED"
+              }
+            }
+          }
         }
       },
       "else": {
-        "properties": { "entryIds": { "type": "array", "minItems": 1 } }
+        "properties": {
+          "entryIds": {
+            "type": "array",
+            "minItems": 1
+          }
+        }
       },
       "additionalProperties": false
     },
@@ -18222,6 +18332,85 @@
         "scopeId",
         "documentDigest",
         "entryIds"
+      ],
+      "additionalProperties": false
+    },
+    "PartyHearingRecord": {
+      "type": "object",
+      "properties": {
+        "heldAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "ruleRef": {
+          "$ref": "#/$defs/RuleRef"
+        },
+        "mode": {
+          "enum": [
+            "WRITTEN",
+            "ORAL"
+          ]
+        },
+        "disposition": {
+          "enum": [
+            "RESPONDED",
+            "EXPRESSLY_DECLINED"
+          ]
+        },
+        "informationDisclosed": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "pattern": "\\S"
+        },
+        "opportunityGiven": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "pattern": "\\S"
+        },
+        "accessRefusals": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "properties": {
+              "material": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000,
+                "pattern": "\\S"
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000,
+                "pattern": "\\S"
+              },
+              "authorizedByPersonId": {
+                "$ref": "#/$defs/Id"
+              },
+              "ruleRef": {
+                "$ref": "#/$defs/RuleRef"
+              }
+            },
+            "required": [
+              "material",
+              "reason",
+              "authorizedByPersonId",
+              "ruleRef"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "heldAt",
+        "ruleRef",
+        "mode",
+        "disposition",
+        "informationDisclosed",
+        "opportunityGiven",
+        "accessRefusals"
       ],
       "additionalProperties": false
     }

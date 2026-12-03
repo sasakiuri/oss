@@ -117,6 +117,13 @@ function checkClosure(manifest, policies, bundle) {
     );
   for (const policy of policies) {
     requireVerified(containsScope(manifest.scope, policy.scope));
+    if (policy.partyHearingRule)
+      requireVerified(
+        ['INDIVIDUAL', 'PANEL'].includes(policy.method) &&
+          isAdoptedRuleRef(manifest, policy.partyHearingRule.ruleRef) &&
+          policy.ruleRefs.some((ref) => isDeepStrictEqual(ref, policy.partyHearingRule.ruleRef)),
+        'PARTY_HEARING_RULE_NOT_ADOPTED',
+      );
     if (policy.publicExtractRule)
       requireVerified(
         isAdoptedRuleRef(manifest, policy.publicExtractRule) &&

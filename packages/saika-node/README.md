@@ -527,6 +527,29 @@ as unknown. The receipt desk displays this statement with the evidence entry.
 Include one `DOCUMENT` in `evidenceRefs` with the
 `sha256:`-prefixed SHA-256 of the exact source file. Keep the command file private.
 
+An adopted authority policy can require a record of each party's opportunity to be
+heard. Set the hearing clause in `partyHearingRule.ruleRef`, select the required
+parties in `parties` (`REPORTER`, `REPRESENTATIVE` or `PARTY_SUBMITTERS`) and list
+the permitted `modes` (`ORAL` or `WRITTEN`). Set `allowExpressDecline` according to
+the adopted procedure. Omit this rule for procedures without this requirement.
+
+Use the same document submission command below to attach the minutes or written
+response. Set `submissionKind` to `RESPONSE` and identify the party in `partyId`.
+In `hearing`, supply the full adopted `ruleRef`, the UTC time `heldAt`, the
+`mode`, the `informationDisclosed` and the `opportunityGiven`. Record the response
+in `text` and its `disposition` as `RESPONDED` or `EXPRESSLY_DECLINED`. For each
+entry in `accessRefusals`, record the `material`, `reason`, `authorizedByPersonId`
+and governing `ruleRef`. Use an empty list if access was not refused. A clerk
+can file an ordinary response at any time while the case is open.
+
+Include every filing when freezing the case. For each required party, the
+official reviews the latest hearing record under the adopted clause against its
+original document. The draft and issuance checks require the record to cover
+the adopted mode and any express decline. For a verified external ruling the
+hearing must have occurred by the earliest evidenced decision time. The
+recorded authority and the authenticity of the minutes remain for the official
+to establish from the originals.
+
 For a witness account of an external decision, prepare a
 `RecordExternalDecisionEvidence` command for the same case instead. Set
 `documentDigest` to the digest of the witness's document. Record the people
