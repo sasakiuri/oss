@@ -20,6 +20,8 @@ export function authorizeClerk(workspace, principal) {
 }
 
 export class CaseStore {
+  #insertReceipt;
+
   constructor(db, { readOnly = false } = {}) {
     this.db = db;
     this.hasClockColumn = Boolean(
@@ -101,21 +103,20 @@ export class CaseStore {
       decisionHeadId: null,
       relatedCaseIds: [],
     });
-    this.db
-      .prepare(
-        `INSERT INTO case_receipts (workspace, case_id, meet_id, owner, receipt_digest, record, source_command, recording_clock)
+    this.#insertReceipt ??= this.db.prepare(
+      `INSERT INTO case_receipts (workspace, case_id, meet_id, owner, receipt_digest, record, source_command, recording_clock)
                      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        workspace,
-        caseId,
-        meetId,
-        principalId,
-        receiptDigest,
-        JSON.stringify(record),
-        sourceCommandBytes,
-        JSON.stringify(sample),
-      );
+    );
+    this.#insertReceipt.run(
+      workspace,
+      caseId,
+      meetId,
+      principalId,
+      receiptDigest,
+      JSON.stringify(record),
+      sourceCommandBytes,
+      JSON.stringify(sample),
+    );
     return record;
   }
 
