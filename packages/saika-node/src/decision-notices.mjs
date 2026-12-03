@@ -2,6 +2,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
 import { resolveIssuedProcedure } from './rule-manifest.mjs';
+import { casePartySources } from './case-entries.mjs';
 import { ApiError, resourceRef } from './wire.mjs';
 
 function check(condition, code, status = 409) {
@@ -11,16 +12,7 @@ function check(condition, code, status = 409) {
 export function pinNoticePolicy(db, workspace, decision, receipt, authority, bundle) {
   const policy = bundle.noticePolicies.find((p) => p.policyId === decision.proposal.noticePolicyId);
   check(policy, 'NOTICE_POLICY_UNAVAILABLE');
-  const sources = {
-    REPORTER: [receipt.reportedByRef],
-    REPRESENTATIVE: [receipt.representation?.representativeRef],
-    PARTY_SUBMITTERS: db
-      .prepare(
-        "SELECT DISTINCT json_extract(CAST(record_bytes AS TEXT),'$.partyId') AS id FROM case_entries WHERE workspace=? AND case_id=? AND revision<=? AND operation='RecordPartySubmission'",
-      )
-      .all(workspace, receipt.caseId, BigInt(decision.proposal.expectedCaseRevision))
-      .map((row) => row.id),
-  };
+  const sources = casePartySources(db, workspace, receipt, decision.proposal.expectedCaseRevision);
   const knownRecipients = [...new Set(Object.values(sources).flat().filter(Boolean))].sort();
   const selected = (policy.recipientSources ?? []).flatMap((source) => sources[source] ?? []);
   const recipientsKnown =

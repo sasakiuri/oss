@@ -7,6 +7,7 @@ import {
   reserveRehearing,
 } from './appeal-remand.mjs';
 import { checkAdmissionReview } from './appeal-admission.mjs';
+import { checkPartyHearing } from './party-hearing.mjs';
 import { citedAtFreeze } from './case-entries.mjs';
 import { externalDecisionAuthority } from './external-decision.mjs';
 import { requireAppointment } from './authority-registry.mjs';
@@ -1657,6 +1658,16 @@ export class DeliberationStore {
           ),
         'PROPOSAL_POLICY_MISMATCH',
       );
+      if (policy.partyHearingRule)
+        checkPartyHearing(
+          this.db,
+          w,
+          current,
+          p,
+          policy,
+          cut,
+          external?.audit.review.decisionFrom ?? new Date(this.clock()).toISOString(),
+        );
       const stay = p.effects[0].kind === 'SET_STAY' && !external && this.#paperStaySource(w, actor, current, p);
       const permit =
         p.effects[0].kind === 'AUTHORIZE_RECONSIDERATION' &&
@@ -2031,6 +2042,16 @@ export class DeliberationStore {
       'CASE_REVISION_MISMATCH',
     );
     const when = new Date(this.clock()).toISOString();
+    if (policy.partyHearingRule)
+      checkPartyHearing(
+        this.db,
+        w,
+        current,
+        proposal,
+        policy,
+        this.#row(w, 'evidence-cuts', proposal.evidenceCutId).value,
+        when,
+      );
     const decision = {
       decisionId: commandId,
       decisionRevision: current.reconsideration

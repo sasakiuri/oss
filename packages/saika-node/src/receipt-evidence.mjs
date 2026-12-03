@@ -40,7 +40,7 @@ function documentRef(operation, payload) {
   if (operation === 'RecordExternalDecisionEvidence') return validateRecord('Digest', payload.documentDigest);
   const references = payload.evidenceRefs;
   if (
-    payload.submissionKind !== 'EVIDENCE' ||
+    (payload.submissionKind !== 'EVIDENCE' && !(payload.submissionKind === 'RESPONSE' && payload.hearing)) ||
     !Array.isArray(references) ||
     references.length !== 1 ||
     validateRecord('EvidenceRef', references[0]).kind !== 'DOCUMENT'

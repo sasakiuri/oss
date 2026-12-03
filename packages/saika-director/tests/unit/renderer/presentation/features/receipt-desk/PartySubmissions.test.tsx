@@ -155,3 +155,58 @@ it('shows contradictory accounts of an external decision as separate unverified 
   expect(screen.getByText('Reported decision time ' + claimedAt)).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Record submission' })).toBeNull();
 });
+
+it('shows the information shared, opportunity to respond and authority for a documented refusal', async () => {
+  const ruleRef = {
+    documentId: id,
+    documentDigest: 'sha256:' + '1'.repeat(64),
+    edition: 'Office 2026',
+    clause: '4.1',
+    applicabilityId: party,
+    verification: 'EVENT_ADOPTED' as const,
+  };
+  const heldAt = '2026-11-14T12:00:00Z';
+  const entry = historyEntry(
+    {
+      commandId: id,
+      expiresAt: heldAt,
+      payload: {
+        caseId: id,
+        expectedCaseRevision: '1',
+        partyId: party,
+        submissionKind: 'RESPONSE',
+        text: 'The party responded in writing.',
+        evidenceRefs: [{ kind: 'DOCUMENT', digest: ruleRef.documentDigest }],
+        received: { occurredAt: heldAt, recordedAt: heldAt, uncertaintyMs: null, basis: 'DOCUMENT', evidenceRefs: [] },
+        hearing: {
+          heldAt,
+          ruleRef,
+          mode: 'WRITTEN',
+          disposition: 'RESPONDED',
+          informationDisclosed: 'Redacted witness statement',
+          opportunityGiven: 'Written response at the registry',
+          accessRefusals: [
+            {
+              material: 'Private address',
+              reason: 'Third-party personal information',
+              authorizedByPersonId: id,
+              ruleRef,
+            },
+          ],
+        },
+      },
+    },
+    '2',
+  );
+  service.history.mockResolvedValueOnce(success({ items: [entry], next: null }));
+  setup('2');
+  expect(await screen.findByText('Information disclosed · Redacted witness statement')).toBeInTheDocument();
+  expect(screen.getByText('Opportunity to respond · Written response at the registry')).toBeInTheDocument();
+  expect(
+    screen.getByText(
+      'Access refused · Private address · Third-party personal information · Authorized by ' +
+        id +
+        ' under Office 2026 4.1',
+    ),
+  ).toBeInTheDocument();
+});
