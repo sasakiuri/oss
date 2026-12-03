@@ -17,6 +17,7 @@ import { readClerkAttribution } from '@sasakiuri/saika-protocol/v3/clerk-attribu
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { sqliteRuntime } from './sqlite-runtime.mjs';
 import { localLedgerPath } from './ledger-location.mjs';
+import { readLegacyProtestRuling } from './legacy-protest-ruling.mjs';
 import { execFile } from 'node:child_process';
 import { createHash, createPublicKey, randomUUID } from 'node:crypto';
 import { constants, createReadStream, createWriteStream } from 'node:fs';
@@ -346,6 +347,37 @@ async function writePrivateJson(path, value) {
   await syncFile(path);
 }
 
+export async function exportLegacyRuling(database, caseId, entryId, destination, expectedSha256) {
+  if (typeof expectedSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(expectedSha256))
+    throw new Error('Supply the independently recorded SHA-256 of the closed legacy database.');
+  const source = resolve(database);
+  async function checkStandalone() {
+    if (!(await lstat(source)).isFile()) throw new Error('Supply a standalone legacy Director database file.');
+    for (const suffix of ['-wal', '-journal', '-shm']) {
+      try {
+        await lstat(source + suffix);
+      } catch (error) {
+        if (error.code === 'ENOENT') continue;
+        throw error;
+      }
+      throw new Error('The legacy source has journal sidecars. Supply a closed, standalone database copy.');
+    }
+  }
+  await checkStandalone();
+  return publishDirectory(destination, 'report', async (stage) => {
+    const copy = join(stage, 'source.sqlite');
+    await pipeline(createReadStream(source), createWriteStream(copy, { flags: 'wx', mode: 0o600 }));
+    const { sha256 } = await digestFile(copy);
+    if (sha256 !== expectedSha256) throw new Error('Legacy database SHA-256 mismatch.');
+    await checkStandalone();
+    const report = readLegacyProtestRuling(copy, sha256, caseId, entryId);
+    await rm(copy);
+    const file = join(stage, 'ruling.json');
+    await writePrivateJson(file, report);
+    return { source: report.source, file: 'report/ruling.json', ...(await digestFile(file)) };
+  });
+}
+
 export async function createArchive(database, destination) {
   const source = localLedgerPath(database);
   return publishDirectory(destination, 'snapshot', async (stage) => {
@@ -673,6 +705,13 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     if (command === 'protocol-info' && process.argv.length === 3) {
       result = officeProtocol();
     } else if (
+      command === 'export-legacy-ruling' &&
+      args.length === 4 &&
+      !values.decision.length &&
+      !values.receipt.length
+    ) {
+      result = await exportLegacyRuling(...args, values.sha256);
+    } else if (
       inspectDocument &&
       args.length === 1 &&
       !values.receipt.length &&
@@ -870,7 +909,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       }
     } else
       throw new Error(
-        'Usage: archive.mjs protocol-info | create DATABASE NEW_DIRECTORY | selection-withdrawal ARCHIVE DECISION_ID [--sha256 DIGEST] | check-filed-interval ARCHIVE DECISION_ID ATTEMPT_ID INTERVAL_ID [--sha256 DIGEST] | compare-filed-readings ARCHIVE DECISION_ID ENTRY_ID SOURCE_DIGEST [--sha256 DIGEST] | assessment-papers ARCHIVE CASE_ID SUBJECT_DIGEST [--sha256 DIGEST] | roster-history ARCHIVE EVENT_ID TEAM_ID [--sha256 DIGEST] | eligibility-reviews ARCHIVE DECISION_ID ENTRY_ID [--sha256 DIGEST] | public-ruling ARCHIVE DECISION_ID [--sha256 DIGEST] | compare-ranking-papers ARCHIVE FILED_LIST ORIGINAL_TEAMS REVISED_TEAMS [--selection-register FILE] [--sha256 DIGEST] | check-selection ARCHIVE FILED_LIST.json [--sha256 DIGEST] [--check-current] | inspect-return SHEET.json [--paper FILE] [--document-sha256 DIGEST] | inspect-result REPORT.html [--paper FILE] [--document-sha256 DIGEST] | compare-rules ARCHIVE --publication ID --policy FILE [--sha256 DIGEST] [--document-sha256 DIGEST] | compare-origin SENDER RECEIVER --origin NODE_ID --epoch STORE_EPOCH [--origin-key PUBLIC.pem] [--sha256 SENDER_DIGEST] [--other-sha256 RECEIVER_DIGEST] | compare-case LEFT RIGHT --case CASE_ID [--sha256 LEFT_DIGEST] [--other-sha256 RIGHT_DIGEST] | compare-records ARCHIVE [--sha256 DIGEST] [--receipt FILE] [--decision FILE] | verify ARCHIVE [--protocol-sha256 DIGEST] [--publication ID [--document-sha256 DIGEST]] [--compare-storage-with DATABASE] [--sha256 DIGEST] [--decision FILE] [--receipt FILE] | restore ARCHIVE NEW_DIRECTORY [--protocol-sha256 DIGEST] [--sha256 DIGEST] [--decision FILE] [--receipt FILE]',
+        'Usage: archive.mjs protocol-info | export-legacy-ruling LEGACY_DATABASE CASE_ID ENTRY_ID NEW_DIRECTORY --sha256 DIGEST | create DATABASE NEW_DIRECTORY | selection-withdrawal ARCHIVE DECISION_ID [--sha256 DIGEST] | check-filed-interval ARCHIVE DECISION_ID ATTEMPT_ID INTERVAL_ID [--sha256 DIGEST] | compare-filed-readings ARCHIVE DECISION_ID ENTRY_ID SOURCE_DIGEST [--sha256 DIGEST] | assessment-papers ARCHIVE CASE_ID SUBJECT_DIGEST [--sha256 DIGEST] | roster-history ARCHIVE EVENT_ID TEAM_ID [--sha256 DIGEST] | eligibility-reviews ARCHIVE DECISION_ID ENTRY_ID [--sha256 DIGEST] | public-ruling ARCHIVE DECISION_ID [--sha256 DIGEST] | compare-ranking-papers ARCHIVE FILED_LIST ORIGINAL_TEAMS REVISED_TEAMS [--selection-register FILE] [--sha256 DIGEST] | check-selection ARCHIVE FILED_LIST.json [--sha256 DIGEST] [--check-current] | inspect-return SHEET.json [--paper FILE] [--document-sha256 DIGEST] | inspect-result REPORT.html [--paper FILE] [--document-sha256 DIGEST] | compare-rules ARCHIVE --publication ID --policy FILE [--sha256 DIGEST] [--document-sha256 DIGEST] | compare-origin SENDER RECEIVER --origin NODE_ID --epoch STORE_EPOCH [--origin-key PUBLIC.pem] [--sha256 SENDER_DIGEST] [--other-sha256 RECEIVER_DIGEST] | compare-case LEFT RIGHT --case CASE_ID [--sha256 LEFT_DIGEST] [--other-sha256 RIGHT_DIGEST] | compare-records ARCHIVE [--sha256 DIGEST] [--receipt FILE] [--decision FILE] | verify ARCHIVE [--protocol-sha256 DIGEST] [--publication ID [--document-sha256 DIGEST]] [--compare-storage-with DATABASE] [--sha256 DIGEST] [--decision FILE] [--receipt FILE] | restore ARCHIVE NEW_DIRECTORY [--protocol-sha256 DIGEST] [--sha256 DIGEST] [--decision FILE] [--receipt FILE]',
       );
     console.log(JSON.stringify(result, null, 2));
   } catch (error) {
