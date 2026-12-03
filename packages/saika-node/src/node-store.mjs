@@ -69,6 +69,10 @@ const operationsByPermission = {
 };
 
 export class NodeStore {
+  #receipts = [];
+  #receiptTimer;
+  #receiptDelayMs = 0;
+
   constructor(config) {
     config = { ...config, database: localLedgerPath(config.database) };
     this.config = config;
@@ -211,10 +215,38 @@ export class NodeStore {
   }
 
   submit(principal, bytes, currentPrincipal = () => principal) {
+    return this.#submit(principal, bytes, currentPrincipal, false);
+  }
+
+  submitRequest(bytes, identify) {
+    return this.#submit(identify(), bytes, identify, true);
+  }
+
+  #submit(principal, bytes, currentPrincipal, fromRequest) {
     const cmd = readCommand(bytes);
     const { workspaceId } = this.config;
     if (cmd.workspaceId !== workspaceId) throw new ApiError(404, 'NOT_FOUND');
     if (!this.supportedCommands(principal).includes(cmd.operation)) throw new ApiError(503, 'CAPABILITY_UNAVAILABLE');
+    if (fromRequest && cmd.operation === 'RecordCaseReceipt') {
+      const pending = Promise.withResolvers();
+      this.#receipts.push({
+        ...pending,
+        file: () => {
+          const actor = currentPrincipal();
+          if (
+            !['principalId', 'personId', 'permission', 'workspaceId', 'meetId'].every(
+              (key) => actor[key] === principal[key],
+            )
+          )
+            throw new ApiError(412, 'PRINCIPAL_CHANGED');
+          return this.#commitCommand(actor, cmd, bytes, { groupedReceipt: true });
+        },
+      });
+      if (this.#receipts.length === 32) this.#flushReceipts();
+      else this.#receiptTimer ??= setTimeout(() => this.#flushReceipts(), this.#receiptDelayMs);
+      return pending.promise;
+    }
+    this.#flushReceipts();
     if (
       cmd.operation === 'ImportManualEvidence' &&
       !this.db.prepare('SELECT 1 FROM commands WHERE id=?').get(cmd.commandId)
@@ -237,18 +269,52 @@ export class NodeStore {
           !this.supportedCommands(actor).includes(cmd.operation)
         )
           throw new ApiError(403, 'ARCHIVE_IMPORT_MANDATE_REQUIRED');
-        return this.#commitCommand(actor, cmd, bytes, undefined, decoded);
+        return this.#commitCommand(actor, cmd, bytes, { decoded });
       });
     }
     if (['ApproveCandidate', 'IssuePreliminaryResults', 'CertifyFinalResults'].includes(cmd.operation))
       return withEnrollmentGrants(this.config.grants, (grants) => {
         this.certification.checkGrant(principal, grants);
-        return this.#commitCommand(principal, cmd, bytes, grants);
+        return this.#commitCommand(principal, cmd, bytes, { grants });
       });
     return this.#commitCommand(principal, cmd, bytes);
   }
 
-  #commitCommand(principal, cmd, bytes, grants, decoded) {
+  #flushReceipts() {
+    if (!this.#receipts.length) return;
+    clearTimeout(this.#receiptTimer);
+    this.#receiptTimer = undefined;
+    const requests = this.#receipts;
+    this.#receipts = [];
+    // A lone clerk can file again on the next event-loop turn. Concurrent desks share a brief commit window.
+    this.#receiptDelayMs = requests.length === 1 ? 0 : 8;
+    try {
+      this.db.exec('BEGIN IMMEDIATE');
+      for (const request of requests) {
+        try {
+          request.result = request.file();
+        } catch (error) {
+          if (!(error instanceof ApiError) || !this.db.isTransaction) throw error;
+          request.error = error;
+        }
+      }
+      this.db.exec('COMMIT');
+    } catch (error) {
+      try {
+        if (this.db.isTransaction) this.db.exec('ROLLBACK');
+      } catch (rollbackError) {
+        error = rollbackError;
+      }
+      for (const request of requests) request.reject(error);
+      return;
+    }
+    for (const request of requests) {
+      if (request.error) request.reject(request.error);
+      else request.resolve(request.result);
+    }
+  }
+
+  #commitCommand(principal, cmd, bytes, { grants, decoded, groupedReceipt = false } = {}) {
     const { workspaceId, meetId, uploadLifetimeMs } = this.config;
     const digest = createHash('sha256').update(canonicalizeWireJson(bytes)).digest('hex');
     const measurement =
@@ -259,7 +325,12 @@ export class NodeStore {
       this.db
         .prepare('INSERT INTO commands (id,principal,digest,result) VALUES (?, ?, ?, ?)')
         .run(cmd.commandId, principal.principalId, digest, JSON.stringify({ status, result }));
-    this.db.exec('BEGIN IMMEDIATE');
+    this.db.exec(groupedReceipt ? 'SAVEPOINT office_receipt' : 'BEGIN IMMEDIATE');
+    let open = true;
+    const finish = () => {
+      this.db.exec(groupedReceipt ? 'RELEASE office_receipt' : 'COMMIT');
+      open = false;
+    };
     try {
       const record = this.db.prepare('SELECT principal, digest, result FROM commands WHERE id=?').get(cmd.commandId);
       if (record) {
@@ -267,7 +338,7 @@ export class NodeStore {
         if (record.digest !== digest) throw new ApiError(409, 'COMMAND_ID_CONFLICT');
         const { status, result } = JSON.parse(record.result);
         this.checkResultAccess(principal, result);
-        this.db.exec('COMMIT');
+        finish();
         if (result.phase === 'REJECTED') {
           const failure = new ApiError(status, result.problem.code, result.problem.message);
           failure.recordedProblem = result.problem;
@@ -344,7 +415,7 @@ export class NodeStore {
       this.certification.reviewAfterCommand(principal, cmd);
       this.venue?.recordCommand(cmd, ref);
       save(200, result);
-      this.db.exec('COMMIT');
+      finish();
       if (cmd.operation === 'CreateResultCandidate') this.candidates.schedule();
       return result;
     } catch (error) {
@@ -361,10 +432,11 @@ export class NodeStore {
             replayed: false,
             problem: error.recordedProblem,
           });
-          this.db.exec('COMMIT');
+          finish();
         }
       } finally {
-        if (this.db.isTransaction) this.db.exec('ROLLBACK');
+        if (open && this.db.isTransaction)
+          this.db.exec(groupedReceipt ? 'ROLLBACK TO office_receipt; RELEASE office_receipt' : 'ROLLBACK');
       }
       throw error;
     }
@@ -372,6 +444,7 @@ export class NodeStore {
 
   close() {
     try {
+      this.#flushReceipts();
       this.published?.close();
       this.candidates?.close();
       this.archivedInputs?.reader.close();

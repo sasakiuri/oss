@@ -7,6 +7,8 @@ const limit = 9223372036854775807n;
 const direction = (sender, receiver) => [sender.id, sender.epoch, receiver.id, receiver.epoch];
 
 export class VenueStore {
+  #insertEvent;
+
   constructor(db, config) {
     this.db = db;
     this.config = config;
@@ -205,9 +207,17 @@ export class VenueStore {
   }
   insert(sender, seq, record, hash, sourceFrame = null) {
     if (seq > limit) throw new Error('Venue sequence exhausted');
-    this.db
-      .prepare('INSERT INTO venue_events VALUES(?,?,?,?,?,?,?,?)')
-      .run(sender.id, sender.epoch, seq, record.caseId, record.caseRevision, hash, JSON.stringify(record), sourceFrame);
+    this.#insertEvent ??= this.db.prepare('INSERT INTO venue_events VALUES(?,?,?,?,?,?,?,?)');
+    this.#insertEvent.run(
+      sender.id,
+      sender.epoch,
+      seq,
+      record.caseId,
+      record.caseRevision,
+      hash,
+      JSON.stringify(record),
+      sourceFrame,
+    );
   }
   ack(sender, receiver) {
     const row = this.db
