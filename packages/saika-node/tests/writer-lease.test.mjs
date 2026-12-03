@@ -391,7 +391,8 @@ test('concurrent office receipts acknowledge a durable group, retain individual 
       cmd.expiresAt = new Date(Date.now() + 60000).toISOString();
       return cmd;
     };
-    const submit = (cmd, identify = () => clerk) => store.submitRequest(Buffer.from(JSON.stringify(cmd)), identify);
+    const submit = (cmd, identify = () => clerk) =>
+      store.submitRequest(clerk, Buffer.from(JSON.stringify(cmd)), identify);
     const first = filing(),
       second = filing();
     // A deferred constraint fails at the outer commit, after both inserts have succeeded.

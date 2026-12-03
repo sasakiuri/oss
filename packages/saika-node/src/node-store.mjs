@@ -218,16 +218,19 @@ export class NodeStore {
     return this.#submit(principal, bytes, currentPrincipal, false);
   }
 
-  submitRequest(bytes, identify) {
-    return this.#submit(identify(), bytes, identify, true);
+  submitRequest(principal, bytes, identify) {
+    return this.#submit(principal, bytes, identify, true);
   }
 
   #submit(principal, bytes, currentPrincipal, fromRequest) {
     const cmd = readCommand(bytes);
+    // The HTTP handler authenticated before reading the body. Recheck when executing the command.
+    const queueReceipt = fromRequest && cmd.operation === 'RecordCaseReceipt';
+    if (fromRequest && !queueReceipt) principal = currentPrincipal();
     const { workspaceId } = this.config;
     if (cmd.workspaceId !== workspaceId) throw new ApiError(404, 'NOT_FOUND');
     if (!this.supportedCommands(principal).includes(cmd.operation)) throw new ApiError(503, 'CAPABILITY_UNAVAILABLE');
-    if (fromRequest && cmd.operation === 'RecordCaseReceipt') {
+    if (queueReceipt) {
       const pending = Promise.withResolvers();
       this.#receipts.push({
         ...pending,
