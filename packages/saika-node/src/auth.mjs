@@ -130,8 +130,8 @@ export function resultGrantDigest(grant) {
 // Re-read grants on each request so revocation also applies to existing TLS connections.
 export function identify(req, config) {
   const match = /^Bearer ([A-Za-z0-9._~-]{32,512})$/i.exec(req.headers.authorization ?? '');
-  if (!req.socket.authorized || !match) throw new ApiError(401, 'AUTHENTICATION_REQUIRED');
-  const peer = req.socket.getPeerCertificate().fingerprint256;
+  const peer = match && req.socket.authorized && req.socket.getPeerX509Certificate()?.fingerprint256;
+  if (!peer) throw new ApiError(401, 'AUTHENTICATION_REQUIRED');
   const token = createHash('sha256').update(match[1]).digest();
   const grants = JSON.parse(readFileSync(config.grants, 'utf8'));
   const now = Date.now();
