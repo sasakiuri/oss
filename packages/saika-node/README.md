@@ -735,8 +735,10 @@ records the original and map digests, the receiving official and the reason for
 quarantine. File a corrected map under a new import ID. The reader accepts up to
 256 KiB of JSON with at most 32 nesting levels. It runs outside the filing thread,
 with one active reader per Node, a five-second deadline and a 64 MiB old-generation
-heap limit. If the reader returns `ARCHIVE_READER_BUSY`, retry the same command
-when the current read finishes. Ordinary case filing remains available.
+heap limit. Three other venues can wait in arrival order. Each enrolled venue
+can have one document in progress or waiting. If either limit is reached the
+reader returns `ARCHIVE_READER_BUSY`. Retry the same command when capacity
+becomes available. Ordinary case filing remains available.
 
 When paper and recovered electronic records cover the same entries, retain each original and its own mapping. The appointed importer can withdraw a pending duplicate with `withdraw-input`. In the `CancelJob` payload, give the comparison reason and set `duplicateOf.inputId` to the other intake job, `submissionId` to its current official filing, and `sourceDigest` to the other original's SHA-256. The office checks the source kinds, registered entries, status, reported values, totals, inner tens and series against both filings. Read the returned withdrawal and its paired source reference. Each unresolved discrepancy keeps its own review open.
 

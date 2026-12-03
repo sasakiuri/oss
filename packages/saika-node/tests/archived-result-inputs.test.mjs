@@ -211,3 +211,36 @@ test('a bounded office map reader releases its slot after a deadline and accepts
   };
   assert.deepEqual(await normal.read(Buffer.from(JSON.stringify(sheet))), { map: sheet });
 });
+
+test('archived documents from distinct venues keep their turn and share a bounded reader', async () => {
+  const reader = new ArchiveMapReader();
+  const paper = Buffer.from(JSON.stringify({ form: 'ARCHIVED_CORRESPONDENCE', reference: 'A-24' }));
+  const completed = [];
+  const read = (venue) =>
+    reader.read(paper, venue).then((result) => {
+      completed.push(venue);
+      return result;
+    });
+  const admitted = Promise.all(['A', 'B', 'C', 'D'].map(read));
+  const busy = { code: 'ARCHIVE_READER_BUSY' };
+  await Promise.all([
+    assert.rejects(read('A'), busy),
+    assert.rejects(read('B'), busy),
+    assert.rejects(read('E'), busy),
+  ]);
+  const responses = await admitted;
+  assert.deepEqual(completed, ['A', 'B', 'C', 'D']);
+  assert(responses.every((response) => response.issue === 'INVALID_ARCHIVE_RESULT_MAP'));
+  assert.deepEqual(await read('E'), { issue: 'INVALID_ARCHIVE_RESULT_MAP' });
+  reader.close();
+});
+
+test('closing the office reader releases waiting venues without starting more work', async () => {
+  const reader = new ArchiveMapReader();
+  const bytes = Buffer.from('{}');
+  const unavailable = { code: 'ARCHIVE_READER_UNAVAILABLE' };
+  const first = assert.rejects(reader.read(bytes, 'A'), unavailable);
+  const second = assert.rejects(reader.read(bytes, 'B'), unavailable);
+  reader.close();
+  await Promise.all([first, second, assert.rejects(reader.read(bytes, 'C'), unavailable)]);
+});
