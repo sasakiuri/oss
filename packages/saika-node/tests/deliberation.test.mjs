@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomUUID as id } from 'node:crypto';
 import test from 'node:test';
 import { authorityPayloadDigest as digest } from '../src/procedure-validation.mjs';
+import { validateRecord } from '../src/wire.mjs';
 import { fixtureTime, setup, sample } from './support/deliberation.mjs';
 
 test('assigned officials route a private receipt, replace one ordinary vote, close independently and issue the pinned administrative decision', (t) => {
@@ -842,4 +843,129 @@ test('public extracts require the disclosure clause and both ordinary voters app
     digest({ ...body, publicExtract: { ...publicExtract, outcome: 'A different ruling' } }),
     proposalDigest,
   );
+});
+
+test('an adopted reporting-party hearing condition holds a draft until the frozen record contains the party’s opportunity', (t) => {
+  const ruleRef = { ...sample('RegisterAuthorityPolicy').policy.ruleRefs[0], verification: 'EVENT_ADOPTED' };
+  const reporter = id(),
+    representative = id();
+  const f = setup(
+    t,
+    {
+      ruleRefs: [
+        ruleRef,
+        { ...ruleRef, clause: 'Other adopted clause' },
+        { ...ruleRef, verification: 'TEXT_VERIFIED' },
+      ],
+      partyHearingRule: {
+        ruleRef,
+        parties: ['REPORTER', 'REPRESENTATIVE'],
+        modes: ['WRITTEN'],
+        allowExpressDecline: false,
+      },
+    },
+    {
+      receipt: {
+        reportedByRef: reporter,
+        representation: { representativeRef: representative, relationship: 'Authorized representative' },
+      },
+    },
+  );
+  f.route();
+  const empty = f.freeze();
+  assert.throws(() => f.proposal(empty), { code: 'PARTY_HEARING_RECORD_REQUIRED' });
+
+  const bytes = Buffer.from('Signed office minutes with the notice, opportunity, access decision and responses');
+  const doc = {
+    uploadId: id(),
+    expectedDigest: 'sha256:' + createHash('sha256').update(bytes).digest('hex'),
+    expectedSize: String(bytes.length),
+    mediaType: 'text/plain',
+    scope: f.scope,
+  };
+  f.blobs.begin(f.workspace, f.clerk.principalId, doc, new Date(Date.now() + 60000).toISOString());
+  f.blobs.put(f.workspace, f.clerk.principalId, doc.uploadId, 0, bytes.length, bytes);
+  f.blobs.complete(f.workspace, f.clerk.principalId, doc);
+  const ids = [];
+  const minute = {
+    heldAt: new Date(fixtureTime - 3600000).toISOString(),
+    mode: 'WRITTEN',
+    disposition: 'RESPONDED',
+    ruleRef,
+    informationDisclosed: 'The substantive findings and a redacted account.',
+    opportunityGiven: 'The party read the account and supplied written observations.',
+    accessRefusals: [
+      {
+        material: 'Other parties’ private contact details',
+        reason: 'The procedure protects contact details',
+        authorizedByPersonId: f.officials[0].personId,
+        ruleRef,
+      },
+    ],
+  };
+  function file(partyId, hearing, evidenceRefs = [{ kind: 'DOCUMENT', digest: doc.expectedDigest }]) {
+    const current = f.entries.getCase(f.workspace, f.clerk, f.caseId);
+    const command = validateRecord('RecordPartySubmissionCommand', {
+      schemaVersion: '3.0',
+      expiresAt: new Date(fixtureTime + 60000).toISOString(),
+      workspaceId: f.workspace,
+      targetId: f.caseId,
+      commandId: id(),
+      operation: 'RecordPartySubmission',
+      payload: {
+        received: sample('RecordPartySubmission').received,
+        caseId: f.caseId,
+        partyId,
+        submissionKind: 'RESPONSE',
+        expectedCaseRevision: current.caseRevision,
+        text: 'Minutes entry ' + (ids.length + 1),
+        evidenceRefs,
+        hearing,
+      },
+    });
+    f.entries.append(f.workspace, f.clerk, command, Buffer.from(JSON.stringify(command)));
+    ids.push(command.commandId);
+    return f.get(
+      f.apply('FreezeCaseRecord', {
+        caseId: f.caseId,
+        scope: f.scope,
+        expectedCaseRevision: String(BigInt(current.caseRevision) + 1n),
+        partySubmissionIds: [...ids],
+        evidenceIds: [],
+      }),
+    );
+  }
+  const insufficient = { code: 'PARTY_HEARING_RECORD_INSUFFICIENT' };
+  const first = file(reporter, minute);
+  assert.throws(() => f.proposal(first), { code: 'PARTY_HEARING_RECORD_REQUIRED' });
+  const missingProof = file(representative, minute, []);
+  assert.throws(() => f.proposal(missingProof), insufficient);
+  const wrongAuthority = file(representative, {
+    ...minute,
+    accessRefusals: [{ ...minute.accessRefusals[0], ruleRef: { ...ruleRef, clause: 'Different provision' } }],
+  });
+  assert.throws(() => f.proposal(wrongAuthority), insufficient);
+  const unadoptedAuthority = file(representative, {
+    ...minute,
+    accessRefusals: [{ ...minute.accessRefusals[0], ruleRef: f.policy.ruleRefs[2] }],
+  });
+  assert.throws(() => f.proposal(unadoptedAuthority), insufficient);
+  const wrongMode = file(representative, { ...minute, mode: 'ORAL' });
+  assert.throws(() => f.proposal(wrongMode), insufficient);
+  const declined = file(representative, { ...minute, disposition: 'EXPRESSLY_DECLINED' });
+  assert.throws(() => f.proposal(declined), insufficient);
+  const future = file(representative, { ...minute, heldAt: new Date(fixtureTime + 1).toISOString() });
+  assert.throws(() => f.proposal(future), insufficient);
+  const complete = file(representative, minute);
+  assert.throws(
+    () =>
+      f.proposal(complete, (p) => {
+        p.ruleRefs = [f.policy.ruleRefs[1]];
+      }),
+    { code: 'PARTY_HEARING_RULE_REQUIRED' },
+  );
+  const p = f.proposal(complete);
+  const vote = f.convene(complete, p, f.panel(complete));
+  const ballots = [vote.vote(f.officials[0], 'YES'), vote.vote(f.officials[1], 'YES')];
+  assert.equal(vote.issue(vote.close(2), ballots).proposal.evidenceCutDigest, complete.cutDigest);
 });

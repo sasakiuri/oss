@@ -48,6 +48,25 @@ export function ReceiptHistoryItem({ entry }: { entry: ReceiptHistoryEntry }) {
               </p>
             ))}
           </details>
+          {record.submissionKind === 'RESPONSE' && record.hearing && (
+            <section aria-label="Party hearing record" className="break-all text-xs">
+              <p>
+                Hearing · {record.hearing.mode} · {record.hearing.heldAt}
+              </p>
+              <p>
+                Procedure · {record.hearing.ruleRef.edition} · {record.hearing.ruleRef.clause}
+              </p>
+              <p>Information disclosed · {record.hearing.informationDisclosed}</p>
+              <p>Opportunity to respond · {record.hearing.opportunityGiven}</p>
+              <p>Party response · {record.hearing.disposition.replaceAll('_', ' ')}</p>
+              {record.hearing.accessRefusals.map((refusal, index) => (
+                <p key={index}>
+                  Access refused · {refusal.material} · {refusal.reason} · Authorized by {refusal.authorizedByPersonId}{' '}
+                  under {refusal.ruleRef.edition} {refusal.ruleRef.clause}
+                </p>
+              ))}
+            </section>
+          )}
           {record.submissionKind === 'TRANSLATION' && (
             <p className="break-all text-xs">
               {record.translation.sourceLanguage} to {record.translation.targetLanguage} · Translator{' '}

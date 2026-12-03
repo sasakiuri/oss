@@ -5,6 +5,19 @@ import { canonicalizeWireJson, parseWireJson } from '@sasakiuri/saika-protocol/v
 import { authorizeClerk } from './case-store.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 
+export function casePartySources(db, workspace, receipt, revision) {
+  return {
+    REPORTER: [receipt.reportedByRef],
+    REPRESENTATIVE: [receipt.representation?.representativeRef],
+    PARTY_SUBMITTERS: db
+      .prepare(
+        "SELECT DISTINCT json_extract(CAST(record_bytes AS TEXT),'$.partyId') AS id FROM case_entries WHERE workspace=? AND case_id=? AND revision<=? AND operation='RecordPartySubmission'",
+      )
+      .all(workspace, receipt.caseId, BigInt(revision))
+      .map((row) => row.id),
+  };
+}
+
 export function citedAtFreeze(db, workspace, current, proposal, digest) {
   const cited = (refs) => refs.some((r) => r.kind === 'DOCUMENT' && r.digest === digest);
   if (cited(current.evidenceRefs)) return true;

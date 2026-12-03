@@ -189,12 +189,45 @@ const submissionFacts = z.object({
   evidenceRefs: z.array(evidence).max(64),
   received: time,
 });
-const kind = z.enum(['STATEMENT', 'EVIDENCE', 'RESPONSE', 'WITHDRAWAL_REQUEST']);
+const kind = z.enum(['STATEMENT', 'EVIDENCE', 'WITHDRAWAL_REQUEST']);
+const hearingClause = z.object({
+  documentId: id,
+  documentDigest: evidence.shape.digest,
+  edition: z.string().min(1).max(100),
+  clause: z.string().min(1).max(100),
+  applicabilityId: id,
+  verification: z.enum(['TEXT_VERIFIED', 'EVENT_ADOPTED']),
+});
+const hearingText = text.regex(/\S/);
+const response = submissionFacts.extend({
+  submissionKind: z.literal('RESPONSE'),
+  hearing: z
+    .object({
+      heldAt: timestamp,
+      ruleRef: hearingClause,
+      mode: z.enum(['WRITTEN', 'ORAL']),
+      disposition: z.enum(['RESPONDED', 'EXPRESSLY_DECLINED']),
+      informationDisclosed: hearingText,
+      opportunityGiven: hearingText,
+      accessRefusals: z
+        .array(
+          z.object({
+            material: hearingText,
+            reason: hearingText,
+            authorizedByPersonId: id,
+            ruleRef: hearingClause,
+          }),
+        )
+        .max(64),
+    })
+    .optional(),
+});
 const ordinary = submissionFacts.extend({ submissionKind: kind });
 const translated = submissionFacts.extend({ submissionKind: z.literal('TRANSLATION'), translation });
 const pending = z.object({ expectedCaseRevision: revision });
 export const partyPayload = z.discriminatedUnion('submissionKind', [
   ordinary.extend(pending.shape),
+  response.extend(pending.shape),
   translated.extend(pending.shape),
 ]);
 const partyCommand = z.object({ commandId: id, expiresAt: timestamp, payload: partyPayload });
@@ -208,6 +241,7 @@ const provenance = z.object({
 const partyProvenance = provenance.extend({ operation: z.literal('RecordPartySubmission') });
 export const partyRecord = z.discriminatedUnion('submissionKind', [
   ordinary.extend(partyProvenance.shape),
+  response.extend(partyProvenance.shape),
   translated.extend(partyProvenance.shape),
 ]);
 export const externalDecisionEvidence = provenance.extend({
