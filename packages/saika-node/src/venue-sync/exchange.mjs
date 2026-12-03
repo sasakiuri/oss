@@ -114,17 +114,15 @@ export class VenueExchange {
     }
     const frames = [];
     const count = a.capabilityDigest === batchCapabilityDigest ? windowLimit - Number(seq - BigInt(a.fromSeq)) : 1;
-    for (let offset = 0; offset < count; offset++) {
-      const next = seq + BigInt(offset),
-        event = this.store.event(self, next);
-      if (!event) break;
+    for (const event of this.store.eventWindow(self, seq, count)) {
+      if (event.sequence !== String(seq + BigInt(frames.length))) break;
       frames.push(
         encodeFrame(this.config, peer, 'record', {
           type: 'VenueRecord',
           syncSessionId: a.syncSessionId,
           windowId: a.windowId,
           sourceStreamId: a.sourceStreamId,
-          seq: String(next),
+          seq: event.sequence,
           eventDigest: event.digest,
           record: JSON.parse(event.record),
         }),

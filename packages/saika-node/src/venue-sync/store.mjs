@@ -8,6 +8,8 @@ const direction = (sender, receiver) => [sender.id, sender.epoch, receiver.id, r
 
 export class VenueStore {
   #insertEvent;
+  #readEvent;
+  #readWindow;
 
   constructor(db, config) {
     this.db = db;
@@ -201,9 +203,14 @@ export class VenueStore {
     );
   }
   event(sender, seq) {
-    return this.db
-      .prepare('SELECT digest,record FROM venue_events WHERE sender=? AND epoch=? AND seq=?')
-      .get(sender.id, sender.epoch, seq);
+    this.#readEvent ??= this.db.prepare('SELECT digest,record FROM venue_events WHERE sender=? AND epoch=? AND seq=?');
+    return this.#readEvent.get(sender.id, sender.epoch, seq);
+  }
+  eventWindow(sender, fromSeq, count) {
+    this.#readWindow ??= this.db.prepare(
+      'SELECT CAST(seq AS TEXT) AS sequence,digest,record FROM venue_events WHERE sender=? AND epoch=? AND seq>=? ORDER BY seq LIMIT ?',
+    );
+    return this.#readWindow.all(sender.id, sender.epoch, fromSeq, count);
   }
   insert(sender, seq, record, hash, sourceFrame = null) {
     if (seq > limit) throw new Error('Venue sequence exhausted');
