@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { sample, setup } from './support/deliberation.mjs';
+import { checkCaseWithdrawal } from '../src/case-disposition.mjs';
 import { VenueStore } from '../src/venue-sync/store.mjs';
 
 function external(t) {
@@ -199,4 +200,106 @@ test('venue markers catch up missed procedural revisions and roll back with a fa
   venue.catchUp();
   assert.equal(venue.frontier(self), 4n);
   assert.equal(JSON.parse(venue.event(self, 4n).record).caseDigest, e.read().caseDigest);
+});
+
+test('a withdrawal ruling requires the authorized party’s own request in the frozen case and the adopted clause', (t) => {
+  const reporter = randomUUID(),
+    other = randomUUID();
+  const ruleRef = {
+    ...sample('RegisterAuthorityPolicy').policy.ruleRefs[0],
+    verification: 'EVENT_ADOPTED',
+    clause: 'Withdrawal by the reporting party',
+  };
+  const f = setup(
+    t,
+    {
+      permittedEffectKinds: ['MANUAL_OUTCOME_ONLY'],
+      ruleRefs: [ruleRef],
+      caseWithdrawalRule: { ruleRef, parties: ['REPORTER'] },
+    },
+    { receipt: { reportedByRef: reporter } },
+  );
+  f.route();
+  const ids = [];
+  const file = (partyId, submissionKind, received = sample('RecordPartySubmission').received) => {
+    const entryId = randomUUID();
+    const payload = {
+      caseId: f.caseId,
+      expectedCaseRevision: f.entries.getCase(f.workspace, f.clerk, f.caseId).caseRevision,
+      partyId,
+      submissionKind,
+      text: 'The clerk transcribed the original submission.',
+      evidenceRefs: [],
+      received,
+    };
+    const cmd = { operation: 'RecordPartySubmission', commandId: entryId, payload };
+    f.entries.append(f.workspace, f.clerk, cmd, Buffer.from(JSON.stringify(cmd)));
+    ids.push(entryId);
+    return entryId;
+  };
+  const freeze = () =>
+    f.get(
+      f.apply('FreezeCaseRecord', {
+        caseId: f.caseId,
+        scope: f.scope,
+        expectedCaseRevision: f.entries.getCase(f.workspace, f.clerk, f.caseId).caseRevision,
+        evidenceIds: [],
+        partySubmissionIds: [...ids],
+      }),
+    );
+  const statement = file(reporter, 'STATEMENT'),
+    otherRequest = file(other, 'WITHDRAWAL_REQUEST'),
+    firstCut = freeze();
+  const propose = (cut, requestId, partyId, clause = ruleRef) =>
+    f.proposal(cut, (p) => {
+      p.effects[0] = {
+        ...p.effects[0],
+        kind: 'MANUAL_OUTCOME_ONLY',
+        payload: {
+          description: 'Accept the party’s request to withdraw this filing.',
+          evidenceRefs: [f.evidence],
+          automaticApplication: false,
+          acceptedWithdrawal: { requestId, partyId, ruleRef: clause },
+        },
+      };
+    });
+  assert.throws(() => propose(firstCut, statement, reporter), { code: 'WITHDRAWAL_REQUEST_REQUIRED' });
+  assert.throws(() => propose(firstCut, otherRequest, reporter), { code: 'WITHDRAWAL_REQUEST_REQUIRED' });
+  assert.throws(() => propose(firstCut, otherRequest, other), { code: 'WITHDRAWAL_PARTY_NOT_AUTHORIZED' });
+  const original = f.cases.get(f.workspace, f.clerk, f.caseId);
+  const signedRequest = Buffer.from('The reporter requested withdrawal at 00:00:00.123456 UTC, precision 1 ms.');
+  const digest = 'sha256:' + createHash('sha256').update(signedRequest).digest('hex');
+  const document = {
+    uploadId: randomUUID(),
+    expectedDigest: digest,
+    expectedSize: String(signedRequest.length),
+    scope: f.scope,
+    mediaType: 'text/plain',
+  };
+  f.blobs.begin(f.workspace, f.clerk.principalId, document, new Date(Date.now() + 60000).toISOString());
+  f.blobs.put(f.workspace, f.clerk.principalId, document.uploadId, 0, signedRequest.length, signedRequest);
+  f.blobs.complete(f.workspace, f.clerk.principalId, document);
+  const received = {
+    ...sample('RecordPartySubmission').received,
+    occurredAt: '2026-11-13T00:00:00.123456Z',
+    recordedAt: '2026-11-13T00:00:01Z',
+    uncertaintyMs: '1',
+    evidenceRefs: [{ kind: 'DOCUMENT', digest }],
+  };
+  const requestId = file(reporter, 'WITHDRAWAL_REQUEST', received);
+  assert.throws(() => propose(firstCut, requestId, reporter), { code: 'PROPOSAL_STALE' });
+  const cut = freeze();
+  assert.throws(() => propose(cut, requestId, reporter, { ...ruleRef, clause: 'Other clause' }), {
+    code: 'WITHDRAWAL_RULE_REQUIRED',
+  });
+  const proposal = propose(cut, requestId, reporter);
+  const current = f.entries.getCase(f.workspace, f.clerk, f.caseId);
+  const checkOriginalAt = (instant) =>
+    checkCaseWithdrawal(f.db, f.workspace, current, proposal, f.policy, cut, instant);
+  assert.throws(() => checkOriginalAt('2026-11-13T00:00:00.124455Z'), { code: 'WITHDRAWAL_REQUEST_TIME_UNCONFIRMED' });
+  checkOriginalAt('2026-11-13T00:00:00.124456Z');
+  checkOriginalAt('2026-11-13T00:00:00.125Z');
+  assert.equal(proposal.effects[0].payload.acceptedWithdrawal.requestId, requestId);
+  assert.equal(f.entries.getCase(f.workspace, f.clerk, f.caseId).lifecycle, 'ROUTED');
+  assert.deepEqual(f.cases.get(f.workspace, f.clerk, f.caseId), original);
 });

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { z } from 'zod';
-import { caseHandover, deskReceipt, receiptDeskId as id } from './receiptDesk.contract';
+import { acceptedCaseWithdrawal, caseHandover, deskReceipt, receiptDeskId as id } from './receiptDesk.contract';
 
 const routingPin = z.object({
   policyRevision: deskReceipt.shape.caseRevision,
@@ -174,6 +174,7 @@ export const procedureView = deskReceipt.extend({
     referralAuthorities: z.array(z.string().min(1).max(200)).max(128),
     canCloseHandover: z.boolean(),
     canCloseAfterReferral: z.boolean().optional(),
+    acceptedWithdrawal: acceptedCaseWithdrawal.optional(),
     canCloseResolved: z.boolean().optional(),
     noticeIds: z.array(id).max(1000),
     applicationBarrierId: id.nullable(),
@@ -227,7 +228,7 @@ export const procedureAction = z.discriminatedUnion('operation', [
       z.object({
         caseId,
         expectedCaseRevision,
-        closure: z.literal('RESOLVED'),
+        closure: z.enum(['RESOLVED', 'WITHDRAWAL_ACCEPTED']),
         decisionId: id,
         noticeIds: z.array(id).min(1).max(1000),
         applicationBarrierId: id,

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 import { z } from 'zod';
-import { deskReceipt, receiptDeskContext, receiptDeskId as id } from './receiptDesk.contract';
+import { acceptedCaseWithdrawal, deskReceipt, receiptDeskContext, receiptDeskId as id } from './receiptDesk.contract';
 import { procedureRequest, procedureView } from './caseProcedure';
 
 const revision = deskReceipt.shape.caseRevision;
@@ -113,6 +113,7 @@ export const proposalDetails = z.object({
             description: z.string(),
             evidenceRefs: deskReceipt.shape.evidenceRefs,
             automaticApplication: z.literal(false),
+            acceptedWithdrawal: acceptedCaseWithdrawal.optional(),
           }),
         }),
       ]),

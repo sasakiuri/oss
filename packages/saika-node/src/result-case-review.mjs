@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { createHash } from 'node:crypto';
-import { applicationConfirmed } from './case-disposition.mjs';
+import { applicationConfirmed, hasDecisionClosure } from './case-disposition.mjs';
 import { authorityPayloadDigest as digest, scopesOverlap } from './procedure-validation.mjs';
 import { ApiError } from './wire.mjs';
 
@@ -24,7 +24,7 @@ export function reviewCases(store, workspace, scope, pendingProtests) {
     const read = (kind) => JSON.parse(status.get(workspace, filing.caseId, kind, decision)?.record ?? 'null');
     const current = decision ? read('decision-status') : null,
       outbox = decision ? read('decision-outbox') : null;
-    const closed = filing.lifecycle === 'CLOSED' && filing.closureRecord?.closure === 'RESOLVED';
+    const closed = hasDecisionClosure(filing);
     const staleEntryResults =
       outbox?.entryInputs && outbox.applicationState === 'APPLIED' && !store.venueResults.applicationsCurrent(outbox);
     const open = !closed || ['UNDER_APPEAL', 'REVIEW_REQUIRED'].includes(current?.reviewStatus);

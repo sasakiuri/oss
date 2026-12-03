@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { caseKindLabels } from './caseKindLabels';
 import type { DeskReceipt } from '@/shared/ipc/contracts/receiptDesk.contract';
+import { WithdrawalDetails } from './WithdrawalDetails';
 import { displayTime } from './receiptEvidence';
 
 export function ReceiptDetails({ record }: { record: DeskReceipt }) {
@@ -53,9 +54,17 @@ export function ReceiptDetails({ record }: { record: DeskReceipt }) {
           </details>
         </div>
       )}
-      {record.closureRecord?.closure === 'RESOLVED' && (
+      {record.closureRecord && 'decisionId' in record.closureRecord && (
         <div className="space-y-1" aria-label="Case resolution">
-          <p>Closed after manual reconciliation · {record.closureRecord.reason}</p>
+          <p>
+            {record.closureRecord.closure === 'WITHDRAWAL_ACCEPTED'
+              ? 'Closed after withdrawal was accepted'
+              : 'Closed after manual reconciliation'}{' '}
+            · {record.closureRecord.reason}
+          </p>
+          {record.closureRecord.closure === 'WITHDRAWAL_ACCEPTED' && (
+            <WithdrawalDetails withdrawal={record.closureRecord.acceptedWithdrawal} />
+          )}
           <p>
             Closed by {record.closureRecord.closedByPersonId} · {record.closureRecord.closedAt}
           </p>
@@ -66,7 +75,7 @@ export function ReceiptDetails({ record }: { record: DeskReceipt }) {
           <p>Service records · {record.closureRecord.noticeIds.join(', ')}</p>
         </div>
       )}
-      {record.closureRecord && record.closureRecord.closure !== 'RESOLVED' && (
+      {record.closureRecord && 'handover' in record.closureRecord && (
         <div className="space-y-1" aria-label="Case handover">
           <p>
             {record.closureRecord.closure === 'CLOSED_UNRESOLVED'

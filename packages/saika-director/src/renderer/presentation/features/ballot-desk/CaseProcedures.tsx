@@ -13,6 +13,7 @@ import { Button } from '../shared/common/Button';
 import { Field } from '../shared/common/Field';
 import { blockInputClass } from '../shared/common/formClasses';
 import { InlineError } from '../shared/common/InlineError';
+import { WithdrawalDetails } from '../receipt-desk/WithdrawalDetails';
 import { ReceiptDetails } from '../receipt-desk/ReceiptDetails';
 import { readEvidenceRefs } from '../receipt-desk/receiptEvidence';
 import { AppealNoticeReview } from './AppealNoticeReview';
@@ -82,11 +83,15 @@ function readAction(record: ProcedureView, op: Operation, form: HTMLFormElement)
         caseId,
         expectedCaseRevision,
         decisionId: record.decisionHeadId,
-        closure: record.deskActions.canCloseResolved ? 'RESOLVED' : value('closure'),
+        closure: record.deskActions.acceptedWithdrawal
+          ? 'WITHDRAWAL_ACCEPTED'
+          : record.deskActions.canCloseResolved
+            ? 'RESOLVED'
+            : value('closure'),
         reason,
         noticeIds: record.deskActions.noticeIds,
         applicationBarrierId: record.deskActions.applicationBarrierId,
-        ...(!record.deskActions.canCloseResolved && {
+        ...(record.deskActions.canCloseHandover && {
           handover: {
             referralId: record.referral?.referralId,
             responsiblePersonId: value('person'),
@@ -332,19 +337,23 @@ export function CaseProcedures({ session }: { session: BallotSession }) {
   if (available?.routePolicyIds.length) operations.push('RouteCase');
   if (available?.canLink) operations.push('LinkCases');
   if (available?.referralAuthorities.length) operations.push('ReferToExternalAuthority');
-  if (available?.canCloseHandover || available?.canCloseResolved) operations.push('CloseProcedureCase');
-  const actionName = (op: Operation) =>
-    op === 'RouteCase' && record?.caseKind === 'APPEAL'
-      ? available?.appealMeritsHandoff
-        ? 'Route admitted appeal for hearing'
-        : 'Route appeal for admissibility review'
-      : op === 'RouteCase' && available?.hearingPolicies?.length
-        ? record?.lifecycle === 'ROUTED'
-          ? 'Review admissibility'
-          : 'Route case for hearing'
-        : op === 'CloseProcedureCase' && available?.canCloseResolved
-          ? 'Close resolved case'
-          : names[op];
+  if (available?.canCloseHandover || available?.canCloseResolved || available?.acceptedWithdrawal)
+    operations.push('CloseProcedureCase');
+  function actionName(op: Operation) {
+    if (op === 'CloseProcedureCase') {
+      if (available?.acceptedWithdrawal) return 'Close after accepted withdrawal';
+      if (available?.canCloseResolved) return 'Close resolved case';
+    }
+    if (op === 'RouteCase') {
+      if (record?.caseKind === 'APPEAL')
+        return available?.appealMeritsHandoff
+          ? 'Route admitted appeal for hearing'
+          : 'Route appeal for admissibility review';
+      if (available?.hearingPolicies?.length)
+        return record?.lifecycle === 'ROUTED' ? 'Review admissibility' : 'Route case for hearing';
+    }
+    return names[op];
+  }
   return (
     <section className="space-y-3 border-t border-vscode-border pt-4" aria-label="Case procedures">
       <Button
@@ -387,6 +396,7 @@ export function CaseProcedures({ session }: { session: BallotSession }) {
         <>
           <ReceiptDetails record={record} />
           <p>Case revision {record.caseRevision}</p>
+          {available?.acceptedWithdrawal && <WithdrawalDetails withdrawal={available.acceptedWithdrawal} />}
           {available?.appealMeritsHandoff && (
             <p>Admission decision · {available.appealMeritsHandoff.admissionDecisionId}</p>
           )}
@@ -582,14 +592,13 @@ export function CaseProcedures({ session }: { session: BallotSession }) {
                       <p>Reason · {pending.action.payload.routeReason}</p>
                     </div>
                   )}
-                  {pending.action.operation === 'CloseProcedureCase' &&
-                    pending.action.payload.closure === 'RESOLVED' && (
-                      <div>
-                        <p>Decision {pending.action.payload.decisionId}</p>
-                        <p>Service records · {pending.action.payload.noticeIds.join(', ')}</p>
-                        <p>Closure reason · {pending.action.payload.reason}</p>
-                      </div>
-                    )}
+                  {pending.action.operation === 'CloseProcedureCase' && !('handover' in pending.action.payload) && (
+                    <div>
+                      <p>Decision {pending.action.payload.decisionId}</p>
+                      <p>Service records · {pending.action.payload.noticeIds.join(', ')}</p>
+                      <p>Closure reason · {pending.action.payload.reason}</p>
+                    </div>
+                  )}
                   {pending.action.operation === 'CloseProcedureCase' && record.referral && (
                     <p>
                       Transfer to {record.referral.authorityName} · Referral {record.referral.referralId}
