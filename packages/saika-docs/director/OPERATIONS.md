@@ -547,7 +547,7 @@ node packages/saika-node/src/archive.mjs compare-origin /archives/sender /archiv
 
 復元した案件を照会する管理者は、検証用の Node に新しいプロファイル ID と TLS 鍵を設定し、照会を担当する端末を登録してください。通常運用で使ったプロファイル ID や鍵を指定すると、検証用の Node は起動を中止します。古い台帳にこの履歴がない場合は、別に保管した通常運用のプロファイル ID と TLS 公開鍵のハッシュを `recoverySourceIdentity` に指定します。元の情報が分からない場合も、archive.mjs の `verify` でバックアップを検査できます。
 
-Director の「Championships」から「Receipt desk」を開きます。接続先の大会と受付担当者を確認してから、申告者、代理関係、言語、受付方法、申告内容を入力してください。紙や口頭で受けた申告では、現場で受け取った時刻を記録します。
+Director の「Championships」から「Receipt desk」を開きます。「Receipt desk」と「Ballot desk」では、接続先、動作モード、ワークスペース、大会、担当者の ID が画面上部に残ります。大会と担当者を確認してから、申告者、代理関係、言語、受付方法、申告内容を入力してください。紙や口頭で受けた申告では、現場で受け取った時刻を記録します。
 
 「Case route」では紙の受付票に記録した申告の種類を選びます。
 
