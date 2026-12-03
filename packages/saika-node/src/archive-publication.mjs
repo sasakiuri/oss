@@ -217,9 +217,13 @@ export function readWithdrawalStandings(
     const terms = readSelectionTerms(db, issued.r, issued.cut, issued.rules);
     check(
       terms &&
-        revised.entryIds.every((id) => rows.has(id)) &&
-        reviewFiledOpeningScores(rows.values(), revised.entryIds, revised.nextRound, terms.openingScoreRules).state ===
-          'CONSISTENT_WITH_ISSUED_RANKS',
+        reviewFiledOpeningScores(
+          rows.values(),
+          revised.entryIds,
+          revised.nextRound,
+          terms.openingScoreRules,
+          revised.selectionRoundId,
+        ).state === 'CONSISTENT_WITH_ISSUED_RANKS',
       'the revised paper contains unconfirmed opening entries',
     );
   }
@@ -328,6 +332,7 @@ function assessSelection(db, list, { r, cut, rules, artifact }, filedListDigest,
     issuedDocumentDigest: artifact.digest,
     sourceCutDigest: cut.cutDigest,
     filedListDigest,
+    ...(list.selectionRoundId && { filedRoundId: list.selectionRoundId }),
   };
   const terms = readSelectionTerms(db, r, cut, rules);
   if (!terms) return { ...basis, state: 'OFFICIAL_REVIEW_REQUIRED', reason: 'NO_ADOPTED_SELECTION_TERMS' };
@@ -340,7 +345,13 @@ function assessSelection(db, list, { r, cut, rules, artifact }, filedListDigest,
   if (!list.nextRound || review.state !== 'CONSISTENT_WITH_ISSUED_RANKS') return review;
   return {
     ...review,
-    ...reviewFiledOpeningScores(rows.values(), list.entryIds, list.nextRound, terms.openingScoreRules),
+    ...reviewFiledOpeningScores(
+      rows.values(),
+      list.entryIds,
+      list.nextRound,
+      terms.openingScoreRules,
+      list.selectionRoundId,
+    ),
   };
 }
 
