@@ -1,9 +1,67 @@
 // SPDX-License-Identifier: MIT
 import { isDeepStrictEqual } from 'node:util';
+import { utcInstantKey } from './utc-instant.mjs';
 import { ApiError, validateRecord } from './wire.mjs';
 
 function check(value, code) {
   if (!value) throw new ApiError(409, code);
+}
+
+export function checkCaseWithdrawal(db, workspace, current, proposal, policy, cut, decisionFrom) {
+  const effects = proposal.effects.filter((effect) => effect.payload.acceptedWithdrawal);
+  if (!effects.length) return;
+  const [effect] = effects;
+  const withdrawal = effect.payload.acceptedWithdrawal;
+  const rule = policy.caseWithdrawalRule;
+  check(
+    proposal.effects.length === 1 &&
+      effect.kind === 'MANUAL_OUTCOME_ONLY' &&
+      effect.target.targetKind === 'PROCEDURE' &&
+      Object.keys(effect.payload).every((key) =>
+        ['description', 'evidenceRefs', 'automaticApplication', 'acceptedWithdrawal'].includes(key),
+      ) &&
+      effect.target.targetId === current.caseId &&
+      rule?.ruleRef.verification === 'EVENT_ADOPTED' &&
+      isDeepStrictEqual(withdrawal.ruleRef, rule.ruleRef) &&
+      proposal.ruleRefs.some((ref) => isDeepStrictEqual(ref, rule.ruleRef)),
+    'WITHDRAWAL_RULE_REQUIRED',
+  );
+  const parties = { REPORTER: current.reportedByRef, REPRESENTATIVE: current.representation?.representativeRef };
+  check(
+    rule.parties.some((role) => parties[role] === withdrawal.partyId),
+    'WITHDRAWAL_PARTY_NOT_AUTHORIZED',
+  );
+  check(cut.partySubmissionIds.includes(withdrawal.requestId), 'WITHDRAWAL_REQUEST_REQUIRED');
+  const entry = db
+    .prepare(
+      "SELECT record_bytes FROM case_entries WHERE workspace=? AND case_id=? AND entry_id=? AND operation='RecordPartySubmission'",
+    )
+    .get(workspace, current.caseId, withdrawal.requestId);
+  const request = entry && JSON.parse(Buffer.from(entry.record_bytes));
+  check(
+    request?.submissionKind === 'WITHDRAWAL_REQUEST' && request.partyId === withdrawal.partyId,
+    'WITHDRAWAL_REQUEST_REQUIRED',
+  );
+  if (decisionFrom) {
+    const { occurredAt, uncertaintyMs, evidenceRefs } = request.received;
+    check(
+      occurredAt && uncertaintyMs != null && (request.evidenceRefs.length || evidenceRefs.length),
+      'WITHDRAWAL_REQUEST_TIME_UNCONFIRMED',
+    );
+    const elapsedMs = Date.parse(decisionFrom) - Date.parse(occurredAt);
+    check(Number.isSafeInteger(elapsedMs), 'WITHDRAWAL_REQUEST_TIME_UNCONFIRMED');
+    const margin = BigInt(elapsedMs) - BigInt(uncertaintyMs);
+    // Date.parse truncates subseconds after milliseconds. The remainder decides equality at the boundary.
+    const fraction = (instant) => (utcInstantKey(instant).split('.')[1] ?? '').slice(3);
+    check(
+      margin > 0n || (margin === 0n && fraction(occurredAt) <= fraction(decisionFrom)),
+      'WITHDRAWAL_REQUEST_TIME_UNCONFIRMED',
+    );
+  }
+}
+
+export function hasDecisionClosure(current) {
+  return current.lifecycle === 'CLOSED' && ['RESOLVED', 'WITHDRAWAL_ACCEPTED'].includes(current.closureRecord?.closure);
 }
 
 export function applicationConfirmed(decisionId, status, outbox) {
@@ -80,9 +138,14 @@ export function recordCaseDisposition({
   const decision = decisionId && get('decisions', decisionId);
   const status = decisionId && get('decision-status', decisionId);
   const outbox = decisionId && get('decision-outbox', decisionId);
-  if (operation === 'CloseProcedureCase' && payload.closure === 'RESOLVED') {
+  if (operation === 'CloseProcedureCase' && ['RESOLVED', 'WITHDRAWAL_ACCEPTED'].includes(payload.closure)) {
+    const withdrawal = decision?.proposal.effects[0].payload.acceptedWithdrawal;
     check(
-      !payload.handover && decision && payload.decisionId === decisionId && payload.reason.trim(),
+      !payload.handover &&
+        decision &&
+        payload.decisionId === decisionId &&
+        payload.reason.trim() &&
+        payload.closure === (withdrawal ? 'WITHDRAWAL_ACCEPTED' : 'RESOLVED'),
       'CLOSURE_BASIS_MISMATCH',
     );
     check(
@@ -92,7 +155,8 @@ export function recordCaseDisposition({
     check(payload.applicationBarrierId === decisionId, 'CLOSURE_BARRIER_MISMATCH');
     check(isDeepStrictEqual([...payload.noticeIds].sort(), [...status.noticeIds].sort()), 'CLOSURE_NOTICE_MISMATCH');
     const closureRecord = validateRecord('CaseClosure', {
-      closure: 'RESOLVED',
+      closure: payload.closure,
+      ...(withdrawal && { acceptedWithdrawal: withdrawal }),
       decisionId,
       decisionRevision: decision.decisionRevision,
       statusRevision: status.statusRevision,

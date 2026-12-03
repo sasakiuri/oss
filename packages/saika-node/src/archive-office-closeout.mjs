@@ -22,8 +22,16 @@ function caseInventory(db, workspace, meet) {
   const resolved = groups
     .filter((g) => g.lifecycle === 'CLOSED' && g.closure === 'RESOLVED')
     .reduce((n, g) => n + g.count, 0);
+  const withdrawalsAccepted =
+    groups.find((g) => g.lifecycle === 'CLOSED' && g.closure === 'WITHDRAWAL_ACCEPTED')?.count ?? 0;
   const total = groups.reduce((n, g) => n + g.count, 0);
-  return { total, resolved, requiringReview: total - resolved, byDisposition: groups };
+  return {
+    total,
+    resolved,
+    ...(withdrawalsAccepted && { withdrawalsAccepted }),
+    requiringReview: total - resolved - withdrawalsAccepted,
+    byDisposition: groups,
+  };
 }
 
 function exchangeInventory(db) {

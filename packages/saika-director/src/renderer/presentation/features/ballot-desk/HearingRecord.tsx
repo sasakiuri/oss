@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { BallotHearing, IndividualDetail } from '@/shared/ipc/contracts/ballotDesk.contract';
+import { WithdrawalDetails } from '../receipt-desk/WithdrawalDetails';
+
 export function HearingRecord({ detail }: { detail: BallotHearing | IndividualDetail }) {
   const panel = 'hearing' in detail ? detail.hearing : null;
   const view = 'review' in detail ? detail.review : detail.hearing;
@@ -73,6 +75,7 @@ export function HearingRecord({ detail }: { detail: BallotHearing | IndividualDe
           <div key={effect.effectId}>
             <p>Manual outcome · {effect.payload.description}</p>
             <p>The designated official must reconcile this outcome with the source records.</p>
+            {effect.payload.acceptedWithdrawal && <WithdrawalDetails withdrawal={effect.payload.acceptedWithdrawal} />}
             {effect.payload.evidenceRefs.map((source) => (
               <p className="break-all" key={source.kind + source.digest}>
                 Outcome evidence · {source.kind} · {source.digest}

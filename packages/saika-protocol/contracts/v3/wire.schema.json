@@ -1389,6 +1389,31 @@
             "allowExpressDecline"
           ],
           "additionalProperties": false
+        },
+        "caseWithdrawalRule": {
+          "type": "object",
+          "properties": {
+            "ruleRef": {
+              "$ref": "#/$defs/RuleRef"
+            },
+            "parties": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "REPORTER",
+                  "REPRESENTATIVE"
+                ]
+              },
+              "minItems": 1,
+              "maxItems": 2,
+              "uniqueItems": true
+            }
+          },
+          "required": [
+            "ruleRef",
+            "parties"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -3188,6 +3213,9 @@
                 },
                 "officeCopyDelivery": {
                   "$ref": "#/$defs/OfficeCopyDeliveryChange"
+                },
+                "acceptedWithdrawal": {
+                  "$ref": "#/$defs/AcceptedCaseWithdrawal"
                 }
               },
               "required": [
@@ -13297,6 +13325,70 @@
             "noticeIds"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "closure": {
+              "const": "WITHDRAWAL_ACCEPTED"
+            },
+            "reason": {
+              "$ref": "#/$defs/Reason"
+            },
+            "closedByPersonId": {
+              "$ref": "#/$defs/Id"
+            },
+            "closedAt": {
+              "$ref": "#/$defs/Timestamp"
+            },
+            "decisionId": {
+              "$ref": "#/$defs/Id"
+            },
+            "decisionRevision": {
+              "$ref": "#/$defs/Counter"
+            },
+            "statusRevision": {
+              "$ref": "#/$defs/Counter"
+            },
+            "applicationBarrierId": {
+              "$ref": "#/$defs/Id"
+            },
+            "applicationReceiptIds": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Id"
+              },
+              "minItems": 1,
+              "maxItems": 256,
+              "uniqueItems": true
+            },
+            "noticeIds": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Id"
+              },
+              "minItems": 1,
+              "maxItems": 1000,
+              "uniqueItems": true
+            },
+            "acceptedWithdrawal": {
+              "$ref": "#/$defs/AcceptedCaseWithdrawal"
+            }
+          },
+          "required": [
+            "closure",
+            "reason",
+            "closedByPersonId",
+            "closedAt",
+            "decisionId",
+            "decisionRevision",
+            "statusRevision",
+            "applicationBarrierId",
+            "applicationReceiptIds",
+            "noticeIds",
+            "acceptedWithdrawal"
+          ],
+          "additionalProperties": false
         }
       ]
     },
@@ -13601,6 +13693,9 @@
             "change"
           ],
           "additionalProperties": false
+        },
+        "acceptedWithdrawal": {
+          "$ref": "#/$defs/AcceptedCaseWithdrawal"
         }
       },
       "required": [
@@ -18411,6 +18506,26 @@
         "informationDisclosed",
         "opportunityGiven",
         "accessRefusals"
+      ],
+      "additionalProperties": false
+    },
+    "AcceptedCaseWithdrawal": {
+      "type": "object",
+      "properties": {
+        "requestId": {
+          "$ref": "#/$defs/Id"
+        },
+        "partyId": {
+          "$ref": "#/$defs/Id"
+        },
+        "ruleRef": {
+          "$ref": "#/$defs/RuleRef"
+        }
+      },
+      "required": [
+        "requestId",
+        "partyId",
+        "ruleRef"
       ],
       "additionalProperties": false
     }
