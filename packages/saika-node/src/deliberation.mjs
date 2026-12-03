@@ -34,6 +34,8 @@ import { applyDecisionEffects } from './decision-application.mjs';
 import {
   applicationConfirmed,
   canCloseResolvedCase,
+  checkCaseWithdrawal,
+  hasDecisionClosure,
   hasPendingReview,
   recordCaseDisposition,
 } from './case-disposition.mjs';
@@ -559,8 +561,7 @@ export class DeliberationStore {
           : previousStatus.reviewStatus === 'CURRENT' &&
             !source.reconsideration &&
             source.caseRevision === target.expectedRevision &&
-            (source.lifecycle === 'DECIDED' ||
-              (source.lifecycle === 'CLOSED' && source.closureRecord?.closure === 'RESOLVED'))),
+            (source.lifecycle === 'DECIDED' || hasDecisionClosure(source))),
       'TARGET_REVISION_STALE',
     );
     return { source, original, previousStatus };
@@ -1658,6 +1659,7 @@ export class DeliberationStore {
           ),
         'PROPOSAL_POLICY_MISMATCH',
       );
+      checkCaseWithdrawal(this.db, w, current, p, policy, cut, external?.audit.review.decisionFrom);
       if (policy.partyHearingRule)
         checkPartyHearing(
           this.db,
@@ -2042,6 +2044,15 @@ export class DeliberationStore {
       'CASE_REVISION_MISMATCH',
     );
     const when = new Date(this.clock()).toISOString();
+    if (proposal.effects.some((effect) => effect.payload.acceptedWithdrawal))
+      checkCaseWithdrawal(
+        this.db,
+        w,
+        current,
+        proposal,
+        policy,
+        this.#row(w, 'evidence-cuts', proposal.evidenceCutId).value,
+      );
     if (policy.partyHearingRule)
       checkPartyHearing(
         this.db,
@@ -2354,7 +2365,9 @@ export class DeliberationStore {
           hasOpenAppeal: (rid) => this.#hasOpenAppeal(w, actor.meetId, rid),
         })
       ) {
-        actions.canCloseResolved = true;
+        const withdrawal = decision.proposal.effects[0].payload.acceptedWithdrawal;
+        if (withdrawal) actions.acceptedWithdrawal = withdrawal;
+        else actions.canCloseResolved = true;
         actions.applicationBarrierId = decisionId;
         actions.noticeIds = status.noticeIds;
       }

@@ -55,6 +55,27 @@ const sourceLocalTime = z.object({
   timeZone: z.string().min(1).max(100),
   offset: z.string().min(1),
 });
+const ruleClause = z.object({
+  documentId: id,
+  documentDigest: evidence.shape.digest,
+  edition: z.string().min(1).max(100),
+  clause: z.string().min(1).max(100),
+  applicabilityId: id,
+  verification: z.enum(['TEXT_VERIFIED', 'EVENT_ADOPTED']),
+});
+export const acceptedCaseWithdrawal = z.object({ requestId: id, partyId: id, ruleRef: ruleClause });
+const resolvedCase = z.object({
+  closure: z.literal('RESOLVED'),
+  reason: text,
+  closedByPersonId: id,
+  closedAt: timestamp,
+  decisionId: id,
+  decisionRevision: revision,
+  statusRevision: revision,
+  applicationBarrierId: id,
+  applicationReceiptIds: z.array(id).min(1).max(256),
+  noticeIds: z.array(id).min(1).max(1000),
+});
 const time = z.object({
   occurredSource: sourceLocalTime.optional(),
   recordedSource: sourceLocalTime.optional(),
@@ -123,18 +144,8 @@ export const deskReceipt = facts.extend({
         closedAt: timestamp,
         handover: caseHandover,
       }),
-      z.object({
-        closure: z.literal('RESOLVED'),
-        reason: text,
-        closedByPersonId: id,
-        closedAt: timestamp,
-        decisionId: id,
-        decisionRevision: revision,
-        statusRevision: revision,
-        applicationBarrierId: id,
-        applicationReceiptIds: z.array(id).min(1).max(256),
-        noticeIds: z.array(id).min(1).max(1000),
-      }),
+      resolvedCase,
+      resolvedCase.extend({ closure: z.literal('WITHDRAWAL_ACCEPTED'), acceptedWithdrawal: acceptedCaseWithdrawal }),
     ])
     .optional(),
   received: time,
@@ -190,21 +201,13 @@ const submissionFacts = z.object({
   received: time,
 });
 const kind = z.enum(['STATEMENT', 'EVIDENCE', 'WITHDRAWAL_REQUEST']);
-const hearingClause = z.object({
-  documentId: id,
-  documentDigest: evidence.shape.digest,
-  edition: z.string().min(1).max(100),
-  clause: z.string().min(1).max(100),
-  applicabilityId: id,
-  verification: z.enum(['TEXT_VERIFIED', 'EVENT_ADOPTED']),
-});
 const hearingText = text.regex(/\S/);
 const response = submissionFacts.extend({
   submissionKind: z.literal('RESPONSE'),
   hearing: z
     .object({
       heldAt: timestamp,
-      ruleRef: hearingClause,
+      ruleRef: ruleClause,
       mode: z.enum(['WRITTEN', 'ORAL']),
       disposition: z.enum(['RESPONDED', 'EXPRESSLY_DECLINED']),
       informationDisclosed: hearingText,
@@ -215,7 +218,7 @@ const response = submissionFacts.extend({
             material: hearingText,
             reason: hearingText,
             authorizedByPersonId: id,
-            ruleRef: hearingClause,
+            ruleRef: ruleClause,
           }),
         )
         .max(64),
