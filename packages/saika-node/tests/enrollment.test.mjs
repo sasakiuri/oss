@@ -255,7 +255,7 @@ test('operator-verified enrollment and revocation', async (t) => {
         identify(
           {
             headers: { authorization: 'Bearer ' + secret },
-            socket: { authorized: true, getPeerCertificate: () => ({ fingerprint256: certificate.fingerprint256 }) },
+            socket: { authorized: true, getPeerX509Certificate: () => certificate },
           },
           { ...config, grants: file('grants.json') },
         );
@@ -349,7 +349,7 @@ test('operator-verified enrollment and revocation', async (t) => {
       identify(
         {
           headers: { authorization: 'Bearer ' + readFileSync(file(token), 'utf8').trim() },
-          socket: { authorized: true, getPeerCertificate: () => ({ fingerprint256: certificate.fingerprint256 }) },
+          socket: { authorized: true, getPeerX509Certificate: () => certificate },
         },
         { ...config, grants: file('recover-grants.json') },
       );
