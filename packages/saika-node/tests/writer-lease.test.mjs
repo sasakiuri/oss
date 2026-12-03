@@ -372,6 +372,80 @@ test('death before commit leaves no filing or acknowledgement and allows exactly
   }
 });
 
+test('concurrent office receipts acknowledge a durable group, retain individual conflicts and recheck the clerk', async (t) => {
+  const config = ledgerConfig(directory(t));
+  const store = new NodeStore(config);
+  try {
+    const clerk = {
+      workspaceId: config.workspaceId,
+      meetId: config.meetId,
+      permission: 'case-clerk',
+      principalId: randomUUID(),
+    };
+    const filing = () => {
+      const cmd = structuredClone(fixtures.find((row) => row.operation === 'RecordCaseReceipt').value);
+      cmd.commandId = randomUUID();
+      cmd.targetId = cmd.payload.caseId = randomUUID();
+      cmd.workspaceId = config.workspaceId;
+      cmd.payload.scope.meetId = config.meetId;
+      cmd.expiresAt = new Date(Date.now() + 60000).toISOString();
+      return cmd;
+    };
+    const submit = (cmd, identify = () => clerk) => store.submitRequest(Buffer.from(JSON.stringify(cmd)), identify);
+    const first = filing(),
+      second = filing();
+    // A deferred constraint fails at the outer commit, after both inserts have succeeded.
+    store.db.exec(`
+      CREATE TABLE test_commit_parent(id TEXT PRIMARY KEY);
+      CREATE TABLE test_commit_child(id TEXT REFERENCES test_commit_parent(id) DEFERRABLE INITIALLY DEFERRED);
+      CREATE TEMP TRIGGER test_commit_failure AFTER INSERT ON commands WHEN NEW.id='${second.commandId}'
+        BEGIN INSERT INTO test_commit_child VALUES (NEW.id); END;
+    `);
+    const failed = await Promise.allSettled([submit(first), submit(second)]);
+    assert.deepEqual(
+      failed.map((item) => item.status),
+      ['rejected', 'rejected'],
+    );
+    for (const cmd of [first, second]) {
+      assert.throws(() => store.result(clerk, cmd.commandId), { code: 'NOT_FOUND' });
+      assert.throws(() => store.cases.get(config.workspaceId, clerk, cmd.targetId), { code: 'NOT_FOUND' });
+    }
+    store.db.exec('DROP TRIGGER test_commit_failure');
+    const disputed = {
+      ...first,
+      commandId: randomUUID(),
+      payload: { ...first.payload, facts: 'A different original.' },
+    };
+    const expired = { ...filing(), expiresAt: new Date(0).toISOString() };
+    const reassigned = filing(),
+      replacement = { ...clerk, principalId: randomUUID() };
+    let current = clerk;
+    const requests = [
+      submit(first),
+      submit(first),
+      submit(disputed),
+      submit(expired),
+      submit(reassigned, () => current),
+      submit(second),
+    ];
+    current = replacement;
+    const [saved, replay, conflict, stale, changed, other] = await Promise.allSettled(requests);
+    assert.equal(saved.value.replayed, false);
+    assert.deepEqual(replay.value, { ...saved.value, replayed: true });
+    assert.equal(conflict.reason.code, 'CASE_RECEIPT_CONFLICT');
+    assert.equal(stale.reason.code, 'COMMAND_EXPIRED');
+    assert.equal(changed.reason.code, 'PRINCIPAL_CHANGED');
+    assert.equal(other.value.phase, 'COMMITTED');
+    assert.equal(store.result(clerk, disputed.commandId).phase, 'REJECTED');
+    assert.equal(store.db.prepare('SELECT count(*) AS n FROM case_receipt_conflicts').get().n, 1);
+    for (const cmd of [expired, reassigned])
+      assert.throws(() => store.result(clerk, cmd.commandId), { code: 'NOT_FOUND' });
+    await assert.rejects(submit(disputed), { recordedProblem: conflict.reason.recordedProblem });
+  } finally {
+    store.close();
+  }
+});
+
 test('an initialized procedure owner and epoch cannot be reassigned by changing the configuration', (t) => {
   const config = {
     database: join(directory(t), 'procedure.sqlite'),
