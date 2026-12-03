@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { sample, setup } from './support/deliberation.mjs';
-import { checkCaseWithdrawal } from '../src/case-disposition.mjs';
+import { canCloseDecidedCase, checkCaseWithdrawal } from '../src/case-disposition.mjs';
 import { VenueStore } from '../src/venue-sync/store.mjs';
 
 function external(t) {
@@ -302,4 +302,59 @@ test('a withdrawal ruling requires the authorized party’s own request in the f
   assert.equal(proposal.effects[0].payload.acceptedWithdrawal.requestId, requestId);
   assert.equal(f.entries.getCase(f.workspace, f.clerk, f.caseId).lifecycle, 'ROUTED');
   assert.deepEqual(f.cases.get(f.workspace, f.clerk, f.caseId), original);
+});
+
+test('an inadmissibility closure requires the original appeal, its unchanged applied revision and completed review', () => {
+  const target = { targetId: 'appeal', targetKind: 'PROCEDURE' };
+  const current = {
+    caseId: 'appeal',
+    caseKind: 'APPEAL',
+    lifecycle: 'DECIDED',
+    admissibility: 'INADMISSIBLE',
+    appealedDecisionId: 'original',
+    caseRevision: '4',
+    decisionHeadId: 'ruling',
+  };
+  const decision = {
+    decisionId: 'ruling',
+    appealReview: { decisionId: 'original', ordinaryAppealAllowed: false },
+    proposal: {
+      expectedCaseRevision: '2',
+      noticePolicyId: 'service',
+      appealPolicyId: 'review',
+      affectedTargets: [target],
+      effects: [{ kind: 'SET_ADMISSIBILITY', target, payload: { caseId: 'appeal', status: 'INADMISSIBLE' } }],
+    },
+  };
+  const status = {
+    currentHeadId: 'ruling',
+    reviewStatus: 'CURRENT',
+    effectStatus: 'APPLIED',
+    pendingTargetIds: [],
+    stayedEffectIds: [],
+    noticeIds: ['notice'],
+    noticeState: 'RECIPIENTS_CONFIRMED',
+  };
+  const bundle = {
+    noticePolicies: [{ policyId: 'service', purpose: 'DECISION_SERVICE' }],
+    appealPolicies: [{ policyId: 'review', ordinaryAppealAllowed: false }],
+  };
+  const context = {
+    current,
+    decision,
+    status,
+    bundle,
+    outbox: { applicationState: 'APPLIED', applicationReceiptIds: ['receipt'] },
+    hasOpenAppeal: () => false,
+  };
+  assert.ok(canCloseDecidedCase(context));
+  for (const patch of [
+    { current: { ...current, appealedDecisionId: 'unrelated' } },
+    { current: { ...current, caseRevision: '5' } },
+    { status: { ...status, noticeState: 'PENDING' } },
+    { hasOpenAppeal: () => true },
+    { decision: { ...decision, appealReview: { decisionId: 'original' } } },
+    { bundle: { ...bundle, appealPolicies: [{ policyId: 'review', ordinaryAppealAllowed: true }] } },
+  ])
+    assert.equal(canCloseDecidedCase({ ...context, ...patch }), false);
 });

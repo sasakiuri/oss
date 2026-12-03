@@ -4,11 +4,16 @@ import type { DeskReceipt } from '@/shared/ipc/contracts/receiptDesk.contract';
 import { WithdrawalDetails } from './WithdrawalDetails';
 import { displayTime } from './receiptEvidence';
 
+const decisionClosureLabels = {
+  RESOLVED: 'Closed after manual reconciliation',
+  WITHDRAWAL_ACCEPTED: 'Closed after withdrawal was accepted',
+  INADMISSIBLE: 'Appeal closed as inadmissible',
+};
+
 export function ReceiptDetails({ record }: { record: DeskReceipt }) {
   const { scope, representation } = record;
   const facts = [
     ['Case ID', record.caseId],
-    ...(record.appealedDecisionId ? [['Decision under review', record.appealedDecisionId]] : []),
     ['Original receipt number', record.sourceReceiptNumber],
     ['Reporter', record.reporterDescription],
     ['Reporter ID', record.reportedByRef],
@@ -38,6 +43,7 @@ export function ReceiptDetails({ record }: { record: DeskReceipt }) {
       <p>
         {caseKindLabels[record.caseKind]} · {record.lifecycle} · Admissibility {record.admissibility}
       </p>
+      {record.appealedDecisionId && <p>Decision under review · {record.appealedDecisionId}</p>}
       <p className="whitespace-pre-wrap">{record.facts}</p>
       {!!record.relatedCaseIds?.length && <p>Related cases · {record.relatedCaseIds.join(', ')}</p>}
       {record.referral && (
@@ -57,10 +63,7 @@ export function ReceiptDetails({ record }: { record: DeskReceipt }) {
       {record.closureRecord && 'decisionId' in record.closureRecord && (
         <div className="space-y-1" aria-label="Case resolution">
           <p>
-            {record.closureRecord.closure === 'WITHDRAWAL_ACCEPTED'
-              ? 'Closed after withdrawal was accepted'
-              : 'Closed after manual reconciliation'}{' '}
-            · {record.closureRecord.reason}
+            {decisionClosureLabels[record.closureRecord.closure]} · {record.closureRecord.reason}
           </p>
           {record.closureRecord.closure === 'WITHDRAWAL_ACCEPTED' && (
             <WithdrawalDetails withdrawal={record.closureRecord.acceptedWithdrawal} />

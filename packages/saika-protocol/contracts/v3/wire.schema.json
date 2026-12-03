@@ -13270,7 +13270,10 @@
           "type": "object",
           "properties": {
             "closure": {
-              "const": "RESOLVED"
+              "enum": [
+                "RESOLVED",
+                "INADMISSIBLE"
+              ]
             },
             "reason": {
               "$ref": "#/$defs/Reason"
@@ -13696,6 +13699,9 @@
         },
         "acceptedWithdrawal": {
           "$ref": "#/$defs/AcceptedCaseWithdrawal"
+        },
+        "canCloseInadmissible": {
+          "type": "boolean"
         }
       },
       "required": [
