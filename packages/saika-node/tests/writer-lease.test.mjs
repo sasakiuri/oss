@@ -237,6 +237,27 @@ test('preflight sees the complete committed WAL while another connection keeps t
   }
 });
 
+test('inspects the active office ledger schema inside a single SQLite read transaction', (t) => {
+  const config = ledgerConfig(directory(t));
+  const store = new NodeStore(config);
+  try {
+    store.db.exec("PRAGMA wal_autocheckpoint=0; INSERT INTO commands VALUES ('stamp','clerk','digest','receipt')");
+    assert.ok(existsSync(config.database + '-wal'));
+
+    const reads = [];
+    const prepare = DatabaseSync.prototype.prepare;
+    t.mock.method(DatabaseSync.prototype, 'prepare', function (sql, ...args) {
+      if (sql === 'PRAGMA application_id' || sql === 'PRAGMA user_version') reads.push(this.isTransaction);
+      return prepare.call(this, sql, ...args);
+    });
+    checkLedgerFile({ ...config, mode: 'RECOVERY' });
+    assert.ok(reads.length >= 2);
+    assert.ok(reads.every(Boolean), 'a checkpoint can change the main file while the format is being inspected');
+  } finally {
+    store.close();
+  }
+});
+
 test('refuses a foreign SQLite database without creating a lease, checkpointing its WAL or altering its bytes', (t) => {
   const dir = directory(t);
   const config = ledgerConfig(dir);

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 import { certificatePublicKeySha256 } from '@sasakiuri/saika-protocol/v3/node-tls-identity';
+import { execFileSync } from 'node:child_process';
 import { existsSync, realpathSync, statSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { recordWriterRuntime } from './sqlite-runtime.mjs';
 
@@ -109,6 +110,19 @@ export function bindServiceIdentity(db, { mode, profileId, recoverySourceIdentit
 }
 
 function checkWalInstallation(filename, config) {
+  // These main-file fields are committed before WAL is enabled and remain fixed during checkpoints.
+  const header = execFileSync(
+    process.execPath,
+    [fileURLToPath(new URL('./read-ledger-header.mjs', import.meta.url)), filename],
+    { windowsHide: true },
+  );
+  if (
+    header.length !== 100 ||
+    header.toString('latin1', 0, 16) !== 'SQLite format 3\0' ||
+    header.readUInt32BE(60) !== userVersion ||
+    header.readUInt32BE(68) !== applicationId
+  )
+    throw new Error('Unknown Saika Node ledger format or version');
   const db = new DatabaseSync(filename, { readOnly: true });
   try {
     db.exec('PRAGMA trusted_schema=OFF; BEGIN');
@@ -125,6 +139,8 @@ export function checkLedgerFile(config) {
   if (file && !file.isFile()) throw new Error('Expected a regular ledger file');
   const filename = file ? realpathSync(config.database) : config.database;
   if (file?.size) {
+    const hasWal = () => existsSync(filename + '-wal');
+    if (hasWal()) return checkWalInstallation(filename, config);
     const uri = pathToFileURL(filename);
     uri.searchParams.set('immutable', '1');
     uri.searchParams.set('mode', 'ro');
@@ -133,29 +149,17 @@ export function checkLedgerFile(config) {
     let inspectWal = false;
     try {
       db.exec('PRAGMA trusted_schema=OFF');
-      // The initial format stamp reaches the main file before WAL is enabled. Only open journals of a known format.
-      const stamped =
-        db.prepare('PRAGMA application_id').get().application_id === applicationId &&
-        db.prepare('PRAGMA user_version').get().user_version === userVersion;
-      const hasWal = () => stamped && existsSync(filename + '-wal');
-      inspectWal = hasWal();
-      if (!inspectWal) {
-        try {
-          if (!empty(db)) {
-            inspectInstallation(db, config);
-            recognized = true;
-          }
-        } catch (error) {
-          if (!hasWal()) throw error;
-          inspectWal = true;
-        }
-        inspectWal ||= hasWal();
+      if (!empty(db)) {
+        inspectInstallation(db, config);
+        recognized = true;
       }
+    } catch (error) {
+      if (!hasWal()) throw error;
+      inspectWal = true;
     } finally {
       db.close();
     }
-    // A checkpoint can change main-file pages while the writer owns the WAL. Read its schema in a SQLite transaction.
-    if (inspectWal) return checkWalInstallation(filename, config);
+    if (inspectWal || hasWal()) return checkWalInstallation(filename, config);
     if (recognized) return;
   }
   // An apparently blank main file with an outstanding journal may belong to another application.
