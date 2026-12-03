@@ -126,7 +126,10 @@ export function BallotDeskPanel({ onBack }: { onBack: () => void }) {
           </Button>
         ) : (
           <>
-            <section className="space-y-1 text-sm" aria-label="Ballot desk connection">
+            <section
+              className="sticky top-0 z-10 space-y-1 break-words border-b border-vscode-border bg-vscode-bg py-2 text-sm"
+              aria-label="Ballot desk connection"
+            >
               <p>
                 {session.mode} · {session.context.origin}
               </p>
@@ -137,10 +140,10 @@ export function BallotDeskPanel({ onBack }: { onBack: () => void }) {
                 Voter {session.context.personId} · Account {session.context.principalId}
               </p>
               <DeskSessionWarning expiresAt={session.expiresAt} />
-              <Button variant="secondary" size="sm" disabled={busy} onClick={() => void connect()}>
-                Refresh hearings
-              </Button>
             </section>
+            <Button variant="secondary" size="sm" disabled={busy} onClick={() => void connect()}>
+              Refresh hearings
+            </Button>
             <CaseProcedures session={session} />
             <IndividualDecisions session={session} />
             <section className={deskClass}>
