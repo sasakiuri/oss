@@ -35,6 +35,19 @@ test('a filed opening score is compared only with the rule for the named next ro
   ];
   const check = (roundId, openingScores) => reviewFiledOpeningScores(rows, selected, { roundId, openingScores }, rules);
   const score = (initialScoreX10, entryId = 'a') => ({ entryId, initialScoreX10 });
+  assert.equal(
+    reviewFiledOpeningScores(rows, selected, { roundId: 'round-2', openingScores: [score(0)] }, rules, 'round-3')
+      .reason,
+    'FILED_DESTINATION_ROUNDS_DIFFER',
+  );
+  assert.equal(
+    reviewFiledOpeningScores(rows, ['unknown'], { roundId: 'round-2', openingScores: [score(0, 'unknown')] }, rules)
+      .reason,
+    'OPENING_SCORE_ENTRY_NOT_ISSUED',
+  );
+  assert.deepEqual(reviewFiledSelection(rows, 1, selected).filedResultRevisions, [
+    { entryId: 'a', resultRevisionId: 'v2' },
+  ]);
   assert.equal(check('round-2', [score(0)]).state, 'CONSISTENT_WITH_ISSUED_RANKS');
   assert.equal(check('round-3', [score(0)]).state, 'FILED_OPENING_SCORES_DIFFER');
   const carry = check('round-3', [score(2061)]);

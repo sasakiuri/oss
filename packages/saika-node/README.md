@@ -1768,6 +1768,10 @@ The report records the archive, list and published document digests. A tie spann
 too few ranked entrants or missing terms returns `OFFICIAL_REVIEW_REQUIRED`. A list inconsistent
 with the recorded places returns `FILED_LIST_DIFFERS`. Both need review and exit with status 2.
 
+For each entry on the submitted list, `filedResultRevisions` identifies its source result revision
+when the issued standings contain it. If the list names a destination in `selectionRoundId`, that
+ID must agree with any attached opening-score sheet. Conflicting round IDs require office review.
+
 With `--check-current`, the reader also checks the publication status at the
 archived cutoff. If a correction is pending or the source edition has been
 replaced, the command exits with status 2 and preserves the original assessment.
