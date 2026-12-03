@@ -463,6 +463,8 @@ node packages/saika-node/src/archive.mjs compare-rules ARCHIVE --publication PUB
 
 `archive.mjs check-selection ARCHIVE FILED_LIST.json --sha256 LEDGER_SHA256` を実行してください。最終枠で同順位の選手が並んだ場合、順位の付いた選手が定員に足りない場合、または公表時の規則に定員の定めがない場合は、`OFFICIAL_REVIEW_REQUIRED` と理由が表示されます。担当役員は提出済み名簿、正式成績、採用条項を照合してください。
 
+提出済み名簿に記載された選手の成績版は、照合結果の `filedResultRevisions` で確認できます。名簿の `selectionRoundId` と開始時得点の書類に記載されたラウンドが異なると、両方の ID と `FILED_DESTINATION_ROUNDS_DIFFER` が表示されます。元の書類を照合してください。
+
 選考の根拠にした成績が訂正された場合は、訂正後のバックアップを指定し、同じコマンドに `--check-current` を追加してください。訂正の審理中は、確認を保留した理由と元の成績による照合結果が表示されます。新しい最終成績が公表された後は、提出済みの同じ名簿を新旧の成績で照合できます。根拠にした版が替わった場合は、該当者が同じでも、名簿と両方の照合結果を役員の再確認に回してください。
 
 罰点の訂正が団体順位や提出済みの選考名簿にも及ぶ場合は、訂正前後の団体成績表を用意します。両方の表に、参照した正式な個人成績の `scopeId`、`publicationId`、`documentDigest` を記入してください。各団体の `teamId`、順位 `rank`、0.1 点単位の合計 `totalX10` と、集計対象の各選手の `entryId`、`resultRevisionId` を記録します。
