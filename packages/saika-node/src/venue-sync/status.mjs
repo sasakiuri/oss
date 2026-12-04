@@ -9,35 +9,35 @@ import { checkLedgerFile, inspectLedger } from '../ledger-format.mjs';
 import { validateRecord } from '../wire.mjs';
 import { pendingAtPosition, readVenueStreams } from './ranges.mjs';
 
-function registerConnectionIncident(db, streams, receipts) {
-  if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='venue_transport_status'").get()) return;
+function registerDeliveryStatus(db, streams, receipts) {
+  if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='venue_transport_status'").get()) return {};
   const local = streams.find((s) => s.active && s.isLocal);
-  if (!local) return;
+  if (!local) return {};
   const record = db
     .prepare(
-      "SELECT state,changed_at,destinations,CAST(through_at_connect AS TEXT) AS cut FROM venue_transport_status WHERE node=? AND epoch=? AND state IN ('DISCONNECTED','CONNECTED')",
+      'SELECT state,changed_at,destinations,CAST(through_at_connect AS TEXT) AS cut FROM venue_transport_status WHERE node=? AND epoch=?',
     )
     .get(local.node, local.epoch);
-  if (!record) return;
-  const recovering = record.state === 'CONNECTED';
-  const end = BigInt(record.cut ?? local.highestStoredSeq);
-  const destinations = JSON.parse(record.destinations).map(({ nodeId, epoch }) => {
+  if (!record) return {};
+  const contiguous = BigInt(local.persistedThrough);
+  const highest = BigInt(local.highestStoredSeq);
+  const deliveryBacklog = JSON.parse(record.destinations).map(({ nodeId, epoch }) => {
     const ack = receipts.find(
       (r) =>
         r.sender === local.node && r.senderEpoch === local.epoch && r.receiver === nodeId && r.receiverEpoch === epoch,
     );
     const through = ack?.persistedThrough ?? '0';
-    const pending = pendingAtPosition(
-      BigInt(local.persistedThrough),
-      BigInt(local.highestStoredSeq),
-      BigInt(through),
-      end,
-    );
-    return { nodeId, epoch, through, pending };
+    return { nodeId, epoch, through, pending: pendingAtPosition(contiguous, highest, BigInt(through)) };
   });
+  const recovering = record.state === 'CONNECTED';
+  if (!recovering && record.state !== 'DISCONNECTED') return { deliveryBacklog };
+  const cutoff = BigInt(record.cut ?? local.highestStoredSeq);
+  const destinations = recovering
+    ? deliveryBacklog.map((d) => ({ ...d, pending: pendingAtPosition(contiguous, highest, BigInt(d.through), cutoff) }))
+    : deliveryBacklog;
   const waiting = destinations.some((d) => d.pending !== '0');
-  if (recovering && !waiting) return;
-  return {
+  if (recovering && !waiting) return { deliveryBacklog };
+  const connectionIncident = {
     state: recovering ? 'RECOVERING' : 'DISCONNECTED',
     lastChangedAt: record.changed_at,
     localNodeId: local.node,
@@ -49,6 +49,7 @@ function registerConnectionIncident(db, streams, receipts) {
       : 'Check the enrolled broker connection and confirm each destination receipt after reconnecting.',
     destinations,
   };
+  return { deliveryBacklog, connectionIncident };
 }
 
 export function venueStatus(filename, { peer, after = '0', limit = '50' } = {}) {
@@ -93,9 +94,7 @@ export function venueStatus(filename, { peer, after = '0', limit = '50' } = {}) 
           )
           .all()
       : [];
-    const connectionIncident = identityConflicts.some((c) => c.active)
-      ? undefined
-      : registerConnectionIncident(db, streams, receipts);
+    const delivery = identityConflicts.some((c) => c.active) ? {} : registerDeliveryStatus(db, streams, receipts);
     const hasShutdown = db
       .prepare("SELECT 1 FROM pragma_table_info('venue_transport_status') WHERE name='last_shutdown'")
       .get();
@@ -115,7 +114,7 @@ export function venueStatus(filename, { peer, after = '0', limit = '50' } = {}) 
       holds,
       records,
       ...(identityConflicts.length && { identityConflicts }),
-      ...(connectionIncident && { connectionIncident }),
+      ...delivery,
       ...(shutdown && { lastShutdown: JSON.parse(shutdown) }),
     };
   } finally {
@@ -164,6 +163,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     } else {
       console.log('No recorded connection incident awaiting action.');
     }
+    for (const peer of result.deliveryBacklog ?? [])
+      console.log(
+        `Current backlog · ${peer.nodeId} · ${peer.epoch} · pending ${peer.pending ?? 'unknown'} · confirmed through ${peer.through}`,
+      );
     if (result.lastShutdown) {
       const cut = result.lastShutdown;
       console.log(
