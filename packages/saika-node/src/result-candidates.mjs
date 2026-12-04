@@ -3,12 +3,13 @@ import { createHash, randomUUID } from 'node:crypto';
 import { on } from 'node:events';
 import { readFileSync } from 'node:fs';
 import { Worker } from 'node:worker_threads';
-import { requireReportSpace } from './report-capacity.mjs';
-import { checkResultCases, reviewCases } from './result-case-review.mjs';
+
 import { candidateSources } from './candidate-sources.mjs';
+import { preliminaryStandings } from './preliminary-standings.mjs';
 import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
 import { qualificationPolicy, qualificationStandings } from './qualification-standings.mjs';
-import { preliminaryStandings } from './preliminary-standings.mjs';
+import { requireReportSpace } from './report-capacity.mjs';
+import { checkResultCases, reviewCases } from './result-case-review.mjs';
 import { venueBulletin } from './venue-bulletin.mjs';
 import { ApiError, problem, resourceRef, validateRecord } from './wire.mjs';
 
@@ -410,11 +411,16 @@ export class ResultCandidates {
     const worker = new Worker(new URL('./candidate-render-worker.mjs', import.meta.url), {
       workerData: { database: this.db.location(), reservation: r },
     });
-    this.renderTask = { job: r.job, worker };
     let finished = false;
     try {
       for await (const [message] of on(worker, 'message', { close: ['exit'] })) {
         if (this.closed || status.get(r.job).state !== 'RUNNING') return;
+        if (message.ready) {
+          // Cancellation can terminate the worker once its module imports have finished.
+          this.renderTask = { job: r.job, worker };
+          worker.postMessage('render');
+          continue;
+        }
         if (message.problem) {
           const { status, body } = message.problem;
           throw new ApiError(status, body.code, body.message);

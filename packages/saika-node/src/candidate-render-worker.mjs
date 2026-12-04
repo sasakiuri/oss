@@ -2,12 +2,16 @@
 import { once } from 'node:events';
 import { DatabaseSync } from 'node:sqlite';
 import { parentPort, workerData } from 'node:worker_threads';
+
 import { rendererFor } from './result-candidates.mjs';
 import { ApiError, problem } from './wire.mjs';
 
 const { database, reservation } = workerData;
 let db;
 try {
+  const start = once(parentPort, 'message');
+  parentPort.postMessage({ ready: true });
+  await start;
   const cut = JSON.parse(reservation.cut);
   const renderer = rendererFor(cut);
   if (renderer.digest !== reservation.renderer) throw new ApiError(409, 'RESERVED_RENDERER_UNAVAILABLE');

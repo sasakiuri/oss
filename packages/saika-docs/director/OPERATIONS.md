@@ -694,7 +694,7 @@ node packages/saika-node/src/result-candidate-desk.mjs export --enrollment meet.
 
 帳票が作成待ちのままなら、`result-candidate-desk.mjs queue --enrollment meet.json --job JOB_UUID` で担当者と先行ジョブを確認します。自分の担当なら、先行ジョブの ID、記録上の状態、保存済みの部分数が表示されます。処理が進んでいるかは、再照会して確かめてください。先行ジョブを中止する場合は、その ID と版を照合します。別の担当者の予約は `OTHER_ASSIGNMENT` と表示されるため、本部に確認してください。自分の予約だけを取り下げる場合は、自分のジョブを指定して中止します。
 
-生成を中止するときは、`review` で確認した `jobRevision` を `expectedJobRevision` に指定します。同じツールで `cancel --enrollment meet.json --command cancel.json` を実行してください。中止の要求が届く前に生成が完了した場合は、控えのジョブ ID で帳票を取得できます。中止したジョブの予定版は欠番として残ります。
+生成を中止するときは、`review` で確認した `jobRevision` を `expectedJobRevision` に指定します。同じツールで `cancel --enrollment meet.json --command cancel.json` を実行してください。中止の要求が届く前に生成が完了した場合は、控えのジョブ ID で帳票を取得できます。中止すると、`review` に `CANCELLED` と表示され、予定版は欠番になります。作成開始直後に中止しても、本部での案件の受付は続きます。
 
 競技後に役員が確認した個人予選の成績から最終結果の候補を作るには、`FINAL_RESULTS` を指定します。各会場の担当者は確認に使った原資料を提出票に添付します。各エントリーの `qualification` に原資料のダイジェスト、成績区分、確定した数値を記入してください。合計点とシリーズ得点は 0.1 点単位の整数で記録します。
 
