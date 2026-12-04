@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: MIT
-import { randomUUID } from 'node:crypto';
-
 import type {
   RecordCaseReceiptCommand,
   RecordAppealReceiptCommand,
@@ -20,7 +18,7 @@ import {
   type PartyResult,
   type DeskContext,
   type DeskReceipt,
-  type DeskReceiptPayload,
+  type DeskReceiptCommand,
 } from '@/shared/ipc/contracts/receiptDesk.contract';
 
 import { DeskConnection, NodeProblem, resourceRef } from './DeskConnection';
@@ -89,17 +87,19 @@ export class ReceiptDeskClient {
       throw new Error('The Node returned a receipt outside this desk.');
     return result;
   }
-  async receive(payload: DeskReceiptPayload) {
+  async receive({ commandId, expiresAt, payload }: DeskReceiptCommand) {
     if (payload.scope.meetId !== this.context.meetId) throw new Error('The receipt is for a different meet.');
+    if (Date.parse(expiresAt) > Date.now() + 60_000)
+      throw new Error('A filing request is valid for at most one minute.');
     const { appealedDecisionId, facts, caseKind, ...common } = payload;
     if (appealedDecisionId && caseKind !== 'APPEAL')
       throw new Error('Only an appeal can identify a decision under review.');
     const envelope = {
       schemaVersion: '3.0' as const,
       workspaceId: this.context.workspaceId,
-      commandId: randomUUID(),
+      commandId,
       targetId: payload.caseId,
-      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      expiresAt,
     };
     const command: RecordCaseReceiptCommand | RecordAppealReceiptCommand = appealedDecisionId
       ? {
@@ -108,7 +108,17 @@ export class ReceiptDeskClient {
           payload: { ...common, grounds: facts, targetDecisionId: appealedDecisionId },
         }
       : { ...envelope, operation: 'RecordCaseReceipt', payload: { ...common, caseKind, facts } };
-    const ack = acknowledgement.parse(await this.connection.exchange('/api/v3/commands', command));
+    let response: unknown;
+    try {
+      response = await this.connection.exchange('/api/v3/commands', command);
+    } catch (error) {
+      if (error instanceof NodeProblem && error.status === 410 && error.code === 'COMMAND_EXPIRED')
+        throw new Error(
+          'The filing request expired. Look up this filing, or use Edit original draft to submit it again.',
+        );
+      throw error;
+    }
+    const ack = acknowledgement.parse(response);
     if (
       ack.operation !== command.operation ||
       ack.commandId !== command.commandId ||

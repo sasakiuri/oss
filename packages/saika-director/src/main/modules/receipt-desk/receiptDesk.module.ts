@@ -106,7 +106,7 @@ export const receiptDeskModule = defineModule({
       list: ({ context, after }, event) => run(event, context, (client) => client.list(after)),
       get: ({ context, caseId }, event) => run(event, context, (client) => client.get(caseId)),
       original: ({ context, caseId }, event) => run(event, context, (client) => client.original(caseId)),
-      receive: ({ context, payload }, event) => run(event, context, (client) => client.receive(payload)),
+      receive: ({ context, ...command }, event) => run(event, context, (client) => client.receive(command)),
     });
   },
 });
