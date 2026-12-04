@@ -80,7 +80,9 @@ export function ReceiptDeskPanel({ onBack }: { onBack: () => void }) {
       if (current()) {
         if (
           session &&
-          (session.context.origin !== connected.context.origin ||
+          (session.profileId !== connected.profileId ||
+            session.context.serverPublicKeySha256 !== connected.context.serverPublicKeySha256 ||
+            session.context.origin !== connected.context.origin ||
             session.context.meetId !== connected.context.meetId ||
             session.context.workspaceId !== connected.context.workspaceId ||
             session.context.principalId !== connected.context.principalId)
