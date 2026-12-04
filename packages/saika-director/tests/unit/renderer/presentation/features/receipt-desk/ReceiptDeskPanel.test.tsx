@@ -104,6 +104,43 @@ it('keeps the case ID and starts a new request when the clerk edits an unconfirm
   expect(edited.payload.caseId).toBe(original.payload.caseId);
   expect(edited.payload.facts).toBe('Corrected paper filing');
 });
+it.each([
+  ['new profile', '33333333-3333-4333-8333-333333333333', undefined, 'ACTIVE'],
+  ['new enrollment key', id, 'a'.repeat(64), 'ACTIVE'],
+  ['read-only office', '33333333-3333-4333-8333-333333333333', 'a'.repeat(64), 'REPLAY'],
+] as const)(
+  'clears an unconfirmed filing when reconnecting to a %s at the same address',
+  async (_description, profileId, serverPublicKeySha256, mode) => {
+    arrange('ACTIVE');
+    fireEvent.change(await screen.findByLabelText('Original statement'), { target: { value: 'Paper petition' } });
+    fireEvent.change(screen.getByLabelText('Case route'), { target: { value: 'OTHER' } });
+    fireEvent.change(screen.getByLabelText('Scope'), { target: { value: 'MEET' } });
+    fireEvent.change(screen.getByLabelText('Submission medium'), { target: { value: 'PAPER' } });
+    service.receive.mockRejectedValueOnce(new Error('Connection interrupted'));
+    fireEvent.click(screen.getByRole('button', { name: 'Record receipt' }));
+    await screen.findByText('Connection interrupted');
+    fireEvent.click(screen.getByRole('button', { name: 'Reconnect' }));
+    await screen.findByText('No receipts are visible to this clerk.');
+    expect(screen.getByRole('button', { name: 'Retry receipt' })).toBeEnabled();
+    service.connect.mockResolvedValueOnce({
+      success: true,
+      data: {
+        context: { ...context, serverPublicKeySha256 },
+        profileId,
+        mode,
+        canReceive: mode === 'ACTIVE',
+        expiresAt: new Date(Date.now() + 60000).toISOString(),
+      },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Reconnect' }));
+    await vi.waitFor(() =>
+      expect(screen.queryByRole('region', { name: 'Unconfirmed submission' })).not.toBeInTheDocument(),
+    );
+    const draft = screen.queryByRole<HTMLTextAreaElement>('textbox', { name: 'Original statement' });
+    expect(draft?.value).toBe(mode === 'ACTIVE' ? '' : undefined);
+    expect(service.receive).toHaveBeenCalledTimes(1);
+  },
+);
 it('shows separate acceptance and notification evidence when reviewing an unresolved handover', async () => {
   arrange('RECOVERY');
   const time = '2026-11-13T11:05:00Z';
