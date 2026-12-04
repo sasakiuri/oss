@@ -41,7 +41,7 @@ import { pipeline } from 'node:stream/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual, parseArgs, promisify } from 'node:util';
 import { archivedOfficeInventory } from './archive-office-closeout.mjs';
-import { inspectLedger, verifyLedgerIntegrity } from './ledger-format.mjs';
+import { checkLedgerFile, inspectLedger, verifyLedgerIntegrity } from './ledger-format.mjs';
 import { validateRecord } from './wire.mjs';
 
 const databaseName = 'ledger.sqlite3';
@@ -430,16 +430,7 @@ export async function createArchive(database, destination) {
 async function compareStorage(database, snapshot, { workspaceId, meetId }) {
   const source = localLedgerPath(database);
   const [liveFile, archiveFile] = await Promise.all([stat(source, { bigint: true }), stat(snapshot, { bigint: true })]);
-  if (!liveFile.isFile()) throw new Error('Expected a regular ledger file');
-  const live = new DatabaseSync(source, { readOnly: true });
-  try {
-    live.exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON');
-    const identity = inspectLedger(live);
-    if (identity.workspaceId !== workspaceId || identity.meetId !== meetId)
-      throw new Error('Compared ledger belongs to a different workspace or meet');
-  } finally {
-    live.close();
-  }
+  checkLedgerFile({ database: source, workspaceId, meetId, mode: 'RECOVERY' });
   // Different filesystems can be partitions or virtual disks backed by one physical device.
   const filesystem =
     !liveFile.dev || !archiveFile.dev ? 'UNKNOWN' : liveFile.dev === archiveFile.dev ? 'SAME' : 'DIFFERENT';

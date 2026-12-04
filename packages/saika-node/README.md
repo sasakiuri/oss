@@ -1650,6 +1650,8 @@ node packages/saika-node/src/archive.mjs restore /archives/meet-01 /recovery/mee
 
 To compare the storage currently holding a verified archive and a local ledger for the
 same meet, add `--compare-storage-with data/ledger.sqlite3` to `verify`.
+To compare two archives with matching workspace and meet IDs, pass the other archive's
+`snapshot/ledger.sqlite3` to that option.
 The `storageComparison.filesystem` field reports `SAME`, `DIFFERENT` or `UNKNOWN`
 using the operating system's filesystem identifiers. Two directories on the same
 filesystem share its failure risk. Distinct filesystems can be partitions of one disk.
