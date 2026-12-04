@@ -364,7 +364,9 @@ node packages/saika-node/src/publication-status.mjs --reader reader.json --publi
 
 冊子の作成を始めると、その大会の版番号が予約されます。途中で作成が止まると、その番号は欠番になります。署名前に版番号と「Book ID」を確認してください。配布用 PDF では「Results Certification」で同じ ID と版番号を照合できます。
 
-新しく認証した版の「Export PDF」では、校正用 PDF とバイト単位で同じファイルを保存します。PDF の「PDF prepared」は校正用 PDF の作成時刻です。認証時刻は HTML の表紙または JSON で確認できます。この機能の導入前に認証された版では、保存済みの冊子データから PDF を再生成します。後日、訂正版の有無を確認するには、その版番号を大会事務局に伝えてください。掲示画面の更新が途切れた場合は、「Last successful update」と「Result list revision」で最後に取得した成績一覧を特定できます。
+新しく認証した版の「Export PDF」では、校正用 PDF とバイト単位で同じファイルを保存します。表紙の「Edition checked for PDF preparation」は、校正用 PDF の作成時に原資料の版と署名者の任命を照合した時刻です。以前の PDF では作成時刻を「PDF prepared」と表示します。認証時刻は HTML の表紙または JSON で確認できます。この機能の導入前に認証された版では、保存済みの冊子データから PDF を再生成します。
+
+後日、訂正版の有無を確認するには、その版番号を大会事務局に伝えてください。掲示画面の更新が途切れた場合は、「Last successful update」と「Result list revision」で最後に取得した成績一覧を特定できます。
 
 サインインを必須にしない運用で、未サインインのまま「Personal signature」を使うと手動確認として記録されます。外部署名も本人のサインインとは区別して保存されます。
 

@@ -53,6 +53,20 @@ describe('readable certified Results Book', () => {
     expect(document.body.textContent).toContain('b'.repeat(64));
   });
 
+  it('dates the PDF edition check separately from later certification or withdrawal', () => {
+    const preparedAt = '2026-04-20T09:30:00.000Z';
+    const html = renderResultsBookHtml({
+      publicationVersion: { number: 3 },
+      resultsCertification: { preparedAt },
+    });
+    const header = new DOMParser().parseFromString(html, 'text/html').querySelector('header');
+    expect(header?.textContent).toContain('Version 3');
+    expect(header?.textContent).toContain('Edition checked for PDF preparation');
+    expect(header?.querySelector('time')?.dateTime).toBe(preparedAt);
+    expect(header?.textContent).toContain('check the edition with the event office');
+    expect(header?.textContent).not.toContain('Certified Results Book');
+  });
+
   it('lets each name and organization set its own reading direction', () => {
     const official = { role: 'OTHER', officialName: 'ليلى (مكتب ٢٤)', organization: 'East office (24)' };
     const document = new DOMParser().parseFromString(
