@@ -59,6 +59,10 @@ it('reuses the original case and facts after a lost acknowledgement', async () =
   fireEvent.click(screen.getByRole('button', { name: 'Record receipt' }));
   await screen.findByText('Offline');
   const submitted = service.receive.mock.calls[0]![0];
+  expect(submitted).toMatchObject({
+    commandId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+    expiresAt: expect.any(String),
+  });
   expect(submitted.payload.reportedByRef).toBeNull();
   expect(submitted.payload.caseKind).toBe('SCORE_PROTEST');
   expect(submitted.payload.facts).toBe('Filing on paper');
@@ -79,6 +83,26 @@ it('reuses the original case and facts after a lost acknowledgement', async () =
   await screen.findByText('Receipt ' + id);
   expect(service.receive.mock.calls[1]![0]).toEqual(submitted);
   expect(service.get).toHaveBeenCalledWith({ context, caseId: submitted.payload.caseId });
+});
+it('keeps the case ID and starts a new request when the clerk edits an unconfirmed draft', async () => {
+  arrange('ACTIVE');
+  fireEvent.change(await screen.findByLabelText('Original statement'), { target: { value: 'Paper filing' } });
+  fireEvent.change(screen.getByLabelText('Scope'), { target: { value: 'MEET' } });
+  fireEvent.change(screen.getByLabelText('Submission medium'), { target: { value: 'PAPER' } });
+  fireEvent.change(screen.getByLabelText('Case route'), { target: { value: 'OTHER' } });
+  service.receive.mockRejectedValueOnce(new Error('The filing request expired.'));
+  fireEvent.click(screen.getByRole('button', { name: 'Record receipt' }));
+  await screen.findByText('The filing request expired.');
+  const original = service.receive.mock.calls[0]![0];
+  fireEvent.click(screen.getByRole('button', { name: 'Edit original draft' }));
+  fireEvent.change(screen.getByLabelText('Original statement'), { target: { value: 'Corrected paper filing' } });
+  service.receive.mockRejectedValueOnce(new Error('Offline'));
+  fireEvent.click(screen.getByRole('button', { name: 'Record receipt' }));
+  await screen.findByText('Offline');
+  const edited = service.receive.mock.calls[1]![0];
+  expect(edited.commandId).not.toBe(original.commandId);
+  expect(edited.payload.caseId).toBe(original.payload.caseId);
+  expect(edited.payload.facts).toBe('Corrected paper filing');
 });
 it('shows separate acceptance and notification evidence when reviewing an unresolved handover', async () => {
   arrange('RECOVERY');

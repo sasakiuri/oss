@@ -5,7 +5,7 @@ import { receiptDeskService } from '@/renderer/services';
 import { errorMessage, unwrap } from '@/renderer/services/serviceError';
 import type {
   DeskReceipt,
-  DeskReceiptPayload,
+  DeskReceiptCommand,
   DeskReceiptSummary,
   DeskSession,
 } from '@/shared/ipc/contracts/receiptDesk.contract';
@@ -23,7 +23,7 @@ export function ReceiptDeskPanel({ onBack }: { onBack: () => void }) {
   const [items, setItems] = useState<DeskReceiptSummary[] | null>(null);
   const [next, setNext] = useState<string | null>(null);
   const [formVersion, setFormVersion] = useState(0);
-  const [pending, setPending] = useState<DeskReceiptPayload | null>(null);
+  const [pending, setPending] = useState<DeskReceiptCommand | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const epoch = useRef(0);
@@ -113,7 +113,7 @@ export function ReceiptDeskPanel({ onBack }: { onBack: () => void }) {
       const detail = unwrap(await receiptDeskService.get({ context: session.context, caseId }));
       if (current()) {
         setRecord(detail);
-        if (pending?.caseId === caseId) {
+        if (pending?.payload.caseId === caseId) {
           setPending(null);
           setFormVersion((n) => n + 1);
         }
@@ -137,11 +137,11 @@ export function ReceiptDeskPanel({ onBack }: { onBack: () => void }) {
         URL.revokeObjectURL(url);
       }
     }, false);
-  const submit = (payload: DeskReceiptPayload) =>
+  const submit = (command: DeskReceiptCommand) =>
     run(async (current) => {
       if (!session) return;
-      setPending(payload);
-      const caseId = unwrap(await receiptDeskService.receive({ context: session.context, payload }));
+      setPending(command);
+      const caseId = unwrap(await receiptDeskService.receive({ context: session.context, ...command }));
       if (!current()) return;
       setPending(null);
       setFormVersion((n) => n + 1);
@@ -195,18 +195,24 @@ export function ReceiptDeskPanel({ onBack }: { onBack: () => void }) {
                 canLinkAppeal={session.canLinkAppeal}
                 busy={busy || pending !== null}
                 onError={setError}
-                onSubmit={(payload) => void submit(payload)}
+                onSubmit={(payload) =>
+                  void submit({
+                    commandId: crypto.randomUUID(),
+                    expiresAt: new Date(Date.now() + 60_000).toISOString(),
+                    payload,
+                  })
+                }
               />
             ) : (
               <p>This connection permits reading existing receipts.</p>
             )}
             {pending && (
               <section aria-label="Unconfirmed submission">
-                <p>Awaiting confirmation for case {pending.caseId}. Retrying uses the original filing.</p>
+                <p>Awaiting confirmation for case {pending.payload.caseId}. Retrying uses the original filing.</p>
                 <Button onClick={() => void submit(pending)} disabled={busy}>
                   Retry receipt
                 </Button>
-                <Button variant="secondary" onClick={() => void get(pending.caseId)} disabled={busy}>
+                <Button variant="secondary" onClick={() => void get(pending.payload.caseId)} disabled={busy}>
                   Look up this filing
                 </Button>
                 <Button variant="secondary" onClick={() => setPending(null)} disabled={busy}>
