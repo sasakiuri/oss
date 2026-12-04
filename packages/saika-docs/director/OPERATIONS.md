@@ -505,7 +505,7 @@ node packages/saika-node/src/archive.mjs export-legacy-ruling old.sqlite CASE_ID
 
 `new-folder/report/ruling.json` には、旧台帳のハッシュ、スキーマ版、案件 ID、追記 ID と、その裁定の内容が入ります。受付担当者は資料を提出した当事者を指定し、`receipt-evidence.mjs submit` で報告を添付してください。旧台帳の役員名は当時の記載として保存します。現在の大会の裁定には、任命された役員による別の手続が必要です。後日照合するときは、同じ旧台帳と ID から報告を書き出し、`receipt-evidence.mjs compare` に渡します。
 
-元台帳とバックアップの保管先を調べるには、archive.mjs の `verify` に `--compare-storage-with 元台帳のパス` を追加してください。`storageComparison.filesystem` が「SAME」なら同じファイルシステム上にあります。「DIFFERENT」でも、1台のディスクを分割している場合があります。独立した保管先として数える前に、実際の媒体と、一方の故障が他方に及ぶ範囲を確認してください。
+元台帳とバックアップの保管先を調べるには、archive.mjs の `verify` に `--compare-storage-with 元台帳のパス` を追加してください。ワークスペース ID と大会 ID が一致するバックアップ同士の比較には、相手側の `snapshot/ledger.sqlite3` を指定します。`storageComparison.filesystem` が「SAME」なら同じファイルシステム上にあります。「DIFFERENT」でも、1台のディスクを分割している場合があります。独立した保管先として数える前に、実際の媒体と、一方の故障が他方に及ぶ範囲を確認してください。
 
 バックアップの作成時と復元時に、Node は保全指定と保存対象の資料番号を照合します。転送途中の資料は、受信済みと記録した位置までデータが連続しているかを検査します。保全対象や受信済みの部分に欠落があると処理が止まります。
 
