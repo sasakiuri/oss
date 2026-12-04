@@ -197,6 +197,10 @@ test('an administrator compares the current archive and ledger filesystems witho
   const report = compare(f.source);
   assert.deepEqual(report.storageComparison, { filesystem: 'SAME', independentStorageConfirmed: false });
   assert.equal(report.file.sha256, manifest.file.sha256);
+  const retained = join(f.root, 'retained-archive');
+  const retainedManifest = await createArchive(f.source, retained);
+  assert.deepEqual(compare(join(retained, 'snapshot', 'ledger.sqlite3')), report);
+  assert.deepEqual(await verifyArchive(retained, retainedManifest.file.sha256), retainedManifest);
   const other = await fixture(t);
   assert.throws(() => compare(other.source), /different workspace or meet/i);
   const unseen = join(f.root, 'missing-source.sqlite3');
