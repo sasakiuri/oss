@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ReceiptDeskPanel } from '@/renderer/presentation/features/receipt-desk/ReceiptDeskPanel';
 
@@ -133,7 +133,7 @@ it.each([
       },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Reconnect' }));
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(screen.queryByRole('region', { name: 'Unconfirmed submission' })).not.toBeInTheDocument(),
     );
     const draft = screen.queryByRole<HTMLTextAreaElement>('textbox', { name: 'Original statement' });
