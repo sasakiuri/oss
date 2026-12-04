@@ -114,6 +114,7 @@ const facts = z.object({
   evidenceRefs: z.array(evidence).max(64),
 });
 export const receiptPayload = facts.extend({ receiptEvidence: time });
+const receiptCommand = z.object({ commandId: id, expiresAt: timestamp, payload: receiptPayload });
 export const caseHandover = z.object({
   referralId: id,
   responsiblePersonId: id,
@@ -184,6 +185,7 @@ export type DeskContext = z.infer<typeof receiptDeskContext>;
 export type DeskSession = z.infer<typeof session>;
 export type DeskReceipt = z.infer<typeof deskReceipt>;
 export type DeskReceiptPayload = z.infer<typeof receiptPayload>;
+export type DeskReceiptCommand = z.infer<typeof receiptCommand>;
 export const submissionKinds = ['STATEMENT', 'EVIDENCE', 'RESPONSE', 'WITHDRAWAL_REQUEST', 'TRANSLATION'] as const;
 const translation = z.object({
   originalDigest: evidence.shape.digest,
@@ -307,5 +309,5 @@ export const receiptDeskContract = defineContract('receiptDesk', {
   list: query(z.object({ context: receiptDeskContext, after: id.nullable() }), queryResponseSchema(page)),
   get: query(z.object({ context: receiptDeskContext, caseId: id }), queryResponseSchema(deskReceipt)),
   original: query(z.object({ context: receiptDeskContext, caseId: id }), queryResponseSchema(originalReceipt)),
-  receive: command(z.object({ context: receiptDeskContext, payload: receiptPayload }), commandDataResponseSchema(id)),
+  receive: command(receiptCommand.extend({ context: receiptDeskContext }), commandDataResponseSchema(id)),
 });
