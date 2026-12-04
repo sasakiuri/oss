@@ -397,6 +397,7 @@ test('one disconnected office link reports the affected register and pending del
   );
   const store = f.stores[0].venue;
   f.submit('RecordCaseReceipt');
+  assert.equal(venueStatus(name).deliveryBacklog, undefined);
   store.observeTransport('DISCONNECTED');
   const first = venueStatus(name).connectionIncident;
   assert.equal(first.state, 'DISCONNECTED');
@@ -412,8 +413,23 @@ test('one disconnected office link reports the affected register and pending del
   const n = network(f);
   n.start();
   n.pop('record');
+  f.submit('RecordPartySubmission');
   n.pop('receipt');
-  assert.equal(venueStatus(name).connectionIncident, undefined);
+  const afterReconnect = venueStatus(name);
+  assert.equal(afterReconnect.connectionIncident, undefined);
+  assert.deepEqual(afterReconnect.deliveryBacklog, [{ nodeId: f.B.id, epoch: f.B.epoch, through: '1', pending: '1' }]);
+  const summary = execFileSync(
+    process.execPath,
+    [fileURLToPath(new URL('../src/venue-sync/status.mjs', import.meta.url)), '--config', name, '--summary'],
+    { encoding: 'utf8' },
+  );
+  assert.ok(summary.includes(`Current backlog · ${f.B.id} · ${f.B.epoch} · pending 1 · confirmed through 1`));
+  n.pop('record');
+  n.pop('receipt');
+  assert.equal(venueStatus(name).deliveryBacklog[0].pending, '0');
+  const later = { ...JSON.parse(store.event(f.A, 2n).record), caseRevision: '4' };
+  store.insert(f.A, 4n, later, digest(later));
+  assert.equal(venueStatus(name).deliveryBacklog[0].pending, null);
 });
 
 test('a connected office wakes for a committed filing and leaves a rolled-back filing unsent', async (t) => {
