@@ -7,6 +7,7 @@ const routingPin = z.object({
   manifestDigest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
 });
 const ruleClauses = z.array(z.object({ edition: z.string(), clause: z.string() }));
+const noticeState = z.enum(['PENDING', 'PARTIALLY_RECEIVED', 'RECIPIENTS_CONFIRMED', 'RECIPIENT_REVIEW_REQUIRED']);
 const appealSource = z.object({
   caseId: id,
   receiptNumber: id,
@@ -34,9 +35,7 @@ const appealSource = z.object({
   service: z
     .object({
       statusRevision: deskReceipt.shape.caseRevision,
-      noticeState: z
-        .enum(['PENDING', 'PARTIALLY_RECEIVED', 'RECIPIENTS_CONFIRMED', 'RECIPIENT_REVIEW_REQUIRED'])
-        .nullable(),
+      noticeState: noticeState.nullable(),
       noticeIds: z.array(id).max(1000),
     })
     .nullable(),
@@ -80,8 +79,13 @@ export const appealNotice = z.object({
 });
 export const procedureView = deskReceipt.extend({
   decisionHeadId: id.nullable(),
+  referral: deskReceipt.shape.referral
+    .unwrap()
+    .extend({ evidenceRefs: deskReceipt.shape.evidenceRefs.optional() })
+    .optional(),
   selectedAppealNotice: appealNotice.optional(),
   deskActions: z.object({
+    noticeState: noticeState.optional(),
     appealSource: appealSource.optional(),
     appealMeritsHandoff: z.object({ admissionDecisionId: id, policyId: id, policyPin: routingPin }).optional(),
     rehearingOrder: z
