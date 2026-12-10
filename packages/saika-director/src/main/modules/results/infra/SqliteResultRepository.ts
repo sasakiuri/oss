@@ -1,7 +1,8 @@
 import type Database from 'better-sqlite3';
-import type { IResultRepository } from '../domain/IResultRepository';
+import type { IResultRepository, SubmittedResultSession } from '../domain/IResultRepository';
 import { Result } from '../domain/Result';
 import { ResultId } from '../domain/ResultId';
+import { SqliteResultCompetitionScope } from './SqliteResultCompetitionScope';
 import { EventId, ParticipantId } from '@/main/modules/championship';
 import type { RankingShotEvidence } from '@/shared/competitionTypes';
 
@@ -31,6 +32,19 @@ interface ResultRow {
 
 export class SqliteResultRepository implements IResultRepository {
   constructor(private readonly db: Database.Database) {}
+
+  recordSourceHold(eventId: string, competitionId: string, participantId: string, subjectId: string): void {
+    this.db
+      .prepare(
+        `INSERT INTO archived_result_holds (event_id,competition_id,participant_id,subject_id) VALUES (?,?,?,?)
+      ON CONFLICT(event_id,competition_id,participant_id,subject_id) DO NOTHING`,
+      )
+      .run(eventId, competitionId, participantId, subjectId);
+  }
+
+  transaction<T>(file: () => T): T {
+    return this.db.transaction(file).immediate();
+  }
 
   save(result: Result): void {
     const stmt = this.db.prepare(`
@@ -73,7 +87,13 @@ export class SqliteResultRepository implements IResultRepository {
     });
   }
 
-  replaceByCompetitionId(eventId: string, relayNumber: number, competitionId: string, results: Result[]): void {
+  replaceByCompetitionId(
+    eventId: string,
+    relayNumber: number,
+    competitionId: string,
+    results: Result[],
+    submittedSessions?: ReadonlyMap<string, SubmittedResultSession>,
+  ): void {
     for (const result of results) {
       if (result.sourceCompetitionId !== null && result.sourceCompetitionId !== competitionId) {
         throw new Error(
@@ -83,15 +103,99 @@ export class SqliteResultRepository implements IResultRepository {
     }
 
     const deleteStatement = this.db.prepare(
-      'DELETE FROM results WHERE event_id = ? AND relay_number = ? AND source_competition_id = ?',
+      'DELETE FROM results WHERE event_id = ? AND relay_number = ? AND source_competition_id = ? AND participant_id NOT IN (SELECT value FROM json_each(?))',
     );
     const transaction = this.db.transaction((items: Result[]) => {
-      deleteStatement.run(eventId, relayNumber, competitionId);
+      if (submittedSessions) {
+        const filed = new SqliteResultCompetitionScope(this.db).qualificationSourceSessions(competitionId);
+        for (const result of items) {
+          const entrant = result.participantId.value;
+          const submitted = submittedSessions.get(entrant);
+          if (!submitted || !result.sourceLaneId) continue;
+          const session = submitted.id;
+          const lane = filed.get(result.sourceLaneId);
+          if (lane?.has(session) && lane.get(session) !== entrant) {
+            throw new Error(`Archived session ${session} does not identify participant ${entrant}`);
+          }
+          this.recordSourceAssignment(eventId, competitionId, result.sourceLaneId, entrant, submitted, lane);
+        }
+      }
+      const held = [...(submittedSessions ?? [])].filter(([, session]) => session.held).map(([entrant]) => entrant);
+      deleteStatement.run(eventId, relayNumber, competitionId, JSON.stringify(held));
       for (const result of items) {
         this.save(result);
       }
     });
-    transaction(results);
+    transaction.immediate(results);
+  }
+
+  private recordSourceAssignment(
+    eventId: string,
+    competitionId: string,
+    laneId: string,
+    entrant: string,
+    submitted: SubmittedResultSession,
+    owners: ReadonlyMap<string, string | null> | undefined,
+  ): void {
+    const { id: session, assignment } = submitted;
+    if (assignment === null) throw new Error(`Unverified source assignment for archived session ${session}`);
+    const key = { competitionId, laneId, session };
+    const previous = this.db
+      .prepare(
+        `SELECT event_id, participant_id, assigned_at, session_started_at, registered_session_id
+      FROM qualification_source_assignments WHERE competition_id=@competitionId AND lane_id=@laneId AND session_id=@session`,
+      )
+      .get(key) as
+      | {
+          event_id: string;
+          participant_id: string;
+          assigned_at: string;
+          session_started_at: string;
+          registered_session_id: string | null;
+        }
+      | undefined;
+    if (previous) {
+      if (
+        previous.event_id !== eventId ||
+        previous.participant_id !== entrant ||
+        (assignment &&
+          (previous.assigned_at !== assignment.assignedAt ||
+            previous.session_started_at !== assignment.sessionStartedAt ||
+            previous.registered_session_id !== (assignment.registeredSessionId ?? null)))
+      ) {
+        throw new Error(`Conflicting source assignment for archived session ${session}`);
+      }
+      return;
+    }
+    if (assignment) {
+      this.db
+        .prepare(
+          `INSERT INTO qualification_source_assignments
+        (event_id,competition_id,lane_id,session_id,participant_id,assigned_at,session_started_at,registered_session_id)
+        VALUES (@eventId,@competitionId,@laneId,@session,@entrant,@assignedAt,@startedAt,@registered)`,
+        )
+        .run({
+          ...key,
+          eventId,
+          entrant,
+          assignedAt: assignment.assignedAt,
+          startedAt: assignment.sessionStartedAt,
+          registered: assignment.registeredSessionId ?? null,
+        });
+      return;
+    }
+    const shared = this.db
+      .prepare(
+        `SELECT 1 FROM firing_point_assignments a JOIN firing_point_assignments b
+      ON b.event_id=a.event_id AND b.firing_point_number=a.firing_point_number AND b.participant_id<>a.participant_id
+      WHERE a.event_id=@eventId AND a.participant_id=@entrant
+      UNION ALL SELECT 1 FROM mqtt_competition_shot_observations
+      WHERE competition_id=@competitionId AND lane_id=@laneId AND session_id<>@session LIMIT 1`,
+      )
+      .get({ ...key, eventId, entrant });
+    if (shared || (owners && new Set(owners.values()).size > 1)) {
+      throw new Error(`Unverified session ${session} on Lane ${laneId}; review the source before filing its result`);
+    }
   }
 
   findById(id: string): Result | null {

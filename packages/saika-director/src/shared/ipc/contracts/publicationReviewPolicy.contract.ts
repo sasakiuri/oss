@@ -12,6 +12,14 @@ export const publicationReviewPolicyEntrySchema = scope.extend({
   settings: reviewSettingsSchema,
   reason: z.string().trim().min(1).max(2000),
   signingEvidence: officialSigningEvidenceSchema,
+  profileReview: z
+    .object({
+      fileId: z.string().uuid(),
+      closureId: z.string().uuid(),
+      recordedBy: z.string().uuid(),
+      appointmentId: z.string().uuid(),
+    })
+    .optional(),
   recordedAt: z.string().datetime(),
 });
 const status = scope.extend({
@@ -20,11 +28,13 @@ const status = scope.extend({
   defaults: reviewSettingsSchema,
   revision: z.string().regex(/^[a-f0-9]{64}$/),
   editable: z.boolean(),
+  requiresProfileReview: z.boolean().optional(),
   history: z.array(publicationReviewPolicyEntrySchema),
 });
 const save = scope.extend({
   mode,
   settings: reviewSettingsSchema,
+  profileReviewFileId: z.string().uuid().nullable().optional(),
   expectedRevision: z.string().regex(/^[a-f0-9]{64}$/),
   reason: z.string().trim().min(1).max(2000),
   officialName: z.string().trim().min(1).max(200),

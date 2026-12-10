@@ -45,21 +45,32 @@ export class ObservationReviewService {
     private readonly corrections: IReviewCorrectionSource,
     private readonly competitions: (eventId: string, scope: ResultScope) => readonly string[],
     private readonly now: () => Date = () => new Date(),
+    private readonly pendingOutsideEvent?: (eventId: string, competitionId: string) => ReadonlySet<string>,
   ) {}
 
   listEvent(eventId: string, scope: ResultScope) {
-    return [...new Set(this.competitions(eventId, scope))].flatMap((id) => this.list(id));
+    return [...new Set(this.competitions(eventId, scope))].flatMap((id) => {
+      const cases = this.list(id);
+      if (scope !== 'QUALIFICATION' || !cases.some((c) => c.subject.kind === 'UNINTERPRETED_ORIGINAL')) return cases;
+      const outside = this.pendingOutsideEvent?.(eventId, id);
+      return outside?.size ? cases.filter((c) => !outside.has(c.subject.id)) : cases;
+    });
   }
 
   list(competitionId: string) {
+    return this.assess(competitionId, this.subjects.list(competitionId));
+  }
+
+  assess(competitionId: string, subjects: readonly ReviewSubject[]) {
     const history = this.repository.list(competitionId);
-    return this.subjects.list(competitionId).map((subject) => {
+    return subjects.map((subject) => {
       const reviews = history.filter((review) => review.subjectId === subject.id);
       const latest = reviews.at(-1) ?? null;
       let issue: string | null = !latest || latest.action === 'REOPEN' ? 'Awaiting official review' : null;
       if (latest && latest.subjectRevision !== subject.revision) issue = 'Evidence changed; review again';
       if (!issue && latest?.action === 'SCORE_CORRECTION')
         issue = this.corrections.issue(subject, latest.correctionId!);
+      if (subject.kind === 'UNINTERPRETED_ORIGINAL') issue = 'Awaiting interpretation of the archived original';
       return { subject, reviews, latest, resolved: issue === null, issue };
     });
   }
@@ -74,6 +85,8 @@ export class ObservationReviewService {
       }
       const item = this.list(input.competitionId).find((value) => value.subject.id === input.subjectId);
       if (!item) throw new Error('Review evidence does not belong to this competition');
+      if (item.subject.kind === 'UNINTERPRETED_ORIGINAL')
+        throw new Error('Awaiting interpretation of the archived original');
       if (item.subject.revision !== input.subjectRevision || (item.latest?.id ?? null) !== input.previousReviewId)
         throw new Error('Evidence or review changed; reload before recording a decision');
       if (!input.officialName.trim() || !input.statement.trim())

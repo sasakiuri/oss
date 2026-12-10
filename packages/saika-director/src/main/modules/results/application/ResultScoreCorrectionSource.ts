@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: MIT
 import type { ResultScope } from '@/shared/ipc/contracts';
 
-import { getSeriesIndexForShot, type RankingShotEvidence } from '@/shared/competitionTypes';
+import {
+  getSeriesIndexForShot,
+  getMatchSeriesShotCounts,
+  type CompetitionTypeDefinition,
+  type RankingShotEvidence,
+} from '@/shared/competitionTypes';
 
 import type { FinalResult } from '../domain/FinalResult';
 import type { Result } from '../domain/Result';
@@ -12,6 +17,41 @@ import {
   type QualificationScoreOverlayHistory,
 } from './QualificationScoreOverlaySource';
 import { sha256Json } from '@/main/domain/sha256Json';
+
+export const FILED_RESULT_UNIT_ISSUE = 'The filed result contains a value outside the adopted scoring unit';
+
+export function filedResultUnitIssues(result: Result | FinalResult, definition: CompetitionTypeDefinition): string[] {
+  const hitCount = definition.resultProjection?.type === 'HIT_MISS';
+  const scale = hitCount ? 1 : 10 ** definition.scoring.precision;
+  const maxValue = hitCount ? 1 : definition.scoring.precision === 0 ? 10 : 10.9;
+  const validUnit = (value: number) => Number.isFinite(value) && Math.round(value * scale) / scale === value;
+  const validEntry = (value: number) => value >= definition.scoring.minScore && value <= maxValue && validUnit(value);
+  const sum = (parts: readonly number[]) => parts.reduce((total, value) => total + value, 0);
+  // Older records may contain the exact binary sum of their valid decimal entries.
+  const validTotal = (value: number, parts: readonly number[]) => validUnit(value) || value === sum(parts);
+  if ('shots' in result) {
+    const entries = result.shots;
+    if (!entries.every(validEntry)) return [FILED_RESULT_UNIT_ISSUE];
+    const counts = getMatchSeriesShotCounts(definition);
+    let start = 0;
+    const seriesValid = result.seriesScores.every((total, index) => {
+      const count = counts[index] ?? 0;
+      const valid = validUnit(total) || validTotal(total, entries.slice(start, start + count));
+      start += count;
+      return valid;
+    });
+    return seriesValid && (validTotal(result.totalScore, result.seriesScores) || result.totalScore === sum(entries))
+      ? []
+      : [FILED_RESULT_UNIT_ISSUE];
+  }
+  const valid =
+    result.stage1Shots.every(validEntry) &&
+    result.stage2Shots.every(validEntry) &&
+    validTotal(result.stage1Total, result.stage1Shots) &&
+    validTotal(result.stage2Total, result.stage2Shots) &&
+    validTotal(result.totalScore, [result.stage1Total, result.stage2Total]);
+  return valid ? [] : [FILED_RESULT_UNIT_ISSUE];
+}
 
 export interface CorrectableShot {
   readonly scoreX10: number;

@@ -628,5 +628,47 @@
     "name": "filed_qualification_entry_statuses",
     "file": "107_filed_qualification_entry_statuses.ts",
     "sha256": "697ec1cd47e479070639d9affc993230bed637b6941224da1d605dfa524dc6a6"
+  },
+  {
+    "version": 108,
+    "name": "approved_team_rosters",
+    "file": "108_approved_team_rosters.ts",
+    "sha256": "c50c4a3423b842b170cc6145cd5a344ab9c154d3ab73f244e90f21009e308320"
+  },
+  {
+    "version": 109,
+    "name": "reference_results_books",
+    "file": "109_reference_results_books.ts",
+    "sha256": "4d01c698cbaba6ad513652b8e9a06e15866e4a0b37fedf20313ccbdeb56f1ca1"
+  },
+  {
+    "version": 110,
+    "name": "qualification_source_assignments",
+    "file": "110_qualification_source_assignments.ts",
+    "sha256": "18c16c5b1d64b9f8a6b3405ac209f2d5f1f072ec049df5f9702829033b812b5f"
+  },
+  {
+    "version": 111,
+    "name": "archived_original_conflict_filings",
+    "file": "111_archived_original_conflict_filings.ts",
+    "sha256": "6878b4e19978df6a3ab5710d0edda710502b68fdda17fb1c813647541d52baa9"
+  },
+  {
+    "version": 112,
+    "name": "pending_observation_originals",
+    "file": "112_pending_observation_originals.ts",
+    "sha256": "846865550238f1d98f5fe3f8f148c81c7281d37bbc0236cd21021659c9b51ebf"
+  },
+  {
+    "version": 113,
+    "name": "final_placing_returns",
+    "file": "113_final_placing_returns.ts",
+    "sha256": "c1be5f68245dab739767b9ee56e18c4721edd7b3937c79276678521610df3531"
+  },
+  {
+    "version": 114,
+    "name": "registration_originals",
+    "file": "114_registration_originals.ts",
+    "sha256": "81d764fe2ac2bf0b24968d2d12979f55801bfae40340bb2ea86f14c5ce79a386"
   }
 ]

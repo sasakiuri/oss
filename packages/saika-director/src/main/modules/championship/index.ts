@@ -1,4 +1,5 @@
 // Value Objects (used cross-module)
+export type { Event } from './domain/Event';
 export { EventId } from './domain/EventId';
 export { ParticipantId } from './domain/ParticipantId';
 export { Participant } from './domain/Participant';

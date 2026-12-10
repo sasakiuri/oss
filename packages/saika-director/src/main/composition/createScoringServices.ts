@@ -48,6 +48,7 @@ type ScoringServicesDependencies = Pick<
   | 'competitionTypeRegistry'
   | 'finalResultRepository'
   | 'targetExaminationRepository'
+  | 'competitionShotJournal'
   | 'shotObservationEvidenceJournal'
   | 'firingWindowJournal'
   | 'queryBus'
@@ -63,6 +64,7 @@ export function createScoringServices({
   competitionTypeRegistry,
   finalResultRepository,
   targetExaminationRepository,
+  competitionShotJournal,
   shotObservationEvidenceJournal,
   firingWindowJournal,
   queryBus,
@@ -104,12 +106,19 @@ export function createScoringServices({
   );
   const reviewCompetitionScope = new SqliteResultCompetitionScope(database);
   const observationReviewService = new ObservationReviewService(
-    new StoredReviewSubjects(shotObservationEvidenceJournal, firingWindowJournal),
+    new StoredReviewSubjects(
+      shotObservationEvidenceJournal,
+      firingWindowJournal,
+      (id) => reviewCompetitionScope.qualificationSourceSessions(id),
+      competitionShotJournal,
+    ),
     new SqliteObservationReviewRepository(database),
     new AppliedReviewCorrections(scoreCorrections, scoreCorrectionService, (eventId, scope) =>
       reviewCompetitionScope.competitionIds(eventId, scope),
     ),
     (eventId, scope) => reviewCompetitionScope.competitionIds(eventId, scope),
+    undefined,
+    (eventId, id) => reviewCompetitionScope.pendingOutsideEvent(eventId, id),
   );
   const qualificationResultsReader = new QualificationResultsReader(
     queryBus,

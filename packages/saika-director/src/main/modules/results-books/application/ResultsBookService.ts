@@ -701,6 +701,7 @@ function toBookDto(
     championshipId: book.championshipId,
     versionNumber: book.versionNumber,
     exports: [...book.exports],
+    publicationStatus: book.publicationStatus,
     pdfProof: book.pdfProof,
     sourceHash: book.sourceHash,
     findings: [...book.findings],

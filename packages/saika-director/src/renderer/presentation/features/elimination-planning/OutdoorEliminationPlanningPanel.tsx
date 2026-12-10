@@ -13,6 +13,8 @@ import { InlineError } from '../shared/common/InlineError';
 export function OutdoorEliminationPlanningPanel({ eventId }: { eventId: string }) {
   const [plans, setPlans] = useState<OutdoorEliminationPlanDto[]>([]);
   const [capacity, setCapacity] = useState('');
+  const [firstPoint, setFirstPoint] = useState('1');
+  const [unavailable, setUnavailable] = useState('');
   const [createdBy, setCreatedBy] = useState('');
   const [officialName, setOfficialName] = useState('');
   const [statement, setStatement] = useState('Checked against the published start list and current range capacity.');
@@ -42,12 +44,26 @@ export function OutdoorEliminationPlanningPanel({ eventId }: { eventId: string }
     });
 
   const create = async () => {
-    const usableFiringPoints = Number(capacity);
-    if (!Number.isInteger(usableFiringPoints) || usableFiringPoints < 1 || !createdBy.trim()) return;
+    const pointCount = Number(capacity);
+    const firstFiringPoint = Number(firstPoint);
+    const unavailableFiringPoints = unavailable.trim()
+      ? unavailable
+          .trim()
+          .split(/[\s,]+/)
+          .map(Number)
+      : [];
+    if (
+      ![firstFiringPoint, pointCount, ...unavailableFiringPoints].every(
+        (number) => Number.isSafeInteger(number) && number > 0,
+      )
+    ) {
+      setError('Enter positive whole numbers for venue capacity and firing points.');
+      return;
+    }
     await run(async () => {
       const response = await eliminationPlanningService.create({
         eventId,
-        usableFiringPoints,
+        venueCapacity: { firstFiringPoint, pointCount, unavailableFiringPoints },
         createdBy: createdBy.trim(),
         ...(waive
           ? {
@@ -96,13 +112,26 @@ export function OutdoorEliminationPlanningPanel({ eventId }: { eventId: string }
 
       <div className="grid gap-3 rounded-[3px] border border-vscode-border p-3 md:grid-cols-3">
         <label className={stackedLabelClass}>
-          Usable firing points
+          Total firing points
           <input
             className={inputClass}
             inputMode="numeric"
             value={capacity}
             onChange={(event) => setCapacity(event.target.value)}
           />
+        </label>
+        <label className={stackedLabelClass}>
+          First firing point number
+          <input
+            className={inputClass}
+            inputMode="numeric"
+            value={firstPoint}
+            onChange={(event) => setFirstPoint(event.target.value)}
+          />
+        </label>
+        <label className={stackedLabelClass}>
+          Unavailable firing points (comma-separated)
+          <input className={inputClass} value={unavailable} onChange={(event) => setUnavailable(event.target.value)} />
         </label>
         <label className={stackedLabelClass}>
           Plan author
@@ -128,6 +157,13 @@ export function OutdoorEliminationPlanningPanel({ eventId }: { eventId: string }
               <p className="text-sm font-semibold text-vscode-text">
                 {latest.status} · {latest.entryCount} entries / {latest.usableFiringPoints} firing points
               </p>
+              {latest.venueCapacity && (
+                <p className="text-xs text-vscode-text-muted">
+                  Total firing points: {latest.venueCapacity.pointCount} · First:{' '}
+                  {latest.venueCapacity.firstFiringPoint} · Unavailable:{' '}
+                  {latest.venueCapacity.unavailableFiringPoints.join(', ') || 'None'}
+                </p>
+              )}
               <p className="text-xs text-vscode-text-muted">
                 {latest.stale ? 'SOURCE CHANGED — create a new assessment' : 'Source snapshot current'} · minimum{' '}
                 {latest.minimumRelayCount} relay(s) · {latest.qualificationPlaces} Qualification places

@@ -1,5 +1,5 @@
 import type { FinalResultData } from './FinalResultSheet';
-import { formatScore, calculateStage1Series } from '../../shared/scoring';
+import { formatScore, formatScoreAdjustment, calculateStage1Series } from '../../shared/scoring';
 import { classificationSuppressesScore, formatClassificationCode } from '../policies/ResultListDisplayPolicy';
 
 const MAX_SHOT_ROWS = 5;
@@ -20,7 +20,7 @@ export function FinalResultSheetRow({ result, stage2Cumulatives }: FinalResultSh
   const stage1_10shots = result.seriesScores?.slice(0, 2).reduce((sum, score) => sum + score, 0) ?? result.stage1Total;
   const remarks = [
     result.remarks,
-    result.scoreAdjustment && result.scoreAdjustment > 0 ? `Adjustment -${result.scoreAdjustment.toFixed(1)}` : '',
+    result.scoreAdjustment ? `Adjustment ${formatScoreAdjustment(result.scoreAdjustment, '-')}` : '',
     result.placementReviewRequired ? '* Placement review required' : '',
   ]
     .filter(Boolean)

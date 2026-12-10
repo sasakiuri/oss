@@ -77,6 +77,40 @@ describe('ResultPublicationService', () => {
     service = new ResultPublicationService(repository, readinessPort, policyPort, clock);
   });
 
+  it('rechecks profile eligibility after loading posting rules and preserves the recorded edition', async () => {
+    const notice = await service.publishPreliminary(confirmedPosting);
+    const issue = 'Reference results only for the unverified profile';
+    const changed = new ResultPublicationService(
+      repository,
+      { getCurrent: async () => readiness },
+      {
+        resolve: async () => {
+          readiness = { ...readiness, supported: false, verificationIssues: [issue] };
+          return { scoreProtestWindowMs: 600_000 };
+        },
+      },
+    );
+    const next = { ...confirmedPosting, expectedPublicationRevision: String(notice.history.length) };
+    await expect(changed.publishPreliminary(next)).rejects.toThrow(issue);
+    await expect(changed.publishOfficial(next)).rejects.toThrow(issue);
+    const status = await changed.getStatus(next.eventId, next.resultScope);
+    expect(status.publicationCurrent).toBe(false);
+    expect(status.issues).toContain(issue);
+    expect(status.history).toEqual(notice.history);
+  });
+
+  it('preserves the prior posting and holds both new publication requests for an undecoded original', async () => {
+    const first = await service.publishPreliminary(confirmedPosting);
+    const message = 'Awaiting interpretation of original 2';
+    readiness = { ...readiness, preliminaryHolds: [message], verificationIssues: [message] };
+    const next = { ...confirmedPosting, expectedPublicationRevision: String(first.history.length) };
+    await expect(service.publishPreliminary(next)).rejects.toThrow(message);
+    await expect(service.publishOfficial(next)).rejects.toThrow(message);
+    const status = await service.getStatus(next.eventId, next.resultScope);
+    expect(status.publicationCurrent).toBe(false);
+    expect(status.history).toEqual(first.history);
+  });
+
   it('arbitrates concurrent candidates with distinct result lists and permits a reviewed correction', async () => {
     const otherRevision = 'b'.repeat(64);
     const other = new ResultPublicationService(

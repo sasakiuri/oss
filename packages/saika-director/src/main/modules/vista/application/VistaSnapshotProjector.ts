@@ -345,7 +345,7 @@ export class VistaSnapshotProjector {
   ranking(board: ResultBoardSnapshotDto, source: SavedSource): VistaSnapshot['ranking'] {
     return {
       scope: `${source.eventName ?? source.eventId} · ${board.resultScope} · all relays`,
-      kind: 'competition',
+      kind: board.referenceOnly ? 'reference' : 'competition',
       revision: board.snapshotRevision,
       state: board.state === 'DEADLINE_REVIEW' ? 'REVIEW_REQUIRED' : board.state,
       rows: board.results.map((row) => ({

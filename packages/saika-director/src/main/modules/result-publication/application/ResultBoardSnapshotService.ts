@@ -37,6 +37,7 @@ export interface IResultBoardPublication {
     resultScope: Scope;
     currentSnapshotRevision: string | null;
     publicationCurrent: boolean;
+    referenceOnly?: true;
     openProtestReferences: readonly string[];
     status: 'DRAFT' | 'PRELIMINARY' | 'DEADLINE_REVIEW' | 'PROTEST_PENDING' | 'PROTEST_CLOSED' | 'OFFICIAL';
     approvalId: string | null;
@@ -49,6 +50,7 @@ export interface IResultBoardDeclaration {
     eventId: string;
     currentSnapshotRevision: string | null;
     declarationCurrent: boolean;
+    referenceOnly?: true;
     declaration: { approvalId: string; declaredAt: string } | null;
   }>;
 }
@@ -115,6 +117,7 @@ export class ResultBoardSnapshotService {
         resultScope: scope,
         snapshotRevision: after.snapshotRevision,
         checkedAt: this.now().toISOString(),
+        ...((qualification?.referenceOnly || final?.referenceOnly) && { referenceOnly: true as const }),
         ...((state === 'DEADLINE_REVIEW' || state === 'PROTEST_PENDING') && qualification?.openProtestReferences.length
           ? { protestPending: true as const }
           : {}),

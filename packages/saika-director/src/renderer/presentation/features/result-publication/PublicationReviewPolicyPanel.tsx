@@ -28,6 +28,7 @@ export function PublicationReviewPolicyPanel({
   const [mode, setMode] = useState<'INHERIT' | 'PINNED'>('INHERIT');
   const [settings, setSettings] = useState<ResultPublicationReviewSettingsDto | null>(null);
   const [officialName, setOfficialName] = useState('');
+  const [profileFile, setProfileFile] = useState('');
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -44,6 +45,7 @@ export function PublicationReviewPolicyPanel({
         const policy = unwrap(response);
         setStatus(policy);
         setMode(policy.mode);
+        setProfileFile(policy.history.at(-1)?.profileReview?.fileId ?? '');
         setSettings(policy.effectiveSettings);
       })
       .catch((caught: unknown) => {
@@ -66,12 +68,14 @@ export function PublicationReviewPolicyPanel({
         mode,
         settings,
         expectedRevision: status.revision,
+        ...(status.requiresProfileReview && { profileReviewFileId: profileFile.trim() || null }),
         officialName,
         reason,
       });
       const saved = unwrap(response);
       setStatus(saved);
       setMode(saved.mode);
+      setProfileFile(saved.history.at(-1)?.profileReview?.fileId ?? '');
       setSettings(saved.effectiveSettings);
       setReason('');
       await onChanged();
@@ -131,6 +135,20 @@ export function PublicationReviewPolicyPanel({
                     {label}
                   </label>
                 ))}
+              {status.requiresProfileReview && (
+                <label className="block">
+                  External profile review file ID
+                  <input
+                    className={`${inputClass} mt-1`}
+                    value={profileFile}
+                    onChange={(event) => setProfileFile(event.target.value)}
+                  />
+                  <span className="text-vscode-text-muted">
+                    Use the file ID from the closed event examination confirming the software edition, rules, equipment
+                    and input precision.
+                  </span>
+                </label>
+              )}
               <p className="text-vscode-text-muted">
                 Personal changes require the RTS Jury role when access control is enabled. Otherwise, the entered name
                 is recorded as a manual confirmation.
@@ -172,6 +190,7 @@ export function PublicationReviewPolicyPanel({
                       {entry.signingEvidence.method.toLowerCase()})
                     </p>
                     <p>{entry.reason}</p>
+                    {entry.profileReview && <p>Profile review file {entry.profileReview.fileId}</p>}
                     <p className="text-vscode-text-muted">
                       Required when recorded:{' '}
                       {checks

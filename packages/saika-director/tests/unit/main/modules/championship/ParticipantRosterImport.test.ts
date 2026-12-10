@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import type Database from 'better-sqlite3';
 import { ParticipantRosterImport } from '@/main/modules/championship/infra/ParticipantRosterImport';
@@ -146,4 +146,20 @@ it('keeps a filed classification and rolls back the other CSV rows when its chan
   expect(
     db.prepare("SELECT entry_status FROM participants WHERE roster_row_id='a' AND event_id=?").pluck().get(eventId),
   ).toBe('OOC');
+});
+
+it('retains the reviewed file bytes in the championship evidence after its event is deleted', () => {
+  const bytes = Buffer.from('\ufeff' + csv, 'utf16le');
+  const input = { eventId, source: { encoding: 'auto' as const, base64: bytes.toString('base64') } };
+  const digest = desk.preview(input).digest;
+  const alternative = { ...input, source: { ...input.source, base64: Buffer.from(csv).toString('base64') } };
+  expect(() => desk.apply({ ...alternative, digest })).toThrow(/Preview/);
+  desk.apply({ ...input, digest });
+  desk.apply({ ...input, digest });
+  const sha = createHash('sha256').update(bytes).digest('hex');
+  expect(db.prepare('SELECT source_sha256 FROM participant_roster_imports').pluck().all()).toEqual([sha]);
+  db.prepare('DELETE FROM events WHERE id=?').run(eventId);
+  expect(db.prepare('SELECT event_id,sha256,encoding,content FROM registration_originals').all()).toEqual([
+    { event_id: eventId, sha256: sha, encoding: 'utf-16le', content: bytes },
+  ]);
 });

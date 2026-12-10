@@ -15,6 +15,7 @@ export interface ResultListCertification {
   readonly approvalOfficialName: string | null;
   readonly publicationCurrent: boolean;
   readonly protestPending?: boolean;
+  readonly referenceOnly?: boolean;
 }
 
 interface ResultsListSheetProps {
@@ -170,6 +171,10 @@ function resolveClassification(
 }
 
 function publicationLabel(certification: ResultListCertification): string {
+  if (certification.referenceOnly)
+    return certification.status === 'DRAFT'
+      ? 'REFERENCE RESULTS ONLY'
+      : 'REFERENCE RESULTS ONLY — PUBLICATION UNDER REVIEW';
   if (!certification.publicationCurrent && certification.status !== 'OFFICIAL' && certification.status !== 'DRAFT')
     return 'WORKING COPY — PUBLICATION UNDER REVIEW';
   switch (certification.status) {

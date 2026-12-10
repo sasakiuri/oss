@@ -83,8 +83,14 @@ const SaveParticipantsPayloadSchema = z.object({
   participantIdsToDelete: z.array(uuidSchema).optional(),
 });
 
-const rosterImportInput = z.object({ eventId: uuidSchema, csv: z.string().min(1) });
-const rosterImportCommit = rosterImportInput.extend({ digest: z.string().regex(/^[a-f0-9]{64}$/) });
+const rosterImportInput = z.union([
+  z.object({
+    eventId: uuidSchema,
+    source: z.object({ base64: z.string().min(1), encoding: z.enum(['auto', 'shift_jis']) }),
+  }),
+  z.object({ eventId: uuidSchema, csv: z.string().min(1) }),
+]);
+const rosterImportCommit = rosterImportInput.and(z.object({ digest: z.string().regex(/^[a-f0-9]{64}$/) }));
 const rosterReviewRow = z.object({
   externalRowId: z.string(),
   participantId: uuidSchema.nullable(),

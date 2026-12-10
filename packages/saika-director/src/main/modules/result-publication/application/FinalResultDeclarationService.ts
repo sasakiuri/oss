@@ -25,6 +25,7 @@ export class FinalResultDeclarationService {
       currentApprovalId: readiness.approvalId,
       declaration: declaration ? toDto(declaration) : null,
       declarationCurrent: declaration !== null && issues.length === 0,
+      ...(!readiness.supported && { referenceOnly: true as const }),
       canDeclare: declaration === null && issues.length === 0,
       issues,
     };

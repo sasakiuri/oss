@@ -33,6 +33,8 @@ export const resultsModule = defineModule({
     'finalResultRepository',
     'mixedTeamFinalResultRepository',
     'competitionShotJournal',
+    'shotObservationEvidenceJournal',
+    'observationReviewService',
     'qualificationResultsReader',
     'finalResultsReader',
     'finalControlRepository',
@@ -48,6 +50,8 @@ export const resultsModule = defineModule({
       finalResultRepository,
       mixedTeamFinalResultRepository,
       competitionShotJournal,
+      shotObservationEvidenceJournal,
+      observationReviewService,
       qualificationResultsReader,
       finalResultsReader,
       finalControlRepository,
@@ -60,6 +64,8 @@ export const resultsModule = defineModule({
       resultRepository,
       competitionTypeRegistry,
       competitionShotJournal,
+      observationReviewService,
+      shotObservationEvidenceJournal,
     );
     const publishMqttFinalResultsHandler = new PublishMqttFinalResultsHandler(
       queryBus,

@@ -103,63 +103,67 @@ export function ObservationReviewsPanel({ competitionId, eventId, resultScope }:
             <p>{selected.subject.detail}</p>
             <p className="break-all">Evidence reference: {selected.subject.evidenceReference}</p>
             {selected.issue && <p role="status">{selected.issue}</p>}
-            <label className="block">
-              Review action
-              <select
-                aria-label="Review action"
-                className="input-base mt-1 w-full"
-                value={action}
-                onChange={(event) => setAction(event.target.value as typeof action)}
-              >
-                <option value="NO_SCORE_CHANGE">No score change after official review</option>
-                <option value="SCORE_CORRECTION">Score correction applied</option>
-                <option value="REOPEN" disabled={!selected.latest}>
-                  Reopen for review
-                </option>
-              </select>
-            </label>
-            {action === 'SCORE_CORRECTION' && (
-              <label className="block">
-                Applied correction ID
-                <input
-                  aria-label="Applied correction ID"
-                  className="input-base mt-1 w-full"
-                  value={correctionId}
-                  onChange={(event) => setCorrectionId(event.target.value)}
-                />
-                <span className="block text-vscode-text-muted">
-                  Use the score correction in Results and include the exact evidence reference above on the corrected
-                  shot.
-                </span>
-              </label>
+            {selected.subject.kind !== 'UNINTERPRETED_ORIGINAL' && (
+              <>
+                <label className="block">
+                  Review action
+                  <select
+                    aria-label="Review action"
+                    className="input-base mt-1 w-full"
+                    value={action}
+                    onChange={(event) => setAction(event.target.value as typeof action)}
+                  >
+                    <option value="NO_SCORE_CHANGE">No score change after official review</option>
+                    <option value="SCORE_CORRECTION">Score correction applied</option>
+                    <option value="REOPEN" disabled={!selected.latest}>
+                      Reopen for review
+                    </option>
+                  </select>
+                </label>
+                {action === 'SCORE_CORRECTION' && (
+                  <label className="block">
+                    Applied correction ID
+                    <input
+                      aria-label="Applied correction ID"
+                      className="input-base mt-1 w-full"
+                      value={correctionId}
+                      onChange={(event) => setCorrectionId(event.target.value)}
+                    />
+                    <span className="block text-vscode-text-muted">
+                      Use the score correction in Results and include the exact evidence reference above on the
+                      corrected shot.
+                    </span>
+                  </label>
+                )}
+                <label className="block">
+                  Official
+                  <input
+                    aria-label="Review official"
+                    className="input-base mt-1 w-full"
+                    value={officialName}
+                    onChange={(event) => setOfficialName(event.target.value)}
+                  />
+                </label>
+                <label className="block">
+                  Decision and reasons
+                  <textarea
+                    aria-label="Review statement"
+                    className="input-base mt-1 w-full"
+                    value={statement}
+                    onChange={(event) => setStatement(event.target.value)}
+                  />
+                </label>
+                <Button
+                  size="sm"
+                  disabled={
+                    !officialName.trim() || !statement.trim() || (action === 'SCORE_CORRECTION' && !correctionId.trim())
+                  }
+                  onClick={() => void record()}
+                >
+                  Record official review
+                </Button>
+              </>
             )}
-            <label className="block">
-              Official
-              <input
-                aria-label="Review official"
-                className="input-base mt-1 w-full"
-                value={officialName}
-                onChange={(event) => setOfficialName(event.target.value)}
-              />
-            </label>
-            <label className="block">
-              Decision and reasons
-              <textarea
-                aria-label="Review statement"
-                className="input-base mt-1 w-full"
-                value={statement}
-                onChange={(event) => setStatement(event.target.value)}
-              />
-            </label>
-            <Button
-              size="sm"
-              disabled={
-                !officialName.trim() || !statement.trim() || (action === 'SCORE_CORRECTION' && !correctionId.trim())
-              }
-              onClick={() => void record()}
-            >
-              Record official review
-            </Button>
             {selected.reviews.length > 0 && (
               <details>
                 <summary>Review history</summary>

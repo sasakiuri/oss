@@ -171,8 +171,8 @@ export class ChampionshipService {
     }
 
     const assignments = FiringPointAssignment.planFor(EventId.create(input.eventId), input.assignments);
-    this.assignments.replaceByEventId(input.eventId, assignments);
-    return { assignments: assignments.map(toAssignmentDto) };
+    const saved = this.assignments.replaceByEventId(input.eventId, assignments);
+    return { assignments: saved.map(toAssignmentDto) };
   }
 
   // --- Queries ---

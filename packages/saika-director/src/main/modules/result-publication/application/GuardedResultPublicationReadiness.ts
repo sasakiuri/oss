@@ -17,9 +17,21 @@ export class GuardedResultPublicationReadiness implements IResultPublicationRead
     const blockerIssues = (
       await Promise.all(this.blockers.map((blocker) => blocker.getIssues(eventId, resultScope)))
     ).flat();
+    const preliminaryHolds = [
+      ...new Set([
+        ...(readiness.preliminaryHolds ?? []),
+        ...blockerIssues.flatMap((issue) => (typeof issue === 'string' ? [] : [issue.message])),
+      ]),
+    ];
     return {
       ...readiness,
-      verificationIssues: [...new Set([...readiness.verificationIssues, ...blockerIssues])],
+      ...(preliminaryHolds.length ? { preliminaryHolds } : {}),
+      verificationIssues: [
+        ...new Set([
+          ...readiness.verificationIssues,
+          ...blockerIssues.map((issue) => (typeof issue === 'string' ? issue : issue.message)),
+        ]),
+      ],
     };
   }
 }

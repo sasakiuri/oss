@@ -3,6 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { TeamResultsService } from '@/main/modules/team-results/application/TeamResultsService';
 import { EventId, Participant, ParticipantId } from '@/main/modules/championship';
 import type { IResultScoreCorrectionSource, ResultClassificationOverlay } from '@/main/modules/results';
+import {
+  filedResultUnitIssues,
+  FILED_RESULT_UNIT_ISSUE,
+} from '@/main/modules/results/application/ResultScoreCorrectionSource';
 import { QualificationResultsReader } from '@/main/modules/results/application/QualificationResultsReader';
 import type { IResultRepository } from '@/main/modules/results/domain/IResultRepository';
 import { Result } from '@/main/modules/results/domain/Result';
@@ -15,6 +19,35 @@ import { BR60S } from '@/shared/competitionTypes/definitions/BR60S';
 import { IssfStandardStrategy } from '@/shared/competitionTypes/strategies/IssfStandardStrategy';
 
 describe('QualificationResultsReader', () => {
+  it('accepts totals obtained by adding filed decimals and holds off-unit entries, series and grand totals', () => {
+    const entries = Array<number>(60).fill(9.9);
+    const subtotal = entries.slice(0, 10).reduce((sum, value) => sum + value, 0);
+    const subtotals = Array<number>(6).fill(subtotal);
+    const sum = subtotals.reduce((sum, value) => sum + value, 0);
+    const issues = (values: number[], series: number[], total: number) =>
+      filedResultUnitIssues(
+        Result.create(
+          ResultId.create('11111111-1111-4111-8111-111111111111'),
+          EventId.create('22222222-2222-4222-8222-222222222222'),
+          ParticipantId.create('33333333-3333-4333-8333-333333333333'),
+          'Clerk sample',
+          '',
+          total,
+          series,
+          values,
+          1,
+          'confirmed',
+          BR60S.resultFormat,
+        ),
+        BR60S,
+      );
+    expect(subtotal).not.toBe(99);
+    expect(issues(entries, subtotals, sum)).toEqual([]);
+    expect(issues(entries, [99.00000001, ...subtotals.slice(1)], sum)).toEqual([FILED_RESULT_UNIT_ISSUE]);
+    expect(issues(entries, subtotals, sum + 0.00000001)).toEqual([FILED_RESULT_UNIT_ISSUE]);
+    expect(issues([11, ...entries.slice(1)], subtotals, sum)).toEqual([FILED_RESULT_UNIT_ISSUE]);
+  });
+
   it('adds evidence coverage and changes the revision when append-only decision history changes', async () => {
     const shots = Array.from({ length: 60 }, () => 10.2);
     const rankingShots = shots.map((score, index) => ({
