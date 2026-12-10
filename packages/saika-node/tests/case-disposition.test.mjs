@@ -5,6 +5,7 @@ import test from 'node:test';
 import { sample, setup } from './support/deliberation.mjs';
 import { canCloseDecidedCase, checkCaseWithdrawal } from '../src/case-disposition.mjs';
 import { VenueStore } from '../src/venue-sync/store.mjs';
+import { meetCaseDispositions } from '../src/meet-case-dispositions.mjs';
 
 function external(t) {
   const env = setup(
@@ -68,6 +69,23 @@ function external(t) {
   });
   return { ...env, act, refer, read, closing, route };
 }
+
+test('meet closure accounts for the current handover of every outstanding case', (t) => {
+  const e = external(t);
+  const scan = (ids) => meetCaseDispositions(e.db, e.workspace, e.scope.meetId, ids);
+  assert.throws(() => scan([]), /disposition required/i);
+  e.refer();
+  const closure = e.closing();
+  e.act('CloseProcedureCase', closure);
+  const id = closure.handover.referralId;
+  assert.throws(() => scan([randomUUID()]), /disposition/i);
+  assert.throws(() => scan([id, id]), /duplicate/i);
+  const [row] = scan([id]);
+  assert.equal(row.caseId, e.caseId);
+  assert.equal(row.caseDigest, e.read().caseDigest);
+  assert.deepEqual(row.handover, closure.handover);
+  assert.equal(row.dispositionId, id);
+});
 
 test('an external-only case keeps its receipt, custody, notice and outstanding work through closure', (t) => {
   const e = external(t);

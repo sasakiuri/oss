@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: MIT
-import { localLedgerPath } from '../ledger-location.mjs';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+
 import { checkLedgerFile, inspectLedger } from '../ledger-format.mjs';
+import { localLedgerPath } from '../ledger-location.mjs';
 import { validateRecord } from '../wire.mjs';
+
 import { pendingAtPosition, readVenueStreams } from './ranges.mjs';
 
-function registerDeliveryStatus(db, streams, receipts) {
+function registerDeliveryStatus(db, streams, confirmations) {
   if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='venue_transport_status'").get()) return {};
   const local = streams.find((s) => s.active && s.isLocal);
   if (!local) return {};
@@ -22,7 +24,7 @@ function registerDeliveryStatus(db, streams, receipts) {
   const contiguous = BigInt(local.persistedThrough);
   const highest = BigInt(local.highestStoredSeq);
   const deliveryBacklog = JSON.parse(record.destinations).map(({ nodeId, epoch }) => {
-    const ack = receipts.find(
+    const ack = confirmations.find(
       (r) =>
         r.sender === local.node && r.senderEpoch === local.epoch && r.receiver === nodeId && r.receiverEpoch === epoch,
     );
@@ -72,6 +74,15 @@ export function venueStatus(filename, { peer, after = '0', limit = '50' } = {}) 
         'SELECT sender,source_epoch AS senderEpoch,receiver,receiver_epoch AS receiverEpoch,CAST(through_seq AS TEXT) AS persistedThrough FROM venue_receipts ORDER BY sender,receiver',
       )
       .all();
+    const recoveredPrefixes = db
+      .prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='venue_recovery_prefixes'")
+      .get()
+      ? db
+          .prepare(
+            'SELECT sender,source_epoch AS senderEpoch,receiver,receiver_epoch AS receiverEpoch,CAST(through_seq AS TEXT) AS persistedThrough FROM venue_recovery_prefixes ORDER BY sender,receiver',
+          )
+          .all()
+      : [];
     const holds = db
       .prepare(
         'SELECT sender, source_epoch AS senderEpoch, receiver, receiver_epoch AS receiverEpoch, reason, recorded_at AS recordedAt FROM venue_holds ORDER BY recorded_at',
@@ -94,7 +105,19 @@ export function venueStatus(filename, { peer, after = '0', limit = '50' } = {}) 
           )
           .all()
       : [];
-    const delivery = identityConflicts.some((c) => c.active) ? {} : registerDeliveryStatus(db, streams, receipts);
+    const notices = db.prepare("SELECT 1 FROM sqlite_schema WHERE name='venue_notice_heads'").get()
+      ? db
+          .prepare(
+            `SELECT h.sender AS node,h.epoch,CAST(h.seq AS TEXT) AS seq,h.digest,h.record
+          FROM venue_notice_heads h JOIN venue_identities i ON h.sender=i.node AND h.epoch=i.epoch
+          WHERE i.active=1 ORDER BY h.sender,h.epoch`,
+          )
+          .all()
+          .map(({ record, ...head }) => ({ ...head, record: JSON.parse(record) }))
+      : [];
+    const delivery = identityConflicts.some((c) => c.active)
+      ? {}
+      : registerDeliveryStatus(db, streams, [...receipts, ...recoveredPrefixes]);
     const hasShutdown = db
       .prepare("SELECT 1 FROM pragma_table_info('venue_transport_status') WHERE name='last_shutdown'")
       .get();
@@ -111,9 +134,11 @@ export function venueStatus(filename, { peer, after = '0', limit = '50' } = {}) 
       meetId,
       streams,
       receipts,
+      ...(recoveredPrefixes.length && { recoveredPrefixes }),
       holds,
       records,
       ...(identityConflicts.length && { identityConflicts }),
+      ...(notices.length && { liveNotices: notices }),
       ...delivery,
       ...(shutdown && { lastShutdown: JSON.parse(shutdown) }),
     };
@@ -137,6 +162,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   if (values.summary) {
     const incident = result.connectionIncident;
     console.log('Case register · meet ' + result.meetId);
+    for (const notice of result.liveNotices ?? [])
+      console.log(`Latest filing notice · ${notice.node} · sequence ${notice.seq} · case ${notice.record.caseId}`);
     const conflict = result.identityConflicts?.find((c) => c.active);
     if (conflict) {
       console.log('ACTION_REQUIRED · Broker reported the same client ID in use · ' + conflict.recordedAt);

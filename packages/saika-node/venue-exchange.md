@@ -55,9 +55,23 @@ npm run venue:status -w @sasakiuri/saika-node -- --config /venue/node.json
 npm run venue:status -w @sasakiuri/saika-node -- --config /venue/node.json --peer PEER_UUID --after 0 --limit 50
 ```
 
-If the broker reports that another connection used the same client ID (MQTT 5 reason 0x8E), the displaced office records the conflict and stops its register exchange. Restarting that enrollment keeps it quarantined. Local filings remain available. Run the status summary on the affected office. Isolate both installations, reconcile their originals and revoke the duplicated broker credentials. Re-enroll the verified office with the exact previous epoch, a new epoch and signing key, and have its peers verify the replacement. Historical incidents remain in the JSON status under `identityConflicts`. A connection loss without a broker reason continues to be reported as a disconnection.
+If the broker reports that another connection used the same client ID (MQTT 5 reason 0x8E), the displaced office records the conflict and stops its register exchange. It returns `VENUE_IDENTITY_CONFLICT` for new appointments, delegations, decision issuance, external decision verification and application of decisions. This hold persists across restart, including when venue sync is disabled. Local filings, queries and replay of previously committed requests remain available to authorized users. Run the status summary on the affected office. Isolate both installations, reconcile their originals and revoke the duplicated broker credentials. Re-enroll the verified office with the exact previous epoch, a new epoch and signing key, and have its peers verify the replacement. Historical incidents remain in the JSON status under `identityConflicts`. A connection loss without a broker reason continues to be reported as a disconnection.
 
 After restoring an archive, inspect it in RECOVERY. Reconcile the source originals, peer positions and independent archive with the responsible operators. Keep the old writer isolated. Enroll a recovered writer under a new verified store epoch after this review. When changing an existing local or peer epoch on an active ledger, include its exact `previousStoreEpoch` in the corresponding identity object. The previous identity, holds and streams remain in the ledger. A signing key change also needs a new epoch. An archived ledger carrying a recovery hold requires its own recovery procedure. Stop and restart the Node to apply configuration or remove a peer. RECOVERY and REPLAY have no venue broker connection.
+
+To recover the case register received from a peer, initialize the ledger for the re-enrolled office and stop its Node. Supply the independently retained digest of the predecessor's backup. The replacement checks the original signed records and issues a signed receipt for the contiguous prefix it holds.
+
+```sh
+node packages/saika-node/src/venue-recovery.mjs restore --config receiver.json --peer SENDER_ID --archive BACKUP --sha256 ARCHIVE_SHA256 > receipt.json
+```
+
+Transfer the receipt to the sending office. With its Node stopped, confirm the prefix against its source ledger and the replacement's enrolled public key.
+
+```sh
+node packages/saika-node/src/venue-recovery.mjs confirm --config sender.json --peer RECEIVER_ID --receipt receipt.json
+```
+
+Restart both Nodes to exchange records after the confirmed position. The status summary lists recovery receipts under `recoveredPrefixes`. Subsequent signed delivery acknowledgments appear under `receipts`.
 
 ## Wire profile
 
@@ -80,6 +94,14 @@ The batch profile uses the same stream, window limit, topics, signatures, checkp
 
 Within an accepted batch window the sender can transmit up to 64 contiguous records in one QoS 1 publication. A single record uses the normal signed envelope. For two or more, the payload is a `VenueCaseRegisterBatch` JSON array of padded standard-base64 strings, each containing the original signed envelope for the actual record topic. The normal 256 KiB wire limit applies to the entire payload. The receiver verifies each envelope, the shared session and window, the consecutive sequence numbers and the marker digests. It stores the original signed frames in one transaction and returns one signed receipt through the last committed marker. Missing records or a storage failure prevent a partial acknowledgement. Following a lost receipt the sender retries from its last confirmed contiguous position.
 
+### New filing notices during recovery
+
+Set `liveCaseNotices: true` alongside `batchCaseRegister: true` in the reciprocal peer entries. The offices negotiate signed notices alongside their batched register transfer. A peer offering only the batch profile can continue transferring original records.
+
+A notice identifies the most recent filed case and sequence. Each directed route keeps one pending notice and one pending recovery frame. A newer notice replaces an unsent notice. When both queues stay ready, the sender dispatches three notices per recovery frame. Each queue rotates among ready peers. The source ledger retains all original records in sequence order.
+
+The receiver retains the latest signed notice per source epoch. Read `liveNotices` or the `Latest filing notice` line in the status summary. Check `streams[].persistedThrough` for the contiguous original records and `receipts` for the acknowledged position.
+
 ### Interoperability vector
 
 For workspace, meet, sender, receiver, sender epoch, receiver epoch, case and receipt number respectively, use UUIDs `00000000-0000-0000-0000-000000000001` through `00000000-0000-0000-0000-000000000008`. Use marker type `CASE_REGISTER`, case revision `"1"` and a case digest consisting of `sha256:` followed by 32 repetitions of `ab`.
@@ -98,3 +120,22 @@ The [signed Hello vector](../saika-protocol/contracts/v3/venue-signature-vector.
 For an independent signature check, pass the originating office’s verified Ed25519 public key to `archive.mjs compare-origin` with `--origin-key FILE.pem`. The verifier checks each retained receiving packet against the enrolled sender, recipient and epoch, topic, stream, sequence and archived marker. `receiver.verifiedReceivedMarkers` gives the number checked. A missing frame, a different origin key or a changed packet stops verification. Use the separately recorded archive hashes and compare the two durable positions to find withheld records.
 
 The case-marker signature covers the origin and contents. An approved broker can still observe routing and case metadata, delay delivery or discard traffic. A missing final marker requires an independent sender position to detect. An endpoint signing key or a compromised endpoint can produce valid signatures. Continue to use the enrolled, mutually authenticated broker and its topic ACLs for this administrative stream.
+
+### Linux receipt service memory settings
+
+A dedicated Linux venue receipt service can run with the following settings.
+They apply to the process that runs the Node service. The old-generation
+limit covers the V8 heap. Measure the resident size of the entire process
+with the expected number of TLS connections, clients and stored records.
+
+```sh
+MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=65536 \
+  node --optimize-for-size --max-semi-space-size=1 --max-old-space-size=32 \
+  packages/saika-node/src/main.mjs --config venue.json
+```
+
+A new distributed ledger uses 1 KiB SQLite pages. An existing ledger keeps its
+page size and records. Each venue checkpoints its WAL in the background when
+receipt traffic subsides. SQLite's automatic checkpoint remains enabled as a
+fallback. Active readers can retain WAL pages until they release their snapshots.
+The writer keeps full commit synchronization throughout.

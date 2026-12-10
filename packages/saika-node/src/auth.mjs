@@ -18,6 +18,7 @@ export const permissions = new Set([
   'schedule-organizer',
   'report-official',
   'evidence-custodian',
+  'meet-custodian',
   'cashier',
 ]);
 
@@ -68,9 +69,14 @@ export function grantTerms(grant) {
   if (grant.permission === 'case-clerk')
     return { personId: grant.personId == null ? null : validateRecord('Id', grant.personId) };
   if (
-    ['report-official', 'meeting-recorder', 'schedule-organizer', 'evidence-custodian', 'cashier'].includes(
-      grant.permission,
-    )
+    [
+      'report-official',
+      'meeting-recorder',
+      'schedule-organizer',
+      'evidence-custodian',
+      'meet-custodian',
+      'cashier',
+    ].includes(grant.permission)
   )
     return {
       personId: validateRecord('Id', grant.personId),
@@ -160,6 +166,7 @@ export function identify(req, config) {
       'meeting-recorder',
       'schedule-organizer',
       'evidence-custodian',
+      'meet-custodian',
       'cashier',
       'venue-result-submitter',
       'candidate-preparer',
@@ -177,9 +184,14 @@ export function identify(req, config) {
       : {}),
     get authorityApprovals() {
       return (approvals ??=
-        ['authority-registrar', 'evidence-custodian', 'cashier', 'procedure-official', 'result-publisher'].includes(
-          grant.permission,
-        ) && config.authorityApprovals
+        [
+          'authority-registrar',
+          'evidence-custodian',
+          'meet-custodian',
+          'cashier',
+          'procedure-official',
+          'result-publisher',
+        ].includes(grant.permission) && config.authorityApprovals
           ? JSON.parse(readFileSync(config.authorityApprovals, 'utf8'))
           : []);
     },

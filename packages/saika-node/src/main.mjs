@@ -9,7 +9,7 @@ import { createNodeServer } from './server.mjs';
 import { startVenueSync } from './venue-sync/service.mjs';
 import { readVenueConfig } from './venue-sync/wire.mjs';
 import { readVenueRecordKeys } from './venue-record-signatures.mjs';
-import { validateRecord } from './wire.mjs';
+import { problem, validateRecord } from './wire.mjs';
 
 function readConfiguration(filename) {
   try {
@@ -79,6 +79,19 @@ export function startNode(filename) {
   config.database = localFile('database');
   config.grants = localFile('grants');
   if (config.authorityApprovals !== undefined) config.authorityApprovals = localFile('authorityApprovals');
+  if (config.meetCloseout && config.mode === 'ACTIVE') {
+    const files = config.meetCloseout;
+    const local = (name) => {
+      if (typeof name !== 'string' || !name.trim()) throw new Error('Specify the local meet closeout files.');
+      return resolve(base, name);
+    };
+    config.meetCloseout = {
+      archiveDirectory: local(files.archiveDirectory),
+      statementFile: local(files.statementFile),
+      custodianPublicKeyFile: local(files.custodianPublicKeyFile),
+      originalFiles: (files.originalFiles ?? []).map(local),
+    };
+  }
   if (config.directorPublicationSource && config.mode === 'ACTIVE') {
     const source = config.directorPublicationSource;
     if (
@@ -125,11 +138,21 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const { values } = parseArgs({ options: { config: { type: 'string' }, 'protocol-sha256': { type: 'string' } } });
   if (!values.config) throw new Error('Usage: npm start -- --config /path/to/node.json');
   if (values['protocol-sha256'] !== undefined) requireOfficeProtocol(values['protocol-sha256']);
-  const server = startNode(values.config);
-  const stop = () => {
-    server.close();
-    server.closeIdleConnections();
-  };
-  process.once('SIGINT', stop);
-  process.once('SIGTERM', stop);
+  try {
+    if (process.stderr.isTTY) {
+      console.error('Keep this login session open while Saika Node is running. Signing out can stop this process.');
+    }
+    const server = startNode(values.config);
+    const stop = () => {
+      server.close();
+      server.closeIdleConnections();
+    };
+    process.once('SIGINT', stop);
+    process.once('SIGTERM', stop);
+  } catch (error) {
+    const { code } = problem(error).body;
+    if (code !== 'STORAGE_FAULT') throw error;
+    console.error(`${code}: ${error.message}`);
+    process.exitCode = 1;
+  }
 }

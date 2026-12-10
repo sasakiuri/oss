@@ -3,8 +3,11 @@ import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+
 import { checkEnrollment, openOfficeClient, readLocalRecord } from './office-client.mjs';
+import { readOfficeCandidate } from './result-candidate-desk.mjs';
 import { validateRecord } from './wire.mjs';
 
 function readStatus(value, publicationId, previous) {
@@ -22,11 +25,11 @@ function readStatus(value, publicationId, previous) {
   return status;
 }
 
-export async function* publicationChecks({ reader, publication, notice }) {
+export async function* publicationChecks({ reader, publication, notice, includeEdition = false }) {
   const publicationId = validateRecord('Id', publication);
   if (!reader) throw new Error('Specify a reader enrollment with --reader.');
   let lastKnown = notice ? readStatus(parseWireJson(await readLocalRecord(notice)), publicationId) : null;
-  let authority, etag;
+  let authority, etag, edition;
   let lastCheckedAt = null;
   while (true) {
     let result;
@@ -62,8 +65,17 @@ export async function* publicationChecks({ reader, publication, notice }) {
             ? response.etag
             : undefined;
       }
+      if (includeEdition && !edition) {
+        const candidate = await readOfficeCandidate(client, publicationId, true);
+        edition = validateRecord('Counter', candidate.result.plannedEdition);
+      }
       lastCheckedAt = new Date().toISOString();
-      result = { verification: 'CONFIRMED', checkedAt: lastCheckedAt, status: lastKnown };
+      result = {
+        verification: 'CONFIRMED',
+        checkedAt: lastCheckedAt,
+        status: lastKnown,
+        ...(includeEdition && { edition }),
+      };
     } catch (error) {
       // A stored notice or a pre-disconnection validator cannot establish current status on reconnect.
       etag = undefined;

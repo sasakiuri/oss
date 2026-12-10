@@ -2,6 +2,8 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+import { maxOfficialResultBytes, readOfficialResult, registeredExport } from './official-result-export.mjs';
+import { readAttemptTimetable } from './venue-attempt-timetable.mjs';
 import { verifyEntryReport } from './entry-decision-application.mjs';
 import { requireAppointment } from './authority-registry.mjs';
 import { authorityPayloadDigest as digest, containsScope, receiptScopeKey } from './procedure-validation.mjs';
@@ -28,25 +30,31 @@ function ruleBasis(dependencies) {
   return [...byKey.keys()].sort().map((key) => byKey.get(key));
 }
 
-function registers(config) {
+function registers(db, blobs, config) {
   const plans = new Map();
   for (const value of config.venueResultRegisters ?? []) {
     const { scopeId, scope, ruleDependencies, venues } = validateRecord('VenueResultRegister', value);
     requireValue(scope.meetId === config.meetId && !plans.has(scopeId), 'INVALID_VENUE_RESULT_REGISTER');
+    const timetable = value.attemptTimetable && readAttemptTimetable(db, blobs, config, value);
     const basis = ruleBasis(ruleDependencies);
     requireValue(basis.length === ruleDependencies.length, 'INVALID_RULE_BASIS');
     const byVenue = new Map(),
       assigned = new Set();
     const scopeDigest = receiptScopeKey(scope);
-    for (const { venueId, sourceEpoch, resultOwner, entryIds } of venues) {
+    for (const { venueId, sourceEpoch, resultOwner, entryIds, externalResultSource } of venues) {
       requireValue(!byVenue.has(venueId), 'DUPLICATE_RESULT_VENUE');
       for (const entryId of entryIds) {
         requireValue(!assigned.has(entryId), 'CONFLICTING_VENUE_ENTRY_ASSIGNMENT');
         assigned.add(entryId);
       }
       const ordered = [...entryIds].sort();
-      const entryDigest = 'sha256:' + createHash('sha256').update(JSON.stringify(ordered)).digest('hex');
-      byVenue.set(venueId, { venueId, sourceEpoch, resultOwner, entryDigest, ordered, entries: new Set(ordered) });
+      const entries = new Set(ordered);
+      const external = externalResultSource && registeredExport(externalResultSource, entries);
+      const rosterDigest = external
+        ? digest([ordered, external])
+        : 'sha256:' + createHash('sha256').update(JSON.stringify(ordered)).digest('hex');
+      const entryDigest = timetable ? digest([rosterDigest, value.attemptTimetable]) : rosterDigest;
+      byVenue.set(venueId, { venueId, sourceEpoch, resultOwner, entryDigest, ordered, entries, external });
     }
     const orderedVenues = [...byVenue.keys()].sort();
     const registerDigest = digest({
@@ -58,7 +66,17 @@ function registers(config) {
         return { venueId, sourceEpoch, entryDigest, ...(resultOwner && { resultOwner }) };
       }),
     });
-    plans.set(scopeId, { scopeId, scope, scopeDigest, basis, byVenue, orderedVenues, registerDigest });
+    plans.set(scopeId, {
+      scopeId,
+      scope,
+      scopeDigest,
+      basis,
+      byVenue,
+      orderedVenues,
+      registerDigest,
+      timetable,
+      filing: value.attemptTimetable,
+    });
   }
   return plans;
 }
@@ -69,7 +87,7 @@ export class VenueResults {
     this.db = db;
     this.blobs = blobs;
     this.config = config;
-    this.plans = registers(config);
+    this.plans = registers(db, blobs, config);
     if (config.mode === 'ACTIVE')
       db.exec(`
       CREATE TABLE IF NOT EXISTS venue_result_submissions(
@@ -94,6 +112,15 @@ export class VenueResults {
       CREATE TABLE IF NOT EXISTS venue_qualification_results(workspace TEXT NOT NULL, version TEXT NOT NULL,
         record TEXT NOT NULL, PRIMARY KEY(workspace,version),
         FOREIGN KEY(workspace,version) REFERENCES venue_result_versions(workspace,version)) STRICT;
+      CREATE TABLE IF NOT EXISTS venue_attempt_timetables(
+        seq INTEGER PRIMARY KEY, workspace TEXT NOT NULL, scope TEXT NOT NULL, revision TEXT NOT NULL, digest TEXT NOT NULL,
+        UNIQUE(workspace,scope,revision)) STRICT;
+      CREATE TABLE IF NOT EXISTS venue_attempt_identities(
+        workspace TEXT NOT NULL, attempt TEXT NOT NULL, entry TEXT NOT NULL, person TEXT NOT NULL, event TEXT NOT NULL,
+        PRIMARY KEY(workspace,attempt)) STRICT;
+      CREATE TABLE IF NOT EXISTS venue_result_attempts(
+        workspace TEXT NOT NULL, version TEXT NOT NULL, record TEXT NOT NULL CHECK(json_valid(record)),
+        PRIMARY KEY(workspace,version), FOREIGN KEY(workspace,version) REFERENCES venue_result_versions(workspace,version)) STRICT;
       CREATE TABLE IF NOT EXISTS venue_result_members(workspace TEXT NOT NULL, submission TEXT NOT NULL,
         entry TEXT NOT NULL, version TEXT NOT NULL, PRIMARY KEY(workspace,submission,entry),
         FOREIGN KEY(workspace,submission) REFERENCES venue_result_submissions(workspace,id),
@@ -101,6 +128,9 @@ export class VenueResults {
     `);
     if (config.mode === 'ACTIVE')
       for (const table of [
+        'venue_attempt_timetables',
+        'venue_attempt_identities',
+        'venue_result_attempts',
         'venue_result_submissions',
         'venue_entry_applications',
         'venue_record_keys',
@@ -111,6 +141,44 @@ export class VenueResults {
         for (const mutation of ['UPDATE', 'DELETE'])
           db.exec(`CREATE TRIGGER IF NOT EXISTS preserve_${table}_${mutation} BEFORE ${mutation} ON ${table}
         BEGIN SELECT RAISE(ABORT,'Immutable venue result'); END;`);
+    this.hasAttempts = !!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='venue_result_attempts'").get();
+    if (this.hasAttempts) {
+      const latest = db.prepare(
+        'SELECT revision,digest FROM venue_attempt_timetables WHERE workspace=? AND scope=? ORDER BY seq DESC LIMIT 1',
+      );
+      for (const plan of this.plans.values()) {
+        const previous = latest.get(config.workspaceId, plan.scopeId);
+        if (
+          previous &&
+          (!plan.timetable ||
+            BigInt(plan.timetable.revision) < BigInt(previous.revision) ||
+            (plan.timetable.revision === previous.revision && plan.filing.documentDigest !== previous.digest))
+        )
+          throw new Error('The result register requires its current or a later filed attempt timetable.');
+        if (!plan.timetable) continue;
+        const known = db.prepare(
+          'SELECT entry,person,event FROM venue_attempt_identities WHERE workspace=? AND attempt=?',
+        );
+        const record = config.mode === 'ACTIVE' && db.prepare('INSERT INTO venue_attempt_identities VALUES(?,?,?,?,?)');
+        for (const { slot } of plan.timetable.attempts.values()) {
+          const identity = known.get(config.workspaceId, slot.attemptId);
+          if (
+            identity &&
+            (identity.entry !== slot.entryId || identity.person !== slot.personId || identity.event !== slot.eventId)
+          )
+            throw new Error('The timetable reassigns an existing attempt to another entry, person, or event.');
+          if (!identity && record)
+            record.run(config.workspaceId, slot.attemptId, slot.entryId, slot.personId, slot.eventId);
+        }
+        if (previous?.revision !== plan.timetable.revision && config.mode === 'ACTIVE')
+          db.prepare('INSERT INTO venue_attempt_timetables(workspace,scope,revision,digest) VALUES(?,?,?,?)').run(
+            config.workspaceId,
+            plan.scopeId,
+            plan.timetable.revision,
+            plan.filing.documentDigest,
+          );
+      }
+    }
     if (config.mode === 'ACTIVE' && config.venueRecordKeys)
       this.#transaction('BEGIN IMMEDIATE', () => config.venueRecordKeys.bind(db));
     this.available = !!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='venue_result_submissions'").get();
@@ -430,11 +498,47 @@ export class VenueResults {
           'INVALID_VENUE_RESULT_ENTRY',
           422,
         );
+        const assigned = plan.timetable?.attempts.get(row.attemptId);
+        requireValue(
+          plan.timetable ? assigned?.slot.entryId === row.entryId : row.attemptId === undefined,
+          'ATTEMPT_ASSIGNMENT_REQUIRED',
+          422,
+        );
         entries.set(row.entryId, row);
         versions.add(row.resultRevisionId);
       }
     }
     requireValue(origin && sameIds(manifest.resultRevisionIds, versions), 'VENUE_RESULT_VERSIONS_UNVERIFIED');
+    let externalResult;
+    if (venue.external) {
+      const matches = manifest.artifactRefs.filter((a) => a.mediaType === 'application/xml');
+      requireValue(matches.length === 1, 'EXTERNAL_RESULT_ORIGINAL_REQUIRED', 422);
+      const file = originals.get(matches[0].digest);
+      requireValue(file.size <= maxOfficialResultBytes, 'EXTERNAL_RESULT_TOO_LARGE', 413);
+      const report = readOfficialResult(Buffer.concat([...file.chunks]), venue.external);
+      requireValue(report.documentDigest === matches[0].digest, 'STORAGE_FAULT', 503);
+      requireValue(report.rows.length === entries.size, 'EXTERNAL_RESULT_ROSTER_MISMATCH', 422);
+      for (const { entryId, reportedResult } of report.rows) {
+        const row = entries.get(entryId);
+        const q = row?.qualification;
+        requireValue(
+          row?.reportedResult === reportedResult &&
+            (!q ||
+              (q.status === 'RANKED' &&
+                q.sourceDigest === report.documentDigest &&
+                q.totalX10 === Math.round(Number(reportedResult) * 10) &&
+                q.innerTens === null &&
+                q.seriesTotalsX10 === null)),
+          'EXTERNAL_RESULT_VALUE_MISMATCH',
+          422,
+        );
+      }
+      externalResult = {
+        version: report.version,
+        documentDigest: report.documentDigest,
+        profileDigest: digest(venue.external),
+      };
+    }
     const referenced = new Set();
     for (const { qualification } of entries.values()) {
       if (qualification) referenced.add(qualification.sourceDigest);
@@ -442,11 +546,12 @@ export class VenueResults {
     for (const hash of referenced) {
       const file = originals.get(hash);
       requireValue(file && file.size > 0, 'QUALIFICATION_ORIGINAL_REQUIRED', 422);
+      if (hash === externalResult?.documentDigest) continue;
       const actual = createHash('sha256');
       for (const chunk of file.chunks) actual.update(chunk);
       requireValue('sha256:' + actual.digest('hex') === hash, 'STORAGE_FAULT', 503);
     }
-    return { origin, entries };
+    return { origin, entries, externalResult };
   }
 
   #transaction(begin, operation) {
@@ -510,11 +615,22 @@ export class VenueResults {
       'DUPLICATE_VENUE_INPUT',
       422,
     );
-    const { origin, entries } = this.#readSheets(actor, plan, venue, submissionId, manifest);
+    const { origin, entries, externalResult } = this.#readSheets(actor, plan, venue, submissionId, manifest);
     const headRow = this.head(actor, scopeId, venueId);
     const head = headRow && JSON.parse(headRow.record);
     requireValue(origin.previousSubmissionId === (head?.submissionId ?? null), 'VENUE_LINEAGE_CHANGED');
     const sameEpoch = head?.sourceEpoch === sourceEpoch;
+    if (sameEpoch) {
+      requireValue(
+        head.externalResult?.profileDigest === externalResult?.profileDigest,
+        'EXTERNAL_RESULT_SOURCE_EPOCH_REQUIRED',
+      );
+      if (externalResult)
+        requireValue(
+          BigInt(externalResult.version) > BigInt(head.externalResult.version),
+          'EXTERNAL_RESULT_VERSION_STALE',
+        );
+    }
     requireValue(
       !sameEpoch || !head.ownerAttestation || remoteOwner || keys?.isLocal(venue.resultOwner),
       'VENUE_OWNER_ATTESTATION_REQUIRED',
@@ -542,6 +658,7 @@ export class VenueResults {
       ruleDependencies: basis,
       unresolvedCaseCount: String(manifest.unresolvedCaseIds.length),
       artifactRefs: manifest.artifactRefs,
+      ...(externalResult && { externalResult }),
       confirmedByPersonId: actor.personId,
       appointmentId: actor.appointmentId,
       appointmentGeneration: actor.appointmentGeneration,
@@ -576,7 +693,8 @@ export class VenueResults {
       'SELECT record FROM venue_qualification_results WHERE workspace=? AND version=?',
     );
     const addQualification = this.db.prepare('INSERT INTO venue_qualification_results VALUES(?,?,?)');
-    for (const { entryId, resultRevisionId, reportedResult, qualification: result } of entries.values()) {
+    for (const { entryId, attemptId, resultRevisionId, reportedResult, qualification: result } of entries.values()) {
+      const attempt = plan.timetable?.attempts.get(attemptId);
       if (!insert.run(workspaceId, resultRevisionId, venueId, entryId, reportedResult).changes) {
         const old = find.get(workspaceId, resultRevisionId);
         const saved = qualification.get(workspaceId, resultRevisionId);
@@ -584,10 +702,17 @@ export class VenueResults {
           old.venue === venueId &&
             old.entry === entryId &&
             old.reported === reportedResult &&
-            isDeepStrictEqual(result, saved ? JSON.parse(saved.record) : undefined),
+            isDeepStrictEqual(result, saved ? JSON.parse(saved.record) : undefined) &&
+            attempt?.slot.attemptId === this.filedAttempt(workspaceId, resultRevisionId)?.slot.attemptId,
           'RESULT_VERSION_CONFLICT',
         );
-      } else if (result) addQualification.run(workspaceId, resultRevisionId, JSON.stringify(result));
+      } else {
+        if (result) addQualification.run(workspaceId, resultRevisionId, JSON.stringify(result));
+        if (attempt)
+          this.db
+            .prepare('INSERT INTO venue_result_attempts VALUES(?,?,?)')
+            .run(workspaceId, resultRevisionId, JSON.stringify(attempt));
+      }
       member.run(workspaceId, submissionId, entryId, resultRevisionId);
     }
     this.onSubmission?.(record, entries, actor);
@@ -611,6 +736,13 @@ export class VenueResults {
     );
     return record;
   }
+  filedAttempt(workspace, version) {
+    if (!this.hasAttempts) return undefined;
+    const row = this.db
+      .prepare('SELECT record FROM venue_result_attempts WHERE workspace=? AND version=?')
+      .get(workspace, version);
+    return row && JSON.parse(row.record);
+  }
   entry(actor, submissionId, entryId) {
     requireValue(['venue-result-submitter', 'candidate-preparer'].includes(actor.permission), 'NOT_FOUND', 404);
     const receipt = this.get(actor, submissionId);
@@ -631,6 +763,8 @@ export class VenueResults {
         .get(actor.workspaceId, result.resultRevisionId);
       if (qualified) result.qualification = JSON.parse(qualified.record);
     }
+    const attempt = result && this.filedAttempt(actor.workspaceId, result.resultRevisionId);
+    if (attempt) result.attempt = attempt;
     return validateRecord('VenueEntryFiling', { receipt, entryId, result: result ? { ...result } : null });
   }
 

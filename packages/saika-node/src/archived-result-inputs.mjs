@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: MIT
-import { ArchiveMapReader } from './archive-map-reader.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
+
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+
+import { ArchiveMapReader } from './archive-map-reader.mjs';
+import { ArchiveScopeReview, containsArchivedMember } from './archive-scope-review.mjs';
+import { compareArchivedSourceIndexes, verifyFiledSourceIndex } from './archive-source-index.mjs';
 import { requireAppointment } from './authority-registry.mjs';
 import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
@@ -13,6 +17,7 @@ const decoder =
   createHash('sha256')
     .update(readFileSync(new URL(import.meta.url)))
     .update(readFileSync(new URL('./archive-map-worker.mjs', import.meta.url)))
+    .update(readFileSync(new URL('./archive-scope-review.mjs', import.meta.url)))
     .digest('hex');
 const sheetType = 'application/vnd.saika.venue-results+json';
 
@@ -25,10 +30,18 @@ function recorder({ principalId, personId, appointmentId, appointmentGeneration 
 }
 
 export class ArchivedResultInputs {
-  constructor(db, venues, readOnly) {
+  constructor(db, venues, readOnly, quarantineLimits = { perVenue: 256, total: 1024 }) {
+    if (
+      !Number.isSafeInteger(quarantineLimits?.perVenue) ||
+      !Number.isSafeInteger(quarantineLimits?.total) ||
+      quarantineLimits.perVenue < 1 ||
+      quarantineLimits.total < quarantineLimits.perVenue
+    )
+      throw new Error('Specify positive archive quarantine limits for a venue and the whole Node.');
     this.db = db;
     this.reader = new ArchiveMapReader();
     this.venues = venues;
+    this.quarantineLimits = quarantineLimits;
     if (!readOnly)
       db.exec(`
         CREATE TABLE IF NOT EXISTS archived_result_inputs(
@@ -53,6 +66,51 @@ export class ArchivedResultInputs {
       !db.prepare("SELECT 1 FROM pragma_table_info('archived_result_inputs') WHERE name='decode_problem'").get()
     )
       db.exec('ALTER TABLE archived_result_inputs ADD COLUMN decode_problem TEXT');
+    if (
+      !readOnly &&
+      !db.prepare("SELECT 1 FROM pragma_table_info('archived_result_inputs') WHERE name='equivalence'").get()
+    )
+      db.exec('ALTER TABLE archived_result_inputs ADD COLUMN equivalence TEXT');
+    if (!readOnly)
+      db.exec(`
+      CREATE INDEX IF NOT EXISTS quarantined_archive_sources ON archived_result_inputs(workspace,venue)
+        WHERE decode_problem IS NOT NULL;
+      CREATE TABLE IF NOT EXISTS archived_source_indexes(job TEXT PRIMARY KEY REFERENCES archived_result_inputs(job), digest TEXT NOT NULL) STRICT;
+      CREATE TRIGGER IF NOT EXISTS preserve_source_index BEFORE UPDATE ON archived_source_indexes
+        BEGIN SELECT RAISE(ABORT,'Immutable archive source index'); END;
+      CREATE TRIGGER IF NOT EXISTS retain_source_index BEFORE DELETE ON archived_source_indexes
+        BEGIN SELECT RAISE(ABORT,'Immutable archive source index'); END;
+      CREATE TABLE IF NOT EXISTS archived_source_comparisons(
+        command TEXT PRIMARY KEY, job TEXT NOT NULL REFERENCES archived_result_inputs(job), comparison TEXT NOT NULL
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS archive_comparison_job ON archived_source_comparisons(job);
+      CREATE TRIGGER IF NOT EXISTS preserve_archive_comparison BEFORE UPDATE ON archived_source_comparisons
+        BEGIN SELECT RAISE(ABORT,'Immutable archive source comparison'); END;
+      CREATE TRIGGER IF NOT EXISTS retain_archive_comparison BEFORE DELETE ON archived_source_comparisons
+        BEGIN SELECT RAISE(ABORT,'Immutable archive source comparison'); END;
+      CREATE TABLE IF NOT EXISTS archived_capture_interpretations(
+        job TEXT PRIMARY KEY REFERENCES archived_result_inputs(job),source_event TEXT NOT NULL,
+        previous_interpretation TEXT
+      ) STRICT;
+      CREATE TRIGGER IF NOT EXISTS preserve_capture_reading BEFORE UPDATE ON archived_capture_interpretations
+        BEGIN SELECT RAISE(ABORT,'Immutable archive interpretation source'); END;
+      CREATE TRIGGER IF NOT EXISTS retain_capture_reading BEFORE DELETE ON archived_capture_interpretations
+        BEGIN SELECT RAISE(ABORT,'Immutable archive interpretation source'); END;
+    `);
+    this.indexFor = db
+      .prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='archived_source_indexes'")
+      .get()
+      ? db.prepare('SELECT digest FROM archived_source_indexes WHERE job=?')
+      : null;
+    this.comparisonFor = db
+      .prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='archived_source_comparisons'")
+      .get()
+      ? db.prepare('SELECT comparison FROM archived_source_comparisons WHERE job=? ORDER BY rowid DESC LIMIT 1')
+      : null;
+    this.scopeReview = new ArchiveScopeReview(db, venues, readOnly);
+    this.hasCaptureReadings = !!db
+      .prepare("SELECT 1 FROM sqlite_schema WHERE name='archived_capture_interpretations'")
+      .get();
     this.available = !!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='archived_result_inputs'").get();
   }
 
@@ -86,28 +144,65 @@ export class ArchivedResultInputs {
     );
     const content = (hash, type) => this.venues.blobs.content(workspaceId, principalId, hash, plan.scope, type);
     for (const ref of evidenceRefs) content(ref.digest);
-    check(content(sourceArtifactDigest).size > 0, 'ARCHIVED_RESULT_ORIGINAL_REQUIRED', 422);
-    return { plan, venue, file: content(recordManifestDigest, sheetType) };
+    const original = content(sourceArtifactDigest);
+    check(original.size > 0, 'ARCHIVED_RESULT_ORIGINAL_REQUIRED', 422);
+    return { original, plan, venue, file: content(recordManifestDigest, sheetType) };
   }
 
   async prepare(actor, cmd) {
-    const { file } = this.#sources(actor, cmd);
-    if (!file.size || file.size > 262144) return { issue: 'ARCHIVE_MAP_SIZE_LIMIT' };
-    const bytes = Buffer.concat([...file.chunks]);
-    check(
-      'sha256:' + createHash('sha256').update(bytes).digest('hex') === cmd.payload.recordManifestDigest,
-      'STORAGE_FAULT',
-      503,
-    );
-    return this.reader.read(bytes, actor.venueId);
+    let sourceIndexDigest;
+    const decoded = await this.reader.readSource(actor.venueId, () => {
+      const { original, file, plan } = this.#sources(actor, cmd);
+      if (!file.size || file.size > 262144) return { issue: 'ARCHIVE_MAP_SIZE_LIMIT' };
+      const bytes = Buffer.concat([...file.chunks]);
+      check(
+        'sha256:' + createHash('sha256').update(bytes).digest('hex') === cmd.payload.recordManifestDigest,
+        'STORAGE_FAULT',
+        503,
+      );
+      return {
+        bytes,
+        verifyIndex: async () => {
+          sourceIndexDigest = await verifyFiledSourceIndex(this.venues, actor, plan.scope, cmd.payload);
+        },
+        verifyMember: async () => {
+          check(await containsArchivedMember(original, bytes), 'ARCHIVE_MEMBER_NOT_IN_ORIGINAL', 422);
+        },
+      };
+    });
+    return { ...decoded, sourceIndexDigest };
   }
 
-  import(actor, cmd, bytes, { map, issue }) {
+  import(actor, cmd, bytes, { map, issue, sourceEventId, unassigned, sourceIndexDigest }) {
     const { workspaceId, meetId, scopeId, venueId, sourceEpoch } = actor;
     const { importId, sourceArtifactDigest } = cmd.payload;
     const { plan, venue } = this.#sources(actor, cmd);
     const { record, current, ruleStatus } = this.venues.currentHead(actor, plan, venue);
+    if (unassigned) {
+      this.#insertPending(actor, cmd, bytes, plan.registerDigest, record?.submissionId ?? null, digest(null), []);
+      this.scopeReview.hold(actor, cmd, unassigned);
+      this.#recordCapture(actor, cmd, unassigned.eventId);
+      return resourceRef('jobs', importId);
+    }
     if (issue) {
+      const counts = this.db
+        .prepare(
+          `SELECT count(*) AS total, count(*) FILTER (WHERE workspace=? AND venue=?) AS source
+           FROM archived_result_inputs WHERE decode_problem IS NOT NULL`,
+        )
+        .get(workspaceId, venueId);
+      if (counts.total >= this.quarantineLimits.total)
+        throw new ApiError(
+          507,
+          'ARCHIVE_NODE_QUARANTINE_LIMIT',
+          'The Node has reached its limit for unreadable archive receipts. Retain the source document and review the existing receipts.',
+        );
+      if (counts.source >= this.quarantineLimits.perVenue)
+        throw new ApiError(
+          507,
+          'ARCHIVE_VENUE_QUARANTINE_LIMIT',
+          'This venue has reached its limit for unreadable archive receipts. Retain the source document and review the existing receipts.',
+        );
       const problem = {
         code: issue,
         message:
@@ -209,35 +304,89 @@ export class ArchivedResultInputs {
         .map(({ entryId, reportedResult, qualification }) => ({ entryId, reportedResult, qualification }))
         .sort((a, b) => a.entryId.localeCompare(b.entryId)),
     );
+    this.#insertPending(actor, cmd, bytes, plan.registerDigest, record?.submissionId ?? null, meaning, rows);
+    if (cmd.payload.scopeReview) {
+      const prior = this.scopeReview.assign(actor, cmd, plan, sourceEventId);
+      const resolution = this.resolve(prior.job, 'CHANGED_MEANING', null);
+      this.db
+        .prepare('INSERT INTO archived_capture_interpretations(job,source_event,previous_interpretation) VALUES(?,?,?)')
+        .run(importId, prior.event, resolution);
+    }
+    if (sourceEventId && !cmd.payload.scopeReview) this.#recordCapture(actor, cmd, sourceEventId);
+    if (sourceIndexDigest) {
+      // A new delivery can carry unchanged file bytes after an origin reset. Hold subsequent indexes for comparison.
+      if (
+        !matchesEdition ||
+        this.db
+          .prepare(
+            'SELECT 1 FROM archived_source_indexes s JOIN archived_result_inputs i ON i.job=s.job WHERE i.workspace=? AND i.scope=? AND i.venue=? AND i.epoch=? AND i.submission=? LIMIT 1',
+          )
+          .get(workspaceId, scopeId, venueId, sourceEpoch, record?.submissionId ?? null)
+      )
+        equivalent = false;
+      this.db.prepare('INSERT INTO archived_source_indexes(job,digest) VALUES(?,?)').run(importId, sourceIndexDigest);
+    }
+    if (equivalent) this.resolve(importId, 'SAME_MEANING', record.submissionId);
+    return resourceRef('jobs', importId);
+  }
+
+  #recordCapture(actor, cmd, sourceEventId) {
+    const { workspaceId, scopeId, venueId, sourceEpoch } = actor;
+    const { importId, sourceArtifactDigest } = cmd.payload;
+    // Older editions retained the command and original bytes even when this format was unknown.
+    const previous = this.db
+      .prepare(
+        `SELECT coalesce(resolution, job) AS id FROM archived_result_inputs
+        WHERE workspace=? AND scope=? AND venue=? AND epoch=? AND job<>?
+          AND json_extract(CAST(source_command AS TEXT),'$.payload.recordManifestDigest')=?
+          AND json_extract(CAST(source_command AS TEXT),'$.payload.sourceArtifactDigest')=?
+        ORDER BY rowid DESC LIMIT 1`,
+      )
+      .get(
+        workspaceId,
+        scopeId,
+        venueId,
+        sourceEpoch,
+        importId,
+        cmd.payload.recordManifestDigest,
+        sourceArtifactDigest,
+      );
+    this.db
+      .prepare('INSERT INTO archived_capture_interpretations(job,source_event,previous_interpretation) VALUES(?,?,?)')
+      .run(importId, sourceEventId, previous?.id ?? null);
+  }
+
+  #insertPending(actor, cmd, bytes, registerDigest, submission, meaning, rows) {
+    const { workspaceId, scopeId, venueId, sourceEpoch } = actor;
     this.db
       .prepare(
         'INSERT INTO archived_result_inputs(job,command,workspace,scope,venue,epoch,register_digest,recorder,baseline,decoder,meaning,rows,source_command) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
       )
       .run(
-        importId,
+        cmd.targetId,
         cmd.commandId,
         workspaceId,
         scopeId,
         venueId,
         sourceEpoch,
-        plan.registerDigest,
+        registerDigest,
         JSON.stringify(recorder(actor)),
-        record?.submissionId ?? null,
+        submission,
         decoder,
         meaning,
         JSON.stringify(rows),
         bytes,
       );
-    if (equivalent) this.resolve(importId, 'SAME_MEANING', record.submissionId);
-    return resourceRef('jobs', importId);
   }
 
   resolve(job, status, submission, cancellation = null, reviewer = null) {
+    const resolution = randomUUID();
     this.db
       .prepare(
         'UPDATE archived_result_inputs SET resolution=?,resolution_decoder=?,status=?,submission=?,cancellation=?,reviewer=? WHERE job=? AND resolution IS NULL',
       )
-      .run(randomUUID(), decoder, status, submission, cancellation, reviewer && JSON.stringify(reviewer), job);
+      .run(resolution, decoder, status, submission, cancellation, reviewer && JSON.stringify(reviewer), job);
+    return resolution;
   }
 
   filed(record, entries) {
@@ -245,7 +394,7 @@ export class ArchivedResultInputs {
     if (!isDeepStrictEqual(record.ruleDependencies, plan.basis)) return;
     const pending = this.db
       .prepare(
-        `SELECT job,rows FROM archived_result_inputs WHERE resolution IS NULL AND
+        `SELECT job,rows FROM archived_result_inputs WHERE resolution IS NULL AND json_array_length(rows)>0 AND
       workspace=? AND scope=? AND venue=? AND epoch=? AND register_digest=?`,
       )
       .iterate(record.workspaceId, record.scopeId, record.venueId, record.sourceEpoch, plan.registerDigest);
@@ -267,25 +416,27 @@ export class ArchivedResultInputs {
     for (const job of matches) this.resolve(job, 'CHANGED_MEANING', record.submissionId);
   }
 
+  #pending(workspace, scope) {
+    if (!this.available) return [];
+    const shared = this.scopeReview.available
+      ? ` OR EXISTS(
+        SELECT 1 FROM archived_scope_holds h,json_each(h.registers) r
+        WHERE h.job=a.job AND json_extract(r.value,'$.scopeId')=$scope)`
+      : '';
+    return this.db
+      .prepare(
+        `SELECT a.job,a.venue FROM archived_result_inputs a
+      WHERE a.workspace=$workspace AND a.resolution IS NULL AND (a.scope=$scope${shared})`,
+      )
+      .iterate({ workspace, scope });
+  }
+
   pendingVenues(workspace, scope) {
-    if (!this.available) return new Set();
-    return new Set(
-      this.db
-        .prepare(
-          'SELECT DISTINCT venue FROM archived_result_inputs WHERE workspace=? AND scope=? AND resolution IS NULL',
-        )
-        .all(workspace, scope)
-        .map((r) => r.venue),
-    );
+    return new Set(Array.from(this.#pending(workspace, scope), (r) => r.venue));
   }
 
   assertResolved(workspace, scope) {
-    if (!this.available) return;
-    const pending = this.db
-      .prepare(
-        'SELECT job,venue FROM archived_result_inputs WHERE workspace=? AND scope=? AND resolution IS NULL LIMIT 1',
-      )
-      .get(workspace, scope);
+    const [pending] = this.#pending(workspace, scope);
     if (pending)
       throw new ApiError(
         409,
@@ -325,7 +476,9 @@ export class ArchivedResultInputs {
   receipt(actor, id) {
     const row = this.owned(actor, 'jobs', id);
     const { sourceArtifactDigest, recordManifestDigest, originKind } = parseWireJson(row.source_command).payload;
+    const hold = this.scopeReview.get(row.job);
     const withdrawal = row.cancellation && parseWireJson(row.cancellation).payload;
+    const comparison = this.comparisonFor?.get(row.job);
     return validateRecord('ArchivedInputReceipt', {
       workspaceId: row.workspace,
       meetId: actor.meetId,
@@ -339,6 +492,24 @@ export class ArchivedResultInputs {
       filedAtIntake: row.baseline,
       resolvedBySubmissionId: row.submission,
       receivedBy: JSON.parse(row.recorder),
+      ...(comparison && { sourceRecordComparison: JSON.parse(comparison.comparison) }),
+      ...(row.equivalence && { equivalenceReview: JSON.parse(row.equivalence).receipt }),
+      ...(hold && {
+        unassignedSource: {
+          streamId: hold.stream,
+          captureSeq: hold.seq,
+          eventDigest: hold.digest,
+          candidateScopeIds: JSON.parse(hold.registers).map((r) => r.scopeId),
+          assignment: hold.mapped
+            ? {
+                inputId: hold.mapped,
+                scopeId: hold.assigned_scope,
+                documentDigest: hold.document,
+                recorder: JSON.parse(hold.recorder),
+              }
+            : null,
+        },
+      }),
       withdrawal: withdrawal
         ? {
             reason: withdrawal.reason,
@@ -366,14 +537,29 @@ export class ArchivedResultInputs {
 
   interpretation(row, id) {
     const final = id === row.resolution;
+    const source = this.hasCaptureReadings
+      ? this.db
+          .prepare('SELECT source_event,previous_interpretation FROM archived_capture_interpretations WHERE job=?')
+          .get(row.job)
+      : undefined;
+    const hold = this.scopeReview.get(row.job);
     return validateRecord('Interpretation', {
       interpretationId: id,
-      eventId: row.job,
+      eventId: source?.source_event ?? row.job,
       decoderDigest: final ? row.resolution_decoder : row.decoder,
       status: final ? row.status : 'PENDING',
-      meaningDigest: final && !row.cancellation && !row.decode_problem ? row.meaning : null,
-      affectedScopeIds: [row.scope],
-      supersedesInterpretationId: final ? row.job : null,
+      meaningDigest:
+        final && !row.cancellation && !row.decode_problem
+          ? row.equivalence
+            ? JSON.parse(row.equivalence).meaningDigest
+            : (hold?.meaning ?? row.meaning)
+          : null,
+      affectedScopeIds: hold
+        ? final
+          ? [hold.assigned_scope]
+          : JSON.parse(hold.registers).map((r) => r.scopeId)
+        : [row.scope],
+      supersedesInterpretationId: final ? row.job : (source?.previous_interpretation ?? null),
     });
   }
 
@@ -393,7 +579,7 @@ export class ArchivedResultInputs {
       .map((r) => r.id);
   }
 
-  #checkDuplicate(actor, row, reference, submissionId) {
+  #checkDuplicate(actor, row, reference, submissionId, electronicReissue = false) {
     const paired = this.owned(actor, 'jobs', reference.inputId);
     const source = parseWireJson(row.source_command).payload;
     const other = parseWireJson(paired.source_command).payload;
@@ -401,16 +587,30 @@ export class ArchivedResultInputs {
       reference.submissionId === submissionId &&
         paired.submission === submissionId &&
         reference.sourceDigest === other.sourceArtifactDigest &&
-        reference.sourceDigest !== source.sourceArtifactDigest &&
-        source.originKind !== other.originKind &&
+        (electronicReissue
+          ? source.originKind === 'OFFLINE_MEDIA' && other.originKind === 'OFFLINE_MEDIA'
+          : source.originKind !== other.originKind) &&
         ['PAPER', 'OFFLINE_MEDIA'].includes(source.originKind) &&
         ['PAPER', 'OFFLINE_MEDIA'].includes(other.originKind) &&
         paired.register_digest === row.register_digest &&
         ['SAME_MEANING', 'CHANGED_MEANING'].includes(paired.status),
       'ARCHIVE_DUPLICATE_NOT_VERIFIED',
     );
+    const scope = this.venues.plans.get(row.scope).scope;
+    const comparison = compareArchivedSourceIndexes(
+      this.venues,
+      paired,
+      row,
+      scope,
+      this.indexFor?.get(paired.job)?.digest,
+      this.indexFor?.get(row.job)?.digest,
+    );
+    check(comparison || reference.sourceDigest !== source.sourceArtifactDigest, 'ARCHIVE_DUPLICATE_NOT_VERIFIED');
+    if (comparison && comparison.outcome !== 'SAME_RECORDS') return { meaningDigest: null, comparison };
     const pairedRows = new Map(JSON.parse(paired.rows).map((r) => [r.entryId, r]));
-    for (const expected of JSON.parse(row.rows)) {
+    const expectedRows = JSON.parse(row.rows);
+    if (electronicReissue) check(expectedRows.length === pairedRows.size, 'ARCHIVE_DUPLICATE_NOT_VERIFIED');
+    for (const expected of expectedRows) {
       const otherRow = pairedRows.get(expected.entryId);
       const filed = this.venues.entry(actor, submissionId, expected.entryId).result;
       const qualification = { ...expected.qualification, sourceDigest: reference.sourceDigest };
@@ -424,6 +624,51 @@ export class ArchivedResultInputs {
         'ARCHIVE_DUPLICATE_NOT_VERIFIED',
       );
     }
+    return { meaningDigest: paired.meaning, comparison };
+  }
+
+  reviewEquivalence(actor, cmd) {
+    const { equivalenceReview: review, ...input } = cmd.payload;
+    const row = this.owned(actor, 'jobs', input.importId);
+    check(!this.scopeReview.get(row.job), 'ARCHIVE_SCOPE_REVIEW_REQUIRED');
+    const plan = this.venues.plans.get(row.scope);
+    requireAppointment(
+      this.db,
+      actor,
+      plan.scope,
+      'ImportManualEvidence',
+      Date.now(),
+      'ARCHIVE_IMPORT_MANDATE_REQUIRED',
+    );
+    check(!row.resolution, 'ARCHIVE_IMPORT_ALREADY_RESOLVED');
+    check(
+      cmd.targetId === row.job && isDeepStrictEqual(input, parseWireJson(row.source_command).payload),
+      'ARCHIVE_IMPORT_ID_CONFLICT',
+    );
+    check(review.reason.trim(), 'ARCHIVE_COMPARISON_REASON_REQUIRED', 422);
+    const { record, current, ruleStatus } = this.venues.currentHead(actor, plan, plan.byVenue.get(actor.venueId));
+    check(
+      record &&
+        current &&
+        ruleStatus === 'MATCHED' &&
+        plan.registerDigest === row.register_digest &&
+        row.baseline === record.submissionId,
+      'ARCHIVE_REVIEW_REQUIRES_FILED_SOURCE',
+    );
+    const { meaningDigest, comparison } = this.#checkDuplicate(actor, row, review.reference, record.submissionId, true);
+    if (comparison) {
+      this.db
+        .prepare('INSERT INTO archived_source_comparisons(command,job,comparison) VALUES(?,?,?)')
+        .run(cmd.commandId, row.job, JSON.stringify(comparison));
+      if (comparison.outcome !== 'SAME_RECORDS') return resourceRef('jobs', row.job);
+    }
+    const receipt = { commandId: cmd.commandId, review, recorder: recorder(actor) };
+    this.db
+      .prepare(
+        "UPDATE archived_result_inputs SET resolution=?,resolution_decoder=?,status='SAME_MEANING',submission=?,equivalence=? WHERE job=? AND resolution IS NULL",
+      )
+      .run(randomUUID(), decoder, record.submissionId, JSON.stringify({ meaningDigest, receipt }), row.job);
+    return resourceRef('jobs', row.job);
   }
 
   cancel(actor, cmd, bytes) {
@@ -436,6 +681,7 @@ export class ArchivedResultInputs {
       Date.now(),
       'ARCHIVE_IMPORT_MANDATE_REQUIRED',
     );
+    check(!this.scopeReview.get(row.job), 'ARCHIVE_SCOPE_REVIEW_REQUIRED');
     const owner = JSON.parse(row.recorder);
     check(
       actor.principalId === owner.principalId && actor.personId === owner.personId,
@@ -453,8 +699,10 @@ export class ArchivedResultInputs {
       current && ruleStatus === 'MATCHED' && plan.registerDigest === row.register_digest,
       'ARCHIVE_REVIEW_REQUIRES_FILED_SOURCE',
     );
-    if (cmd.payload.duplicateOf) this.#checkDuplicate(actor, row, cmd.payload.duplicateOf, record.submissionId);
-    else
+    if (cmd.payload.duplicateOf) {
+      const { comparison } = this.#checkDuplicate(actor, row, cmd.payload.duplicateOf, record.submissionId);
+      check(!comparison || comparison.outcome === 'SAME_RECORDS', 'ARCHIVE_DUPLICATE_NOT_VERIFIED');
+    } else
       check(
         record.submissionId !== row.baseline &&
           JSON.parse(row.rows).every((r) => {

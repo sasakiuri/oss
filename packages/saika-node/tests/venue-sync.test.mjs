@@ -344,6 +344,59 @@ test('older retained markers are indexed by epoch and gap fills roll back with t
   assert.deepEqual(progress(), ['7', '7']);
 });
 
+test('a fresh filing notice survives reopening without crediting the missing original', (t) => {
+  const f = context(t);
+  for (const config of f.configs) {
+    for (const peer of config.venueSync.peers.values())
+      Object.assign(peer, { liveCaseNotices: true, batchCaseRegister: true });
+  }
+  const n = network(f);
+  f.submit('RecordCaseReceipt');
+  n.start();
+  const first = n.pop('record', false);
+  const next = f.command('RecordCaseReceipt');
+  next.commandId = randomUUID();
+  next.targetId = next.payload.caseId = randomUUID();
+  f.stores[0].submit(f.clerk, Buffer.from(JSON.stringify(next)));
+  n.x[0].filed();
+  n.x[0].tick();
+  const notice = n.pop('notice', false);
+  n.route(notice);
+  n.route(notice);
+  assert.equal(n.frames.length, 0);
+  assert.equal(f.stores[1].venue.frontier(f.A), 0n);
+  assert.equal(f.stores[1].db.prepare('SELECT count(*) AS n FROM venue_notice_heads').get().n, 1);
+  n.route(first);
+  n.pop('receipt');
+  n.pop('record');
+  n.pop('receipt');
+  assert.equal(f.stores[1].venue.frontier(f.A), 2n);
+  f.reopen();
+  const head = f.stores[1].db.prepare('SELECT seq,record,signed_frame FROM venue_notice_heads').get();
+  assert.equal(head.seq, 2);
+  assert.equal(JSON.parse(head.record).caseId, next.payload.caseId);
+  assert.deepEqual(Buffer.from(head.signed_frame), Buffer.from(notice.bytes));
+});
+
+test('a peer with only the batch profile can continue ordered recovery', (t) => {
+  const f = context(t);
+  Object.assign(f.configs[0].venueSync.peers.get(f.B.id), { liveCaseNotices: true, batchCaseRegister: true });
+  f.configs[1].venueSync.peers.get(f.A.id).batchCaseRegister = true;
+  const n = network(f);
+  f.submit('RecordCaseReceipt');
+  n.x[0].tick();
+  n.pop('hello');
+  n.pop('reject');
+  n.pop('hello');
+  n.pop('challenge');
+  n.pop('proof');
+  n.pop('accept');
+  n.pop('record');
+  n.pop('receipt');
+  assert.equal(f.stores[1].venue.frontier(f.A), 1n);
+  assert.equal(n.frames.length, 0);
+});
+
 test('local filing continues through thirty simulated offline minutes and during register catch-up', (t) => {
   const f = context(t);
   const n = network(f);
@@ -534,10 +587,15 @@ test('a batched register receipt commits contiguous signed filings together and 
   const withoutSecond = members.filter((_, i) => i !== 1).map((value) => value.toString('base64'));
   assert.throws(() => n.route({ ...first, bytes: Buffer.from(JSON.stringify(withoutSecond)) }), /contiguous|gap/);
   assert.equal(f.stores[1].venue.frontier(f.A), 0n);
+  const statement = f.stores[1].db.prepare('SELECT 1');
+  const pointReads = t.mock.method(Object.getPrototypeOf(statement), 'get');
   const prepare = t.mock.method(f.stores[1].db, 'prepare');
   n.route(first);
   const statements = prepare.mock.callCount();
   prepare.mock.restore();
+  const reads = pointReads.mock.callCount();
+  pointReads.mock.restore();
+  assert.ok(reads < members.length, `Made ${reads} point lookups for ${members.length} contiguous filings`);
   assert.ok(
     statements < members.length,
     `Prepared ${statements} SQL statements for ${members.length} received filings`,
@@ -564,6 +622,80 @@ test('a batched register receipt commits contiguous signed filings together and 
   f.reopen();
   assert.equal(f.stores[0].venue.ack(f.A, f.B).persistedThrough, '65');
   assert.equal(f.stores[1].venue.frontier(f.A), 65n);
+});
+
+test('receiving a signed office record and filing a waiting local receipt use one durable commit', async (t) => {
+  const f = context(t);
+  f.submit('RecordCaseReceipt');
+  const n = network(f);
+  n.start();
+  const receiver = f.stores[1];
+  const command = f.command('RecordCaseReceipt');
+  const exec = t.mock.method(receiver.db, 'exec');
+  const local = receiver.submitRequest(f.clerk, Buffer.from(JSON.stringify(command)), () => f.clerk);
+  n.pop('record');
+  const result = await local;
+  assert.equal(result.phase, 'COMMITTED');
+  assert.equal(n.pop('receipt').body.persistedThrough, '1');
+  assert.equal(exec.mock.calls.filter((call) => call.arguments[0] === 'COMMIT').length, 1);
+  exec.mock.restore();
+  f.reopen();
+  assert.equal(f.stores[1].venue.frontier(f.A), 1n);
+  assert.equal(f.stores[1].submit(f.clerk, Buffer.from(JSON.stringify(command))).replayed, true);
+});
+
+test('a failed shared office commit acknowledges neither record and both can be retried', async (t) => {
+  const f = context(t);
+  f.submit('RecordCaseReceipt');
+  const n = network(f);
+  n.start();
+  const receiver = f.stores[1];
+  receiver.db.exec(`
+    CREATE TEMP TABLE test_parent(id INTEGER PRIMARY KEY);
+    CREATE TEMP TABLE test_child(id INTEGER REFERENCES test_parent(id) DEFERRABLE INITIALLY DEFERRED);
+    CREATE TEMP TRIGGER fail_remote_commit AFTER INSERT ON venue_events BEGIN INSERT INTO test_child VALUES(1); END;
+  `);
+  const command = f.command('RecordCaseReceipt');
+  const bytes = Buffer.from(JSON.stringify(command));
+  const local = receiver.submitRequest(f.clerk, bytes, () => f.clerk);
+  const frame = n.pop('record', false);
+  assert.throws(() => n.route(frame), /FOREIGN KEY/);
+  assert.equal(n.frames.length, 0);
+  assert.equal(receiver.venue.frontier(f.A), 0n);
+  await assert.rejects(local, /FOREIGN KEY/);
+  assert.equal(receiver.db.prepare('SELECT 1 FROM commands WHERE id=?').get(command.commandId), undefined);
+
+  receiver.db.exec('DROP TRIGGER fail_remote_commit');
+  const retried = receiver.submitRequest(f.clerk, bytes, () => f.clerk);
+  n.route(frame);
+  assert.equal((await retried).replayed, false);
+  assert.equal(n.pop('receipt').body.persistedThrough, '1');
+  f.reopen();
+  assert.equal(f.stores[1].venue.frontier(f.A), 1n);
+  assert.equal(f.stores[1].submit(f.clerk, bytes).replayed, true);
+});
+
+test('a declined local filing leaves the received office record and other valid filings durable', async (t) => {
+  const f = context(t);
+  f.submit('RecordCaseReceipt');
+  const n = network(f);
+  n.start();
+  const receiver = f.stores[1];
+  const expired = f.command('RecordCaseReceipt');
+  expired.expiresAt = new Date(Date.now() - 1000).toISOString();
+  const good = f.command('RecordCaseReceipt');
+  const submit = (cmd) => receiver.submitRequest(f.clerk, Buffer.from(JSON.stringify(cmd)), () => f.clerk);
+  const local = Promise.allSettled([submit(expired), submit(good)]);
+  n.pop('record');
+  const [refused, accepted] = await local;
+  assert.equal(refused.status, 'rejected');
+  assert.equal(refused.reason.code, 'COMMAND_EXPIRED');
+  assert.equal(accepted.status, 'fulfilled');
+  assert.equal(accepted.value.phase, 'COMMITTED');
+  assert.equal(n.pop('receipt').body.persistedThrough, '1');
+  f.reopen();
+  assert.equal(f.stores[1].venue.frontier(f.A), 1n);
+  assert.equal(f.stores[1].submit(f.clerk, Buffer.from(JSON.stringify(good))).replayed, true);
 });
 
 test('an outstanding filing opens the next receipt window as soon as its predecessor is durable', (t) => {
@@ -676,6 +808,64 @@ test('a broker-reported client identity conflict quarantines its enrollment acro
     transport.close();
   }
 });
+
+test('an office with a recorded identity conflict keeps intake open and holds new authority decisions', (t) => {
+  const f = context(t, false);
+  Object.assign(f.configs[0], { nodeId: f.A.id, ownerEpoch: f.A.epoch });
+  f.reopen();
+  const actor = { ...f.clerk, permission: 'procedure-official' };
+  const issue = structuredClone(fixtures.find((v) => v.operation === 'IssueDecision').value);
+  Object.assign(issue, { workspaceId: f.workspaceId, expiresAt: new Date(Date.now() + 60000).toISOString() });
+  assert.ok(f.stores[0].supportedCommands(actor).includes('IssueDecision'));
+  f.stores[0].venue.recordIdentityConflict();
+  const check = () => {
+    assert.ok(!f.stores[0].supportedCommands(actor).includes('IssueDecision'));
+    assert.throws(() => f.stores[0].submit(actor, Buffer.from(JSON.stringify(issue))), {
+      code: 'VENUE_IDENTITY_CONFLICT',
+    });
+    assert.ok(f.stores[0].supportedCommands(f.clerk).includes('RecordCaseReceipt'));
+  };
+  check();
+  const filing = f.submit('RecordCaseReceipt');
+  delete f.configs[0].venueSync;
+  f.reopen();
+  check();
+  assert.equal(f.stores[0].result(f.clerk, filing.commandId).resultRef.id, filing.resultRef.id);
+});
+
+for (const blocked of ['hello', 'proof']) {
+  test(`a locally busy ${blocked} channel resumes as soon as transport capacity returns`, (t) => {
+    const f = context(t);
+    f.submit('RecordCaseReceipt');
+    const n = network(f);
+    const publish = n.x[0].publish;
+    let busy = true;
+    n.x[0].publish = (frame) => (busy && frame.channel.endsWith('/' + blocked) ? false : publish(frame));
+    n.x[0].tick();
+    if (blocked === 'proof') {
+      n.pop('hello');
+      n.pop('challenge');
+    }
+    assert.equal(n.frames.length, 0);
+    busy = false;
+    n.advance(1);
+    const held = n.pop(blocked, false);
+    n.advance(1999);
+    assert.equal(n.frames.length, 0);
+    n.advance(1);
+    assert.deepEqual(n.pop(blocked, false).body, held.body);
+    n.route(held);
+    if (blocked === 'hello') {
+      n.pop('challenge');
+      n.pop('proof');
+    }
+    n.pop('accept');
+    n.pop('record');
+    n.pop('receipt');
+    assert.equal(f.stores[1].venue.frontier(f.A), 1n);
+    assert.equal(f.stores[0].venue.ack(f.A, f.B).persistedThrough, '1');
+  });
+}
 
 test('a broker disconnect before and after acceptance retries the same live handshake', (t) => {
   const f = context(t);

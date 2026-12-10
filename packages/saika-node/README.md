@@ -77,13 +77,34 @@ in a JSON array in `viewer-fingerprints.json`.
 node packages/saika-node/src/book-status-display.mjs display.json
 ```
 
+For a publication issued by a Node, configure `publicationReader` with the path to its `publication-reader` enrollment file in place of `directorPublicationSource`. The display confirms the edition and current status over the enrolled HTTPS connection.
+
 Open the HTTPS address with an enrolled viewer certificate. All viewers share
 one read of the publication register every five seconds. The page shows the
 selected edition, its publication status and the current book ID when available.
 After an interruption the page labels retained values as last known. It resumes
 from its last cursor or requests a new snapshot if the generation changed,
 the requested history expired, or the viewer fell behind. Changes to the viewer
-list start a new generation. The browser receives only public booklet metadata.
+list start a new generation. Shared viewers receive the public booklet status.
+
+For individual results from a certified Director edition, file a JSON register as
+evidence in a case covering the championship or the applicable events. Set its
+`format` to `saika-certified-attempts-v1` and include the `championshipId`,
+`publicationId` and an `attempts` array. Each row gives the `attemptId`,
+`cellId`, `eventId`, `participantId` and `resultId` for one individual result in the
+certified edition. In the display configuration, set `certifiedAttemptRegister`
+to an object containing the evidence `fileId` and its lowercase `sha256`.
+In the viewer list, assign a certificate with
+`{"role":"athlete-display","fingerprint256":"<certificate SHA-256>","attemptId":"<registered UUID>"}`.
+Each assigned browser subscribes to that attempt and shows its published total
+while the selected edition is current. Withdrawal or supersession clears the
+total. The registration, edition and certificate assignment are checked on restart.
+
+Lane, Director and Vista can open this page alongside their role window. Install the viewer's
+client certificate and private key in the desktop certificate store and trust the display's CA.
+Launch the desktop app with `--results-book-display=/path/to/viewer.json`. Set `origin` in that file
+to the HTTPS origin of the display and `viewerFingerprint` to the colon-separated SHA-256 fingerprint
+of its enrolled client certificate. The desktop uses the system certificate store for mutual TLS.
 
 ## Run the service
 
@@ -117,6 +138,8 @@ file. The example reserves 1 GiB for blobs and allows one hour to finish each up
   "key": "tls/node.key",
   "grants": "grants.json",
   "blobQuotaBytes": 1073741824,
+  "blobOwnerQuotaBytes": 536870912,
+  "archiveQuarantineLimits": { "perVenue": 256, "total": 1024 },
   "uploadLifetimeMs": 3600000
 }
 ```
@@ -125,11 +148,19 @@ file. The example reserves 1 GiB for blobs and allows one hour to finish each up
 npm start --workspace=@sasakiuri/saika-node -- --config /path/to/node.json
 ```
 
-This command runs the service in the foreground. Keep the terminal
-and its login session open while the office accepts filings. Closing a Director
+This command runs the service in the foreground. At startup, the terminal reminds
+you to keep the login session open. Signing out can stop the service. Closing a Director
 window leaves the independently running Node available to other desks. Enroll each
 desk with its own account and certificate against the same Node. Clerks see the
 originals filed under their own accounts.
+
+Set `blobOwnerQuotaBytes` below the Node's `blobQuotaBytes` to leave space for other
+submitting accounts. Each account's allowance covers reserved uploads and retained bytes.
+When omitted, an account can use the Node's full allowance.
+`archiveQuarantineLimits` bounds detailed receipts for unreadable archived result maps.
+The defaults retain up to 256 such receipts per venue and 1024 across the Node.
+At either limit the submitting desk receives HTTP 507 and keeps its original for later
+review. Previously retained receipts remain available. Readable imports can still be filed.
 
 For Linux service management, the [systemd unit](./deploy/saika-node.service) runs the
 checkout from `/opt/saika` as `saika-node`. With that unit, configure an absolute database
@@ -250,6 +281,48 @@ uploads and active evidence holds. Each recorded outgoing destination has a conf
 position and a pending count at the archived cutoff. A null count, gaps or missing
 destination information call for a register review. Document retention and field resource
 release are separate responsibilities. Include the field custodian’s record in the handover.
+
+To reconcile the field custodian’s final register, file its JSON and the listed originals
+before taking the backup. Supply the digest retained independently by that custodian as
+`--field-register sha256:HEX` on both commands. File the register under meet-wide scope.
+Use `format: "saika-field-closeout-v1"`, `workspaceId`, `meetId`, and three objects
+mapping IDs to their filed document digests. In `runs`, use the run ID and its final
+RFC v3 `RunRecord`. In `claims`, use the claim ID and its final `ResourceClaim`.
+In `evidence`, use the application evidence IDs cited by the claims and the digests of
+the corresponding documents. The signed inventory lists the source and state for each
+entry, runs whose reported state differs from `ENDED`, and claims awaiting release or
+supporting documents. The field custodian confirms coverage of the register and the
+physical facts in the source documents.
+
+For formal meet closure, file the custodian's appointment instrument before taking the
+backup. For each outstanding case, use the referral ID from its recorded handover or
+file a `FiledMeetDisposition` for its current ID, revision and digest. The latter
+identifies the responsible person, remaining work, decision grounds and notification
+evidence. A transfer also identifies the next action and the receiving party's
+acceptance evidence. The archive must contain each supporting document within the
+case scope. The receiving office can file its own acceptance evidence. Use the returned upload ID as the disposition ID. Include each outstanding
+case exactly once.
+
+Add `--for-meet --dispositions-file disposition-ids.json` when signing the closeout.
+The file contains a JSON array of the disposition IDs, or `[]` if all cases are
+resolved. Keep the exact signed file, including its trailing newline. With the
+archive, its SHA-256 and the same list, `office-closeout.mjs handovers` prints the
+underlying case records. To verify the signature use `verify --for-meet` with the
+usual archive, field register, statement and key arguments.
+
+Set `meetCloseout.archiveDirectory`, `statementFile` and `custodianPublicKeyFile`
+in the Node configuration, relative to that file. If signing included separately
+collected originals, list them in `meetCloseout.originalFiles`. Enroll the appointed
+operator as `meet-custodian` for the person, appointment ID and generation. Its
+meet-wide appointment must authorize `CloseMeet`. Submit `CloseMeet` targeting the
+meet ID with the SHA-256 of the signed file, the upload ID of the authority document
+and the disposition IDs. The local authority approval binds the exact command payload,
+the authority document in `evidenceRefs`, the independently retained `archiveDigest`
+and the field custodian's `fieldRegisterDigest` (both in `sha256:HEX` format).
+The returned `meet-closures` resource records the accepted cutoff and custodian.
+An unchanged command ID retrieves the same closure after restart. An intervening
+filing requires a new archive, signature and approval. Outstanding cases retain
+their own dispositions and status.
 
 When moving an office, pass `--original FILE` for each collected electronic
 original on both commands. Signing checks that each file matches a verified
@@ -503,8 +576,14 @@ The contract also defines operations reserved for later implementation.
   returned `next` as `after` for another page. Follow the same-node `href` for details.
   Clerk notes are available through their ledger outcome and its `recordDigest`.
 
+For an authenticated command refused for access, target visibility, or unavailable capability,
+the service writes a JSON `COMMAND_REFUSED` entry to standard error. Match the response's
+`correlationId` to the entry to identify the principal, workspace, requested target, operation,
+command ID and refusal code. The service manager can retain these entries across restarts.
+
 A ledger I/O failure, full disk, or loss of write access returns HTTP 503 with
-`STORAGE_FAULT`. Check the storage volume and the service account's access. Once
+`STORAGE_FAULT`. If a SQLite storage error prevents startup, the service logs
+`STORAGE_FAULT` and the SQLite error. Check the storage volume and the service account's access. Once
 storage is available, look up the original command ID or the upload's
 `acceptedOffset` before resending the same command or remaining bytes.
 
@@ -653,8 +732,9 @@ node packages/saika-node/src/receipt-evidence.mjs clock-interval --clerk clerk.j
 
 The report includes the original UTC readings and sequence numbers. Within one
 service process, it compares the monotonic samples with UTC for each intervening
-filing accessible to the clerk. Exit status 0 reports lower and upper elapsed
-bounds in nanoseconds. Exit status 2 withholds the interval after a restart, a
+filing on that ledger for the same meet, including filings by other clerks. The
+report identifies only the two filings selected by their clerk. Exit status 0
+reports lower and upper elapsed bounds in nanoseconds. Exit status 2 withholds the interval after a restart, a
 clock discrepancy, missing timing evidence or reversed filing order. Exit status
 1 indicates a command or service error. The readings describe recording at the
 office. Use the original notice and service receipts to determine a party's deadline.
@@ -723,6 +803,9 @@ would be 512 MiB or less, the service returns `REPORT_STORAGE_CRITICAL`. Generat
 new officials' report uses the same check. Original filings can still be submitted.
 If their storage fails, verify the receipt after recovery. A failed rendering job keeps
 its reserved edition. After restoring capacity, request a new candidate and planned publication ID.
+If the ledger cannot save a job's failure, the service logs `STORAGE_FAULT` with the job ID
+and SQLite error. After recovery, look up that ID with `queue` to check the last saved state
+and revision before cancelling the job.
 
 Use a new candidate ID as the command target and a new `plannedPublicationId`. Review the input,
 then copy its `dependencyRevision` to `expectedDependencyRevision` before sending the command.
@@ -764,7 +847,11 @@ To review a correction, select its submission and entry:
 node packages/saika-node/src/venue-results-desk.mjs compare-entry --enrollment venue.json --submission SUBMISSION_UUID --entry ENTRY_UUID
 ```
 
+A meet office can register the filed timetable in `venueResultRegisters[].attemptTimetable` using its schedule case ID (`caseId`) and original JSON digest (`documentDigest`). Each scheduled slot for a registered entry identifies the person, event, entry, attempt and its UTC start and end. Include the round or cell when the result register is restricted to one. Result sheets for this register must give the matching `attemptId` for each `entryId`. The entry comparison shows the timetable revision and original slot associated with that result version. A filed schedule revision can change the times. Historical result versions retain their original slots.
+
 For a completed venue file, upload its original bytes and entry mapping with `venue-results-desk.mjs attach-source`, then use `import-source` under the venue's `ImportManualEvidence` appointment. The reviewed command binds the original and mapping digests. Identify a recovered electronic original as `OFFLINE_MEDIA` and a paper copy as `PAPER`. The mapping uses a `VenueResultSheet` for the current or succeeding edition. Each receipt covers the entries referring to that original. The upload and venue enrollments belong to the same principal. Use `input-status --job IMPORT_UUID` to retrieve the source references, recorder, matching filed submission and interpretation. The scope remains on hold while any input needs reconciliation. A later authenticated filing resolves the matching entries. The appointed importer can withdraw their own incorrect mapping with `CancelJob` and a recorded reason after another official filing addresses the same original for all its affected entries.
+
+For an unassigned return in a shared newline-delimited archive, attach the original archive and the complete unassigned `EXTERNAL_RESULT` record. Its workspace, venue and source generation must match the appointed submitter. Every result register using that source generation appears in the receipt's `unassignedSource.candidateScopeIds`. To assign the record, submit a fresh mapped import in the identified scope. Attach the same original, the corrected sheet and an `ArchivedScopeAssignment` document. Include the document as a `DOCUMENT` evidence reference and set `scopeReview.inputId` and `scopeReview.documentDigest`. The appointment must cover all affected registers. The original receipt links the review to the new input, which stays pending until the filed result agrees with the corrected sheet.
 
 If `import-source` rejects a document map with `INVALID_ARCHIVE_RESULT_MAP`, read
 `input-status --job IMPORT_ID` using the same venue enrollment. A failed import
@@ -778,6 +865,12 @@ reader returns `ARCHIVE_READER_BUSY`. Retry the same command when capacity
 becomes available. Ordinary case filing remains available.
 
 When paper and recovered electronic records cover the same entries, retain each original and its own mapping. The appointed importer can withdraw a pending duplicate with `withdraw-input`. In the `CancelJob` payload, give the comparison reason and set `duplicateOf.inputId` to the other intake job, `submissionId` to its current official filing, and `sourceDigest` to the other original's SHA-256. The office checks the source kinds, registered entries, status, reported values, totals, inner tens and series against both filings. Read the returned withdrawal and its paired source reference. Each unresolved discrepancy keeps its own review open.
+
+For a reissued electronic original, import both editions and retain their separate receipts. When the revised edition is pending, check the registered entries and their results against the current official filing. To confirm that the results match, use `import-source` with a fresh command ID, the pending import's target ID and the same input payload. Add `equivalenceReview.reason` and set `equivalenceReview.reference` to the earlier edition's `inputId`, current `submissionId` and `sourceDigest`. The office compares every mapped entry in both editions with the filing. A match records `SAME_MEANING` and the reviewer's receipt. Differences remain pending for review.
+
+An archive delivery can certify the identities of the rows in a closed-event document. Each delivery office signs an `ArchivedSourceIndex` using the Ed25519 key registered for its Node ID and epoch in `venueRecordExchange.owners`. Its document identifies the workspace, meet, filing venue, delivery, original installation and generation, semantic edition, original file digest and each natural key with its revision digest. Each row cites the byte offset, length and SHA-256 digest of its excerpt. The receiving office reads those ranges from the original before filing the index. The signature uses standard Base64 over the Ed25519 signature of the canonical wire JSON for `{ "domain": "saika.archived-results.v1/ArchivedSourceIndex", "value": document }`.
+
+Include the index digest as a `DOCUMENT` in the import command's evidence references and upload it with `venue-results-desk.mjs attach-source-index --enrollment FILE --scope FILE --command FILE --file INDEX`. File each original with its own index. Review the second delivery against the first using the existing electronic equivalence request. The receipt's `sourceRecordComparison` lists both routes and the original record digest for every matching row. A partial overlap leaves the import pending. A different installation, generation or semantic edition yields zero matching rows. The office also checks the current filed results before it can close the import as equivalent.
 
 The desk follows the recorded predecessor and shows both receipts, result versions and changed
 values. Each receipt identifies the confirming official and their appointment. For a paper
@@ -849,7 +942,26 @@ node packages/saika-node/src/result-candidate-desk.mjs issue --enrollment publis
 
 The `preliminary-issues` resource retains the issuance receipt. The document identifies itself
 as preliminary and discloses pending protest or application status without revealing the private
-filing. Record the actual official posting and any deadline determination separately.
+filing.
+
+If the adopted procedure starts a filing window at official posting, keep the issued bulletin while
+the designated display is offline. Confirm that the exact exported edition was posted at an approved
+location. Retain the location, receiving desk and actual time in the original posting evidence.
+Record an `OFFICIAL_POSTING` notice for that preliminary publication. Use the exported artifact digest,
+the approved channel, the applicable deadline policy ID and the posting officer's appointment.
+Attach the evidence using the posting officer's evidence-submitter enrollment, then submit the notice
+using their result-publisher enrollment:
+
+```sh
+node packages/saika-node/src/result-candidate-desk.mjs attach-posting --enrollment evidence.json --scope scope.json --command posting.json --file posting-proof.pdf
+node packages/saika-node/src/result-candidate-desk.mjs post --enrollment publisher.json --command posting.json
+```
+
+A scope with multiple official posting clocks can designate its preliminary edition's
+`postingNoticePolicyId`. The notice receipt identifies the signer, appointment generation, policy
+and deadline. Final certification checks the posted edition's original submissions and the filing
+window. A clock with unresolved timing uncertainty or an official-review boundary requires review.
+Replaying the notice preserves its original receipt and deadline.
 
 For each edition, retain a UTF-8 `VenueResultSheet` JSON file with media type
 `application/vnd.saika.venue-results+json`. The sheet names `workspaceId`, `meetId`, `scopeId`,
@@ -860,6 +972,24 @@ epoch also names the previous head and starts at `"1"`. Each item of `entries` r
 scheduled `entryId`, immutable `resultRevisionId` and the venue's `reportedResult` text. An
 explicit result such as DNS is preserved. Omit entries for which no result arrived. For a sheet
 over 256 KiB, split entries across files with the same edition header.
+
+For a venue receiving published ODF 2024 individual points, set the venue's
+`externalResultSource` to an `OfficialResultExportProfile`. Set `format` to
+`ODF_2024_OFFICIAL_POINTS` and register the issuer's `competitionCode`, `documentCode`,
+`source`, `feedFlag` (P for production or T for test), and the complete list of
+`competitors` with their external `code` and scheduled `entryId`. Use a new
+`sourceEpoch` to change the registered identity. To watch a file using a copy of this profile:
+
+```sh
+node packages/saika-node/src/official-result-export.mjs --profile source.json --file result.xml --watch
+```
+
+The reader displays `WAITING` with a reason while the file is incomplete and `READY`
+when it contains a complete official edition. Attach the UTF-8 XML as `application/xml`
+with the venue sheet. The server checks the original bytes against the register and each
+reported total. This profile accepts individual numerical totals only, up to 256 KiB per
+document. An accepted receipt identifies the external version and document digest. Empty,
+incomplete and conflicting submissions retain the previous accepted edition.
 
 Use the submission ID as the command target. In `SubmitVenueResult`, set `expectedMeetRevision`
 from `status` and supply the manifest's meet and venue IDs, full scheduled `entryIds`, received
@@ -1108,6 +1238,46 @@ proposal and evidence cut before issuing the decision. File each required receip
 and cite the approved circular when reconciling the office timetable. The original proposal,
 consultations and notice receipts remain available for a later review.
 
+To register a pre-start schedule with its office owner, add entries to the active Node's
+`scheduledRuns` array. Each entry contains the meet `scope` and the v3 `run` record with
+state `PLANNED`, lifecycle epoch `0` and control revision `0`. On first startup the owner
+saves that schedule in its ledger. Reopening the same configuration preserves later decisions.
+
+A postponement decision can also update a registered run. Include the office timetable
+review and a `CHANGE_LIFECYCLE` effect with action `POSTPONE` for that run. Once the
+required consultations are filed and the delegate has issued the decision, the organizer
+submits `ChangeRunLifecycle` with the decision ID, control revision and lifecycle epoch.
+The run records the new `POSTPONED` state. Serve the decision and file the revised
+timetable to confirm the remaining effect.
+
+For a cancellation, have the procedure official issue a schedule-variation decision with one
+`CHANGE_LIFECYCLE` effect with action `CANCEL` for each affected run. The appointed organizer
+submits `ChangeRunLifecycle` with the decision ID and the current lifecycle epoch and control
+revision. Read `resources/runs/{id}` to check the resulting state. The decision's application
+receipts identify the owner and resulting revision of each run. After an interruption, read
+the decision status to identify the outstanding run IDs. Include any required venue returns
+and records-custody obligations in that decision.
+
+For a cancellation involving reserved meeting rooms, adopt `officeHallReturnRule` on the
+schedule-variation policy. Set `ruleRef` to the adopted clause and `custodianKeyDigest` to
+the SHA-256 digest of the venue custodian's DER-encoded Ed25519 public key (SPKI), prefixed
+with `sha256:`. File the signed `OfficeHallBooking` as a document in the case. For every
+room in that booking, specify a manual effect with `officeHallReturn.bookingDigest` and
+`resourceId`, and cite the booking in that effect's evidence.
+
+The procedure official can obtain the outstanding request for each room with:
+
+```sh
+node packages/saika-node/src/schedule-desk.mjs hall-return --enrollment official.json --decision DECISION_ID --effect EFFECT_ID
+```
+
+Transfer the order through the venue's agreed channel. After releasing the reservation the
+custodian returns an `OfficeHallReleased` document containing the order and the release time.
+For both kinds of original the envelope has fields `value`, `publicKey` and `signature`.
+Sign the canonical wire JSON bytes of `value`; encode the SPKI key and signature as unpadded
+base64url. Attach the return document as evidence for that room's application receipt.
+The official can confirm the decision once all required receipts have been recorded.
+
 ### Record technical meeting minutes
 
 Enroll the recorder with `permission: "meeting-recorder"`, their `personId`, and
@@ -1180,6 +1350,13 @@ per verifying appointment, with `appointmentId`, `personId`, `generation` and
 `evidenceRefs`. Each appointment must authorize `ConfirmRuleManifest` and cover the
 event. The immutable registered policy and procedure records become applicable through
 that specific manifest. Templates and examples in the contracts carry no event authority.
+
+When replacing an adopted edition with changed rules, one of its verifying officials
+records the impact on existing proceedings in `verifierAttestations[].ruleChangeReview`.
+Include `previousManifestDigest`, `proposedManifestDigest`, a written `impact`, and an
+`evidenceRef` from that official's verified `evidenceRefs`. Compute each digest over
+the complete manifest with `authorityPayloadDigest`. A changed proposal requires
+its own review. The registry retains the review with the adopted revision.
 
 For an adopted `INDIVIDUAL` procedure, route the case, freeze the evidence and
 draft the proposal. Collect any advice the policy requires for that proposal. The deciding
@@ -1563,6 +1740,15 @@ and a receipt retained by the office. Compare the verified `metadata.workspaceId
 and `metadata.meetId` with the independently retained service configuration. Restore
 that configuration and confirm the original database path before restarting the service.
 
+For scheduled protection, provision an archive root on a physically independent medium and a private receipt directory that remains readable during an archive outage. Give each source ledger and archive root its own receipt directory. The custodian's media record is JSON containing absolute `sourcePath` and `archiveRoot`, distinct `sourceMedium` and `archiveMedium` identifiers, `verifiedBy` and the evidence for independence in `basis`. The command also checks the mounted filesystems. Schedule the first command every five minutes.
+
+```sh
+node packages/saika-node/src/archive.mjs protect DATABASE ARCHIVE_ROOT --storage-evidence media.json --archive-receipt RECEIPTS
+node packages/saika-node/src/archive.mjs protection-status ARCHIVE_ROOT --archive-receipt RECEIPTS
+```
+
+Each successful attempt produces a separate archive, verifies the stored database and records its SHA-256, local receipt range and contiguous position for each enrolled stream. A failed attempt returns a nonzero exit status and the last confirmed coverage. `recoveryPointAgeMs` measures the age of the last confirmed snapshot from the start of its copy. Above 300,000 milliseconds the status is `RECOVERY_POINT_OVERDUE`. An empty receipt directory yields `NO_VERIFIED_ARCHIVE`. A clock earlier than the last confirmation yields `CLOCK_UNCERTAIN`. In both cases the reported age is null.
+
 For a recovery host with a pinned office protocol SDK, retain `officeProtocolSha256`
 from the independently verified distribution’s `distribution.json`. An older distribution
 may omit this field. The current package lists its SDK modules, schema and registries with
@@ -1572,6 +1758,10 @@ restore it or start the recovery service, add `--protocol-sha256 APPROVED_DIGEST
 A mismatch stops the operation before the ledger is accessed. Check the separate digest
 of the entire distribution when installing it. Consult the authenticated capabilities
 response for the operations available in the selected profile.
+
+If a stop request cannot be recorded, the requesting client displays the venue emergency procedure reminder.
+The local service monitor emits `STOP_REQUEST_UNRECORDED` with the command and target IDs. The response retains
+the cause and its correlation ID. Equipment status still requires independent confirmation at the venue.
 
 For a published individual qualification report, retain its exported HTML digest
 and publication ID separately. Preserve the verified office distribution (including
@@ -1758,7 +1948,8 @@ submission revision. `entriesWithoutSourceDigest` identifies entries whose sourc
 unspecified. `missingSourceDigests` identifies referenced originals without a matching
 copy among the files supplied. Add `--document-sha256 HEX` to check the independently
 recorded digest of the submission sheet. Verify receipt by the office, decisions, their
-application and publication against separate records.
+application and publication against separate records. The venue sheet does not contain the
+node's command ledger. Its absence is reported in `commandHistory`.
 
 If only an issued result HTML and independent paper copies survive, inventory them locally:
 
@@ -1801,6 +1992,17 @@ stops the restore before it creates the destination. The output lists the matche
 receipt numbers in `verifiedReceipts`. Later changes to the case require separate
 reconciliation.
 
+To draft a list from the current final standings in a saved archive, run
+`archive.mjs draft-selection ARCHIVE PUBLICATION_ID ROUND_ID --sha256 LEDGER_SHA256`.
+The event's adopted selection terms set the number of places. Its rule for the named round
+sets the opening scores. The output contains the proposed `list`, the source result revisions
+in list order, and the rules used. Send the draft through the event's selection approval process.
+If the archive records a correction, review, or tie at the cutoff, resolve it before using the list.
+When a withdrawal ruling changes the list for that round, the reader waits for notice and
+application. Once confirmed, it returns the filed replacement list with state `FILED_SELECTION`,
+the decision and the digest of the approved list. `check-selection --check-current` compares the
+submitted list with that ruling. The historical rank check still uses the original final standings.
+
 To check a previously filed selection list against its issued final standings, run
 `archive.mjs check-selection ARCHIVE FILED_LIST.json --sha256 LEDGER_SHA256`. The list identifies
 the source `publicationId`, `scopeId`, `documentDigest` and the filed `entryIds`. For a fixed
@@ -1814,12 +2016,26 @@ For each entry on the submitted list, `filedResultRevisions` identifies its sour
 when the issued standings contain it. If the list names a destination in `selectionRoundId`, that
 ID must agree with any attached opening-score sheet. Conflicting round IDs require office review.
 
+A roster can identify its scheduled run in `nextRound.runId`. When an entrant withdraws,
+the original roster, replacement roster and independently filed round-status report must
+agree on that run ID. The archived ruling retains the report and both roster digests.
+For a roster naming a run, `--check-current` reports `FILED_DESTINATION_RUN_UNCONFIRMED`
+when the published ranks match but no withdrawal ruling corroborates the filed destination.
+
 With `--check-current`, the reader also checks the publication status at the
 archived cutoff. If a correction is pending or the source edition has been
 replaced, the command exits with status 2 and preserves the original assessment.
 When the replacement is a current final edition, the response also compares the same
 submitted list against its ranks and adopted selection terms. File both assessments
 with the selection review case, even if the listed entrants still match.
+
+After corrected final results are issued, a newly approved selection list for the
+same round and run can be filed with `ConfirmAdvancement`. Use the existing
+advancement ID and its current revision in `expectedAdvancementRevision`.
+Include the corrected candidate, the filed list digest and its new ruling.
+The officer needs access to both selection cases. Read an earlier selection with
+`GET /api/v3/resources/advancements/ID?revision=1`. Its recorded entries and
+source edition remain available, with the review status against the current ruling.
 
 When a selected entrant withdraws before the next round, file an eligibility case for
 the affected round. Include the signed `FiledSelectionWithdrawal`, the separate
@@ -1868,6 +2084,10 @@ A round without a matching clause requires official review.
 
 ### Check a historical interval against filed compensation papers
 
+Use `archive.mjs inspect-collection ARCHIVE CASE_ID PLAN_DIGEST --sha256 LEDGER_SHA256` to compare a filed collection plan with original envelopes imported from offline media. File the plan as an original case document with media type `application/vnd.saika.collection-plan+json`. Include its workspace, meet, plan and result register identifiers (`workspaceId`, `meetId`, `planId`, `scopeId`) and the ordered v3 `segments` array. The command inspects imports recorded after that filing. Each source artifact must be a v3 `CaptureRecord` with media type `application/vnd.saika.capture-record+json`, filed by its own registered source in the planned generation. The output retains required and supplemental segments, including segments with zero records. Exit status 2 identifies an unobserved required segment. An observed segment identifies one original and its sequence number. Checking the final sequence and gaps requires separate evidence.
+
+To review incoming offline originals while the office is running, file that plan with the scheduled `runId` and a decimal-string `revision`. On the scheduled run's configuration entry, set `collectionPlan` to `{ "caseId": "...", "planDigest": "sha256:..." }`. The filing and venue register must cover the same scope as the scheduled run. The first registration fixes the plan and the import boundary in the ledger. The appointed organizer can run `schedule-desk.mjs collection --enrollment FILE --run RUN_ID` to review required sources. Original records submitted before registration are excluded. The report includes a count of invalid typed records.
+
 Run `archive.mjs check-filed-interval ARCHIVE DECISION_ID ATTEMPT_ID INTERVAL_ID --sha256 LEDGER_SHA256`.
 Attach the frozen interval and compensation records to the historical case as
 `application/vnd.saika.filed-interval-accounting+json`. Each `FiledIntervalAccounting`
@@ -1878,9 +2098,16 @@ from the original interval. Admit the papers and their sources in the receipt or
 evidence submission and cite the accounting papers in the documentary decision.
 
 The report identifies overlaps and the two documents involved. Different interval
-originals, missing records and a separate allowance citing only the interval original
-require review. Exit status 0 records that the supplied freeze and credit papers had
+originals, missing records and a separate allowance citing the interval original or
+reusing the grounds for a freeze or elapsed credit require review. `unsupportedAllowances`
+identifies the allowance documents that need independent grounds. Exit status 0 records that the supplied freeze and credit papers had
 no overlapping portion. The command reads the archive and leaves the decision intact.
+
+For papers sharing an interval original, `balance` reports the frozen duration once
+and the sum of all filed elapsed credits. The latter splits into the distinct duration
+outside the freeze and the duplicate duration. Separate allowances keep their own
+grounds and are excluded from these totals. With no papers or conflicting interval
+originals, `balance` is `null`.
 
 ### Compare values filed with a historical ruling
 
@@ -1897,12 +2124,42 @@ Give its `entryId`, original `sourceDigest`, reported `method`, evaluation
 profile documents in the original case receipt or an `EVIDENCE` submission included in the frozen case. Cite the reading in the manual decision.
 The archive reports each value in its submitted unit.
 
+### Reproduce an assessment of an archived numerical return
+
+For a closed case with a current decision, use
+`archive.mjs export-observation-assessment ARCHIVE DECISION_ID ENTRY_ID SOURCE_DIGEST NEW_DIRECTORY --sha256 LEDGER_SHA256`.
+The archive writes `report/assessment.json` with the original observation, the rule and
+engine digests, the accepted integer or tenths value and the filed comparison readings.
+Keep the independently recorded ledger digest with the report.
+
+The issued rule must designate the device return. Its `calculationBundleDigest` identifies
+an `application/vnd.saika.archived-display-policy+json` exhibit with
+`format: "saika-archived-display-policy-v1"`, the adopted `ruleRef`, `deviceId`,
+`outputRevision`, `originSourceId`, `streamId`, `sourceGeneration`, `unit`, and a
+PEM-encoded P-256 `publicKey`. File the policy, capture envelope and original bytes
+with the readings in the frozen case.
+
+Supply the digest of the original `CaptureRecord` exhibit
+(`application/vnd.saika.capture-record+json`). Its `recordKind` is `MEASUREMENT`
+and its `payloadSchema` is `saika.archived-display-return.v1`. The envelope data
+names the original file by `originalDigest` and carries its base64 DER ECDSA/SHA-256
+`signature` over the exact filed bytes. The original JSON exhibit
+(`application/vnd.saika.archived-display-return+json`) gives `workspaceId`, `meetId`,
+`entryId`, `observationId`, the five source identifiers in the policy,
+`bindingSegmentId`, `captureSeq`, `unit` and the original `displayValue` string.
+Use exactly one decimal place for tenths and integral digits for whole points or hits.
+Any separately filed reading that claims to be the designated value must match the
+derived value, unit and adopted policy. The original numerical return itself is sufficient
+to reproduce an assessment when the ruling contains no separate transcription.
+
 ### Review filed equipment assessments
 
 To inspect the filed assessment of one equipment or software edition, run
 `archive.mjs assessment-papers ARCHIVE CASE_ID SUBJECT_DIGEST --sha256 LEDGER_SHA256`.
 Use the SHA-256 of the assessed edition, with the `sha256:` prefix. The report lists
-communication, interpretation, physical inspection and event approval independently.
+communication, interpretation, sensor inspection, calibration, physical inspection
+and event approval independently. A software report leaves any undocumented category
+marked `NO_REPORT`.
 It includes only the original receipt and party submissions in the specified case.
 For each finding, attach a `FiledAssessmentPaper` as
 `application/vnd.saika.assessment-paper+json` and its supporting original under the

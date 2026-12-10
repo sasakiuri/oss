@@ -104,6 +104,12 @@ export async function verifyFeeRegister({
             personId: appointment.personId,
             generation: appointment.generation,
             evidenceRefs: refs,
+            ruleChangeReview: {
+              previousManifestDigest: digest(previous),
+              proposedManifestDigest: digest(rules),
+              impact: 'Review the revised fee schedule and the treatment of obligations already recorded.',
+              evidenceRef: refs[0],
+            },
           },
         ],
       },

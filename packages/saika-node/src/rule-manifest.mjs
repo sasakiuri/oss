@@ -85,6 +85,17 @@ function checkClosure(manifest, policies, bundle) {
     );
   }
   for (const policy of bundle.publicationPolicies) {
+    if (policy.postingNoticePolicyId) {
+      const notice = bundle.noticePolicies.find((p) => p.policyId === policy.postingNoticePolicyId);
+      const deadline = bundle.deadlinePolicies.find((p) => p.policyId === notice?.deadlinePolicyId);
+      requireVerified(
+        policy.purpose === 'PRELIMINARY_RESULTS' &&
+          notice?.purpose === 'OFFICIAL_POSTING' &&
+          deadline?.trigger === 'OFFICIAL_POSTING' &&
+          [...notice.ruleRefs, ...deadline.ruleRefs].every((r) => isAdoptedRuleRef(manifest, r)),
+        'POSTING_POLICY_UNRESOLVED',
+      );
+    }
     if (policy.archivedSelection) {
       const openingRules = policy.archivedSelection.openingScoreRules ?? [];
       requireVerified(
@@ -212,6 +223,15 @@ function checkClosure(manifest, policies, bundle) {
         'ROSTER_RULING_AUTHORITY_REQUIRED',
       );
     }
+    if (policy.officeHallReturnRule)
+      requireVerified(
+        policy.decisionKind === 'SCHEDULE_VARIATION' &&
+          ['INDIVIDUAL', 'PANEL'].includes(policy.method) &&
+          policy.permittedEffectKinds.includes('MANUAL_OUTCOME_ONLY') &&
+          isAdoptedRuleRef(manifest, policy.officeHallReturnRule.ruleRef) &&
+          policy.ruleRefs.some((ref) => isDeepStrictEqual(ref, policy.officeHallReturnRule.ruleRef)),
+        'OFFICE_HALL_RETURN_RULE_REQUIRED',
+      );
     if (policy.officePostponementRule)
       requireVerified(
         policy.decisionKind === 'SCHEDULE_VARIATION' &&
@@ -317,7 +337,7 @@ function checkClosure(manifest, policies, bundle) {
   }
 }
 
-export function verifyManifest(db, blobs, workspace, principal, manifest, approval, now) {
+export function verifyManifest(db, blobs, workspace, principal, manifest, approval, now, previous) {
   const meet = principal.meetId;
   requireVerified(manifest.activation === 'VERIFIED_FOR_EVENT', 'RULE_ADOPTION_REQUIRED');
   requireVerified(manifest.scope.meetId === meet, 'MANIFEST_SCOPE_MISMATCH');
@@ -367,6 +387,25 @@ export function verifyManifest(db, blobs, workspace, principal, manifest, approv
       blobs.content(workspace, principal.principalId, validateRecord('EvidenceRef', ref).digest, manifest.scope);
   }
   checkFeeResolutions(db, workspace, manifest, bundle, attestations, now);
+  if (
+    previous &&
+    !isDeepStrictEqual(
+      { ...previous, revision: manifest.revision, verifiedByAppointmentIds: manifest.verifiedByAppointmentIds },
+      manifest,
+    )
+  ) {
+    const previousDigest = authorityPayloadDigest(previous);
+    const proposedDigest = authorityPayloadDigest(manifest);
+    requireVerified(
+      attestations.some(
+        ({ ruleChangeReview: review, evidenceRefs }) =>
+          review?.previousManifestDigest === previousDigest &&
+          review.proposedManifestDigest === proposedDigest &&
+          evidenceRefs.some((ref) => isDeepStrictEqual(ref, review.evidenceRef)),
+      ),
+      'RULE_CHANGE_REVIEW_REQUIRED',
+    );
+  }
   for (const digest of new Set([
     manifest.calculationBundleDigest,
     ...manifest.documents.map((item) => item.documentDigest),
@@ -494,6 +533,47 @@ export function resolvePublicationBasis(db, workspace, scope, basis, purpose) {
     procedureDigest: authorityPayloadDigest(procedurePins),
     ruleBasisDigest: authorityPayloadDigest(basis),
   };
+}
+
+// Each adopted bundle describes one result scope. A named policy resolves multiple posting clocks.
+export function resolvePostingProcedure(db, workspace, scope, basis) {
+  const matches = new Map();
+  for (const rule of basis.filter((item) => item.kind === 'RULE')) {
+    const manifest = snapshot(db, workspace, scope.meetId, 'rules', rule.id);
+    requireVerified(
+      manifest.activation === 'VERIFIED_FOR_EVENT' &&
+        manifest.revision === rule.revision &&
+        authorityPayloadDigest(manifest) === rule.digest &&
+        containsScope(manifest.scope, scope),
+      'PUBLICATION_RULE_NOT_CURRENT',
+    );
+    const bundle = readBundle(db, workspace, scope.meetId, manifest.procedureBundleDigest);
+    const preliminary = bundle.publicationPolicies.find((policy) => policy.purpose === 'PRELIMINARY_RESULTS');
+    const selectedId = preliminary?.postingNoticePolicyId;
+    const notices = selectedId ? bundle.noticePolicies.filter((n) => n.policyId === selectedId) : bundle.noticePolicies;
+    requireVerified(
+      !selectedId ||
+        notices.some(
+          (n) =>
+            n.purpose === 'OFFICIAL_POSTING' &&
+            bundle.deadlinePolicies.some((d) => d.policyId === n.deadlinePolicyId && d.trigger === 'OFFICIAL_POSTING'),
+        ),
+      'POSTING_POLICY_UNRESOLVED',
+    );
+    for (const notice of notices) {
+      if (notice.purpose !== 'OFFICIAL_POSTING') continue;
+      const deadline = bundle.deadlinePolicies.find((d) => d.policyId === notice.deadlinePolicyId);
+      if (deadline?.trigger !== 'OFFICIAL_POSTING') continue;
+      requireVerified(
+        [...notice.ruleRefs, ...deadline.ruleRefs].every((r) => isAdoptedRuleRef(manifest, r)),
+        'POSTING_POLICY_UNRESOLVED',
+      );
+      const terms = { notice, deadline };
+      matches.set(authorityPayloadDigest(terms), terms);
+    }
+  }
+  requireVerified(matches.size <= 1, 'POSTING_POLICY_UNRESOLVED');
+  return matches.values().next().value ?? null;
 }
 
 export function resolveReportPolicy(db, workspace, meet, policyId, scope) {

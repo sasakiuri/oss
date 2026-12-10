@@ -122,7 +122,10 @@ export async function openOfficeClient(filename) {
             ? ' Check the enrollment for this certificate and account before retrying.'
             : '';
         throw Object.assign(
-          new Error(`Node declined the request (HTTP ${res.statusCode}, ${value.code}).` + recovery),
+          new Error(
+            `Node declined the request (HTTP ${res.statusCode}, ${value.code}).` +
+              (value.requiredAction ? ' ' + value.requiredAction : recovery),
+          ),
           {
             status: res.statusCode,
             code: value.code,

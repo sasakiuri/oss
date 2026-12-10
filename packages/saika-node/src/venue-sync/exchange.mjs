@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT
 import { randomBytes, randomUUID } from 'node:crypto';
+
 import {
   batchCapabilityDigest,
+  batchEnabled,
+  noticeCapabilityDigest,
   capabilityDigest,
   decodeDelivery,
   digest,
@@ -23,6 +26,9 @@ export class VenueExchange {
     this.config = store.config;
     this.publish = publish;
     this.now = now;
+    this.livePeers = [...this.config.peers.values()].filter((peer) => peer.send && peer.liveCaseNotices);
+    this.latestNotice = null;
+    this.batchOnlyPeers = new Set();
     this.outgoing = new Map();
     this.incoming = new Map();
   }
@@ -32,7 +38,33 @@ export class VenueExchange {
     this.incoming.clear();
   }
 
+  filed() {
+    if (!this.livePeers.length) return;
+    const self = this.config.self;
+    const seq = this.store.highestStoredSeq(self);
+    if (!seq || this.latestNotice?.seq === String(seq)) return;
+    const event = this.store.event(self, seq);
+    this.latestNotice = { seq: String(seq), eventDigest: event.digest, record: JSON.parse(event.record) };
+  }
+
+  sendNotice(peer, state) {
+    const notice = this.latestNotice;
+    const a = state?.accept;
+    if (!notice || a?.capabilityDigest !== noticeCapabilityDigest || state.notified === notice.seq) return;
+    if (BigInt(notice.seq) < BigInt(a.fromSeq)) return;
+    const frame = encodeFrame(this.config, peer, 'notice', {
+      type: 'VenueRecord',
+      syncSessionId: a.syncSessionId,
+      windowId: a.windowId,
+      sourceStreamId: a.sourceStreamId,
+      ...notice,
+    });
+    if (this.publish(frame, 'notice')) state.notified = notice.seq;
+  }
+
   disconnect() {
+    this.batchOnlyPeers.clear();
+    this.latestNotice = null;
     for (const [peer, state] of this.outgoing) {
       if (state.accept || !this.fresh(state.hello.expiresAt)) this.outgoing.delete(peer);
       else state.lastSent = -Infinity;
@@ -76,7 +108,7 @@ export class VenueExchange {
       state = undefined;
     }
     if (!state) {
-      const next = BigInt(this.store.ack(self, peer)?.persistedThrough ?? '0') + 1n;
+      const next = this.store.nextSendSequence(self, peer);
       if (!this.store.event(self, next)) {
         if (this.store.highestStoredSeq(self) >= next) this.store.hold(self, peer, 'UNRECOVERABLE_RANGE');
         return;
@@ -90,30 +122,40 @@ export class VenueExchange {
         nonce: nonce(),
         streamIds: [this.stream(self)],
         fromSeq: String(next),
-        capabilityDigest: peer.batchCaseRegister ? batchCapabilityDigest : capabilityDigest,
+        capabilityDigest:
+          peer.liveCaseNotices && !this.batchOnlyPeers.has(peer.id)
+            ? noticeCapabilityDigest
+            : peer.batchCaseRegister
+              ? batchCapabilityDigest
+              : capabilityDigest,
         expiresAt: new Date(now + handshakeMs).toISOString(),
       };
       state = { hello, deadline: now + handshakeMs, lastSent: -Infinity };
       this.outgoing.set(peer.id, state);
     }
+    if (peer.liveCaseNotices) this.sendNotice(peer, state);
     if (now - state.lastSent < retryMs) return;
-    state.lastSent = now;
     if (state.accept) this.nextRecord(peer, state);
-    else if (state.proof) this.send(peer, 'proof', state.proof);
-    else this.send(peer, 'hello', state.hello);
+    else this.sendHandshake(peer, state, now);
+  }
+
+  sendHandshake(peer, state, now) {
+    const sent = state.proof ? this.send(peer, 'proof', state.proof) : this.send(peer, 'hello', state.hello);
+    // A locally busy channel wakes the exchange when its current publication completes.
+    state.lastSent = sent ? now : -Infinity;
   }
 
   nextRecord(peer, state) {
     const self = this.config.self,
       a = state.accept;
-    const seq = BigInt(this.store.ack(self, peer)?.persistedThrough ?? '0') + 1n;
+    const seq = this.store.nextSendSequence(self, peer);
     if (seq - BigInt(a.fromSeq) >= BigInt(windowLimit)) {
       this.outgoing.delete(peer.id);
       this.sendPending(peer, this.now());
       return;
     }
     const frames = [];
-    const count = a.capabilityDigest === batchCapabilityDigest ? windowLimit - Number(seq - BigInt(a.fromSeq)) : 1;
+    const count = batchEnabled(a.capabilityDigest) ? windowLimit - Number(seq - BigInt(a.fromSeq)) : 1;
     for (const event of this.store.eventWindow(self, seq, count)) {
       if (event.sequence !== String(seq + BigInt(frames.length))) break;
       frames.push(
@@ -140,7 +182,7 @@ export class VenueExchange {
             channel: frames[0].channel,
             bytes: Buffer.from(JSON.stringify(frames.map(({ bytes }) => Buffer.from(bytes).toString('base64')))),
           };
-    if (this.publish(delivery)) {
+    if (this.publish(delivery, peer.liveCaseNotices ? 'record' : undefined)) {
       state.lastSent = this.now();
       state.sentThrough = seq + BigInt(frames.length - 1);
     } else state.lastSent = -Infinity;
@@ -156,7 +198,7 @@ export class VenueExchange {
     if (packet.retain || packet.qos !== 1) throw new Error('Invalid venue MQTT delivery');
     const { kind, body, peer, records } = decodeDelivery(this.config, channel, bytes);
     const self = this.config.self;
-    const inbound = ['hello', 'proof', 'record'].includes(kind);
+    const inbound = ['hello', 'proof', 'record', 'notice'].includes(kind);
     if (inbound ? !peer.receive : !peer.send) return;
     const hold = inbound ? this.store.holdReason(peer, self) : this.store.holdReason(self, peer);
     if (hold) {
@@ -170,12 +212,26 @@ export class VenueExchange {
         return this.hello(peer, current, body);
       case 'proof':
         return this.proof(peer, current, body);
+      case 'notice': {
+        const a = current?.accept;
+        if (
+          !peer.liveCaseNotices ||
+          a?.capabilityDigest !== noticeCapabilityDigest ||
+          body.syncSessionId !== a.syncSessionId ||
+          body.windowId !== a.windowId ||
+          body.sourceStreamId !== a.sourceStreamId ||
+          BigInt(body.seq) < BigInt(a.fromSeq)
+        )
+          return;
+        this.store.notice(peer, body, bytes);
+        break;
+      }
       case 'record': {
         const a = current?.accept,
           delivery = records ?? [{ body, bytes }];
         if (
           !a ||
-          (records && a.capabilityDigest !== batchCapabilityDigest) ||
+          (records && !batchEnabled(a.capabilityDigest)) ||
           !delivery.every(
             ({ body: record }) =>
               record.syncSessionId === a.syncSessionId &&
@@ -208,8 +264,7 @@ export class VenueExchange {
         const transcriptDigest = digest({ hello: current.hello, challenge: body });
         if (current.proof && current.proof.transcriptDigest !== transcriptDigest) return;
         current.proof = { type: 'SyncProof', requestId: body.requestId, transcriptDigest };
-        current.lastSent = this.now();
-        this.send(peer, 'proof', current.proof);
+        this.sendHandshake(peer, current, this.now());
         break;
       }
       case 'accept': {
@@ -232,6 +287,18 @@ export class VenueExchange {
       case 'receipt':
         return this.receipt(peer, current, body, bytes);
       case 'reject': {
+        if (
+          current &&
+          !current.accept &&
+          body.requestId === current.hello.requestId &&
+          body.code === 'CAPABILITY_MISMATCH' &&
+          current.hello.capabilityDigest === noticeCapabilityDigest
+        ) {
+          this.batchOnlyPeers.add(peer.id);
+          this.outgoing.delete(peer.id);
+          this.sendPending(peer, this.now());
+          break;
+        }
         if (current && body.requestId === current.hello.requestId && holds.has(body.code))
           this.store.hold(self, peer, body.code);
         break;
@@ -255,7 +322,8 @@ export class VenueExchange {
       return;
     if (
       (body.capabilityDigest !== capabilityDigest &&
-        !(peer.batchCaseRegister && body.capabilityDigest === batchCapabilityDigest)) ||
+        !(peer.batchCaseRegister && body.capabilityDigest === batchCapabilityDigest) &&
+        !(peer.liveCaseNotices && body.capabilityDigest === noticeCapabilityDigest)) ||
       body.streamIds.length !== 1 ||
       body.streamIds[0] !== this.stream(peer)
     ) {

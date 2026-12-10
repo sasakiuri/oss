@@ -1,0 +1,148 @@
+// SPDX-License-Identifier: MIT
+import { createHash, createPublicKey, verify } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+import { compareFiledReadings } from './archive-reading-comparison.mjs';
+import { readRulingPapers } from './archive-ruling-papers.mjs';
+import { authorityPayloadDigest, isAdoptedRuleRef } from './procedure-validation.mjs';
+import { resolveIssuedProcedure } from './rule-manifest.mjs';
+import { validateRecord } from './wire.mjs';
+
+const digest = (bytes) => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
+const engineDigest = digest(readFileSync(new URL(import.meta.url)));
+
+function readExhibit(requireSource, key, type) {
+  const file = requireSource(validateRecord('Digest', key), type);
+  if (file.size > 262144) throw new Error('The assessment exhibit exceeds the wire document limit.');
+  const bytes = Buffer.concat([...file.chunks]);
+  if (digest(bytes) !== key) throw new Error('The assessment exhibit differs from its filed digest.');
+  return bytes;
+}
+
+// The source is a signed, archived numerical return. The display precision is part of the adopted policy.
+function score(value, unit) {
+  const tenths = unit === 'TENTH_POINTS';
+  if (
+    !['TENTH_POINTS', 'WHOLE_POINTS', 'HIT_COUNT'].includes(unit) ||
+    typeof value !== 'string' ||
+    !(tenths ? /^(0|[1-9][0-9]*)\.[0-9]$/ : /^(0|[1-9][0-9]*)$/).test(value) ||
+    value.length > 20
+  )
+    throw new Error('The reported value differs from the adopted scale or precision.');
+  const number = Number(value.replace('.', ''));
+  if (!Number.isSafeInteger(number)) throw new Error('The reported score exceeds the assessment range.');
+  return { scale: tenths ? 'TENTHS' : unit === 'HIT_COUNT' ? 'HIT_COUNT' : 'INTEGER', value: number };
+}
+
+export function assessArchivedObservation(db, identity, { decisionId, entryId, sourceDigest }) {
+  const { decision, current, requireSource, papers } = readRulingPapers(
+    db,
+    identity,
+    decisionId,
+    'application/vnd.saika.filed-result-reading+json',
+    'FiledResultReading',
+  );
+  const closed = db
+    .prepare(
+      `SELECT json_extract(record,'$.lifecycle') AS lifecycle FROM procedure_case_changes
+    WHERE workspace=? AND case_id=? ORDER BY revision DESC LIMIT 1`,
+    )
+    .get(identity.workspaceId, decision.proposal.caseId);
+  if (!current || closed?.lifecycle !== 'CLOSED')
+    throw new Error('Select the current issued decision in a closed case.');
+  const { manifest } = resolveIssuedProcedure(db, identity.workspaceId, identity.meetId, decision);
+  if (manifest.scoreAuthority !== 'DEVICE_REPORTED')
+    throw new Error('The issued rule does not designate the device return.');
+  const policyDigest = manifest.calculationBundleDigest;
+  const policy = parseWireJson(
+    readExhibit(requireSource, policyDigest, 'application/vnd.saika.archived-display-policy+json'),
+  );
+  if (
+    policy.format !== 'saika-archived-display-policy-v1' ||
+    !isAdoptedRuleRef(manifest, validateRecord('RuleRef', policy.ruleRef)) ||
+    ![policy.deviceId, policy.outputRevision].every((s) => typeof s === 'string' && s.trim())
+  )
+    throw new Error('The archived display policy lacks its adopted edition and source definition.');
+  for (const id of [policy.originSourceId, policy.streamId, policy.sourceGeneration]) validateRecord('Id', id);
+  const capture = validateRecord(
+    'CaptureRecord',
+    parseWireJson(readExhibit(requireSource, sourceDigest, 'application/vnd.saika.capture-record+json')),
+  );
+  const { eventDigest, ...envelope } = capture;
+  if (
+    authorityPayloadDigest(envelope) !== eventDigest ||
+    capture.workspaceId !== identity.workspaceId ||
+    capture.recordKind !== 'MEASUREMENT' ||
+    capture.payloadSchema !== 'saika.archived-display-return.v1' ||
+    capture.originSourceId !== policy.originSourceId ||
+    capture.streamId !== policy.streamId ||
+    !capture.bindingSegmentId
+  )
+    throw new Error('The filed observation is outside the adopted display source.');
+  const { originalDigest, signature } = capture.data;
+  const bytes = readExhibit(requireSource, originalDigest, 'application/vnd.saika.archived-display-return+json');
+  const key = createPublicKey(policy.publicKey);
+  if (
+    key.asymmetricKeyType !== 'ec' ||
+    key.asymmetricKeyDetails?.namedCurve !== 'prime256v1' ||
+    typeof signature !== 'string'
+  )
+    throw new Error('The archived display source requires its registered P-256 signature.');
+  const sig = Buffer.from(signature, 'base64');
+  if (sig.toString('base64') !== signature || !verify('sha256', bytes, key, sig))
+    throw new Error('The numerical return signature is invalid.');
+  const original = parseWireJson(bytes);
+  if (
+    original.workspaceId !== identity.workspaceId ||
+    original.meetId !== identity.meetId ||
+    original.entryId !== entryId ||
+    original.observationId !== capture.eventId ||
+    original.deviceId !== policy.deviceId ||
+    original.outputRevision !== policy.outputRevision ||
+    original.sourceGeneration !== policy.sourceGeneration ||
+    original.originSourceId !== capture.originSourceId ||
+    original.streamId !== capture.streamId ||
+    original.bindingSegmentId !== capture.bindingSegmentId ||
+    original.captureSeq !== capture.captureSeq ||
+    original.unit !== policy.unit
+  )
+    throw new Error('The original return and the registered observation differ.');
+  const reported = score(original.displayValue, original.unit);
+  const readings = papers.filter((r) => r.entryId === entryId && r.sourceDigest === sourceDigest);
+  const comparison = compareFiledReadings(manifest.scoreAuthority, readings);
+  if (
+    comparison.designated.some(
+      (r) => r.profileDigest !== policyDigest || r.unit !== policy.unit || r.value !== String(reported.value),
+    )
+  )
+    throw new Error('The designated reading in the issued decision differs from the original return.');
+  for (const reading of readings) requireSource(reading.profileDigest);
+  const assessment = validateRecord('AssessmentInput', {
+    disposition: 'ACCEPTED',
+    score: reported,
+    ruleFingerprint: decision.proposal.ruleManifestDigest,
+    engineDigest,
+    reason: 'The issued rule designates the signed numerical return at its recorded precision.',
+    evidenceRefs: [
+      { kind: 'DEVICE_RECORD', digest: originalDigest },
+      { kind: 'SOURCE_SNAPSHOT', digest: sourceDigest },
+      { kind: 'DOCUMENT', digest: policyDigest },
+    ],
+  });
+  return {
+    decisionId,
+    decisionRevision: decision.decisionRevision,
+    entryId,
+    manifestId: manifest.manifestId,
+    manifestRevision: manifest.revision,
+    authority: manifest.scoreAuthority,
+    ruleRef: policy.ruleRef,
+    policyDigest,
+    originalDigest,
+    original,
+    capture,
+    sourceDigest,
+    comparison,
+    assessment,
+  };
+}

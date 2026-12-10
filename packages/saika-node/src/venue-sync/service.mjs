@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { connect } from 'mqtt';
+import { VenueDataDispatch } from './dispatch.mjs';
 import { VenueExchange } from './exchange.mjs';
 import { topic } from './wire.mjs';
 
@@ -39,22 +40,47 @@ export function startVenueSync(store, connectBroker = connect) {
     closed = false,
     quarantined = false;
   const inFlight = new Map();
-  const exchange = new VenueExchange(store, ({ channel, bytes }) => {
-    if (!ready || !client.connected || inFlight.has(channel)) return false;
+  let dataInFlight;
+  const data = new VenueDataDispatch((frame) => {
+    const flight = Symbol();
+    dataInFlight = flight;
+    publish(frame, () => {
+      if (dataInFlight === flight) dataInFlight = undefined;
+    });
+  });
+
+  function publish({ channel, bytes }, completed) {
     const message = Symbol();
     inFlight.set(channel, message);
     client.publish(channel, bytes, { qos: 1, retain: false, properties: { messageExpiryInterval: 120 } }, (error) => {
       if (inFlight.get(channel) === message) inFlight.delete(channel);
+      completed?.();
       if (error && !closed) warn(error);
       schedule();
     });
+  }
+
+  const exchange = new VenueExchange(store, (frame, kind) => {
+    if (!ready || !client.connected) return false;
+    if (kind === 'notice' || kind === 'record') {
+      const accepted = data.offer(kind, frame);
+      if (accepted) schedule();
+      return accepted;
+    }
+    if (inFlight.has(frame.channel)) return false;
+    publish(frame);
     return true;
   });
   observe('CONNECTING');
   const tick = () => {
     if (ready && !closed) {
       try {
+        if (newFiling) {
+          newFiling = false;
+          exchange.filed();
+        }
         exchange.tick();
+        if (!dataInFlight) data.drain();
       } catch (error) {
         warn(error);
       }
@@ -70,7 +96,12 @@ export function startVenueSync(store, connectBroker = connect) {
       tick();
     });
   }
-  store.onEnqueue = schedule;
+  let newFiling = false;
+  store.onEnqueue = () => {
+    if (!ready) return;
+    newFiling = true;
+    schedule();
+  };
   client.on('reconnect', () => {
     retryBaseMs = Math.min(15_000, retryBaseMs * 2);
     client.options.reconnectPeriod = retryDelay();
@@ -105,6 +136,9 @@ export function startVenueSync(store, connectBroker = connect) {
     if (!closed && !quarantined) observe('DISCONNECTED');
     ready = false;
     inFlight.clear();
+    data.clear();
+    dataInFlight = undefined;
+    newFiling = false;
     exchange.disconnect();
   });
   client.on('error', warn);
@@ -131,6 +165,7 @@ export function startVenueSync(store, connectBroker = connect) {
       observe('STOPPED');
       ready = false;
       clearInterval(timer);
+      data.clear();
       exchange.reset();
       if (!quarantined) client.end(true);
     },

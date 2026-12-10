@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { reviewFiledSelection, reviewFiledOpeningScores, reviewFiledReplacement } from '../src/archived-selection.mjs';
+import {
+  draftRankedSelection,
+  reviewFiledSelection,
+  reviewFiledOpeningScores,
+  reviewFiledReplacement,
+} from '../src/archived-selection.mjs';
 
 test('a fixed-place selection audit keeps a tie at the boundary unresolved for every ordering', () => {
   const rows = [
@@ -82,4 +87,38 @@ test('checks the submitted vacancy or substitute against the original paper and 
     'SUBSTITUTE_RANK_TIED',
   );
   assert.equal(review(['a'], 'NO_SUBSTITUTION', 'REVIEW_REQUIRED').reason, 'FILING_TIME_UNRESOLVED');
+});
+
+test('a roster draft uses the issued order, result revisions and the adopted rule for its destination', () => {
+  const rows = [
+    { entryId: 'b', rank: 2, resultRevisionId: 'rev-b', reportedTotal: '91.0' },
+    { entryId: 'a', rank: 1, resultRevisionId: 'rev-a', reportedTotal: '92.1' },
+    { entryId: 'c', rank: null, resultRevisionId: 'rev-c', reportedTotal: '0.0' },
+  ];
+  const terms = {
+    places: 2,
+    openingScoreRules: [
+      { roundId: 'reset', method: 'START_AT_ZERO', ruleRef: { clause: 'A' } },
+      { roundId: 'carry', method: 'CARRY_ISSUED_TOTAL', ruleRef: { clause: 'B' } },
+    ],
+  };
+  const drafted = draftRankedSelection(rows, terms, 'carry');
+  assert.deepEqual(drafted.entryIds, ['a', 'b']);
+  assert.deepEqual(drafted.sourceRevisions, ['rev-a', 'rev-b']);
+  assert.deepEqual(drafted.nextRound.openingScores, [
+    { entryId: 'a', initialScoreX10: 921 },
+    { entryId: 'b', initialScoreX10: 910 },
+  ]);
+  assert.deepEqual(
+    draftRankedSelection(rows, terms, 'reset').nextRound.openingScores.map((r) => r.initialScoreX10),
+    [0, 0],
+  );
+  for (const [result, reason] of [
+    [draftRankedSelection(rows, terms, 'absent'), 'NO_ADOPTED_OPENING_SCORE_RULE'],
+    [draftRankedSelection(rows.slice(1), terms, 'carry'), 'INSUFFICIENT_RANKED_ENTRIES'],
+    [draftRankedSelection([...rows, { ...rows[0], entryId: 'd' }], terms, 'carry'), 'TIE_AT_CUTOFF'],
+  ]) {
+    assert.equal(result.reason, reason);
+    assert.equal(result.entryIds, undefined);
+  }
 });
