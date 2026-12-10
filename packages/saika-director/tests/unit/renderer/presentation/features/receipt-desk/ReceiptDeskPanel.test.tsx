@@ -31,6 +31,11 @@ function arrange(mode: 'ACTIVE' | 'RECOVERY') {
   fireEvent.click(screen.getByRole('button', { name: 'Connect to receipt desk' }));
 }
 beforeEach(() => vi.resetAllMocks());
+it('shows a spectator where to report a safety concern before connecting', () => {
+  render(<ReceiptDeskPanel onBack={() => {}} />);
+  expect(screen.getByText(/report a safety concern to the venue safety officer in person/i)).toBeVisible();
+  expect(service.connect).not.toHaveBeenCalled();
+});
 it('distinguishes a failed receipt lookup from an empty clerk list and identifies outstanding paper checks', async () => {
   arrange('ACTIVE');
   const empty = 'No receipts are visible to this clerk.';

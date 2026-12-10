@@ -167,6 +167,10 @@ export function ReceiptDeskPanel({ onBack }: { onBack: () => void }) {
       <div className="mx-auto max-w-4xl space-y-5 p-5">
         <p>Recording a filing acknowledges receipt. Admissibility and the decision are determined separately.</p>
         <p className="text-sm">
+          Report a safety concern to the venue safety officer in person, or ask the local desk to contact them. You can
+          do this without signing in.
+        </p>
+        <p className="text-sm">
           If the Node is unavailable, make an oral or paper filing at the designated local desk. Preserve its number,
           original statement and times for later entry.
         </p>

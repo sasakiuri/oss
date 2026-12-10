@@ -306,6 +306,33 @@ export function CaseProcedures({ session }: { session: BallotSession }) {
     setReview(null);
     setRecord(unwrap(await ballotDeskService.procedure({ context: session.context, caseId })));
   }
+  async function saveReferral(shown: ProcedureView) {
+    const current = unwrap(await ballotDeskService.procedure({ context: session.context, caseId: shown.caseId }));
+    const referral = current.referral;
+    if (!referral?.evidenceRefs || referral.referralId !== shown.referral?.referralId) {
+      setRecord(current);
+      throw new Error('The referral has changed or its evidence list is unavailable. Review the case again.');
+    }
+    const copy = {
+      caseId: current.caseId,
+      receiptNumber: current.receiptNumber,
+      referralId: referral.referralId,
+      authorityName: referral.authorityName,
+      reason: referral.reason,
+      referredAt: referral.referredAt,
+      caseRevision: referral.caseRevision,
+      evidenceRefs: referral.evidenceRefs,
+    };
+    const url = URL.createObjectURL(new Blob([JSON.stringify(copy, null, 2)], { type: 'application/json' }));
+    try {
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `referral-${referral.referralId}.json`;
+      link.click();
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
   async function openNotice(caseId: string, noticeId: string) {
     try {
       setRecord(unwrap(await ballotDeskService.procedure({ context: session.context, caseId, noticeId })));
@@ -401,6 +428,19 @@ export function CaseProcedures({ session }: { session: BallotSession }) {
       {record && (
         <>
           <ReceiptDetails record={record} />
+          {record.decisionHeadId && (
+            <>
+              <p>Issued decision · {record.decisionHeadId}</p>
+              <p>
+                Decision service · {record.deskActions.noticeState?.replaceAll('_', ' ').toLowerCase() ?? 'unrecorded'}
+              </p>
+            </>
+          )}
+          {record.referral?.evidenceRefs && (
+            <Button disabled={busy} onClick={() => void run(() => saveReferral(record))}>
+              Save referral for {record.referral.authorityName}
+            </Button>
+          )}
           <p>Case revision {record.caseRevision}</p>
           {available?.acceptedWithdrawal && <WithdrawalDetails withdrawal={available.acceptedWithdrawal} />}
           {available?.appealMeritsHandoff && (
