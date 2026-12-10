@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: MIT
-// This recipient reads only the certified booklet's public edition, status and successor ID.
+// Each certificate is bound to its publication or individual certified result.
 const bookId = document.querySelector('main').dataset.book;
+const viewId = document.querySelector('main').dataset.view;
+const individual = viewId !== bookId;
 const element = (id) => document.getElementById(id);
 const counter = (value) => typeof value === 'string' && /^(?:0|[1-9][0-9]{0,18})$/.test(value);
 const uuid = (value) => typeof value === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
+if (individual) {
+  document.title = document.querySelector('h1').textContent = 'Individual certified result';
+  element('individual').hidden = false;
+  element('attempt').textContent = viewId;
+}
 let current = null;
 let socket = null;
 let reconnect;
@@ -21,14 +28,28 @@ function draw(message) {
     : '—';
   element('head').textContent = current ? (current.headPublicationId ?? 'No current edition') : '—';
   element('revision').textContent = current?.publicationRevision ?? '—';
+  if (individual) {
+    element('cell').textContent = current?.attempt?.cellId ?? '—';
+    element('participant').textContent = current?.attempt?.participantId ?? '—';
+    element('result').textContent = current?.attempt?.resultId ?? '—';
+    element('total').textContent = current?.attempt?.totalScore ?? '—';
+  }
 }
 
 function checkState(state) {
   if (
     !counter(state.publicationRevision) ||
-    !['CURRENT', 'WITHDRAWN', 'SUPERSEDED'].includes(state.currentPublicationStatus) ||
+    !['CURRENT', 'REVIEW_REQUIRED', 'WITHDRAWN', 'SUPERSEDED'].includes(state.currentPublicationStatus) ||
     !['LIVE', 'STALE'].includes(state.freshness) ||
     state.publicationId !== bookId ||
+    (individual &&
+      (state.attempt?.attemptId !== viewId ||
+        !uuid(state.attempt.cellId) ||
+        !uuid(state.attempt.participantId) ||
+        !uuid(state.attempt.resultId) ||
+        !uuid(state.attempt.eventId) ||
+        (state.attempt.totalScore !== null &&
+          (!Number.isFinite(state.attempt.totalScore) || state.currentPublicationStatus !== 'CURRENT')))) ||
     (state.headPublicationId !== null && !uuid(state.headPublicationId))
   )
     throw new Error();
@@ -37,7 +58,7 @@ function checkState(state) {
 function snapshot(message) {
   if (
     message.schemaVersion !== '3.0' ||
-    message.viewId !== bookId ||
+    message.viewId !== viewId ||
     !uuid(message.generation) ||
     !counter(message.cursor) ||
     !counter(message.resultRevision)
@@ -50,6 +71,7 @@ function snapshot(message) {
     publicationRevision: message.publicationRevision,
     currentPublicationStatus: message.currentPublicationStatus,
     freshness: message.freshness,
+    attempt: message.data.attempt,
     publicationId: message.data.publicationId,
     headPublicationId: message.data.headPublicationId,
   };
@@ -58,7 +80,7 @@ function snapshot(message) {
 }
 
 function apply(message) {
-  if (message.viewId !== bookId || message.generation !== current.generation) throw new Error();
+  if (message.viewId !== viewId || message.generation !== current.generation) throw new Error();
   if (message.type === 'HEARTBEAT') {
     if (message.highWatermark !== current.cursor) throw new Error();
     caughtUp = true;
@@ -74,8 +96,8 @@ function apply(message) {
     message.resultRevision !== current.resultRevision ||
     message.changes.length !== 1 ||
     change.operation !== 'UPSERT' ||
-    change.entityType !== 'RESULTS_BOOK_STATUS' ||
-    change.entityId !== bookId
+    change.entityType !== (individual ? 'CERTIFIED_ATTEMPT_RESULT' : 'RESULTS_BOOK_STATUS') ||
+    change.entityId !== viewId
   )
     throw new Error();
   const state = change.data;
@@ -94,6 +116,7 @@ function apply(message) {
     currentPublicationStatus: state.currentPublicationStatus,
     headPublicationId: state.headPublicationId,
     freshness: state.freshness,
+    attempt: state.attempt,
   };
 }
 
@@ -109,12 +132,12 @@ function retry(delay, reset = false, message, checkAccess = false) {
     if (attempt !== connection) return;
     try {
       if (!current || checkAccess) {
-        const response = await fetch('/api/v3/views/' + bookId + '/snapshot', {
+        const response = await fetch('/api/v3/views/' + viewId + '/snapshot', {
           cache: 'no-store',
           signal: AbortSignal.timeout(5000),
         });
         if (attempt !== connection) return;
-        if (response.status === 403) current = null;
+        if ([403, 404].includes(response.status)) current = null;
         if (!response.ok) throw new Error();
         const initial = snapshot(await response.json());
         if (attempt !== connection) return;
@@ -135,7 +158,7 @@ function retry(delay, reset = false, message, checkAccess = false) {
         ws.send(
           JSON.stringify({
             type: 'SUBSCRIBE',
-            viewId: bookId,
+            viewId,
             generation: current.generation,
             afterCursor: current.cursor,
           }),
@@ -146,7 +169,7 @@ function retry(delay, reset = false, message, checkAccess = false) {
         try {
           if (typeof data !== 'string') throw new Error();
           const frame = JSON.parse(data);
-          if (frame.type === 'RESET_REQUIRED' && frame.viewId === bookId) {
+          if (frame.type === 'RESET_REQUIRED' && frame.viewId === viewId) {
             retry(100, true, 'Refreshing the publication register…');
             return;
           }
