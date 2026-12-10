@@ -53,6 +53,7 @@ export function EvidenceFilesPanel({
                 {new Date(file.importedAt).toLocaleString()}
               </p>
               <p>{file.statement}</p>
+              <code className="block break-all text-[10px]">File ID {file.id}</code>
               <code className="block break-all text-[10px]">SHA-256 {file.sha256}</code>
               <Button
                 size="sm"
