@@ -1,4 +1,5 @@
 import type { RulePack } from './RulePack';
+import { assertSupportedFinalCommandScript } from './validation/finalCommandScript';
 
 export class RulePackRegistry {
   private readonly packsById = new Map<string, RulePack>();
@@ -9,6 +10,8 @@ export class RulePackRegistry {
 
   register(pack: RulePack): void {
     if (this.packsById.has(pack.id)) throw new Error(`Rule Pack "${pack.id}" is already registered`);
+    const script = pack.capabilities.commands?.finalScript;
+    if (script !== undefined) assertSupportedFinalCommandScript(script);
     this.packsById.set(pack.id, pack);
   }
 
