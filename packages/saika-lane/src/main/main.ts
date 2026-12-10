@@ -5,6 +5,7 @@ import { release } from 'os';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 
+import { openPublicationWindow } from '@sasakiuri/saika-ipc/publication-window';
 import { app, BrowserWindow } from 'electron';
 
 import { createMainWindow } from '@/main/createMainWindowOptions';
@@ -69,6 +70,7 @@ function startLane(): void {
   // Reopening a window requires rebinding IPC handlers, event forwarding and window controls.
   app.whenReady().then(() => {
     mainWindow = createWindow();
+    void openPublicationWindow(mainWindow);
     createLaneApp(mainWindow, {
       userDataPath: app.getPath('userData'),
       preloadPath: join(appDir, '../preload/preload.mjs'),

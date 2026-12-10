@@ -35,6 +35,7 @@
     "license-artifacts:check": "node ../../scripts/verify-packaged-licenses.mjs --workspace=@sasakiuri/saika-vista"
   },
   "dependencies": {
+    "@sasakiuri/saika-ipc": "*",
     "@sasakiuri/saika-protocol": "*",
     "@sasakiuri/saika-updater": "*",
     "react": "^19.0.0",

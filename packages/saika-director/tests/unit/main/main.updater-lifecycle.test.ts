@@ -20,6 +20,7 @@ vi.mock('electron', () => ({
     isPackaged: false,
     getPath: () => '/tmp/director-update-test',
     requestSingleInstanceLock: () => true,
+    commandLine: { getSwitchValue: () => '' },
     whenReady: () => Promise.resolve(),
     on: (name: string, handler: (event: { preventDefault: () => void }) => void) => mocks.handlers.set(name, handler),
     quit: mocks.quit,

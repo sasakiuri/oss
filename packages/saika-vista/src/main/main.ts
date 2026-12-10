@@ -2,6 +2,7 @@
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { openPublicationWindow } from '@sasakiuri/saika-ipc/publication-window';
 import { app, BrowserWindow, dialog, nativeTheme, powerMonitor, screen } from 'electron';
 
 import { VISTA_CHANNEL } from '../shared/ipcChannels';
@@ -59,6 +60,7 @@ function createOperator(): void {
     operator = null;
   });
   loadRenderer(operator);
+  void openPublicationWindow(operator);
 }
 
 /** Asks the operator window, while it is open, to reload its state. */
