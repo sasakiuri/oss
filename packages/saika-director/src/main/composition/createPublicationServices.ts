@@ -157,10 +157,13 @@ export function createPublicationServices({
     estInspectionStartService,
     backupCaptureReadiness,
   ]);
-  const verifiedResultPublicationReadiness = new VerifiedResultPublicationReadiness(resultVerificationService);
+  const verifiedResultPublicationReadiness = new VerifiedResultPublicationReadiness(
+    resultVerificationService,
+    (id, scope) => publicationReviewPolicies.profileIssue(id, scope),
+  );
   const resultPublicationReadiness = new GuardedResultPublicationReadiness(verifiedResultPublicationReadiness, [
-    new OptionalResultPublicationBlocker(
-      new ObservationReviewPublicationBlocker(observationReviewService),
+    new ObservationReviewPublicationBlocker(
+      observationReviewService,
       (eventId, scope) => publicationReviewPolicies.get(eventId, scope).effectiveSettings.requireObservationReviews,
     ),
     new OptionalResultPublicationBlocker(

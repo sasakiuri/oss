@@ -54,6 +54,39 @@ describe('ResultsListPrintScreen', () => {
   });
 
   it.each([
+    ['DRAFT', 'REFERENCE RESULTS ONLY'],
+    ['OFFICIAL', 'REFERENCE RESULTS ONLY — PUBLICATION UNDER REVIEW'],
+  ] as const)('prints the reference restriction for a %s list', async (status, label) => {
+    mockQualificationResponses();
+    vi.mocked(championshipService.getParticipants).mockResolvedValueOnce(
+      ok({
+        participants: [
+          {
+            id: 'participant-1',
+            playerName: 'Athlete One',
+            familyName: 'One',
+            affiliation: 'Club',
+            logoPath: null,
+            sortOrder: 0,
+            startNumber: '101',
+            issfId: null,
+            nationCode: 'JPN',
+            gender: 'F',
+            entryStatus: 'DNS',
+            teamId: null,
+            teamName: null,
+          },
+        ],
+      }),
+    );
+    vi.mocked(resultPublicationService.getStatus).mockResolvedValueOnce(
+      ok({ status, referenceOnly: true, publicationCurrent: false, openProtestReferences: [] }) as never,
+    );
+    render(<ResultsListPrintScreen config={{ type: 'results-list-print', eventId: EVENT_ID }} />);
+    expect(await screen.findByText(label)).toBeInTheDocument();
+  });
+
+  it.each([
     ['results', () => vi.mocked(resultsService.getByEvent)],
     ['participants', () => vi.mocked(championshipService.getParticipants)],
     ['firing-point assignments', () => vi.mocked(championshipService.getFiringPointAssignments)],

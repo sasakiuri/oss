@@ -103,6 +103,12 @@ import { migration104TeamRosterRequests } from './104_team_roster_requests';
 import { migration105ResultsBookTransfers } from './105_results_book_transfers';
 import { migration107FiledQualificationEntryStatuses } from './107_filed_qualification_entry_statuses';
 import { migration108ApprovedTeamRosters } from './108_approved_team_rosters';
+import { migration109ReferenceResultsBooks } from './109_reference_results_books';
+import { migration112PendingObservationOriginals } from './112_pending_observation_originals';
+import { migration114RegistrationOriginals } from './114_registration_originals';
+import { migration113FinalPlacingReturns } from './113_final_placing_returns';
+import { migration111ArchivedOriginalConflictFilings } from './111_archived_original_conflict_filings';
+import { migration110QualificationSourceAssignments } from './110_qualification_source_assignments';
 import { migration106ResultsBookAwards } from './106_results_book_awards';
 import type { Migration } from './Migration';
 
@@ -213,4 +219,10 @@ export const allMigrations: Migration[] = [
   migration106ResultsBookAwards,
   migration107FiledQualificationEntryStatuses,
   migration108ApprovedTeamRosters,
+  migration109ReferenceResultsBooks,
+  migration110QualificationSourceAssignments,
+  migration111ArchivedOriginalConflictFilings,
+  migration112PendingObservationOriginals,
+  migration113FinalPlacingReturns,
+  migration114RegistrationOriginals,
 ];

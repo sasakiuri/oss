@@ -173,6 +173,34 @@ describe('continuous backup capture', () => {
     expect(f.captureSource).toHaveBeenCalledTimes(2);
   });
 
+  it('continues reporting a rejected stable file until the file changes', async () => {
+    const f = setup();
+    await f.service.start('event', 1000);
+    await vi.advanceTimersByTimeAsync(1000);
+    f.setSource(snapshot('incomplete'));
+    f.captureSource.mockImplementation(() => {
+      throw new Error('Invalid file');
+    });
+
+    const rejected = { state: 'ERROR', error: 'Invalid file', sourceId: 'saved-source' };
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(f.service.status('event')).toMatchObject(rejected);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(f.service.status('event')).toMatchObject(rejected);
+
+    f.setSource(snapshot('corrected'));
+    f.captureSource.mockReturnValue({ sourceId: 'corrected-source' });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(f.service.status('event')).toMatchObject({ state: 'WAITING', sourceId: 'saved-source' });
+    f.read.mockRejectedValueOnce(new Error('File unavailable'));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(f.service.status('event').error).toBe('File unavailable');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(f.service.status('event').state).toBe('WAITING');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(f.service.status('event')).toMatchObject({ state: 'READY', error: null, sourceId: 'corrected-source' });
+  });
+
   it('discards an in-flight read after stop and rejects stale run controls', async () => {
     const f = setup();
     const started = await f.service.start('event', 1000);

@@ -209,6 +209,8 @@ export class DirectorMqttService {
         this.callbacks.onQualificationRecoveryStateObserved?.(state, payloadJson),
       onQualificationRecoveryShotObserved: (shot, payloadJson) =>
         this.callbacks.onQualificationRecoveryShotObserved?.(shot, payloadJson),
+      isRegisteredEvidenceSource: (id, lane) => this.state.getCompetition(id)?.laneIds.includes(lane) ?? false,
+      onPendingObservation: (input) => this.callbacks.onPendingObservation?.(input),
       onShotObservationEvidenceObserved: (evidence, payloadJson) =>
         this.callbacks.onShotObservationEvidenceObserved?.(evidence, payloadJson),
       onAcknowledgement: (topic, acknowledgement) => this.commandDispatcher.acknowledge(topic, acknowledgement),

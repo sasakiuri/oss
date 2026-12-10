@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { z } from 'zod';
 import { parseMqttTopic, type ParsedMqttTopic, type ParsedMqttTopicOf } from '@sasakiuri/saika-protocol/topics';
 import { CommandAcknowledgementSchema, type CommandAcknowledgement } from '@sasakiuri/saika-protocol/Acknowledgement';
 import { CompetitionShootOffShotPayloadSchema } from '@sasakiuri/saika-protocol/CompetitionShootOffShot';
@@ -36,6 +37,16 @@ type LaneScopedTopic = Exclude<ParsedMqttTopic, CompetitionScopedTopic>;
 interface PayloadSchema<T> {
   safeParse(value: unknown): { success: true; data: T } | { success: false; error: Error };
 }
+
+// Routing fields remain independently checkable when the body of an archived document is unreadable.
+const archiveHeader = z.object({
+  laneId: z.string().optional(),
+  competitionId: z.string().optional(),
+  competition: z.object({ competitionId: z.string().optional() }).nullish(),
+  sessionId: z.unknown().optional(),
+  evidenceVersion: z.unknown().optional(),
+  payloadSchema: z.string().optional(),
+});
 
 /** A retained state topic: the payload schema, its log label and the snapshot field it fills. */
 interface StateTopic<Field extends string, State> {
@@ -100,7 +111,9 @@ interface DirectorMqttReceiverCallbacks extends Pick<
   | 'onQualificationRecoveryStateObserved'
   | 'onQualificationRecoveryShotObserved'
   | 'onShotObservationEvidenceObserved'
+  | 'onPendingObservation'
 > {
+  isRegisteredEvidenceSource?: (competitionId: string, laneId: string) => boolean;
   onHardwareState: (state: HardwareStatePayload) => void;
   onCompetitionState: (state: CompetitionStatePayload) => void;
   onCompetitionCleared: (competitionId: string) => void;
@@ -247,11 +260,44 @@ export class DirectorMqttReceiver {
         return;
       }
       case 'competitionShotObservation': {
-        const evidence = this.parsePayload(ShotObservationEvidencePayloadSchema, payload, 'shot observation evidence');
-        if (!evidence || evidence.laneId !== laneId || evidence.competition?.competitionId !== competitionId) return;
-        this.callbacks.onShotObservationEvidenceObserved?.(evidence, payload.toString('utf8'));
+        this.readCompetitionEvidence(competitionId, laneId, payload);
       }
     }
+  }
+
+  private readCompetitionEvidence(competitionId: string, laneId: string, bytes: Buffer): void {
+    let value: unknown;
+    try {
+      value = JSON.parse(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes));
+    } catch {
+      this.callbacks.onDebugLog('Ignored invalid JSON for shot observation evidence');
+    }
+    const decoded = ShotObservationEvidencePayloadSchema.safeParse(value);
+    if (decoded.success) {
+      if (decoded.data.laneId === laneId && decoded.data.competition?.competitionId === competitionId)
+        this.callbacks.onShotObservationEvidenceObserved?.(decoded.data, bytes.toString('utf8'));
+      return;
+    }
+    if (value !== undefined) this.callbacks.onDebugLog('Unrecognized shot observation evidence');
+    const id = ShotObservationEvidencePayloadSchema.shape.laneId;
+    if (!id.safeParse(competitionId).success || !id.safeParse(laneId).success) return;
+    const header = archiveHeader.safeParse(value).data;
+    if (header?.laneId !== undefined && header.laneId !== laneId) return;
+    if (header?.competitionId !== undefined && header.competitionId !== competitionId) return;
+    if (header?.competition?.competitionId !== undefined && header.competition.competitionId !== competitionId) return;
+    const scopedDocument = header?.laneId === laneId && header.competition?.competitionId === competitionId;
+    if (!scopedDocument && !this.callbacks.isRegisteredEvidenceSource?.(competitionId, laneId)) return;
+    this.callbacks.onPendingObservation?.({
+      competitionId,
+      laneId,
+      sessionId: id.safeParse(header?.sessionId).data ?? null,
+      reason:
+        (typeof header?.evidenceVersion === 'number' && header.evidenceVersion !== 1) ||
+        header?.payloadSchema !== undefined
+          ? 'UNKNOWN_FORMAT'
+          : 'UNREADABLE_RECORD',
+      bytes,
+    });
   }
 
   private handleRetainedClear(parsed: CompetitionScopedTopic): void {

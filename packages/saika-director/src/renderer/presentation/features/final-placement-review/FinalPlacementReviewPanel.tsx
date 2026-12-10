@@ -3,10 +3,11 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { finalPlacementReviewService } from '@/renderer/services';
 import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
 import { errorMessage, unwrap } from '@/renderer/services/serviceError';
-import type { FinalPlacementReviewStatusDto } from '@/shared/ipc/contracts';
+import type { FiledPlacingReturn, FinalPlacementReviewStatusDto } from '@/shared/ipc/contracts';
 import { Button } from '../shared/common/Button';
 import { Modal } from '../shared/common/Modal';
 import { fullWidthInputClass } from '@/renderer/presentation/features/shared/common/formClasses';
+import { formatScoreAdjustment } from '../shared/scoring/scoreFormatting';
 import { InlineError } from '../shared/common/InlineError';
 
 interface FinalPlacementReviewPanelProps {
@@ -18,6 +19,13 @@ interface FinalPlacementReviewPanelProps {
 
 export function FinalPlacementReviewPanel({ eventId, eventName, onClose, onChanged }: FinalPlacementReviewPanelProps) {
   const [status, setStatus] = useState<FinalPlacementReviewStatusDto | null>(null);
+  const [register, setRegister] = useState<{
+    attachments: { id: string; fileName: string }[];
+    branches: FiledPlacingReturn[];
+  } | null>(null);
+  const [attachmentId, setAttachmentId] = useState('');
+  const [selectedId, setSelectedId] = useState('');
+  const selectedReturn = register?.branches.find((row) => row.id === selectedId);
   const [ranks, setRanks] = useState<Record<string, string>>({});
   const [ruleReference, setRuleReference] = useState('6.17');
   const [statement, setStatement] = useState('Final placements reviewed against elimination and shoot-off history');
@@ -33,6 +41,9 @@ export function FinalPlacementReviewPanel({ eventId, eventName, onClose, onChang
     try {
       const loaded = unwrap(await finalPlacementReviewService.getStatus({ eventId }));
       setStatus(loaded);
+      setRegister(null);
+      setSelectedId('');
+      setAttachmentId('');
       setRanks(
         Object.fromEntries(
           loaded.results
@@ -53,6 +64,7 @@ export function FinalPlacementReviewPanel({ eventId, eventName, onClose, onChang
 
   const restoreSourceRanks = useCallback(() => {
     if (!status) return;
+    setSelectedId('');
     setRanks(
       Object.fromEntries(
         status.results
@@ -61,6 +73,41 @@ export function FinalPlacementReviewPanel({ eventId, eventName, onClose, onChang
       ),
     );
   }, [status]);
+
+  function chooseReturn(branch: FiledPlacingReturn | undefined) {
+    setSelectedId(branch?.id ?? '');
+    if (!status) return;
+    const proposed = new Map(branch?.paper.rows.map((row) => [row.resultId, row.rank]));
+    setRanks(
+      Object.fromEntries(status.results.map((row) => [row.participantId, String(proposed.get(row.id) ?? row.rank)])),
+    );
+    if (branch) setRuleReference(branch.paper.ruleReference);
+  }
+
+  async function openReturns() {
+    await run(async () => {
+      const data = unwrap(await finalPlacementReviewService.getPlacingReturns({ eventId }));
+      setRegister(data);
+      const current = data.branches.find((branch) => branch.id === status?.currentReview?.placingReturnId);
+      if (current) chooseReturn(current);
+    }, 'Failed to load supplementary returns');
+  }
+
+  async function fileReturn() {
+    if (!status || !attachmentId) return;
+    await run(async () => {
+      const branch = unwrap(
+        await finalPlacementReviewService.filePlacingReturn({
+          eventId,
+          fileId: attachmentId,
+          scoringRevision: status.scoringRevision,
+          officialName,
+        }),
+      );
+      setRegister(unwrap(await finalPlacementReviewService.getPlacingReturns({ eventId })));
+      chooseReturn(branch);
+    }, 'Failed to file supplementary return');
+  }
 
   const handleRecord = useCallback(
     async (event: FormEvent) => {
@@ -78,6 +125,7 @@ export function FinalPlacementReviewPanel({ eventId, eventName, onClose, onChang
           eventId,
           scoringRevision: status.scoringRevision,
           placements,
+          ...(selectedId ? { placingReturnId: selectedId } : {}),
           ruleReference,
           statement,
           officialName,
@@ -87,7 +135,7 @@ export function FinalPlacementReviewPanel({ eventId, eventName, onClose, onChang
         onChanged();
       }, 'Failed to record Final placement review');
     },
-    [eventId, loadStatus, officialName, onChanged, ranks, ruleReference, run, statement, status],
+    [eventId, loadStatus, officialName, onChanged, ranks, ruleReference, run, selectedId, statement, status],
   );
 
   const handleRevoke = useCallback(async () => {
@@ -163,9 +211,9 @@ export function FinalPlacementReviewPanel({ eventId, eventName, onClose, onChang
                       <tr key={result.id} className="border-t border-vscode-border">
                         <td className="px-2 py-1.5">
                           {result.playerName}
-                          {result.scoreAdjustment > 0 && (
+                          {result.scoreAdjustment !== 0 && (
                             <span className="ml-2 text-xs text-vscode-warning">
-                              −{result.scoreAdjustment.toFixed(1)}
+                              {formatScoreAdjustment(result.scoreAdjustment)}
                             </span>
                           )}
                         </td>
@@ -199,6 +247,71 @@ export function FinalPlacementReviewPanel({ eventId, eventName, onClose, onChang
                 </table>
               </div>
 
+              <section className="space-y-2">
+                {!register ? (
+                  <Button type="button" size="sm" variant="secondary" onClick={openReturns}>
+                    Supplementary returns
+                  </Button>
+                ) : (
+                  <>
+                    <label className="block text-xs">
+                      Event evidence original
+                      <select
+                        className={fullWidthInputClass}
+                        value={attachmentId}
+                        onChange={(e) => setAttachmentId(e.target.value)}
+                      >
+                        <option value="">Select an original</option>
+                        {register.attachments.map((file) => (
+                          <option key={file.id} value={file.id}>
+                            {file.fileName}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={saving || !attachmentId || !officialName.trim()}
+                      onClick={fileReturn}
+                    >
+                      File supplementary return
+                    </Button>
+                    <label className="block text-xs">
+                      Return used for this review
+                      <select
+                        className={fullWidthInputClass}
+                        value={selectedId}
+                        onChange={(e) => chooseReturn(register.branches.find((branch) => branch.id === e.target.value))}
+                      >
+                        <option value="">Choose a filed return</option>
+                        {register.branches.map((branch) => (
+                          <option key={branch.id} value={branch.id}>
+                            {branch.fileName} · {branch.paper.receiptId}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    {selectedReturn && (
+                      <div className="space-y-1 text-xs">
+                        <p>
+                          Rule {selectedReturn.paper.ruleReference} · {selectedReturn.paper.rulePack.id}
+                        </p>
+                        <p>Original SHA-256 {selectedReturn.sha256}</p>
+                        <ul>
+                          {selectedReturn.paper.rows.map((row) => (
+                            <li key={row.resultId}>
+                              {status.results.find((result) => result.id === row.resultId)?.playerName} · Supplementary
+                              scores {row.supplementalScoresX10.map((score) => (score / 10).toFixed(1)).join(', ')} ·
+                              Place {row.rank}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </>
+                )}
+              </section>
               <div className="grid grid-cols-2 gap-3">
                 <label className="text-xs text-vscode-text-muted">
                   ISSF rule reference
@@ -283,6 +396,9 @@ export function FinalPlacementReviewPanel({ eventId, eventName, onClose, onChang
                     </span>
                   </div>
                   <p className="mt-1 text-vscode-text">{entry.statement}</p>
+                  {entry.placingReturnId && (
+                    <p className="mt-1 text-vscode-text-muted">Supplementary return {entry.placingReturnId}</p>
+                  )}
                   <p className="mt-1 text-vscode-text-muted">
                     Rule {entry.ruleReference} · {entry.officialName} · {new Date(entry.recordedAt).toLocaleString()}
                   </p>

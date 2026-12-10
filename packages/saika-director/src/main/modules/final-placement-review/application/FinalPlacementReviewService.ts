@@ -1,6 +1,7 @@
-import type { IFinalResultsReader } from '@/main/modules/results';
+import type { FinalResultsSnapshot, IFinalResultsReader } from '@/main/modules/results';
 import type {
   FinalPlacementReviewEntryDto,
+  FinalPlacingReturnPaper,
   FinalPlacementReviewStatusDto,
   RecordFinalPlacementReviewPayload,
   RevokeFinalPlacementReviewPayload,
@@ -18,6 +19,7 @@ export class FinalPlacementReviewService {
   constructor(
     private readonly results: IFinalResultsReader,
     private readonly repository: IFinalPlacementReviewRepository,
+    private readonly readReturn: (id: string, snapshot: FinalResultsSnapshot) => FinalPlacingReturnPaper | null,
   ) {}
 
   async getStatus(eventId: string): Promise<FinalPlacementReviewStatusDto> {
@@ -60,7 +62,19 @@ export class FinalPlacementReviewService {
     const violation = findPlacementViolation(input.placements, snapshot.results);
     if (violation) throw new Error(violation);
 
+    if (input.placingReturnId) {
+      const paper = this.readReturn(input.placingReturnId, snapshot);
+      if (!paper) throw new Error('Unknown supplementary return for this event');
+      if (input.ruleReference !== paper.ruleReference)
+        throw new Error('Review rule does not match the supplementary return');
+      const expectedRanks = new Map(snapshot.results.map((row) => [row.id, row.rank]));
+      for (const row of paper.rows) expectedRanks.set(row.resultId, row.rank);
+      if (input.placements.some((row) => row.rank !== expectedRanks.get(row.resultId))) {
+        throw new Error('Reviewed places do not match the supplementary return');
+      }
+    }
     const review = FinalPlacementReviewEntry.createReview({
+      placingReturnId: input.placingReturnId,
       eventId: input.eventId,
       scoringRevision: input.scoringRevision,
       placements: input.placements,
@@ -101,6 +115,7 @@ function toDto(entry: FinalPlacementReviewEntry, active: boolean, current: boole
     officialName: entry.officialName,
     recordedAt: entry.recordedAt.toISOString(),
     reversesReviewId: entry.reversesReviewId,
+    placingReturnId: entry.placingReturnId,
     active,
     current,
   };

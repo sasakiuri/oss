@@ -61,6 +61,21 @@ function setup(scope: ResultScope = 'QUALIFICATION') {
 }
 
 describe('ResultBoardSnapshotService', () => {
+  it.each(['QUALIFICATION', 'FINAL'] as const)(
+    'identifies reference-only %s rows before publication',
+    async (scope) => {
+      const context = setup(scope);
+      Object.assign(context.publication, { referenceOnly: true, status: 'DRAFT', publicationCurrent: false });
+      Object.assign(context.declaration, { referenceOnly: true, declaration: null, declarationCurrent: false });
+      expect(await context.service.getSnapshot('event', scope)).toMatchObject({
+        referenceOnly: true,
+        state: 'DRAFT',
+        results: context.snapshot.results,
+        postedAt: null,
+      });
+    },
+  );
+
   it('returns the exact published rows with the actual posting and protest deadline', async () => {
     const context = setup();
     const result = await context.service.getSnapshot('event', 'QUALIFICATION');

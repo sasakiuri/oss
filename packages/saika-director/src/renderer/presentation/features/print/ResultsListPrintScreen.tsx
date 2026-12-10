@@ -130,6 +130,7 @@ export function ResultsListPrintScreen({ config }: Props) {
             protestEndsAt: publication.protestEndsAt,
             approvalOfficialName: verification.currentApproval?.officialName ?? null,
             publicationCurrent: publication.publicationCurrent,
+            referenceOnly: publication.referenceOnly,
             protestPending: publication.openProtestReferences.length > 0,
           });
         }

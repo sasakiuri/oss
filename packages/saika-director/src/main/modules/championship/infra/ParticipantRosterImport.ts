@@ -29,6 +29,24 @@ function changes(before: Participant | undefined, after: Participant): RosterRev
   });
 }
 
+function rosterSource(input: RosterImportInput) {
+  if (!('source' in input)) return { csv: input.csv, file: null };
+  const bytes = Buffer.from(input.source.base64, 'base64');
+  if (bytes.toString('base64') !== input.source.base64) throw new Error('Invalid roster file content');
+  let encoding: string = input.source.encoding;
+  if (encoding === 'auto') {
+    if (bytes[0] === 0xff && bytes[1] === 0xfe) encoding = 'utf-16le';
+    else if (bytes[0] === 0xfe && bytes[1] === 0xff) encoding = 'utf-16be';
+    else encoding = 'utf-8';
+  }
+  try {
+    const csv = new TextDecoder(encoding, { fatal: true }).decode(bytes);
+    return { csv, file: { bytes, encoding, sha256: createHash('sha256').update(bytes).digest('hex') } };
+  } catch {
+    throw new Error('Could not decode this CSV. Select the encoding used by the source file.');
+  }
+}
+
 /** Compares and applies a registration file against the same event ledger. */
 export class ParticipantRosterImport {
   constructor(private readonly db: Database.Database) {}
@@ -39,10 +57,29 @@ export class ParticipantRosterImport {
 
   apply(input: RosterImportCommit): void {
     this.db.transaction(() => {
-      const { review, planned } = this.plan(input);
-      if (!planned.length) return;
+      const { review, planned, file } = this.plan(input);
+      if (
+        !planned.length &&
+        (!file ||
+          this.db
+            .prepare('SELECT 1 FROM registration_originals WHERE event_id=? AND sha256=? AND encoding=?')
+            .get(input.eventId, file.sha256, file.encoding))
+      )
+        return;
       if (review.digest !== input.digest)
         throw new Error('The roster changed. Preview the CSV again before applying it.');
+      if (file) {
+        this.db
+          .prepare(
+            `
+          INSERT INTO registration_originals(championship_id,event_id,sha256,encoding,recorded_at,content)
+          SELECT championship_id,id,?,?,?,? FROM events WHERE id=?
+          ON CONFLICT(championship_id,event_id,sha256,encoding) DO NOTHING
+        `,
+          )
+          .run(file.sha256, file.encoding, new Date().toISOString(), file.bytes, input.eventId);
+      }
+      if (!planned.length) return;
       new SqliteParticipantRepository(this.db).saveAll(planned.map((p) => p.participant));
       const bind = this.db.prepare(
         'UPDATE participants SET roster_row_id=? WHERE event_id=? AND id=? AND roster_row_id IS NULL',
@@ -56,8 +93,8 @@ export class ParticipantRosterImport {
         candidates: [],
       }));
       this.db
-        .prepare('INSERT INTO participant_roster_imports(event_id,recorded_at,rows_json) VALUES(?,?,?)')
-        .run(input.eventId, new Date().toISOString(), JSON.stringify(saved));
+        .prepare('INSERT INTO participant_roster_imports(event_id,recorded_at,rows_json,source_sha256) VALUES(?,?,?,?)')
+        .run(input.eventId, new Date().toISOString(), JSON.stringify(saved), file?.sha256 ?? null);
     })();
   }
 
@@ -73,7 +110,9 @@ export class ParticipantRosterImport {
     };
   }
 
-  private plan({ eventId, csv }: RosterImportInput) {
+  private plan(input: RosterImportInput) {
+    const { eventId } = input;
+    const { csv, file } = rosterSource(input);
     if (!this.db.prepare('SELECT 1 FROM events WHERE id=?').get(eventId)) throw new Error('Roster event not found');
     const event = EventId.create(eventId);
     const existing = new SqliteParticipantRepository(this.db).findByEventId(eventId);
@@ -139,9 +178,13 @@ export class ParticipantRosterImport {
       .prepare('SELECT MAX(sequence) AS sequence FROM participant_roster_imports WHERE event_id=?')
       .get(eventId) as { sequence: number | null };
     const digest = createHash('sha256')
-      .update(JSON.stringify([eventId, last.sequence, rows]))
+      .update(
+        JSON.stringify(
+          file ? [eventId, last.sequence, rows, file.sha256, file.encoding] : [eventId, last.sequence, rows],
+        ),
+      )
       .digest('hex');
-    return { review: { digest, rows }, planned };
+    return { review: { digest, rows }, planned, file };
   }
 }
 

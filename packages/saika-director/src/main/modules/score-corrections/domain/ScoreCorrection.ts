@@ -68,6 +68,11 @@ export interface IScoreCorrectionCaseSource {
 
 export type ScoreCorrectionScoring = ReturnType<IScoreCorrectionTargetSource['resolve']>['scoring'];
 
+export function checkFiledDecimalPrecision(score: number | null): void {
+  if (score !== null && (!Number.isFinite(score) || score < 0 || score > 10.9 || Math.round(score * 10) / 10 !== score))
+    throw new Error('Filed decimal evidence must be in whole tenths from 0.0 to 10.9');
+}
+
 /**
  * Applies the correction instructions to a copy of the source shots, checking each against the event scoring
  * mode. Series indices are left for the caller to assign from the source layout.
@@ -92,14 +97,11 @@ export function correctShots(
       (scoring !== 'DECIMAL' && change.scoreX10 % 10 !== 0)
     )
       throw new Error('The corrected score does not match the event scoring mode');
+    checkFiledDecimalPrecision(change.decimalScore);
     if (
       change.decimalScore !== null &&
-      (!Number.isFinite(change.decimalScore) ||
-        change.decimalScore < 0 ||
-        change.decimalScore > 10.9 ||
-        Math.abs(change.decimalScore * 10 - Math.round(change.decimalScore * 10)) > 0.000001 ||
-        (scoring === 'RING' && Math.floor(change.decimalScore) !== change.scoreX10 / 10) ||
-        (scoring === 'DECIMAL' && Math.round(change.decimalScore * 10) !== change.scoreX10))
+      ((scoring === 'RING' && Math.floor(change.decimalScore) !== change.scoreX10 / 10) ||
+        (scoring === 'DECIMAL' && change.decimalScore !== change.scoreX10 / 10))
     )
       throw new Error('Independent decimal evidence conflicts with the corrected score');
     if (scoring === 'HIT_MISS' && (change.innerTen !== null || change.decimalScore !== null))

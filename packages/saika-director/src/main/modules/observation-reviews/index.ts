@@ -4,3 +4,5 @@ export { SqliteObservationReviewRepository } from './infra/SqliteObservationRevi
 export { StoredReviewSubjects } from './application/StoredReviewSubjects';
 export { AppliedReviewCorrections } from './application/AppliedReviewCorrections';
 export { ObservationReviewPublicationBlocker } from './application/ObservationReviewPublicationBlocker';
+
+export { archivedOriginalConflicts } from './application/archivedOriginalConflicts';

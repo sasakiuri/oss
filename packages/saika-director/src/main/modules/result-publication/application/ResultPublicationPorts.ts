@@ -8,6 +8,7 @@ export interface ResultPublicationReadiness {
   readonly snapshotRevision: string | null;
   readonly approvalId: string | null;
   readonly approvalSnapshotRevision: string | null;
+  readonly preliminaryHolds?: readonly string[];
   readonly verificationIssues: readonly string[];
 }
 
@@ -15,9 +16,13 @@ export interface IResultPublicationReadiness {
   getCurrent(eventId: string, resultScope: ResultScope): Promise<ResultPublicationReadiness>;
 }
 
-/** Independent operational holds that may block official publication without changing scoring. */
+type PublicationIssue = string | { readonly message: string; readonly blocksPreliminary: true };
+/** Independent operational holds, including evidence required before the first posting. */
 export interface IResultPublicationBlocker {
-  getIssues(eventId: string, resultScope: ResultScope): readonly string[] | Promise<readonly string[]>;
+  getIssues(
+    eventId: string,
+    resultScope: ResultScope,
+  ): readonly PublicationIssue[] | Promise<readonly PublicationIssue[]>;
 }
 
 export interface ResultPublicationPolicy {

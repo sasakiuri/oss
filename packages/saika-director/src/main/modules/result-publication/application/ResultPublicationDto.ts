@@ -26,6 +26,7 @@ export function toPublicationSummary(view: ResultPublicationView) {
     publicationSnapshotRevision: view.publicationSnapshotRevision,
     currentSnapshotRevision: view.currentSnapshotRevision,
     publicationCurrent: view.publicationCurrent,
+    ...(view.referenceOnly && { referenceOnly: view.referenceOnly }),
     postedAt: view.postedAt?.toISOString() ?? null,
     protestEndsAt: view.protestEndsAt?.toISOString() ?? null,
     openProtestReferences: [...view.openProtestReferences],

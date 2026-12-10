@@ -46,6 +46,16 @@ afterEach(() => {
 });
 
 describe('PublishedResultsSummary', () => {
+  it.each([
+    ['DRAFT', 'Reference results only'],
+    ['REVIEW_REQUIRED', 'Reference results only · Publication review required'],
+  ] as const)('labels restricted %s results on the board', async (state, label) => {
+    getBoardSnapshot.mockResolvedValue(response({ state, referenceOnly: true, postedAt: null, protestEndsAt: null }));
+    render(<PublishedResultsSummary eventId="event" resultScope="QUALIFICATION" />);
+    await flush();
+    expect(screen.getByRole('status')).toHaveTextContent(label);
+  });
+
   it.each(['DNS', 'DSQ', 'DQB'] as const)(
     'withholds the public score for an entry classified %s',
     async (entryStatus) => {

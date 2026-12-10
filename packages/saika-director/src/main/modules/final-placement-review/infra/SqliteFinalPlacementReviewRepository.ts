@@ -18,6 +18,7 @@ interface FinalPlacementReviewRow {
   official_name: string;
   recorded_at: string;
   reverses_review_id: string | null;
+  placing_return_id: string | null;
 }
 
 export class SqliteFinalPlacementReviewRepository implements IFinalPlacementReviewRepository {
@@ -28,10 +29,10 @@ export class SqliteFinalPlacementReviewRepository implements IFinalPlacementRevi
       .prepare(
         `INSERT INTO final_placement_review_entries (
            id, event_id, entry_type, scoring_revision, placements_json,
-           rule_reference, statement, official_name, recorded_at, reverses_review_id
+           rule_reference, statement, official_name, recorded_at, reverses_review_id, placing_return_id
          ) VALUES (
            @id, @eventId, @type, @scoringRevision, @placementsJson,
-           @ruleReference, @statement, @officialName, @recordedAt, @reversesReviewId
+           @ruleReference, @statement, @officialName, @recordedAt, @reversesReviewId, @placingReturnId
          )`,
       )
       .run({
@@ -71,6 +72,7 @@ function toEntry(row: FinalPlacementReviewRow): FinalPlacementReviewEntry {
     officialName: row.official_name,
     recordedAt: new Date(row.recorded_at),
     reversesReviewId: row.reverses_review_id,
+    placingReturnId: row.placing_return_id,
   });
 }
 

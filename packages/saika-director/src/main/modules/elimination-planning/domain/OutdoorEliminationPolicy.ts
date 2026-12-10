@@ -1,3 +1,4 @@
+import type { VenueCapacityDto } from '@/shared/ipc/contracts/eliminationPlanning.contract';
 import type { OutdoorEliminationPlanningCapability } from '@sasakiuri/saika-rules';
 
 export interface TechnicalDelegateEliminationWaiver {
@@ -10,6 +11,7 @@ export interface TechnicalDelegateEliminationWaiver {
 export interface OutdoorEliminationPlanInput {
   readonly entryCount: number;
   readonly usableFiringPoints: number;
+  readonly venueCapacity?: VenueCapacityDto;
   /** Supply after the random relay draw to calculate announcement-ready quotas. */
   readonly relayStartCounts?: readonly number[];
   readonly waiver?: TechnicalDelegateEliminationWaiver;

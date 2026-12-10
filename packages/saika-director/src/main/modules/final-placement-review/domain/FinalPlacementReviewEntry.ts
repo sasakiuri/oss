@@ -16,6 +16,7 @@ export interface CreateFinalPlacementReviewProps {
   statement: string;
   officialName: string;
   recordedAt?: Date;
+  placingReturnId?: string;
 }
 
 /** Immutable Final placement review or a linked revocation in an append-only event stream. */
@@ -31,6 +32,7 @@ export class FinalPlacementReviewEntry {
     readonly officialName: string,
     readonly recordedAt: Date,
     readonly reversesReviewId: string | null,
+    readonly placingReturnId: string | null,
   ) {
     for (const placement of placements) Object.freeze(placement);
     Object.freeze(this.placements);
@@ -50,6 +52,7 @@ export class FinalPlacementReviewEntry {
       props.officialName.trim(),
       validDate(props.recordedAt),
       null,
+      props.placingReturnId ?? null,
     );
   }
 
@@ -72,6 +75,7 @@ export class FinalPlacementReviewEntry {
       props.officialName.trim(),
       validDate(props.recordedAt),
       review.id,
+      review.placingReturnId,
     );
   }
 
@@ -86,6 +90,7 @@ export class FinalPlacementReviewEntry {
     officialName: string;
     recordedAt: Date;
     reversesReviewId: string | null;
+    placingReturnId: string | null;
   }): FinalPlacementReviewEntry {
     return new FinalPlacementReviewEntry(
       props.id,
@@ -98,6 +103,7 @@ export class FinalPlacementReviewEntry {
       props.officialName,
       new Date(props.recordedAt.getTime()),
       props.reversesReviewId,
+      props.placingReturnId,
     );
   }
 }

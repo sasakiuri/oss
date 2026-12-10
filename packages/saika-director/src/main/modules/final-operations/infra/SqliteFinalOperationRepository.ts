@@ -1,5 +1,7 @@
 import type Database from 'better-sqlite3';
 
+import { assertSupportedFinalCommandScript } from '@sasakiuri/saika-rules';
+
 import type {
   FinalOperationEntry,
   FinalOperationEntryType,
@@ -58,6 +60,7 @@ export class SqliteFinalOperationRepository implements IFinalOperationRepository
   constructor(private readonly db: Database.Database) {}
 
   insertRun(run: FinalOperationRun): void {
+    assertSupportedFinalCommandScript(run.script);
     this.db
       .prepare(
         `INSERT INTO final_operation_runs (
@@ -139,6 +142,8 @@ export class SqliteFinalOperationRepository implements IFinalOperationRepository
 }
 
 function toRun(row: RunRow): FinalOperationRun {
+  const script = JSON.parse(row.script_snapshot_json) as FinalOperationRun['script'];
+  assertSupportedFinalCommandScript(script);
   return {
     id: row.id,
     competitionId: row.competition_id,
@@ -146,7 +151,7 @@ function toRun(row: RunRow): FinalOperationRun {
     competitionTypeId: row.competition_type_id,
     rulePackId: row.rule_pack_id,
     scriptVersion: row.script_version,
-    script: JSON.parse(row.script_snapshot_json) as FinalOperationRun['script'],
+    script,
     scheduledStartAt: row.scheduled_start_at,
     createdBy: row.created_by,
     createdAt: row.created_at,

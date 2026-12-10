@@ -120,6 +120,67 @@ describe('PublishMqttResultsHandler', () => {
     handler = new PublishMqttResultsHandler(queryBus as never, repository, competitionTypeRegistry);
   });
 
+  it('files the independent entrant when two returns arrive in one command', async () => {
+    const first = createLaneResultData();
+    const other = createLaneResultData({ participantId: SECOND_PARTICIPANT_ID });
+    const otherLane = '77777777-7777-4777-8777-777777777777';
+    const second = {
+      ...other,
+      laneId: otherLane,
+      score: { ...other.score!, laneId: otherLane },
+      assignment: { ...other.assignment!, laneId: otherLane },
+    };
+    const archived = [70, 80].map((v, i) => ({
+      id: 'row-' + i,
+      competitionId: COMPETITION_ID,
+      laneId: LANE_ID,
+      sessionId: SESSION_ID,
+      shotId: 'same',
+      sourceObservationId: 'same-source',
+      observedAt: new Date(0),
+      payloadJson: JSON.stringify({ shotId: 'same', rawScoreX10: v }),
+    }));
+    const filing = new PublishMqttResultsHandler(
+      { execute: queryBusExecute } as never,
+      repository,
+      competitionTypeRegistry,
+      { append: () => {}, findByCompetition: () => archived } as never,
+    );
+    const response = await filing.execute({
+      competitionId: COMPETITION_ID,
+      competitionTypeId: 'BR60S',
+      eventId: EVENT_ID,
+      relayNumber: 2,
+      lanes: [first, second],
+    });
+    expect(response.savedCount).toBe(1);
+    expect(response.errors).toHaveLength(1);
+    const stored = vi.mocked(repository.replaceByCompetitionId).mock.calls[0]!;
+    expect(stored[3].map((r) => r.participantId.value)).toEqual([SECOND_PARTICIPANT_ID]);
+    expect(stored[4]?.get(PARTICIPANT_ID)?.held).toBe(true);
+  });
+
+  it('refuses a completed original from a different entrant before the first result is filed', async () => {
+    const lane = createLaneResultData();
+    Object.assign(lane.score!, {
+      sourceAssignment: {
+        participantId: SECOND_PARTICIPANT_ID,
+        assignedAt: lane.assignment!.assignedAt,
+        sessionStartedAt: '2026-08-26T00:10:00.000Z',
+      },
+    });
+    const result = await handler.execute({
+      competitionId: COMPETITION_ID,
+      competitionTypeId: 'BR60S',
+      eventId: EVENT_ID,
+      relayNumber: 2,
+      lanes: [lane],
+    });
+    expect(result.savedCount).toBe(0);
+    expect(result.errors).toHaveLength(1);
+    expect(repository.replaceByCompetitionId).not.toHaveBeenCalled();
+  });
+
   it('saves a tournament result from the final MQTT assignment and score', async () => {
     const response = await handler.execute({
       competitionId: COMPETITION_ID,
@@ -171,9 +232,13 @@ describe('PublishMqttResultsHandler', () => {
     });
 
     expect(response).toEqual({ savedCount: 1, errors: [] });
-    expect(repository.replaceByCompetitionId).toHaveBeenCalledExactlyOnceWith(EVENT_ID, 2, COMPETITION_ID, [
-      expect.anything(),
-    ]);
+    expect(repository.replaceByCompetitionId).toHaveBeenCalledExactlyOnceWith(
+      EVENT_ID,
+      2,
+      COMPETITION_ID,
+      [expect.anything()],
+      new Map([[PARTICIPANT_ID, { id: SESSION_ID, assignment: undefined }]]),
+    );
     const saved = vi.mocked(repository.replaceByCompetitionId).mock.calls[0]![3][0]!;
     expect(saved).toMatchObject({
       playerName: 'Canonical Athlete',
@@ -600,7 +665,13 @@ describe('PublishMqttResultsHandler', () => {
     });
 
     expect(response).toEqual({ savedCount: 1, errors: [] });
-    expect(repository.replaceByCompetitionId).toHaveBeenCalledWith(EVENT_ID, 2, COMPETITION_ID, [expect.anything()]);
+    expect(repository.replaceByCompetitionId).toHaveBeenCalledWith(
+      EVENT_ID,
+      2,
+      COMPETITION_ID,
+      [expect.anything()],
+      new Map([[PARTICIPANT_ID, { id: SESSION_ID, assignment: undefined }]]),
+    );
     expect(vi.mocked(repository.replaceByCompetitionId).mock.calls[0]![3][0]).toMatchObject({
       sourceCompetitionId: COMPETITION_ID,
     });
@@ -669,7 +740,13 @@ describe('PublishMqttResultsHandler', () => {
     const response = await handler.execute(command);
 
     expect(response).toEqual({ savedCount: 1, errors: [] });
-    expect(repository.replaceByCompetitionId).toHaveBeenCalledWith(EVENT_ID, 2, COMPETITION_ID, [confirmed]);
+    expect(repository.replaceByCompetitionId).toHaveBeenCalledWith(
+      EVENT_ID,
+      2,
+      COMPETITION_ID,
+      [confirmed],
+      new Map([[PARTICIPANT_ID, { id: SESSION_ID, assignment: undefined }]]),
+    );
   });
 
   it('does not overwrite a confirmed result with different Lane data', async () => {

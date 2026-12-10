@@ -122,6 +122,8 @@ export function ResultsBookVersionsForm({ books, currentBookId, busy, commands }
                 <p className="flex items-center gap-1.5 font-medium text-vscode-text">
                   {book.status === 'CERTIFIED' && <BadgeCheck size={14} className="text-vscode-success" />}
                   Version {book.versionNumber} · {book.status} · {book.sourceHash.slice(0, 12)}…
+                  {book.publicationStatus === 'REVIEW_REQUIRED' &&
+                    ' · Reference results only — official distribution on hold'}
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {book.status === 'DRAFT' && (

@@ -74,6 +74,23 @@ describe('SqliteResultRepository', () => {
     }
   });
 
+  it('keeps a disputed entrant’s filed result while replacing the other return in the relay', () => {
+    const store = new SqliteResultRepository(database!);
+    const held = createResult(FIRST_PARTICIPANT_ID, 20, FIRST_COMPETITION_ID);
+    const original = createResult(SECOND_PARTICIPANT_ID, 25, FIRST_COMPETITION_ID);
+    store.replaceByCompetitionId(EVENT_ID, 2, FIRST_COMPETITION_ID, [held, original]);
+    const revised = createResult(SECOND_PARTICIPANT_ID, 30, FIRST_COMPETITION_ID);
+    store.replaceByCompetitionId(
+      EVENT_ID,
+      2,
+      FIRST_COMPETITION_ID,
+      [revised],
+      new Map([[FIRST_PARTICIPANT_ID, { id: 'disputed', assignment: undefined, held: true }]]),
+    );
+    expect(store.findByParticipantId(FIRST_PARTICIPANT_ID)?.id.value).toBe(held.id.value);
+    expect(store.findByParticipantId(SECOND_PARTICIPANT_ID)?.totalScore).toBe(30);
+  });
+
   it('replaces only results created by the selected competition', () => {
     const repository = new SqliteResultRepository(database!);
 

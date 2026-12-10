@@ -583,14 +583,14 @@ export class DirectorVistaSource {
   private hasPublishedArchive(row: VistaSourceRow): boolean {
     if (!row.snapshot_json) return false;
     const previous = CanonicalSnapshotSchema.parse(JSON.parse(row.snapshot_json));
-    return previous.finished && previous.eventRanking?.kind === 'competition';
+    return previous.finished && previous.eventRanking != null && previous.eventRanking.kind !== 'live';
   }
 
   private archivedPublishedSnapshot(subjectId: string): CanonicalSnapshot | null {
     const row = this.store.row(subjectId)!;
     if (!row.snapshot_json) return null;
     const previous = CanonicalSnapshotSchema.parse(JSON.parse(row.snapshot_json));
-    if (!previous.finished || previous.eventRanking?.kind !== 'competition') return null;
+    if (!previous.finished || !previous.eventRanking || previous.eventRanking.kind === 'live') return null;
     const archived = this.projector.publicScores({
       ...previous,
       capturedAt: this.now(),

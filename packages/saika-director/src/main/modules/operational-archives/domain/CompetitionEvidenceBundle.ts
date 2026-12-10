@@ -1,3 +1,5 @@
+import { canonicalJson } from '@/main/domain/canonicalJson';
+export { canonicalJson } from '@/main/domain/canonicalJson';
 import { createHash } from 'node:crypto';
 import { requiredText } from '@/main/domain/guards';
 
@@ -77,22 +79,6 @@ export class CompetitionEvidenceBundleBuilder {
 
 export function serializeEvidenceBundle(bundle: CompetitionEvidenceBundle): string {
   return `${canonicalJson(bundle)}\n`;
-}
-
-export function canonicalJson(value: unknown): string {
-  return JSON.stringify(canonicalize(value));
-}
-
-function canonicalize(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(canonicalize);
-  if (value && typeof value === 'object') {
-    return Object.fromEntries(
-      Object.entries(value as Record<string, unknown>)
-        .sort(([left], [right]) => left.localeCompare(right))
-        .map(([key, item]) => [key, canonicalize(item)]),
-    );
-  }
-  return value;
 }
 
 function digest(value: string): string {

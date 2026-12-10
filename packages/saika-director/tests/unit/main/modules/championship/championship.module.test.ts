@@ -96,6 +96,7 @@ function createHarness(
             const index = rows.findIndex((row) => row.id === params.id);
             if (index >= 0) rows[index] = nextRow;
             else rows.push(nextRow);
+            return { changes: 1 };
           },
         };
       }
@@ -348,6 +349,15 @@ describe('championshipModule saveParticipants', () => {
 });
 
 describe('championshipModule updateEvent', () => {
+  it('requires separate rule tests for an unregistered discipline and preserves the event', async () => {
+    const { handlers, eventRow } = createHarness([], { eventRow: existingEvent });
+
+    await expect(
+      handlers.updateEvent({ id: existingEvent.id, name: 'New discipline', eventType: 'UNREGISTERED' }),
+    ).rejects.toThrow(/separate tests of its input, scoring and adjudication rules/i);
+    expect(eventRow).toEqual(existingEvent);
+  });
+
   it('rejects a competition type change after results have been stored', async () => {
     const { handlers, eventRow } = createHarness([], {
       eventRow: existingEvent,

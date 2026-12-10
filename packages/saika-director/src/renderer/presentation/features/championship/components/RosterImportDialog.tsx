@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { championshipService } from '@/renderer/services';
 import { unwrap } from '@/renderer/services/serviceError';
-import type { RosterHistory, RosterPreview, RosterReviewRow } from '@/shared/ipc/contracts';
+import type { RosterHistory, RosterImportInput, RosterPreview, RosterReviewRow } from '@/shared/ipc/contracts';
 import { Button } from '../../shared/common/Button';
 import { Modal } from '../../shared/common/Modal';
 
@@ -12,19 +12,16 @@ interface Props {
   onReload: () => Promise<void>;
 }
 
-async function readCsv(file: File, encoding: string): Promise<string> {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  let codec = encoding;
-  if (codec === 'auto') {
-    if (bytes[0] === 0xff && bytes[1] === 0xfe) codec = 'utf-16le';
-    else if (bytes[0] === 0xfe && bytes[1] === 0xff) codec = 'utf-16be';
-    else codec = 'utf-8';
-  }
-  try {
-    return new TextDecoder(codec, { fatal: true }).decode(bytes);
-  } catch {
-    throw new Error('Could not decode this CSV. Select the encoding used by the source file.');
-  }
+function readFileBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(reader.error ?? new Error('Could not read the roster file.'));
+    reader.onload = () => {
+      const url = String(reader.result);
+      resolve(url.slice(url.indexOf(',') + 1));
+    };
+    reader.readAsDataURL(file);
+  });
 }
 
 function RosterChanges({ rows }: { rows: RosterReviewRow[] }) {
@@ -77,9 +74,9 @@ function RosterChanges({ rows }: { rows: RosterReviewRow[] }) {
 
 export function RosterImportDialog({ eventId, onClose, onReload }: Props) {
   const [file, setFile] = useState<File | null>(null);
-  const [encoding, setEncoding] = useState('auto');
+  const [encoding, setEncoding] = useState<'auto' | 'shift_jis'>('auto');
   const [pending, setPending] = useState(false);
-  const [review, setReview] = useState<{ csv: string; preview: RosterPreview } | null>(null);
+  const [review, setReview] = useState<{ input: RosterImportInput; preview: RosterPreview } | null>(null);
   const [history, setHistory] = useState<RosterHistory | null>(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -102,14 +99,14 @@ export function RosterImportDialog({ eventId, onClose, onReload }: Props) {
   async function preview() {
     if (!file) return;
     clearReview();
-    const csv = await readCsv(file, encoding);
-    setReview({ csv, preview: unwrap(await championshipService.previewRosterImport({ eventId, csv })) });
+    const input = { eventId, source: { base64: await readFileBase64(file), encoding } };
+    setReview({ input, preview: unwrap(await championshipService.previewRosterImport(input)) });
   }
   async function apply() {
     if (!review) return;
-    const { csv, preview } = review;
+    const { input, preview } = review;
     setReview(null);
-    unwrap(await championshipService.applyRosterImport({ eventId, csv, digest: preview.digest }));
+    unwrap(await championshipService.applyRosterImport({ ...input, digest: preview.digest }));
     setMessage('Roster changes saved.');
     setHistory(null);
     await onReload();
@@ -147,7 +144,7 @@ export function RosterImportDialog({ eventId, onClose, onReload }: Props) {
             disabled={pending}
             value={encoding}
             onChange={(e) => {
-              setEncoding(e.target.value);
+              setEncoding(e.target.value === 'shift_jis' ? 'shift_jis' : 'auto');
               clearReview();
             }}
           >

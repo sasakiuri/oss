@@ -1,6 +1,7 @@
+import { isDeepStrictEqual } from 'node:util';
 import { GetEventByIdToken, type GetEventByIdResponse } from '@/main/modules/championship';
 import { isRangeIncidentReportVoided, type IRangeIncidentReportRepository } from '@/main/modules/incident-reports';
-import type { ICompetitionShotJournal } from '@/main/modules/mqtt';
+import type { CompetitionShotObservation, ICompetitionShotJournal } from '@/main/modules/mqtt';
 import { getActiveScoringDecisions, type IScoringDecisionRepository } from '@/main/modules/scoring-decisions';
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
@@ -74,10 +75,14 @@ export class IrregularShotCaseService {
 
   async addEvidence(input: AddIrregularShotEvidencePayload): Promise<IrregularShotCaseDto> {
     const value = this.requireEditable(input.caseId);
-    const observation = this.timeline(value).find((candidate) => candidate.id === input.observationId);
+    const timeline = this.timeline(value);
+    const observation = timeline.find((candidate) => candidate.id === input.observationId);
     if (!observation) throw new Error('The selected shot observation is outside this case evidence window');
     const existing = this.repository.findEvidence([value.id]).get(value.id) ?? [];
-    if (existing.some((item) => item.observationId === observation.id && item.relation === input.relation)) {
+    const linked = new Set(
+      existing.filter((item) => item.relation === input.relation).map((item) => item.observationId),
+    );
+    if (timeline.some((item) => linked.has(item.id) && sameFiledObservation(item, observation))) {
       throw new Error('This observation and relation are already linked');
     }
     this.repository.appendEvidence(
@@ -254,5 +259,23 @@ export class IrregularShotCaseService {
         })),
       };
     });
+  }
+}
+
+function sameFiledObservation(left: CompetitionShotObservation, right: CompetitionShotObservation): boolean {
+  if (left.id === right.id) return true;
+  if (
+    left.laneId !== right.laneId ||
+    left.sessionId !== right.sessionId ||
+    left.shotId !== right.shotId ||
+    left.sourceObservationId !== right.sourceObservationId
+  )
+    return false;
+  if (left.payloadJson === right.payloadJson) return true;
+  try {
+    return isDeepStrictEqual(JSON.parse(left.payloadJson), JSON.parse(right.payloadJson));
+  } catch {
+    // Older archives can retain unparseable originals. Only identical bytes establish a redelivery there.
+    return false;
   }
 }

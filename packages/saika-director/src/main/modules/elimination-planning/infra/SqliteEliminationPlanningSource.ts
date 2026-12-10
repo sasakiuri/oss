@@ -62,6 +62,7 @@ export class SqliteEliminationPlanningSource implements IEliminationPlanningSour
     return {
       competitionTypeId: event.event_type,
       entryCount: participants.length,
+      assignedFiringPoints: assignments.map((assignment) => assignment.firing_point_number),
       ...(relayStartCounts ? { relayStartCounts } : {}),
       sourceHash: sha256Json(source),
     };

@@ -13,6 +13,7 @@ const runtimeCompetitionIds = `
   UNION SELECT source_competition_id FROM mixed_team_final_results WHERE ${eventRows}
   UNION SELECT competition_id FROM final_operation_runs WHERE ${eventRows}
   UNION SELECT competition_id FROM final_recovery_cases WHERE ${eventRows}
+  UNION SELECT competition_id FROM archived_result_holds WHERE ${eventRows}
   UNION SELECT competition_id FROM irregular_shot_cases WHERE ${eventRows}
   UNION SELECT competition_id FROM qualification_malfunction_cases WHERE ${eventRows}
 `;
@@ -36,6 +37,7 @@ const DIRECT_EVENT_TABLES = [
   'participant_roster_imports',
   'filed_team_entries',
   'filed_qualification_entry_statuses',
+  'qualification_source_assignments',
   'team_composition_versions',
   'team_composition_members',
   'team_roster_requests',
@@ -53,6 +55,7 @@ const DIRECT_EVENT_TABLES = [
   'publication_review_policies',
   'final_result_declarations',
   'final_placement_review_entries',
+  'final_placing_return_branches',
   'est_backup_verification_runs',
   'est_backup_sources',
   'range_incident_reports',
@@ -71,7 +74,15 @@ const malfunctionCaseChildren = children('case_id', 'qualification_malfunction_c
 const adjudicationCaseChildren = children('case_id', 'adjudication_cases', eventOrCompetitionScope);
 
 export const evidenceSectionQueries: readonly EvidenceSectionQuery[] = [
+  section('registration_originals', championshipRows),
   section('observation_reviews', competitionRows),
+  section('pending_observation_originals', competitionRows),
+  section(
+    'archived_result_holds',
+    `${eventRows} AND subject_id LIKE 'conflict:%'`,
+    'archived-original-conflict-filings',
+  ),
+  section('archived_result_holds', `${eventRows} AND subject_id LIKE 'pending:%'`, 'pending-original-filings'),
   section('equipment_registry_entries', championshipRows),
   section('final_recovery_firing_runs', competitionRows),
   section('final_recovery_firing_evidence', children('run_id', 'final_recovery_firing_runs', competitionRows)),

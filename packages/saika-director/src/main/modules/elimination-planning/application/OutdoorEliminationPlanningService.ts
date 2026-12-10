@@ -3,6 +3,7 @@ import type {
   CreateOutdoorEliminationPlanPayload,
   OutdoorEliminationPlanDto,
   OutdoorEliminationPlanEntryPayload,
+  VenueCapacityDto,
 } from '@/shared/ipc/contracts';
 
 import type { IEliminationPlanningSource } from '../domain/IEliminationPlanningSource';
@@ -36,7 +37,10 @@ export class OutdoorEliminationPlanningService {
     }
     const planInput = {
       entryCount: source.entryCount,
-      usableFiringPoints: input.usableFiringPoints,
+      usableFiringPoints: input.venueCapacity
+        ? availableCapacity(input.venueCapacity, source.assignedFiringPoints)
+        : input.usableFiringPoints,
+      ...(input.venueCapacity ? { venueCapacity: input.venueCapacity } : {}),
       ...(source.relayStartCounts ? { relayStartCounts: source.relayStartCounts } : {}),
       ...(input.waiver ? { waiver: input.waiver } : {}),
     };
@@ -139,6 +143,7 @@ export class OutdoorEliminationPlanningService {
       sourceHash: plan.sourceHash,
       entryCount: plan.input.entryCount,
       usableFiringPoints: plan.input.usableFiringPoints,
+      ...(plan.input.venueCapacity ? { venueCapacity: plan.input.venueCapacity } : {}),
       relayStartCounts: [...(plan.input.relayStartCounts ?? [])],
       status: plan.projection.status,
       eliminationRequired: plan.projection.eliminationRequired,
@@ -155,6 +160,21 @@ export class OutdoorEliminationPlanningService {
       voidEntry: toEntry(entry(plan, 'VOID')),
     };
   }
+}
+
+function availableCapacity(venue: VenueCapacityDto, assigned: readonly number[]): number {
+  const last = venue.firstFiringPoint + (venue.pointCount - 1);
+  if (!Number.isSafeInteger(last)) throw new Error('The venue numbering exceeds the supported range');
+  const outside = (point: number) => point < venue.firstFiringPoint || point > last;
+  const closed = new Set(venue.unavailableFiringPoints);
+  if (closed.size !== venue.unavailableFiringPoints.length || venue.unavailableFiringPoints.some(outside))
+    throw new Error('Each unavailable firing point must be listed once within the venue range');
+  if (closed.size === venue.pointCount) throw new Error('The venue has no available firing points');
+  for (const point of assigned) {
+    if (outside(point)) throw new Error(`Assigned firing point ${point} is outside the venue range`);
+    if (closed.has(point)) throw new Error(`Assigned firing point ${point} is unavailable`);
+  }
+  return venue.pointCount - closed.size;
 }
 
 function entry(plan: OutdoorEliminationPlanRecord, type: OutdoorEliminationPlanEntryType) {

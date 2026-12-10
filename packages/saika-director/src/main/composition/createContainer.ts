@@ -139,6 +139,7 @@ export function createApp(
     scoringDecisionAdmissionPolicy,
   } = createOperatorServices({
     database,
+    appVersion,
     competitionTypeRegistry,
     appConfigService,
     resultPublicationRepository,
@@ -182,6 +183,7 @@ export function createApp(
     scoringDecisionTargetResolver,
     teamResultsService,
   } = createScoringServices({
+    competitionShotJournal,
     database,
     resultRepository,
     competitionTypeRegistry,

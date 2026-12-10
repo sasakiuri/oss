@@ -251,8 +251,9 @@ export class EstBackupCaptureService {
   }
   private async read(run: CaptureRun): Promise<EstBackupCaptureStatusDto> {
     run.status.state = 'READING';
+    let source: SelectedEstBackupRecordFile | undefined;
     try {
-      const source = await run.feed.read();
+      source = await run.feed.read();
       if (!this.current(run)) return this.status(run.status.eventId);
       if (!this.eventExists(run.status.eventId)) {
         this.cancel(run);
@@ -280,7 +281,8 @@ export class EstBackupCaptureService {
       }
     } catch (error) {
       if (this.current(run)) {
-        run.candidate = null;
+        // A rejected snapshot still counts as a successful read of these bytes.
+        run.candidate = source?.sha256 ?? null;
         run.status.checkedAt = this.now().toISOString();
         run.status.state = 'ERROR';
         run.status.error = error instanceof Error ? error.message : String(error);

@@ -34,6 +34,7 @@ import {
 } from './ResultClassificationOverlaySource';
 import {
   finalCorrectionBasis,
+  filedResultUnitIssues,
   noResultScoreCorrections,
   type IResultScoreCorrectionSource,
 } from './ResultScoreCorrectionSource';
@@ -106,6 +107,7 @@ export class FinalResultsReader implements IFinalResultsReader, IResultDisplayRe
         index,
         stage1Shots,
         declaredSeriesShotCounts,
+        filedResultUnitIssues(result, definition),
         decisionsByParticipant.get(result.participantId.value) ?? [],
         overlaysByParticipant.get(result.participantId.value),
       ),
@@ -148,6 +150,7 @@ export class FinalResultsReader implements IFinalResultsReader, IResultDisplayRe
     sourceIndex: number,
     stage1ShotCount: number,
     declaredSeriesShotCounts: readonly number[],
+    filedIssues: readonly string[],
     history: readonly ScoringDecision[],
     overlay: ResultClassificationOverlay | undefined,
   ): FinalProjectionCandidate {
@@ -181,14 +184,20 @@ export class FinalResultsReader implements IFinalResultsReader, IResultDisplayRe
       overlay !== undefined ||
       correction.ids.length > 0 ||
       activeDecisions.some((decision) => PLACEMENT_AFFECTING_DECISIONS.has(decision.type));
-    const projectedShots = projection.shotsX10.map((score) => score / 10);
+    const held = filedIssues.length > 0;
+    const projectedShots = held ? sourceShots : projection.shotsX10.map((score) => score / 10);
+    const total = held ? result.totalScore : projection.totalScoreX10 / 10;
+    const series = held
+      ? sumScoresBySeries(sourceShots, seriesShotCounts)
+      : projection.seriesScoresX10.map((score) => score / 10);
     const resolvedSourceRank = sourceRank(result, sourceIndex);
+    const issues = [...filedIssues, ...projection.issues, ...correction.issues];
     const scoringRevision = calculateResultScoringRevision(
       result,
       resolvedSourceRank,
       activeDecisions,
       overlay,
-      { ...projection, issues: [...projection.issues, ...correction.issues] },
+      { ...projection, issues },
       correction.revision,
     );
 
@@ -198,7 +207,7 @@ export class FinalResultsReader implements IFinalResultsReader, IResultDisplayRe
         resultId: result.id.value,
         participantId: result.participantId.value,
         familyName: null,
-        seriesScores: projection.seriesScoresX10.map((score) => score / 10),
+        seriesScores: series,
         status: result.status,
         rankingShots: [], // Final places come from the declared operation and placement review.
         shots: displayResultShots(
@@ -215,19 +224,19 @@ export class FinalResultsReader implements IFinalResultsReader, IResultDisplayRe
         playerName: result.playerName,
         affiliation: result.affiliation,
         firingPointNumber: result.firingPointNumber,
-        stage1Shots: projectedShots.slice(0, stage1ShotCount),
-        stage1Total: stage1TotalX10 / 10,
-        stage2Shots: projectedShots.slice(stage1ShotCount),
-        stage2Total: stage2TotalX10 / 10,
-        seriesScores: projection.seriesScoresX10.map((score) => score / 10),
+        stage1Shots: held ? [...result.stage1Shots] : projectedShots.slice(0, stage1ShotCount),
+        stage1Total: held ? result.stage1Total : stage1TotalX10 / 10,
+        stage2Shots: held ? [...result.stage2Shots] : projectedShots.slice(stage1ShotCount),
+        stage2Total: held ? result.stage2Total : stage2TotalX10 / 10,
+        seriesScores: series,
         seriesShotCounts,
         baseTotalScore: result.totalScore,
-        totalScore: projection.totalScoreX10 / 10,
-        scoreAdjustment: result.totalScore - projection.totalScoreX10 / 10,
+        totalScore: total,
+        scoreAdjustment: result.totalScore - total,
         deductionTotal: projection.deductionTotalX10 / 10,
         classificationCode: projection.classificationCode,
         decisionCount: projection.activeDecisionIds.length + correction.ids.length,
-        projectionIssues: [...projection.issues, ...correction.issues],
+        projectionIssues: issues,
         scoringRevision,
         placementReviewId: null,
         placementReviewRequired: placementIntervention,

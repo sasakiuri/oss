@@ -73,9 +73,13 @@ describe('SqliteShotObservationEvidenceJournal', () => {
         detail: 'Nullified extra — previous Kneeling position · ISSF 6.10.4(c) / 7.7.3',
       });
       journal.append({ evidence: extra, observedAt: new Date(), payloadJson: JSON.stringify(extra) });
-      const source = new StoredReviewSubjects(journal, {
-        findViolationsByCompetition: () => [],
-      } as unknown as IFiringWindowJournal);
+      const source = new StoredReviewSubjects(
+        journal,
+        {
+          findViolationsByCompetition: () => [],
+        } as unknown as IFiringWindowJournal,
+        () => new Map(),
+      );
       const service = new ObservationReviewService(
         source,
         new SqliteObservationReviewRepository(database),

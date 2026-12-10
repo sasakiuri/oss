@@ -209,6 +209,32 @@ describe('championship module handlers on a migrated database', () => {
     expect(await handlers.getFiringPointAssignments({ eventId })).toEqual({ assignments: [] });
   });
 
+  it('keeps the identifiers of unchanged allocations when the entry list is saved again', async () => {
+    const championshipId = await createChampionship();
+    const eventId = await handlers.createEvent({ championshipId, name: 'Dated entry list', eventType: 'BR60S' });
+    const { participants } = await handlers.saveParticipants({
+      eventId,
+      participants: [
+        { playerName: 'First', affiliation: 'A' },
+        { playerName: 'Second', affiliation: 'B' },
+      ],
+    });
+    const assignments = participants.map((person, i) => ({
+      relayNumber: 1,
+      firingPointNumber: i + 1,
+      participantId: person.id,
+    }));
+    const original = await handlers.saveFiringPointAssignments({ eventId, assignments });
+    expect(await handlers.saveFiringPointAssignments({ eventId, assignments })).toEqual(original);
+    const revised = await handlers.saveFiringPointAssignments({
+      eventId,
+      assignments: [assignments[0]!, { ...assignments[1]!, firingPointNumber: 3 }],
+    });
+    expect(revised.assignments[0]).toEqual(original.assignments[0]);
+    expect(revised.assignments[1]!.id).not.toBe(original.assignments[1]!.id);
+    expect(await handlers.getFiringPointAssignments({ eventId })).toEqual(revised);
+  });
+
   it('retains omitted registration fields and clears only fields explicitly removed from the roster', async () => {
     const championshipId = await createChampionship();
     const eventId = await handlers.createEvent({ championshipId, name: 'Autumn event', eventType: 'BR60S' });

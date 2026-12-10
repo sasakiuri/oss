@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: MIT
+import type { IShotObservationEvidenceJournal } from '@/main/modules/mqtt';
+import { archivedOriginalConflicts, type ObservationReviewService } from '@/main/modules/observation-reviews';
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 import {
   EventId,
   GetEventByIdToken,
   GetFiringPointAssignmentsByRelayToken,
   ParticipantId,
+  type RelayFiringPointAssignment,
 } from '@/main/modules/championship';
 import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
 import type { CompetitionShotPayload } from '@sasakiuri/saika-protocol/Shots';
 import type { CompetitionShotObservation, ICompetitionShotJournal } from '@/main/modules/mqtt';
 
-import type { IResultRepository } from '../../domain/IResultRepository';
+import type { IResultRepository, SubmittedResultSession } from '../../domain/IResultRepository';
 import { Result } from '../../domain/Result';
 import { ResultId } from '../../domain/ResultId';
 import { layoutQualificationScoreSeries } from '../../domain/QualificationScoreLayout';
@@ -73,6 +76,8 @@ export class PublishMqttResultsHandler {
     private readonly resultRepository: IResultRepository,
     private readonly competitionTypeRegistry: CompetitionTypeRegistry,
     private readonly shotJournal?: ICompetitionShotJournal,
+    private readonly reviews?: Pick<ObservationReviewService, 'assess'>,
+    private readonly evidence?: Pick<IShotObservationEvidenceJournal, 'findPending'>,
   ) {}
 
   async execute(command: PublishMqttResultsCommand): Promise<PublishResultsResponse> {
@@ -107,28 +112,51 @@ export class PublishMqttResultsHandler {
         errors: [`Event ${command.eventId} relay ${command.relayNumber} has no firing-point assignments`],
       };
     }
+    const file = () => this.file(command, relayAssignments);
+    try {
+      return this.resultRepository.transaction ? this.resultRepository.transaction(file) : file();
+    } catch (error) {
+      return {
+        savedCount: 0,
+        errors: [`Cannot verify archived sources: ${error instanceof Error ? error.message : String(error)}`],
+      };
+    }
+  }
+
+  private file(
+    command: PublishMqttResultsCommand,
+    relayAssignments: RelayFiringPointAssignment[],
+  ): PublishResultsResponse {
     const relayAssignmentsByParticipantId = new Map(
       relayAssignments.map((assignment) => [assignment.participantId, assignment]),
     );
 
-    const definition = this.competitionTypeRegistry.get(event.eventType);
+    const definition = this.competitionTypeRegistry.get(command.competitionTypeId);
     const expectedAcc = expectedScoreMode(definition);
     const errors: string[] = [];
     const results: Result[] = [];
     const laneIdByParticipantId = new Map<string, string>();
+    const submittedSessions = new Map<string, SubmittedResultSession>();
     const existingCompetitionResults = this.resultRepository.findByCompetitionId(
       command.eventId,
       command.relayNumber,
       command.competitionId,
     );
-    let journalObservations: CompetitionShotObservation[] = [];
-    try {
-      journalObservations = this.shotJournal?.findByCompetition(command.competitionId) ?? [];
-    } catch {
-      // Ranking evidence is additive. The retained score snapshot can still be
-      // published, and direct MQTT shot payloads below provide a fallback.
-    }
-
+    const journalObservations = this.shotJournal?.findByCompetition(command.competitionId) ?? [];
+    const conflicts = archivedOriginalConflicts(journalObservations);
+    const undecoded = this.evidence?.findPending(command.competitionId) ?? [];
+    const resolved = new Set(
+      (conflicts.length
+        ? (this.reviews?.assess(
+            command.competitionId,
+            conflicts.map((c) => c.subject),
+          ) ?? [])
+        : []
+      )
+        .filter((c) => c.resolved)
+        .map((c) => c.subject.id),
+    );
+    const holds: string[] = [];
     for (const lane of command.lanes) {
       const athlete = lane.assignment?.competitionId === command.competitionId ? lane.assignment.athlete : null;
       const score = lane.score?.competitionId === command.competitionId ? lane.score : null;
@@ -158,13 +186,47 @@ export class PublishMqttResultsHandler {
         errors.push(`Participant ${athlete.id} is assigned to multiple Lanes: ${previousLaneId} and ${lane.laneId}`);
         continue;
       }
+      if (lane.assignment?.laneId !== lane.laneId || score.laneId !== lane.laneId) {
+        errors.push(`Source Lane does not match the return for Lane ${lane.laneId}`);
+        continue;
+      }
+      const source = score.sourceAssignment;
+      if (
+        source &&
+        (source.participantId !== athlete.id ||
+          (source.registeredSessionId === undefined
+            ? !(Date.parse(source.assignedAt) < Date.parse(source.sessionStartedAt))
+            : source.registeredSessionId !== score.sessionId) ||
+          Date.parse(source.assignedAt) > Date.parse(score.publishedAt) ||
+          Date.parse(source.sessionStartedAt) > Date.parse(score.publishedAt))
+      ) {
+        errors.push(`Original session ${score.sessionId} does not identify participant ${athlete.id} for this return`);
+        continue;
+      }
       laneIdByParticipantId.set(athlete.id, lane.laneId);
+      submittedSessions.set(athlete.id, { id: score.sessionId, assignment: source });
 
+      const disputed = conflicts.filter((c) => c.subject.laneId === lane.laneId && c.sessionIds.has(score.sessionId));
+      const pending = [
+        ...disputed.filter((c) => !resolved.has(c.subject.id)).map((c) => c.subject.id),
+        ...undecoded
+          .filter((r) => r.laneId === lane.laneId && (r.sessionId === null || r.sessionId === score.sessionId))
+          .map((r) => r.id),
+      ];
+      if (pending.length) {
+        for (const subjectId of pending)
+          this.resultRepository.recordSourceHold?.(command.eventId, command.competitionId, athlete.id, subjectId);
+        holds.push(`Participant ${athlete.id}: archived originals require review (${pending.join(', ')})`);
+        submittedSessions.set(athlete.id, { id: score.sessionId, assignment: source, held: true });
+        continue;
+      }
+      const excluded = new Set(disputed.flatMap((c) => [...c.shotIds]));
       try {
         const sources = [
           ...journalObservations
             .filter(
               (observation) =>
+                !excluded.has(observation.shotId) &&
                 observation.laneId === lane.laneId &&
                 observation.sessionId === score.sessionId &&
                 observation.mode === 'MATCH' &&
@@ -175,6 +237,7 @@ export class PublishMqttResultsHandler {
           ...lane.shots
             .filter(
               (shot) =>
+                !excluded.has(shot.shotId) &&
                 shot.competitionId === command.competitionId &&
                 shot.laneId === lane.laneId &&
                 shot.sessionId === score.sessionId &&
@@ -256,8 +319,8 @@ export class PublishMqttResultsHandler {
       }
     }
 
-    if (errors.length > 0) {
-      return { savedCount: 0, errors };
+    if (errors.length > 0 || !results.length) {
+      return { savedCount: 0, errors: [...errors, ...holds] };
     }
 
     try {
@@ -266,8 +329,9 @@ export class PublishMqttResultsHandler {
         command.relayNumber,
         command.competitionId,
         results,
+        submittedSessions,
       );
-      return { savedCount: results.length, errors: [] };
+      return { savedCount: results.length, errors: holds };
     } catch (error) {
       return {
         savedCount: 0,
