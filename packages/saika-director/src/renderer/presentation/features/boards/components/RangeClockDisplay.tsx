@@ -21,7 +21,9 @@ export function RangeClockDisplay({ clock, compact = false }: Props) {
       ? `START IN ${clock.startsInSeconds ?? 0}s`
       : clock.status === 'RUNNING'
         ? (clock.timerScope ?? 'RUNNING')
-        : clock.status;
+        : clock.status === 'AWAITING_CONFIRMATION'
+          ? 'Awaiting confirmation'
+          : clock.status;
 
   return (
     <div
