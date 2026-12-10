@@ -775,6 +775,33 @@ paths:
         '422': *id009
         '429': *id010
         '503': *id011
+  /resources/meet-closures/{id}:
+    get:
+      operationId: getMeetClosureById
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Recorded meet closure with the signed manifest, authority and unresolved case dispositions.
+          content:
+            application/json:
+              schema:
+                $ref: ./wire.schema.json#/$defs/MeetClosureRecord
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
   /resources/technical-meetings/{id}:
     get:
       operationId: getTechnicalMeetingById
@@ -1772,6 +1799,61 @@ paths:
         '422': *id009
         '429': *id010
         '503': *id011
+  /resources/runs/{id}/collection:
+    get:
+      operationId: getRunCollection
+      summary: Inspect the registered collection plan and original records filed at this office
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: Coverage visible to the appointed schedule organizer
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [runId, runState, revision, caseId, planId, planDigest, sources, missingRequiredSegmentIds, invalidRecords, state]
+                additionalProperties: false
+                properties:
+                  runId: { $ref: './wire.schema.json#/$defs/Id' }
+                  runState: { $ref: './wire.schema.json#/$defs/RunState' }
+                  revision: { $ref: './wire.schema.json#/$defs/Counter' }
+                  caseId: { $ref: './wire.schema.json#/$defs/Id' }
+                  planId: { $ref: './wire.schema.json#/$defs/Id' }
+                  planDigest: { $ref: './wire.schema.json#/$defs/Digest' }
+                  sources:
+                    type: array
+                    items:
+                      type: object
+                      required: [segment, firstObserved]
+                      additionalProperties: false
+                      properties:
+                        segment: { $ref: './wire.schema.json#/$defs/Segment' }
+                        firstObserved:
+                          oneOf:
+                          - type: 'null'
+                          - type: object
+                            additionalProperties: false
+                            required: [importId, recordDigest, eventId, captureSeq]
+                            properties:
+                              importId: { $ref: './wire.schema.json#/$defs/Id' }
+                              recordDigest: { $ref: './wire.schema.json#/$defs/Digest' }
+                              eventId: { $ref: './wire.schema.json#/$defs/Id' }
+                              captureSeq: { $ref: './wire.schema.json#/$defs/PositiveCounter' }
+                  missingRequiredSegmentIds:
+                    type: array
+                    items: { $ref: './wire.schema.json#/$defs/Id' }
+                  invalidRecords: { type: integer, minimum: 0 }
+                  state: { enum: [REQUIRED_SOURCE_UNOBSERVED, REQUIRED_SOURCES_OBSERVED, NO_REQUIRED_SOURCES] }
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '503': *id011
   /resources/runs/{id}:
     get:
       operationId: getResourcesRunsByid
@@ -1928,6 +2010,7 @@ paths:
           - individual-reviews
           - officials-reports
           - report-dispatches
+          - meet-closures
           - technical-meetings
           - delegations
           - external-verifications

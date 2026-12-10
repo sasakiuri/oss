@@ -172,7 +172,7 @@
     "authorizationGuard": "lifecycle authority; required TD/Jury decision for profile; immutable prior history",
     "resultSchema": "ResourceRef",
     "controlRevisionRequired": true,
-    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+    "status": "IMPLEMENTED_FOR_REGISTERED_PRESTART_POSTPONEMENT_AND_CANCELLATION"
   },
   "CreateResumptionRun": {
     "module": "execution",
@@ -353,7 +353,8 @@
     "authorizationGuard": "official posting policy; purpose must OFFICIAL_POSTING; not render ACK",
     "resultSchema": "ResourceRef",
     "controlRevisionRequired": false,
-    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+    "status": "IMPLEMENTED_FOR_ADOPTED_PRELIMINARY_RESULT_POSTING",
+    "resultResourceKind": "notices"
   },
   "RecordAppealReceipt": {
     "module": "cases",
@@ -423,7 +424,7 @@
     "authorizationGuard": "proper selection authority + source dependencies + no conflicting running round",
     "resultSchema": "ResourceRef",
     "controlRevisionRequired": false,
-    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+    "status": "IMPLEMENTED_FOR_CONFIRMED_FILED_SELECTION"
   },
   "HoldEvidence": {
     "module": "evidence",
@@ -528,7 +529,7 @@
     "authorizationGuard": "custodian/operator + closure checklist; unresolved explicitly transferred/abandoned",
     "resultSchema": "ResourceRef",
     "controlRevisionRequired": false,
-    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+    "status": "IMPLEMENTED_FOR_SIGNED_MEET_CLOSEOUT"
   },
   "RetireInstallation": {
     "module": "lifecycle",
