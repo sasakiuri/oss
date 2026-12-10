@@ -38,7 +38,7 @@ describe('FinalPlacementReviewService', () => {
       getSnapshot: vi.fn(async () => snapshot),
       getByEvent: vi.fn(async () => [...snapshot.results]),
     };
-    service = new FinalPlacementReviewService(reader, repository);
+    service = new FinalPlacementReviewService(reader, repository, () => null);
   });
 
   it('reports that an unreviewed score intervention requires placement review', async () => {
@@ -89,6 +89,24 @@ describe('FinalPlacementReviewService', () => {
         officialName: 'Final Jury Chair',
       }),
     ).rejects.toThrow('is not active');
+  });
+
+  it('refuses to issue placements referencing an unregistered supplementary return', async () => {
+    await expect(
+      service.record({
+        eventId: EVENT_ID,
+        scoringRevision: REVISION,
+        placements: [
+          { resultId: RESULT_1, participantId: 'participant-1', rank: 2 },
+          { resultId: RESULT_2, participantId: 'participant-2', rank: 1 },
+        ],
+        placingReturnId: '44444444-4444-4444-8444-444444444444',
+        ruleReference: '6.17',
+        statement: 'Adopt the filed tie return.',
+        officialName: 'Results officer',
+      }),
+    ).rejects.toThrow(/supplementary return/i);
+    expect(history).toHaveLength(0);
   });
 
   it('rejects a stale revision and incomplete placement coverage', async () => {

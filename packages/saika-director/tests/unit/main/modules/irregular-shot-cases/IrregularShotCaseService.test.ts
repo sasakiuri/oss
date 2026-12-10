@@ -276,6 +276,24 @@ describe('IrregularShotCaseService', () => {
     ).rejects.toThrow('already linked');
   });
 
+  it('links a redelivered original only once per relation and keeps the original and delivery records', async () => {
+    const { fixture, value } = await openCase();
+    const original = { ...fixture.observations[0]!, payloadJson: '{"value":100,"edition":1}' };
+    const replay = { ...original, id: crypto.randomUUID(), payloadJson: '{"edition":1,"value":100}' };
+    const amended = { ...original, id: crypto.randomUUID(), payloadJson: '{"value":90,"edition":2}' };
+    fixture.observations.splice(0, 1, original, replay, amended);
+    const request = { caseId: value.id, officialName: 'Jury A', relation: 'SUBJECT' as const };
+    await fixture.service.addEvidence({ ...request, observationId: replay.id });
+    await expect(fixture.service.addEvidence({ ...request, observationId: original.id })).rejects.toThrow(
+      'already linked',
+    );
+    const linked = await fixture.service.addEvidence({ ...request, observationId: amended.id });
+    expect(linked.evidence.map((item) => item.observationId)).toEqual([replay.id, amended.id]);
+    expect(linked.timeline.map((item) => item.observationId)).toEqual(
+      expect.arrayContaining([original.id, replay.id, amended.id]),
+    );
+  });
+
   it('requires current IR and scoring-decision artifacts before resolving a score-affecting case', async () => {
     const { fixture, value } = await openCase();
 

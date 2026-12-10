@@ -86,6 +86,35 @@ describe('OutdoorEliminationPlanningService', () => {
     );
   });
 
+  it('checks the venue numbering for both complete and incomplete allocations and preserves the inventory', () => {
+    assignAll(database, eventId, 7);
+    const venueCapacity = { firstFiringPoint: 1, pointCount: 16, unavailableFiringPoints: [2, 14] };
+    const request = { eventId, createdBy: 'Registry', venueCapacity };
+    expect(() => service.create(request)).toThrow('2 is unavailable');
+    database.prepare('DELETE FROM firing_point_assignments WHERE firing_point_number = 7').run();
+    expect(() => service.create(request)).toThrow('2 is unavailable');
+    expect(() => service.create({ ...request, venueCapacity: { ...venueCapacity, firstFiringPoint: 2 } })).toThrow(
+      'outside the venue',
+    );
+    expect(() =>
+      service.create({ ...request, venueCapacity: { ...venueCapacity, unavailableFiringPoints: [14, 14] } }),
+    ).toThrow('listed once');
+    expect(() =>
+      service.create({ ...request, venueCapacity: { ...venueCapacity, unavailableFiringPoints: [17] } }),
+    ).toThrow('within the venue');
+    expect(() =>
+      service.create({
+        ...request,
+        venueCapacity: { firstFiringPoint: 3, pointCount: 1, unavailableFiringPoints: [3] },
+      }),
+    ).toThrow('no available');
+    expect(service.list(eventId)).toHaveLength(0);
+    const usable = { firstFiringPoint: 1, pointCount: 14, unavailableFiringPoints: [13, 14] };
+    const result = service.create({ ...request, venueCapacity: usable });
+    expect(result).toMatchObject({ usableFiringPoints: 12, minimumRelayCount: 2, venueCapacity: usable });
+    expect(service.list(eventId)).toEqual([result]);
+  });
+
   it('marks an immutable plan stale when the start-list source changes', () => {
     assignAll(database, eventId, 7);
     const plan = service.create({ eventId, usableFiringPoints: 12, createdBy: 'RTS A' });

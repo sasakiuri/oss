@@ -187,4 +187,12 @@ describe('ScoreCorrectionService', () => {
       /must not invent/,
     );
   });
+
+  it('rejects sub-tenth differences in filed decimal evidence on either side of a whole point', () => {
+    const f = fixture('DECIMAL');
+    for (const decimalScore of [9.99999999, 10.00000001]) {
+      const request = { ...f.request, changes: [{ ...f.request.changes[0]!, decimalScore }] };
+      expect(() => f.service.preview(request)).toThrow(/tenth/);
+    }
+  });
 });

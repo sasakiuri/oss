@@ -94,7 +94,7 @@ const exportFormat = z.enum(['JSON', 'HTML', 'PDF']);
 const publicationStatus = z.object({
   publicationId: uuid,
   statusRevision: counterSchema,
-  currentStatus: z.enum(['CURRENT', 'SUPERSEDED', 'WITHDRAWN']),
+  currentStatus: z.enum(['CURRENT', 'REVIEW_REQUIRED', 'SUPERSEDED', 'WITHDRAWN']),
   confirmedAt: z.string().datetime(),
   headPublicationId: uuid.nullable(),
 }) satisfies z.ZodType<PublicationStatus>;
@@ -224,6 +224,7 @@ export type RecordBookCorrectionNoticeInput = z.infer<typeof recordCorrectionNot
 export type BookCorrectionNotice = z.infer<typeof correctionNotice>;
 
 const book = z.object({
+  publicationStatus: publicationStatus.shape.currentStatus.nullable().optional(),
   awards: z.array(awardRecord).optional(),
   correctionNotices: z.array(correctionNotice).optional(),
   withdrawal: withdrawalRecord.nullable().optional(),

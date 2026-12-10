@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
+import { RulePackIdentitySchema } from '@sasakiuri/saika-protocol/CompetitionState';
 import { FinalRankedResultDtoSchema } from './results.contract';
 
 const uuidSchema = z.string().uuid();
@@ -10,6 +11,39 @@ const FinalPlacementAssignmentDtoSchema = z.object({
   resultId: uuidSchema,
   participantId: z.string().min(1),
   rank: z.number().int().positive(),
+});
+
+export const FinalPlacingReturnPaperSchema = z.object({
+  format: z.literal('saika-final-placing-return-v1'),
+  receiptId: uuidSchema,
+  eventId: uuidSchema,
+  sourceCompetitionId: uuidSchema,
+  rulePack: RulePackIdentitySchema,
+  ruleReference: z.string().trim().min(1).max(100),
+  rows: z
+    .array(
+      FinalPlacementAssignmentDtoSchema.extend({
+        ordinaryTotal: z.number().finite(),
+        supplementalScoresX10: z.array(z.number().int().nonnegative()).min(1),
+      }),
+    )
+    .min(2),
+});
+export type FinalPlacingReturnPaper = z.infer<typeof FinalPlacingReturnPaperSchema>;
+const FiledPlacingReturnSchema = z.object({
+  id: uuidSchema,
+  fileId: uuidSchema,
+  fileName: z.string(),
+  sha256: revisionSchema,
+  scoringRevision: revisionSchema,
+  recordedBy: z.string(),
+  recordedAt: z.string().datetime(),
+  paper: FinalPlacingReturnPaperSchema,
+});
+export type FiledPlacingReturn = z.infer<typeof FiledPlacingReturnSchema>;
+const ReturnRegisterSchema = z.object({
+  attachments: z.array(z.object({ id: uuidSchema, fileName: z.string() })),
+  branches: z.array(FiledPlacingReturnSchema),
 });
 
 const FinalPlacementReviewEntryDtoSchema = z.object({
@@ -23,6 +57,7 @@ const FinalPlacementReviewEntryDtoSchema = z.object({
   officialName: z.string().min(1),
   recordedAt: z.string().datetime(),
   reversesReviewId: uuidSchema.nullable(),
+  placingReturnId: uuidSchema.nullable().optional(),
   active: z.boolean(),
   current: z.boolean(),
 });
@@ -42,6 +77,7 @@ const RecordFinalPlacementReviewInputSchema = z
     eventId: uuidSchema,
     scoringRevision: revisionSchema,
     placements: z.array(FinalPlacementAssignmentDtoSchema),
+    placingReturnId: uuidSchema.optional(),
     ruleReference: z.string().trim().min(1).max(100),
     statement: z.string().trim().min(1).max(1000),
     officialName: z.string().trim().min(1).max(200),
@@ -75,6 +111,16 @@ export type RecordFinalPlacementReviewPayload = z.infer<typeof RecordFinalPlacem
 export type RevokeFinalPlacementReviewPayload = z.infer<typeof RevokeFinalPlacementReviewInputSchema>;
 
 export const finalPlacementReviewContract = defineContract('finalPlacementReview', {
+  getPlacingReturns: query(z.object({ eventId: uuidSchema }), queryResponseSchema(ReturnRegisterSchema)),
+  filePlacingReturn: command(
+    z.object({
+      eventId: uuidSchema,
+      fileId: uuidSchema,
+      scoringRevision: revisionSchema,
+      officialName: z.string().trim().min(1).max(200),
+    }),
+    commandDataResponseSchema(FiledPlacingReturnSchema),
+  ),
   getStatus: query(z.object({ eventId: uuidSchema }), queryResponseSchema(FinalPlacementReviewStatusDtoSchema)),
   record: command(RecordFinalPlacementReviewInputSchema, commandDataResponseSchema(FinalPlacementReviewEntryDtoSchema)),
   revoke: command(RevokeFinalPlacementReviewInputSchema, commandDataResponseSchema(FinalPlacementReviewEntryDtoSchema)),

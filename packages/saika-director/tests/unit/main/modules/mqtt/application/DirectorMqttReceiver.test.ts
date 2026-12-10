@@ -17,6 +17,7 @@ function setup() {
     onAcknowledgement: vi.fn(),
     onDebugLog: vi.fn(),
     onShotObservationEvidenceObserved: vi.fn(),
+    onPendingObservation: vi.fn(),
   };
   return { callbacks, receiver: new DirectorMqttReceiver(callbacks) };
 }
@@ -35,6 +36,58 @@ describe('DirectorMqttReceiver', () => {
     expect(callbacks.onDebugLog).toHaveBeenCalledTimes(2);
     receiver.handleMessage(topic, buffer(state));
     expect(callbacks.onHardwareState).toHaveBeenCalledExactlyOnceWith(state);
+  });
+
+  it('preserves the exact bytes of an unknown historical evidence format without interpreting it', () => {
+    const { receiver, callbacks } = setup();
+    const original = Buffer.from(
+      JSON.stringify(
+        {
+          evidenceVersion: 2,
+          evidenceId: laneId,
+          laneId,
+          competition: { competitionId, phase: 'FINISHED' },
+          sessionId: competitionId,
+          note: 'Recorded ✓',
+        },
+        null,
+        2,
+      ),
+    );
+    const topic = `saika/competition/${competitionId}/lane/${laneId}/observation`;
+    receiver.handleMessage(topic, original);
+    expect(callbacks.onPendingObservation).toHaveBeenCalledExactlyOnceWith({
+      competitionId,
+      laneId,
+      sessionId: competitionId,
+      reason: 'UNKNOWN_FORMAT',
+      bytes: original,
+    });
+    expect(callbacks.onShotObservationEvidenceObserved).not.toHaveBeenCalled();
+    receiver.handleMessage(
+      topic,
+      buffer({ evidenceVersion: 2, laneId: competitionId, competition: { competitionId, phase: 'FINISHED' } }),
+    );
+    expect(callbacks.onPendingObservation).toHaveBeenCalledTimes(1);
+  });
+
+  it('separates an undecodable document on a registered route from documents with no known source', () => {
+    const { callbacks } = setup();
+    const receiver = new DirectorMqttReceiver({
+      ...callbacks,
+      isRegisteredEvidenceSource: (run, lane) => run === competitionId && lane === laneId,
+    });
+    const bytes = Buffer.from('incomplete archived document');
+    receiver.handleMessage(`saika/competition/${competitionId}/lane/${competitionId}/observation`, bytes);
+    receiver.handleMessage(`saika/competition/${competitionId}/lane/${laneId}/observation`, bytes);
+    expect(callbacks.onPendingObservation).toHaveBeenCalledExactlyOnceWith({
+      competitionId,
+      laneId,
+      sessionId: null,
+      reason: 'UNREADABLE_RECORD',
+      bytes,
+    });
+    expect(callbacks.onShotObservationEvidenceObserved).not.toHaveBeenCalled();
   });
 
   it('validates both Lane and competition identity before projecting an assignment', () => {

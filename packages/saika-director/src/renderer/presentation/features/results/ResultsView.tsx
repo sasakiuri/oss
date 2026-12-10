@@ -9,6 +9,7 @@ import { classificationSuppressesScore } from '@/shared/utils/resultClassificati
 import { useFinalResults, useResults } from '../../hooks/useResults';
 import { useNotificationStore } from '../../stores/ui/notifications.store';
 import { Button } from '../shared/common/Button';
+import { formatScoreAdjustment } from '../shared/scoring/scoreFormatting';
 import { InlineError } from '../shared/common/InlineError';
 
 import { EstBackupVerificationPanel } from '../est-backup-verification/EstBackupVerificationPanel';
@@ -332,6 +333,9 @@ export function ResultsView({ eventId, eventName, round = 'Qualification', readO
                       <span className="block">Eliminated after shot {result.eliminatedAtShot}</span>
                     )}
                     {result.remarks || (!result.eliminatedAtShot ? '—' : null)}
+                    {result.projectionIssues.length > 0 && (
+                      <span className="block text-vscode-error">{result.projectionIssues.join(' · ')}</span>
+                    )}
                     {result.placementReviewRequired && (
                       <span className="block text-vscode-warning">Placement review required</span>
                     )}
@@ -560,9 +564,4 @@ function medalRankClass(rank: number): string {
   if (rank === 2) return 'text-gray-300 font-bold';
   if (rank === 3) return 'text-amber-600 font-bold';
   return '';
-}
-
-/** A deduction shows as `−`, an addition as `+`, and no adjustment as `—`. */
-function formatScoreAdjustment(adjustment: number): string {
-  return adjustment === 0 ? '—' : `${adjustment > 0 ? '−' : '+'}${Math.abs(adjustment).toFixed(1)}`;
 }

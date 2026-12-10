@@ -14,6 +14,8 @@ it('keeps each unscored outcome separate from detections and excludes recorded s
   } as ShotObservationEvidencePayload;
   const observations: IShotObservationEvidenceJournal = {
     append: () => {},
+    preservePending() {},
+    findPending: () => [],
     findByCompetition: () =>
       [
         evidence,
@@ -34,9 +36,41 @@ it('keeps each unscored outcome separate from detections and excludes recorded s
       },
     ],
   } as unknown as IFiringWindowJournal;
-  const source = new StoredReviewSubjects(observations, windows);
+  const source = new StoredReviewSubjects(observations, windows, () => new Map());
   expect(source.list('competition').map((item) => item.id)).toEqual(['observation:e1', 'window:window']);
   const before = source.list('competition')[0]!.revision;
   evidence.detail = 'Updated evidence';
   expect(source.list('competition')[0]!.revision).not.toBe(before);
+});
+
+it('holds completed returns with a missing or unassigned session after a change of entrant', () => {
+  const submissions = ['old', 'new', null, 'unassigned'].map((sessionId, index) => {
+    const evidence = {
+      evidenceId: 'record-' + index,
+      competition: { competitionId: 'completed', phase: 'FINISHED' },
+      laneId: 'shared',
+      outcome: 'RECORDED',
+      firedAt: '2026-09-09T00:00:00Z',
+      sessionId,
+    } as ShotObservationEvidencePayload;
+    return { evidence, observedAt: new Date(), payloadJson: JSON.stringify(evidence) };
+  });
+  const source = new StoredReviewSubjects(
+    { append() {}, preservePending() {}, findPending: () => [], findByCompetition: () => submissions },
+    { findViolationsByCompetition: () => [] } as unknown as IFiringWindowJournal,
+    () =>
+      new Map([
+        [
+          'shared',
+          new Map([
+            ['old', 'first entrant'],
+            ['new', 'second entrant'],
+          ]),
+        ],
+      ]),
+  );
+  expect(source.list('completed').map((subject) => subject.id)).toEqual([
+    'observation:record-2',
+    'observation:record-3',
+  ]);
 });

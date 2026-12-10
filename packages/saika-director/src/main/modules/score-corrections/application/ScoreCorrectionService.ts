@@ -8,6 +8,7 @@ import {
 
 import {
   applyCorrectionChange,
+  checkFiledDecimalPrecision,
   correctShots,
   type IScoreCorrectionRepository,
   type IScoreCorrectionTargetSource,
@@ -120,6 +121,7 @@ export class ScoreCorrectionService implements IResultScoreCorrectionSource {
       // Derive provenance from the persisted instructions without changing their saved format.
       const shotOrigins: { sourceShotIndex: number | null; corrected: boolean }[] = [...result.shotOrigins];
       for (const change of correction.request.changes) {
+        checkFiledDecimalPrecision(change.decimalScore);
         applyCorrectionChange(shotOrigins, change, { sourceShotIndex: null, corrected: true });
       }
       return { ...result, shots: correction.shots, shotOrigins };

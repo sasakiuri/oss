@@ -4,6 +4,14 @@ import { command, commandDataResponseSchema, defineContract, query, queryRespons
 import { RulePackIdentitySchema } from '@sasakiuri/saika-protocol/CompetitionState';
 
 const uuid = z.string().uuid();
+const pointNumber = z.number().int().positive().safe();
+const venueCapacity = z.object({
+  firstFiringPoint: pointNumber,
+  pointCount: pointNumber,
+  unavailableFiringPoints: z.array(pointNumber),
+});
+export type VenueCapacityDto = z.infer<typeof venueCapacity>;
+
 const entry = z.object({
   id: uuid,
   entryType: z.enum(['APPROVED', 'QUOTAS_ANNOUNCED', 'VOID']),
@@ -19,6 +27,7 @@ const plan = z.object({
   sourceHash: z.string().regex(/^[a-f0-9]{64}$/),
   entryCount: z.number().int().positive(),
   usableFiringPoints: z.number().int().positive(),
+  venueCapacity: venueCapacity.optional(),
   relayStartCounts: z.array(z.number().int().positive()),
   status: z.enum(['NOT_REQUIRED', 'REQUIRED', 'PLANNED', 'WAIVED']),
   eliminationRequired: z.boolean(),
@@ -55,9 +64,8 @@ const plan = z.object({
   quotaAnnouncement: entry.nullable(),
   voidEntry: entry.nullable(),
 });
-const createPlan = z.object({
+const createBase = z.object({
   eventId: uuid,
-  usableFiringPoints: z.number().int().positive(),
   createdBy: z.string().trim().min(1).max(200),
   waiver: z
     .object({
@@ -68,6 +76,10 @@ const createPlan = z.object({
     })
     .optional(),
 });
+const createPlan = z.union([
+  createBase.extend({ venueCapacity, usableFiringPoints: z.never().optional() }),
+  createBase.extend({ usableFiringPoints: pointNumber, venueCapacity: z.never().optional() }),
+]);
 const planEntry = z.object({
   planId: uuid,
   officialName: z.string().trim().min(1).max(200),

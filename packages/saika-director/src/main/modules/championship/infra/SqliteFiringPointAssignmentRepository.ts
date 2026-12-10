@@ -56,10 +56,25 @@ export class SqliteFiringPointAssignmentRepository implements IFiringPointAssign
     stmt.run(eventId);
   }
 
-  replaceByEventId(eventId: string, assignments: FiringPointAssignment[]): void {
-    this.db.transaction(() => {
-      this.deleteByEventId(eventId);
-      this.saveAll(assignments);
+  replaceByEventId(eventId: string, assignments: FiringPointAssignment[]): FiringPointAssignment[] {
+    const position = (item: FiringPointAssignment) => `${item.relayNumber}:${item.firingPointNumber}`;
+    return this.db.transaction(() => {
+      const previous = new Map(this.findByEventId(eventId).map((row) => [position(row), row]));
+      const additions: FiringPointAssignment[] = [];
+      const saved = assignments.map((row) => {
+        const key = position(row);
+        const old = previous.get(key);
+        if (old && old.participantId.value === row.participantId.value) {
+          previous.delete(key);
+          return old;
+        }
+        additions.push(row);
+        return row;
+      });
+      const remove = this.db.prepare('DELETE FROM firing_point_assignments WHERE event_id = ? AND id = ?');
+      for (const row of previous.values()) remove.run(eventId, row.id.value);
+      this.saveAll(additions);
+      return saved;
     })();
   }
 

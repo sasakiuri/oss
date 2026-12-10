@@ -19,6 +19,15 @@ const labels: Record<ResultBoardSnapshotDto['state'], string> = {
   REVIEW_REQUIRED: 'Results or approval changed · Publication review required',
 };
 
+function publicationLabel(snapshot: ResultBoardSnapshotDto) {
+  if (snapshot.referenceOnly) {
+    return snapshot.state === 'REVIEW_REQUIRED'
+      ? 'Reference results only · Publication review required'
+      : 'Reference results only';
+  }
+  return labels[snapshot.state];
+}
+
 export function PublishedResultsSummary({
   eventId,
   resultScope,
@@ -81,7 +90,7 @@ export function PublishedResultsSummary({
         </div>
       ) : (
         <p role="status" className="text-2xl font-semibold">
-          {current ? labels[current.state] : 'Loading results…'}
+          {current ? publicationLabel(current) : 'Loading results…'}
           {current?.protestPending && current.state === 'DEADLINE_REVIEW' && ' · Protest pending'}
         </p>
       )}

@@ -42,7 +42,7 @@ describe('OutdoorEliminationPlanningPanel', () => {
       .mockResolvedValueOnce(fail('Firing-point assignments are incomplete'))
       .mockRejectedValueOnce('Bridge closed');
     render(<OutdoorEliminationPlanningPanel eventId="event" />);
-    fireEvent.change(screen.getByLabelText('Usable firing points'), { target: { value: '50' } });
+    fireEvent.change(screen.getByLabelText('Total firing points'), { target: { value: '50' } });
     fireEvent.change(screen.getByLabelText('Plan author'), { target: { value: 'Delegate' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create assessment' }));
     expect(await screen.findByText('Firing-point assignments are incomplete')).toBeVisible();

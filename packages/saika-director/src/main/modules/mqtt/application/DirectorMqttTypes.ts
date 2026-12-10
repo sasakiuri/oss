@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import type { PendingObservationInput } from '../domain/IShotObservationEvidenceJournal';
 import type { MqttCommandAction } from '@sasakiuri/saika-protocol/commands';
 import type { CompetitionStartScope } from '@/main/shared-infra/operations/CompetitionStartReadiness';
 import type { CompetitionShootOffShotPayload } from '@sasakiuri/saika-protocol/CompetitionShootOffShot';
@@ -108,6 +109,7 @@ export interface CreateCompetitionInput {
 }
 
 export interface DirectorMqttCallbacks {
+  onPendingObservation?: (input: PendingObservationInput) => void;
   assertPhaseStartAllowed?: (scope: CompetitionStartScope) => void;
   assertCompetitionFinishAllowed?: (competitionId: string) => void;
   onStateChanged?: (snapshot: MqttControlSnapshot) => void;

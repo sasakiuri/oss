@@ -65,3 +65,22 @@ it('shows a failed load as error text and a failed review record as its message'
   expect(api.list).toHaveBeenCalledTimes(2);
   expect(screen.getByRole('button', { name: 'Refresh review' })).toBeEnabled();
 });
+
+it('shows an uninterpreted original as pending and offers no scoring decision', async () => {
+  api.list.mockResolvedValue(
+    ok([
+      {
+        subject: { ...subject, kind: 'UNINTERPRETED_ORIGINAL' },
+        reviews: [],
+        latest: null,
+        resolved: false,
+        issue: 'Awaiting interpretation of the archived original',
+      },
+    ]),
+  );
+  render(<ObservationReviewsPanel competitionId="competition" />);
+  await screen.findByRole('option', { name: /Pending.*UNINTERPRETED ORIGINAL/ });
+  fireEvent.change(screen.getByLabelText('Observation to review'), { target: { value: subject.id } });
+  expect(screen.getByRole('status')).toHaveTextContent('Awaiting interpretation');
+  expect(screen.queryByRole('button', { name: 'Record official review' })).toBeNull();
+});

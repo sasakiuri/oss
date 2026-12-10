@@ -9,7 +9,9 @@ export class EventType {
         .getAll()
         .map((d) => d.id)
         .join(', ');
-      throw new Error(`Invalid event type: ${value}. Must be one of: ${validTypes}`);
+      throw new Error(
+        `Invalid event type: ${value}. A new discipline requires separate tests of its input, scoring and adjudication rules. Must be one of: ${validTypes}`,
+      );
     }
     return new EventType(value);
   }

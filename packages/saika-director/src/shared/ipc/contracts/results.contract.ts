@@ -69,7 +69,7 @@ export const FinalRankedResultDtoSchema = z.object({
   seriesShotCounts: z.array(z.number().int().positive()),
   baseTotalScore: z.number(),
   totalScore: z.number(),
-  scoreAdjustment: z.number().nonnegative(),
+  scoreAdjustment: z.number(),
   deductionTotal: z.number().nonnegative(),
   classificationCode: z.enum(['DSQ', 'DQB', 'AD_DSQ']).nullable(),
   decisionCount: z.number().int().nonnegative(),

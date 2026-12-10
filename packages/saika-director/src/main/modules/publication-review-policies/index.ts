@@ -5,3 +5,4 @@ export {
 } from './application/PublicationReviewPolicyService';
 export { PolicyBoundVerificationSource } from './application/PolicyBoundVerificationSource';
 export { SqlitePublicationReviewPolicyRepository } from './infra/SqlitePublicationReviewPolicyRepository';
+export { SqliteProfilePublicationReview } from './infra/SqliteProfilePublicationReview';

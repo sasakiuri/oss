@@ -96,6 +96,7 @@ export const publicationSummarySchema = z.object({
   publicationSnapshotRevision: revisionSchema.nullable(),
   currentSnapshotRevision: revisionSchema.nullable(),
   publicationCurrent: z.boolean(),
+  referenceOnly: z.literal(true).optional(),
   postedAt: z.string().datetime().nullable(),
   protestEndsAt: z.string().datetime().nullable(),
   openProtestReferences: z.array(z.string().min(1)),
@@ -130,6 +131,7 @@ const FinalResultDeclarationStatusDtoSchema = z.object({
   currentApprovalId: uuidSchema.nullable(),
   declaration: FinalResultDeclarationDtoSchema.nullable(),
   declarationCurrent: z.boolean(),
+  referenceOnly: z.literal(true).optional(),
   canDeclare: z.boolean(),
   issues: z.array(z.string()),
 });
@@ -143,6 +145,7 @@ const ResultBoardSnapshotDtoSchema = z.object({
   snapshotRevision: revisionSchema,
   checkedAt: z.string().datetime(),
   protestPending: z.literal(true).optional(),
+  referenceOnly: z.literal(true).optional(),
   state: z.enum([
     'DRAFT',
     'PRELIMINARY',

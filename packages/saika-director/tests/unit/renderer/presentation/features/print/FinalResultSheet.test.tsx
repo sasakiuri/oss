@@ -4,7 +4,10 @@ import { describe, expect, it } from 'vitest';
 import { FinalResultSheet } from '@/renderer/presentation/features/print/components/FinalResultSheet';
 
 describe('FinalResultSheet', () => {
-  it('prints projected series cumulatives and flags a placement-affecting intervention', () => {
+  it.each([
+    [1, '-1.0'],
+    [-1, '+1.0'],
+  ] as const)('prints signed adjustment %s and flags a placement-affecting intervention', (adjustment, label) => {
     const { container } = render(
       <FinalResultSheet
         championship={{ name: 'Championship', date: 'August 29, 2026', venue: 'Range' }}
@@ -22,9 +25,9 @@ describe('FinalResultSheet', () => {
             seriesScores: [50, 50, 19],
             seriesShotCounts: [5, 5, 2],
             totalScore: 119,
-            scoreAdjustment: 1,
+            scoreAdjustment: adjustment,
             placementReviewRequired: true,
-            remarks: 'One-point deduction',
+            remarks: 'Filed correction',
           },
         ]}
       />,
@@ -32,7 +35,11 @@ describe('FinalResultSheet', () => {
 
     const firstStage2Cumulative = container.querySelector('.col-stage2-cumulative.cumulative-cell');
     expect(firstStage2Cumulative).toHaveTextContent('119.0');
-    expect(screen.getByText(/Adjustment -1\.0/)).toHaveTextContent('Placement review required');
+    expect(
+      screen.getByText(
+        (_, element) => element?.tagName === 'TD' && Boolean(element.textContent?.includes(`Adjustment ${label}`)),
+      ),
+    ).toHaveTextContent('Placement review required');
   });
 
   it('prints a classification code instead of a numeric rank and total', () => {

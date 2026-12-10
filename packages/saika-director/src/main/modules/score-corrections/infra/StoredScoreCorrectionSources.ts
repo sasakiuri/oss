@@ -3,6 +3,7 @@ import type { ResultScope } from '@/shared/ipc/contracts';
 import type { IEventRepository } from '@/main/modules/championship';
 import {
   finalCorrectionBasis,
+  filedResultUnitIssues,
   qualificationCorrectionBasis,
   type IFinalResultRepository,
   type IResultRepository,
@@ -57,7 +58,7 @@ export class StoredScoreCorrectionTargetSource implements IScoreCorrectionTarget
         : definition.scoring.precision === 0
           ? ('RING' as const)
           : ('DECIMAL' as const);
-    return { basis, scoring };
+    return { basis: { ...basis, issues: [...basis.issues, ...filedResultUnitIssues(result, definition)] }, scoring };
   }
 }
 

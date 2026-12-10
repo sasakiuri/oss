@@ -23,7 +23,7 @@ export interface MqttObservationRecorderDependencies {
   readonly laneControlRepository: Pick<ILaneControlRepository, 'findByChannel'>;
   readonly competitionShotJournal: ICompetitionShotJournal;
   readonly firingWindowJournal: IFiringWindowJournal;
-  readonly shotObservationEvidenceJournal: Pick<IShotObservationEvidenceJournal, 'append'>;
+  readonly shotObservationEvidenceJournal: Pick<IShotObservationEvidenceJournal, 'append' | 'preservePending'>;
   readonly finalOperationService: Pick<FinalOperationService, 'observeShootOffShot'>;
   /** The coordinator's current snapshot; read only when a competition shot arrives. */
   readonly readSnapshot: () => MqttControlSnapshot;
@@ -37,6 +37,7 @@ type ObservationCallbacks = Required<
     | 'onCompetitionShootOffShotObserved'
     | 'onQualificationRecoveryStateObserved'
     | 'onQualificationRecoveryShotObserved'
+    | 'onPendingObservation'
     | 'onShotObservationEvidenceObserved'
     | 'onFiringBoundary'
     | 'onCompetitionShot'
@@ -120,6 +121,14 @@ export class MqttObservationRecorder {
         payloadJson,
         observedAt,
       });
+    },
+    onPendingObservation: (input) => {
+      try {
+        this.deps.shotObservationEvidenceJournal.preservePending(input);
+      } catch (error) {
+        logger.error('Failed to preserve an unreadable observation document:', error);
+        this.callbacks.onError('Unreadable observation document could not be saved');
+      }
     },
     onShotObservationEvidenceObserved: (evidence, payloadJson) => {
       try {

@@ -29,6 +29,8 @@ import {
 import { displayResultShots, type IResultDisplayReader, type ResultDisplayProjection } from './ResultDisplayProjection';
 import {
   qualificationCorrectionBasis,
+  filedResultUnitIssues,
+  FILED_RESULT_UNIT_ISSUE,
   noResultScoreCorrections,
   type IResultScoreCorrectionSource,
   type ScoreCorrectionProjection,
@@ -110,6 +112,7 @@ export class QualificationResultsReader implements IQualificationResultsReader, 
       const scoreHistory = this.scoreOverlays.forResult(result);
       scoreOverlayRevisions.set(result, scoreHistory.revision);
       const base = applyQualificationScoreOverlays(result, scoreHistory);
+      base.issues.push(...filedResultUnitIssues(result, definition));
       const basis = qualificationCorrectionBasis(result, scoreHistory);
       const correction = this.corrections.project(basis);
       // A replacement series can have different source shots even before a Jury correction.
@@ -186,6 +189,10 @@ export class QualificationResultsReader implements IQualificationResultsReader, 
           `Stored result has ${source.shots.length} shot slots; the Rule Pack requires ${definition.resultFormat.totalShots}`,
         );
       }
+      const held = projection.issues.includes(FILED_RESULT_UNIT_ISSUE);
+      const series = held ? source.seriesScores : ranked.result.seriesScores;
+      const entries = held ? source.shots : ranked.result.shots;
+      const total = held ? source.totalScore : ranked.result.totalScore;
       const dtoWithoutRevision = {
         id: source.id.value,
         participantId: source.participantId.value,
@@ -195,11 +202,11 @@ export class QualificationResultsReader implements IQualificationResultsReader, 
         familyName: source.familyName,
         affiliation: source.affiliation,
         relayNumber: source.relayNumber,
-        seriesScores: [...ranked.result.seriesScores],
-        shotScores: [...ranked.result.shots],
+        seriesScores: [...series],
+        shotScores: [...entries],
         baseTotalScore: source.totalScore,
-        totalScore: ranked.result.totalScore,
-        scoreAdjustment: projection.scoreAdjustmentX10 / 10,
+        totalScore: total,
+        scoreAdjustment: held ? 0 : projection.scoreAdjustmentX10 / 10,
         deductionTotal: projection.deductionTotalX10 / 10,
         remarks: [...projection.remarks],
         classificationCode: projection.classificationCode,
@@ -231,10 +238,16 @@ export class QualificationResultsReader implements IQualificationResultsReader, 
           resultId: source.id.value,
           participantId: source.participantId.value,
           familyName: source.familyName,
-          seriesScores: ranked.result.seriesScores,
+          seriesScores: series,
           status: source.status,
-          rankingShots: ranked.result.rankingShots,
-          shots: displayResultShots(ranked.result.shots, ranked.result.rankingShots, shotOrigins.get(source)!),
+          rankingShots: held ? source.rankingShots : ranked.result.rankingShots,
+          shots: displayResultShots(
+            entries,
+            held ? source.rankingShots : ranked.result.rankingShots,
+            held
+              ? entries.map((_, sourceShotIndex) => ({ sourceShotIndex, corrected: false }))
+              : shotOrigins.get(source)!,
+          ),
         },
       };
     });

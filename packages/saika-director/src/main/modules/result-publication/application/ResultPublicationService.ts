@@ -30,6 +30,7 @@ export interface ResultPublicationView {
   readonly publicationSnapshotRevision: string | null;
   readonly currentSnapshotRevision: string | null;
   readonly publicationCurrent: boolean;
+  readonly referenceOnly?: true;
   readonly postedAt: Date | null;
   readonly protestEndsAt: Date | null;
   readonly openProtestReferences: readonly string[];
@@ -71,10 +72,12 @@ export class ResultPublicationService {
       readiness.snapshotRevision !== null &&
       state.snapshotRevision === readiness.snapshotRevision;
     const officialWorkflowCurrent =
-      state.status !== 'OFFICIAL' ||
-      (state.approvalId === readiness.approvalId &&
-        readiness.approvalSnapshotRevision === readiness.snapshotRevision &&
-        readiness.verificationIssues.length === 0);
+      readiness.supported &&
+      !readiness.preliminaryHolds?.length &&
+      (state.status !== 'OFFICIAL' ||
+        (state.approvalId === readiness.approvalId &&
+          readiness.approvalSnapshotRevision === readiness.snapshotRevision &&
+          readiness.verificationIssues.length === 0));
     return {
       eventId,
       resultScope,
@@ -83,6 +86,7 @@ export class ResultPublicationService {
       publicationSnapshotRevision: state.snapshotRevision,
       currentSnapshotRevision: readiness.snapshotRevision,
       publicationCurrent: sameRevision && officialWorkflowCurrent,
+      ...(!readiness.supported && { referenceOnly: true as const }),
       postedAt: state.postedAt,
       protestEndsAt: state.protestEndsAt,
       openProtestReferences: state.openProtestReferences,
@@ -107,13 +111,14 @@ export class ResultPublicationService {
     if (!input.posting) throw new Error('Confirm the actual posting before starting the protest period');
     return this.runPublication(input, actorId, 'PRELIMINARY', async (command) => {
       const readiness = await this.readiness.getCurrent(input.eventId, input.resultScope);
-      if (!readiness.supported) throw new Error(`Result publication is not supported for ${input.resultScope}`);
+      assertPublicationSupported(readiness, input.resultScope);
       if (readiness.resultCount === 0 || readiness.snapshotRevision === null) {
         throw new Error('No result list is available for preliminary publication');
       }
       const policy = await this.policies.resolve(input.eventId, input.resultScope);
       // Re-read after asynchronous policy resolution so a prepared posting cannot silently change revisions.
       const current = await this.readiness.getCurrent(input.eventId, input.resultScope);
+      assertPublicationSupported(current, input.resultScope);
       const publication = this.loadForPublication(input);
       if (
         current.snapshotRevision !== readiness.snapshotRevision ||
@@ -196,7 +201,7 @@ export class ResultPublicationService {
     return this.runPublication(input, actorId, 'OFFICIAL', async (command) => {
       const readiness = await this.readiness.getCurrent(input.eventId, input.resultScope);
       const publication = this.loadForPublication(input);
-      if (!readiness.supported) throw new Error(`Result publication is not supported for ${input.resultScope}`);
+      assertPublicationSupported(readiness, input.resultScope);
       if (!readiness.snapshotRevision) throw new Error('No current result-list revision is available');
       if (!readiness.approvalId || !readiness.approvalSnapshotRevision) {
         throw new Error('A current RTS result-list approval is required');
@@ -302,6 +307,13 @@ export class ResultPublicationService {
 
   private load(eventId: string, resultScope: ResultScope): ResultPublication {
     return ResultPublication.reconstruct(eventId, resultScope, this.repository.findByEvent(eventId, resultScope));
+  }
+}
+
+function assertPublicationSupported(readiness: ResultPublicationReadiness, scope: ResultScope): void {
+  if (readiness.preliminaryHolds?.length) throw new Error(readiness.preliminaryHolds.join('; '));
+  if (!readiness.supported) {
+    throw new Error(readiness.verificationIssues[0] ?? `Result publication is not supported for ${scope}`);
   }
 }
 
