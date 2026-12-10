@@ -360,8 +360,10 @@ export class ResultCandidates {
     if (this.closed || this.running || this.store.config.mode !== 'ACTIVE') return;
     this.running = true;
     this.timer = setImmediate(async () => {
+      let jobId;
       try {
         while (!this.closed) {
+          jobId = undefined;
           const r = this.db
             .prepare(
               `SELECT r.job,r.workspace,r.scope,r.candidate,r.publication,r.cut,r.dependencies,r.principal,r.person,r.renderer,
@@ -370,6 +372,7 @@ export class ResultCandidates {
             )
             .get();
           if (!r) break;
+          jobId = r.job;
           try {
             await this.render(r);
           } catch (error) {
@@ -385,7 +388,11 @@ export class ResultCandidates {
           }
         }
       } catch (error) {
-        console.error('Could not persist candidate job state:', error.message);
+        if (jobId && problem(error).body.code === 'STORAGE_FAULT') {
+          console.error(`STORAGE_FAULT: Could not persist candidate job state for ${jobId}:`, error.message);
+        } else {
+          console.error('Could not persist candidate job state:', error.message);
+        }
       } finally {
         this.running = false;
       }

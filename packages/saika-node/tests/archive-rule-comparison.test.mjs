@@ -162,6 +162,7 @@ test('a recovered venue return exposes the written entries with original digests
   assert.deepEqual(recovered.entriesWithoutSourceDigest, [sheet.entries[1].entryId]);
   assert.equal(recovered.rulings, 'NOT_AVAILABLE_FROM_RETURN');
   assert.equal(recovered.applicationHistory, 'NOT_AVAILABLE_FROM_RETURN');
+  assert.equal(recovered.commandHistory, 'NOT_AVAILABLE_FROM_RETURN');
   assert.equal(recovered.publicationStatus, 'UNCONFIRMED');
   assert.equal(recovered.papers[0].matchesReferencedSource, true);
   assert.deepEqual(recovered.missingSourceDigests, []);

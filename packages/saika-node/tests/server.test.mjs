@@ -8,6 +8,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomBytes, randomUUID, X509Certificate } from 'node:crypto';
 import { once } from 'node:events';
 import {
+  chmodSync,
   copyFileSync,
   existsSync,
   mkdirSync,
@@ -16,6 +17,7 @@ import {
   readdirSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { request } from 'node:https';
@@ -100,6 +102,30 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
   };
   const saveGrants = (...items) => writeFileSync(join(dir, 'grants.json'), JSON.stringify(items));
   saveGrants(grant);
+  await t.test(
+    'startup reports STORAGE_FAULT when the office ledger loses write access',
+    {
+      skip: process.getuid?.() === 0,
+    },
+    async () => {
+      const database = join(dir, 'permission-test.sqlite');
+      writeFileSync(filename, JSON.stringify({ ...config, database }));
+      server = startNode(filename);
+      await once(server, 'listening');
+      await stop();
+      const mode = statSync(database).mode & 0o777;
+      try {
+        chmodSync(database, 0o444);
+        const main = fileURLToPath(new URL('../src/main.mjs', import.meta.url));
+        const run = spawnSync(process.execPath, [main, '--config', filename], { encoding: 'utf8', timeout: 15000 });
+        assert.ifError(run.error);
+        assert.equal(run.status, 1);
+        assert.match(run.stderr, /STORAGE_FAULT/);
+      } finally {
+        chmodSync(database, mode);
+      }
+    },
+  );
   await t.test('an office extension request is declined before a ledger is created', () => {
     for (const plugins of [['unreviewed-paper-index'], { module: 'unreviewed-paper-index' }]) {
       writeFileSync(filename, JSON.stringify({ ...config, mode: 'ACTIVE', plugins }));
@@ -185,6 +211,30 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
     expectedSize: '6',
     mediaType: 'text/plain',
     scope: { meetId, coverage: 'MEET', eventIds: [], roundIds: [], cellIds: [], attemptIds: [] },
+  });
+  await t.test('the server logs a publication reader’s refused command and target', async (denial) => {
+    const reader = { ...grant, permission: 'publication-reader', principalId: randomUUID() };
+    saveGrants(reader);
+    denial.after(() => saveGrants(grant));
+    const warnings = denial.mock.method(console, 'warn', () => {});
+    const capabilities = (await call('GET', '/capabilities')).body;
+    assert.equal(capabilities.principalId, reader.principalId);
+    assert.deepEqual(capabilities.supportedCommands, []);
+    const rejected = await send(receipt);
+    assert.equal(rejected.status, 503);
+    assert.equal(rejected.body.code, 'CAPABILITY_UNAVAILABLE');
+    assert.equal(warnings.mock.callCount(), 1);
+    const entry = JSON.parse(warnings.mock.calls[0].arguments[0]);
+    assert.deepEqual(entry, {
+      event: 'COMMAND_REFUSED',
+      correlationId: rejected.body.correlationId,
+      workspaceId,
+      principalId: reader.principalId,
+      operation: receipt.operation,
+      targetId: receipt.targetId,
+      commandId: receipt.commandId,
+      code: rejected.body.code,
+    });
   });
   assert.equal((await send({ ...receipt, expiresAt: '2000-01-01T00:00:00Z' })).status, 410);
   assert.equal((await send({ ...receipt, workspaceId: randomUUID() })).status, 404);

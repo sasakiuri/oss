@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { validateRecord } from '../wire.mjs';
+
 import { installVenueRanges, pendingAtPosition } from './ranges.mjs';
 import { digest, streamId, windowLimit } from './wire.mjs';
 
@@ -13,9 +14,10 @@ export class VenueStore {
   #readRevision;
   #readFrontier;
 
-  constructor(db, config) {
+  constructor(db, config, commitDelivery = () => db.exec('COMMIT')) {
     this.db = db;
     this.config = config;
+    this.commitDelivery = commitDelivery;
     db.exec(`
       CREATE TABLE IF NOT EXISTS venue_identities (
         node TEXT NOT NULL, epoch TEXT NOT NULL, is_local INTEGER NOT NULL, active INTEGER NOT NULL, fingerprint TEXT NOT NULL,
@@ -24,6 +26,11 @@ export class VenueStore {
       CREATE UNIQUE INDEX IF NOT EXISTS venue_current_epoch ON venue_identities(node) WHERE active=1;
       CREATE TABLE IF NOT EXISTS venue_identity_conflicts (
         node TEXT NOT NULL, epoch TEXT NOT NULL, recorded_at TEXT NOT NULL, PRIMARY KEY(node,epoch)
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS venue_notice_heads (
+        sender TEXT NOT NULL, epoch TEXT NOT NULL, seq INTEGER NOT NULL CHECK(seq>0),
+        digest TEXT NOT NULL, record TEXT NOT NULL, signed_frame BLOB NOT NULL,
+        PRIMARY KEY(sender,epoch)
       ) STRICT;
       CREATE TABLE IF NOT EXISTS venue_events (
         sender TEXT NOT NULL, epoch TEXT NOT NULL, seq INTEGER NOT NULL CHECK(seq>0), case_id TEXT NOT NULL,
@@ -37,6 +44,11 @@ export class VenueStore {
       CREATE TABLE IF NOT EXISTS venue_receipts (
         sender TEXT NOT NULL, source_epoch TEXT NOT NULL, receiver TEXT NOT NULL, receiver_epoch TEXT NOT NULL,
         through_seq INTEGER NOT NULL, revision INTEGER NOT NULL, receipt TEXT NOT NULL, receipt_frame BLOB NOT NULL, PRIMARY KEY(sender,source_epoch,receiver,receiver_epoch)
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS venue_recovery_prefixes (
+        sender TEXT NOT NULL, source_epoch TEXT NOT NULL, receiver TEXT NOT NULL, receiver_epoch TEXT NOT NULL,
+        through_seq INTEGER NOT NULL CHECK(through_seq>0), statement TEXT NOT NULL,
+        PRIMARY KEY(sender,source_epoch,receiver,receiver_epoch)
       ) STRICT;
       CREATE TABLE IF NOT EXISTS venue_holds (
         sender TEXT NOT NULL, source_epoch TEXT NOT NULL, receiver TEXT NOT NULL, receiver_epoch TEXT NOT NULL,
@@ -75,7 +87,7 @@ export class VenueStore {
         persistedThrough: String(contiguous),
         highestStoredSeq: String(highest),
         destinations: destinations.map(({ nodeId, epoch }) => {
-          const confirmed = this.ack(self, { id: nodeId, epoch })?.persistedThrough ?? '0';
+          const confirmed = String(this.nextSendSequence(self, { id: nodeId, epoch }) - 1n);
           return {
             nodeId,
             epoch,
@@ -221,8 +233,10 @@ export class VenueStore {
   }
   insert(sender, seq, record, hash, sourceFrame = null) {
     if (seq > limit) throw new Error('Venue sequence exhausted');
-    this.#insertEvent ??= this.db.prepare('INSERT INTO venue_events VALUES(?,?,?,?,?,?,?,?)');
-    this.#insertEvent.run(
+    this.#insertEvent ??= this.db.prepare(
+      'INSERT INTO venue_events VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(sender,epoch,case_id,revision) DO NOTHING',
+    );
+    const inserted = this.#insertEvent.run(
       sender.id,
       sender.epoch,
       seq,
@@ -232,6 +246,7 @@ export class VenueStore {
       JSON.stringify(record),
       sourceFrame,
     );
+    if (!inserted.changes) throw new Error('CONTENT_CONFLICT');
   }
   ack(sender, receiver) {
     const row = this.db
@@ -241,6 +256,17 @@ export class VenueStore {
       .get(...direction(sender, receiver));
     return row ? JSON.parse(row.receipt) : null;
   }
+  nextSendSequence(sender, receiver) {
+    const ack = this.ack(sender, receiver);
+    if (ack) return BigInt(ack.persistedThrough) + 1n;
+    const restored = this.db
+      .prepare(
+        'SELECT CAST(through_seq AS TEXT) AS n FROM venue_recovery_prefixes WHERE sender=? AND source_epoch=? AND receiver=? AND receiver_epoch=?',
+      )
+      .get(...direction(sender, receiver));
+    return BigInt(restored?.n ?? '0') + 1n;
+  }
+
   saveAck(sender, receiver, receipt, frame) {
     this.db
       .prepare(
@@ -291,6 +317,29 @@ export class VenueStore {
     });
   }
 
+  notice(sender, body, bytes) {
+    const seq = BigInt(body.seq);
+    if (seq > limit || digest(body.record) !== body.eventDigest) throw new Error('Invalid venue notice content');
+    const prior = this.db
+      .prepare('SELECT CAST(seq AS TEXT) AS seq,digest FROM venue_notice_heads WHERE sender=? AND epoch=?')
+      .get(sender.id, sender.epoch);
+    const stored = this.event(sender, seq);
+    if (
+      (prior?.seq === body.seq && prior.digest !== body.eventDigest) ||
+      (stored && stored.digest !== body.eventDigest)
+    ) {
+      this.hold(sender, this.config.self, 'CONTENT_CONFLICT');
+      throw new Error('CONTENT_CONFLICT');
+    }
+    if (prior && BigInt(prior.seq) >= seq) return;
+    this.db
+      .prepare(
+        `INSERT INTO venue_notice_heads VALUES (?,?,?,?,?,?) ON CONFLICT(sender,epoch) DO UPDATE
+      SET seq=excluded.seq,digest=excluded.digest,record=excluded.record,signed_frame=excluded.signed_frame`,
+      )
+      .run(sender.id, sender.epoch, seq, body.eventDigest, JSON.stringify(body.record), bytes);
+  }
+
   receive(sender, session, records) {
     const self = this.config.self,
       from = BigInt(session.fromSeq),
@@ -299,17 +348,28 @@ export class VenueStore {
     if (first < from || through - from >= BigInt(windowLimit)) throw new Error('Invalid venue record range');
     this.db.exec('BEGIN IMMEDIATE');
     try {
+      // The write transaction fixes the pre-existing sequence range for the whole delivery.
+      const highest = this.highestStoredSeq(sender);
+      const notice =
+        sender.liveCaseNotices &&
+        this.db
+          .prepare(
+            'SELECT CAST(seq AS TEXT) AS seq,digest FROM venue_notice_heads WHERE sender=? AND epoch=? AND seq BETWEEN ? AND ?',
+          )
+          .get(sender.id, sender.epoch, first, through);
+      let contiguous = this.frontier(sender);
       for (const [offset, { body: packet, bytes }] of records.entries()) {
         const seq = first + BigInt(offset);
         if (String(seq) !== packet.seq) throw new Error('Venue delivery must be contiguous');
         if (packet.eventDigest !== digest(packet.record)) throw new Error('Invalid venue record content');
-        const prior = this.event(sender, seq);
+        if (notice?.seq === packet.seq && notice.digest !== packet.eventDigest) throw new Error('CONTENT_CONFLICT');
+        const prior = seq <= highest ? this.event(sender, seq) : null;
         if (prior && prior.digest !== packet.eventDigest) throw new Error('CONTENT_CONFLICT');
         if (!prior) {
-          if (seq !== this.frontier(sender) + 1n) throw new Error('Venue delivery gap');
-          if (this.#storedRevision(sender, packet.record)) throw new Error('CONTENT_CONFLICT');
+          if (seq !== contiguous + 1n) throw new Error('Venue delivery gap');
           this.insert(sender, seq, packet.record, packet.eventDigest, bytes);
         }
+        if (seq === contiguous + 1n) contiguous = seq;
       }
       const receipt = {
         schemaVersion: '3.0',
@@ -324,7 +384,7 @@ export class VenueStore {
         receiptRevision: String(through),
         checkpointDigest: this.checkpoint(sender, self, from, through),
       };
-      this.db.exec('COMMIT');
+      this.commitDelivery();
       return receipt;
     } catch (error) {
       if (this.db.isTransaction) this.db.exec('ROLLBACK');

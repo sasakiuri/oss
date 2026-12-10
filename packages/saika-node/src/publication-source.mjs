@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { localLedgerPath } from './ledger-location.mjs';
 import { candidateChunks } from './result-candidates.mjs';
 import { ApiError, validateRecord } from './wire.mjs';
@@ -66,7 +67,7 @@ export function readBookStatusEdition(source, publicationId) {
   const { edition, ...status } = row;
   validateRecord('Counter', edition);
   validateRecord('PublicationStatus', { ...status, confirmedAt: new Date().toISOString() });
-  if (!['CURRENT', 'WITHDRAWN', 'SUPERSEDED'].includes(status.currentStatus))
+  if (!['CURRENT', 'REVIEW_REQUIRED', 'WITHDRAWN', 'SUPERSEDED'].includes(status.currentStatus))
     throw new Error('Unexpected booklet publication state.');
   return {
     edition,
@@ -74,6 +75,75 @@ export function readBookStatusEdition(source, publicationId) {
     statusRevision: status.statusRevision,
     headPublicationId: status.headPublicationId,
   };
+}
+
+// A recipient assignment identifies a row of an already certified, immutable Director edition.
+export function readCertifiedAttemptRegister(source, publicationId, filing) {
+  validateRecord('Id', filing.fileId);
+  if (!/^[a-f0-9]{64}$/.test(filing.sha256)) throw new Error('Invalid attempt register digest.');
+  return inspectSource(source, (db) => {
+    const file = db
+      .prepare(
+        `SELECT e.case_id AS caseId, c.content FROM evidence_files f
+      JOIN target_examination_evidence e ON e.id=f.evidence_id
+      JOIN evidence_file_contents c ON c.sha256=json_extract(f.snapshot_json,'$.sha256')
+      WHERE f.id=? AND c.sha256=? AND length(c.content)<=262144`,
+      )
+      .get(filing.fileId, filing.sha256);
+    if (!file || createHash('sha256').update(file.content).digest('hex') !== filing.sha256)
+      throw new Error('The filed attempt register cannot be verified.');
+    const sheet = parseWireJson(file.content);
+    if (
+      sheet?.format !== 'saika-certified-attempts-v1' ||
+      sheet.championshipId !== source.meetId ||
+      sheet.publicationId !== publicationId ||
+      !Array.isArray(sheet.attempts) ||
+      !sheet.attempts.length
+    )
+      throw new Error('The attempt register does not name the selected championship and edition.');
+    const content = db
+      .prepare(
+        `SELECT b.content_json AS content, b.source_hash AS digest FROM results_book_versions b
+      JOIN results_book_reader_status r ON r.championship_id=b.championship_id AND r.publication_id=b.id
+      WHERE b.championship_id=? AND b.id=?`,
+      )
+      .get(source.meetId, publicationId);
+    if (!content) throw new Error('The selected edition has no certified publication status.');
+    if (createHash('sha256').update(content.content).digest('hex') !== content.digest)
+      throw new Error('The selected edition differs from its original content digest.');
+    const scoped = db
+      .prepare('SELECT scope_type,scope_id FROM target_examination_scope_links WHERE case_id=?')
+      .all(file.caseId);
+    const rows = new Map();
+    for (const event of JSON.parse(content.content).finalResults) {
+      if (
+        !scoped.some(
+          (s) =>
+            (s.scope_type === 'COMPETITION' && s.scope_id === source.meetId) ||
+            (s.scope_type === 'EVENT' && s.scope_id === event.eventId),
+        )
+      )
+        continue;
+      for (const result of event.results) {
+        if (result.subjectKind !== 'INDIVIDUAL') continue;
+        const key = [event.eventId, result.participantId, result.resultId].join('/');
+        if (rows.has(key)) throw new Error('Duplicate individual result in the certified edition.');
+        rows.set(key, result);
+      }
+    }
+    const attempts = new Map(),
+      used = new Set();
+    for (const { attemptId, cellId, eventId, participantId, resultId } of sheet.attempts) {
+      for (const value of [attemptId, cellId, eventId, participantId, resultId]) validateRecord('Id', value);
+      const key = [eventId, participantId, resultId].join('/');
+      const result = rows.get(key);
+      if (!result || attempts.has(attemptId) || attemptId === publicationId || used.has(key))
+        throw new Error('An attempt must identify one distinct individual result in the filed scope.');
+      used.add(key);
+      attempts.set(attemptId, { attemptId, cellId, eventId, participantId, resultId, totalScore: result.totalScore });
+    }
+    return attempts;
+  });
 }
 
 export function publicationStatusResponse(source, meetId, publicationId, conditional) {

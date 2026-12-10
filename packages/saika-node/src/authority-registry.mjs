@@ -77,6 +77,10 @@ export function approvedAction(workspace, principal, operation, payloadDigest, n
     verificationMethod: pin.verificationMethod,
     evidenceRefs: evidence(pin.evidenceRefs),
   };
+  if (operation === 'CloseMeet') {
+    approval.archiveDigest = validateRecord('Digest', pin.archiveDigest);
+    approval.fieldRegisterDigest = validateRecord('Digest', pin.fieldRegisterDigest);
+  }
   if (operation === 'ConfirmReceiptCoverage') {
     approval.deskRegisterDigest = validateRecord('Digest', pin.deskRegisterDigest);
     if (!Array.isArray(pin.deskAttestations) || pin.deskAttestations.length > 256)
@@ -111,11 +115,15 @@ export function approvedAction(workspace, principal, operation, payloadDigest, n
     )
       throw new ApiError(403, 'VERIFIER_ATTESTATION_REQUIRED');
     approval.verifierAttestations = pin.verifierAttestations.map(
-      ({ appointmentId, personId, generation, evidenceRefs, feeResolutionDigests }) => ({
+      ({ appointmentId, personId, generation, evidenceRefs, feeResolutionDigests, ruleChangeReview }) => ({
         appointmentId: validateRecord('Id', appointmentId),
         personId: validateRecord('Id', personId),
         generation: validateRecord('Counter', generation),
         evidenceRefs: evidence(evidenceRefs),
+        ...(operation === 'ConfirmRuleManifest' &&
+          ruleChangeReview !== undefined && {
+            ruleChangeReview: validateRuleChangeReview(ruleChangeReview),
+          }),
         ...(operation === 'ConfirmRuleManifest' &&
           feeResolutionDigests !== undefined && {
             feeResolutionDigests: validateResolutionDigests(feeResolutionDigests),
@@ -124,6 +132,17 @@ export function approvedAction(workspace, principal, operation, payloadDigest, n
     );
   }
   return approval;
+}
+
+function validateRuleChangeReview(review) {
+  if (!review || typeof review.impact !== 'string' || !review.impact.trim())
+    throw new ApiError(403, 'RULE_CHANGE_REVIEW_REQUIRED');
+  return {
+    previousManifestDigest: validateRecord('Digest', review.previousManifestDigest),
+    proposedManifestDigest: validateRecord('Digest', review.proposedManifestDigest),
+    impact: validateRecord('Reason', review.impact),
+    evidenceRef: validateRecord('EvidenceRef', review.evidenceRef),
+  };
 }
 
 export function requireAppointment(
@@ -290,7 +309,7 @@ export class AuthorityRegistry {
         BigInt(version) !== BigInt(payload.expectedManifestRevision) + 1n
       )
         throw new ApiError(409, 'MANIFEST_VERSION_CONFLICT');
-      verifyManifest(this.db, this.blobs, workspace, principal, record, approval, now);
+      verifyManifest(this.db, this.blobs, workspace, principal, record, approval, now, row && JSON.parse(row.record));
     } else if (operation === 'RecordDelegation') {
       if (row) throw new ApiError(409, 'DELEGATION_ALREADY_RECORDED');
       record = delegationRecord(this.db, workspace, principal, command, approval, now);

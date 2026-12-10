@@ -33,6 +33,40 @@ export function reviewFiledSelection(rows, places, selected) {
   return { ...counts, state: matches ? 'CONSISTENT_WITH_ISSUED_RANKS' : 'FILED_LIST_DIFFERS' };
 }
 
+// Prepare the records office's draft from issued ranks. Equal ranks keep their order in the sealed document.
+export function draftRankedSelection(rows, terms, roundId) {
+  const rule = terms.openingScoreRules?.find((entry) => entry.roundId === roundId);
+  if (!rule) return { state: 'OFFICIAL_REVIEW_REQUIRED', reason: 'NO_ADOPTED_OPENING_SCORE_RULE', roundId };
+  const issued = Array.from(rows);
+  const selected = issued
+    .filter((row) => row.rank !== null && row.rank <= terms.places)
+    .sort((a, b) => a.rank - b.rank);
+  const entryIds = selected.map((row) => row.entryId);
+  const review = reviewFiledSelection(issued, terms.places, entryIds);
+  if (review.state !== 'CONSISTENT_WITH_ISSUED_RANKS')
+    return { state: 'OFFICIAL_REVIEW_REQUIRED', reason: review.reason ?? 'ISSUED_RANKS_DO_NOT_FILL_PLACES' };
+  return {
+    state: 'DRAFT',
+    entryIds,
+    sourceRevisions: selected.map((row) => row.resultRevisionId),
+    nextRound: {
+      roundId,
+      openingScores: selected.map((row) => ({
+        entryId: row.entryId,
+        initialScoreX10: rule.method === 'START_AT_ZERO' ? 0 : issuedTotalX10(row.reportedTotal),
+      })),
+    },
+    openingRule: rule,
+  };
+}
+
+function issuedTotalX10(reportedTotal) {
+  const scoreX10 = Number(reportedTotal.replace('.', ''));
+  if (!/^(0|[1-9]\d*)\.\d$/.test(reportedTotal) || !Number.isSafeInteger(scoreX10))
+    throw new Error('Unsupported issued qualification total');
+  return scoreX10;
+}
+
 // Both papers are supplied by the records office. Compare the submitted change with the issued ranks.
 export function reviewFiledReplacement(rows, before, after, withdrawn, mode, filingTime, earlierWithdrawals = []) {
   const pending = (reason) => ({ state: 'OFFICIAL_REVIEW_REQUIRED', reason });
@@ -91,9 +125,7 @@ export function reviewFiledOpeningScores(
     return { state: 'FILED_OPENING_SCORES_DIFFER', reason: 'OPENING_SCORE_ENTRY_NOT_ISSUED', roundId, ruleRef };
   const compared = openingScores.map(({ entryId, initialScoreX10 }) => {
     const { reportedTotal, resultRevisionId } = issued.get(entryId);
-    const scoreX10 = Number(reportedTotal.replace('.', ''));
-    if (!/^(0|[1-9]\d*)\.\d$/.test(reportedTotal) || !Number.isSafeInteger(scoreX10))
-      throw new Error('Unsupported issued qualification total');
+    const scoreX10 = issuedTotalX10(reportedTotal);
     const expectedInitialScoreX10 = method === 'START_AT_ZERO' ? 0 : scoreX10;
     return { entryId, resultRevisionId, issuedTotalX10: scoreX10, initialScoreX10, expectedInitialScoreX10 };
   });

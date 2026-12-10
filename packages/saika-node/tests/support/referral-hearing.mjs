@@ -831,6 +831,12 @@ export async function verifyReferralHearing({
         personId: appointment.personId,
         generation: appointment.generation,
         evidenceRefs: refs,
+        ruleChangeReview: {
+          previousManifestDigest: digest(manifest),
+          proposedManifestDigest: digest(updated),
+          impact: 'Review the revised report duties, appeal fee and specialist referral policy for pending cases.',
+          evidenceRef: refs[0],
+        },
       },
     ],
   });

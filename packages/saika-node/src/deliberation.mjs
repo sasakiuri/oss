@@ -6,6 +6,7 @@ import {
   releasedRuling,
   reserveRehearing,
 } from './appeal-remand.mjs';
+import { checkFiledTimeRelief } from './archive-interval-accounting.mjs';
 import { checkAdmissionReview } from './appeal-admission.mjs';
 import { checkPartyHearing } from './party-hearing.mjs';
 import { citedAtFreeze } from './case-entries.mjs';
@@ -18,9 +19,12 @@ import { authorityPayloadDigest as digest, receiptScopeKey } from './procedure-v
 import { historicalNoticePolicy, pinNoticePolicy, recordDecisionNotice } from './decision-notices.mjs';
 import { verifyCorrectedCopy } from './notice-copy-correction.mjs';
 import { entryOrder, recordEntryApplication } from './entry-decision-application.mjs';
+import { scheduledChanges } from './scheduled-runs.mjs';
+import { checkOfficeHallBookings } from './office-hall-return.mjs';
 import { checkOfficeTimetableReview } from './office-timetable-review.mjs';
 import { checkOfficeRosterRuling, checkRosterIssue } from './office-roster-ruling.mjs';
 import { readEntryCategoryCorrection } from './entry-category-correction.mjs';
+import { advancementState, filedAdvancement } from './filed-advancement.mjs';
 import { checkSelectionWithdrawal } from './filed-selection-withdrawal.mjs';
 import {
   checkOfficeCopyDelivery,
@@ -49,6 +53,7 @@ import {
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 
 const publicKinds = [
+  'advancements',
   'cases',
   'application-receipts',
   'evidence-cuts',
@@ -146,6 +151,7 @@ export class DeliberationStore {
       entries,
       blobs,
       venueResults,
+      scheduledRuns,
       resolvePolicy,
       readOnly = false,
       ownerNodeId,
@@ -159,6 +165,7 @@ export class DeliberationStore {
       entries,
       blobs,
       resolvePolicy,
+      scheduledRuns,
       venueResults,
       readOnly,
       ownerNodeId,
@@ -311,7 +318,7 @@ export class DeliberationStore {
       caseDigest: record.caseDigest,
     });
   }
-  #save(w, caseId, kind, id, version, body, actor) {
+  #save(w, caseId, kind, id, version, body, actor, previousCaseId = caseId) {
     const revision = BigInt(version);
     requireValue(revision <= 9223372036854775807n, 'REVISION_EXHAUSTED');
     const head = this.db
@@ -319,7 +326,10 @@ export class DeliberationStore {
         'SELECT case_id,CAST(version AS TEXT) AS rev FROM procedure_records WHERE workspace=? AND kind=? AND id=? ORDER BY version DESC LIMIT 1',
       )
       .get(w, kind, id);
-    requireValue(!head || (head.case_id === caseId && BigInt(head.rev) + 1n === revision), 'RECORD_VERSION_CONFLICT');
+    requireValue(
+      !head || (head.case_id === previousCaseId && BigInt(head.rev) + 1n === revision),
+      'RECORD_VERSION_CONFLICT',
+    );
     const ref = publicKinds.includes(kind) ? resourceRef(kind, id) : null;
     if (ref)
       validateRecord(
@@ -581,7 +591,7 @@ export class DeliberationStore {
       !permit.stayedEffectIds.length
     );
   }
-  #currentTargets(w, proposal, current, actor) {
+  #currentTargets(w, proposal, current, actor, manifest) {
     if (['AUTHORIZE_RECONSIDERATION', 'SET_STAY'].includes(proposal.effects[0].kind)) {
       try {
         if (proposal.effects[0].kind === 'SET_STAY') this.#paperStaySource(w, actor, current, proposal);
@@ -598,8 +608,21 @@ export class DeliberationStore {
         frozen.caseId === current.caseId && isDeepStrictEqual(frozen.value, this.venueResults?.decisionInputs(proposal))
       );
     }
+    const changes = scheduledChanges(proposal);
+    if (changes) {
+      try {
+        this.scheduledRuns.checkOrder(proposal, current, manifest, changes);
+        return true;
+      } catch (error) {
+        if (error instanceof ApiError && [404, 409].includes(error.status)) return false;
+        throw error;
+      }
+    }
+    // The local case revision establishes the head of this procedure only.
     return proposal.affectedTargets.every(
       (t) =>
+        t.targetKind === 'PROCEDURE' &&
+        t.targetId === current.caseId &&
         t.ownerNodeId === this.ownerNodeId &&
         t.ownerEpoch === this.ownerEpoch &&
         t.expectedRevision === current.caseRevision,
@@ -633,7 +656,7 @@ export class DeliberationStore {
     else if (!appointments.length) state = 'MANDATE_REQUIRED';
     else if (missing.length) state = 'CONSULTATION_REQUIRED';
     else if (advice.length > 64) state = 'CONSULTATION_LIMIT';
-    else if (!this.#currentTargets(w, proposal, current, actor)) state = 'OWNER_UNAVAILABLE';
+    else if (!this.#currentTargets(w, proposal, current, actor, ctx.manifest)) state = 'OWNER_UNAVAILABLE';
     return {
       proposalId: id,
       caseId,
@@ -1029,6 +1052,12 @@ export class DeliberationStore {
       decision.recordOrigin === 'VERIFIED_EXTERNAL_FACT'
         ? this.#row(w, 'external-verifications', decision.authority.externalVerificationId).value.review.decisionThrough
         : decision.issuedAt.occurredAt;
+    if (this.db.prepare("SELECT 1 FROM sqlite_schema WHERE name='publication_postings'").get()) {
+      requireValue(
+        !this.db.prepare('SELECT 1 FROM publication_postings WHERE workspace=? AND id=?').get(w, notice.noticeId),
+        'NOTICE_ID_CONFLICT',
+      );
+    }
     return recordDecisionNotice({
       issuedThrough,
       notice,
@@ -1375,6 +1404,35 @@ export class DeliberationStore {
     validateRecord(cmd.operation + 'Command', cmd);
     requireValue(w === cmd.workspaceId, 'NOT_FOUND', 404);
     const { operation: op, payload: x, commandId } = cmd;
+    if (op === 'ConfirmAdvancement') {
+      requireValue(cmd.targetId === x.advancementId, 'COMMAND_TARGET_MISMATCH', 422);
+      const { caseId, value: decision } = this.#row(w, 'decisions', x.authorityDecisionId);
+      const { current, policy } = this.#context(w, actor, caseId, op, decision.proposal.procedurePolicyId);
+      requireValue(current.decisionHeadId === decision.decisionId, 'DECISION_NOT_CURRENT');
+      requireValue(!this.#unresolved(w, caseId, actor.personId), 'CONFLICT_REVIEW_REQUIRED');
+      requireValue(policy.selectionWithdrawalRule, 'ADVANCEMENT_APPROVAL_REQUIRED');
+      const mandates = this.#assignments(w, current.scope).filter(
+        (a) =>
+          a?.personId === actor.personId &&
+          this.#active(a, current.scope) &&
+          policy.authorityRoles.includes(a.role) &&
+          a.eligibleFunctions.includes(op),
+      );
+      requireValue(mandates.length === 1, 'SELECTION_APPOINTMENT_REQUIRED', 403);
+      const ruling = this.#row(w, 'selection-withdrawals', decision.decisionId).value;
+      const { record, previousCaseId } = filedAdvancement(
+        this.db,
+        actor,
+        decision,
+        ruling,
+        x,
+        mandates[0],
+        new Date(this.clock()).toISOString(),
+      );
+      if (previousCaseId && previousCaseId !== caseId) this.#context(w, actor, previousCaseId, op, undefined, true);
+      this.#recordCommand(w, caseId, actor, commandId, bytes);
+      return this.#save(w, caseId, 'advancements', x.advancementId, record.revision, record, actor, previousCaseId);
+    }
     if (op === 'RecordDecisionApplication' || op === 'ConfirmDecisionApplication')
       return this.#applyDecision(w, actor, cmd, bytes);
     if (op === 'RecordDecisionNotice') return this.#notice(w, actor, cmd, bytes);
@@ -1661,6 +1719,26 @@ export class DeliberationStore {
           ),
         'PROPOSAL_POLICY_MISMATCH',
       );
+      const reliefIntervals = new Map();
+      const filedRelief = p.effects.every((effect) => {
+        if (effect.kind !== 'AUTHORIZE_TIME_RELIEF') return false;
+        const supported = checkFiledTimeRelief(this.db, this.blobs, w, ctx.owner, current, cut, effect);
+        const attempt = effect.target.targetId;
+        const intervals = reliefIntervals.get(attempt) ?? new Set();
+        for (const interval of effect.payload.intervalRefs) {
+          if (intervals.has(interval)) throw new ApiError(409, 'INTERVAL_PAPER_REVIEW_REQUIRED');
+          intervals.add(interval);
+        }
+        reliefIntervals.set(attempt, intervals);
+        return (
+          supported &&
+          !ctx.appeal &&
+          p.scope.coverage === 'TARGETS' &&
+          effect.target.targetKind === 'ATTEMPT' &&
+          isDeepStrictEqual(effect.payload.attemptIds, [effect.target.targetId]) &&
+          p.scope.attemptIds.includes(effect.target.targetId)
+        );
+      });
       checkCaseWithdrawal(this.db, w, current, p, policy, cut, external?.audit.review.decisionFrom);
       if (policy.partyHearingRule)
         checkPartyHearing(
@@ -1697,6 +1775,10 @@ export class DeliberationStore {
         );
       const entryInputs =
         p.effects[0].kind === 'SET_ENTRY_STATUS' && !ctx.appeal && !external && this.venueResults?.decisionInputs(p);
+      const runChanges = external ? null : scheduledChanges(p);
+      if (runChanges?.[0].payload.action === 'POSTPONE')
+        requireValue(!!ctx.policy.officePostponementRule, 'OFFICE_POSTPONEMENT_RULE_REQUIRED');
+      if (runChanges) this.scheduledRuns.checkOrder(p, current, manifest, runChanges);
       const localCase =
         p.affectedTargets.length === 1 &&
         p.affectedTargets.every(
@@ -1714,8 +1796,10 @@ export class DeliberationStore {
             (e) => policy.permittedEffectKinds.includes(e.kind) && ctx.policy.permittedEffectKinds.includes(e.kind),
           ) &&
           (permit ||
+            filedRelief ||
             stay ||
             entryInputs ||
+            runChanges ||
             (localCase &&
               (ctx.appeal ||
                 (p.effects.length === 1 && p.effects[0].kind === 'REFERRAL_ONLY') ||
@@ -1735,6 +1819,7 @@ export class DeliberationStore {
       if (external && ctx.policy.officePostponementRule) throw new ApiError(409, 'OFFICE_POSTPONEMENT_RULE_REQUIRED');
       if (external && ctx.policy.officeTimetableRule) throw new ApiError(409, 'OFFICE_TIMETABLE_RULE_REQUIRED');
       checkOfficeRosterRuling(this.db, this.blobs, actor, current, p, ctx.policy, bundle, external);
+      checkOfficeHallBookings(this.blobs, actor, current, p, ctx.policy, external);
       checkOfficeTimetableReview(this.db, this.blobs, actor, current, p, policy, external);
       checkOfficeCopyDelivery(p, policy, manifest, this.clock(), this.db, w, current);
       requireValue(hasDecisionBasis(p), 'DECISION_BASIS_REQUIRED');
@@ -2042,7 +2127,7 @@ export class DeliberationStore {
       x.proposalDigest === proposal.proposalDigest &&
         x.expectedCaseRevision === current.caseRevision &&
         x.expectedDecisionHeadId === current.decisionHeadId &&
-        this.#currentTargets(w, proposal, current, actor),
+        this.#currentTargets(w, proposal, current, actor, ctx.manifest),
       'CASE_REVISION_MISMATCH',
     );
     const when = new Date(this.clock()).toISOString();
@@ -2119,11 +2204,13 @@ export class DeliberationStore {
       });
     }
     const ref = save('decisions', decisionId, 1, validateRecord('DecisionRecord', decision));
-    const effectStatus =
-      proposal.effects[0].kind === 'MANUAL_OUTCOME_ONLY' ? 'MANUAL_RECONCILIATION_REQUIRED' : 'PENDING';
+    const effectStatus = proposal.effects.some((e) => e.kind === 'MANUAL_OUTCOME_ONLY')
+      ? 'MANUAL_RECONCILIATION_REQUIRED'
+      : 'PENDING';
     const noticePin = pinNoticePolicy(this.db, w, decision, current, policy, bundle);
-    const reviewedTimetable =
-      proposal.effects[0].payload.officeTimetableReview ?? proposal.effects[0].payload.officePostponement;
+    const reviewedTimetable = proposal.effects
+      .map((effect) => effect.payload.officeTimetableReview ?? effect.payload.officePostponement)
+      .find(Boolean);
     if (reviewedTimetable)
       requireValue(
         noticePin.recipientsKnown &&
@@ -2291,6 +2378,7 @@ export class DeliberationStore {
       }),
       ...(correction && { latestTranslationCorrectionId: correction.entry_id }),
       ...(status && { decisionEffectStatus: status.effectStatus }),
+      ...(status?.noticeState && { noticeState: status.noticeState }),
       ...(variation && {
         officeCopyDelivery: {
           state: officeCopyDeliveryState(
@@ -2399,12 +2487,17 @@ export class DeliberationStore {
   }
   #get(w, actor, kind, id, revision) {
     requireValue(this.available && publicKinds.includes(kind), 'NOT_FOUND', 404);
-    requireValue(revision === undefined || kind === 'panels', 'INVALID_REVISION', 422);
+    requireValue(revision === undefined || kind === 'panels' || kind === 'advancements', 'INVALID_REVISION', 422);
     if (kind === 'individual-reviews') return this.#individualReview(w, actor, id);
     const item =
       kind === 'cases'
         ? { caseId: id }
         : this.#row(w, kind, id, revision === undefined ? null : BigInt(validateRecord('Counter', revision)));
+    if (kind === 'advancements') {
+      this.#context(w, actor, item.caseId, 'ConfirmAdvancement', undefined, true);
+      const status = this.#row(w, 'decision-status', item.value.authorityDecisionId).value;
+      return advancementState(this.db, w, item.value, status);
+    }
     if (
       kind === 'external-verifications' ||
       (kind === 'decisions' && item.value.recordOrigin === 'VERIFIED_EXTERNAL_FACT')

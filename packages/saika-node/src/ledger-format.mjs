@@ -204,6 +204,8 @@ export function openLedger(config, initializeModules) {
     if (!fresh) inspectInstallation(db, config);
     if (fresh) {
       // Commit the complete format to the main database before any records can enter a WAL.
+      // Smaller pages reduce WAL write amplification for distributed receipt ledgers.
+      if (config.venueSync) db.exec('PRAGMA page_size=1024');
       if (db.prepare('PRAGMA journal_mode=DELETE').get().journal_mode !== 'delete')
         throw new Error('Cannot initialize ledger journal');
     }

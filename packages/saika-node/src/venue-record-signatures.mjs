@@ -3,7 +3,9 @@ import { createPrivateKey, createPublicKey, sign, verify } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+
 import { canonicalizeWireJson } from '@sasakiuri/saika-protocol/v3/json';
+
 import { ApiError, validateRecord } from './wire.mjs';
 
 const editionFields = [
@@ -96,6 +98,14 @@ export function readVenueRecordKeys(base, config) {
         ),
       );
       return signRecord('VenueEditionAttestation', facts, privateKey);
+    },
+    verifySourceIndex({ document, signature }) {
+      const route = byOwner.get(document.routeId);
+      if (!route || route.identity.epoch !== document.routeEpoch)
+        throw new ApiError(409, 'ARCHIVE_SOURCE_INDEX_AUTHORITY_REQUIRED');
+      const raw = Buffer.from(signature, 'base64');
+      if (raw.toString('base64') !== signature || !verify(null, bytes('ArchivedSourceIndex', document), route.key, raw))
+        throw new ApiError(409, 'ARCHIVE_SOURCE_INDEX_SIGNATURE_INVALID');
     },
     verifyEdition(attestation, record) {
       const peer = byOwner.get(record.resultOwner?.nodeId);

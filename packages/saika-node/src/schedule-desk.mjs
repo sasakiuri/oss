@@ -5,11 +5,18 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { checkEnrollment, openOfficeClient, readLocalRecord } from './office-client.mjs';
+import { hallReleaseOrder } from './office-hall-return.mjs';
 import { measureOriginal, uploadOriginal } from './office-upload.mjs';
 import { readCommand, validateRecord } from './wire.mjs';
 
 export async function scheduleDesk(action, options) {
-  const required = { attach: ['command', 'file'], file: ['command'], show: ['proposal'] }[action];
+  const required = {
+    attach: ['command', 'file'],
+    file: ['command'],
+    show: ['proposal'],
+    collection: ['run'],
+    'hall-return': ['decision', 'effect'],
+  }[action];
   if (
     !required ||
     !options.enrollment ||
@@ -17,10 +24,42 @@ export async function scheduleDesk(action, options) {
     Object.keys(options).some((key) => key !== 'enrollment' && !required.includes(key))
   )
     throw new Error(
-      'Use attach with --enrollment, --command and --file, file with --enrollment and --command, or show with --enrollment and --proposal.',
+      'Use attach with --enrollment, --command and --file, file with --enrollment and --command, show with --enrollment and --proposal, collection with --enrollment and --run, or hall-return with --enrollment, --decision and --effect.',
     );
   const client = await openOfficeClient(options.enrollment);
   const caps = await checkEnrollment(client);
+  if (action === 'collection') {
+    const id = validateRecord('Id', options.run);
+    const report = await client.exchange('resources/runs/' + id + '/collection');
+    if (report.runId !== id) throw new Error('The returned collection report belongs to a different run.');
+    return report;
+  }
+  if (action === 'hall-return') {
+    const id = validateRecord('Id', options.decision);
+    const effectId = validateRecord('Id', options.effect);
+    if (caps.mode !== 'ACTIVE' || !caps.supportedCommands.includes('RecordDecisionApplication'))
+      throw new Error('Use the responsible procedure official’s enrollment.');
+    const decision = validateRecord('DecisionRecord', await client.exchange('resources/decisions/' + id));
+    const status = validateRecord('DecisionStatus', await client.exchange('resources/decision-status/' + id));
+    const effect = decision.proposal.effects.find((item) => item.effectId === effectId);
+    if (
+      decision.decisionId !== id ||
+      decision.recordOrigin !== 'NATIVE_ISSUANCE' ||
+      decision.statusAtRecord !== 'ISSUED' ||
+      decision.proposal.scope.meetId !== client.meetId ||
+      status.decisionId !== id ||
+      status.currentHeadId !== id ||
+      status.reviewStatus !== 'CURRENT' ||
+      status.effectStatus !== 'MANUAL_RECONCILIATION_REQUIRED' ||
+      status.stayedEffectIds.includes(effectId) ||
+      decision.proposal.effects.some(
+        (e) => e.kind === 'CHANGE_LIFECYCLE' && status.pendingTargetIds.includes(e.target.targetId),
+      ) ||
+      !effect?.payload.officeHallReturn
+    )
+      throw new Error('A current, outstanding hall return decision is required.');
+    return hallReleaseOrder(client.workspaceId, decision, effect);
+  }
   let proposalId;
   if (action === 'show') proposalId = validateRecord('Id', options.proposal);
   else {
@@ -80,9 +119,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   try {
     const { positionals, values } = parseArgs({
       allowPositionals: true,
-      options: Object.fromEntries(['enrollment', 'command', 'file', 'proposal'].map((k) => [k, { type: 'string' }])),
+      options: Object.fromEntries(
+        ['enrollment', 'command', 'file', 'proposal', 'run', 'decision', 'effect'].map((k) => [k, { type: 'string' }]),
+      ),
     });
-    if (positionals.length !== 1) throw new Error('Choose attach, file or show.');
+    if (positionals.length !== 1) throw new Error('Choose attach, file, show, collection or hall-return.');
     console.log(JSON.stringify(await scheduleDesk(positionals[0], values), null, 2));
   } catch (error) {
     console.error(error.message);

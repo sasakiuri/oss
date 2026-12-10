@@ -36,7 +36,24 @@ export function reviewFiledTimetable(record, scope) {
     throw new Error('The filed timetable requires its meet or event receipt scope.');
   const events = new Set(scope.eventIds);
   const people = new Map();
+  const attempts = new Set();
+  const entries = new Map();
+  const otherIds = new Set(slots.flatMap((slot) => [slot.entryId, slot.personId, slot.eventId]));
   for (const slot of slots) {
+    if (slot.entryId !== undefined || slot.attemptId !== undefined) {
+      validateRecord('FiledEntryAttempt', slot);
+      const { personId, eventId, entryId, attemptId } = slot;
+      const previous = entries.get(entryId);
+      if (
+        new Set([personId, eventId, entryId]).size !== 3 ||
+        otherIds.has(attemptId) ||
+        attempts.has(attemptId) ||
+        (previous && (previous.personId !== personId || previous.eventId !== eventId))
+      )
+        throw new Error('A timetable attempt must identify one entry, person, and event.');
+      attempts.add(attemptId);
+      entries.set(entryId, slot);
+    }
     if (scope.coverage === 'EVENTS' && !events.has(slot.eventId))
       throw new Error('The timetable includes an event outside the selected receipt.');
     const start = utcInstantKey(slot.startsAt),

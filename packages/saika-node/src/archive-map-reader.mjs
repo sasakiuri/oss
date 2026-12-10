@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
 import { Worker } from 'node:worker_threads';
+
 import { ApiError } from './wire.mjs';
 
 export class ArchiveMapReader {
-  #active;
+  #worker;
   #currentSource;
   #waiting = new Map();
   #closed = false;
@@ -12,7 +13,11 @@ export class ArchiveMapReader {
     this.deadlineMs = deadlineMs;
   }
 
-  async read(bytes, source = 'local') {
+  read(bytes, source = 'local') {
+    return this.readSource(source, () => ({ bytes }));
+  }
+
+  async readSource(source, load) {
     if (this.#closed) throw new ApiError(503, 'ARCHIVE_READER_UNAVAILABLE');
     if (this.#currentSource === source || this.#waiting.has(source) || this.#waiting.size >= 3)
       throw new ApiError(503, 'ARCHIVE_READER_BUSY');
@@ -21,7 +26,13 @@ export class ArchiveMapReader {
     else this.#currentSource = source;
     try {
       if (this.#closed) throw new ApiError(503, 'ARCHIVE_READER_UNAVAILABLE');
-      return await this.#decode(bytes);
+      const input = load();
+      if (input.issue) return input;
+      const decoded = await this.#decode(input.bytes);
+      if (decoded.unassigned && input.verifyMember) await input.verifyMember();
+      if (!decoded.issue && input.verifyIndex) await input.verifyIndex();
+      if (this.#closed) throw new ApiError(503, 'ARCHIVE_READER_UNAVAILABLE');
+      return decoded;
     } finally {
       const next = this.#waiting.entries().next().value;
       this.#currentSource = next?.[0];
@@ -32,27 +43,50 @@ export class ArchiveMapReader {
     }
   }
 
-  async #decode(bytes) {
+  #openWorker() {
     const worker = new Worker(new URL('./archive-map-worker.mjs', import.meta.url), {
-      workerData: bytes,
       resourceLimits: { maxOldGenerationSizeMb: 64, maxYoungGenerationSizeMb: 8 },
     });
-    this.#active = worker;
-    let timer;
+    const forget = () => {
+      if (this.#worker === worker) this.#worker = undefined;
+    };
+    worker.once('exit', forget);
+    worker.on('error', forget);
+    this.#worker = worker;
+    return worker;
+  }
+
+  async #decode(bytes) {
+    const worker = this.#worker ?? this.#openWorker();
+    const reply = Promise.withResolvers();
+    let received = false;
+    const receive = (result) => {
+      received = true;
+      reply.resolve(result);
+    };
+    const failed = (error) => {
+      if (error.code === 'ERR_WORKER_OUT_OF_MEMORY') reply.resolve({ issue: 'ARCHIVE_MAP_MEMORY_LIMIT' });
+      else reply.reject(error);
+    };
+    const exited = () => reply.reject(new ApiError(503, 'ARCHIVE_READER_UNAVAILABLE'));
+    const timer = setTimeout(() => reply.resolve({ issue: 'ARCHIVE_MAP_READ_TIMEOUT' }), this.deadlineMs);
+    worker.once('message', receive);
+    worker.once('error', failed);
+    worker.once('exit', exited);
+    worker.ref();
     try {
-      return await new Promise((resolve, reject) => {
-        timer = setTimeout(() => resolve({ issue: 'ARCHIVE_MAP_READ_TIMEOUT' }), this.deadlineMs);
-        worker.once('message', resolve);
-        worker.once('error', (error) => {
-          if (error.code === 'ERR_WORKER_OUT_OF_MEMORY') resolve({ issue: 'ARCHIVE_MAP_MEMORY_LIMIT' });
-          else reject(error);
-        });
-        worker.once('exit', () => reject(new ApiError(503, 'ARCHIVE_READER_UNAVAILABLE')));
-      });
+      worker.postMessage(bytes);
+      return await reply.promise;
     } finally {
       clearTimeout(timer);
-      await worker.terminate();
-      this.#active = undefined;
+      worker.off('message', receive);
+      worker.off('error', failed);
+      worker.off('exit', exited);
+      if (received && !this.#closed) worker.unref();
+      else {
+        if (this.#worker === worker) this.#worker = undefined;
+        await worker.terminate();
+      }
     }
   }
 
@@ -60,6 +94,6 @@ export class ArchiveMapReader {
     this.#closed = true;
     for (const next of this.#waiting.values()) next.reject(new ApiError(503, 'ARCHIVE_READER_UNAVAILABLE'));
     this.#waiting.clear();
-    if (this.#active) void this.#active.terminate();
+    if (this.#worker) void this.#worker.terminate();
   }
 }

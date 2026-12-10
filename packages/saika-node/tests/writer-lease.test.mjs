@@ -553,6 +553,12 @@ test('an initialized procedure owner and epoch cannot be reassigned by changing 
 test('every operation marked implemented is reachable under the scoped records-service capabilities', (t) => {
   const config = {
     database: join(directory(t), 'registry.sqlite'),
+    meetCloseout: {
+      archiveDirectory: 'verified-archive',
+      statementFile: 'signed-closeout.json',
+      custodianPublicKeyFile: 'custodian.pem',
+      originalFiles: [],
+    },
     workspaceId: randomUUID(),
     meetId: randomUUID(),
     nodeId: randomUUID(),
@@ -570,6 +576,23 @@ test('every operation marked implemented is reachable under the scoped records-s
   const scopeId = randomUUID();
   config.receiptDeskRegisters[0].scopeId = scopeId;
   const scope = config.receiptDeskRegisters[0].scope;
+  config.scheduledRuns = [
+    {
+      scope,
+      run: {
+        runId: randomUUID(),
+        cellId: randomUUID(),
+        planId: randomUUID(),
+        ruleManifestId: randomUUID(),
+        currentStepId: randomUUID(),
+        state: 'PLANNED',
+        lifecycleEpoch: '0',
+        controlRevision: '0',
+        blockingConditionIds: [],
+      },
+    },
+  ];
+
   const venue = { venueId: randomUUID(), sourceEpoch: randomUUID(), entryIds: [randomUUID()] };
   config.venueResultRegisters = [
     {

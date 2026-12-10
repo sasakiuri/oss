@@ -538,6 +538,28 @@ test('adopts an exact policy and closed procedure at the event, with appointed v
     f.blobs.begin(f.workspace, f.registrar.principalId, newer, '2026-06-02T12:00:00Z');
     f.blobs.put(f.workspace, f.registrar.principalId, newer.uploadId, 0, bytes.length, bytes);
     f.blobs.complete(f.workspace, f.registrar.principalId, newer);
+    const changeProgram = structuredClone(rule);
+    changeProgram.payload.expectedManifestRevision = '1';
+    Object.assign(changeProgram.payload.manifest, { revision: '2', calculationBundleDigest: newer.expectedDigest });
+    const pin = f.approve(changeProgram, { verifierAttestations: [attest] });
+    assert.throws(() => f.apply(changeProgram), { code: 'RULE_CHANGE_REVIEW_REQUIRED' });
+    const review = {
+      previousManifestDigest: authorityPayloadDigest(manifest),
+      proposedManifestDigest: authorityPayloadDigest(changeProgram.payload.manifest),
+      impact: 'Pending cases retain the original filing procedure.',
+      evidenceRef: { kind: 'DOCUMENT', digest: newer.expectedDigest },
+    };
+    pin.verifierAttestations = [{ ...attest, ruleChangeReview: review }];
+    assert.throws(() => f.apply(changeProgram), { code: 'RULE_CHANGE_REVIEW_REQUIRED' });
+    pin.verifierAttestations = [
+      {
+        ...attest,
+        evidenceRefs: [...attest.evidenceRefs, review.evidenceRef],
+        ruleChangeReview: { ...review, proposedManifestDigest: review.previousManifestDigest },
+      },
+    ];
+    assert.throws(() => f.apply(changeProgram), { code: 'RULE_CHANGE_REVIEW_REQUIRED' });
+    assert.deepEqual(f.registry.get(f.workspace, f.registrar, 'rules', manifest.manifestId), manifest);
     const ref = {
       ...document,
       documentDigest: newer.expectedDigest,

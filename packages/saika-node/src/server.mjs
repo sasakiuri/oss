@@ -9,7 +9,7 @@ import { coverageReviewPage } from './receipt-coverage.mjs';
 import { publicationStatusResponse } from './publication-source.mjs';
 import { identify } from './auth.mjs';
 import { bindServiceIdentity } from './ledger-format.mjs';
-import { ApiError, problem, resourceRef, validateRecord } from './wire.mjs';
+import { ApiError, problem, readCommand, resourceRef, validateRecord } from './wire.mjs';
 
 async function readBody(req, type, limit) {
   if (req.headers['content-type']?.split(';')[0]?.toLowerCase() !== type || req.headers['content-encoding'])
@@ -65,11 +65,16 @@ function visibleResources(store, kind, principal) {
   const { workspaceId, principalId, permission } = principal;
   if (
     ['result-reviewer', 'result-publisher'].includes(permission) &&
-    ['result-candidates', 'candidate-approvals', 'preliminary-issues', 'final-certifications'].includes(kind)
+    ['result-candidates', 'candidate-approvals', 'preliminary-issues', 'final-certifications', 'notices'].includes(kind)
   )
     return {
       list: (after, limit) => store.certification.list(principal, kind, after, limit),
       get: (id) => store.certification.get(principal, kind, id),
+    };
+  if (permission === 'meet-custodian' && kind === 'meet-closures')
+    return {
+      list: (after) => store.meetCloseout.list(principal, after),
+      get: (id) => store.meetCloseout.get(principal, id),
     };
   if (permission === 'candidate-preparer' && ['jobs', 'result-candidates'].includes(kind))
     return {
@@ -110,6 +115,7 @@ function visibleResources(store, kind, principal) {
       'deliberations',
       'ballot-cuts',
       'individual-reviews',
+      'advancements',
       'decisions',
       'external-verifications',
       'decision-status',
@@ -139,6 +145,11 @@ function visibleResources(store, kind, principal) {
     return {
       list: (after, limit) => store.reports.list(principal, kind, after, limit),
       get: (id) => store.reports.get(principal, kind, id),
+    };
+  if (permission === 'schedule-organizer' && kind === 'runs')
+    return {
+      list: (after, limit) => store.scheduledRuns.list(principal, after, limit),
+      get: (id) => store.scheduledRuns.read(principal, id),
     };
   if (permission === 'schedule-organizer' && kind === 'schedule-proposals')
     return {
@@ -180,6 +191,7 @@ export function createNodeServer(config, tls, store) {
   const server = createServer(
     { ...tls, minVersion: 'TLSv1.2', requestCert: true, rejectUnauthorized: true },
     async (req, res) => {
+      let submitted;
       try {
         const principal = identify(req, config);
         const { workspaceId, principalId } = principal;
@@ -189,6 +201,7 @@ export function createNodeServer(config, tls, store) {
         const [, , , route, id, suffix] = path;
         if (req.method === 'POST' && route === 'commands' && path.length === 4) {
           const bytes = await readBody(req, 'application/json', 262144);
+          submitted = { workspaceId, principalId, bytes };
           return json(res, 200, await store.submitRequest(principal, bytes, () => identify(req, config)));
         }
         if (req.method === 'GET') {
@@ -205,6 +218,7 @@ export function createNodeServer(config, tls, store) {
                 'result-reviewer',
                 'result-publisher',
                 'evidence-custodian',
+                'meet-custodian',
                 'cashier',
               ].includes(principal.permission)
                 ? { personId: principal.personId }
@@ -421,6 +435,14 @@ export function createNodeServer(config, tls, store) {
             const receipt = store.cases.get(workspaceId, principal, validateRecord('Id', suffix));
             return json(res, 200, servedRosterRuling(store.db, principal, receipt));
           }
+          if (
+            route === 'resources' &&
+            id === 'runs' &&
+            path.length === 7 &&
+            path[6] === 'collection' &&
+            principal.permission === 'schedule-organizer'
+          )
+            return json(res, 200, store.scheduledRuns.collection(principal, validateRecord('Id', suffix)));
           if (route === 'commands' && path.length === 5)
             return json(res, 200, store.result(principal, validateRecord('Id', id)));
           if (route === 'resources' && (path.length === 5 || path.length === 6)) {
@@ -439,7 +461,14 @@ export function createNodeServer(config, tls, store) {
             }
             if (
               revision !== null &&
-              ((!['authority-policies', 'appointments', 'procedure-bundles', 'rules', 'panels'].includes(id) &&
+              ((![
+                'authority-policies',
+                'appointments',
+                'procedure-bundles',
+                'rules',
+                'panels',
+                'advancements',
+              ].includes(id) &&
                 !(id === 'cases' && principal.permission === 'case-clerk')) ||
                 path.length !== 6)
             )
@@ -534,6 +563,37 @@ export function createNodeServer(config, tls, store) {
           return;
         }
         const failure = problem(error);
+        if (submitted) {
+          const refused = failure.status === 403 || ['NOT_FOUND', 'CAPABILITY_UNAVAILABLE'].includes(failure.body.code);
+          if (refused || failure.body.code === 'STORAGE_FAULT') {
+            // These failures occur after wire validation. Keep the request body out of diagnostics.
+            const { operation, targetId, commandId } = readCommand(submitted.bytes);
+            const unrecordedStop =
+              operation === 'RequestStop' && ['CAPABILITY_UNAVAILABLE', 'STORAGE_FAULT'].includes(failure.body.code);
+            if (unrecordedStop) {
+              Object.assign(failure.body, {
+                commandId,
+                targetId,
+                requiredAction:
+                  'Stop request unrecorded. Equipment status is unknown. Follow the venue emergency procedure and record the time and response separately.',
+              });
+            }
+            if (refused || unrecordedStop) {
+              console.warn(
+                JSON.stringify({
+                  event: unrecordedStop ? 'STOP_REQUEST_UNRECORDED' : 'COMMAND_REFUSED',
+                  correlationId: failure.body.correlationId,
+                  workspaceId: submitted.workspaceId,
+                  principalId: submitted.principalId,
+                  operation,
+                  targetId,
+                  commandId,
+                  code: failure.body.code,
+                }),
+              );
+            }
+          }
+        }
         if (!req.complete) res.setHeader('connection', 'close');
         json(res, failure.status, failure.body);
       }

@@ -170,6 +170,70 @@ test('a records handover binds the collected copies to verified originals in thi
   await assert.rejects(check(copy), /collected original is missing/i);
 });
 
+test('a meet closeout compares the independently pinned field register with the filed run, claim and return originals', async (t) => {
+  const f = await fixture(t);
+  const blobs = new BlobStore(f.db);
+  function file(value) {
+    const bytes = Buffer.from(JSON.stringify(value));
+    const upload = {
+      ...f.upload,
+      uploadId: randomUUID(),
+      expectedDigest: 'sha256:' + createHash('sha256').update(bytes).digest('hex'),
+      expectedSize: String(bytes.length),
+    };
+    blobs.begin(f.workspace, f.owner, upload, new Date(Date.now() + 60000).toISOString());
+    blobs.put(f.workspace, f.owner, upload.uploadId, 0, bytes.length, bytes);
+    blobs.complete(f.workspace, f.owner, upload);
+    return upload.expectedDigest;
+  }
+  const runId = randomUUID(),
+    claimId = randomUUID(),
+    evidenceId = randomUUID(),
+    cellId = randomUUID();
+  const run = file({
+    runId,
+    cellId,
+    lifecycleEpoch: '1',
+    controlRevision: '2',
+    planId: randomUUID(),
+    ruleManifestId: randomUUID(),
+    state: 'ENDED',
+    currentStepId: randomUUID(),
+    blockingConditionIds: [],
+  });
+  const claim = file({
+    claimId,
+    resourceId: randomUUID(),
+    ownerCellId: cellId,
+    ownerNodeId: randomUUID(),
+    claimEpoch: '1',
+    revision: '2',
+    state: 'RELEASED',
+    applicationEvidenceIds: [evidenceId],
+  });
+  const index = {
+    format: 'saika-field-closeout-v1',
+    workspaceId: f.workspace,
+    meetId: f.meet,
+    runs: { [runId]: run },
+    claims: { [claimId]: claim },
+    evidence: { [evidenceId]: f.upload.expectedDigest },
+  };
+  const pin = file(index);
+  const misidentified = file({ ...index, runs: { [randomUUID()]: run } });
+  const missing = file({ ...index, evidence: {} });
+  const snapshot = await createArchive(f.source, f.archive);
+  const check = (digest) => inspectOfficeCloseout(f.archive, snapshot.file.sha256, [], digest);
+  const { fieldResources } = await check(pin);
+  assert.equal(fieldResources.registerDigest, pin);
+  assert.equal(fieldResources.runs[0].state, 'ENDED');
+  assert.equal(fieldResources.claims[0].state, 'RELEASED');
+  assert.deepEqual(fieldResources.claims[0].unfiledEvidenceIds, []);
+  assert.deepEqual((await check(missing)).fieldResources.claims[0].unfiledEvidenceIds, [evidenceId]);
+  await assert.rejects(check(misidentified), /identifier differs/);
+  assert.equal((await check(undefined)).fieldResources, 'SEPARATE_FIELD_RECORD_REQUIRED');
+});
+
 test('publication verification only reports findings from the currently inspected ledger', async (t) => {
   const f = await fixture(t);
   const manifest = await createArchive(f.source, f.archive);
