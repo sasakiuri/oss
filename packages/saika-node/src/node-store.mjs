@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: MIT
 import { createHash } from 'node:crypto';
+import { Worker } from 'node:worker_threads';
 import { canonicalizeWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { ArchivedResultInputs } from './archived-result-inputs.mjs';
 import { AuthorityRegistry } from './authority-registry.mjs';
 import { DeliberationStore } from './deliberation.mjs';
 import { CaseEntries } from './case-entries.mjs';
+import { recordPublicationPosting } from './publication-posting.mjs';
 import { ReceiptCoverage } from './receipt-coverage.mjs';
+import { MeetCloseout } from './meet-closeout.mjs';
 import { CaseStore } from './case-store.mjs';
 import { localLedgerPath } from './ledger-location.mjs';
 import { checkLedgerFile, openLedger } from './ledger-format.mjs';
 import { BlobStore } from './blob-store.mjs';
 import { FeeRegister } from './fee-register.mjs';
 import { OfficialsReports } from './officials-reports.mjs';
+import { ScheduledRuns } from './scheduled-runs.mjs';
 import { ScheduleProposals } from './schedule-proposals.mjs';
 import { TechnicalMeetings } from './technical-meetings.mjs';
 import { VenueStore } from './venue-sync/store.mjs';
@@ -25,15 +29,17 @@ import { ApiError, problem, readCommand, resourceRef } from './wire.mjs';
 
 const operationsByPermission = {
   'result-reviewer': ['ApproveCandidate'],
-  'result-publisher': ['IssuePreliminaryResults', 'CertifyFinalResults'],
+  'result-publisher': ['IssuePreliminaryResults', 'CertifyFinalResults', 'RecordOfficialPosting'],
   'venue-result-submitter': ['SubmitVenueResult', 'ImportManualEvidence', 'CancelJob'],
   'candidate-preparer': ['CreateResultCandidate', 'CancelJob'],
   cashier: ['RecordFeeMovement'],
+  'meet-custodian': ['CloseMeet'],
   'evidence-custodian': ['HoldEvidence', 'ReleaseEvidenceHold'],
   'report-official': ['GenerateOfficialsReport', 'RecordReportDispatch'],
   'meeting-recorder': ['RecordTechnicalMeeting'],
-  'schedule-organizer': ['ProposeScheduleChange'],
+  'schedule-organizer': ['ProposeScheduleChange', 'ChangeRunLifecycle'],
   'procedure-official': [
+    'ConfirmAdvancement',
     'RecordConflictDeclaration',
     'ResolveConflictDeclaration',
     'RecordConsultation',
@@ -68,11 +74,28 @@ const operationsByPermission = {
   'case-clerk': ['RecordCaseReceipt', 'RecordAppealReceipt', 'RecordPartySubmission', 'RecordExternalDecisionEvidence'],
 };
 
+// These commands confer a mandate or exercise the office's authority over a decision.
+const authorityCommands = new Set([
+  'RegisterOfficialAppointment',
+  'RecordDelegation',
+  'IssueDecision',
+  'VerifyExternalDecision',
+  'RecordDecisionApplication',
+  'ConfirmDecisionApplication',
+]);
+
 export class NodeStore {
   #receipts = [];
+  #findCommand;
+  #saveCommand;
   #receiptBytes = 0;
   #receiptTimer;
   #receiptDelayMs = 0;
+  #filingBucket = -1;
+  #bucketCount = 0;
+  #checkpointState;
+  #checkpointWorker;
+  #localIdentityConflict;
 
   constructor(config) {
     config = { ...config, database: localLedgerPath(config.database) };
@@ -81,25 +104,32 @@ export class NodeStore {
     this.lease = config.mode === 'ACTIVE' ? acquireWriterLease(config.database) : null;
     try {
       this.db = openLedger(config, (db, readOnly) => {
+        this.meetCloseout = new MeetCloseout(db, config);
         this.cases = new CaseStore(db, { readOnly });
-        this.blobs = new BlobStore(db, { readOnly, quotaBytes: config.blobQuotaBytes });
+        this.blobs = new BlobStore(db, {
+          readOnly,
+          quotaBytes: config.blobQuotaBytes,
+          ownerQuotaBytes: config.blobOwnerQuotaBytes,
+        });
         this.venueResults = new VenueResults(db, this.blobs, config, (edition, entries, actor) => {
           this.deliberations.recordEntryApplications(edition, entries, actor);
           this.archivedInputs.filed(edition, entries);
           this.certification.venueChanged(edition);
         });
-        this.archivedInputs = new ArchivedResultInputs(db, this.venueResults, readOnly);
+        this.archivedInputs = new ArchivedResultInputs(db, this.venueResults, readOnly, config.archiveQuarantineLimits);
         this.coverage = new ReceiptCoverage(db, this.blobs, config);
         this.candidates = new ResultCandidates(db, this, readOnly);
         this.certification = new FinalCertification(this, db, readOnly);
         this.fees = new FeeRegister(db, this.blobs, readOnly);
         this.meetings = new TechnicalMeetings(db, this.blobs, readOnly);
+        this.scheduledRuns = new ScheduledRuns(db, config, readOnly);
         this.scheduleProposals = new ScheduleProposals(db, this.blobs, readOnly);
         this.authority = new AuthorityRegistry(db, { readOnly, blobs: this.blobs });
         this.entries = new CaseEntries(db, { readOnly, cases: this.cases, blobs: this.blobs });
         this.reports = new OfficialsReports(db, this.entries, this.blobs, readOnly);
         this.deliberations = new DeliberationStore(db, {
           venueResults: this.venueResults,
+          scheduledRuns: this.scheduledRuns,
           entries: this.entries,
           blobs: this.blobs,
           readOnly,
@@ -110,9 +140,35 @@ export class NodeStore {
             if (this.venue?.sending) this.venue.enqueue(marker);
           },
         });
-        if (!readOnly && config.venueSync) this.venue = new VenueStore(db, config.venueSync);
+        if (!readOnly && config.venueSync)
+          this.venue = new VenueStore(db, config.venueSync, () => this.#flushReceipts(true));
       });
+      if (this.db.prepare("SELECT 1 FROM sqlite_schema WHERE name='venue_identity_conflicts'").get()) {
+        this.#localIdentityConflict = this.db.prepare(
+          'SELECT 1 FROM venue_identity_conflicts JOIN venue_identities USING(node,epoch) WHERE is_local=1 AND active=1 LIMIT 1',
+        );
+      }
       if (config.mode === 'ACTIVE') this.published = new NativePublicationReader(config);
+      if (this.venue) {
+        this.#checkpointState = new Int32Array(new SharedArrayBuffer(3 * Int32Array.BYTES_PER_ELEMENT));
+        const pageBytes = this.db.prepare('PRAGMA page_size').get().page_size;
+        this.#checkpointWorker = new Worker(new URL('./office-checkpoint.mjs', import.meta.url), {
+          workerData: {
+            database: config.database,
+            nodeId: config.venueSync.self.id,
+            state: this.#checkpointState.buffer,
+          },
+          execArgv: [],
+          resourceLimits: { maxOldGenerationSizeMb: 8, maxYoungGenerationSizeMb: 1, stackSizeMb: 1 },
+        });
+        this.#checkpointWorker.once('error', (error) => {
+          console.error('Receipt ledger checkpoint:', error.message);
+          if (this.db.isOpen) this.db.exec('PRAGMA wal_autocheckpoint=1000');
+        });
+        this.#checkpointWorker.unref();
+        // SQLite still checkpoints in the writer if the background reader falls behind.
+        this.db.exec('PRAGMA wal_autocheckpoint=' + Math.ceil((256 * 1024 * 1024) / pageBytes));
+      }
       this.candidates.schedule();
     } catch (error) {
       this.close();
@@ -121,8 +177,18 @@ export class NodeStore {
   }
 
   supportedCommands(principal) {
-    if (this.config.mode !== 'ACTIVE') return [];
+    const operations = this.#enrolledCommands(principal);
+    return operations.some((op) => authorityCommands.has(op)) && this.#localIdentityConflict?.get()
+      ? operations.filter((op) => !authorityCommands.has(op))
+      : operations;
+  }
+
+  #enrolledCommands(principal) {
+    if (this.config.mode !== 'ACTIVE' || (principal.permission === 'meet-custodian' && !this.config.meetCloseout))
+      return [];
     const operations = operationsByPermission[principal.permission] ?? [];
+    if (principal.permission === 'schedule-organizer' && !this.scheduledRuns.available)
+      return ['ProposeScheduleChange'];
     if (['result-reviewer', 'result-publisher'].includes(principal.permission))
       return this.certification.assigned(principal) ? operations : [];
     if (principal.permission === 'candidate-preparer') {
@@ -205,8 +271,12 @@ export class NodeStore {
       this.reports.get(principal, result.resultRef.kind, result.resultRef.id);
     }
     if (principal.permission === 'cashier') this.fees.get(principal, result.resultRef.id);
+    if (principal.permission === 'meet-custodian') this.meetCloseout.get(principal, result.targetId);
     if (principal.permission === 'evidence-custodian') this.blobs.holds.get(principal, result.targetId);
-    if (principal.permission === 'schedule-organizer') this.scheduleProposals.get(principal, result.targetId);
+    if (principal.permission === 'schedule-organizer') {
+      if (result.operation === 'ChangeRunLifecycle') this.scheduledRuns.read(principal, result.targetId);
+      else this.scheduleProposals.get(principal, result.targetId);
+    }
     if (principal.permission === 'meeting-recorder') this.meetings.get(principal, result.targetId);
     if (principal.permission === 'procedure-official') {
       if (!result.resultRef) throw new ApiError(404, 'NOT_FOUND');
@@ -230,8 +300,18 @@ export class NodeStore {
     if (fromRequest && !queueReceipt) principal = currentPrincipal();
     const { workspaceId } = this.config;
     if (cmd.workspaceId !== workspaceId) throw new ApiError(404, 'NOT_FOUND');
-    if (!this.supportedCommands(principal).includes(cmd.operation)) throw new ApiError(503, 'CAPABILITY_UNAVAILABLE');
+    if (!this.#enrolledCommands(principal).includes(cmd.operation)) throw new ApiError(503, 'CAPABILITY_UNAVAILABLE');
     if (queueReceipt) {
+      if (this.#checkpointState) {
+        const now = Math.trunc(performance.now());
+        const bucket = Math.floor(now / 250);
+        if (bucket !== this.#filingBucket) {
+          this.#filingBucket = bucket;
+          this.#bucketCount = 0;
+        }
+        if (++this.#bucketCount > 20) Atomics.store(this.#checkpointState, 0, now);
+        Atomics.add(this.#checkpointState, 1, 1);
+      }
       if (this.#receiptBytes + bytes.byteLength > 512 * 1024) this.#flushReceipts();
       const pending = Promise.withResolvers();
       this.#receiptBytes += bytes.byteLength;
@@ -248,13 +328,33 @@ export class NodeStore {
           return this.#commitCommand(actor, cmd, bytes, { groupedReceipt: true });
         },
       });
-      if (this.#receipts.length === 32) this.#flushReceipts();
+      if (this.#receipts.length === 64) this.#flushReceipts();
       else this.#receiptTimer ??= setTimeout(() => this.#flushReceipts(), this.#receiptDelayMs);
       return pending.promise;
     }
     this.#flushReceipts();
+    if (cmd.operation === 'CloseMeet' && !this.db.prepare('SELECT 1 FROM commands WHERE id=?').get(cmd.commandId)) {
+      if (Date.parse(cmd.expiresAt) <= Date.now()) throw new ApiError(410, 'COMMAND_EXPIRED');
+      return this.meetCloseout.prepare(principal, cmd).then((closeout) => {
+        const actor = currentPrincipal();
+        if (
+          ![
+            'principalId',
+            'workspaceId',
+            'meetId',
+            'permission',
+            'personId',
+            'appointmentId',
+            'appointmentGeneration',
+          ].every((k) => actor[k] === principal[k])
+        )
+          throw new ApiError(403, 'MEET_CUSTODIAN_MANDATE_REQUIRED');
+        return this.#commitCommand(actor, cmd, bytes, { closeout });
+      });
+    }
     if (
       cmd.operation === 'ImportManualEvidence' &&
+      !cmd.payload.equivalenceReview &&
       !this.db.prepare('SELECT 1 FROM commands WHERE id=?').get(cmd.commandId)
     ) {
       if (Date.parse(cmd.expiresAt) <= Date.now()) throw new ApiError(410, 'COMMAND_EXPIRED');
@@ -278,7 +378,11 @@ export class NodeStore {
         return this.#commitCommand(actor, cmd, bytes, { decoded });
       });
     }
-    if (['ApproveCandidate', 'IssuePreliminaryResults', 'CertifyFinalResults'].includes(cmd.operation))
+    if (
+      ['ApproveCandidate', 'IssuePreliminaryResults', 'CertifyFinalResults', 'RecordOfficialPosting'].includes(
+        cmd.operation,
+      )
+    )
       return withEnrollmentGrants(this.config.grants, (grants) => {
         this.certification.checkGrant(principal, grants);
         return this.#commitCommand(principal, cmd, bytes, { grants });
@@ -286,8 +390,11 @@ export class NodeStore {
     return this.#commitCommand(principal, cmd, bytes);
   }
 
-  #flushReceipts() {
-    if (!this.#receipts.length) return;
+  #flushReceipts(commitOpenTransaction = false) {
+    if (!this.#receipts.length) {
+      if (commitOpenTransaction) this.db.exec('COMMIT');
+      return;
+    }
     clearTimeout(this.#receiptTimer);
     this.#receiptTimer = undefined;
     const requests = this.#receipts;
@@ -296,7 +403,8 @@ export class NodeStore {
     // A lone clerk can file again on the next event-loop turn. Concurrent desks share a brief commit window.
     this.#receiptDelayMs = requests.length === 1 ? 0 : 8;
     try {
-      this.db.exec('BEGIN IMMEDIATE');
+      // A verified incoming delivery already holds the write transaction on this ledger.
+      if (!commitOpenTransaction) this.db.exec('BEGIN IMMEDIATE');
       for (const request of requests) {
         try {
           request.result = request.file();
@@ -313,6 +421,7 @@ export class NodeStore {
         error = rollbackError;
       }
       for (const request of requests) request.reject(error);
+      if (commitOpenTransaction) throw error;
       return;
     }
     for (const request of requests) {
@@ -321,17 +430,17 @@ export class NodeStore {
     }
   }
 
-  #commitCommand(principal, cmd, bytes, { grants, decoded, groupedReceipt = false } = {}) {
+  #commitCommand(principal, cmd, bytes, { grants, decoded, closeout, groupedReceipt = false } = {}) {
     const { workspaceId, meetId, uploadLifetimeMs } = this.config;
     const digest = createHash('sha256').update(canonicalizeWireJson(bytes)).digest('hex');
     const measurement =
       cmd.operation === 'CompleteBlobUpload'
         ? this.blobs.measure(workspaceId, principal.principalId, cmd.payload)
         : undefined;
+    this.#saveCommand ??= this.db.prepare('INSERT INTO commands (id,principal,digest,result) VALUES (?, ?, ?, ?)');
+    this.#findCommand ??= this.db.prepare('SELECT principal, digest, result FROM commands WHERE id=?');
     const save = (status, result) =>
-      this.db
-        .prepare('INSERT INTO commands (id,principal,digest,result) VALUES (?, ?, ?, ?)')
-        .run(cmd.commandId, principal.principalId, digest, JSON.stringify({ status, result }));
+      this.#saveCommand.run(cmd.commandId, principal.principalId, digest, JSON.stringify({ status, result }));
     this.db.exec(groupedReceipt ? 'SAVEPOINT office_receipt' : 'BEGIN IMMEDIATE');
     let open = true;
     const finish = () => {
@@ -339,7 +448,7 @@ export class NodeStore {
       open = false;
     };
     try {
-      const record = this.db.prepare('SELECT principal, digest, result FROM commands WHERE id=?').get(cmd.commandId);
+      const record = this.#findCommand.get(cmd.commandId);
       if (record) {
         if (record.principal !== principal.principalId) throw new ApiError(404, 'NOT_FOUND');
         if (record.digest !== digest) throw new ApiError(409, 'COMMAND_ID_CONFLICT');
@@ -353,14 +462,26 @@ export class NodeStore {
         }
         return { ...result, replayed: true };
       }
+      if (authorityCommands.has(cmd.operation) && this.#localIdentityConflict?.get())
+        throw new ApiError(
+          409,
+          'VENUE_IDENTITY_CONFLICT',
+          'Review the conflicting office enrollment before issuing a new authority action.',
+        );
       if (Date.parse(cmd.expiresAt) <= Date.now()) throw new ApiError(410, 'COMMAND_EXPIRED');
       let ref;
-      if (['ApproveCandidate', 'IssuePreliminaryResults', 'CertifyFinalResults'].includes(cmd.operation)) {
+      if (cmd.operation === 'CloseMeet') {
+        ref = this.meetCloseout.record(principal, cmd, closeout);
+      } else if (cmd.operation === 'RecordOfficialPosting') {
+        ref = recordPublicationPosting(this, principal, cmd);
+      } else if (['ApproveCandidate', 'IssuePreliminaryResults', 'CertifyFinalResults'].includes(cmd.operation)) {
         ref = this.certification.apply(principal, cmd, bytes, grants);
       } else if (cmd.operation === 'CreateResultCandidate') {
         ref = this.candidates.reserve(principal, cmd, bytes);
       } else if (cmd.operation === 'ImportManualEvidence') {
-        ref = this.archivedInputs.import(principal, cmd, bytes, decoded);
+        ref = cmd.payload.equivalenceReview
+          ? this.archivedInputs.reviewEquivalence(principal, cmd)
+          : this.archivedInputs.import(principal, cmd, bytes, decoded);
       } else if (cmd.operation === 'CancelJob' && principal.permission === 'venue-result-submitter') {
         ref = this.archivedInputs.cancel(principal, cmd, bytes);
       } else if (cmd.operation === 'CancelJob') {
@@ -377,7 +498,10 @@ export class NodeStore {
             ? this.reports.generate(principal, cmd)
             : this.reports.dispatch(principal, cmd);
       } else if (principal.permission === 'schedule-organizer') {
-        ref = this.scheduleProposals.record(principal, cmd, bytes);
+        ref =
+          cmd.operation === 'ChangeRunLifecycle'
+            ? this.scheduledRuns.change(principal, cmd, bytes)
+            : this.scheduleProposals.record(principal, cmd, bytes);
       } else if (principal.permission === 'meeting-recorder') {
         ref = this.meetings.record(principal, cmd, bytes);
       } else if (principal.permission === 'procedure-official') {
@@ -455,6 +579,14 @@ export class NodeStore {
       this.published?.close();
       this.candidates?.close();
       this.archivedInputs?.reader.close();
+      if (this.#checkpointWorker) {
+        this.#checkpointWorker.ref();
+        this.#checkpointWorker.postMessage('close');
+        // close() is synchronous. Keep the writer's lease while the checkpoint connection closes.
+        if (Atomics.wait(this.#checkpointState, 2, 0, 5000) === 'timed-out')
+          console.error('Receipt ledger checkpoint did not finish within five seconds.');
+        this.#checkpointWorker = undefined;
+      }
       this.db?.close();
     } finally {
       this.lease?.close();

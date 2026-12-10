@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { isDeepStrictEqual } from 'node:util';
+import { scheduledChanges } from './scheduled-runs.mjs';
 import { utcInstantKey } from './utc-instant.mjs';
 import { ApiError, validateRecord } from './wire.mjs';
 
@@ -139,6 +140,7 @@ export function canCloseDecidedCase({ current, decision, status, outbox, bundle,
       : (proposal.effects.length === 1 &&
           proposal.effects[0].kind === 'AUTHORIZE_RECONSIDERATION' &&
           !!outbox.reconsiderationReceiptId) ||
+        !!scheduledChanges(proposal) ||
         (proposal.affectedTargets.length === 1 &&
           proposal.affectedTargets[0].targetId === current.caseId &&
           proposal.effects.every((effect) => effect.kind === 'MANUAL_OUTCOME_ONLY')))

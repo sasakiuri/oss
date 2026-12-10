@@ -4,7 +4,9 @@ import { open } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
+
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+
 import { checkEnrollment, openOfficeClient, readLocalRecord } from './office-client.mjs';
 import { measureOriginal, uploadOriginal } from './office-upload.mjs';
 import { authorityPayloadDigest } from './procedure-validation.mjs';
@@ -41,7 +43,14 @@ async function compareEntry(client, submissionId, entryId) {
     throw new Error('The previous filing belongs to a different venue or submission history.');
   if (!before?.result && !after.result) throw new Error('Neither edition contains a filing for this entry.');
 
-  const values = (result) => (result ? { reportedResult: result.reportedResult, ...result.qualification } : {});
+  const values = (result) =>
+    result
+      ? {
+          reportedResult: result.reportedResult,
+          ...(result.attempt && { attemptId: result.attempt.slot.attemptId }),
+          ...result.qualification,
+        }
+      : {};
   const previous = values(before?.result),
     current = values(after.result);
   const differences = [];
@@ -67,7 +76,10 @@ export async function venueResultsDesk(action, options) {
       job.jobId !== id ||
       job.resultRef?.kind !== 'interpretations' ||
       job.resultRef.id !== interpretation.interpretationId ||
-      interpretation.eventId !== id
+      !interpretation.affectedScopeIds.includes(receipt.unassignedSource?.assignment?.scopeId ?? receipt.scopeId) ||
+      (interpretation.status === 'PENDING'
+        ? interpretation.interpretationId !== id
+        : interpretation.supersedesInterpretationId !== id)
     )
       throw new Error('Unexpected archive input receipt.');
     return receipt;
@@ -145,17 +157,18 @@ export async function venueResultsDesk(action, options) {
       throw new Error('An authorized archived input command for this workspace is required.');
     return archiveStatus(await client.command(cmd, 'jobs', cmd.targetId));
   }
+  const archiveAttachment = action === 'attach-source' || action === 'attach-source-index';
   if (
     caps.mode !== 'ACTIVE' ||
     cmd.workspaceId !== client.workspaceId ||
-    (action === 'attach-source'
+    (archiveAttachment
       ? cmd.operation !== 'ImportManualEvidence' || cmd.targetId !== cmd.payload.importId
       : cmd.operation !== 'SubmitVenueResult' ||
         cmd.targetId !== cmd.payload.submissionId ||
         cmd.payload.manifest.meetId !== client.meetId)
   )
     throw new Error('Expected a reviewed venue submission for the active workspace and meet.');
-  if (action === 'attach' || action === 'attach-source') {
+  if (action === 'attach' || archiveAttachment) {
     const scope = validateRecord('Scope', parseWireJson(await readLocalRecord(options.scope)));
     if (
       scope.meetId !== client.meetId ||
@@ -166,13 +179,27 @@ export async function venueResultsDesk(action, options) {
     const file = await open(options.file, constants.O_RDONLY | constants.O_NONBLOCK);
     try {
       const source = await measureOriginal(file);
+      if (action === 'attach-source-index') {
+        const listed = cmd.payload.evidenceRefs.some(
+          (ref) => ref.kind === 'DOCUMENT' && ref.digest === source.expectedDigest,
+        );
+        if (!listed || Number(source.expectedSize) > 262144)
+          throw new Error('List this archived record index as a document in the import command.');
+        const mediaType = 'application/vnd.saika.archived-record-index+json';
+        await uploadOriginal(client, file, source, cmd, scope, mediaType, cmd.commandId + '/' + source.expectedDigest);
+        return { digest: source.expectedDigest, sizeBytes: source.expectedSize, mediaType };
+      }
       if (action === 'attach-source') {
-        const { sourceArtifactDigest, recordManifestDigest } = cmd.payload;
+        const { sourceArtifactDigest, recordManifestDigest, scopeReview } = cmd.payload;
         const hash = source.expectedDigest;
-        if (hash !== sourceArtifactDigest && hash !== recordManifestDigest)
+        if (hash !== sourceArtifactDigest && hash !== recordManifestDigest && hash !== scopeReview?.documentDigest)
           throw new Error('File does not match the reviewed import command.');
         const mediaType =
-          hash === recordManifestDigest ? 'application/vnd.saika.venue-results+json' : 'application/octet-stream';
+          hash === recordManifestDigest
+            ? 'application/vnd.saika.venue-results+json'
+            : hash === scopeReview?.documentDigest
+              ? 'application/json'
+              : 'application/octet-stream';
         await uploadOriginal(client, file, source, cmd, scope, mediaType, cmd.commandId + '/' + hash);
         return { digest: hash, sizeBytes: source.expectedSize, mediaType };
       }
@@ -245,6 +272,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const fields = {
       status: ['enrollment', 'scope-id'],
       'attach-source': ['enrollment', 'scope', 'command', 'file'],
+      'attach-source-index': ['enrollment', 'scope', 'command', 'file'],
       'import-source': ['enrollment', 'command'],
       'withdraw-input': ['enrollment', 'command'],
       'input-status': ['enrollment', 'job'],
@@ -262,7 +290,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       fields.some((k) => !values[k])
     )
       throw new Error(
-        'Use --enrollment FILE with attach-source --scope FILE --command FILE --file ORIGINAL, import-source --command FILE, input-status --job ID, withdraw-input --command FILE, status --scope-id ID, compare-entry --submission ID --entry ID, entry-order --decision ID --entry ID, attach --scope FILE --command FILE --file ORIGINAL, submit --command FILE, forward --owner-enrollment FILE --command FILE or candidate-sources --command FILE.',
+        'Use --enrollment FILE with attach-source --scope FILE --command FILE --file ORIGINAL, attach-source-index --scope FILE --command FILE --file INDEX, import-source --command FILE, input-status --job ID, withdraw-input --command FILE, status --scope-id ID, compare-entry --submission ID --entry ID, entry-order --decision ID --entry ID, attach --scope FILE --command FILE --file ORIGINAL, submit --command FILE, forward --owner-enrollment FILE --command FILE or candidate-sources --command FILE.',
       );
     console.log(JSON.stringify(await venueResultsDesk(action, values), null, 2));
   } catch (error) {

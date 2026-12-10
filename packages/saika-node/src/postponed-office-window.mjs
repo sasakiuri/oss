@@ -7,6 +7,7 @@ import { localLedgerPath } from './ledger-location.mjs';
 import { authorityPayloadDigest } from './procedure-validation.mjs';
 import { resolveAdoptedPolicy } from './rule-manifest.mjs';
 import { ApiError, validateRecord } from './wire.mjs';
+import { scheduledChanges } from './scheduled-runs.mjs';
 
 export function checkPostponedOfficeWindow(config, grant, selection, window, now) {
   const decisionId = validateRecord('Id', selection.decisionId);
@@ -21,8 +22,13 @@ export function checkPostponedOfficeWindow(config, grant, selection, window, now
       throw new Error('The selected timetable belongs to another office ledger.');
     const { decision, current, status } = readArchivedIssuedDecision(db, identity, decisionId);
     const { proposal } = decision;
-    const change = proposal.effects[0].payload.officePostponement;
-    if (!change || proposal.effects.length !== 1 || proposal.effects[0].kind !== 'MANUAL_OUTCOME_ONLY')
+    const paper = proposal.effects.find((e) => e.kind === 'MANUAL_OUTCOME_ONLY' && e.payload.officePostponement);
+    const change = paper?.payload.officePostponement;
+    if (
+      !change ||
+      (proposal.effects.length !== 1 &&
+        !(proposal.effects.length === 2 && scheduledChanges(proposal)?.[0].payload.action === 'POSTPONE'))
+    )
       throw new Error('Select an issued records-office postponement.');
     const issues = [...window.issues];
     if (config.mode !== 'ACTIVE') issues.push('OFFICE_READ_ONLY');

@@ -24,10 +24,10 @@ function upload(text) {
   };
 }
 
-function openStore(path, { clock = () => received, quotaBytes, readOnly = false } = {}) {
+function openStore(path, { clock = () => received, quotaBytes, ownerQuotaBytes, readOnly = false } = {}) {
   const db = new DatabaseSync(path, { readOnly });
   db.exec('PRAGMA foreign_keys=ON');
-  return { db, store: new BlobStore(db, { clock, quotaBytes, readOnly }) };
+  return { db, store: new BlobStore(db, { clock, quotaBytes, ownerQuotaBytes, readOnly }) };
 }
 
 function memoryStore(t) {
@@ -215,6 +215,34 @@ test('limits sizes, tracks reservations across connections, and frees expired st
   const nextExpiry = new Date(now + 10000).toISOString();
   second.begin(workspace, owner, upload('abcd'), nextExpiry);
   assert.equal(store.get(workspace, owner, payload.uploadId).acceptedOffset, '0');
+});
+
+test('honours each submitting identity’s storage allowance as well as the shared allowance after restart', (t) => {
+  const open = diskFixture(t);
+  const limits = { quotaBytes: 10, ownerQuotaBytes: 6 };
+  const first = open(limits);
+  const original = upload('abcdef');
+  first.store.begin(workspace, owner, original, expiresAt);
+  first.store.put(workspace, owner, original.uploadId, 0, 6, Buffer.from('abcdef'));
+  first.store.complete(workspace, owner, original);
+  first.db.close();
+
+  const { store } = open(limits);
+  assert.throws(() => store.begin(workspace, owner, upload('g'), expiresAt), { code: 'BLOB_OWNER_QUOTA_EXCEEDED' });
+  const peer = randomUUID();
+  const remainder = upload('wxyz');
+  store.begin(workspace, peer, remainder, expiresAt);
+  assert.throws(() => store.begin(workspace, peer, upload('!'), expiresAt), { code: 'BLOB_QUOTA_EXCEEDED' });
+  store.put(workspace, peer, remainder.uploadId, 0, 4, Buffer.from('wxyz'));
+  store.complete(workspace, peer, remainder);
+  assert.deepEqual(
+    Buffer.concat([...store.content(workspace, owner, original.expectedDigest).chunks]),
+    Buffer.from('abcdef'),
+  );
+  assert.deepEqual(
+    Buffer.concat([...store.content(workspace, peer, remainder.expectedDigest).chunks]),
+    Buffer.from('wxyz'),
+  );
 });
 
 test('scopes discovery, sessions, updates and content to the workspace and owner', (t) => {

@@ -5,6 +5,33 @@ import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtu
 import operations from '@sasakiuri/saika-protocol/v3/contracts/operation-registry.json' with { type: 'json' };
 import { readCommand, resourceRef, validateRecord } from '../src/wire.mjs';
 
+test('filed selection papers can distinguish a scheduled run from its round', () => {
+  const { workspaceId: scopeId, commandId: roundId, targetId: runId } = fixtures[0].value;
+  const digest = 'sha256:' + '0'.repeat(64);
+  const list = {
+    publicationId: scopeId,
+    scopeId,
+    documentDigest: digest,
+    entryIds: [],
+    nextRound: { roundId, runId, openingScores: [] },
+  };
+  const status = {
+    scopeId,
+    roundId,
+    runId,
+    reportedByRef: scopeId,
+    observedAt: '2026-11-13T00:00:00Z',
+    state: 'NOT_STARTED',
+    withdrawalDigest: digest,
+  };
+  assert.deepEqual(validateRecord('FiledSelectionList', list), list);
+  assert.deepEqual(validateRecord('FiledSelectionRoundStatus', status), status);
+  assert.throws(
+    () => validateRecord('FiledSelectionList', { ...list, nextRound: { ...list.nextRound, runId: 'unknown' } }),
+    { code: 'INVALID_RECORD' },
+  );
+});
+
 test('every declared command has a closed, discriminated input shape', () => {
   assert.deepEqual(fixtures.map((f) => f.operation).sort(), Object.keys(operations).sort());
   for (const { value, operation } of fixtures) {

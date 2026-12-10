@@ -39,10 +39,16 @@ function session(row, now, retained = false) {
 export class BlobStore {
   #measurements = new WeakSet();
 
-  constructor(db, { quotaBytes = 1024 * maximumChunkBytes, clock = Date.now, readOnly = false } = {}) {
+  constructor(
+    db,
+    { quotaBytes = 1024 * maximumChunkBytes, ownerQuotaBytes = quotaBytes, clock = Date.now, readOnly = false } = {},
+  ) {
     if (!Number.isSafeInteger(quotaBytes) || quotaBytes < 0) throw new Error('Invalid blob quota');
+    if (!Number.isSafeInteger(ownerQuotaBytes) || ownerQuotaBytes < 0 || ownerQuotaBytes > quotaBytes)
+      throw new Error('Invalid blob owner quota');
     this.db = db;
     this.quotaBytes = quotaBytes;
+    this.ownerQuotaBytes = ownerQuotaBytes;
     this.clock = clock;
     this.readOnly = readOnly;
     this.holds = new EvidenceHolds(db, readOnly);
@@ -130,13 +136,17 @@ export class BlobStore {
         .prepare('SELECT owner FROM blob_uploads WHERE workspace=? AND upload_id=?')
         .get(workspace, payload.uploadId);
       if (existing) throw existing.owner === owner ? failure(409, 'UPLOAD_ID_CONFLICT') : failure(404, 'NOT_FOUND');
-      const { used } = this.db
+      const { used, ownerUsed } = this.db
         .prepare(
-          `SELECT COALESCE(SUM(CASE WHEN state='OPEN' AND expires_ms > ? THEN expected_size ELSE accepted_offset END), 0) AS used
-        FROM blob_uploads`,
+          `SELECT COALESCE(SUM(bytes), 0) AS used,
+            COALESCE(SUM(bytes) FILTER (WHERE workspace=? AND owner=?), 0) AS ownerUsed
+           FROM (SELECT workspace, owner,
+             CASE WHEN state='OPEN' AND expires_ms > ? THEN expected_size ELSE accepted_offset END AS bytes
+             FROM blob_uploads)`,
         )
-        .get(now);
+        .get(workspace, owner, now);
       if (size > this.quotaBytes - used) throw failure(413, 'BLOB_QUOTA_EXCEEDED');
+      if (size > this.ownerQuotaBytes - ownerUsed) throw failure(413, 'BLOB_OWNER_QUOTA_EXCEEDED');
       this.db
         .prepare(
           `INSERT INTO blob_uploads

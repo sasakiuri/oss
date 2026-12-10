@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+import { scheduledChanges } from './scheduled-runs.mjs';
+import { checkOfficeHallRelease } from './office-hall-return.mjs';
 import { recordRosterDisposition } from './office-roster-ruling.mjs';
 import { officeCopyInspectionTime } from './office-copy-delivery.mjs';
 import { withdrawalBasisCurrent } from './filed-selection-withdrawal.mjs';
@@ -20,8 +22,9 @@ export function applyDecisionEffects(context) {
   const request = confirming ? payload : payload.receipt;
   const { proposal, authority, decisionId, decisionRevision } = decision;
   const { proposalDigest, ...proposalBody } = proposal;
-  const target = proposal.affectedTargets[0],
-    effect = proposal.effects[0];
+  const runChanges = scheduledChanges(proposal);
+  const target = proposal.affectedTargets.find((t) => t.targetKind === 'PROCEDURE') ?? proposal.affectedTargets[0],
+    effect = proposal.effects.find((e) => e.kind === 'MANUAL_OUTCOME_ONLY') ?? proposal.effects[0];
   requireValue(
     decision.statusAtRecord === 'ISSUED' &&
       ['NATIVE_ISSUANCE', 'VERIFIED_EXTERNAL_FACT'].includes(decision.recordOrigin) &&
@@ -61,13 +64,15 @@ export function applyDecisionEffects(context) {
   }
   requireValue(
     digest(proposalBody) === proposalDigest &&
-      proposal.affectedTargets.length === 1 &&
-      target.targetKind === 'PROCEDURE' &&
-      target.targetId === current.caseId &&
-      proposal.effects.every(
-        (e) => isDeepStrictEqual(e.target, target) && policy.permittedEffectKinds.includes(e.kind),
-      ) &&
-      target.expectedRevision === proposal.expectedCaseRevision,
+      (runChanges
+        ? proposal.effects.every((e) => policy.permittedEffectKinds.includes(e.kind))
+        : proposal.affectedTargets.length === 1 &&
+          target.targetKind === 'PROCEDURE' &&
+          target.targetId === current.caseId &&
+          proposal.effects.every(
+            (e) => isDeepStrictEqual(e.target, target) && policy.permittedEffectKinds.includes(e.kind),
+          ) &&
+          target.expectedRevision === proposal.expectedCaseRevision),
     'EFFECT_UNAVAILABLE',
   );
   requireValue(
@@ -92,6 +97,7 @@ export function applyDecisionEffects(context) {
   const manual = proposal.effects.every((e) => e.kind === 'MANUAL_OUTCOME_ONLY');
   requireValue(
     manual ||
+      runChanges ||
       (proposal.effects.length === 1 &&
         ['REFERRAL_ONLY', 'SET_ADMISSIBILITY', 'SET_APPEAL_DISPOSITION'].includes(effect.kind)),
     'EFFECT_UNAVAILABLE',
@@ -106,16 +112,18 @@ export function applyDecisionEffects(context) {
     requireValue(binding?.nodeId === ownerNodeId && binding.epoch === ownerEpoch, 'TARGET_OWNER_MANDATE_REQUIRED', 403);
   const targetSetDigest = digest(proposal.affectedTargets);
   requireValue(request.targetSetDigest === targetSetDigest, 'TARGET_SET_MISMATCH');
-  const issuedRevision = BigInt(target.expectedRevision) + 1n;
+  const issuedRevision = BigInt(proposal.expectedCaseRevision) + 1n;
   const issuedDigest = digest({
     previous: proposal.factsDigest,
     event: { decisionId, cutDigest: authority.ballotCutDigest ?? proposal.evidenceCutDigest, proposalDigest },
   });
   const state = { issuedRevision, issuedDigest, targetSetDigest };
-  const result = manual ? manualOutcome(context, state) : applyLocalProcedure(context, state);
+  const result = manual || runChanges ? manualOutcome(context, state) : applyLocalProcedure(context, state);
   if (!confirming) return result;
   const receiptIds = result;
-  const pending = manual ? 'MANUAL_RECONCILIATION_REQUIRED' : 'PENDING';
+  const pending = proposal.effects.some((e) => e.kind === 'MANUAL_OUTCOME_ONLY')
+    ? 'MANUAL_RECONCILIATION_REQUIRED'
+    : 'PENDING';
   if (
     status.effectStatus === 'APPLIED' &&
     status.pendingTargetIds.length === 0 &&
@@ -126,7 +134,10 @@ export function applyDecisionEffects(context) {
   requireValue(
     outbox.applicationState === pending &&
       status.effectStatus === pending &&
-      isDeepStrictEqual(status.pendingTargetIds, [current.caseId]),
+      isDeepStrictEqual(
+        status.pendingTargetIds,
+        proposal.affectedTargets.filter((t) => !runChanges || t.targetKind !== 'RUN').map((t) => t.targetId),
+      ),
     'APPLICATION_STATUS_STALE',
   );
   recordRosterDisposition(context, receiptIds);
@@ -286,12 +297,12 @@ function applyLocalProcedure(
 }
 
 function manualOutcome(
-  { db, cmd, actor, decision, current, status, outbox, get, save, verifyEvidence, recordActor, now },
+  { db, cmd, actor, decision, current, policy, status, outbox, get, save, verifyEvidence, recordActor, now },
   { issuedRevision, issuedDigest },
 ) {
   const { decisionId, proposal } = decision;
   const { effects, proposalDigest } = proposal;
-  const target = proposal.affectedTargets[0];
+  const runChanges = scheduledChanges(proposal);
   const confirming = cmd.operation === 'ConfirmDecisionApplication';
   requireValue(
     current.caseRevision === String(issuedRevision) && current.caseDigest === issuedDigest,
@@ -322,12 +333,14 @@ function manualOutcome(
     return receiptIds;
   }
   const receipt = cmd.payload.receipt;
+  const manualEffect = effects.find((e) => e.effectId === receipt.effectId && e.kind === 'MANUAL_OUTCOME_ONLY');
+  requireValue(manualEffect, 'APPLICATION_RECEIPT_MISMATCH');
+  const target = manualEffect.target;
   requireValue(
     receipt.proposalDigest === proposalDigest &&
       receipt.targetId === target.targetId &&
       receipt.ownerNodeId === target.ownerNodeId &&
-      receipt.ownerEpoch === target.ownerEpoch &&
-      effects.some((effect) => effect.effectId === receipt.effectId),
+      receipt.ownerEpoch === target.ownerEpoch,
     'APPLICATION_RECEIPT_MISMATCH',
   );
   if (receipt.status === 'APPLIED') {
@@ -343,6 +356,16 @@ function manualOutcome(
       'MANUAL_RECONCILIATION_PROOF_REQUIRED',
       422,
     );
+    const appliedEffect = manualEffect;
+    if (appliedEffect.payload.officeHallReturn)
+      checkOfficeHallRelease(
+        cmd.workspaceId,
+        decision,
+        appliedEffect,
+        policy.officeHallReturnRule,
+        receipt,
+        verifyEvidence,
+      );
     const {
       officeCopyDelivery: change,
       officeTimetableReview,
@@ -350,7 +373,7 @@ function manualOutcome(
       officeRosterChange,
       entryCategoryCorrection,
       selectionWithdrawal,
-    } = effects.find((effect) => effect.effectId === receipt.effectId).payload;
+    } = appliedEffect.payload;
     if (change) {
       const observed = Date.parse(attestation.observedAt);
       if (change.correction)
@@ -443,7 +466,10 @@ function manualOutcome(
   requireValue(
     status.effectStatus === 'MANUAL_RECONCILIATION_REQUIRED' &&
       outbox.applicationState === status.effectStatus &&
-      isDeepStrictEqual(status.pendingTargetIds, [current.caseId]),
+      isDeepStrictEqual(
+        status.pendingTargetIds,
+        proposal.affectedTargets.filter((t) => !runChanges || t.targetKind !== 'RUN').map((t) => t.targetId),
+      ),
     'APPLICATION_STATUS_STALE',
   );
   for (const ref of receipt.evidenceRefs) verifyEvidence(ref);

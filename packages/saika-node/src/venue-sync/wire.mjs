@@ -11,6 +11,7 @@ const bodyTypes = {
   proof: 'SyncProof',
   accept: 'SyncAccept',
   record: 'VenueRecord',
+  notice: 'VenueRecord',
   receipt: 'Receipt',
   reject: 'SyncReject',
 };
@@ -23,6 +24,15 @@ export const batchCapabilityDigest = digest({
   wireMajor: 3,
   windowLimit,
 });
+
+export const noticeCapabilityDigest = digest({
+  profile: 'saika.venue.case-register.batch-notice.v1',
+  wireMajor: 3,
+  windowLimit,
+});
+export function batchEnabled(capability) {
+  return capability === batchCapabilityDigest || capability === noticeCapabilityDigest;
+}
 
 export function streamId(workspaceId, meetId, senderId) {
   const bytes = createHash('sha256')
@@ -101,6 +111,8 @@ export function readVenueConfig(filename, { workspaceId, meetId, nodeId }) {
       typeof p.sendCaseRegister !== 'boolean' ||
       typeof p.receiveCaseRegister !== 'boolean' ||
       (p.batchCaseRegister !== undefined && typeof p.batchCaseRegister !== 'boolean') ||
+      (p.liveCaseNotices !== undefined && typeof p.liveCaseNotices !== 'boolean') ||
+      (p.liveCaseNotices && !p.batchCaseRegister) ||
       !(p.sendCaseRegister || p.receiveCaseRegister)
     )
       throw new Error('Invalid or ambiguous venue peer');
@@ -110,6 +122,7 @@ export function readVenueConfig(filename, { workspaceId, meetId, nodeId }) {
       send: p.sendCaseRegister,
       receive: p.receiveCaseRegister,
       batchCaseRegister: p.batchCaseRegister === true,
+      liveCaseNotices: p.liveCaseNotices === true,
     });
   }
   return { workspaceId, meetId, self, peers, privateKey, broker: url.href, tls };

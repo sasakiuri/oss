@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: MIT
+import schema from '@sasakiuri/saika-protocol/v3/contracts/wire.schema.json' with { type: 'json' };
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+
 import { BlobStore } from './blob-store.mjs';
 import { validateRecord } from './wire.mjs';
 
-const categories = ['COMMUNICATION', 'INTERPRETATION', 'PHYSICAL_INSPECTION', 'EVENT_APPROVAL'];
 const mediaType = 'application/vnd.saika.assessment-paper+json';
 
 export function summarizeAssessmentPapers(papers) {
+  const categories = schema.$defs.FiledAssessmentPaper?.properties.category.enum;
+  if (!categories) throw new Error('The installed office protocol does not support filed assessment papers.');
   return Object.fromEntries(
     categories.map((category) => {
       const reports = papers.filter((paper) => paper.category === category);

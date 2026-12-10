@@ -2,6 +2,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { containsScope, receiptScopeKey } from './procedure-validation.mjs';
 import { ApiError, readCommand } from './wire.mjs';
+import { scheduledChanges } from './scheduled-runs.mjs';
 
 export function classifyOrdinaryOfficeFiling(filedAt, heldAt, meetingRecordedAt) {
   if (
@@ -23,7 +24,9 @@ export function classifyOrdinaryOfficeFiling(filedAt, heldAt, meetingRecordedAt)
 }
 
 export function checkOfficeTimetableReview(db, blobs, actor, current, proposal, policy, external) {
-  const [effect] = proposal.effects;
+  const effect =
+    proposal.effects.find((item) => item.payload.officeTimetableReview || item.payload.officePostponement) ??
+    proposal.effects[0];
   const ordinary = effect.payload.officeTimetableReview;
   const postponement = effect.payload.officePostponement;
   if (
@@ -40,7 +43,12 @@ export function checkOfficeTimetableReview(db, blobs, actor, current, proposal, 
     (postponement && ordinary) ||
     external ||
     current.caseKind !== 'SCHEDULE_VARIATION' ||
-    proposal.effects.length !== 1 ||
+    (proposal.effects.length !== 1 &&
+      !(
+        postponement &&
+        proposal.effects.length === 2 &&
+        scheduledChanges(proposal)?.[0].payload.action === 'POSTPONE'
+      )) ||
     effect.kind !== 'MANUAL_OUTCOME_ONLY' ||
     effect.payload.officeCopyDelivery ||
     effect.target.targetKind !== 'PROCEDURE' ||

@@ -21,6 +21,8 @@ export function authorizeClerk(workspace, principal) {
 
 export class CaseStore {
   #insertReceipt;
+  #findReceipt;
+  #readOwnedReceipt;
 
   constructor(db, { readOnly = false } = {}) {
     this.db = db;
@@ -64,9 +66,10 @@ export class CaseStore {
     const { principalId, meetId } = principal;
     const { caseId, receiptEvidence, ...facts } = payload;
     const receiptDigest = digest(payload);
-    const existing = this.db
-      .prepare('SELECT owner, meet_id, receipt_digest, record FROM case_receipts WHERE workspace = ? AND case_id = ?')
-      .get(workspace, caseId);
+    this.#findReceipt ??= this.db.prepare(
+      'SELECT owner, meet_id, receipt_digest, record FROM case_receipts WHERE workspace = ? AND case_id = ?',
+    );
+    const existing = this.#findReceipt.get(workspace, caseId);
     if (existing) {
       if (existing.owner !== principalId || existing.meet_id !== meetId) throw new ApiError(404, 'NOT_FOUND');
       if (existing.receipt_digest === receiptDigest)
@@ -156,9 +159,9 @@ export class CaseStore {
       const query =
         db.prepare(`SELECT CAST(s.seq AS TEXT) AS sequence, json_extract(r.record,'$.enteredAt') AS enteredAt,
         r.recording_clock AS sample FROM local_receipt_sequence s JOIN case_receipts r
-        ON r.workspace=s.workspace AND r.case_id=s.case_id WHERE s.workspace=? AND r.meet_id=? AND r.owner=?
+        ON r.workspace=s.workspace AND r.case_id=s.case_id WHERE s.workspace=? AND r.meet_id=?
         AND s.seq>? AND s.seq<? ORDER BY s.seq`);
-      for (const row of query.iterate(workspace, principal.meetId, principal.principalId, from.sequence, to.sequence))
+      for (const row of query.iterate(workspace, principal.meetId, from.sequence, to.sequence))
         yield { sequence: row.sequence, enteredAt: row.enteredAt, sample: JSON.parse(row.sample) };
     }
     const assessment = assessReceiptInterval(from, to, allowedDriftMs, intervening);
@@ -172,9 +175,10 @@ export class CaseStore {
   }
 
   #ownedReceipt(workspace, principal, id) {
-    const row = this.db
-      .prepare('SELECT record FROM case_receipts WHERE workspace = ? AND meet_id = ? AND owner = ? AND case_id = ?')
-      .get(workspace, principal.meetId, principal.principalId, id);
+    this.#readOwnedReceipt ??= this.db.prepare(
+      'SELECT record FROM case_receipts WHERE workspace = ? AND meet_id = ? AND owner = ? AND case_id = ?',
+    );
+    const row = this.#readOwnedReceipt.get(workspace, principal.meetId, principal.principalId, id);
     if (!row) throw new ApiError(404, 'NOT_FOUND');
     return readClerkAttribution(JSON.parse(row.record), 'enteredBy');
   }

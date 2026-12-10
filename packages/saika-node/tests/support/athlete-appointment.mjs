@@ -226,7 +226,17 @@ export async function verifyAthleteAppointment({
     'ConfirmRuleManifest',
     { expectedManifestRevision: domestic.revision, manifest: international },
     international.manifestId,
-    attestation,
+    {
+      verifierAttestations: attestation.verifierAttestations.map((verification) => ({
+        ...verification,
+        ruleChangeReview: {
+          previousManifestDigest: authorityPayloadDigest(domestic),
+          proposedManifestDigest: authorityPayloadDigest(international),
+          impact: 'Reassess the domestic dual-role appointment under the proposed international jurisdiction.',
+          evidenceRef: verification.evidenceRefs[0],
+        },
+      })),
+    },
   );
   const renewal = { ...candidate, generation: String(BigInt(candidate.generation) + 2n) };
   assert.equal((await reviewAppointment(renewal)).body.code, 'ATHLETE_REVIEW_RULE_NOT_ADOPTED');

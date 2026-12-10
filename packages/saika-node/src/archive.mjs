@@ -1,23 +1,4 @@
 // SPDX-License-Identifier: MIT
-import { officeProtocol, requireOfficeProtocol } from './office-protocol.mjs';
-import { readEligibilityReviews } from './archive-eligibility-reviews.mjs';
-import { readArchivedIntervalAccounting } from './archive-interval-accounting.mjs';
-import { readFiledReadingComparison } from './archive-reading-comparison.mjs';
-import { readAssessmentPapers } from './archive-assessment-papers.mjs';
-import { readPublicRuling } from './archive-public-ruling.mjs';
-import { inspectResultCopy, inspectVenueReturn } from './archive-result-copy.mjs';
-import { readArchivedOrigin } from './archive-venue-origin.mjs';
-import { compareArchivedCases, readArchivedCase } from './archive-case-history.mjs';
-import { readLocalRecord } from './office-client.mjs';
-import { measureOriginal } from './office-upload.mjs';
-import { readArchivedRosterRegister } from './office-roster-ruling.mjs';
-import { readArchivedSelectionWithdrawal } from './filed-selection-withdrawal.mjs';
-import { checkArchivedSelection, comparePublicationRules, replayArchivedPublication } from './archive-publication.mjs';
-import { readClerkAttribution } from '@sasakiuri/saika-protocol/v3/clerk-attribution';
-import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
-import { sqliteRuntime } from './sqlite-runtime.mjs';
-import { localLedgerPath } from './ledger-location.mjs';
-import { readLegacyProtestRuling } from './legacy-protest-ruling.mjs';
 import { execFile } from 'node:child_process';
 import { createHash, createPublicKey, randomUUID } from 'node:crypto';
 import { constants, createReadStream, createWriteStream } from 'node:fs';
@@ -40,8 +21,34 @@ import { DatabaseSync, backup } from 'node:sqlite';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual, parseArgs, promisify } from 'node:util';
+
+import { readClerkAttribution } from '@sasakiuri/saika-protocol/v3/clerk-attribution';
+import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+
+import { readAssessmentPapers } from './archive-assessment-papers.mjs';
+import { compareArchivedCases, readArchivedCase } from './archive-case-history.mjs';
+import { readEligibilityReviews } from './archive-eligibility-reviews.mjs';
+import { readFiledCollection } from './archive-collection.mjs';
+import { readArchivedIntervalAccounting } from './archive-interval-accounting.mjs';
 import { archivedOfficeInventory } from './archive-office-closeout.mjs';
+import { archivedCoverage, readProtectionStatus, verifyBackupMedia } from './archive-protection.mjs';
+import { readPublicRuling } from './archive-public-ruling.mjs';
+import { comparePublicationRules, replayArchivedPublication } from './archive-publication.mjs';
+import { assessArchivedObservation } from './archive-observation-assessment.mjs';
+import { readFiledReadingComparison } from './archive-reading-comparison.mjs';
+import { inspectResultCopy, inspectVenueReturn } from './archive-result-copy.mjs';
+import { checkArchivedSelection, draftArchivedSelection } from './archive-selection.mjs';
+import { readArchivedOrigin } from './archive-venue-origin.mjs';
+import { readArchivedSelectionWithdrawal } from './filed-selection-withdrawal.mjs';
 import { checkLedgerFile, inspectLedger, verifyLedgerIntegrity } from './ledger-format.mjs';
+import { localLedgerPath } from './ledger-location.mjs';
+import { readLegacyProtestRuling } from './legacy-protest-ruling.mjs';
+import { meetCaseDispositions } from './meet-case-dispositions.mjs';
+import { readLocalRecord } from './office-client.mjs';
+import { officeProtocol, requireOfficeProtocol } from './office-protocol.mjs';
+import { readArchivedRosterRegister } from './office-roster-ruling.mjs';
+import { measureOriginal } from './office-upload.mjs';
+import { sqliteRuntime } from './sqlite-runtime.mjs';
 import { validateRecord } from './wire.mjs';
 
 const databaseName = 'ledger.sqlite3';
@@ -165,15 +172,21 @@ function inspectDatabase(
     publicDecisionId,
     assessmentCase,
     readingComparison,
+    observationAssessment,
+    collection,
     intervalAccounting,
     eligibilitySource,
     withdrawalDecisionId,
     rosterRegister,
     selectionList,
+    selectionDraft,
     teamPapers,
     selectionRegister,
     checkCurrent,
     officeCloseout,
+    fieldRegisterDigest,
+    dispositionIds,
+    readDispositions,
     notices,
     collectedOriginals,
   } = {},
@@ -218,14 +231,26 @@ function inspectDatabase(
         schemaSha256: createHash('sha256').update(JSON.stringify(schema)).digest('hex'),
         verifiedBlobs,
       },
-      ...(officeCloseout && { officeInventory: archivedOfficeInventory(db, identity) }),
+      ...(officeCloseout && {
+        officeInventory: archivedOfficeInventory(db, identity, fieldRegisterDigest, dispositionIds),
+      }),
+      ...(readDispositions && {
+        dispositions: meetCaseDispositions(db, identity.workspaceId, identity.meetId, readDispositions),
+      }),
+      ...(selectionDraft && {
+        selection: draftArchivedSelection(db, identity, selectionDraft.publicationId, selectionDraft.roundId),
+      }),
       ...(selectionList && {
         selection: checkArchivedSelection(db, identity, selectionList, checkCurrent, teamPapers, selectionRegister),
       }),
       ...(rosterRegister && { rosterHistory: readArchivedRosterRegister(db, identity, rosterRegister) }),
       ...(eligibilitySource && { eligibilityReviews: readEligibilityReviews(db, identity, eligibilitySource) }),
       ...(withdrawalDecisionId && { withdrawal: readArchivedSelectionWithdrawal(db, identity, withdrawalDecisionId) }),
+      ...(collection && { collectionReport: readFiledCollection(db, identity, collection) }),
       ...(intervalAccounting && { intervalReport: readArchivedIntervalAccounting(db, identity, intervalAccounting) }),
+      ...(observationAssessment && {
+        assessmentReport: assessArchivedObservation(db, identity, observationAssessment),
+      }),
       ...(readingComparison && { readingReport: readFiledReadingComparison(db, identity, readingComparison) }),
       ...(assessmentCase && { assessment: readAssessmentPapers(db, identity, assessmentCase) }),
       ...(publicDecisionId && { publicRuling: readPublicRuling(db, identity, publicDecisionId) }),
@@ -427,6 +452,56 @@ export async function createArchive(database, destination) {
   });
 }
 
+// The custody directory belongs to one backup series. Failed attempts never replace its last completed receipt.
+export async function protectArchive(database, root, receiptDirectory, evidenceFile) {
+  const archiveRoot = resolve(root);
+  const media = await verifyBackupMedia(database, archiveRoot, evidenceFile);
+  const custody = await realpath(receiptDirectory);
+  const archivePath = await realpath(archiveRoot);
+  if (custody === archivePath || custody.startsWith(archivePath + sep))
+    throw new Error('Keep the status receipts outside the destination that can become unavailable.');
+  await readProtectionStatus(archiveRoot, custody);
+  const snapshotStartedMs = Date.now();
+  const id = snapshotStartedMs + '-' + randomUUID();
+  const destination = join(archiveRoot, id);
+  const created = await createArchive(database, destination);
+  const verified = await verifyArchive(destination, created.file.sha256, [], [], database);
+  if (verified.storageComparison.filesystem !== 'DIFFERENT')
+    throw new Error('Could not verify separate mounted filesystems.');
+  const receipt = {
+    format: 'saika-office-protection-v1',
+    id,
+    archiveRoot,
+    snapshotStartedMs,
+    archiveSha256: verified.file.sha256,
+    workspaceId: verified.metadata.workspaceId,
+    meetId: verified.metadata.meetId,
+    coverage: archivedCoverage(join(destination, 'snapshot', databaseName)),
+    media,
+    confirmedMs: Date.now(),
+  };
+  if (receipt.confirmedMs < snapshotStartedMs) throw new Error('Clock moved backwards during backup.');
+  const series = {
+    workspaceId: receipt.workspaceId,
+    meetId: receipt.meetId,
+    sourcePath: media.sourcePath,
+    archiveRoot,
+  };
+  const binding = join(custody, 'series');
+  try {
+    await publishDirectory(binding, 'evidence', (dir) => writePrivateJson(join(dir, 'identity.json'), series));
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+    const existing = JSON.parse(await readFile(join(binding, 'evidence', 'identity.json'), 'utf8'));
+    if (!isDeepStrictEqual(existing, series))
+      throw new Error('Receipt directory belongs to a different backup series.');
+  }
+  await publishDirectory(join(custody, id), 'evidence', async (dir) =>
+    writePrivateJson(join(dir, 'receipt.json'), receipt),
+  );
+  return receipt;
+}
+
 async function compareStorage(database, snapshot, { workspaceId, meetId }) {
   const source = localLedgerPath(database);
   const [liveFile, archiveFile] = await Promise.all([stat(source, { bigint: true }), stat(snapshot, { bigint: true })]);
@@ -474,7 +549,19 @@ async function inspectArchive(archive, expectedSha256, decisions, receipts, opti
   return { manifest, ...observations };
 }
 
-export async function inspectOfficeCloseout(archive, expectedSha256, originalFiles = []) {
+export async function inspectMeetDispositions(archive, expectedSha256, ids) {
+  if (!expectedSha256) throw new Error('Supply the independently retained archive SHA-256.');
+  const { dispositions } = await inspectArchive(archive, expectedSha256, [], [], { readDispositions: ids });
+  return dispositions;
+}
+
+export async function inspectOfficeCloseout(
+  archive,
+  expectedSha256,
+  originalFiles = [],
+  fieldRegisterDigest,
+  dispositionIds,
+) {
   if (!expectedSha256) throw new Error('Supply the independently retained archive SHA-256.');
   const digests = new Set();
   for (const filename of originalFiles) {
@@ -487,6 +574,8 @@ export async function inspectOfficeCloseout(archive, expectedSha256, originalFil
   }
   const { manifest, officeInventory } = await inspectArchive(archive, expectedSha256, [], [], {
     officeCloseout: true,
+    fieldRegisterDigest,
+    dispositionIds,
     collectedOriginals: new Set(digests),
   });
   return {
@@ -679,6 +768,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         'other-sha256': { type: 'string' },
         'origin-key': { type: 'string' },
         'check-current': { type: 'boolean' },
+        'archive-receipt': { type: 'string' },
+        'storage-evidence': { type: 'string' },
         'compare-storage-with': { type: 'string' },
         decision: { type: 'string', multiple: true, default: [] },
         receipt: { type: 'string', multiple: true, default: [] },
@@ -713,7 +804,25 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       throw new Error('--other-sha256 requires two archives');
     if ((values.origin !== undefined || values.epoch !== undefined) && command !== 'compare-origin')
       throw new Error('--origin and --epoch require compare-origin');
-    if (command === 'protocol-info' && process.argv.length === 3) {
+    if (values['archive-receipt'] !== undefined && !['protect', 'protection-status'].includes(command))
+      throw new Error('--archive-receipt requires protect or protection-status');
+    if (values['storage-evidence'] !== undefined && command !== 'protect')
+      throw new Error('--storage-evidence requires protect');
+    if (command === 'protect' && args.length === 2 && values['archive-receipt'] && values['storage-evidence']) {
+      try {
+        result = await protectArchive(args[0], args[1], values['archive-receipt'], values['storage-evidence']);
+      } catch (error) {
+        const protection = await readProtectionStatus(args[1], values['archive-receipt']).catch(() => ({
+          state: 'RECEIPT_UNAVAILABLE',
+          recoveryPointAgeMs: null,
+          lastVerified: null,
+        }));
+        console.log(JSON.stringify({ state: 'BACKUP_FAILED', protection }, null, 2));
+        throw error;
+      }
+    } else if (command === 'protection-status' && args.length === 1 && values['archive-receipt']) {
+      result = await readProtectionStatus(args[0], values['archive-receipt']);
+    } else if (command === 'protocol-info' && process.argv.length === 3) {
       result = officeProtocol();
     } else if (
       command === 'export-legacy-ruling' &&
@@ -732,6 +841,17 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       const inspect = command === 'inspect-return' ? inspectVenueReturn : inspectResultCopy;
       result = await inspect(args[0], values.paper, values['document-sha256']);
     } else if (
+      command === 'draft-selection' &&
+      args.length === 3 &&
+      !values.decision.length &&
+      !values.receipt.length
+    ) {
+      const { manifest, selection } = await inspectArchive(args[0], values.sha256, [], [], {
+        selectionDraft: { publicationId: validateRecord('Id', args[1]), roundId: validateRecord('Id', args[2]) },
+      });
+      result = { archivedAt: manifest.createdAt, archiveSha256: manifest.file.sha256, ...selection };
+      if (!['DRAFT', 'FILED_SELECTION'].includes(selection.state)) process.exitCode = 2;
+    } else if (
       ((command === 'check-selection' && args.length === 2) ||
         (command === 'compare-ranking-papers' && args.length === 4)) &&
       !values.decision.length &&
@@ -749,7 +869,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         }),
       });
       result = { archivedAt: manifest.createdAt, archiveSha256: manifest.file.sha256, ...selection };
-      if (selection.state !== 'CONSISTENT_WITH_ISSUED_RANKS') process.exitCode = 2;
+      if (!['CONSISTENT_WITH_ISSUED_RANKS', 'CONSISTENT_WITH_FILED_RULING'].includes(selection.state))
+        process.exitCode = 2;
     } else if (
       command === 'selection-withdrawal' &&
       args.length === 2 &&
@@ -785,6 +906,16 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       result = { archivedAt: manifest.createdAt, archiveSha256: manifest.file.sha256, ...eligibilityReviews };
       if (!['REVIEW_CASES_FILED', 'PAPER_REVIEWS_CONFIRMED'].includes(eligibilityReviews.state)) process.exitCode = 2;
     } else if (
+      command === 'inspect-collection' &&
+      args.length === 3 &&
+      !values.decision.length &&
+      !values.receipt.length
+    ) {
+      const collection = { caseId: validateRecord('Id', args[1]), planDigest: validateRecord('Digest', args[2]) };
+      const { manifest, collectionReport } = await inspectArchive(args[0], values.sha256, [], [], { collection });
+      result = { archivedAt: manifest.createdAt, archiveSha256: manifest.file.sha256, ...collectionReport };
+      if (collectionReport.missingRequiredSegmentIds.length) process.exitCode = 2;
+    } else if (
       command === 'check-filed-interval' &&
       args.length === 4 &&
       !values.decision.length &&
@@ -798,6 +929,30 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       const { manifest, intervalReport } = await inspectArchive(args[0], values.sha256, [], [], { intervalAccounting });
       result = { archivedAt: manifest.createdAt, archiveSha256: manifest.file.sha256, ...intervalReport };
       if (intervalReport.state !== 'NO_OVERLAP_IN_FILED_PAPERS') process.exitCode = 2;
+    } else if (
+      command === 'export-observation-assessment' &&
+      args.length === 5 &&
+      !values.decision.length &&
+      !values.receipt.length
+    ) {
+      if (!values.sha256) throw new Error('Supply the independently recorded SHA-256 of the closed archive.');
+      const observationAssessment = {
+        decisionId: validateRecord('Id', args[1]),
+        entryId: validateRecord('Id', args[2]),
+        sourceDigest: validateRecord('Digest', args[3]),
+      };
+      const { manifest, assessmentReport } = await inspectArchive(args[0], values.sha256, [], [], {
+        observationAssessment,
+      });
+      result = await publishDirectory(args[4], 'report', async (stage) => {
+        const file = join(stage, 'assessment.json');
+        await writePrivateJson(file, {
+          archiveSha256: manifest.file.sha256,
+          archivedAt: manifest.createdAt,
+          ...assessmentReport,
+        });
+        return { file: 'report/assessment.json', ...(await digestFile(file)) };
+      });
     } else if (
       command === 'compare-filed-readings' &&
       args.length === 4 &&
@@ -922,7 +1077,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       }
     } else
       throw new Error(
-        'Usage: archive.mjs protocol-info | export-legacy-ruling LEGACY_DATABASE CASE_ID ENTRY_ID NEW_DIRECTORY --sha256 DIGEST | create DATABASE NEW_DIRECTORY | selection-withdrawal ARCHIVE DECISION_ID [--sha256 DIGEST] | check-filed-interval ARCHIVE DECISION_ID ATTEMPT_ID INTERVAL_ID [--sha256 DIGEST] | compare-filed-readings ARCHIVE DECISION_ID ENTRY_ID SOURCE_DIGEST [--sha256 DIGEST] | assessment-papers ARCHIVE CASE_ID SUBJECT_DIGEST [--sha256 DIGEST] | roster-history ARCHIVE EVENT_ID TEAM_ID [--sha256 DIGEST] | eligibility-reviews ARCHIVE DECISION_ID ENTRY_ID [--sha256 DIGEST] | public-ruling ARCHIVE DECISION_ID [--sha256 DIGEST] | compare-ranking-papers ARCHIVE FILED_LIST ORIGINAL_TEAMS REVISED_TEAMS [--selection-register FILE] [--sha256 DIGEST] | check-selection ARCHIVE FILED_LIST.json [--sha256 DIGEST] [--check-current] | inspect-return SHEET.json [--paper FILE] [--document-sha256 DIGEST] | inspect-result REPORT.html [--paper FILE] [--document-sha256 DIGEST] | compare-rules ARCHIVE --publication ID --policy FILE [--sha256 DIGEST] [--document-sha256 DIGEST] | compare-origin SENDER RECEIVER --origin NODE_ID --epoch STORE_EPOCH [--origin-key PUBLIC.pem] [--sha256 SENDER_DIGEST] [--other-sha256 RECEIVER_DIGEST] | compare-case LEFT RIGHT --case CASE_ID [--sha256 LEFT_DIGEST] [--other-sha256 RIGHT_DIGEST] | compare-records ARCHIVE [--sha256 DIGEST] [--receipt FILE] [--decision FILE] [--notice FILE] | verify ARCHIVE [--protocol-sha256 DIGEST] [--publication ID [--document-sha256 DIGEST]] [--compare-storage-with DATABASE] [--sha256 DIGEST] [--decision FILE] [--receipt FILE] | restore ARCHIVE NEW_DIRECTORY [--protocol-sha256 DIGEST] [--sha256 DIGEST] [--decision FILE] [--receipt FILE]',
+        'Usage: archive.mjs export-observation-assessment ARCHIVE DECISION_ID ENTRY_ID SOURCE_DIGEST NEW_DIRECTORY --sha256 LEDGER_SHA256 | inspect-collection ARCHIVE CASE_ID PLAN_DIGEST --sha256 LEDGER_SHA256 | protect DATABASE ARCHIVE_ROOT --storage-evidence FILE --archive-receipt RECEIPT_DIRECTORY | protection-status ARCHIVE_ROOT --archive-receipt RECEIPT_DIRECTORY | protocol-info | export-legacy-ruling LEGACY_DATABASE CASE_ID ENTRY_ID NEW_DIRECTORY --sha256 DIGEST | create DATABASE NEW_DIRECTORY | selection-withdrawal ARCHIVE DECISION_ID [--sha256 DIGEST] | check-filed-interval ARCHIVE DECISION_ID ATTEMPT_ID INTERVAL_ID [--sha256 DIGEST] | compare-filed-readings ARCHIVE DECISION_ID ENTRY_ID SOURCE_DIGEST [--sha256 DIGEST] | assessment-papers ARCHIVE CASE_ID SUBJECT_DIGEST [--sha256 DIGEST] | roster-history ARCHIVE EVENT_ID TEAM_ID [--sha256 DIGEST] | eligibility-reviews ARCHIVE DECISION_ID ENTRY_ID [--sha256 DIGEST] | public-ruling ARCHIVE DECISION_ID [--sha256 DIGEST] | compare-ranking-papers ARCHIVE FILED_LIST ORIGINAL_TEAMS REVISED_TEAMS [--selection-register FILE] [--sha256 DIGEST] | draft-selection ARCHIVE PUBLICATION_ID ROUND_ID [--sha256 DIGEST] | check-selection ARCHIVE FILED_LIST.json [--sha256 DIGEST] [--check-current] | inspect-return SHEET.json [--paper FILE] [--document-sha256 DIGEST] | inspect-result REPORT.html [--paper FILE] [--document-sha256 DIGEST] | compare-rules ARCHIVE --publication ID --policy FILE [--sha256 DIGEST] [--document-sha256 DIGEST] | compare-origin SENDER RECEIVER --origin NODE_ID --epoch STORE_EPOCH [--origin-key PUBLIC.pem] [--sha256 SENDER_DIGEST] [--other-sha256 RECEIVER_DIGEST] | compare-case LEFT RIGHT --case CASE_ID [--sha256 LEFT_DIGEST] [--other-sha256 RIGHT_DIGEST] | compare-records ARCHIVE [--sha256 DIGEST] [--receipt FILE] [--decision FILE] [--notice FILE] | verify ARCHIVE [--protocol-sha256 DIGEST] [--publication ID [--document-sha256 DIGEST]] [--compare-storage-with DATABASE] [--sha256 DIGEST] [--decision FILE] [--receipt FILE] | restore ARCHIVE NEW_DIRECTORY [--protocol-sha256 DIGEST] [--sha256 DIGEST] [--decision FILE] [--receipt FILE]',
       );
     console.log(JSON.stringify(result, null, 2));
   } catch (error) {

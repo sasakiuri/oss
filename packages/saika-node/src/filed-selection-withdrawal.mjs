@@ -122,6 +122,10 @@ export function checkSelectionWithdrawal(db, blobs, workspace, proposal, policy,
       utcInstantKey(phase.observedAt) <= utcInstantKey(now),
     'SELECTION_WITHDRAWAL_ROUND_REVIEW_REQUIRED',
   );
+  requirePaper(
+    original.nextRound?.runId === phase.runId && revised.nextRound?.runId === phase.runId,
+    'SELECTION_WITHDRAWAL_RUN_MISMATCH',
+  );
   const meetId = proposal.scope.meetId;
   const history = previousRulings(db, workspace, meetId, scopeId, roundId, original.publicationId, asIssued);
   let standings;
@@ -162,6 +166,7 @@ export function checkSelectionWithdrawal(db, blobs, workspace, proposal, policy,
   return {
     previousUnderReview: history.previousUnderReview,
     papers: { withdrawal, originalEntries: original.entryIds, revisedEntries: revised.entryIds },
+    revisedList: revised,
     record: {
       ...change,
       eventId: rule.eventId,
@@ -184,7 +189,22 @@ export function checkSelectionWithdrawal(db, blobs, workspace, proposal, policy,
   };
 }
 
+export function latestRoundWithdrawal(db, identity, scopeId, roundId) {
+  const row = db
+    .prepare(
+      `SELECT id FROM procedure_records WHERE workspace=? AND kind='selection-withdrawals'
+    AND json_extract(record,'$.meetId')=? AND json_extract(record,'$.scopeId')=?
+    AND (? IS NULL OR json_extract(record,'$.roundId')=?) ORDER BY rowid DESC LIMIT 1`,
+    )
+    .get(identity.workspaceId, identity.meetId, scopeId, roundId ?? null, roundId ?? null);
+  return row && readWithdrawal(db, identity, row.id);
+}
+
 export function readArchivedSelectionWithdrawal(db, identity, decisionId) {
+  return readWithdrawal(db, identity, decisionId).report;
+}
+
+function readWithdrawal(db, identity, decisionId) {
   const { decision, decisionDigest, current, status } = readArchivedIssuedDecision(db, identity, decisionId);
   const { proposal } = decision;
   const row = db
@@ -197,6 +217,7 @@ export function readArchivedSelectionWithdrawal(db, identity, decisionId) {
   const { policy, bundle } = resolveIssuedProcedure(db, identity.workspaceId, identity.meetId, decision);
   const {
     record: check,
+    revisedList,
     previousUnderReview,
     papers,
   } = checkSelectionWithdrawal(
@@ -231,14 +252,17 @@ export function readArchivedSelectionWithdrawal(db, identity, decisionId) {
     state = 'AWAITING_CONFIRMATION';
   else if (latest?.id !== decisionId) state = 'SUPERSEDED';
   return {
-    ...stored,
-    papers,
-    state,
-    decisionDigest,
-    authority: decision.authority,
-    evidenceCutDigest: proposal.evidenceCutDigest,
-    noticeState: status.noticeState,
-    effectStatus: status.effectStatus,
+    revisedList,
+    report: {
+      ...stored,
+      papers,
+      state,
+      decisionDigest,
+      authority: decision.authority,
+      evidenceCutDigest: proposal.evidenceCutDigest,
+      noticeState: status.noticeState,
+      effectStatus: status.effectStatus,
+    },
   };
 }
 

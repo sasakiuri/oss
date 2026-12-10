@@ -106,6 +106,7 @@ export async function inspectVenueReturn(document, paperFiles, expectedSha256) {
     publicationStatus: 'UNCONFIRMED',
     rulings: 'NOT_AVAILABLE_FROM_RETURN',
     applicationHistory: 'NOT_AVAILABLE_FROM_RETURN',
+    commandHistory: 'NOT_AVAILABLE_FROM_RETURN',
     entriesWithoutSourceDigest,
     ...comparePapers(paperFiles, sources),
   };

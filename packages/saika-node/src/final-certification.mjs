@@ -11,6 +11,7 @@ import {
 } from './procedure-validation.mjs';
 import { candidateChunks } from './result-candidates.mjs';
 import { checkResultCases, reviewCases } from './result-case-review.mjs';
+import { postingForCertification } from './publication-posting.mjs';
 import { publicationStatusResponse } from './publication-source.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 
@@ -19,6 +20,7 @@ function check(condition, code, status = 409) {
 }
 // Historical final receipts omit publicationPurpose. Both issue operations share one immutable publication series.
 function resourceSelection(kind) {
+  if (kind === 'notices') return 'publication_postings WHERE workspace=? AND scope=?';
   if (kind === 'candidate-approvals') return 'candidate_approvals WHERE workspace=? AND scope=?';
   const table = 'final_certifications WHERE workspace=? AND scope=?';
   if (kind === 'preliminary-issues')
@@ -56,14 +58,23 @@ export class FinalCertification {
         CREATE TABLE IF NOT EXISTS final_certifications(workspace TEXT NOT NULL,scope TEXT NOT NULL,id TEXT NOT NULL,
         job TEXT NOT NULL UNIQUE REFERENCES result_candidates(job),record TEXT NOT NULL,authority TEXT NOT NULL,
         command BLOB NOT NULL,PRIMARY KEY(workspace,id)) STRICT;
+        CREATE TABLE IF NOT EXISTS publication_postings(workspace TEXT NOT NULL,scope TEXT NOT NULL,id TEXT NOT NULL,
+        publication TEXT NOT NULL,record TEXT NOT NULL,PRIMARY KEY(workspace,id),UNIQUE(workspace,publication),
+        FOREIGN KEY(workspace,publication) REFERENCES final_certifications(workspace,id)) STRICT;
         CREATE TABLE IF NOT EXISTS result_publication_outbox(workspace TEXT NOT NULL,scope TEXT NOT NULL,
         revision INTEGER NOT NULL,head TEXT NOT NULL,state TEXT NOT NULL,cause TEXT NOT NULL,
         PRIMARY KEY(workspace,scope,revision),FOREIGN KEY(workspace,head) REFERENCES final_certifications(workspace,id)) STRICT;`);
-      for (const table of ['candidate_approvals', 'final_certifications', 'result_publication_outbox'])
+      for (const table of [
+        'candidate_approvals',
+        'final_certifications',
+        'publication_postings',
+        'result_publication_outbox',
+      ])
         for (const op of ['UPDATE', 'DELETE'])
           db.exec(`CREATE TRIGGER IF NOT EXISTS immutable_${table}_${op} BEFORE ${op} ON ${table}
           BEGIN SELECT RAISE(ABORT,'Immutable publication history'); END;`);
     }
+    this.postingsAvailable = !!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='publication_postings'").get();
     this.available = !!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='final_certifications'").get();
   }
 
@@ -106,6 +117,7 @@ export class FinalCertification {
   get(actor, kind, id) {
     check(this.available && this.assigned(actor), 'NOT_FOUND', 404);
     if (kind === 'result-candidates') return this.candidate(actor, id).candidate;
+    if (kind === 'notices') check(this.postingsAvailable, 'NOT_FOUND', 404);
     const row = this.db
       .prepare(`SELECT record FROM ${resourceSelection(kind)} AND id=?`)
       .get(actor.workspaceId, actor.scopeId, id);
@@ -114,7 +126,7 @@ export class FinalCertification {
   }
 
   list(actor, kind, after, limit) {
-    if (!this.available || !this.assigned(actor)) return [];
+    if (!this.available || !this.assigned(actor) || (kind === 'notices' && !this.postingsAvailable)) return [];
     const sql =
       kind === 'result-candidates'
         ? `SELECT r.candidate AS id FROM candidate_reservations r JOIN result_candidates c USING(job)
@@ -227,7 +239,10 @@ export class FinalCertification {
     const resultRelease = cut.procedure.resultRelease;
     const approvals = this.approvals(actor, candidate, scope, resultRelease.profile, grants, now);
     const format = resultIssueFormats[cmd.operation];
+    const postingNoticeId =
+      cmd.operation === 'CertifyFinalResults' ? postingForCertification(this.store, actor, cut, now) : null;
     const receipt = validateRecord(format.schema, {
+      ...(postingNoticeId && { postingNoticeId }),
       ...(cmd.operation === 'IssuePreliminaryResults' && { publicationPurpose: cut.purpose }),
       publicationId: cmd.targetId,
       candidateId: candidate.candidateId,

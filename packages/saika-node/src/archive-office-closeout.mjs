@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: MIT
+import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+import { caseDispositionSummary, meetCaseDispositions, officeCommandFrontier } from './meet-case-dispositions.mjs';
+import { BlobStore } from './blob-store.mjs';
 import { pendingAtPosition, readVenueStreams } from './venue-sync/ranges.mjs';
+import { validateRecord } from './wire.mjs';
 
 function hasTable(db, table) {
   return !!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?").get(table);
@@ -84,7 +88,69 @@ function exchangeInventory(db) {
   };
 }
 
-export function archivedOfficeInventory(db, { workspaceId, meetId }) {
+function readFieldRegister(db, workspaceId, meetId, registerDigest) {
+  const blobs = new BlobStore(db, { readOnly: true });
+  const find = db.prepare(
+    `SELECT owner,scope FROM blob_uploads WHERE workspace=? AND state='VERIFIED' AND expected_digest=?
+    AND json_extract(scope,'$.meetId')=? AND (?=0 OR json_extract(scope,'$.coverage')='MEET') LIMIT 1`,
+  );
+  function filed(digest, meetWide = false) {
+    validateRecord('Digest', digest);
+    const row = find.get(workspaceId, digest, meetId, Number(meetWide));
+    if (!row) throw new Error('Field register original is missing from this meet archive: ' + digest);
+    return blobs.content(workspaceId, row.owner, digest, JSON.parse(row.scope));
+  }
+  function readJson(digest, meetWide = false) {
+    const file = filed(digest, meetWide);
+    if (file.size > 256 * 1024) throw new Error('The filed field record exceeds the wire record size limit.');
+    return parseWireJson(Buffer.concat([...file.chunks]));
+  }
+  const index = readJson(registerDigest, true);
+  if (
+    index?.format !== 'saika-field-closeout-v1' ||
+    index.workspaceId !== workspaceId ||
+    index.meetId !== meetId ||
+    Object.keys(index).some((key) => !['format', 'workspaceId', 'meetId', 'runs', 'claims', 'evidence'].includes(key))
+  )
+    throw new Error('The field register does not identify this workspace and meet.');
+  function entries(value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value))
+      throw new Error('Expected a field register index by identifier.');
+    return Object.entries(value).map(([id, digest]) => [validateRecord('Id', id), validateRecord('Digest', digest)]);
+  }
+  const evidence = new Map(entries(index.evidence));
+  for (const digest of evidence.values()) filed(digest);
+  const runs = entries(index.runs).map(([runId, digest]) => {
+    const record = validateRecord('RunRecord', readJson(digest));
+    if (record.runId !== runId) throw new Error('Filed run identifier differs from its register entry.');
+    return {
+      runId,
+      digest,
+      state: record.state,
+      lifecycleEpoch: record.lifecycleEpoch,
+      controlRevision: record.controlRevision,
+    };
+  });
+  const claims = entries(index.claims).map(([claimId, digest]) => {
+    const record = validateRecord('ResourceClaim', readJson(digest));
+    if (record.claimId !== claimId) throw new Error('Filed claim identifier differs from its register entry.');
+    const { resourceId, claimEpoch, revision, state, applicationEvidenceIds } = record;
+    const unfiledEvidenceIds = applicationEvidenceIds.filter((id) => !evidence.has(id));
+    return { claimId, digest, resourceId, claimEpoch, revision, state, applicationEvidenceIds, unfiledEvidenceIds };
+  });
+  return {
+    registerDigest,
+    runs,
+    claims,
+    evidence: index.evidence,
+    runsNotEnded: runs.filter((r) => r.state !== 'ENDED').map((r) => r.runId),
+    claimsRequiringReview: claims
+      .filter((c) => c.state !== 'RELEASED' || !c.applicationEvidenceIds.length || c.unfiledEvidenceIds.length)
+      .map((c) => c.claimId),
+  };
+}
+
+export function archivedOfficeInventory(db, { workspaceId, meetId }, fieldRegisterDigest, dispositionIds) {
   const cases = caseInventory(db, workspaceId, meetId),
     exchange = exchangeInventory(db);
   const uploads = db
@@ -100,5 +166,18 @@ export function archivedOfficeInventory(db, { workspaceId, meetId }) {
         )
         .get(workspaceId, meetId).n
     : 0;
-  return { cases, exchange, uploads, activeEvidenceHolds, fieldResources: 'SEPARATE_FIELD_RECORD_REQUIRED' };
+  const fieldResources =
+    fieldRegisterDigest === undefined
+      ? 'SEPARATE_FIELD_RECORD_REQUIRED'
+      : readFieldRegister(db, workspaceId, meetId, fieldRegisterDigest);
+  const inventory = { cases, exchange, uploads, activeEvidenceHolds, fieldResources };
+  if (dispositionIds !== undefined) {
+    if (!fieldRegisterDigest) throw new Error('The final field register is required for a meet closeout.');
+    inventory.meetCloseout = {
+      caseDispositions: caseDispositionSummary(meetCaseDispositions(db, workspaceId, meetId, dispositionIds)),
+      commandFrontier: officeCommandFrontier(db),
+      venueStreams: hasTable(db, 'venue_identities') ? readVenueStreams(db) : [],
+    };
+  }
+  return inventory;
 }
