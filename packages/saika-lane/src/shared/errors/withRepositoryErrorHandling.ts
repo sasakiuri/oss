@@ -1,6 +1,15 @@
 // SPDX-License-Identifier: MIT
 import { ErrorCatalog, type ErrorCode } from './ErrorCatalog';
+import { isDomainError } from './isDomainError';
 import { toError } from './toError';
+
+function storageUnavailable(error: unknown): boolean {
+  if (isDomainError(error)) return error.code === 'STORAGE_FAULT' || storageUnavailable(error.cause);
+  if (!(error instanceof Error) || !('code' in error) || typeof error.code !== 'string') return false;
+  return /^(?:EACCES|EPERM|EROFS|ENOSPC|EDQUOT|EIO|SQLITE_(?:PERM|READONLY|IOERR|FULL|CANTOPEN)(?:_\w+)?)$/.test(
+    error.code,
+  );
+}
 
 /**
  * Common try-catch wrapper for the repository layer.
@@ -15,6 +24,6 @@ export async function withRepositoryErrorHandling<T>(
   try {
     return await fn();
   } catch (error) {
-    throw ErrorCatalog.createError(errorCode, metadata, toError(error));
+    throw ErrorCatalog.createError(storageUnavailable(error) ? 'STORAGE_FAULT' : errorCode, metadata, toError(error));
   }
 }

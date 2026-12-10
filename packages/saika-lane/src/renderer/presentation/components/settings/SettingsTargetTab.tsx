@@ -4,6 +4,7 @@ import { useShallow } from 'zustand/react/shallow';
 
 import { competitionService } from '@/renderer/services/competitionService';
 import { settingsService } from '@/renderer/services/settingsService';
+import { errorMessage } from '@/shared/errors/errorMessage';
 import type { CompetitionTypeDto } from '@/shared/ipc/contracts';
 
 import { localProgressControls } from '../../policies/localProgressControls';
@@ -32,6 +33,7 @@ export const SettingsTargetTab: React.FC = () => {
   const savedCompetitionTypeId = useCompetitionStore((s) => s.savedCompetitionTypeId);
   const [competitionTypes, setCompetitionTypes] = useState<CompetitionTypeDto[]>([]);
   const [isApplying, setIsApplying] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
 
   useEffect(() => {
     const loadTypes = async () => {
@@ -46,6 +48,7 @@ export const SettingsTargetTab: React.FC = () => {
 
   const handleSelectCompetitionType = async (competitionTypeId: string) => {
     if (isApplying || !isProgressAllowed()) return;
+    setFailure(null);
     setIsApplying(true);
     try {
       const { competitionId } = await competitionService.startCompetition({ competitionTypeId });
@@ -56,6 +59,9 @@ export const SettingsTargetTab: React.FC = () => {
       } catch {
         // Save failure is non-critical
       }
+    } catch (error) {
+      const name = competitionTypes.find((type) => type.id === competitionTypeId)?.name ?? competitionTypeId;
+      setFailure(`${name} — ${errorMessage(error)}`);
     } finally {
       setIsApplying(false);
     }
@@ -63,6 +69,7 @@ export const SettingsTargetTab: React.FC = () => {
 
   return (
     <div className="flex flex-col gap-2 p-4">
+      {failure && <p role="alert">{failure}</p>}
       {permission.reason && (
         <p id={reasonId} className="text-sm text-zinc-300">
           {permission.reason}

@@ -9,6 +9,7 @@ const StartupStateSchema = z.object({
   sessionId: z.string().nullable(),
   currentSeriesStartIndex: z.number().int().nonnegative(),
   canFinish: z.boolean(),
+  timingRecoveryRequired: z.boolean().optional(),
   canSetAside: z.boolean().optional(),
   canChooseType: z.boolean().optional(),
 });

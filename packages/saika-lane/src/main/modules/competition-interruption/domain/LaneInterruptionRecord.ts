@@ -19,6 +19,7 @@ export interface LaneInterruptionRecordProps {
   updatedAt?: Date;
   restartHold?: boolean;
   remainingTimeVerified?: boolean;
+  clockContinuityLost?: boolean;
 }
 
 /** Durable, independent state for one Lane interruption command sequence. */
@@ -37,6 +38,7 @@ export class LaneInterruptionRecord {
     readonly updatedAt: Date,
     readonly restartHold: boolean,
     readonly remainingTimeVerified: boolean,
+    readonly clockContinuityLost: boolean,
   ) {
     Object.freeze(this);
   }
@@ -59,6 +61,7 @@ export class LaneInterruptionRecord {
       validTime(props.updatedAt ?? new Date(), 'updatedAt'),
       props.restartHold === true,
       props.remainingTimeVerified ?? props.restartHold !== true,
+      props.clockContinuityLost === true,
     );
   }
 
@@ -76,6 +79,7 @@ export class LaneInterruptionRecord {
     updatedAt: Date;
     restartHold?: boolean;
     remainingTimeVerified?: boolean;
+    clockContinuityLost?: boolean;
   }): LaneInterruptionRecord {
     return LaneInterruptionRecord.create({
       ...props,

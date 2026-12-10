@@ -31,7 +31,7 @@ export class LaneSafetyStatePublisher {
   }
 
   private async publishCurrentStateNow(): Promise<void> {
-    if (!this.mqttClient.isConnected()) return;
+    if (!this.mqttClient.isConnected() || this.safetyStopControl.unrecordedStop) return;
     const laneId = readMirroredLaneId(this.storage);
     const payload = {
       laneId,

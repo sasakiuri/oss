@@ -48,7 +48,7 @@ export const DirectorMembershipDtoSchema = z.object({
 });
 
 export const LaneSafetyStateDtoSchema = z.object({
-  status: z.enum(['STOPPED', 'CLEAR']),
+  status: z.enum(['STOPPED', 'CLEAR', 'STOP_REQUEST_UNRECORDED']),
   safetyStopId: z.string().uuid().nullable(),
   reason: z.string().nullable(),
   stoppedBy: z.string().nullable(),

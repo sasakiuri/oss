@@ -19,6 +19,7 @@ import { LaneSafetyStopState } from '../domain/LaneSafetyStopState';
  */
 export class LaneSafetyStopService implements ILaneSafetyStopControl {
   private state: LaneSafetyStopState | null;
+  private pendingStop?: LaneSafetyStopState;
   private readonly operations = new SerialQueue();
 
   constructor(
@@ -42,8 +43,12 @@ export class LaneSafetyStopService implements ILaneSafetyStopControl {
     return this.state;
   }
 
+  get unrecordedStop(): LaneSafetyStopState | undefined {
+    return this.pendingStop;
+  }
+
   isStopped(): boolean {
-    return this.state?.status === 'STOPPED';
+    return !!this.pendingStop || this.state?.status === 'STOPPED';
   }
 
   private async activateNow(input: ActivateLaneSafetyStopInput): Promise<LaneSafetyStopState> {
@@ -61,17 +66,27 @@ export class LaneSafetyStopService implements ILaneSafetyStopControl {
       throw new Error(`Safety stop ${this.state.safetyStopId} is already active`);
     }
 
-    const stopped = LaneSafetyStopState.create({
-      safetyStopId: input.safetyStopId,
-      status: 'STOPPED',
-      reason: input.reason,
-      stoppedBy: input.issuedBy,
-      stoppedAt: input.issuedAt,
-    });
+    if (this.pendingStop && this.pendingStop.safetyStopId !== input.safetyStopId) throw this.unrecordedError();
+    const stopped =
+      this.pendingStop ??
+      LaneSafetyStopState.create({
+        safetyStopId: input.safetyStopId,
+        status: 'STOPPED',
+        reason: input.reason,
+        stoppedBy: input.issuedBy,
+        stoppedAt: input.issuedAt,
+      });
 
     // Persist the latch first. Timer capture is an enhancement to a STOP, not
     // a prerequisite for preventing firing and shot placement.
-    this.repository.appendStopped(stopped);
+    try {
+      this.repository.appendStopped(stopped);
+    } catch (cause) {
+      this.pendingStop = stopped;
+      this.emit(stopped, 'STOP_REQUEST_UNRECORDED');
+      throw this.unrecordedError(cause);
+    }
+    this.pendingStop = undefined;
     this.state = stopped;
     this.emit(stopped);
 
@@ -86,6 +101,7 @@ export class LaneSafetyStopService implements ILaneSafetyStopControl {
   }
 
   private async clearNow(input: ClearLaneSafetyStopInput): Promise<LaneSafetyStopState> {
+    if (this.pendingStop) throw this.unrecordedError();
     if (input.confirmedSafe !== true) throw new Error('Explicit range-safe confirmation is required');
     const current = this.state;
     if (!current) throw new Error('No safety stop is recorded');
@@ -113,13 +129,27 @@ export class LaneSafetyStopService implements ILaneSafetyStopControl {
     return this.operations.run(operation);
   }
 
-  private emit(state: LaneSafetyStopState): void {
+  private unrecordedError(cause?: unknown): Error {
+    return Object.assign(
+      new Error('Stop request unrecorded. Equipment status is unknown. Follow the venue emergency procedure.', {
+        cause,
+      }),
+      {
+        code: 'STOP_REQUEST_UNRECORDED',
+      },
+    );
+  }
+
+  private emit(
+    state: LaneSafetyStopState,
+    status: LaneSafetyStopState['status'] | 'STOP_REQUEST_UNRECORDED' = state.status,
+  ): void {
     this.eventBus.emit({
       type: 'SafetyStopChanged',
       timestamp: Date.now(),
       aggregateId: state.safetyStopId,
       safetyStopId: state.safetyStopId,
-      status: state.status,
+      status,
       reason: state.reason,
       stoppedBy: state.stoppedBy,
       stoppedAt: state.stoppedAt.getTime(),

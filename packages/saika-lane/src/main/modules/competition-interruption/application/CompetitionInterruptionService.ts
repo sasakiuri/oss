@@ -179,7 +179,12 @@ export class CompetitionInterruptionService implements ICompetitionInterruptionC
   }
 
   /** Stop the saved ordinary clock; an open official case keeps its identity. */
-  async holdAfterRestart(competition: CompetitionState, remainingSeconds: number, verified: boolean): Promise<void> {
+  async holdAfterRestart(
+    competition: CompetitionState,
+    remainingSeconds: number,
+    verified: boolean,
+    clockContinuityLost = false,
+  ): Promise<void> {
     const current = this.repository.findByCompetitionId(competition.id);
     const openCase = current?.status === 'PAUSED' || current?.status === 'RESUME_PENDING';
     const captured = current?.status === 'PAUSED' ? current.capturedRemainingSeconds : remainingSeconds;
@@ -192,8 +197,13 @@ export class CompetitionInterruptionService implements ICompetitionInterruptionC
       capturedRemainingSeconds: captured,
       capturedTotalSeconds:
         current?.status === 'PAUSED' ? current.capturedTotalSeconds : competition.timer.totalSeconds,
-      restartHold: openCase ? current.restartHold : true,
-      remainingTimeVerified: current?.status === 'PAUSED' ? current.remainingTimeVerified : verified,
+      restartHold: clockContinuityLost || (openCase ? current.restartHold : true),
+      clockContinuityLost: clockContinuityLost || (current?.clockContinuityLost ?? false),
+      remainingTimeVerified: clockContinuityLost
+        ? false
+        : current?.status === 'PAUSED'
+          ? current.remainingTimeVerified
+          : verified,
     });
     // Save the hold before the timer snapshot, so an interrupted write cannot restart the clock.
     this.repository.save(record);

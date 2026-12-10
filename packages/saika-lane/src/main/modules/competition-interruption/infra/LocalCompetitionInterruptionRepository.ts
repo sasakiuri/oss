@@ -22,6 +22,7 @@ interface StoredInterruptionRecord {
   updatedAt: string;
   restartHold?: boolean;
   remainingTimeVerified?: boolean;
+  clockContinuityLost?: boolean;
 }
 
 export class LocalCompetitionInterruptionRepository implements ICompetitionInterruptionRepository {
@@ -57,6 +58,7 @@ export class LocalCompetitionInterruptionRepository implements ICompetitionInter
       updatedAt: record.updatedAt.toISOString(),
       restartHold: record.restartHold,
       remainingTimeVerified: record.remainingTimeVerified,
+      ...(record.clockContinuityLost && { clockContinuityLost: true }),
     });
   }
 

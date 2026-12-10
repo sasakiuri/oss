@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { BrowserWindow, Menu } from 'electron';
+import { BrowserWindow, Menu, powerMonitor } from 'electron';
 
 import { focusStartupWindow } from '@/main/focusStartupWindow';
 import { ContractEventForwarder } from '@/main/shared-infra/ipc';
@@ -33,6 +33,15 @@ export function createLaneApp(mainWindow: BrowserWindow, paths: LaneApplicationP
   });
   const initialize = () => startup.restore();
   const ready = initialize();
+  const suspend = () => {
+    startup.timingReady('suspend');
+  };
+  const resume = () => {
+    startup.timingReady('resume');
+  };
+  powerMonitor.on('suspend', suspend);
+  powerMonitor.on('resume', resume);
+  const clockCheck = setInterval(() => startup.timingReady(), 1000);
   ipcRouter.register(startupContract, {
     getStartupState: async () => {
       await ready;
@@ -47,6 +56,9 @@ export function createLaneApp(mainWindow: BrowserWindow, paths: LaneApplicationP
   const eventForwarder = new ContractEventForwarder(eventBus, mainWindow);
   eventForwarder.start();
   mainWindow.once('closed', () => {
+    clearInterval(clockCheck);
+    powerMonitor.off('suspend', suspend);
+    powerMonitor.off('resume', resume);
     unbindCompetitionEvents();
     eventForwarder.stop();
     timedTargetControl.dispose();

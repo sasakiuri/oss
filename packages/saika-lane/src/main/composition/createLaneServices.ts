@@ -135,7 +135,7 @@ export function createLaneServices(
     competitionRepository,
     eventBus,
     storage,
-    (): boolean => startup.isReady() && !safetyStopControl.isStopped() && !reserveTransferJournal.pending(),
+    (): boolean => startup.timingReady() && !safetyStopControl.isStopped() && !reserveTransferJournal.pending(),
   );
   const competitionInterruptionRepository = new LocalCompetitionInterruptionRepository(storage);
   const competitionInterruptionControl = new CompetitionInterruptionService(

@@ -7,6 +7,7 @@ import type { CompetitionInterruptionService } from '@/main/modules/competition-
 import type { SessionContextCache } from '@/main/modules/connection/infra/SessionContextCache';
 import type { DirectorMembership } from '@/main/modules/mqtt/application/DirectorMembership';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
+import { laneClockEpoch } from '@/main/shared-infra/clockEpoch';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
 import { errorMessage } from '@/shared/errors/errorMessage';
 import type { StartupStateDto } from '@/shared/ipc/contracts/startup.contract';
@@ -15,7 +16,7 @@ interface RestoreActiveRunDeps {
   competitions: ICompetitionRepository;
   sessions: ISessionRepository;
   membership: DirectorMembership;
-  timer: Pick<LaneTimerService, 'savedClock' | 'stop' | 'restore'>;
+  timer: Pick<LaneTimerService, 'savedClock' | 'stop' | 'restore' | 'stopOnClockChange'>;
   interruptions: Pick<CompetitionInterruptionService, 'get' | 'clear' | 'holdAfterRestart' | 'restoreTimedPause'>;
   safetyStopped: () => boolean;
   safetyCompetitionId: () => string | null;
@@ -29,6 +30,8 @@ interface RestoreActiveRunDeps {
 
 /** Main owns the startup decision. Renderer emptiness never creates or replaces a run. */
 export class ActiveRunStartup {
+  private lastClock = { wallMs: Date.now(), monotonicMs: performance.now() };
+  private storingClockHold = false;
   private unreadableSavedRun = false;
   private unknownCompetitionType = false;
   private readonly readyCallbacks: Array<() => Promise<void>> = [];
@@ -50,6 +53,52 @@ export class ActiveRunStartup {
 
   isReady(): boolean {
     return this.state.status === 'READY';
+  }
+
+  /** Checks before a timed transition as well as while the Lane is idle between series. */
+  timingReady(powerEvent?: 'suspend' | 'resume'): boolean {
+    const previous = this.lastClock;
+    const current = { wallMs: Date.now(), monotonicMs: performance.now() };
+    this.lastClock = current;
+    const driftMs = current.wallMs - previous.wallMs - (current.monotonicMs - previous.monotonicMs);
+    if (!this.storingClockHold && (powerEvent || Math.abs(driftMs) > 5000)) {
+      this.storingClockHold = true;
+      const sample = this.deps.timer.stopOnClockChange();
+      if (sample || this.state.competitionId) this.deps.stopIndependentWorkflows();
+      void this.storeClockHold(sample).then(
+        () => {
+          this.storingClockHold = false;
+        },
+        (error: unknown) => {
+          getLogger().error('Could not preserve clock recovery hold', 'main', { error: errorMessage(error) });
+        },
+      );
+      getLogger().warn('Lane clock continuity lost', 'main', {
+        reason: powerEvent ?? 'WALL_CLOCK_CHANGED',
+        previous,
+        current,
+        driftMs,
+      });
+    }
+    return this.isReady() && !this.clockHoldRequired();
+  }
+
+  private clockHoldRequired(): boolean {
+    if (this.storingClockHold) return true;
+    const id = this.state.competitionId;
+    const hold = id ? this.deps.interruptions.get(id) : null;
+    return hold?.restartHold === true && hold.clockContinuityLost;
+  }
+
+  private async storeClockHold(sample: { competitionId: string; remainingSeconds: number } | null): Promise<void> {
+    if (this.inFlight) await this.inFlight;
+    const active = await this.deps.competitions.findActive();
+    if (!active || active.phase === 'FINISHED') return;
+    const hold = this.deps.interruptions.get(active.id);
+    if (hold?.restartHold && hold.clockContinuityLost) return;
+    const remaining = sample?.competitionId === active.id ? sample.remainingSeconds : active.timer.remainingSeconds;
+    await this.deps.interruptions.holdAfterRestart(active, remaining, false, true);
+    this.state = await this.describe(active, this.state.error);
   }
 
   async setAsideSavedRun(): Promise<StartupStateDto> {
@@ -90,7 +139,7 @@ export class ActiveRunStartup {
     const saved =
       active ?? (this.state.competitionId ? await this.deps.competitions.findById(this.state.competitionId) : null);
     if (saved) this.state = await this.describe(saved, null);
-    return this.state;
+    return { ...this.state, timingRecoveryRequired: !this.timingReady() };
   }
 
   /** The saved run is Lane-owned: no Director membership, safety stop or pending reserve transfer controls it. */
@@ -187,9 +236,24 @@ export class ActiveRunStartup {
         !interruption?.restartHold && (interruption?.status === 'PAUSED' || interruption?.status === 'RESUME_PENDING');
       if (this.deps.safetyStopped() || this.deps.transferPending()) {
         timer.stop();
-      } else if (joined && stageComplete && !officialPause) {
+      } else if (
+        joined &&
+        stageComplete &&
+        !officialPause &&
+        !(interruption?.restartHold && interruption.clockContinuityLost)
+      ) {
         if (interruption?.restartHold) interruptions.clear(active.id);
         timer.stop();
+      } else if (!timedSeries && clockEligible && clock && clock.clockEpoch !== laneClockEpoch) {
+        await interruptions.holdAfterRestart(active, active.timer.remainingSeconds, false);
+        getLogger().warn('Saved clock belongs to a different or unknown boot', 'main', {
+          competitionId: active.id,
+          previousClockEpoch: clock.clockEpoch ?? null,
+          previousSampleNs: clock.sampledMonotonicNs ?? null,
+          currentSampleNs: process.hrtime.bigint().toString(),
+          clockEpoch: laneClockEpoch,
+          savedRemainingSeconds: active.timer.remainingSeconds,
+        });
       } else if (joined && !timedSeries && active.canUpdateTimer() && (clockEligible || interruption)) {
         const remaining = clock
           ? Math.max(0, Math.ceil((clock.expiresAtMs - Date.now()) / 1000))
