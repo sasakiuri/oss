@@ -217,7 +217,17 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
       sessionRepository,
       competitionShootOffControl,
     );
-    const assignmentPublisher = new LaneAssignmentPublisher(mqttClient, storage, getLaneId);
+    const assignmentPublisher = new LaneAssignmentPublisher(mqttClient, storage, getLaneId, async (id) => {
+      const competition = await competitionRepository.findById(id);
+      const session = competition && (await sessionRepository.findById(competition.sessionId));
+      return (
+        session && {
+          id: session.id,
+          startedAt: session.startedAt,
+          empty: session.allShots.length === 0 && !session.finishedAt,
+        }
+      );
+    });
     const reserveTransferControl = createReserveTransferControl({
       read: (competitionId) => assignmentPublisher.getCurrentAssignment(competitionId),
       restore: async (competitionId, json) => {
@@ -399,7 +409,11 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
 
       getDirectorMembership: async () => membership.snapshot,
 
-      getSafetyState: async () => toLaneSafetyStateDto(safetyStopControl.getState()),
+      getSafetyState: async () => {
+        const warning = safetyStopControl.unrecordedStop;
+        if (warning) return { ...toLaneSafetyStateDto(warning), status: 'STOP_REQUEST_UNRECORDED' as const };
+        return toLaneSafetyStateDto(safetyStopControl.getState());
+      },
 
       getRangeOfficerRequest: async () =>
         toRangeOfficerRequestPayload(getLaneId(), rangeOfficerRequestService.getState()),

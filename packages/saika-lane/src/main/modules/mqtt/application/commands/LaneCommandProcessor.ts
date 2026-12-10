@@ -66,7 +66,7 @@ interface CommandRequest<Table extends LaneCommandTable> {
 
 export interface LaneCommandProcessorDeps {
   mqttClient: Pick<IMqttClientService, 'publish'>;
-  idempotencyGuard: Pick<CommandIdempotencyGuard, 'check'>;
+  idempotencyGuard: Pick<CommandIdempotencyGuard, 'check' | 'forget'>;
   commandAuthorization: ICommandAuthorizationPolicy;
   getLaneId: () => string;
   isReady: () => boolean;
@@ -140,6 +140,8 @@ export class LaneCommandProcessor {
     } catch (error) {
       const message = errorMessage(error);
       const code = stringProperty(error, 'code') ?? 'MQTT_COMMAND_EXECUTION_FAILED';
+      if (action === 'activate-safety-stop' && code === 'STOP_REQUEST_UNRECORDED')
+        this.deps.idempotencyGuard.forget(commandId);
       logger.error(`[${logContext}] Command failed: ${action}`, 'mqtt', { error: message, commandId });
       await this.publishAck(logContext, topic, { commandId, status: 'error', error: { code, message } });
     }

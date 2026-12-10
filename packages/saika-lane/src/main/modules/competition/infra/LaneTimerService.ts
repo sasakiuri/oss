@@ -3,12 +3,15 @@ import { emitPhaseChanged } from '@/main/modules/competition/application/emitPha
 import type { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
 import type { CompetitionClockSample, ICompetitionTimer } from '@/main/modules/competition/domain/ICompetitionTimer';
+import { laneClockEpoch } from '@/main/shared-infra/clockEpoch';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
 import { codedError } from '@/shared/errors/codedError';
 import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 
 export interface SavedLaneClock {
+  clockEpoch?: string;
+  sampledMonotonicNs?: string;
   competitionId: string;
   expiresAtMs: number;
   totalSeconds: number;
@@ -63,7 +66,14 @@ export class LaneTimerService implements ICompetitionTimer {
   ): void {
     this.stop();
     this.assertRunPermitted();
-    this.storage.set(LaneTimerService.CLOCK_KEY, { competitionId, expiresAtMs, totalSeconds, stageTimerIndex });
+    this.storage.set(LaneTimerService.CLOCK_KEY, {
+      clockEpoch: laneClockEpoch,
+      sampledMonotonicNs: process.hrtime.bigint().toString(),
+      competitionId,
+      expiresAtMs,
+      totalSeconds,
+      stageTimerIndex,
+    });
     this.competitionId = competitionId;
     this.stageTimerIndex = stageTimerIndex;
     this.expiresAtMs = expiresAtMs;
@@ -171,14 +181,26 @@ export class LaneTimerService implements ICompetitionTimer {
     return { running: true, remainingMs, sampledAt, generation: this.startGeneration };
   }
 
+  /** A discontinuous wall clock cannot refine the last observed tick. */
+  stopOnClockChange(): { competitionId: string; remainingSeconds: number } | null {
+    const lastTick =
+      this.competitionId === null
+        ? null
+        : { competitionId: this.competitionId, remainingSeconds: this.remainingSeconds };
+    this.stop(true);
+    return lastTick;
+  }
+
   /** Stops the timer and retains its actual remaining time. */
-  stop(): void {
+  stop(useLastTick = false): void {
     if (this.competitionId !== null && this.intervalId !== null) {
       const sampledAt = Date.now();
       this.stoppedSample = {
         competitionId: this.competitionId,
         running: false,
-        remainingMs: Math.max(0, Math.min(this.remainingSeconds * 1000, this.expiresAtMs - sampledAt)),
+        remainingMs: useLastTick
+          ? this.remainingSeconds * 1000
+          : Math.max(0, Math.min(this.remainingSeconds * 1000, this.expiresAtMs - sampledAt)),
         sampledAt,
         generation: this.startGeneration,
       };
@@ -193,7 +215,8 @@ export class LaneTimerService implements ICompetitionTimer {
     this.expiresAtMs = 0;
     this.remainingSeconds = 0;
     this.totalSeconds = 0;
-    this.storage.delete(LaneTimerService.CLOCK_KEY);
+    // The recovery record must be durable before discarding the previous deadline.
+    if (!useLastTick) this.storage.delete(LaneTimerService.CLOCK_KEY);
   }
 
   /** The aggregate owns eligibility; a saved deadline never makes a finished clock runnable. */
@@ -359,7 +382,7 @@ export class LaneTimerService implements ICompetitionTimer {
   async processTick(): Promise<void> {
     if (!this.competitionId) return;
     if (!this.isRunPermitted()) {
-      this.stop();
+      if (this.competitionId !== null) this.stop();
       return;
     }
     const competitionId = this.competitionId;

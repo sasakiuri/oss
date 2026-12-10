@@ -41,6 +41,15 @@ export const LaneScorePayloadSchema = z
       }),
     ),
     finalSnapshotCommandId: z.string().uuid().optional(),
+    sourceAssignment: z
+      .object({
+        participantId: z.string().min(1),
+        assignedAt: z.string().datetime(),
+        sessionStartedAt: z.string().datetime(),
+        registeredSessionId: z.string().uuid().optional(),
+      })
+      .nullable()
+      .optional(),
     publishedAt: z.string().datetime(),
   })
   .superRefine((score, context) => {

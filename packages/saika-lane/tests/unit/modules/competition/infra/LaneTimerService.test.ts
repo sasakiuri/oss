@@ -55,6 +55,8 @@ describe('LaneTimerService', () => {
     timerService.start('saved', 30, 60, 1);
     const expiresAtMs = Date.now() + 30_000;
     expect(storage.get('competitionClock')).toEqual({
+      clockEpoch: expect.stringMatching(/^[a-f0-9-]{36}$/),
+      sampledMonotonicNs: expect.stringMatching(/^\d+$/),
       competitionId: 'saved',
       expiresAtMs,
       totalSeconds: 60,

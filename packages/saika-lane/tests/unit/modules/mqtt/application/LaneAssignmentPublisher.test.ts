@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { LaneAssignmentPublisher } from '@/main/modules/mqtt/application/LaneAssignmentPublisher';
+import {
+  LaneAssignmentPublisher,
+  readRegisteredSessionAssignment,
+} from '@/main/modules/mqtt/application/LaneAssignmentPublisher';
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 
 import { createMockStorage } from '../../../../helpers/mockDependencies';
@@ -30,6 +33,30 @@ describe('LaneAssignmentPublisher', () => {
     };
     storage = createMockStorage();
     publisher = new LaneAssignmentPublisher(mqttClient, storage, () => LANE_ID);
+  });
+
+  it('keeps the original registration for an empty session and marks a later change of entrant', async () => {
+    const sessionId = 'original-session';
+    const startedAt = new Date('2026-09-01T00:00:00Z');
+    const registered = new LaneAssignmentPublisher(
+      mqttClient,
+      storage,
+      () => LANE_ID,
+      async () => ({ id: sessionId, startedAt, empty: true }),
+    );
+    const first = { id: 'original', startNumber: 1, name: 'Original' },
+      second = { id: 'replacement', startNumber: 2, name: 'Replacement' };
+    const original = await registered.assign(COMPETITION_ID, first);
+    expect(readRegisteredSessionAssignment(storage, COMPETITION_ID, sessionId)).toEqual({
+      participantId: first.id,
+      assignedAt: original.assignedAt,
+      sessionStartedAt: startedAt.toISOString(),
+      registeredSessionId: sessionId,
+    });
+    await registered.assign(COMPETITION_ID, first);
+    expect(readRegisteredSessionAssignment(storage, COMPETITION_ID, sessionId)?.assignedAt).toBe(original.assignedAt);
+    await registered.assign(COMPETITION_ID, second);
+    expect(readRegisteredSessionAssignment(storage, COMPETITION_ID, sessionId)).toBeNull();
   });
 
   it('persists and publishes an assignment as retained state', async () => {

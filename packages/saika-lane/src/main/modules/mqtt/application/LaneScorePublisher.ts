@@ -19,6 +19,7 @@ import { SerialQueue } from '@/main/shared-infra/operations/SerialQueue';
 import { errorMessage } from '@/shared/errors/errorMessage';
 import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 
+import { readLaneAssignment, readRegisteredSessionAssignment } from './LaneAssignmentPublisher';
 import { resolveCompetitionShotPlacement } from './ShotCompetitionPlacement';
 
 type LaneScoreStage = LaneScorePayload['stages'][number];
@@ -62,6 +63,30 @@ export class LaneScorePublisher {
     return this.publications.run(() => this.publishScoreInternal(competitionId, finalSnapshotCommandId));
   }
 
+  private finalAssignment(
+    competitionId: string,
+    sessionId: string,
+    startedAt: Date,
+  ): LaneScorePayload['sourceAssignment'] {
+    const registered = readRegisteredSessionAssignment(this.storage, competitionId, sessionId);
+    if (registered !== undefined)
+      return registered?.registeredSessionId === sessionId && registered.sessionStartedAt === startedAt.toISOString()
+        ? registered
+        : null;
+    const assignment = readLaneAssignment(this.storage, competitionId);
+    if (
+      !assignment?.athlete?.id ||
+      !assignment.assignedAt ||
+      !(Date.parse(assignment.assignedAt) < startedAt.getTime())
+    )
+      return null;
+    return {
+      participantId: assignment.athlete.id,
+      assignedAt: assignment.assignedAt,
+      sessionStartedAt: startedAt.toISOString(),
+    };
+  }
+
   private async publishScoreInternal(competitionId?: string, finalSnapshotCommandId?: string): Promise<void> {
     if (!this.mqttClient.isConnected() || !this.canPublish()) return;
 
@@ -90,7 +115,12 @@ export class LaneScorePublisher {
             sourceTotalScoreX10: builtScore.sourceTotalScoreX10,
           }
         : {}),
-      ...(finalSnapshotCommandId ? { finalSnapshotCommandId } : {}),
+      ...(finalSnapshotCommandId
+        ? {
+            finalSnapshotCommandId,
+            sourceAssignment: this.finalAssignment(competition.id, session.id, session.startedAt),
+          }
+        : {}),
       publishedAt: new Date().toISOString(),
     } satisfies LaneScorePayload);
 

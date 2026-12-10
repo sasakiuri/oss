@@ -11,6 +11,7 @@ import { LaneInterruptionRecord } from '@/main/modules/competition-interruption/
 import { LocalCompetitionInterruptionRepository } from '@/main/modules/competition-interruption/infra/LocalCompetitionInterruptionRepository';
 import { SessionContextCache } from '@/main/modules/connection/infra/SessionContextCache';
 import { DirectorMembership } from '@/main/modules/mqtt/application/DirectorMembership';
+import { laneClockEpoch } from '@/main/shared-infra/clockEpoch';
 import { ActiveRunStartup } from '@/main/startup/restoreActiveRun';
 
 import { buildScore, buildSession } from '../../../helpers/factories';
@@ -76,6 +77,29 @@ async function fixture(joined = false, type = AR60) {
 }
 
 describe('active run startup', () => {
+  it.each([false, true])('keeps a clock from a previous boot stopped (joined=%s)', async (joined) => {
+    const rig = await fixture(joined);
+    const deadline = {
+      competitionId: rig.active.id,
+      clockEpoch: '7ea9084b-f14e-4739-92dd-c8bf5d7ec012',
+      expiresAtMs: Date.now() - 60_000,
+      totalSeconds: rig.active.timer.totalSeconds,
+      stageTimerIndex: rig.active.currentStageIndex,
+    };
+    rig.storage.set('competitionClock', deadline);
+    const resume = vi.spyOn(rig.timer, 'restore').mockRejectedValue(new Error('Unexpected timer restore'));
+    expect(await rig.startup.restore()).toMatchObject({ status: 'READY', competitionId: rig.active.id });
+    expect(resume).not.toHaveBeenCalled();
+    expect(rig.interruptions.get(rig.active.id)).toMatchObject({
+      status: 'PAUSED',
+      restartHold: true,
+      remainingTimeVerified: false,
+      capturedRemainingSeconds: rig.active.timer.remainingSeconds,
+    });
+    expect(rig.timer.sample(rig.active.id)?.running ?? false).toBe(false);
+    expect((await rig.competitions.findActive())?.timer.isExpired).toBe(false);
+  });
+
   it.each([false, true])(
     'leaves a joined AR60 completed sixth series waiting for Director expiry and finish (prior hold=%s)',
     async (held) => {
@@ -207,6 +231,7 @@ describe('active run startup', () => {
   it.each(['workflow', 'context'])('does not arm a standalone clock if the later %s restore fails', async (step) => {
     const rig = await fixture();
     const clock = {
+      clockEpoch: laneClockEpoch,
       competitionId: rig.active.id,
       expiresAtMs: Date.now() + 1000,
       totalSeconds: 4500,
@@ -281,16 +306,15 @@ describe('active run startup', () => {
     expect(restored).toMatchObject({ status: 'READY', competitionId: waiting.id, sessionId: rig.session.id });
     expect(rig.createCompetition).not.toHaveBeenCalled();
     expect((await rig.competitions.findActive())!.phase).toBe('SERIES_COMPLETE');
-    const expectedHold = expect.objectContaining({
+    expect(rig.interruptions.get(waiting.id)).toMatchObject({
       status: 'PAUSED',
       restartHold: true,
-      capturedRemainingSeconds: 4000,
+      remainingTimeVerified: false,
+      capturedRemainingSeconds: waiting.timer.remainingSeconds,
     });
-    const expectedClock = expect.objectContaining({ expiresAtMs: deadline });
-    expect(rig.interruptions.get(waiting.id)).toEqual(joined ? expectedHold : null);
-    expect(rig.timer.sample(waiting.id)?.running ?? false).toBe(!joined);
-    expect(rig.storage.get('competitionClock')).toEqual(joined ? undefined : expectedClock);
-    expect(rig.timer.isStageTimerRunning(waiting.id, waiting.currentStageIndex)).toBe(!joined);
+    expect(rig.timer.sample(waiting.id)?.running ?? false).toBe(false);
+    expect(rig.storage.get('competitionClock')).toBeUndefined();
+    expect(rig.timer.isStageTimerRunning(waiting.id, waiting.currentStageIndex)).toBe(false);
     rig.timer.stop();
   });
 
@@ -318,7 +342,7 @@ describe('active run startup', () => {
     rig.timer.stop();
   });
 
-  it('expires a standalone clock during the outage via the normal expiry event', async () => {
+  it('keeps a standalone clock with a legacy deadline on hold after an outage', async () => {
     const rig = await fixture();
     rig.storage.set('competitionClock', {
       competitionId: rig.active.id,
@@ -327,7 +351,8 @@ describe('active run startup', () => {
       stageTimerIndex: rig.active.currentStageIndex,
     });
     expect(await rig.startup.restore()).toMatchObject({ status: 'READY' });
-    expect((await rig.competitions.findActive())!.timer.isExpired).toBe(true);
+    expect((await rig.competitions.findActive())!.timer.isExpired).toBe(false);
+    expect(rig.interruptions.get(rig.active.id)).toMatchObject({ restartHold: true, remainingTimeVerified: false });
     expect(rig.storage.get('competitionClock')).toBeUndefined();
   });
 
@@ -458,5 +483,21 @@ describe('active run startup', () => {
     await rig.competitions.save(CompetitionState.create('idle', rig.session.id, AR60.config));
     await rig.startup.restore();
     expect(connect).toHaveBeenCalledTimes(1);
+  });
+  it('invalidates the clock after sleep and retains a previously stopped run on reopening', async () => {
+    const rig = await fixture(true);
+    await rig.competitions.save(rig.active.replaceTimer(0, 0));
+    await rig.startup.restore();
+    expect(rig.startup.timingReady()).toBe(true);
+    expect(rig.startup.timingReady('suspend')).toBe(false);
+    await vi.waitFor(() => expect(rig.interruptions.get(rig.active.id)?.clockContinuityLost).toBe(true));
+    const hold = rig.interruptions.get(rig.active.id)!;
+    expect(hold).toMatchObject({ restartHold: true, remainingTimeVerified: false });
+    expect(rig.startup.timingReady()).toBe(false);
+    const reopened = new ActiveRunStartup(rig.deps);
+    await reopened.restore();
+    expect(await reopened.snapshot()).toMatchObject({ timingRecoveryRequired: true });
+    expect(reopened.timingReady()).toBe(false);
+    expect(rig.interruptions.get(rig.active.id)?.interruptionId).toBe(hold.interruptionId);
   });
 });

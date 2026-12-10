@@ -125,6 +125,7 @@ export const competitionModule: ModuleDefinition<CompetitionDeps> = {
       const active = await competitionRepository.findActive();
       const interruption = active ? competitionInterruptionControl.get(active.id) : null;
       if (
+        ready.timingRecoveryRequired ||
         (ready.status !== 'READY' && !(create && ready.canChooseType && !active)) ||
         interruption?.status === 'PAUSED' ||
         interruption?.status === 'RESUME_PENDING'

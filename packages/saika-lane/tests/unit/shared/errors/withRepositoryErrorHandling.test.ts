@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { DomainError } from '@/shared/errors/DomainError';
+import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 import { withRepositoryErrorHandling } from '@/shared/errors/withRepositoryErrorHandling';
 
 describe('withRepositoryErrorHandling', () => {
@@ -25,6 +26,23 @@ describe('withRepositoryErrorHandling', () => {
       expect(domainErr.code).toBe('STORAGE_READ_ERROR');
       expect(domainErr.cause).toBe(original);
     }
+  });
+
+  it('retains the storage fault and record identity when a read-only store rejects a write', async () => {
+    const rejected = ErrorCatalog.createError(
+      'STORAGE_WRITE_ERROR',
+      { key: 'saved-record' },
+      Object.assign(new Error('Permission denied'), { code: 'EACCES' }),
+    );
+    await expect(
+      withRepositoryErrorHandling(
+        async () => {
+          throw rejected;
+        },
+        'REPOSITORY_ERROR',
+        { recordId: 'record-1' },
+      ),
+    ).rejects.toMatchObject({ code: 'STORAGE_FAULT', metadata: { recordId: 'record-1' }, cause: rejected });
   });
 
   it('converts and wraps via toError when fn throws a string', async () => {

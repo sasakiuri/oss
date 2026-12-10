@@ -17,6 +17,7 @@ export interface ClearLaneSafetyStopInput {
 }
 
 export interface ILaneSafetyStopControl {
+  readonly unrecordedStop?: LaneSafetyStopState | undefined;
   activate(input: ActivateLaneSafetyStopInput): Promise<LaneSafetyStopState>;
   clear(input: ClearLaneSafetyStopInput): Promise<LaneSafetyStopState>;
   getState(): LaneSafetyStopState | null;

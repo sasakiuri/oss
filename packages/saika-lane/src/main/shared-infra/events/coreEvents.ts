@@ -143,7 +143,7 @@ export interface CompetitionInterruptionChangedEvent extends DomainEvent {
 export interface SafetyStopChangedEvent extends DomainEvent {
   readonly type: 'SafetyStopChanged';
   readonly safetyStopId: string;
-  readonly status: 'STOPPED' | 'CLEAR';
+  readonly status: 'STOPPED' | 'CLEAR' | 'STOP_REQUEST_UNRECORDED';
   readonly reason: string;
   readonly stoppedBy: string;
   readonly stoppedAt: number;

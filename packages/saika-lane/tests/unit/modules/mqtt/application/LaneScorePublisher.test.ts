@@ -38,10 +38,14 @@ function setup(type: CompetitionTypeDefinition = BR60S) {
   const mqtt = { isConnected: vi.fn(() => true), publish } as unknown as IMqttClientService;
   const events = new TypedEventBus();
   const laneId = randomUUID();
-  const storage = { get: () => laneId } as unknown as ILocalStorage;
+  const assignments = new Map<string, unknown>();
+  const storage = {
+    get: (key: string) => (key === 'mqtt.laneId' ? laneId : assignments.get(key)),
+  } as unknown as ILocalStorage;
   const publisher = new LaneScorePublisher(mqtt, events, storage, competitions, sessions);
   return {
     publisher,
+    assignments,
     mqtt,
     publish,
     competitions,
@@ -86,6 +90,27 @@ function setup(type: CompetitionTypeDefinition = BR60S) {
 beforeEach(() => vi.clearAllMocks());
 
 describe('LaneScorePublisher', () => {
+  it('identifies the original entrant on a finished return and holds a later assignment', async () => {
+    const app = setup();
+    const started = app.session.startedAt.getTime();
+    const command = randomUUID();
+    for (const offset of [-1000, 1000]) {
+      const assignedAt = new Date(started + offset).toISOString();
+      app.assignments.set('mqtt.assignment', {
+        competitionId: app.competition.id,
+        athlete: { id: 'entrant' },
+        assignedAt,
+      });
+      await app.publisher.publishCurrentScore(app.competition.id, command);
+      const payload = JSON.parse(app.publish.mock.lastCall![1]);
+      expect(payload.sourceAssignment).toEqual(
+        offset < 0
+          ? { participantId: 'entrant', assignedAt, sessionStartedAt: app.session.startedAt.toISOString() }
+          : null,
+      );
+    }
+  });
+
   it('publishes one internally consistent retained snapshot from actual MATCH history', async () => {
     const rig = setup();
     rig.record(90, Mode.sighting());
