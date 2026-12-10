@@ -5,8 +5,10 @@ import { performance } from 'node:perf_hooks';
 import { validateRecord } from './wire.mjs';
 
 export class BookStatusView {
-  constructor(bookId, monotonic = () => performance.now()) {
-    this.id = validateRecord('Id', bookId);
+  constructor(bookId, monotonic = () => performance.now(), attempt = null) {
+    this.publicationId = validateRecord('Id', bookId);
+    this.attempt = attempt;
+    this.id = attempt ? validateRecord('Id', attempt.attemptId) : this.publicationId;
     this.now = monotonic;
     this.record = null;
     this.freshness = 'DISCONNECTED';
@@ -31,7 +33,16 @@ export class BookStatusView {
       currentPublicationStatus: this.record.currentStatus,
       freshness: this.freshness,
       completeness: 'RECONCILED',
-      data: { publicationId: this.id, headPublicationId: this.record.headPublicationId },
+      data: {
+        publicationId: this.publicationId,
+        headPublicationId: this.record.headPublicationId,
+        ...(this.attempt && {
+          attempt: {
+            ...this.attempt,
+            totalScore: this.record.currentStatus === 'CURRENT' ? this.attempt.totalScore : null,
+          },
+        }),
+      },
     };
   }
 
@@ -63,7 +74,7 @@ export class BookStatusView {
       changes: [
         {
           operation: 'UPSERT',
-          entityType: 'RESULTS_BOOK_STATUS',
+          entityType: this.attempt ? 'CERTIFIED_ATTEMPT_RESULT' : 'RESULTS_BOOK_STATUS',
           entityId: this.id,
           data: {
             publicationRevision: snapshot.publicationRevision,
