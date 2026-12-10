@@ -27,6 +27,7 @@
   "deliberations": "Deliberation",
   "ballot-cuts": "BallotCut",
   "individual-reviews": "IndividualReview",
+  "meet-closures": "MeetClosureRecord",
   "technical-meetings": "TechnicalMeetingRecord",
   "evidence-holds": "EvidenceHoldRecord",
   "fee-movements": "FeeMovementRecord",
