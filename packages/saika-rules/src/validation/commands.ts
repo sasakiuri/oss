@@ -1,5 +1,6 @@
 import type { FinalCommandScriptCapability, RuleCommandScriptStep, RulePack } from '../RulePack';
 
+import { assertSupportedFinalCommandScript } from './finalCommandScript';
 import { validateNonNegativeInteger, validatePositiveInteger, validateText } from './primitives';
 
 export function validateCommands(pack: RulePack): void {
@@ -32,6 +33,7 @@ export function validateCommands(pack: RulePack): void {
 }
 
 function validateFinalCommandScript(pack: RulePack, script: FinalCommandScriptCapability): void {
+  assertSupportedFinalCommandScript(script);
   if (pack.round !== 'FINAL') throw new Error('commands.finalScript is only valid for Finals');
   validateText(script.version, 'commands.finalScript.version');
   if (script.source) {
