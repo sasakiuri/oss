@@ -1,11 +1,13 @@
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
+
+import { openPublicationWindow } from '@sasakiuri/saika-ipc/publication-window';
 import { app, BrowserWindow, dialog } from 'electron';
 
 // Logger configuration must be done before any Logger.create() calls
+import { FileTransport } from '@/main/infrastructure/logging/FileTransport';
 import { hardenBrowserWindow } from '@/main/infrastructure/window/hardenBrowserWindow';
 import { resolveDevServerUrl } from '@/main/infrastructure/window/resolveDevServerUrl';
-import { FileTransport } from '@/main/infrastructure/logging/FileTransport';
 import { Logger } from '@/shared/logging';
 
 Logger.configure({
@@ -89,6 +91,7 @@ if (!hasSingleInstanceLock) {
 
     const devServerUrl = resolveDevServerUrl(app.isPackaged, process.env.VITE_DEV_SERVER_URL);
     const loadingWindow = mainWindow;
+    void openPublicationWindow(loadingWindow);
     const loadPromise = devServerUrl
       ? loadingWindow.loadURL(devServerUrl)
       : loadingWindow.loadFile(join(appDir, '../renderer/index.html'));
