@@ -28,6 +28,7 @@ export const DeviceSelector: React.FC<DeviceSelectorProps> = ({
   <>
     <Select
       label="Target Manufacturer"
+      placeholder={selectedManufacturer ? undefined : 'Unsupported saved profile'}
       value={selectedManufacturer}
       onChange={onManufacturerChange}
       options={manufacturerOptions}

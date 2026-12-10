@@ -7,12 +7,15 @@ import type { ModuleDefinition } from '@/main/composition/ModuleDefinition';
 import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 import { settingsContract } from '@/shared/ipc/contracts';
 
-type SettingsDeps = 'ipcRouter' | 'settingsStore';
+import { SoftwareInventoryReviews } from './application/SoftwareInventoryReviews';
+
+type SettingsDeps = 'ipcRouter' | 'settingsStore' | 'storage';
 
 export const settingsModule: ModuleDefinition<SettingsDeps> = {
   name: 'settings',
-  deps: ['ipcRouter', 'settingsStore'] as const,
-  register({ ipcRouter, settingsStore }) {
+  deps: ['ipcRouter', 'settingsStore', 'storage'] as const,
+  register({ ipcRouter, settingsStore, storage }) {
+    const inventories = new SoftwareInventoryReviews(storage, () => settingsStore.getAll().connection);
     // Register IPC handlers via IpcRouter
     const settingsHandlers: InferHandlers<typeof settingsContract> = {
       savePrintSettings: async (input) => {
@@ -43,6 +46,9 @@ export const settingsModule: ModuleDefinition<SettingsDeps> = {
       },
 
       getAppSettings: async () => settingsStore.getAll(),
+
+      reviewSoftwareInventory: async ({ profile, original }) => inventories.review(profile, original),
+      getReviewedSoftwareInventory: async ({ profile }) => inventories.current(profile),
 
       getSettingsFileInfo: async () => ({
         path: settingsStore.getFilePath(),

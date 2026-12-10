@@ -25,5 +25,7 @@ export const settingsService = {
     (api) => (settings: AppSettingsInputDto) => api.settings.saveAppSettings({ settings }),
   ),
   getAppSettings: createServiceMethod((api) => api.settings.getAppSettings),
+  reviewSoftwareInventory: createServiceMethod((api) => api.settings.reviewSoftwareInventory),
+  getReviewedSoftwareInventory: createServiceMethod((api) => api.settings.getReviewedSoftwareInventory),
   getSettingsFileInfo: createServiceMethod((api) => api.settings.getSettingsFileInfo),
 };
