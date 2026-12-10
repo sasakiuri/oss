@@ -2,6 +2,12 @@
 import type { ErrorCatalogEntries } from '../ErrorCatalog';
 
 export const STORAGE_ERRORS = {
+  STORAGE_FAULT: {
+    message: 'Ledger storage is unavailable (STORAGE_FAULT). Check the saved record after storage access is restored.',
+    userMessage:
+      'Ledger storage is unavailable (STORAGE_FAULT). Check the saved record after storage access is restored.',
+    severity: 'error',
+  },
   STORAGE_READ_ERROR: {
     message: 'Failed to read from storage',
     userMessage: 'Failed to read from storage',

@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: MIT
-import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 
 import { VISTA_PROTOCOL_VERSION, type VistaIdentity } from '@sasakiuri/saika-protocol/Vista';
@@ -13,6 +12,7 @@ import {
 
 import type { ModuleDefinition } from '@/main/composition/ModuleDefinition';
 import { readMirroredLaneNumber } from '@/main/modules/settings/application/MirroredSettings';
+import { laneClockEpoch } from '@/main/shared-infra/clockEpoch';
 import { SerialQueue } from '@/main/shared-infra/operations/SerialQueue';
 import { errorMessage } from '@/shared/errors/errorMessage';
 import { vistaContract } from '@/shared/ipc/contracts/vista.contract';
@@ -73,7 +73,7 @@ export const vistaModule: ModuleDefinition<Deps> = {
       identity = {
         protocolVersion: VISTA_PROTOCOL_VERSION,
         sourceId: credentials.sourceId,
-        bootId: randomUUID(),
+        bootId: laneClockEpoch,
         kind: 'lane',
         name: readVistaLaneAlias(storage) ?? `Saika Lane ${readMirroredLaneNumber(storage) ?? 1}`,
       };

@@ -68,6 +68,35 @@ describe('LaneSafetyStopService', () => {
     expect(bus.emit).toHaveBeenCalledTimes(2);
   });
 
+  it('warns without confirming a stop when the ledger cannot record the request', async () => {
+    const repo = repository();
+    const write = vi.spyOn(repo, 'appendStopped').mockImplementationOnce(() => {
+      throw new Error('database or disk is full');
+    });
+    const bus = eventBus();
+    const freeze = vi.fn().mockResolvedValue(null);
+    const service = new LaneSafetyStopService(repo, { freeze }, bus);
+    const request = { safetyStopId: STOP_ID, issuedAt: new Date(), reason: 'Evacuation drill', issuedBy: 'Official' };
+
+    await expect(service.activate(request)).rejects.toMatchObject({ code: 'STOP_REQUEST_UNRECORDED' });
+    expect(bus.emit).toHaveBeenCalledWith(expect.objectContaining({ status: 'STOP_REQUEST_UNRECORDED' }));
+    expect(service.isStopped()).toBe(true);
+    expect(service.getState()).toBeNull();
+    expect(freeze).not.toHaveBeenCalled();
+    await expect(
+      service.clear({
+        safetyStopId: STOP_ID,
+        clearedAt: new Date(),
+        clearedBy: 'Official',
+        clearanceReason: 'Reviewed',
+        confirmedSafe: true,
+      }),
+    ).rejects.toThrow(/unrecorded/i);
+    await expect(service.activate(request)).resolves.toMatchObject({ status: 'STOPPED' });
+    expect(write).toHaveBeenCalledTimes(2);
+    expect(service.unrecordedStop).toBeUndefined();
+  });
+
   it('requires matching explicit clearance and never resumes a timer', async () => {
     const repo = repository();
     const freeze = vi.fn().mockResolvedValue(null);

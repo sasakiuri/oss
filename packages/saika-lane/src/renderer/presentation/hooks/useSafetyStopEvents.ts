@@ -10,13 +10,17 @@ export function useSafetyStopEvents(): void {
 
   useEffect(() => {
     let active = true;
+    let receivedUpdate = false;
+    const unsubscribe = window.electronAPI.on.safetyStopChanged((state) => {
+      receivedUpdate = true;
+      setState(state);
+    });
     void mqttService
       .getSafetyState()
       .then((state) => {
-        if (active) setState(state);
+        if (active && !receivedUpdate) setState(state);
       })
       .catch(() => undefined);
-    const unsubscribe = window.electronAPI.on.safetyStopChanged(setState);
     return () => {
       active = false;
       unsubscribe();

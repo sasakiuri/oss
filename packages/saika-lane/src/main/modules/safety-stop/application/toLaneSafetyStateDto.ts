@@ -4,7 +4,7 @@ import type { LaneSafetyStateDto } from '@/shared/ipc/contracts';
 import type { LaneSafetyStopState } from '../domain/LaneSafetyStopState';
 
 /** The Lane safety latch as served over IPC and published over MQTT; no state reads as CLEAR. */
-export function toLaneSafetyStateDto(state: LaneSafetyStopState | null): LaneSafetyStateDto {
+export function toLaneSafetyStateDto(state: LaneSafetyStopState | null) {
   return {
     status: state?.status ?? 'CLEAR',
     safetyStopId: state?.safetyStopId ?? null,
@@ -22,5 +22,5 @@ export function toLaneSafetyStateDto(state: LaneSafetyStopState | null): LaneSaf
     clearedBy: state?.clearedBy ?? null,
     clearanceReason: state?.clearanceReason ?? null,
     clearedAt: state?.clearedAt?.toISOString() ?? null,
-  };
+  } satisfies LaneSafetyStateDto;
 }

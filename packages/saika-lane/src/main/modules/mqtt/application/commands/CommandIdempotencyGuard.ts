@@ -22,6 +22,10 @@ export class CommandIdempotencyGuard {
     return false;
   }
 
+  forget(commandId: string): void {
+    this.processed.delete(commandId);
+  }
+
   private cleanup(): void {
     const now = Date.now();
     for (const [id, date] of this.processed) {
