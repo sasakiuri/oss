@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { describe, expect, it } from 'vitest';
 
-import { ISSF_2026_AR60, RulePackRegistry, type RulePack } from '../src';
+import { defineRulePack, ISSF_2026_AR60, JRSF_2026_BR60S_FINAL, RulePackRegistry, type RulePack } from '../src';
 
 function pack(id: string, effectiveFrom: string, effectiveUntil?: string): RulePack {
   return {
@@ -12,6 +12,18 @@ function pack(id: string, effectiveFrom: string, effectiveUntil?: string): RuleP
 }
 
 describe('Rule Pack selection', () => {
+  it('lists unsupported steps even on an unused branch and leaves the registry untouched', () => {
+    const incoming = structuredClone(JRSF_2026_BR60S_FINAL);
+    const branch = incoming.capabilities.commands!.finalScript!.shootOff;
+    Object.assign(branch[0]!, { kind: 'STAMP_PAPER' });
+    Object.assign(branch[1]!, { effect: { type: 'FILE_UNKNOWN_PAPER' } });
+    const registry = new RulePackRegistry();
+    const missing = /shootOff\.0\.kind = "STAMP_PAPER".*shootOff\.1\.effect\.type = "FILE_UNKNOWN_PAPER"/;
+    expect(() => defineRulePack(incoming)).toThrow(missing);
+    expect(() => registry.register(incoming)).toThrow(missing);
+    expect(registry.getAll()).toEqual([]);
+  });
+
   it('starts empty and preserves explicitly registered definitions', () => {
     const registry = new RulePackRegistry();
     expect(registry.getAll()).toEqual([]);
