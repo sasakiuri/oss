@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: MIT
-import { command, CommandResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
+import {
+  command,
+  commandDataResponseSchema,
+  CommandResponseSchema,
+  defineContract,
+  query,
+  queryResponseSchema,
+} from '@sasakiuri/saika-ipc';
 import { z } from 'zod';
 
 import { DisciplineSchema, MqttBrokerUrlSchema, TargetManufacturerSchema } from '../schemas/common';
@@ -72,6 +79,14 @@ const PersistedConnectionSettingsSchema = z.object({
   vendorId: z.string().default(''),
   productId: z.string().default(''),
 });
+
+export const MAX_SOFTWARE_INVENTORY_BYTES = 1024 * 1024;
+const SoftwareInventoryRequestSchema = z.object({ profile: PersistedConnectionSettingsSchema });
+const ReviewedSoftwareInventorySchema = z.object({
+  sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  components: z.array(z.object({ name: z.string(), version: z.string() })),
+});
+export type ReviewedSoftwareInventory = z.infer<typeof ReviewedSoftwareInventorySchema>;
 
 const PersistedUserPreferencesSchema = z.object({
   laneNumber: z.number().int().min(1).default(1),
@@ -165,6 +180,14 @@ export const settingsContract = defineContract('settings', {
   getAppSettings: query(queryResponseSchema(AppSettingsSchema), {
     channel: 'settings:get-app-settings',
   }),
+  reviewSoftwareInventory: command(
+    SoftwareInventoryRequestSchema.extend({ original: z.string().max(MAX_SOFTWARE_INVENTORY_BYTES) }),
+    commandDataResponseSchema(ReviewedSoftwareInventorySchema),
+  ),
+  getReviewedSoftwareInventory: query(
+    SoftwareInventoryRequestSchema,
+    queryResponseSchema(ReviewedSoftwareInventorySchema.nullable()),
+  ),
   getSettingsFileInfo: query(queryResponseSchema(SettingsFileInfoSchema), {
     channel: 'settings:get-settings-file-info',
   }),
