@@ -1,6 +1,6 @@
 import type { MqttControlSnapshotDto } from '@/shared/ipc/contracts';
 
-export type RangeClockStatus = 'UNAVAILABLE' | 'IDLE' | 'SCHEDULED' | 'RUNNING' | 'EXPIRED';
+export type RangeClockStatus = 'UNAVAILABLE' | 'IDLE' | 'SCHEDULED' | 'RUNNING' | 'AWAITING_CONFIRMATION' | 'EXPIRED';
 
 export interface RangeClockProjection {
   readonly source: 'DIRECTOR_COMPETITION_STATE';
@@ -92,7 +92,8 @@ export function projectAuthoritativeRangeClock(
 
   const startsInSeconds = Math.max(0, Math.ceil((startsAtMs - nowMs) / 1_000));
   const remainingSeconds = Math.max(0, Math.ceil((endsAtMs - Math.max(nowMs, startsAtMs)) / 1_000));
-  const status: RangeClockStatus = nowMs < startsAtMs ? 'SCHEDULED' : nowMs < endsAtMs ? 'RUNNING' : 'EXPIRED';
+  const elapsedStatus = competition.finishedAt ? 'EXPIRED' : 'AWAITING_CONFIRMATION';
+  const status: RangeClockStatus = nowMs < startsAtMs ? 'SCHEDULED' : nowMs < endsAtMs ? 'RUNNING' : elapsedStatus;
 
   return {
     ...base,

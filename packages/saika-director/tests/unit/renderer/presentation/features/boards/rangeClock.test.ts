@@ -60,11 +60,11 @@ describe('projectAuthoritativeRangeClock', () => {
     );
   });
 
-  it('expires at zero and reports MQTT loss without substituting a Lane timer', () => {
+  it('waits for confirmation at zero and preserves the offline warning', () => {
     expect(
       projectAuthoritativeRangeClock(snapshot(false), undefined, Date.parse('2026-09-01T10:05:00.000Z')),
     ).toMatchObject({
-      status: 'EXPIRED',
+      status: 'AWAITING_CONFIRMATION',
       remainingSeconds: 0,
       synchronized: false,
     });
