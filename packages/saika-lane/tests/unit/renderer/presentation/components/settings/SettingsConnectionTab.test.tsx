@@ -9,7 +9,7 @@ import { useDeviceList } from '@/renderer/presentation/hooks/useDeviceList';
 import { usePortList } from '@/renderer/presentation/hooks/usePortList';
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 import { settingsService } from '@/renderer/services/settingsService';
-import type { TargetDeviceDto, TargetManufacturer } from '@/shared/ipc/contracts';
+import type { ConnectionSettingsDto, TargetDeviceDto, TargetManufacturer } from '@/shared/ipc/contracts';
 
 // ============================================================
 // Mocks
@@ -78,10 +78,14 @@ vi.mock('@/renderer/presentation/hooks/useDeviceList', () => ({
   useDeviceList: vi.fn(() => defaultDeviceListResult),
 }));
 
+const mockGetConnectionSettings = vi.hoisted(() =>
+  vi.fn<() => Promise<ConnectionSettingsDto>>(() => new Promise<never>(() => {})),
+);
+
 vi.mock('@/renderer/services/settingsService', () => ({
   settingsService: {
     saveConnectionSettings: vi.fn().mockResolvedValue(undefined),
-    getConnectionSettings: vi.fn(() => new Promise<never>(() => {})),
+    getAppSettings: async () => ({ connection: await mockGetConnectionSettings() }),
     saveUserPreferences: vi.fn().mockResolvedValue(undefined),
     getUserPreferences: vi.fn().mockResolvedValue({ laneNumber: 1 }),
   },
@@ -138,7 +142,6 @@ vi.mock('@/renderer/presentation/components/DeviceSelector', () => ({
 }));
 
 const mockSaveConnectionSettings = vi.mocked(settingsService.saveConnectionSettings);
-const mockGetConnectionSettings = vi.mocked(settingsService.getConnectionSettings);
 const mockSaveUserPreferences = vi.mocked(settingsService.saveUserPreferences);
 
 const mockUseConnection = vi.mocked(useConnection);
@@ -533,10 +536,19 @@ describe('SettingsConnectionTab', () => {
     ] as const)('leaves the old %s port unselected and retains saved settings', async (manufacturer, deviceId) => {
       mockGetConnectionSettings.mockResolvedValueOnce({ portName: '/dev/ttyUSB0', manufacturer, deviceId });
       render(<SettingsConnectionTab />);
-      await waitFor(() => expect(mockGetConnectionSettings).toHaveBeenCalled());
+      expect(await screen.findByRole('alert')).toHaveTextContent(`${manufacturer} / ${deviceId}`);
       expect(screen.getByTestId('selected-port')).toBeEmptyDOMElement();
+      fireEvent.click(screen.getByTestId('port-select-trigger'));
       expect(screen.getByText('Connect')).toBeDisabled();
       expect(mockConnect).not.toHaveBeenCalled();
+      expect(mockSaveConnectionSettings).not.toHaveBeenCalled();
+    });
+
+    it('reports an unsupported saved profile even when it has no port', async () => {
+      mockGetConnectionSettings.mockResolvedValueOnce({ portName: '', manufacturer: 'SIUS', deviceId: 'UNVERIFIED' });
+      render(<SettingsConnectionTab />);
+      expect(await screen.findByRole('alert')).toHaveTextContent('SIUS / UNVERIFIED has no supported connection');
+      expect(screen.getByText('Connect')).toBeDisabled();
       expect(mockSaveConnectionSettings).not.toHaveBeenCalled();
     });
 

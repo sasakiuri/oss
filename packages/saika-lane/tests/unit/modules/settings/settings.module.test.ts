@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { settingsModule } from '@/main/modules/settings/settings.module';
 import { settingsContract } from '@/shared/ipc/contracts';
 
-import { createMockIpcRouter, createMockSettingsStore } from '../../../helpers/mockDependencies';
+import { createMockIpcRouter, createMockSettingsStore, createMockStorage } from '../../../helpers/mockDependencies';
 
 interface SettingsHandlers {
   saveConnectionSettings: (input: Record<string, unknown>) => Promise<void>;
@@ -17,7 +17,10 @@ describe('settings.module', () => {
   let ipcRouter: ReturnType<typeof createMockIpcRouter>;
   let settingsStore: ReturnType<typeof createMockSettingsStore>;
 
+  let storage: ReturnType<typeof createMockStorage>;
+
   beforeEach(() => {
+    storage = createMockStorage();
     ipcRouter = createMockIpcRouter();
     settingsStore = createMockSettingsStore();
   });
@@ -28,20 +31,20 @@ describe('settings.module', () => {
     });
 
     it('should declare correct dependencies', () => {
-      expect(settingsModule.deps).toEqual(['ipcRouter', 'settingsStore']);
+      expect(settingsModule.deps).toEqual(['ipcRouter', 'settingsStore', 'storage']);
     });
   });
 
   describe('register', () => {
     it('should register IPC handlers with settingsContract', () => {
-      settingsModule.register({ ipcRouter, settingsStore });
+      settingsModule.register({ ipcRouter, settingsStore, storage });
 
       expect(ipcRouter.register).toHaveBeenCalledTimes(1);
       expect(ipcRouter.register).toHaveBeenCalledWith(settingsContract, expect.any(Object));
     });
 
     it('should register handlers with all settings methods', () => {
-      settingsModule.register({ ipcRouter, settingsStore });
+      settingsModule.register({ ipcRouter, settingsStore, storage });
 
       const registeredHandlers = (ipcRouter.register as ReturnType<typeof vi.fn>).mock.calls[0]![1];
       expect(registeredHandlers).toHaveProperty('saveConnectionSettings');
@@ -51,11 +54,12 @@ describe('settings.module', () => {
       expect(registeredHandlers).toHaveProperty('saveAppSettings');
       expect(registeredHandlers).toHaveProperty('getAppSettings');
       expect(registeredHandlers).toHaveProperty('getSettingsFileInfo');
+      expect(registeredHandlers).toHaveProperty('reviewSoftwareInventory');
+      expect(registeredHandlers).toHaveProperty('getReviewedSoftwareInventory');
     });
 
     it('should not register command or query bus handlers', () => {
-      // settings module only uses ipcRouter/settingsStore, not commandBus/queryBus
-      settingsModule.register({ ipcRouter, settingsStore });
+      settingsModule.register({ ipcRouter, settingsStore, storage });
 
       // Only ipcRouter.register was called
       expect(ipcRouter.register).toHaveBeenCalledTimes(1);
@@ -64,7 +68,7 @@ describe('settings.module', () => {
 
   describe('IPC handlers', () => {
     function getHandlers(): SettingsHandlers {
-      settingsModule.register({ ipcRouter, settingsStore });
+      settingsModule.register({ ipcRouter, settingsStore, storage });
       return (ipcRouter.register as ReturnType<typeof vi.fn>).mock.calls[0]![1] as SettingsHandlers;
     }
 
@@ -122,7 +126,7 @@ describe('settings.module', () => {
     }
 
     function getExtendedHandlers(): ExtendedSettingsHandlers {
-      settingsModule.register({ ipcRouter, settingsStore });
+      settingsModule.register({ ipcRouter, settingsStore, storage });
       return (ipcRouter.register as ReturnType<typeof vi.fn>).mock.calls[0]![1] as ExtendedSettingsHandlers;
     }
 

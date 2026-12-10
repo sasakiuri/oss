@@ -12,9 +12,11 @@ import { useDeviceList } from '@/renderer/presentation/hooks/useDeviceList';
 import { usePortList } from '@/renderer/presentation/hooks/usePortList';
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 import { settingsService } from '@/renderer/services/settingsService';
-import type { ConnectionSettingsDto, TargetManufacturer } from '@/shared/ipc/contracts';
+import type { AppSettingsDto, ConnectionSettingsDto, TargetManufacturer } from '@/shared/ipc/contracts';
 import { resolveSavedConnectionPort } from '@/shared/settings/resolveSavedConnectionPort';
 import { findTargetDeviceDefinition } from '@/shared/target/targetDevices';
+
+import { SoftwareInventoryReview } from './SoftwareInventoryReview';
 
 /**
  * Manufacturer options
@@ -33,6 +35,8 @@ export const SettingsConnectionTab: React.FC = () => {
   const [selectedManufacturer, setSelectedManufacturer] = useState<TargetManufacturer>('KOHTO');
   const [savedConnectionSettings, setSavedConnectionSettings] = useState<ConnectionSettingsDto | null>(null);
   const [pendingSavedDeviceId, setPendingSavedDeviceId] = useState<string | null>(null);
+  const [unsupportedProfile, setUnsupportedProfile] = useState<AppSettingsDto['connection'] | null>(null);
+  const profileSelectionChanged = useRef(false);
 
   const { ports, portOptions, isLoadingPorts, portError, refreshPorts } = usePortList();
 
@@ -67,12 +71,18 @@ export const SettingsConnectionTab: React.FC = () => {
       if (signal.aborted) return;
 
       try {
-        const settings = await settingsService.getConnectionSettings();
-        if (signal.aborted) return;
-        if (!MANUFACTURER_OPTIONS.some(({ value }) => value === settings.manufacturer)) return;
+        const { connection: settings } = await settingsService.getAppSettings();
+        if (signal.aborted || profileSelectionChanged.current) return;
         const savedId = settings.deviceId;
         const device = findTargetDeviceDefinition(savedId ?? undefined);
-        if (savedId && (!device?.adapter || device.manufacturer !== settings.manufacturer)) return;
+        if (
+          !MANUFACTURER_OPTIONS.some(({ value }) => value === settings.manufacturer) ||
+          (savedId && (!device?.adapter || device.manufacturer !== settings.manufacturer))
+        ) {
+          setUnsupportedProfile(settings);
+          return;
+        }
+        if (!settings.portName) return;
 
         setPendingSavedDeviceId(device?.id ?? null);
         setSavedConnectionSettings(settings);
@@ -127,6 +137,8 @@ export const SettingsConnectionTab: React.FC = () => {
 
   const handleManufacturerChange = useCallback(
     (value: string) => {
+      profileSelectionChanged.current = true;
+      setUnsupportedProfile(null);
       setPendingSavedDeviceId(null);
       setSelectedManufacturer(value as TargetManufacturer);
       clearError();
@@ -136,6 +148,7 @@ export const SettingsConnectionTab: React.FC = () => {
 
   const handleDeviceChange = useCallback(
     (value: string) => {
+      profileSelectionChanged.current = true;
       setPendingSavedDeviceId(null);
       selectDevice(value);
       clearError();
@@ -144,7 +157,7 @@ export const SettingsConnectionTab: React.FC = () => {
   );
 
   const handleConnect = useCallback(async () => {
-    if (!selectedPort || !selectedDevice || isLoadingDevices || deviceError) return;
+    if (unsupportedProfile || !selectedPort || !selectedDevice || isLoadingDevices || deviceError) return;
 
     const selectedPortInfo = ports.find((port) => port.path === selectedPort);
     const baudRate = selectedDevice.baudRate;
@@ -175,7 +188,16 @@ export const SettingsConnectionTab: React.FC = () => {
         // Save failure is non-critical
       }
     }
-  }, [selectedPort, selectedManufacturer, selectedDevice, isLoadingDevices, deviceError, ports, connect]);
+  }, [
+    unsupportedProfile,
+    selectedPort,
+    selectedManufacturer,
+    selectedDevice,
+    isLoadingDevices,
+    deviceError,
+    ports,
+    connect,
+  ]);
 
   const handleDisconnect = useCallback(async () => {
     await disconnect();
@@ -190,7 +212,12 @@ export const SettingsConnectionTab: React.FC = () => {
       isRestoredSavedPort ||
       ports.some((port) => port.path === selectedPort));
   const isConnectDisabled =
-    !isSelectedPortAvailable || isConnecting || isLoadingDevices || !!deviceError || !selectedDevice;
+    !!unsupportedProfile ||
+    !isSelectedPortAvailable ||
+    isConnecting ||
+    isLoadingDevices ||
+    !!deviceError ||
+    !selectedDevice;
 
   return (
     <div className="flex flex-col gap-4 p-4">
@@ -204,16 +231,25 @@ export const SettingsConnectionTab: React.FC = () => {
       />
 
       <DeviceSelector
-        selectedManufacturer={selectedManufacturer}
-        selectedDeviceId={selectedDeviceId}
+        selectedManufacturer={unsupportedProfile ? '' : selectedManufacturer}
+        selectedDeviceId={unsupportedProfile ? '' : selectedDeviceId}
         manufacturerOptions={MANUFACTURER_OPTIONS}
-        deviceOptions={deviceOptions}
+        deviceOptions={unsupportedProfile ? [] : deviceOptions}
         isLoadingDevices={isLoadingDevices}
         deviceError={deviceError}
         onManufacturerChange={handleManufacturerChange}
         onDeviceChange={handleDeviceChange}
       />
 
+      {unsupportedProfile && (
+        <ErrorAlert>
+          The saved profile {[unsupportedProfile.manufacturer, unsupportedProfile.deviceId].filter(Boolean).join(' / ')}{' '}
+          has no supported connection in this version of Lane.
+        </ErrorAlert>
+      )}
+      {unsupportedProfile?.manufacturer === 'SIUS' && unsupportedProfile.deviceId && (
+        <SoftwareInventoryReview key={JSON.stringify(unsupportedProfile)} profile={unsupportedProfile} />
+      )}
       {error && <ErrorAlert>{error}</ErrorAlert>}
 
       <div className="mt-2 flex justify-end gap-3">

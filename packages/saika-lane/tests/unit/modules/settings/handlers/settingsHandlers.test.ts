@@ -7,6 +7,8 @@ import { settingsModule } from '@/main/modules/settings/settings.module';
 import { PrintSettingsSchema, type AppSettingsDto } from '@/shared/ipc/contracts';
 import { settingsContract } from '@/shared/ipc/contracts';
 
+import { createMockStorage } from '../../../../helpers/mockDependencies';
+
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
@@ -134,6 +136,7 @@ describe('settings module handlers', () => {
     settingsModule.register({
       ipcRouter: ipcRouter as unknown as Parameters<typeof settingsModule.register>[0]['ipcRouter'],
       settingsStore,
+      storage: createMockStorage(),
     });
 
     handlers = ipcRouter.getHandlers();
