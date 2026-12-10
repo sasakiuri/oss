@@ -40,6 +40,8 @@ Saika Director で、大会・選手・射座割を登録し、複数の Lane �
 参加者を削除して保存すると、その人の射座割と確定成績も削除されます。確認画面で対象を確認してください。
 成績を保存した種目は、競技種別を変更できません。
 
+種目名は大会での表示に使います。「Type」にない競技種別を指定すると、Director は登録を拒否します。新しい種別に対応するには、その種目の入力、採点、裁定の規則を個別に試験する必要があります。
+
 ### 参加者の入力と貼り付け
 
 「Participants」の「Entry list」で編集します。氏名が空欄の行は保存対象になりません。
@@ -86,7 +88,7 @@ externalRowId,playerName,affiliation,startNumber
 
 ファイルを選び、「Preview CSV」で変更前と変更後の値を確認します。UTF-8 と BOM 付きの UTF-16 は既定の設定で読めます。Shift JIS のファイルは「File encoding」で文字コードを指定してください。氏名や登録番号が既存の参加者と一致すると、候補と ID が表示されます。手入力した参加者に行 ID を付けるときは、その人の ID を CSV の `participantId` 列に記入して再度プレビューします。
 
-「ADD」は新規登録、「LINK」は既存の参加者との対応付け、「UPDATE」は変更、「UNCHANGED」は変更なしです。「Apply reviewed rows」で表示中の差分を保存します。保存済みの変更は「Show import history」で確認できます。
+「ADD」は新規登録、「LINK」は既存の参加者との対応付け、「UPDATE」は変更、「UNCHANGED」は変更なしです。「Apply reviewed rows」で表示中の差分を保存します。保存済みの変更は「Show import history」で確認できます。 取込を確定すると、元のファイルと SHA-256 が大会の証跡に保存されます。種目を削除した後も、大会の証跡出力で登録原本を確認できます。大会全体を削除する場合は、先に証跡を出力してください。
 
 ### 射座割を保存する
 
@@ -166,6 +168,7 @@ externalRowId,playerName,affiliation,startNumber
 
 同じブローカーへ接続し、「Refresh」で競技・Lane・割当・残り時間を確認します。
 Director のタイマーは元の終了予定時刻から復元されるため、再起動しても持ち時間は最初からには戻りません。
+ボードの残り時間がゼロでも、終了記録が届くまでは「Awaiting confirmation」と表示します。
 
 Lane が再起動した場合、参加中の通常時計はシリーズ間も停止します。Lane 一覧の「Interrupted — official resume required」は案件の作成前にも表示されます。[中断の記録と再開](./OPERATIONS.md#中断の記録と再開) で案件作成 → Apply Lane STOP → 許可・再開の順に進めます。すでに停止中の案件は同じ案件で続行します。
 
