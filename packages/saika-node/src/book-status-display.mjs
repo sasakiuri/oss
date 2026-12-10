@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: MIT
-import { createServer } from 'node:https';
 import { readFileSync } from 'node:fs';
+import { createServer } from 'node:https';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
 import { WebSocketServer } from 'ws';
+
 import { BookStatusView } from './book-status-view.mjs';
-import { readBookStatusEdition } from './publication-source.mjs';
+import { readBookStatusEdition, readCertifiedAttemptRegister } from './publication-source.mjs';
+import { publicationChecks } from './publication-status.mjs';
 import { validateRecord } from './wire.mjs';
 
 const page = new URL('../deploy/book-status.html', import.meta.url);
@@ -14,46 +17,74 @@ const maxQueueBytes = 2 * 1024 * 1024;
 const maxDeltas = 256;
 const interval = 5000;
 
-function readAudience(file) {
+function readAudience(file, publicationId, attempts) {
   const list = JSON.parse(readFileSync(file, 'utf8'));
-  if (!Array.isArray(list) || !list.every((s) => typeof s === 'string' && /^(?:[0-9a-f]{2}:){31}[0-9a-f]{2}$/i.test(s)))
-    throw new Error('Expected an array of viewer certificate SHA-256 fingerprints.');
-  return [...new Set(list.map((item) => item.toUpperCase()))].sort();
+  if (!Array.isArray(list)) throw new Error('Expected a viewer access list.');
+  const access = new Map();
+  for (const item of list) {
+    const shared = typeof item === 'string';
+    const fingerprint = shared ? item : item?.fingerprint256;
+    const viewId = shared ? publicationId : item?.attemptId;
+    if (
+      typeof fingerprint !== 'string' ||
+      !/^(?:[0-9a-f]{2}:){31}[0-9a-f]{2}$/i.test(fingerprint) ||
+      (!shared && (item.role !== 'athlete-display' || !attempts.has(viewId)))
+    )
+      throw new Error('Invalid viewer certificate or certified attempt assignment.');
+    const key = fingerprint.toUpperCase();
+    if (access.has(key) && access.get(key) !== viewId) throw new Error('Ambiguous viewer assignment.');
+    access.set(key, viewId);
+  }
+  return access;
 }
 
 export function startBookStatusDisplay(configFile) {
   const conf = JSON.parse(readFileSync(configFile, 'utf8'));
   const local = (p) => resolve(dirname(resolve(configFile)), p);
-  const source = conf.directorPublicationSource;
-  validateRecord('Id', source.meetId);
-  if (!source.fileIdentity) throw new Error('Register the Director publication source before starting the display.');
-  const registered = { ...source, database: local(source.database) };
   const view = new BookStatusView(conf.publicationId);
+  const source = conf.directorPublicationSource;
+  if (Boolean(source) === Boolean(conf.publicationReader))
+    throw new Error('Configure one publication source: a Director register or a Node reader enrollment.');
+  let registered, checks;
+  if (source) {
+    validateRecord('Id', source.meetId);
+    if (!source.fileIdentity) throw new Error('Register the Director publication source before starting the display.');
+    registered = { ...source, database: local(source.database) };
+  } else {
+    checks = publicationChecks({ reader: local(conf.publicationReader), publication: view.id, includeEdition: true });
+  }
+  if (conf.certifiedAttemptRegister && !registered)
+    throw new Error('Individual result views require their filed Director register.');
+  const attempts = conf.certifiedAttemptRegister
+    ? readCertifiedAttemptRegister(registered, view.id, conf.certifiedAttemptRegister)
+    : new Map();
+  const views = new Map([[view.id, view]]);
+  for (const [id, attempt] of attempts) views.set(id, new BookStatusView(view.id, undefined, attempt));
   const accessFile = local(conf.viewerFingerprints);
-  let allowed = readAudience(accessFile);
+  let allowed = readAudience(accessFile, view.id, attempts);
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 2048, perMessageDeflate: false });
   const html = readFileSync(page, 'utf8').replaceAll('BOOK_PUBLICATION_ID', view.id);
   const js = readFileSync(script);
   function refreshAccess() {
     let next;
     try {
-      next = readAudience(accessFile);
+      next = readAudience(accessFile, view.id, attempts);
     } catch {
-      next = [];
+      next = new Map();
     }
-    if (next.join() !== allowed.join()) {
+    if (next.size !== allowed.size || [...next].some(([key, id]) => allowed.get(key) !== id)) {
       allowed = next;
-      view.newGeneration();
+      for (const stream of views.values()) stream.newGeneration();
       for (const socket of sockets.clients) {
         if (socket.readyState !== socket.OPEN) continue;
-        socket.send(JSON.stringify(view.reset('ACL_CHANGED')));
+        socket.send(JSON.stringify(sessions.get(socket).view.reset('ACL_CHANGED')));
         socket.close(1008, 'Access changed');
       }
     }
   }
   function authorized(req) {
     refreshAccess();
-    return req.socket.authorized && allowed.includes(req.socket.getPeerCertificate().fingerprint256);
+    return req.socket.authorized && views.get(allowed.get(req.socket.getPeerCertificate().fingerprint256));
   }
   const sessions = new Map();
   let lastPoll = -Infinity;
@@ -64,7 +95,7 @@ export function startBookStatusDisplay(configFile) {
     const size = Buffer.byteLength(data);
     if (session.bytes + size > maxQueueBytes || (isDelta && session.deltas >= maxDeltas)) {
       session.closing = true;
-      socket.send(JSON.stringify(view.reset('CLIENT_TOO_SLOW')));
+      socket.send(JSON.stringify(session.view.reset('CLIENT_TOO_SLOW')));
       socket.close(1013, 'Fetch a new snapshot');
       return;
     }
@@ -76,21 +107,37 @@ export function startBookStatusDisplay(configFile) {
       if (error) socket.terminate();
     });
   }
-  function refresh() {
+  let polling = false;
+  let closed = false;
+  async function refresh() {
     refreshAccess();
+    if (closed || polling) return;
+    polling = true;
     let record = null;
     try {
-      record = readBookStatusEdition(registered, view.id);
+      if (checks) {
+        const { value } = await checks.next();
+        if (value?.verification === 'CONFIRMED') {
+          const { currentStatus, statusRevision, headPublicationId } = value.status;
+          record = { edition: value.edition, currentStatus, statusRevision, headPublicationId };
+        }
+      } else {
+        record = readBookStatusEdition(registered, view.id);
+      }
     } catch {
       /* The last verified edition stays visible as stale. */
+    } finally {
+      polling = false;
     }
-    const delta = view.update(record);
+    if (closed) return;
     lastPoll = performance.now();
-    const beat = view.heartbeat();
+    const changes = new Map();
+    for (const stream of views.values()) changes.set(stream, stream.update(record));
     for (const [socket, session] of sessions) {
       if (!session.subscribed) continue;
+      const delta = changes.get(session.view);
       if (delta) send(socket, delta, true);
-      send(socket, beat);
+      send(socket, session.view.heartbeat());
     }
   }
   refresh();
@@ -110,29 +157,34 @@ export function startBookStatusDisplay(configFile) {
         'content-security-policy',
         "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'",
       );
-      if (!authorized(req)) return res.writeHead(403).end();
+      const stream = authorized(req);
+      if (!stream) return res.writeHead(403).end();
       if (req.method !== 'GET') return res.writeHead(405, { allow: 'GET' }).end();
-      if (req.url === '/') return res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(html);
+      if (req.url === '/')
+        return res
+          .writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+          .end(html.replace('BOOK_VIEW_ID', stream.id));
       if (req.url === '/book-status-reader.mjs')
         return res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8' }).end(js);
-      if (req.url !== '/api/v3/views/' + view.id + '/snapshot') return res.writeHead(404).end();
-      const current = view.snapshot();
+      if (req.url !== '/api/v3/views/' + stream.id + '/snapshot') return res.writeHead(404).end();
+      const current = stream.snapshot();
       if (!current || performance.now() - lastPoll >= interval * 3)
         return res.writeHead(503, { 'retry-after': '5' }).end();
       res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(current));
     },
   );
   server.on('upgrade', (req, socket, head) => {
+    const stream = authorized(req);
     if (
       req.url !== '/subscriptions' ||
-      !authorized(req) ||
+      !stream ||
       (req.headers.origin && req.headers.origin !== 'https://' + req.headers.host)
     )
       return socket.destroy();
-    sockets.handleUpgrade(req, socket, head, (ws) => sockets.emit('connection', ws));
+    sockets.handleUpgrade(req, socket, head, (ws) => sockets.emit('connection', ws, stream));
   });
-  sockets.on('connection', (socket) => {
-    const session = { subscribed: false, closing: false, deltas: 0, bytes: 0 };
+  sockets.on('connection', (socket, stream) => {
+    const session = { view: stream, subscribed: false, closing: false, deltas: 0, bytes: 0 };
     sessions.set(socket, session);
     const initial = setTimeout(() => socket.close(1008, 'Subscription required'), interval * 3);
     socket.on('error', () => socket.terminate());
@@ -149,12 +201,12 @@ export function startBookStatusDisplay(configFile) {
         socket.close(1008, 'Invalid subscription');
         return;
       }
-      if (session.subscribed || request.viewId !== view.id) {
+      if (session.subscribed || request.viewId !== stream.id) {
         socket.close(1008, 'Unexpected subscription');
         return;
       }
       clearTimeout(initial);
-      const replay = view.resume(request.generation, request.afterCursor);
+      const replay = stream.resume(request.generation, request.afterCursor);
       if (!Array.isArray(replay)) {
         send(socket, replay);
         socket.close(1000, 'Fetch a new snapshot');
@@ -162,12 +214,14 @@ export function startBookStatusDisplay(configFile) {
       }
       session.subscribed = true;
       for (const delta of replay) send(socket, delta, true);
-      if (performance.now() - lastPoll < interval * 3) send(socket, view.heartbeat());
+      if (performance.now() - lastPoll < interval * 3) send(socket, stream.heartbeat());
     });
   });
   const timer = setInterval(refresh, interval);
   timer.unref();
   const close = () => {
+    closed = true;
+    void checks?.return();
     clearInterval(timer);
     for (const socket of sockets.clients) socket.terminate();
     sockets.close();

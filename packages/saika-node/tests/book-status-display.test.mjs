@@ -64,3 +64,25 @@ test('a viewer more than 256 changes behind receives a snapshot reset', () => {
   assert.equal(v.resume(snapshot.generation, snapshot.cursor).reason, 'CLIENT_TOO_SLOW');
   assert.equal(v.snapshot().publicationRevision, '258');
 });
+
+test('an individual subscription identifies its own certified result and clears the total on withdrawal', () => {
+  const bookId = randomUUID();
+  const attempt = {
+    attemptId: randomUUID(),
+    cellId: randomUUID(),
+    eventId: randomUUID(),
+    participantId: randomUUID(),
+    resultId: randomUUID(),
+    totalScore: 523,
+  };
+  const view = new BookStatusView(bookId, undefined, attempt);
+  view.update({ edition: '1', statusRevision: '1', currentStatus: 'CURRENT', headPublicationId: bookId });
+  const first = view.snapshot();
+  assert.equal(first.viewId, attempt.attemptId);
+  assert.equal(first.data.publicationId, bookId);
+  assert.deepEqual(first.data.attempt, attempt);
+  const delta = view.update({ edition: '1', statusRevision: '2', currentStatus: 'WITHDRAWN', headPublicationId: null });
+  assert.equal(delta.changes[0].entityType, 'CERTIFIED_ATTEMPT_RESULT');
+  assert.deepEqual(delta.changes[0].data.attempt, { ...attempt, totalScore: null });
+  assert.equal(view.snapshot().data.attempt.totalScore, null);
+});
