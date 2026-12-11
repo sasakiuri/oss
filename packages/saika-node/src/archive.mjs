@@ -914,7 +914,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       const collection = { caseId: validateRecord('Id', args[1]), planDigest: validateRecord('Digest', args[2]) };
       const { manifest, collectionReport } = await inspectArchive(args[0], values.sha256, [], [], { collection });
       result = { archivedAt: manifest.createdAt, archiveSha256: manifest.file.sha256, ...collectionReport };
-      if (collectionReport.missingRequiredSegmentIds.length) process.exitCode = 2;
+      if (collectionReport.missingRequiredSegmentIds.length || collectionReport.unresolvedSealedSegmentIds?.length)
+        process.exitCode = 2;
     } else if (
       command === 'check-filed-interval' &&
       args.length === 4 &&
