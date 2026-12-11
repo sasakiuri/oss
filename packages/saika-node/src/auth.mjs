@@ -107,6 +107,7 @@ export function officialGrantTerms(grant) {
     ['stayOwner', 'INVALID_STAY_OWNER_BINDING'],
     ['reconsiderationOwner', 'INVALID_RECONSIDERATION_OWNER_BINDING'],
     ['manualOutcomeOwner', 'INVALID_MANUAL_OWNER_BINDING'],
+    ['exhibitionClockOwner', 'INVALID_EXHIBITION_CLOCK_OWNER'],
   ]) {
     const binding = grant[field];
     if (binding === undefined) continue;

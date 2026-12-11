@@ -359,6 +359,7 @@ export function enroll(
       [
         terms.referralOwner,
         terms.manualOutcomeOwner,
+        terms.exhibitionClockOwner,
         terms.appealDispositionOwner,
         terms.admissibilityOwner,
         terms.reconsiderationOwner,
@@ -398,6 +399,7 @@ export function enroll(
         !isDeepStrictEqual(entry.resultOwner, terms.resultOwner) ||
         !isDeepStrictEqual(entry.referralOwner, terms.referralOwner) ||
         !isDeepStrictEqual(entry.manualOutcomeOwner, terms.manualOutcomeOwner) ||
+        !isDeepStrictEqual(entry.exhibitionClockOwner, terms.exhibitionClockOwner) ||
         !isDeepStrictEqual(entry.stayOwner, terms.stayOwner) ||
         !isDeepStrictEqual(entry.appealDispositionOwner, terms.appealDispositionOwner) ||
         !isDeepStrictEqual(entry.admissibilityOwner, terms.admissibilityOwner) ||

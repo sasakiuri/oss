@@ -84,7 +84,7 @@ export function inspectIntervalAccounting(papers) {
 }
 
 // Compare only the receipt and submissions included in this proposal's frozen case record.
-export function checkFiledTimeRelief(db, blobs, workspace, owner, current, cut, effect) {
+export function checkFiledTimeRelief(db, blobs, workspace, owner, current, cut, effect, selectedPapers) {
   const { basisMode, compensationMs, additionalAllowanceMs, attemptIds, intervalRefs } = effect.payload;
   const requested = BigInt(compensationMs);
   const allowance = BigInt(additionalAllowanceMs);
@@ -148,6 +148,9 @@ export function checkFiledTimeRelief(db, blobs, workspace, owner, current, cut, 
     }
     if (requested <= filed && requested > unique) throw new ApiError(409, 'DUPLICATE_FILED_TIME_CREDIT');
     if (requested > unique || allowance > separate) documented = false;
+  }
+  if (documented && selectedPapers) {
+    for (const intervals of byAttempt.values()) for (const papers of intervals.values()) selectedPapers.push(...papers);
   }
   return documented;
 }
