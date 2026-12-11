@@ -151,6 +151,7 @@ export class DeliberationStore {
       entries,
       blobs,
       venueResults,
+      exhibitionClocks,
       scheduledRuns,
       resolvePolicy,
       readOnly = false,
@@ -167,6 +168,7 @@ export class DeliberationStore {
       resolvePolicy,
       scheduledRuns,
       venueResults,
+      exhibitionClocks,
       readOnly,
       ownerNodeId,
       ownerEpoch,
@@ -592,6 +594,23 @@ export class DeliberationStore {
     );
   }
   #currentTargets(w, proposal, current, actor, manifest) {
+    if (proposal.effects[0].kind === 'AUTHORIZE_TIME_RELIEF') {
+      if (!this.exhibitionClocks?.owns(proposal)) return false;
+      const filed = this.db
+        .prepare(
+          "SELECT record FROM procedure_records WHERE workspace=? AND case_id=? AND kind='exhibition-clock-papers' AND id=?",
+        )
+        .get(w, current.caseId, proposal.proposalId);
+      if (!filed) return false;
+      const papers = JSON.parse(filed.record);
+      try {
+        for (const effect of proposal.effects) this.exhibitionClocks.accounting(effect, papers[effect.effectId]);
+        return true;
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 409) return false;
+        throw error;
+      }
+    }
     if (['AUTHORIZE_RECONSIDERATION', 'SET_STAY'].includes(proposal.effects[0].kind)) {
       try {
         if (proposal.effects[0].kind === 'SET_STAY') this.#paperStaySource(w, actor, current, proposal);
@@ -1317,6 +1336,7 @@ export class DeliberationStore {
       });
     }
     return applyDecisionEffects({
+      exhibitionClocks: this.exhibitionClocks,
       venueResults: this.venueResults,
       db: this.db,
       cmd,
@@ -1720,9 +1740,12 @@ export class DeliberationStore {
         'PROPOSAL_POLICY_MISMATCH',
       );
       const reliefIntervals = new Map();
+      const clockPapers = {};
       const filedRelief = p.effects.every((effect) => {
         if (effect.kind !== 'AUTHORIZE_TIME_RELIEF') return false;
-        const supported = checkFiledTimeRelief(this.db, this.blobs, w, ctx.owner, current, cut, effect);
+        const papers = [];
+        const supported = checkFiledTimeRelief(this.db, this.blobs, w, ctx.owner, current, cut, effect, papers);
+        clockPapers[effect.effectId] = papers;
         const attempt = effect.target.targetId;
         const intervals = reliefIntervals.get(attempt) ?? new Set();
         for (const interval of effect.payload.intervalRefs) {
@@ -1806,6 +1829,8 @@ export class DeliberationStore {
                 p.effects.every((e) => e.kind === 'MANUAL_OUTCOME_ONLY')))),
         'EFFECT_UNAVAILABLE',
       );
+      if (filedRelief && !external && this.exhibitionClocks?.owns(p))
+        save('exhibition-clock-papers', p.proposalId, 1, clockPapers);
       if (entryInputs) save('entry-decision-inputs', p.proposalId, 1, entryInputs);
       this.#checkCaseEffect(w, ctx, p);
       if (ctx.policy.selectionWithdrawalRule || p.effects.some((e) => e.payload.selectionWithdrawal)) {
@@ -2252,6 +2277,10 @@ export class DeliberationStore {
       reportState: 'PENDING_REVIEW',
       noticeState: 'PENDING',
       applicationState: effectStatus,
+      ...(decision.recordOrigin === 'NATIVE_ISSUANCE' &&
+        proposal.effects[0].kind === 'AUTHORIZE_TIME_RELIEF' && {
+          exhibitionClockPapers: this.#row(w, 'exhibition-clock-papers', proposal.proposalId).value,
+        }),
       ...(proposal.effects[0].kind === 'SET_ENTRY_STATUS' && {
         entryInputs: this.#row(w, 'entry-decision-inputs', proposal.proposalId).value,
         entryReceipts: {},

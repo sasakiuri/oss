@@ -140,6 +140,9 @@ export function canCloseDecidedCase({ current, decision, status, outbox, bundle,
       : (proposal.effects.length === 1 &&
           proposal.effects[0].kind === 'AUTHORIZE_RECONSIDERATION' &&
           !!outbox.reconsiderationReceiptId) ||
+        (decision.recordOrigin === 'NATIVE_ISSUANCE' &&
+          !!outbox.exhibitionClockPapers &&
+          proposal.effects.every((e) => e.kind === 'AUTHORIZE_TIME_RELIEF')) ||
         !!scheduledChanges(proposal) ||
         (proposal.affectedTargets.length === 1 &&
           proposal.affectedTargets[0].targetId === current.caseId &&

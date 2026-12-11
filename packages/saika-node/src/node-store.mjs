@@ -5,6 +5,7 @@ import { canonicalizeWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { ArchivedCollectionSeals } from './archive-collection-seals.mjs';
 import { ArchivedResultInputs } from './archived-result-inputs.mjs';
 import { AuthorityRegistry } from './authority-registry.mjs';
+import { openExhibitionClocks } from './exhibition-timing.mjs';
 import { DeliberationStore } from './deliberation.mjs';
 import { CaseEntries } from './case-entries.mjs';
 import { recordPublicationPosting } from './publication-posting.mjs';
@@ -129,6 +130,7 @@ export class NodeStore {
         this.reports = new OfficialsReports(db, this.entries, this.blobs, readOnly);
         this.deliberations = new DeliberationStore(db, {
           venueResults: this.venueResults,
+          exhibitionClocks: openExhibitionClocks(db, config, readOnly),
           scheduledRuns: this.scheduledRuns,
           entries: this.entries,
           blobs: this.blobs,
@@ -236,6 +238,7 @@ export class NodeStore {
           [
             principal.referralOwner,
             principal.manualOutcomeOwner,
+            this.deliberations.exhibitionClocks && principal.exhibitionClockOwner,
             principal.stayOwner,
             principal.appealDispositionOwner,
             principal.admissibilityOwner,
