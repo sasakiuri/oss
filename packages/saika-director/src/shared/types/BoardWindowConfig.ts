@@ -19,6 +19,7 @@ export type BoardType =
  */
 export interface BoardWindowConfig {
   type: BoardType;
+  spectatorRunId?: string;
   /** Target Board: visible Lane-number range. */
   laneRange?: { from: number; to: number };
   /** Results Board: championship ID. */

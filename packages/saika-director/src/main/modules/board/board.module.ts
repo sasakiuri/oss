@@ -5,6 +5,7 @@ import { boardContract } from '@/shared/ipc/contracts';
 
 import { GetEventByIdToken } from '@/main/modules/championship';
 
+import { registeredSpectatorClock } from './application/registeredSpectatorClock';
 import { buildLiveRanking } from './application/buildLiveRanking';
 
 export const boardModule = defineModule({
@@ -13,17 +14,29 @@ export const boardModule = defineModule({
   register(ctx) {
     const { queryBus, ipcRouter, windowManager } = ctx;
 
+    const clockOption = process.argv.find((arg) => arg.startsWith('--spectator-clock='));
+    let spectatorClock: ReturnType<typeof registeredSpectatorClock> | undefined;
+
     // === IPC Registration ===
     ipcRouter.register(boardContract, {
+      getSpectatorClock: () => {
+        if (!spectatorClock) throw new Error('No Node spectator clock is configured.');
+        return Promise.resolve(spectatorClock.read());
+      },
       openTargetBoard: async (input) =>
         windowManager.createBoardWindow({
           type: 'target-board',
           laneRange: input.laneRange,
         }),
-      openRankingBoard: async () =>
-        windowManager.createBoardWindow({
+      openRankingBoard: async () => {
+        if (clockOption && !spectatorClock) {
+          spectatorClock = registeredSpectatorClock(clockOption.slice('--spectator-clock='.length));
+        }
+        return windowManager.createBoardWindow({
           type: 'ranking-board',
-        }),
+          ...(spectatorClock && { spectatorRunId: spectatorClock.runId }),
+        });
+      },
       openResultsBoard: async (input) => {
         const eventResult = await queryBus.execute(GetEventByIdToken, { eventId: input.eventId });
         if (!eventResult) throw new Error(`Event not found: ${input.eventId}`);

@@ -169,6 +169,19 @@ externalRowId,playerName,affiliation,startNumber
 同じブローカーへ接続し、「Refresh」で競技・Lane・割当・残り時間を確認します。
 Director のタイマーは元の終了予定時刻から復元されるため、再起動しても持ち時間は最初からには戻りません。
 ボードの残り時間がゼロでも、終了記録が届くまでは「Awaiting confirmation」と表示します。
+Director が終了を記録してタイマーを消去すると、ボードには「FINISHED」と表示されます。
+
+個人シミュレーションの時計を使う場合は、同じ PC で Director に `--spectator-clock=/絶対パス/node.json` を指定して順位ボードを開きます。Node の時計台帳から実施 ID と開始時刻を読み取ります。残り時間がゼロになっても表示は確定待ちのままです。担当者が署名した終了報告を Node が受理すると、ボードに「FINISHED」と表示されます。
+
+個人シミュレーションで次の大会を開くときは、終了確定後に Node の `solo.mjs next-meet 元のフォルダー 新しいフォルダー` を実行します。新しい大会・実施・工程の ID が発行されます。新しいフォルダーの `node.json` を指定して順位ボードを開きます。前の大会の ID と終了記録は、元のフォルダーを指定して `solo.mjs clock-run` で確認できます。
+
+進行中に規則の新版が届いたときは、Node の `solo.mjs clock-editions` で適用中の版と新版の審査結果を確認します。役員が次の大会への適用を承認すると、`next-meet` の `--edition` に承認済み原本のハッシュを指定できます。元の順位ボードは、それまでの規則の時間で表示を続けます。
+
+模擬大会で個人の時間補填を記録するときは、事務局 Node の時計台帳を使います。`node packages/saika-node/src/exhibition-timing.mjs 台帳のパス` で全員の時計を同じ時刻で読み取れます。対象者の試行 ID と版を指定し、中断の原本を添えて裁定します。適用後は、保全された時間、補填、別の根拠による追加時間を参加者ごとに確認できます。
+
+個人シミュレーションで Node の保存に失敗したときは、`solo.mjs receipt フォルダー 受付ID` で `STORAGE_FAULT` と保存を確認できなかったバイト数を確認します。保存先の復旧後に `solo.mjs retry フォルダー 受付ID` を実行し、同じ ID の処理結果を読み直します。
+
+同じ PC で個人シミュレーションの記録元を交換するときは、Node の `solo.mjs replace-source` で旧記録元の最終番号と新記録元を登録します。`solo.mjs sources` で元の区間に残る欠番を確認できます。遅れて届いた記録は元の区間に保存されます。
 
 Lane が再起動した場合、参加中の通常時計はシリーズ間も停止します。Lane 一覧の「Interrupted — official resume required」は案件の作成前にも表示されます。[中断の記録と再開](./OPERATIONS.md#中断の記録と再開) で案件作成 → Apply Lane STOP → 許可・再開の順に進めます。すでに停止中の案件は同じ案件で続行します。
 
