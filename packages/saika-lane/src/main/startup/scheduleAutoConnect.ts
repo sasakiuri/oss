@@ -31,19 +31,10 @@ export function scheduleAutoConnect(
       const resolvedSettings = resolveAutoConnectSettings(settings, ports);
 
       if (!resolvedSettings) {
-        if (ports.length === 0) {
-          logger.warn('Auto-connect: current port scan returned no ports, falling back to saved port.', 'main', {
-            savedPortName: settings.portName,
-          });
-        } else {
-          logger.warn('Auto-connect: saved device could not be resolved among current ports, skipping.', 'main', {
-            savedPortName: settings.portName,
-            serialNumber: settings.serialNumber,
-            vendorId: settings.vendorId,
-            productId: settings.productId,
-          });
-          return;
-        }
+        logger.warn('Auto-connect: saved device identity could not be confirmed, skipping.', 'main', {
+          savedPortName: settings.portName,
+        });
+        return;
       } else if (resolvedSettings.shouldPersist) {
         const previousPortName = settings.portName;
         settings = resolvedSettings.settings;
@@ -58,9 +49,10 @@ export function scheduleAutoConnect(
         settings = resolvedSettings.settings;
       }
     } catch (err) {
-      logger.warn('Auto-connect: failed to inspect current ports, falling back to saved port.', 'main', {
+      logger.warn('Auto-connect: failed to inspect current ports, skipping.', 'main', {
         error: errorMessage(err),
       });
+      return;
     }
 
     let manufacturer: TargetManufacturer;

@@ -69,6 +69,7 @@ export function mockElectronMain(electron: ElectronMainMock): void {
         isPackaged: false,
         commandLine: {
           appendSwitch: vi.fn(),
+          getSwitchValue: vi.fn(() => ''),
         },
         whenReady: vi.fn(() => Promise.resolve()),
         on: vi.fn(),
@@ -77,6 +78,7 @@ export function mockElectronMain(electron: ElectronMainMock): void {
         quit: vi.fn(),
         focus: vi.fn(),
       },
+      powerMonitor: { on: vi.fn(), off: vi.fn() },
       BrowserWindow,
       // AppUpdater registers its install-restart listener when the main window is bound.
       autoUpdater: { on: vi.fn() },
