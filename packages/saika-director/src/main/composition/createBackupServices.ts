@@ -18,6 +18,7 @@ import {
 } from '@/main/modules/est-backup-verification';
 import { FinalResultVerificationSource } from '@/main/modules/result-verification';
 import type { ServiceRegistry } from '@/main/shared-infra/module/ModuleDefinition';
+
 import type { CompetitionServices } from './createCompetitionServices';
 import type { OperatorServices } from './createOperatorServices';
 
@@ -66,7 +67,7 @@ export function createBackupServices({
     estBackupFeedSelector,
     estBackupRecordImportService,
     (id) => policyEvents.findById(id) !== null,
-    estBackupRecordParsers.supportedExtensions,
+    estBackupRecordImportService.supportedExtensions,
     {
       plans: estBackupCapturePlans,
       restoreFeed: (reference) => estBackupFeedSelector.restore(reference),

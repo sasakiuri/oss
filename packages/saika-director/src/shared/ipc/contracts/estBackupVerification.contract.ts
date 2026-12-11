@@ -1,6 +1,6 @@
+import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 import { z } from 'zod';
 
-import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 import { resultScopeSchema } from './resultScope.schema';
 
 const resultKind = z.enum(['INDIVIDUAL', 'TEAM', 'MIXED_TEAM']);
@@ -102,19 +102,60 @@ const create = z.object({
   officialName: z.string().trim().min(1).max(200),
   verifiedAt: z.string().datetime().optional(),
 });
+const seriesJournal = z.object({
+  database: z.string().min(1),
+  sessions: z
+    .array(
+      z.object({
+        sessionId: z.number().int().nonnegative(),
+        listId: z.number().int().nonnegative(),
+        startNumber: z.number().int().nonnegative(),
+        lane: z.number().int().nonnegative(),
+        expectedCount: z.number().int().nonnegative(),
+        observedCount: z.number().int().nonnegative(),
+        state: z.enum(['INCOMPLETE', 'COMPLETE']),
+        series: z.array(
+          z.object({ stage: z.number().int().nonnegative(), sequences: z.array(z.number().int().positive()) }),
+        ),
+      }),
+    )
+    .min(1),
+});
+export type ArchivedSeriesJournalDto = z.infer<typeof seriesJournal>;
+const journalReview = z.object({
+  referenceSourceId: z.string().uuid(),
+  state: z.enum(['CONSISTENT', 'UNCONFIRMED']),
+  databaseChanged: z.boolean(),
+  sessions: z.array(
+    z.object({
+      sessionId: z.number().int().nonnegative(),
+      fields: z.array(z.enum(['presence', 'listId', 'startNumber', 'lane', 'programId'])).min(1),
+    }),
+  ),
+});
+export type ArchivedSeriesReviewDto = z.infer<typeof journalReview>;
+function validSourceKind(source: { format: string; records: unknown[]; journal?: ArchivedSeriesJournalDto }) {
+  return source.format === 'SSMDB2_XML'
+    ? !!source.journal && source.records.length === 0
+    : !source.journal && source.records.length > 0;
+}
 const importReceipt = z.discriminatedUnion('status', [
   z.object({ status: z.literal('CANCELLED') }),
-  z.object({
-    status: z.literal('IMPORTED'),
-    sourceId: z.string().uuid().optional(),
-    fileName: z.string().min(1).max(255),
-    sizeBytes: z.number().int().nonnegative(),
-    sha256: z.string().regex(/^[a-f0-9]{64}$/),
-    format: z.string().trim().min(1).max(100),
-    sourceName: z.string().trim().min(1).max(200),
-    sourceReference: z.string().trim().min(1).max(4000),
-    records: z.array(backupRecord).min(1).max(1000),
-  }),
+  z
+    .object({
+      status: z.literal('IMPORTED'),
+      sourceId: z.string().uuid().optional(),
+      fileName: z.string().min(1).max(255),
+      sizeBytes: z.number().int().nonnegative(),
+      sha256: z.string().regex(/^[a-f0-9]{64}$/),
+      format: z.string().trim().min(1).max(100),
+      sourceName: z.string().trim().min(1).max(200),
+      sourceReference: z.string().trim().min(1).max(4000),
+      records: z.array(backupRecord).max(1000),
+      journal: seriesJournal.optional(),
+      journalReview: journalReview.optional(),
+    })
+    .refine(validSourceKind),
 ]);
 
 export type CreateEstBackupVerificationPayload = z.infer<typeof create>;
@@ -122,7 +163,7 @@ export type EstBackupColumnMappingDto = z.infer<typeof columnMapping>;
 export type EstBackupVerificationRunDto = z.infer<typeof run>;
 export type EstBackupRecordImportReceiptDto = z.infer<typeof importReceipt>;
 
-export const EstBackupSourceSchema = z.object({
+const retainedSource = z.object({
   id: z.string().uuid(),
   eventId: z.string().uuid(),
   fileName: z.string().min(1).max(255),
@@ -137,11 +178,14 @@ export const EstBackupSourceSchema = z.object({
   recordsSha256: z.string().regex(/^[a-f0-9]{64}$/),
   format: z.string().min(1).max(100),
   content: z.string().max(2 * 1024 * 1024),
-  records: z.array(backupRecord).min(1).max(1000),
-  recordCount: z.number().int().positive(),
+  records: z.array(backupRecord).max(1000),
+  journal: seriesJournal.optional(),
+  journalReview: journalReview.optional(),
+  recordCount: z.number().int().nonnegative(),
   importedAt: z.string().datetime(),
 });
-const sourceSummary = EstBackupSourceSchema.omit({ content: true, records: true });
+export const EstBackupSourceSchema = retainedSource.refine(validSourceKind);
+const sourceSummary = retainedSource.omit({ content: true, records: true, journal: true, journalReview: true });
 export type EstBackupSourceDto = z.infer<typeof EstBackupSourceSchema>;
 export type EstBackupSourceSummaryDto = z.infer<typeof sourceSummary>;
 
@@ -149,7 +193,7 @@ const snapshotMode = z.enum(['STABLE_READS', 'COMPLETE_FILES']);
 const captureStatus = z.object({
   eventId: z.string().uuid(),
   runId: z.string().uuid().nullable(),
-  state: z.enum(['STOPPED', 'WAITING', 'READING', 'READY', 'ERROR']),
+  state: z.enum(['STOPPED', 'WAITING', 'READING', 'READY', 'ARCHIVED', 'UNCONFIRMED', 'ERROR']),
   sourceLabel: z.string().nullable(),
   intervalMilliseconds: z.number().int().positive().nullable(),
   snapshotMode: snapshotMode.nullable(),

@@ -5,6 +5,7 @@ import type { EstBackupCapturePlan, IEstBackupCapturePlanRepository } from '../a
 
 const reference = z.object({ adapter: z.string().min(1), options: z.record(z.string(), z.unknown()) });
 const planSchema = z.object({
+  journalReferenceId: z.string().uuid().optional(),
   eventId: z.string().uuid(),
   sourceLabel: z.string().min(1),
   feed: reference,

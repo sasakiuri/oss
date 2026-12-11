@@ -3,12 +3,13 @@ import { randomUUID } from 'node:crypto';
 import type { SelectedEstBackupRecordFile, EstBackupRecordParser } from '@/main/modules/est-backup-verification';
 import type { EstBackupCaptureStatusDto } from '@/shared/ipc/contracts';
 
-import type { EstBackupAdapterReference, IEstBackupCapturePersistence } from './EstBackupCapturePersistence';
 import {
   EstBackupSnapshotPolicy,
   type EstBackupSnapshotMode,
   type IEstBackupSnapshotPolicy,
 } from '../domain/EstBackupSnapshotPolicy';
+
+import type { EstBackupAdapterReference, IEstBackupCapturePersistence } from './EstBackupCapturePersistence';
 
 export interface IEstBackupFeed {
   readonly label: string;
@@ -23,7 +24,8 @@ export interface IEstBackupSnapshotCapture {
     source: SelectedEstBackupRecordFile,
     eventId: string,
     parser?: EstBackupRecordParser,
-  ): { sourceId?: string };
+    journalReferenceId?: string,
+  ): { sourceId?: string; journal?: unknown; journalReview?: { state: 'CONSISTENT' | 'UNCONFIRMED' } };
 }
 interface CaptureRun {
   status: EstBackupCaptureStatusDto;
@@ -31,6 +33,8 @@ interface CaptureRun {
   parser?: EstBackupRecordParser;
   candidate: string | null;
   retained: string | null;
+  journalReferenceId: string;
+  retainedState?: 'READY' | 'ARCHIVED' | 'UNCONFIRMED';
   timer?: ReturnType<typeof setTimeout>;
   pending?: Promise<EstBackupCaptureStatusDto>;
 }
@@ -97,8 +101,10 @@ export class EstBackupCaptureService {
     if (!this.eventExists(eventId)) throw new Error('The selected event no longer exists');
     if (options.resumeOnStartup && !feed.reference)
       throw new Error('This backup source cannot be restored after a restart');
+    const journalReferenceId = randomUUID();
     if (feed.reference)
       this.persistence.plans.save({
+        journalReferenceId,
         eventId,
         sourceLabel: feed.label,
         feed: feed.reference,
@@ -109,7 +115,15 @@ export class EstBackupCaptureService {
         enabled: true,
       });
     else this.persistence.plans.remove(eventId);
-    return this.begin(eventId, feed, intervalMilliseconds, snapshotMode, options.resumeOnStartup ?? false, parser);
+    return this.begin(
+      eventId,
+      feed,
+      intervalMilliseconds,
+      snapshotMode,
+      options.resumeOnStartup ?? false,
+      journalReferenceId,
+      parser,
+    );
   }
 
   async resume(eventId: string): Promise<EstBackupCaptureStatusDto> {
@@ -126,9 +140,18 @@ export class EstBackupCaptureService {
       const feed = await this.persistence.restoreFeed(plan.feed);
       if (this.disposed || this.selections.get(eventId) !== selection) return this.status(eventId);
       if (!this.eventExists(eventId)) throw new Error('The selected event no longer exists');
-      this.persistence.plans.save({ ...plan, enabled: true });
+      const journalReferenceId = plan.journalReferenceId ?? randomUUID();
+      this.persistence.plans.save({ ...plan, enabled: true, journalReferenceId });
       this.selections.delete(eventId);
-      return this.begin(eventId, feed, plan.intervalMilliseconds, plan.snapshotMode, plan.resumeOnStartup, parser);
+      return this.begin(
+        eventId,
+        feed,
+        plan.intervalMilliseconds,
+        plan.snapshotMode,
+        plan.resumeOnStartup,
+        journalReferenceId,
+        parser,
+      );
     } catch (error) {
       if (!this.disposed && this.selections.get(eventId) === selection) {
         this.selections.delete(eventId);
@@ -169,11 +192,13 @@ export class EstBackupCaptureService {
     intervalMilliseconds: number,
     snapshotMode: EstBackupSnapshotMode,
     resumeOnStartup: boolean,
+    journalReferenceId: string,
     parser?: EstBackupRecordParser,
   ): Promise<EstBackupCaptureStatusDto> {
     this.cancel(this.runs.get(eventId));
     this.resumeErrors.delete(eventId);
     const run: CaptureRun = {
+      journalReferenceId,
       feed,
       parser,
       candidate: null,
@@ -265,19 +290,21 @@ export class EstBackupCaptureService {
       run.status.error = null;
       if (source.sha256 === run.retained) {
         run.candidate = source.sha256;
-        run.status.retainedSourceCheckedAt = this.now().toISOString();
-        run.status.state = 'READY';
+        run.status.retainedSourceCheckedAt = run.retainedState === 'READY' ? this.now().toISOString() : null;
+        run.status.state = run.retainedState ?? 'READY';
       } else if (!this.snapshotPolicy.accepts(run.status.snapshotMode!, source.sha256, run.candidate)) {
         run.candidate = source.sha256;
         run.status.state = 'WAITING';
       } else {
-        const receipt = this.capture.captureSource(source, run.status.eventId, run.parser);
+        const receipt = this.capture.captureSource(source, run.status.eventId, run.parser, run.journalReferenceId);
         if (!receipt.sourceId) throw new Error('Backup capture did not retain an evidence source');
         run.retained = source.sha256;
         run.status.sourceId = receipt.sourceId;
         run.status.capturedAt = this.now().toISOString();
-        run.status.retainedSourceCheckedAt = run.status.capturedAt;
-        run.status.state = 'READY';
+        run.retainedState =
+          receipt.journalReview?.state === 'UNCONFIRMED' ? 'UNCONFIRMED' : receipt.journal ? 'ARCHIVED' : 'READY';
+        run.status.retainedSourceCheckedAt = receipt.journal ? null : run.status.capturedAt;
+        run.status.state = run.retainedState;
       }
     } catch (error) {
       if (this.current(run)) {
