@@ -22,6 +22,7 @@ import signatureVector from '@sasakiuri/saika-protocol/v3/contracts/venue-signat
 import { compareVenueOrigin, createArchive, restoreArchive, verifyArchive } from '../src/archive.mjs';
 import { receiptScopeKey } from '../src/procedure-validation.mjs';
 import { NodeStore } from '../src/node-store.mjs';
+import { operateWitness } from '../src/venue-authority-witness.mjs';
 import { VenueExchange } from '../src/venue-sync/exchange.mjs';
 import { startVenueSync } from '../src/venue-sync/service.mjs';
 import { startNode } from '../src/main.mjs';
@@ -809,10 +810,61 @@ test('a broker-reported client identity conflict quarantines its enrollment acro
   }
 });
 
+test('a copied venue enrollment cannot exercise office authority before either desk sees a collision', (t) => {
+  const f = context(t, false);
+  Object.assign(f.configs[0], { nodeId: f.A.id, ownerEpoch: f.A.epoch });
+  f.configs[1] = { ...f.configs[0], database: f.configs[1].database };
+  f.reopen();
+  const actor = { ...f.clerk, permission: 'procedure-official' };
+  const issue = structuredClone(fixtures.find((v) => v.operation === 'IssueDecision').value);
+  Object.assign(issue, { workspaceId: f.workspaceId, expiresAt: new Date(Date.now() + 60000).toISOString() });
+  for (const store of f.stores) {
+    assert.equal(store.supportedCommands(actor).includes('IssueDecision'), false);
+    assert.throws(() => store.submit(actor, Buffer.from(JSON.stringify(issue))), {
+      code: 'VENUE_AUTHORITY_FENCE_REQUIRED',
+    });
+    assert.ok(store.supportedCommands(f.clerk).includes('RecordCaseReceipt'));
+  }
+});
+
+test('the independent witness binds one running desk and only a signed stop releases it', (t) => {
+  const f = context(t, false);
+  const witness = join(f.dir, 'custodian.sqlite');
+  const enrollment = operateWitness('init', witness, { workspaceId: f.workspaceId, nodeId: f.A.id });
+  Object.assign(f.configs[0], enrollment, { nodeId: f.A.id, ownerEpoch: f.A.epoch });
+  f.configs[1] = { ...f.configs[0], database: f.configs[1].database };
+  f.reopen();
+  const read = (i, suffix) =>
+    JSON.parse(readFileSync(f.configs[i].database + '.authority-' + suffix + '.json', 'utf8'));
+  const signed = operateWitness('permit', witness, read(0, 'request'));
+  for (const cfg of f.configs) writeFileSync(cfg.database + '.authority-permit.json', JSON.stringify(signed));
+  const actor = { ...f.clerk, permission: 'procedure-official' };
+  const current = () => f.stores.map((s) => s.supportedCommands(actor).includes('IssueDecision'));
+  assert.deepEqual(current(), [true, false]);
+  assert.throws(() => operateWitness('permit', witness, read(1, 'request')), /no verified stop/);
+  assert.throws(() => operateWitness('release', witness, signed), /stop receipt/);
+  const previous = read(0, 'request');
+  f.reopen();
+  assert.deepEqual(current(), [false, false]);
+  assert.throws(() => operateWitness('permit', witness, read(0, 'request')), /no verified stop/);
+  operateWitness('release', witness, read(0, 'stopped'));
+  assert.throws(() => operateWitness('permit', witness, previous), /already stopped/);
+  writeFileSync(
+    f.configs[1].database + '.authority-permit.json',
+    JSON.stringify(operateWitness('permit', witness, read(1, 'request'))),
+  );
+  assert.deepEqual(current(), [false, true]);
+});
+
 test('an office with a recorded identity conflict keeps intake open and holds new authority decisions', (t) => {
   const f = context(t, false);
   Object.assign(f.configs[0], { nodeId: f.A.id, ownerEpoch: f.A.epoch });
+  const witness = join(f.dir, 'custodian.sqlite');
+  Object.assign(f.configs[0], operateWitness('init', witness, { workspaceId: f.workspaceId, nodeId: f.A.id }));
   f.reopen();
+  const dbPath = f.configs[0].database;
+  const session = JSON.parse(readFileSync(dbPath + '.authority-request.json', 'utf8'));
+  writeFileSync(dbPath + '.authority-permit.json', JSON.stringify(operateWitness('permit', witness, session)));
   const actor = { ...f.clerk, permission: 'procedure-official' };
   const issue = structuredClone(fixtures.find((v) => v.operation === 'IssueDecision').value);
   Object.assign(issue, { workspaceId: f.workspaceId, expiresAt: new Date(Date.now() + 60000).toISOString() });
