@@ -6,6 +6,7 @@ import {
   batchEnabled,
   noticeCapabilityDigest,
   capabilityDigest,
+  simulatorCapabilityDigest,
   decodeDelivery,
   digest,
   encodeFrame,
@@ -122,8 +123,9 @@ export class VenueExchange {
         nonce: nonce(),
         streamIds: [this.stream(self)],
         fromSeq: String(next),
-        capabilityDigest:
-          peer.liveCaseNotices && !this.batchOnlyPeers.has(peer.id)
+        capabilityDigest: this.config.simulator
+          ? simulatorCapabilityDigest
+          : peer.liveCaseNotices && !this.batchOnlyPeers.has(peer.id)
             ? noticeCapabilityDigest
             : peer.batchCaseRegister
               ? batchCapabilityDigest
@@ -321,9 +323,11 @@ export class VenueExchange {
     )
       return;
     if (
-      (body.capabilityDigest !== capabilityDigest &&
-        !(peer.batchCaseRegister && body.capabilityDigest === batchCapabilityDigest) &&
-        !(peer.liveCaseNotices && body.capabilityDigest === noticeCapabilityDigest)) ||
+      (this.config.simulator
+        ? body.capabilityDigest !== simulatorCapabilityDigest
+        : body.capabilityDigest !== capabilityDigest &&
+          !(peer.batchCaseRegister && body.capabilityDigest === batchCapabilityDigest) &&
+          !(peer.liveCaseNotices && body.capabilityDigest === noticeCapabilityDigest)) ||
       body.streamIds.length !== 1 ||
       body.streamIds[0] !== this.stream(peer)
     ) {

@@ -145,3 +145,42 @@ page size and records. Each venue checkpoints its WAL in the background when
 receipt traffic subsides. SQLite's automatic checkpoint remains enabled as a
 fallback. Active readers can retain WAL pages until they release their snapshots.
 The writer keeps full commit synchronization throughout.
+
+## Simulator originals
+
+A personal simulator can keep its capture journal and its history on two computers. Initialize the personal profile on each computer. Keep each installation's own profile ID, Node ID, owner epoch, database, TLS key and signing key. Copy the enrolled workspace, meet, person, device, segment, binding, cell and attempt IDs from the capture profile into the new receiver configuration before its first start. The receiver needs an empty personal ledger.
+
+Set `simulatorExchange` in each `node.json` to its local exchange configuration file. Use the broker, certificates and Ed25519 peer keys described above. The exchange's store epoch must match the local owner epoch. Register exactly one peer. On the capture computer set `sendSimulatorSamples: true` and `receiveSimulatorSamples: false`. Reverse those values on the receiver. Keep the exchange configuration with its ledger after enrollment.
+
+Submit the original on the capture computer using `solo.mjs submit`. It stays on local storage while the broker or receiver is offline. After reconnecting, the receiver verifies the signed delivery, the original bytes, and the enrolled simulator stream and generation. Use `solo.mjs history` on the receiver to read the contiguous history. The capture computer advances its delivery position after it receives the receiver's signed storage receipt.
+
+### Replacing a local simulator recording source
+
+On a single-computer solo profile, file the operator's source change with `solo.mjs replace-source PROFILE ORDER.json` and check its delivery with `solo.mjs receipt PROFILE ID`. The order names the enrolled `workspaceId`, `meetId`, `profileId`, `attemptId` and `previousSegmentId`. Supply a new UUID as `changeId`, the previous source's last expected sequence as the decimal string `finalSeq`, and the replacement `device` with kind `SIMULATOR`, name, source instance ID, source generation and stream ID (the same field names as the initial device in the profile). Use the same order bytes for a retry.
+
+`solo.mjs sources PROFILE` lists the required segments and any gaps in a retired source. The new source begins at sequence 1. Both sources retain their original identities. Late records up through the filed boundary fill gaps in the retired segment. History advances when the missing records arrive. After a replacement, use the last history row's `position` as the next `--after` cursor. The paired exchange profile has a fixed source enrollment.
+
+### Spectator timing for a personal simulation
+
+In a solo profile, the Node can keep the official times for one simulated run on the ranking board. Add `spectatorClock` to the profile before starting the Node. Set `runId` to the run UUID, `durationSeconds` to its positive whole-second duration, and `observerKeyFile` and `officialKeyFile` to distinct Ed25519 public keys. Relative key paths are resolved from the profile directory. The ledger pins this registration.
+
+Submit timing reports through the same `solo.mjs submit` inbox and check each receipt. A report contains `format` set to `saika.spectator-clock.v1`, a `statement` and a base64 `signature`. Sign the canonical wire JSON of the object containing only `format` and `statement`. Both statements identify the `workspaceId`, `meetId`, `ownerNodeId` and `runId`. Use UTC with millisecond precision for `occurredAt`.
+
+- The observer signs an `OBSERVED_START` statement after observing the external event. Include the registered `durationSeconds`.
+- The official signs a `CONFIRMED_FINISH` statement with the finish time and `openingDigest` from the saved opening receipt. The Node checks the signature, run, opening digest and chronological order before recording the finish.
+
+Use `solo.mjs clock-run PROFILE` to read the meet, run and timed period (`stepId`) with the recorded opening and finish. After the official has confirmed the finish, `solo.mjs next-meet PROFILE NEW_DIRECTORY` enrolls a separate simulation in a new directory. The new meet, run and period each get a new ID. Its registration cites the previous period and the digest of its finish report. Use the new profile and include its `stepId` in both signed timing reports. Each meet keeps its own clock and records. A historical clock opened before period IDs were introduced retains a null period ID if it already had timing reports.
+
+For a simulated event with a Saika Rule Pack, set `spectatorClock.rulePack` to an object with `file`, `digest` (the SHA-256 of the exact JSON bytes with the `sha256:` prefix), and `stageId`. The stage must have a whole-stage timer matching the enrolled duration. The Node keeps the original Rule Pack with the clock. `clock-run` shows the edition and digest in use.
+
+The observer can file a candidate edition through the timing inbox. Sign a `FILE_EDITION` statement using the timing scope, timestamp, current edition’s `currentDigest`, the submitted `editionDigest` and the original file as base64 `document`. Include the registered `stepId` on profiles that require it. The official signs a separate `REVIEW_EDITION` statement with the same scope and digests, a reason, and a disposition of `APPROVED_FOR_NEXT` or `DECLINED`. Use `solo.mjs clock-editions PROFILE` to see each review. To prepare a separate meet with an approved edition, add `--edition DIGEST` to `next-meet`. This is available once the previous clock has a recorded opening. The original board keeps its adopted period. Each board gets its duration from its own registered edition.
+
+On the same computer, launch Director with `--spectator-clock=/absolute/path/to/node.json` and open the ranking board. The board reads the Node's ledger with read-only access. It shows the countdown, waits for the recorded finish at zero, and displays the confirmed finish after reopening. An unavailable register is marked on the board.
+
+When the personal score recorder cannot write to its ledger, `solo.mjs receipt PROFILE RECEIPT_ID` reports `STORAGE_FAULT`, the original digest and the number of unconfirmed bytes. Keep the original and receipt ID. After storage recovers, use `solo.mjs retry PROFILE RECEIPT_ID` and check the receipt again. A saved receipt keeps its original ID and result.
+
+### Individual time accounting at an exhibition score desk
+
+An office Node can maintain a local score sheet for a simulated exhibition. At registration, add `exhibitionClockSheet` to its configuration with `format` set to `saika.exhibition-score-clock.v1`, the event and cell UUIDs (`eventId` and `cellId`), the optional `roundId`, `openedAt` in UTC with millisecond precision, the positive `durationMs`, and `intervalOriginal` containing the digest of the original timing observation. Each item in `participants` has a `personId` and a `frozen` list of completed half-open intervals in milliseconds from opening. Use an empty list for a participant whose time was uninterrupted. The ledger pins the roster and assigns its own attempt IDs.
+
+Run `node packages/saika-node/src/exhibition-timing.mjs DATABASE` to read all participants’ clocks at the same instant. For a correction, file the interval papers and source documents with the participant’s case. Cite the clock's attempt ID, revision, owner and epoch in the time-relief proposal. After issuance, the appointed official with the `exhibitionClockOwner` grant records application against this ledger and confirms its receipt. The grant identifies the local `nodeId` and `epoch`. The desk deducts frozen or previously compensated portions from an elapsed claim. A separate allowance needs its own documented basis. The case can close once application and service to the required recipients are recorded.
