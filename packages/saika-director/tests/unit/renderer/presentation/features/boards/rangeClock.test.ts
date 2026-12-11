@@ -77,4 +77,23 @@ describe('projectAuthoritativeRangeClock', () => {
       competitionId: null,
     });
   });
+
+  it('shows the confirmed finish after Director removes the timer', () => {
+    const retained = snapshot(false);
+    const finishedAt = '2026-09-01T10:05:00.000Z';
+    const terminal: MqttControlSnapshotDto = {
+      ...retained,
+      competitions: retained.competitions.map((row) => ({
+        ...row,
+        phase: 'MATCH_COMPLETE',
+        finishedAt,
+        activeTimer: undefined,
+      })),
+    };
+    expect(projectAuthoritativeRangeClock(terminal, competitionId, Date.parse(finishedAt))).toMatchObject({
+      status: 'FINISHED',
+      remainingSeconds: null,
+      synchronized: false,
+    });
+  });
 });

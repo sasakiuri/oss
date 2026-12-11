@@ -1,10 +1,11 @@
 import type { MqttControlSnapshotDto } from '@/shared/ipc/contracts';
 
-export type RangeClockStatus = 'UNAVAILABLE' | 'IDLE' | 'SCHEDULED' | 'RUNNING' | 'AWAITING_CONFIRMATION' | 'EXPIRED';
+export type RangeClockStatus =
+  'UNAVAILABLE' | 'IDLE' | 'SCHEDULED' | 'RUNNING' | 'AWAITING_CONFIRMATION' | 'EXPIRED' | 'FINISHED';
 
 export interface RangeClockProjection {
-  readonly source: 'DIRECTOR_COMPETITION_STATE';
-  readonly ruleReference: '6.4.3.5';
+  readonly source: 'DIRECTOR_COMPETITION_STATE' | 'NODE_SPECTATOR_CLOCK';
+  readonly ruleReference: '6.4.3.5' | null;
   readonly status: RangeClockStatus;
   readonly competitionId: string | null;
   readonly competitionName: string | null;
@@ -65,7 +66,7 @@ export function projectAuthoritativeRangeClock(
   if (!timer) {
     return {
       ...base,
-      status: 'IDLE',
+      status: competition.phase === 'MATCH_COMPLETE' && competition.finishedAt ? 'FINISHED' : 'IDLE',
       competitionId: competition.competitionId,
       competitionName: competition.competitionTypeName,
       phase: competition.phase,
