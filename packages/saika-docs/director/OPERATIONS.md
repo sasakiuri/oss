@@ -459,6 +459,19 @@ node packages/saika-node/src/receipt-evidence.mjs clock-interval --clerk clerk.j
 
 オフラインの受付用 Node は会場に保存した登録情報で権限を確認します。別の窓口から権限取り消しの連絡を受けた管理者は、対象の登録 ID を照合し、会場の Node で権限を取り消してください。会場で取り消すか有効期限を迎えるまで、担当者は元の権限を使えます。再登録した担当者は受付控えを照合し、中断中に送信期限が切れた申告を出し直す前に、原本と受付状況を確認してください。
 
+個人で模擬入力を記録する場合は、次の手順で自分専用の保存先を作ります。外部回線やブローカーは使いません。
+
+```sh
+node packages/saika-node/src/solo.mjs init personal --person "利用者名" --device "模擬入力元"
+node packages/saika-node/src/main.mjs --config personal/node.json
+```
+
+別のターミナルで、模擬入力を `node packages/saika-node/src/solo.mjs submit personal sample.json` に渡します。JSON の `format` には `saika.solo.simulator.v1` を指定します。初回登録で表示された `sourceInstanceId`、`sourceGeneration`、`streamId` を写してください。各入力の `eventId` には固有の UUID を指定します。`sequence` には 1 から順に増える番号を文字列で、`value` には模擬入力の整数値を指定します。
+
+受付 ID を `solo.mjs receipt personal 受付ID` に渡すと、保存結果を確認できます。`solo.mjs history personal` は本人、登録した入力元、欠番の直前までの履歴を表示します。100 件を超える場合は `--after` に直前のページの最後の番号を指定します。ログアウトにより取得が止まる場合もあります。再ログイン後は同じ設定で Node を起動してください。
+
+模擬入力の取得と履歴の保存を別の PC で行う場合は、両側の `node.json` で `simulatorExchange` に通信設定ファイルを指定します。本人、入力元、世代、ストリーム、割り当ての ID を両側で照合してください。取得側は受信側が止まっていても原本を保存します。受信側は原本を確認して履歴に反映し、保存した連番を取得側に返します。
+
 Director を閉じても、稼働中の Node は他の窓口からの受付を続けます。ターミナルから Node を起動すると、ログアウトで受付が止まる可能性を表示します。受付中はターミナルとログインセッションを維持してください。Linux でログアウト後も受付を続ける会場では、管理者が配布用の systemd ユニットを使って Node を起動します。
 
 事務用 Node をオフラインで更新するときは、現在の設定に登録した署名用証明書と、リリースの承認記録にある SHA-256 を使います。保守用 PC の時計を確認し、導入済みの検証ツールに配布物と署名ファイルを渡してください。
