@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto';
 import { Worker } from 'node:worker_threads';
 import { canonicalizeWireJson } from '@sasakiuri/saika-protocol/v3/json';
+import { ArchivedCollectionSeals } from './archive-collection-seals.mjs';
 import { ArchivedResultInputs } from './archived-result-inputs.mjs';
 import { AuthorityRegistry } from './authority-registry.mjs';
 import { DeliberationStore } from './deliberation.mjs';
@@ -31,7 +32,7 @@ import { ApiError, problem, readCommand, resourceRef } from './wire.mjs';
 const operationsByPermission = {
   'result-reviewer': ['ApproveCandidate'],
   'result-publisher': ['IssuePreliminaryResults', 'CertifyFinalResults', 'RecordOfficialPosting'],
-  'venue-result-submitter': ['SubmitVenueResult', 'ImportManualEvidence', 'CancelJob'],
+  'venue-result-submitter': ['SubmitVenueResult', 'ImportManualEvidence', 'CancelJob', 'SubmitCaptureSeal'],
   'candidate-preparer': ['CreateResultCandidate', 'CancelJob'],
   cashier: ['RecordFeeMovement'],
   'meet-custodian': ['CloseMeet'],
@@ -121,6 +122,7 @@ export class NodeStore {
         this.fees = new FeeRegister(db, this.blobs, readOnly);
         this.meetings = new TechnicalMeetings(db, this.blobs, readOnly);
         this.scheduledRuns = new ScheduledRuns(db, config, readOnly);
+        this.collectionSeals = new ArchivedCollectionSeals(db, this.venueResults, readOnly);
         this.scheduleProposals = new ScheduleProposals(db, this.blobs, readOnly);
         this.authority = new AuthorityRegistry(db, { readOnly, blobs: this.blobs });
         this.entries = new CaseEntries(db, { readOnly, cases: this.cases, blobs: this.blobs });
@@ -209,8 +211,12 @@ export class NodeStore {
       if (this.candidates.assigned(principal)) return operations;
       return this.candidates.list(principal, 'jobs', null, 1).length ? ['CancelJob'] : [];
     }
-    if (principal.permission === 'venue-result-submitter')
-      return this.venueResults.assigned(principal, principal.scopeId) ? operations : [];
+    if (principal.permission === 'venue-result-submitter') {
+      if (!this.venueResults.assigned(principal, principal.scopeId)) return [];
+      return this.collectionSeals.canRecord(principal)
+        ? operations
+        : operations.filter((op) => op !== 'SubmitCaptureSeal');
+    }
     if (principal.permission === 'procedure-official') {
       const { nodeId, ownerEpoch } = this.config;
       return operations.filter((operation) => {
@@ -278,6 +284,8 @@ export class NodeStore {
       (result.resultRef || result.problem?.code === 'INVALID_ARCHIVE_RESULT_MAP')
     )
       this.archivedInputs.get(principal, 'jobs', result.resultRef?.id ?? result.targetId);
+    if (result.operation === 'SubmitCaptureSeal' && result.resultRef)
+      this.collectionSeals.get(principal, result.resultRef.id);
     if (result.operation === 'SubmitVenueResult') this.venueResults.get(principal, result.targetId);
     if (result.operation === 'ConfirmReceiptCoverage') this.coverage.get(principal, result.targetId);
     if (principal.permission === 'report-official') {
@@ -501,6 +509,8 @@ export class NodeStore {
         ref = this.archivedInputs.cancel(principal, cmd, bytes);
       } else if (cmd.operation === 'CancelJob') {
         ref = this.candidates.cancel(principal, cmd, bytes);
+      } else if (cmd.operation === 'SubmitCaptureSeal') {
+        ref = this.collectionSeals.record(principal, cmd, bytes);
       } else if (cmd.operation === 'SubmitVenueResult') {
         ref = this.venueResults.record(principal, cmd, bytes);
       } else if (principal.permission === 'cashier') {
