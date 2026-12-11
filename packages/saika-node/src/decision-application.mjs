@@ -48,6 +48,13 @@ export function applyDecisionEffects(context) {
     );
     requireValue(!confirming && !status.stayedEffectIds.includes(request.effectId), 'DECISION_EFFECT_STAYED');
   }
+  if (outbox.exhibitionClockPapers) {
+    requireValue(
+      context.exhibitionClocks && digest(proposalBody) === proposalDigest,
+      'EXHIBITION_CLOCK_OWNER_REQUIRED',
+    );
+    return context.exhibitionClocks.apply(context);
+  }
   if (outbox.entryInputs) {
     requireValue(
       effect.kind === 'SET_ENTRY_STATUS' &&
