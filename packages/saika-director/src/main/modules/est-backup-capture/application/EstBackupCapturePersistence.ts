@@ -9,6 +9,7 @@ export interface EstBackupAdapterReference {
   readonly options: Record<string, unknown>;
 }
 export interface EstBackupCapturePlan {
+  readonly journalReferenceId?: string;
   readonly eventId: string;
   readonly sourceLabel: string;
   readonly feed: EstBackupAdapterReference;
