@@ -69,6 +69,7 @@ const BoardWindowConfigSchema = z.object({
     'protest-print',
     'est-backup-source-print',
   ]),
+  spectatorRunId: uuidSchema.optional(),
   laneRange: z.object({ from: z.number(), to: z.number() }).optional(),
   competitionId: uuidSchema.optional(),
   eventId: uuidSchema.optional(),
@@ -113,6 +114,18 @@ export type OpenProtestPrintPayload = z.infer<typeof OpenProtestPrintPayloadSche
 // Contract
 // ---------------------------------------------------------------------------
 
+export const SpectatorClockReadingSchema = z.object({
+  runId: uuidSchema,
+  workspaceId: uuidSchema,
+  meetId: uuidSchema,
+  ownerNodeId: uuidSchema,
+  durationSeconds: z.number().int().positive(),
+  startedAt: z.string().datetime().nullable(),
+  finishedAt: z.string().datetime().nullable(),
+});
+
+export type SpectatorClockReading = z.infer<typeof SpectatorClockReadingSchema>;
+
 export const boardContract = defineContract('board', {
   openTargetBoard: command(OpenTargetBoardPayloadSchema, commandDataResponseSchema(z.string())),
   openRankingBoard: command(commandDataResponseSchema(z.string())),
@@ -125,5 +138,6 @@ export const boardContract = defineContract('board', {
   openEstBackupSourcePrint: command(z.object({ sourceId: uuidSchema }), commandDataResponseSchema(z.string())),
   closeBoard: command(z.string().min(1), CommandResponseSchema),
   getConfig: query(queryResponseSchema(BoardWindowConfigSchema.nullable())),
+  getSpectatorClock: query(queryResponseSchema(SpectatorClockReadingSchema)),
   getLiveRanking: query(queryResponseSchema(z.array(LiveRankingDtoSchema))),
 });

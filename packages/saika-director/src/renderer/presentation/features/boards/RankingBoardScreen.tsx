@@ -5,10 +5,15 @@ import { boardService } from '@/renderer/services';
 import { useBoardLaneData } from '@/renderer/presentation/hooks/useBoardLaneData';
 import { useAuthoritativeRangeClock } from '@/renderer/presentation/hooks/useAuthoritativeRangeClock';
 import type { BoardWindowConfig } from '@/shared/types/BoardWindowConfig';
+import { SpectatorClockDisplay } from './components/SpectatorClockDisplay';
 import { RangeClockDisplay } from './components/RangeClockDisplay';
 
+function DirectorClock({ competitionId }: { competitionId?: string }) {
+  const rangeClock = useAuthoritativeRangeClock(competitionId);
+  return <RangeClockDisplay clock={rangeClock} compact />;
+}
+
 export function RankingBoardScreen({ config }: { config?: BoardWindowConfig }) {
-  const rangeClock = useAuthoritativeRangeClock(config?.competitionId);
   const loadFn = useCallback(async (): Promise<LiveRankingDto[]> => {
     const response = await boardService.getLiveRanking();
     if (response.success && Array.isArray(response.data)) {
@@ -36,7 +41,11 @@ export function RankingBoardScreen({ config }: { config?: BoardWindowConfig }) {
       {/* Header */}
       <div className="mb-4 flex items-center justify-between">
         <h1 className="text-xl font-bold text-vscode-text">Ranking Board</h1>
-        <RangeClockDisplay clock={rangeClock} compact />
+        {config?.spectatorRunId ? (
+          <SpectatorClockDisplay runId={config.spectatorRunId} />
+        ) : (
+          <DirectorClock competitionId={config?.competitionId} />
+        )}
         <span className="text-vscode-dimmed text-base">{rankings.length} athletes</span>
       </div>
 
