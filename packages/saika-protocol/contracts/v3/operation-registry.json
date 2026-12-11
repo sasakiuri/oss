@@ -74,7 +74,7 @@
     "authorizationGuard": "role + resource scope + current mode; normative RFC guards",
     "resultSchema": "ResourceRef",
     "controlRevisionRequired": false,
-    "status": "CONTRACT_DEFINED_PRODUCT_NOT_IMPLEMENTED"
+    "status": "IMPLEMENTED_FOR_SIGNED_ARCHIVED_COLLECTION_SEALS"
   },
   "ApproveCandidate": {
     "module": "publication",

@@ -1844,6 +1844,14 @@ paths:
                               recordDigest: { $ref: './wire.schema.json#/$defs/Digest' }
                               eventId: { $ref: './wire.schema.json#/$defs/Id' }
                               captureSeq: { $ref: './wire.schema.json#/$defs/PositiveCounter' }
+                          - type: object
+                            additionalProperties: false
+                            required: [submissionId, recordDigest, eventId, captureSeq]
+                            properties:
+                              submissionId: { $ref: './wire.schema.json#/$defs/Id' }
+                              recordDigest: { $ref: './wire.schema.json#/$defs/Digest' }
+                              eventId: { $ref: './wire.schema.json#/$defs/Id' }
+                              captureSeq: { $ref: './wire.schema.json#/$defs/PositiveCounter' }
                   missingRequiredSegmentIds:
                     type: array
                     items: { $ref: './wire.schema.json#/$defs/Id' }

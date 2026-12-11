@@ -172,6 +172,11 @@ function visibleResources(store, kind, principal) {
       },
     };
   }
+  if (permission === 'venue-result-submitter' && kind === 'ledger-outcomes')
+    return {
+      list: (after, limit, caseId) => store.collectionSeals.list(principal, after, limit, caseId),
+      get: (id) => store.collectionSeals.get(principal, id),
+    };
   if (permission === 'case-clerk' && kind === 'ledger-outcomes') {
     return {
       list: (after, limit, caseId) => store.entries.list(workspaceId, principal, after, limit, caseId),
@@ -443,6 +448,14 @@ export function createNodeServer(config, tls, store) {
             principal.permission === 'schedule-organizer'
           )
             return json(res, 200, store.scheduledRuns.collection(principal, validateRecord('Id', suffix)));
+          if (
+            route === 'resources' &&
+            id === 'ledger-outcomes' &&
+            path.length === 7 &&
+            path[6] === 'recovery-request' &&
+            principal.permission === 'venue-result-submitter'
+          )
+            return json(res, 200, store.collectionSeals.request(principal, validateRecord('Id', suffix)));
           if (route === 'commands' && path.length === 5)
             return json(res, 200, store.result(principal, validateRecord('Id', id)));
           if (route === 'resources' && (path.length === 5 || path.length === 6)) {
