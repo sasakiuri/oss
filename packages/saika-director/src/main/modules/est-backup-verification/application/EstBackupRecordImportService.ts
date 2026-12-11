@@ -1,4 +1,4 @@
-import type { IEstBackupSourceRetention } from '@/main/modules/est-backup-sources';
+import { readArchivedSeriesJournal, type IEstBackupSourceRetention } from '@/main/modules/est-backup-sources';
 import type { EstBackupRecordImportReceiptDto } from '@/shared/ipc/contracts';
 
 import { EstBackupRecordParserRegistry, type EstBackupRecordParser } from '../domain/EstBackupRecordParser';
@@ -12,9 +12,12 @@ export class EstBackupRecordImportService {
     private readonly sources: IEstBackupSourceRetention,
   ) {}
 
+  get supportedExtensions(): readonly string[] {
+    return [...new Set([...this.parsers.supportedExtensions, '.xml'])];
+  }
+
   async importRecords(parser?: EstBackupRecordParser, eventId?: string): Promise<EstBackupRecordImportReceiptDto> {
-    const parsers = parser ? new EstBackupRecordParserRegistry([parser]) : this.parsers;
-    const source = await this.files.chooseSource(parsers.supportedExtensions);
+    const source = await this.files.chooseSource(parser?.extensions ?? this.supportedExtensions);
     if (!source) return { status: 'CANCELLED' };
     return this.captureSource(source, eventId, parser);
   }
@@ -23,9 +26,17 @@ export class EstBackupRecordImportService {
     source: SelectedEstBackupRecordFile,
     eventId?: string,
     parser?: EstBackupRecordParser,
+    journalReferenceId?: string,
   ): Extract<EstBackupRecordImportReceiptDto, { status: 'IMPORTED' }> {
     const parsers = parser ? new EstBackupRecordParserRegistry([parser]) : this.parsers;
-    const parsed = parsers.parse(source.fileName, source.content);
+    const journal = !parser && /\.xml$/i.test(source.fileName) ? readArchivedSeriesJournal(source.content) : undefined;
+    const parsed = journal
+      ? {
+          format: 'SSMDB2_XML',
+          records: [],
+          sourceDescription: `${journal.sessions.length} sessions, ${journal.sessions.filter((s) => s.state === 'INCOMPLETE').length} incomplete`,
+        }
+      : parsers.parse(source.fileName, source.content);
     const receipt: Extract<EstBackupRecordImportReceiptDto, { status: 'IMPORTED' }> = {
       status: 'IMPORTED',
       fileName: source.fileName,
@@ -35,9 +46,15 @@ export class EstBackupRecordImportService {
       sourceName: source.fileName,
       sourceReference: `${parsed.format}; ${source.sizeBytes} bytes; SHA-256 ${source.sha256}${parsed.sourceDescription ? `; ${parsed.sourceDescription}` : ''}`,
       records: [...parsed.records],
+      ...(journal && { journal }),
     };
     if (!eventId) return receipt;
-    const retained = this.sources.retain(eventId, source.content, receipt);
-    return { ...receipt, sourceId: retained.id, sourceReference: retained.sourceReference };
+    const retained = this.sources.retain(eventId, source.content, receipt, journalReferenceId);
+    return {
+      ...receipt,
+      journalReview: retained.journalReview,
+      sourceId: retained.id,
+      sourceReference: retained.sourceReference,
+    };
   }
 }

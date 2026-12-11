@@ -19,7 +19,7 @@ export class SqliteEstBackupSourceRepository implements IEstBackupSourceReposito
   list(eventId: string): EstBackupSourceSummaryDto[] {
     const rows = this.db
       .prepare(
-        "SELECT json_remove(payload_json, '$.content', '$.records') AS summary FROM est_backup_sources WHERE event_id = ? ORDER BY rowid DESC",
+        "SELECT json_remove(payload_json, '$.content', '$.records', '$.journal', '$.journalReview') AS summary FROM est_backup_sources WHERE event_id = ? ORDER BY rowid DESC",
       )
       .all(eventId) as { summary: string }[];
     return rows.map((row) => JSON.parse(row.summary) as EstBackupSourceSummaryDto);
