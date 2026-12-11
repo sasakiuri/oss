@@ -18,6 +18,11 @@ export class VenueStore {
     this.db = db;
     this.config = config;
     this.commitDelivery = commitDelivery;
+    const hasSimulatorJournal = !!db
+      .prepare("SELECT 1 FROM sqlite_schema WHERE name='simulator_exchange_identity'")
+      .get();
+    if (!!config.simulator !== hasSimulatorJournal)
+      throw new Error('The registered exchange does not match this journal.');
     db.exec(`
       CREATE TABLE IF NOT EXISTS venue_identities (
         node TEXT NOT NULL, epoch TEXT NOT NULL, is_local INTEGER NOT NULL, active INTEGER NOT NULL, fingerprint TEXT NOT NULL,
@@ -66,7 +71,7 @@ export class VenueStore {
     this.register(config.self, true);
     for (const peer of config.peers.values()) this.register(peer, false);
     this.sending = [...config.peers.values()].some((peer) => peer.send);
-    if (this.sending) this.catchUp();
+    if (this.sending && !config.simulator) this.catchUp();
   }
 
   observeTransport(state) {
@@ -240,8 +245,8 @@ export class VenueStore {
       sender.id,
       sender.epoch,
       seq,
-      record.caseId,
-      record.caseRevision,
+      record.type === 'SIMULATOR_ORIGINAL' ? record.capture.eventId : record.caseId,
+      record.type === 'SIMULATOR_ORIGINAL' ? record.capture.captureSeq : record.caseRevision,
       hash,
       JSON.stringify(record),
       sourceFrame,
@@ -367,6 +372,7 @@ export class VenueStore {
         if (prior && prior.digest !== packet.eventDigest) throw new Error('CONTENT_CONFLICT');
         if (!prior) {
           if (seq !== contiguous + 1n) throw new Error('Venue delivery gap');
+          if (this.config.simulator) this.config.receiveSimulatorOriginal(packet.record);
           this.insert(sender, seq, packet.record, packet.eventDigest, bytes);
         }
         if (seq === contiguous + 1n) contiguous = seq;

@@ -6,6 +6,7 @@ import { parseArgs } from 'node:util';
 import { requireOfficeProtocol } from './office-protocol.mjs';
 import { NodeStore } from './node-store.mjs';
 import { createNodeServer } from './server.mjs';
+import { startSolo } from './solo.mjs';
 import { startVenueSync } from './venue-sync/service.mjs';
 import { readVenueConfig } from './venue-sync/wire.mjs';
 import { readVenueRecordKeys } from './venue-record-signatures.mjs';
@@ -31,6 +32,7 @@ export function startNode(filename) {
     throw new Error(
       'External plugins are disabled. Retain the package and its review request as office exhibits. Start with the approved configuration.',
     );
+  if (config.profile === 'solo') return startSolo(config, filename);
   for (const key of ['workspaceId', 'meetId', 'profileId']) validateRecord('Id', config[key]);
   if (config.nodeId !== undefined || config.ownerEpoch !== undefined) {
     validateRecord('Id', config.nodeId);
@@ -145,7 +147,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const server = startNode(values.config);
     const stop = () => {
       server.close();
-      server.closeIdleConnections();
+      server.closeIdleConnections?.();
     };
     process.once('SIGINT', stop);
     process.once('SIGTERM', stop);

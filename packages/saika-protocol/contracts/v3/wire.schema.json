@@ -12657,7 +12657,14 @@
           "$ref": "#/$defs/Digest"
         },
         "record": {
-          "$ref": "#/$defs/VenueCaseMarker"
+          "oneOf": [
+            {
+              "$ref": "#/$defs/VenueCaseMarker"
+            },
+            {
+              "$ref": "#/$defs/SimulatorOriginal"
+            }
+          ]
         }
       },
       "required": [
@@ -19602,6 +19609,28 @@
         "referenceRouteId",
         "incomingRouteId",
         "matchingRecords"
+      ],
+      "additionalProperties": false
+    },
+    "SimulatorOriginal": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "SIMULATOR_ORIGINAL"
+        },
+        "capture": {
+          "$ref": "#/$defs/CaptureRecord"
+        },
+        "original": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 87384
+        }
+      },
+      "required": [
+        "type",
+        "capture",
+        "original"
       ],
       "additionalProperties": false
     }

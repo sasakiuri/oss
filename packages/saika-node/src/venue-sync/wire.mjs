@@ -19,6 +19,7 @@ export const windowLimit = 64;
 export const canonical = (value) => canonicalizeWireJson(Buffer.from(JSON.stringify(value)));
 export const digest = (value) => 'sha256:' + createHash('sha256').update(canonical(value)).digest('hex');
 export const capabilityDigest = digest({ profile: 'saika.venue.case-register.v1', wireMajor: 3, windowLimit });
+export const simulatorCapabilityDigest = digest({ profile: 'saika.simulator.originals.v1', wireMajor: 3, windowLimit });
 export const batchCapabilityDigest = digest({
   profile: 'saika.venue.case-register.batch.v1',
   wireMajor: 3,
@@ -45,7 +46,7 @@ export function streamId(workspaceId, meetId, senderId) {
   return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
 }
 
-export function readVenueConfig(filename, { workspaceId, meetId, nodeId }) {
+export function readVenueConfig(filename, { workspaceId, meetId, nodeId }, simulator = false) {
   const base = dirname(resolve(filename));
   const cfg = JSON.parse(readFileSync(filename, 'utf8'));
   if (cfg.workspaceId !== workspaceId || cfg.meetId !== meetId)
@@ -97,7 +98,15 @@ export function readVenueConfig(filename, { workspaceId, meetId, nodeId }) {
     throw new Error('Venue MQTT certificate must identify the configured node');
   const peers = new Map();
   const keys = new Set([self.keyFingerprint]);
+  if (simulator && cfg.peers.length !== 1) throw new Error('Register one capture and one personal history receiver.');
   for (const p of cfg.peers) {
+    const send = simulator ? p.sendSimulatorSamples : p.sendCaseRegister;
+    const receive = simulator ? p.receiveSimulatorSamples : p.receiveCaseRegister;
+    if (
+      simulator &&
+      (send === receive || p.sendCaseRegister || p.receiveCaseRegister || p.batchCaseRegister || p.liveCaseNotices)
+    )
+      throw new Error('Specify one direction for simulator originals.');
     if (
       (p.workspaceId !== undefined && p.workspaceId !== workspaceId) ||
       (p.meetId !== undefined && p.meetId !== meetId)
@@ -108,24 +117,24 @@ export function readVenueConfig(filename, { workspaceId, meetId, nodeId }) {
       peer.id === self.id ||
       peers.has(peer.id) ||
       keys.has(peer.keyFingerprint) ||
-      typeof p.sendCaseRegister !== 'boolean' ||
-      typeof p.receiveCaseRegister !== 'boolean' ||
+      typeof send !== 'boolean' ||
+      typeof receive !== 'boolean' ||
       (p.batchCaseRegister !== undefined && typeof p.batchCaseRegister !== 'boolean') ||
       (p.liveCaseNotices !== undefined && typeof p.liveCaseNotices !== 'boolean') ||
       (p.liveCaseNotices && !p.batchCaseRegister) ||
-      !(p.sendCaseRegister || p.receiveCaseRegister)
+      !(send || receive)
     )
       throw new Error('Invalid or ambiguous venue peer');
     keys.add(peer.keyFingerprint);
     peers.set(peer.id, {
       ...peer,
-      send: p.sendCaseRegister,
-      receive: p.receiveCaseRegister,
+      send,
+      receive,
       batchCaseRegister: p.batchCaseRegister === true,
       liveCaseNotices: p.liveCaseNotices === true,
     });
   }
-  return { workspaceId, meetId, self, peers, privateKey, broker: url.href, tls };
+  return { workspaceId, meetId, self, peers, privateKey, broker: url.href, tls, simulator };
 }
 
 export function topic(workspaceId, from, to, kind) {
@@ -180,6 +189,11 @@ function decodeEnvelope(config, channel, frame) {
   )
     throw new Error('Invalid venue signature');
   validateRecord(bodyTypes[frame.kind], frame.body);
+  if (frame.kind === 'record' || frame.kind === 'notice') {
+    const simulated = frame.body.record.type === 'SIMULATOR_ORIGINAL';
+    if (simulated !== !!config.simulator || (simulated && frame.kind === 'notice'))
+      throw new Error('Unexpected record for the registered exchange.');
+  }
   return { peer, kind: frame.kind, body: frame.body };
 }
 
