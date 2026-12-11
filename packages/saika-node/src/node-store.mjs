@@ -18,6 +18,7 @@ import { OfficialsReports } from './officials-reports.mjs';
 import { ScheduledRuns } from './scheduled-runs.mjs';
 import { ScheduleProposals } from './schedule-proposals.mjs';
 import { TechnicalMeetings } from './technical-meetings.mjs';
+import { openVenueAuthorityFence } from './venue-authority-fence.mjs';
 import { VenueStore } from './venue-sync/store.mjs';
 import { withEnrollmentGrants } from './enrollment.mjs';
 import { FinalCertification } from './final-certification.mjs';
@@ -74,14 +75,10 @@ const operationsByPermission = {
   'case-clerk': ['RecordCaseReceipt', 'RecordAppealReceipt', 'RecordPartySubmission', 'RecordExternalDecisionEvidence'],
 };
 
-// These commands confer a mandate or exercise the office's authority over a decision.
-const authorityCommands = new Set([
-  'RegisterOfficialAppointment',
-  'RecordDelegation',
-  'IssueDecision',
-  'VerifyExternalDecision',
-  'RecordDecisionApplication',
-  'ConfirmDecisionApplication',
+// Original filings and their exhibits can still be collected at an isolated desk.
+const localFilingCommands = new Set([
+  ...operationsByPermission['case-clerk'],
+  ...operationsByPermission['evidence-submitter'],
 ]);
 
 export class NodeStore {
@@ -96,6 +93,7 @@ export class NodeStore {
   #checkpointState;
   #checkpointWorker;
   #localIdentityConflict;
+  #authorityFence;
 
   constructor(config) {
     config = { ...config, database: localLedgerPath(config.database) };
@@ -148,6 +146,10 @@ export class NodeStore {
           'SELECT 1 FROM venue_identity_conflicts JOIN venue_identities USING(node,epoch) WHERE is_local=1 AND active=1 LIMIT 1',
         );
       }
+      if (this.#localIdentityConflict && config.mode === 'ACTIVE') {
+        const local = this.db.prepare('SELECT node,epoch FROM venue_identities WHERE is_local=1 AND active=1').get();
+        if (local) this.#authorityFence = openVenueAuthorityFence(this.db, config, local);
+      }
       if (config.mode === 'ACTIVE') this.published = new NativePublicationReader(config);
       if (this.venue) {
         this.#checkpointState = new Int32Array(new SharedArrayBuffer(3 * Int32Array.BYTES_PER_ELEMENT));
@@ -178,9 +180,21 @@ export class NodeStore {
 
   supportedCommands(principal) {
     const operations = this.#enrolledCommands(principal);
-    return operations.some((op) => authorityCommands.has(op)) && this.#localIdentityConflict?.get()
-      ? operations.filter((op) => !authorityCommands.has(op))
+    return operations.some((op) => !localFilingCommands.has(op)) && this.#authorityHold()
+      ? operations.filter((op) => localFilingCommands.has(op))
       : operations;
+  }
+
+  #authorityHold() {
+    if (this.#localIdentityConflict?.get())
+      return new ApiError(409, 'VENUE_IDENTITY_CONFLICT', 'Review the conflicting venue enrollment.');
+    if (this.#authorityFence && !this.#authorityFence.permits())
+      return new ApiError(
+        409,
+        'VENUE_AUTHORITY_FENCE_REQUIRED',
+        'Obtain the independent witness permit for this Node process.',
+      );
+    return null;
   }
 
   #enrolledCommands(principal) {
@@ -333,8 +347,16 @@ export class NodeStore {
       return pending.promise;
     }
     this.#flushReceipts();
-    if (cmd.operation === 'CloseMeet' && !this.db.prepare('SELECT 1 FROM commands WHERE id=?').get(cmd.commandId)) {
+    const prepareCloseout = cmd.operation === 'CloseMeet';
+    const prepareImport = cmd.operation === 'ImportManualEvidence' && !cmd.payload.equivalenceReview;
+    const needsPreparation =
+      (prepareCloseout || prepareImport) && !this.db.prepare('SELECT 1 FROM commands WHERE id=?').get(cmd.commandId);
+    if (needsPreparation) {
+      const hold = this.#authorityHold();
+      if (hold) throw hold;
       if (Date.parse(cmd.expiresAt) <= Date.now()) throw new ApiError(410, 'COMMAND_EXPIRED');
+    }
+    if (needsPreparation && prepareCloseout) {
       return this.meetCloseout.prepare(principal, cmd).then((closeout) => {
         const actor = currentPrincipal();
         if (
@@ -352,12 +374,7 @@ export class NodeStore {
         return this.#commitCommand(actor, cmd, bytes, { closeout });
       });
     }
-    if (
-      cmd.operation === 'ImportManualEvidence' &&
-      !cmd.payload.equivalenceReview &&
-      !this.db.prepare('SELECT 1 FROM commands WHERE id=?').get(cmd.commandId)
-    ) {
-      if (Date.parse(cmd.expiresAt) <= Date.now()) throw new ApiError(410, 'COMMAND_EXPIRED');
+    if (needsPreparation && prepareImport) {
       return this.archivedInputs.prepare(principal, cmd).then((decoded) => {
         const actor = currentPrincipal();
         if (
@@ -462,12 +479,10 @@ export class NodeStore {
         }
         return { ...result, replayed: true };
       }
-      if (authorityCommands.has(cmd.operation) && this.#localIdentityConflict?.get())
-        throw new ApiError(
-          409,
-          'VENUE_IDENTITY_CONFLICT',
-          'Review the conflicting office enrollment before issuing a new authority action.',
-        );
+      if (!localFilingCommands.has(cmd.operation)) {
+        const hold = this.#authorityHold();
+        if (hold) throw hold;
+      }
       if (Date.parse(cmd.expiresAt) <= Date.now()) throw new ApiError(410, 'COMMAND_EXPIRED');
       let ref;
       if (cmd.operation === 'CloseMeet') {
@@ -588,6 +603,8 @@ export class NodeStore {
         this.#checkpointWorker = undefined;
       }
       this.db?.close();
+      this.#authorityFence?.stopped?.();
+      this.#authorityFence = undefined;
     } finally {
       this.lease?.close();
     }
