@@ -22,7 +22,7 @@ describe('resolveSavedConnectionPort', () => {
     });
   });
 
-  it('falls back to a unique vendor/product match when serial number is unavailable', () => {
+  it('does not identify an individual unit from its model', () => {
     const result = resolveSavedConnectionPort(
       {
         portName: '/dev/ttyUSB0',
@@ -35,13 +35,10 @@ describe('resolveSavedConnectionPort', () => {
       ],
     );
 
-    expect(result).toEqual({
-      portName: '/dev/ttyUSB2',
-      matchedBy: 'vendorProduct',
-    });
+    expect(result).toBeNull();
   });
 
-  it('keeps the saved path when multiple identical vendor/product devices exist but the original path is still present', () => {
+  it('does not identify one of two identical models from a saved path', () => {
     const result = resolveSavedConnectionPort(
       {
         portName: '/dev/ttyUSB0',
@@ -54,10 +51,16 @@ describe('resolveSavedConnectionPort', () => {
       ],
     );
 
-    expect(result).toEqual({
-      portName: '/dev/ttyUSB0',
-      matchedBy: 'vendorProduct',
-    });
+    expect(result).toBeNull();
+  });
+
+  it('rejects duplicate serials even when one unit has taken the saved path', () => {
+    expect(
+      resolveSavedConnectionPort({ portName: 'COM5', serialNumber: 'ARCHIVE-A' }, [
+        { path: 'COM5', serialNumber: 'ARCHIVE-A' },
+        { path: 'COM6', serialNumber: 'ARCHIVE-A' },
+      ]),
+    ).toBeNull();
   });
 
   it('returns null when the saved device cannot be resolved confidently', () => {
@@ -76,7 +79,7 @@ describe('resolveSavedConnectionPort', () => {
     expect(result).toBeNull();
   });
 
-  it('falls back to the exact saved path when no stronger identifiers are available', () => {
+  it('requires a registered identity before matching a reused path', () => {
     const result = resolveSavedConnectionPort(
       {
         portName: 'COM3',
@@ -87,10 +90,7 @@ describe('resolveSavedConnectionPort', () => {
       ],
     );
 
-    expect(result).toEqual({
-      portName: 'COM3',
-      matchedBy: 'portName',
-    });
+    expect(result).toBeNull();
   });
 
   it('does not fall back to the saved path when stronger identifiers contradict the current device', () => {
@@ -144,7 +144,7 @@ describe('resolveSavedConnectionPort', () => {
     expect(result).toBeNull();
   });
 
-  it('falls back to the saved path when vendor/product still confirm the same port but the serial number is missing', () => {
+  it('requires the registered serial even when model and path still match', () => {
     const result = resolveSavedConnectionPort(
       {
         portName: '/dev/ttyUSB0',
@@ -158,9 +158,6 @@ describe('resolveSavedConnectionPort', () => {
       ],
     );
 
-    expect(result).toEqual({
-      portName: '/dev/ttyUSB0',
-      matchedBy: 'portName',
-    });
+    expect(result).toBeNull();
   });
 });

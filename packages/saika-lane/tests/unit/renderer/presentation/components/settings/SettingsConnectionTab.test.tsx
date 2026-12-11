@@ -85,6 +85,7 @@ const mockGetConnectionSettings = vi.hoisted(() =>
 vi.mock('@/renderer/services/settingsService', () => ({
   settingsService: {
     saveConnectionSettings: vi.fn().mockResolvedValue(undefined),
+    getReviewedSoftwareInventory: vi.fn().mockResolvedValue(null),
     getAppSettings: async () => ({ connection: await mockGetConnectionSettings() }),
     saveUserPreferences: vi.fn().mockResolvedValue(undefined),
     getUserPreferences: vi.fn().mockResolvedValue({ laneNumber: 1 }),
@@ -322,7 +323,7 @@ describe('SettingsConnectionTab', () => {
       expect(screen.getByText('Connect')).not.toBeDisabled();
     });
 
-    it('Connect button stays enabled for the restored saved port even when the current port scan is empty', async () => {
+    it('leaves an unverified saved port unselected', async () => {
       mockGetConnectionSettings.mockResolvedValueOnce({
         portName: '/dev/ttyUSB9',
         manufacturer: 'KOHTO',
@@ -332,10 +333,10 @@ describe('SettingsConnectionTab', () => {
       render(<SettingsConnectionTab />);
 
       await waitFor(() => {
-        expect(screen.getByTestId('selected-port')).toHaveTextContent('/dev/ttyUSB9');
+        expect(screen.getByTestId('selected-port')).toBeEmptyDOMElement();
       });
 
-      expect(screen.getByText('Connect')).not.toBeDisabled();
+      expect(screen.getByText('Connect')).toBeDisabled();
     });
   });
 
@@ -573,6 +574,7 @@ describe('SettingsConnectionTab', () => {
     it('saved settings are restored on mount (port, manufacturer, deviceId)', async () => {
       mockGetConnectionSettings.mockResolvedValueOnce({
         portName: '/dev/ttyUSB1',
+        serialNumber: 'DEF456',
         manufacturer: 'KOHTO',
         deviceId: 'MT201',
       });
@@ -610,6 +612,7 @@ describe('SettingsConnectionTab', () => {
         manufacturer: 'KOHTO',
         deviceId: 'BP216',
         portName: '/dev/ttyUSB1',
+        serialNumber: 'DEF456',
       });
       render(<SettingsConnectionTab />);
       await waitFor(() => expect(mockSetSelectedDeviceId).toHaveBeenCalledWith('BPT216'));
@@ -682,7 +685,7 @@ describe('SettingsConnectionTab', () => {
         expect(mockGetConnectionSettings).toHaveBeenCalled();
       });
 
-      expect(screen.getByTestId('selected-port')).toHaveTextContent('/dev/ttyUSB9');
+      expect(screen.getByTestId('selected-port')).toBeEmptyDOMElement();
 
       portListState = { ...defaultPortListResult };
       rerender(<SettingsConnectionTab />);
@@ -692,7 +695,7 @@ describe('SettingsConnectionTab', () => {
       });
     });
 
-    it('shows the saved port immediately while the port list is still loading', async () => {
+    it('waits for enumeration before selecting a saved port', async () => {
       mockGetConnectionSettings.mockResolvedValueOnce({
         portName: '/dev/ttyUSB1',
         manufacturer: 'KOHTO',
@@ -712,11 +715,11 @@ describe('SettingsConnectionTab', () => {
       });
 
       await waitFor(() => {
-        expect(screen.getByTestId('selected-port')).toHaveTextContent('/dev/ttyUSB1');
+        expect(screen.getByTestId('selected-port')).toBeEmptyDOMElement();
       });
     });
 
-    it('keeps Connect enabled while the saved port is shown and the port list is still loading', async () => {
+    it('disables Connect while saved identity is unconfirmed', async () => {
       mockGetConnectionSettings.mockResolvedValueOnce({
         portName: '/dev/ttyUSB1',
         manufacturer: 'KOHTO',
@@ -736,13 +739,13 @@ describe('SettingsConnectionTab', () => {
       });
 
       await waitFor(() => {
-        expect(screen.getByTestId('selected-port')).toHaveTextContent('/dev/ttyUSB1');
+        expect(screen.getByTestId('selected-port')).toBeEmptyDOMElement();
       });
 
-      expect(screen.getByText('Connect')).not.toBeDisabled();
+      expect(screen.getByText('Connect')).toBeDisabled();
     });
 
-    it('keeps Connect enabled when the saved port is shown but a port refresh fails', async () => {
+    it('disables Connect when enumeration fails', async () => {
       mockGetConnectionSettings.mockResolvedValueOnce({
         portName: '/dev/ttyUSB1',
         manufacturer: 'KOHTO',
@@ -762,15 +765,16 @@ describe('SettingsConnectionTab', () => {
       });
 
       await waitFor(() => {
-        expect(screen.getByTestId('selected-port')).toHaveTextContent('/dev/ttyUSB1');
+        expect(screen.getByTestId('selected-port')).toBeEmptyDOMElement();
       });
 
-      expect(screen.getByText('Connect')).not.toBeDisabled();
+      expect(screen.getByText('Connect')).toBeDisabled();
     });
 
     it('keeps the user-selected port when the port list refreshes', async () => {
       mockGetConnectionSettings.mockResolvedValueOnce({
         portName: '/dev/ttyUSB1',
+        serialNumber: 'DEF456',
         manufacturer: 'KOHTO',
         deviceId: 'MT201',
       });

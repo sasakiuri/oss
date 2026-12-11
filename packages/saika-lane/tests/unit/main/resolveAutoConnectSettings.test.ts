@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { resolveAutoConnectSettings } from '@/main/resolveAutoConnectSettings';
 
 describe('resolveAutoConnectSettings', () => {
-  it('backfills USB identity fields from the matched port for migrated settings', () => {
+  it('requires explicit selection when a migrated registration has no individual identity', () => {
     const result = resolveAutoConnectSettings(
       {
         portName: 'COM3',
@@ -21,23 +21,7 @@ describe('resolveAutoConnectSettings', () => {
       ],
     );
 
-    expect(result).toEqual({
-      settings: {
-        portName: 'COM3',
-        manufacturer: 'KOHTO',
-        deviceId: 'MT201',
-        serialNumber: 'ABC123',
-        vendorId: '0403',
-        productId: '6001',
-      },
-      resolvedPort: {
-        portName: 'COM3',
-        matchedBy: 'portName',
-      },
-      portNameChanged: false,
-      identityUpdated: true,
-      shouldPersist: true,
-    });
+    expect(result).toBeNull();
   });
 
   it('does not request persistence when the resolved settings already match the saved identity', () => {
@@ -66,7 +50,7 @@ describe('resolveAutoConnectSettings', () => {
     });
   });
 
-  it('keeps auto-connect enabled when the same port still matches vendor/product but no longer reports a serial number', () => {
+  it('leaves auto-connect disabled when the registered serial is missing', () => {
     const result = resolveAutoConnectSettings(
       {
         portName: '/dev/ttyUSB0',
@@ -85,26 +69,10 @@ describe('resolveAutoConnectSettings', () => {
       ],
     );
 
-    expect(result).toEqual({
-      settings: {
-        portName: '/dev/ttyUSB0',
-        manufacturer: 'KOHTO',
-        deviceId: 'MT201',
-        serialNumber: 'ABC123',
-        vendorId: '0403',
-        productId: '6001',
-      },
-      resolvedPort: {
-        portName: '/dev/ttyUSB0',
-        matchedBy: 'portName',
-      },
-      portNameChanged: false,
-      identityUpdated: false,
-      shouldPersist: false,
-    });
+    expect(result).toBeNull();
   });
 
-  it('keeps auto-connect enabled when the exact saved port is still present but no longer reports any USB identity metadata', () => {
+  it('leaves auto-connect disabled when the saved port has no identity metadata', () => {
     const result = resolveAutoConnectSettings(
       {
         portName: '/dev/ttyUSB0',
@@ -121,22 +89,6 @@ describe('resolveAutoConnectSettings', () => {
       ],
     );
 
-    expect(result).toEqual({
-      settings: {
-        portName: '/dev/ttyUSB0',
-        manufacturer: 'KOHTO',
-        deviceId: 'MT201',
-        serialNumber: 'ABC123',
-        vendorId: '0403',
-        productId: '6001',
-      },
-      resolvedPort: {
-        portName: '/dev/ttyUSB0',
-        matchedBy: 'portName',
-      },
-      portNameChanged: false,
-      identityUpdated: false,
-      shouldPersist: false,
-    });
+    expect(result).toBeNull();
   });
 });
