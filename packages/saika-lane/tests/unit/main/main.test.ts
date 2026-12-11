@@ -21,7 +21,7 @@ interface SavedConnection {
 
 interface MainHarnessOptions {
   /** Ports reported by the startup USB scan. */
-  ports?: Array<{ path: string; vendorId?: string }>;
+  ports?: Array<{ path: string; vendorId?: string; serialNumber?: string }>;
   /** Legacy electron-store values read by the real settings store. */
   legacyStorage?: Record<string, unknown>;
   /** Replaces the settings store with one that returns this connection; omit to keep the real store. */
@@ -57,6 +57,7 @@ function setupMainHarness({
     ActiveRunStartup: class {
       callbacks: Array<() => Promise<void>> = [];
       afterReady = (callback: () => Promise<void>) => this.callbacks.push(callback);
+      timingReady = vi.fn();
       snapshot = async () => ({ status: 'READY' });
       restore = vi.fn(() => {
         const runAfterReady = () => {
@@ -211,7 +212,11 @@ describe('main.ts auto-connect regression', () => {
     { manufacturer: 'KOHTO', deviceId: 'BPT216', baudRate: 115200 },
     { manufacturer: 'DISAG', deviceId: 'DISAG_KT_RDT_ZIE_1_RIFLE', baudRate: 9600 },
   ])('waits for READY before auto-connecting $deviceId', async ({ manufacturer, deviceId, baudRate }) => {
-    setupMainHarness({ savedConnection: { portName: 'COM9', manufacturer, deviceId }, deferStartup: true });
+    setupMainHarness({
+      ports: [{ path: 'COM9', serialNumber: 'KNOWN' }],
+      savedConnection: { portName: 'COM9', manufacturer, deviceId, serialNumber: 'KNOWN' },
+      deferStartup: true,
+    });
     await startMain();
     await finishRendererLoad();
 
@@ -224,7 +229,7 @@ describe('main.ts auto-connect regression', () => {
   });
 });
 
-async function expectLegacyStorageAutoConnect(settingsDocument: string): Promise<void> {
+async function expectUnconfirmedLegacyPort(settingsDocument: string): Promise<void> {
   writeFileSync(join(userDataPath, 'settings.json'), settingsDocument, 'utf8');
   setupMainHarness({
     legacyStorage: { connectionSettings: { portName: 'COM9', manufacturer: 'KOHTO', deviceId: 'MT201' } },
@@ -232,17 +237,24 @@ async function expectLegacyStorageAutoConnect(settingsDocument: string): Promise
   await startMain();
   await finishRendererLoad();
 
-  await expectAutoConnect({ portName: 'COM9', manufacturer: 'KOHTO', deviceId: 'MT201' });
+  await vi.waitFor(() =>
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('could not be confirmed'),
+      'main',
+      expect.anything(),
+    ),
+  );
+  expect(commandExecute).not.toHaveBeenCalled();
 }
 
 describe('main.ts auto-connect with empty settings document', () => {
-  it('still attempts auto-connect from legacy storage when settings.json exists but lacks saved sections', () =>
-    expectLegacyStorageAutoConnect('{}\n'));
+  it('leaves an unverified legacy port disconnected when settings.json exists but lacks saved sections', () =>
+    expectUnconfirmedLegacyPort('{}\n'));
 });
 
 describe('main.ts auto-connect with partial settings document', () => {
-  it('still attempts auto-connect from legacy storage when the persisted connection section is incomplete', () =>
-    expectLegacyStorageAutoConnect(JSON.stringify({ connection: { portName: 'COM9' } }, null, 2)));
+  it('leaves an unverified legacy port disconnected when the persisted connection section is incomplete', () =>
+    expectUnconfirmedLegacyPort(JSON.stringify({ connection: { portName: 'COM9' } }, null, 2)));
 });
 
 describe('main.ts auto-connect with missing legacy manufacturer', () => {
@@ -266,7 +278,7 @@ describe('main.ts auto-connect with missing legacy manufacturer', () => {
 });
 
 describe('main.ts auto-connect with partial USB metadata', () => {
-  it('still attempts auto-connect when the saved port is present but only partial USB metadata is reported', async () => {
+  it('skips auto-connect when the saved port is present but only partial USB metadata is reported', async () => {
     setupMainHarness({
       ports: [{ path: 'COM9', vendorId: '0403' }],
       savedConnection: {
@@ -281,7 +293,14 @@ describe('main.ts auto-connect with partial USB metadata', () => {
     await startMain();
     await finishRendererLoad();
 
-    await expectAutoConnect({ portName: 'COM9', manufacturer: 'KOHTO', deviceId: 'MT201' });
+    await vi.waitFor(() =>
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('could not be confirmed'),
+        'main',
+        expect.anything(),
+      ),
+    );
+    expect(commandExecute).not.toHaveBeenCalled();
   });
 });
 

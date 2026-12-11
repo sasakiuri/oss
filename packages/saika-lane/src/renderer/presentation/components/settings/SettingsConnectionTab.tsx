@@ -31,7 +31,7 @@ export const SettingsConnectionTab: React.FC = () => {
 
   const isConnected = status === 'connected';
 
-  const [selectedPort, setSelectedPort] = useState('');
+  const [chosenPort, setChosenPort] = useState<string | null>(null);
   const [selectedManufacturer, setSelectedManufacturer] = useState<TargetManufacturer>('KOHTO');
   const [savedConnectionSettings, setSavedConnectionSettings] = useState<ConnectionSettingsDto | null>(null);
   const [pendingSavedDeviceId, setPendingSavedDeviceId] = useState<string | null>(null);
@@ -59,7 +59,11 @@ export const SettingsConnectionTab: React.FC = () => {
   // Ref to capture current manufacturer for mount-only effect
   const selectedManufacturerRef = useRef(selectedManufacturer);
   selectedManufacturerRef.current = selectedManufacturer;
-  const hasUserSelectedPortRef = useRef(false);
+  const restoredPort =
+    savedConnectionSettings && !isLoadingPorts && !portError
+      ? resolveSavedConnectionPort(savedConnectionSettings, ports)
+      : null;
+  const selectedPort = chosenPort ?? restoredPort?.portName ?? '';
 
   // Mount effect: fetch device list and restore saved connection settings
   useEffect(() => {
@@ -86,9 +90,6 @@ export const SettingsConnectionTab: React.FC = () => {
 
         setPendingSavedDeviceId(device?.id ?? null);
         setSavedConnectionSettings(settings);
-        if (settings.portName) {
-          setSelectedPort(settings.portName);
-        }
         setSelectedManufacturer(settings.manufacturer);
       } catch {
         // Settings restore failure is non-critical
@@ -96,7 +97,7 @@ export const SettingsConnectionTab: React.FC = () => {
     })();
 
     return () => controller.abort();
-  }, [fetchDevices, setSelectedPort, setSelectedManufacturer]);
+  }, [fetchDevices, setSelectedManufacturer]);
 
   useEffect(() => {
     if (pendingSavedDeviceId === null || isLoadingDevices || deviceOptions.length === 0) {
@@ -116,20 +117,9 @@ export const SettingsConnectionTab: React.FC = () => {
     setPendingSavedDeviceId(null);
   }, [deviceOptions, isLoadingDevices, pendingSavedDeviceId, selectedManufacturer, setSelectedDeviceId]);
 
-  useEffect(() => {
-    if (hasUserSelectedPortRef.current || isLoadingPorts || !savedConnectionSettings?.portName) {
-      return;
-    }
-
-    const resolvedPort = resolveSavedConnectionPort(savedConnectionSettings, ports);
-    const nextPort = resolvedPort?.portName ?? savedConnectionSettings.portName;
-    setSelectedPort((currentPort) => (currentPort === nextPort ? currentPort : nextPort));
-  }, [isLoadingPorts, ports, savedConnectionSettings]);
-
   const handlePortChange = useCallback(
     (value: string) => {
-      hasUserSelectedPortRef.current = true;
-      setSelectedPort(value);
+      setChosenPort(value);
       clearError();
     },
     [clearError],
@@ -203,21 +193,8 @@ export const SettingsConnectionTab: React.FC = () => {
     await disconnect();
   }, [disconnect]);
 
-  const isRestoredSavedPort = selectedPort !== '' && savedConnectionSettings?.portName === selectedPort;
-  const isSelectedPortAvailable =
-    selectedPort !== '' &&
-    (hasUserSelectedPortRef.current ||
-      isLoadingPorts ||
-      portError !== null ||
-      isRestoredSavedPort ||
-      ports.some((port) => port.path === selectedPort));
   const isConnectDisabled =
-    !!unsupportedProfile ||
-    !isSelectedPortAvailable ||
-    isConnecting ||
-    isLoadingDevices ||
-    !!deviceError ||
-    !selectedDevice;
+    !!unsupportedProfile || !selectedPort || isConnecting || isLoadingDevices || !!deviceError || !selectedDevice;
 
   return (
     <div className="flex flex-col gap-4 p-4">
