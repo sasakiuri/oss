@@ -34,6 +34,45 @@ function score(value, unit) {
   return { scale: tenths ? 'TENTHS' : unit === 'HIT_COUNT' ? 'HIT_COUNT' : 'INTEGER', value: number };
 }
 
+export function observationDisposition(policy, time) {
+  if (!Object.hasOwn(policy, 'observationDeadline')) return 'ACCEPTED';
+  const deadline = policy.observationDeadline;
+  if (!['INCLUSIVE', 'EXCLUSIVE', 'OFFICIAL_REVIEW'].includes(deadline?.boundary))
+    throw new Error('The archived observation deadline lacks its adopted boundary.');
+  validateRecord('Timestamp', deadline.fixedAt);
+  validateRecord('Id', deadline.clockModelId);
+  validateRecord('Id', deadline.clockEpoch);
+  if (
+    deadline.boundary === 'OFFICIAL_REVIEW' ||
+    time?.clockModelId !== deadline.clockModelId ||
+    time?.clockEpoch !== deadline.clockEpoch ||
+    time.uncertaintyMs == null ||
+    time.occurredAt == null
+  )
+    return 'HELD';
+  try {
+    validateRecord('Timestamp', time.occurredAt);
+    validateRecord('Counter', time.uncertaintyMs);
+  } catch (error) {
+    if (error.code === 'INVALID_RECORD') return 'HELD';
+    throw error;
+  }
+  const observedMs = Date.parse(time.occurredAt);
+  const cutoffMs = Date.parse(deadline.fixedAt);
+  if (!Number.isFinite(observedMs) || !Number.isFinite(cutoffMs)) return 'HELD';
+  // Both instants are UTC. A whole-millisecond uncertainty leaves the remaining fraction unchanged.
+  const tail = (utc) => (utc.split('.')[1] ?? '').slice(3, -1).replace(/0+$/, '');
+  const pointTail = tail(time.occurredAt);
+  const cutoffTail = tail(deadline.fixedAt);
+  const offset = BigInt(observedMs) - BigInt(cutoffMs);
+  const uncertainty = BigInt(time.uncertaintyMs);
+  const within = (ms) =>
+    ms < 0n ||
+    (ms === 0n && (pointTail < cutoffTail || (pointTail === cutoffTail && deadline.boundary === 'INCLUSIVE')));
+  if (within(offset + uncertainty)) return 'ACCEPTED';
+  return within(offset - uncertainty) ? 'HELD' : 'EXCLUDED';
+}
+
 export function assessArchivedObservation(db, identity, { decisionId, entryId, sourceDigest }) {
   const { decision, current, requireSource, papers } = readRulingPapers(
     db,
@@ -117,12 +156,20 @@ export function assessArchivedObservation(db, identity, { decisionId, entryId, s
   )
     throw new Error('The designated reading in the issued decision differs from the original return.');
   for (const reading of readings) requireSource(reading.profileDigest);
+  const disposition = observationDisposition(policy, original.observedTime);
+  const reasons = {
+    ACCEPTED: policy.observationDeadline
+      ? 'The signed observation falls within the deadline of the issued rule.'
+      : 'The issued rule designates the signed numerical return at its recorded precision.',
+    EXCLUDED: 'The signed observation falls outside the deadline of the issued rule.',
+    HELD: 'An official must review the observation time under the issued rule before adopting a score.',
+  };
   const assessment = validateRecord('AssessmentInput', {
-    disposition: 'ACCEPTED',
-    score: reported,
+    disposition,
+    score: disposition === 'ACCEPTED' ? reported : null,
     ruleFingerprint: decision.proposal.ruleManifestDigest,
     engineDigest,
-    reason: 'The issued rule designates the signed numerical return at its recorded precision.',
+    reason: reasons[disposition],
     evidenceRefs: [
       { kind: 'DEVICE_RECORD', digest: originalDigest },
       { kind: 'SOURCE_SNAPSHOT', digest: sourceDigest },

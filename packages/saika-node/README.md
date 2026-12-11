@@ -2156,6 +2156,17 @@ Any separately filed reading that claims to be the designated value must match t
 derived value, unit and adopted policy. The original numerical return itself is sufficient
 to reproduce an assessment when the ruling contains no separate transcription.
 
+If the adopted rule limits the observation time, include an `observationDeadline`
+in the policy with a UTC `fixedAt`, a `boundary` (`INCLUSIVE`, `EXCLUSIVE` or
+`OFFICIAL_REVIEW`), and UUIDs for the adopted `clockModelId` and `clockEpoch`.
+The signed original supplies `observedTime` with the same two identifiers, a UTC
+`occurredAt` and an `uncertaintyMs` counter string giving the error in either
+direction. The archive compares the entire interval with the cutoff. It accepts
+fully timely observations, excludes fully late ones, and holds uncertain times or
+incompatible clock references for official review. The `OFFICIAL_REVIEW` boundary
+holds every observation. Excluded and held observations retain the original return
+and have a null assessed score.
+
 ### Review filed equipment assessments
 
 To inspect the filed assessment of one equipment or software edition, run
