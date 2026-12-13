@@ -2140,7 +2140,7 @@ The archive writes `report/assessment.json` with the original observation, the r
 engine digests, the accepted integer or tenths value and the filed comparison readings.
 Keep the independently recorded ledger digest with the report.
 
-The issued rule must designate the device return. Its `calculationBundleDigest` identifies
+For a rule that designates the device return, `calculationBundleDigest` identifies
 an `application/vnd.saika.archived-display-policy+json` exhibit with
 `format: "saika-archived-display-policy-v1"`, the adopted `ruleRef`, `deviceId`,
 `outputRevision`, `originSourceId`, `streamId`, `sourceGeneration`, `unit`, and a
@@ -2156,9 +2156,29 @@ names the original file by `originalDigest` and carries its base64 DER ECDSA/SHA
 `entryId`, `observationId`, the five source identifiers in the policy,
 `bindingSegmentId`, `captureSeq`, `unit` and the original `displayValue` string.
 Use exactly one decimal place for tenths and integral digits for whole points or hits.
-Any separately filed reading that claims to be the designated value must match the
-derived value, unit and adopted policy. The original numerical return itself is sufficient
-to reproduce an assessment when the ruling contains no separate transcription.
+When the rule designates the device return, any transcription of that return must
+match the derived value, unit and adopted policy. The signed original alone suffices
+when the ruling contains no separate transcription.
+
+For a `NATIVE_VERIFIED` ruling, file a consistent `FiledResultReading` for this
+entry and capture, in tenths of a point, with the adopted policy as its profile.
+The assessment checks the archived interpretation and selects the filed calculation.
+It preserves the device value in `reported`. The policy uses
+`application/vnd.saika.archived-calculation-policy+json` and
+`format: "saika-archived-calculation-policy-v1"`. In addition to the display
+policy fields, include the following evidence in the frozen case.
+
+- The policy and signed original declare `coordinateUnit` (`MICROMETRE` or
+  `TENTH_MM`) and `axes` (`RIGHT_UP` or `RIGHT_DOWN`). The original gives the
+  integer pair `position`. The capture data records `interpretedMicrometres`
+  in the right/up convention used for the filed calculation.
+- The policy pins the publisher's reference file by `fixtureDigest` and
+  `fixtureSignature`, using the same signature format and public key as the original.
+  File it as `application/vnd.saika.archive-coordinate-fixture+json`. It identifies
+  the same `deviceId`, `outputRevision`, `sourceGeneration`, coordinate unit and axes,
+  with `capability: "ARCHIVED_COORDINATES"`. Its `samples` pair each `encoded`
+  value with its `expectedMicrometres`. All pairs must agree and cover all four
+  quadrants. Invalid or missing evidence prevents export of the assessment.
 
 If the adopted rule limits the observation time, include an `observationDeadline`
 in the policy with a UTC `fixedAt`, a `boundary` (`INCLUSIVE`, `EXCLUSIVE` or

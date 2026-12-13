@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
-import { observationDisposition } from '../src/archive-observation-assessment.mjs';
+import { observationDisposition, verifyArchiveEdition } from '../src/archive-observation-assessment.mjs';
 
 const clock = { clockModelId: randomUUID(), clockEpoch: randomUUID() };
 const fixedAt = '2026-10-01T00:00:00.000001Z';
@@ -40,4 +40,34 @@ test('unknown or unrelated timing evidence cannot produce a score under a deadli
   assert.equal(observationDisposition({}, undefined), 'ACCEPTED');
   assert.throws(() => observationDisposition({ observationDeadline: null }, valid), /adopted boundary/);
   assert.throws(() => observationDisposition(deadline('UNKNOWN'), valid), /adopted boundary/);
+});
+
+test('a new file edition needs its own coordinate capability and four distinct verified quadrants', () => {
+  const layout = { coordinateUnit: 'TENTH_MM', axes: 'RIGHT_DOWN' };
+  const policy = { ...layout, deviceId: 'Archive', outputRevision: 'B', sourceGeneration: randomUUID() };
+  const original = { ...policy, position: [12, -7] };
+  const samples = [
+    { encoded: [4, -2], expectedMicrometres: [400, 200] },
+    { encoded: [-8, -3], expectedMicrometres: [-800, 300] },
+    { encoded: [-3, 7], expectedMicrometres: [-300, -700] },
+    { encoded: [9, 4], expectedMicrometres: [900, -400] },
+  ];
+  const fixture = { ...policy, capability: 'ARCHIVED_COORDINATES', samples };
+  const check = (testFile, raw = original) => verifyArchiveEdition(policy, raw, testFile);
+  assert.deepEqual(check(fixture), [1200, 700]);
+  for (const changed of [
+    { outputRevision: 'A' },
+    { deviceId: 'Unrelated' },
+    { sourceGeneration: randomUUID() },
+    { coordinateUnit: 'MICROMETRE' },
+    { axes: 'RIGHT_UP' },
+    { capability: 'NUMERICAL_ONLY' },
+    { samples: samples.slice(0, 3) },
+    { samples: [...samples.slice(0, 3), samples[0]] },
+    { samples: [...samples, { ...samples[0], encoded: [4, 2] }] },
+    { samples: [...samples, { encoded: [0, 0], expectedMicrometres: [0, 0] }] },
+  ])
+    assert.throws(() => check({ ...fixture, ...changed }), /edition|fixture|quadrant/);
+  assert.throws(() => check(fixture, { ...original, axes: 'RIGHT_UP' }), /edition/);
+  assert.throws(() => check(fixture, { ...original, position: [Number.MAX_SAFE_INTEGER, 3] }), /coordinate/);
 });
