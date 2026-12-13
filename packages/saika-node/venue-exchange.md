@@ -148,6 +148,41 @@ The writer keeps full commit synchronization throughout.
 
 ## Simulator originals
 
+### Shared file input
+
+For a single personal score file shared by several virtual stations, use
+`solo.mjs init personal --shared --person NAME --device NAME`. Move the new
+`personal/registry` directory to a private location for the registrar. Keep
+each signing key with its own database. This mode works only with personal
+simulator files. It excludes source replacement and broker exchange.
+
+Pass a v3 JSON command to `simulator-registry.mjs submit REGISTRY command.json`.
+For each returned `packet`, save just that object and submit the file through
+`solo.mjs submit personal packet.json`. Send the full output of
+`solo.mjs receipt personal RECEIPT_ID` back to the registrar, who runs
+`simulator-registry.mjs receive REGISTRY receipt.json`. If a reply goes missing,
+use `query REGISTRY COMMAND_ID` to request a signed reading. Submit the original
+command again to redeliver a pending change. Use `inspect REGISTRY` to see the
+current state. A recovery hold requires reconciling both copies.
+
+1. Use `ClaimResource` with the source instance as both resource and target,
+   the chosen cell, and generation `"1"` for the first assignment. Exchange
+   both the initial query and the assignment. Wait for `CONFIRMED`.
+2. For `ConfirmBinding`, the target is the virtual station UUID. Copy
+   `claimId`, `segment`, `receiptId` and `bindingRevision` from `receipt.head`
+   into `payload.claimId`, `payload.bindingSegment`, `payload.captureAckId`
+   and `expectedControlRevision`. Exchange the packet. Each score file needs
+   the `claimId`, `cellId` and `stationId` from `solo.mjs history personal`'s
+   `current` entry. Sequence numbers continue across station changes.
+3. Use the claim ID as the target for `BeginResourceRelease` and
+   `ConfirmResourceReleased`. Supply the current claim ID, epoch and revision
+   for each command. Include the reason in the first command. Resolve missing
+   sequence numbers and exchange the release packet. Copy the two arrays
+   from the registrar's returned `evidence` into the confirmation payload.
+   Only a released file can be assigned to the next generation.
+
+### Separate recorder and history
+
 A personal simulator can keep its capture journal and its history on two computers. Initialize the personal profile on each computer. Keep each installation's own profile ID, Node ID, owner epoch, database, TLS key and signing key. Copy the enrolled workspace, meet, person, device, segment, binding, cell and attempt IDs from the capture profile into the new receiver configuration before its first start. The receiver needs an empty personal ledger.
 
 Set `simulatorExchange` in each `node.json` to its local exchange configuration file. Use the broker, certificates and Ed25519 peer keys described above. The exchange's store epoch must match the local owner epoch. Register exactly one peer. On the capture computer set `sendSimulatorSamples: true` and `receiveSimulatorSamples: false`. Reverse those values on the receiver. Keep the exchange configuration with its ledger after enrollment.
