@@ -182,6 +182,24 @@ Read the cell revision or venue revision from the view. Within a period,
 the archive format and the expected cell revision. Resubmit identical requests
 with their original command IDs to retrieve their receipts.
 
+For score categories filed separately, replace the inline entries on the
+paper with `sheet` containing `sourceId`, `meetId` and the canonical `digest`
+of a file containing `sourceId`, `planId` and `entries`. Use the name
+`SOURCE_ID.json` in the private replay directory. The source must match
+the archived score frames. Use `serve DIRECTORY` for one local review session.
+The first JSON line identifies the process. Send one command per line on
+stdin and read one receipt per line on stdout. Preparation and opening must
+use the same process. These commands only open archived score sheets.
+There is no connection to live services.
+
+`FileScoreChange` accepts a reviewer-signed report naming the plan and
+either a cancelled run with its decision ID or an updated selection assessment.
+For a selection, the plan pins the scope, publication, edition, source cut,
+filed list digest and original result revisions. A correction after opening
+keeps the original scores available for review. For an incident reported
+during the review, set `onReceipt` on its case requirement. The hold begins
+when the first case record arrives.
+
 ### Shared file input
 
 For a single personal score file shared by several virtual stations, use

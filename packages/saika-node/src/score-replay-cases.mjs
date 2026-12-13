@@ -25,6 +25,7 @@ function record(db, id) {
 export function waitingFor(db, paper) {
   return (paper.cases ?? []).filter((row) => {
     const filed = record(db, row.caseId);
+    if (!filed && row.onReceipt === true) return false;
     const notice = filed?.notice;
     return !(
       filed?.entry.lifecycle === 'CLOSED' &&
