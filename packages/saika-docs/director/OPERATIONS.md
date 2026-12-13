@@ -363,6 +363,8 @@ node packages/saika-node/src/archive.mjs compare-filed-readings ARCHIVE DECISION
 
 照合には、裁定を出した時点の大会規則を使います。「authority」は、その規則が採用する値の出所です。「designated」にはその出所の報告値、「readings」には比較用の報告値も載ります。「MEASURES_DIFFER」は、単位または評価基準の資料が異なるため、数値をそのまま比較できないことを示します。「REPORTED_VALUES_DIFFER」の場合は原資料と裁定を照合してください。
 
+大会規則が再計算値を採用する場合、採点票の計算資料を裁定時の規則と照合します。得点が一致していても、計算資料の版が異なれば「DESIGNATED_PROFILE_MISMATCH」と表示します。「calculationBundleDigest」で裁定時の資料を確認できます。
+
 終結した案件で、機器が報告した得点を再確認するには、裁定 ID、選手のエントリー ID、観測原票のダイジェストを指定します。
 
 ```sh

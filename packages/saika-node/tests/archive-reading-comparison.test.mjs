@@ -13,7 +13,9 @@ test('the issued source remains designated when a comparison reports a different
     designated: [device],
     readings: records,
   });
-  assert.deepEqual(compareFiledReadings('NATIVE_VERIFIED', records).designated, [independent]);
+  assert.deepEqual(compareFiledReadings('NATIVE_VERIFIED', records, independent.profileDigest).designated, [
+    independent,
+  ]);
   assert.equal(compareFiledReadings('MANUAL_ADJUDICATED', records).state, 'DESIGNATED_READING_MISSING');
 });
 
@@ -33,4 +35,13 @@ test('distinct measures and conflicting reports from the designated source requi
     compareFiledReadings('DEVICE_REPORTED', [device, { ...independent, value: '101' }]).state,
     'REPORTED_VALUES_AGREE',
   );
+});
+
+test('agreeing native and independent readings still require the calculation profile adopted for that ruling', () => {
+  const papers = [independent, { ...device, value: independent.value }];
+  const adopted = compareFiledReadings('NATIVE_VERIFIED', papers, independent.profileDigest);
+  assert.equal(adopted.state, 'REPORTED_VALUES_AGREE');
+  const superseded = compareFiledReadings('NATIVE_VERIFIED', papers, 'new-profile');
+  assert.equal(superseded.state, 'DESIGNATED_PROFILE_MISMATCH');
+  assert.deepEqual(superseded.readings, papers);
 });

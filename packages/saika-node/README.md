@@ -2122,6 +2122,10 @@ filed values, their provenance and whether they agree. Exit status 2 calls for r
 including when the designated source is missing, no comparison source was filed,
 or the filed profiles or units differ.
 
+When the rule designates a native calculation, the report includes its adopted
+`calculationBundleDigest`. A designated reading that cites a different profile
+returns `DESIGNATED_PROFILE_MISMATCH` and exit status 2, even when the values agree.
+
 Attach each `FiledResultReading` as `application/vnd.saika.filed-result-reading+json`.
 Give its `entryId`, original `sourceDigest`, reported `method`, evaluation
 `profileDigest`, `unit` and decimal-string `value`. Include the reading, original and
