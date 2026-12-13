@@ -148,6 +148,40 @@ The writer keeps full commit synchronization throughout.
 
 ## Simulator originals
 
+### Reviewing recorded scores
+
+Use the offline JSON API in `score-replay.mjs` for a simulation with a fixed
+set of score sheets. It writes a separate SQLite file and has no venue connection.
+Import with `import DIRECTORY ARCHIVE.json`, inspect with `view DIRECTORY`,
+and pass one JSON object per `submit DIRECTORY` on stdin or use an additional
+file argument. Keep each directory private. Verify the reviewer's public key
+independently before importing. Signatures establish consistency with that key.
+
+The archive contains `format: "saika.score-replay.v1"`, `workspaceId`, `venueId`,
+`reviewerKey` (base64 Ed25519 SPKI) and `plans`. Each plan includes numeric
+score `frames`, a `paper` and a base64 Ed25519 `signature` of its canonical v3
+paper bytes. Use integers for scores in a consistent unit. Each frame identifies
+a single source, subject and generation, an increasing revision, the group phase
+and participants with their original observation IDs, modes and recording status.
+
+The paper repeats both archive IDs and identifies a unique cell, plan, run,
+policy and lifecycle epoch. Its `frames` are the ordered canonical frame digests.
+Each `steps` item has a unique `stepId` and a zero-based `first` frame index.
+A repeat also names an earlier `recoveryOf` and a reason. Each `entries` item
+binds one `observationId` to a `participantId` and an `allowedMode` of
+`match` or `sighting`. Unmatched observations require review. Optional `cases`
+identify the participant, attempt and individual case for a shared review.
+
+Use the v3 command envelopes for `CreateCell`, `RequestStop`, `ClearStop`,
+`EndStep` and `AdvanceStep`. Target the cell, or the venue for a shared stop.
+Read the cell revision or venue revision from the view. Within a period,
+`NextFrame` takes the current `frameDigest`. For a pending case,
+`FileCaseReview` takes a signed `report` with the plan ID, procedure case
+`entry` and decision status `notice` (null while pending). Include its
+`signature` next to the report. Both local operations require the same envelope,
+the archive format and the expected cell revision. Resubmit identical requests
+with their original command IDs to retrieve their receipts.
+
 ### Shared file input
 
 For a single personal score file shared by several virtual stations, use
