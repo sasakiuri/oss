@@ -37,6 +37,12 @@ import { openSpectatorClock, readSpectatorRun, spectatorClockFormat, successorTi
 import { fileSourceChange, openSourceChanges, readSoloSources, resolveSampleBinding } from './solo-source-changes.mjs';
 
 import { spectatorEditions } from './spectator-rule-editions.mjs';
+import {
+  claimFormat,
+  enrollSharedSimulator,
+  openSimulatorClaims,
+  sharedSimulatorSources,
+} from './simulator-registry.mjs';
 
 const maxOriginal = 64 * 1024;
 const sourceFormat = 'saika.solo.simulator.v1';
@@ -73,7 +79,7 @@ function writeNewFile(filename, bytes) {
   }
 }
 
-function initialize(dir, person, device, prior) {
+function initialize(dir, person, device, prior, shared = false) {
   const personName = label(person),
     deviceName = label(device);
   const config = {
@@ -101,6 +107,7 @@ function initialize(dir, person, device, prior) {
   mkdirSync(dir, { mode: 0o700 });
   mkdirSync(join(dir, 'inbox'), { mode: 0o700 });
   mkdirSync(join(dir, 'rejected'), { mode: 0o700 });
+  if (shared) config.sharedSource = enrollSharedSimulator(dir, config, writeNewFile);
   if (prior) {
     const { timing } = prior;
     if (timing.selection) writeNewFile(join(dir, 'adopted-rule.json'), timing.selection.bytes);
@@ -123,7 +130,12 @@ function initialize(dir, person, device, prior) {
     };
   }
   writeNewFile(join(dir, 'node.json'), JSON.stringify(config, null, 2) + '\n');
-  return { configuration: join(dir, 'node.json'), person: config.person, device: config.device };
+  return {
+    configuration: join(dir, 'node.json'),
+    person: config.person,
+    device: config.device,
+    ...(shared && { registry: join(dir, 'registry'), workspaceId: config.workspaceId, cellId: config.cellId }),
+  };
 }
 
 function readProfile(config) {
@@ -146,6 +158,7 @@ function readProfile(config) {
   });
   return {
     profileId: validateRecord('Id', config.profileId),
+    ...(config.sharedSource && { enrollment: transportDigest(config.sharedSource) }),
     cellId: validateRecord('Id', config.cellId),
     person,
     device,
@@ -258,7 +271,7 @@ function applyContiguousHistory(db, profile) {
     cursor++;
 }
 
-function receive(db, config, profile, id, bytes, venue, clock, replacement) {
+function receive(db, config, profile, id, bytes, venue, clock, claims, replacement) {
   const previous = db.prepare('SELECT digest FROM solo_deliveries WHERE id=?').get(id),
     digest = digestBytes(bytes);
   if (previous) {
@@ -272,17 +285,23 @@ function receive(db, config, profile, id, bytes, venue, clock, replacement) {
     try {
       const sample = parseOriginal(bytes);
       if (replacement) {
+        if (claims) throw new ApiError(409, 'SHARED_SIMULATOR_BINDING_FIXED');
         if (!fileSourceChange(db, config, profile, sample, bytes, digest)) code = 'DUPLICATE';
+      } else if (claims && sample?.format === claimFormat) {
+        claims.apply(id, sample);
       } else if (clock && sample?.format === spectatorClockFormat) {
         if (!clock(sample, bytes, digest)) code = 'DUPLICATE';
       } else {
         const binding = resolveSampleBinding(db, profile, sample);
+        const allocation = claims?.owner(sample);
+        if (allocation) binding.segment = allocation.segment;
         const record = capture(binding, config.workspaceId, bytes, sample);
+        const owner = allocation ? { ...profile, cellId: allocation.ownerCellId } : profile;
         event = record.eventId;
         if (venue && !venue.sending) throw new ApiError(403, 'REGISTERED_CAPTURE_REQUIRED');
         const fresh = saveOriginal(db, record, bytes, binding.offset);
         if (fresh && venue) enqueueSimulator(venue, record, bytes);
-        if (!venue) applyContiguousHistory(db, profile);
+        if (!venue) applyContiguousHistory(db, owner);
         if (!fresh) code = 'DUPLICATE';
       }
     } catch (error) {
@@ -453,7 +472,7 @@ export function startSolo(config, configFile) {
   const profile = readProfile(config),
     base = dirname(resolve(configFile)),
     inbox = join(base, 'inbox');
-  let store, venue, exchange, clock;
+  let store, venue, exchange, clock, claims;
   try {
     store = new NodeStore({
       workspaceId: config.workspaceId,
@@ -466,6 +485,7 @@ export function startSolo(config, configFile) {
     });
     openCell(store.db, profile);
     openSourceChanges(store.db);
+    claims = openSimulatorClaims(store.db, config, base);
     clock = openSpectatorClock(store.db, config, base);
     venue = openSimulatorExchange(store.db, config, profile, base);
     rmSync(unavailableMarker(base), { force: true });
@@ -487,7 +507,7 @@ export function startSolo(config, configFile) {
         let bytes;
         try {
           bytes = readOriginal(file);
-          receive(store.db, config, profile, id, bytes, venue, clock, Boolean(match[2]));
+          receive(store.db, config, profile, id, bytes, venue, clock, claims, Boolean(match[2]));
         } catch (error) {
           if (bytes && storageFailure(error)) {
             console.error(JSON.stringify(faultReceipt(id, bytes)));
@@ -537,16 +557,20 @@ function inspect(config, base, after, receipt, action, requestedEdition) {
     const profile = JSON.parse(db.prepare('SELECT identity FROM solo_profile WHERE singleton=1').get().identity);
     if (authorityPayloadDigest(profile) !== authorityPayloadDigest(readProfile(config)))
       throw new Error('Personal profile differs from the ledger.');
-    if (action === 'sources') return readSoloSources(db, profile);
+    if (action === 'sources')
+      return profile.enrollment ? sharedSimulatorSources(db, profile) : readSoloSources(db, profile);
     if (action === 'clock-run') return readSpectatorRun(db);
     if (action === 'clock-editions') return spectatorEditions(db);
     if (action === 'next-meet') return successorTiming(db, config, base, requestedEdition);
-    if (receipt)
-      return (
-        db.prepare('SELECT * FROM solo_deliveries WHERE id=?').get(validateRecord('Id', receipt)) ?? {
-          outcome: 'PENDING',
-        }
-      );
+    if (receipt) {
+      const saved = db.prepare('SELECT * FROM solo_deliveries WHERE id=?').get(validateRecord('Id', receipt));
+      if (!saved) return { outcome: 'PENDING' };
+      if (profile.enrollment) {
+        const row = db.prepare('SELECT response FROM simulator_claim_receipts WHERE delivery=?').get(receipt);
+        if (row) return { ...saved, response: JSON.parse(row.response) };
+      }
+      return saved;
+    }
     const rotated =
       db.prepare("SELECT 1 FROM sqlite_schema WHERE name='solo_source_changes'").get() &&
       db.prepare('SELECT 1 FROM solo_source_changes LIMIT 1').get();
@@ -557,7 +581,16 @@ function inspect(config, base, after, receipt, action, requestedEdition) {
       WHERE h.seq>CAST(? AS INTEGER) ORDER BY h.seq LIMIT 100`,
       )
       .all(validateRecord('Counter', after));
-    return { profile, history: rows.map((row) => ({ ...row, record: JSON.parse(row.record) })) };
+    const assignments = profile.enrollment ? sharedSimulatorSources(db, profile) : null;
+    const latest = assignments?.at(-1);
+    const current = latest && !latest.finalSeq ? latest : null;
+    return {
+      profile: assignments
+        ? { ...profile, cellId: current?.cellId ?? null, segment: current?.segment ?? null }
+        : profile,
+      ...(assignments && { current, assignments }),
+      history: rows.map((row) => ({ ...row, record: JSON.parse(row.record) })),
+    };
   } finally {
     db.close();
   }
@@ -608,12 +641,13 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       device: { type: 'string' },
       after: { type: 'string', default: '0' },
       edition: { type: 'string' },
+      shared: { type: 'boolean' },
     },
   });
   if (!directory) throw new Error('Supply the personal profile directory.');
   const dir = resolve(directory);
   let result;
-  if (action === 'init') result = initialize(dir, values.person, values.device);
+  if (action === 'init') result = initialize(dir, values.person, values.device, undefined, values.shared);
   else {
     const config = JSON.parse(readFileSync(join(dir, 'node.json'), 'utf8'));
     readProfile(config);
