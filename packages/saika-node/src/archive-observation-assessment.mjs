@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { createHash, createPublicKey, verify } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { isDeepStrictEqual } from 'node:util';
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { compareFiledReadings } from './archive-reading-comparison.mjs';
 import { readRulingPapers } from './archive-ruling-papers.mjs';
@@ -17,6 +18,68 @@ function readExhibit(requireSource, key, type) {
   const bytes = Buffer.concat([...file.chunks]);
   if (digest(bytes) !== key) throw new Error('The assessment exhibit differs from its filed digest.');
   return bytes;
+}
+
+function verifySignature(key, bytes, signature) {
+  if (typeof signature !== 'string') throw new Error('The archived source signature is missing.');
+  const sig = Buffer.from(signature, 'base64');
+  return sig.toString('base64') === signature && verify('sha256', bytes, key, sig);
+}
+
+// Only the frozen file format is interpreted here. Both axes and the scale must
+// reproduce the publisher's reference data exactly, including signs.
+export function verifyArchiveEdition(policy, original, fixture) {
+  const fields = ['deviceId', 'outputRevision', 'sourceGeneration', 'coordinateUnit', 'axes'];
+  if (
+    fields.some((field) => fixture[field] !== policy[field] || original[field] !== policy[field]) ||
+    fixture.capability !== 'ARCHIVED_COORDINATES' ||
+    !['MICROMETRE', 'TENTH_MM'].includes(policy.coordinateUnit) ||
+    !['RIGHT_UP', 'RIGHT_DOWN'].includes(policy.axes)
+  )
+    throw new Error('The archived source edition or coordinate capability is unconfirmed.');
+  const scale = policy.coordinateUnit === 'TENTH_MM' ? 100 : 1;
+  function decode(pair) {
+    if (!Array.isArray(pair) || pair.length !== 2 || !pair.every(Number.isSafeInteger))
+      throw new Error('Invalid archived coordinate pair.');
+    const [x, y] = pair;
+    const point = [x * scale, (policy.axes === 'RIGHT_DOWN' ? -y : y) * scale];
+    if (!point.every(Number.isSafeInteger)) throw new Error('The archived coordinate exceeds the supported precision.');
+    return point.map((value) => value || 0);
+  }
+  if (!Array.isArray(fixture.samples)) throw new Error('Missing archived edition fixture.');
+  const quadrants = new Set();
+  for (const sample of fixture.samples) {
+    const point = decode(sample.encoded);
+    if (point.includes(0) || !isDeepStrictEqual(point, sample.expectedMicrometres))
+      throw new Error('The archived edition fixture differs from its reference data.');
+    quadrants.add(Math.sign(point[0]) + '/' + Math.sign(point[1]));
+  }
+  if (quadrants.size !== 4) throw new Error('The archived edition fixture lacks a verified quadrant.');
+  return decode(original.position);
+}
+
+function nativeReading(requireSource, policy, original, capture, key, comparison, policyDigest) {
+  const fixture = readExhibit(
+    requireSource,
+    policy.fixtureDigest,
+    'application/vnd.saika.archive-coordinate-fixture+json',
+  );
+  if (!verifySignature(key, fixture, policy.fixtureSignature))
+    throw new Error('The archived edition fixture signature is invalid.');
+  const interpreted = verifyArchiveEdition(policy, original, parseWireJson(fixture));
+  if (!isDeepStrictEqual(interpreted, capture.data.interpretedMicrometres))
+    throw new Error('The filed interpretation differs from the verified source edition.');
+  const [first] = comparison.designated;
+  if (
+    !first ||
+    comparison.designated.some(
+      (r) => r.profileDigest !== policyDigest || r.unit !== policy.unit || r.value !== first.value,
+    )
+  )
+    throw new Error('A consistent filed recalculation under the adopted edition is required.');
+  const value = Number(first.value);
+  if (!Number.isSafeInteger(value)) throw new Error('The filed calculation exceeds the assessment range.');
+  return { scale: 'TENTHS', value };
 }
 
 // The source is a signed, archived numerical return. The display precision is part of the adopted policy.
@@ -90,14 +153,17 @@ export function assessArchivedObservation(db, identity, { decisionId, entryId, s
   if (!current || closed?.lifecycle !== 'CLOSED')
     throw new Error('Select the current issued decision in a closed case.');
   const { manifest } = resolveIssuedProcedure(db, identity.workspaceId, identity.meetId, decision);
-  if (manifest.scoreAuthority !== 'DEVICE_REPORTED')
+  const native = manifest.scoreAuthority === 'NATIVE_VERIFIED';
+  if (!native && manifest.scoreAuthority !== 'DEVICE_REPORTED')
     throw new Error('The issued rule does not designate the device return.');
   const policyDigest = manifest.calculationBundleDigest;
+  const policyType = native ? 'archived-calculation-policy' : 'archived-display-policy';
   const policy = parseWireJson(
-    readExhibit(requireSource, policyDigest, 'application/vnd.saika.archived-display-policy+json'),
+    readExhibit(requireSource, policyDigest, 'application/vnd.saika.' + policyType + '+json'),
   );
   if (
-    policy.format !== 'saika-archived-display-policy-v1' ||
+    policy.format !== 'saika-' + policyType + '-v1' ||
+    (native && policy.unit !== 'TENTH_POINTS') ||
     !isAdoptedRuleRef(manifest, validateRecord('RuleRef', policy.ruleRef)) ||
     ![policy.deviceId, policy.outputRevision].every((s) => typeof s === 'string' && s.trim())
   )
@@ -121,15 +187,9 @@ export function assessArchivedObservation(db, identity, { decisionId, entryId, s
   const { originalDigest, signature } = capture.data;
   const bytes = readExhibit(requireSource, originalDigest, 'application/vnd.saika.archived-display-return+json');
   const key = createPublicKey(policy.publicKey);
-  if (
-    key.asymmetricKeyType !== 'ec' ||
-    key.asymmetricKeyDetails?.namedCurve !== 'prime256v1' ||
-    typeof signature !== 'string'
-  )
+  if (key.asymmetricKeyType !== 'ec' || key.asymmetricKeyDetails?.namedCurve !== 'prime256v1')
     throw new Error('The archived display source requires its registered P-256 signature.');
-  const sig = Buffer.from(signature, 'base64');
-  if (sig.toString('base64') !== signature || !verify('sha256', bytes, key, sig))
-    throw new Error('The numerical return signature is invalid.');
+  if (!verifySignature(key, bytes, signature)) throw new Error('The numerical return signature is invalid.');
   const original = parseWireJson(bytes);
   if (
     original.workspaceId !== identity.workspaceId ||
@@ -148,25 +208,31 @@ export function assessArchivedObservation(db, identity, { decisionId, entryId, s
     throw new Error('The original return and the registered observation differ.');
   const reported = score(original.displayValue, original.unit);
   const readings = papers.filter((r) => r.entryId === entryId && r.sourceDigest === sourceDigest);
-  const comparison = compareFiledReadings(manifest.scoreAuthority, readings);
+  const comparison = compareFiledReadings(manifest.scoreAuthority, readings, policyDigest);
   if (
+    !native &&
     comparison.designated.some(
       (r) => r.profileDigest !== policyDigest || r.unit !== policy.unit || r.value !== String(reported.value),
     )
   )
     throw new Error('The designated reading in the issued decision differs from the original return.');
   for (const reading of readings) requireSource(reading.profileDigest);
+  const selected = native
+    ? nativeReading(requireSource, policy, original, capture, key, comparison, policyDigest)
+    : reported;
   const disposition = observationDisposition(policy, original.observedTime);
   const reasons = {
-    ACCEPTED: policy.observationDeadline
-      ? 'The signed observation falls within the deadline of the issued rule.'
-      : 'The issued rule designates the signed numerical return at its recorded precision.',
+    ACCEPTED: native
+      ? 'The issued rule designates the filed recalculation under the verified archive edition.'
+      : policy.observationDeadline
+        ? 'The signed observation falls within the deadline of the issued rule.'
+        : 'The issued rule designates the signed numerical return at its recorded precision.',
     EXCLUDED: 'The signed observation falls outside the deadline of the issued rule.',
     HELD: 'An official must review the observation time under the issued rule before adopting a score.',
   };
   const assessment = validateRecord('AssessmentInput', {
     disposition,
-    score: disposition === 'ACCEPTED' ? reported : null,
+    score: disposition === 'ACCEPTED' ? selected : null,
     ruleFingerprint: decision.proposal.ruleManifestDigest,
     engineDigest,
     reason: reasons[disposition],
@@ -174,6 +240,12 @@ export function assessArchivedObservation(db, identity, { decisionId, entryId, s
       { kind: 'DEVICE_RECORD', digest: originalDigest },
       { kind: 'SOURCE_SNAPSHOT', digest: sourceDigest },
       { kind: 'DOCUMENT', digest: policyDigest },
+      ...(native
+        ? [
+            { kind: 'DOCUMENT', digest: policy.fixtureDigest },
+            { kind: 'DOCUMENT', digest: comparison.designated[0].documentDigest },
+          ]
+        : []),
     ],
   });
   return {
@@ -190,6 +262,7 @@ export function assessArchivedObservation(db, identity, { decisionId, entryId, s
     capture,
     sourceDigest,
     comparison,
+    ...(native && { reported, fixtureDigest: policy.fixtureDigest }),
     assessment,
   };
 }
