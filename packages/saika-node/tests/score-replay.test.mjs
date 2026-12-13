@@ -3,11 +3,14 @@ import assert from 'node:assert/strict';
 import { randomUUID, sign, generateKeyPairSync } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { encodedKey } from '../src/venue-authority-fence.mjs';
 import { canonical, digest } from '../src/venue-sync/wire.mjs';
 import { createReplay, replayRequest, readReplay } from '../src/score-replay.mjs';
 
-function setup(t) {
+function setup(t, external = false) {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
   const workspaceId = randomUUID(),
@@ -42,6 +45,13 @@ function setup(t) {
     frames: frames.map(digest),
     entries: [{ participantId, observationId: shot.id, allowedMode: 'sighting' }],
   };
+  const session = { dir: mkdtempSync(join(tmpdir(), 'replay-')), bootId: randomUUID() };
+  t.after(() => rmSync(session.dir, { force: true, recursive: true }));
+  const sheet = { planId, sourceId: frame.sourceId, entries: paper.entries };
+  if (external) {
+    paper.sheet = { sourceId: sheet.sourceId, digest: digest(sheet), meetId: randomUUID() };
+    delete paper.entries;
+  }
   const plan = { frames, paper, signature: sign(null, canonical(paper), privateKey).toString('base64') };
   const register = () =>
     createReplay(db, {
@@ -61,14 +71,16 @@ function setup(t) {
     expiresAt: new Date(Date.now() + 60000).toISOString(),
     ...(revision !== undefined && { expectedControlRevision: String(revision) }),
   });
-  const send = (cmd) => replayRequest(db, Buffer.from(JSON.stringify(cmd)));
+  const send = (cmd) => replayRequest(db, Buffer.from(JSON.stringify(cmd)), session);
   return {
     register,
+    session,
+    sheet,
     plan,
     send,
     request,
     create: request('CreateCell', { planId, policyId }),
-    view: () => readReplay(db),
+    view: () => readReplay(db, session),
     cellId,
     venueId,
   };
@@ -152,4 +164,25 @@ test('the next score period needs the filed order and a closed predecessor', (t)
   const cell = view().cells[0];
   assert.equal(cell.stepId, steps[1].stepId);
   assert.deepEqual(cell.closed, [ended.saved]);
+});
+
+test('a signed external score sheet is required again before its first frame can be read', (t) => {
+  const { register, send, create, view, request, plan, session, sheet } = setup(t, true);
+  register();
+  send(create);
+  const initial = view().cells[0];
+  assert.equal(initial.state, 'PLANNED');
+  assert.deepEqual(initial.review, []);
+  const { runId, stepId, planDigest, lifecycleEpoch } = initial;
+  const args = { runId, stepId, planDigest, lifecycleEpoch };
+  const prepare = () => send(request('PrepareStep', args, initial.revision)).saved;
+  assert.equal(prepare().blockingConditions.length, 1);
+  writeFileSync(join(session.dir, plan.paper.sheet.sourceId + '.json'), JSON.stringify(sheet));
+  const ready = prepare();
+  assert.equal(ready.blockingConditions.length, 0);
+  const display = () =>
+    send(request('AuthorizeStep', { ...args, readinessToken: ready.readinessToken }, initial.revision));
+  rmSync(join(session.dir, plan.paper.sheet.sourceId + '.json'));
+  assert.equal(display().code, 'REPLAY_SCORE_SHEET_MISSING');
+  assert.deepEqual(view().cells[0].review, []);
 });
