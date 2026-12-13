@@ -7,6 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { waitingFor, fileCaseReview, reviewRequirements } from './score-replay-cases.mjs';
+import { reviewDay } from './score-replay-day.mjs';
 import { localLedgerPath } from './ledger-location.mjs';
 import { verificationKey } from './venue-authority-fence.mjs';
 import { canonical, digest } from './venue-sync/wire.mjs';
@@ -134,6 +135,7 @@ export function createReplay(db, archive) {
     CREATE TABLE replay_previews (token TEXT PRIMARY KEY, record TEXT NOT NULL) STRICT;
     CREATE TABLE replay_sheets (cell TEXT PRIMARY KEY, original TEXT NOT NULL, opened_by TEXT NOT NULL) STRICT;
     CREATE TABLE replay_changes (cell TEXT NOT NULL, record TEXT NOT NULL) STRICT;
+    CREATE TABLE replay_calendar (cell TEXT PRIMARY KEY, run TEXT UNIQUE, original TEXT NOT NULL, result TEXT NOT NULL) STRICT;
     CREATE TABLE replay_closed (step TEXT PRIMARY KEY, cell TEXT NOT NULL, record TEXT NOT NULL) STRICT;
     CREATE TABLE replay_stops (id TEXT PRIMARY KEY, scope TEXT NOT NULL, record TEXT NOT NULL, resolution TEXT) STRICT;
     CREATE TABLE replay_requests (id TEXT PRIMARY KEY, request TEXT NOT NULL, result TEXT NOT NULL) STRICT;`);
@@ -170,6 +172,11 @@ function cellView(db, archive, cell, session) {
   return {
     cellId: cell.id,
     planId: paper.planId,
+    ...(paper.window && {
+      dayReview: JSON.parse(
+        db.prepare('SELECT result FROM replay_calendar WHERE cell=?').get(cell.id)?.result ?? 'null',
+      ),
+    }),
     policyId: paper.policyId,
     planDigest: digest(paper),
     runId: paper.runId,
@@ -237,7 +244,7 @@ function apply(db, archive, command, session) {
     check(!stop, 'REPLAY_STOP_EXISTS');
     db.prepare('INSERT INTO replay_stops VALUES(?,?,?,NULL)').run(payload.stopId, targetId, JSON.stringify(payload));
     db.prepare(
-      "UPDATE replay_cells SET status=CASE WHEN status IN ('PLANNED','CANCELLED','ENDED') THEN status ELSE 'PAUSED' END,revision=revision+1 WHERE id=? OR ?",
+      "UPDATE replay_cells SET status=CASE WHEN status IN ('PLANNED','CANCELLED','ENDED','POSTPONED') THEN status ELSE 'PAUSED' END,revision=revision+1 WHERE id=? OR ?",
     ).run(targetId, Number(venue));
     return payload;
   }
@@ -255,6 +262,18 @@ function apply(db, archive, command, session) {
   if (paper.sheet && changes(db, paper)?.cancellation && payload.lifecycleEpoch === paper.lifecycleEpoch)
     throw new ApiError(409, 'REPLAY_STALE_EPOCH');
   check(expectedControlRevision === String(cell.revision), 'REPLAY_REVISION_CONFLICT');
+  if (['ContinueScoreReview', 'CreateResumptionRun'].includes(operation)) {
+    check(paper.sheet && paper.window, 'REPLAY_DAY_REQUIRED');
+    const status = sheetStatus(db, paper, session, activeStops(db, archive, targetId), waitingFor(db, paper));
+    if (status.issues.length) throw new ApiError(409, status.issues[0]);
+    return reviewDay(db, archive, paper, cell, command, session);
+  }
+  if (
+    paper.window &&
+    operation === 'ResumeStep' &&
+    !db.prepare('SELECT 1 FROM replay_calendar WHERE cell=?').get(cell.id)
+  )
+    throw new ApiError(409, 'REPLAY_DAY_REQUIRED');
   if (operation === 'FileScoreChange' && paper.sheet) return fileChange(db, archive, paper, command);
   if (['PrepareStep', 'AuthorizeStep', 'ResumeStep'].includes(operation)) {
     check(paper.sheet && session?.dir && session.bootId, 'REPLAY_EXTERNAL_SCORE_FILE_REQUIRED');
@@ -317,7 +336,7 @@ function apply(db, archive, command, session) {
 }
 function readReplayRequest(bytes) {
   const cmd = parseWireJson(bytes);
-  if (!['NextFrame', 'FileCaseReview', 'FileScoreChange'].includes(cmd.operation)) {
+  if (!['NextFrame', 'FileCaseReview', 'FileScoreChange', 'ContinueScoreReview'].includes(cmd.operation)) {
     const request = readCommand(bytes);
     check(
       [
@@ -325,6 +344,7 @@ function readReplayRequest(bytes) {
         'RequestStop',
         'ClearStop',
         'AdvanceStep',
+        'CreateResumptionRun',
         'EndStep',
         'PrepareStep',
         'AuthorizeStep',

@@ -200,6 +200,23 @@ keeps the original scores available for review. For an incident reported
 during the review, set `onReceipt` on its case requirement. The hold begins
 when the first case record arrives.
 
+For a terminal view of several imported venues, pass their directories to
+`score-replay-desk.mjs`. Each cell with a separate sheet has a tab. Switching
+tabs discards both the pending preview and its confirmation. Compare the
+venue, workspace, cell, run, step and plan on the selected tab before opening
+the record. Use Q to exit.
+
+For a deferred review, put the interruption timestamp, decision, appointment
+ID and generation, grant and principal IDs, manifest ID and digest in the
+signed paper's `window`. Supply `CELL_ID.day.json` with a signed `review` and
+its `signature`. The review identifies the original run and plan, source
+sheet, manifest, and the organizer's archived grant with its postponement
+record. The calendar check uses the archived UTC timestamps. Use
+`ContinueScoreReview` with the old run ID and decision ID for a `CONTINUE`
+review. For `NEW_RUN`, include the new planned run record and file
+`CreateResumptionRun`. This preserves the old scores and records the successor
+as a separate plan.
+
 ### Shared file input
 
 For a single personal score file shared by several virtual stations, use
