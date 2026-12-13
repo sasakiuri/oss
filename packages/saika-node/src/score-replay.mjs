@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
-import { verify } from 'node:crypto';
+import { randomUUID, verify } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createInterface } from 'node:readline';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
@@ -9,7 +10,15 @@ import { waitingFor, fileCaseReview, reviewRequirements } from './score-replay-c
 import { localLedgerPath } from './ledger-location.mjs';
 import { verificationKey } from './venue-authority-fence.mjs';
 import { canonical, digest } from './venue-sync/wire.mjs';
-import { ApiError, readCommand, validateRecord } from './wire.mjs';
+import {
+  validateExternalSheet,
+  changes,
+  fileChange,
+  filedSheet,
+  sheetStatus,
+  openScoreSheet,
+} from './score-replay-sheets.mjs';
+import { ApiError, problem, readCommand, validateRecord } from './wire.mjs';
 
 // A replay is a private copy of a finite, pre-recorded score archive. Its only
 // output is a review of those frames. It has no connection to a venue service.
@@ -96,7 +105,8 @@ export function createReplay(db, archive) {
       prior.add(step.stepId);
       stepIds.add(step.stepId);
     }
-    const entries = indexPaper(paper);
+    if (paper.sheet) validateExternalSheet(paper, frames[0]);
+    const entries = paper.sheet ? new Map() : indexPaper(paper);
     check(frames.length > 0 && frames.length === paper.frames.length, 'REPLAY_FRAME_COUNT');
     reviewRequirements(paper, frames);
     const first = frames[0];
@@ -121,6 +131,9 @@ export function createReplay(db, archive) {
     CREATE TABLE replay_archive (singleton INTEGER PRIMARY KEY CHECK(singleton=1), file TEXT NOT NULL, digest TEXT NOT NULL) STRICT;
     CREATE TABLE replay_cells (id TEXT PRIMARY KEY, status TEXT NOT NULL, position INTEGER NOT NULL, revision INTEGER NOT NULL) STRICT;
     CREATE TABLE replay_case_reviews (id TEXT PRIMARY KEY, report TEXT NOT NULL) STRICT;
+    CREATE TABLE replay_previews (token TEXT PRIMARY KEY, record TEXT NOT NULL) STRICT;
+    CREATE TABLE replay_sheets (cell TEXT PRIMARY KEY, original TEXT NOT NULL, opened_by TEXT NOT NULL) STRICT;
+    CREATE TABLE replay_changes (cell TEXT NOT NULL, record TEXT NOT NULL) STRICT;
     CREATE TABLE replay_closed (step TEXT PRIMARY KEY, cell TEXT NOT NULL, record TEXT NOT NULL) STRICT;
     CREATE TABLE replay_stops (id TEXT PRIMARY KEY, scope TEXT NOT NULL, record TEXT NOT NULL, resolution TEXT) STRICT;
     CREATE TABLE replay_requests (id TEXT PRIMARY KEY, request TEXT NOT NULL, result TEXT NOT NULL) STRICT;`);
@@ -147,16 +160,20 @@ function venueRevision(db, archive) {
 function stepAt(paper, cell) {
   return paper.steps.findLast((step) => step.first <= cell.position);
 }
-function cellView(db, archive, cell) {
+function cellView(db, archive, cell, session) {
   const { paper, frames } = archive.plans.find((p) => p.paper.cellId === cell.id);
   const frame = frames[cell.position];
+  const entries = paper.sheet ? filedSheet(db, paper) : paper;
+  const waiting = waitingFor(db, paper),
+    stops = activeStops(db, archive, cell.id);
+  const status = paper.sheet && sheetStatus(db, paper, session, stops, waiting);
   return {
     cellId: cell.id,
     planId: paper.planId,
     policyId: paper.policyId,
     planDigest: digest(paper),
     runId: paper.runId,
-    lifecycleEpoch: paper.lifecycleEpoch,
+    lifecycleEpoch: status?.change?.cancellation?.lifecycleEpoch ?? paper.lifecycleEpoch,
     stepId: stepAt(paper, cell).stepId,
     step: stepAt(paper, cell),
     closed: db
@@ -169,12 +186,18 @@ function cellView(db, archive, cell) {
     state: cell.status,
     frameDigest: paper.frames[cell.position],
     phase: frame.phase,
-    waitingFor: waitingFor(db, paper),
-    stops: activeStops(db, archive, cell.id),
-    review: review(frame, indexPaper(paper)),
+    waitingFor: waiting,
+    stops,
+    ...(status && {
+      scoreSource: paper.sheet.sourceId,
+      sourcePresent: !!status.sheet,
+      issues: status.issues,
+      change: status.change,
+    }),
+    review: entries ? review(frame, indexPaper(entries)) : [],
   };
 }
-export function readReplay(db) {
+export function readReplay(db, session) {
   const archive = load(db);
   return {
     format,
@@ -184,14 +207,14 @@ export function readReplay(db) {
     cells: db
       .prepare('SELECT * FROM replay_cells ORDER BY rowid')
       .all()
-      .map((c) => cellView(db, archive, c)),
+      .map((c) => cellView(db, archive, c, session)),
     cleared: db
       .prepare('SELECT record,resolution FROM replay_stops WHERE resolution IS NOT NULL ORDER BY rowid')
       .all()
       .map((r) => ({ stop: JSON.parse(r.record), resolution: JSON.parse(r.resolution) })),
   };
 }
-function apply(db, archive, command) {
+function apply(db, archive, command, session) {
   const { operation, targetId, payload, expectedControlRevision } = command;
   check(Date.parse(command.expiresAt) > Date.now(), 'COMMAND_EXPIRED');
   const venue = targetId === archive.venueId;
@@ -202,7 +225,7 @@ function apply(db, archive, command) {
       !cell && plan && payload.policyId === plan.paper.policyId && payload.planId === plan.paper.planId,
       'REPLAY_PLAN_CONFLICT',
     );
-    const status = activeStops(db, archive, targetId).length ? 'PAUSED' : 'ACTIVE';
+    const status = plan.paper.sheet ? 'PLANNED' : activeStops(db, archive, targetId).length ? 'PAUSED' : 'ACTIVE';
     db.prepare('INSERT INTO replay_cells VALUES(?,?,0,1)').run(targetId, status);
     return { cellId: targetId, planId: payload.planId, status };
   }
@@ -214,7 +237,7 @@ function apply(db, archive, command) {
     check(!stop, 'REPLAY_STOP_EXISTS');
     db.prepare('INSERT INTO replay_stops VALUES(?,?,?,NULL)').run(payload.stopId, targetId, JSON.stringify(payload));
     db.prepare(
-      "UPDATE replay_cells SET status=CASE WHEN status='ENDED' THEN status ELSE 'PAUSED' END,revision=revision+1 WHERE id=? OR ?",
+      "UPDATE replay_cells SET status=CASE WHEN status IN ('PLANNED','CANCELLED','ENDED') THEN status ELSE 'PAUSED' END,revision=revision+1 WHERE id=? OR ?",
     ).run(targetId, Number(venue));
     return payload;
   }
@@ -228,12 +251,33 @@ function apply(db, archive, command) {
     return payload;
   }
   check(cell, 'REPLAY_UNKNOWN_CELL');
-  check(expectedControlRevision === String(cell.revision), 'REPLAY_REVISION_CONFLICT');
   const { paper } = plan;
+  if (paper.sheet && changes(db, paper)?.cancellation && payload.lifecycleEpoch === paper.lifecycleEpoch)
+    throw new ApiError(409, 'REPLAY_STALE_EPOCH');
+  check(expectedControlRevision === String(cell.revision), 'REPLAY_REVISION_CONFLICT');
+  if (operation === 'FileScoreChange' && paper.sheet) return fileChange(db, archive, paper, command);
+  if (['PrepareStep', 'AuthorizeStep', 'ResumeStep'].includes(operation)) {
+    check(paper.sheet && session?.dir && session.bootId, 'REPLAY_EXTERNAL_SCORE_FILE_REQUIRED');
+    return openScoreSheet(
+      db,
+      paper,
+      cell,
+      stepAt(paper, cell),
+      command,
+      session,
+      sheetStatus(db, paper, session, activeStops(db, archive, targetId), waitingFor(db, paper)),
+      indexPaper,
+    );
+  }
   if (operation === 'FileCaseReview') {
     const result = fileCaseReview(db, paper, archive.reviewerKey, payload);
     db.prepare('UPDATE replay_cells SET revision=revision+1 WHERE id=?').run(targetId);
     return result;
+  }
+  if (paper.sheet) {
+    check(cell.status === 'ACTIVE' || cell.status === 'ENDED', 'REPLAY_REVIEW_CLOSED');
+    const status = sheetStatus(db, paper, session, [], []);
+    if (status.issues.length) throw new ApiError(409, status.issues[0]);
   }
   check(!activeStops(db, archive, targetId).length, 'REPLAY_PAUSED');
   check(!waitingFor(db, paper).length, 'REPLAY_OPEN_CASES');
@@ -273,10 +317,19 @@ function apply(db, archive, command) {
 }
 function readReplayRequest(bytes) {
   const cmd = parseWireJson(bytes);
-  if (!['NextFrame', 'FileCaseReview'].includes(cmd.operation)) {
+  if (!['NextFrame', 'FileCaseReview', 'FileScoreChange'].includes(cmd.operation)) {
     const request = readCommand(bytes);
     check(
-      ['CreateCell', 'RequestStop', 'ClearStop', 'AdvanceStep', 'EndStep'].includes(request.operation),
+      [
+        'CreateCell',
+        'RequestStop',
+        'ClearStop',
+        'AdvanceStep',
+        'EndStep',
+        'PrepareStep',
+        'AuthorizeStep',
+        'ResumeStep',
+      ].includes(request.operation),
       'REPLAY_COMMAND_REQUIRED',
     );
     return request;
@@ -289,7 +342,7 @@ function readReplayRequest(bytes) {
   if (cmd.operation === 'NextFrame') validateRecord('Digest', cmd.payload.frameDigest);
   return cmd;
 }
-export function replayRequest(db, bytes) {
+export function replayRequest(db, bytes, session) {
   const command = readReplayRequest(bytes);
   db.exec('BEGIN IMMEDIATE');
   try {
@@ -304,7 +357,7 @@ export function replayRequest(db, bytes) {
     const result = { format, commandId: command.commandId };
     db.exec('SAVEPOINT change');
     try {
-      result.saved = apply(db, archive, command);
+      result.saved = apply(db, archive, command, session);
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
       db.exec('ROLLBACK TO change');
@@ -324,19 +377,40 @@ export function replayRequest(db, bytes) {
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [action, dir, file] = process.argv.slice(2);
-  if (!['import', 'submit', 'view'].includes(action) || !dir)
+  if (!['import', 'submit', 'view', 'serve'].includes(action) || !dir)
     throw new Error('Use import DIRECTORY ARCHIVE, submit DIRECTORY FILE or view DIRECTORY.');
   if (action === 'import') mkdirSync(dir, { mode: 0o700 });
+  const session = { dir, bootId: randomUUID() };
   const path = localLedgerPath(join(dir, 'score-replay.sqlite'));
   if (action === 'import') writeFileSync(path, '', { flag: 'wx', mode: 0o600 });
   const db = new DatabaseSync(path, { readOnly: action === 'view' });
   try {
     db.exec('PRAGMA trusted_schema=OFF; PRAGMA busy_timeout=5000; PRAGMA synchronous=FULL');
     if (action === 'import') createReplay(db, parseWireJson(readFileSync(file)));
-    if (action === 'submit') console.log(JSON.stringify(replayRequest(db, readFileSync(file ?? 0))));
+    if (action === 'serve') {
+      console.log(JSON.stringify({ format, bootId: session.bootId }));
+      for await (const line of createInterface({ input: process.stdin, crlfDelay: Infinity })) {
+        const input = Buffer.from(line);
+        try {
+          console.log(JSON.stringify(replayRequest(db, input, session)));
+        } catch (error) {
+          const { body } = problem(error);
+          console.log(
+            JSON.stringify({
+              format,
+              code: body.code,
+              ...(body.code === 'STORAGE_FAULT' && {
+                commandId: readReplayRequest(input).commandId,
+                unconfirmedBytes: input.length,
+              }),
+            }),
+          );
+        }
+      }
+    } else if (action === 'submit') console.log(JSON.stringify(replayRequest(db, readFileSync(file ?? 0), session)));
     else {
       db.exec('BEGIN');
-      console.log(JSON.stringify(readReplay(db)));
+      console.log(JSON.stringify(readReplay(db, session)));
       db.exec('COMMIT');
     }
   } finally {
