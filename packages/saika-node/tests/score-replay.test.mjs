@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: MIT
+import assert from 'node:assert/strict';
+import { randomUUID, sign, generateKeyPairSync } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import test from 'node:test';
+import { encodedKey } from '../src/venue-authority-fence.mjs';
+import { canonical, digest } from '../src/venue-sync/wire.mjs';
+import { createReplay, replayRequest, readReplay } from '../src/score-replay.mjs';
+
+function setup(t) {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  const workspaceId = randomUUID(),
+    venueId = randomUUID(),
+    policyId = randomUUID(),
+    planId = randomUUID(),
+    cellId = randomUUID();
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+  const participantId = randomUUID();
+  const shot = { id: randomUUID(), sequence: 1, mode: 'sighting', score: 9, recorded: false };
+  const frame = {
+    sourceId: randomUUID(),
+    subjectId: randomUUID() + ':relay',
+    generation: 'a'.repeat(64),
+    revision: 1,
+    phase: 'MATCH',
+    participants: [{ id: participantId, mode: 'match', shots: [shot] }],
+  };
+  const frames = [frame, { ...frame, revision: 2 }];
+  const paper = {
+    planId,
+    policyId,
+    cellId,
+    workspaceId,
+    venueId,
+    runId: randomUUID(),
+    lifecycleEpoch: '0',
+    steps: [
+      { stepId: randomUUID(), first: 0 },
+      { stepId: randomUUID(), first: 1 },
+    ],
+    frames: frames.map(digest),
+    entries: [{ participantId, observationId: shot.id, allowedMode: 'sighting' }],
+  };
+  const plan = { frames, paper, signature: sign(null, canonical(paper), privateKey).toString('base64') };
+  const register = () =>
+    createReplay(db, {
+      format: 'saika.score-replay.v1',
+      workspaceId,
+      venueId,
+      reviewerKey: encodedKey(publicKey),
+      plans: [plan],
+    });
+  const request = (operation, payload, revision, targetId = cellId) => ({
+    schemaVersion: '3.0',
+    commandId: randomUUID(),
+    workspaceId,
+    operation,
+    targetId,
+    payload,
+    expiresAt: new Date(Date.now() + 60000).toISOString(),
+    ...(revision !== undefined && { expectedControlRevision: String(revision) }),
+  });
+  const send = (cmd) => replayRequest(db, Buffer.from(JSON.stringify(cmd)));
+  return {
+    register,
+    plan,
+    send,
+    request,
+    create: request('CreateCell', { planId, policyId }),
+    view: () => readReplay(db),
+    cellId,
+    venueId,
+  };
+}
+
+test('score review distinguishes the submitted observation from both display modes', (t) => {
+  const { register, send, create, view } = setup(t);
+  register();
+  send(create);
+  const cell = view().cells[0];
+  assert.equal(cell.phase, 'MATCH');
+  const row = cell.review[0];
+  assert.equal(row.allowedMode, 'sighting');
+  assert.equal(row.observedMode, 'sighting');
+  assert.equal(row.displayMode, 'match');
+  assert.equal(row.disposition, 'EXCLUDED');
+  assert.equal(send(create).replayed, true);
+});
+test('a changed score frame cannot replace the signed copy', (t) => {
+  const { plan, register } = setup(t);
+  plan.frames[0].participants[0].shots[0].recorded = true;
+  assert.throws(register, { code: 'REPLAY_FRAME_CHANGED' });
+});
+test('removing a single pause preserves the others and the older request cannot reactivate', (t) => {
+  const { register, send, create, view, request, cellId, venueId } = setup(t);
+  register();
+  send(create);
+  const stop = request('RequestStop', {
+    scope: { kind: 'CELL', id: cellId },
+    stopId: randomUUID(),
+    reason: 'Correct the scorecard',
+  });
+  const second = request(
+    'RequestStop',
+    { scope: { kind: 'VENUE', id: venueId }, stopId: randomUUID(), reason: 'Missing return' },
+    undefined,
+    venueId,
+  );
+  send(stop);
+  send(second);
+  const before = view().cells[0];
+  assert.equal(before.stops.length, 2);
+  const clear = request(
+    'ClearStop',
+    {
+      stopId: stop.payload.stopId,
+      reason: 'Corrected sheet received',
+      evidenceRefs: [{ kind: 'DOCUMENT', digest: digest(stop) }],
+    },
+    before.revision,
+  );
+  send(clear);
+  assert.equal(send(stop).replayed, true);
+  assert.equal(send({ ...stop, commandId: randomUUID() }).code, 'REPLAY_STOP_CLEARED');
+  assert.equal(view().cells[0].state, 'PAUSED');
+  assert.deepEqual(
+    view().cells[0].stops.map((s) => s.stopId),
+    [second.payload.stopId],
+  );
+});
+
+test('the next score period needs the filed order and a closed predecessor', (t) => {
+  const { register, plan, send, request, create, view } = setup(t);
+  register();
+  send(create);
+  const { runId, lifecycleEpoch, steps } = plan.paper;
+  const args = {
+    runId,
+    lifecycleEpoch,
+    fromStepId: steps[0].stepId,
+    toStepId: steps[1].stepId,
+    planDigest: digest(plan.paper),
+  };
+  assert.equal(send(request('AdvanceStep', args, '1')).code, 'REPLAY_STEP_NOT_CLOSED');
+  const ended = send(
+    request('EndStep', { runId, lifecycleEpoch, stepId: steps[0].stepId, reason: 'Reviewed all originals' }, 1),
+  );
+  assert.ok(ended.saved);
+  assert.equal(send(request('AdvanceStep', { ...args, planDigest: digest({}) }, '2')).code, 'REPLAY_PLAN_CONFLICT');
+  assert.ok(send(request('AdvanceStep', args, '2')).saved);
+  const cell = view().cells[0];
+  assert.equal(cell.stepId, steps[1].stepId);
+  assert.deepEqual(cell.closed, [ended.saved]);
+});
