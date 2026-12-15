@@ -13,6 +13,12 @@ interface PendingCommand {
   timer: ReturnType<typeof setTimeout>;
 }
 
+/** Lane errors meaning that an earlier delivery of the command already took effect; they count as done. */
+const ALREADY_APPLIED_ERROR_CODES: Partial<Record<MqttCommandAction, string>> = {
+  'finish-competition': 'COMPETITION_ALREADY_FINISHED',
+  'leave-competition': 'MQTT_NOT_IN_COMPETITION',
+};
+
 export interface PublishCommandOptions {
   action: MqttCommandAction;
   topic: string;
@@ -133,10 +139,11 @@ export class MqttCommandDispatcher {
       if (!acknowledgement || acknowledgement.status === 'executing') {
         return { laneId, status: 'timeout' };
       }
+      const alreadyAppliedCode = ALREADY_APPLIED_ERROR_CODES[pending.action];
       if (
         acknowledgement.status === 'error' &&
-        ((pending.action === 'finish-competition' && acknowledgement.error?.code === 'COMPETITION_ALREADY_FINISHED') ||
-          (pending.action === 'leave-competition' && acknowledgement.error?.code === 'MQTT_NOT_IN_COMPETITION'))
+        alreadyAppliedCode !== undefined &&
+        acknowledgement.error?.code === alreadyAppliedCode
       ) {
         return {
           laneId,
