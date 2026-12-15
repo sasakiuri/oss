@@ -2341,7 +2341,18 @@ paths do not change. The library modules are in layers:
 - `app/`: the roles registry, store composition, `NodeStore`, the configuration and
   request identity.
 - `http/`: the HTTPS server and its route table.
-- `client/`: the office client used by the desk tools.
+- `client/`: the office client used by the desk tools, including the step that
+  attaches a desk's local original (`office-upload.mjs` `attachOriginal`).
+
+The archive tool `archive.mjs` holds only its command table. Archives themselves
+(create, inspect, verify, restore) are `records/archive/archive-snapshot.mjs`, and each
+check of a verified archive is a reader module in `records/archive/` that runs on the
+snapshot `inspectArchive` opened. The header of each archive reader says whether it also
+runs on the live ledger inside a command. `records/results/result-renderers.mjs`
+describes the frozen result renderers and how to read what they produced;
+`director-publication-source.mjs` and `native-publication-reader.mjs` read issued
+publications from a registered Director database and from this ledger.
+`ledger/private-directory.mjs` publishes private output directories.
 
 `.dependency-cruiser.cjs` enforces the directions: the ledger and the office client
 import no other layer, records import neither `app/` nor `http/`, and HTTP reaches
