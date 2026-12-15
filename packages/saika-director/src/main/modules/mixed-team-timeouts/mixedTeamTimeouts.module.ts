@@ -12,7 +12,6 @@ export const mixedTeamTimeoutsModule = defineModule({
       list: ({ competitionId }) => service.list(competitionId),
       start: (input) => service.start(input),
       close: (input) => service.close(input),
-      voidTimeout: (input) => service.voidTimeout(input),
     });
   },
 });

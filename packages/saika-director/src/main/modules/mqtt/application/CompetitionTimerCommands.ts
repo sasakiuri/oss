@@ -227,40 +227,6 @@ export class CompetitionTimerCommands {
     return result;
   }
 
-  async restartTimer(
-    competitionId: string,
-    timerScope: 'STAGE' | 'SERIES',
-    durationSeconds: number,
-    stageIndex: number,
-    seriesIndex: number | null,
-  ): Promise<CommandExecutionResult> {
-    const state = this.competitions.requireCompetition(competitionId);
-    if (state.phase !== 'SIGHTING' && state.phase !== 'MATCH') {
-      throw new Error(`Cannot restart timer while competition ${competitionId} is in phase ${state.phase}`);
-    }
-    this.competitions.assertSafetyCleared(state.laneIds, 'restart a timer');
-    this.competitions.assertTimedCommandReadiness(state.laneIds);
-    const prepared = await this.retainTimerIntent(state, 'timer-started', {
-      timerScope,
-      timerStartAt: new Date(Date.now() + this.startDelayMs).toISOString(),
-      timerDurationSeconds: durationSeconds,
-      stageIndex,
-      seriesIndex,
-    });
-    const activeTimer = prepared.timer;
-    const result = await this.publishBroadcast(competitionId, 'timer-started', {
-      timerScope: activeTimer.timerScope,
-      timerStartAt: activeTimer.timerStartAt,
-      timerDurationSeconds: activeTimer.timerDurationSeconds,
-      stageIndex: activeTimer.stageIndex,
-      seriesIndex: activeTimer.seriesIndex,
-    });
-    if (result.success) {
-      await this.competitions.retainCompetitionState(prepared.state, { activeTimer, pendingTimer: undefined });
-    }
-    return result;
-  }
-
   async advanceSeries(
     competitionId: string,
     stageIndex: number,

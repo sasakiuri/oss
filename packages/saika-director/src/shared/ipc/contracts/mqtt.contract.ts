@@ -355,12 +355,6 @@ const CancelTimedTargetSchema = z.object({
   targetLaneIds: z.array(z.string().uuid()).min(1).optional(),
 });
 
-const RestartTimerSchema = StartTimerPhaseSchema.extend({
-  timerScope: z.enum(['STAGE', 'SERIES']),
-  stageIndex: z.number().int().min(0),
-  seriesIndex: z.number().int().min(0).nullable(),
-});
-
 const AdvanceSeriesSchema = z.object({
   competitionId: z.string().uuid(),
   stageIndex: z.number().int().min(0),
@@ -441,17 +435,13 @@ export const mqttContract = defineContract('mqtt', {
   getBrokerConfig: query(queryResponseSchema(BrokerConfigSchema)),
   setBrokerConfig: command(SetBrokerConfigPayloadSchema, CommandResponseSchema),
   getBrokerStatus: query(queryResponseSchema(BrokerStatusSchema)),
-  startBroker: command(CommandResponseSchema),
-  stopBroker: command(CommandResponseSchema),
   connect: command(CommandResponseSchema),
-  disconnect: command(CommandResponseSchema),
   getControlState: query(queryResponseSchema(MqttControlSnapshotSchema)),
   getStartReadiness: query(StartReadinessScopeSchema, queryResponseSchema(StartReadinessSchema)),
   getFiringWindowViolations: query(CompetitionSchema, queryResponseSchema(z.array(FiringWindowViolationDtoSchema))),
   getShotObservationEvidence: query(CompetitionSchema, queryResponseSchema(z.array(ShotObservationEvidenceDtoSchema))),
   getClockQualitySettings: query(queryResponseSchema(ClockQualitySettingsSchema)),
   setClockQualitySettings: command(ClockQualitySettingsSchema, commandDataResponseSchema(ClockQualitySettingsSchema)),
-  getClockQuality: query(queryResponseSchema(z.record(z.string().uuid(), ClockQualityAssessmentDtoSchema))),
   getSafetyStopAudit: query(
     z.object({ safetyStopId: z.string().uuid().optional() }),
     queryResponseSchema(z.array(SafetyStopAuditEntrySchema)),
@@ -484,7 +474,6 @@ export const mqttContract = defineContract('mqtt', {
     commandDataResponseSchema(FinalScriptStepExecutionResultSchema),
   ),
   clearFinalCue: command(CompetitionSchema, CommandResponseSchema),
-  restartTimer: command(RestartTimerSchema, commandDataResponseSchema(CommandExecutionResultSchema)),
   advanceSeries: command(AdvanceSeriesSchema, commandDataResponseSchema(CommandExecutionResultSchema)),
   retireFinalist: command(RetireFinalistSchema, commandDataResponseSchema(CommandExecutionResultSchema)),
   finishCompetition: command(FinishCompetitionSchema, commandDataResponseSchema(CommandExecutionResultSchema)),

@@ -48,15 +48,6 @@ export class SqliteRelayAthleteLifecycleRepository implements IRelayAthleteLifec
       .run({ ...entry, recordedAt: entry.recordedAt.toISOString() });
   }
 
-  findByScope(scope: RelayAthleteLifecycleScope): RelayAthleteLifecycleEntry[] {
-    return this.rows(
-      `SELECT * FROM relay_athlete_lifecycle_entries
-       WHERE competition_id = @competitionId AND relay_number = @relayNumber AND phase = @phase
-       ORDER BY recorded_at, rowid`,
-      scope,
-    );
-  }
-
   findByRelay(scope: Omit<RelayAthleteLifecycleScope, 'phase'>): RelayAthleteLifecycleEntry[] {
     return this.rows(
       `SELECT * FROM relay_athlete_lifecycle_entries

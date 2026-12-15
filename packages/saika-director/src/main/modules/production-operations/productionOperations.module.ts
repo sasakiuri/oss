@@ -9,7 +9,6 @@ export const productionOperationsModule = defineModule({
   register({ database, ipcRouter }) {
     const service = new ProductionOperationService(new SqliteProductionOperationRepository(database));
     ipcRouter.register(productionOperationsContract, {
-      list: ({ competitionId }) => service.list(competitionId),
       assess: (input) => service.assess(input),
       record: (input) => service.record(input),
     });

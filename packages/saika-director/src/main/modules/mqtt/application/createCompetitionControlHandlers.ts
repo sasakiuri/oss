@@ -46,7 +46,6 @@ interface Dependencies {
     | 'startTimedTarget'
     | 'recordTimedTargetUnload'
     | 'cancelTimedTarget'
-    | 'restartTimer'
     | 'advanceSeries'
     | 'finishCompetition'
   >;
@@ -80,7 +79,6 @@ type Handlers = Pick<
   | 'startTimedTarget'
   | 'recordTimedTargetUnload'
   | 'cancelTimedTarget'
-  | 'restartTimer'
   | 'advanceSeries'
   | 'finishCompetition'
 >;
@@ -250,16 +248,6 @@ export function createCompetitionControlHandlers({
       }),
     recordTimedTargetUnload: (input) => runWithControlLock(() => mqttService.recordTimedTargetUnload(input)),
     cancelTimedTarget: (input) => runWithControlLock(() => mqttService.cancelTimedTarget(input)),
-    restartTimer: (input) =>
-      runWithControlLock(() =>
-        mqttService.restartTimer(
-          input.competitionId,
-          input.timerScope,
-          input.durationSeconds,
-          input.stageIndex,
-          input.seriesIndex,
-        ),
-      ),
     advanceSeries: (input) =>
       runWithControlLock(() => {
         const competition = requireCompetition(input.competitionId);

@@ -16,7 +16,6 @@ export const mixedTeamFinalControlModule = defineModule({
       assess: async (input) => service.assess(input),
       recordDecision: async (input) => service.recordDecision(input),
       recordCommandBatch: async (input) => service.recordCommandBatch(input),
-      voidDecision: async (input) => service.voidDecision(input),
     });
   },
 });

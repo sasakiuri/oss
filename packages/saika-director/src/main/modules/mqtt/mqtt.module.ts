@@ -242,10 +242,7 @@ export const mqttModule = defineModule({
       getBrokerConfig: () => runWithRuntimeLock(async () => brokerRuntime.readConfig()),
       setBrokerConfig: (input) => runWithRuntimeLock(() => brokerRuntime.reconfigure(input)),
       getBrokerStatus: () => runWithRuntimeLock(async () => brokerRuntime.status()),
-      startBroker: () => runWithRuntimeLock(() => brokerRuntime.startBroker()),
-      stopBroker: () => runWithRuntimeLock(() => brokerRuntime.stopBroker()),
       connect: () => runWithRuntimeLock(() => brokerRuntime.reconnect()),
-      disconnect: () => runWithRuntimeLock(() => mqttService.disconnect()),
       getControlState: async () => recorder.toControlSnapshotDto(mqttService.getSnapshot()),
       getFiringWindowViolations: async (input) =>
         firingWindowJournal.findViolationsByCompetition(input.competitionId).map(toFiringWindowViolationDto),
@@ -267,7 +264,6 @@ export const mqttModule = defineModule({
           mqttService.setClockQualityPolicy(policy);
           return readClockQualitySettings();
         }),
-      getClockQuality: async () => mqttService.getClockQualityByLane(),
       probeLaneClock: (input) => runWithControlLock(() => mqttService.probeLaneClock(input.laneId)),
     });
 
