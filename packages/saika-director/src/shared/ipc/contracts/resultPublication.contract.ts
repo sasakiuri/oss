@@ -4,7 +4,13 @@ import { command, commandDataResponseSchema, defineContract, query, queryRespons
 
 import { wireCounter } from './wire.schema';
 import { participantEntryStatusSchema } from './championship.contract';
-import { resultNoticeOperations } from './resultNotice.schema';
+import {
+  publicResultNoticeSchema,
+  recordResultNoticeSchema,
+  resultNoticeRegisterSchema,
+  resultNoticeRequestSchema,
+  resultNoticeScopeSchema,
+} from './resultNotice.schema';
 import { resultScopeSchema } from './resultScope.schema';
 import { CLASSIFICATION_CODES } from './athleteSanctions.contract';
 import { uuidSchema, sha256HexSchema as revisionSchema } from './primitives.schema';
@@ -212,7 +218,9 @@ export const reviewSettingsSchema = z.object({
 export type ResultPublicationReviewSettingsDto = z.infer<typeof reviewSettingsSchema>;
 
 export const resultPublicationContract = defineContract('resultPublication', {
-  ...resultNoticeOperations,
+  getNoticeRegister: query(resultNoticeScopeSchema, queryResponseSchema(resultNoticeRegisterSchema)),
+  prepareNotice: command(resultNoticeRequestSchema, commandDataResponseSchema(publicResultNoticeSchema)),
+  recordNotice: command(recordResultNoticeSchema, commandDataResponseSchema(resultNoticeRegisterSchema)),
   getBoardSnapshot: query(eventScopeInput, queryResponseSchema(ResultBoardSnapshotDtoSchema)),
   getReviewSettings: query(queryResponseSchema(reviewSettingsSchema)),
   setReviewSettings: command(reviewSettingsSchema, commandDataResponseSchema(reviewSettingsSchema)),

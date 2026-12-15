@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 import { z } from 'zod';
-import { command, commandDataResponseSchema, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 import { resultScopeSchema } from './resultScope.schema';
 import { uuidSchema as uuid, sha256HexSchema } from './primitives.schema';
 
-const scope = z.object({ eventId: uuid, resultScope: resultScopeSchema });
+export const resultNoticeScopeSchema = z.object({ eventId: uuid, resultScope: resultScopeSchema });
+const scope = resultNoticeScopeSchema;
 const channel = z.enum(['BOARD', 'EMAIL', 'PRINT', 'OTHER']);
 const outcome = z.enum(['REPLACEMENT_SENT', 'RECIPIENT_NOTIFIED', 'COPY_RECOVERED', 'UNRECOVERABLE']);
 const reference = z.string().trim().min(1).max(1000);
@@ -28,7 +28,7 @@ const common = scope.extend({
   occurredAt: z.string().datetime(),
   recordedBy: z.string().trim().max(200).optional(),
 });
-const input = z.discriminatedUnion('kind', [
+export const recordResultNoticeSchema = z.discriminatedUnion('kind', [
   common.extend({ ...delivery.shape, publicationId: uuid }),
   common.extend({ ...followUp.shape, deliveryId: uuid }),
 ]);
@@ -39,13 +39,13 @@ const edition = z.object({
   snapshotRevision: sha256HexSchema,
   publishedAt: z.string().datetime(),
 });
-const noticeRequest = scope.extend({
+export const resultNoticeRequestSchema = scope.extend({
   publicationId: uuid,
   channel,
   officialPosting: z.boolean(),
   designationReference: reference.optional(),
 });
-const notice = edition.extend({
+export const publicResultNoticeSchema = edition.extend({
   ...scope.shape,
   eventName: z.string(),
   channel,
@@ -65,18 +65,13 @@ const record = z.object({
   recordedBy: z.string(),
   details: z.discriminatedUnion('kind', [delivery, followUp]),
 });
-const register = z.object({ editions: z.array(edition), records: z.array(record) });
+export const resultNoticeRegisterSchema = z.object({ editions: z.array(edition), records: z.array(record) });
 
 export type ResultNoticeScope = z.infer<typeof scope>;
-export type ResultNoticeRequest = z.infer<typeof noticeRequest>;
-export type PublicResultNotice = z.infer<typeof notice>;
-export type RecordResultNotice = z.infer<typeof input>;
-export type ResultNoticeRegisterDto = z.infer<typeof register>;
-export const resultNoticeOperations = {
-  getNoticeRegister: query(scope, queryResponseSchema(register)),
-  prepareNotice: command(noticeRequest, commandDataResponseSchema(notice)),
-  recordNotice: command(input, commandDataResponseSchema(register)),
-};
+export type ResultNoticeRequest = z.infer<typeof resultNoticeRequestSchema>;
+export type PublicResultNotice = z.infer<typeof publicResultNoticeSchema>;
+export type RecordResultNotice = z.infer<typeof recordResultNoticeSchema>;
+export type ResultNoticeRegisterDto = z.infer<typeof resultNoticeRegisterSchema>;
 
 export const resultNoticeChannels = {
   BOARD: 'Noticeboard',
