@@ -353,4 +353,19 @@ describe('Director Vista source', () => {
     const incomplete = await vista.source.snapshot(`${competitionId}:relay`);
     expect(incomplete.ranking!.rows.map((row) => row.rank)).toEqual([null, null]);
   });
+
+  it('refuses a snapshot once the bound event names another competition type', async () => {
+    vista.seedQualificationEvent();
+    const snapshot = control(vista.registry);
+    fire(snapshot);
+    vista.source.observe(snapshot);
+    const bound = await vista.source.snapshot(`${competitionId}:relay`);
+    expect(bound.participants.map((participant) => participant.id)).toEqual([participantId]);
+
+    vista.db.prepare('UPDATE events SET event_type = ? WHERE id = ?').run('BP60', eventId);
+
+    await expect(vista.source.snapshot(`${competitionId}:relay`)).rejects.toThrow(
+      'The event binding no longer matches the selected competition',
+    );
+  });
 });

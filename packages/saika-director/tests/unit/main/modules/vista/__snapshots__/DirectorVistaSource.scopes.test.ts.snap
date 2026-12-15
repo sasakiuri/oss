@@ -152,6 +152,20 @@ exports[`Director Vista source > migrates legacy live standings without presenti
 ]
 `;
 
+exports[`Director Vista source > refuses a snapshot once the bound event names another competition type 1`] = `
+[
+  {
+    "snapshot": "f69f39404ba5a91d6c0a771605007ce6379146ee708ff8337547effb899442cc",
+  },
+  {
+    "snapshotError": "The event binding no longer matches the selected competition",
+  },
+  {
+    "rows": "7c98b13331acdf5f35cfca2234523718fee2dd5fda207f5e5767af1b841dbb27",
+  },
+]
+`;
+
 exports[`Director Vista source > uses complete source inner-ten evidence to resolve full-ring live ties 1`] = `
 [
   {

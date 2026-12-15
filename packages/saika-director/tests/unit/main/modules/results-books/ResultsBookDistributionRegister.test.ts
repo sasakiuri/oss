@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { SqliteBookAwardReviewRecords } from '@/main/modules/results-books/infra/SqliteBookAwardReviewRecords';
+
 import {
   appointCertifiers,
   certify,
@@ -683,6 +685,30 @@ describe('ResultsBookDistributionRegister', () => {
         proposed: false,
       },
       expect.objectContaining({ caseId: 'case-proposed', previouslyListed: false, proposed: true }),
+    ]);
+    // A Mixed Team pair's review also lists its own team's requests; a Final row its Final corrections.
+    const records = new SqliteBookAwardReviewRecords(database!);
+    expect(records.rosterRequests({ ...replacement.original!, subjectKind: 'MIXED_TEAM' })).toEqual([
+      expect.objectContaining({ caseId: 'case-listed', previouslyListed: true, proposed: false }),
+      expect.objectContaining({ caseId: 'case-proposed', previouslyListed: false, proposed: true }),
+      {
+        caseId: 'case-team',
+        teamId: PARTICIPANT_ID,
+        rosterRevision: 3,
+        rosterDigest: 'digest-case-team',
+        receivedAt: '2026-09-02T06:45:00.000Z',
+        previouslyListed: false,
+        proposed: false,
+      },
+    ]);
+    expect(records.corrections({ ...replacement.original!, scope: 'FINAL' }, [RESULT_ID, otherResultId])).toEqual([
+      {
+        applicationId: expect.any(String),
+        caseId: expect.stringMatching(/^case-/),
+        decisionId: expect.stringMatching(/^decision-/),
+        recordedAt: '2026-09-02T06:30:00.000Z',
+        withdrawn: false,
+      },
     ]);
   });
 });
