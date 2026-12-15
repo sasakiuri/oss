@@ -43,7 +43,7 @@ export class DirectorVistaSource {
     now: () => number,
     projectResults: (eventId: string, scope: ResultScope) => DirectorVistaResultProjection[],
   ) {
-    const history = new VistaSourceHistory(store, recordSources, registry, journal, now);
+    const history = new VistaSourceHistory(recordSources, registry, journal, now);
     this.projector = new VistaSnapshotProjector(history);
     this.recorder = new VistaSourceRecorder(store, history);
     this.assembler = new VistaSnapshotAssembler(

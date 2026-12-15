@@ -3,6 +3,8 @@ export { ChampionshipOfficials } from './application/ChampionshipOfficials';
 export { RecordClaimService } from './application/RecordClaimService';
 export { ResultsBookDistributionRegister } from './application/ResultsBookDistributionRegister';
 export { ResultsBookEditionService } from './application/ResultsBookEditionService';
+export { ResultsBookSource } from './application/ResultsBookSource';
+export { QualificationTeamRecordCandidateSource } from './application/QualificationTeamRecordCandidateSource';
 export { ResultsBookWorkspace } from './application/ResultsBookWorkspace';
 export * from './domain/IChampionshipOfficialLedger';
 export * from './domain/IRecordClaimRepository';

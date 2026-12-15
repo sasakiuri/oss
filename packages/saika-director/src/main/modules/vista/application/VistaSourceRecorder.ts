@@ -116,9 +116,9 @@ export class VistaSourceRecorder {
     );
     const { definition, reason } = this.resolveDefinition(competition, previous);
     const participants = lanes.flatMap((lane) => lane.assignment?.athlete?.id ?? []);
-    const eventIds = [...new Set(participants.flatMap((id) => this.store.participant(id)?.event_id ?? []))];
+    const eventIds = [...new Set(participants.flatMap((id) => this.history.participant(id)?.eventId ?? []))];
     const eventId = eventIds.length === 1 ? eventIds[0]! : (previous?.eventId ?? null);
-    const event = eventId ? this.store.eventLabels(eventId) : undefined;
+    const event = eventId ? this.history.eventLabels(eventId) : undefined;
     const relay = eventId ? this.history.resultRelay(eventId, competition.competitionId) : undefined;
     const source: SavedSource = {
       upstreamConnected: snapshot.connected,

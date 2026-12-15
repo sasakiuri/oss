@@ -10,15 +10,7 @@ export interface VistaSourceRow {
 
 export type SavedSourceRow = Pick<VistaSourceRow, 'id' | 'source'>;
 
-export interface VistaParticipantRecord {
-  id: string;
-  event_id: string;
-  player_name: string;
-  affiliation: string;
-  entry_status: string;
-}
-
-/** Saved Vista subjects and the Director records a Vista snapshot reads. */
+/** The saved Vista subjects and their display snapshots. */
 export interface IVistaSourceStore {
   /** Runs the operation in one database transaction. */
   transaction(operation: () => void): void;
@@ -30,7 +22,4 @@ export interface IVistaSourceStore {
   /** Inserts the subject or replaces its saved source, keeping a saved snapshot. */
   upsertSource(id: string, source: SavedSource): void;
   saveSnapshot(id: string, snapshotJson: string, revision: number): void;
-  participant(id: string): VistaParticipantRecord | null;
-  eventLabels(eventId: string): { name: string; championship: string } | undefined;
-  eventType(eventId: string): { event_type: string } | undefined;
 }

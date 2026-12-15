@@ -5,6 +5,7 @@ import { AthleteSanctionResultClassificationSource } from '@/main/modules/athlet
 import { SqliteAthleteEntryReferenceSource } from '@/main/modules/athlete-sanctions/infra/SqliteAthleteEntryReferenceSource';
 import { SqliteAthleteSanctionRepository } from '@/main/modules/athlete-sanctions/infra/SqliteAthleteSanctionRepository';
 import { EventDefinitionReader } from '@/main/modules/championship';
+import { SqliteChampionshipRecordReader } from '@/main/modules/championship/infra/SqliteChampionshipRecordReader';
 import { SqliteEventRepository } from '@/main/modules/championship/infra/SqliteEventRepository';
 import { SqliteEventSummaryReader } from '@/main/modules/championship/infra/SqliteEventSummaryReader';
 import { SqliteFiringPointAssignmentRepository } from '@/main/modules/championship/infra/SqliteFiringPointAssignmentRepository';
@@ -37,6 +38,7 @@ import { SqliteResultVerificationRepository } from '@/main/modules/result-verifi
 import { SqliteFinalResultRepository } from '@/main/modules/results/infra/SqliteFinalResultRepository';
 import { SqliteResultRepository } from '@/main/modules/results/infra/SqliteResultRepository';
 import { SqliteScoringDecisionRepository } from '@/main/modules/scoring-decisions/infra/SqliteScoringDecisionRepository';
+import { SqliteStartListScheduleReader } from '@/main/modules/start-lists/infra/SqliteStartListScheduleReader';
 import { EvidenceHoldCompetitionDataGuard, TargetExaminationService } from '@/main/modules/target-examinations';
 import { SqliteTargetExaminationRepository } from '@/main/modules/target-examinations/infra/SqliteTargetExaminationRepository';
 import { SqliteMixedTeamFinalResultRepository } from '@/main/modules/team-results/infra/SqliteMixedTeamFinalResultRepository';
@@ -56,6 +58,8 @@ export function createCompetitionServices({ database, competitionTypeRegistry }:
   const participantRepository = new SqliteParticipantRepository(database);
   const firingPointAssignmentRepository = new SqliteFiringPointAssignmentRepository(database);
   const eventSummaryReader = new SqliteEventSummaryReader(database);
+  const championshipRecordReader = new SqliteChampionshipRecordReader(database);
+  const startListScheduleReader = new SqliteStartListScheduleReader(database);
   const eventDefinitionReader = new EventDefinitionReader(eventRepository, competitionTypeRegistry);
   const scoringDecisionRepository = new SqliteScoringDecisionRepository(database);
   const competitionShotJournal = new SqliteCompetitionShotJournal(database);
@@ -115,6 +119,8 @@ export function createCompetitionServices({ database, competitionTypeRegistry }:
     participantRepository,
     firingPointAssignmentRepository,
     eventSummaryReader,
+    championshipRecordReader,
+    startListScheduleReader,
     eventDefinitionReader,
     scoringDecisionRepository,
     competitionShotJournal,

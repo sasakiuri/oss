@@ -8,6 +8,14 @@ export type { ParticipantGender, ParticipantEntryStatus, ParticipantOfficialEntr
 export type { IParticipantRepository } from './domain/IParticipantRepository';
 export type { IEventRepository } from './domain/IEventRepository';
 export type { EventSummary, IEventSummaryReader } from './domain/IEventSummaryReader';
+export type {
+  ChampionshipRecord,
+  EventLabels,
+  EventRecord,
+  IChampionshipRecordReader,
+  ParticipantEntryRecord,
+  ParticipantRecord,
+} from './domain/IChampionshipRecordReader';
 export { EventDefinitionReader, type IEventDefinitionReader } from './application/EventDefinitionReader';
 export type { IFiringPointAssignmentRepository } from './domain/IFiringPointAssignmentRepository';
 

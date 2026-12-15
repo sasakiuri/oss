@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: MIT
+
+/** A championship's identity, name, date and venue as stored, in this key order. */
+export type ChampionshipRecord = {
+  readonly id: string;
+  readonly name: string;
+  readonly date: string;
+  readonly venue: string;
+};
+
+/** An event of a championship as stored. */
+export interface EventRecord {
+  readonly id: string;
+  readonly name: string;
+  readonly eventType: string;
+  readonly round: string;
+  readonly sortOrder: number;
+  readonly rulePackId: string | null;
+  readonly rulePackFingerprint: string | null;
+}
+
+/** The official entry of a participant as stored. */
+export interface ParticipantEntryRecord {
+  readonly playerName: string;
+  readonly familyName: string | null;
+  readonly startNumber: string | null;
+  readonly issfId: string | null;
+  readonly nationCode: string | null;
+}
+
+/** A participant's event, name, affiliation and entry status as stored. */
+export interface ParticipantRecord {
+  readonly id: string;
+  readonly eventId: string;
+  readonly playerName: string;
+  readonly affiliation: string;
+  readonly entryStatus: string;
+}
+
+/** An event's name and its championship's name. */
+export interface EventLabels {
+  readonly name: string;
+  readonly championship: string;
+}
+
+/**
+ * Reads championship, event and participant rows as stored, without building their aggregates, for documents and
+ * displays that copy them.
+ */
+export interface IChampionshipRecordReader {
+  championship(championshipId: string): ChampionshipRecord | undefined;
+  /** The championship's events by sort order, then ID. */
+  events(championshipId: string): EventRecord[];
+  /** The official entries of the championship's participants by event sort order, then their own order and ID. */
+  participantEntries(championshipId: string): ParticipantEntryRecord[];
+  participant(participantId: string): ParticipantRecord | undefined;
+  eventLabels(eventId: string): EventLabels | undefined;
+}
