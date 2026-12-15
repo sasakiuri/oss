@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 import type { FileCommitGuard } from '@/main/shared-infra/files/writeFileAtomic';
 
+import type { ResultsBookDocument } from '../domain/publicResultsBookContent';
+
 export type ResultsBookDocumentFormat = 'HTML' | 'PDF';
 export type ResultsBookExportResult =
   | { readonly status: 'CANCELLED' }
@@ -44,10 +46,10 @@ export function describeBookExportFailure(error: unknown): string {
 
 /** Receives the same certified snapshot used by JSON export. Owns no scoring or certification policy. */
 export interface IResultsBookDocumentExporter {
-  renderPdf(document: Readonly<Record<string, unknown>>): Promise<{ bytes: Buffer; rendererDigest: string }>;
+  renderPdf(document: ResultsBookDocument): Promise<{ bytes: Buffer; rendererDigest: string }>;
   savePdf(bytes: Buffer, suggestedName: string, commit?: FileCommitGuard): Promise<ResultsBookExportResult>;
   export(
-    document: Readonly<Record<string, unknown>>,
+    document: ResultsBookDocument,
     format: ResultsBookDocumentFormat,
     suggestedName: string,
     commit?: FileCommitGuard,
