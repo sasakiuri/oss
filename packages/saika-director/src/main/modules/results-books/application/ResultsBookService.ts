@@ -4,11 +4,7 @@ import { basename } from 'node:path';
 
 import { optionalText, requiredText } from '@/main/domain/guards';
 import type { ArchiveFileGateway } from '@/main/modules/operational-archives';
-import {
-  OfficialSigningPolicy,
-  type IOfficialSigningPolicy,
-  type OfficialSigningRequest,
-} from '@/main/modules/official-signing';
+import type { IOfficialSigningPolicy, OfficialSigningRequest } from '@/main/modules/official-signing';
 import type {
   ResultsBookWorkspaceDto,
   ResultScope,
@@ -62,10 +58,10 @@ export class ResultsBookService {
     private readonly repository: IResultsBookRepository,
     private readonly source: IResultsBookSource,
     private readonly files: ArchiveFileGateway,
+    private readonly documentExporter: IResultsBookDocumentExporter,
+    private readonly signing: IOfficialSigningPolicy,
+    private readonly publicationChanged: (championshipId: string, bookId: string) => void,
     private readonly now: () => Date = () => new Date(),
-    private readonly documentExporter?: IResultsBookDocumentExporter,
-    private readonly signing: IOfficialSigningPolicy = new OfficialSigningPolicy(),
-    private readonly publicationChanged?: (championshipId: string, bookId: string) => void,
   ) {}
 
   async getWorkspace(championshipId: string): Promise<ResultsBookWorkspaceDto> {
@@ -340,7 +336,7 @@ export class ResultsBookService {
   }
 
   private async saveReviewCopy(book: ResultsBookVersion, input: BookCertificationInput) {
-    const exporter = this.requireDocumentExporter();
+    const exporter = this.documentExporter;
     let proof = this.repository.findPdfProof(book.id);
     if (!proof) {
       const preparedAt = this.now().toISOString();
@@ -394,7 +390,7 @@ export class ResultsBookService {
       finalizedAt: this.now(),
       pdfSha256: proof.sha256,
     });
-    this.publicationChanged?.(input.championshipId, book.id);
+    this.publicationChanged(input.championshipId, book.id);
     return this.getWorkspace(input.championshipId);
   }
 
@@ -456,7 +452,7 @@ export class ResultsBookService {
       recorderActorId: recorder.actorId,
       recordedAt: this.now().toISOString(),
     });
-    if (changed) this.publicationChanged?.(input.championshipId, book.id);
+    if (changed) this.publicationChanged(input.championshipId, book.id);
     return this.getWorkspace(input.championshipId);
   }
 
@@ -598,13 +594,13 @@ export class ResultsBookService {
         throw new Error('The certified PDF could not be verified');
       }
       if (purpose === 'DISTRIBUTION') this.requirePublicPdf(book.id, proof.publicProjection);
-      return this.requireDocumentExporter().savePdf(proof.bytes, fileName, commit);
+      return this.documentExporter.savePdf(proof.bytes, fileName, commit);
     }
     const document = this.bookDocument(book, finalization.officialName, finalization.statement, {
       finalizedAt: finalization.finalizedAt.toISOString(),
     });
     if (format !== 'JSON') {
-      return this.requireDocumentExporter().export(document, format, fileName, commit);
+      return this.documentExporter.export(document, format, fileName, commit);
     }
     const destination = await this.files.chooseResultsBookDestination(fileName);
     if (!destination) return { status: 'CANCELLED' };
@@ -617,11 +613,6 @@ export class ResultsBookService {
       sizeBytes: Buffer.byteLength(output),
       sha256: createHash('sha256').update(output).digest('hex'),
     };
-  }
-
-  private requireDocumentExporter() {
-    if (!this.documentExporter) throw new Error('Readable Results Book export is unavailable');
-    return this.documentExporter;
   }
 
   private bookDocument(

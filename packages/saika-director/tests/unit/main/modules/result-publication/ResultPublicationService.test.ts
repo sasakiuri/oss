@@ -15,6 +15,7 @@ import type {
   PublicationCommandResult,
 } from '@/main/modules/result-publication/domain/IResultPublicationRepository';
 import type { ResultPublicationEntry } from '@/main/modules/result-publication/domain/ResultPublicationEntry';
+import { manualSigning } from '../../../../helpers/officialSigning';
 
 const REVISION = 'a'.repeat(64);
 const confirmedPosting = {
@@ -74,7 +75,7 @@ describe('ResultPublicationService', () => {
       resolve: async () => ({ scoreProtestWindowMs: 600_000 }),
     };
     const clock: PublicationClock = { now: () => new Date(now.getTime()) };
-    service = new ResultPublicationService(repository, readinessPort, policyPort, clock);
+    service = new ResultPublicationService(repository, readinessPort, policyPort, manualSigning(), clock);
   });
 
   it('rechecks profile eligibility after loading posting rules and preserves the recorded edition', async () => {
@@ -89,6 +90,7 @@ describe('ResultPublicationService', () => {
           return { scoreProtestWindowMs: 600_000 };
         },
       },
+      manualSigning(),
     );
     const next = { ...confirmedPosting, expectedPublicationRevision: String(notice.history.length) };
     await expect(changed.publishPreliminary(next)).rejects.toThrow(issue);
@@ -117,6 +119,7 @@ describe('ResultPublicationService', () => {
       repository,
       { getCurrent: async () => ({ ...readiness, snapshotRevision: otherRevision }) },
       { resolve: async () => ({ scoreProtestWindowMs: 600_000 }) },
+      manualSigning(),
       { now: () => now },
     );
     const competing = {
@@ -396,6 +399,7 @@ describe('ResultPublicationService', () => {
           return { scoreProtestWindowMs: 600_000 };
         },
       },
+      manualSigning(),
       { now: () => now },
     );
     await expect(service.publishPreliminary(confirmedPosting)).rejects.toThrow('result list changed');

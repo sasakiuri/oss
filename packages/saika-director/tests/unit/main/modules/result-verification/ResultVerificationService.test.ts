@@ -15,6 +15,7 @@ import type { IQualificationResultsReader } from '@/main/modules/results';
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
 import type { RankedResultDto } from '@/shared/ipc/contracts';
+import { manualSigning } from '../../../../helpers/officialSigning';
 
 const EVENT_ID = '11111111-1111-4111-8111-111111111111';
 const RESULT_ONE_ID = '22222222-2222-4222-8222-222222222222';
@@ -112,7 +113,7 @@ function harness(
     new ResultVerificationSourceRegistry([
       new QualificationResultVerificationSource(queryBus, reader, competitionTypes, options.teamVerification),
     ]),
-    options.signing,
+    options.signing ?? manualSigning(),
   );
   return {
     service,

@@ -74,6 +74,16 @@ import type { EstBackupVerificationRunDto, ResultPublicationReviewSettingsDto } 
 
 import { championshipSources } from '../../../helpers/championshipSources';
 import { migratedDatabase } from '../../../helpers/database';
+import { manualSigning } from '../../../helpers/officialSigning';
+
+/** Events of established codes: no profile review applies. */
+const noProfileReview = {
+  required: () => false,
+  inspect: () => {
+    throw new Error('No profile review applies');
+  },
+  certifierAppointment: () => null,
+};
 
 const CHAMPIONSHIP_ID = '11111111-1111-4111-8111-111111111111';
 const EVENT_ID = '22222222-2222-4222-8222-222222222222';
@@ -498,9 +508,13 @@ describe('result verification', () => {
   });
 
   it('pins ResultVerificationService snapshotRevision from getStatus', async () => {
-    const service = new ResultVerificationService(emptyVerificationRepository(), {
-      resolve: () => fixedVerificationSource(),
-    });
+    const service = new ResultVerificationService(
+      emptyVerificationRepository(),
+      {
+        resolve: () => fixedVerificationSource(),
+      },
+      manualSigning(),
+    );
 
     expect((await service.getStatus(EVENT_ID, 'QUALIFICATION')).snapshotRevision).toBe(
       'bdc87369ccb1b04b66e8140a43cd39f4c9866edb0651b569fd488357b2e179da',
@@ -548,6 +562,8 @@ describe('publication review policies', () => {
       },
       () => defaults,
       () => true,
+      manualSigning(),
+      noProfileReview,
     );
 
     expect(service.get(EVENT_ID, 'QUALIFICATION').revision).toBe(
@@ -652,9 +668,13 @@ describe('EST backup verification', () => {
       verifiedAt: '2026-09-09T00:00:00.000Z',
       interventionReviewStatement: 'Compared incident reports',
     };
-    const target = new ResultVerificationService(emptyVerificationRepository(), {
-      resolve: () => fixedVerificationSource({ ...verificationSnapshot(), results }),
-    });
+    const target = new ResultVerificationService(
+      emptyVerificationRepository(),
+      {
+        resolve: () => fixedVerificationSource({ ...verificationSnapshot(), results }),
+      },
+      manualSigning(),
+    );
     const service = new EstBackupResultCheckService({ findByEvent: () => [run] }, target);
 
     expect((await service.preview(EVENT_ID, RUN_ID)).digest).toBe(

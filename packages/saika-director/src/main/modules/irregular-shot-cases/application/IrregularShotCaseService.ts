@@ -32,7 +32,7 @@ export class IrregularShotCaseService {
     private readonly shots: ICompetitionShotJournal,
     private readonly incidentReports: IRangeIncidentReportRepository,
     private readonly decisions: IScoringDecisionRepository,
-    private readonly competitionTypes?: CompetitionTypeRegistry,
+    private readonly competitionTypes: CompetitionTypeRegistry,
   ) {
     this.publicationBlocker = new IrregularShotPublicationBlocker(repository, incidentReports, decisions);
   }
@@ -65,7 +65,6 @@ export class IrregularShotCaseService {
       return null;
     }
     if (input.resultScope !== 'FINAL') throw new Error('A Final-series incident requires FINAL result scope');
-    if (!this.competitionTypes) throw new Error('Final-series adjudication policy registry is unavailable');
     const policy = this.competitionTypes
       .get(eventType)
       .finalSeriesAdjudication?.incidents.find((candidate) => candidate.kind === input.kind);

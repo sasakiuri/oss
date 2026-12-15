@@ -1,4 +1,4 @@
-import { OfficialSigningPolicy, type IOfficialSigningPolicy } from '@/main/modules/official-signing';
+import type { IOfficialSigningPolicy } from '@/main/modules/official-signing';
 import {
   publicationReviewPolicyEntrySchema,
   type PublicationReviewPolicyEntry,
@@ -27,9 +27,9 @@ export class PublicationReviewPolicyService {
     private readonly repository: IPublicationReviewPolicyRepository,
     private readonly readDefaults: () => ResultPublicationReviewSettingsDto,
     private readonly canEdit: (eventId: string, scope: ResultScope) => boolean,
-    private readonly signing: IOfficialSigningPolicy = new OfficialSigningPolicy(),
+    private readonly signing: IOfficialSigningPolicy,
+    private readonly profileReview: EventProfileReview,
     private readonly now: () => Date = () => new Date(),
-    private readonly profileReview?: EventProfileReview,
   ) {}
 
   get(eventId: string, resultScope: ResultScope): PublicationReviewPolicyStatus {
@@ -51,7 +51,7 @@ export class PublicationReviewPolicyService {
         // A switch back to shared defaults must use the defaults the operator actually saw.
         defaults: ordered(defaults),
       }),
-      ...(this.profileReview?.required(eventId) && { requiresProfileReview: true }),
+      ...(this.profileReview.required(eventId) && { requiresProfileReview: true }),
       editable: this.canEdit(eventId, resultScope),
       history,
     };
@@ -66,7 +66,7 @@ export class PublicationReviewPolicyService {
   }
 
   profileIssue(eventId: string, scope: ResultScope): string | null {
-    if (!this.profileReview?.required(eventId)) return null;
+    if (!this.profileReview.required(eventId)) return null;
     const review = this.repository.find(eventId, scope).at(-1)?.profileReview;
     if (!review)
       return 'Reference results only. The event profile has no verified acceptance for this edition, its rules, equipment and input precision.';
@@ -89,7 +89,7 @@ export class PublicationReviewPolicyService {
     const signingEvidence = this.signing.authorize({ officialName: input.officialName, requiredRole: 'RTS_JURY' });
     if (input.profileReviewFileId === null) review = undefined;
     else if (input.profileReviewFileId) {
-      if (!this.profileReview?.required(input.eventId)) throw new Error('The event does not require a profile review');
+      if (!this.profileReview.required(input.eventId)) throw new Error('The event does not require a profile review');
       const finding = this.profileReview.inspect(input.eventId, input.resultScope, input.profileReviewFileId);
       if ('issue' in finding) throw new Error(finding.issue);
       if (input.profileReviewFileId !== previous?.fileId || finding.closureId !== previous.closureId) {

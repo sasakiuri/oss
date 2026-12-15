@@ -203,7 +203,6 @@ export function createPublicationServices({
       new QualificationTeamRecordCandidateSource(database, teamResultsService, resultsBookResultSnapshots),
     ]),
     archiveFileGateway,
-    undefined,
     new ElectronResultsBookDocumentExporter(),
     officialSigningPolicy,
     bookPublicationChanged,

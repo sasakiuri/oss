@@ -11,6 +11,7 @@ import type { ResultVerificationCheck } from '@/main/modules/result-verification
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 import { CompetitionTypeRegistry, competitionTypeFromRulePack } from '@/shared/competitionTypes';
 import { resultVerificationContract, type FinalRankedResultDto } from '@/shared/ipc/contracts';
+import { manualSigning } from '../../../../helpers/officialSigning';
 
 const EVENT_ID = '11111111-1111-4111-8111-111111111111';
 
@@ -83,7 +84,11 @@ describe('Final result verification flow', () => {
     } satisfies IFinalResultsReader;
     const source = new FinalResultVerificationSource(queryBus, reader, { findByEvent: () => [] }, competitionTypes);
     const store = repository();
-    const service = new ResultVerificationService(store, new ResultVerificationSourceRegistry([source]));
+    const service = new ResultVerificationService(
+      store,
+      new ResultVerificationSourceRegistry([source]),
+      manualSigning(),
+    );
 
     const initial = await service.getStatus(EVENT_ID, 'FINAL');
     expect(initial).toMatchObject({
@@ -140,7 +145,11 @@ describe('Final result verification flow', () => {
     } satisfies IFinalResultsReader;
     const mixed = [1, 2, 3, 4].map(mixedResult);
     const source = new FinalResultVerificationSource(queryBus, reader, { findByEvent: () => mixed }, competitionTypes);
-    const service = new ResultVerificationService(repository(), new ResultVerificationSourceRegistry([source]));
+    const service = new ResultVerificationService(
+      repository(),
+      new ResultVerificationSourceRegistry([source]),
+      manualSigning(),
+    );
 
     const status = await service.getStatus(EVENT_ID, 'FINAL');
 

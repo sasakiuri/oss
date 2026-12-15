@@ -9,6 +9,7 @@ import { createProtestRegisteredEntry } from '@/main/modules/result-publication/
 import { SqliteResultPublicationRepository } from '@/main/modules/result-publication/infra/SqliteResultPublicationRepository';
 
 import { migratedDatabase, seedChampionship, seedEvent } from '../../../../helpers/database';
+import { manualSigning } from '../../../../helpers/officialSigning';
 
 const REVISION = 'a'.repeat(64);
 
@@ -60,6 +61,7 @@ describe('SqliteResultPublicationRepository', () => {
         }),
       },
       { resolve: async () => ({ scoreProtestWindowMs: 600_000 }) },
+      manualSigning(),
     );
     db.exec(
       "CREATE TEMP TRIGGER refuse_receipt BEFORE INSERT ON result_publication_entries BEGIN SELECT RAISE(ABORT, 'busy office'); END",

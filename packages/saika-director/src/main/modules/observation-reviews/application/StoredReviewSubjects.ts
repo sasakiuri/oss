@@ -15,7 +15,7 @@ export class StoredReviewSubjects implements IReviewSubjectSource {
     private readonly qualificationSessions: (
       competitionId: string,
     ) => ReadonlyMap<string, ReadonlyMap<string, string | null>>,
-    private readonly receipts?: ICompetitionShotJournal,
+    private readonly receipts: ICompetitionShotJournal,
   ) {}
   list(competitionId: string): ReviewSubject[] {
     const entries = this.observations.findByCompetition(competitionId);
@@ -57,7 +57,7 @@ export class StoredReviewSubjects implements IReviewSubjectSource {
       evidenceReference: `window:${value.id}`,
       revision: sha256Json(value),
     }));
-    const conflicts = archivedOriginalConflicts(this.receipts?.findByCompetition(competitionId) ?? []);
+    const conflicts = archivedOriginalConflicts(this.receipts.findByCompetition(competitionId));
     const pending = this.observations.findPending(competitionId).map((input) => ({
       id: input.id,
       competitionId,

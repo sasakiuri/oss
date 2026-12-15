@@ -78,7 +78,6 @@ export function createOperatorServices({
       );
     },
     officialSigningPolicy,
-    undefined,
     {
       required: (id) => {
         const event = policyEvents.findById(id);
