@@ -7,6 +7,7 @@ import {
   ADJUDICATION_ARTIFACT_TYPES,
   ADJUDICATION_LINK_RELATIONS,
 } from '@/shared/ipc/contracts/adjudicationCases.contract';
+import { withoutReversed } from '@/main/domain/withoutReversed';
 
 export type AdjudicationCaseScopeType = (typeof CASE_SCOPE_TYPES)[number];
 export type AdjudicationCaseCategory = (typeof ADJUDICATION_CASE_CATEGORIES)[number];
@@ -210,10 +211,8 @@ export class AdjudicationCaseLink {
 }
 
 export function activeAdjudicationLinks(history: readonly AdjudicationCaseLink[]): AdjudicationCaseLink[] {
-  const removedIds = new Set(
-    history
-      .filter((link) => link.operation === 'REMOVE')
-      .flatMap((link) => (link.reversesLinkId ? [link.reversesLinkId] : [])),
-  );
-  return history.filter((link) => link.operation === 'ADD' && !removedIds.has(link.id));
+  return withoutReversed(history, {
+    reverses: (link) => (link.operation === 'REMOVE' ? link.reversesLinkId : null),
+    isActive: (link) => link.operation === 'ADD',
+  });
 }

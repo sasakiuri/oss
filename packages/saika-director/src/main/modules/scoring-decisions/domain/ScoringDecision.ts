@@ -3,6 +3,7 @@ import type { ResultScope } from '@/shared/ipc/contracts';
 import { optionalText, requiredText } from '@/main/domain/guards';
 import { CLASSIFICATION_CODES } from '@/shared/ipc/contracts/athleteSanctions.contract';
 import { SCORING_DECISION_TYPES } from '@/shared/ipc/contracts/scoringDecisions.contract';
+import { withoutReversed } from '@/main/domain/withoutReversed';
 
 export type ScoringDecisionType = (typeof SCORING_DECISION_TYPES)[number];
 export type ScoringClassificationCode = (typeof CLASSIFICATION_CODES)[number];
@@ -234,10 +235,8 @@ export function compareDecisionOrder(left: ScoringDecision, right: ScoringDecisi
 
 /** Returns current decisions without erasing the append-only revocation history. */
 export function getActiveScoringDecisions(decisions: readonly ScoringDecision[]): ScoringDecision[] {
-  const reversed = new Set(
-    decisions
-      .filter((decision) => decision.type === 'REVOCATION' && decision.reversesDecisionId !== null)
-      .map((decision) => decision.reversesDecisionId as string),
-  );
-  return decisions.filter((decision) => decision.type !== 'REVOCATION' && !reversed.has(decision.id));
+  return withoutReversed(decisions, {
+    reverses: (decision) => (decision.type === 'REVOCATION' ? decision.reversesDecisionId : null),
+    isActive: (decision) => decision.type !== 'REVOCATION',
+  });
 }
