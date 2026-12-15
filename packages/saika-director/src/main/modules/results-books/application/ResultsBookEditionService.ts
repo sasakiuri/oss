@@ -13,7 +13,7 @@ import {
 } from './IResultsBookDocumentExporter';
 import type { ChampionshipOfficials } from './ChampionshipOfficials';
 import type { RecordClaimService } from './RecordClaimService';
-import { publicResultsBookContent } from '../domain/publicResultsBookContent';
+import { publicResultsBookContent, type ResultsBookDocument } from '../domain/publicResultsBookContent';
 import { readStoredResultsBookEdition } from '../domain/StoredResultsBookEdition';
 import type { IResultsBookEditionRepository } from '../domain/IResultsBookEditionRepository';
 import type { IResultsBookSource, ResultsBookFinalization, ResultsBookVersion } from '../domain/ResultsBookModels';
@@ -316,7 +316,7 @@ export class ResultsBookEditionService {
     officialName: string,
     statement: string,
     date: { preparedAt: string } | { finalizedAt: string },
-  ) {
+  ): ResultsBookDocument {
     const content = publicResultsBookContent(readStoredResultsBookEdition(book.contentJson));
     return {
       ...content,

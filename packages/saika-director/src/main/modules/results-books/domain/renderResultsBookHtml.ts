@@ -1,12 +1,19 @@
 // SPDX-License-Identifier: MIT
-type Row = Readonly<Record<string, unknown>>;
-type Column = readonly [label: string, key: string];
+import type { ResultsBookDocument } from './publicResultsBookContent';
+
+/** A document in which any part may be missing, as in partial or earlier documents; it shows as a dash or no entries. */
+type Partially<T> = T extends readonly (infer Entry)[]
+  ? readonly Partially<Entry>[]
+  : T extends object
+    ? { readonly [Key in keyof T]?: Partially<T[Key]> }
+    : T;
+type Column<Entry> = readonly [label: string, key: keyof Entry & string];
 
 /** Standalone, script-free presentation of an immutable certified snapshot. */
-export function renderResultsBookHtml(document: Row): string {
-  const championship = row(document.championship);
-  const certification = row(document.resultsCertification);
-  const version = row(document.publicationVersion);
+export function renderResultsBookHtml(document: Partially<ResultsBookDocument>): string {
+  const championship = part(document.championship);
+  const certification = part(document.resultsCertification);
+  const version = part(document.publicationVersion);
   const prepared = typeof certification.preparedAt === 'string';
   const date = prepared ? certification.preparedAt : certification.finalizedAt;
   const sections: Array<readonly [string, string]> = [
@@ -42,9 +49,9 @@ td { white-space: pre-wrap; } tr { break-inside: avoid; } thead { display: table
 <p>${prepared ? 'Certification statement' : 'Certified'} by ${escape(certification.finalizedBy)} · ${escape(date)}</p>
 <p>${escape(certification.statement)}</p>
 ${table(
-  rows(certification.signatures).map((signature) => ({
+  list(certification.signatures).map((signature) => ({
     ...signature,
-    method: row(signature.signingEvidence).method ?? 'LEGACY',
+    method: part(signature.signingEvidence).method ?? 'LEGACY',
   })),
   [
     ['Role', 'role'],
@@ -55,28 +62,28 @@ ${table(
   ],
 )}
 <p class="revision">Source revision: ${escape(certification.sourceHash)}<br>Book: ${escape(version.bookId)} · Version ${escape(version.number)}</p></section>
-${section('officials', 'Competition Officials', rows(document.competitionOfficials), [
+${section('officials', 'Competition Officials', list(document.competitionOfficials), [
   ['Role', 'role'],
   ['Name', 'officialName'],
   ['Organization', 'organization'],
 ])}
-${section('entries', 'Entries by Country', rows(document.entriesByCountry), [
+${section('entries', 'Entries by Country', list(document.entriesByCountry), [
   ['Nation', 'nationCode'],
   ['Athletes', 'athleteCount'],
   ['Entries', 'entryCount'],
 ])}
-${section('schedule', 'Competition Schedule', rows(document.competitionSchedule), [
+${section('schedule', 'Competition Schedule', list(document.competitionSchedule), [
   ['Event', 'eventName'],
   ['Type', 'eventType'],
   ['Scheduled start', 'scheduledStartAt'],
 ])}
-${section('medallists', 'Medallists by Name', rows(document.medallistsByName), [
+${section('medallists', 'Medallists by Name', list(document.medallistsByName), [
   ['Event', 'eventName'],
   ['Medal', 'medal'],
   ['Athlete / Team', 'name'],
   ['Nation', 'nationCode'],
 ])}
-${section('medals', 'Medals by Country', rows(document.medalsByCountry), [
+${section('medals', 'Medals by Country', list(document.medalsByCountry), [
   ['Nation', 'nationCode'],
   ['Gold', 'gold'],
   ['Silver', 'silver'],
@@ -86,7 +93,7 @@ ${section('medals', 'Medals by Country', rows(document.medalsByCountry), [
 ${section(
   'records',
   'New and Equalled Records',
-  rows(document.newAndEqualledRecords).map((record) => ({
+  list(document.newAndEqualledRecords).map((record) => ({
     ...record,
     score: typeof record.scoreX10 === 'number' ? record.scoreX10 / 10 : null,
   })),
@@ -99,12 +106,12 @@ ${section(
     ['Achieved at', 'achievedAt'],
   ],
 )}
-<section id="results"><h2>Final Results</h2>${rows(document.finalResults)
+<section id="results"><h2>Final Results</h2>${list(document.finalResults)
     .map(
       (event, index) => `
 <article class="event" id="event-${index}"><h3>${escape(event.eventName)} · ${escape(event.scope)}</h3>
 ${table(
-  rows(event.results).map((result) => ({
+  list(event.results).map((result) => ({
     ...result,
     rank: typeof result.rank === 'number' && result.rank > 0 ? result.rank : null,
     status:
@@ -130,20 +137,25 @@ ${table(
 </body></html>`;
 }
 
-function section(id: string, title: string, values: readonly Row[], columns: readonly Column[]): string {
+function section<Entry>(
+  id: string,
+  title: string,
+  values: readonly Entry[],
+  columns: readonly Column<Entry>[],
+): string {
   return `<section id="${id}"><h2>${title}</h2>${table(values, columns)}</section>`;
 }
 
-function table(values: readonly Row[], columns: readonly Column[]): string {
+function table<Entry>(values: readonly Entry[], columns: readonly Column<Entry>[]): string {
   if (!values.length) return '<p class="muted">No entries.</p>';
   return `<table><thead><tr>${columns.map(([label]) => `<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${values.map((value) => `<tr>${columns.map(([, key]) => `<td dir="auto">${escape(value[key])}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 }
 
-function row(value: unknown): Row {
-  return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Row) : {};
+function part<Entry extends object>(value: Entry | null | undefined): Partial<Entry> {
+  return value ?? {};
 }
-function rows(value: unknown): Row[] {
-  return Array.isArray(value) ? value.map(row) : [];
+function list<Entry>(value: readonly Entry[] | undefined): readonly Entry[] {
+  return value ?? [];
 }
 function escape(value: unknown): string {
   const text = value === null || value === undefined || value === '' ? '—' : String(value);
