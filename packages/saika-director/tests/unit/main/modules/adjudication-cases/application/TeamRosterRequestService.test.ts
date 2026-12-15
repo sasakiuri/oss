@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: MIT
 import { createHash, randomUUID } from 'node:crypto';
 import { expect, it } from 'vitest';
-import { SqliteTeamRosterRequests } from '@/main/modules/adjudication-cases/infra/SqliteTeamRosterRequests';
+import { TeamRosterRequestService } from '@/main/modules/adjudication-cases/application/TeamRosterRequestService';
+import { SqliteTeamRosterRequestRepository } from '@/main/modules/adjudication-cases/infra/SqliteTeamRosterRequestRepository';
+import { SqliteEventRepository } from '@/main/modules/championship/infra/SqliteEventRepository';
 import { SqliteParticipantRepository } from '@/main/modules/championship/infra/SqliteParticipantRepository';
 import { SqliteFiledTeamEntries } from '@/main/modules/team-results/infra/SqliteFiledTeamEntries';
 import { AdjudicationCaseService } from '@/main/modules/adjudication-cases/application/AdjudicationCaseService';
 import { SqliteAdjudicationCaseRepository } from '@/main/modules/adjudication-cases/infra/SqliteAdjudicationCaseRepository';
+import { CompetitionTypeRegistry } from '@/shared/competitionTypes';
+import { registerBuiltinCompetitionTypes } from '@/shared/competitionTypes/registerBuiltinCompetitionTypes';
 import { migratedDatabase, seedChampionship, seedEvent, seedParticipant } from '../../../../../helpers/database';
 
 it('files the reviewed version in one case, retaining its evidence when the roster changes again', () => {
@@ -25,7 +29,15 @@ it('files the reviewed version in one case, retaining its evidence when the rost
     });
     for (const id of ['filed', 'pending', 'replacement'])
       seedParticipant(db, { id, event_id: eventId, player_name: id, team_id: id === 'replacement' ? null : teamId });
-    const repo = new SqliteTeamRosterRequests(db, new SqliteParticipantRepository(db), new SqliteFiledTeamEntries(db));
+    const registry = new CompetitionTypeRegistry();
+    registerBuiltinCompetitionTypes(registry);
+    const repo = new TeamRosterRequestService(
+      new SqliteTeamRosterRequestRepository(db),
+      new SqliteAdjudicationCaseRepository(db),
+      new SqliteParticipantRepository(db),
+      new SqliteFiledTeamEntries(db),
+      new SqliteEventRepository(db, registry),
+    );
     expect(() => repo.preview(target)).toThrow('filed team roster');
     db.prepare(
       "INSERT INTO results(id,event_id,participant_id,player_name,relay_number,total_score,shots_detail) VALUES('source',?,'filed','Filed',1,10,'[10]')",
@@ -98,6 +110,7 @@ it('files the reviewed version in one case, retaining its evidence when the rost
     };
     expect(() => repo.fileRuling({ ...ruling, documentDigest: 'sha256:' + '0'.repeat(64) })).toThrow('document');
     expect(() => repo.fileRuling({ ...ruling, state: 'REVIEW_REQUIRED' })).toThrow('current');
+    expect(() => repo.fileRuling({ ...ruling, meetId: 'other' })).toThrow('different meet');
     expect(repo.fileRuling(ruling)).toEqual(ruling);
     expect(repo.fileRuling(ruling)).toEqual(ruling);
     expect(() => repo.fileRuling({ ...ruling, decisionId: randomUUID() })).toThrow('different');

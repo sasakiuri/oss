@@ -23,6 +23,15 @@ export class SqliteFiledTeamEntries implements IFiledTeamEntrySource {
     return new Map(rows.map((row) => [row.participantId, row]));
   }
 
+  /** The result each filed entry of the event came from, by participant. */
+  resultSources(eventId: string) {
+    return this.db
+      .prepare<[string], { participantId: string; resultId: string; filedTeamId: string | null }>(
+        'SELECT participant_id AS participantId,source_result_id AS resultId,team_id AS filedTeamId FROM filed_team_entries WHERE event_id=? ORDER BY participant_id',
+      )
+      .all(eventId);
+  }
+
   compositions(eventId: string): FiledTeamComposition[] {
     type Row = Omit<FiledTeamComposition, 'members'> & TeamCompositionMember;
     const rows = this.db.prepare<[string], Row>(`

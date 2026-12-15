@@ -10,8 +10,8 @@ import { ReceiptDeskClient } from './ReceiptDeskClient';
 
 export const receiptDeskModule = defineModule({
   name: 'receipt-desk',
-  deps: ['ipcRouter', 'operatorAccessService', 'windowManager', 'database', 'teamRosterRequests'],
-  register({ ipcRouter, operatorAccessService, windowManager, database, teamRosterRequests: requests }) {
+  deps: ['ipcRouter', 'operatorAccessService', 'windowManager', 'teamRosterRequests'],
+  register({ ipcRouter, operatorAccessService, windowManager, teamRosterRequests: requests }) {
     // The operator access table requires a signed-in officiating operator before a desk handler runs; the desk
     // connects with that operator's enrollment and refuses to continue when the window's session changes.
     const access = (event: unknown) => {
@@ -89,10 +89,8 @@ export const receiptDeskModule = defineModule({
       reviewRosterCase: ({ context, localCaseId, centralCaseId, evidenceEntryId }, event) =>
         run(event, context, async (client) => {
           const { digest, eventId } = requests.filedDocument(localCaseId);
-          const meetId = database
-            .prepare<[string], { championship_id: string }>('SELECT championship_id FROM events WHERE id=?')
-            .get(eventId)?.championship_id;
-          if (meetId !== context.meetId) throw new Error('The local roster request belongs to a different meet.');
+          if (requests.meetOf(eventId) !== context.meetId)
+            throw new Error('The local roster request belongs to a different meet.');
           return client.reviewRosterCase({ localCaseId, centralCaseId, evidenceEntryId, digest, eventId });
         }),
       history: ({ context, caseId, after }, event) => run(event, context, (client) => client.history(caseId, after)),
