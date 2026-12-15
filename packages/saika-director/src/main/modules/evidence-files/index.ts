@@ -7,3 +7,4 @@ export type {
   IEvidenceFileTransfer,
   IEvidenceFileSubjectSource,
 } from './domain/EvidenceFile';
+export type { EventEvidenceOriginal, IEventEvidenceOriginals } from './domain/EventEvidenceOriginals';

@@ -2,13 +2,17 @@ import { defineModule } from '@/main/shared-infra/module/ModuleDefinition';
 import { finalPlacementReviewContract } from '@/shared/ipc/contracts';
 
 import { FinalPlacementReviewService } from './application/FinalPlacementReviewService';
-import { SqliteFinalPlacingReturns } from './infra/SqliteFinalPlacingReturns';
+import { FinalPlacingReturnService } from './application/FinalPlacingReturnService';
+import { SqliteFinalPlacingReturnRepository } from './infra/SqliteFinalPlacingReturnRepository';
 
 export const finalPlacementReviewModule = defineModule({
   name: 'finalPlacementReview',
-  deps: ['database', 'ipcRouter', 'finalResultsReader', 'finalPlacementReviewRepository'],
-  register({ database, ipcRouter, finalResultsReader, finalPlacementReviewRepository }) {
-    const returns = new SqliteFinalPlacingReturns(database);
+  deps: ['database', 'ipcRouter', 'finalResultsReader', 'finalPlacementReviewRepository', 'eventEvidenceOriginals'],
+  register({ database, ipcRouter, finalResultsReader, finalPlacementReviewRepository, eventEvidenceOriginals }) {
+    const returns = new FinalPlacingReturnService(
+      new SqliteFinalPlacingReturnRepository(database),
+      eventEvidenceOriginals,
+    );
     const service = new FinalPlacementReviewService(
       finalResultsReader,
       finalPlacementReviewRepository,
