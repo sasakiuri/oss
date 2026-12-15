@@ -40,6 +40,11 @@ export function hasDecisionBasis(proposal) {
     proposal.ruleRefs.every((ref) => ref.edition.trim() && ref.clause.trim()),
   );
 }
+/** The closures of a case on its own decision. */
+export const decisionClosures = ['RESOLVED', 'WITHDRAWAL_ACCEPTED', 'INADMISSIBLE'];
+export function hasDecisionClosure(current) {
+  return current.lifecycle === 'CLOSED' && decisionClosures.includes(current.closureRecord?.closure);
+}
 export function requiresExternalClassification(current, proposal) {
   return (
     current.caseKind === 'CLASSIFICATION_REFERRAL' && proposal.effects.some((effect) => effect.kind !== 'REFERRAL_ONLY')
@@ -160,4 +165,29 @@ export function hasOpenAppeal(store, w, meetId, decisionId) {
             NOT IN ('RESOLVED','INADMISSIBLE','WITHDRAWAL_ACCEPTED') LIMIT 1`,
     )
     .get(w, meetId, decisionId);
+}
+
+/**
+ * Records a confirmed application: the decision's outbox and status are APPLIED with the receipts.
+ * @param {{ saveNext: Function, saveStatus: Function }} records
+ * @param {string} decisionId
+ * @param {any} outbox
+ * @param {any} status
+ * @param {string[]} receiptIds
+ * @param {object} statusChanges Further status changes, such as clearing the pending targets.
+ */
+export function recordConfirmedApplication(
+  { saveNext, saveStatus },
+  decisionId,
+  outbox,
+  status,
+  receiptIds,
+  statusChanges,
+) {
+  saveNext('decision-outbox', decisionId, {
+    ...outbox,
+    applicationState: 'APPLIED',
+    applicationReceiptIds: receiptIds,
+  });
+  return saveStatus(status, { effectStatus: 'APPLIED', ...statusChanges });
 }

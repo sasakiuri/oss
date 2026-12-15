@@ -6,8 +6,20 @@ import { authorityPayloadDigest as digest, receiptScopeKey } from '../../procedu
 import { resolveIssuedProcedure } from '../../rule-manifest.mjs';
 import { ApiError, resourceRef, validateRecord } from '../../wire.mjs';
 
-import { hasDecisionClosure } from './case-disposition.mjs';
-import { assignedCase, hasOpenAppeal, requireRecord, requireValue } from './procedure-case.mjs';
+import {
+  assignedCase,
+  changeCase,
+  hasDecisionClosure,
+  hasOpenAppeal,
+  recordCommand,
+  recordConfirmedApplication,
+  requireRecord,
+  requireValue,
+  saveNextRecord,
+  saveRecord,
+  saveStatusRecord,
+  unresolvedConflict,
+} from './procedure-case.mjs';
 
 function check(value, code, status = 409) {
   if (!value) throw new ApiError(status, code);
@@ -121,12 +133,9 @@ export function applyReconsideration({
     'APPLICATION_STATUS_STALE',
   );
   recordActor();
-  saveNext('decision-outbox', decisionId, {
-    ...outbox,
-    applicationState: 'APPLIED',
-    applicationReceiptIds: [receiptId],
+  return recordConfirmedApplication({ saveNext, saveStatus }, decisionId, outbox, status, [receiptId], {
+    pendingTargetIds: [],
   });
-  return saveStatus(status, { effectStatus: 'APPLIED', pendingTargetIds: [] });
 }
 
 export function reconsiderationSource(store, w, actor, current, proposal, { applied = false } = {}) {
@@ -176,4 +185,39 @@ export function reconsiderationSource(store, w, actor, current, proposal, { appl
     'TARGET_REVISION_STALE',
   );
   return { source, original, previousStatus };
+}
+
+/** RecordDecisionApplication and ConfirmDecisionApplication of a reconsideration permit, which reopens its source. */
+export function applyReconsiderationPermit(store, { w, actor, cmd, bytes, rid, caseId, decision, current, get }) {
+  const { source, original, previousStatus } = reconsiderationSource(store, w, actor, current, decision.proposal, {
+    applied: true,
+  });
+  requireValue(!unresolvedConflict(store, w, source.caseId, actor.personId), 'CONFLICT_REVIEW_REQUIRED');
+  const outbox = requireRecord(store, w, 'decision-outbox', rid);
+  return applyReconsideration({
+    cmd,
+    actor,
+    decision,
+    current,
+    source,
+    original,
+    status: get('decision-status', rid),
+    outbox: outbox.value,
+    get,
+    save: (kind, id, rev, value) => saveRecord(store, w, caseId, kind, id, rev, value, actor),
+    saveNext: (kind, id, value) => saveNextRecord(store, w, caseId, kind, id, value, actor),
+    saveStatus: (value, changes) => saveStatusRecord(store, w, caseId, value, changes, actor),
+    recordActor: () => recordCommand(store, w, caseId, actor, cmd.commandId, bytes),
+    verifyEvidence: (ref) => store.blobs.content(w, actor.principalId, ref.digest, current.scope),
+    reopen: (basis) => {
+      saveStatusRecord(store, w, source.caseId, previousStatus, { reviewStatus: 'REVIEW_REQUIRED' }, actor);
+      changeCase(
+        store,
+        w,
+        source,
+        { lifecycle: 'ROUTED', closureRecord: undefined, reconsideration: basis },
+        { authorizationDecisionId: rid, receiptId: cmd.commandId, basis },
+      );
+    },
+  });
 }
