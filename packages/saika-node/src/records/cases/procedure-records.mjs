@@ -118,6 +118,33 @@ export function saveNextProcedureRecord(db, workspace, value) {
 }
 
 /**
+ * The receipt of applying one effect of a decision to one target in full, at the first application revision, in
+ * the key order application receipts are stored in.
+ * @param {{ decisionId: string, decisionRevision: string, proposal: any }} decision
+ * @param {{ effectId: string, targetId: string, ownerNodeId: string, ownerEpoch: string, resultingRevision: string,
+ *   evidenceRefs: any[] }} application
+ */
+export function appliedReceipt(
+  decision,
+  { effectId, targetId, ownerNodeId, ownerEpoch, resultingRevision, evidenceRefs },
+) {
+  return {
+    decisionId: decision.decisionId,
+    decisionRevision: decision.decisionRevision,
+    proposalDigest: decision.proposal.proposalDigest,
+    targetSetDigest: digest(decision.proposal.affectedTargets),
+    effectId,
+    targetId,
+    ownerNodeId,
+    ownerEpoch,
+    applicationRevision: '1',
+    resultingRevision,
+    status: 'APPLIED',
+    evidenceRefs,
+  };
+}
+
+/**
  * Saves the decision status after `status`, which must be the head. Its statusRevision is its record version.
  * @param {import('node:sqlite').DatabaseSync} db
  * @param {string} workspace
