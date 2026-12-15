@@ -1,4 +1,5 @@
 export * from './application/DirectorQualificationMalfunctionSubjectResolver';
+export * from './application/QualificationMalfunctionScoreLedger';
 export * from './application/QualificationMalfunctionService';
 export * from './application/QualificationMalfunctionPublicationBlocker';
 export * from './application/RegistryQualificationMalfunctionPolicyResolver';
