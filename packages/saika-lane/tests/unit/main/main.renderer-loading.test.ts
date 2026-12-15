@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const state = vi.hoisted(() => ({
   app: {
     isPackaged: false,
-    commandLine: { appendSwitch: vi.fn() },
+    commandLine: { appendSwitch: vi.fn(), getSwitchValue: vi.fn(() => '') },
     whenReady: vi.fn().mockResolvedValue(undefined),
     on: vi.fn(),
     getPath: vi.fn(() => '/tmp/saika-lane-user-data'),
