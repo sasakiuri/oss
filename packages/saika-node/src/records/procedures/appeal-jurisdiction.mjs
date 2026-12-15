@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 // Appeal jurisdiction: the review an appeal case is under, its admission and the effects it may decide.
 import { isDeepStrictEqual } from 'node:util';
 

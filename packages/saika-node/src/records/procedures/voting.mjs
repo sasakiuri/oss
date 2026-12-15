@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 // Deliberation and issuance: an individual decision, or a panel's deliberation, ballots, casting vote and decision.
 import { isDeepStrictEqual } from 'node:util';
 
