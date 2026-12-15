@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import {
   existsSync,
@@ -26,8 +26,9 @@ import operations from '@sasakiuri/saika-protocol/v3/contracts/operation-registr
 import { permissions } from '../src/auth.mjs';
 import { checkLedgerFile } from '../src/ledger-format.mjs';
 import { NodeStore } from '../src/node-store.mjs';
-import { authorityPayloadDigest, receiptScopeKey } from '../src/procedure-validation.mjs';
 import { acquireWriterLease } from '../src/writer-lease.mjs';
+
+import { prepareRecordsOffice } from './support/records-office.mjs';
 
 function directory(t) {
   const root = process.env.SAIKA_TEST_WORKDIR ?? fileURLToPath(new URL('../../../.local/', import.meta.url));
@@ -553,181 +554,18 @@ test('an initialized procedure owner and epoch cannot be reassigned by changing 
 test('every operation marked implemented is reachable under the scoped records-service capabilities', (t) => {
   const config = {
     database: join(directory(t), 'registry.sqlite'),
-    meetCloseout: {
-      archiveDirectory: 'verified-archive',
-      statementFile: 'signed-closeout.json',
-      custodianPublicKeyFile: 'custodian.pem',
-      originalFiles: [],
-    },
     workspaceId: randomUUID(),
     meetId: randomUUID(),
     nodeId: randomUUID(),
     ownerEpoch: randomUUID(),
-    mode: 'ACTIVE',
     blobQuotaBytes: 1024,
     uploadLifetimeMs: 60000,
   };
-  config.receiptDeskRegisters = [
-    {
-      scope: { meetId: config.meetId, coverage: 'MEET', eventIds: [], roundIds: [], cellIds: [], attemptIds: [] },
-      desks: [{ deskId: config.nodeId, storeEpoch: config.ownerEpoch, channel: 'Office', source: 'LOCAL' }],
-    },
-  ];
-  const scopeId = randomUUID();
-  config.receiptDeskRegisters[0].scopeId = scopeId;
-  const scope = config.receiptDeskRegisters[0].scope;
-  config.scheduledRuns = [
-    {
-      scope,
-      run: {
-        runId: randomUUID(),
-        cellId: randomUUID(),
-        planId: randomUUID(),
-        ruleManifestId: randomUUID(),
-        currentStepId: randomUUID(),
-        state: 'PLANNED',
-        lifecycleEpoch: '0',
-        controlRevision: '0',
-        blockingConditionIds: [],
-      },
-    },
-  ];
-
-  const venue = { venueId: randomUUID(), sourceEpoch: randomUUID(), entryIds: [randomUUID()] };
-  config.venueResultRegisters = [
-    {
-      scopeId,
-      scope,
-      venues: [venue],
-      ruleDependencies: [{ kind: 'RULE', id: randomUUID(), revision: '1', digest: 'sha256:' + 'a'.repeat(64) }],
-    },
-  ];
-  const principal = { principalId: randomUUID(), workspaceId: config.workspaceId, meetId: config.meetId };
-  const approvals = Object.keys(operations).map((operation) => ({
-    ...principal,
-    operation,
-    validFrom: new Date(Date.now() - 60000).toISOString(),
-    validUntil: new Date(Date.now() + 60000).toISOString(),
-  }));
-  // A venue official seals capture segments only under a registered collection plan and an appointment
-  // that includes SubmitCaptureSeal (ArchivedCollectionSeals.canRecord). Establish both through commands.
-  const sealOfficial = { personId: randomUUID(), appointmentId: randomUUID(), appointmentGeneration: '0' };
-  let store = new NodeStore(config);
-  try {
-    const submit = (permission, operation, payload, targetId = randomUUID(), authorityApprovals = []) => {
-      const cmd = {
-        schemaVersion: '3.0',
-        operation,
-        commandId: randomUUID(),
-        targetId,
-        workspaceId: config.workspaceId,
-        expiresAt: new Date(Date.now() + 60000).toISOString(),
-        payload,
-      };
-      const reply = store.submit({ ...principal, permission, authorityApprovals }, Buffer.from(JSON.stringify(cmd)));
-      assert.equal(reply.phase, 'COMMITTED', JSON.stringify(reply));
-    };
-    const upload = (bytes, mediaType) => {
-      const file = {
-        uploadId: randomUUID(),
-        expectedDigest: 'sha256:' + createHash('sha256').update(bytes).digest('hex'),
-        expectedSize: String(bytes.length),
-        mediaType,
-        scope,
-      };
-      submit('evidence-submitter', 'BeginBlobUpload', file);
-      store.blobs.put(config.workspaceId, principal.principalId, file.uploadId, 0, bytes.length, bytes);
-      const { uploadId, expectedDigest, expectedSize } = file;
-      submit('evidence-submitter', 'CompleteBlobUpload', { uploadId, expectedDigest, expectedSize });
-      return expectedDigest;
-    };
-    const plan = {
-      workspaceId: config.workspaceId,
-      meetId: config.meetId,
-      planId: randomUUID(),
-      scopeId,
-      runId: config.scheduledRuns[0].run.runId,
-      revision: '1',
-      segments: [
-        {
-          segmentId: randomUUID(),
-          attemptId: randomUUID(),
-          bindingId: randomUUID(),
-          sourceInstanceId: randomUUID(),
-          sourceGeneration: randomUUID(),
-          streamId: randomUUID(),
-          firstSeq: '1',
-          requirement: 'REQUIRED',
-          closureBasisAllowed: ['DEVICE_SEAL'],
-        },
-      ],
-    };
-    const planDigest = upload(Buffer.from(JSON.stringify(plan)), 'application/vnd.saika.collection-plan+json');
-    const filing = structuredClone(fixtures.find((f) => f.operation === 'RecordCaseReceipt').value.payload);
-    Object.assign(filing, { caseId: randomUUID(), scope, evidenceRefs: [{ kind: 'DOCUMENT', digest: planDigest }] });
-    submit('case-clerk', 'RecordCaseReceipt', filing, filing.caseId);
-    config.scheduledRuns[0].collectionPlan = { caseId: filing.caseId, planDigest };
-
-    const instrument = upload(Buffer.from('Appointment instrument'), 'text/plain');
-    const refs = [{ kind: 'DOCUMENT', digest: instrument }];
-    const { appointment } = structuredClone(
-      fixtures.find((f) => f.operation === 'RegisterOfficialAppointment').value.payload,
-    );
-    const authorityId = randomUUID();
-    Object.assign(appointment, {
-      appointmentId: sealOfficial.appointmentId,
-      personId: sealOfficial.personId,
-      generation: sealOfficial.appointmentGeneration,
-      scope,
-      validFrom: new Date(Date.now() - 60000).toISOString(),
-      validUntil: new Date(Date.now() + 600000).toISOString(),
-      appointingAuthorityId: authorityId,
-      instrumentRefs: refs,
-      eligibleFunctions: ['SubmitCaptureSeal'],
-    });
-    appointment.basis[0].documentDigest = instrument;
-    const payload = { appointment };
-    submit('authority-registrar', 'RegisterOfficialAppointment', payload, appointment.appointmentId, [
-      {
-        ...principal,
-        authorityId,
-        operation: 'RegisterOfficialAppointment',
-        payloadDigest: authorityPayloadDigest(payload),
-        validFrom: new Date(Date.now() - 60000).toISOString(),
-        validUntil: new Date(Date.now() + 60000).toISOString(),
-        verifiedByPersonId: randomUUID(),
-        verificationMethod: 'Synthetic appointment check',
-        evidenceRefs: refs,
-        qualificationEvidenceRefs: refs,
-        compatibilityEvidenceRefs: refs,
-      },
-    ]);
-  } finally {
-    store.close();
-  }
-  store = new NodeStore(config);
+  const { principal, approvals, terms } = prepareRecordsOffice(config);
+  const store = new NodeStore(config);
   try {
     const grants = [...permissions].flatMap((permission) =>
-      store.supportedCommands({
-        ...principal,
-        permission,
-        ...(['candidate-preparer', 'result-reviewer', 'result-publisher', 'venue-result-submitter'].includes(
-          permission,
-        ) && {
-          scopeId,
-          scopeDigest: receiptScopeKey(scope),
-        }),
-        ...(permission === 'candidate-preparer' && { prepareCandidates: true }),
-        authorityApprovals: approvals,
-        caseIds: [randomUUID()],
-        personId: randomUUID(),
-        referralOwner: { nodeId: config.nodeId, epoch: config.ownerEpoch },
-        ...(permission === 'venue-result-submitter' && {
-          venueId: venue.venueId,
-          sourceEpoch: venue.sourceEpoch,
-          ...sealOfficial,
-        }),
-      }),
+      store.supportedCommands({ ...principal, ...terms, permission, authorityApprovals: approvals }),
     );
     assert.deepEqual(
       [...new Set(grants)].sort(),
