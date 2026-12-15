@@ -2,13 +2,12 @@ import { defineModule } from '@/main/shared-infra/module/ModuleDefinition';
 import { finalControlContract } from '@/shared/ipc/contracts';
 import { FinalControlService } from './application/FinalControlService';
 import { RetireFinalistTransportToken } from './domain/IFinalistRetirementTransport';
-import { SqliteFinalControlRepository } from './infra/SqliteFinalControlRepository';
 
 export const finalControlModule = defineModule({
   name: 'finalControl',
-  deps: ['database', 'commandBus', 'ipcRouter', 'competitionTypeRegistry'],
-  register({ database, commandBus, ipcRouter, competitionTypeRegistry }) {
-    const service = new FinalControlService(new SqliteFinalControlRepository(database), competitionTypeRegistry, {
+  deps: ['commandBus', 'ipcRouter', 'competitionTypeRegistry', 'finalControlRepository'],
+  register({ commandBus, ipcRouter, competitionTypeRegistry, finalControlRepository }) {
+    const service = new FinalControlService(finalControlRepository, competitionTypeRegistry, {
       retire: (input) => commandBus.execute(RetireFinalistTransportToken, input),
     });
     ipcRouter.register(finalControlContract, {

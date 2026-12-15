@@ -35,8 +35,12 @@ import type { IMixedTeamFinalControlRepository } from '@/main/modules/mixed-team
 import type { FinalOperationService, IFinalOperationRepository } from '@/main/modules/final-operations';
 import type { IFinalPlacementReviewRepository } from '@/main/modules/final-placement-review';
 import type { IFinalRecoveryRepository } from '@/main/modules/final-recoveries';
+import type { IFinalFiringRepository } from '@/main/modules/final-recovery-firing';
 import type { IProtestRepository } from '@/main/modules/protests';
-import type { IQualificationMalfunctionRepository } from '@/main/modules/qualification-malfunctions';
+import type {
+  IMalfunctionScoreSheetRepository,
+  IQualificationMalfunctionRepository,
+} from '@/main/modules/qualification-malfunctions';
 import type { IRangeIncidentReportRepository } from '@/main/modules/incident-reports';
 import type { IIrregularShotCaseRepository } from '@/main/modules/irregular-shot-cases';
 import type { ILaneControlRepository } from '@/main/modules/lane-control';
@@ -148,7 +152,9 @@ export interface ServiceRegistry {
   readonly finalControlRepository: IFinalControlRepository;
   readonly mixedTeamFinalControlRepository: IMixedTeamFinalControlRepository;
   readonly finalRecoveryRepository: IFinalRecoveryRepository;
+  readonly finalFiringRepository: IFinalFiringRepository;
   readonly qualificationMalfunctionRepository: IQualificationMalfunctionRepository;
+  readonly malfunctionScoreSheetRepository: IMalfunctionScoreSheetRepository;
   readonly protestRepository: IProtestRepository;
   readonly reserveTransferRepository: IReserveTransferRepository;
   /** Blocks clearing competition data while a reserve Lane transfer is pending. */
