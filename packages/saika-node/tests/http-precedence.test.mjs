@@ -8,11 +8,9 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import test from 'node:test';
 
-import { startTestNode } from './support/node-harness.mjs';
-import { prepareRecordsOffice } from './support/records-office.mjs';
+import { startRecordsOffice } from './support/records-office.mjs';
 
 const reads = [
   ['publication-reader', '/publications/{bad}/status', '422 INVALID_RECORD'],
@@ -180,18 +178,6 @@ const reads = [
   ['case-clerk', '/blobs/{digest}/cases/{id}', '404 NOT_FOUND'],
 ];
 
-async function recordsOffice(t) {
-  const node = await startTestNode(t, { mode: null });
-  const ledger = { ...node.config, database: join(node.dir, node.config.database) };
-  const office = prepareRecordsOffice(ledger);
-  Object.assign(node.config, ledger, { database: node.config.database });
-  node.approve(...office.approvals);
-  await node.start();
-  const grant = (permission) =>
-    node.saveGrants({ ...node.grant, ...office.principal, ...office.terms, grantId: randomUUID(), permission });
-  return { node, office, grant };
-}
-
 test('every read route above is declared in the v3 OpenAPI contract', () => {
   const api = readFileSync(new URL(import.meta.resolve('@sasakiuri/saika-protocol/v3/contracts/openapi.yaml')), 'utf8');
   const declared = [...api.matchAll(/^  (\/\S+):$/gm)].map(
@@ -206,7 +192,7 @@ test('every read route above is declared in the v3 OpenAPI contract', () => {
 const answer = ({ status, body }) => (status === 200 ? '200' : `${status} ${body.code}`);
 
 test('each read route answers its permission, query and identifier checks in the recorded order', async (t) => {
-  const { node, grant } = await recordsOffice(t);
+  const { node, grant } = await startRecordsOffice(t);
   const values = { bad: 'x', id: randomUUID(), digest: 'sha256:' + 'c'.repeat(64) };
   for (const [permission, template, expected] of reads) {
     grant(permission);
@@ -216,7 +202,7 @@ test('each read route answers its permission, query and identifier checks in the
 });
 
 test('authentication, methods, command bodies and uploads answer in the recorded order', async (t) => {
-  const { node, office, grant } = await recordsOffice(t);
+  const { node, office, grant } = await startRecordsOffice(t);
   const id = randomUUID();
   const octets = { 'content-type': 'application/octet-stream' };
   const range = { ...octets, 'content-range': 'bytes 0-1/2' };
