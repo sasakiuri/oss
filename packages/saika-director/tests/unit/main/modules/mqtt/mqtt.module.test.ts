@@ -151,6 +151,7 @@ import {
   TransferReserveLaneToken,
 } from '@/main/modules/reserve-lane-transfers';
 import type { EventForwardingRule } from '@/main/shared-infra/ipc/EventForwardingRule';
+import { mqttContract } from '@/shared/ipc/contracts';
 import type { ModuleOutput } from '@/main/shared-infra/module/ModuleDefinition';
 
 const COMPETITION_ID = '11111111-1111-4111-8111-111111111111';
@@ -597,6 +598,45 @@ describe('mqttModule broker transitions', () => {
     expect(maximumActiveConnections).toBe(1);
     expect(connectDirector.mock.calls.map(([url]) => url)).toEqual(['mqtt://broker-a:1883', 'mqtt://broker-b:1883']);
     expect(config.get('mqtt.broker.url')).toBe('mqtt://broker-b:1883');
+  });
+
+  it('answers queries during a broker change and runs every other command after it', async () => {
+    let releaseConnection!: () => void;
+    connectDirector.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          releaseConnection = resolve;
+        }),
+    );
+    const { handlers, profiles } = registerModule('BR60S');
+    const changingBroker = handlers.setBrokerConfig({ mode: 'external', url: 'mqtt://broker-b:1883' });
+    await vi.waitFor(() => expect(connectDirector).toHaveBeenCalledTimes(1));
+
+    const brokerProcedures = ['setBrokerConfig', 'connect', 'getBrokerConfig', 'getBrokerStatus'];
+    const registered = handlers as unknown as Record<string, (input: unknown) => Promise<unknown>>;
+    const settled = new Set<string>();
+    const call = (name: string, handler: (input: unknown) => Promise<unknown>) =>
+      Promise.resolve()
+        .then(() => handler({}))
+        .then(
+          () => undefined,
+          () => undefined,
+        )
+        .finally(() => settled.add(name));
+    const procedures = Object.entries(mqttContract.procedures).filter(([name]) => !brokerProcedures.includes(name));
+    const queries = procedures.filter(([, procedure]) => procedure.kind === 'query').map(([name]) => name);
+    const commands = procedures.filter(([, procedure]) => procedure.kind === 'command').map(([name]) => name);
+    const calls = [
+      ...[...queries, ...commands].map((name) => call(name, registered[name]!)),
+      call('operationalProfiles.apply', (input) => profiles.apply(input as never)),
+    ];
+    for (let tick = 0; tick < 5; tick += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect([...settled].sort()).toEqual([...queries].sort());
+    releaseConnection();
+    await changingBroker;
+    await Promise.all(calls);
+    expect(settled.size).toBe(queries.length + commands.length + 1);
   });
 
   it('waits for an in-flight competition operation before changing brokers', async () => {
