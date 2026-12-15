@@ -1,18 +1,30 @@
+import type { IFinalistRetirementTransport } from '@/main/modules/final-control';
 import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
 import type {
   AssessMixedTeamFinalPayload,
   MixedTeamFinalAssessmentDto,
   MixedTeamFinalDecisionDto,
-  RecordMixedTeamFinalCommandBatchPayload,
   RecordMixedTeamFinalDecisionPayload,
+  RetireMixedTeamFinalDecisionPayload,
 } from '@/shared/ipc/contracts';
 import type { IMixedTeamFinalControlRepository } from '../domain/IMixedTeamFinalControlRepository';
 import { MixedTeamFinalCheckpointPolicy } from '../domain/MixedTeamFinalCheckpointPolicy';
+
+type MemberLaneResult = MixedTeamFinalDecisionDto['commandAttempts'][number]['laneResults'][number];
+
+/** The outcomes of one retirement attempt for the member Lanes of a Mixed Team decision. */
+export interface MixedTeamFinalCommandBatchInput {
+  readonly decisionId: string;
+  readonly laneResults: readonly MemberLaneResult[];
+  readonly statement: string;
+  readonly officialName: string;
+}
 
 export class MixedTeamFinalControlService {
   constructor(
     private readonly repository: IMixedTeamFinalControlRepository,
     private readonly competitionTypes: CompetitionTypeRegistry,
+    private readonly transport: IFinalistRetirementTransport,
     private readonly policy = new MixedTeamFinalCheckpointPolicy(),
   ) {}
   list(competitionId: string): MixedTeamFinalDecisionDto[] {
@@ -77,7 +89,55 @@ export class MixedTeamFinalControlService {
     this.repository.appendDecision(decision);
     return this.requireDecision(decision.id);
   }
-  recordCommandBatch(input: RecordMixedTeamFinalCommandBatchPayload): MixedTeamFinalDecisionDto {
+  /**
+   * Stops every member Lane that has not acknowledged the retirement yet and records their answers as one attempt.
+   * Throws after recording when a member Lane still needs a retry.
+   */
+  async retire(input: RetireMixedTeamFinalDecisionPayload): Promise<MixedTeamFinalDecisionDto> {
+    const decision = this.requireDecision(input.decisionId);
+    const incompleteLaneIds = decision.memberLaneIds.filter((laneId) => decision.latestLaneStatuses[laneId] !== 'DONE');
+    const commands = await Promise.allSettled(
+      incompleteLaneIds.map((laneId) =>
+        this.transport.retire({
+          competitionId: decision.competitionId,
+          laneId,
+          checkpointId: decision.id,
+          rank: decision.rank,
+          afterShot: decision.afterShot,
+        }),
+      ),
+    );
+    const laneResults = commands.flatMap((command, index): MemberLaneResult[] => {
+      if (command.status === 'rejected') return [];
+      const laneId = incompleteLaneIds[index]!;
+      const result = command.value.lanes.find((lane) => lane.laneId === laneId);
+      return [
+        {
+          laneId,
+          commandId: command.value.commandId,
+          status: result?.status === 'done' ? 'DONE' : result?.status === 'error' ? 'ERROR' : 'TIMEOUT',
+          error: result?.error?.message ?? null,
+        },
+      ];
+    });
+    if (laneResults.length > 0) {
+      this.recordCommandBatch({
+        decisionId: decision.id,
+        laneResults,
+        statement: `Retirement command for ${decision.selectedTeamId}: ${laneResults.map((result) => `${result.laneId.slice(0, 8)}=${result.status}`).join(', ')}`,
+        officialName: input.officialName,
+      });
+    }
+    if (
+      commands.some((command) => command.status === 'rejected') ||
+      laneResults.some((result) => result.status !== 'DONE')
+    ) {
+      throw new Error('Mixed Team retirement was only partially completed; retry the pending member Lane(s)');
+    }
+    return this.requireDecision(decision.id);
+  }
+
+  recordCommandBatch(input: MixedTeamFinalCommandBatchInput): MixedTeamFinalDecisionDto {
     const decision = this.requireDecision(input.decisionId);
     if (decision.voided) throw new Error('Cannot append Lane results to a voided team decision');
     const ids = input.laneResults.map((result) => result.laneId);
@@ -91,13 +151,13 @@ export class MixedTeamFinalControlService {
     );
     if (duplicateCommand) throw new Error(`Command ${duplicateCommand.commandId} is already recorded`);
     this.repository.appendEntry({
-      id: input.id ?? crypto.randomUUID(),
+      id: crypto.randomUUID(),
       decisionId: decision.id,
       entryType: 'COMMAND_BATCH',
-      commandResults: input.laneResults,
+      commandResults: [...input.laneResults],
       statement: input.statement.trim(),
       officialName: input.officialName.trim(),
-      recordedAt: input.recordedAt ?? new Date().toISOString(),
+      recordedAt: new Date().toISOString(),
     });
     return this.requireDecision(decision.id);
   }

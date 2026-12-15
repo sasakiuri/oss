@@ -10,12 +10,12 @@ import type { InferHandlers } from '@sasakiuri/saika-ipc';
 
 interface Dependencies extends Omit<FinalScriptStepPortDependencies, 'mqttService'> {
   readonly mqttService: FinalScriptStepPortDependencies['mqttService'] &
-    Pick<DirectorMqttService, 'clearCompetitionCue' | 'retireFinalist'>;
+    Pick<DirectorMqttService, 'clearCompetitionCue'>;
   readonly controlled: RuntimeOperationGate['controlled'];
   readonly finalOperationService: Pick<FinalOperationService, 'assertExecutionAuthorized'>;
 }
 
-type Handlers = Pick<InferHandlers<typeof mqttContract>, 'executeFinalScriptStep' | 'clearFinalCue' | 'retireFinalist'>;
+type Handlers = Pick<InferHandlers<typeof mqttContract>, 'executeFinalScriptStep' | 'clearFinalCue'>;
 
 export function createFinalControlHandlers({
   mqttService,
@@ -69,6 +69,5 @@ export function createFinalControlHandlers({
       );
     },
     clearFinalCue: (input) => mqttService.clearCompetitionCue(input),
-    retireFinalist: (input) => mqttService.retireFinalist(input),
   });
 }

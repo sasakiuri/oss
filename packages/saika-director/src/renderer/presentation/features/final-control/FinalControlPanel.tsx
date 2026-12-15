@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Medal, RefreshCw } from 'lucide-react';
 
-import { finalControlService, mqttService } from '@/renderer/services';
+import { finalControlService } from '@/renderer/services';
 import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
 import { errorMessage, unwrap } from '@/renderer/services/serviceError';
 import type {
@@ -122,29 +122,7 @@ export function FinalControlPanel({
           });
           decision = unwrap(recorded);
         }
-        const retirement = await mqttService.retireFinalist({
-          competitionId,
-          laneId: decision.selectedLaneId,
-          checkpointId: decision.id,
-          rank: decision.rank,
-          afterShot: decision.afterShot,
-        });
-        const command = unwrap(retirement);
-        const laneResult = command.lanes.find((lane) => lane.laneId === decision!.selectedLaneId);
-        const status = laneResult?.status === 'done' ? 'DONE' : laneResult?.status === 'error' ? 'ERROR' : 'TIMEOUT';
-        const detail =
-          laneResult?.error?.message ??
-          (status === 'DONE'
-            ? `Lane retired as rank ${decision.rank} after shot ${decision.afterShot}`
-            : `Lane command ended with ${status.toLowerCase()}`);
-        const recordedResult = await finalControlService.recordCommandResult({
-          decisionId: decision.id,
-          commandId: command.commandId,
-          status,
-          statement: detail,
-          officialName: officialName.trim(),
-        });
-        unwrap(recordedResult);
+        unwrap(await finalControlService.retire({ decisionId: decision.id, officialName: officialName.trim() }));
         setStatement('');
         await load();
       } catch (caught) {

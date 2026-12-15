@@ -8,7 +8,6 @@ import {
   MqttCommandActionSchema,
   RecordTimedTargetUnloadCommandSchema,
   ResetSessionCommandSchema,
-  RetireFinalistCommandSchema,
   StartTimedTargetCommandSchema,
 } from '@sasakiuri/saika-protocol/commands';
 import { CompetitionStatePayloadSchema } from '@sasakiuri/saika-protocol/CompetitionState';
@@ -346,15 +345,6 @@ const AdvanceSeriesSchema = AdvanceSeriesCommandSchema.pick({
   resumeOnly: true,
 }).extend(CompetitionSchema.shape);
 
-const RetireFinalistSchema = RetireFinalistCommandSchema.pick({
-  checkpointId: true,
-  rank: true,
-  afterShot: true,
-}).extend({
-  competitionId: uuidSchema,
-  laneId: uuidSchema,
-});
-
 const ExecuteFinalScriptStepSchema = z.object({
   competitionId: uuidSchema,
   runId: uuidSchema,
@@ -451,6 +441,5 @@ export const mqttContract = defineContract('mqtt', {
   ),
   clearFinalCue: command(CompetitionSchema, CommandResponseSchema),
   advanceSeries: command(AdvanceSeriesSchema, commandDataResponseSchema(CommandExecutionResultSchema)),
-  retireFinalist: command(RetireFinalistSchema, commandDataResponseSchema(CommandExecutionResultSchema)),
   finishCompetition: command(FinishCompetitionSchema, commandDataResponseSchema(CommandExecutionResultSchema)),
 });
