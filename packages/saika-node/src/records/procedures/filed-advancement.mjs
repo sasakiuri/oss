@@ -2,6 +2,7 @@
 import { readNativePublicationHead } from '../../publication-source.mjs';
 import { ApiError } from '../../wire.mjs';
 import { draftArchivedSelection } from '../archive/archive-selection.mjs';
+import { procedureRecord } from '../cases/procedure-records.mjs';
 
 export function filedAdvancement(db, actor, decision, ruling, payload, appointment, confirmedAt) {
   const { publicationId, roundId, revisedListDigest } = ruling;
@@ -17,12 +18,8 @@ export function filedAdvancement(db, actor, decision, ruling, payload, appointme
     !draft.sourceRevisions.every(Boolean)
   )
     throw new ApiError(409, 'ADVANCEMENT_SOURCE_MISMATCH');
-  const previous = db
-    .prepare(
-      "SELECT case_id,record FROM procedure_records WHERE workspace=? AND kind='advancements' AND id=? ORDER BY version DESC LIMIT 1",
-    )
-    .get(actor.workspaceId, payload.advancementId);
-  const last = previous && JSON.parse(previous.record);
+  const previous = procedureRecord(db, actor.workspaceId, 'advancements', payload.advancementId);
+  const last = previous?.value;
   if (last && payload.expectedAdvancementRevision === '0') throw new ApiError(409, 'ADVANCEMENT_ALREADY_RECORDED');
   if ((last?.revision ?? '0') !== payload.expectedAdvancementRevision)
     throw new ApiError(409, 'ADVANCEMENT_REVISION_MISMATCH');
@@ -81,7 +78,7 @@ export function filedAdvancement(db, actor, decision, ruling, payload, appointme
       decisionDigest: draft.withdrawalRuling.decisionDigest,
     },
   };
-  return { record, previousCaseId: previous?.case_id };
+  return { record, previousCaseId: previous?.caseId };
 }
 
 export function advancementState(db, workspace, record, status) {

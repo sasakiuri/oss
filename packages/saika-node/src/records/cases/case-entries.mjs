@@ -9,6 +9,7 @@ import { hasTable, writeTransaction } from '../../ledger/ledger-transaction.mjs'
 import { ApiError, resourceRef, validateRecord } from '../../wire.mjs';
 
 import { authorizeClerk } from './case-store.mjs';
+import { latestCaseChange, procedureRecord } from './procedure-records.mjs';
 
 export function casePartySources(db, workspace, receipt, revision) {
   return {
@@ -26,11 +27,9 @@ export function casePartySources(db, workspace, receipt, revision) {
 export function citedAtFreeze(db, workspace, current, proposal, digest) {
   const cited = (refs) => refs.some((r) => r.kind === 'DOCUMENT' && r.digest === digest);
   if (cited(current.evidenceRefs)) return true;
-  const cut = db
-    .prepare("SELECT record FROM procedure_records WHERE workspace=? AND case_id=? AND kind='evidence-cuts' AND id=?")
-    .get(workspace, current.caseId, proposal.evidenceCutId);
-  if (!cut) return false;
-  const frozen = JSON.parse(cut.record);
+  const cut = procedureRecord(db, workspace, 'evidence-cuts', proposal.evidenceCutId);
+  if (cut?.caseId !== current.caseId) return false;
+  const frozen = cut.value;
   if (frozen.cutDigest !== proposal.evidenceCutDigest) return false;
   const submissions = db.prepare(
     "SELECT record_bytes FROM case_entries WHERE workspace=? AND case_id=? AND operation='RecordPartySubmission' AND entry_id IN (SELECT value FROM json_each(?))",
@@ -88,14 +87,8 @@ export class CaseEntries {
       FROM case_entries WHERE workspace=? AND case_id=? ORDER BY case_entries.revision DESC LIMIT 1`,
       )
       .get(workspace, caseId);
-    const changes =
-      hasTable(this.db, 'procedure_case_changes') &&
-      this.db
-        .prepare(
-          'SELECT record FROM procedure_case_changes WHERE workspace=? AND case_id=? ORDER BY revision DESC LIMIT 1',
-        )
-        .get(workspace, caseId);
-    const current = changes ? { ...receipt, ...JSON.parse(changes.record) } : receipt;
+    const changes = latestCaseChange(this.db, workspace, caseId);
+    const current = changes ? { ...receipt, ...changes } : receipt;
     return head && BigInt(head.revision) > BigInt(current.caseRevision)
       ? { ...current, caseRevision: head.revision, caseDigest: head.case_digest }
       : current;

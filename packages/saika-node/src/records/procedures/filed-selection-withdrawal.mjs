@@ -12,6 +12,7 @@ import { readWithdrawalStandings } from '../archive/archive-publication.mjs';
 import { reviewFiledReplacement } from '../archive/archived-selection.mjs';
 import { citedAtFreeze } from '../cases/case-entries.mjs';
 import { filedReceipt } from '../cases/case-receipts.mjs';
+import { procedureRecord } from '../cases/procedure-records.mjs';
 import { BlobStore } from '../evidence/blob-store.mjs';
 
 import { fixedFilingTime, utcInstantKey } from './utc-instant.mjs';
@@ -209,12 +210,8 @@ export function readArchivedSelectionWithdrawal(db, identity, decisionId) {
 function readWithdrawal(db, identity, decisionId) {
   const { decision, decisionDigest, current, status } = readArchivedIssuedDecision(db, identity, decisionId);
   const { proposal } = decision;
-  const row = db
-    .prepare(
-      "SELECT record FROM procedure_records WHERE workspace=? AND case_id=? AND kind='selection-withdrawals' AND id=?",
-    )
-    .get(identity.workspaceId, proposal.caseId, decisionId);
-  if (!row || !proposal.effects[0].payload.selectionWithdrawal)
+  const row = procedureRecord(db, identity.workspaceId, 'selection-withdrawals', decisionId);
+  if (row?.caseId !== proposal.caseId || !proposal.effects[0].payload.selectionWithdrawal)
     throw new Error('No filed selection withdrawal for this decision');
   const { policy, bundle } = resolveIssuedProcedure(db, identity.workspaceId, identity.meetId, decision);
   const {
@@ -232,7 +229,7 @@ function readWithdrawal(db, identity, decisionId) {
     decision.issuedAt.recordedAt,
     decisionId,
   );
-  const stored = JSON.parse(row.record);
+  const stored = row.value;
   if (!isDeepStrictEqual({ ...check, decisionId, caseId: proposal.caseId }, stored))
     throw new Error('Withdrawal register differs from the admitted papers');
   const source = readNativePublicationHead(db, identity.workspaceId, check.publicationId);

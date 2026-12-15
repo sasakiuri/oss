@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
+import { migrateLedger } from '../src/ledger/schema.mjs';
 import { checkRemandReceipt } from '../src/records/procedures/appeal-remand.mjs';
 
 test('a reserved rehearing requires its noticed order and a current original even after release', () => {
@@ -12,13 +13,13 @@ test('a reserved rehearing requires its noticed order and a current original eve
     const check = (payload = filing) => checkRemandReceipt(db, 'office', payload);
     check({ caseId: 'normal' });
     assert.throws(() => check(), { code: 'REMAND_FILING_MISMATCH' });
-    db.exec(
-      'CREATE TABLE procedure_records(workspace,kind,id,version,record); CREATE TABLE procedure_case_changes(workspace,case_id,revision,record)',
-    );
+    migrateLedger(db);
+    // The fixture holds procedure records without the case receipts they belong to.
+    db.exec('PRAGMA foreign_keys=OFF');
     const write = (kind, id, version, record) =>
       db
-        .prepare('INSERT INTO procedure_records VALUES(?,?,?,?,?)')
-        .run('office', kind, id, version, JSON.stringify(record));
+        .prepare('INSERT INTO procedure_records VALUES(?,?,?,?,?,?,?,?)')
+        .run('office', 'case', kind, id, version, 'person', '2026-12-01T00:00:00.000Z', JSON.stringify(record));
     const head = (version, decisionHeadId) =>
       db
         .prepare('INSERT INTO procedure_case_changes VALUES(?,?,?,?)')
