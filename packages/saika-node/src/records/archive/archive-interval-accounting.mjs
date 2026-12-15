@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 // The time relief check runs on the live ledger when a proposal is drafted; readArchivedIntervalAccounting runs on a
 // verified archive snapshot (archive.mjs check-filed-interval).
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
@@ -9,6 +10,7 @@ import { frozenDocuments } from '../cases/case-entries.mjs';
 import { independentAllowance, mergeSpans } from '../cases/filed-intervals.mjs';
 import { verifiedOriginals, wireDocumentBytes } from '../evidence/blob-store.mjs';
 
+/** @param {Array<{ start: bigint, end: bigint }>} intervals */
 function coveredDuration(intervals) {
   return mergeSpans(intervals.map(({ start, end }) => [start, end])).reduce(
     (sum, [start, end]) => sum + end - start,

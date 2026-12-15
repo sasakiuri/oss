@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 // Issued publications of this ledger as readers see them: the head of a publication's series, and the sealed
 // content, document and status served to enrolled readers. A publication certified in a registered Director
 // database answers its status from there.
@@ -60,9 +61,10 @@ export class NativePublicationReader {
         },
         conditional,
       );
-    const candidate = JSON.parse(
-      this.db.prepare('SELECT record FROM result_candidates WHERE job=?').get(row.job).record,
+    const { record } = /** @type {{ record: string }} */ (
+      this.db.prepare('SELECT record FROM result_candidates WHERE job=?').get(row.job)
     );
+    const candidate = JSON.parse(record);
     if (kind === 'content') return candidate;
     return { size: Number(candidate.artifacts[0].sizeBytes), chunks: candidateChunks(this.db, row.job) };
   }

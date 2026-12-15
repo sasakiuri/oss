@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 // Ledger archives: a checkpointed snapshot with its manifest in a private directory (`createArchive`), the
 // checks every reader of an archive runs first (`inspectArchive`), verification against independently kept
 // records (`verifyArchive`) and restoration into a recovery ledger on hold (`restoreArchive`). The archive
