@@ -19,18 +19,15 @@ export const estComplaintsModule = defineModule({
       listByCompetition: async ({ competitionId }) => service.listByCompetition(competitionId),
       openTargetExamination: async (input) => service.openTargetExamination(input),
     });
-    let unsubscribe: (() => void) | null = null;
+    // Observing from registration on keeps the retained Lane states MQTT delivers when it starts.
+    const unsubscribe = eventBus.on('MqttControlStateChanged', (event) => signals.observe(event.snapshot));
     return {
       lifecycle: [
         {
           name: 'EstComplaintSignalSource',
-          start: () => {
-            unsubscribe ??= eventBus.on('MqttControlStateChanged', (event) => signals.observe(event.snapshot));
-            return Promise.resolve();
-          },
+          start: () => Promise.resolve(),
           stop: () => {
-            unsubscribe?.();
-            unsubscribe = null;
+            unsubscribe();
             return Promise.resolve();
           },
         },
