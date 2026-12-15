@@ -2,9 +2,9 @@
 // @ts-check
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 
+import { runCli } from './cli.mjs';
 import { openLedgerReader } from './ledger-format.mjs';
 import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
@@ -346,7 +346,7 @@ class ExhibitionClocks {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+runCli(import.meta.url, async () => {
   const db = openLedgerReader(resolve(process.argv[2]));
   try {
     db.exec('BEGIN');
@@ -354,4 +354,4 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   } finally {
     db.close();
   }
-}
+});

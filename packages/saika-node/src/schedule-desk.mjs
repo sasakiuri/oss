@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
+import { runCli } from './cli.mjs';
 import { checkEnrollment, openOfficeClient, readLocalRecord } from './office-client.mjs';
 import { hallReleaseOrder } from './office-hall-return.mjs';
 import { measureOriginal, uploadOriginal } from './office-upload.mjs';
@@ -116,18 +115,13 @@ export async function scheduleDesk(action, options) {
   return record;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try {
-    const { positionals, values } = parseArgs({
-      allowPositionals: true,
-      options: Object.fromEntries(
-        ['enrollment', 'command', 'file', 'proposal', 'run', 'decision', 'effect'].map((k) => [k, { type: 'string' }]),
-      ),
-    });
-    if (positionals.length !== 1) throw new Error('Choose attach, file, show, collection or hall-return.');
-    console.log(JSON.stringify(await scheduleDesk(positionals[0], values), null, 2));
-  } catch (error) {
-    console.error(error.message);
-    process.exitCode = 1;
-  }
-}
+runCli(import.meta.url, async () => {
+  const { positionals, values } = parseArgs({
+    allowPositionals: true,
+    options: Object.fromEntries(
+      ['enrollment', 'command', 'file', 'proposal', 'run', 'decision', 'effect'].map((k) => [k, { type: 'string' }]),
+    ),
+  });
+  if (positionals.length !== 1) throw new Error('Choose attach, file, show, collection or hall-return.');
+  console.log(JSON.stringify(await scheduleDesk(positionals[0], values), null, 2));
+});

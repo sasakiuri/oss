@@ -2,11 +2,11 @@
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:https';
 import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import { WebSocketServer } from 'ws';
 
 import { BookStatusView } from './book-status-view.mjs';
+import { runCli } from './cli.mjs';
 import { readBookStatusEdition, readCertifiedAttemptRegister } from './publication-source.mjs';
 import { publicationChecks } from './publication-status.mjs';
 import { validateRecord } from './wire.mjs';
@@ -232,19 +232,14 @@ export function startBookStatusDisplay(configFile) {
   return { server, close };
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try {
-    if (process.argv.length !== 3) throw new Error('Usage: book-status-display.mjs CONFIG.json');
-    const { server, close } = startBookStatusDisplay(process.argv[2]);
-    server.once('error', (error) => {
-      console.error(error.message);
-      process.exitCode = 1;
-    });
-    server.once('listening', () => console.log('Book status display listening on port ' + server.address().port));
-    process.once('SIGINT', close);
-    process.once('SIGTERM', close);
-  } catch (error) {
+runCli(import.meta.url, async () => {
+  if (process.argv.length !== 3) throw new Error('Usage: book-status-display.mjs CONFIG.json');
+  const { server, close } = startBookStatusDisplay(process.argv[2]);
+  server.once('error', (error) => {
     console.error(error.message);
     process.exitCode = 1;
-  }
-}
+  });
+  server.once('listening', () => console.log('Book status display listening on port ' + server.address().port));
+  process.once('SIGINT', close);
+  process.once('SIGTERM', close);
+});

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 // @ts-check
 import { randomUUID } from 'node:crypto';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { emitKeypressEvents } from 'node:readline';
 import { DatabaseSync } from 'node:sqlite';
-import { fileURLToPath } from 'node:url';
 
+import { runCli } from './cli.mjs';
 import { localLedgerPath } from './ledger-location.mjs';
 import { readReplay, replayRequest } from './score-replay.mjs';
 
@@ -147,4 +147,4 @@ function run(directories) {
     throw error;
   }
 }
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) run(process.argv.slice(2));
+runCli(import.meta.url, () => run(process.argv.slice(2)));

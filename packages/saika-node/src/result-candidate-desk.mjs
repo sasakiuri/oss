@@ -3,11 +3,11 @@ import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import { copyFile, link, mkdtemp, open, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
+import { runCli } from './cli.mjs';
 import { checkEnrollment, openOfficeClient, readLocalRecord } from './office-client.mjs';
 import { measureOriginal, uploadOriginal } from './office-upload.mjs';
 import { authorityPayloadDigest, resultIssueFormats } from './procedure-validation.mjs';
@@ -254,58 +254,53 @@ function queueText({ progress, requestedByPersonId, predecessor, actions }) {
   return lines.join('\n');
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try {
-    const { values, positionals } = parseArgs({
-      allowPositionals: true,
-      options: Object.fromEntries(
-        [
-          'enrollment',
-          'command',
-          'job',
-          'candidate',
-          'publication',
-          'output',
-          'statement',
-          'scope',
-          'file',
-          'format',
-        ].map((k) => [k, { type: 'string' }]),
-      ),
-    });
-    const [action] = positionals;
-    const fields = {
-      attach: ['scope', 'command', 'statement', 'file'],
-      'attach-posting': ['scope', 'command', 'file'],
-      inspect: ['candidate'],
-      approve: ['command'],
-      certify: ['command'],
-      issue: ['command'],
-      post: ['command'],
-      'published-export': ['publication', 'output'],
-      input: ['command'],
-      create: ['command'],
-      review: ['job'],
-      queue: ['job'],
-      cancel: ['command'],
-      export: ['candidate', 'output'],
-    }[action];
-    const queueFormat = action === 'queue' && values.format !== undefined;
-    if (
-      (queueFormat && !['text', 'json'].includes(values.format)) ||
-      positionals.length !== 1 ||
-      !Array.isArray(fields) ||
-      !values.enrollment ||
-      fields.some((k) => !values[k]) ||
-      Object.keys(values).length !== fields.length + 1 + Number(queueFormat)
-    )
-      throw new Error(
-        'Use --enrollment FILE with input/create/cancel/approve/issue/post/certify --command FILE, review --job ID, queue --job ID [--format text|json], inspect --candidate ID, export --candidate ID --output FILE published-export --publication ID --output FILE, attach-posting --scope FILE --command FILE --file ORIGINAL, or attach --scope FILE --command FILE --statement FILE --file ORIGINAL.',
-      );
-    const result = await resultCandidateDesk(action, values);
-    console.log(queueFormat && values.format === 'text' ? queueText(result) : JSON.stringify(result, null, 2));
-  } catch (error) {
-    console.error(error.message);
-    process.exitCode = 1;
-  }
-}
+runCli(import.meta.url, async () => {
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: Object.fromEntries(
+      [
+        'enrollment',
+        'command',
+        'job',
+        'candidate',
+        'publication',
+        'output',
+        'statement',
+        'scope',
+        'file',
+        'format',
+      ].map((k) => [k, { type: 'string' }]),
+    ),
+  });
+  const [action] = positionals;
+  const fields = {
+    attach: ['scope', 'command', 'statement', 'file'],
+    'attach-posting': ['scope', 'command', 'file'],
+    inspect: ['candidate'],
+    approve: ['command'],
+    certify: ['command'],
+    issue: ['command'],
+    post: ['command'],
+    'published-export': ['publication', 'output'],
+    input: ['command'],
+    create: ['command'],
+    review: ['job'],
+    queue: ['job'],
+    cancel: ['command'],
+    export: ['candidate', 'output'],
+  }[action];
+  const queueFormat = action === 'queue' && values.format !== undefined;
+  if (
+    (queueFormat && !['text', 'json'].includes(values.format)) ||
+    positionals.length !== 1 ||
+    !Array.isArray(fields) ||
+    !values.enrollment ||
+    fields.some((k) => !values[k]) ||
+    Object.keys(values).length !== fields.length + 1 + Number(queueFormat)
+  )
+    throw new Error(
+      'Use --enrollment FILE with input/create/cancel/approve/issue/post/certify --command FILE, review --job ID, queue --job ID [--format text|json], inspect --candidate ID, export --candidate ID --output FILE published-export --publication ID --output FILE, attach-posting --scope FILE --command FILE --file ORIGINAL, or attach --scope FILE --command FILE --statement FILE --file ORIGINAL.',
+    );
+  const result = await resultCandidateDesk(action, values);
+  console.log(queueFormat && values.format === 'text' ? queueText(result) : JSON.stringify(result, null, 2));
+});

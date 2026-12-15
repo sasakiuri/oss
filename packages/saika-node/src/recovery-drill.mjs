@@ -6,6 +6,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 import { createArchive, restoreArchive, verifyArchive } from './archive.mjs';
+import { runCli } from './cli.mjs';
 import { NodeStore } from './node-store.mjs';
 
 async function rehearse(directory) {
@@ -71,10 +72,7 @@ async function rehearse(directory) {
   };
 }
 
-try {
+runCli(import.meta.url, async () => {
   if (process.argv.length !== 3) throw new Error('Usage: recovery-drill.mjs NEW_DIRECTORY');
   console.log(JSON.stringify(await rehearse(resolve(process.argv[2])), null, 2));
-} catch (error) {
-  console.error(error.message);
-  process.exitCode = 1;
-}
+});

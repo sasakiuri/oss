@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
+import { runCli } from './cli.mjs';
 import { checkEnrollment, openOfficeClient, readLocalRecord } from './office-client.mjs';
 import { authorityPayloadDigest, receiptScopeKey } from './procedure-validation.mjs';
 import { readCommand, validateRecord } from './wire.mjs';
@@ -86,37 +85,32 @@ export async function receiptCoverageDesk(action, options) {
   return { record, review };
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try {
-    const { values, positionals } = parseArgs({
-      allowPositionals: true,
-      options: Object.fromEntries(
-        ['registrar', 'scope', 'command', 'coverage', 'preparer', 'scope-id'].map((k) => [k, { type: 'string' }]),
-      ),
-    });
-    const [action] = positionals;
-    const candidate = action === 'candidate';
-    const selected = {
-      inputs: 'scope',
-      confirm: 'command',
-      review: 'coverage',
-      candidate: values.command ? 'command' : 'scope-id',
-    }[action];
-    if (
-      positionals.length !== 1 ||
-      !selected ||
-      !values[candidate ? 'preparer' : 'registrar'] ||
-      !values[selected] ||
-      Object.keys(values).length !== 2
-    )
-      throw new Error(
-        'Use --registrar FILE with inputs --scope FILE, confirm --command FILE, or review --coverage ID. For candidate use --preparer FILE with --scope-id ID or --command FILE.',
-      );
-    const result = await receiptCoverageDesk(action, values);
-    console.log(JSON.stringify(result, null, 2));
-    if (candidate && result.blockers.length) process.exitCode = 2;
-  } catch (error) {
-    console.error(error.message);
-    process.exitCode = 1;
-  }
-}
+runCli(import.meta.url, async () => {
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: Object.fromEntries(
+      ['registrar', 'scope', 'command', 'coverage', 'preparer', 'scope-id'].map((k) => [k, { type: 'string' }]),
+    ),
+  });
+  const [action] = positionals;
+  const candidate = action === 'candidate';
+  const selected = {
+    inputs: 'scope',
+    confirm: 'command',
+    review: 'coverage',
+    candidate: values.command ? 'command' : 'scope-id',
+  }[action];
+  if (
+    positionals.length !== 1 ||
+    !selected ||
+    !values[candidate ? 'preparer' : 'registrar'] ||
+    !values[selected] ||
+    Object.keys(values).length !== 2
+  )
+    throw new Error(
+      'Use --registrar FILE with inputs --scope FILE, confirm --command FILE, or review --coverage ID. For candidate use --preparer FILE with --scope-id ID or --command FILE.',
+    );
+  const result = await receiptCoverageDesk(action, values);
+  console.log(JSON.stringify(result, null, 2));
+  if (candidate && result.blockers.length) process.exitCode = 2;
+});

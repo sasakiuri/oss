@@ -4,10 +4,11 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
+import { runCli } from './cli.mjs';
 import { validateRecord } from './wire.mjs';
 import { retireOfficeWriter } from './writer-lease.mjs';
 
-try {
+runCli(import.meta.url, async () => {
   const { values } = parseArgs({ options: { config: { type: 'string' }, reason: { type: 'string' } } });
   if (!values.config || !values.reason)
     throw new Error('Usage: retire-writer.mjs --config OLD_ACTIVE_CONFIG --reason REASON');
@@ -21,7 +22,4 @@ try {
     validateRecord('Reason', values.reason),
   );
   console.log(JSON.stringify(record));
-} catch (error) {
-  console.error(error.message);
-  process.exitCode = 1;
-}
+});

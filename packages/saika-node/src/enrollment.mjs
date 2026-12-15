@@ -17,10 +17,10 @@ import {
 import { open } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 
 import { grantTerms, permissions } from './auth.mjs';
+import { runCli } from './cli.mjs';
 import { measureOriginal } from './office-upload.mjs';
 import { checkPostponedOfficeWindow } from './postponed-office-window.mjs';
 import { utcInstantKey } from './utc-instant.mjs';
@@ -437,43 +437,38 @@ export function withEnrollmentGrants(path, operation) {
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try {
-    const { values, positionals } = parseArgs({
-      allowPositionals: true,
-      options: Object.fromEntries(
-        ['config', 'request', 'certificate', 'token-file', 'planned-end', 'postponement', 'timetable'].map((key) => [
-          key,
-          { type: 'string' },
-        ]),
-      ),
-    });
-    if (positionals.length !== 1 || !values.config || !values.request)
-      throw new Error(
-        'Usage: enrollment.mjs issue|revoke|status|check-window --config node.json --request request.json [--certificate client.pem] [--token-file new.token] [--planned-end UTC] [--postponement DECISION_ID --timetable FILE]',
-      );
-    let postponement;
-    if (values.postponement !== undefined || values.timetable !== undefined) {
-      if (positionals[0] !== 'check-window' || !values.postponement || !values.timetable)
-        throw new Error('Use --postponement DECISION_ID and --timetable FILE together with check-window.');
-      const decisionId = validateRecord('Id', values.postponement);
-      const file = await open(values.timetable, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
-      try {
-        postponement = { decisionId, timetableDigest: (await measureOriginal(file)).expectedDigest };
-      } finally {
-        await file.close();
-      }
+runCli(import.meta.url, async () => {
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: Object.fromEntries(
+      ['config', 'request', 'certificate', 'token-file', 'planned-end', 'postponement', 'timetable'].map((key) => [
+        key,
+        { type: 'string' },
+      ]),
+    ),
+  });
+  if (positionals.length !== 1 || !values.config || !values.request)
+    throw new Error(
+      'Usage: enrollment.mjs issue|revoke|status|check-window --config node.json --request request.json [--certificate client.pem] [--token-file new.token] [--planned-end UTC] [--postponement DECISION_ID --timetable FILE]',
+    );
+  let postponement;
+  if (values.postponement !== undefined || values.timetable !== undefined) {
+    if (positionals[0] !== 'check-window' || !values.postponement || !values.timetable)
+      throw new Error('Use --postponement DECISION_ID and --timetable FILE together with check-window.');
+    const decisionId = validateRecord('Id', values.postponement);
+    const file = await open(values.timetable, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+    try {
+      postponement = { decisionId, timetableDigest: (await measureOriginal(file)).expectedDigest };
+    } finally {
+      await file.close();
     }
-    const result = enroll(positionals[0], {
-      ...values,
-      tokenFile: values['token-file'],
-      plannedEnd: values['planned-end'],
-      postponement,
-    });
-    console.log(typeof result === 'string' ? result : JSON.stringify(result));
-    if (positionals[0] === 'check-window' && !result.coversWindow) process.exitCode = 2;
-  } catch (error) {
-    console.error(error.message);
-    process.exitCode = 1;
   }
-}
+  const result = enroll(positionals[0], {
+    ...values,
+    tokenFile: values['token-file'],
+    plannedEnd: values['planned-end'],
+    postponement,
+  });
+  console.log(typeof result === 'string' ? result : JSON.stringify(result));
+  if (positionals[0] === 'check-window' && !result.coversWindow) process.exitCode = 2;
+});
