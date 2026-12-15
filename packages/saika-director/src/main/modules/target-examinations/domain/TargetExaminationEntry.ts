@@ -1,4 +1,4 @@
-import { requiredText, optionalText } from '@/main/domain/guards';
+import { requiredText, optionalText, validDate } from '@/main/domain/guards';
 import { TARGET_EXAMINATION_ENTRY_TYPES } from '@/shared/ipc/contracts/targetExaminations.contract';
 
 export type TargetExaminationEntryType = (typeof TARGET_EXAMINATION_ENTRY_TYPES)[number];
@@ -33,8 +33,7 @@ export class TargetExaminationEntry {
     if (props.type === 'DECISION' && ruleReference === null) {
       throw new Error('ruleReference is required for a decision');
     }
-    const recordedAt = props.recordedAt ?? new Date();
-    if (!Number.isFinite(recordedAt.getTime())) throw new Error('recordedAt must be valid');
+    const recordedAt = validDate(props.recordedAt ?? new Date(), 'recordedAt');
     return new TargetExaminationEntry(
       crypto.randomUUID(),
       requiredText(props.caseId, 'caseId'),
@@ -42,7 +41,7 @@ export class TargetExaminationEntry {
       requiredText(props.statement, 'statement'),
       ruleReference,
       requiredText(props.officialName, 'officialName'),
-      new Date(recordedAt.getTime()),
+      recordedAt,
     );
   }
 

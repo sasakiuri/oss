@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3';
 
+import { appendKeyedEvent } from '@/main/infrastructure/database/appendKeyedEvent';
 import { selectGroupedBy } from '@/main/infrastructure/database/selectGroupedBy';
 import type { IQualificationRecoverySettlementRepository } from '../domain/IQualificationRecoverySettlementRepository';
 import {
@@ -75,35 +76,21 @@ export class SqliteQualificationRecoverySettlementRepository implements IQualifi
 
   appendEvent(event: QualificationRecoverySettlementEvent): void {
     const value = createQualificationRecoverySettlementEvent(event);
-    const payloadJson = JSON.stringify(value.payload);
-    const result = this.db
-      .prepare(
-        `INSERT OR IGNORE INTO qualification_recovery_settlement_events (
-           id, event_key, settlement_id, event_type, payload_json, occurred_at, recorded_at
-         ) VALUES (@id, @eventKey, @settlementId, @type, @payloadJson, @occurredAt, @recordedAt)`,
-      )
-      .run({
-        ...value,
-        payloadJson,
+    appendKeyedEvent(
+      this.db,
+      'qualification_recovery_settlement_events',
+      'settlement_id',
+      {
+        id: value.id,
+        eventKey: value.eventKey,
+        parentId: value.settlementId,
+        type: value.type,
+        payloadJson: JSON.stringify(value.payload),
         occurredAt: value.occurredAt.toISOString(),
         recordedAt: value.recordedAt.toISOString(),
-      });
-    if (result.changes > 0) return;
-
-    const existing = this.db
-      .prepare('SELECT * FROM qualification_recovery_settlement_events WHERE event_key = ?')
-      .get(value.eventKey) as EventRow | undefined;
-    if (
-      !existing ||
-      existing.settlement_id !== value.settlementId ||
-      existing.event_type !== value.type ||
-      existing.payload_json !== payloadJson ||
-      existing.occurred_at !== value.occurredAt.toISOString()
-    ) {
-      throw new Error(
-        `Qualification recovery settlement event key ${value.eventKey} was reused with different evidence`,
-      );
-    }
+      },
+      `Qualification recovery settlement event key ${value.eventKey} was reused with different evidence`,
+    );
   }
 
   findByDecisionId(decisionId: string): QualificationRecoverySettlementRecord | null {

@@ -1,4 +1,4 @@
-import { requiredText, optionalText } from '@/main/domain/guards';
+import { requiredText, optionalText, validDate } from '@/main/domain/guards';
 import { CASE_SCOPE_TYPES } from '@/shared/ipc/contracts/caseScope.schema';
 
 export type TargetExaminationScopeType = (typeof CASE_SCOPE_TYPES)[number];
@@ -28,8 +28,7 @@ export class TargetExaminationScopeLink {
 
   static create(props: CreateTargetExaminationScopeLinkProps): TargetExaminationScopeLink {
     validateScopeType(props.scopeType);
-    const linkedAt = props.linkedAt ?? new Date();
-    if (!Number.isFinite(linkedAt.getTime())) throw new Error('linkedAt must be valid');
+    const linkedAt = validDate(props.linkedAt ?? new Date(), 'linkedAt');
     return new TargetExaminationScopeLink(
       crypto.randomUUID(),
       requiredText(props.caseId, 'caseId'),
@@ -37,7 +36,7 @@ export class TargetExaminationScopeLink {
       requiredText(props.scopeId, 'scopeId'),
       requiredText(props.linkedBy, 'linkedBy'),
       optionalText(props.note),
-      new Date(linkedAt.getTime()),
+      linkedAt,
     );
   }
 
