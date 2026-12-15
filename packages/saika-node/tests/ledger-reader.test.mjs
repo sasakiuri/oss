@@ -7,8 +7,8 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
-import { openLedgerReader } from '../src/ledger-format.mjs';
-import { NodeStore } from '../src/node-store.mjs';
+import { NodeStore } from '../src/app/node-store.mjs';
+import { openLedgerReader } from '../src/ledger/ledger-format.mjs';
 
 import { testDirectory } from './support/work-dir.mjs';
 

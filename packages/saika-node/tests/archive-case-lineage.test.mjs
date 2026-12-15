@@ -10,8 +10,8 @@ import { fileURLToPath } from 'node:url';
 
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
 
+import { NodeStore } from '../src/app/node-store.mjs';
 import { createArchive, restoreArchive, verifyArchive } from '../src/archive.mjs';
-import { NodeStore } from '../src/node-store.mjs';
 
 import { testDirectory } from './support/work-dir.mjs';
 

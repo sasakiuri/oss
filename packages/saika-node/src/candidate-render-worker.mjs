@@ -3,8 +3,8 @@
 import { once } from 'node:events';
 import { parentPort, workerData } from 'node:worker_threads';
 
-import { openLedgerReader } from './ledger-format.mjs';
-import { rendererFor } from './result-candidates.mjs';
+import { openLedgerReader } from './ledger/ledger-format.mjs';
+import { rendererFor } from './records/results/result-candidates.mjs';
 import { ApiError, problem } from './wire.mjs';
 
 const { database, reservation } = workerData;

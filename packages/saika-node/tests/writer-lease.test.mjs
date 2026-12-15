@@ -20,9 +20,9 @@ import { fileURLToPath } from 'node:url';
 
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
 
-import { checkLedgerFile } from '../src/ledger-format.mjs';
-import { NodeStore } from '../src/node-store.mjs';
-import { acquireWriterLease } from '../src/writer-lease.mjs';
+import { NodeStore } from '../src/app/node-store.mjs';
+import { checkLedgerFile } from '../src/ledger/ledger-format.mjs';
+import { acquireWriterLease } from '../src/ledger/writer-lease.mjs';
 
 import { testDirectory } from './support/work-dir.mjs';
 
@@ -41,7 +41,7 @@ const childScript = `
 async function contender(t, ledger) {
   const child = spawn(
     process.execPath,
-    ['--input-type=module', '-e', childScript, new URL('../src/writer-lease.mjs', import.meta.url).href, ledger],
+    ['--input-type=module', '-e', childScript, new URL('../src/ledger/writer-lease.mjs', import.meta.url).href, ledger],
     {
       stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
     },
@@ -313,7 +313,7 @@ test('reopens a stamped ledger and retains committed WAL data following abrupt w
       '--input-type=module',
       '-e',
       script,
-      new URL('../src/node-store.mjs', import.meta.url).href,
+      new URL('../src/app/node-store.mjs', import.meta.url).href,
       JSON.stringify(config),
     ],
     { encoding: 'utf8' },
@@ -359,7 +359,7 @@ test('death before commit leaves no filing or acknowledgement and allows exactly
       '--input-type=module',
       '-e',
       script,
-      new URL('../src/node-store.mjs', import.meta.url).href,
+      new URL('../src/app/node-store.mjs', import.meta.url).href,
       JSON.stringify(config),
       JSON.stringify(principal),
       body,

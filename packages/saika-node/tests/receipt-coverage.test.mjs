@@ -8,10 +8,10 @@ import test from 'node:test';
 
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
 
-import { CaseStore } from '../src/case-store.mjs';
-import { NodeStore } from '../src/node-store.mjs';
+import { NodeStore } from '../src/app/node-store.mjs';
 import { authorityPayloadDigest as digest, receiptScopeKey } from '../src/procedure-validation.mjs';
-import { ReceiptCoverage, coverageReviewPage } from '../src/receipt-coverage.mjs';
+import { CaseStore } from '../src/records/cases/case-store.mjs';
+import { ReceiptCoverage, coverageReviewPage } from '../src/records/office/receipt-coverage.mjs';
 
 import { workDirectory } from './support/work-dir.mjs';
 

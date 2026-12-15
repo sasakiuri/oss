@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { assessReceiptInterval, compareReceiptClocks } from '../src/receipt-clock.mjs';
+import { assessReceiptInterval, compareReceiptClocks } from '../src/records/cases/receipt-clock.mjs';
 
 const from = {
   caseId: 'one',

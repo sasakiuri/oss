@@ -8,7 +8,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
-import { identify } from '../src/auth.mjs';
+import { identify } from '../src/app/auth.mjs';
 import { enroll } from '../src/enrollment.mjs';
 
 import { testDirectory } from './support/work-dir.mjs';

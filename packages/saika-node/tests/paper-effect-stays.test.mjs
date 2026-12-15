@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 
-import { applyPaperStay, stayedEffects } from '../src/paper-effect-stays.mjs';
+import { applyPaperStay, stayedEffects } from '../src/records/procedures/paper-effect-stays.mjs';
 
 test('lifting a named order keeps overlapping effects held under their own orders', () => {
   const first = randomUUID(),

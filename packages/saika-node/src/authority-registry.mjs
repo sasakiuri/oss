@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: MIT
 import { isDeepStrictEqual } from 'node:util';
 
-import { checkDomesticAthleteReview } from './athlete-appointment.mjs';
-import { delegationRecord, effectiveAppointment } from './delegations.mjs';
-import { hasTable, writeTransaction } from './ledger-transaction.mjs';
+import { hasTable, writeTransaction } from './ledger/ledger-transaction.mjs';
 import { authorityPayloadDigest, containsScope } from './procedure-validation.mjs';
+import { checkDomesticAthleteReview } from './records/authority/athlete-appointment.mjs';
+import { delegationRecord, effectiveAppointment } from './records/authority/delegations.mjs';
 import { resolveAdoptedPolicy, verifyManifest } from './rule-manifest.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 
-export { historicalMandate } from './delegations.mjs';
+export { historicalMandate } from './records/authority/delegations.mjs';
 
 const operations = {
   ConfirmRuleManifest: 'rules',

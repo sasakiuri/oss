@@ -19,12 +19,12 @@ import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 
-import { grantTerms, permissions } from './auth.mjs';
-import { runCli } from './cli.mjs';
-import { effectOwnerBindings } from './effect-owners.mjs';
-import { measureOriginal } from './office-upload.mjs';
-import { checkPostponedOfficeWindow } from './postponed-office-window.mjs';
-import { utcInstantKey } from './utc-instant.mjs';
+import { grantTerms, permissions } from './app/auth.mjs';
+import { runCli } from './app/cli.mjs';
+import { measureOriginal } from './client/office-upload.mjs';
+import { effectOwnerBindings } from './records/authority/effect-owners.mjs';
+import { checkPostponedOfficeWindow } from './records/procedures/postponed-office-window.mjs';
+import { utcInstantKey } from './records/procedures/utc-instant.mjs';
 import { validateRecord } from './wire.mjs';
 
 const fingerprint = /^(?:[A-F\d]{2}:){31}[A-F\d]{2}$/;

@@ -8,10 +8,10 @@ import { DatabaseSync } from 'node:sqlite';
 import { canonicalWireValue as canonical, parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 
-import { runCli } from './cli.mjs';
-import { localLedgerPath } from './ledger-location.mjs';
-import { waitingFor, fileCaseReview, reviewRequirements } from './score-replay-cases.mjs';
-import { reviewDay } from './score-replay-day.mjs';
+import { runCli } from './app/cli.mjs';
+import { localLedgerPath } from './ledger/ledger-location.mjs';
+import { waitingFor, fileCaseReview, reviewRequirements } from './records/replay/score-replay-cases.mjs';
+import { reviewDay } from './records/replay/score-replay-day.mjs';
 import {
   validateExternalSheet,
   changes,
@@ -19,8 +19,8 @@ import {
   filedSheet,
   sheetStatus,
   openScoreSheet,
-} from './score-replay-sheets.mjs';
-import { verificationKey } from './venue-authority-fence.mjs';
+} from './records/replay/score-replay-sheets.mjs';
+import { verificationKey } from './venue-sync/venue-authority-fence.mjs';
 import { ApiError, problem, readCommand, validateRecord } from './wire.mjs';
 
 // A replay is a private copy of a finite, pre-recorded score archive. Its only

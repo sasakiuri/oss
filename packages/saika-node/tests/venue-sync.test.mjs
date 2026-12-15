@@ -21,9 +21,9 @@ import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtu
 import signatureVector from '@sasakiuri/saika-protocol/v3/contracts/venue-signature-vector.json' with { type: 'json' };
 import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 
+import { NodeStore } from '../src/app/node-store.mjs';
 import { compareVenueOrigin, createArchive, restoreArchive, verifyArchive } from '../src/archive.mjs';
 import { startNode } from '../src/main.mjs';
-import { NodeStore } from '../src/node-store.mjs';
 import { receiptScopeKey } from '../src/procedure-validation.mjs';
 import { operateWitness } from '../src/venue-authority-witness.mjs';
 import { VenueExchange } from '../src/venue-sync/exchange.mjs';

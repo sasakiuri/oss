@@ -5,8 +5,8 @@ import { dirname, resolve } from 'node:path';
 
 import { WebSocketServer } from 'ws';
 
-import { BookStatusView } from './book-status-view.mjs';
-import { runCli } from './cli.mjs';
+import { runCli } from './app/cli.mjs';
+import { BookStatusView } from './client/book-status-view.mjs';
 import { readBookStatusEdition, readCertifiedAttemptRegister } from './publication-source.mjs';
 import { publicationChecks } from './publication-status.mjs';
 import { validateRecord } from './wire.mjs';

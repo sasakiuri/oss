@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-import { roles } from '../src/roles.mjs';
-import { routes } from '../src/routes.mjs';
+import { roles } from '../src/app/roles.mjs';
+import { routes } from '../src/http/routes.mjs';
 
 const template = (path) => path.replace(/\{\w+\}/g, '{}');
 

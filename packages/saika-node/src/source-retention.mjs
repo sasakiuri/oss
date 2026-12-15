@@ -3,10 +3,10 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 
-import { runCli } from './cli.mjs';
-import { inspectLedger, openLedgerReader } from './ledger-format.mjs';
-import { localLedgerPath } from './ledger-location.mjs';
-import { hasTable } from './ledger-transaction.mjs';
+import { runCli } from './app/cli.mjs';
+import { inspectLedger, openLedgerReader } from './ledger/ledger-format.mjs';
+import { localLedgerPath } from './ledger/ledger-location.mjs';
+import { hasTable } from './ledger/ledger-transaction.mjs';
 import { validateRecord } from './wire.mjs';
 
 export function reviewSourceRetention(db, digest, retainUntil) {

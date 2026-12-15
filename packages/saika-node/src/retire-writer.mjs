@@ -4,9 +4,9 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { runCli } from './cli.mjs';
+import { runCli } from './app/cli.mjs';
+import { retireOfficeWriter } from './ledger/writer-lease.mjs';
 import { validateRecord } from './wire.mjs';
-import { retireOfficeWriter } from './writer-lease.mjs';
 
 runCli(import.meta.url, async () => {
   const { values } = parseArgs({ options: { config: { type: 'string' }, reason: { type: 'string' } } });

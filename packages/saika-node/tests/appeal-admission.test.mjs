@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { checkAdmissionReview } from '../src/appeal-admission.mjs';
+import { checkAdmissionReview } from '../src/records/procedures/appeal-admission.mjs';
 
 test('ordinary admission binds the filer and every applicable rule to the frozen exhibits', () => {
   const current = { caseId: 'appeal', reportedByRef: 'appellant', representation: null };

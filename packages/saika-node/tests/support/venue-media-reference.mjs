@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { gzipSync } from 'node:zlib';
 
-import { openOfficeClient } from '../../src/office-client.mjs';
+import { openOfficeClient } from '../../src/client/office-client.mjs';
 import { receiptEvidence } from '../../src/receipt-evidence.mjs';
 
 export async function fileVenueMedia({ dir, common, cmd, receipt }) {

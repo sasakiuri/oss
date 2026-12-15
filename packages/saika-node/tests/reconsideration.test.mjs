@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 
 import { authorityPayloadDigest as digest } from '../src/procedure-validation.mjs';
-import { applyReconsideration } from '../src/reconsideration.mjs';
+import { applyReconsideration } from '../src/records/procedures/reconsideration.mjs';
 
 test('further submissions preserve a recorded reopening, but a different head or permit cannot confirm it', () => {
   const decisionId = randomUUID(),

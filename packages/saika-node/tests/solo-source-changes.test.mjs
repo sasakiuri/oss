@@ -10,7 +10,7 @@ import {
   openSourceChanges,
   readSoloSources,
   resolveSampleBinding,
-} from '../src/solo-source-changes.mjs';
+} from '../src/records/personal/solo-source-changes.mjs';
 
 function device() {
   return {

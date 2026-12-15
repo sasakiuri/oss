@@ -7,8 +7,8 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
+import { openOfficeClient } from '../src/client/office-client.mjs';
 import { startNode } from '../src/main.mjs';
-import { openOfficeClient } from '../src/office-client.mjs';
 import { registerPublicationSource } from '../src/publication-source.mjs';
 
 import { certificates } from './support/certificates.mjs';

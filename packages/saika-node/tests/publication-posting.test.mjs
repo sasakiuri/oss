@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
 import { authorityPayloadDigest as digest } from '../src/procedure-validation.mjs';
-import { postingDeadline } from '../src/publication-posting.mjs';
+import { postingDeadline } from '../src/records/results/publication-posting.mjs';
 import { resolvePostingProcedure } from '../src/rule-manifest.mjs';
 
 test('the posting clock preserves fractional UTC seconds and leaves uncertain deadlines for review', () => {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
-import { checkRemandReceipt } from '../src/appeal-remand.mjs';
+import { checkRemandReceipt } from '../src/records/procedures/appeal-remand.mjs';
 
 test('a reserved rehearing requires its noticed order and a current original even after release', () => {
   const db = new DatabaseSync(':memory:');

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // @ts-check
-import { hasTable } from '../ledger-transaction.mjs';
+import { hasTable } from '../ledger/ledger-transaction.mjs';
 
 // Consecutive sequence numbers have the same difference from their ordered row number.
 const retainedRanges = `SELECT sender,epoch,MIN(seq) AS first_seq,MAX(seq) AS last_seq

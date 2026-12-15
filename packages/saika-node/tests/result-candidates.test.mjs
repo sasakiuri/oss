@@ -7,7 +7,7 @@ import { constants } from 'node:sqlite';
 import test from 'node:test';
 import { setImmediate as nextTurn, setTimeout as delay } from 'node:timers/promises';
 
-import { NodeStore } from '../src/node-store.mjs';
+import { NodeStore } from '../src/app/node-store.mjs';
 import { authorityPayloadDigest as digest } from '../src/procedure-validation.mjs';
 
 import { workDirectory } from './support/work-dir.mjs';

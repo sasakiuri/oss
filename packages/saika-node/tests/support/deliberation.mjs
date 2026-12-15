@@ -6,11 +6,11 @@ import { DatabaseSync } from 'node:sqlite';
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
 
 import { AuthorityRegistry } from '../../src/authority-registry.mjs';
-import { BlobStore } from '../../src/blob-store.mjs';
-import { CaseEntries } from '../../src/case-entries.mjs';
-import { CaseStore } from '../../src/case-store.mjs';
-import { DeliberationStore } from '../../src/deliberation.mjs';
 import { authorityPayloadDigest as digest } from '../../src/procedure-validation.mjs';
+import { CaseEntries } from '../../src/records/cases/case-entries.mjs';
+import { CaseStore } from '../../src/records/cases/case-store.mjs';
+import { BlobStore } from '../../src/records/evidence/blob-store.mjs';
+import { DeliberationStore } from '../../src/records/procedures/deliberation.mjs';
 import { validateRecord } from '../../src/wire.mjs';
 
 export const sample = (op) => structuredClone(fixtures.find((row) => row.operation === op).value.payload);

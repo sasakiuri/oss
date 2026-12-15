@@ -7,9 +7,9 @@ import test from 'node:test';
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
 import { canonicalizeWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
-import { BlobStore } from '../src/blob-store.mjs';
-import { CaseEntries } from '../src/case-entries.mjs';
-import { CaseStore } from '../src/case-store.mjs';
+import { CaseEntries } from '../src/records/cases/case-entries.mjs';
+import { CaseStore } from '../src/records/cases/case-store.mjs';
+import { BlobStore } from '../src/records/evidence/blob-store.mjs';
 
 function command(operation) {
   const example = structuredClone(fixtures.find((f) => f.operation === operation).value);

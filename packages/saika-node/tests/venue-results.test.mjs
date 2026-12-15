@@ -8,9 +8,9 @@ import test from 'node:test';
 
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
 
-import { candidateSources } from '../src/candidate-sources.mjs';
-import { NodeStore } from '../src/node-store.mjs';
+import { NodeStore } from '../src/app/node-store.mjs';
 import { authorityPayloadDigest as digest, receiptScopeKey } from '../src/procedure-validation.mjs';
+import { candidateSources } from '../src/records/results/candidate-sources.mjs';
 
 import { workDirectory } from './support/work-dir.mjs';
 

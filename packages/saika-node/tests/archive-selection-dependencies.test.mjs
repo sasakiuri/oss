@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { affectedSelectionPapers } from '../src/archive-selection-dependencies.mjs';
+import { affectedSelectionPapers } from '../src/records/archive/archive-selection-dependencies.mjs';
 
 const paper = (selectionId, sources = {}) => ({
   selectionId,

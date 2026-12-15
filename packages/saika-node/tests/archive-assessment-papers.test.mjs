@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { summarizeAssessmentPapers } from '../src/archive-assessment-papers.mjs';
+import { summarizeAssessmentPapers } from '../src/records/archive/archive-assessment-papers.mjs';
 import { validateRecord } from '../src/wire.mjs';
 
 test('a communication report leaves the other assessment categories undocumented', () => {

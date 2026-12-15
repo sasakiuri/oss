@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
-import { ScheduleProposals } from '../src/schedule-proposals.mjs';
+import { ScheduleProposals } from '../src/records/office/schedule-proposals.mjs';
 
 test('a new proposal register has no draft or cross-person records to disclose', () => {
   const db = new DatabaseSync(':memory:');

@@ -6,8 +6,8 @@ import { readdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { checkLinuxLedgerMount, localLedgerPath } from '../src/ledger-location.mjs';
-import { NodeStore } from '../src/node-store.mjs';
+import { NodeStore } from '../src/app/node-store.mjs';
+import { checkLinuxLedgerMount, localLedgerPath } from '../src/ledger/ledger-location.mjs';
 
 import { testDirectory } from './support/work-dir.mjs';
 

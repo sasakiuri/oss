@@ -10,7 +10,7 @@ import test from 'node:test';
 
 import resources from '@sasakiuri/saika-protocol/v3/contracts/resource-registry.json' with { type: 'json' };
 
-import { permissions } from '../src/auth.mjs';
+import { permissions } from '../src/app/auth.mjs';
 
 import { startRecordsOffice } from './support/records-office.mjs';
 

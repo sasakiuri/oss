@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { classifyOrdinaryOfficeFiling } from '../src/office-timetable-review.mjs';
+import { classifyOrdinaryOfficeFiling } from '../src/records/procedures/office-timetable-review.mjs';
 
 test('only independently attested, elapsed meeting times resolve the order of office filings', () => {
   const occurredAt = '2026-12-01T12:00:00.000Z',

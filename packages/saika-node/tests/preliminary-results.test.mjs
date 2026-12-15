@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
-import { checkResultCases, reviewCases } from '../src/result-case-review.mjs';
+import { checkResultCases, reviewCases } from '../src/records/results/result-case-review.mjs';
 
 test('preliminary review distinguishes protests, pending decision application and other open cases in the selected scope', (t) => {
   const db = new DatabaseSync(':memory:');

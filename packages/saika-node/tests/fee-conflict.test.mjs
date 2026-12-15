@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 
-import { chooseFeePolicy } from '../src/fee-policy-conflict.mjs';
 import { authorityPayloadDigest as digest } from '../src/procedure-validation.mjs';
+import { chooseFeePolicy } from '../src/records/authority/fee-policy-conflict.mjs';
 
 test('a fee ruling must cover the filing and every competing schedule in the same adopted edition', () => {
   const scope = { meetId: randomUUID(), coverage: 'MEET', eventIds: [], cellIds: [], roundIds: [], attemptIds: [] };
