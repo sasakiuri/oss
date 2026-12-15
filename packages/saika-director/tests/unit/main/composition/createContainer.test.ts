@@ -18,6 +18,8 @@ import { backupCaptureReadinessContract, type BackupCaptureReadinessDto } from '
 import { operatorAccessContract } from '@/shared/ipc/contracts';
 import { publicationReviewPolicyContract, type PublicationReviewPolicyStatus } from '@/shared/ipc/contracts';
 
+import { directorProcedures } from '../../../helpers/directorProcedures';
+
 const desktop = vi.hoisted(() => ({
   userData: '',
   handlers: new Map<string, (event: unknown, payload?: unknown) => Promise<unknown>>(),
@@ -108,6 +110,14 @@ describe('Director application composition', () => {
     expect(event.success).toBe(true);
     return { championshipId: championship.data, eventId: event.data };
   }
+
+  it('registers a main handler for every bridge procedure and for nothing else', () => {
+    expect([...desktop.handlers.keys()].sort()).toEqual(
+      directorProcedures()
+        .map(({ channel }) => channel)
+        .sort(),
+    );
+  });
 
   it('connects championship commands and result readers to the same migrated database', async () => {
     const { championshipId, eventId } = await createEvent();
