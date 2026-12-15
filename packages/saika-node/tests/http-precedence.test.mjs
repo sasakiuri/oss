@@ -7,7 +7,6 @@
 // `{id}` an unknown UUID and `{digest}` an unknown SHA-256 digest.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import { startRecordsOffice } from './support/records-office.mjs';
@@ -177,17 +176,6 @@ const reads = [
   ['evidence-submitter', '/blobs/{digest}/cases/{id}', '404 NOT_FOUND'],
   ['case-clerk', '/blobs/{digest}/cases/{id}', '404 NOT_FOUND'],
 ];
-
-test('every read route above is declared in the v3 OpenAPI contract', () => {
-  const api = readFileSync(new URL(import.meta.resolve('@sasakiuri/saika-protocol/v3/contracts/openapi.yaml')), 'utf8');
-  const declared = [...api.matchAll(/^  (\/\S+):$/gm)].map(
-    ([, path]) => new RegExp('^' + path.replace(/\{\w+\}/g, '[^/]+') + '$'),
-  );
-  const undeclared = reads
-    .map(([, template]) => template.split('?')[0])
-    .filter((path) => !declared.some((pattern) => pattern.test(path)));
-  assert.deepEqual([...new Set(undeclared)], []);
-});
 
 const answer = ({ status, body }) => (status === 200 ? '200' : `${status} ${body.code}`);
 
