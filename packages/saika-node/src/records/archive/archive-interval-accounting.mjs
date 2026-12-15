@@ -3,6 +3,7 @@ import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { readRulingPapers } from '../../archive-ruling-papers.mjs';
 import { ApiError, validateRecord } from '../../wire.mjs';
+import { frozenDocuments } from '../cases/case-entries.mjs';
 import { independentAllowance, mergeSpans } from '../cases/filed-intervals.mjs';
 import { verifiedOriginals, wireDocumentBytes } from '../evidence/blob-store.mjs';
 
@@ -90,18 +91,8 @@ export function checkFiledTimeRelief(db, blobs, workspace, owner, current, cut, 
   if (basisMode === 'COMPENSATE_ELAPSED' && allowance) return false;
   if (basisMode === 'ADDITIONAL_ONLY' && requested) return false;
 
-  const documents = new Set();
-  function collect(refs) {
-    for (const ref of refs) if (ref.kind === 'DOCUMENT') documents.add(ref.digest);
-  }
-  collect(current.evidenceRefs);
-  const entries = db.prepare(
-    "SELECT record_bytes FROM case_entries WHERE workspace=? AND case_id=? AND operation='RecordPartySubmission' AND entry_id IN (SELECT value FROM json_each(?))",
-  );
-  for (const row of entries.iterate(workspace, current.caseId, JSON.stringify(cut.partySubmissionIds))) {
-    const submission = parseWireJson(row.record_bytes);
-    if (submission.submissionKind === 'EVIDENCE') collect(submission.evidenceRefs);
-  }
+  // The proposal's own cut, already checked by its caller.
+  const documents = frozenDocuments(db, workspace, current, cut);
   const type = 'application/vnd.saika.filed-interval-accounting+json';
   const verified = verifiedOriginals(db);
   const selectedIntervals = new Set(intervalRefs);
