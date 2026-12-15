@@ -14,6 +14,7 @@ import {
 import type { ChampionshipOfficials } from './ChampionshipOfficials';
 import type { RecordClaimService } from './RecordClaimService';
 import { publicResultsBookContent } from '../domain/publicResultsBookContent';
+import { readStoredResultsBookEdition } from '../domain/StoredResultsBookEdition';
 import type { IResultsBookEditionRepository } from '../domain/IResultsBookEditionRepository';
 import type { IResultsBookSource, ResultsBookFinalization, ResultsBookVersion } from '../domain/ResultsBookModels';
 import {
@@ -316,7 +317,7 @@ export class ResultsBookEditionService {
     statement: string,
     date: { preparedAt: string } | { finalizedAt: string },
   ) {
-    const content = publicResultsBookContent(JSON.parse(book.contentJson));
+    const content = publicResultsBookContent(readStoredResultsBookEdition(book.contentJson));
     return {
       ...content,
       publicationVersion: { bookId: book.id, number: book.versionNumber, createdAt: book.createdAt.toISOString() },
