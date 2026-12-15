@@ -36,6 +36,22 @@ describe('ObservedQualificationMalfunctionSignalSource', () => {
     expect(() => source.observe(changed)).toThrow('changed its immutable context');
     expect(source.findById(signalId)?.recordedShots).toBe(3);
   });
+
+  it('records the other lanes of a snapshot in which one declaration changed its context', () => {
+    const source = new ObservedQualificationMalfunctionSignalSource();
+    source.observe(controlSnapshot('ACTIVE'));
+    const next = controlSnapshot('CLEARED');
+    next.lanes[0]!.qualificationMalfunctionSignal!.context!.recordedShots = 4;
+    const otherSignalId = '77777777-7777-4777-8777-777777777777';
+    const other = structuredClone(controlSnapshot('ACTIVE').lanes[0]!);
+    other.laneId = '88888888-8888-4888-8888-888888888888';
+    other.qualificationMalfunctionSignal = { ...other.qualificationMalfunctionSignal!, signalId: otherSignalId };
+    next.lanes.push(other);
+
+    expect(() => source.observe(next)).toThrow(`Lane declaration ${signalId} changed its immutable context`);
+    expect(source.findById(signalId)).toMatchObject({ status: 'ACTIVE', recordedShots: 3 });
+    expect(source.findById(otherSignalId)).toMatchObject({ signalId: otherSignalId, status: 'ACTIVE' });
+  });
 });
 
 function controlSnapshot(status: 'ACTIVE' | 'CLEARED'): MqttControlSnapshotDto {
