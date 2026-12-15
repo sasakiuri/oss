@@ -8,6 +8,7 @@ export type {
 } from './application/AthleteEntryReferenceSource';
 export {
   ManualAttestationSanctionAuthorizationResolver,
+  SessionSanctionAuthorizationResolver,
   type ISanctionAuthorizationResolver,
   type SanctionAuthorizationRequest,
 } from './application/SanctionAuthorizationResolver';
