@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -47,9 +47,23 @@ import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 
 import { createMockSessionRepository } from '../../../../helpers/mockDependencies';
 
+// Archive writes fail for the files listed here, as a full disk or a locked file would make them fail.
+const archiveWrites = vi.hoisted(() => ({ failing: new Set<string>() }));
+vi.mock('@sasakiuri/saika-platform/files', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@sasakiuri/saika-platform/files')>();
+  return {
+    ...actual,
+    replaceFile: async (...args: Parameters<typeof actual.replaceFile>) => {
+      if (archiveWrites.failing.has(args[0])) throw new Error('Injected archive write failure');
+      return actual.replaceFile(...args);
+    },
+  };
+});
+
 const directories: string[] = [];
 afterEach(() => {
   for (const path of directories.splice(0)) rmSync(path, { recursive: true, force: true });
+  archiveWrites.failing.clear();
 });
 
 function fixture() {
@@ -447,12 +461,12 @@ describe('Lane spectator source', () => {
     const original = await read(source, 'archive-failure');
     const file = join(options.directory, `${Buffer.from(original.subjectId).toString('hex')}.json`);
     const before = readFileSync(file, 'utf8');
-    mkdirSync(`${file}.tmp`);
+    archiveWrites.failing.add(file);
     await options.sessions.saveReset(session.reset());
     sessions.set(session.id, shot(session.reset()));
     await expect(source.refresh()).rejects.toThrow();
     expect(readFileSync(file, 'utf8')).toBe(before);
-    rmSync(`${file}.tmp`, { recursive: true });
+    archiveWrites.failing.delete(file);
     const restored = new LaneVistaSource(options);
     expect((await read(restored, original.subjectId)).participants[0]?.shots).toHaveLength(0);
     const nextId = restored.catalog().subjects.find((subject) => subject.id !== original.subjectId)!.id;
@@ -472,13 +486,13 @@ describe('Lane spectator source', () => {
       }
       const capturing = unreadableArchive ? new LaneVistaSource(options) : source;
       const retainedError = capturing.getError();
-      const temporary = join(options.directory, `${Buffer.from('healthy').toString('hex')}.json.tmp`);
-      mkdirSync(temporary);
+      const archive = join(options.directory, `${Buffer.from('healthy').toString('hex')}.json`);
+      archiveWrites.failing.add(archive);
       sessions.set(session.id, shot(session));
       await expect(capturing.refresh()).rejects.toThrow();
       expect(capturing.getError()).toEqual(expect.any(String));
       expect(capturing.getError()).not.toBe(retainedError);
-      rmSync(temporary, { recursive: true });
+      archiveWrites.failing.delete(archive);
       await capturing.refresh();
       expect(capturing.getError()).toBe(retainedError);
       expect((await read(capturing, 'healthy')).participants[0]?.shots).toHaveLength(2);
@@ -622,7 +636,7 @@ describe('Lane spectator source', () => {
       else options.storage.set('userPreferences', { laneNumber: 2 });
 
       // A name-only settings change must not attempt another durable write.
-      mkdirSync(`${file}.tmp`);
+      archiveWrites.failing.add(file);
       for (const capturing of [source, new LaneVistaSource(options)]) {
         const unchanged = await read(capturing, original.subjectId);
         expect(unchanged.revision).toBe(original.revision);
@@ -630,7 +644,7 @@ describe('Lane spectator source', () => {
         expect(unchanged.participants).toEqual(original.participants);
       }
       expect(readFileSync(file, 'utf8')).toBe(saved);
-      rmSync(`${file}.tmp`, { recursive: true });
+      archiveWrites.failing.delete(file);
 
       const updated = shot(session);
       sessions.set(session.id, updated);
