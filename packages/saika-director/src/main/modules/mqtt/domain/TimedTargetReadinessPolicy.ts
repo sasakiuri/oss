@@ -1,17 +1,19 @@
 import type { CompetitionStartIssue } from '@/main/shared-infra/operations/CompetitionStartReadiness';
+import type { OperationalMode } from '@/shared/ipc/contracts/operationalSettings.schema';
 
-type Mode = 'DISABLED' | 'ADVISORY' | 'REQUIRED';
+import { LANE_REPORT_FRESH_MS } from './LaneReportFreshness';
+
 export interface TimedTargetReadinessSettings {
-  readonly windowEnforcement: Mode;
-  readonly boundedShotTiming: Mode;
-  readonly physicalSignals: Mode;
+  readonly windowEnforcement: OperationalMode;
+  readonly boundedShotTiming: OperationalMode;
+  readonly physicalSignals: OperationalMode;
 }
 
 /** Consumer-owned facts: no dependency on the transport, device adapter or settings store. */
 export interface TimedTargetReadinessFacts {
   readonly connected: boolean;
   readonly reportedAt?: string;
-  readonly enforcementMode?: Mode;
+  readonly enforcementMode?: OperationalMode;
   readonly shotTiming?: {
     readonly mode: 'BOUNDED' | 'TIMESTAMP';
     readonly maximumReceiptDelayMilliseconds: number | null;
@@ -37,8 +39,7 @@ export class TimedTargetReadinessPolicy implements ITimedTargetReadinessPolicy {
   assess(laneId: string, facts: TimedTargetReadinessFacts, now = new Date()): readonly CompetitionStartIssue[] {
     const settings = this.readSettings();
     const age = facts.reportedAt ? now.getTime() - Date.parse(facts.reportedAt) : NaN;
-    // The Lane heartbeat is sent every minute; two missed heartbeats plus 30 seconds expire it.
-    const current = facts.connected && age >= 0 && age <= 150_000;
+    const current = facts.connected && age >= 0 && age <= LANE_REPORT_FRESH_MS;
     const timing = facts.shotTiming;
     const measured = (value: number | null | undefined) =>
       value !== null && value !== undefined && Number.isInteger(value) && value >= 0 && value <= 60_000;

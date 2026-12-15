@@ -1,6 +1,9 @@
 import type { CompetitionStartIssue } from '@/main/shared-infra/operations/CompetitionStartReadiness';
 import type { ShotTimingSettings } from '@sasakiuri/saika-protocol/ShotTimingSettings';
 import type { TimingEvidenceReport } from '@sasakiuri/saika-protocol/TimingEvidenceReport';
+import type { OperationalMode } from '@/shared/ipc/contracts/operationalSettings.schema';
+
+import { LANE_REPORT_FRESH_MS } from './LaneReportFreshness';
 
 export interface LaneTimingEvidenceFacts {
   connected: boolean;
@@ -12,7 +15,7 @@ export interface LaneTimingEvidenceFacts {
 
 /** Optional evidence gate, independent of clock synchronization and physical target actuation. */
 export class LaneTimingEvidencePolicy {
-  constructor(private readonly readMode: () => 'DISABLED' | 'ADVISORY' | 'REQUIRED' = () => 'DISABLED') {}
+  constructor(private readonly readMode: () => OperationalMode = () => 'DISABLED') {}
 
   assess(laneId: string, facts: LaneTimingEvidenceFacts, now = new Date()): CompetitionStartIssue[] {
     const mode = this.readMode();
@@ -20,7 +23,7 @@ export class LaneTimingEvidencePolicy {
     const evidence = facts.evidence;
     const age = now.getTime() - Date.parse(facts.reportedAt ?? '');
     const problems = new Set<string>();
-    if (!facts.connected || !Number.isFinite(age) || age < 0 || age > 150_000)
+    if (!facts.connected || !Number.isFinite(age) || age < 0 || age > LANE_REPORT_FRESH_MS)
       problems.add('A fresh connected Lane report is required');
     if (!evidence || evidence.state !== 'VERIFIED')
       problems.add(evidence?.issues.join('; ') || 'Apply a timing profile with verified measurement samples in Lane');

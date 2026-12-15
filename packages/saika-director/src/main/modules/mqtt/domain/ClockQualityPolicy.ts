@@ -1,4 +1,4 @@
-export type ClockQualityMode = 'DISABLED' | 'ADVISORY' | 'REQUIRED';
+import type { OperationalMode } from '@/shared/ipc/contracts/operationalSettings.schema';
 export type ClockQualityStatus = 'DISABLED' | 'GOOD' | 'DEGRADED' | 'UNAVAILABLE';
 
 export interface ClockProbeTimestamps {
@@ -10,7 +10,7 @@ export interface ClockProbeTimestamps {
 
 export interface ClockQualityAssessment {
   readonly policyId: string;
-  readonly mode: ClockQualityMode;
+  readonly mode: OperationalMode;
   readonly status: ClockQualityStatus;
   readonly offsetMilliseconds: number | null;
   readonly roundTripMilliseconds: number | null;
@@ -24,14 +24,14 @@ export interface ClockQualityAssessment {
 }
 
 export interface IClockQualityPolicy {
-  readonly mode: ClockQualityMode;
+  readonly mode: OperationalMode;
   assess(timestamps: ClockProbeTimestamps, sampledAt?: Date): ClockQualityAssessment;
   unavailable(sampledAt?: Date, guidance?: string): ClockQualityAssessment;
   isUsable(assessment: ClockQualityAssessment, now?: Date): boolean;
 }
 
 export interface ClockQualityPolicyOptions {
-  mode?: ClockQualityMode;
+  mode?: OperationalMode;
   maxAbsoluteOffsetMilliseconds?: number;
   maxUncertaintyMilliseconds?: number;
   maxSampleAgeMilliseconds?: number;
@@ -42,7 +42,7 @@ export interface ClockQualityPolicyOptions {
  * ISSF scoring rules, and can be replaced without changing the MQTT protocol.
  */
 export class ClockQualityPolicy implements IClockQualityPolicy {
-  readonly mode: ClockQualityMode;
+  readonly mode: OperationalMode;
   private readonly maxAbsoluteOffsetMilliseconds: number;
   private readonly maxUncertaintyMilliseconds: number;
   private readonly maxSampleAgeMilliseconds: number;

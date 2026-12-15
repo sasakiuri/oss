@@ -5,4 +5,4 @@ export {
 } from './application/directorOperationalPresets';
 export type { OperationalProfilePreset } from './application/OperationalProfilePreset';
 export { booleanOperationalSetting } from './application/booleanOperationalSetting';
-export type { OperationalSettingTarget, OperationalMode } from './application/OperationalProfileService';
+export type { OperationalSettingTarget } from './application/OperationalProfileService';

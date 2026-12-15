@@ -1,8 +1,8 @@
 import { assessOperationalPresets, type OperationalProfilePreset } from './OperationalProfilePreset';
 import { sha256Json } from '@/main/domain/sha256Json';
+import { OPERATIONAL_MODES, type OperationalMode } from '@/shared/ipc/contracts/operationalSettings.schema';
 
-export type OperationalMode = 'DISABLED' | 'ADVISORY' | 'REQUIRED';
-const allModes: readonly OperationalMode[] = ['DISABLED', 'ADVISORY', 'REQUIRED'];
+const allModes: readonly OperationalMode[] = OPERATIONAL_MODES;
 export interface OperationalSettingTarget {
   readonly id: string;
   readonly label: string;
