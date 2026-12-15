@@ -19,7 +19,7 @@ export type {
   QualificationRankingInput,
   RankingShotEvidence,
 } from './CompetitionTypeStrategy';
-export { CompetitionTypeRegistry, competitionTypeRegistry } from './CompetitionTypeRegistry';
+export { CompetitionTypeRegistry } from './CompetitionTypeRegistry';
 export {
   getAvailableSeriesShotCounts,
   getMatchSeriesShotCounts,

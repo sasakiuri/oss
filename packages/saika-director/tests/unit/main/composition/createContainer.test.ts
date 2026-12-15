@@ -12,7 +12,6 @@ import { SqliteEstBackupCapturePlanRepository } from '@/main/modules/est-backup-
 import { MqttTransport } from '@/main/modules/mqtt/infra/MqttTransport';
 import type { ServiceRegistry } from '@/main/shared-infra/module/ModuleDefinition';
 import { ModuleLoader } from '@/main/shared-infra/module/ModuleLoader';
-import { competitionTypeRegistry } from '@/shared/competitionTypes/CompetitionTypeRegistry';
 import { championshipContract, eventsContract, resultPublicationContract } from '@/shared/ipc/contracts';
 import { backupCaptureReadinessContract, type BackupCaptureReadinessDto } from '@/shared/ipc/contracts';
 import { operatorAccessContract } from '@/shared/ipc/contracts';
@@ -72,7 +71,6 @@ describe('Director application composition', () => {
     desktop.handlers.clear();
     desktop.brokerRunning = false;
     resetAppInitialization();
-    competitionTypeRegistry._reset();
     for (const method of ['log', 'info', 'debug', 'warn', 'error'] as const)
       vi.spyOn(console, method).mockImplementation(() => undefined);
     const load = vi.spyOn(ModuleLoader.prototype, 'load');
@@ -84,7 +82,6 @@ describe('Director application composition', () => {
     await application?.lifecycle.stopAll();
     application = undefined;
     vi.restoreAllMocks();
-    competitionTypeRegistry._reset();
     resetAppInitialization();
     await rm(directory, { recursive: true, force: true });
   });
