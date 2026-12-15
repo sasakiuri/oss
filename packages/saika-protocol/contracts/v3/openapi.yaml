@@ -1803,7 +1803,7 @@ paths:
           description: The sequence ranges of the sealed segment that this office has not yet received from the registered source.
           content:
             application/json:
-              schema:
+              schema: &captureRecoveryRequest
                 type: object
                 required: [sealId, segmentId, streamId, sourceInstanceId, sourceGeneration, state, missingRanges]
                 additionalProperties: false
@@ -1958,6 +1958,7 @@ paths:
                       additionalProperties: false
                       properties:
                         segment: { $ref: './wire.schema.json#/$defs/Segment' }
+                        recoveryRequest: *captureRecoveryRequest
                         firstObserved:
                           oneOf:
                           - type: 'null'
@@ -1981,7 +1982,17 @@ paths:
                     type: array
                     items: { $ref: './wire.schema.json#/$defs/Id' }
                   invalidRecords: { type: integer, minimum: 0 }
-                  state: { enum: [REQUIRED_SOURCE_UNOBSERVED, REQUIRED_SOURCES_OBSERVED, NO_REQUIRED_SOURCES] }
+                  unresolvedSealedSegmentIds:
+                    description: Present once a segment is sealed. Required segments whose recovery request is not complete.
+                    type: array
+                    items: { $ref: './wire.schema.json#/$defs/Id' }
+                  state:
+                    enum:
+                      - SEALED_SOURCE_RECONCILIATION_REQUIRED
+                      - REQUIRED_SOURCE_UNOBSERVED
+                      - REQUIRED_SOURCES_OBSERVED
+                      - REQUIRED_SOURCES_RECONCILED
+                      - NO_REQUIRED_SOURCES
         '400': *id001
         '401': *id002
         '403': *id003
