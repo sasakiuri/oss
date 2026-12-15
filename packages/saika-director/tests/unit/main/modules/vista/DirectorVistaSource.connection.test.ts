@@ -14,7 +14,7 @@ import {
   publishedAt,
   shot,
   startedAt,
-  vistaOperationSources,
+  vistaRecordSources,
 } from '../../../../helpers/vista/directorVistaFixture';
 
 // Director Vista source: restoration, reconnection and clocks.
@@ -63,7 +63,7 @@ describe('Director Vista source', () => {
     vista.source.observe(next);
     vista.source = new DirectorVistaSource(
       new SqliteVistaSourceStore(vista.db),
-      vistaOperationSources(vista.db),
+      vistaRecordSources(vista.db),
       vista.registry,
       vista.journal,
       { getSnapshot: vista.board },
@@ -86,7 +86,7 @@ describe('Director Vista source', () => {
     const live = await vista.source.snapshot(`${competitionId}:relay`);
     const restarted = new DirectorVistaSource(
       new SqliteVistaSourceStore(vista.db),
-      vistaOperationSources(vista.db),
+      vistaRecordSources(vista.db),
       vista.registry,
       vista.journal,
       { getSnapshot: vista.board },
@@ -134,7 +134,7 @@ describe('Director Vista source', () => {
       if (recovery === 'restart')
         vista.source = new DirectorVistaSource(
           new SqliteVistaSourceStore(vista.db),
-          vistaOperationSources(vista.db),
+          vistaRecordSources(vista.db),
           vista.registry,
           vista.journal,
           { getSnapshot: vista.board },
@@ -202,7 +202,7 @@ describe('Director Vista source', () => {
     });
     const restarted = new DirectorVistaSource(
       new SqliteVistaSourceStore(vista.db),
-      vistaOperationSources(vista.db),
+      vistaRecordSources(vista.db),
       vista.registry,
       vista.journal,
       { getSnapshot: vista.board },

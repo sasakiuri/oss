@@ -3,7 +3,7 @@ import { classificationSuppressesScore, RESULT_LIST_CLASSIFICATION_CODES } from 
 import type { VistaParticipant, VistaSnapshot } from '@sasakiuri/saika-protocol/Vista';
 
 import type { CompetitionShotObservation } from '@/main/modules/mqtt';
-import { assembleRankingEvidence, rankWithTies } from '@/main/modules/results';
+import { assembleRankingEvidence, rankWithTies, type EventResultLink } from '@/main/modules/results';
 import type { CompetitionTypeRegistry, QualificationRankingInput } from '@/shared/competitionTypes';
 import type { ResultBoardSnapshotDto } from '@/shared/ipc/contracts';
 
@@ -16,7 +16,7 @@ import {
   type SavedSource,
   type VistaOperations,
 } from './VistaSourceModel';
-import type { VistaLinkedResult, VistaParticipantRecord } from './VistaSourceStore';
+import type { VistaParticipantRecord } from './VistaSourceStore';
 
 /** The data a projection reads; the coordinator answers from the store, journal and operation history. */
 export interface VistaProjectionReaders {
@@ -25,7 +25,7 @@ export interface VistaProjectionReaders {
   observations(source: SavedSource): CompetitionShotObservation[];
   operations(competitionId: string): VistaOperations;
   participant(id: string): VistaParticipantRecord | null;
-  resultLinks(source: SavedSource): VistaLinkedResult[];
+  resultLinks(source: SavedSource): EventResultLink[];
 }
 
 /** Projects a saved competition source into Vista participants, rankings and clocks. */
@@ -349,7 +349,7 @@ export class VistaSnapshotProjector {
       revision: board.snapshotRevision,
       state: board.state === 'DEADLINE_REVIEW' ? 'REVIEW_REQUIRED' : board.state,
       rows: board.results.map((row) => ({
-        id: this.readers.resultLinks(source).find((link) => link.id === row.resultId)?.participant_id ?? row.resultId,
+        id: this.readers.resultLinks(source).find((link) => link.id === row.resultId)?.participantId ?? row.resultId,
         rank: row.rank > 0 ? row.rank : null,
         name: row.playerName,
         affiliation: row.affiliation,
@@ -364,12 +364,12 @@ export class VistaSnapshotProjector {
     participants: VistaParticipant[],
     source: SavedSource,
     board: ResultBoardSnapshotDto,
-    linkedResults: readonly VistaLinkedResult[],
+    linkedResults: readonly EventResultLink[],
     resultProjections: readonly DirectorVistaResultProjection[],
   ): void {
     const observations = new Map(this.readers.observations(source).map((shot) => [shot.shotId, shot]));
     for (const participant of participants) {
-      const link = linkedResults.find((result) => result.participant_id === participant.id);
+      const link = linkedResults.find((result) => result.participantId === participant.id);
       const row = board.results.find((result) => result.resultId === link?.id);
       if (row) {
         participant.total = row.totalScore;
@@ -400,10 +400,10 @@ export class VistaSnapshotProjector {
   applyDeclaredPlacings(
     ranking: NonNullable<VistaSnapshot['ranking']>,
     board: ResultBoardSnapshotDto,
-    linkedResults: readonly VistaLinkedResult[],
+    linkedResults: readonly EventResultLink[],
   ): void {
     for (const result of ranking.rows) {
-      const link = linkedResults.find((candidate) => candidate.participant_id === result.id);
+      const link = linkedResults.find((candidate) => candidate.participantId === result.id);
       const declared = board.results.find((candidate) => candidate.resultId === link?.id);
       if (declared) result.rank = declared.rank > 0 ? declared.rank : null;
     }

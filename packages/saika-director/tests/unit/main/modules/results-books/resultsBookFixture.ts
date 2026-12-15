@@ -24,6 +24,7 @@ import { SqliteRecordClaimRepository } from '@/main/modules/results-books/infra/
 import { SqliteResultsBookDistributionRepository } from '@/main/modules/results-books/infra/SqliteResultsBookDistributionRepository';
 import { SqliteResultsBookEditionRepository } from '@/main/modules/results-books/infra/SqliteResultsBookEditionRepository';
 import { SqliteResultsBookSource } from '@/main/modules/results-books/infra/SqliteResultsBookSource';
+import { SqliteEventResultRows } from '@/main/modules/results/infra/SqliteEventResultRows';
 import { SqliteAppliedScoreCorrections } from '@/main/modules/score-corrections/infra/SqliteAppliedScoreCorrections';
 import type { IpcRouter } from '@/main/shared-infra/ipc/IpcRouter';
 import type { resultsBooksContract } from '@/shared/ipc/contracts';
@@ -156,7 +157,12 @@ export function resultsBookFixture(
       sha256: 'a'.repeat(64),
     })),
   };
-  const source = new SqliteResultsBookSource(database, snapshots, additionalRecordCandidates);
+  const source = new SqliteResultsBookSource(
+    database,
+    new SqliteEventResultRows(database),
+    snapshots,
+    additionalRecordCandidates,
+  );
   const now = () => new Date('2026-09-02T07:00:00.000Z');
   const signingPolicy = signing ?? manualSigning();
   const championshipOfficials = new ChampionshipOfficials(

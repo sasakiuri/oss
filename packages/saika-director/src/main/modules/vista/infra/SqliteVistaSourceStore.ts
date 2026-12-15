@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: MIT
 import type Database from 'better-sqlite3';
 
-import type { ResultScope } from '@/shared/ipc/contracts';
-
 import type { SavedSource } from '../application/VistaSourceModel';
 import type {
   IVistaSourceStore,
   SavedSourceRow,
-  VistaLinkedResult,
   VistaParticipantRecord,
   VistaSourceRow,
 } from '../application/VistaSourceStore';
@@ -83,28 +80,8 @@ export class SqliteVistaSourceStore implements IVistaSourceStore {
       .get(eventId) as { name: string; championship: string } | undefined;
   }
 
-  resultRelay(eventId: string, competitionId: string): { relay_number: number } | undefined {
-    return this.db
-      .prepare('SELECT relay_number FROM results WHERE event_id = ? AND source_competition_id = ? LIMIT 1')
-      .get(eventId, competitionId) as { relay_number: number } | undefined;
-  }
-
   eventType(eventId: string): { event_type: string } | undefined {
     return this.db.prepare('SELECT event_type FROM events WHERE id = ?').get(eventId) as
       { event_type: string } | undefined;
-  }
-
-  resultLinks(eventId: string, scope: ResultScope): VistaLinkedResult[] {
-    if (scope === 'FINAL')
-      return this.db
-        .prepare(
-          'SELECT id, participant_id, source_competition_id, NULL source_lane_id, 1 relay_number FROM final_results WHERE event_id = ?',
-        )
-        .all(eventId) as VistaLinkedResult[];
-    return this.db
-      .prepare(
-        'SELECT id, participant_id, source_competition_id, source_lane_id, relay_number FROM results WHERE event_id = ?',
-      )
-      .all(eventId) as VistaLinkedResult[];
   }
 }

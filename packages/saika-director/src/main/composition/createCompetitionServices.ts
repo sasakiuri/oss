@@ -18,6 +18,7 @@ import { SqliteMalfunctionScoreSheetRepository } from '@/main/modules/qualificat
 import { SqliteQualificationMalfunctionRepository } from '@/main/modules/qualification-malfunctions/infra/SqliteQualificationMalfunctionRepository';
 import { SqliteChampionshipOfficialLedger } from '@/main/modules/results-books/infra/SqliteChampionshipOfficialLedger';
 import { SqliteEventEvidenceOriginals } from '@/main/modules/evidence-files/infra/SqliteEventEvidenceOriginals';
+import { SqliteEventResultRows } from '@/main/modules/results/infra/SqliteEventResultRows';
 import { SqliteResultCompetitionScope } from '@/main/modules/results/infra/SqliteResultCompetitionScope';
 import { SqliteRangeIncidentReportRepository } from '@/main/modules/incident-reports/infra/SqliteRangeIncidentReportRepository';
 import { SqliteIrregularShotCaseRepository } from '@/main/modules/irregular-shot-cases/infra/SqliteIrregularShotCaseRepository';
@@ -50,6 +51,7 @@ export function createCompetitionServices({ database, competitionTypeRegistry }:
   const laneControlRepository = new SqliteLaneControlRepository(database);
   const resultRepository = new SqliteResultRepository(database);
   const finalResultRepository = new SqliteFinalResultRepository(database);
+  const eventResultRows = new SqliteEventResultRows(database);
   const mixedTeamFinalResultRepository = new SqliteMixedTeamFinalResultRepository(database);
   const participantRepository = new SqliteParticipantRepository(database);
   const firingPointAssignmentRepository = new SqliteFiringPointAssignmentRepository(database);
@@ -108,6 +110,7 @@ export function createCompetitionServices({ database, competitionTypeRegistry }:
     laneControlRepository,
     resultRepository,
     finalResultRepository,
+    eventResultRows,
     mixedTeamFinalResultRepository,
     participantRepository,
     firingPointAssignmentRepository,

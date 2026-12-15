@@ -20,6 +20,7 @@ import {
   qualificationCorrectionBasis,
   finalCorrectionBasis,
 } from '@/main/modules/results';
+import { SqliteEventResultRows } from '@/main/modules/results/infra/SqliteEventResultRows';
 import { SqliteFinalResultRepository } from '@/main/modules/results/infra/SqliteFinalResultRepository';
 import { SqliteResultRepository } from '@/main/modules/results/infra/SqliteResultRepository';
 import { FinalResult } from '@/main/modules/results/domain/FinalResult';
@@ -61,11 +62,12 @@ export const identity = {
   name: 'Director',
 };
 
-export function vistaOperationSources(database: Database.Database) {
+export function vistaRecordSources(database: Database.Database) {
   return {
     finalOperations: new SqliteFinalOperationRepository(database),
     finalControls: new SqliteFinalControlRepository(database),
     reserveTransfers: new SqliteReserveTransferRepository(database),
+    results: new SqliteEventResultRows(database),
   };
 }
 export function control(registry: CompetitionTypeRegistry, eventCode = 'BR60S'): MqttControlSnapshotDto {
@@ -293,7 +295,7 @@ export function useDirectorVistaFixture() {
     }));
     source = new DirectorVistaSource(
       new SqliteVistaSourceStore(db),
-      vistaOperationSources(db),
+      vistaRecordSources(db),
       registry,
       journal,
       { getSnapshot: board },
@@ -587,7 +589,7 @@ export function useDirectorVistaFixture() {
     const readProjection = vi.fn(() => reader.getDisplayByEvent(eventId));
     source = new DirectorVistaSource(
       new SqliteVistaSourceStore(db),
-      vistaOperationSources(db),
+      vistaRecordSources(db),
       registry,
       journal,
       boards,

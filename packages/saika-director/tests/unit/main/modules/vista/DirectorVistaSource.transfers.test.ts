@@ -16,7 +16,7 @@ import {
   laneId,
   participantId,
   shot,
-  vistaOperationSources,
+  vistaRecordSources,
 } from '../../../../helpers/vista/directorVistaFixture';
 
 // Director Vista source: reserve Lane transfers.
@@ -120,7 +120,7 @@ describe('Director Vista source', () => {
       expect(vista.db.prepare('SELECT total_changes() AS count').get()).toEqual(writes);
       vista.source = new DirectorVistaSource(
         new SqliteVistaSourceStore(vista.db),
-        vistaOperationSources(vista.db),
+        vistaRecordSources(vista.db),
         vista.registry,
         vista.journal,
         { getSnapshot: vista.board },

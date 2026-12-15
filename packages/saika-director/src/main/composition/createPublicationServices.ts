@@ -87,6 +87,7 @@ type PublicationServicesDependencies = {
     | 'finalResultDeclarationRepository'
     | 'eventRepository'
     | 'eventDefinitionReader'
+    | 'eventResultRows'
     | 'resultCompetitionScope'
     | 'protestRepository'
     | 'qualificationMalfunctionRepository'
@@ -109,6 +110,7 @@ export function createPublicationServices({
   estBackupVerificationRepository,
   eventRepository: policyEvents,
   eventDefinitionReader,
+  eventResultRows,
   observationReviewService,
   athleteSanctionRepository,
   athleteEntryReferenceSource,
@@ -223,7 +225,7 @@ export function createPublicationServices({
     resultListStates,
     new ResultWorkflowOfficialRevisionSource(resultPublicationRepository, finalResultDeclarationRepository),
   );
-  const resultsBookSource = new SqliteResultsBookSource(database, resultsBookResultSnapshots, [
+  const resultsBookSource = new SqliteResultsBookSource(database, eventResultRows, resultsBookResultSnapshots, [
     new QualificationTeamRecordCandidateSource(database, teamResultsService, resultsBookResultSnapshots),
   ]);
   const championshipOfficials = new ChampionshipOfficials(championshipOfficialLedger, officialSigningPolicy);

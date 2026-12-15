@@ -1,3 +1,4 @@
+import type { EventResultSubject, IEventResultRows } from '@/main/modules/results';
 import type { ResultScope } from '@/shared/ipc/contracts';
 import type Database from 'better-sqlite3';
 
@@ -40,23 +41,11 @@ interface ParticipantRow {
   entry_status: string;
 }
 
-interface ResultMetadataRow {
-  result_id: string;
-  subject_id: string;
-  subject_kind: 'INDIVIDUAL' | 'MIXED_TEAM';
-  official_name: string;
-  official_family_name: string | null;
-  start_number: string | null;
-  issf_id: string | null;
-  nation_code: string | null;
-  entry_status: string;
-  remarks: string;
-}
-
 /** SQLite metadata adapter; score and rank data arrive through a replaceable projection port. */
 export class SqliteResultsBookSource implements IResultsBookSource {
   constructor(
     private readonly db: Database.Database,
+    private readonly resultRows: Pick<IEventResultRows, 'scopes' | 'subjects'>,
     private readonly snapshots: IResultsBookResultSnapshotSource,
     private readonly additionalRecordCandidates: readonly IResultsBookRecordCandidateSource[] = [],
   ) {}
@@ -99,7 +88,7 @@ export class SqliteResultsBookSource implements IResultsBookSource {
   eligibleRecordResults(championshipId: string): readonly EligibleRecordResult[] {
     const events = this.events(championshipId);
     const inputs = events.flatMap((event) =>
-      this.availableScopes(event.id).map((resultScope) => ({ event, resultScope })),
+      this.resultRows.scopes(event.id).map((resultScope) => ({ event, resultScope })),
     );
     const loaded = inputs.map(({ event, resultScope }) => {
       try {
@@ -128,11 +117,11 @@ export class SqliteResultsBookSource implements IResultsBookSource {
             eventName: event.name,
             resultScope,
             resultId: result.resultId,
-            subjectKind: detail?.subject_kind ?? result.subjectKind,
-            subjectId: detail?.subject_id ?? result.participantId,
-            subjectName: detail?.official_name ?? result.playerName,
-            nationCode: detail?.nation_code ?? null,
-            entryStatus: detail?.entry_status ?? 'COMPETING',
+            subjectKind: detail?.subjectKind ?? result.subjectKind,
+            subjectId: detail?.subjectId ?? result.participantId,
+            subjectName: detail?.officialName ?? result.playerName,
+            nationCode: detail?.nationCode ?? null,
+            entryStatus: detail?.entryStatus ?? 'COMPETING',
             scoreX10: Math.round(result.totalScore * 10),
             snapshotRevision: snapshot.snapshotRevision,
           } satisfies EligibleRecordResult;
@@ -209,71 +198,33 @@ export class SqliteResultsBookSource implements IResultsBookSource {
   }
 
   private eventResultScope(event: EventRow): ResultScope {
-    if (event.round.toUpperCase().includes('FINAL') || this.hasRows('final_results', event.id)) return 'FINAL';
-    if (this.hasRows('mixed_team_final_results', event.id)) return 'FINAL';
-    return 'QUALIFICATION';
+    return event.round.toUpperCase().includes('FINAL') || this.resultRows.scopes(event.id).includes('FINAL')
+      ? 'FINAL'
+      : 'QUALIFICATION';
   }
 
-  private availableScopes(eventId: string): Array<ResultScope> {
-    const scopes: Array<ResultScope> = [];
-    if (this.hasRows('results', eventId)) scopes.push('QUALIFICATION');
-    if (this.hasRows('final_results', eventId) || this.hasRows('mixed_team_final_results', eventId)) {
-      scopes.push('FINAL');
-    }
-    return scopes;
-  }
-
-  private hasRows(table: 'results' | 'final_results' | 'mixed_team_final_results', eventId: string): boolean {
-    return Boolean(this.db.prepare(`SELECT 1 FROM ${table} WHERE event_id = ? LIMIT 1`).get(eventId));
-  }
-
-  private resultMetadata(eventId: string, scope: ResultScope): Map<string, ResultMetadataRow> {
-    const individualTable = scope === 'FINAL' ? 'final_results' : 'results';
-    const individualRemarks = scope === 'FINAL' ? 'r.remarks' : "''";
-    const rows = this.db
-      .prepare(
-        `SELECT r.id AS result_id, r.participant_id AS subject_id, 'INDIVIDUAL' AS subject_kind,
-                p.player_name AS official_name, p.family_name AS official_family_name,
-                p.start_number, p.issf_id, p.nation_code, p.entry_status,
-                ${individualRemarks} AS remarks
-         FROM ${individualTable} r JOIN participants p ON p.id = r.participant_id
-         WHERE r.event_id = ?`,
-      )
-      .all(eventId) as ResultMetadataRow[];
-    if (scope === 'FINAL') {
-      rows.push(
-        ...(this.db
-          .prepare(
-            `SELECT r.id AS result_id, r.team_id AS subject_id, 'MIXED_TEAM' AS subject_kind,
-                    r.team_name AS official_name, NULL AS official_family_name,
-                    NULL AS start_number, NULL AS issf_id, r.nation_code,
-                    'COMPETING' AS entry_status, r.remarks
-             FROM mixed_team_final_results r WHERE r.event_id = ?`,
-          )
-          .all(eventId) as ResultMetadataRow[]),
-      );
-    }
-    return new Map(rows.map((row) => [row.result_id, row]));
+  private resultMetadata(eventId: string, scope: ResultScope): Map<string, EventResultSubject> {
+    return new Map(this.resultRows.subjects(eventId, scope).map((row) => [row.resultId, row]));
   }
 }
 
 function resultView(
   result: ResultsBookProjectedResult,
-  metadata: ResultMetadataRow | undefined,
+  metadata: EventResultSubject | undefined,
 ): ResultsBookResultView {
-  const name = metadata?.official_name ?? result.playerName;
-  const familyName = metadata?.official_family_name ?? name;
+  const name = metadata?.officialName ?? result.playerName;
+  const familyName = metadata?.officialFamilyName ?? name;
   return {
     rank: result.rank,
     resultId: result.resultId,
-    participantId: metadata?.subject_id ?? result.participantId,
-    subjectKind: metadata?.subject_kind ?? result.subjectKind,
+    participantId: metadata?.subjectId ?? result.participantId,
+    subjectKind: metadata?.subjectKind ?? result.subjectKind,
     name,
     familyName: familyName.toUpperCase(),
-    bibNumber: metadata?.start_number ?? null,
-    issfId: metadata?.issf_id ?? null,
-    nationCode: metadata?.nation_code ?? null,
-    entryStatus: metadata?.entry_status ?? 'COMPETING',
+    bibNumber: metadata?.startNumber ?? null,
+    issfId: metadata?.issfId ?? null,
+    nationCode: metadata?.nationCode ?? null,
+    entryStatus: metadata?.entryStatus ?? 'COMPETING',
     totalScore: result.totalScore,
     classificationCode: result.classificationCode,
     resultStatus: result.status,
