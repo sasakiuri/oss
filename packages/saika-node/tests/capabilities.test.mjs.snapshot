@@ -1,0 +1,356 @@
+exports[`each permission keeps its commands, person exposure, readable resources and case filters 1`] = `
+{
+  "authority-registrar": {
+    "personId": false,
+    "supportedCommands": [
+      "ConfirmReceiptCoverage",
+      "ConfirmRuleManifest",
+      "RegisterAuthorityPolicy",
+      "RegisterProcedureBundle",
+      "RegisterOfficialAppointment",
+      "EndOfficialAppointment",
+      "RecordDelegation"
+    ],
+    "resources": {
+      "appointments": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      },
+      "authority-policies": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      },
+      "case-coverages": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      },
+      "delegations": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      },
+      "procedure-bundles": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      },
+      "rules": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      }
+    }
+  },
+  "candidate-preparer": {
+    "personId": true,
+    "supportedCommands": [
+      "CreateResultCandidate",
+      "CancelJob"
+    ],
+    "resources": {
+      "jobs": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      },
+      "result-candidates": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      },
+      "venue-submissions": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      }
+    }
+  },
+  "case-clerk": {
+    "personId": false,
+    "supportedCommands": [
+      "RecordCaseReceipt",
+      "RecordAppealReceipt",
+      "RecordPartySubmission",
+      "RecordExternalDecisionEvidence"
+    ],
+    "resources": {
+      "cases": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      },
+      "ledger-outcomes": {
+        "list": 200,
+        "caseFilter": 200
+      }
+    }
+  },
+  "cashier": {
+    "personId": true,
+    "supportedCommands": [
+      "RecordFeeMovement"
+    ],
+    "resources": {
+      "fee-movements": {
+        "list": 200,
+        "caseFilter": 200
+      }
+    }
+  },
+  "evidence-custodian": {
+    "personId": true,
+    "supportedCommands": [
+      "HoldEvidence",
+      "ReleaseEvidenceHold"
+    ],
+    "resources": {
+      "evidence-holds": {
+        "list": 200,
+        "caseFilter": 200
+      }
+    }
+  },
+  "evidence-submitter": {
+    "personId": false,
+    "supportedCommands": [
+      "BeginBlobUpload",
+      "CompleteBlobUpload"
+    ],
+    "resources": {
+      "blob-uploads": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      }
+    }
+  },
+  "meet-custodian": {
+    "personId": true,
+    "supportedCommands": [
+      "CloseMeet"
+    ],
+    "resources": {
+      "meet-closures": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      }
+    }
+  },
+  "meeting-recorder": {
+    "personId": true,
+    "supportedCommands": [
+      "RecordTechnicalMeeting"
+    ],
+    "resources": {
+      "technical-meetings": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      }
+    }
+  },
+  "procedure-official": {
+    "personId": true,
+    "supportedCommands": [
+      "ConfirmAdvancement",
+      "RecordConflictDeclaration",
+      "ResolveConflictDeclaration",
+      "RecordConsultation",
+      "RecordDecisionNotice",
+      "RecordDecisionApplication",
+      "ConfirmDecisionApplication",
+      "RouteCase",
+      "LinkCases",
+      "ReferToExternalAuthority",
+      "CloseProcedureCase",
+      "FreezeCaseRecord",
+      "ConstitutePanel",
+      "ReplacePanelMember",
+      "DraftDecision",
+      "OpenDeliberation",
+      "RecordBallot",
+      "CloseBallot",
+      "RecordCastingVote",
+      "IssueDecision",
+      "VerifyExternalDecision"
+    ],
+    "resources": {
+      "advancements": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      },
+      "application-receipts": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      },
+      "ballot-cuts": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      },
+      "cases": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      },
+      "consultations": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      },
+      "decision-proposals": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      },
+      "decision-status": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      },
+      "decisions": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      },
+      "deliberations": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      },
+      "evidence-cuts": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      },
+      "external-verifications": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      },
+      "individual-reviews": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      },
+      "notices": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      },
+      "panels": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      }
+    }
+  },
+  "publication-reader": {
+    "personId": false,
+    "supportedCommands": [],
+    "resources": {}
+  },
+  "report-official": {
+    "personId": true,
+    "supportedCommands": [
+      "GenerateOfficialsReport",
+      "RecordReportDispatch"
+    ],
+    "resources": {
+      "jobs": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      },
+      "officials-reports": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      },
+      "report-dispatches": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      }
+    }
+  },
+  "result-publisher": {
+    "personId": true,
+    "supportedCommands": [
+      "IssuePreliminaryResults",
+      "CertifyFinalResults",
+      "RecordOfficialPosting"
+    ],
+    "resources": {
+      "candidate-approvals": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      },
+      "final-certifications": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      },
+      "notices": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      },
+      "preliminary-issues": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      },
+      "result-candidates": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      }
+    }
+  },
+  "result-reviewer": {
+    "personId": true,
+    "supportedCommands": [
+      "ApproveCandidate"
+    ],
+    "resources": {
+      "candidate-approvals": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      },
+      "final-certifications": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      },
+      "notices": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      },
+      "preliminary-issues": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      },
+      "result-candidates": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      }
+    }
+  },
+  "schedule-organizer": {
+    "personId": true,
+    "supportedCommands": [
+      "ProposeScheduleChange",
+      "ChangeRunLifecycle"
+    ],
+    "resources": {
+      "runs": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      },
+      "schedule-proposals": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      }
+    }
+  },
+  "venue-result-submitter": {
+    "personId": true,
+    "supportedCommands": [
+      "SubmitVenueResult",
+      "ImportManualEvidence",
+      "CancelJob",
+      "SubmitCaptureSeal"
+    ],
+    "resources": {
+      "interpretations": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      },
+      "jobs": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      },
+      "ledger-outcomes": {
+        "list": 200,
+        "caseFilter": 200
+      },
+      "venue-submissions": {
+        "list": 200,
+        "caseFilter": "400 INVALID_CASE_FILTER"
+      }
+    }
+  }
+}
+`;
