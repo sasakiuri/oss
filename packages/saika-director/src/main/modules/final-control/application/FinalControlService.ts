@@ -9,6 +9,7 @@ import type {
   VoidFinalControlDecisionPayload,
 } from '@/shared/ipc/contracts';
 import { FinalCheckpointPolicy } from '../domain/FinalCheckpointPolicy';
+import { isEffectiveElimination } from '../domain/FinalControlDecisionState';
 import type { IFinalControlRepository } from '../domain/IFinalControlRepository';
 import type { IFinalistRetirementTransport } from '../domain/IFinalistRetirementTransport';
 
@@ -39,7 +40,7 @@ export class FinalControlService {
   assess(input: AssessFinalCheckpointPayload): FinalCheckpointAssessmentDto {
     const completedRanks = new Set(
       this.list(input.competitionId)
-        .filter((decision) => !decision.voided && decision.commandCompleted)
+        .filter(isEffectiveElimination)
         .map((decision) => decision.rank),
     );
     return this.policy.assess(this.competitionTypes.get(input.competitionTypeId), {
