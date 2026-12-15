@@ -25,6 +25,17 @@ function passes(check, statuses = [409]) {
   }
 }
 const firstEffect = (kind) => (proposal) => proposal.effects[0].kind === kind;
+// The local case revision establishes the head of this procedure only.
+function localTargetsCurrent(store, w, proposal, current) {
+  return proposal.affectedTargets.every(
+    (t) =>
+      t.targetKind === 'PROCEDURE' &&
+      t.targetId === current.caseId &&
+      t.ownerNodeId === store.ownerNodeId &&
+      t.ownerEpoch === store.ownerEpoch &&
+      t.expectedRevision === current.caseRevision,
+  );
+}
 
 /**
  * @typedef {object} DecisionEffect
@@ -38,7 +49,9 @@ const firstEffect = (kind) => (proposal) => proposal.effects[0].kind === kind;
  * @property {(store: any, application: any) => any} [apply] Records or confirms the application. Default: the
  *   shared application of decision-application.mjs.
  * @property {(closure: { current: any, decision: any, outbox: any, venueResults: any }) => boolean} closable
- *   Whether the case may close on the applied and served decision, at the reviewed case revision.
+ *   Whether the case may close on the applied and served decision.
+ * @property {bigint} [appliedRevisions] The case revisions that applying the decision adds to the decided case.
+ *   Closure requires the case at the issued revision plus these. Default: none.
  */
 
 /** @type {DecisionEffect[]} */
@@ -84,7 +97,8 @@ const decisionEffects = [
     targetsCurrent: (store, w, proposal, current, actor) =>
       passes(() => paperStaySource(store, w, actor, current, proposal)),
     apply: applyStayOrder,
-    closable: () => false,
+    // The order is applied at the original decision; its own case keeps the issued revision.
+    closable: ({ decision, outbox }) => decision.proposal.effects.length === 1 && !!outbox.stayReceiptId,
   },
   {
     name: 'SET_ENTRY_STATUS',
@@ -113,19 +127,21 @@ const decisionEffects = [
     closable: () => true,
   },
   {
-    // MANUAL_OUTCOME_ONLY, REFERRAL_ONLY, SET_ADMISSIBILITY and SET_APPEAL_DISPOSITION on the decided case.
+    // A merits ruling on an admitted appeal, recorded in the appeal case by its application.
+    name: 'SET_APPEAL_DISPOSITION',
+    selects: firstEffect('SET_APPEAL_DISPOSITION'),
+    targetsCurrent: localTargetsCurrent,
+    appliedRevisions: 1n,
+    closable: ({ current, decision: { proposal } }) =>
+      proposal.effects.length === 1 &&
+      proposal.affectedTargets.length === 1 &&
+      proposal.affectedTargets[0].targetId === current.caseId,
+  },
+  {
+    // MANUAL_OUTCOME_ONLY, REFERRAL_ONLY and SET_ADMISSIBILITY on the decided case.
     name: 'LOCAL_PROCEDURE',
     selects: () => true,
-    // The local case revision establishes the head of this procedure only.
-    targetsCurrent: (store, w, proposal, current) =>
-      proposal.affectedTargets.every(
-        (t) =>
-          t.targetKind === 'PROCEDURE' &&
-          t.targetId === current.caseId &&
-          t.ownerNodeId === store.ownerNodeId &&
-          t.ownerEpoch === store.ownerEpoch &&
-          t.expectedRevision === current.caseRevision,
-      ),
+    targetsCurrent: localTargetsCurrent,
     closable: ({ current, decision: { proposal } }) =>
       proposal.affectedTargets.length === 1 &&
       proposal.affectedTargets[0].targetId === current.caseId &&
