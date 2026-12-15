@@ -8,10 +8,11 @@ import { ApiError, resourceRef, validateRecord } from '../../wire.mjs';
 import { filedReceipt } from '../cases/case-receipts.mjs';
 
 export class FeeRegister {
-  constructor(db, { blobs, readOnly = false }) {
+  constructor(db, { blobs, readOnly = false, clock = () => Date.now() }) {
     this.db = db;
     this.blobs = blobs;
     this.readOnly = readOnly;
+    this.clock = clock;
     this.available = hasTable(db, 'fee_movements');
   }
 
@@ -91,7 +92,7 @@ export class FeeRegister {
         throw new ApiError(409, 'FEE_MOVEMENT_CONFLICT');
       return ref;
     }
-    const now = Date.now();
+    const now = this.clock();
     requireAppointment(this.db, actor, filing.scope, operation, now, 'CASHIER_MANDATE_REQUIRED');
     const pin = this.db
       .prepare('SELECT record FROM fee_movements WHERE workspace=? AND case_id=? AND currency=? LIMIT 1')

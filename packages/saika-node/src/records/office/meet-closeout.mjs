@@ -36,9 +36,10 @@ export function closeoutCutMatches(live, statement) {
 }
 
 export class MeetCloseout {
-  constructor(db, { config }) {
+  constructor(db, { config, clock = () => Date.now() }) {
     this.db = db;
     this.files = config.meetCloseout;
+    this.clock = clock;
     this.available = hasTable(db, 'meet_closures');
   }
 
@@ -62,7 +63,7 @@ export class MeetCloseout {
       actor,
       scopeFor(actor.meetId),
       'CloseMeet',
-      Date.now(),
+      this.clock(),
       'MEET_CUSTODIAN_MANDATE_REQUIRED',
     );
   }
@@ -76,7 +77,7 @@ export class MeetCloseout {
     const { workspaceId, meetId } = actor;
     if (actor.permission !== 'meet-custodian' || cmd.targetId !== meetId || cmd.payload.meetId !== meetId)
       throw new ApiError(403, 'MEET_CLOSEOUT_SCOPE_DENIED');
-    const now = Date.now();
+    const now = this.clock();
     this.requireMandate(actor);
     const approval = approvedAction(workspaceId, actor, 'CloseMeet', authorityPayloadDigest(cmd.payload), now);
     const evidence = this.db
@@ -183,7 +184,7 @@ export class MeetCloseout {
       closedByPersonId: personId,
       appointmentId,
       appointmentGeneration,
-      closedAt: new Date().toISOString(),
+      closedAt: new Date(this.clock()).toISOString(),
       authorityEvidenceId: cmd.payload.authorityEvidenceId,
       closeoutManifestDigest: cmd.payload.closeoutManifestDigest,
       archiveDigest: approval.archiveDigest,
