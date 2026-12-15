@@ -1543,6 +1543,120 @@ describe('mqttModule competition definition adapter', () => {
     expect(startQualificationRecoveryDirector).toHaveBeenCalledTimes(1);
   });
 
+  it('names the failed competition-definition precondition of each control', async () => {
+    const competitionOf = (competitionTypeId: string, phase: string, roundName = 'Qualification') =>
+      getSnapshot.mockReturnValue({
+        connected: true,
+        brokerUrl: 'mqtt://localhost:1883',
+        activeCompetitionId: COMPETITION_ID,
+        lanes: [],
+        competitions: [{ competitionId: COMPETITION_ID, competitionTypeId, roundName, phase }],
+        lastCommand: null,
+      });
+    const target = {
+      competitionId: COMPETITION_ID,
+      programId: 'P25_MATCH_PRECISION_240',
+      purpose: 'MATCH' as const,
+      stageIndex: 1,
+      seriesIndex: 0,
+    };
+    const recovery = {
+      competitionId: COMPETITION_ID,
+      laneId: '22222222-2222-4222-8222-222222222222',
+      runId: '33333333-3333-4333-8333-333333333333',
+      decisionId: '44444444-4444-4444-8444-444444444444',
+      interruptionId: '55555555-5555-4555-8555-555555555555',
+      stageIndex: 1,
+      seriesIndex: 0,
+      expectedMatchProgramId: 'P25_MATCH_PRECISION_240',
+      expectedSeriesShotLimit: 5,
+      expectedRecordedShots: 0,
+      authorization: {
+        phase: 'SERIES_RECOVERY' as const,
+        seriesRecovery: {
+          treatment: 'ANNUL_AND_REPEAT' as const,
+          shotsToFire: 5,
+          execution: { mode: 'SAME_TIMED_TARGET_PROGRAM' as const },
+        },
+      },
+      officialName: 'Jury Member',
+      decisionRuleReference: 'ISSF 8.8.1.4(a)',
+      decidedAt: '2026-09-03T00:00:00.000Z',
+    };
+    const settlement = {
+      competitionId: COMPETITION_ID,
+      laneId: recovery.laneId,
+      decisionId: recovery.decisionId,
+      interruptionId: recovery.interruptionId,
+      stageIndex: 1,
+      seriesIndex: 0,
+      expectedMatchProgramId: 'P25_MATCH_PRECISION_240',
+      expectedSeriesShotLimit: 5,
+      expectedRecordedShots: 4,
+      treatment: 'KEEP_RECORDED_SERIES' as const,
+      decisionOfficialName: 'Jury Member',
+      decisionRuleReference: 'ISSF 8.8.1.4(b)',
+      decidedAt: '2026-09-03T00:00:00.000Z',
+      appliedBy: 'Jury Member B',
+      statement: 'Every shot of the series was recorded.',
+      appliedAt: '2026-09-03T00:01:00.000Z',
+    };
+
+    competitionOf('P25', 'SIGHTING_COMPLETE');
+    const timed = registerModule('P25');
+    await expect(timed.handlers.startMatch({ competitionId: COMPETITION_ID, durationSeconds: 60 })).rejects.toThrow(
+      new Error('Timed-target competition P25 must not use a generic MATCH timer'),
+    );
+    competitionOf('AR60', 'SIGHTING_COMPLETE');
+    await expect(registerModule('AR60').handlers.startMatch({ competitionId: COMPETITION_ID })).rejects.toThrow(
+      new Error('Competition type AR60 requires a generic MATCH timer duration'),
+    );
+
+    competitionOf('AR60', 'MATCH');
+    await expect(registerModule('AR60').handlers.startTimedTarget(target)).rejects.toThrow(
+      new Error('Competition type AR60 has no timed target program'),
+    );
+    competitionOf('P25', 'MATCH');
+    await expect(timed.handlers.startTimedTarget({ ...target, stageIndex: 9 })).rejects.toThrow(
+      new Error('Timed target position 9:0 is not configured'),
+    );
+    await expect(timed.handlers.startTimedTarget({ ...target, programId: 'P25_MATCH_RAPID_3_7' })).rejects.toThrow(
+      new Error('Timed target program P25_MATCH_RAPID_3_7 does not match MATCH at 1:0'),
+    );
+
+    await expect(timed.startQualificationRecoveryTransport({ ...recovery, stageIndex: 9 })).rejects.toThrow(
+      new Error('Qualification recovery position 9:0 is not configured'),
+    );
+    await expect(
+      timed.startQualificationRecoveryTransport({ ...recovery, expectedMatchProgramId: 'P25_MATCH_RAPID_3_7' }),
+    ).rejects.toThrow(new Error('Recovery program P25_MATCH_RAPID_3_7 does not match 1:0'));
+    await expect(
+      timed.startQualificationRecoveryTransport({ ...recovery, expectedSeriesShotLimit: 4 }),
+    ).rejects.toThrow(new Error('Recovery shot limit 4 does not match 1:0'));
+    await expect(timed.applyQualificationRecoverySettlementTransport(settlement)).rejects.toThrow(
+      new Error('KEEP_RECORDED_SERIES requires every series shot to be recorded'),
+    );
+    competitionOf('P25', 'MATCH', 'Final');
+    await expect(timed.startQualificationRecoveryTransport(recovery)).rejects.toThrow(
+      new Error('Qualification recovery requires a Qualification competition'),
+    );
+    competitionOf('AR60', 'MATCH');
+    await expect(registerModule('AR60').startQualificationRecoveryTransport(recovery)).rejects.toThrow(
+      new Error('Competition type AR60 has no Qualification recovery capability'),
+    );
+    getSnapshot.mockReturnValue({ competitions: [] });
+    await expect(timed.handlers.startMatch({ competitionId: COMPETITION_ID })).rejects.toThrow(
+      new Error(`Competition not found: ${COMPETITION_ID}`),
+    );
+    await expect(timed.handlers.getStartReadiness({ competitionId: COMPETITION_ID, phase: 'MATCH' })).rejects.toThrow(
+      new Error('Competition not found'),
+    );
+    expect(startMatchDirector).not.toHaveBeenCalled();
+    expect(startTimedTargetDirector).not.toHaveBeenCalled();
+    expect(startQualificationRecoveryDirector).not.toHaveBeenCalled();
+    expect(settleQualificationRecoveryDirector).not.toHaveBeenCalled();
+  });
+
   it('registers score adjudication as a separate recovery transport command', async () => {
     const { applyQualificationRecoveryTransport } = registerModule('P25');
     const input = {
