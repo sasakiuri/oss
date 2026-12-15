@@ -11,7 +11,9 @@ import { SqliteParticipantRepository } from '@/main/modules/championship/infra/S
 import { SqliteFinalControlRepository } from '@/main/modules/final-control/infra/SqliteFinalControlRepository';
 import { SqliteFinalPlacementReviewRepository } from '@/main/modules/final-placement-review/infra/SqliteFinalPlacementReviewRepository';
 import { SqliteFinalRecoveryRepository } from '@/main/modules/final-recoveries/infra/SqliteFinalRecoveryRepository';
+import { SqliteFinalFiringRepository } from '@/main/modules/final-recovery-firing/infra/SqliteFinalFiringRepository';
 import { SqliteProtestRepository } from '@/main/modules/protests/infra/SqliteProtestRepository';
+import { SqliteMalfunctionScoreSheetRepository } from '@/main/modules/qualification-malfunctions/infra/SqliteMalfunctionScoreSheetRepository';
 import { SqliteQualificationMalfunctionRepository } from '@/main/modules/qualification-malfunctions/infra/SqliteQualificationMalfunctionRepository';
 import { SqliteResultsBookRepository } from '@/main/modules/results-books/infra/SqliteResultsBookRepository';
 import { SqliteResultCompetitionScope } from '@/main/modules/results/infra/SqliteResultCompetitionScope';
@@ -62,7 +64,9 @@ export function createCompetitionServices({ database, competitionTypeRegistry }:
   const finalControlRepository = new SqliteFinalControlRepository(database);
   const mixedTeamFinalControlRepository = new SqliteMixedTeamFinalControlRepository(database);
   const finalRecoveryRepository = new SqliteFinalRecoveryRepository(database);
+  const finalFiringRepository = new SqliteFinalFiringRepository(database);
   const qualificationMalfunctionRepository = new SqliteQualificationMalfunctionRepository(database);
+  const malfunctionScoreSheetRepository = new SqliteMalfunctionScoreSheetRepository(database);
   const protestRepository = new SqliteProtestRepository(database);
   const resultCompetitionScope = new SqliteResultCompetitionScope(database);
   const resultsBookRepository = new SqliteResultsBookRepository(database);
@@ -92,6 +96,7 @@ export function createCompetitionServices({ database, competitionTypeRegistry }:
   return {
     eventRepository,
     qualificationMalfunctionRepository,
+    malfunctionScoreSheetRepository,
     protestRepository,
     resultCompetitionScope,
     resultsBookRepository,
@@ -114,6 +119,7 @@ export function createCompetitionServices({ database, competitionTypeRegistry }:
     finalControlRepository,
     mixedTeamFinalControlRepository,
     finalRecoveryRepository,
+    finalFiringRepository,
     reserveTransferRepository,
     reserveTransferDataGuard,
     competitionDataGuard,
