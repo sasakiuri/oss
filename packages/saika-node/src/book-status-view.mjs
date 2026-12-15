@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { randomUUID } from 'node:crypto';
-import { isDeepStrictEqual } from 'node:util';
 import { performance } from 'node:perf_hooks';
+import { isDeepStrictEqual } from 'node:util';
+
 import { validateRecord } from './wire.mjs';
 
 export class BookStatusView {

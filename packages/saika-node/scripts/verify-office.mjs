@@ -11,8 +11,9 @@ import { join, resolve } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { certificates } from '../tests/support/certificates.mjs';
+
 import { checkDocuments } from '../../repo-tooling/documents.mjs';
+import { certificates } from '../tests/support/certificates.mjs';
 
 const { values } = parseArgs({
   options: {

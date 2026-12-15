@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
+
 import { qualificationStandings } from '../src/qualification-standings.mjs';
 
 test('qualification standings apply only the necessary adopted tie criteria to each tied subgroup', (t) => {

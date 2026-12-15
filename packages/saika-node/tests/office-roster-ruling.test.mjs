@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
 import test from 'node:test';
+
 import { fixedFilingTime } from '../src/utc-instant.mjs';
 
 test('assess the central filing instant against the adopted boundary at the recorded precision', () => {

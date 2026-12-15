@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+
 import { ApiError, validateRecord } from './wire.mjs';
 
 const sha = (bytes) => 'sha256:' + createHash('sha256').update(bytes).digest('hex');

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-import { authorityPayloadDigest } from './procedure-validation.mjs';
 import { requireAppointment } from './authority-registry.mjs';
+import { authorityPayloadDigest } from './procedure-validation.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 
 export class TechnicalMeetings {

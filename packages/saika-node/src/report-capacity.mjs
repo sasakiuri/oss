@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { statfsSync } from 'node:fs';
+
 import { ApiError } from './wire.mjs';
 
 const criticalBytes = 512n * 1024n * 1024n;

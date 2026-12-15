@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { DatabaseSync } from 'node:sqlite';
-import test from 'node:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { spawnSync } from 'node:child_process';
+
 import { compareArchivedRules } from '../src/archive-rule-comparison.mjs';
-import { venueBulletin } from '../src/venue-bulletin.mjs';
 import { qualificationStandings } from '../src/qualification-standings.mjs';
+import { venueBulletin } from '../src/venue-bulletin.mjs';
 
 function qualificationReport(t) {
   const db = new DatabaseSync(':memory:');

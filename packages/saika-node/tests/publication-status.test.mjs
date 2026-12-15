@@ -7,6 +7,7 @@ import { createServer } from 'node:https';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+
 import { certificates } from './support/certificates.mjs';
 
 test('the recipient rechecks a withdrawn edition after a disconnection without reusing its previous validator', async (t) => {

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
+
 import { readClerkAttribution } from '@sasakiuri/saika-protocol/v3/clerk-attribution';
+
 import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
 import { validateRecord } from './wire.mjs';
 

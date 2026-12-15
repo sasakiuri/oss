@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { createPublicKey, generateKeyPairSync, randomUUID, sign, verify } from 'node:crypto';
 import { readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+
 import { validateRecord } from './wire.mjs';
 
 export function encodedKey(key) {

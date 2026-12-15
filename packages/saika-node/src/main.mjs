@@ -3,13 +3,14 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { requireOfficeProtocol } from './office-protocol.mjs';
+
 import { NodeStore } from './node-store.mjs';
+import { requireOfficeProtocol } from './office-protocol.mjs';
 import { createNodeServer } from './server.mjs';
 import { startSolo } from './solo.mjs';
+import { readVenueRecordKeys } from './venue-record-signatures.mjs';
 import { startVenueSync } from './venue-sync/service.mjs';
 import { readVenueConfig } from './venue-sync/wire.mjs';
-import { readVenueRecordKeys } from './venue-record-signatures.mjs';
 import { problem, validateRecord } from './wire.mjs';
 
 function readConfiguration(filename) {

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
-import test from 'node:test';
 import { randomUUID } from 'node:crypto';
+import test from 'node:test';
+
 import { applyPaperStay, stayedEffects } from '../src/paper-effect-stays.mjs';
 
 test('lifting a named order keeps overlapping effects held under their own orders', () => {

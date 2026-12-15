@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
+
 import { validateRecord } from '../../src/wire.mjs';
 
 export async function verifyOfficialsReports({

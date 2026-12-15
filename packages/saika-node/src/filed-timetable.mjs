@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
-import { validateRecord } from './wire.mjs';
-
 import { utcInstantKey } from './utc-instant.mjs';
+import { validateRecord } from './wire.mjs';
 
 const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 

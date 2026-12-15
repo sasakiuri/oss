@@ -15,13 +15,14 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { open } from 'node:fs/promises';
-import { measureOriginal } from './office-upload.mjs';
-import { checkPostponedOfficeWindow } from './postponed-office-window.mjs';
 import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
+
 import { grantTerms, permissions } from './auth.mjs';
+import { measureOriginal } from './office-upload.mjs';
+import { checkPostponedOfficeWindow } from './postponed-office-window.mjs';
 import { utcInstantKey } from './utc-instant.mjs';
 import { validateRecord } from './wire.mjs';
 

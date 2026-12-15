@@ -1,4 +1,8 @@
 // SPDX-License-Identifier: MIT
+import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
+
+import { checkAdmissionReview } from './appeal-admission.mjs';
 import {
   checkRemandProposal,
   filedRemand,
@@ -7,34 +11,7 @@ import {
   reserveRehearing,
 } from './appeal-remand.mjs';
 import { checkFiledTimeRelief } from './archive-interval-accounting.mjs';
-import { checkAdmissionReview } from './appeal-admission.mjs';
-import { checkPartyHearing } from './party-hearing.mjs';
-import { citedAtFreeze } from './case-entries.mjs';
-import { externalDecisionAuthority } from './external-decision.mjs';
 import { requireAppointment } from './authority-registry.mjs';
-import { effectiveAppointment } from './delegations.mjs';
-import { isDeepStrictEqual } from 'node:util';
-import { createHash } from 'node:crypto';
-import { authorityPayloadDigest as digest, containsScope, receiptScopeKey } from './procedure-validation.mjs';
-import { historicalNoticePolicy, pinNoticePolicy, recordDecisionNotice } from './decision-notices.mjs';
-import { verifyCorrectedCopy } from './notice-copy-correction.mjs';
-import { entryOrder, recordEntryApplication } from './entry-decision-application.mjs';
-import { scheduledChanges } from './scheduled-runs.mjs';
-import { checkOfficeHallBookings } from './office-hall-return.mjs';
-import { checkOfficeTimetableReview } from './office-timetable-review.mjs';
-import { checkOfficeRosterRuling, checkRosterIssue } from './office-roster-ruling.mjs';
-import { readEntryCategoryCorrection } from './entry-category-correction.mjs';
-import { advancementState, filedAdvancement } from './filed-advancement.mjs';
-import { checkSelectionWithdrawal } from './filed-selection-withdrawal.mjs';
-import {
-  checkOfficeCopyDelivery,
-  officeCopyDeliveryState,
-  officeCopyInspectionTime,
-  verifyOfficeCopyInspection,
-} from './office-copy-delivery.mjs';
-import { applyPaperStay, reconcilePaperStay, stayedEffects } from './paper-effect-stays.mjs';
-import { applyReconsideration } from './reconsideration.mjs';
-import { applyDecisionEffects } from './decision-application.mjs';
 import {
   applicationConfirmed,
   canCloseDecidedCase,
@@ -44,7 +21,31 @@ import {
   hasPendingReview,
   recordCaseDisposition,
 } from './case-disposition.mjs';
+import { citedAtFreeze } from './case-entries.mjs';
+import { applyDecisionEffects } from './decision-application.mjs';
+import { historicalNoticePolicy, pinNoticePolicy, recordDecisionNotice } from './decision-notices.mjs';
+import { effectiveAppointment } from './delegations.mjs';
+import { readEntryCategoryCorrection } from './entry-category-correction.mjs';
+import { entryOrder, recordEntryApplication } from './entry-decision-application.mjs';
+import { externalDecisionAuthority } from './external-decision.mjs';
+import { advancementState, filedAdvancement } from './filed-advancement.mjs';
+import { checkSelectionWithdrawal } from './filed-selection-withdrawal.mjs';
+import { verifyCorrectedCopy } from './notice-copy-correction.mjs';
+import {
+  checkOfficeCopyDelivery,
+  officeCopyDeliveryState,
+  officeCopyInspectionTime,
+  verifyOfficeCopyInspection,
+} from './office-copy-delivery.mjs';
+import { checkOfficeHallBookings } from './office-hall-return.mjs';
+import { checkOfficeRosterRuling, checkRosterIssue } from './office-roster-ruling.mjs';
+import { checkOfficeTimetableReview } from './office-timetable-review.mjs';
+import { applyPaperStay, reconcilePaperStay, stayedEffects } from './paper-effect-stays.mjs';
+import { checkPartyHearing } from './party-hearing.mjs';
+import { authorityPayloadDigest as digest, containsScope, receiptScopeKey } from './procedure-validation.mjs';
+import { applyReconsideration } from './reconsideration.mjs';
 import { resolveIssuedProcedure, resolveManifestPolicy, resolveRecordedProcedure } from './rule-manifest.mjs';
+import { scheduledChanges } from './scheduled-runs.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 
 const publicKinds = [

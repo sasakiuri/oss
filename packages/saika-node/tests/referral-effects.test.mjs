@@ -2,8 +2,10 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
+
 import { officialGrantTerms } from '../src/auth.mjs';
 import { authorityPayloadDigest as digest } from '../src/procedure-validation.mjs';
+
 import { fixtureTime, setup, sample } from './support/deliberation.mjs';
 
 function issued(t, { manual = false } = {}) {

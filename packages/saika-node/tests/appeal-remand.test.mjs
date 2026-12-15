@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
-import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
+import test from 'node:test';
+
 import { checkRemandReceipt } from '../src/appeal-remand.mjs';
 
 test('a reserved rehearing requires its noticed order and a current original even after release', () => {

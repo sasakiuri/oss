@@ -2,8 +2,10 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID as id } from 'node:crypto';
 import test from 'node:test';
-import { setup, fixtureTime, sample } from './support/deliberation.mjs';
+
 import { authorityPayloadDigest as digest } from '../src/procedure-validation.mjs';
+
+import { setup, fixtureTime, sample } from './support/deliberation.mjs';
 
 function notifiedCase(t, options = {}) {
   const representative = id(),

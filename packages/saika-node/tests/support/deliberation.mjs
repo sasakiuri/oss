@@ -2,11 +2,13 @@
 import assert from 'node:assert/strict';
 import { randomUUID as id, createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
+
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
+
 import { AuthorityRegistry } from '../../src/authority-registry.mjs';
-import { CaseStore } from '../../src/case-store.mjs';
-import { CaseEntries } from '../../src/case-entries.mjs';
 import { BlobStore } from '../../src/blob-store.mjs';
+import { CaseEntries } from '../../src/case-entries.mjs';
+import { CaseStore } from '../../src/case-store.mjs';
 import { DeliberationStore } from '../../src/deliberation.mjs';
 import { authorityPayloadDigest as digest } from '../../src/procedure-validation.mjs';
 import { validateRecord } from '../../src/wire.mjs';

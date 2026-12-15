@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
 import test from 'node:test';
+
 import { inspectIntervalAccounting } from '../src/archive-interval-accounting.mjs';
 
 const freeze = {

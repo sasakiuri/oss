@@ -7,7 +7,9 @@ import { join } from 'node:path';
 import { backup } from 'node:sqlite';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
+
 import { createArchive, restoreArchive, verifyArchive } from '../src/archive.mjs';
 import { NodeStore } from '../src/node-store.mjs';
 

@@ -27,14 +27,14 @@ import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { readAssessmentPapers } from './archive-assessment-papers.mjs';
 import { compareArchivedCases, readArchivedCase } from './archive-case-history.mjs';
-import { readEligibilityReviews } from './archive-eligibility-reviews.mjs';
 import { readFiledCollection } from './archive-collection.mjs';
+import { readEligibilityReviews } from './archive-eligibility-reviews.mjs';
 import { readArchivedIntervalAccounting } from './archive-interval-accounting.mjs';
+import { assessArchivedObservation } from './archive-observation-assessment.mjs';
 import { archivedOfficeInventory } from './archive-office-closeout.mjs';
 import { archivedCoverage, readProtectionStatus, verifyBackupMedia } from './archive-protection.mjs';
 import { readPublicRuling } from './archive-public-ruling.mjs';
 import { comparePublicationRules, replayArchivedPublication } from './archive-publication.mjs';
-import { assessArchivedObservation } from './archive-observation-assessment.mjs';
 import { readFiledReadingComparison } from './archive-reading-comparison.mjs';
 import { inspectResultCopy, inspectVenueReturn } from './archive-result-copy.mjs';
 import { checkArchivedSelection, draftArchivedSelection } from './archive-selection.mjs';

@@ -5,6 +5,7 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
+
 import { exportLegacyRuling } from '../src/archive.mjs';
 
 test('a legacy exhibit identifies one historical ruling in a pinned standalone Director database', async (t) => {

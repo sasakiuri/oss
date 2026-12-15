@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
-import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import test from 'node:test';
+
 import { createDesk } from '../src/score-replay-desk.mjs';
 
 test('switching score tabs drops an old selection including a pending confirmation', () => {

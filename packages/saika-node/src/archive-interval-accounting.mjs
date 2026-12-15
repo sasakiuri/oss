@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
-import { ApiError, validateRecord } from './wire.mjs';
+
 import { readRulingPapers } from './archive-ruling-papers.mjs';
+import { ApiError, validateRecord } from './wire.mjs';
 
 function coveredDuration(intervals) {
   let covered = 0n;

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
+import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
+
 import { validateRecord } from '../wire.mjs';
 
 import { installVenueRanges, pendingAtPosition } from './ranges.mjs';
 import { streamId, windowLimit } from './wire.mjs';
-import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 
 const limit = 9223372036854775807n;
 const direction = (sender, receiver) => [sender.id, sender.epoch, receiver.id, receiver.epoch];

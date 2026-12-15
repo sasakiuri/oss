@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 import { isDeepStrictEqual } from 'node:util';
+
 import { readArchivedIssuedDecision } from './archive-issued-decision.mjs';
-import { readEntryCategoryCorrection } from './entry-category-correction.mjs';
 import { BlobStore } from './blob-store.mjs';
+import { readEntryCategoryCorrection } from './entry-category-correction.mjs';
 import { containsScope } from './procedure-validation.mjs';
 import { resolveIssuedProcedure } from './rule-manifest.mjs';
 import { readCommand, validateRecord } from './wire.mjs';

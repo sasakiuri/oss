@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 import { isDeepStrictEqual } from 'node:util';
+
+import { casePartySources } from './case-entries.mjs';
 import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
 import { resolveIssuedProcedure } from './rule-manifest.mjs';
-import { casePartySources } from './case-entries.mjs';
 import { ApiError, resourceRef } from './wire.mjs';
 
 function check(condition, code, status = 409) {

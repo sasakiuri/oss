@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
 import test from 'node:test';
+
 import { signOfficeCloseout, verifyOfficeCloseout } from '../src/office-closeout.mjs';
 
 test('a signed records closeout must match the retained archive and the separately trusted custodian key', () => {

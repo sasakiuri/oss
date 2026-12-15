@@ -1,8 +1,4 @@
 // SPDX-License-Identifier: MIT
-import { verifyExternalRuling } from './support/external-ruling.mjs';
-import { verifyCaseCustody } from './support/case-custody.mjs';
-import { verifyOfflineDeskGrants } from './support/offline-desk-grants.mjs';
-import { verifyOfficialsReports } from './support/officials-reports.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomBytes, randomUUID, X509Certificate } from 'node:crypto';
@@ -21,23 +17,30 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { request } from 'node:https';
-import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { verifyEvidenceHolds, verifyHeldArchiveIntegrity } from './support/evidence-holds.mjs';
-import { verifyFeeRegister } from './support/fee-register.mjs';
-import { verifyRetentionReview } from './support/retention-review.mjs';
-import { verifyAthleteAppointment } from './support/athlete-appointment.mjs';
-import { verifyDelegations } from './support/delegations.mjs';
-import { verifyMeetingMinutes } from './support/meeting-minutes.mjs';
-import { verifyReferralHearing } from './support/referral-hearing.mjs';
-import { certificates } from './support/certificates.mjs';
+import { fileURLToPath } from 'node:url';
+
+import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
+
 import { createArchive, restoreArchive, verifyArchive } from '../src/archive.mjs';
-import { authorityPayloadDigest } from '../src/procedure-validation.mjs';
 import { startNode } from '../src/main.mjs';
 import { NodeStore } from '../src/node-store.mjs';
-import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
+import { authorityPayloadDigest } from '../src/procedure-validation.mjs';
+
+import { verifyAthleteAppointment } from './support/athlete-appointment.mjs';
+import { verifyCaseCustody } from './support/case-custody.mjs';
+import { certificates } from './support/certificates.mjs';
+import { verifyDelegations } from './support/delegations.mjs';
+import { verifyEvidenceHolds, verifyHeldArchiveIntegrity } from './support/evidence-holds.mjs';
+import { verifyExternalRuling } from './support/external-ruling.mjs';
+import { verifyFeeRegister } from './support/fee-register.mjs';
+import { verifyMeetingMinutes } from './support/meeting-minutes.mjs';
+import { verifyOfficialsReports } from './support/officials-reports.mjs';
+import { verifyOfflineDeskGrants } from './support/offline-desk-grants.mjs';
+import { verifyReferralHearing } from './support/referral-hearing.mjs';
+import { verifyRetentionReview } from './support/retention-review.mjs';
 
 const sha = (data) => createHash('sha256').update(data).digest('hex');
 

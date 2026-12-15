@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { isDeepStrictEqual } from 'node:util';
+
 import { citedAtFreeze } from './case-entries.mjs';
 import { authorityPayloadDigest as digest, isAdoptedRuleRef } from './procedure-validation.mjs';
 import { ApiError } from './wire.mjs';
