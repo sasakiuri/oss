@@ -172,7 +172,7 @@ export class MeetCloseout {
     if (
       live.fieldResources.runsNotEnded.length ||
       live.fieldResources.claimsRequiringReview.length ||
-      !['REGISTERED_CUT_RECONCILED', 'NO_EXCHANGE_RECORDED'].includes(currentExchange.state)
+      !['REGISTERED_CUT_RECONCILED', 'NO_EXCHANGE_RECORDED'].includes(live.exchange.state)
     )
       throw new ApiError(409, 'MEET_CLOSEOUT_RECONCILIATION_REQUIRED');
     const record = validateRecord('MeetClosureRecord', {
