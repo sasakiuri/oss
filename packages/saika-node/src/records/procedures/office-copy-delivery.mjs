@@ -6,6 +6,7 @@ import { authorityPayloadDigest as digest, isAdoptedRuleRef } from '../../proced
 import { ApiError } from '../../wire.mjs';
 import { citedAtFreeze } from '../cases/case-entries.mjs';
 import { filedReceipt } from '../cases/case-receipts.mjs';
+import { isCurrentDecision, isServed, isUnstayed } from '../cases/procedure-records.mjs';
 
 export function checkOfficeCopyDelivery(proposal, policy, manifest, now, db, workspace, current) {
   for (const effect of proposal.effects) {
@@ -46,12 +47,11 @@ export function checkOfficeCopyDelivery(proposal, policy, manifest, now, db, wor
 
 export function officeCopyDeliveryState(change, status, now, inspectedAt) {
   if (now >= Date.parse(change.validUntil)) return 'EXPIRED';
-  if (status.currentHeadId !== status.decisionId || status.reviewStatus !== 'CURRENT' || status.stayedEffectIds.length)
-    return 'REVIEW_REQUIRED';
+  if (!isCurrentDecision(status, status.decisionId) || !isUnstayed(status)) return 'REVIEW_REQUIRED';
   if (change.correction && !(inspectedAt <= now))
     return now > Date.parse(change.correction.dueAt) ? 'CORRECTION_OVERDUE' : 'CORRECTION_REQUIRED';
   if (now < Date.parse(change.validFrom)) return 'SCHEDULED';
-  return status.noticeState === 'RECIPIENTS_CONFIRMED' ? 'WITHIN_APPROVED_PERIOD' : 'AWAITING_NOTICE';
+  return isServed(status) ? 'WITHIN_APPROVED_PERIOD' : 'AWAITING_NOTICE';
 }
 
 export function officeCopyInspectionTime(db, workspace, decision) {

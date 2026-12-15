@@ -7,7 +7,7 @@ import { authorityPayloadDigest as digest, containsScope } from '../../procedure
 import { resolveIssuedProcedure, resolveManifestPolicy } from '../../rule-manifest.mjs';
 import { ApiError, resourceRef } from '../../wire.mjs';
 import { casePartySources } from '../cases/case-entries.mjs';
-import { procedureRecord } from '../cases/procedure-records.mjs';
+import { isCurrentDecision, isUnstayed, procedureRecord } from '../cases/procedure-records.mjs';
 
 import { verifyCorrectedCopy } from './notice-copy-correction.mjs';
 import {
@@ -275,10 +275,7 @@ export function recordNotice(store, w, actor, cmd, bytes) {
     .all(w, caseId, decisionId)
     .map((row) => JSON.parse(row.record));
   if (service.copyCorrection) {
-    requireValue(
-      status.reviewStatus === 'CURRENT' && status.currentHeadId === decisionId && !status.stayedEffectIds.length,
-      'DECISION_NOT_CURRENT',
-    );
+    requireValue(isCurrentDecision(status, decisionId) && isUnstayed(status), 'DECISION_NOT_CURRENT');
     verifyCorrectedCopy(notice, decision, previous, (hash) =>
       store.blobs.content(w, actor.principalId, hash, decision.proposal.scope),
     );

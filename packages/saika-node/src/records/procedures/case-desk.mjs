@@ -4,7 +4,12 @@
 import { requireAppointment } from '../../authority-registry.mjs';
 import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs';
 import { ApiError, validateRecord } from '../../wire.mjs';
-import { procedureRecord, publicProcedureKinds as publicKinds } from '../cases/procedure-records.mjs';
+import {
+  isApplied,
+  isUnstayed,
+  procedureRecord,
+  publicProcedureKinds as publicKinds,
+} from '../cases/procedure-records.mjs';
 
 import { appealBasis, appealInformation, confirmedAdmission } from './appeal-jurisdiction.mjs';
 import { filedRemand } from './appeal-remand.mjs';
@@ -239,7 +244,7 @@ export function caseDesk(store, w, actor, id) {
       return { ...current, deskActions: actions };
     }
     const can = (op) => mandated(store, w, actor.personId, current.scope, policy, op);
-    const applied = status?.effectStatus === 'APPLIED';
+    const applied = !!status && isApplied(status);
     if (decisionId && (can('ConfirmDecisionApplication') || can('IssueDecision'))) {
       const outbox = requireRecord(store, w, 'decision-outbox', decisionId).value;
       if (outbox.entryInputs) {
@@ -259,7 +264,8 @@ export function caseDesk(store, w, actor, id) {
     if (!appeal && can('ReferToExternalAuthority')) {
       if (!decisionId && policy.method === 'EXTERNAL_RECORD_ONLY' && !policy.requiredConsultationRoles.length)
         actions.referralAuthorities = policy.referralAuthorities ?? [];
-      else if (applied && status.reviewStatus === 'CURRENT' && !status.stayedEffectIds.length) {
+      // A referral follows its applied, unstayed decision while it is under no review.
+      else if (applied && status.reviewStatus === 'CURRENT' && isUnstayed(status)) {
         const effects = requireRecord(store, w, 'decisions', decisionId).value.proposal.effects;
         if (effects.length === 1 && effects[0].kind === 'REFERRAL_ONLY')
           actions.referralAuthorities = [effects[0].payload.externalAuthorityName];

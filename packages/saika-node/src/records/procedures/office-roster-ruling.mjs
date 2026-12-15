@@ -11,6 +11,7 @@ import { ApiError, validateRecord } from '../../wire.mjs';
 import { readArchivedIssuedDecision } from '../archive/archive-issued-decision.mjs';
 import { citedAtFreeze } from '../cases/case-entries.mjs';
 import { filedReceipt } from '../cases/case-receipts.mjs';
+import { isApplied, isServed, isUnstayed } from '../cases/procedure-records.mjs';
 import { BlobStore } from '../evidence/blob-store.mjs';
 
 import { fixedFilingTime } from './utc-instant.mjs';
@@ -89,8 +90,7 @@ function currentRoster(db, workspace, meet, event, team, checkStatus = true) {
     { workspaceId: workspace, meetId: meet },
     edition.decisionId,
   );
-  if (!current || status.effectStatus !== 'APPLIED' || status.stayedEffectIds.length)
-    throw new ApiError(409, 'ROSTER_REGISTER_REVIEW_REQUIRED');
+  if (!current || !isApplied(status) || !isUnstayed(status)) throw new ApiError(409, 'ROSTER_REGISTER_REVIEW_REQUIRED');
   return { ...edition, decisionDigest, workspaceId: workspace };
 }
 
@@ -239,7 +239,7 @@ export function readArchivedRosterRegister(db, identity, { eventId, teamId }) {
       !isDeepStrictEqual(edition.existingResultCredits, basis.resultSources)
     )
       throw sourceMismatch();
-    const reviewRequired = !current || status.stayedEffectIds.length > 0 || status.effectStatus !== 'APPLIED';
+    const reviewRequired = !current || !isUnstayed(status) || !isApplied(status);
     const disposition = {
       ...edition,
       decisionDigest,
@@ -284,13 +284,7 @@ export function servedRosterRuling(db, actor, receipt) {
     throw sourceMismatch();
   const latest = currentRoster(db, workspaceId, meetId, change.eventId, change.teamId, false);
   let state = 'CURRENT';
-  if (
-    !current ||
-    status.stayedEffectIds.length ||
-    status.effectStatus !== 'APPLIED' ||
-    status.noticeState !== 'RECIPIENTS_CONFIRMED'
-  )
-    state = 'REVIEW_REQUIRED';
+  if (!current || !isUnstayed(status) || !isApplied(status) || !isServed(status)) state = 'REVIEW_REQUIRED';
   else if (change.disposition === 'APPROVE_PROSPECTIVE_CHANGE' && latest?.decisionId !== decision.decisionId)
     state = 'SUPERSEDED';
   return validateRecord('FiledRosterRulingReceipt', {

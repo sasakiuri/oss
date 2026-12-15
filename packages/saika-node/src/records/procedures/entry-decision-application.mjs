@@ -7,6 +7,7 @@ import { requireAppointment } from '../../authority-registry.mjs';
 import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs';
 import { ApiError, resourceRef } from '../../wire.mjs';
 import { filedReceipt } from '../cases/case-receipts.mjs';
+import { isCurrentDecision, isUnstayed } from '../cases/procedure-records.mjs';
 
 import {
   requireRecord,
@@ -195,9 +196,8 @@ export function entryContext(store, actor, decisionId, entryId) {
       current.admissibility === 'ADMISSIBLE' &&
       current.decisionHeadId === decision.decisionId &&
       current.caseRevision === String(BigInt(proposal.expectedCaseRevision) + 1n) &&
-      status.reviewStatus === 'CURRENT' &&
-      status.currentHeadId === decision.decisionId &&
-      !status.stayedEffectIds.length &&
+      isCurrentDecision(status, decision.decisionId) &&
+      isUnstayed(status) &&
       !unresolvedConflict(store, w, caseId, actor.personId) &&
       digest(manifest) === proposal.ruleManifestDigest &&
       policy.permittedEffectKinds.includes('SET_ENTRY_STATUS') &&
