@@ -8,6 +8,7 @@ export type { ParticipantGender, ParticipantEntryStatus, ParticipantOfficialEntr
 export type { IParticipantRepository } from './domain/IParticipantRepository';
 export type { IEventRepository } from './domain/IEventRepository';
 export type { EventSummary, IEventSummaryReader } from './domain/IEventSummaryReader';
+export { EventDefinitionReader, type IEventDefinitionReader } from './application/EventDefinitionReader';
 export type { IFiringPointAssignmentRepository } from './domain/IFiringPointAssignmentRepository';
 
 // Cross-module query token & types (used by board & results modules)

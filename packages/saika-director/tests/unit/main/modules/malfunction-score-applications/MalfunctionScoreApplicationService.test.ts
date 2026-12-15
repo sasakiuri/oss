@@ -7,7 +7,7 @@ import {
   type RulePack,
 } from '@sasakiuri/saika-rules';
 import type Database from 'better-sqlite3';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import { EventId, ParticipantId } from '@/main/modules/championship';
 import { SqliteEventRepository } from '@/main/modules/championship/infra/SqliteEventRepository';
@@ -32,10 +32,10 @@ import { Result, ResultId, QualificationResultsReader } from '@/main/modules/res
 import { SqliteResultRepository } from '@/main/modules/results/infra/SqliteResultRepository';
 import { SqliteScoringDecisionRepository } from '@/main/modules/scoring-decisions/infra/SqliteScoringDecisionRepository';
 import { ScoringDecision } from '@/main/modules/scoring-decisions/domain/ScoringDecision';
-import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 import { CompetitionTypeRegistry, competitionTypeFromRulePack, IssfStandardStrategy } from '@/shared/competitionTypes';
 
 import { migratedDatabase } from '../../../../helpers/database';
+import { eventsOf } from '../../../../helpers/eventDefinitions';
 
 let db: Database.Database;
 afterEach(() => db?.close());
@@ -194,7 +194,7 @@ function setup(pack: RulePack = ISSF_2026_RFPM, nonAllowable = false) {
   );
   const decisions = new SqliteScoringDecisionRepository(db);
   const reader = new QualificationResultsReader(
-    { execute: vi.fn(async () => ({ eventType: definition.id })) } as unknown as QueryBus,
+    eventsOf(definition),
     results,
     decisions,
     registry,

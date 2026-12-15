@@ -6,6 +6,7 @@ import type { IMixedTeamFinalResultRepository, MixedTeamFinalResultRecord } from
 import { CompetitionTypeRegistry, competitionTypeFromRulePack } from '@/shared/competitionTypes';
 import type { MixedTeamFinalDecisionDto } from '@/shared/ipc/contracts';
 import type { PublishMqttResultLane } from '@/main/modules/results';
+import { eventsOf } from '../../../../../helpers/eventDefinitions';
 
 const competitionId = '11111111-1111-4111-8111-111111111111';
 const eventId = '22222222-2222-4222-8222-222222222222';
@@ -129,16 +130,7 @@ async function publishFourTeams(): Promise<MemoryRepository> {
     affiliation: item.assignment!.athlete!.nationCode!,
   }));
   const queryBus = {
-    execute: vi
-      .fn()
-      .mockResolvedValueOnce({
-        id: eventId,
-        name: 'Mixed Final',
-        eventType: 'ARMIX_FINAL',
-        round: 'Final',
-        sortOrder: 0,
-      })
-      .mockResolvedValueOnce(assignments),
+    execute: vi.fn().mockResolvedValueOnce(assignments),
   };
   const repository = new MemoryRepository();
   const registry = new CompetitionTypeRegistry();
@@ -148,8 +140,8 @@ async function publishFourTeams(): Promise<MemoryRepository> {
   };
   const handler = new PublishMqttMixedTeamFinalResultsHandler(
     queryBus as never,
+    eventsOf(registry.get('ARMIX_FINAL')),
     repository,
-    registry,
     control as never,
   );
 

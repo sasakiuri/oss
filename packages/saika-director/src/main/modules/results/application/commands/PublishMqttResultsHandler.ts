@@ -4,12 +4,12 @@ import { archivedOriginalConflicts, type ObservationReviewService } from '@/main
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 import {
   EventId,
-  GetEventByIdToken,
   GetFiringPointAssignmentsByRelayToken,
   ParticipantId,
+  type IEventDefinitionReader,
   type RelayFiringPointAssignment,
 } from '@/main/modules/championship';
-import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
+import type { CompetitionTypeDefinition } from '@/shared/competitionTypes';
 import type { CompetitionShotPayload } from '@sasakiuri/saika-protocol/Shots';
 import type { CompetitionShotObservation, ICompetitionShotJournal } from '@/main/modules/mqtt';
 
@@ -80,25 +80,23 @@ class ArchivedSourceError extends Error {
 export class PublishMqttResultsHandler {
   constructor(
     private readonly queryBus: QueryBus,
+    private readonly events: Pick<IEventDefinitionReader, 'find'>,
     private readonly resultRepository: IResultRepository,
-    private readonly competitionTypeRegistry: CompetitionTypeRegistry,
     private readonly shotJournal: Pick<ICompetitionShotJournal, 'findByCompetition'>,
     private readonly reviews: Pick<ObservationReviewService, 'assess'>,
     private readonly evidence: Pick<IShotObservationEvidenceJournal, 'findPending'>,
   ) {}
 
   async execute(command: PublishMqttResultsCommand): Promise<PublishResultsResponse> {
-    const event = await this.queryBus.execute(GetEventByIdToken, {
-      eventId: command.eventId,
-    });
-    if (!event) {
+    const definition = this.events.find(command.eventId);
+    if (!definition) {
       return { savedCount: 0, errors: [`Event ${command.eventId} not found`] };
     }
-    if (event.eventType !== command.competitionTypeId) {
+    if (definition.id !== command.competitionTypeId) {
       return {
         savedCount: 0,
         errors: [
-          `Event ${command.eventId} uses competition type ${event.eventType}, but competition ${command.competitionId} uses ${command.competitionTypeId}`,
+          `Event ${command.eventId} uses competition type ${definition.id}, but competition ${command.competitionId} uses ${command.competitionTypeId}`,
         ],
       };
     }
@@ -119,7 +117,7 @@ export class PublishMqttResultsHandler {
         errors: [`Event ${command.eventId} relay ${command.relayNumber} has no firing-point assignments`],
       };
     }
-    const file = () => this.file(command, relayAssignments);
+    const file = () => this.file(command, definition, relayAssignments);
     try {
       return this.resultRepository.transaction(file);
     } catch (error) {
@@ -156,13 +154,13 @@ export class PublishMqttResultsHandler {
 
   private file(
     command: PublishMqttResultsCommand,
+    definition: CompetitionTypeDefinition,
     relayAssignments: RelayFiringPointAssignment[],
   ): PublishResultsResponse {
     const relayAssignmentsByParticipantId = new Map(
       relayAssignments.map((assignment) => [assignment.participantId, assignment]),
     );
 
-    const definition = this.competitionTypeRegistry.get(command.competitionTypeId);
     const expectedAcc = expectedScoreMode(definition);
     const errors: string[] = [];
     const results: Result[] = [];

@@ -10,9 +10,8 @@ import { FinalResultId } from '@/main/modules/results/domain/FinalResultId';
 import type { IFinalResultRepository } from '@/main/modules/results/domain/IFinalResultRepository';
 import type { IScoringDecisionRepository } from '@/main/modules/scoring-decisions';
 import { ScoringDecision } from '@/main/modules/scoring-decisions/domain/ScoringDecision';
-import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
-import { CompetitionTypeRegistry } from '@/shared/competitionTypes/CompetitionTypeRegistry';
 import { BR60S_FINAL } from '@/shared/competitionTypes/definitions/BR60S_FINAL';
+import { eventsOf } from '../../../../../helpers/eventDefinitions';
 
 describe('FinalResultsReader', () => {
   it('projects Final decisions over variable series without silently changing source placement', async () => {
@@ -62,17 +61,6 @@ describe('FinalResultsReader', () => {
       findByTarget: vi.fn(() => [...history]),
       findByEventId: vi.fn(() => [...history]),
     };
-    const queryBus = {
-      execute: vi.fn(async () => ({
-        id: eventId,
-        name: 'Final',
-        eventType: BR60S_FINAL.id,
-        round: 'Final',
-        sortOrder: 0,
-      })),
-    } as unknown as QueryBus;
-    const registry = new CompetitionTypeRegistry();
-    registry.register(BR60S_FINAL);
     const reviews: FinalPlacementReviewEntry[] = [];
     const placementReviews = {
       findByEventId: vi.fn(() => [...reviews]),
@@ -87,11 +75,10 @@ describe('FinalResultsReader', () => {
       issues: [],
     });
     const reader = new FinalResultsReader(
-      queryBus,
+      eventsOf(BR60S_FINAL),
       results,
       decisions,
       placementReviews,
-      registry,
       {
         findByEventId: () => [...overlays],
       },
@@ -258,17 +245,12 @@ describe('FinalResultsReader', () => {
     const decisions = {
       findByEventId: vi.fn(() => history),
     } as unknown as IScoringDecisionRepository;
-    const queryBus = {
-      execute: vi.fn(async () => ({ eventType: BR60S_FINAL.id })),
-    } as unknown as QueryBus;
-    const registry = new CompetitionTypeRegistry();
-    registry.register(BR60S_FINAL);
     const placementReviews = {
       findByEventId: vi.fn(() => []),
     } as unknown as IFinalPlacementReviewRepository;
 
     const projected = (
-      await new FinalResultsReader(queryBus, results, decisions, placementReviews, registry).getByEvent(eventId)
+      await new FinalResultsReader(eventsOf(BR60S_FINAL), results, decisions, placementReviews).getByEvent(eventId)
     )[0]!;
 
     expect(projected.seriesShotCounts).toEqual([5, 1]);

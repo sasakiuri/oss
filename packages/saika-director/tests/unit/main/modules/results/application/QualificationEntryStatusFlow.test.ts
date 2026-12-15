@@ -12,10 +12,10 @@ import type { IResultRepository } from '@/main/modules/results/domain/IResultRep
 import { Result } from '@/main/modules/results/domain/Result';
 import { ResultId } from '@/main/modules/results/domain/ResultId';
 import type { IScoringDecisionRepository } from '@/main/modules/scoring-decisions';
-import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 import { CompetitionTypeRegistry, IssfStandardStrategy } from '@/shared/competitionTypes';
 import { BR60S } from '@/shared/competitionTypes/definitions/BR60S';
 import { manualSigning } from '../../../../../helpers/officialSigning';
+import { eventsOf } from '../../../../../helpers/eventDefinitions';
 
 function setup(statuses: readonly ParticipantEntryStatus[] = ['COMPETING', 'RPO', 'MQS', 'OOC']) {
   const eventId = EventId.generate();
@@ -53,10 +53,10 @@ function setup(statuses: readonly ParticipantEntryStatus[] = ['COMPETING', 'RPO'
   const registry = new CompetitionTypeRegistry();
   registry.registerStrategy(new IssfStandardStrategy());
   registry.register({ ...BR60S, resultVerification: { topIndividualResults: 1, topTeamResults: 0 } });
-  const queryBus = { execute: async () => ({ eventType: BR60S.id }) } as unknown as QueryBus;
+  const events = eventsOf(registry.get(BR60S.id));
   const overlays: ResultClassificationOverlay[] = [];
   const reader = new QualificationResultsReader(
-    queryBus,
+    events,
     { findByEventId: () => results, findByEventIdAndRelay: () => results } as unknown as IResultRepository,
     { findByEventId: () => [] } as unknown as IScoringDecisionRepository,
     registry,
@@ -73,7 +73,7 @@ function setup(statuses: readonly ParticipantEntryStatus[] = ['COMPETING', 'RPO'
       findApprovalEntryById: (id) => approvals.find((entry) => entry.id === id) ?? null,
       findApprovalEntriesByEvent: () => approvals,
     },
-    new ResultVerificationSourceRegistry([new QualificationResultVerificationSource(queryBus, reader, registry)]),
+    new ResultVerificationSourceRegistry([new QualificationResultVerificationSource(events, reader)]),
     manualSigning(),
   );
   return {

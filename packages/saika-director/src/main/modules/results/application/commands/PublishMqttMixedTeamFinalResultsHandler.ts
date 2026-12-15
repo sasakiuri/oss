@@ -1,4 +1,4 @@
-import { GetEventByIdToken, GetFiringPointAssignmentsByRelayToken } from '@/main/modules/championship';
+import { GetFiringPointAssignmentsByRelayToken, type IEventDefinitionReader } from '@/main/modules/championship';
 import { isEffectiveElimination } from '@/main/modules/final-control';
 import type { IMixedTeamFinalControlRepository } from '@/main/modules/mixed-team-final-control';
 import type {
@@ -7,7 +7,7 @@ import type {
   MixedTeamFinalResultRecord,
 } from '@/main/modules/team-results';
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
-import { resultKindOf, type CompetitionTypeRegistry } from '@/shared/competitionTypes';
+import { resultKindOf } from '@/shared/competitionTypes';
 import type { LaneScorePayload } from '@sasakiuri/saika-protocol/LaneScore';
 
 import { expectedScoreMode, flattenShots, sumShots } from './laneScoreSnapshot';
@@ -33,21 +33,18 @@ interface PreparedMember extends MixedTeamFinalMemberResult {
 export class PublishMqttMixedTeamFinalResultsHandler {
   constructor(
     private readonly queryBus: QueryBus,
+    private readonly events: Pick<IEventDefinitionReader, 'find'>,
     private readonly repository: IMixedTeamFinalResultRepository,
-    private readonly competitionTypes: CompetitionTypeRegistry,
     private readonly finalControl: IMixedTeamFinalControlRepository,
   ) {}
 
   async execute(command: PublishMqttResultsCommand): Promise<PublishResultsResponse> {
-    const event = await this.queryBus.execute(GetEventByIdToken, {
-      eventId: command.eventId,
-    });
-    if (!event) return failure(`Event ${command.eventId} not found`);
-    if (event.eventType !== command.competitionTypeId) {
-      return failure(`Event uses ${event.eventType}, but competition uses ${command.competitionTypeId}`);
+    const definition = this.events.find(command.eventId);
+    if (!definition) return failure(`Event ${command.eventId} not found`);
+    if (definition.id !== command.competitionTypeId) {
+      return failure(`Event uses ${definition.id}, but competition uses ${command.competitionTypeId}`);
     }
 
-    const definition = this.competitionTypes.get(command.competitionTypeId);
     const kind = resultKindOf(definition);
     if (kind.scope !== 'FINAL' || kind.unit !== 'MIXED_TEAM') {
       return failure(`${definition.id} is not a Mixed Team Final`);

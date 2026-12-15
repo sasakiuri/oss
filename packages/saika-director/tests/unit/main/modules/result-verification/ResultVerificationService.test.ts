@@ -12,10 +12,10 @@ import type { IResultVerificationRepository } from '@/main/modules/result-verifi
 import type { ResultListApprovalEntry } from '@/main/modules/result-verification/domain/ResultListApprovalEntry';
 import type { ResultVerificationCheck } from '@/main/modules/result-verification/domain/ResultVerificationCheck';
 import type { IQualificationResultsReader } from '@/main/modules/results';
-import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
-import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
+import type { CompetitionTypeDefinition } from '@/shared/competitionTypes';
 import type { RankedResultDto } from '@/shared/ipc/contracts';
 import { manualSigning } from '../../../../helpers/officialSigning';
+import { eventsOf } from '../../../../helpers/eventDefinitions';
 
 const EVENT_ID = '11111111-1111-4111-8111-111111111111';
 const RESULT_ONE_ID = '22222222-2222-4222-8222-222222222222';
@@ -96,26 +96,15 @@ function harness(
     getByEvent: vi.fn(async () => results),
     getByRelay: vi.fn(async () => results),
   };
-  const queryBus = {
-    execute: vi.fn(async () => ({
-      id: EVENT_ID,
-      name: 'Qualification',
-      eventType: 'TEST',
-      round: 'Qualification',
-      sortOrder: 0,
-    })),
-  } as unknown as QueryBus;
-  const competitionTypes = {
-    get: vi.fn(() => ({
-      config: { name: 'Qualification' },
-      resultVerification: policy,
-      teamFormat: options.teamFormat,
-    })),
-  } as unknown as CompetitionTypeRegistry;
+  const events = eventsOf({
+    config: { name: 'Qualification' },
+    resultVerification: policy,
+    teamFormat: options.teamFormat,
+  } as unknown as CompetitionTypeDefinition);
   const service = new ResultVerificationService(
     repository,
     new ResultVerificationSourceRegistry([
-      new QualificationResultVerificationSource(queryBus, reader, competitionTypes, options.teamVerification),
+      new QualificationResultVerificationSource(events, reader, options.teamVerification),
     ]),
     options.signing ?? manualSigning(),
   );

@@ -1,12 +1,12 @@
 import {
   EventId,
-  GetEventByIdToken,
   GetFiringPointAssignmentsByRelayToken,
   ParticipantId,
+  type IEventDefinitionReader,
 } from '@/main/modules/championship';
 import { isEffectiveElimination, type IFinalControlRepository } from '@/main/modules/final-control';
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
-import { resultKindOf, type CompetitionTypeRegistry } from '@/shared/competitionTypes';
+import { resultKindOf } from '@/shared/competitionTypes';
 import { FinalResult } from '../../domain/FinalResult';
 import { FinalResultId } from '../../domain/FinalResultId';
 import type { IFinalResultRepository } from '../../domain/IFinalResultRepository';
@@ -17,20 +17,17 @@ import { failure, type PublishMqttResultsCommand, type PublishResultsResponse } 
 export class PublishMqttFinalResultsHandler {
   constructor(
     private readonly queryBus: QueryBus,
+    private readonly events: Pick<IEventDefinitionReader, 'find'>,
     private readonly repository: IFinalResultRepository,
-    private readonly competitionTypes: CompetitionTypeRegistry,
     private readonly finalControl: IFinalControlRepository,
   ) {}
 
   async execute(command: PublishMqttResultsCommand): Promise<PublishResultsResponse> {
-    const event = await this.queryBus.execute(GetEventByIdToken, {
-      eventId: command.eventId,
-    });
-    if (!event) return failure(`Event ${command.eventId} not found`);
-    if (event.eventType !== command.competitionTypeId) {
-      return failure(`Event uses ${event.eventType}, but competition uses ${command.competitionTypeId}`);
+    const definition = this.events.find(command.eventId);
+    if (!definition) return failure(`Event ${command.eventId} not found`);
+    if (definition.id !== command.competitionTypeId) {
+      return failure(`Event uses ${definition.id}, but competition uses ${command.competitionTypeId}`);
     }
-    const definition = this.competitionTypes.get(command.competitionTypeId);
     if (resultKindOf(definition).scope !== 'FINAL') return failure(`${definition.id} is not a Final`);
     const assignments = await this.queryBus.execute(GetFiringPointAssignmentsByRelayToken, {
       eventId: command.eventId,

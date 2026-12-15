@@ -1,4 +1,4 @@
-import { GetEventByIdToken } from '@/main/modules/championship';
+import type { IEventDefinitionReader } from '@/main/modules/championship';
 import {
   findPlacementViolation,
   getCurrentFinalPlacementReview,
@@ -13,13 +13,7 @@ import {
   type ScoreDecisionProjection,
   type ScoringDecision,
 } from '@/main/modules/scoring-decisions';
-import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
-import {
-  getAvailableSeriesShotCounts,
-  getMatchSeriesShotCounts,
-  sumScoresBySeries,
-  type CompetitionTypeRegistry,
-} from '@/shared/competitionTypes';
+import { getAvailableSeriesShotCounts, getMatchSeriesShotCounts, sumScoresBySeries } from '@/shared/competitionTypes';
 import type { FinalRankedResultDto } from '@/shared/ipc/contracts';
 
 import type { FinalResult } from '../domain/FinalResult';
@@ -60,11 +54,10 @@ export class FinalResultsReader implements IFinalResultsReader, IResultDisplayRe
   private readonly projector = new ScoringDecisionProjector();
 
   constructor(
-    private readonly queryBus: QueryBus,
+    private readonly events: Pick<IEventDefinitionReader, 'get'>,
     private readonly results: IFinalResultRepository,
     private readonly decisions: IScoringDecisionRepository,
     private readonly placementReviews: IFinalPlacementReviewRepository,
-    private readonly competitionTypes: CompetitionTypeRegistry,
     private readonly classificationOverlays: IResultClassificationOverlaySource = noResultClassificationOverlays,
     private readonly corrections: IResultScoreCorrectionSource = noResultScoreCorrections,
   ) {}
@@ -84,9 +77,7 @@ export class FinalResultsReader implements IFinalResultsReader, IResultDisplayRe
   private async projectSnapshot(
     eventId: string,
   ): Promise<{ snapshot: FinalResultsSnapshot; display: ResultDisplayProjection[] }> {
-    const event = await this.queryBus.execute(GetEventByIdToken, { eventId });
-    if (!event) throw new Error(`Event ${eventId} not found`);
-    const definition = this.competitionTypes.get(event.eventType);
+    const definition = this.events.get(eventId);
     const declaredSeriesShotCounts = getMatchSeriesShotCounts(definition);
     const stage1Shots = definition.resultFormat.stage1Shots ?? 0;
     ensureStageBoundary(declaredSeriesShotCounts, stage1Shots);
