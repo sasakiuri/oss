@@ -2,12 +2,12 @@
 import { createHash, X509Certificate } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { request } from 'node:https';
-import { dirname, resolve } from 'node:path';
 import {
-  checkClientCertificateTime,
-  peerCertificateTimeProblem,
-  serverIdentityOptions,
-} from '@sasakiuri/saika-protocol/v3-node/tls-identity';
+  nodeRequestOptions,
+  readNodeCredentials,
+  type NodeCredentials,
+} from '@sasakiuri/saika-protocol/v3-node/node-credentials';
+import { checkClientCertificateTime, peerCertificateTimeProblem } from '@sasakiuri/saika-protocol/v3-node/tls-identity';
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import type * as v3 from '@sasakiuri/saika-protocol/v3';
 import { z } from 'zod';
@@ -90,12 +90,14 @@ export class NodeProblem extends Error {
 
 export class DeskConnection {
   private readonly clientCertificate: X509Certificate;
+  private readonly requestOptions: ReturnType<typeof nodeRequestOptions>;
   private constructor(
     readonly context: DeskContext,
-    private readonly credentials: { ca: Buffer; cert: Buffer; key: Buffer; token: string },
+    credentials: NodeCredentials,
     readonly personId?: string,
   ) {
     this.clientCertificate = new X509Certificate(credentials.cert);
+    this.requestOptions = nodeRequestOptions(credentials, context);
   }
   static async open(filename: string, actorId: string, expected?: DeskContext & { personId?: string }, ballot = false) {
     let config;
@@ -133,14 +135,7 @@ export class DeskConnection {
     const personId = ballot ? receiptDeskId.parse(config.personId) : undefined;
     if (ballot && expected && personId !== expected.personId) throw new Error('The enrolled voter changed. Reconnect.');
     try {
-      const [ca, cert, key, tokenFile] = await Promise.all(
-        [config.caFile, config.certificateFile, config.keyFile, config.bearerTokenFile].map((path) =>
-          readFile(resolve(dirname(filename), path)),
-        ),
-      );
-      const token = tokenFile!.toString('utf8').trim();
-      if (!/^[A-Za-z0-9._~-]{32,512}$/.test(token)) throw new Error();
-      return new DeskConnection(context, { ca: ca!, cert: cert!, key: key!, token }, personId);
+      return new DeskConnection(context, await readNodeCredentials(filename, config), personId);
     } catch {
       throw new Error('The local records desk credentials are unavailable.');
     }
@@ -173,7 +168,6 @@ export class DeskConnection {
   async exchange(path: string, command?: v3.Command, expectedDigest?: string): Promise<unknown> {
     // Earlier Nodes can report their profile but do not evaluate the profile header on a write.
     if (command && this.context.profileId) await this.capabilities();
-    const { ca, cert, key, token } = this.credentials;
     const mediaType = expectedDigest ? 'application/octet-stream' : 'application/json';
     const body = command ? Buffer.from(JSON.stringify(command)) : undefined;
     return new Promise((resolveResponse, reject) => {
@@ -182,17 +176,10 @@ export class DeskConnection {
         new URL(path, this.context.origin),
         {
           method: body ? 'POST' : 'GET',
-          ca,
-          cert,
-          key,
-          agent: false,
-          minVersion: 'TLSv1.2',
-          rejectUnauthorized: true,
-          ...serverIdentityOptions(this.context.serverPublicKeySha256),
+          ...this.requestOptions,
           signal: AbortSignal.timeout(10_000),
           headers: {
-            authorization: 'Bearer ' + token,
-            'If-Saika-Principal': this.context.principalId,
+            ...this.requestOptions.headers,
             ...(this.context.profileId && { 'If-Saika-Profile': this.context.profileId }),
             ...(this.personId ? { 'If-Saika-Person': this.personId } : {}),
             accept: mediaType,
