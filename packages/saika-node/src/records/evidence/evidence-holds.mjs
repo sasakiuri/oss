@@ -16,6 +16,25 @@ export class EvidenceHolds {
     this.available = hasTable(db, 'evidence_holds');
   }
 
+  /** Checks a ledger read-only: each current hold's recorded evidence is exactly its indexed membership. */
+  verifyMembership() {
+    // The recorded hold names the evidence. The expiry worker uses the indexed membership.
+    const difference = this.db
+      .prepare(
+        `
+      WITH declared(workspace,hold_id,upload_id) AS (
+        SELECT h.workspace,h.id,item.value FROM evidence_holds h, json_each(h.record,'$.evidenceIds') item
+        WHERE h.revision=1 AND NOT EXISTS (
+          SELECT 1 FROM evidence_holds r WHERE r.workspace=h.workspace AND r.id=h.id AND r.revision=2)
+      ), indexed AS (SELECT workspace,hold_id,upload_id FROM active_evidence_hold_items),
+      missing AS (SELECT * FROM declared EXCEPT SELECT * FROM indexed),
+      unexpected AS (SELECT * FROM indexed EXCEPT SELECT * FROM declared)
+      SELECT 1 FROM missing UNION ALL SELECT 1 FROM unexpected LIMIT 1`,
+      )
+      .get();
+    if (difference) throw new Error('Evidence hold membership differs from the recorded hold');
+  }
+
   retains(workspace, id) {
     return (
       this.available &&

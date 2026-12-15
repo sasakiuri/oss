@@ -281,6 +281,63 @@ export class BlobStore {
     };
   }
 
+  // A held upload keeps the ranges it received: a VERIFIED one all of them, an unfinished one up to its offset.
+  #verifyHeldRanges() {
+    const uploads = this.db.prepare(`
+      SELECT h.workspace,h.upload_id,u.state,u.accepted_offset,u.expected_size
+      FROM (SELECT DISTINCT workspace,upload_id FROM active_evidence_hold_items) h
+      LEFT JOIN blob_uploads u ON u.workspace=h.workspace AND u.upload_id=h.upload_id`);
+    const ranges = this.db.prepare(
+      'SELECT start_byte,length(bytes) AS size FROM blob_chunks WHERE workspace=? AND upload_id=? ORDER BY start_byte',
+    );
+    for (const item of uploads.iterate()) {
+      if (!item.state || item.state === 'CANCELLED') throw new Error('Held upload is missing or was discarded');
+      if (item.state === 'VERIFIED') {
+        // The original's size and SHA-256 are checked independently.
+        if (item.accepted_offset !== item.expected_size)
+          throw new Error('Held upload receipt differs from its verified size');
+        continue;
+      }
+      let end = 0;
+      for (const chunk of ranges.iterate(item.workspace, item.upload_id)) {
+        if (chunk.start_byte !== end) throw new Error('Held upload range is incomplete');
+        end += chunk.size;
+      }
+      if (end !== item.accepted_offset) throw new Error('Held upload range differs from the recorded offset');
+    }
+  }
+
+  /**
+   * Checks a ledger snapshot read-only: hold membership, the received ranges of held uploads and the size and
+   * SHA-256 of every verified original. Returns the number of verified originals.
+   */
+  verifyStoredContent() {
+    if (this.holds.available) {
+      this.holds.verifyMembership();
+      this.#verifyHeldRanges();
+    }
+    let verified = 0;
+    const originals = this.db.prepare(
+      "SELECT workspace,upload_id,expected_size,expected_digest FROM blob_uploads WHERE state='VERIFIED'",
+    );
+    const chunks = this.db.prepare(
+      'SELECT start_byte,bytes FROM blob_chunks WHERE workspace=? AND upload_id=? ORDER BY start_byte',
+    );
+    for (const item of originals.iterate()) {
+      let offset = 0;
+      const hash = createHash('sha256');
+      for (const part of chunks.iterate(item.workspace, item.upload_id)) {
+        if (part.start_byte !== offset) throw new Error('Verified blob range is incomplete');
+        hash.update(part.bytes);
+        offset += part.bytes.byteLength;
+      }
+      if (offset !== item.expected_size || `sha256:${hash.digest('hex')}` !== item.expected_digest)
+        throw new Error('Verified blob content differs from ledger');
+      verified++;
+    }
+    return verified;
+  }
+
   content(workspace, owner, digest, requiredScope, mediaType) {
     const rows = this.db
       .prepare(
