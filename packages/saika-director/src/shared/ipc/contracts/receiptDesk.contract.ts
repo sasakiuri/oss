@@ -2,11 +2,27 @@
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 import { z } from 'zod';
 
-import { filedRosterRuling } from './teamRosterRequest.schema';
-import { counterSchema as revision } from './counter.schema';
+import type * as v3 from '@sasakiuri/saika-protocol/v3';
 
-export const receiptDeskId = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
-const id = receiptDeskId;
+import { filedRosterRuling } from './teamRosterRequest.schema';
+import {
+  readsWire,
+  wireCounter as revision,
+  wireDigest,
+  wireEvidenceRef as evidence,
+  wireEvidenceRefs as evidenceRefs,
+  wireId as id,
+  wirePositiveCounter,
+  wireRuleRef as ruleClause,
+  wireScope as scope,
+  wireSourceLocalTime as sourceLocalTime,
+  wireTemporalEvidence as time,
+  wireTimestamp as timestamp,
+  wireValues,
+  writesWire,
+} from './wire.schema';
+
+export const receiptDeskId = id;
 export const receiptDeskContext = z.object({
   origin: z.url(),
   profileId: id.optional(),
@@ -18,7 +34,7 @@ export const receiptDeskContext = z.object({
     .regex(/^[a-f0-9]{64}$/)
     .optional(),
 });
-export const caseKinds = [
+export const caseKinds = wireValues<v3.ProcedureCaseKind>()([
   'SCORE_PROTEST',
   'EST_COMPLAINT',
   'FINAL_EST_COMPLAINT',
@@ -34,36 +50,11 @@ export const caseKinds = [
   'SAFEGUARDING_REFERRAL',
   'AUTHORITY_CONFLICT',
   'OTHER',
-] as const;
-export const evidenceKinds = [
-  'DOCUMENT',
-  'SOURCE_SNAPSHOT',
-  'OPERATOR_RECORD',
-  'DEVICE_RECORD',
-  'SIGNED_MINUTES',
-  'NOTICE_PROOF',
-  'RULE_EXTRACT',
-  'PHYSICAL_CUSTODY',
-  'EXTERNAL_DECISION',
-] as const;
-const evidence = z.object({ kind: z.enum(evidenceKinds), digest: z.string().regex(/^sha256:[0-9a-f]{64}$/) });
+]);
 const text = z.string().min(1).max(2000);
-const timestamp = z.iso.datetime();
-export const timeEvidenceBases = ['OFFICIAL_ATTESTATION', 'DEVICE', 'DOCUMENT', 'RECEIPT', 'UNKNOWN'] as const;
-const sourceLocalTime = z.object({
-  localTime: z.string().min(1),
-  timeZone: z.string().min(1).max(100),
-  offset: z.string().min(1),
-});
-const ruleClause = z.object({
-  documentId: id,
-  documentDigest: evidence.shape.digest,
-  edition: z.string().min(1).max(100),
-  clause: z.string().min(1).max(100),
-  applicabilityId: id,
-  verification: z.enum(['TEXT_VERIFIED', 'EVENT_ADOPTED']),
-});
-export const acceptedCaseWithdrawal = z.object({ requestId: id, partyId: id, ruleRef: ruleClause });
+export const acceptedCaseWithdrawal = readsWire<v3.AcceptedCaseWithdrawal>()(
+  z.object({ requestId: id, partyId: id, ruleRef: ruleClause }),
+);
 const resolvedCase = z.object({
   closure: z.enum(['RESOLVED', 'INADMISSIBLE']),
   reason: text,
@@ -75,23 +66,6 @@ const resolvedCase = z.object({
   applicationBarrierId: id,
   applicationReceiptIds: z.array(id).min(1).max(256),
   noticeIds: z.array(id).min(1).max(1000),
-});
-const time = z.object({
-  occurredSource: sourceLocalTime.optional(),
-  recordedSource: sourceLocalTime.optional(),
-  occurredAt: timestamp.nullable(),
-  recordedAt: timestamp,
-  uncertaintyMs: revision.nullable(),
-  basis: z.enum(timeEvidenceBases),
-  evidenceRefs: z.array(evidence).max(64),
-});
-const scope = z.object({
-  meetId: id,
-  coverage: z.enum(['MEET', 'EVENTS', 'ROUNDS', 'TARGETS']),
-  eventIds: z.array(id).max(256),
-  roundIds: z.array(id).max(256),
-  attemptIds: z.array(id).max(10000),
-  cellIds: z.array(id).max(256),
 });
 const facts = z.object({
   caseId: id,
@@ -107,23 +81,27 @@ const facts = z.object({
   synchronizedAt: timestamp.nullable(),
   synchronizedSource: sourceLocalTime.optional(),
   language: z.string().min(1).max(120).nullable(),
-  medium: z.enum(['ORAL', 'PAPER', 'ELECTRONIC', 'UNKNOWN']),
+  medium: z.enum(wireValues<v3.ReceiptMedium>()(['ORAL', 'PAPER', 'ELECTRONIC', 'UNKNOWN'])),
   sourceReceiptNumber: z.string().min(1).max(200).nullable(),
   facts: text,
   requestedRelief: text.nullable(),
-  evidenceRefs: z.array(evidence).max(64),
+  evidenceRefs,
 });
-export const receiptPayload = facts.extend({ receiptEvidence: time });
+export const receiptPayload = writesWire<v3.RecordCaseReceiptCommand['payload']>()(
+  facts.extend({ receiptEvidence: time }),
+);
 const receiptCommand = z.object({ commandId: id, expiresAt: timestamp, payload: receiptPayload });
-export const caseHandover = z.object({
-  referralId: id,
-  responsiblePersonId: id,
-  nextAction: text,
-  outstandingObligations: z.array(text).max(64),
-  acceptanceEvidence: z.array(evidence).min(1).max(64),
-  notificationEvidence: z.array(evidence).min(1).max(64),
-});
-export const deskReceipt = facts.extend({
+export const caseHandover = readsWire<v3.CaseHandover>()(
+  z.object({
+    referralId: id,
+    responsiblePersonId: id,
+    nextAction: text,
+    outstandingObligations: z.array(text).max(64),
+    acceptanceEvidence: z.array(evidence).min(1).max(64),
+    notificationEvidence: z.array(evidence).min(1).max(64),
+  }),
+);
+const deskCase = facts.extend({
   relatedCaseIds: z.array(id).max(1000).optional(),
   decisionHeadId: id.nullable().optional(),
   referral: z
@@ -155,14 +133,19 @@ export const deskReceipt = facts.extend({
   enteredByPrincipalId: id,
   enteredByPersonId: id.nullable(),
   receiptNumber: id,
-  admissibility: z.enum(['UNDECIDED', 'ADMISSIBLE', 'INADMISSIBLE', 'WITHDRAWAL_RECORDED']),
-  lifecycle: z.enum(['OPEN', 'ROUTED', 'DELIBERATING', 'DECIDED', 'REFERRED', 'CLOSED']),
+  admissibility: z.enum(
+    wireValues<v3.CaseAdmissibility>()(['UNDECIDED', 'ADMISSIBLE', 'INADMISSIBLE', 'WITHDRAWAL_RECORDED']),
+  ),
+  lifecycle: z.enum(
+    wireValues<v3.CaseLifecycle>()(['OPEN', 'ROUTED', 'DELIBERATING', 'DECIDED', 'REFERRED', 'CLOSED']),
+  ),
 });
+export const deskReceipt = readsWire<v3.ProcedureCase>()(deskCase);
 export const originalReceipt = deskReceipt
   .omit({ referral: true, closureRecord: true })
   .extend({
     caseRevision: z.literal('1'),
-    caseDigest: evidence.shape.digest,
+    caseDigest: wireDigest,
     lifecycle: z.literal('OPEN'),
     admissibility: z.literal('UNDECIDED'),
     decisionHeadId: z.null(),
@@ -186,32 +169,40 @@ export type DeskSession = z.infer<typeof session>;
 export type DeskReceipt = z.infer<typeof deskReceipt>;
 export type DeskReceiptPayload = z.infer<typeof receiptPayload>;
 export type DeskReceiptCommand = z.infer<typeof receiptCommand>;
-export const submissionKinds = ['STATEMENT', 'EVIDENCE', 'RESPONSE', 'WITHDRAWAL_REQUEST', 'TRANSLATION'] as const;
-const translation = z.object({
-  originalDigest: evidence.shape.digest,
-  sourceLanguage: z.string().min(1).max(120).regex(/\S/),
-  targetLanguage: z.string().min(1).max(120).regex(/\S/),
-  translatorPersonId: id,
-  translationRevision: revision.refine((value) => value !== '0'),
-  confirmation: z.enum(['UNCONFIRMED', 'CONFIRMED']),
-});
+export const submissionKinds = wireValues<v3.RecordPartySubmissionCommand['payload']['submissionKind']>()([
+  'STATEMENT',
+  'EVIDENCE',
+  'RESPONSE',
+  'WITHDRAWAL_REQUEST',
+  'TRANSLATION',
+]);
+const translation = readsWire<v3.TranslationMetadata>()(
+  z.object({
+    originalDigest: wireDigest,
+    sourceLanguage: z.string().min(1).max(120).regex(/\S/),
+    targetLanguage: z.string().min(1).max(120).regex(/\S/),
+    translatorPersonId: id,
+    translationRevision: wirePositiveCounter,
+    confirmation: z.enum(wireValues<v3.TranslationMetadata['confirmation']>()(['UNCONFIRMED', 'CONFIRMED'])),
+  }),
+);
 const submissionFacts = z.object({
   caseId: id,
   partyId: id,
   text,
-  evidenceRefs: z.array(evidence).max(64),
+  evidenceRefs,
   received: time,
 });
 const kind = z.enum(['STATEMENT', 'EVIDENCE', 'WITHDRAWAL_REQUEST']);
 const hearingText = text.regex(/\S/);
 const response = submissionFacts.extend({
   submissionKind: z.literal('RESPONSE'),
-  hearing: z
-    .object({
+  hearing: readsWire<v3.PartyHearingRecord>()(
+    z.object({
       heldAt: timestamp,
       ruleRef: ruleClause,
-      mode: z.enum(['WRITTEN', 'ORAL']),
-      disposition: z.enum(['RESPONDED', 'EXPRESSLY_DECLINED']),
+      mode: z.enum(wireValues<v3.PartyHearingRecord['mode']>()(['WRITTEN', 'ORAL'])),
+      disposition: z.enum(wireValues<v3.PartyHearingRecord['disposition']>()(['RESPONDED', 'EXPRESSLY_DECLINED'])),
       informationDisclosed: hearingText,
       opportunityGiven: hearingText,
       accessRefusals: z
@@ -224,17 +215,19 @@ const response = submissionFacts.extend({
           }),
         )
         .max(64),
-    })
-    .optional(),
+    }),
+  ).optional(),
 });
 const ordinary = submissionFacts.extend({ submissionKind: kind });
 const translated = submissionFacts.extend({ submissionKind: z.literal('TRANSLATION'), translation });
 const pending = z.object({ expectedCaseRevision: revision });
-export const partyPayload = z.discriminatedUnion('submissionKind', [
-  ordinary.extend(pending.shape),
-  response.extend(pending.shape),
-  translated.extend(pending.shape),
-]);
+export const partyPayload = writesWire<v3.RecordPartySubmissionCommand['payload']>()(
+  z.discriminatedUnion('submissionKind', [
+    ordinary.extend(pending.shape),
+    response.extend(pending.shape),
+    translated.extend(pending.shape),
+  ]),
+);
 const partyCommand = z.object({ commandId: id, expiresAt: timestamp, payload: partyPayload });
 const provenance = z.object({
   entryId: id,
@@ -254,12 +247,12 @@ export const externalDecisionEvidence = provenance.extend({
   caseId: id,
   claimedDeciders: z.array(id).min(1).max(32),
   claimedDecisionTime: time,
-  documentDigest: evidence.shape.digest,
+  documentDigest: wireDigest,
   summary: text,
 });
 const historyEntry = z.object({
   revision,
-  recordDigest: evidence.shape.digest,
+  recordDigest: wireDigest,
   record: z.union([partyRecord, externalDecisionEvidence]),
 });
 const partyPage = z.object({ items: z.array(historyEntry), next: id.nullable() });
@@ -282,8 +275,8 @@ const rosterCaseReview = deskReceipt
     closureRecord: true,
   })
   .extend({
-    documentDigest: evidence.shape.digest,
-    originalReceiptDigest: evidence.shape.digest,
+    documentDigest: wireDigest,
+    originalReceiptDigest: wireDigest,
     evidenceEntryId: id.nullable(),
     checkedAt: timestamp,
   });

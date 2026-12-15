@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 
-import { counterSchema } from './counter.schema';
+import { wireCounter } from './wire.schema';
 import { participantEntryStatusSchema } from './championship.contract';
 import { resultNoticeOperations } from './resultNotice.schema';
 import { resultScopeSchema } from './resultScope.schema';
@@ -91,7 +91,7 @@ export const publicationSummarySchema = z.object({
   eventId: uuidSchema,
   resultScope: resultScopeSchema,
   status: statusSchema,
-  publicationRevision: counterSchema,
+  publicationRevision: wireCounter,
   preliminaryId: uuidSchema.nullable(),
   publicationSnapshotRevision: revisionSchema.nullable(),
   currentSnapshotRevision: revisionSchema.nullable(),
@@ -174,7 +174,7 @@ export type DeclareFinalResultsPayload = z.infer<typeof DeclareFinalResultsInput
 
 const PublishOfficialResultsInputSchema = eventScopeInput.extend({
   officialName: officialNameSchema,
-  expectedPublicationRevision: counterSchema,
+  expectedPublicationRevision: wireCounter,
   commandId: uuidSchema.optional(),
 });
 const PublishPreliminaryResultsInputSchema = PublishOfficialResultsInputSchema.extend({
