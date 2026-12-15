@@ -1,5 +1,6 @@
 import type { ResultScope } from '@/shared/ipc/contracts';
 import { requiredText, sha256Digest } from '@/main/domain/guards';
+import { withoutReversed } from '@/main/domain/withoutReversed';
 import type { OfficialSigningEvidence } from '../../official-signing';
 
 export type ResultApprovalEntryType = 'APPROVAL' | 'REVOCATION';
@@ -120,12 +121,10 @@ export class ResultListApprovalEntry {
 }
 
 export function getActiveResultListApprovals(entries: readonly ResultListApprovalEntry[]): ResultListApprovalEntry[] {
-  const revoked = new Set(
-    entries
-      .filter((entry) => entry.type === 'REVOCATION' && entry.reversesApprovalId !== null)
-      .map((entry) => entry.reversesApprovalId as string),
-  );
-  return entries.filter((entry) => entry.type === 'APPROVAL' && !revoked.has(entry.id));
+  return withoutReversed(entries, {
+    reverses: (entry) => (entry.type === 'REVOCATION' ? entry.reversesApprovalId : null),
+    isActive: (entry) => entry.type === 'APPROVAL',
+  });
 }
 
 function validateTarget(target: ResultListApprovalTarget): void {
