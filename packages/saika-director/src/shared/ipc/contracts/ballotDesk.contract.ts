@@ -181,12 +181,10 @@ const hearing = z.object({
 });
 const summary = hearingState.pick({ proposalId: true, caseId: true, closedCutId: true });
 const page = z.object({ items: z.array(summary).max(8), next: id.nullable() });
-const vote = z.object({ context: ballotContext, pins: ballotPins, choice, replacesBallotId: id.nullable() });
-const close = z.object({
-  context: ballotContext,
-  pins: ballotPins,
-  outstandingReason: z.string().trim().min(1).max(2000).optional(),
-});
+/** A vote or closure carries its command identity, so that sending the same request again is one command. */
+const ballotCommand = z.object({ context: ballotContext, commandId: id, expiresAt: wireTimestamp, pins: ballotPins });
+const vote = ballotCommand.extend({ ballotId: id, choice, replacesBallotId: id.nullable() });
+const close = ballotCommand.extend({ outstandingReason: z.string().trim().min(1).max(2000).optional() });
 
 export type BallotContext = z.infer<typeof ballotContext>;
 export type BallotSession = z.infer<typeof session>;
