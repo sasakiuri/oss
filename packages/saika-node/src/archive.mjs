@@ -3,7 +3,6 @@
 // positional arguments and options it takes, and what it runs. A check of a verified archive is a reader module
 // in records/archive plus one `report` row. The snapshot library is records/archive/archive-snapshot.mjs.
 import { createPublicKey } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 
@@ -71,9 +70,10 @@ function report({ usage, positionals, accepts, input, read, envelope = archived,
   };
 }
 
+/** Reads independently kept records as local JSON files (regular files within the wire size limit). */
 async function loadRecords(files) {
   const records = [];
-  for (const file of files) records.push(parseWireJson(await readFile(file)));
+  for (const file of files) records.push(parseWireJson(await readLocalRecord(file)));
   return records;
 }
 
