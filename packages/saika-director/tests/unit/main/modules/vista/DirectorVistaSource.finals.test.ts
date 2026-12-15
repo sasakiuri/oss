@@ -23,7 +23,7 @@ import {
   participantId,
   publishedAt,
   startedAt,
-  vistaOperationSources,
+  vistaRecordSources,
 } from '../../../../helpers/vista/directorVistaFixture';
 import { eventsOf } from '../../../../helpers/eventDefinitions';
 
@@ -294,7 +294,7 @@ describe('Director Vista source', () => {
         if (restarted)
           vista.source = new DirectorVistaSource(
             new SqliteVistaSourceStore(vista.db),
-            vistaOperationSources(vista.db),
+            vistaRecordSources(vista.db),
             vista.registry,
             vista.journal,
             { getSnapshot: vista.board },

@@ -70,12 +70,11 @@ export class VistaSnapshotAssembler {
     const eventResults = this.history.resultLinks(source);
     const linkedResults = eventResults.filter(
       (link) =>
-        link.source_competition_id === source.competition.competitionId && !source.excludedResultIds?.includes(link.id),
+        link.sourceCompetitionId === source.competition.competitionId && !source.excludedResultIds?.includes(link.id),
     );
     const replacedResults = eventResults.some(
       (link) =>
-        currentParticipantIds.has(link.participant_id) &&
-        link.source_competition_id !== source.competition.competitionId,
+        currentParticipantIds.has(link.participantId) && link.sourceCompetitionId !== source.competition.competitionId,
     );
     const row = this.store.row(subjectId)!;
     const previous = row.snapshot_json ? CanonicalSnapshotSchema.parse(JSON.parse(row.snapshot_json)) : null;
@@ -86,13 +85,13 @@ export class VistaSnapshotAssembler {
       previous.participants.some(
         (participant) =>
           previous.eventRanking?.rows.some((result) => result.id === participant.id) &&
-          !linkedResults.some((link) => link.participant_id === participant.id),
+          !linkedResults.some((link) => link.participantId === participant.id),
       );
     const usePublishedResults = Boolean(
       !replacedResults &&
       source.competition.finishedAt &&
       board?.results.some((row) =>
-        linkedResults.some((link) => link.id === row.resultId && currentParticipantIds.has(link.participant_id)),
+        linkedResults.some((link) => link.id === row.resultId && currentParticipantIds.has(link.participantId)),
       ),
     );
     if (replacedResults || missingResults) {

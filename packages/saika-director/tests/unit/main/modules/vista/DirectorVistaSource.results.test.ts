@@ -19,7 +19,7 @@ import {
   participantId,
   publishedAt,
   shot,
-  vistaOperationSources,
+  vistaRecordSources,
 } from '../../../../helpers/vista/directorVistaFixture';
 
 // Director Vista source: published results and corrections.
@@ -224,7 +224,7 @@ describe('Director Vista source', () => {
 
     vista.source = new DirectorVistaSource(
       new SqliteVistaSourceStore(vista.db),
-      vistaOperationSources(vista.db),
+      vistaRecordSources(vista.db),
       vista.registry,
       vista.journal,
       { getSnapshot: vista.board },
@@ -462,7 +462,7 @@ describe('Director Vista source', () => {
     correctedShots[11] = 9;
     const corrected = new DirectorVistaSource(
       new SqliteVistaSourceStore(vista.db),
-      vistaOperationSources(vista.db),
+      vistaRecordSources(vista.db),
       vista.registry,
       vista.journal,
       { getSnapshot: vista.board },

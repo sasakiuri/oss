@@ -59,6 +59,7 @@ import { ResultId } from '@/main/modules/results/domain/ResultId';
 import { type IResultsBookResultSnapshotSource } from '@/main/modules/results-books';
 import { QualificationTeamRecordCandidateSource } from '@/main/modules/results-books/infra/QualificationTeamRecordCandidateSource';
 import { SqliteResultsBookSource } from '@/main/modules/results-books/infra/SqliteResultsBookSource';
+import { SqliteEventResultRows } from '@/main/modules/results/infra/SqliteEventResultRows';
 import type { IScoringDecisionRepository } from '@/main/modules/scoring-decisions';
 import { SquaddingService } from '@/main/modules/squadding/application/SquaddingService';
 import { SqliteSquaddingRepository } from '@/main/modules/squadding/infra/SqliteSquaddingRepository';
@@ -787,7 +788,8 @@ describe('results books', () => {
   });
 
   it('pins SqliteResultsBookSource sourceHash from build', async () => {
-    const source = new SqliteResultsBookSource(rangeDatabase(), snapshots);
+    const database = rangeDatabase();
+    const source = new SqliteResultsBookSource(database, new SqliteEventResultRows(database), snapshots);
 
     expect((await source.build(CHAMPIONSHIP_ID, [], [])).sourceHash).toBe(
       '9c78ca2a54e0488ba01f3a6cee1a9e4376f8e41d6ea1d6fe22d27c9b9c7c9a0c',

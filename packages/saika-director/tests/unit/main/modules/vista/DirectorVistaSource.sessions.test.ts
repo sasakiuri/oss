@@ -16,7 +16,7 @@ import {
   sessionId,
   shot,
   startedAt,
-  vistaOperationSources,
+  vistaRecordSources,
 } from '../../../../helpers/vista/directorVistaFixture';
 
 // Director Vista source: Lane membership, session history and resets.
@@ -50,7 +50,7 @@ describe('Director Vista source', () => {
 
     vista.source = new DirectorVistaSource(
       new SqliteVistaSourceStore(vista.db),
-      vistaOperationSources(vista.db),
+      vistaRecordSources(vista.db),
       vista.registry,
       vista.journal,
       { getSnapshot: vista.board },
@@ -278,7 +278,7 @@ describe('Director Vista source', () => {
     );
     const restarted = new DirectorVistaSource(
       new SqliteVistaSourceStore(vista.db),
-      vistaOperationSources(vista.db),
+      vistaRecordSources(vista.db),
       vista.registry,
       vista.journal,
       { getSnapshot: vista.board },
@@ -335,7 +335,7 @@ describe('Director Vista source', () => {
       if (restarted)
         vista.source = new DirectorVistaSource(
           new SqliteVistaSourceStore(vista.db),
-          vistaOperationSources(vista.db),
+          vistaRecordSources(vista.db),
           vista.registry,
           vista.journal,
           { getSnapshot: vista.board },
@@ -378,7 +378,7 @@ describe('Director Vista source', () => {
       .run(JSON.stringify(legacy), competitionId);
     vista.source = new DirectorVistaSource(
       new SqliteVistaSourceStore(vista.db),
-      vistaOperationSources(vista.db),
+      vistaRecordSources(vista.db),
       vista.registry,
       vista.journal,
       { getSnapshot: vista.board },
@@ -441,7 +441,7 @@ describe('Director Vista source', () => {
     });
     vista.source = new DirectorVistaSource(
       counted,
-      vistaOperationSources(vista.db),
+      vistaRecordSources(vista.db),
       vista.registry,
       vista.journal,
       { getSnapshot: vista.board },

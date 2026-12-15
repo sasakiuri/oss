@@ -13,6 +13,7 @@ export type {
 export { ResultId } from './domain/ResultId';
 export type { IResultRepository } from './domain/IResultRepository';
 export type { IFinalResultRepository } from './domain/IFinalResultRepository';
+export type { EventResultLink, EventResultSubject, IEventResultRows } from './domain/IEventResultRows';
 export { QualificationResultsReader, type IQualificationResultsReader } from './application/QualificationResultsReader';
 export {
   FinalResultsReader,

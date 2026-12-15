@@ -31,6 +31,7 @@ export const vistaModule = defineModule({
     'finalOperationRepository',
     'finalControlRepository',
     'reserveTransferRepository',
+    'eventResultRows',
   ],
   register(ctx) {
     let credentials: VistaCredentials;
@@ -71,6 +72,7 @@ export const vistaModule = defineModule({
         finalOperations: ctx.finalOperationRepository,
         finalControls: ctx.finalControlRepository,
         reserveTransfers: ctx.reserveTransferRepository,
+        results: ctx.eventResultRows,
       },
       ctx.competitionTypeRegistry,
       ctx.competitionShotJournal,

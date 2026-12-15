@@ -19,7 +19,7 @@ import {
   participantId,
   publishedAt,
   shot,
-  vistaOperationSources,
+  vistaRecordSources,
 } from '../../../../helpers/vista/directorVistaFixture';
 
 // Director Vista source: relay and event ranking scopes.
@@ -111,7 +111,7 @@ describe('Director Vista source', () => {
 
     vista.source = new DirectorVistaSource(
       new SqliteVistaSourceStore(vista.db),
-      vistaOperationSources(vista.db),
+      vistaRecordSources(vista.db),
       vista.registry,
       vista.journal,
       { getSnapshot: vista.board },
@@ -215,7 +215,7 @@ describe('Director Vista source', () => {
       if (kind === 'published') vista.db.prepare('UPDATE results SET source_competition_id = ?').run(randomUUID());
       vista.source = new DirectorVistaSource(
         new SqliteVistaSourceStore(vista.db),
-        vistaOperationSources(vista.db),
+        vistaRecordSources(vista.db),
         vista.registry,
         vista.journal,
         { getSnapshot: vista.board },

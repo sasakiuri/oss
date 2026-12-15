@@ -68,6 +68,7 @@ import type {
 } from '@/main/modules/result-publication';
 import type { ResultVerificationService } from '@/main/modules/result-verification';
 import type {
+  IEventResultRows,
   IFinalResultRepository,
   IFinalResultsReader,
   IQualificationResultsReader,
@@ -131,6 +132,7 @@ export interface ServiceRegistry {
   readonly finalOperationService: FinalOperationService;
   readonly resultRepository: IResultRepository;
   readonly finalResultRepository: IFinalResultRepository;
+  readonly eventResultRows: IEventResultRows;
   readonly mixedTeamFinalResultRepository: IMixedTeamFinalResultRepository;
   readonly teamResultsService: TeamResultsService;
   readonly teamRosterRequests: TeamRosterRequestService;

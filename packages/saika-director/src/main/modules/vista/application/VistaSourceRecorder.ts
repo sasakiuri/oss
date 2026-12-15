@@ -119,7 +119,7 @@ export class VistaSourceRecorder {
     const eventIds = [...new Set(participants.flatMap((id) => this.store.participant(id)?.event_id ?? []))];
     const eventId = eventIds.length === 1 ? eventIds[0]! : (previous?.eventId ?? null);
     const event = eventId ? this.store.eventLabels(eventId) : undefined;
-    const relay = eventId ? this.store.resultRelay(eventId, competition.competitionId) : undefined;
+    const relay = eventId ? this.history.resultRelay(eventId, competition.competitionId) : undefined;
     const source: SavedSource = {
       upstreamConnected: snapshot.connected,
       confirmedLaneIds,
@@ -146,7 +146,7 @@ export class VistaSourceRecorder {
       eventId,
       eventName: event?.name ?? previous?.eventName ?? null,
       championship: event?.championship ?? previous?.championship ?? null,
-      relay: relay ? String(relay.relay_number) : (previous?.relay ?? null),
+      relay: relay !== undefined ? String(relay) : (previous?.relay ?? null),
     };
     if (reset || !previous || JSON.stringify(source) !== JSON.stringify(previous)) {
       this.store.upsertSource(subjectId, source);
