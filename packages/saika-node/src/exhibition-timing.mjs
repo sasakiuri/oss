@@ -2,10 +2,10 @@
 // @ts-check
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 
+import { openLedgerReader } from './ledger-format.mjs';
 import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 
@@ -347,9 +347,9 @@ class ExhibitionClocks {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const db = new DatabaseSync(resolve(process.argv[2]), { readOnly: true });
+  const db = openLedgerReader(resolve(process.argv[2]));
   try {
-    db.exec('PRAGMA query_only=ON; BEGIN');
+    db.exec('BEGIN');
     console.log(JSON.stringify(clockReadings(db), null, 2));
   } finally {
     db.close();

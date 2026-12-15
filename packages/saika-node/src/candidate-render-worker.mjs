@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 // @ts-check
 import { once } from 'node:events';
-import { DatabaseSync } from 'node:sqlite';
 import { parentPort, workerData } from 'node:worker_threads';
 
+import { openLedgerReader } from './ledger-format.mjs';
 import { rendererFor } from './result-candidates.mjs';
 import { ApiError, problem } from './wire.mjs';
 
@@ -16,7 +16,7 @@ try {
   const cut = JSON.parse(reservation.cut);
   const renderer = rendererFor(cut);
   if (renderer.digest !== reservation.renderer) throw new ApiError(409, 'RESERVED_RENDERER_UNAVAILABLE');
-  db = new DatabaseSync(database, { readOnly: true });
+  db = openLedgerReader(database);
   for (const segment of renderer.document(db, reservation, cut)) {
     if (segment === null) continue;
     // The records writer acknowledges persistence before the next batch enters the channel.
