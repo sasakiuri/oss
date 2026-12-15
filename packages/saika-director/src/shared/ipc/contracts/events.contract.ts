@@ -6,21 +6,41 @@ import {
   ShotObservationEvidenceDtoSchema,
 } from './mqtt.contract';
 import { defineEventContract, defineEvent, type InferEventPayload } from '@sasakiuri/saika-ipc';
+import { ROUND_TYPES } from '@/shared/competitionTypes/CompetitionTypeDefinition';
+import { LANE_PHASES } from '@/shared/constants/competition';
 
 // ---------------------------------------------------------------------------
 // Shared sub-schemas
 // ---------------------------------------------------------------------------
 
-const phaseSchema = z.enum([
-  'IDLE',
-  'ACTIVE',
-  'SHOT_COMPLETE',
-  'SERIES_COMPLETE',
-  'STAGE_ENTERED',
-  'SHOOTOFF',
-  'FINISHED',
-]);
-const roundTypeSchema = z.enum(['Elimination', 'Qualification', 'Final', 'Individual']);
+const phaseSchema = z.enum(LANE_PHASES);
+
+/** A Lane's display state; `laneControlUpdated` sends all of it and `laneControlPatched` the changed fields. */
+const laneStateSchema = z.object({
+  channel: z.number(),
+  playerName: z.string().nullable(),
+  affiliation: z.string().nullable(),
+  participantId: z.string().nullable().optional(),
+  relayNumber: z.number().int().positive().optional(),
+  phase: phaseSchema,
+  remainingTime: z.number(),
+  shotNumber: z.number(),
+  lastScore: z.number().nullable(),
+  lastShotTime: z.number().nullable(),
+  seriesScores: z.array(z.number()),
+  totalScore: z.number(),
+  recentShots: z.array(z.number()),
+  matchShots: z.array(z.number()),
+  stageIndex: z.number(),
+  seriesIndex: z.number(),
+  roundType: z.enum(ROUND_TYPES),
+  unifiedPhase: z.string(),
+  stageName: z.string(),
+  stage1Total: z.number(),
+  stage2Total: z.number(),
+  eliminated: z.boolean(),
+  eliminationRank: z.number().nullable(),
+});
 
 // ---------------------------------------------------------------------------
 // Event schemas (named for type inference)
@@ -39,32 +59,7 @@ const laneTimerExpiredSchema = z.object({
   phase: phaseSchema,
 });
 
-const laneControlUpdatedSchema = z.object({
-  laneId: z.string(),
-  channel: z.number(),
-  playerName: z.string().nullable(),
-  affiliation: z.string().nullable(),
-  participantId: z.string().nullable().optional(),
-  relayNumber: z.number().int().positive().optional(),
-  phase: phaseSchema,
-  remainingTime: z.number(),
-  shotNumber: z.number(),
-  lastScore: z.number().nullable(),
-  lastShotTime: z.number().nullable(),
-  seriesScores: z.array(z.number()),
-  totalScore: z.number(),
-  recentShots: z.array(z.number()),
-  matchShots: z.array(z.number()),
-  stageIndex: z.number(),
-  seriesIndex: z.number(),
-  roundType: roundTypeSchema,
-  unifiedPhase: z.string(),
-  stageName: z.string(),
-  stage1Total: z.number(),
-  stage2Total: z.number(),
-  eliminated: z.boolean(),
-  eliminationRank: z.number().nullable(),
-});
+const laneControlUpdatedSchema = laneStateSchema.extend({ laneId: z.string() });
 
 const mqttConnectionErrorSchema = z.object({ message: z.string() });
 const mqttControlStateChangedSchema = MqttControlSnapshotSchema;
@@ -82,33 +77,7 @@ const competitionAnnouncementDueSchema = z.object({
 const laneControlPatchedSchema = z.object({
   laneId: z.string(),
   seq: z.number(),
-  patch: z
-    .object({
-      channel: z.number(),
-      playerName: z.string().nullable(),
-      affiliation: z.string().nullable(),
-      participantId: z.string().nullable(),
-      relayNumber: z.number().int().positive(),
-      phase: phaseSchema,
-      remainingTime: z.number(),
-      shotNumber: z.number(),
-      lastScore: z.number().nullable(),
-      lastShotTime: z.number().nullable(),
-      seriesScores: z.array(z.number()),
-      totalScore: z.number(),
-      recentShots: z.array(z.number()),
-      matchShots: z.array(z.number()),
-      stageIndex: z.number(),
-      seriesIndex: z.number(),
-      roundType: roundTypeSchema,
-      unifiedPhase: z.string(),
-      stageName: z.string(),
-      stage1Total: z.number(),
-      stage2Total: z.number(),
-      eliminated: z.boolean(),
-      eliminationRank: z.number().nullable(),
-    })
-    .partial(),
+  patch: laneStateSchema.partial(),
 });
 
 // ---------------------------------------------------------------------------
@@ -118,6 +87,7 @@ const laneControlPatchedSchema = z.object({
 export type LaneConnectedEvent = z.infer<typeof laneConnectedSchema>;
 export type LaneTimerTickEvent = z.infer<typeof laneTimerTickSchema>;
 export type LaneTimerExpiredEvent = z.infer<typeof laneTimerExpiredSchema>;
+export type LaneState = z.infer<typeof laneStateSchema>;
 export type LaneControlUpdatedEvent = z.infer<typeof laneControlUpdatedSchema>;
 export type MqttConnectionErrorEvent = z.infer<typeof mqttConnectionErrorSchema>;
 export type MqttControlStateChangedEvent = z.infer<typeof mqttControlStateChangedSchema>;

@@ -1,5 +1,7 @@
-export const ROUNDS = ['Elimination', 'Qualification', 'Final', 'Individual'] as const;
-export type RoundValue = (typeof ROUNDS)[number];
+import {
+  ROUND_TYPES as ROUNDS,
+  type RoundType as RoundValue,
+} from '@/shared/competitionTypes/CompetitionTypeDefinition';
 
 export class Round {
   private constructor(public readonly value: RoundValue) {}
