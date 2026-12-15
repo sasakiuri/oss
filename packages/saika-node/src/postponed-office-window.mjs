@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
-import { DatabaseSync } from 'node:sqlite';
 
 import { readArchivedIssuedDecision } from './archive-issued-decision.mjs';
 import { requireAppointment } from './authority-registry.mjs';
-import { checkLedgerFile, inspectLedger } from './ledger-format.mjs';
+import { checkLedgerFile, inspectLedger, openLedgerReader } from './ledger-format.mjs';
 import { localLedgerPath } from './ledger-location.mjs';
 import { authorityPayloadDigest } from './procedure-validation.mjs';
 import { resolveAdoptedPolicy } from './rule-manifest.mjs';
@@ -15,9 +14,9 @@ export function checkPostponedOfficeWindow(config, grant, selection, window, now
   const suppliedDigest = validateRecord('Digest', selection.timetableDigest);
   const database = localLedgerPath(config.database);
   checkLedgerFile({ ...config, database, mode: 'RECOVERY' });
-  const db = new DatabaseSync(database, { readOnly: true });
+  const db = openLedgerReader(database);
   try {
-    db.exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; BEGIN');
+    db.exec('BEGIN');
     const identity = inspectLedger(db);
     if (identity.workspaceId !== config.workspaceId || identity.meetId !== config.meetId)
       throw new Error('The selected timetable belongs to another office ledger.');

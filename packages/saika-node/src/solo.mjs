@@ -20,14 +20,13 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { wireDigest as transportDigest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 
-import { checkLedgerFile } from './ledger-format.mjs';
+import { checkLedgerFile, openLedgerReader } from './ledger-format.mjs';
 import { localLedgerPath } from './ledger-location.mjs';
 import { NodeStore } from './node-store.mjs';
 import { authorityPayloadDigest } from './procedure-validation.mjs';
@@ -552,9 +551,9 @@ export function startSolo(config, configFile) {
 function inspect(config, base, after, receipt, action, requestedEdition) {
   const database = localLedgerPath(resolve(base, config.database));
   checkLedgerFile({ ...config, database, mode: 'REPLAY' });
-  const db = new DatabaseSync(database, { readOnly: true });
+  const db = openLedgerReader(database);
   try {
-    db.exec('PRAGMA trusted_schema=OFF; BEGIN');
+    db.exec('BEGIN');
     const profile = JSON.parse(db.prepare('SELECT identity FROM solo_profile WHERE singleton=1').get().identity);
     if (authorityPayloadDigest(profile) !== authorityPayloadDigest(readProfile(config)))
       throw new Error('Personal profile differs from the ledger.');

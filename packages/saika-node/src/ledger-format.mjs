@@ -23,6 +23,31 @@ const tables = [
   'authority_registry',
 ];
 
+/**
+ * Opens a Saika Node ledger for reading only: query_only, and schema views and triggers may not use unsafe
+ * functions or virtual tables (trusted_schema=OFF). Open an immutable file, such as an archive snapshot, by URI
+ * so SQLite never creates journal files beside it. Callers check the installation with inspectLedger.
+ * @param {string} filename
+ * @param {{ immutable?: boolean }} [options]
+ */
+export function openLedgerReader(filename, { immutable = false } = {}) {
+  let location = filename;
+  if (immutable) {
+    const uri = pathToFileURL(filename);
+    uri.searchParams.set('immutable', '1');
+    uri.searchParams.set('mode', 'ro');
+    location = uri.href;
+  }
+  const db = new DatabaseSync(location, { readOnly: true });
+  try {
+    db.exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON');
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+  return db;
+}
+
 function empty(db) {
   return (
     db.prepare('PRAGMA application_id').get().application_id === 0 &&
@@ -125,9 +150,9 @@ function checkWalInstallation(filename, config) {
     header.readUInt32BE(68) !== applicationId
   )
     throw new Error('Unknown Saika Node ledger format or version');
-  const db = new DatabaseSync(filename, { readOnly: true });
+  const db = openLedgerReader(filename);
   try {
-    db.exec('PRAGMA trusted_schema=OFF; BEGIN');
+    db.exec('BEGIN');
     inspectInstallation(db, config);
   } finally {
     db.close();
@@ -143,14 +168,10 @@ export function checkLedgerFile(config) {
   if (file?.size) {
     const hasWal = () => existsSync(filename + '-wal');
     if (hasWal()) return checkWalInstallation(filename, config);
-    const uri = pathToFileURL(filename);
-    uri.searchParams.set('immutable', '1');
-    uri.searchParams.set('mode', 'ro');
-    const db = new DatabaseSync(uri.href, { readOnly: true });
+    const db = openLedgerReader(filename, { immutable: true });
     let recognized = false;
     let inspectWal = false;
     try {
-      db.exec('PRAGMA trusted_schema=OFF');
       if (!empty(db)) {
         inspectInstallation(db, config);
         recognized = true;
@@ -190,9 +211,9 @@ export function openLedger(config, initializeModules) {
   const readOnly = config.mode !== 'ACTIVE';
   if (!readOnly && existsSync(config.database)) {
     // Include committed WAL records. Closing a writable connection here could checkpoint damaged evidence.
-    const inspection = new DatabaseSync(config.database, { readOnly: true });
+    const inspection = openLedgerReader(config.database);
     try {
-      inspection.exec('PRAGMA trusted_schema=OFF; BEGIN');
+      inspection.exec('BEGIN');
       verifyLedgerIntegrity(inspection);
     } finally {
       inspection.close();

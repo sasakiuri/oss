@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: MIT
 // @ts-check
 import { resolve } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
-import { inspectLedger } from './ledger-format.mjs';
+import { inspectLedger, openLedgerReader } from './ledger-format.mjs';
 import { localLedgerPath } from './ledger-location.mjs';
 import { validateRecord } from './wire.mjs';
 
@@ -79,8 +78,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     if (positionals.length !== 2 || !values['retain-until'])
       throw new Error('Usage: source-retention.mjs DATABASE SOURCE_DIGEST --retain-until UTC_TIMESTAMP [--follow]');
     const [database, digest] = positionals;
-    db = new DatabaseSync(localLedgerPath(database), { readOnly: true });
-    db.exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; PRAGMA busy_timeout=5000');
+    db = openLedgerReader(localLedgerPath(database));
+    db.exec('PRAGMA busy_timeout=5000');
     let previous;
     for (;;) {
       const report = reviewSourceRetention(db, digest, values['retain-until']);

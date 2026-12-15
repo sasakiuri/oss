@@ -8,6 +8,7 @@ import { parseArgs } from 'node:util';
 
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
+import { openLedgerReader } from './ledger-format.mjs';
 import { localLedgerPath } from './ledger-location.mjs';
 import { candidateChunks } from './result-candidates.mjs';
 import { ApiError, validateRecord } from './wire.mjs';
@@ -189,8 +190,7 @@ export function readNativePublicationHead(db, workspaceId, id) {
 export class NativePublicationReader {
   constructor(config) {
     this.config = config;
-    this.db = new DatabaseSync(config.database, { readOnly: true });
-    this.db.exec('PRAGMA query_only=ON; PRAGMA trusted_schema=OFF');
+    this.db = openLedgerReader(config.database);
   }
 
   read(id, kind, conditional) {
