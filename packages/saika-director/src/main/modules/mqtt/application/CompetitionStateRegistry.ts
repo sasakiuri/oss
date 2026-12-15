@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { CompetitionStartScope } from '@/main/shared-infra/operations/CompetitionStartReadiness';
+import { CompetitionCuePayloadSchema, type CompetitionCuePayload } from '@sasakiuri/saika-protocol/CompetitionCue';
 import {
   CompetitionStatePayloadSchema,
   type CompetitionPhase,
@@ -140,6 +141,27 @@ export class CompetitionStateRegistry {
   /** Publishes the retained competition state with the patch applied. */
   retainCompetitionState(state: CompetitionStatePayload, patch: CompetitionStatePatch): Promise<void> {
     return this.publishCompetitionState(this.updateCompetitionState(state, patch));
+  }
+
+  /** Retains the Final script cue of a competition for every Lane and display. */
+  async publishCue(cue: CompetitionCuePayload): Promise<CompetitionCuePayload> {
+    this.assertConnected();
+    this.requireCompetition(cue.competitionId);
+    cue.targetLaneIds?.forEach((laneId) => this.requireCompetitionLane(cue.competitionId, laneId));
+    const validated = CompetitionCuePayloadSchema.parse(cue);
+    await this.dependencies.transport.publish(
+      mqttTopics.competitionCue(validated.competitionId),
+      JSON.stringify(validated),
+      { qos: 1, retain: true },
+    );
+    return validated;
+  }
+
+  /** Clears the retained cue and leaves the competition state unchanged. */
+  async clearCue(competitionId: string): Promise<void> {
+    this.assertConnected();
+    this.requireCompetition(competitionId);
+    await this.dependencies.transport.publish(mqttTopics.competitionCue(competitionId), '', { qos: 1, retain: true });
   }
 
   /** Selects a competition this Director has just created. */

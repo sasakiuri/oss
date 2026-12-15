@@ -3,10 +3,9 @@ import { ProbeClockCommandSchema } from '@sasakiuri/saika-protocol/commands';
 import type { FinalFiringContext, FinalFiringTransportInput } from '@/main/modules/final-recovery-firing';
 import type { CompetitionStartIssue } from '@/main/shared-infra/operations/CompetitionStartReadiness';
 import { KeyedOperationQueue } from '@/main/shared-infra/operations/KeyedOperationQueue';
-import { CompetitionCuePayloadSchema, type CompetitionCuePayload } from '@sasakiuri/saika-protocol/CompetitionCue';
+import type { CompetitionCuePayload } from '@sasakiuri/saika-protocol/CompetitionCue';
 import type { MalfunctionFiringEvidencePayload } from '@sasakiuri/saika-protocol/MalfunctionFiring';
 import type { CompetitionStatePayload } from '@sasakiuri/saika-protocol/CompetitionState';
-import { mqttTopics } from '@sasakiuri/saika-protocol/topics';
 import { Logger } from '@/shared/logging';
 
 import { ClockQualityPolicy, type IClockQualityPolicy } from '../domain/ClockQualityPolicy';
@@ -89,7 +88,6 @@ function competitionQueueKeys(competitionId: string, changesMembership: boolean)
  * workflow inside its operation queue and publishes the control snapshot.
  */
 export class DirectorMqttService {
-  private readonly transport: IMqttTransport;
   private readonly commands: DirectorCommandPort;
   private readonly callbacks: DirectorMqttCallbacks;
   private readonly connection: DirectorMqttConnection;
@@ -121,7 +119,6 @@ export class DirectorMqttService {
     const commandTimeoutMs = options.commandTimeoutMs ?? 10_000;
     const startDelayMs = options.startDelayMs ?? 3_000;
     this.callbacks = callbacks;
-    this.transport = transport;
     this.state = new DirectorMqttState(commandTimeoutMs, () => this.emitStateChanged());
     this.commandDispatcher = new MqttCommandDispatcher(transport, commandTimeoutMs, {
       onCompleted: (result) => this.setLastCommand(result),
@@ -215,26 +212,12 @@ export class DirectorMqttService {
       onCompetitionLaneUpdate: (competitionId, laneId, patch, lastSeenAt) =>
         this.state.updateCompetitionLane(competitionId, laneId, patch, lastSeenAt),
       onCompetitionShot: (shot, payloadJson) => {
+        // Every delivery is journaled; only the first one enters the read model.
         this.callbacks.onCompetitionShotObserved?.(shot, payloadJson);
-        if (!this.state.rememberShot(shot.shotId)) return;
-        this.state.rememberCompetitionShot(shot);
-        this.state.updateCompetitionLane(
-          shot.competitionId,
-          shot.laneId,
-          { lastCompetitionShot: shot },
-          shot.publishedAt,
-        );
+        this.state.observeCompetitionShot(shot);
       },
-      onCompetitionShootOffShotObserved: (shot, payloadJson) =>
-        this.callbacks.onCompetitionShootOffShotObserved?.(shot, payloadJson),
-      onQualificationRecoveryStateObserved: (state, payloadJson) =>
-        this.callbacks.onQualificationRecoveryStateObserved?.(state, payloadJson),
-      onQualificationRecoveryShotObserved: (shot, payloadJson) =>
-        this.callbacks.onQualificationRecoveryShotObserved?.(shot, payloadJson),
+      observations: callbacks,
       isRegisteredEvidenceSource: (id, lane) => this.state.getCompetition(id)?.laneIds.includes(lane) ?? false,
-      onPendingObservation: (input) => this.callbacks.onPendingObservation?.(input),
-      onShotObservationEvidenceObserved: (evidence, payloadJson) =>
-        this.callbacks.onShotObservationEvidenceObserved?.(evidence, payloadJson),
       onAcknowledgement: (topic, acknowledgement) => this.commandDispatcher.acknowledge(topic, acknowledgement),
       onDebugLog: (message) => this.log(message),
     });
@@ -264,22 +247,12 @@ export class DirectorMqttService {
     return this.readiness.getClockStartIssues(laneIds);
   }
 
-  async publishCompetitionCue(payload: CompetitionCuePayload): Promise<CompetitionCuePayload> {
-    this.connection.assertConnected();
-    this.competitions.requireCompetition(payload.competitionId);
-    payload.targetLaneIds?.forEach((laneId) => this.competitions.requireCompetitionLane(payload.competitionId, laneId));
-    const validated = CompetitionCuePayloadSchema.parse(payload);
-    await this.transport.publish(mqttTopics.competitionCue(validated.competitionId), JSON.stringify(validated), {
-      qos: 1,
-      retain: true,
-    });
-    return validated;
+  publishCompetitionCue(cue: CompetitionCuePayload): Promise<CompetitionCuePayload> {
+    return this.competitions.publishCue(cue);
   }
 
-  async clearCompetitionCue(competitionId: string): Promise<void> {
-    this.connection.assertConnected();
-    this.competitions.requireCompetition(competitionId);
-    await this.transport.publish(mqttTopics.competitionCue(competitionId), '', { qos: 1, retain: true });
+  clearCompetitionCue(competitionId: string): Promise<void> {
+    return this.competitions.clearCue(competitionId);
   }
 
   async probeLaneClock(laneId: string): Promise<LaneClockProbeResult> {

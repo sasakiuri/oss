@@ -316,7 +316,14 @@ export class DirectorMqttState {
     );
   }
 
-  rememberCompetitionShot(shot: CompetitionShotPayload): void {
+  /** Keeps the first delivery of a competition shot in the history and as the Lane's last shot. */
+  observeCompetitionShot(shot: CompetitionShotPayload): void {
+    if (!this.rememberShot(shot.shotId)) return;
+    this.rememberCompetitionShot(shot);
+    this.updateCompetitionLane(shot.competitionId, shot.laneId, { lastCompetitionShot: shot }, shot.publishedAt);
+  }
+
+  private rememberCompetitionShot(shot: CompetitionShotPayload): void {
     let shotsByLane = this.competitionShots.get(shot.competitionId);
     if (!shotsByLane) {
       shotsByLane = new Map();
