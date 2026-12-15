@@ -3,10 +3,18 @@ import { resultsBooksContract } from '@/shared/ipc/contracts';
 
 export const resultsBooksModule = defineModule({
   name: 'resultsBooks',
-  deps: ['ipcRouter', 'championshipOfficials', 'resultsBookService', 'resultsBookWorkspace', 'operatorAccessService'],
+  deps: [
+    'ipcRouter',
+    'championshipOfficials',
+    'recordClaimService',
+    'resultsBookService',
+    'resultsBookWorkspace',
+    'operatorAccessService',
+  ],
   register({
     ipcRouter,
     championshipOfficials,
+    recordClaimService,
     resultsBookService,
     resultsBookWorkspace: workspace,
     operatorAccessService,
@@ -24,11 +32,11 @@ export const resultsBooksModule = defineModule({
         return workspace.read(input.championshipId);
       },
       createRecordClaim: async (input) => {
-        resultsBookService.createRecordClaim(input);
+        recordClaimService.create(input);
         return workspace.read(input.championshipId);
       },
       appendRecordClaimEntry: async (input) => {
-        resultsBookService.appendRecordClaimEntry(input);
+        recordClaimService.appendEntry(input);
         return workspace.read(input.championshipId);
       },
       generateBook: async (input) => {

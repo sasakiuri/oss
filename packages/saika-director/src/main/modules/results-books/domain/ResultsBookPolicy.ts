@@ -83,6 +83,23 @@ export function recordClaimStatus(entries: readonly RecordClaimEntryLike[]): Rec
   return status;
 }
 
+/** The verified claims a Results Book lists, and the claims still open: draft, TD confirmed or submitted. */
+export function bookRecordClaims(
+  claims: readonly RecordClaim[],
+  entries: ReadonlyMap<string, readonly RecordClaimEntryLike[]>,
+): { verified: RecordClaim[]; unresolved: Array<{ claim: RecordClaim; status: RecordClaimStatus }> } {
+  const classified = claims.map((claim) => ({
+    claim,
+    status: recordClaimStatus(entries.get(claim.id) ?? []),
+  }));
+  return {
+    verified: classified.filter((item) => item.status === 'VERIFIED').map((item) => item.claim),
+    unresolved: classified.filter(
+      (item) => item.status === 'DRAFT' || item.status === 'TD_CONFIRMED' || item.status === 'SUBMITTED',
+    ),
+  };
+}
+
 export function assertRecordCode(input: {
   code: RecordCode;
   resultScope: ResultScope;

@@ -9,8 +9,6 @@ import type {
 } from '@/shared/ipc/contracts';
 
 import type {
-  RecordClaim,
-  RecordClaimEntry,
   ResultsBookFinalization,
   ResultsBookSignature,
   ResultsBookPdfProof,
@@ -22,11 +20,6 @@ export type ResultsBookExportOutcome =
   { status: 'FAILED'; error: string } | { status: 'SUCCEEDED'; sha256: string } | { status: 'CANCELLED' };
 
 export interface IResultsBookRepository {
-  appendRecordClaim(claim: RecordClaim): void;
-  appendRecordClaimEntry(entry: RecordClaimEntry): void;
-  findRecordClaims(championshipId: string): RecordClaim[];
-  findRecordClaimById(claimId: string): RecordClaim | null;
-  findRecordClaimEntries(claimIds: readonly string[]): Map<string, RecordClaimEntry[]>;
   reserveBook(id: string, championshipId: string, createdBy: string, reservedAt: Date): void;
   appendBook(
     book: Pick<ResultsBookVersion, 'id' | 'sourceHash' | 'contentJson' | 'findings' | 'requiredSigners'>,

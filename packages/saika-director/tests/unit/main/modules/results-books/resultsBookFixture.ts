@@ -10,12 +10,14 @@ import {
   ChampionshipOfficials,
   type IResultsBookRecordCandidateSource,
   type IResultsBookResultSnapshotSource,
+  RecordClaimService,
   ResultsBookService,
   ResultsBookWorkspace,
   resultsBooksModule,
 } from '@/main/modules/results-books';
 import type { ResultsBookExportResult } from '@/main/modules/results-books/application/IResultsBookDocumentExporter';
 import { SqliteChampionshipOfficialLedger } from '@/main/modules/results-books/infra/SqliteChampionshipOfficialLedger';
+import { SqliteRecordClaimRepository } from '@/main/modules/results-books/infra/SqliteRecordClaimRepository';
 import { SqliteResultsBookRepository } from '@/main/modules/results-books/infra/SqliteResultsBookRepository';
 import { SqliteResultsBookSource } from '@/main/modules/results-books/infra/SqliteResultsBookSource';
 import type { IpcRouter } from '@/main/shared-infra/ipc/IpcRouter';
@@ -157,9 +159,16 @@ export function resultsBookFixture(
     signingPolicy,
     now,
   );
+  const recordClaimService = new RecordClaimService(
+    new SqliteRecordClaimRepository(database),
+    championshipOfficials,
+    source,
+    now,
+  );
   const resultsBookService = new ResultsBookService(
     repository,
     championshipOfficials,
+    recordClaimService,
     source,
     files,
     documentExporter,
@@ -170,8 +179,9 @@ export function resultsBookFixture(
   const service = resultsBookCommands(
     {
       championshipOfficials,
+      recordClaimService,
       resultsBookService,
-      resultsBookWorkspace: new ResultsBookWorkspace(championshipOfficials, repository, source),
+      resultsBookWorkspace: new ResultsBookWorkspace(championshipOfficials, recordClaimService, repository, source),
     },
     resultsBookService,
   );
