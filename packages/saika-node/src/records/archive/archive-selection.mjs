@@ -6,7 +6,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { readNativePublicationHead } from '../../publication-source.mjs';
-import { validateRecord } from '../../wire.mjs';
+import { RecordIntegrityError, validateRecord } from '../../wire.mjs';
 import { latestRoundWithdrawal } from '../procedures/filed-selection-withdrawal.mjs';
 import { readQualificationRows, reportLines } from '../results/qualification-table.mjs';
 import { candidateChunks } from '../results/result-candidates.mjs';
@@ -23,7 +23,7 @@ function rulingReference({ decisionId, decisionDigest, state, publicationId, rev
 export function draftArchivedSelection(db, identity, publicationId, roundId) {
   const { r, cut, artifact, rules } = readIssuedPublication(db, identity, publicationId);
   if (cut.purpose !== 'FINAL_RESULTS')
-    throw new Error('Archived publication: a selection draft requires issued final standings');
+    throw new RecordIntegrityError('Archived publication: a selection draft requires issued final standings');
   const head = readNativePublicationHead(db, identity.workspaceId, publicationId);
   const source = {
     publicationId,
@@ -94,7 +94,7 @@ export function checkArchivedSelection(db, identity, listBytes, checkCurrent = f
   const filedListDigest = 'sha256:' + createHash('sha256').update(listBytes).digest('hex');
   const original = readIssuedPublication(db, identity, list.publicationId);
   if (original.r.scope !== list.scopeId || original.artifact.digest !== list.documentDigest)
-    throw new Error('Archived publication: selection list cites a different scope or issued document');
+    throw new RecordIntegrityError('Archived publication: selection list cites a different scope or issued document');
   const originalRows = teamPapers && readQualificationRows(reportLines(candidateChunks(db, original.r.job)));
   const filedAssessment = assessSelection(db, list, original, filedListDigest, originalRows);
   if (!checkCurrent) return filedAssessment;
@@ -153,7 +153,7 @@ export function checkArchivedSelection(db, identity, listBytes, checkCurrent = f
   }
   const latest = readIssuedPublication(db, identity, head.head);
   if (latest.r.scope !== list.scopeId)
-    throw new Error('Archived publication: the archived head belongs to a different scope');
+    throw new RecordIntegrityError('Archived publication: the archived head belongs to a different scope');
   const pending = { filedListDigest, filedAssessment, archivedStatus, state: 'OFFICIAL_REVIEW_REQUIRED' };
   if (latest.cut.purpose !== 'FINAL_RESULTS') return { ...pending, reason: 'ARCHIVED_HEAD_IS_NOT_FINAL' };
   const latestRows = teamPapers && readQualificationRows(reportLines(candidateChunks(db, latest.r.job)));
