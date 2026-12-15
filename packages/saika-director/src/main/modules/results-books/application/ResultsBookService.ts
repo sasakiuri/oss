@@ -19,6 +19,7 @@ import {
   type ResultsBookDocumentFormat,
   type ResultsBookExportResult,
 } from './IResultsBookDocumentExporter';
+import type { ChampionshipOfficials } from './ChampionshipOfficials';
 import { publicResultsBookContent } from '../domain/publicResultsBookContent';
 import type { IResultsBookRepository } from '../domain/IResultsBookRepository';
 import type {
@@ -37,7 +38,6 @@ import {
   recordClaimStatus,
   requiredResultsBookSigners,
   signerAppointmentsCurrent,
-  type ChampionshipOfficialRole,
   type RecordCode,
   type RecordResultBasis,
 } from '../domain/ResultsBookPolicy';
@@ -52,6 +52,7 @@ interface BookCertificationInput {
 export class ResultsBookService {
   constructor(
     private readonly repository: IResultsBookRepository,
+    private readonly officials: Pick<ChampionshipOfficials, 'entries' | 'active'>,
     private readonly source: IResultsBookSource,
     private readonly files: ArchiveFileGateway,
     private readonly documentExporter: IResultsBookDocumentExporter,
@@ -59,62 +60,6 @@ export class ResultsBookService {
     private readonly publicationChanged: (championshipId: string, bookId: string) => void,
     private readonly now: () => Date = () => new Date(),
   ) {}
-
-  appointOfficial(input: {
-    championshipId: string;
-    role: ChampionshipOfficialRole;
-    officialName: string;
-    organization?: string;
-    statement: string;
-    recordedBy: string;
-    officialActorId?: string;
-  }): void {
-    const account = input.officialActorId ? this.signing.resolveAccount(input.officialActorId) : null;
-    const officialName = account?.name ?? requiredText(input.officialName, 'officialName');
-    const active = activeChampionshipOfficials(this.repository.findOfficialEntries(input.championshipId));
-    if (
-      active.some(
-        (entry) =>
-          entry.role === input.role &&
-          (entry.officialName === officialName || (account && entry.officialActorId === account.id)),
-      )
-    ) {
-      throw new Error('This official already has an active appointment in that role');
-    }
-    this.repository.appendOfficialEntry({
-      id: crypto.randomUUID(),
-      championshipId: input.championshipId,
-      operation: 'APPOINT',
-      role: input.role,
-      officialName,
-      officialActorId: account?.id ?? null,
-      organization: optionalText(input.organization),
-      statement: requiredText(input.statement, 'statement'),
-      recordedBy: requiredText(input.recordedBy, 'recordedBy'),
-      recordedAt: this.now(),
-      reversesEntryId: null,
-    });
-  }
-
-  revokeOfficial(input: {
-    championshipId: string;
-    appointmentId: string;
-    statement: string;
-    recordedBy: string;
-  }): void {
-    const entries = this.repository.findOfficialEntries(input.championshipId);
-    const appointment = activeChampionshipOfficials(entries).find((entry) => entry.id === input.appointmentId);
-    if (!appointment) throw new Error('The selected official appointment is not active');
-    this.repository.appendOfficialEntry({
-      ...appointment,
-      id: crypto.randomUUID(),
-      operation: 'REVOKE',
-      statement: requiredText(input.statement, 'statement'),
-      recordedBy: requiredText(input.recordedBy, 'recordedBy'),
-      recordedAt: this.now(),
-      reversesEntryId: appointment.id,
-    });
-  }
 
   createRecordClaim(input: {
     championshipId: string;
@@ -187,9 +132,7 @@ export class ResultsBookService {
     const status = recordClaimStatus(entries);
     assertRecordTransition(status, input.type);
     if (input.type === 'TD_CONFIRMED') {
-      const appointment = activeChampionshipOfficials(this.repository.findOfficialEntries(input.championshipId)).find(
-        (entry) => entry.id === input.appointmentId,
-      );
+      const appointment = this.officials.active(input.championshipId).find((entry) => entry.id === input.appointmentId);
       if (!appointment || appointment.role !== 'TECHNICAL_DELEGATE') {
         throw new Error('An active Technical Delegate appointment must confirm the record report');
       }
@@ -218,7 +161,7 @@ export class ResultsBookService {
   generateBook(championshipId: string, createdBy: string): void {
     const id = crypto.randomUUID();
     this.repository.reserveBook(id, championshipId, requiredText(createdBy, 'createdBy'), this.now());
-    const officialEntries = this.repository.findOfficialEntries(championshipId);
+    const officialEntries = this.officials.entries(championshipId);
     const officials = activeChampionshipOfficials(officialEntries);
     const { verified: claims, unresolved } = this.classifyBookClaims(championshipId);
     const built = this.source.build(championshipId, officialEntries, claims);
@@ -270,7 +213,7 @@ export class ResultsBookService {
       throw new Error('A certified Results Book cannot receive more signatures');
     const signer = book.requiredSigners.find((item) => item.appointmentId === input.appointmentId);
     if (!signer) throw new Error('This appointment is not an authorized signer for this Results Book version');
-    const active = activeChampionshipOfficials(this.repository.findOfficialEntries(input.championshipId));
+    const active = this.officials.active(input.championshipId);
     if (!active.some((entry) => entry.id === signer.appointmentId)) {
       throw new Error('The selected signer appointment is no longer active; generate a revised Results Book');
     }
@@ -370,12 +313,12 @@ export class ResultsBookService {
     }
     const current = this.source.build(
       input.championshipId,
-      this.repository.findOfficialEntries(input.championshipId),
+      this.officials.entries(input.championshipId),
       claims.verified,
     );
-    const currentSigners = activeChampionshipOfficials(
-      this.repository.findOfficialEntries(input.championshipId),
-    ).filter((entry) => isResultsBookCertifier(entry.role));
+    const currentSigners = this.officials
+      .active(input.championshipId)
+      .filter((entry) => isResultsBookCertifier(entry.role));
     if (!signerAppointmentsCurrent(book, currentSigners)) {
       throw new Error('Official appointments changed; generate and sign a new Results Book version');
     }

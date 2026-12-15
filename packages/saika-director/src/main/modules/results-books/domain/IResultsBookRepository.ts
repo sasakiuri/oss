@@ -9,7 +9,6 @@ import type {
 } from '@/shared/ipc/contracts';
 
 import type {
-  ChampionshipOfficialEntry,
   RecordClaim,
   RecordClaimEntry,
   ResultsBookFinalization,
@@ -23,8 +22,6 @@ export type ResultsBookExportOutcome =
   { status: 'FAILED'; error: string } | { status: 'SUCCEEDED'; sha256: string } | { status: 'CANCELLED' };
 
 export interface IResultsBookRepository {
-  appendOfficialEntry(entry: ChampionshipOfficialEntry): void;
-  findOfficialEntries(championshipId: string): ChampionshipOfficialEntry[];
   appendRecordClaim(claim: RecordClaim): void;
   appendRecordClaimEntry(entry: RecordClaimEntry): void;
   findRecordClaims(championshipId: string): RecordClaim[];

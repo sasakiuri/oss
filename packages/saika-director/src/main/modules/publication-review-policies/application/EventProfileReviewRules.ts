@@ -11,7 +11,7 @@ import type { Event, IEventRepository } from '@/main/modules/championship';
 import {
   activeChampionshipOfficials,
   isResultsBookCertifier,
-  type IResultsBookRepository,
+  type IChampionshipOfficialLedger,
 } from '@/main/modules/results-books';
 import type { ResultScope } from '@/shared/ipc/contracts';
 
@@ -43,7 +43,7 @@ export interface ProfileReviewFiles {
 export class EventProfileReviewRules implements EventProfileReview {
   constructor(
     private readonly events: Pick<IEventRepository, 'findById'>,
-    private readonly appointments: Pick<IResultsBookRepository, 'findOfficialEntries'>,
+    private readonly appointments: Pick<IChampionshipOfficialLedger, 'findOfficialEntries'>,
     private readonly files: ProfileReviewFiles,
   ) {}
 
