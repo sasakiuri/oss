@@ -4,6 +4,7 @@ import { access, copyFile, mkdir, writeFile } from 'node:fs/promises';
 import remarkStringify from 'remark-stringify';
 import { visit } from 'unist-util-visit';
 
+import { bookAnchors } from '../src/entities/document/book-anchors';
 import { codeMeta, diagramFormats } from '../src/entities/document/code-meta';
 import { resolveDocLink, siteLinkUrl } from '../src/entities/document/links';
 import { markdownParser } from '../src/entities/document/parse';
@@ -14,13 +15,13 @@ import { readDocumentCatalog } from './lib/document-catalog';
 const directory = 'dist/docs';
 await mkdir(`${directory}/diagrams`, { recursive: true });
 const documents = await readDocumentCatalog();
-const prefixes = new Map(documents.map((doc, index) => [doc.href, `chapter-${index}`]));
+const anchors = bookAnchors(documents.map((doc) => doc.href));
 const processor = markdownParser().use(remarkStringify);
 const chapters: string[] = [];
 const images = new Set<string>();
 for (const document of documents) {
   const tree = processor.parse(document.markdown);
-  const prefix = prefixes.get(document.href)!;
+  const prefix = anchors.chapter(document.href)!;
   const headings = document.headings.values();
   visit(tree, (node, index, parent) => {
     if (node.type === 'code' && parent && index !== undefined && diagramFormats.has(codeMeta(node).language)) {
@@ -30,12 +31,12 @@ for (const document of documents) {
     }
     if (node.type === 'heading') {
       // Pandoc attributes are kept as raw inline HTML then restored after Markdown serialization.
-      node.children.push({ type: 'html', value: ` {#${prefix}-${headings.next().value!.id}}` });
+      node.children.push({ type: 'html', value: ` {#${anchors.heading(prefix, headings.next().value!.id)}}` });
     }
     if (node.type === 'link' || node.type === 'definition') {
       const url = siteLinkUrl(resolveDocLink(node.url, document.sourcePath), document.href);
-      const target = url && prefixes.get(url.pathname);
-      if (url && target) node.url = `#${target}${url.hash ? '-' + decodeURIComponent(url.hash.slice(1)) : ''}`;
+      const target = url && anchors.link(url.pathname, url.hash);
+      if (target) node.url = target;
     }
   });
   chapters.push(`[]{#${prefix}}\n\n${processor.stringify(tree)}`);

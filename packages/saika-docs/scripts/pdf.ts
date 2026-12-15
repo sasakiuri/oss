@@ -4,7 +4,10 @@ import { rm, mkdir, readFile, writeFile } from 'node:fs/promises';
 
 import { chromium } from '@playwright/test';
 
+import { bookAnchors } from '../src/entities/document/book-anchors';
+
 import { diagramAssetStem, sourceIdentity } from './lib/artifact.mjs';
+import { readDocumentCatalog } from './lib/document-catalog';
 import { startServer } from './server.mjs';
 
 const server = await startServer(5182);
@@ -50,20 +53,40 @@ try {
       .nth(index)
       .screenshot({ path: `${output}/${diagram.assetStem}.png` });
   }
-  await page.evaluate(() => {
+  // Chapters, heading IDs and internal links follow the anchors the Pandoc book uses.
+  const anchors = bookAnchors((await readDocumentCatalog()).map((doc) => doc.href));
+  const printed = await page.evaluate(() => ({
+    sections: [...document.querySelectorAll<HTMLElement>('[data-document-href]')].map((section) => ({
+      href: section.dataset.documentHref ?? '',
+      ids: [...section.querySelectorAll('[id]')]
+        .filter((element) => !element.closest('svg'))
+        .map((element) => element.id),
+    })),
+    links: [...document.querySelectorAll<HTMLAnchorElement>('.print-book a[href]')].map((link) => link.href),
+  }));
+  const origin = new URL(server.url).origin;
+  const plan = {
+    sections: printed.sections.map(({ href, ids }) => {
+      const chapter = anchors.chapter(href);
+      if (!chapter) throw new Error(`The printed document ${href} is not in the document catalog`);
+      return { id: chapter, ids: ids.map((id) => anchors.heading(chapter, id)) };
+    }),
+    links: printed.links.map((href) => {
+      const url = new URL(href);
+      return (url.origin === origin && anchors.link(url.pathname, url.hash)) || null;
+    }),
+  };
+  await page.evaluate((book) => {
     const sections = [...document.querySelectorAll<HTMLElement>('[data-document-href]')];
-    const targets = new Map(sections.map((section, index) => [section.dataset.documentHref, `chapter-${index}`]));
-    for (const section of sections) {
-      const prefix = targets.get(section.dataset.documentHref)!;
-      section.id = prefix;
-      for (const element of section.querySelectorAll('[id]'))
-        if (!element.closest('svg')) element.id = `${prefix}-${element.id}`;
+    for (const [index, section] of sections.entries()) {
+      const planned = book.sections[index]!;
+      const elements = [...section.querySelectorAll('[id]')].filter((element) => !element.closest('svg'));
+      section.id = planned.id;
+      for (const [position, element] of elements.entries()) element.id = planned.ids[position]!;
     }
-    for (const link of document.querySelectorAll<HTMLAnchorElement>('.print-book a[href]')) {
-      const url = new URL(link.href, location.href);
-      const target = targets.get(url.pathname);
-      if (url.origin === location.origin && target)
-        link.setAttribute('href', `#${target}${url.hash ? `-${decodeURIComponent(url.hash.slice(1))}` : ''}`);
+    for (const [index, link] of [...document.querySelectorAll<HTMLAnchorElement>('.print-book a[href]')].entries()) {
+      const target = book.links[index];
+      if (target) link.setAttribute('href', target);
     }
     const toc = document.createElement('ol');
     for (const section of sections) {
@@ -75,7 +98,7 @@ try {
       toc.append(item);
     }
     document.querySelector('.print-book')?.insertBefore(toc, sections[0]!);
-  });
+  }, plan);
   // Embed CSS, fonts and diagrams so the HTML artifact has no server dependency.
   const css: string[] = [];
   for (const href of await page
