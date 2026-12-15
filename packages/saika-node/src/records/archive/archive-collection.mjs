@@ -3,13 +3,30 @@ import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { hasTable } from '../../ledger/ledger-transaction.mjs';
 import { authorityPayloadDigest } from '../../procedure-validation.mjs';
-import { isMalformedWireDocument, RecordIntegrityError, validateRecord } from '../../wire.mjs';
+import { ApiError, isMalformedWireDocument, RecordIntegrityError, validateRecord } from '../../wire.mjs';
 import { BlobStore, wireDocumentBytes } from '../evidence/blob-store.mjs';
 
 import { archiveRecoveryRequest } from './archive-sequence-ranges.mjs';
 
 const planType = 'application/vnd.saika.collection-plan+json';
 const recordType = 'application/vnd.saika.capture-record+json';
+
+/**
+ * Runs `read` on a collection plan registered for a scheduled run, inside a live command or read. A registered
+ * plan that no longer reads as filed is refused with 409 COLLECTION_PLAN_REVIEW_REQUIRED.
+ * @template T
+ * @param {() => T} read
+ * @returns {T}
+ */
+export function readRegisteredPlan(read) {
+  try {
+    return read();
+  } catch (error) {
+    if (error instanceof RecordIntegrityError)
+      throw new ApiError(409, 'COLLECTION_PLAN_REVIEW_REQUIRED', error.message);
+    throw error;
+  }
+}
 
 /** Resolves the immutable filing and validates its original collection plan. */
 export function readCollectionPlan(db, { workspaceId, meetId }, { caseId, planDigest }) {
