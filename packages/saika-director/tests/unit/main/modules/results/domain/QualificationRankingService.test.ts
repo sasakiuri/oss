@@ -14,8 +14,9 @@ function projected(
   lastSeries: number,
   innerTenCount: number | null,
   entryStatus: ParticipantEntryStatus = 'COMPETING',
+  firstSeriesDrop = 0,
 ) {
-  const series = [190 - lastSeries, 100, 100, 100, 100, lastSeries];
+  const series = [190 - lastSeries - firstSeriesDrop, 100, 100, 100, 100, lastSeries];
   const shots = series.flatMap((score) => Array.from({ length: 10 }, (_, index) => (index < score - 90 ? 10 : 9)));
   let remaining = innerTenCount ?? 0;
   const evidence = shots.map((ringScore, index) => ({
@@ -31,7 +32,7 @@ function projected(
     ParticipantId.create(crypto.randomUUID()),
     name,
     'Team',
-    590,
+    590 - firstSeriesDrop,
     series,
     shots,
     1,
@@ -46,7 +47,7 @@ function projected(
     source,
     new ScoringDecisionProjector().project(
       {
-        totalScoreX10: 5900,
+        totalScoreX10: (590 - firstSeriesDrop) * 10,
         seriesScoresX10: series.map((score) => score * 10),
         shotsX10: shots.map((score) => score * 10),
         shotsPerSeries: 10,
@@ -102,5 +103,24 @@ describe('QualificationRankingService', () => {
       ['Baker', 3],
     ]);
     expect(reconciled.every((item) => item.issues.length === 0)).toBe(true);
+  });
+
+  it('shares a rank inside a decided group and starts the next score group after all of it', () => {
+    const ranked = new QualificationRankingService().calculateRankings([
+      projected('Lower', 100, 10, 'COMPETING', 1),
+      projected('Baker', 90, 20),
+      projected('Clark', 100, 10),
+      projected('Adams', 90, 20),
+      projected('Uncertain', 95, null, 'COMPETING', 2),
+      projected('Provisional', 100, 10, 'COMPETING', 2),
+    ]);
+    expect(ranked.map((item) => [item.result.source.playerName, item.rank, item.issues.length > 0])).toEqual([
+      ['Adams', 1, false],
+      ['Baker', 1, false],
+      ['Clark', 3, false],
+      ['Lower', 4, false],
+      ['Provisional', 5, true],
+      ['Uncertain', 5, true],
+    ]);
   });
 });
