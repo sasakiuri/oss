@@ -293,8 +293,10 @@ Common additions touch a fixed set of places:
   golden tests (`tests/topics.test.ts`, `tests/commands.test.ts`). On Lane, add the
   action's policy to the handler table for its topic scope.
 - **Director MQTT command**: after the protocol row, add a method to the workflow
-  class in `mqtt/application/` that builds the payload with
-  `DirectorCommandPort.command(action, fields)` and takes one input object. Declare
+  class in `mqtt/application/` that takes one input object and builds the payload
+  with `DirectorCommandPort.command(action, fields)`. The port validates the payload
+  and sends it as built, so list the fields in schema order with texts already
+  trimmed. Declare
   it in `DirectorMqttService` with the queue it runs in, give it an IPC procedure
   whose input picks the command's fields from the protocol schema, and delegate to
   it in a `create*ControlHandlers` factory, whose `controlled` block applies the
