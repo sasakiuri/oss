@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: MIT
 import config from '@sasakiuri/eslint-config';
+import {
+  preloadRestrictedImports,
+  rendererRestrictedImports,
+  restrictImports,
+} from '@sasakiuri/eslint-config/electron';
 import testingLibrary from '@sasakiuri/eslint-config/testing-library';
 import vitest from '@sasakiuri/eslint-config/vitest';
 
@@ -10,6 +15,11 @@ export default [
   { ...testingLibrary, files: ['tests/renderer/**/*.test.{ts,tsx}'] },
   {
     files: ['src/renderer/**/*.{ts,tsx}'],
-    rules: { 'no-restricted-imports': ['error', { patterns: ['**/main/**', 'node:*', 'electron', '**/vista-node'] }] },
+    rules: {
+      'no-restricted-imports': restrictImports(rendererRestrictedImports, {
+        patterns: [{ group: ['**/main/**'], message: 'Renderers reach the main process through IPC.' }],
+      }),
+    },
   },
+  { files: ['src/preload/**/*.ts'], rules: { 'no-restricted-imports': restrictImports(preloadRestrictedImports) } },
 ];
