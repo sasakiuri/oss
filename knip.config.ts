@@ -59,6 +59,8 @@ const config: KnipConfig = {
         "vitest.mutation.config.ts",
         "playwright.config.ts",
         "scripts/**/*.{ts,mjs}",
+        // Type declarations that TypeScript reads for the plain Node helper scripts.
+        "scripts/**/*.d.mts",
         "test-runner-jest.config.cjs",
       ],
       // Independent Playwright installations can conflict when evaluated in Knip's process.
