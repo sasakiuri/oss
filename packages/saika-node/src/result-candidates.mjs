@@ -13,6 +13,10 @@ import { checkResultCases, reviewCases } from './result-case-review.mjs';
 import { venueBulletin } from './venue-bulletin.mjs';
 import { ApiError, problem, resourceRef, validateRecord } from './wire.mjs';
 
+// The renderer identity is the SHA-256 of these source files. Reservations and issued editions store it,
+// and rendering, certification and archive replay compare it. Any byte change to the hashed files, even
+// formatting or a comment, breaks queued jobs and the replay of issued editions. Tools that rewrite or
+// annotate sources must skip these files; tests/self-hashed-sources.test.mjs pins the digests.
 function rendererDigest(...files) {
   const hash = createHash('sha256');
   for (const file of files) hash.update(readFileSync(new URL(file, import.meta.url)));

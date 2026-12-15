@@ -1,0 +1,8 @@
+# Self-hashed sources: their bytes are stored digests. Never reformat them (see README, "Self-hashed source files").
+src/qualification-standings.mjs
+src/preliminary-standings.mjs
+src/venue-bulletin.mjs
+src/archived-result-inputs.mjs
+src/archive-map-worker.mjs
+src/archive-scope-review.mjs
+src/archive-observation-assessment.mjs
