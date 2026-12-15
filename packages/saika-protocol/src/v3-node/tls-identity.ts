@@ -11,11 +11,11 @@ export function checkClientCertificateTime(certificate: X509Certificate) {
   const now = Date.now();
   if (now >= Date.parse(certificate.validTo))
     throw new Error(
-      'The desk client certificate has expired. Renew the certificate and enroll the replacement before retrying.',
+      'The client certificate has expired. Renew the certificate and enroll the replacement before retrying.',
     );
   if (now < Date.parse(certificate.validFrom))
     throw new Error(
-      'The desk client certificate is not yet valid. Check the desk clock and the certificate start time.',
+      "The client certificate is not yet valid. Check this computer's clock and the certificate start time.",
     );
 }
 
@@ -27,7 +27,7 @@ export function peerCertificateTimeProblem(error: NodeJS.ErrnoException): Error 
     );
   if (error.code === 'CERT_NOT_YET_VALID')
     return new Error(
-      'The Node certificate or its issuing certificate is not yet valid. Check the desk clock and the certificate start time.',
+      "The Node certificate or its issuing certificate is not yet valid. Check this computer's clock and the certificate start time.",
       { cause: error },
     );
   if (
@@ -35,7 +35,7 @@ export function peerCertificateTimeProblem(error: NodeJS.ErrnoException): Error 
     error.code === 'ERR_SSL_TLSV1_ALERT_CERTIFICATE_EXPIRED'
   )
     return new Error(
-      'The Node rejected an expired desk client certificate chain. Renew the credentials and check the desk enrollment.',
+      'The Node rejected an expired client certificate chain. Renew the credentials and check the enrollment.',
       { cause: error },
     );
   return undefined;
