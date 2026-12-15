@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { isFiringPhase } from '@/main/domain/competitionTimer';
 import {
   PauseTimerCommandSchema,
   ResumeMatchCommandSchema,
@@ -131,7 +132,7 @@ export class RangeInterruptionCommands {
 
   private requireActiveFiringPhase(competitionId: string, operation: string): CompetitionStatePayload {
     const state = this.competitions.requireCompetition(competitionId);
-    if (state.phase !== 'SIGHTING' && state.phase !== 'MATCH') {
+    if (!isFiringPhase(state.phase)) {
       throw new Error(`Cannot ${operation} while competition ${competitionId} is in phase ${state.phase}`);
     }
     return state;

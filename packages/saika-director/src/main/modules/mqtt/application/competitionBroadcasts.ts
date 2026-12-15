@@ -4,6 +4,7 @@ import {
   MQTT_COMMAND_SCHEMAS,
   type MqttCommandActionOf,
 } from '@sasakiuri/saika-protocol/commands';
+import { isFiringPhase } from '@/main/domain/competitionTimer';
 import type { CompetitionPhase } from '@sasakiuri/saika-protocol/CompetitionState';
 import type { z } from 'zod';
 
@@ -38,9 +39,6 @@ const broadcastSchemas: {
 } = competitionCommandSchemas;
 
 type FiringBoundaryChange = Pick<FiringBoundarySignal, 'sourceAction' | 'phase' | 'transition' | 'occurredAt'>;
-
-const isFiringPhase = (phase: CompetitionPhase): phase is FiringCommandPhase =>
-  phase === 'SIGHTING' || phase === 'MATCH';
 
 const change = (
   sourceAction: FiringBoundaryChange['sourceAction'],
