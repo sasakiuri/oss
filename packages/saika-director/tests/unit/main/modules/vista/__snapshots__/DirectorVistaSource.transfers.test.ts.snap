@@ -1,0 +1,196 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Director Vista source > accepts the retired source assignment on the next catalog read after the transfer commits 1`] = `
+[
+  {
+    "snapshot": "cc5d1001edab9a47be6ecce38815b7b917831ebee20ec17847d6acc4466a0412",
+  },
+  {
+    "catalog": "b62b87ceecbd4ea823e0b3db266328a4e6e7d3c4cc286dab445cbb318e287972",
+  },
+  {
+    "catalog": "7f1f7734f202bed819267f86ac4f4de81482f6575360df8e80b4d2d05149eaef",
+  },
+  {
+    "snapshot": "3595eb009775304aec951dce7baf48d21b68677be97715f07fab2bd69ed99c16",
+  },
+  {
+    "catalog": "7f1f7734f202bed819267f86ac4f4de81482f6575360df8e80b4d2d05149eaef",
+  },
+  {
+    "snapshot": "3595eb009775304aec951dce7baf48d21b68677be97715f07fab2bd69ed99c16",
+  },
+  {
+    "snapshot": "f8a700beb1f3d4b3014e0182cb2a6246dcdc0e621645e7798ca92ff8a993dc03",
+  },
+  {
+    "rows": "f045ebfc52b91055356783a7646ffbd82fd9b9badc8c750e211ea80abc16556d",
+  },
+]
+`;
+
+exports[`Director Vista source > accepts the retired source assignment on the next snapshot read after the transfer commits 1`] = `
+[
+  {
+    "snapshot": "cc5d1001edab9a47be6ecce38815b7b917831ebee20ec17847d6acc4466a0412",
+  },
+  {
+    "catalog": "b62b87ceecbd4ea823e0b3db266328a4e6e7d3c4cc286dab445cbb318e287972",
+  },
+  {
+    "snapshot": "3595eb009775304aec951dce7baf48d21b68677be97715f07fab2bd69ed99c16",
+  },
+  {
+    "catalog": "7f1f7734f202bed819267f86ac4f4de81482f6575360df8e80b4d2d05149eaef",
+  },
+  {
+    "snapshot": "3595eb009775304aec951dce7baf48d21b68677be97715f07fab2bd69ed99c16",
+  },
+  {
+    "snapshot": "f8a700beb1f3d4b3014e0182cb2a6246dcdc0e621645e7798ca92ff8a993dc03",
+  },
+  {
+    "rows": "f045ebfc52b91055356783a7646ffbd82fd9b9badc8c750e211ea80abc16556d",
+  },
+]
+`;
+
+exports[`Director Vista source > merges history only after acknowledged reserve transfer and keeps participant/generation identity 1`] = `
+[
+  {
+    "snapshot": "1086d445c45d4adeb97ee4493938a97d00240ec36543d1129c11474d748edc75",
+  },
+  {
+    "snapshot": "c6f1c2b6448ad64143f1194d45122f364325df5f1bad22357ed699c9402e454c",
+  },
+  {
+    "rows": "d77ed995dd50bd9f9ad3170c90d260abf489c73308ebfbc1ca0aa5531ab9fe40",
+  },
+]
+`;
+
+exports[`Director Vista source > rejects reserve continuity when the saved activated evidence does not match 1`] = `
+[
+  {
+    "catalog": "b62b87ceecbd4ea823e0b3db266328a4e6e7d3c4cc286dab445cbb318e287972",
+  },
+  {
+    "snapshotError": "An unconfirmed Lane session replacement requires source synchronization",
+  },
+  {
+    "rows": "5648710f921bcae51dce9d19b05eb3c83f4d3a760cad5dacc9fac63b84abeeaa",
+  },
+]
+`;
+
+exports[`Director Vista source > rejects reserve continuity when the saved athlete evidence does not match 1`] = `
+[
+  {
+    "catalog": "b62b87ceecbd4ea823e0b3db266328a4e6e7d3c4cc286dab445cbb318e287972",
+  },
+  {
+    "snapshotError": "An unconfirmed Lane session replacement requires source synchronization",
+  },
+  {
+    "rows": "5648710f921bcae51dce9d19b05eb3c83f4d3a760cad5dacc9fac63b84abeeaa",
+  },
+]
+`;
+
+exports[`Director Vista source > rejects reserve continuity when the saved competition evidence does not match 1`] = `
+[
+  {
+    "catalog": "b62b87ceecbd4ea823e0b3db266328a4e6e7d3c4cc286dab445cbb318e287972",
+  },
+  {
+    "snapshotError": "An unconfirmed Lane session replacement requires source synchronization",
+  },
+  {
+    "rows": "5648710f921bcae51dce9d19b05eb3c83f4d3a760cad5dacc9fac63b84abeeaa",
+  },
+]
+`;
+
+exports[`Director Vista source > rejects reserve continuity when the saved destination Lane evidence does not match 1`] = `
+[
+  {
+    "catalog": "b62b87ceecbd4ea823e0b3db266328a4e6e7d3c4cc286dab445cbb318e287972",
+  },
+  {
+    "snapshotError": "An unconfirmed Lane session replacement requires source synchronization",
+  },
+  {
+    "rows": "5648710f921bcae51dce9d19b05eb3c83f4d3a760cad5dacc9fac63b84abeeaa",
+  },
+]
+`;
+
+exports[`Director Vista source > rejects reserve continuity when the saved digest evidence does not match 1`] = `
+[
+  {
+    "catalog": "b62b87ceecbd4ea823e0b3db266328a4e6e7d3c4cc286dab445cbb318e287972",
+  },
+  {
+    "snapshotError": "An unconfirmed Lane session replacement requires source synchronization",
+  },
+  {
+    "rows": "5648710f921bcae51dce9d19b05eb3c83f4d3a760cad5dacc9fac63b84abeeaa",
+  },
+]
+`;
+
+exports[`Director Vista source > rejects reserve continuity when the saved invalid JSON evidence does not match 1`] = `
+[
+  {
+    "catalog": "b62b87ceecbd4ea823e0b3db266328a4e6e7d3c4cc286dab445cbb318e287972",
+  },
+  {
+    "snapshotError": "An unconfirmed Lane session replacement requires source synchronization",
+  },
+  {
+    "rows": "5648710f921bcae51dce9d19b05eb3c83f4d3a760cad5dacc9fac63b84abeeaa",
+  },
+]
+`;
+
+exports[`Director Vista source > rejects reserve continuity when the saved prepared evidence does not match 1`] = `
+[
+  {
+    "catalog": "b62b87ceecbd4ea823e0b3db266328a4e6e7d3c4cc286dab445cbb318e287972",
+  },
+  {
+    "snapshotError": "An unconfirmed Lane session replacement requires source synchronization",
+  },
+  {
+    "rows": "5648710f921bcae51dce9d19b05eb3c83f4d3a760cad5dacc9fac63b84abeeaa",
+  },
+]
+`;
+
+exports[`Director Vista source > rejects reserve continuity when the saved session evidence does not match 1`] = `
+[
+  {
+    "catalog": "b62b87ceecbd4ea823e0b3db266328a4e6e7d3c4cc286dab445cbb318e287972",
+  },
+  {
+    "snapshotError": "An unconfirmed Lane session replacement requires source synchronization",
+  },
+  {
+    "rows": "5648710f921bcae51dce9d19b05eb3c83f4d3a760cad5dacc9fac63b84abeeaa",
+  },
+]
+`;
+
+exports[`Director Vista source > rejects reserve continuity when the saved source Lane evidence does not match 1`] = `
+[
+  {
+    "catalog": "b62b87ceecbd4ea823e0b3db266328a4e6e7d3c4cc286dab445cbb318e287972",
+  },
+  {
+    "snapshotError": "An unconfirmed Lane session replacement requires source synchronization",
+  },
+  {
+    "rows": "5648710f921bcae51dce9d19b05eb3c83f4d3a760cad5dacc9fac63b84abeeaa",
+  },
+]
+`;
