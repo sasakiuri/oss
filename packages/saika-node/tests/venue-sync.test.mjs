@@ -32,6 +32,7 @@ import { venueStatus } from '../src/venue-sync/status.mjs';
 import { decodeFrame, encodeFrame, readVenueConfig, streamId } from '../src/venue-sync/wire.mjs';
 
 import { httpsCall } from './support/node-harness.mjs';
+import { looseBits } from './support/signature-text.mjs';
 import { workDirectory } from './support/work-dir.mjs';
 
 const directory = () => workDirectory('venue');
@@ -1502,6 +1503,9 @@ test('verifies the independent Ed25519 wire vector with its typed envelope', () 
   };
   const decoded = decodeFrame(config, topic, Buffer.from(JSON.stringify(envelope)));
   assert.deepEqual(decoded.body, envelope.body);
+  // The signature is read exactly: another base64url text of the same bytes is refused.
+  const loose = { ...envelope, signature: looseBits(envelope.signature) };
+  assert.throws(() => decodeFrame(config, topic, Buffer.from(JSON.stringify(loose))), /Invalid venue signature/);
 });
 
 test('compares a rolled-back office sender with independently received case markers for the same origin', async (t) => {

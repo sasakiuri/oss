@@ -8,6 +8,7 @@ import test from 'node:test';
 
 import { enrollSharedSimulator, openSimulatorClaims, operateSimulatorRegistry } from '../src/simulator-registry.mjs';
 
+import { unpadded } from './support/signature-text.mjs';
 import { workDirectory } from './support/work-dir.mjs';
 
 function pair(t) {
@@ -112,4 +113,15 @@ test('a score file needs a confirmed assignment to the enrolled attempt and virt
   assert.equal(claims.owner(sample).segment.segmentId, payload.bindingSegment.segmentId);
   assert.throws(() => claims.owner({ ...sample, stationId: randomUUID() }), { code: 'SIMULATOR_BINDING_REQUIRED' });
   assert.equal(submit({ ...bind, commandId: randomUUID() }).code, 'SIMULATOR_BINDING_CONFLICT');
+});
+
+test('simulator requests and receipts accept any base64 text that decodes to their signatures', (t) => {
+  const { request, submit, apply, receive } = pair(t);
+  const { packet } = submit(request);
+  const check = apply({ ...packet, signature: unpadded(packet.signature) });
+  const issue = receive({ ...check, signature: unpadded(check.signature) });
+  assert.ok(issue.packet);
+  assert.throws(() => apply({ ...issue.packet, signature: unpadded(packet.signature) }), {
+    code: 'SIMULATOR_MESSAGE_UNVERIFIED',
+  });
 });

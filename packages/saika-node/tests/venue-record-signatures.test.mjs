@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: MIT
 // @ts-check
 import assert from 'node:assert/strict';
-import { generateKeyPairSync, randomUUID } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
+import { createPrivateKey, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
+import { canonicalWireValue } from '@sasakiuri/saika-protocol/v3/json';
+
 import { authorityPayloadDigest as digest } from '../src/procedure-validation.mjs';
 import { readVenueRecordKeys } from '../src/records/results/venue-record-signatures.mjs';
 
+import { looseBits, unpadded } from './support/signature-text.mjs';
 import { testDirectory } from './support/work-dir.mjs';
 
 test('issued orders and archived editions bind their issuer, owner generation, register and original manifest', (t) => {
@@ -65,6 +68,10 @@ test('issued orders and archived editions bind their issuer, owner generation, r
     status: 'DNS',
   });
   assert.equal(venue.verifyOrder(order).status, 'DNS');
+  // Orders and attestations read their base64url signature exactly.
+  assert.throws(() => venue.verifyOrder({ ...order, signature: looseBits(order.signature) }), {
+    code: 'VENUE_RECORD_SIGNATURE_INVALID',
+  });
   assert.throws(() => venue.verifyOrder({ ...order, status: 'DSQ' }), { code: 'VENUE_RECORD_SIGNATURE_INVALID' });
   assert.throws(() => venue.verifyOrder({ ...order, issuer: { ...office, epoch: id() } }), {
     code: 'ENTRY_ORDER_ISSUER_MISMATCH',
@@ -115,6 +122,9 @@ test('issued orders and archived editions bind their issuer, owner generation, r
   assert.throws(() => issuer.verifyEdition({ ...seal, confirmedByPersonId: id() }, record), {
     code: 'VENUE_RECORD_SIGNATURE_INVALID',
   });
+  assert.throws(() => issuer.verifyEdition({ ...seal, signature: looseBits(seal.signature) }, record), {
+    code: 'VENUE_RECORD_SIGNATURE_INVALID',
+  });
   assert.throws(() => venue.attest({ ...record, resultOwner: office }), { code: 'VENUE_OWNER_ATTESTATION_MISMATCH' });
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
@@ -124,4 +134,34 @@ test('issued orders and archived editions bind their issuer, owner generation, r
   const changed = { ...peer(owner), publicKeyFile: peer(replacement).publicKeyFile };
   assert.throws(() => load(office, { owners: [changed] }).bind(db), /different signing key/);
   load(office, { owners: [{ ...changed, epoch: id() }] }).bind(db);
+});
+
+test('a source index is signed in base64 by its enrolled route and read exactly', (t) => {
+  const directory = testDirectory(t, 'source-index-signers');
+  const pair = generateKeyPairSync('ed25519');
+  const office = { nodeId: randomUUID(), epoch: randomUUID() },
+    route = { nodeId: randomUUID(), epoch: randomUUID() };
+  writeFileSync(join(directory, 'office.key'), pair.privateKey.export({ type: 'pkcs8', format: 'pem' }));
+  const routePair = generateKeyPairSync('ed25519');
+  writeFileSync(join(directory, 'route.pub'), routePair.publicKey.export({ type: 'spki', format: 'pem' }));
+  const keys = readVenueRecordKeys(directory, {
+    nodeId: office.nodeId,
+    ownerEpoch: office.epoch,
+    venueRecordExchange: { signingKeyFile: 'office.key', owners: [{ ...route, publicKeyFile: 'route.pub' }] },
+  });
+  const document = { routeId: route.nodeId, routeEpoch: route.epoch, documentDigest: digest('original') };
+  const framed = canonicalWireValue({ domain: 'saika.archived-results.v1/ArchivedSourceIndex', value: document });
+  const signature = sign(null, framed, routePair.privateKey).toString('base64');
+  keys.verifySourceIndex({ document, signature });
+  const invalid = { code: 'ARCHIVE_SOURCE_INDEX_SIGNATURE_INVALID' };
+  assert.throws(() => keys.verifySourceIndex({ document, signature: unpadded(signature) }), invalid);
+  assert.throws(
+    () => keys.verifySourceIndex({ document, signature: Buffer.from(signature, 'base64').toString('base64url') }),
+    invalid,
+  );
+  const other = sign(null, framed, createPrivateKey(readFileSync(join(directory, 'office.key')))).toString('base64');
+  assert.throws(() => keys.verifySourceIndex({ document, signature: other }), invalid);
+  assert.throws(() => keys.verifySourceIndex({ document: { ...document, routeEpoch: randomUUID() }, signature }), {
+    code: 'ARCHIVE_SOURCE_INDEX_AUTHORITY_REQUIRED',
+  });
 });
