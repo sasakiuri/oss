@@ -3,9 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   OperationalProfileService,
   booleanOperationalSetting,
-  type OperationalMode,
   type OperationalSettingTarget,
 } from '@/main/modules/operational-profiles';
+import type { OperationalMode } from '@/shared/ipc/contracts/operationalSettings.schema';
 
 function harness() {
   const state: Record<string, OperationalMode> = { relay: 'ADVISORY', inspection: 'ADVISORY' };

@@ -1,4 +1,4 @@
-import type { OperationalMode } from './OperationalProfileService';
+import type { OperationalMode } from '@/shared/ipc/contracts/operationalSettings.schema';
 import type { OperationalProfilePreset } from './OperationalProfilePreset';
 
 /** The operational settings Director installs; presets and setting targets name them by these ids. */
