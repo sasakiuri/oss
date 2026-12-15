@@ -19,7 +19,7 @@ import {
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { DatabaseSync, backup } from 'node:sqlite';
 import { pipeline } from 'node:stream/promises';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual, parseArgs, promisify } from 'node:util';
 
 import { readClerkAttribution } from '@sasakiuri/saika-protocol/v3/clerk-attribution';
@@ -40,7 +40,7 @@ import { inspectResultCopy, inspectVenueReturn } from './archive-result-copy.mjs
 import { checkArchivedSelection, draftArchivedSelection } from './archive-selection.mjs';
 import { readArchivedOrigin } from './archive-venue-origin.mjs';
 import { readArchivedSelectionWithdrawal } from './filed-selection-withdrawal.mjs';
-import { checkLedgerFile, inspectLedger, verifyLedgerIntegrity } from './ledger-format.mjs';
+import { checkLedgerFile, inspectLedger, openLedgerReader, verifyLedgerIntegrity } from './ledger-format.mjs';
 import { localLedgerPath } from './ledger-location.mjs';
 import { readLegacyProtestRuling } from './legacy-protest-ruling.mjs';
 import { meetCaseDispositions } from './meet-case-dispositions.mjs';
@@ -192,12 +192,8 @@ function inspectDatabase(
   } = {},
 ) {
   // The snapshot is standalone and checkpointed. Immutable access also avoids creating WAL sidecars on read-only media.
-  const uri = pathToFileURL(file);
-  uri.searchParams.set('immutable', '1');
-  uri.searchParams.set('mode', 'ro');
-  const db = new DatabaseSync(uri.href, { readOnly: true });
+  const db = openLedgerReader(file, { immutable: true });
   try {
-    db.exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON');
     const identity = inspectLedger(db);
     verifyLedgerIntegrity(db);
     const schema = db.prepare('SELECT type,name,tbl_name,sql FROM sqlite_schema ORDER BY type,name').all();
@@ -425,10 +421,10 @@ export async function createArchive(database, destination) {
   const source = localLedgerPath(database);
   return publishDirectory(destination, 'snapshot', async (stage) => {
     const target = join(stage, databaseName);
-    const live = new DatabaseSync(source, { readOnly: true });
+    const live = openLedgerReader(source);
     let runtime;
     try {
-      live.exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; PRAGMA busy_timeout=5000');
+      live.exec('PRAGMA busy_timeout=5000');
       inspectLedger(live);
       runtime = sqliteRuntime(live);
       await backup(live, target);

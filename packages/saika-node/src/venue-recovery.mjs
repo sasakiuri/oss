@@ -2,15 +2,14 @@
 import { sign, verify } from 'node:crypto';
 import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 
 import { canonicalWireValue as canonical, parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { readArchivedOrigin } from './archive-venue-origin.mjs';
 import { restoreArchive } from './archive.mjs';
-import { checkLedgerFile, inspectLedger, openLedger } from './ledger-format.mjs';
+import { checkLedgerFile, inspectLedger, openLedger, openLedgerReader } from './ledger-format.mjs';
 import { localLedgerPath } from './ledger-location.mjs';
 import { readLocalRecord } from './office-client.mjs';
 import { VenueStore } from './venue-sync/store.mjs';
@@ -149,11 +148,8 @@ export async function recoverReceivedPrefix(config, peer, archive, archiveSha256
   try {
     const held = join(temp, 'copy');
     await restoreArchive(archive, held, archiveSha256);
-    const uri = pathToFileURL(join(held, 'recovery', 'ledger.sqlite3'));
-    uri.search = '?immutable=1&mode=ro';
-    const source = new DatabaseSync(uri.href, { readOnly: true });
+    const source = openLedgerReader(join(held, 'recovery', 'ledger.sqlite3'), { immutable: true });
     try {
-      source.exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON');
       return openRegistered(config, peer, (store) => importVerifiedPrefix(store, source, peer, archiveSha256));
     } finally {
       source.close();
