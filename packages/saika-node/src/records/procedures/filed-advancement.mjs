@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 import { readNativePublicationHead } from '../../publication-source.mjs';
-import { ApiError, RecordIntegrityError } from '../../wire.mjs';
+import { ApiError, RecordIntegrityError, requireValue } from '../../wire.mjs';
 import { draftArchivedSelection } from '../archive/archive-selection.mjs';
 import { isApplied, isCurrentDecision, isUnstayed, procedureRecord } from '../cases/procedure-records.mjs';
 
-import { recordCommand, requireRecord, requireValue, saveRecord, unresolvedConflict } from './procedure-case.mjs';
+import { recordCommand, requireRecord, saveRecord, unresolvedConflict } from './procedure-case.mjs';
 import { procedureContext } from './procedure-context.mjs';
 import { activeAppointment, officialAppointments } from './procedure-mandates.mjs';
 

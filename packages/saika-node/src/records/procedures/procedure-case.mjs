@@ -5,7 +5,7 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs';
-import { ApiError } from '../../wire.mjs';
+import { requireValue } from '../../wire.mjs';
 import { filedReceipt } from '../cases/case-receipts.mjs';
 import {
   appendCaseChange,
@@ -19,9 +19,6 @@ import {
   saveProcedureRecord,
 } from '../cases/procedure-records.mjs';
 
-export function requireValue(condition, code, status = 409) {
-  if (!condition) throw new ApiError(status, code);
-}
 export function distinct(ids) {
   return new Set(ids).size === ids.length;
 }

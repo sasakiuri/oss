@@ -4,18 +4,12 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { containsScope } from '../../procedure-validation.mjs';
 import { resolveIssuedProcedure, resolveManifestPolicy } from '../../rule-manifest.mjs';
-import { ApiError } from '../../wire.mjs';
+import { ApiError, requireValue } from '../../wire.mjs';
 import { citedAtFreeze } from '../cases/case-entries.mjs';
 
 import { checkAdmissionReview } from './appeal-admission.mjs';
 import { checkRemandProposal, releasedRuling } from './appeal-remand.mjs';
-import {
-  assignedCase,
-  hasDecisionBasis,
-  requireRecord,
-  requireValue,
-  requiresExternalClassification,
-} from './procedure-case.mjs';
+import { assignedCase, hasDecisionBasis, requireRecord, requiresExternalClassification } from './procedure-case.mjs';
 
 /** The appeal review as recorded with a decision and shown at the desk. */
 export function appealInformation({ review, correctionAuthority, standing, automaticStay }) {

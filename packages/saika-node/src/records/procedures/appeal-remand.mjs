@@ -4,13 +4,9 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { hasTable } from '../../ledger/ledger-transaction.mjs';
 import { containsScope } from '../../procedure-validation.mjs';
-import { ApiError } from '../../wire.mjs';
+import { requireValue } from '../../wire.mjs';
 import { filedReceipt } from '../cases/case-receipts.mjs';
 import { isReleased, latestCaseChange, procedureRecord } from '../cases/procedure-records.mjs';
-
-function requireRecord(value, code) {
-  if (!value) throw new ApiError(409, code);
-}
 
 export function filedRemand(db, workspace, caseId) {
   if (!hasTable(db, 'procedure_records')) return null;
@@ -35,14 +31,14 @@ export function releasedRemand(db, workspace, order) {
 export function checkRemandReceipt(db, workspace, filing) {
   const order = filedRemand(db, workspace, filing.caseId);
   if (!order && !filing.remandDecisionId) return;
-  requireRecord(
+  requireValue(
     order &&
       order.decisionId === filing.remandDecisionId &&
       order.caseKind === filing.caseKind &&
       isDeepStrictEqual(order.scope, filing.scope),
     'REMAND_FILING_MISMATCH',
   );
-  requireRecord(releasedRemand(db, workspace, order), 'REMAND_RELEASE_REQUIRED');
+  requireValue(releasedRemand(db, workspace, order), 'REMAND_RELEASE_REQUIRED');
 }
 
 export function checkRemandProposal(ctx, proposal, isFrozen) {
@@ -51,7 +47,7 @@ export function checkRemandProposal(ctx, proposal, isFrozen) {
     order = payload.remand,
     { appeal, current } = ctx,
     rule = appeal.remandRule;
-  requireRecord(
+  requireValue(
     appeal.sourceCurrent &&
       rule &&
       proposal.effects.length === 1 &&
@@ -74,7 +70,7 @@ export function checkRemandProposal(ctx, proposal, isFrozen) {
 export function reserveRehearing(db, workspace, ctx, decision, save) {
   const order = decision.proposal.effects[0].payload.remand;
   const { appeal, current } = ctx;
-  requireRecord(
+  requireValue(
     !filedRemand(db, workspace, order.rehearingCaseId) && !filedReceipt(db, workspace, order.rehearingCaseId),
     'REMAND_CASE_ID_IN_USE',
   );

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // The commands of a procedure official, one entry per operation, and the checks every case command passes first.
-import { validateRecord } from '../../wire.mjs';
+import { requireValue, validateRecord } from '../../wire.mjs';
 
 import { freezeCaseRecord, panelCommand } from './case-record.mjs';
 import { disposeCase, linkCases, routeCase } from './case-routing.mjs';
@@ -12,7 +12,6 @@ import {
   meritsReady,
   recordCommand,
   requireRecord,
-  requireValue,
   saveRecord,
   saveStatusRecord,
   unresolvedConflict,

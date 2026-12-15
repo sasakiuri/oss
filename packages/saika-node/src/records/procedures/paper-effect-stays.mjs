@@ -4,37 +4,35 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { authorityPayloadDigest as digest, containsScope } from '../../procedure-validation.mjs';
 import { resolveIssuedProcedure } from '../../rule-manifest.mjs';
-import { ApiError, resourceRef, validateRecord } from '../../wire.mjs';
+import { requireValue, resourceRef, validateRecord } from '../../wire.mjs';
 
 import {
   assignedCase,
   recordCommand,
   recordConfirmedApplication,
   requireRecord,
-  requireValue,
   saveNextRecord,
   saveRecord,
   saveStatusRecord,
   unresolvedConflict,
 } from './procedure-case.mjs';
 
-function check(condition, code, status = 409) {
-  if (!condition) throw new ApiError(status, code);
-}
-
 export function stayedEffects(orders) {
   return [...new Set(orders.flatMap((order) => order.effectIds))].sort();
 }
 
 export function applyPaperStay(orders, orderId, { status, effectIds, appealCaseId, stayOrderId, expiresAt }) {
-  check(expiresAt === null, 'TIMED_STAY_UNAVAILABLE');
-  check(appealCaseId && effectIds.length && new Set(effectIds).size === effectIds.length, 'STAY_EFFECTS_INVALID');
+  requireValue(expiresAt === null, 'TIMED_STAY_UNAVAILABLE');
+  requireValue(
+    appealCaseId && effectIds.length && new Set(effectIds).size === effectIds.length,
+    'STAY_EFFECTS_INVALID',
+  );
   if (status === 'STAY') {
-    check(!stayOrderId && !orders.some((order) => order.orderId === orderId), 'STAY_ORDER_MISMATCH');
+    requireValue(!stayOrderId && !orders.some((order) => order.orderId === orderId), 'STAY_ORDER_MISMATCH');
     return [...orders, { orderId, appealCaseId, effectIds: [...effectIds].sort() }];
   }
   const original = orders.find((order) => order.orderId === stayOrderId);
-  check(
+  requireValue(
     status === 'LIFT' &&
       original?.appealCaseId === appealCaseId &&
       effectIds.every((id) => original.effectIds.includes(id)),
@@ -69,7 +67,7 @@ export function reconcilePaperStay({
     { target } = effect;
   const receipt = cmd.payload.receipt,
     request = receipt ?? cmd.payload;
-  check(
+  requireValue(
     current.decisionHeadId === decisionId &&
       current.lifecycle === 'DECIDED' &&
       current.admissibility === 'ADMISSIBLE' &&
@@ -86,7 +84,7 @@ export function reconcilePaperStay({
     'DECISION_NOT_CURRENT',
   );
   if (receipt) {
-    check(
+    requireValue(
       actor.stayOwner?.nodeId === target.ownerNodeId && actor.stayOwner.epoch === target.ownerEpoch,
       'TARGET_OWNER_MANDATE_REQUIRED',
       403,
@@ -106,15 +104,15 @@ export function reconcilePaperStay({
       resultingRevision: next,
       evidenceRefs: receipt.evidenceRefs,
     });
-    check(isDeepStrictEqual(expected, receipt) && receipt.evidenceRefs.length, 'APPLICATION_RECEIPT_MISMATCH');
+    requireValue(isDeepStrictEqual(expected, receipt) && receipt.evidenceRefs.length, 'APPLICATION_RECEIPT_MISMATCH');
     if (outbox.stayReceiptId) {
-      check(
+      requireValue(
         isDeepStrictEqual(get('application-receipts', outbox.stayReceiptId), receipt),
         'APPLICATION_RECEIPT_CONFLICT',
       );
       return resourceRef('application-receipts', outbox.stayReceiptId);
     }
-    check(
+    requireValue(
       sourceStatus.statusRevision === target.expectedRevision &&
         outbox.applicationState === 'PENDING' &&
         status.effectStatus === 'PENDING',
@@ -128,13 +126,13 @@ export function reconcilePaperStay({
     return save('application-receipts', cmd.commandId, 1, receipt);
   }
   const id = outbox.stayReceiptId;
-  check(
+  requireValue(
     id && isDeepStrictEqual(cmd.payload.receiptIds, [id]) && get('application-receipts', id).decisionId === decisionId,
     'APPLICATION_RECEIPT_SET_MISMATCH',
   );
   if (status.effectStatus === 'APPLIED' && outbox.applicationState === 'APPLIED')
     return resourceRef('decision-status', decisionId);
-  check(outbox.applicationState === 'PENDING' && status.effectStatus === 'PENDING', 'APPLICATION_STATUS_STALE');
+  requireValue(outbox.applicationState === 'PENDING' && status.effectStatus === 'PENDING', 'APPLICATION_STATUS_STALE');
   recordActor();
   return recordConfirmedApplication({ saveNext, saveStatus }, decisionId, outbox, status, [id], {
     pendingTargetIds: [],

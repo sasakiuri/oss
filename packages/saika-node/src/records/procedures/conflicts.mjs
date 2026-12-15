@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Conflict declarations of appointed officials and their resolution.
 import { containsScope } from '../../procedure-validation.mjs';
-import { resourceRef } from '../../wire.mjs';
+import { requireValue, resourceRef } from '../../wire.mjs';
 
-import { changeCase, requireValue } from './procedure-case.mjs';
+import { changeCase } from './procedure-case.mjs';
 import { activeAppointment, officialAppointments } from './procedure-mandates.mjs';
 
 /** RecordConflictDeclaration and ResolveConflictDeclaration. */

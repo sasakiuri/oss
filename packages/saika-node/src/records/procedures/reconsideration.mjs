@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { authorityPayloadDigest as digest, receiptScopeKey } from '../../procedure-validation.mjs';
 import { resolveIssuedProcedure } from '../../rule-manifest.mjs';
-import { ApiError, resourceRef, validateRecord } from '../../wire.mjs';
+import { requireValue, resourceRef, validateRecord } from '../../wire.mjs';
 
 import {
   assignedCase,
@@ -14,16 +14,11 @@ import {
   recordCommand,
   recordConfirmedApplication,
   requireRecord,
-  requireValue,
   saveNextRecord,
   saveRecord,
   saveStatusRecord,
   unresolvedConflict,
 } from './procedure-case.mjs';
-
-function check(value, code, status = 409) {
-  if (!value) throw new ApiError(status, code);
-}
 
 export function applyReconsideration({
   cmd,
@@ -55,7 +50,7 @@ export function applyReconsideration({
   const targetSetDigest = digest(proposal.affectedTargets);
   const resultRevision = String(BigInt(target.expectedRevision) + 1n);
   const req = receipt ?? cmd.payload;
-  check(
+  requireValue(
     current.lifecycle === 'DECIDED' &&
       current.admissibility === 'ADMISSIBLE' &&
       current.decisionHeadId === decisionId &&
@@ -72,7 +67,7 @@ export function applyReconsideration({
     'DECISION_NOT_CURRENT',
   );
   if (receipt) {
-    check(
+    requireValue(
       actor.reconsiderationOwner?.nodeId === target.ownerNodeId &&
         actor.reconsiderationOwner.epoch === target.ownerEpoch,
       'TARGET_OWNER_MANDATE_REQUIRED',
@@ -92,15 +87,15 @@ export function applyReconsideration({
       resultingRevision: resultRevision,
       evidenceRefs: receipt.evidenceRefs,
     });
-    check(isDeepStrictEqual(expected, receipt), 'APPLICATION_RECEIPT_MISMATCH');
+    requireValue(isDeepStrictEqual(expected, receipt), 'APPLICATION_RECEIPT_MISMATCH');
     if (outbox.reconsiderationReceiptId) {
-      check(
+      requireValue(
         isDeepStrictEqual(get('application-receipts', outbox.reconsiderationReceiptId), receipt),
         'APPLICATION_RECEIPT_CONFLICT',
       );
       return resourceRef('application-receipts', outbox.reconsiderationReceiptId);
     }
-    check(
+    requireValue(
       source.caseRevision === target.expectedRevision &&
         !source.reconsideration &&
         source.decisionHeadId === original.decisionId &&
@@ -108,7 +103,7 @@ export function applyReconsideration({
         status.effectStatus === 'PENDING',
       'TARGET_REVISION_STALE',
     );
-    check(receipt.evidenceRefs.length > 0, 'APPLICATION_EVIDENCE_REQUIRED');
+    requireValue(receipt.evidenceRefs.length > 0, 'APPLICATION_EVIDENCE_REQUIRED');
     for (const ref of receipt.evidenceRefs) verifyEvidence(ref);
     recordActor();
     reopen(basis);
@@ -116,8 +111,8 @@ export function applyReconsideration({
     return save('application-receipts', cmd.commandId, 1, receipt);
   }
   const receiptId = outbox.reconsiderationReceiptId;
-  check(receiptId && isDeepStrictEqual(cmd.payload.receiptIds, [receiptId]), 'APPLICATION_RECEIPT_SET_MISMATCH');
-  check(
+  requireValue(receiptId && isDeepStrictEqual(cmd.payload.receiptIds, [receiptId]), 'APPLICATION_RECEIPT_SET_MISMATCH');
+  requireValue(
     isDeepStrictEqual(source.reconsideration, basis) &&
       source.decisionHeadId === original.decisionId &&
       BigInt(source.caseRevision) >= BigInt(resultRevision) &&
@@ -126,7 +121,7 @@ export function applyReconsideration({
   );
   if (status.effectStatus === 'APPLIED' && outbox.applicationState === 'APPLIED')
     return resourceRef('decision-status', decisionId);
-  check(
+  requireValue(
     status.effectStatus === 'PENDING' &&
       outbox.applicationState === 'PENDING' &&
       isDeepStrictEqual(status.pendingTargetIds, [source.caseId]),

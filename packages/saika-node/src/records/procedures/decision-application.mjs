@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { hasTable } from '../../ledger/ledger-transaction.mjs';
 import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs';
 import { resolveIssuedProcedure } from '../../rule-manifest.mjs';
-import { ApiError, resourceRef, validateRecord } from '../../wire.mjs';
+import { requireValue, resourceRef, validateRecord } from '../../wire.mjs';
 import { procedureRecord } from '../cases/procedure-records.mjs';
 import { scheduledChanges } from '../office/scheduled-runs.mjs';
 
@@ -27,10 +27,6 @@ import {
   unresolvedConflict,
 } from './procedure-case.mjs';
 import { procedureContext } from './procedure-context.mjs';
-
-function requireValue(value, code, status = 409) {
-  if (!value) throw new ApiError(status, code);
-}
 
 /** Each command runs in the target owner's SQLite transaction, after the case, mandate and conflict checks. */
 export function applyDecisionEffects(context) {

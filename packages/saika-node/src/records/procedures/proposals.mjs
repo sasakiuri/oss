@@ -3,7 +3,7 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs';
-import { ApiError, resourceRef } from '../../wire.mjs';
+import { ApiError, requireValue, resourceRef } from '../../wire.mjs';
 import { checkFiledTimeRelief } from '../archive/archive-interval-accounting.mjs';
 import { procedureRecord } from '../cases/procedure-records.mjs';
 import { scheduledChanges } from '../office/scheduled-runs.mjs';
@@ -20,7 +20,7 @@ import { checkOfficeRosterRuling } from './office-roster-ruling.mjs';
 import { checkOfficeTimetableReview } from './office-timetable-review.mjs';
 import { paperStaySource } from './paper-effect-stays.mjs';
 import { checkPartyHearing } from './party-hearing.mjs';
-import { changeCase, hasDecisionBasis, hashRecord, requireRecord, requireValue } from './procedure-case.mjs';
+import { changeCase, hasDecisionBasis, hashRecord, requireRecord } from './procedure-case.mjs';
 import { activeAppointment, officialAppointments } from './procedure-mandates.mjs';
 import { reconsiderationSource } from './reconsideration.mjs';
 

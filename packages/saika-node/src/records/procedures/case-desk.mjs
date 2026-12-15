@@ -3,7 +3,7 @@
 // offers on a case.
 import { requireAppointment } from '../../authority-registry.mjs';
 import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs';
-import { ApiError, validateRecord } from '../../wire.mjs';
+import { ApiError, requireValue, validateRecord } from '../../wire.mjs';
 import {
   isApplied,
   isUnstayed,
@@ -25,7 +25,6 @@ import {
   hasOpenAppeal,
   meritsReady,
   requireRecord,
-  requireValue,
   requiresExternalClassification,
   unresolvedConflict,
 } from './procedure-case.mjs';
