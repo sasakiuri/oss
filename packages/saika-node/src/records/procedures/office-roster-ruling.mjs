@@ -131,12 +131,12 @@ export function checkRosterIssue(db, workspace, proposal) {
   if (match) throw new ApiError(409, 'ROSTER_APPROVAL_ALREADY_ISSUED');
 }
 export function recordRosterDisposition(
-  { db, cmd, actor, current, decision, verifyEvidence, save, now },
+  { db, cmd, actor, current, decision, filedPaper, save, now },
   applicationReceiptIds,
 ) {
   const change = decision.proposal.effects[0].payload.officeRosterChange;
   if (!change) return;
-  const basis = readRosterDocument(change, verifyEvidence({ kind: 'DOCUMENT', digest: change.documentDigest }));
+  const basis = readRosterDocument(change, filedPaper(change.documentDigest));
   const approved = change.disposition === 'APPROVE_PROSPECTIVE_CHANGE';
   const previous = currentRoster(db, cmd.workspaceId, actor.meetId, change.eventId, change.teamId, approved);
   if (approved) checkEdition(previous, change, basis);
@@ -189,9 +189,11 @@ export function checkOfficeRosterRuling(db, blobs, actor, current, proposal, pol
     !citedAtFreeze(db, actor.workspaceId, current, proposal, change.documentDigest)
   )
     throw sourceMismatch();
+  // The request is read from the case filing, as cited at freeze.
+  const { owner } = filedReceipt(db, actor.workspaceId, current.caseId);
   const basis = readRosterDocument(
     change,
-    blobs.content(actor.workspaceId, actor.principalId, change.documentDigest, current.scope),
+    blobs.content(actor.workspaceId, owner, change.documentDigest, current.scope),
   );
   const approved = change.disposition === 'APPROVE_PROSPECTIVE_CHANGE';
   if (BigInt(change.resultingRevision) !== BigInt(change.baseRevision) + (approved ? 1n : 0n)) throw sourceMismatch();
