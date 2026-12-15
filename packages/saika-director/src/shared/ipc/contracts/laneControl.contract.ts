@@ -1,4 +1,7 @@
-/** Channel overrides preserve the kebab-case unified-lane-control channel names. */
+/**
+ * Lane control reads for the live boards. The namespace and the channel overrides keep the existing channel names, so
+ * this is the one contract whose bridge key (`laneControl`) differs from its namespace.
+ */
 import { z } from 'zod';
 import { LANE_PHASES } from '@/shared/constants/competition';
 import { defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';

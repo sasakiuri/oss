@@ -293,12 +293,15 @@ Common additions touch a fixed set of places:
 - **Director IPC contract**: export the contract from `src/shared/ipc/contracts`,
   building its schemas from the shared ones there (`primitives.schema.ts`,
   `wire.schema.ts` for v3 records, `caseEntry.schema.ts`, `caseScope.schema.ts`
-  and the value lists the domain also uses); add it to `directorBridgeContracts`, and give its namespace an access rule in
-  `DirectorOperatorAccess.ts`: the permission, and by procedure name any
-  operation with another permission, a read that needs sign-in or a command
-  open while signed out. Review the change in `operator-access-rules.txt` and
+  and the value lists the domain also uses); add it to `directorBridgeContracts`,
+  and give its namespace an access rule in `DirectorOperatorAccess.ts`: the
+  permission, and by procedure name any operation with another permission, a
+  read that needs sign-in or a command open while signed out. Review the change in `operator-access-rules.txt` and
   refresh it by running `DirectorOperatorAccess.test.ts` with `vitest -u`.
-  Register its handlers with `ipcRouter.register` in the owning module and add
+  Register its handlers with `ipcRouter.register` in the owning module (the mqtt
+  module also registers `operationalProfiles`, the receipt desk `ballotDesk`,
+  `registerUpdater` the `updater` contract, and the EST backup verification
+  module one contract for its capture, source and import services) and add
   its service to `src/renderer/services/index.ts`; `createContainer.test.ts` and
   `serviceCatalog.test.ts` fail when either is missing. The preload bridge and
   `ElectronAPI` follow. A Lane contract is added to `laneBridgeContracts` the
