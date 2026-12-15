@@ -1,4 +1,9 @@
 import eslintConfig from '@sasakiuri/eslint-config';
+import {
+  preloadRestrictedImports,
+  rendererRestrictedImports,
+  restrictImports,
+} from '@sasakiuri/eslint-config/electron';
 import testingLibrary from '@sasakiuri/eslint-config/testing-library';
 import vitest from '@sasakiuri/eslint-config/vitest';
 
@@ -6,6 +11,11 @@ import vitest from '@sasakiuri/eslint-config/vitest';
 const ipcMainHelpers = {
   name: '@sasakiuri/saika-ipc/main',
   message: 'Only main-process code may import the IPC main helpers.',
+};
+
+const moduleBarrels = {
+  group: ['@/main/modules/*/*', '@/main/modules/*/**'],
+  message: 'Import from module barrel export instead (e.g., @/main/modules/championship).',
 };
 
 export default [
@@ -26,18 +36,15 @@ export default [
   {
     files: ['src/renderer/**/*.{ts,tsx}'],
     rules: {
-      'no-restricted-imports': [
-        'error',
-        {
-          paths: [ipcMainHelpers],
-          patterns: [
-            {
-              group: ['@/main/*', '@/main/**'],
-              message: 'Renderer must not import from main process. Use @/shared/ or IPC contracts instead.',
-            },
-          ],
-        },
-      ],
+      'no-restricted-imports': restrictImports(rendererRestrictedImports, {
+        paths: [ipcMainHelpers],
+        patterns: [
+          {
+            group: ['@/main/*', '@/main/**'],
+            message: 'Renderer must not import from main process. Use @/shared/ or IPC contracts instead.',
+          },
+        ],
+      }),
     },
   },
 
@@ -64,22 +71,21 @@ export default [
     },
   },
 
-  // Shared code and preload use public module exports.
+  // Shared code and preload use public module exports; the sandboxed preload cannot load Node.js or main-process
+  // modules.
   {
-    files: ['src/shared/**/*.ts', 'src/preload/**/*.ts'],
+    files: ['src/shared/**/*.ts'],
     rules: {
-      'no-restricted-imports': [
-        'error',
-        {
-          paths: [ipcMainHelpers],
-          patterns: [
-            {
-              group: ['@/main/modules/*/*', '@/main/modules/*/**'],
-              message: 'Import from module barrel export instead (e.g., @/main/modules/championship).',
-            },
-          ],
-        },
-      ],
+      'no-restricted-imports': ['error', { paths: [ipcMainHelpers], patterns: [moduleBarrels] }],
+    },
+  },
+  {
+    files: ['src/preload/**/*.ts'],
+    rules: {
+      'no-restricted-imports': restrictImports(preloadRestrictedImports, {
+        paths: [ipcMainHelpers],
+        patterns: [moduleBarrels],
+      }),
     },
   },
 ];

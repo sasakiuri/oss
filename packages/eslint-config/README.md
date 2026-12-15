@@ -45,6 +45,40 @@ run by each framework, including JavaScript tests when needed. Keep Playwright
 and `node:test` files outside the Vitest scope. Existing users of the default
 configuration retain their current rule set.
 
+### Electron processes
+
+Electron applications restrict what their sandboxed preload scripts and renderers import. The restrictions cover
+Node.js builtins, the `main` subpath of a package, Node-only `*-node` subpaths and `@sasakiuri/saika-platform`;
+renderers also cannot import `electron`. A file has one `no-restricted-imports` setting, so add the application's
+own restrictions through `restrictImports`:
+
+```js
+import eslintConfig from "@sasakiuri/eslint-config";
+import {
+  preloadRestrictedImports,
+  rendererRestrictedImports,
+  restrictImports,
+} from "@sasakiuri/eslint-config/electron";
+
+export default [
+  ...eslintConfig,
+  {
+    files: ["src/renderer/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": restrictImports(rendererRestrictedImports, {
+        patterns: [{ group: ["@/main/**"], message: "Use IPC." }],
+      }),
+    },
+  },
+  {
+    files: ["src/preload/**/*.ts"],
+    rules: {
+      "no-restricted-imports": restrictImports(preloadRestrictedImports),
+    },
+  },
+];
+```
+
 ### Next.js
 
 Next.js applications add the `eslint-config-next` rules after the default
