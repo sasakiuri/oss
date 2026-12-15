@@ -12,7 +12,7 @@ import { readWithdrawalStandings } from '../archive/archive-publication.mjs';
 import { reviewFiledReplacement } from '../archive/archived-selection.mjs';
 import { citedAtFreeze } from '../cases/case-entries.mjs';
 import { filedReceipt } from '../cases/case-receipts.mjs';
-import { procedureRecord } from '../cases/procedure-records.mjs';
+import { isApplied, isServed, isUnstayed, procedureRecord } from '../cases/procedure-records.mjs';
 import { BlobStore } from '../evidence/blob-store.mjs';
 
 import { fixedFilingTime, utcInstantKey } from './utc-instant.mjs';
@@ -35,13 +35,7 @@ function previousRulings(db, workspace, meet, scope, round, publication, asIssue
       { workspaceId: workspace, meetId: meet },
       step.decisionId,
     );
-    if (
-      !current ||
-      status.effectStatus !== 'APPLIED' ||
-      status.noticeState !== 'RECIPIENTS_CONFIRMED' ||
-      status.stayedEffectIds.length
-    )
-      previousUnderReview = true;
+    if (!current || !isApplied(status) || !isServed(status) || !isUnstayed(status)) previousUnderReview = true;
     requirePaper(
       !previous || previous.revisedListDigest === step.originalListDigest,
       'SELECTION_WITHDRAWAL_PRIOR_REVIEW_REQUIRED',
@@ -242,13 +236,12 @@ function readWithdrawal(db, identity, decisionId) {
   if (
     previousUnderReview ||
     !current ||
-    status.stayedEffectIds.length ||
+    !isUnstayed(status) ||
     source?.head !== check.publicationId ||
     source?.state !== 'CURRENT'
   )
     state = 'REVIEW_REQUIRED';
-  else if (status.effectStatus !== 'APPLIED' || status.noticeState !== 'RECIPIENTS_CONFIRMED')
-    state = 'AWAITING_CONFIRMATION';
+  else if (!isApplied(status) || !isServed(status)) state = 'AWAITING_CONFIRMATION';
   else if (latest?.id !== decisionId) state = 'SUPERSEDED';
   return {
     revisedList,

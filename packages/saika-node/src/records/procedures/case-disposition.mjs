@@ -2,6 +2,7 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import { ApiError, validateRecord } from '../../wire.mjs';
+import { isApplied, isCurrentDecision, isServed, isUnstayed } from '../cases/procedure-records.mjs';
 import { scheduledChanges } from '../office/scheduled-runs.mjs';
 
 import { utcInstantKey } from './utc-instant.mjs';
@@ -78,11 +79,10 @@ export function decisionClosure(decision) {
 
 export function applicationConfirmed(decisionId, status, outbox) {
   return (
-    status.currentHeadId === decisionId &&
-    status.reviewStatus === 'CURRENT' &&
-    status.effectStatus === 'APPLIED' &&
+    isCurrentDecision(status, decisionId) &&
+    isApplied(status) &&
     status.pendingTargetIds.length === 0 &&
-    status.stayedEffectIds.length === 0 &&
+    isUnstayed(status) &&
     outbox.applicationState === 'APPLIED'
   );
 }
@@ -98,7 +98,7 @@ export function hasPendingReview(decision, status, bundle, hasOpenAppeal) {
     appeal.ordinaryAppealAllowed !== false ||
     needsDeadlineReview(appeal.deadlinePolicyId) ||
     needsDeadlineReview(notice.deadlinePolicyId) ||
-    status.noticeState !== 'RECIPIENTS_CONFIRMED' ||
+    !isServed(status) ||
     hasOpenAppeal(decision.decisionId)
   );
 }

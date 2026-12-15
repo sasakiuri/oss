@@ -7,6 +7,7 @@ import { authorityPayloadDigest } from '../../procedure-validation.mjs';
 import { resolveAdoptedPolicy } from '../../rule-manifest.mjs';
 import { ApiError, validateRecord } from '../../wire.mjs';
 import { readArchivedIssuedDecision } from '../archive/archive-issued-decision.mjs';
+import { isApplied, isServed, isUnstayed } from '../cases/procedure-records.mjs';
 import { scheduledChanges } from '../office/scheduled-runs.mjs';
 
 export function checkPostponedOfficeWindow(config, grant, selection, window, now) {
@@ -32,12 +33,7 @@ export function checkPostponedOfficeWindow(config, grant, selection, window, now
       throw new Error('Select an issued records-office postponement.');
     const issues = [...window.issues];
     if (config.mode !== 'ACTIVE') issues.push('OFFICE_READ_ONLY');
-    if (
-      !current ||
-      status.stayedEffectIds.length ||
-      status.noticeState !== 'RECIPIENTS_CONFIRMED' ||
-      status.effectStatus !== 'APPLIED'
-    )
+    if (!current || !isUnstayed(status) || !isServed(status) || !isApplied(status))
       issues.push('POSTPONEMENT_DECISION_REVIEW_REQUIRED');
     if (change.revisedTimetableDigest !== suppliedDigest) issues.push('POSTPONED_TIMETABLE_DIFFERS');
     let currentManifestDigest = null;

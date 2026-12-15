@@ -2,7 +2,7 @@
 // @ts-check
 import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs';
 import { validateRecord } from '../../wire.mjs';
-import { latestCaseChange, procedureRecord } from '../cases/procedure-records.mjs';
+import { isCurrentDecision, latestCaseChange, procedureRecord } from '../cases/procedure-records.mjs';
 
 export function readArchivedIssuedDecision(db, { workspaceId, meetId }, decisionId) {
   const issued = procedureRecord(db, workspaceId, 'decisions', decisionId);
@@ -28,7 +28,6 @@ export function readArchivedIssuedDecision(db, { workspaceId, meetId }, decision
   const status = validateRecord('DecisionStatus', recorded('decision-status'));
   const current =
     latestCaseChange(db, workspaceId, issued.caseId)?.decisionHeadId === decisionId &&
-    status.currentHeadId === decisionId &&
-    status.reviewStatus === 'CURRENT';
+    isCurrentDecision(status, decisionId);
   return { decision, decisionDigest, status, current };
 }
