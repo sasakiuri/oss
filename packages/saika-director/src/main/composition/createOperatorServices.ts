@@ -1,13 +1,5 @@
 // SPDX-License-Identifier: MIT
 import {
-  ISSF_2026_10M_RULE_PACKS,
-  ISSF_2026_10M_MIXED_RULE_PACKS,
-  ISSF_2026_25M_PISTOL_RULE_PACKS,
-  ISSF_2026_50M_PISTOL_RULE_PACKS,
-  ISSF_2026_50M_RIFLE_RULE_PACKS,
-  JRSF_2026_RULE_PACKS,
-} from '@sasakiuri/saika-rules';
-import {
   ChampionshipSanctionScoringDecisionAdmissionPolicy,
   ManualAttestationSanctionAuthorizationResolver,
   SessionSanctionAuthorizationResolver,
@@ -15,10 +7,13 @@ import {
 import { OfficialSigningPolicy, type SigningIdentitySource } from '@/main/modules/official-signing';
 import { directorOperatorAccess, OperatorAccessService } from '@/main/modules/operator-access';
 import { SqliteOperatorAccessStore } from '@/main/modules/operator-access/infra/SqliteOperatorAccessStore';
-import { PublicationReviewPolicyService } from '@/main/modules/publication-review-policies';
+import {
+  EventProfileReviewRules,
+  PublicationReviewPolicyEditability,
+  PublicationReviewPolicyService,
+} from '@/main/modules/publication-review-policies';
 import { SqliteProfilePublicationReview } from '@/main/modules/publication-review-policies/infra/SqliteProfilePublicationReview';
 import { SqlitePublicationReviewPolicyRepository } from '@/main/modules/publication-review-policies/infra/SqlitePublicationReviewPolicyRepository';
-import { activeChampionshipOfficials, isResultsBookCertifier } from '@/main/modules/results-books';
 import { readPublicationReviewSettings } from '@/main/modules/result-publication';
 import type { ServiceRegistry } from '@/main/composition/ServiceRegistry';
 import type { CompetitionServices } from './createCompetitionServices';
@@ -50,53 +45,17 @@ export function createOperatorServices({
     findActiveAccount: (id) => operatorAccessService.signingAccounts().find((actor) => actor.id === id) ?? null,
   };
   const officialSigningPolicy = new OfficialSigningPolicy(signingIdentities);
-  // A display name or a newly registered discipline does not extend existing publication coverage.
-  const establishedEventCodes = new Set([
-    'BR60S',
-    'BP60',
-    ...[
-      ...ISSF_2026_10M_RULE_PACKS,
-      ...ISSF_2026_10M_MIXED_RULE_PACKS,
-      ...ISSF_2026_25M_PISTOL_RULE_PACKS,
-      ...ISSF_2026_50M_PISTOL_RULE_PACKS,
-      ...ISSF_2026_50M_RIFLE_RULE_PACKS,
-      ...JRSF_2026_RULE_PACKS,
-    ].map((p) => p.eventCode),
-  ]);
-  const profileReview = new SqliteProfilePublicationReview(database, appVersion);
+  const editability = new PublicationReviewPolicyEditability(
+    policyEvents,
+    resultPublicationRepository,
+    finalResultDeclarationRepository,
+  );
   const publicationReviewPolicyService = new PublicationReviewPolicyService(
     new SqlitePublicationReviewPolicyRepository(database),
     () => readPublicationReviewSettings(appConfigService),
-    (eventId, scope) => {
-      const event = policyEvents.findById(eventId);
-      if (!event || event.round.value !== (scope === 'FINAL' ? 'Final' : 'Qualification')) return false;
-      return (
-        !resultPublicationRepository.findByEvent(eventId, scope).some((entry) => entry.type === 'OFFICIAL_PUBLISHED') &&
-        (scope !== 'FINAL' || finalResultDeclarationRepository.findByEvent(eventId) === null)
-      );
-    },
+    (eventId, scope) => editability.canEdit(eventId, scope),
     officialSigningPolicy,
-    {
-      required: (id) => {
-        const event = policyEvents.findById(id);
-        if (!event) throw new Error(`Event ${id} not found`);
-        return !establishedEventCodes.has(event.eventType.value);
-      },
-      certifierAppointment: (id, actorId) => {
-        const event = policyEvents.findById(id);
-        if (!event) return null;
-        return (
-          activeChampionshipOfficials(appointments.findOfficialEntries(event.championshipId.value)).find(
-            (entry) => entry.officialActorId === actorId && isResultsBookCertifier(entry.role),
-          )?.id ?? null
-        );
-      },
-      inspect: (id, scope, fileId) => {
-        const event = policyEvents.findById(id);
-        if (!event) throw new Error(`Event ${id} not found`);
-        return profileReview.inspect(event, scope, fileId);
-      },
-    },
+    new EventProfileReviewRules(policyEvents, appointments, new SqliteProfilePublicationReview(database, appVersion)),
   );
   const sanctionAuthorizationResolver = new SessionSanctionAuthorizationResolver(
     signingIdentities,
