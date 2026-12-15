@@ -2,15 +2,17 @@
 // @ts-check
 import assert from 'node:assert/strict';
 import { createHash, randomUUID as id } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 
 import { NodeStore } from '../src/node-store.mjs';
 import { reviewSourceRetention } from '../src/source-retention.mjs';
 
+import { workDirectory } from './support/work-dir.mjs';
+
 test('a due original remains protected by every active job using its frozen edition and by each outstanding hold', (t) => {
-  const dir = mkdtempSync(join(process.env.SAIKA_TEST_WORKDIR || process.env.TMPDIR || process.cwd(), 'retention-'));
+  const dir = workDirectory('retention');
   const workspaceId = id(),
     meetId = id(),
     scopeId = id(),

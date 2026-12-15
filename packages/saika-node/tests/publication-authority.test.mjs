@@ -2,22 +2,20 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID, X509Certificate } from 'node:crypto';
 import { once } from 'node:events';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
 
 import { startNode } from '../src/main.mjs';
 import { openOfficeClient } from '../src/office-client.mjs';
 import { registerPublicationSource } from '../src/publication-source.mjs';
 
 import { certificates } from './support/certificates.mjs';
+import { workDirectory } from './support/work-dir.mjs';
 
 test('the registered publication authority revalidates the live edition and stops serving a replaced source', async (t) => {
-  const root = process.env.SAIKA_TEST_WORKDIR ?? fileURLToPath(new URL('../../../.local/', import.meta.url));
-  mkdirSync(root, { recursive: true });
-  const dir = mkdtempSync(join(root, 'publication-authority-'));
+  const dir = workDirectory('publication-authority');
   const file = (name) => join(dir, name);
   const json = (name, value) => writeFileSync(file(name), JSON.stringify(value));
   const ids = { workspaceId: randomUUID(), meetId: randomUUID(), principalId: randomUUID() };
