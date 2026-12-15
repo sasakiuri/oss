@@ -7,7 +7,6 @@ import { JSDOM } from 'jsdom';
 import { publicEnv, readServerEnv } from '../src/shared/config/env';
 import { contentSecurityPolicy } from '../src/shared/config/security';
 
-// @ts-expect-error Shared Node artifact helpers.
 import { files, inventory, sha256 } from './lib/artifact.mjs';
 
 const base = publicEnv.NEXT_PUBLIC_BASE_PATH;

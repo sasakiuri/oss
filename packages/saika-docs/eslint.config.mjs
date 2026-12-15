@@ -20,6 +20,8 @@ const config = [
       '.lighthouseci/**',
       '.lighthouse.reports/**',
       'next-env.d.ts',
+      // Type declarations for the plain Node helper scripts.
+      'scripts/**/*.d.mts',
     ],
   },
   ...shared,

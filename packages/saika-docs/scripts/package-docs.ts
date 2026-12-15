@@ -3,7 +3,6 @@ import { execFileSync } from 'node:child_process';
 import { copyFile, rm, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-// @ts-expect-error Shared artifact helpers.
 import { inventory, qualityReports, sha256, sourceEpoch, sourceIdentity } from './lib/artifact.mjs';
 
 const identity = await sourceIdentity();

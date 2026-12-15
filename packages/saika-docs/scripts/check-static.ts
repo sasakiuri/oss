@@ -7,7 +7,6 @@ import { JSDOM } from 'jsdom';
 
 import { publicEnv } from '../src/shared/config/env';
 
-// @ts-expect-error Shared artifact helpers.
 import { files } from './lib/artifact.mjs';
 import { readDocumentCatalog } from './lib/document-catalog';
 
