@@ -3,17 +3,16 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash, sign, X509Certificate } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 
 import { stageOfficeUpdate } from '../src/office-update.mjs';
 
+import { testDirectory } from './support/work-dir.mjs';
+
 test('only an update with a valid signature from the pinned office signer reaches the new staging directory', async (t) => {
-  const root = mkdtempSync(
-    join(process.env.SAIKA_TEST_WORKDIR || process.env.TMPDIR || process.cwd(), 'office-signing-'),
-  );
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = testDirectory(t, 'office-signing');
   const file = (n) => join(root, n),
     sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
   function signer(name, usage) {

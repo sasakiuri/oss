@@ -2,16 +2,17 @@
 // @ts-check
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
 import { exportLegacyRuling } from '../src/archive.mjs';
 
+import { testDirectory } from './support/work-dir.mjs';
+
 test('a legacy exhibit identifies one historical ruling in a pinned standalone Director database', async (t) => {
-  const dir = await mkdtemp(join(process.env.SAIKA_TEST_WORKDIR || process.cwd(), '.old-ruling-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = testDirectory(t, 'legacy-ruling');
   const source = join(dir, 'old.sqlite');
   const db = new DatabaseSync(source);
   db.exec(`

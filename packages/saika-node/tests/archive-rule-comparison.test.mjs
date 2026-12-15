@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
@@ -11,6 +11,8 @@ import { fileURLToPath } from 'node:url';
 import { compareArchivedRules } from '../src/archive-rule-comparison.mjs';
 import { qualificationStandings } from '../src/qualification-standings.mjs';
 import { venueBulletin } from '../src/venue-bulletin.mjs';
+
+import { testDirectory } from './support/work-dir.mjs';
 
 function qualificationReport(t) {
   const db = new DatabaseSync(':memory:');
@@ -65,9 +67,7 @@ function qualificationReport(t) {
 
 test('an independent result copy identifies the printed edition, source references and unavailable originals', (t) => {
   const { r, hash, published } = qualificationReport(t);
-  const root = process.env.SAIKA_TEST_WORKDIR || process.env.TMPDIR || process.cwd();
-  const dir = mkdtempSync(join(root, 'result-copy-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dir = testDirectory(t, 'result-copy');
   const report = join(dir, 'issued.html');
   writeFileSync(report, published);
   const paper = join(dir, 'independent-copy');
@@ -111,9 +111,7 @@ test('an independent result copy identifies the printed edition, source referenc
 });
 
 test('a recovered venue return exposes the written entries with original digests and no finding about issuance', (t) => {
-  const root = process.env.SAIKA_TEST_WORKDIR || process.env.TMPDIR || process.cwd();
-  const dir = mkdtempSync(join(root, 'office-return-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dir = testDirectory(t, 'office-return');
   const paper = join(dir, 'original.txt'),
     file = join(dir, 'return.json');
   const sha = (value) => createHash('sha256').update(value).digest('hex');

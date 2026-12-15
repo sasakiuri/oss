@@ -7,10 +7,8 @@ import {
   existsSync,
   linkSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   readdirSync,
-  rmSync,
   symlinkSync,
   unlinkSync,
   writeFileSync,
@@ -29,14 +27,9 @@ import { NodeStore } from '../src/node-store.mjs';
 import { acquireWriterLease } from '../src/writer-lease.mjs';
 
 import { prepareRecordsOffice } from './support/records-office.mjs';
+import { testDirectory } from './support/work-dir.mjs';
 
-function directory(t) {
-  const root = process.env.SAIKA_TEST_WORKDIR ?? fileURLToPath(new URL('../../../.local/', import.meta.url));
-  mkdirSync(root, { recursive: true });
-  const dir = mkdtempSync(join(root, 'writer-lease-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  return dir;
-}
+const directory = (t) => testDirectory(t, 'writer-lease');
 
 const childScript = `
   const {acquireWriterLease} = await import(process.argv[1]);

@@ -2,8 +2,7 @@
 // @ts-check
 import assert from 'node:assert/strict';
 import { randomUUID, sign, generateKeyPairSync } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
@@ -13,6 +12,8 @@ import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-dig
 
 import { createReplay, replayRequest, readReplay } from '../src/score-replay.mjs';
 import { encodedKey } from '../src/venue-authority-fence.mjs';
+
+import { testDirectory } from './support/work-dir.mjs';
 
 function setup(t, external = false) {
   const db = new DatabaseSync(':memory:');
@@ -49,8 +50,7 @@ function setup(t, external = false) {
     frames: frames.map(digest),
     entries: [{ participantId, observationId: shot.id, allowedMode: 'sighting' }],
   };
-  const session = { dir: mkdtempSync(join(tmpdir(), 'replay-')), bootId: randomUUID() };
-  t.after(() => rmSync(session.dir, { force: true, recursive: true }));
+  const session = { dir: testDirectory(t, 'replay'), bootId: randomUUID() };
   const sheet = { planId, sourceId: frame.sourceId, entries: paper.entries };
   if (external) {
     paper.sheet = { sourceId: sheet.sourceId, digest: digest(sheet), meetId: randomUUID() };

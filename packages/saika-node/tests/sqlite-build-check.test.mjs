@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
 
 import { NodeStore } from '../src/node-store.mjs';
 import { checkWriterBuild } from '../src/sqlite-build-check.mjs';
 
+import { testDirectory } from './support/work-dir.mjs';
+
 test('qualifies only the persisted writer build with matching source, compile options, trusted manifest and verified fix evidence', (t) => {
-  const root = process.env.SAIKA_TEST_WORKDIR ?? fileURLToPath(new URL('../../../.local/', import.meta.url));
-  mkdirSync(root, { recursive: true });
-  const dir = mkdtempSync(join(root, 'build-check-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dir = testDirectory(t, 'build-check');
   const database = join(dir, 'venue.sqlite'),
     config = { workspaceId: randomUUID(), meetId: randomUUID(), mode: 'ACTIVE', database };
   const store = new NodeStore(config);

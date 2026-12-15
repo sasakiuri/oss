@@ -2,20 +2,17 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:https';
 import { join } from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
 
 import { certificates } from './support/certificates.mjs';
+import { testDirectory } from './support/work-dir.mjs';
 
 test('the recipient rechecks a withdrawn edition after a disconnection without reusing its previous validator', async (t) => {
   const { publicationChecks } = await import('../src/publication-status.mjs');
-  const root = process.env.SAIKA_TEST_WORKDIR ?? fileURLToPath(new URL('../../../.local/', import.meta.url));
-  mkdirSync(root, { recursive: true });
-  const dir = mkdtempSync(join(root, 'saika-publication-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dir = testDirectory(t, 'publication');
   certificates(dir);
   const file = (name) => join(dir, name);
   const key = (name) => readFileSync(file(name));

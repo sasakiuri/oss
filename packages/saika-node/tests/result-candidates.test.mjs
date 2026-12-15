@@ -1,20 +1,19 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { constants } from 'node:sqlite';
 import test from 'node:test';
 import { setImmediate as nextTurn, setTimeout as delay } from 'node:timers/promises';
-import { fileURLToPath } from 'node:url';
 
 import { NodeStore } from '../src/node-store.mjs';
 import { authorityPayloadDigest as digest } from '../src/procedure-validation.mjs';
 
+import { workDirectory } from './support/work-dir.mjs';
+
 test('a restarted renderer retains its edition, reads only the frozen submission and seals the actual document', async (t) => {
-  const root = process.env.SAIKA_TEST_WORKDIR ?? fileURLToPath(new URL('../../../.local/', import.meta.url));
-  mkdirSync(root, { recursive: true });
-  const directory = mkdtempSync(join(root, 'candidate-'));
+  const directory = workDirectory('candidate');
   const id = randomUUID,
     workspaceId = id(),
     meetId = id(),

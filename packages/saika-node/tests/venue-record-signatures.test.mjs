@@ -2,20 +2,18 @@
 // @ts-check
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
 
 import { authorityPayloadDigest as digest } from '../src/procedure-validation.mjs';
 import { readVenueRecordKeys } from '../src/venue-record-signatures.mjs';
 
+import { testDirectory } from './support/work-dir.mjs';
+
 test('issued orders and archived editions bind their issuer, owner generation, register and original manifest', (t) => {
-  const root = process.env.SAIKA_TEST_WORKDIR ?? fileURLToPath(new URL('../../../.local/', import.meta.url));
-  mkdirSync(root, { recursive: true });
-  const directory = mkdtempSync(join(root, 'record-signers-'));
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const directory = testDirectory(t, 'record-signers');
   const id = randomUUID;
   function identity() {
     const pair = generateKeyPairSync('ed25519'),

@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: MIT
 // @ts-check
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
 import { readProtectionStatus } from '../src/archive-protection.mjs';
 
+import { testDirectory } from './support/work-dir.mjs';
+
 test('an interrupted backup leaves the last confirmed scope and recovery point visible', async (t) => {
-  const folder = await mkdtemp(join(tmpdir(), 'saika-protection-'));
-  t.after(() => rm(folder, { recursive: true, force: true }));
+  const folder = testDirectory(t, 'protection');
   const archiveRoot = join(folder, 'backup');
   const start = 1_800_000_000_000;
   const id = start + '-00000000-0000-4000-8000-000000000001';

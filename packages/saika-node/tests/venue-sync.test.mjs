@@ -10,8 +10,7 @@ import {
   X509Certificate,
 } from 'node:crypto';
 import { EventEmitter, once } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { request } from 'node:https';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -32,11 +31,10 @@ import { startVenueSync } from '../src/venue-sync/service.mjs';
 import { venueStatus } from '../src/venue-sync/status.mjs';
 import { decodeFrame, encodeFrame, readVenueConfig, streamId } from '../src/venue-sync/wire.mjs';
 
-function directory() {
-  const root = process.env.SAIKA_TEST_WORKDIR ?? fileURLToPath(new URL('../../../.local/', import.meta.url));
-  mkdirSync(root, { recursive: true });
-  return mkdtempSync(join(root, 'venue-'));
-}
+import { httpsCall } from './support/node-harness.mjs';
+import { workDirectory } from './support/work-dir.mjs';
+
+const directory = () => workDirectory('venue');
 
 function identity() {
   const { publicKey, privateKey } = generateKeyPairSync('ed25519');
@@ -1245,27 +1243,16 @@ test(
       { mode: 0o600 },
     );
     const send = async (op) => {
-      const status = await new Promise((res, rej) => {
-        const req = request(
-          {
-            agent: false,
-            method: 'POST',
-            hostname: '127.0.0.1',
-            port: servers[0].address().port,
-            path: '/api/v3/commands',
-            ca: read('ca.pem'),
-            key: read('clerk.key'),
-            cert: read('clerk.pem'),
-            headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
-          },
-          (response) => {
-            response.resume();
-            response.on('end', () => res(response.statusCode));
-          },
-        );
-        req.on('error', rej);
-        req.end(JSON.stringify(f.command(op)));
-      });
+      const client = { port: servers[0].address().port, directory: dir, bearer: token };
+      const body = JSON.stringify(f.command(op));
+      const { status } = await httpsCall(
+        client,
+        'POST',
+        '/commands',
+        body,
+        { 'content-type': 'application/json' },
+        'clerk',
+      );
       assert.equal(status, 200);
     };
     try {
