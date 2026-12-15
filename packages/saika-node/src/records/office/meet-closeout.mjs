@@ -11,7 +11,7 @@ import { readLocalRecord } from '../../client/office-client.mjs';
 import { hasTable } from '../../ledger/ledger-transaction.mjs';
 import { verifyOfficeCloseout } from '../../office-closeout.mjs';
 import { authorityPayloadDigest } from '../../procedure-validation.mjs';
-import { ApiError, resourceRef, validateRecord } from '../../wire.mjs';
+import { ApiError, isMalformedWireDocument, RecordIntegrityError, resourceRef, validateRecord } from '../../wire.mjs';
 import { archivedOfficeInventory } from '../archive/archive-office-closeout.mjs';
 
 const run = promisify(execFile);
@@ -166,8 +166,11 @@ export class MeetCloseout {
         cmd.payload.unresolvedDispositionIds,
       );
     } catch (error) {
-      if (error.code?.startsWith('ERR_SQLITE')) throw error;
-      throw new ApiError(409, 'MEET_CLOSEOUT_CUT_CHANGED');
+      // The live records no longer support the signed cut: they differ from it, or a filed record it names is
+      // missing or malformed. Storage, SQLite and programming errors keep their own status.
+      if (error instanceof RecordIntegrityError || isMalformedWireDocument(error) || error.code === 'NOT_FOUND')
+        throw new ApiError(409, 'MEET_CLOSEOUT_CUT_CHANGED');
+      throw error;
     }
     if (!closeoutCutMatches(live, statement)) throw new ApiError(409, 'MEET_CLOSEOUT_CUT_CHANGED');
     if (
