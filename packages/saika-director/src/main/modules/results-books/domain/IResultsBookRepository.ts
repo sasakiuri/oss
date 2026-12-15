@@ -1,12 +1,4 @@
-import type { BookAwardReview, BookAwardReviewInput } from '@/shared/ipc/contracts/bookAwardReview.schema';
-import type {
-  BookAwardRecord,
-  BookCorrectionNotice,
-  BookTransferEvent,
-  ResultsBookExportAttempt,
-  ResultsBookWithdrawal,
-  ResultsBookPublicationStatus,
-} from '@/shared/ipc/contracts';
+import type { ResultsBookExportAttempt } from '@/shared/ipc/contracts';
 
 import type {
   ResultsBookFinalization,
@@ -39,15 +31,6 @@ export interface IResultsBookRepository {
   savePdfProof(bookId: string, proof: Omit<ResultsBookPdfProof, 'reviewSavedAt'>, bytes: Buffer): void;
   recordPdfReviewCopy(bookId: string, sha256: string, savedAt: string): void;
   findPdfProof(bookId: string): (ResultsBookPdfProof & { bytes: Buffer; publicProjection: number }) | null;
-  findPublicationStatus(bookId: string): Omit<ResultsBookPublicationStatus, 'confirmedAt'> | null;
-  recordWithdrawal(bookId: string, withdrawal: ResultsBookWithdrawal): boolean;
-  reviewAward(input: BookAwardReviewInput): BookAwardReview;
-  recordAward(bookId: string, record: BookAwardRecord): void;
-  recordTransferEvent(
-    bookId: string,
-    event: Omit<BookTransferEvent, 'publicationStatus' | 'statusRevision' | 'headPublicationId'>,
-  ): void;
-  recordCorrectionNotice(bookId: string, notice: BookCorrectionNotice): void;
   commitDistribution(bookId: string, replaceFile: () => void): void;
   appendFinalization(finalization: ResultsBookFinalization): void;
   findFinalization(bookId: string): ResultsBookFinalization | null;

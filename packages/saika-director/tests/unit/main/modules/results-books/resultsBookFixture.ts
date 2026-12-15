@@ -11,13 +11,16 @@ import {
   type IResultsBookRecordCandidateSource,
   type IResultsBookResultSnapshotSource,
   RecordClaimService,
+  ResultsBookDistributionRegister,
   ResultsBookService,
   ResultsBookWorkspace,
   resultsBooksModule,
 } from '@/main/modules/results-books';
 import type { ResultsBookExportResult } from '@/main/modules/results-books/application/IResultsBookDocumentExporter';
+import { SqliteBookAwardReviewRecords } from '@/main/modules/results-books/infra/SqliteBookAwardReviewRecords';
 import { SqliteChampionshipOfficialLedger } from '@/main/modules/results-books/infra/SqliteChampionshipOfficialLedger';
 import { SqliteRecordClaimRepository } from '@/main/modules/results-books/infra/SqliteRecordClaimRepository';
+import { SqliteResultsBookDistributionRepository } from '@/main/modules/results-books/infra/SqliteResultsBookDistributionRepository';
 import { SqliteResultsBookRepository } from '@/main/modules/results-books/infra/SqliteResultsBookRepository';
 import { SqliteResultsBookSource } from '@/main/modules/results-books/infra/SqliteResultsBookSource';
 import type { IpcRouter } from '@/main/shared-infra/ipc/IpcRouter';
@@ -176,14 +179,23 @@ export function resultsBookFixture(
     () => undefined,
     now,
   );
+  const resultsBookDistributionRegister = new ResultsBookDistributionRegister(
+    new SqliteResultsBookDistributionRepository(database),
+    new SqliteBookAwardReviewRecords(database),
+    repository,
+    signingPolicy,
+    () => undefined,
+    now,
+  );
   const service = resultsBookCommands(
     {
       championshipOfficials,
       recordClaimService,
       resultsBookService,
+      resultsBookDistributionRegister,
       resultsBookWorkspace: new ResultsBookWorkspace(championshipOfficials, recordClaimService, repository, source),
     },
-    resultsBookService,
+    resultsBookDistributionRegister,
   );
   return { database, service, repository, written, files, snapshotState, documentExporter };
 }
@@ -194,7 +206,7 @@ export function resultsBookFixture(
  */
 function resultsBookCommands(
   services: ModuleServices,
-  reads: Pick<ResultsBookService, 'reviewAward' | 'getPublicationStatus'>,
+  reads: Pick<ResultsBookDistributionRegister, 'reviewAward' | 'getPublicationStatus'>,
 ) {
   let handlers: ResultsBookHandlers | undefined;
   let actor: Recorder = null;
@@ -233,7 +245,7 @@ function resultsBookCommands(
     recordAward: as(procedures.recordAward),
     recordTransferEvent: as(procedures.recordTransferEvent),
     recordCorrectionNotice: as(procedures.recordCorrectionNotice),
-    reviewAward: (input: Parameters<ResultsBookService['reviewAward']>[0]) => reads.reviewAward(input),
+    reviewAward: (input: Parameters<ResultsBookDistributionRegister['reviewAward']>[0]) => reads.reviewAward(input),
     getPublicationStatus: (bookId: string) => reads.getPublicationStatus(bookId),
   };
 }
