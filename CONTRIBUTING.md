@@ -285,7 +285,9 @@ Common additions touch a fixed set of places:
   `src/http/routes.mjs` only for a path other than `/commands` and
   `/resources/{kind}/{id}`. `tests/roles.test.mjs` and `tests/routes.test.mjs`
   check both tables against the protocol; refresh the capability snapshot for the
-  intended change.
+  intended change. A procedure-official command is an entry in
+  `src/records/procedures/procedure-operations.mjs` instead; the roles registry lists
+  those entries (see the Node README, "Procedure modules").
 - **Lane target device**: add the definition to `src/shared/target/targetDevices.ts`
   and to the list in `tests/unit/shared/target/targetDevices.test.ts`. Existing
   device identifiers and aliases are saved in settings and never change.
