@@ -1,3 +1,4 @@
+import { withoutReversed } from '@/main/domain/withoutReversed';
 import type { ResultScope } from '@/shared/ipc/contracts';
 import type { ChampionshipOfficialEntry, EligibleRecordResult, RecordClaim } from './ResultsBookModels';
 import {
@@ -36,8 +37,10 @@ export function isResultsBookCertifier(role: ChampionshipOfficialRole): boolean 
 export function activeChampionshipOfficials(
   entries: readonly ChampionshipOfficialEntry[],
 ): ChampionshipOfficialEntry[] {
-  const revoked = new Set(entries.flatMap((entry) => (entry.reversesEntryId ? [entry.reversesEntryId] : [])));
-  return entries.filter((entry) => entry.operation === 'APPOINT' && !revoked.has(entry.id));
+  return withoutReversed(entries, {
+    reverses: (entry) => entry.reversesEntryId || null,
+    isActive: (entry) => entry.operation === 'APPOINT',
+  });
 }
 
 export function requiredResultsBookSigners(
