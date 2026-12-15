@@ -1,4 +1,4 @@
-import type { IFinalistRetirementTransport } from '@/main/modules/final-control';
+import { isEffectiveElimination, type IFinalistRetirementTransport } from '@/main/modules/final-control';
 import { KeyedOperationQueue } from '@/main/shared-infra/operations/KeyedOperationQueue';
 import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
 import type {
@@ -37,7 +37,7 @@ export class MixedTeamFinalControlService {
   assess(input: AssessMixedTeamFinalPayload): MixedTeamFinalAssessmentDto {
     const completedRanks = new Set(
       this.list(input.competitionId)
-        .filter((decision) => !decision.voided && decision.commandCompleted)
+        .filter(isEffectiveElimination)
         .map((decision) => decision.rank),
     );
     return this.policy.assess(this.competitionTypes.get(input.competitionTypeId), {

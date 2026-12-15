@@ -1,9 +1,11 @@
 import type Database from 'better-sqlite3';
 import type { MixedTeamFinalDecisionDto } from '@/shared/ipc/contracts';
+import { selectGroupedBy } from '@/main/infrastructure/database/selectGroupedBy';
 import type {
   IMixedTeamFinalControlRepository,
   MixedTeamFinalEntryInput,
 } from '../domain/IMixedTeamFinalControlRepository';
+import { mixedTeamFinalDecisionState } from '../domain/MixedTeamFinalDecisionState';
 
 type DecisionRow = {
   id: string;
@@ -78,29 +80,16 @@ export class SqliteMixedTeamFinalControlRepository implements IMixedTeamFinalCon
     return row ? this.hydrate([row])[0]! : null;
   }
   private hydrate(rows: DecisionRow[]): MixedTeamFinalDecisionDto[] {
-    if (rows.length === 0) return [];
-    const entries = this.db
-      .prepare(
-        `SELECT * FROM mixed_team_final_entries WHERE decision_id IN (${rows.map(() => '?').join(', ')}) ORDER BY recorded_at, rowid`,
-      )
-      .all(...rows.map((row) => row.id)) as EntryRow[];
+    const entries = selectGroupedBy(
+      this.db,
+      rows.map((row) => row.id),
+      (placeholders) =>
+        `SELECT * FROM mixed_team_final_entries WHERE decision_id IN (${placeholders}) ORDER BY recorded_at, rowid`,
+      (row: EntryRow) => row.decision_id,
+      toEntry,
+    );
     return rows.map((row) => {
-      const history = entries.filter((entry) => entry.decision_id === row.id);
-      const commandAttempts = history
-        .filter((entry) => entry.entry_type === 'COMMAND_BATCH')
-        .map((entry) => ({
-          id: entry.id,
-          laneResults: JSON.parse(
-            entry.command_results_json!,
-          ) as MixedTeamFinalDecisionDto['commandAttempts'][number]['laneResults'],
-          statement: entry.statement,
-          officialName: entry.official_name,
-          recordedAt: entry.recorded_at,
-        }));
-      const latestLaneStatuses: Record<string, 'DONE' | 'ERROR' | 'TIMEOUT'> = {};
-      for (const attempt of commandAttempts)
-        for (const result of attempt.laneResults) latestLaneStatuses[result.laneId] = result.status;
-      const memberLaneIds = JSON.parse(row.member_lane_ids_json) as string[];
+      const memberLaneIds = JSON.parse(row.member_lane_ids_json) as [string, string];
       return {
         id: row.id,
         competitionId: row.competition_id,
@@ -109,7 +98,7 @@ export class SqliteMixedTeamFinalControlRepository implements IMixedTeamFinalCon
         afterShot: row.after_shot,
         rank: row.rank,
         selectedTeamId: row.selected_team_id,
-        memberLaneIds: memberLaneIds as [string, string],
+        memberLaneIds,
         scoreSnapshot: JSON.parse(row.score_snapshot_json) as MixedTeamFinalDecisionDto['scoreSnapshot'],
         tiedTeamIds: JSON.parse(row.tied_team_ids_json) as string[],
         resolution: row.resolution,
@@ -117,11 +106,22 @@ export class SqliteMixedTeamFinalControlRepository implements IMixedTeamFinalCon
         officialName: row.official_name,
         ruleReference: row.rule_reference,
         recordedAt: row.recorded_at,
-        voided: history.some((entry) => entry.entry_type === 'VOID'),
-        commandCompleted: memberLaneIds.every((laneId) => latestLaneStatuses[laneId] === 'DONE'),
-        latestLaneStatuses,
-        commandAttempts,
+        ...mixedTeamFinalDecisionState(memberLaneIds, entries.get(row.id) ?? []),
       };
     });
   }
+}
+
+function toEntry(row: EntryRow): MixedTeamFinalEntryInput {
+  return {
+    id: row.id,
+    decisionId: row.decision_id,
+    entryType: row.entry_type,
+    commandResults: row.command_results_json
+      ? (JSON.parse(row.command_results_json) as NonNullable<MixedTeamFinalEntryInput['commandResults']>)
+      : null,
+    statement: row.statement,
+    officialName: row.official_name,
+    recordedAt: row.recorded_at,
+  };
 }
