@@ -68,7 +68,8 @@ export class FinalOperationService {
     return run ? toDto(this.project(run)) : null;
   }
 
-  create(input: CreateFinalOperationRunPayload): FinalOperationRunDto {
+  /** Creates a run with the Final script of the competition type, which the caller takes from the competition. */
+  create(input: CreateFinalOperationRunPayload & { readonly competitionTypeId: string }): FinalOperationRunDto {
     const previous = this.repository.findLatestRunByCompetition(input.competitionId);
     if (previous && this.project(previous).status === 'ACTIVE') {
       throw new Error(`Competition ${input.competitionId} already has an active Final run`);

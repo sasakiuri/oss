@@ -178,7 +178,6 @@ describe('FinalOperationPanel create', () => {
     expect(await screen.findByText('Call the finalists')).toBeInTheDocument();
     expect(create).toHaveBeenCalledWith({
       competitionId: COMPETITION_ID,
-      competitionTypeId: 'AR60_FINAL',
       eventId: EVENT_ID,
       scheduledStartAt: new Date('2026-11-16T10:30').toISOString(),
       officialName: 'Jury Chair',

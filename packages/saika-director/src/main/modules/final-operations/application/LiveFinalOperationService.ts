@@ -1,23 +1,35 @@
-import type { ExecuteFinalOperationStepPayload, FinalOperationRunDto } from '@/shared/ipc/contracts';
+import type {
+  CreateFinalOperationRunPayload,
+  ExecuteFinalOperationStepPayload,
+  FinalOperationRunDto,
+} from '@/shared/ipc/contracts';
 
 import type {
   FinalResultDeclarationRequest,
   FinalScriptStepOutcome,
-  IFinalScriptStepTransport,
-} from '../domain/IFinalScriptStepTransport';
+  IFinalOperationMqttPorts,
+} from '../domain/IFinalOperationMqttPorts';
 import type { ExecutableFinalStep, FinalOperationService } from './FinalOperationService';
 
-/**
- * Carries out the confirmed step of a Final run on Lane and records the outcome as an execution attempt. Every
- * failure after the step is identified is recorded as an ERROR attempt before it is reported.
- */
-export class FinalOperationStepExecutionService {
+/** The Final run operations bound to the live MQTT competition. */
+export class LiveFinalOperationService {
   constructor(
-    private readonly runs: Pick<FinalOperationService, 'requireExecutableStep' | 'recordExecution'>,
-    private readonly transport: IFinalScriptStepTransport,
+    private readonly runs: Pick<FinalOperationService, 'create' | 'requireExecutableStep' | 'recordExecution'>,
+    private readonly mqtt: IFinalOperationMqttPorts,
   ) {}
 
-  async execute(input: ExecuteFinalOperationStepPayload): Promise<FinalOperationRunDto> {
+  /** Creates the run of the MQTT competition with that competition's Final Rule Pack script. */
+  async create(input: CreateFinalOperationRunPayload): Promise<FinalOperationRunDto> {
+    const competitionTypeId = await this.mqtt.competitionTypeOf(input.competitionId);
+    if (!competitionTypeId) throw new Error(`MQTT competition not found: ${input.competitionId}`);
+    return this.runs.create({ ...input, competitionTypeId });
+  }
+
+  /**
+   * Carries out the confirmed step on Lane and records the outcome as an execution attempt. Every failure after the
+   * step is identified is recorded as an ERROR attempt before it is reported.
+   */
+  async executeStep(input: ExecuteFinalOperationStepPayload): Promise<FinalOperationRunDto> {
     const executable = this.runs.requireExecutableStep(input.runId, input.confirmationEntryId);
     const record = (status: 'DONE' | 'ERROR' | 'TIMEOUT', statement: string, commandId?: string) =>
       this.runs.recordExecution({
@@ -30,7 +42,7 @@ export class FinalOperationStepExecutionService {
       });
     let outcome: FinalScriptStepOutcome;
     try {
-      outcome = await this.transport.execute({
+      outcome = await this.mqtt.executeStep({
         competitionId: executable.competitionId,
         runId: input.runId,
         confirmationEntryId: input.confirmationEntryId,
