@@ -105,7 +105,7 @@ const commands = {
     },
   },
   'inspect-collection': report({
-    usage: 'inspect-collection ARCHIVE CASE_ID PLAN_DIGEST --sha256 LEDGER_SHA256',
+    usage: 'inspect-collection ARCHIVE CASE_ID PLAN_DIGEST [--sha256 DIGEST]',
     positionals: 3,
     input: ([caseId, planDigest]) => ({ caseId: id(caseId), planDigest: digest(planDigest) }),
     read: readFiledCollection,
