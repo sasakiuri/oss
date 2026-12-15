@@ -90,9 +90,15 @@ jsdom. Lane and Director select the environment by Vitest project: tests under
 project (`main` in Lane, `node` in Director). Director database tests take a migrated in-memory database from
 `migratedDatabase()` in `tests/helpers/database.ts`, which runs the migrations once
 per test file and returns an independent copy on each call.
+Saika Node uses `node:test`; run its tests from the root
+(`npm test --workspace=@sasakiuri/saika-node`) so the pinned Node.js is used. Its
+HTTP tests start their own Node through `tests/support/node-harness.mjs`, and
+`tests/support/meeting-world.mjs` prepares a meet with adopted rules and an
+appointed official.
 
 Golden tests pin released values: MQTT topics and command actions in Protocol,
-Lane error codes, Director digests and migrated schema, and Docs HTML. A failing
+Lane error codes, Director digests and migrated schema, Saika Node's ledger schema,
+self-hashed source digests and per-permission access, and Docs HTML. A failing
 golden test means a released contract changed; update the expected value only
 when that change is intended.
 
@@ -108,6 +114,8 @@ at the checked-out revision, then run `npm run coverage:diff -- --base origin/1.
 The comparison uses committed changes from the merge base; uncommitted edits
 are not included. Missing measurements for changed runtime files fail the check.
 Workspaces without a `test:coverage` script are reported as outside its scope.
+Saika Node measures coverage with the Node.js test runner, so its `test:coverage`
+totals apply instead of the changed-line check.
 
 Rules, Protocol, and Updater mutation-test their selected rules, communication
 contracts, recovery, and update logic on Linux CI. Docs checks authentication,
