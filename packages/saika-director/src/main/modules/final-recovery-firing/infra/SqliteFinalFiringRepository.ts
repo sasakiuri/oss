@@ -1,4 +1,3 @@
-import { canonicalJson } from '@sasakiuri/saika-rules';
 import type Database from 'better-sqlite3';
 
 import type { MalfunctionFiringEvidencePayload } from '@sasakiuri/saika-protocol/MalfunctionFiring';
@@ -39,12 +38,6 @@ export class SqliteFinalFiringRepository implements IFinalFiringRepository {
       .map((row) => this.find((row as { id: string }).id)!);
   }
   appendEvidence(id: string, evidence: MalfunctionFiringEvidencePayload): void {
-    const previous = this.find(id)?.evidence;
-    if (canonicalJson(previous) === canonicalJson(evidence)) return;
-    if (previous && previous.status !== 'RUNNING' && evidence.status !== previous.status)
-      throw new Error('Lane evidence cannot reopen or change a terminal firing status');
-    if (previous?.shots.some((shot, index) => canonicalJson(shot) !== canonicalJson(evidence.shots[index])))
-      throw new Error('Lane evidence cannot remove or rewrite captured recovery shots');
     this.db
       .prepare(
         'INSERT INTO final_recovery_firing_evidence (id, run_id, received_at, evidence_json) VALUES (?, ?, ?, ?)',

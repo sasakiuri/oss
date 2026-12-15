@@ -6,6 +6,7 @@ import {
   type MalfunctionFiringEvidencePayload,
 } from '@sasakiuri/saika-protocol/MalfunctionFiring';
 
+import { addsFiringEvidence } from '../domain/FinalFiringEvidence';
 import type { FinalFiringIntent, FinalFiringRecord, IFinalFiringRepository } from '../domain/IFinalFiringRepository';
 import type { FinalFiringTransportInput, IFinalFiringAuthorizationSource } from '../domain/IFinalFiringTransport';
 
@@ -61,7 +62,9 @@ export class FinalRecoveryFiringService {
     );
     if (canonicalJson(evidence.request) !== canonicalJson(saved.request))
       throw new Error('Lane returned evidence for different firing instructions');
-    this.repository.appendEvidence(saved.intent.id, evidence);
+    if (addsFiringEvidence(this.require(saved.intent.id).evidence, evidence)) {
+      this.repository.appendEvidence(saved.intent.id, evidence);
+    }
     return this.require(saved.intent.id);
   }
   private serialize<T>(operation: () => Promise<T>): Promise<T> {
