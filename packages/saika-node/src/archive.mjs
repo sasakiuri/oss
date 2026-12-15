@@ -19,7 +19,6 @@ import {
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { DatabaseSync, backup } from 'node:sqlite';
 import { pipeline } from 'node:stream/promises';
-import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual, parseArgs, promisify } from 'node:util';
 
 import { readClerkAttribution } from '@sasakiuri/saika-protocol/v3/clerk-attribution';
@@ -39,6 +38,7 @@ import { readFiledReadingComparison } from './archive-reading-comparison.mjs';
 import { inspectResultCopy, inspectVenueReturn } from './archive-result-copy.mjs';
 import { checkArchivedSelection, draftArchivedSelection } from './archive-selection.mjs';
 import { readArchivedOrigin } from './archive-venue-origin.mjs';
+import { runCli } from './cli.mjs';
 import { readArchivedSelectionWithdrawal } from './filed-selection-withdrawal.mjs';
 import { checkLedgerFile, inspectLedger, openLedgerReader, verifyLedgerIntegrity } from './ledger-format.mjs';
 import { localLedgerPath } from './ledger-location.mjs';
@@ -744,341 +744,331 @@ export async function restoreArchive(
   });
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try {
-    const {
-      positionals: [command, ...args],
-      values,
-    } = parseArgs({
-      options: {
-        sha256: { type: 'string' },
-        origin: { type: 'string' },
-        epoch: { type: 'string' },
-        publication: { type: 'string' },
-        'protocol-sha256': { type: 'string' },
-        'selection-register': { type: 'string' },
-        policy: { type: 'string' },
-        paper: { type: 'string', multiple: true, default: [] },
-        'document-sha256': { type: 'string' },
-        case: { type: 'string' },
-        'other-sha256': { type: 'string' },
-        'origin-key': { type: 'string' },
-        'check-current': { type: 'boolean' },
-        'archive-receipt': { type: 'string' },
-        'storage-evidence': { type: 'string' },
-        'compare-storage-with': { type: 'string' },
-        decision: { type: 'string', multiple: true, default: [] },
-        receipt: { type: 'string', multiple: true, default: [] },
-        notice: { type: 'string', multiple: true, default: [] },
-      },
-      allowPositionals: true,
-    });
-    if (values['protocol-sha256'] !== undefined) {
-      if (!['verify', 'restore'].includes(command)) throw new Error('--protocol-sha256 requires verify or restore');
-      requireOfficeProtocol(values['protocol-sha256']);
-    }
-    if (values['check-current'] && command !== 'check-selection')
-      throw new Error('--check-current requires check-selection');
-    if (values.notice.length && command !== 'compare-records') throw new Error('--notice requires compare-records');
-    const compareWith = values['compare-storage-with'];
-    if (values['origin-key'] !== undefined && command !== 'compare-origin')
-      throw new Error('--origin-key requires compare-origin');
-    if (values.policy !== undefined && command !== 'compare-rules') throw new Error('--policy requires compare-rules');
-    const inspectDocument = ['inspect-result', 'inspect-return'].includes(command);
-    if (values.paper.length && !inspectDocument) throw new Error('--paper requires inspect-result or inspect-return');
-    if (values.publication !== undefined && !['verify', 'compare-rules'].includes(command))
-      throw new Error('--publication requires verify or compare-rules');
-    if (values['document-sha256'] !== undefined && !inspectDocument && !['verify', 'compare-rules'].includes(command))
-      throw new Error('--document-sha256 requires verify, compare-rules, inspect-result or inspect-return');
-    if (compareWith !== undefined && (command !== 'verify' || !compareWith))
-      throw new Error('--compare-storage-with requires verify and a source ledger path');
-    let result;
-    if (values['selection-register'] !== undefined && command !== 'compare-ranking-papers')
-      throw new Error('--selection-register requires compare-ranking-papers');
-    if (values.case !== undefined && command !== 'compare-case') throw new Error('--case requires compare-case');
-    if (values['other-sha256'] !== undefined && !['compare-case', 'compare-origin'].includes(command))
-      throw new Error('--other-sha256 requires two archives');
-    if ((values.origin !== undefined || values.epoch !== undefined) && command !== 'compare-origin')
-      throw new Error('--origin and --epoch require compare-origin');
-    if (values['archive-receipt'] !== undefined && !['protect', 'protection-status'].includes(command))
-      throw new Error('--archive-receipt requires protect or protection-status');
-    if (values['storage-evidence'] !== undefined && command !== 'protect')
-      throw new Error('--storage-evidence requires protect');
-    if (command === 'protect' && args.length === 2 && values['archive-receipt'] && values['storage-evidence']) {
-      try {
-        result = await protectArchive(args[0], args[1], values['archive-receipt'], values['storage-evidence']);
-      } catch (error) {
-        const protection = await readProtectionStatus(args[1], values['archive-receipt']).catch(() => ({
-          state: 'RECEIPT_UNAVAILABLE',
-          recoveryPointAgeMs: null,
-          lastVerified: null,
-        }));
-        console.log(JSON.stringify({ state: 'BACKUP_FAILED', protection }, null, 2));
-        throw error;
-      }
-    } else if (command === 'protection-status' && args.length === 1 && values['archive-receipt']) {
-      result = await readProtectionStatus(args[0], values['archive-receipt']);
-    } else if (command === 'protocol-info' && process.argv.length === 3) {
-      result = officeProtocol();
-    } else if (
-      command === 'export-legacy-ruling' &&
-      args.length === 4 &&
-      !values.decision.length &&
-      !values.receipt.length
-    ) {
-      result = await exportLegacyRuling(...args, values.sha256);
-    } else if (
-      inspectDocument &&
-      args.length === 1 &&
-      !values.receipt.length &&
-      !values.decision.length &&
-      values.sha256 === undefined
-    ) {
-      const inspect = command === 'inspect-return' ? inspectVenueReturn : inspectResultCopy;
-      result = await inspect(args[0], values.paper, values['document-sha256']);
-    } else if (
-      command === 'draft-selection' &&
-      args.length === 3 &&
-      !values.decision.length &&
-      !values.receipt.length
-    ) {
-      const { manifest, selection } = await inspectArchive(args[0], values.sha256, [], [], {
-        selectionDraft: { publicationId: validateRecord('Id', args[1]), roundId: validateRecord('Id', args[2]) },
-      });
-      result = { archivedAt: manifest.createdAt, archiveSha256: manifest.file.sha256, ...selection };
-      if (!['DRAFT', 'FILED_SELECTION'].includes(selection.state)) process.exitCode = 2;
-    } else if (
-      ((command === 'check-selection' && args.length === 2) ||
-        (command === 'compare-ranking-papers' && args.length === 4)) &&
-      !values.decision.length &&
-      !values.receipt.length
-    ) {
-      const selectionList = await readLocalRecord(args[1]);
-      const { manifest, selection } = await inspectArchive(args[0], values.sha256, [], [], {
-        selectionList,
-        checkCurrent: values['check-current'] || command === 'compare-ranking-papers',
-        ...(command === 'compare-ranking-papers' && {
-          teamPapers: await Promise.all(args.slice(2).map((file) => readLocalRecord(file))),
-          ...(values['selection-register'] !== undefined && {
-            selectionRegister: await readLocalRecord(values['selection-register']),
-          }),
-        }),
-      });
-      result = { archivedAt: manifest.createdAt, archiveSha256: manifest.file.sha256, ...selection };
-      if (!['CONSISTENT_WITH_ISSUED_RANKS', 'CONSISTENT_WITH_FILED_RULING'].includes(selection.state))
-        process.exitCode = 2;
-    } else if (
-      command === 'selection-withdrawal' &&
-      args.length === 2 &&
-      !values.decision.length &&
-      !values.receipt.length
-    ) {
-      const withdrawalDecisionId = validateRecord('Id', args[1]);
-      const { manifest, withdrawal } = await inspectArchive(args[0], values.sha256, [], [], { withdrawalDecisionId });
-      result = { archivedAt: manifest.createdAt, archiveSha256: manifest.file.sha256, ...withdrawal };
-      if (withdrawal.state !== 'CONFIRMED') process.exitCode = 2;
-    } else if (
-      command === 'roster-history' &&
-      args.length === 3 &&
-      args[2].trim() &&
-      !values.decision.length &&
-      !values.receipt.length
-    ) {
-      const rosterRegister = { eventId: validateRecord('Id', args[1]), teamId: args[2] };
-      const { manifest, rosterHistory } = await inspectArchive(args[0], values.sha256, [], [], { rosterRegister });
-      result = { archivedAt: manifest.createdAt, archiveSha256: manifest.file.sha256, ...rosterHistory };
-      if (!rosterHistory.dispositions.length || rosterHistory.dispositions.some((item) => item.reviewRequired))
-        process.exitCode = 2;
-    } else if (
-      command === 'eligibility-reviews' &&
-      args.length === 3 &&
-      !values.decision.length &&
-      !values.receipt.length
-    ) {
-      const eligibilitySource = { decisionId: validateRecord('Id', args[1]), entryId: validateRecord('Id', args[2]) };
-      const { manifest, eligibilityReviews } = await inspectArchive(args[0], values.sha256, [], [], {
-        eligibilitySource,
-      });
-      result = { archivedAt: manifest.createdAt, archiveSha256: manifest.file.sha256, ...eligibilityReviews };
-      if (!['REVIEW_CASES_FILED', 'PAPER_REVIEWS_CONFIRMED'].includes(eligibilityReviews.state)) process.exitCode = 2;
-    } else if (
-      command === 'inspect-collection' &&
-      args.length === 3 &&
-      !values.decision.length &&
-      !values.receipt.length
-    ) {
-      const collection = { caseId: validateRecord('Id', args[1]), planDigest: validateRecord('Digest', args[2]) };
-      const { manifest, collectionReport } = await inspectArchive(args[0], values.sha256, [], [], { collection });
-      result = { archivedAt: manifest.createdAt, archiveSha256: manifest.file.sha256, ...collectionReport };
-      if (collectionReport.missingRequiredSegmentIds.length || collectionReport.unresolvedSealedSegmentIds?.length)
-        process.exitCode = 2;
-    } else if (
-      command === 'check-filed-interval' &&
-      args.length === 4 &&
-      !values.decision.length &&
-      !values.receipt.length
-    ) {
-      const intervalAccounting = {
-        decisionId: validateRecord('Id', args[1]),
-        attemptId: validateRecord('Id', args[2]),
-        intervalId: validateRecord('Id', args[3]),
-      };
-      const { manifest, intervalReport } = await inspectArchive(args[0], values.sha256, [], [], { intervalAccounting });
-      result = { archivedAt: manifest.createdAt, archiveSha256: manifest.file.sha256, ...intervalReport };
-      if (intervalReport.state !== 'NO_OVERLAP_IN_FILED_PAPERS') process.exitCode = 2;
-    } else if (
-      command === 'export-observation-assessment' &&
-      args.length === 5 &&
-      !values.decision.length &&
-      !values.receipt.length
-    ) {
-      if (!values.sha256) throw new Error('Supply the independently recorded SHA-256 of the closed archive.');
-      const observationAssessment = {
-        decisionId: validateRecord('Id', args[1]),
-        entryId: validateRecord('Id', args[2]),
-        sourceDigest: validateRecord('Digest', args[3]),
-      };
-      const { manifest, assessmentReport } = await inspectArchive(args[0], values.sha256, [], [], {
-        observationAssessment,
-      });
-      result = await publishDirectory(args[4], 'report', async (stage) => {
-        const file = join(stage, 'assessment.json');
-        await writePrivateJson(file, {
-          archiveSha256: manifest.file.sha256,
-          archivedAt: manifest.createdAt,
-          ...assessmentReport,
-        });
-        return { file: 'report/assessment.json', ...(await digestFile(file)) };
-      });
-    } else if (
-      command === 'compare-filed-readings' &&
-      args.length === 4 &&
-      !values.decision.length &&
-      !values.receipt.length
-    ) {
-      const readingComparison = {
-        decisionId: validateRecord('Id', args[1]),
-        entryId: validateRecord('Id', args[2]),
-        sourceDigest: validateRecord('Digest', args[3]),
-      };
-      const { manifest, readingReport } = await inspectArchive(args[0], values.sha256, [], [], { readingComparison });
-      result = { archivedAt: manifest.createdAt, archiveSha256: manifest.file.sha256, ...readingReport };
-      if (readingReport.state !== 'REPORTED_VALUES_AGREE') process.exitCode = 2;
-    } else if (
-      command === 'assessment-papers' &&
-      args.length === 3 &&
-      !values.decision.length &&
-      !values.receipt.length
-    ) {
-      const assessmentCase = {
-        caseId: validateRecord('Id', args[1]),
-        subjectDigest: validateRecord('Digest', args[2]),
-      };
-      const { manifest, assessment } = await inspectArchive(args[0], values.sha256, [], [], { assessmentCase });
-      result = { archivedAt: manifest.createdAt, archiveSha256: manifest.file.sha256, ...assessment };
-    } else if (command === 'public-ruling' && args.length === 2 && !values.decision.length && !values.receipt.length) {
-      const publicDecisionId = validateRecord('Id', args[1]);
-      const { manifest, publicRuling } = await inspectArchive(args[0], values.sha256, [], [], { publicDecisionId });
-      result = { archivedAt: manifest.createdAt, ...publicRuling };
-    } else if (command === 'compare-rules' && args.length === 1 && !values.decision.length && !values.receipt.length) {
-      const publicationId = validateRecord('Id', values.publication);
-      if (!values.policy) throw new Error('Supply a qualification ranking policy with --policy');
-      const trialPolicy = await readLocalRecord(values.policy);
-      const { manifest, publication } = await inspectArchive(args[0], values.sha256, [], [], {
-        publicationId,
-        trialPolicy,
-      });
-      if (
-        values['document-sha256'] !== undefined &&
-        publication.issuedDocumentDigest !== 'sha256:' + values['document-sha256']
-      )
-        throw new Error('Issued document differs from the independent digest');
-      result = {
-        archiveSha256: manifest.file.sha256,
-        workspaceId: manifest.metadata.workspaceId,
-        meetId: manifest.metadata.meetId,
-        ...publication,
-      };
-      if (publication.state === 'UNRESOLVED') process.exitCode = 2;
-    } else if (command === 'compare-origin' && args.length === 2 && !values.receipt.length && !values.decision.length) {
-      let publicKey;
-      if (values['origin-key'] !== undefined) {
-        const pem = await readLocalRecord(values['origin-key']);
-        if (!pem.toString('utf8').trimStart().startsWith('-----BEGIN PUBLIC KEY-----'))
-          throw new Error('Expected an origin public signing key in PEM format.');
-        publicKey = createPublicKey(pem);
-      }
-      result = await compareVenueOrigin(
-        args[0],
-        args[1],
-        values.origin,
-        values.epoch,
-        values.sha256,
-        values['other-sha256'],
-        publicKey,
-      );
-      if (result.state !== 'MATCH') process.exitCode = 2;
-    } else if (command === 'compare-case' && args.length === 2 && !values.receipt.length && !values.decision.length) {
-      const caseId = validateRecord('Id', values.case);
-      const left = await inspectArchive(args[0], values.sha256, [], [], { caseId });
-      const right = await inspectArchive(args[1], values['other-sha256'], [], [], { caseId });
-      result = compareArchivedCases(left, right, caseId);
-      if (result.state !== 'MATCH') process.exitCode = 2;
-    } else if (
-      command === 'create' &&
-      args.length === 2 &&
-      values.sha256 === undefined &&
-      !values.decision.length &&
-      !values.receipt.length
-    ) {
-      result = await createArchive(...args);
-    } else if (
-      (['verify', 'compare-records'].includes(command) && args.length === 1) ||
-      (command === 'restore' && args.length === 2)
-    ) {
-      const loadRecords = async (files) => {
-        const records = [];
-        for (const file of files) records.push(parseWireJson(await readFile(file)));
-        return records;
-      };
-      const decisions = await loadRecords(values.decision);
-      const receipts = await loadRecords(values.receipt);
-      if (command === 'compare-records') {
-        const notices = await loadRecords(values.notice);
-        if (!decisions.length && !receipts.length && !notices.length)
-          throw new Error('Supply at least one independent receipt, decision or service notice.');
-        const { manifest, comparisons } = await inspectArchive(args[0], values.sha256, decisions, receipts, {
-          notices,
-        });
-        const { workspaceId, meetId } = manifest.metadata;
-        result = {
-          workspaceId,
-          meetId,
-          archiveSha256: manifest.file.sha256,
-          archivedAt: manifest.createdAt,
-          ...comparisons,
-        };
-        if (Object.values(comparisons).some((rows) => rows.some((row) => row.status !== 'MATCH'))) process.exitCode = 2;
-      } else if (command === 'verify') {
-        result = await verifyArchive(
-          args[0],
-          values.sha256,
-          decisions,
-          receipts,
-          compareWith,
-          values.publication,
-          values['document-sha256'],
-        );
-      } else {
-        result = await restoreArchive(args[0], args[1], values.sha256, decisions, receipts);
-      }
-    } else
-      throw new Error(
-        'Usage: archive.mjs export-observation-assessment ARCHIVE DECISION_ID ENTRY_ID SOURCE_DIGEST NEW_DIRECTORY --sha256 LEDGER_SHA256 | inspect-collection ARCHIVE CASE_ID PLAN_DIGEST --sha256 LEDGER_SHA256 | protect DATABASE ARCHIVE_ROOT --storage-evidence FILE --archive-receipt RECEIPT_DIRECTORY | protection-status ARCHIVE_ROOT --archive-receipt RECEIPT_DIRECTORY | protocol-info | export-legacy-ruling LEGACY_DATABASE CASE_ID ENTRY_ID NEW_DIRECTORY --sha256 DIGEST | create DATABASE NEW_DIRECTORY | selection-withdrawal ARCHIVE DECISION_ID [--sha256 DIGEST] | check-filed-interval ARCHIVE DECISION_ID ATTEMPT_ID INTERVAL_ID [--sha256 DIGEST] | compare-filed-readings ARCHIVE DECISION_ID ENTRY_ID SOURCE_DIGEST [--sha256 DIGEST] | assessment-papers ARCHIVE CASE_ID SUBJECT_DIGEST [--sha256 DIGEST] | roster-history ARCHIVE EVENT_ID TEAM_ID [--sha256 DIGEST] | eligibility-reviews ARCHIVE DECISION_ID ENTRY_ID [--sha256 DIGEST] | public-ruling ARCHIVE DECISION_ID [--sha256 DIGEST] | compare-ranking-papers ARCHIVE FILED_LIST ORIGINAL_TEAMS REVISED_TEAMS [--selection-register FILE] [--sha256 DIGEST] | draft-selection ARCHIVE PUBLICATION_ID ROUND_ID [--sha256 DIGEST] | check-selection ARCHIVE FILED_LIST.json [--sha256 DIGEST] [--check-current] | inspect-return SHEET.json [--paper FILE] [--document-sha256 DIGEST] | inspect-result REPORT.html [--paper FILE] [--document-sha256 DIGEST] | compare-rules ARCHIVE --publication ID --policy FILE [--sha256 DIGEST] [--document-sha256 DIGEST] | compare-origin SENDER RECEIVER --origin NODE_ID --epoch STORE_EPOCH [--origin-key PUBLIC.pem] [--sha256 SENDER_DIGEST] [--other-sha256 RECEIVER_DIGEST] | compare-case LEFT RIGHT --case CASE_ID [--sha256 LEFT_DIGEST] [--other-sha256 RIGHT_DIGEST] | compare-records ARCHIVE [--sha256 DIGEST] [--receipt FILE] [--decision FILE] [--notice FILE] | verify ARCHIVE [--protocol-sha256 DIGEST] [--publication ID [--document-sha256 DIGEST]] [--compare-storage-with DATABASE] [--sha256 DIGEST] [--decision FILE] [--receipt FILE] | restore ARCHIVE NEW_DIRECTORY [--protocol-sha256 DIGEST] [--sha256 DIGEST] [--decision FILE] [--receipt FILE]',
-      );
-    console.log(JSON.stringify(result, null, 2));
-  } catch (error) {
-    console.error(error.message);
-    process.exitCode = 1;
+runCli(import.meta.url, async () => {
+  const {
+    positionals: [command, ...args],
+    values,
+  } = parseArgs({
+    options: {
+      sha256: { type: 'string' },
+      origin: { type: 'string' },
+      epoch: { type: 'string' },
+      publication: { type: 'string' },
+      'protocol-sha256': { type: 'string' },
+      'selection-register': { type: 'string' },
+      policy: { type: 'string' },
+      paper: { type: 'string', multiple: true, default: [] },
+      'document-sha256': { type: 'string' },
+      case: { type: 'string' },
+      'other-sha256': { type: 'string' },
+      'origin-key': { type: 'string' },
+      'check-current': { type: 'boolean' },
+      'archive-receipt': { type: 'string' },
+      'storage-evidence': { type: 'string' },
+      'compare-storage-with': { type: 'string' },
+      decision: { type: 'string', multiple: true, default: [] },
+      receipt: { type: 'string', multiple: true, default: [] },
+      notice: { type: 'string', multiple: true, default: [] },
+    },
+    allowPositionals: true,
+  });
+  if (values['protocol-sha256'] !== undefined) {
+    if (!['verify', 'restore'].includes(command)) throw new Error('--protocol-sha256 requires verify or restore');
+    requireOfficeProtocol(values['protocol-sha256']);
   }
-}
+  if (values['check-current'] && command !== 'check-selection')
+    throw new Error('--check-current requires check-selection');
+  if (values.notice.length && command !== 'compare-records') throw new Error('--notice requires compare-records');
+  const compareWith = values['compare-storage-with'];
+  if (values['origin-key'] !== undefined && command !== 'compare-origin')
+    throw new Error('--origin-key requires compare-origin');
+  if (values.policy !== undefined && command !== 'compare-rules') throw new Error('--policy requires compare-rules');
+  const inspectDocument = ['inspect-result', 'inspect-return'].includes(command);
+  if (values.paper.length && !inspectDocument) throw new Error('--paper requires inspect-result or inspect-return');
+  if (values.publication !== undefined && !['verify', 'compare-rules'].includes(command))
+    throw new Error('--publication requires verify or compare-rules');
+  if (values['document-sha256'] !== undefined && !inspectDocument && !['verify', 'compare-rules'].includes(command))
+    throw new Error('--document-sha256 requires verify, compare-rules, inspect-result or inspect-return');
+  if (compareWith !== undefined && (command !== 'verify' || !compareWith))
+    throw new Error('--compare-storage-with requires verify and a source ledger path');
+  let result;
+  if (values['selection-register'] !== undefined && command !== 'compare-ranking-papers')
+    throw new Error('--selection-register requires compare-ranking-papers');
+  if (values.case !== undefined && command !== 'compare-case') throw new Error('--case requires compare-case');
+  if (values['other-sha256'] !== undefined && !['compare-case', 'compare-origin'].includes(command))
+    throw new Error('--other-sha256 requires two archives');
+  if ((values.origin !== undefined || values.epoch !== undefined) && command !== 'compare-origin')
+    throw new Error('--origin and --epoch require compare-origin');
+  if (values['archive-receipt'] !== undefined && !['protect', 'protection-status'].includes(command))
+    throw new Error('--archive-receipt requires protect or protection-status');
+  if (values['storage-evidence'] !== undefined && command !== 'protect')
+    throw new Error('--storage-evidence requires protect');
+  if (command === 'protect' && args.length === 2 && values['archive-receipt'] && values['storage-evidence']) {
+    try {
+      result = await protectArchive(args[0], args[1], values['archive-receipt'], values['storage-evidence']);
+    } catch (error) {
+      const protection = await readProtectionStatus(args[1], values['archive-receipt']).catch(() => ({
+        state: 'RECEIPT_UNAVAILABLE',
+        recoveryPointAgeMs: null,
+        lastVerified: null,
+      }));
+      console.log(JSON.stringify({ state: 'BACKUP_FAILED', protection }, null, 2));
+      throw error;
+    }
+  } else if (command === 'protection-status' && args.length === 1 && values['archive-receipt']) {
+    result = await readProtectionStatus(args[0], values['archive-receipt']);
+  } else if (command === 'protocol-info' && process.argv.length === 3) {
+    result = officeProtocol();
+  } else if (
+    command === 'export-legacy-ruling' &&
+    args.length === 4 &&
+    !values.decision.length &&
+    !values.receipt.length
+  ) {
+    result = await exportLegacyRuling(...args, values.sha256);
+  } else if (
+    inspectDocument &&
+    args.length === 1 &&
+    !values.receipt.length &&
+    !values.decision.length &&
+    values.sha256 === undefined
+  ) {
+    const inspect = command === 'inspect-return' ? inspectVenueReturn : inspectResultCopy;
+    result = await inspect(args[0], values.paper, values['document-sha256']);
+  } else if (command === 'draft-selection' && args.length === 3 && !values.decision.length && !values.receipt.length) {
+    const { manifest, selection } = await inspectArchive(args[0], values.sha256, [], [], {
+      selectionDraft: { publicationId: validateRecord('Id', args[1]), roundId: validateRecord('Id', args[2]) },
+    });
+    result = { archivedAt: manifest.createdAt, archiveSha256: manifest.file.sha256, ...selection };
+    if (!['DRAFT', 'FILED_SELECTION'].includes(selection.state)) process.exitCode = 2;
+  } else if (
+    ((command === 'check-selection' && args.length === 2) ||
+      (command === 'compare-ranking-papers' && args.length === 4)) &&
+    !values.decision.length &&
+    !values.receipt.length
+  ) {
+    const selectionList = await readLocalRecord(args[1]);
+    const { manifest, selection } = await inspectArchive(args[0], values.sha256, [], [], {
+      selectionList,
+      checkCurrent: values['check-current'] || command === 'compare-ranking-papers',
+      ...(command === 'compare-ranking-papers' && {
+        teamPapers: await Promise.all(args.slice(2).map((file) => readLocalRecord(file))),
+        ...(values['selection-register'] !== undefined && {
+          selectionRegister: await readLocalRecord(values['selection-register']),
+        }),
+      }),
+    });
+    result = { archivedAt: manifest.createdAt, archiveSha256: manifest.file.sha256, ...selection };
+    if (!['CONSISTENT_WITH_ISSUED_RANKS', 'CONSISTENT_WITH_FILED_RULING'].includes(selection.state))
+      process.exitCode = 2;
+  } else if (
+    command === 'selection-withdrawal' &&
+    args.length === 2 &&
+    !values.decision.length &&
+    !values.receipt.length
+  ) {
+    const withdrawalDecisionId = validateRecord('Id', args[1]);
+    const { manifest, withdrawal } = await inspectArchive(args[0], values.sha256, [], [], { withdrawalDecisionId });
+    result = { archivedAt: manifest.createdAt, archiveSha256: manifest.file.sha256, ...withdrawal };
+    if (withdrawal.state !== 'CONFIRMED') process.exitCode = 2;
+  } else if (
+    command === 'roster-history' &&
+    args.length === 3 &&
+    args[2].trim() &&
+    !values.decision.length &&
+    !values.receipt.length
+  ) {
+    const rosterRegister = { eventId: validateRecord('Id', args[1]), teamId: args[2] };
+    const { manifest, rosterHistory } = await inspectArchive(args[0], values.sha256, [], [], { rosterRegister });
+    result = { archivedAt: manifest.createdAt, archiveSha256: manifest.file.sha256, ...rosterHistory };
+    if (!rosterHistory.dispositions.length || rosterHistory.dispositions.some((item) => item.reviewRequired))
+      process.exitCode = 2;
+  } else if (
+    command === 'eligibility-reviews' &&
+    args.length === 3 &&
+    !values.decision.length &&
+    !values.receipt.length
+  ) {
+    const eligibilitySource = { decisionId: validateRecord('Id', args[1]), entryId: validateRecord('Id', args[2]) };
+    const { manifest, eligibilityReviews } = await inspectArchive(args[0], values.sha256, [], [], {
+      eligibilitySource,
+    });
+    result = { archivedAt: manifest.createdAt, archiveSha256: manifest.file.sha256, ...eligibilityReviews };
+    if (!['REVIEW_CASES_FILED', 'PAPER_REVIEWS_CONFIRMED'].includes(eligibilityReviews.state)) process.exitCode = 2;
+  } else if (
+    command === 'inspect-collection' &&
+    args.length === 3 &&
+    !values.decision.length &&
+    !values.receipt.length
+  ) {
+    const collection = { caseId: validateRecord('Id', args[1]), planDigest: validateRecord('Digest', args[2]) };
+    const { manifest, collectionReport } = await inspectArchive(args[0], values.sha256, [], [], { collection });
+    result = { archivedAt: manifest.createdAt, archiveSha256: manifest.file.sha256, ...collectionReport };
+    if (collectionReport.missingRequiredSegmentIds.length || collectionReport.unresolvedSealedSegmentIds?.length)
+      process.exitCode = 2;
+  } else if (
+    command === 'check-filed-interval' &&
+    args.length === 4 &&
+    !values.decision.length &&
+    !values.receipt.length
+  ) {
+    const intervalAccounting = {
+      decisionId: validateRecord('Id', args[1]),
+      attemptId: validateRecord('Id', args[2]),
+      intervalId: validateRecord('Id', args[3]),
+    };
+    const { manifest, intervalReport } = await inspectArchive(args[0], values.sha256, [], [], { intervalAccounting });
+    result = { archivedAt: manifest.createdAt, archiveSha256: manifest.file.sha256, ...intervalReport };
+    if (intervalReport.state !== 'NO_OVERLAP_IN_FILED_PAPERS') process.exitCode = 2;
+  } else if (
+    command === 'export-observation-assessment' &&
+    args.length === 5 &&
+    !values.decision.length &&
+    !values.receipt.length
+  ) {
+    if (!values.sha256) throw new Error('Supply the independently recorded SHA-256 of the closed archive.');
+    const observationAssessment = {
+      decisionId: validateRecord('Id', args[1]),
+      entryId: validateRecord('Id', args[2]),
+      sourceDigest: validateRecord('Digest', args[3]),
+    };
+    const { manifest, assessmentReport } = await inspectArchive(args[0], values.sha256, [], [], {
+      observationAssessment,
+    });
+    result = await publishDirectory(args[4], 'report', async (stage) => {
+      const file = join(stage, 'assessment.json');
+      await writePrivateJson(file, {
+        archiveSha256: manifest.file.sha256,
+        archivedAt: manifest.createdAt,
+        ...assessmentReport,
+      });
+      return { file: 'report/assessment.json', ...(await digestFile(file)) };
+    });
+  } else if (
+    command === 'compare-filed-readings' &&
+    args.length === 4 &&
+    !values.decision.length &&
+    !values.receipt.length
+  ) {
+    const readingComparison = {
+      decisionId: validateRecord('Id', args[1]),
+      entryId: validateRecord('Id', args[2]),
+      sourceDigest: validateRecord('Digest', args[3]),
+    };
+    const { manifest, readingReport } = await inspectArchive(args[0], values.sha256, [], [], { readingComparison });
+    result = { archivedAt: manifest.createdAt, archiveSha256: manifest.file.sha256, ...readingReport };
+    if (readingReport.state !== 'REPORTED_VALUES_AGREE') process.exitCode = 2;
+  } else if (
+    command === 'assessment-papers' &&
+    args.length === 3 &&
+    !values.decision.length &&
+    !values.receipt.length
+  ) {
+    const assessmentCase = {
+      caseId: validateRecord('Id', args[1]),
+      subjectDigest: validateRecord('Digest', args[2]),
+    };
+    const { manifest, assessment } = await inspectArchive(args[0], values.sha256, [], [], { assessmentCase });
+    result = { archivedAt: manifest.createdAt, archiveSha256: manifest.file.sha256, ...assessment };
+  } else if (command === 'public-ruling' && args.length === 2 && !values.decision.length && !values.receipt.length) {
+    const publicDecisionId = validateRecord('Id', args[1]);
+    const { manifest, publicRuling } = await inspectArchive(args[0], values.sha256, [], [], { publicDecisionId });
+    result = { archivedAt: manifest.createdAt, ...publicRuling };
+  } else if (command === 'compare-rules' && args.length === 1 && !values.decision.length && !values.receipt.length) {
+    const publicationId = validateRecord('Id', values.publication);
+    if (!values.policy) throw new Error('Supply a qualification ranking policy with --policy');
+    const trialPolicy = await readLocalRecord(values.policy);
+    const { manifest, publication } = await inspectArchive(args[0], values.sha256, [], [], {
+      publicationId,
+      trialPolicy,
+    });
+    if (
+      values['document-sha256'] !== undefined &&
+      publication.issuedDocumentDigest !== 'sha256:' + values['document-sha256']
+    )
+      throw new Error('Issued document differs from the independent digest');
+    result = {
+      archiveSha256: manifest.file.sha256,
+      workspaceId: manifest.metadata.workspaceId,
+      meetId: manifest.metadata.meetId,
+      ...publication,
+    };
+    if (publication.state === 'UNRESOLVED') process.exitCode = 2;
+  } else if (command === 'compare-origin' && args.length === 2 && !values.receipt.length && !values.decision.length) {
+    let publicKey;
+    if (values['origin-key'] !== undefined) {
+      const pem = await readLocalRecord(values['origin-key']);
+      if (!pem.toString('utf8').trimStart().startsWith('-----BEGIN PUBLIC KEY-----'))
+        throw new Error('Expected an origin public signing key in PEM format.');
+      publicKey = createPublicKey(pem);
+    }
+    result = await compareVenueOrigin(
+      args[0],
+      args[1],
+      values.origin,
+      values.epoch,
+      values.sha256,
+      values['other-sha256'],
+      publicKey,
+    );
+    if (result.state !== 'MATCH') process.exitCode = 2;
+  } else if (command === 'compare-case' && args.length === 2 && !values.receipt.length && !values.decision.length) {
+    const caseId = validateRecord('Id', values.case);
+    const left = await inspectArchive(args[0], values.sha256, [], [], { caseId });
+    const right = await inspectArchive(args[1], values['other-sha256'], [], [], { caseId });
+    result = compareArchivedCases(left, right, caseId);
+    if (result.state !== 'MATCH') process.exitCode = 2;
+  } else if (
+    command === 'create' &&
+    args.length === 2 &&
+    values.sha256 === undefined &&
+    !values.decision.length &&
+    !values.receipt.length
+  ) {
+    result = await createArchive(...args);
+  } else if (
+    (['verify', 'compare-records'].includes(command) && args.length === 1) ||
+    (command === 'restore' && args.length === 2)
+  ) {
+    const loadRecords = async (files) => {
+      const records = [];
+      for (const file of files) records.push(parseWireJson(await readFile(file)));
+      return records;
+    };
+    const decisions = await loadRecords(values.decision);
+    const receipts = await loadRecords(values.receipt);
+    if (command === 'compare-records') {
+      const notices = await loadRecords(values.notice);
+      if (!decisions.length && !receipts.length && !notices.length)
+        throw new Error('Supply at least one independent receipt, decision or service notice.');
+      const { manifest, comparisons } = await inspectArchive(args[0], values.sha256, decisions, receipts, {
+        notices,
+      });
+      const { workspaceId, meetId } = manifest.metadata;
+      result = {
+        workspaceId,
+        meetId,
+        archiveSha256: manifest.file.sha256,
+        archivedAt: manifest.createdAt,
+        ...comparisons,
+      };
+      if (Object.values(comparisons).some((rows) => rows.some((row) => row.status !== 'MATCH'))) process.exitCode = 2;
+    } else if (command === 'verify') {
+      result = await verifyArchive(
+        args[0],
+        values.sha256,
+        decisions,
+        receipts,
+        compareWith,
+        values.publication,
+        values['document-sha256'],
+      );
+    } else {
+      result = await restoreArchive(args[0], args[1], values.sha256, decisions, receipts);
+    }
+  } else
+    throw new Error(
+      'Usage: archive.mjs export-observation-assessment ARCHIVE DECISION_ID ENTRY_ID SOURCE_DIGEST NEW_DIRECTORY --sha256 LEDGER_SHA256 | inspect-collection ARCHIVE CASE_ID PLAN_DIGEST --sha256 LEDGER_SHA256 | protect DATABASE ARCHIVE_ROOT --storage-evidence FILE --archive-receipt RECEIPT_DIRECTORY | protection-status ARCHIVE_ROOT --archive-receipt RECEIPT_DIRECTORY | protocol-info | export-legacy-ruling LEGACY_DATABASE CASE_ID ENTRY_ID NEW_DIRECTORY --sha256 DIGEST | create DATABASE NEW_DIRECTORY | selection-withdrawal ARCHIVE DECISION_ID [--sha256 DIGEST] | check-filed-interval ARCHIVE DECISION_ID ATTEMPT_ID INTERVAL_ID [--sha256 DIGEST] | compare-filed-readings ARCHIVE DECISION_ID ENTRY_ID SOURCE_DIGEST [--sha256 DIGEST] | assessment-papers ARCHIVE CASE_ID SUBJECT_DIGEST [--sha256 DIGEST] | roster-history ARCHIVE EVENT_ID TEAM_ID [--sha256 DIGEST] | eligibility-reviews ARCHIVE DECISION_ID ENTRY_ID [--sha256 DIGEST] | public-ruling ARCHIVE DECISION_ID [--sha256 DIGEST] | compare-ranking-papers ARCHIVE FILED_LIST ORIGINAL_TEAMS REVISED_TEAMS [--selection-register FILE] [--sha256 DIGEST] | draft-selection ARCHIVE PUBLICATION_ID ROUND_ID [--sha256 DIGEST] | check-selection ARCHIVE FILED_LIST.json [--sha256 DIGEST] [--check-current] | inspect-return SHEET.json [--paper FILE] [--document-sha256 DIGEST] | inspect-result REPORT.html [--paper FILE] [--document-sha256 DIGEST] | compare-rules ARCHIVE --publication ID --policy FILE [--sha256 DIGEST] [--document-sha256 DIGEST] | compare-origin SENDER RECEIVER --origin NODE_ID --epoch STORE_EPOCH [--origin-key PUBLIC.pem] [--sha256 SENDER_DIGEST] [--other-sha256 RECEIVER_DIGEST] | compare-case LEFT RIGHT --case CASE_ID [--sha256 LEFT_DIGEST] [--other-sha256 RIGHT_DIGEST] | compare-records ARCHIVE [--sha256 DIGEST] [--receipt FILE] [--decision FILE] [--notice FILE] | verify ARCHIVE [--protocol-sha256 DIGEST] [--publication ID [--document-sha256 DIGEST]] [--compare-storage-with DATABASE] [--sha256 DIGEST] [--decision FILE] [--receipt FILE] | restore ARCHIVE NEW_DIRECTORY [--protocol-sha256 DIGEST] [--sha256 DIGEST] [--decision FILE] [--receipt FILE]',
+    );
+  console.log(JSON.stringify(result, null, 2));
+});

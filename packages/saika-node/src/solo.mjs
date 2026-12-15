@@ -20,12 +20,12 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { wireDigest as transportDigest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 
+import { runCli } from './cli.mjs';
 import { checkLedgerFile, openLedgerReader } from './ledger-format.mjs';
 import { localLedgerPath } from './ledger-location.mjs';
 import { NodeStore } from './node-store.mjs';
@@ -630,7 +630,7 @@ function nextMeet(config, base, directory, requestedEdition) {
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+runCli(import.meta.url, async () => {
   const {
     values,
     positionals: [action, directory, file],
@@ -673,4 +673,4 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       );
   }
   console.log(JSON.stringify(result));
-}
+});

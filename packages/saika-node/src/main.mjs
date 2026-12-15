@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
+import { runCli } from './cli.mjs';
 import { readNodeConfig } from './node-config.mjs';
 import { NodeStore } from './node-store.mjs';
 import { requireOfficeProtocol } from './office-protocol.mjs';
@@ -40,7 +39,7 @@ export function startNode(filename) {
   return server;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+runCli(import.meta.url, () => {
   const { values } = parseArgs({ options: { config: { type: 'string' }, 'protocol-sha256': { type: 'string' } } });
   if (!values.config) throw new Error('Usage: npm start -- --config /path/to/node.json');
   if (values['protocol-sha256'] !== undefined) requireOfficeProtocol(values['protocol-sha256']);
@@ -56,9 +55,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     process.once('SIGINT', stop);
     process.once('SIGTERM', stop);
   } catch (error) {
+    // A storage fault names its problem code; every other failure prints its message.
     const { code } = problem(error).body;
     if (code !== 'STORAGE_FAULT') throw error;
     console.error(`${code}: ${error.message}`);
     process.exitCode = 1;
   }
-}
+});

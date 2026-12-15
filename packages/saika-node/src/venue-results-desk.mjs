@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: MIT
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
+import { runCli } from './cli.mjs';
 import { checkEnrollment, openOfficeClient, readLocalRecord } from './office-client.mjs';
 import { measureOriginal, uploadOriginal } from './office-upload.mjs';
 import { authorityPayloadDigest } from './procedure-validation.mjs';
@@ -249,52 +248,47 @@ export async function venueResultsDesk(action, options) {
   return receipt;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try {
-    const { values, positionals } = parseArgs({
-      allowPositionals: true,
-      options: Object.fromEntries(
-        [
-          'enrollment',
-          'scope-id',
-          'scope',
-          'command',
-          'file',
-          'entry',
-          'decision',
-          'submission',
-          'job',
-          'owner-enrollment',
-        ].map((k) => [k, { type: 'string' }]),
-      ),
-    });
-    const [action] = positionals;
-    const fields = {
-      status: ['enrollment', 'scope-id'],
-      'attach-source': ['enrollment', 'scope', 'command', 'file'],
-      'attach-source-index': ['enrollment', 'scope', 'command', 'file'],
-      'import-source': ['enrollment', 'command'],
-      'withdraw-input': ['enrollment', 'command'],
-      'input-status': ['enrollment', 'job'],
-      'compare-entry': ['enrollment', 'submission', 'entry'],
-      'entry-order': ['enrollment', 'entry', 'decision'],
-      attach: ['enrollment', 'scope', 'command', 'file'],
-      submit: ['enrollment', 'command'],
-      forward: ['enrollment', 'owner-enrollment', 'command'],
-      'candidate-sources': ['enrollment', 'command'],
-    }[action];
-    if (
-      positionals.length !== 1 ||
-      !Array.isArray(fields) ||
-      fields.length !== Object.keys(values).length ||
-      fields.some((k) => !values[k])
-    )
-      throw new Error(
-        'Use --enrollment FILE with attach-source --scope FILE --command FILE --file ORIGINAL, attach-source-index --scope FILE --command FILE --file INDEX, import-source --command FILE, input-status --job ID, withdraw-input --command FILE, status --scope-id ID, compare-entry --submission ID --entry ID, entry-order --decision ID --entry ID, attach --scope FILE --command FILE --file ORIGINAL, submit --command FILE, forward --owner-enrollment FILE --command FILE or candidate-sources --command FILE.',
-      );
-    console.log(JSON.stringify(await venueResultsDesk(action, values), null, 2));
-  } catch (error) {
-    console.error(error.message);
-    process.exitCode = 1;
-  }
-}
+runCli(import.meta.url, async () => {
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: Object.fromEntries(
+      [
+        'enrollment',
+        'scope-id',
+        'scope',
+        'command',
+        'file',
+        'entry',
+        'decision',
+        'submission',
+        'job',
+        'owner-enrollment',
+      ].map((k) => [k, { type: 'string' }]),
+    ),
+  });
+  const [action] = positionals;
+  const fields = {
+    status: ['enrollment', 'scope-id'],
+    'attach-source': ['enrollment', 'scope', 'command', 'file'],
+    'attach-source-index': ['enrollment', 'scope', 'command', 'file'],
+    'import-source': ['enrollment', 'command'],
+    'withdraw-input': ['enrollment', 'command'],
+    'input-status': ['enrollment', 'job'],
+    'compare-entry': ['enrollment', 'submission', 'entry'],
+    'entry-order': ['enrollment', 'entry', 'decision'],
+    attach: ['enrollment', 'scope', 'command', 'file'],
+    submit: ['enrollment', 'command'],
+    forward: ['enrollment', 'owner-enrollment', 'command'],
+    'candidate-sources': ['enrollment', 'command'],
+  }[action];
+  if (
+    positionals.length !== 1 ||
+    !Array.isArray(fields) ||
+    fields.length !== Object.keys(values).length ||
+    fields.some((k) => !values[k])
+  )
+    throw new Error(
+      'Use --enrollment FILE with attach-source --scope FILE --command FILE --file ORIGINAL, attach-source-index --scope FILE --command FILE --file INDEX, import-source --command FILE, input-status --job ID, withdraw-input --command FILE, status --scope-id ID, compare-entry --submission ID --entry ID, entry-order --decision ID --entry ID, attach --scope FILE --command FILE --file ORIGINAL, submit --command FILE, forward --owner-enrollment FILE --command FILE or candidate-sources --command FILE.',
+    );
+  console.log(JSON.stringify(await venueResultsDesk(action, values), null, 2));
+});

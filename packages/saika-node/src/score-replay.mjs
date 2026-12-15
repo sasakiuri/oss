@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: MIT
 import { randomUUID, verify } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { DatabaseSync } from 'node:sqlite';
-import { fileURLToPath } from 'node:url';
 
 import { canonicalWireValue as canonical, parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 
+import { runCli } from './cli.mjs';
 import { localLedgerPath } from './ledger-location.mjs';
 import { waitingFor, fileCaseReview, reviewRequirements } from './score-replay-cases.mjs';
 import { reviewDay } from './score-replay-day.mjs';
@@ -397,7 +397,7 @@ export function replayRequest(db, bytes, session) {
     if (db.isTransaction) db.exec('ROLLBACK');
   }
 }
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+runCli(import.meta.url, async () => {
   const [action, dir, file] = process.argv.slice(2);
   if (!['import', 'submit', 'view', 'serve'].includes(action) || !dir)
     throw new Error('Use import DIRECTORY ARCHIVE, submit DIRECTORY FILE or view DIRECTORY.');
@@ -438,4 +438,4 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   } finally {
     db.close();
   }
-}
+});

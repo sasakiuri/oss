@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
 import { createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify } from 'node:crypto';
 import { closeSync, openSync, readFileSync, statSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { fileURLToPath } from 'node:url';
 
+import { runCli } from './cli.mjs';
 import { localLedgerPath } from './ledger-location.mjs';
 import { encodedKey, fenceStatement, verificationKey } from './venue-authority-fence.mjs';
 import { validateRecord } from './wire.mjs';
@@ -73,7 +72,7 @@ export function operateWitness(action, filename, input) {
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+runCli(import.meta.url, async () => {
   const [action, filename, argument, nodeId] = process.argv.slice(2);
   if (!filename || !['init', 'public', 'permit', 'release'].includes(action))
     throw new Error(
@@ -86,4 +85,4 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         ? null
         : JSON.parse(readFileSync(argument, 'utf8'));
   console.log(JSON.stringify(operateWitness(action, filename, input)));
-}
+});

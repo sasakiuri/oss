@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: MIT
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 
 import { readClerkAttribution } from '@sasakiuri/saika-protocol/v3/clerk-attribution';
 
+import { runCli } from './cli.mjs';
 import { reviewFiledTimetable } from './filed-timetable.mjs';
 import { checkEnrollment, openOfficeClient, readLocalRecord } from './office-client.mjs';
 import { measureOriginal, uploadOriginal } from './office-upload.mjs';
@@ -243,41 +242,36 @@ export async function receiptEvidence(action, options) {
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try {
-    const {
-      positionals: [action],
-      values,
-    } = parseArgs({
-      allowPositionals: true,
-      options: Object.fromEntries(
-        [
-          'clerk',
-          'from-case',
-          'to-case',
-          'max-drift-ms',
-          'submitter',
-          'file',
-          'command',
-          'case',
-          'entry',
-          'intake-document',
-          'custodian',
-          'hold',
-          'upload',
-        ].map((key) => [key, { type: 'string' }]),
-      ),
-    });
-    const result = await receiptEvidence(action, values);
-    console.log(JSON.stringify(result));
-    if (
-      (action === 'clock-interval' && result.state !== 'SAME_EPOCH') ||
-      result.comparison === 'DIFFERENT_BYTES' ||
-      (action === 'inspect-hold' && result.uploadState !== 'VERIFIED')
-    )
-      process.exitCode = 2;
-  } catch (error) {
-    console.error(error.message);
-    process.exitCode = 1;
-  }
-}
+runCli(import.meta.url, async () => {
+  const {
+    positionals: [action],
+    values,
+  } = parseArgs({
+    allowPositionals: true,
+    options: Object.fromEntries(
+      [
+        'clerk',
+        'from-case',
+        'to-case',
+        'max-drift-ms',
+        'submitter',
+        'file',
+        'command',
+        'case',
+        'entry',
+        'intake-document',
+        'custodian',
+        'hold',
+        'upload',
+      ].map((key) => [key, { type: 'string' }]),
+    ),
+  });
+  const result = await receiptEvidence(action, values);
+  console.log(JSON.stringify(result));
+  if (
+    (action === 'clock-interval' && result.state !== 'SAME_EPOCH') ||
+    result.comparison === 'DIFFERENT_BYTES' ||
+    (action === 'inspect-hold' && result.uploadState !== 'VERIFIED')
+  )
+    process.exitCode = 2;
+});

@@ -4,10 +4,10 @@ import { createHash, createVerify, X509Certificate } from 'node:crypto';
 import { constants } from 'node:fs';
 import { open, readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { publishDirectory } from './archive.mjs';
+import { runCli } from './cli.mjs';
 import { readLocalRecord } from './office-client.mjs';
 
 function checkSigningPeriod(certificate) {
@@ -80,20 +80,15 @@ export async function stageOfficeUpdate({ config, archive, signature, sha256, ou
   });
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try {
-    const { values } = parseArgs({
-      options: {
-        config: { type: 'string' },
-        archive: { type: 'string' },
-        signature: { type: 'string' },
-        sha256: { type: 'string' },
-        output: { type: 'string' },
-      },
-    });
-    console.log(JSON.stringify(await stageOfficeUpdate(values)));
-  } catch (error) {
-    console.error(error.message);
-    process.exitCode = 1;
-  }
-}
+runCli(import.meta.url, async () => {
+  const { values } = parseArgs({
+    options: {
+      config: { type: 'string' },
+      archive: { type: 'string' },
+      signature: { type: 'string' },
+      sha256: { type: 'string' },
+      output: { type: 'string' },
+    },
+  });
+  console.log(JSON.stringify(await stageOfficeUpdate(values)));
+});

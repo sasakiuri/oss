@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: MIT
 import { createPrivateKey, createPublicKey, generateKeyPairSync, randomUUID, sign, verify } from 'node:crypto';
 import { mkdirSync, readFileSync, statSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { fileURLToPath } from 'node:url';
 
 import { canonicalWireValue as canonical, parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 
+import { runCli } from './cli.mjs';
 import { localLedgerPath } from './ledger-location.mjs';
 import { encodedKey, verificationKey } from './venue-authority-fence.mjs';
 import { ApiError, readCommand, validateRecord } from './wire.mjs';
@@ -407,7 +407,7 @@ export function sharedSimulatorSources(db, profile) {
   return [...bindings.values()];
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+runCli(import.meta.url, async () => {
   const [action, dir, arg] = process.argv.slice(2);
   if (!dir || !['inspect', 'query', 'submit', 'receive'].includes(action))
     throw new Error(
@@ -415,4 +415,4 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     );
   const input = ['submit', 'receive'].includes(action) ? readFileSync(arg) : arg;
   console.log(JSON.stringify(operateSimulatorRegistry(dir, action, input)));
-}
+});

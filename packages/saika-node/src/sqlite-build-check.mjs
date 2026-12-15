@@ -2,9 +2,9 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 
+import { runCli } from './cli.mjs';
 import { inspectLedger, openLedgerReader } from './ledger-format.mjs';
 import { localLedgerPath } from './ledger-location.mjs';
 
@@ -73,10 +73,10 @@ export function checkWriterBuild(database, manifestFile, manifestSha256) {
   };
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+runCli(import.meta.url, async () => {
   const { values } = parseArgs({
     options: { database: { type: 'string' }, manifest: { type: 'string' }, sha256: { type: 'string' } },
   });
   if (!values.database) throw new Error('Supply --database LEDGER.');
   console.log(JSON.stringify(checkWriterBuild(values.database, values.manifest, values.sha256), null, 2));
-}
+});

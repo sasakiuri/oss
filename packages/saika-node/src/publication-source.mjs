@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: MIT
 import { createHash } from 'node:crypto';
 import { statSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
+import { runCli } from './cli.mjs';
 import { openLedgerReader } from './ledger-format.mjs';
 import { localLedgerPath } from './ledger-location.mjs';
 import { candidateChunks } from './result-candidates.mjs';
@@ -222,15 +221,10 @@ export class NativePublicationReader {
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try {
-    const { values } = parseArgs({ options: { database: { type: 'string' }, meet: { type: 'string' } } });
-    if (!values.database || !values.meet) throw new Error('Use --database DIRECTOR_DATABASE --meet CHAMPIONSHIP_UUID.');
-    console.log(
-      JSON.stringify({ directorPublicationSource: registerPublicationSource(values.database, values.meet) }, null, 2),
-    );
-  } catch (error) {
-    console.error(error.message);
-    process.exitCode = 1;
-  }
-}
+runCli(import.meta.url, async () => {
+  const { values } = parseArgs({ options: { database: { type: 'string' }, meet: { type: 'string' } } });
+  if (!values.database || !values.meet) throw new Error('Use --database DIRECTOR_DATABASE --meet CHAMPIONSHIP_UUID.');
+  console.log(
+    JSON.stringify({ directorPublicationSource: registerPublicationSource(values.database, values.meet) }, null, 2),
+  );
+});

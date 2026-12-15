@@ -2,13 +2,13 @@
 import { sign, verify } from 'node:crypto';
 import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 
 import { canonicalWireValue as canonical, parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { readArchivedOrigin } from './archive-venue-origin.mjs';
 import { restoreArchive } from './archive.mjs';
+import { runCli } from './cli.mjs';
 import { checkLedgerFile, inspectLedger, openLedger, openLedgerReader } from './ledger-format.mjs';
 import { localLedgerPath } from './ledger-location.mjs';
 import { readLocalRecord } from './office-client.mjs';
@@ -198,42 +198,35 @@ export function confirmReceivedPrefix(config, peer, receipt) {
   });
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try {
-    const { positionals, values } = parseArgs({
-      allowPositionals: true,
-      options: Object.fromEntries(
-        ['config', 'peer', 'archive', 'sha256', 'receipt'].map((k) => [k, { type: 'string' }]),
-      ),
-    });
-    const [action] = positionals;
-    if (
-      positionals.length !== 1 ||
-      !values.config ||
-      !values.peer ||
-      !(
-        (action === 'restore' && values.archive && values.sha256 && !values.receipt) ||
-        (action === 'confirm' && values.receipt && !values.archive && !values.sha256)
-      )
+runCli(import.meta.url, async () => {
+  const { positionals, values } = parseArgs({
+    allowPositionals: true,
+    options: Object.fromEntries(['config', 'peer', 'archive', 'sha256', 'receipt'].map((k) => [k, { type: 'string' }])),
+  });
+  const [action] = positionals;
+  if (
+    positionals.length !== 1 ||
+    !values.config ||
+    !values.peer ||
+    !(
+      (action === 'restore' && values.archive && values.sha256 && !values.receipt) ||
+      (action === 'confirm' && values.receipt && !values.archive && !values.sha256)
     )
-      throw new Error(
-        'Use restore --config FILE --peer ID --archive DIRECTORY --sha256 DIGEST or confirm --config FILE --peer ID --receipt FILE.',
-      );
-    const filename = resolve(values.config),
-      cfg = parseWireJson(await readFile(filename));
-    if (cfg.mode !== 'ACTIVE' || typeof cfg.venueSync !== 'string')
-      throw new Error('Specify the enrolled records Node configuration.');
-    const database = localLedgerPath(await realpath(resolve(dirname(filename), cfg.database)));
-    const config = { ...cfg, database, venueSync: readVenueConfig(resolve(dirname(filename), cfg.venueSync), cfg) };
-    const peer = config.venueSync.peers.get(values.peer);
-    if (!peer) throw new Error('The requested records office is not enrolled.');
-    const output =
-      action === 'restore'
-        ? await recoverReceivedPrefix(config, peer, values.archive, values.sha256)
-        : confirmReceivedPrefix(config, peer, parseWireJson(await readLocalRecord(values.receipt)));
-    console.log(JSON.stringify(output));
-  } catch (error) {
-    console.error(error.message);
-    process.exitCode = 1;
-  }
-}
+  )
+    throw new Error(
+      'Use restore --config FILE --peer ID --archive DIRECTORY --sha256 DIGEST or confirm --config FILE --peer ID --receipt FILE.',
+    );
+  const filename = resolve(values.config),
+    cfg = parseWireJson(await readFile(filename));
+  if (cfg.mode !== 'ACTIVE' || typeof cfg.venueSync !== 'string')
+    throw new Error('Specify the enrolled records Node configuration.');
+  const database = localLedgerPath(await realpath(resolve(dirname(filename), cfg.database)));
+  const config = { ...cfg, database, venueSync: readVenueConfig(resolve(dirname(filename), cfg.venueSync), cfg) };
+  const peer = config.venueSync.peers.get(values.peer);
+  if (!peer) throw new Error('The requested records office is not enrolled.');
+  const output =
+    action === 'restore'
+      ? await recoverReceivedPrefix(config, peer, values.archive, values.sha256)
+      : confirmReceivedPrefix(config, peer, parseWireJson(await readLocalRecord(values.receipt)));
+  console.log(JSON.stringify(output));
+});
