@@ -1,16 +1,16 @@
+// SPDX-License-Identifier: MIT
+import { ObservedLaneSignalInbox } from '@/main/shared-infra/events/ObservedLaneSignalInbox';
 import type { MqttControlSnapshotDto } from '@/shared/ipc/contracts';
 
 import type { EstComplaintSignalSnapshot, IEstComplaintSignalSource } from '../domain/IEstComplaintSignalSource';
 
 /** In-process inbox populated through the MQTT control-state event boundary. */
 export class ObservedEstComplaintSignalSource implements IEstComplaintSignalSource {
-  private readonly snapshots = new Map<string, EstComplaintSignalSnapshot>();
-
-  observe(snapshot: MqttControlSnapshotDto): void {
-    for (const lane of snapshot.lanes) {
+  private readonly inbox = new ObservedLaneSignalInbox<EstComplaintSignalSnapshot>({
+    read: (lane) => {
       const signal = lane.estComplaintSignal;
-      if (!signal?.signalId || !signal.issue || !signal.context || !signal.signalledAt) continue;
-      const observed: EstComplaintSignalSnapshot = {
+      if (!signal?.signalId || !signal.issue || !signal.context || !signal.signalledAt) return null;
+      return {
         signalId: signal.signalId,
         laneId: signal.laneId,
         firingPointNumber: lane.firingPointNumber,
@@ -20,23 +20,22 @@ export class ObservedEstComplaintSignalSource implements IEstComplaintSignalSour
         message: signal.message,
         signalledAt: new Date(signal.signalledAt),
       };
-      const existing = this.snapshots.get(signal.signalId);
-      if (existing && immutableFingerprint(existing) !== immutableFingerprint(observed)) {
-        throw new Error(`Lane EST complaint ${signal.signalId} changed its immutable context`);
-      }
-      this.snapshots.set(signal.signalId, freezeSnapshot(observed));
-    }
+    },
+    fingerprint: immutableFingerprint,
+    freeze: freezeSnapshot,
+    changed: (signalId) => `Lane EST complaint ${signalId} changed its immutable context`,
+  });
+
+  observe(snapshot: MqttControlSnapshotDto): void {
+    this.inbox.observe(snapshot);
   }
 
   findById(signalId: string): EstComplaintSignalSnapshot | null {
-    const value = this.snapshots.get(signalId);
-    return value ? freezeSnapshot(value) : null;
+    return this.inbox.find(signalId);
   }
 
   listByCompetition(competitionId: string): EstComplaintSignalSnapshot[] {
-    return [...this.snapshots.values()]
-      .filter((snapshot) => snapshot.context.competitionId === competitionId)
-      .map(freezeSnapshot);
+    return this.inbox.values().filter((snapshot) => snapshot.context.competitionId === competitionId);
   }
 }
 
