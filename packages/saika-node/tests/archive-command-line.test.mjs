@@ -2,15 +2,20 @@
 // @ts-check
 // The command line of `archive.mjs` as an operator meets it: the usage line, which command each option belongs
 // to, the order in which these checks fail and the positional arguments each command takes. Each command's
-// output on a real archive is pinned by the archive-*-cli and archive-publication tests.
+// output on a real archive is pinned by the archive-*-cli and archive-publication tests. The lines run in this
+// process through the tool's command table; one test runs the entry point itself for its printing and exit codes.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { NodeStore } from '../src/app/node-store.mjs';
+
+import { archiveLedger, runArchive } from './support/archive-cli.mjs';
 import { testDirectory } from './support/work-dir.mjs';
 
 const cli = fileURLToPath(new URL('../src/archive.mjs', import.meta.url));
@@ -18,8 +23,8 @@ const cli = fileURLToPath(new URL('../src/archive.mjs', import.meta.url));
 const usage =
   'Usage: archive.mjs export-observation-assessment ARCHIVE DECISION_ID ENTRY_ID SOURCE_DIGEST NEW_DIRECTORY --sha256 LEDGER_SHA256 | inspect-collection ARCHIVE CASE_ID PLAN_DIGEST --sha256 LEDGER_SHA256 | protect DATABASE ARCHIVE_ROOT --storage-evidence FILE --archive-receipt RECEIPT_DIRECTORY | protection-status ARCHIVE_ROOT --archive-receipt RECEIPT_DIRECTORY | protocol-info | export-legacy-ruling LEGACY_DATABASE CASE_ID ENTRY_ID NEW_DIRECTORY --sha256 DIGEST | create DATABASE NEW_DIRECTORY | selection-withdrawal ARCHIVE DECISION_ID [--sha256 DIGEST] | check-filed-interval ARCHIVE DECISION_ID ATTEMPT_ID INTERVAL_ID [--sha256 DIGEST] | compare-filed-readings ARCHIVE DECISION_ID ENTRY_ID SOURCE_DIGEST [--sha256 DIGEST] | assessment-papers ARCHIVE CASE_ID SUBJECT_DIGEST [--sha256 DIGEST] | roster-history ARCHIVE EVENT_ID TEAM_ID [--sha256 DIGEST] | eligibility-reviews ARCHIVE DECISION_ID ENTRY_ID [--sha256 DIGEST] | public-ruling ARCHIVE DECISION_ID [--sha256 DIGEST] | compare-ranking-papers ARCHIVE FILED_LIST ORIGINAL_TEAMS REVISED_TEAMS [--selection-register FILE] [--sha256 DIGEST] | draft-selection ARCHIVE PUBLICATION_ID ROUND_ID [--sha256 DIGEST] | check-selection ARCHIVE FILED_LIST.json [--sha256 DIGEST] [--check-current] | inspect-return SHEET.json [--paper FILE] [--document-sha256 DIGEST] | inspect-result REPORT.html [--paper FILE] [--document-sha256 DIGEST] | compare-rules ARCHIVE --publication ID --policy FILE [--sha256 DIGEST] [--document-sha256 DIGEST] | compare-origin SENDER RECEIVER --origin NODE_ID --epoch STORE_EPOCH [--origin-key PUBLIC.pem] [--sha256 SENDER_DIGEST] [--other-sha256 RECEIVER_DIGEST] | compare-case LEFT RIGHT --case CASE_ID [--sha256 LEFT_DIGEST] [--other-sha256 RIGHT_DIGEST] | compare-records ARCHIVE [--sha256 DIGEST] [--receipt FILE] [--decision FILE] [--notice FILE] | verify ARCHIVE [--protocol-sha256 DIGEST] [--publication ID [--document-sha256 DIGEST]] [--compare-storage-with DATABASE] [--sha256 DIGEST] [--decision FILE] [--receipt FILE] | restore ARCHIVE NEW_DIRECTORY [--protocol-sha256 DIGEST] [--sha256 DIGEST] [--decision FILE] [--receipt FILE]';
 
-/** Runs the tool and returns its exit status, standard output and the single-line message on stderr. */
-async function run(/** @type {string[]} */ args) {
+/** Runs the tool's entry point and returns its exit status, standard output and the message on stderr. */
+async function spawnArchive(/** @type {string[]} */ args) {
   const child = spawn(process.execPath, ['--no-warnings', cli, ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
   let stdout = '',
     stderr = '';
@@ -31,7 +36,7 @@ async function run(/** @type {string[]} */ args) {
 
 /** Asserts that every line is refused with exit 1, no output and exactly `message`. */
 async function refuses(/** @type {[string[], string][]} */ lines) {
-  const runs = await Promise.all(lines.map(([args]) => run(args)));
+  const runs = await Promise.all(lines.map(([args]) => runArchive(...args)));
   runs.forEach((result, index) => {
     const [args, message] = lines[index];
     const line = args.join(' ');
@@ -95,7 +100,7 @@ test('each option names the commands that take it, checked in a fixed order befo
 });
 
 test('the option parser refuses unknown options and options without a value', async () => {
-  const runs = await Promise.all([run(['verify', 'A', '--unknown']), run(['verify', 'A', '--sha256'])]);
+  const runs = await Promise.all([runArchive('verify', 'A', '--unknown'), runArchive('verify', 'A', '--sha256')]);
   assert.deepEqual(
     runs.map((result) => result.status),
     [1, 1],
@@ -184,12 +189,45 @@ test('protection-status ignores a digest and independent records it does not rea
   const [root, receipts] = [join(dir, 'backup'), join(dir, 'receipts')];
   mkdirSync(root);
   mkdirSync(receipts);
-  const plain = await run(['protection-status', root, '--archive-receipt', receipts]);
+  const plain = await runArchive('protection-status', root, '--archive-receipt', receipts);
   assert.equal(plain.status, 0, plain.stderr);
   const extra = ['--sha256', '0'.repeat(64), '--decision', 'D', '--receipt', 'R'];
-  const ignored = await run(['protection-status', root, '--archive-receipt', receipts, ...extra]);
+  const ignored = await runArchive('protection-status', root, '--archive-receipt', receipts, ...extra);
   assert.equal(ignored.status, 0, ignored.stderr);
   const { measuredAt: _a, ...expected } = JSON.parse(plain.stdout);
   const { measuredAt: _b, ...actual } = JSON.parse(ignored.stdout);
   assert.deepEqual(actual, expected);
+});
+
+test('the entry point prints the result as JSON and exits 0, 2 for a review or 1 with the refusal on stderr', async (t) => {
+  const dir = testDirectory(t, 'archive-entry-point');
+  const [root, receipts] = [join(dir, 'backup'), join(dir, 'receipts')];
+  mkdirSync(root);
+  mkdirSync(receipts);
+  const config = {
+    workspaceId: randomUUID(),
+    meetId: randomUUID(),
+    mode: 'ACTIVE',
+    database: join(dir, 'ledger.db'),
+    blobQuotaBytes: 1024,
+  };
+  new NodeStore(config).close();
+  const archive = await archiveLedger(config.database, dir);
+  const lines = [
+    [],
+    ['protection-status', root, '--archive-receipt', receipts],
+    // An empty roster register needs review.
+    ['roster-history', archive.path, randomUUID(), 'Team West', '--sha256', archive.sha256],
+  ];
+  const runs = await Promise.all(lines.map((args) => spawnArchive(args)));
+  assert.deepEqual(
+    runs.map((result) => result.status),
+    [1, 0, 2],
+  );
+  assert.deepEqual(runs[0], { status: 1, stdout: '', stderr: usage });
+  // The in-process runs of the other tests see exactly what the entry point prints.
+  for (const [index, result] of runs.entries()) {
+    const { output: _, ...inProcess } = await runArchive(...lines[index]);
+    assert.deepEqual(result, inProcess, lines[index].join(' '));
+  }
 });

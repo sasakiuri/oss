@@ -111,7 +111,7 @@ test('compare-origin exits 0 on matching markers and 2 when the receiver is behi
       ...extra,
     );
 
-  const match = compare(world.sender, world.receiver);
+  const match = await compare(world.sender, world.receiver);
   assert.equal(match.status, 0, match.stderr);
   assert.equal(match.stderr, '');
   // No archivedAt: each side names its own archive digest. `remaining` is absent on a match.
@@ -145,31 +145,31 @@ test('compare-origin exits 0 on matching markers and 2 when the receiver is behi
   assert.equal(match.output.sender.keyFingerprint, world.A.keyFingerprint);
 
   // With the origin's public key the receiver's signed frames are verified as well.
-  const signed = compare(world.sender, world.receiver, '--origin-key', world.originKey);
+  const signed = await compare(world.sender, world.receiver, '--origin-key', world.originKey);
   assert.equal(signed.status, 0, signed.stderr);
   assert.equal(signed.output.receiver.verifiedReceivedMarkers, '1');
   assert.equal(signed.output.sender.verifiedReceivedMarkers, undefined);
 
-  const behind = compare(world.sender, world.early);
+  const behind = await compare(world.sender, world.early);
   assert.equal(behind.status, 2, behind.stderr);
   assert.deepEqual(keys(behind.output), [...keys(match.output), 'remaining'].sort());
   assert.equal(behind.output.state, 'SENDER_HAS_LATER_MARKERS');
   assert.equal(behind.output.commonThrough, '0');
   assert.deepEqual(behind.output.remaining, { first: '1', last: '1' });
 
-  const swapped = compare(world.receiver, world.sender);
+  const swapped = await compare(world.receiver, world.sender);
   assert.equal(swapped.status, 1);
   assert.equal(swapped.stdout, '');
   assert.equal(swapped.stderr, 'Provide the sender archive first and the independent receiver archive second.');
 
   // The origin is named by both options; a missing epoch is refused as an invalid ID.
-  const unnamed = runArchive('compare-origin', world.sender.path, world.receiver.path, '--origin', world.A.id);
+  const unnamed = await runArchive('compare-origin', world.sender.path, world.receiver.path, '--origin', world.A.id);
   assert.equal(unnamed.status, 1);
   assert.equal(unnamed.stdout, '');
   assert.equal(unnamed.stderr, 'Invalid Id.');
 
   // --origin and --epoch belong to compare-origin only.
-  const misplaced = runArchive('verify', world.sender.path, '--origin', world.A.id);
+  const misplaced = await runArchive('verify', world.sender.path, '--origin', world.A.id);
   assert.equal(misplaced.status, 1);
   assert.equal(misplaced.stderr, '--origin and --epoch require compare-origin');
 });

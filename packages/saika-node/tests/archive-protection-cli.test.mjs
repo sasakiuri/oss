@@ -89,9 +89,9 @@ const protect = (world, ...extra) =>
 const status = (world, archiveRoot = world.archiveRoot) =>
   runArchive('protection-status', archiveRoot, '--archive-receipt', world.receipts);
 
-test('protect prints BACKUP_FAILED with the last confirmed status and exits 1', (t) => {
+test('protect prints BACKUP_FAILED with the last confirmed status and exits 1', async (t) => {
   const world = custody(t);
-  const failed = protect(world);
+  const failed = await protect(world);
   assert.equal(failed.status, 1);
   // The failure is printed on stdout and its cause on stderr.
   assert.deepEqual(failed.output, {
@@ -104,7 +104,7 @@ test('protect prints BACKUP_FAILED with the last confirmed status and exits 1', 
 
   // A retained receipt is reported as the last confirmed coverage.
   const receipt = retainReceipt(world, Date.now() - 10_000);
-  const retained = protect(world);
+  const retained = await protect(world);
   assert.equal(retained.status, 1);
   assert.deepEqual(keys(retained.output), ['protection', 'state']);
   assert.equal(retained.output.state, 'BACKUP_FAILED');
@@ -123,15 +123,15 @@ test('protect prints BACKUP_FAILED with the last confirmed status and exits 1', 
     ...JSON.parse(readFileSync(world.evidence, 'utf8')),
     archiveMedium: 'Office laptop internal disk',
   });
-  const undocumented = protect(world);
+  const undocumented = await protect(world);
   assert.equal(undocumented.status, 1);
   assert.equal(undocumented.output.state, 'BACKUP_FAILED');
   assert.equal(undocumented.stderr, 'Separate source and archive media must be documented for these paths.');
 });
 
-test('protect reports RECEIPT_UNAVAILABLE without targetMs when the receipt directory cannot be read', (t) => {
+test('protect reports RECEIPT_UNAVAILABLE without targetMs when the receipt directory cannot be read', async (t) => {
   const world = custody(t);
-  const failed = protect({ ...world, receipts: join(world.dir, 'missing') });
+  const failed = await protect({ ...world, receipts: join(world.dir, 'missing') });
   assert.equal(failed.status, 1);
   assert.deepEqual(failed.output, {
     state: 'BACKUP_FAILED',
@@ -140,10 +140,10 @@ test('protect reports RECEIPT_UNAVAILABLE without targetMs when the receipt dire
   assert.equal(failed.stderr, 'The local source and archive must be on distinguishable mounted filesystems.');
 });
 
-test('protect and protection-status need their own options', (t) => {
+test('protect and protection-status need their own options', async (t) => {
   const world = custody(t);
   // Without --storage-evidence the line selects no command.
-  const incomplete = runArchive(
+  const incomplete = await runArchive(
     'protect',
     world.config.database,
     world.archiveRoot,
@@ -153,7 +153,7 @@ test('protect and protection-status need their own options', (t) => {
   assert.equal(incomplete.status, 1);
   assert.equal(incomplete.stdout, '');
   assert.match(incomplete.stderr, /^Usage: archive\.mjs /);
-  const misplaced = runArchive(
+  const misplaced = await runArchive(
     'protection-status',
     world.archiveRoot,
     '--archive-receipt',
@@ -163,14 +163,14 @@ test('protect and protection-status need their own options', (t) => {
   );
   assert.equal(misplaced.status, 1);
   assert.equal(misplaced.stderr, '--storage-evidence requires protect');
-  const foreign = runArchive('verify', world.archiveRoot, '--archive-receipt', world.receipts);
+  const foreign = await runArchive('verify', world.archiveRoot, '--archive-receipt', world.receipts);
   assert.equal(foreign.status, 1);
   assert.equal(foreign.stderr, '--archive-receipt requires protect or protection-status');
 });
 
-test('protection-status reports the retained receipts and exits 0 whatever the state', (t) => {
+test('protection-status reports the retained receipts and exits 0 whatever the state', async (t) => {
   const world = custody(t);
-  const empty = status(world);
+  const empty = await status(world);
   assert.equal(empty.status, 0, empty.stderr);
   // No measuredAt for an empty receipt directory.
   assert.deepEqual(empty.output, {
@@ -181,7 +181,7 @@ test('protection-status reports the retained receipts and exits 0 whatever the s
   });
 
   const receipt = retainReceipt(world, Date.now() - 10_000);
-  const within = status(world);
+  const within = await status(world);
   assert.equal(within.status, 0, within.stderr);
   assert.deepEqual(keys(within.output), ['lastVerified', 'measuredAt', 'recoveryPointAgeMs', 'state', 'targetMs']);
   assert.equal(within.output.state, 'WITHIN_TARGET');
@@ -195,7 +195,7 @@ test('protection-status reports the retained receipts and exits 0 whatever the s
   const overdueWorld = { ...world, receipts: join(world.dir, 'overdue') };
   mkdirSync(overdueWorld.receipts);
   retainReceipt(overdueWorld, Date.now() - 400_000);
-  const overdue = status(overdueWorld);
+  const overdue = await status(overdueWorld);
   assert.equal(overdue.status, 0, overdue.stderr);
   assert.equal(overdue.output.state, 'RECOVERY_POINT_OVERDUE');
   assert.ok(overdue.output.recoveryPointAgeMs > 300_000);
@@ -204,23 +204,23 @@ test('protection-status reports the retained receipts and exits 0 whatever the s
   const futureWorld = { ...world, receipts: join(world.dir, 'future') };
   mkdirSync(futureWorld.receipts);
   retainReceipt(futureWorld, Date.now() - 1000, Date.now() + 3_600_000);
-  const uncertain = status(futureWorld);
+  const uncertain = await status(futureWorld);
   assert.equal(uncertain.status, 0, uncertain.stderr);
   assert.equal(uncertain.output.state, 'CLOCK_UNCERTAIN');
   assert.equal(uncertain.output.recoveryPointAgeMs, null);
 
-  const otherRoot = status(world, join(world.dir, 'other-root'));
+  const otherRoot = await status(world, join(world.dir, 'other-root'));
   assert.equal(otherRoot.status, 1);
   assert.equal(otherRoot.stdout, '');
   assert.equal(otherRoot.stderr, 'The retained protection receipt does not identify this backup series.');
 
-  const missing = status({ ...world, receipts: join(world.dir, 'missing') });
+  const missing = await status({ ...world, receipts: join(world.dir, 'missing') });
   assert.equal(missing.status, 1);
   assert.equal(missing.stdout, '');
   assert.match(missing.stderr, /^ENOENT: no such file or directory, scandir /);
 });
 
-test('export-legacy-ruling writes one report from a pinned standalone database', (t) => {
+test('export-legacy-ruling writes one report from a pinned standalone database', async (t) => {
   const dir = testDirectory(t, 'legacy-cli');
   const source = join(dir, 'old.sqlite');
   const db = new DatabaseSync(source);
@@ -238,7 +238,7 @@ test('export-legacy-ruling writes one report from a pinned standalone database',
   const exportTo = (name, entryId = 'entry-2', ...extra) =>
     runArchive('export-legacy-ruling', source, 'A-2', entryId, join(dir, name), ...extra);
 
-  const issued = exportTo('issued', 'entry-2', '--sha256', pin);
+  const issued = await exportTo('issued', 'entry-2', '--sha256', pin);
   assert.equal(issued.status, 0, issued.stderr);
   // No archive identity: the source is the legacy database.
   assert.deepEqual(keys(issued.output), ['bytes', 'file', 'sha256', 'source']);
@@ -274,7 +274,7 @@ test('export-legacy-ruling writes one report from a pinned standalone database',
       message: 'No recorded ruling matches the supplied legacy case and entry.',
     },
   ]) {
-    const refused = exportTo(name, entryId, ...extra);
+    const refused = await exportTo(name, entryId, ...extra);
     assert.equal(refused.status, 1, name);
     assert.equal(refused.stdout, '', name);
     assert.equal(refused.stderr, message, name);

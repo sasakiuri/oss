@@ -126,8 +126,8 @@ test('an operator reads selections from an issued final qualification result in 
   // C was third, so the ruling's revised list no longer matches the two issued places by itself.
   const differingRevised = { ...assessment(papers.revised, ['b', 'c']), state: 'FILED_LIST_DIFFERS' };
 
-  await t.test('draft-selection drafts a final from the issued ranks and its adopted opening rule', () => {
-    const run = runArchive(
+  await t.test('draft-selection drafts a final from the issued ranks and its adopted opening rule', async () => {
+    const run = await runArchive(
       'draft-selection',
       issued.path,
       first.publicationId,
@@ -165,8 +165,8 @@ test('an operator reads selections from an issued final qualification result in 
     });
   });
 
-  await t.test('draft-selection returns the list of a confirmed withdrawal ruling for its final', () => {
-    const run = runArchive('draft-selection', issued.path, first.publicationId, ids.finalRoundId);
+  await t.test('draft-selection returns the list of a confirmed withdrawal ruling for its final', async () => {
+    const run = await runArchive('draft-selection', issued.path, first.publicationId, ids.finalRoundId);
     assert.equal(run.status, 0, run.stderr);
     assert.deepEqual(run.output, {
       ...envelope(issued),
@@ -183,8 +183,8 @@ test('an operator reads selections from an issued final qualification result in 
 
   await t.test(
     'draft-selection asks for official review without an opening rule, a confirmed ruling or a current source',
-    () => {
-      const noRule = runArchive('draft-selection', issued.path, first.publicationId, ids.qualificationRoundId);
+    async () => {
+      const noRule = await runArchive('draft-selection', issued.path, first.publicationId, ids.qualificationRoundId);
       assert.equal(noRule.status, 2, noRule.stderr);
       assert.deepEqual(noRule.output, {
         ...envelope(issued),
@@ -194,7 +194,7 @@ test('an operator reads selections from an issued final qualification result in 
         roundId: ids.qualificationRoundId,
       });
 
-      const unconfirmed = runArchive('draft-selection', ruled.path, first.publicationId, ids.finalRoundId);
+      const unconfirmed = await runArchive('draft-selection', ruled.path, first.publicationId, ids.finalRoundId);
       assert.equal(unconfirmed.status, 2, unconfirmed.stderr);
       assert.deepEqual(unconfirmed.output, {
         ...envelope(ruled),
@@ -204,7 +204,12 @@ test('an operator reads selections from an issued final qualification result in 
         withdrawalRuling: ruling('AWAITING_CONFIRMATION'),
       });
 
-      const superseded = runArchive('draft-selection', corrected.path, first.publicationId, ids.otherFinalRoundId);
+      const superseded = await runArchive(
+        'draft-selection',
+        corrected.path,
+        first.publicationId,
+        ids.otherFinalRoundId,
+      );
       assert.equal(superseded.status, 2, superseded.stderr);
       assert.deepEqual(superseded.output, {
         ...envelope(corrected),
@@ -216,24 +221,24 @@ test('an operator reads selections from an issued final qualification result in 
       });
 
       assertRefused(
-        runArchive('draft-selection', issued.path, second.publicationId, ids.otherFinalRoundId),
+        await runArchive('draft-selection', issued.path, second.publicationId, ids.otherFinalRoundId),
         'Archived publication: no issued results for ' + second.publicationId,
       );
     },
   );
 
-  await t.test('check-selection compares a filed list with the issued ranks and opening scores', () => {
-    const consistent = runArchive('check-selection', issued.path, original, '--sha256', issued.sha256);
+  await t.test('check-selection compares a filed list with the issued ranks and opening scores', async () => {
+    const consistent = await runArchive('check-selection', issued.path, original, '--sha256', issued.sha256);
     assert.equal(consistent.status, 0, consistent.stderr);
     assert.deepEqual(keys(consistent.output), [...keys(envelope(issued)), ...keys(consistentOriginal)].sort());
     assert.deepEqual(consistent.output, { ...envelope(issued), ...consistentOriginal });
 
-    const differs = runArchive('check-selection', issued.path, revised);
+    const differs = await runArchive('check-selection', issued.path, revised);
     assert.equal(differs.status, 2, differs.stderr);
     assert.deepEqual(differs.output, { ...envelope(issued), ...differingRevised });
 
     assertRefused(
-      runArchive(
+      await runArchive(
         'check-selection',
         issued.path,
         file('other-document.json', JSON.stringify({ ...drafted, documentDigest: second.artifact.digest })),
@@ -242,94 +247,100 @@ test('an operator reads selections from an issued final qualification result in 
     );
   });
 
-  await t.test('check-selection --check-current accepts the list of the current ruling and the current edition', () => {
-    const ruled = runArchive('check-selection', issued.path, revised, '--check-current');
-    assert.equal(ruled.status, 0, ruled.stderr);
-    assert.deepEqual(keys(ruled.output), [
-      'archiveSha256',
-      'archivedAt',
-      'archivedStatus',
-      'filedAssessment',
-      'filedListDigest',
-      'state',
-      'withdrawalRuling',
-    ]);
-    assert.deepEqual(ruled.output, {
-      ...envelope(issued),
-      filedListDigest: sha256(papers.revised),
-      filedAssessment: differingRevised,
-      archivedStatus: archivedStatus(first, '1', 'CURRENT'),
-      withdrawalRuling: ruling('CONFIRMED'),
-      state: 'CONSISTENT_WITH_FILED_RULING',
-    });
+  await t.test(
+    'check-selection --check-current accepts the list of the current ruling and the current edition',
+    async () => {
+      const ruled = await runArchive('check-selection', issued.path, revised, '--check-current');
+      assert.equal(ruled.status, 0, ruled.stderr);
+      assert.deepEqual(keys(ruled.output), [
+        'archiveSha256',
+        'archivedAt',
+        'archivedStatus',
+        'filedAssessment',
+        'filedListDigest',
+        'state',
+        'withdrawalRuling',
+      ]);
+      assert.deepEqual(ruled.output, {
+        ...envelope(issued),
+        filedListDigest: sha256(papers.revised),
+        filedAssessment: differingRevised,
+        archivedStatus: archivedStatus(first, '1', 'CURRENT'),
+        withdrawalRuling: ruling('CONFIRMED'),
+        state: 'CONSISTENT_WITH_FILED_RULING',
+      });
 
-    // Without a ruling for its final, a list with no destination run is the assessment plus the status.
-    const current = runArchive('check-selection', issued.path, draftedList, '--check-current');
-    assert.equal(current.status, 0, current.stderr);
-    assert.deepEqual(current.output, {
-      ...envelope(issued),
-      ...assessment(JSON.stringify(drafted), ['a', 'b']),
-      state: 'CONSISTENT_WITH_ISSUED_RANKS',
-      openingScores: openingScores(ids.otherFinalRoundId, 'START_AT_ZERO'),
-      archivedStatus: archivedStatus(first, '1', 'CURRENT'),
-    });
-  });
-
-  await t.test('check-selection --check-current asks for official review of rulings, runs and replaced sources', () => {
-    const withRun = JSON.stringify({ ...drafted, nextRound: { ...drafted.nextRound, runId: ids.finalRunId } });
-    const run = runArchive('check-selection', issued.path, file('run-list.json', withRun), '--check-current');
-    assert.equal(run.status, 2, run.stderr);
-    assert.deepEqual(run.output, {
-      ...envelope(issued),
-      filedListDigest: sha256(withRun),
-      filedAssessment: {
-        ...assessment(withRun, ['a', 'b']),
+      // Without a ruling for its final, a list with no destination run is the assessment plus the status.
+      const current = await runArchive('check-selection', issued.path, draftedList, '--check-current');
+      assert.equal(current.status, 0, current.stderr);
+      assert.deepEqual(current.output, {
+        ...envelope(issued),
+        ...assessment(JSON.stringify(drafted), ['a', 'b']),
         state: 'CONSISTENT_WITH_ISSUED_RANKS',
         openingScores: openingScores(ids.otherFinalRoundId, 'START_AT_ZERO'),
-      },
-      archivedStatus: archivedStatus(first, '1', 'CURRENT'),
-      state: 'OFFICIAL_REVIEW_REQUIRED',
-      reason: 'FILED_DESTINATION_RUN_UNCONFIRMED',
-      filedRunId: ids.finalRunId,
-    });
+        archivedStatus: archivedStatus(first, '1', 'CURRENT'),
+      });
+    },
+  );
 
-    const differs = runArchive('check-selection', issued.path, original, '--check-current');
-    assert.equal(differs.status, 2, differs.stderr);
-    assert.deepEqual(differs.output, {
-      ...envelope(issued),
-      filedListDigest: sha256(papers.original),
-      filedAssessment: consistentOriginal,
-      archivedStatus: archivedStatus(first, '1', 'CURRENT'),
-      withdrawalRuling: ruling('CONFIRMED'),
-      state: 'OFFICIAL_REVIEW_REQUIRED',
-      reason: 'FILED_SELECTION_DIFFERS_FROM_RULING',
-    });
+  await t.test(
+    'check-selection --check-current asks for official review of rulings, runs and replaced sources',
+    async () => {
+      const withRun = JSON.stringify({ ...drafted, nextRound: { ...drafted.nextRound, runId: ids.finalRunId } });
+      const run = await runArchive('check-selection', issued.path, file('run-list.json', withRun), '--check-current');
+      assert.equal(run.status, 2, run.stderr);
+      assert.deepEqual(run.output, {
+        ...envelope(issued),
+        filedListDigest: sha256(withRun),
+        filedAssessment: {
+          ...assessment(withRun, ['a', 'b']),
+          state: 'CONSISTENT_WITH_ISSUED_RANKS',
+          openingScores: openingScores(ids.otherFinalRoundId, 'START_AT_ZERO'),
+        },
+        archivedStatus: archivedStatus(first, '1', 'CURRENT'),
+        state: 'OFFICIAL_REVIEW_REQUIRED',
+        reason: 'FILED_DESTINATION_RUN_UNCONFIRMED',
+        filedRunId: ids.finalRunId,
+      });
 
-    const unconfirmed = runArchive('check-selection', ruled.path, revised, '--check-current');
-    assert.equal(unconfirmed.status, 2, unconfirmed.stderr);
-    assert.deepEqual(unconfirmed.output, {
-      ...envelope(ruled),
-      filedListDigest: sha256(papers.revised),
-      filedAssessment: differingRevised,
-      archivedStatus: archivedStatus(first, '1', 'CURRENT'),
-      withdrawalRuling: ruling('AWAITING_CONFIRMATION'),
-      state: 'OFFICIAL_REVIEW_REQUIRED',
-      reason: 'SELECTION_WITHDRAWAL_REVIEW_REQUIRED',
-    });
+      const differs = await runArchive('check-selection', issued.path, original, '--check-current');
+      assert.equal(differs.status, 2, differs.stderr);
+      assert.deepEqual(differs.output, {
+        ...envelope(issued),
+        filedListDigest: sha256(papers.original),
+        filedAssessment: consistentOriginal,
+        archivedStatus: archivedStatus(first, '1', 'CURRENT'),
+        withdrawalRuling: ruling('CONFIRMED'),
+        state: 'OFFICIAL_REVIEW_REQUIRED',
+        reason: 'FILED_SELECTION_DIFFERS_FROM_RULING',
+      });
 
-    // The correction made the first edition REVIEW_REQUIRED (status revision 2) before the second replaced it (3).
-    const replaced = runArchive('check-selection', corrected.path, revised, '--check-current');
-    assert.equal(replaced.status, 2, replaced.stderr);
-    assert.deepEqual(replaced.output, {
-      ...envelope(corrected),
-      filedListDigest: sha256(papers.revised),
-      filedAssessment: differingRevised,
-      archivedStatus: archivedStatus(second, '3', 'SUPERSEDED'),
-      state: 'OFFICIAL_REVIEW_REQUIRED',
-      reason: 'FILED_SELECTION_SOURCE_REPLACED',
-      latestAssessment: { ...assessment(papers.revised, ['b', 'c'], second), state: 'FILED_LIST_DIFFERS' },
-    });
-  });
+      const unconfirmed = await runArchive('check-selection', ruled.path, revised, '--check-current');
+      assert.equal(unconfirmed.status, 2, unconfirmed.stderr);
+      assert.deepEqual(unconfirmed.output, {
+        ...envelope(ruled),
+        filedListDigest: sha256(papers.revised),
+        filedAssessment: differingRevised,
+        archivedStatus: archivedStatus(first, '1', 'CURRENT'),
+        withdrawalRuling: ruling('AWAITING_CONFIRMATION'),
+        state: 'OFFICIAL_REVIEW_REQUIRED',
+        reason: 'SELECTION_WITHDRAWAL_REVIEW_REQUIRED',
+      });
+
+      // The correction made the first edition REVIEW_REQUIRED (status revision 2) before the second replaced it (3).
+      const replaced = await runArchive('check-selection', corrected.path, revised, '--check-current');
+      assert.equal(replaced.status, 2, replaced.stderr);
+      assert.deepEqual(replaced.output, {
+        ...envelope(corrected),
+        filedListDigest: sha256(papers.revised),
+        filedAssessment: differingRevised,
+        archivedStatus: archivedStatus(second, '3', 'SUPERSEDED'),
+        state: 'OFFICIAL_REVIEW_REQUIRED',
+        reason: 'FILED_SELECTION_SOURCE_REPLACED',
+        latestAssessment: { ...assessment(papers.revised, ['b', 'c'], second), state: 'FILED_LIST_DIFFERS' },
+      });
+    },
+  );
 
   const team = (bytes, index) => parse(bytes).teams[index];
   /** One individual row of an issued table as the ranking comparison prints it. */
@@ -365,13 +376,13 @@ test('an operator reads selections from an issued final qualification result in 
     incompleteTeams: [],
   };
 
-  await t.test('compare-ranking-papers compares the team papers of a replaced edition', () => {
+  await t.test('compare-ranking-papers compares the team papers of a replaced edition', async () => {
     const teams = [
       file('original-teams.json', meet.teamPapers.original),
       file('revised-teams.json', meet.teamPapers.revised),
     ];
     const register = file('selection-register.json', meet.selectionRegister);
-    const run = runArchive(
+    const run = await runArchive(
       'compare-ranking-papers',
       corrected.path,
       original,
@@ -422,38 +433,41 @@ test('an operator reads selections from an issued final qualification result in 
     });
 
     // Without a selection register the impact covers the papers only.
-    const papersOnly = runArchive('compare-ranking-papers', corrected.path, original, ...teams);
+    const papersOnly = await runArchive('compare-ranking-papers', corrected.path, original, ...teams);
     assert.equal(papersOnly.status, 2, papersOnly.stderr);
     assert.deepEqual(papersOnly.output.rankingImpact, rankingImpact);
   });
 
-  await t.test('compare-ranking-papers needs a replacement edition and team papers that cite both editions', () => {
-    const originalTeams = file('original-teams.json', meet.teamPapers.original);
-    const run = runArchive('compare-ranking-papers', issued.path, original, originalTeams, originalTeams);
-    assert.equal(run.status, 2, run.stderr);
-    // Unlike the other reviews of a current check, this one omits the top-level filedListDigest.
-    assert.deepEqual(keys(run.output), [
-      'archiveSha256',
-      'archivedAt',
-      'archivedStatus',
-      'filedAssessment',
-      'reason',
-      'state',
-    ]);
-    assert.deepEqual(run.output, {
-      ...envelope(issued),
-      filedAssessment: consistentOriginal,
-      archivedStatus: archivedStatus(first, '1', 'CURRENT'),
-      state: 'OFFICIAL_REVIEW_REQUIRED',
-      reason: 'NO_REPLACEMENT_FINAL_EDITION',
-    });
+  await t.test(
+    'compare-ranking-papers needs a replacement edition and team papers that cite both editions',
+    async () => {
+      const originalTeams = file('original-teams.json', meet.teamPapers.original);
+      const run = await runArchive('compare-ranking-papers', issued.path, original, originalTeams, originalTeams);
+      assert.equal(run.status, 2, run.stderr);
+      // Unlike the other reviews of a current check, this one omits the top-level filedListDigest.
+      assert.deepEqual(keys(run.output), [
+        'archiveSha256',
+        'archivedAt',
+        'archivedStatus',
+        'filedAssessment',
+        'reason',
+        'state',
+      ]);
+      assert.deepEqual(run.output, {
+        ...envelope(issued),
+        filedAssessment: consistentOriginal,
+        archivedStatus: archivedStatus(first, '1', 'CURRENT'),
+        state: 'OFFICIAL_REVIEW_REQUIRED',
+        reason: 'NO_REPLACEMENT_FINAL_EDITION',
+      });
 
-    const revisedTeams = file('revised-teams.json', meet.teamPapers.revised);
-    assertRefused(
-      runArchive('compare-ranking-papers', corrected.path, original, revisedTeams, revisedTeams),
-      'Team paper cites a different scope or issued document',
-    );
-  });
+      const revisedTeams = file('revised-teams.json', meet.teamPapers.revised);
+      assertRefused(
+        await runArchive('compare-ranking-papers', corrected.path, original, revisedTeams, revisedTeams),
+        'Team paper cites a different scope or issued document',
+      );
+    },
+  );
 
   /** The withdrawal register entry as the archive reads it back, with the ruling's current state. */
   const withdrawal = (archive, state, noticeState, effectStatus) => ({
@@ -494,8 +508,8 @@ test('an operator reads selections from an issued final qualification result in 
     effectStatus,
   });
 
-  await t.test('selection-withdrawal confirms a served and applied ruling on the current edition', () => {
-    const run = runArchive('selection-withdrawal', issued.path, decision.decisionId, '--sha256', issued.sha256);
+  await t.test('selection-withdrawal confirms a served and applied ruling on the current edition', async () => {
+    const run = await runArchive('selection-withdrawal', issued.path, decision.decisionId, '--sha256', issued.sha256);
     assert.equal(run.status, 0, run.stderr);
     assert.equal(run.stderr, '');
     assert.deepEqual(keys(run.output), keys(withdrawal(issued, 'CONFIRMED', 'RECIPIENTS_CONFIRMED', 'APPLIED')));
@@ -505,21 +519,21 @@ test('an operator reads selections from an issued final qualification result in 
 
   await t.test(
     'selection-withdrawal awaits service and application, and reviews a ruling on a replaced edition',
-    () => {
-      const pending = runArchive('selection-withdrawal', ruled.path, decision.decisionId);
+    async () => {
+      const pending = await runArchive('selection-withdrawal', ruled.path, decision.decisionId);
       assert.equal(pending.status, 2, pending.stderr);
       assert.deepEqual(
         pending.output,
         withdrawal(ruled, 'AWAITING_CONFIRMATION', 'PENDING', 'MANUAL_RECONCILIATION_REQUIRED'),
       );
 
-      const replaced = runArchive('selection-withdrawal', corrected.path, decision.decisionId);
+      const replaced = await runArchive('selection-withdrawal', corrected.path, decision.decisionId);
       assert.equal(replaced.status, 2, replaced.stderr);
       assert.deepEqual(replaced.output, withdrawal(corrected, 'REVIEW_REQUIRED', 'RECIPIENTS_CONFIRMED', 'APPLIED'));
 
       // A case ID is not an issued decision.
       assertRefused(
-        runArchive('selection-withdrawal', issued.path, meet.withdrawal.caseId),
+        await runArchive('selection-withdrawal', issued.path, meet.withdrawal.caseId),
         'Issued decision unavailable',
       );
     },

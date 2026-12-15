@@ -68,8 +68,15 @@ test('an operator replays and re-ranks an issued final qualification result from
   });
   const manifestKeys = ['createdAt', 'file', 'format', 'metadata', 'runtime', 'state', 'verifiedPublication'];
 
-  await t.test('verify --publication replays the issued edition and adds it to the archive manifest', () => {
-    const run = runArchive('verify', issued.path, '--sha256', issued.sha256, '--publication', meet.first.publicationId);
+  await t.test('verify --publication replays the issued edition and adds it to the archive manifest', async () => {
+    const run = await runArchive(
+      'verify',
+      issued.path,
+      '--sha256',
+      issued.sha256,
+      '--publication',
+      meet.first.publicationId,
+    );
     assert.equal(run.status, 0, run.stderr);
     assert.equal(run.stderr, '');
     // The output is the archive's own manifest, without an archivedAt/archiveSha256/workspaceId/meetId envelope.
@@ -83,8 +90,8 @@ test('an operator replays and re-ranks an issued final qualification result from
 
   await t.test(
     'verify --publication replays both editions of a corrected result and checks the document digest',
-    () => {
-      const current = runArchive(
+    async () => {
+      const current = await runArchive(
         'verify',
         corrected.path,
         '--publication',
@@ -98,7 +105,7 @@ test('an operator replays and re-ranks an issued final qualification result from
       assert.deepEqual(current.output.verifiedPublication, replay(meet.second));
 
       // A superseded edition still replays from the archive that holds its successor.
-      const superseded = runArchive('verify', corrected.path, '--publication', meet.first.publicationId);
+      const superseded = await runArchive('verify', corrected.path, '--publication', meet.first.publicationId);
       assert.equal(superseded.status, 0, superseded.stderr);
       assert.deepEqual(superseded.output.verifiedPublication, replay(meet.first));
     },
@@ -106,9 +113,9 @@ test('an operator replays and re-ranks an issued final qualification result from
 
   await t.test(
     'verify --publication refuses a different document digest and an edition issued after the archive',
-    () => {
+    async () => {
       assertRefused(
-        runArchive(
+        await runArchive(
           'verify',
           issued.path,
           '--publication',
@@ -119,7 +126,7 @@ test('an operator replays and re-ranks an issued final qualification result from
         'Reproduced document differs from the independent digest',
       );
       assertRefused(
-        runArchive('verify', issued.path, '--publication', meet.second.publicationId),
+        await runArchive('verify', issued.path, '--publication', meet.second.publicationId),
         'Archived publication: no issued results for ' + meet.second.publicationId,
       );
     },
@@ -171,8 +178,8 @@ test('an operator replays and re-ranks an issued final qualification result from
   const compareRules = (/** @type {string} */ policy, /** @type {string[]} */ ...options) =>
     runArchive('compare-rules', issued.path, '--publication', meet.first.publicationId, '--policy', policy, ...options);
 
-  await t.test('compare-rules finds no rank change under the adopted policy', () => {
-    const run = compareRules(file('adopted.json', meet.policyBytes), '--sha256', issued.sha256);
+  await t.test('compare-rules finds no rank change under the adopted policy', async () => {
+    const run = await compareRules(file('adopted.json', meet.policyBytes), '--sha256', issued.sha256);
     assert.equal(run.status, 0, run.stderr);
     // The envelope names the archive and the meet but not when it was archived.
     assert.deepEqual(keys(run.output), [...compareKeys, 'changes', 'workspaceId'].sort());
@@ -181,10 +188,14 @@ test('an operator replays and re-ranks an issued final qualification result from
     assert.deepEqual(run.output, { ...comparison(meet.policyBytes), state: 'COMPARED', changes: [] });
   });
 
-  await t.test('compare-rules lists the ranks a changed policy would have issued', () => {
+  await t.test('compare-rules lists the ranks a changed policy would have issued', async () => {
     // Inner tens separate the tie that the adopted policy shared at fourth place: E has fewer than D.
     const bytes = Buffer.from(JSON.stringify({ ...meet.rankingPolicy, tieBreaks: ['INNER_TENS'] }));
-    const run = compareRules(file('inner-tens.json', bytes), '--document-sha256', hex(meet.first.artifact.digest));
+    const run = await compareRules(
+      file('inner-tens.json', bytes),
+      '--document-sha256',
+      hex(meet.first.artifact.digest),
+    );
     assert.equal(run.status, 0, run.stderr);
     assert.deepEqual(keys(run.output), [...compareKeys, 'changes', 'workspaceId'].sort());
     const { e } = meet.first.rows;
@@ -204,9 +215,9 @@ test('an operator replays and re-ranks an issued final qualification result from
     });
   });
 
-  await t.test('compare-rules reports a policy that cannot rank the issued entries as unresolved', () => {
+  await t.test('compare-rules reports a policy that cannot rank the issued entries as unresolved', async () => {
     const bytes = Buffer.from(JSON.stringify({ ...meet.rankingPolicy, completeTie: 'REQUIRE_DECISION' }));
-    const run = compareRules(file('decision.json', bytes));
+    const run = await compareRules(file('decision.json', bytes));
     assert.equal(run.status, 2, run.stderr);
     assert.deepEqual(keys(run.output), [...compareKeys, 'detail', 'reason', 'workspaceId'].sort());
     // The renderer names the first tied entry in the order of the venue's entry IDs.
@@ -219,15 +230,15 @@ test('an operator replays and re-ranks an issued final qualification result from
     });
   });
 
-  await t.test('compare-rules refuses a different issued document and a policy for another scope', () => {
+  await t.test('compare-rules refuses a different issued document and a policy for another scope', async () => {
     const adopted = file('adopted.json', meet.policyBytes);
     assertRefused(
-      compareRules(adopted, '--document-sha256', 'b'.repeat(64)),
+      await compareRules(adopted, '--document-sha256', 'b'.repeat(64)),
       'Issued document differs from the independent digest',
     );
     const elsewhere = file('elsewhere.json', JSON.stringify({ ...meet.rankingPolicy, scopeId: meet.ids.venueId }));
     assertRefused(
-      compareRules(elsewhere),
+      await compareRules(elsewhere),
       'Comparison policy scope or series count differs from the qualification contract',
     );
   });

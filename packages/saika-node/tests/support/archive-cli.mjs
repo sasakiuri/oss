@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: MIT
 // @ts-check
-// Archives a ledger and runs `src/archive.mjs` on it as an operator does, by path in a separate process.
-import { spawnSync } from 'node:child_process';
+// Archives a ledger and runs the command line of `src/archive.mjs` on it, in this process.
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
+import { archiveCommand } from '../../src/archive.mjs';
 import { createArchive } from '../../src/records/archive/archive-snapshot.mjs';
-
-const cli = fileURLToPath(new URL('../../src/archive.mjs', import.meta.url));
 
 /**
  * Archives the ledger `database` into the new directory `directory/name` and returns its path and SHA-256.
@@ -22,18 +19,26 @@ export async function archiveLedger(database, directory, name = 'archive') {
 }
 
 /**
- * Runs `archive.mjs` with `args` and returns the exit status, the printed JSON (or null) and stderr.
+ * Runs the archive tool's command table on `args` in this process and returns what the tool would print and its
+ * exit status: 0, 2 for a result that needs review or 1 for a refusal. The main of `src/archive.mjs` only adds the
+ * printing and the exit code, which its own test pins.
  * @param {...string} args
- * @returns {{ status: number | null, output: any, stdout: string, stderr: string }}
+ * @returns {Promise<{ status: number, output: any, stdout: string, stderr: string }>}
  */
-export function runArchive(...args) {
-  const run = spawnSync(process.execPath, ['--no-warnings', cli, ...args], { encoding: 'utf8' });
-  if (run.error) throw run.error;
+export async function runArchive(...args) {
+  let status, stdout, stderr;
+  try {
+    const { result, review } = await archiveCommand(args);
+    [status, stdout, stderr] = [review ? 2 : 0, `${JSON.stringify(result, null, 2)}\n`, ''];
+  } catch (error) {
+    const { message, report } = /** @type {Error & { report?: unknown }} */ (error);
+    [status, stdout, stderr] = [1, report ? `${JSON.stringify(report, null, 2)}\n` : '', `${message}`.trim()];
+  }
   let output = null;
   try {
-    output = run.stdout ? JSON.parse(run.stdout) : null;
+    output = stdout ? JSON.parse(stdout) : null;
   } catch {
     output = null;
   }
-  return { status: run.status, output, stdout: run.stdout, stderr: run.stderr.trim() };
+  return { status, output, stdout, stderr };
 }

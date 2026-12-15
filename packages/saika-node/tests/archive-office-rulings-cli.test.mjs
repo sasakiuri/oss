@@ -226,8 +226,8 @@ test('archive commands read issued office rulings and their filings', async (t) 
   const archive = await archiveLedger(world.office.config.database, dir);
   const run = (...args) => runArchive(...args, '--sha256', archive.sha256);
 
-  await t.test('public-ruling prints the extract with archivedAt but without archiveSha256', () => {
-    const extract = run('public-ruling', archive.path, world.published.decisionId);
+  await t.test('public-ruling prints the extract with archivedAt but without archiveSha256', async () => {
+    const extract = await run('public-ruling', archive.path, world.published.decisionId);
     assert.equal(extract.status, 0, extract.stderr);
     assert.equal(extract.stderr, '');
     assert.deepEqual(keys(extract.output), [
@@ -246,29 +246,35 @@ test('archive commands read issued office rulings and their filings', async (t) 
       review: { ordinaryAppealAllowed: false, standing: ['ATHLETE'], deadline: null },
     });
     // The archive digest is optional for this command; the same extract is printed without it.
-    const unpinned = runArchive('public-ruling', archive.path, world.published.decisionId);
+    const unpinned = await runArchive('public-ruling', archive.path, world.published.decisionId);
     assert.equal(unpinned.status, 0, unpinned.stderr);
     assert.deepEqual(unpinned.output, extract.output);
 
-    const withheld = run('public-ruling', archive.path, world.unpublished.decisionId);
+    const withheld = await run('public-ruling', archive.path, world.unpublished.decisionId);
     assert.equal(withheld.status, 1);
     assert.equal(withheld.stdout, '');
     assert.equal(withheld.stderr, 'Decision has no verified public extract');
 
-    const unknown = run('public-ruling', archive.path, randomUUID());
+    const unknown = await run('public-ruling', archive.path, randomUUID());
     assert.equal(unknown.status, 1);
     assert.equal(unknown.stderr, 'Issued decision unavailable');
 
     // A different archive digest is refused before the ledger is read.
-    const wrongPin = runArchive('public-ruling', archive.path, world.published.decisionId, '--sha256', 'a'.repeat(64));
+    const wrongPin = await runArchive(
+      'public-ruling',
+      archive.path,
+      world.published.decisionId,
+      '--sha256',
+      'a'.repeat(64),
+    );
     assert.equal(wrongPin.status, 1);
     assert.equal(wrongPin.stdout, '');
     assert.equal(wrongPin.stderr, 'Snapshot does not match the expected archive digest');
   });
 
-  await t.test('export-observation-assessment refuses a decision in an open case', () => {
+  await t.test('export-observation-assessment refuses a decision in an open case', async () => {
     const destination = join(dir, 'open-case');
-    const refused = run(
+    const refused = await run(
       'export-observation-assessment',
       archive.path,
       world.published.decisionId,
@@ -282,84 +288,97 @@ test('archive commands read issued office rulings and their filings', async (t) 
     assert.equal(existsSync(destination), false);
   });
 
-  await t.test('eligibility-reviews confirms three decided papers with exit 0 and reports missing ones with 2', () => {
-    const confirmed = run(
-      'eligibility-reviews',
-      archive.path,
-      world.corrected.decision.decisionId,
-      world.corrected.entryId,
-    );
-    assert.equal(confirmed.status, 0, confirmed.stderr);
-    assert.deepEqual(keys(confirmed.output), [
-      'archiveSha256',
-      'archivedAt',
-      'authority',
-      'decisionDigest',
-      'decisionId',
-      'decisionRevision',
-      'effectId',
-      'effectStatus',
-      'entryId',
-      'evidenceCutDigest',
-      'filings',
-      'missingRecordKinds',
-      'registrationCorrection',
-      'reviewStatus',
-      'ruleRefs',
-      'scope',
-      'sourceCaseId',
-      'state',
-    ]);
-    const report = confirmed.output;
-    assert.equal(report.archiveSha256, archive.sha256);
-    assert.equal(report.state, 'PAPER_REVIEWS_CONFIRMED');
-    assert.equal(report.effectStatus, 'APPLIED');
-    assert.deepEqual(report.missingRecordKinds, []);
-    assert.deepEqual(report.registrationCorrection.changedFields, ['category']);
-    assert.deepEqual(
-      report.filings.map((filing) => [filing.recordKind, filing.state, filing.reviewDecision.state]).sort(),
-      [
-        ['INDIVIDUAL_STANDINGS', 'FILED', 'CONFIRMED'],
-        ['SELECTION_LIST', 'FILED', 'CONFIRMED'],
-        ['TEAM_STANDINGS', 'FILED', 'CONFIRMED'],
-      ],
-    );
-    // Filings are listed by case ID, each with the paper it cites.
-    assert.deepEqual(
-      report.filings.map((filing) => [filing.caseId, filing.documentDigest]),
-      world.reviews.map((filed) => [filed.caseId, filed.documentDigest]).sort(),
-    );
-    assert.deepEqual(keys(report.filings[0]), [
-      'caseId',
-      'documentDigest',
-      'lifecycle',
-      'receiptNumber',
-      'recordKind',
-      'reviewDecision',
-      'state',
-    ]);
+  await t.test(
+    'eligibility-reviews confirms three decided papers with exit 0 and reports missing ones with 2',
+    async () => {
+      const confirmed = await run(
+        'eligibility-reviews',
+        archive.path,
+        world.corrected.decision.decisionId,
+        world.corrected.entryId,
+      );
+      assert.equal(confirmed.status, 0, confirmed.stderr);
+      assert.deepEqual(keys(confirmed.output), [
+        'archiveSha256',
+        'archivedAt',
+        'authority',
+        'decisionDigest',
+        'decisionId',
+        'decisionRevision',
+        'effectId',
+        'effectStatus',
+        'entryId',
+        'evidenceCutDigest',
+        'filings',
+        'missingRecordKinds',
+        'registrationCorrection',
+        'reviewStatus',
+        'ruleRefs',
+        'scope',
+        'sourceCaseId',
+        'state',
+      ]);
+      const report = confirmed.output;
+      assert.equal(report.archiveSha256, archive.sha256);
+      assert.equal(report.state, 'PAPER_REVIEWS_CONFIRMED');
+      assert.equal(report.effectStatus, 'APPLIED');
+      assert.deepEqual(report.missingRecordKinds, []);
+      assert.deepEqual(report.registrationCorrection.changedFields, ['category']);
+      assert.deepEqual(
+        report.filings.map((filing) => [filing.recordKind, filing.state, filing.reviewDecision.state]).sort(),
+        [
+          ['INDIVIDUAL_STANDINGS', 'FILED', 'CONFIRMED'],
+          ['SELECTION_LIST', 'FILED', 'CONFIRMED'],
+          ['TEAM_STANDINGS', 'FILED', 'CONFIRMED'],
+        ],
+      );
+      // Filings are listed by case ID, each with the paper it cites.
+      assert.deepEqual(
+        report.filings.map((filing) => [filing.caseId, filing.documentDigest]),
+        world.reviews.map((filed) => [filed.caseId, filed.documentDigest]).sort(),
+      );
+      assert.deepEqual(keys(report.filings[0]), [
+        'caseId',
+        'documentDigest',
+        'lifecycle',
+        'receiptNumber',
+        'recordKind',
+        'reviewDecision',
+        'state',
+      ]);
 
-    const missing = run('eligibility-reviews', archive.path, world.pending.decision.decisionId, world.pending.entryId);
-    assert.equal(missing.status, 2, missing.stderr);
-    assert.deepEqual(keys(missing.output), keys(confirmed.output));
-    assert.equal(missing.output.state, 'REVIEW_FILINGS_MISSING');
-    assert.deepEqual(missing.output.missingRecordKinds, ['TEAM_STANDINGS', 'SELECTION_LIST']);
-    assert.deepEqual(
-      missing.output.filings.map((filing) => [filing.recordKind, filing.state, filing.reviewDecision]),
-      [['INDIVIDUAL_STANDINGS', 'FILED', null]],
-    );
+      const missing = await run(
+        'eligibility-reviews',
+        archive.path,
+        world.pending.decision.decisionId,
+        world.pending.entryId,
+      );
+      assert.equal(missing.status, 2, missing.stderr);
+      assert.deepEqual(keys(missing.output), keys(confirmed.output));
+      assert.equal(missing.output.state, 'REVIEW_FILINGS_MISSING');
+      assert.deepEqual(missing.output.missingRecordKinds, ['TEAM_STANDINGS', 'SELECTION_LIST']);
+      assert.deepEqual(
+        missing.output.filings.map((filing) => [filing.recordKind, filing.state, filing.reviewDecision]),
+        [['INDIVIDUAL_STANDINGS', 'FILED', null]],
+      );
 
-    const other = run('eligibility-reviews', archive.path, world.corrected.decision.decisionId, world.pending.entryId);
-    assert.equal(other.status, 1);
-    assert.equal(other.stdout, '');
-    assert.equal(
-      other.stderr,
-      'The issued decision contains no disqualification or entry category correction for this entry',
-    );
-  });
+      const other = await run(
+        'eligibility-reviews',
+        archive.path,
+        world.corrected.decision.decisionId,
+        world.pending.entryId,
+      );
+      assert.equal(other.status, 1);
+      assert.equal(other.stdout, '');
+      assert.equal(
+        other.stderr,
+        'The issued decision contains no disqualification or entry category correction for this entry',
+      );
+    },
+  );
 
-  await t.test('roster-history exits 0 for an applied approval and 2 for an empty register', () => {
-    const history = run('roster-history', archive.path, world.team.eventId, world.team.teamId);
+  await t.test('roster-history exits 0 for an applied approval and 2 for an empty register', async () => {
+    const history = await run('roster-history', archive.path, world.team.eventId, world.team.teamId);
     assert.equal(history.status, 0, history.stderr);
     assert.deepEqual(keys(history.output), [
       'archiveSha256',
@@ -385,7 +404,7 @@ test('archive commands read issued office rulings and their filings', async (t) 
     assert.deepEqual(disposition.members, [{ participantId: 'P-2', playerName: 'Second Shooter' }]);
     assert.deepEqual(disposition.originalMembers, [{ participantId: 'P-1', playerName: 'First Shooter' }]);
 
-    const empty = run('roster-history', archive.path, world.team.eventId, 'Team West');
+    const empty = await run('roster-history', archive.path, world.team.eventId, 'Team West');
     assert.equal(empty.status, 2, empty.stderr);
     assert.deepEqual(empty.output, {
       archivedAt: archive.manifest.createdAt,
@@ -397,14 +416,14 @@ test('archive commands read issued office rulings and their filings', async (t) 
     });
 
     // A blank team ID does not select the command at all: the usage text is printed.
-    const blank = run('roster-history', archive.path, world.team.eventId, ' ');
+    const blank = await run('roster-history', archive.path, world.team.eventId, ' ');
     assert.equal(blank.status, 1);
     assert.equal(blank.stdout, '');
     assert.match(blank.stderr, /^Usage: archive\.mjs /);
   });
 
-  await t.test('inspect-collection exits 2 for an unobserved required segment', () => {
-    const required = run('inspect-collection', archive.path, world.collectionCase, world.requiredPlan.digest);
+  await t.test('inspect-collection exits 2 for an unobserved required segment', async () => {
+    const required = await run('inspect-collection', archive.path, world.collectionCase, world.requiredPlan.digest);
     assert.equal(required.status, 2, required.stderr);
     // Without recorded seals the envelope has no unresolvedSealedSegmentIds.
     assert.deepEqual(keys(required.output), [
@@ -426,13 +445,23 @@ test('archive commands read issued office rulings and their filings', async (t) 
     assert.equal(required.output.invalidRecords, 0);
     assert.deepEqual(required.output.sources, [{ segment, firstObserved: null }]);
 
-    const supplemental = run('inspect-collection', archive.path, world.collectionCase, world.supplementalPlan.digest);
+    const supplemental = await run(
+      'inspect-collection',
+      archive.path,
+      world.collectionCase,
+      world.supplementalPlan.digest,
+    );
     assert.equal(supplemental.status, 0, supplemental.stderr);
     assert.deepEqual(keys(supplemental.output), keys(required.output));
     assert.equal(supplemental.output.state, 'NO_REQUIRED_SOURCES');
     assert.deepEqual(supplemental.output.missingRequiredSegmentIds, []);
 
-    const unfiled = run('inspect-collection', archive.path, world.collectionCase, sha256(Buffer.from('other plan')));
+    const unfiled = await run(
+      'inspect-collection',
+      archive.path,
+      world.collectionCase,
+      sha256(Buffer.from('other plan')),
+    );
     assert.equal(unfiled.status, 1);
     assert.equal(unfiled.stdout, '');
     assert.equal(unfiled.stderr, 'The selected plan is not part of the original filing');
