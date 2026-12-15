@@ -333,20 +333,21 @@ module.exports = {
     },
     {
       name: 'no-mqtt-collaborator-to-coordinator',
-      comment: 'Focused MQTT components use consumer-owned ports, not the competition coordinator.',
+      comment:
+        'Focused MQTT components use consumer-owned ports, not the competition coordinator; only the IPC handler factories (create*) and command-bus registrations (register*) drive it.',
       severity: 'error',
       from: {
-        path: '^src/main/modules/mqtt/application/(DirectorMqttConnection|DirectorLaneReadiness|CompetitionExpiryScheduler|LaneHardwareMonitor|DirectorMqttReceiver|DirectorMqttState|MqttCommandDispatcher|DirectorCommandPort|CompetitionStateRegistry|CompetitionMembershipCommands|CompetitionTimerCommands|CompetitionFinishCommands|competitionBroadcasts|QualificationRecoveryCommands|RangeInterruptionCommands|RangeSafetyCommands|ReserveLaneTransferCommands|TimedTargetCommands|FinalCompetitionCommands|laneCommandBatch|operationalProfileTargets|MqttObservationRecorder|mqttEventForwarding)\\.ts$',
+        path: '^src/main/modules/mqtt/application/',
+        pathNot: '^src/main/modules/mqtt/application/(DirectorMqttService|create[A-Za-z]+|register[A-Za-z]+)\\.ts$',
       },
       to: { path: '^src/main/modules/mqtt/application/DirectorMqttService\\.ts$' },
     },
     {
       name: 'no-mqtt-workflows-to-runtime-owners',
-      comment: 'Command workflows use their ports; the coordinator owns queues, connection, state and dispatch.',
+      comment:
+        'Command workflows (*Commands) use their ports; the coordinator owns queues, connection, state and dispatch.',
       severity: 'error',
-      from: {
-        path: '^src/main/modules/mqtt/application/(CompetitionMembershipCommands|CompetitionTimerCommands|CompetitionFinishCommands|QualificationRecoveryCommands|RangeInterruptionCommands|RangeSafetyCommands|ReserveLaneTransferCommands|TimedTargetCommands|FinalCompetitionCommands)\\.ts$',
-      },
+      from: { path: '^src/main/modules/mqtt/application/[A-Z][A-Za-z]*Commands\\.ts$' },
       to: {
         path: '^src/main/shared-infra/operations/|^src/main/modules/mqtt/(domain/IMqttTransport|application/(DirectorMqttConnection|DirectorMqttState|DirectorLaneReadiness|MqttCommandDispatcher|CompetitionExpiryScheduler|LaneHardwareMonitor))\\.ts$',
       },
