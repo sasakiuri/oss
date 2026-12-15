@@ -7,6 +7,7 @@ import { operationalProfilesContract } from '@/shared/ipc/contracts';
 import { Logger } from '@/shared/logging';
 import type { InferHandlers } from '@sasakiuri/saika-ipc';
 
+import { CompetitionDefinitionPreconditions } from './application/CompetitionDefinitionPreconditions';
 import { createCompetitionControlHandlers } from './application/createCompetitionControlHandlers';
 import { createFinalControlHandlers } from './application/createFinalControlHandlers';
 import { createSafetyControlHandlers } from './application/createSafetyControlHandlers';
@@ -163,11 +164,9 @@ export const mqttModule = defineModule({
       retainedMessageStore,
     });
 
-    const requireCompetition = (competitionId: string) => {
-      const competition = mqttService.getCompetition(competitionId);
-      if (!competition) throw new Error(`Competition not found: ${competitionId}`);
-      return competition;
-    };
+    const preconditions = new CompetitionDefinitionPreconditions(competitionTypeRegistry, (competitionId) =>
+      mqttService.getCompetition(competitionId),
+    );
 
     // Broker changes run as transitions; every MQTT command runs as a control operation that waits for
     // them. Each entry point below applies the gate once, where its handlers are registered.
@@ -179,8 +178,7 @@ export const mqttModule = defineModule({
       queryBus,
       mqttService,
       runControl,
-      competitionTypeRegistry,
-      requireCompetition,
+      preconditions,
     });
 
     const operationalProfiles = new OperationalProfileService(
@@ -213,21 +211,19 @@ export const mqttModule = defineModule({
       ...createCompetitionControlHandlers({
         mqttService,
         controlled,
-        competitionTypeRegistry,
+        preconditions,
         competitionDataGuard,
         participantEligibilityReader,
         commandBus,
         queryBus,
         competitionStartReadiness: ctx.competitionStartReadiness,
-        requireCompetition,
       }),
       ...createFinalControlHandlers({
         mqttService,
         controlled,
-        competitionTypeRegistry,
+        preconditions,
         finalOperationService,
         finalResultDeclarationService,
-        requireCompetition,
       }),
       ...createSafetyControlHandlers({
         mqttService,

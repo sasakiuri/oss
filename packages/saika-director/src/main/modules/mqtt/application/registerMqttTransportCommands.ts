@@ -14,10 +14,8 @@ import {
 import type { CommandBus, CommandHandler, CommandToken } from '@/main/shared-infra/cqrs/CommandBus';
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 import type { RuntimeOperationGate } from '@/main/shared-infra/operations/RuntimeOperationGate';
-import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
-import type { CompetitionStatePayload } from '@sasakiuri/saika-protocol/CompetitionState';
 
-import { roundTypeOf } from './CompetitionStateRegistry';
+import type { CompetitionDefinitionPreconditions } from './CompetitionDefinitionPreconditions';
 import type { DirectorMqttService } from './DirectorMqttService';
 
 interface Dependencies {
@@ -36,8 +34,7 @@ interface Dependencies {
     | 'settleQualificationRecovery'
   >;
   readonly runControl: RuntimeOperationGate['runControl'];
-  readonly competitionTypeRegistry: Pick<CompetitionTypeRegistry, 'get'>;
-  readonly requireCompetition: (competitionId: string) => CompetitionStatePayload;
+  readonly preconditions: Pick<CompetitionDefinitionPreconditions, 'assertQualificationRecoveryPosition'>;
 }
 
 /**
@@ -50,8 +47,7 @@ export function registerMqttTransportCommands({
   queryBus,
   mqttService,
   runControl,
-  competitionTypeRegistry,
-  requireCompetition,
+  preconditions,
 }: Dependencies): void {
   const registerControl = <Input, Output>(token: CommandToken<Input, Output>, handler: CommandHandler<Input, Output>) =>
     commandBus.register(token, (input) => runControl(() => handler(input)));
@@ -78,40 +74,8 @@ export function registerMqttTransportCommands({
     if (!result.success) throw new Error(result.lanes[0]?.error?.message ?? 'MATCH resume was not acknowledged');
   });
 
-  const assertQualificationRecoveryPosition = (input: {
-    competitionId: string;
-    stageIndex: number;
-    seriesIndex: number;
-    expectedMatchProgramId: string;
-    expectedSeriesShotLimit: number;
-  }): void => {
-    const competition = requireCompetition(input.competitionId);
-    const definition = competitionTypeRegistry.get(competition.competitionTypeId);
-    if (roundTypeOf(competition) !== 'Qualification' || definition.config.name !== 'Qualification') {
-      throw new Error('Qualification recovery requires a Qualification competition');
-    }
-    if (definition.timedTarget?.recovery.procedure !== 'QUALIFICATION') {
-      throw new Error(`Competition type ${definition.id} has no Qualification recovery capability`);
-    }
-    const stage = definition.config.stages[input.stageIndex];
-    const series = stage?.series[input.seriesIndex];
-    if (!stage || !series || stage.type !== 'match') {
-      throw new Error(`Qualification recovery position ${input.stageIndex}:${input.seriesIndex} is not configured`);
-    }
-    if (series.timedTargetProgramId !== input.expectedMatchProgramId) {
-      throw new Error(
-        `Recovery program ${input.expectedMatchProgramId} does not match ${input.stageIndex}:${input.seriesIndex}`,
-      );
-    }
-    if (series.shots !== input.expectedSeriesShotLimit) {
-      throw new Error(
-        `Recovery shot limit ${input.expectedSeriesShotLimit} does not match ${input.stageIndex}:${input.seriesIndex}`,
-      );
-    }
-  };
-
   registerControl(StartQualificationRecoveryTransportToken, async (input) => {
-    assertQualificationRecoveryPosition(input);
+    preconditions.assertQualificationRecoveryPosition(input);
     const result = await mqttService.startQualificationRecovery(input);
     return { ...result, action: 'start-qualification-recovery' as const };
   });
@@ -124,7 +88,7 @@ export function registerMqttTransportCommands({
     return { ...result, action: 'apply-qualification-recovery' as const };
   });
   registerControl(ApplyQualificationRecoverySettlementTransportToken, async (input) => {
-    assertQualificationRecoveryPosition(input);
+    preconditions.assertQualificationRecoveryPosition(input);
     if (input.expectedRecordedShots !== input.expectedSeriesShotLimit) {
       throw new Error('KEEP_RECORDED_SERIES requires every series shot to be recorded');
     }
