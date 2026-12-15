@@ -465,3 +465,14 @@ test('ending and advancing a step check the run, then the step, the plan and the
   const last = { ...w.advance, fromStepId: w.steps.second, toStepId: w.steps.first };
   assert.equal(advance(last), 'REPLAY_STEP_CONFLICT');
 });
+
+test('a request in the replay format without a payload object is refused unread', (t) => {
+  const w = replay(t);
+  for (const operation of ['NextFrame', 'FileCaseReview', 'FileScoreChange', 'ContinueScoreReview'])
+    for (const payload of [undefined, null, 'frame', []]) {
+      const { payload: _sent, ...request } = w.request(operation, w.next(0), '1');
+      assert.throws(() => w.send(payload === undefined ? request : { ...request, payload }), {
+        code: 'REPLAY_COMMAND_REQUIRED',
+      });
+    }
+});
