@@ -2,9 +2,9 @@
 import { verify } from 'node:crypto';
 import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+import { canonicalWireValue as canonical, parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 import { verificationKey } from './venue-authority-fence.mjs';
-import { canonical, digest } from './venue-sync/wire.mjs';
 import { ApiError, validateRecord } from './wire.mjs';
 
 function requireDay(value) {

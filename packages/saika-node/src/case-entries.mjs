@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { readClerkAttribution } from '@sasakiuri/saika-protocol/v3/clerk-attribution';
 import { createHash } from 'node:crypto';
-import { canonicalizeWireJson, parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+import { canonicalWireValue, parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+import { wireDigest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 import { authorizeClerk } from './case-store.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 
@@ -41,10 +42,6 @@ const entryKinds = {
   RecordPartySubmission: { kind: 'PARTY_SUBMISSION', state: 'RECEIVED_PENDING_REVIEW' },
   RecordExternalDecisionEvidence: { kind: 'EXTERNAL_DECISION_EVIDENCE', state: 'UNVERIFIED_EXTERNAL_FACT' },
 };
-
-function canonicalBytes(value) {
-  return canonicalizeWireJson(Buffer.from(JSON.stringify(value)));
-}
 
 function sha256(bytes) {
   return 'sha256:' + createHash('sha256').update(bytes).digest('hex');
@@ -141,7 +138,7 @@ export class CaseEntries {
     if (!Object.hasOwn(entryKinds, operation)) throw new ApiError(503, 'CAPABILITY_UNAVAILABLE');
     const { caseId, expectedCaseRevision, ...facts } = payload;
     const current = this.getCase(workspace, principal, caseId);
-    const factsDigest = sha256(canonicalBytes(facts));
+    const factsDigest = wireDigest(facts);
     const previous = this.db
       .prepare(`SELECT entry_id FROM case_entries WHERE workspace=? AND case_id=? AND operation=? AND facts_digest=?`)
       .get(workspace, caseId, operation, factsDigest);
@@ -156,7 +153,7 @@ export class CaseEntries {
     }
     const revision = BigInt(current.caseRevision) + 1n;
     if (revision > 9223372036854775807n) throw new ApiError(409, 'REVISION_EXHAUSTED');
-    const record = canonicalBytes({
+    const record = canonicalWireValue({
       operation,
       workspaceId: workspace,
       caseId,
@@ -169,9 +166,7 @@ export class CaseEntries {
       ...facts,
     });
     const recordDigest = sha256(record);
-    const caseDigest = sha256(
-      canonicalBytes({ previousCaseDigest: current.caseDigest, revision: String(revision), recordDigest }),
-    );
+    const caseDigest = wireDigest({ previousCaseDigest: current.caseDigest, revision: String(revision), recordDigest });
     this.db
       .prepare(
         `INSERT INTO case_entries

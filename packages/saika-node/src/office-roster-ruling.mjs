@@ -8,7 +8,6 @@ import { readArchivedIssuedDecision } from './archive-issued-decision.mjs';
 import { resolveIssuedProcedure } from './rule-manifest.mjs';
 import { containsScope } from './procedure-validation.mjs';
 import { fixedFilingTime } from './utc-instant.mjs';
-export { fixedFilingTime as rosterFilingTime };
 import { ApiError, validateRecord } from './wire.mjs';
 
 function sourceMismatch() {

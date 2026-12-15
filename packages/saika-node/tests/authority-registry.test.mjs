@@ -4,7 +4,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
-import { AuthorityRegistry, authorityPayloadDigest } from '../src/authority-registry.mjs';
+import { AuthorityRegistry } from '../src/authority-registry.mjs';
+import { authorityPayloadDigest } from '../src/procedure-validation.mjs';
 import { resolvePublicationBasis } from '../src/rule-manifest.mjs';
 import { BlobStore } from '../src/blob-store.mjs';
 

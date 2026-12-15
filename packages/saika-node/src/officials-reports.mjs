@@ -2,8 +2,8 @@
 import { createHash } from 'node:crypto';
 import { requireReportSpace } from './report-capacity.mjs';
 import { requireAppointment } from './authority-registry.mjs';
-import { authorityPayloadDigest } from './procedure-validation.mjs';
-import { containsScope, resolveReportPolicy } from './rule-manifest.mjs';
+import { authorityPayloadDigest, containsScope } from './procedure-validation.mjs';
+import { resolveReportPolicy } from './rule-manifest.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 
 const digest = (bytes) => 'sha256:' + createHash('sha256').update(bytes).digest('hex');

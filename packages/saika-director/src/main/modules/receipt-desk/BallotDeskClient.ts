@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import type { RecordBallotCommand, CloseBallotCommand } from '@sasakiuri/saika-protocol/v3';
 import { z } from 'zod';
 import { isDeepStrictEqual } from 'node:util';
-import { canonicalizeWireJson } from '@sasakiuri/saika-protocol/v3/json';
+import { wireDigest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 import {
   ballotContext,
   consultation,
@@ -38,12 +38,7 @@ const acknowledgement = z.object({
 function verifyDigest(value: unknown, field: 'proposalDigest' | 'cutDigest') {
   const record = z.record(z.string(), z.unknown()).parse(value);
   const { [field]: claimed, ...original } = record;
-  const actual =
-    'sha256:' +
-    createHash('sha256')
-      .update(canonicalizeWireJson(Buffer.from(JSON.stringify(original))))
-      .digest('hex');
-  if (claimed !== actual) throw new Error('The contents differ from the recorded digest.');
+  if (claimed !== wireDigest(original)) throw new Error('The contents differ from the recorded digest.');
   return value;
 }
 

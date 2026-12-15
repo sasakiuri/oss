@@ -10,8 +10,6 @@ import {
 } from './procedure-validation.mjs';
 import { ApiError, validateRecord } from './wire.mjs';
 
-export { containsScope };
-
 function requireVerified(condition, code = 'RULE_REFERENCES_INCOMPLETE') {
   if (!condition) throw new ApiError(409, code);
 }

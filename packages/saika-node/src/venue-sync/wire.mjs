@@ -2,7 +2,8 @@
 import { X509Certificate, createHash, createPrivateKey, createPublicKey, sign, verify } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { canonicalizeWireJson, parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+import { canonicalWireValue as canonical, parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 import { validateRecord } from '../wire.mjs';
 
 const bodyTypes = {
@@ -16,8 +17,6 @@ const bodyTypes = {
   reject: 'SyncReject',
 };
 export const windowLimit = 64;
-export const canonical = (value) => canonicalizeWireJson(Buffer.from(JSON.stringify(value)));
-export const digest = (value) => 'sha256:' + createHash('sha256').update(canonical(value)).digest('hex');
 export const capabilityDigest = digest({ profile: 'saika.venue.case-register.v1', wireMajor: 3, windowLimit });
 export const simulatorCapabilityDigest = digest({ profile: 'saika.simulator.originals.v1', wireMajor: 3, windowLimit });
 export const batchCapabilityDigest = digest({

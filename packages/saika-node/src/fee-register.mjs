@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-import { approvedAction, authorityPayloadDigest, requireAppointment } from './authority-registry.mjs';
+import { approvedAction, requireAppointment } from './authority-registry.mjs';
+import { authorityPayloadDigest } from './procedure-validation.mjs';
 import { resolveCaseFee } from './rule-manifest.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 

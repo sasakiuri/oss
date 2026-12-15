@@ -34,7 +34,7 @@ import { verifyMeetingMinutes } from './support/meeting-minutes.mjs';
 import { verifyReferralHearing } from './support/referral-hearing.mjs';
 import { certificates } from './support/certificates.mjs';
 import { createArchive, restoreArchive, verifyArchive } from '../src/archive.mjs';
-import { authorityPayloadDigest } from '../src/authority-registry.mjs';
+import { authorityPayloadDigest } from '../src/procedure-validation.mjs';
 import { startNode } from '../src/main.mjs';
 import { NodeStore } from '../src/node-store.mjs';
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };

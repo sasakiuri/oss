@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { canonicalizeWireJson, parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+import { canonicalWireValue, parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { createPrivateKey, createPublicKey, sign, verify } from 'node:crypto';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,7 +8,7 @@ import { inspectMeetDispositions, inspectOfficeCloseout } from './archive.mjs';
 import { readLocalRecord } from './office-client.mjs';
 
 function signingBytes(statement) {
-  return canonicalizeWireJson(Buffer.from(JSON.stringify({ domain: 'saika.office.archive-closeout.v1', statement })));
+  return canonicalWireValue({ domain: 'saika.office.archive-closeout.v1', statement });
 }
 
 export function signOfficeCloseout(statement, key) {

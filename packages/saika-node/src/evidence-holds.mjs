@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-import { approvedAction, authorityPayloadDigest, requireAppointment } from './authority-registry.mjs';
-import { containsScope } from './rule-manifest.mjs';
+import { approvedAction, requireAppointment } from './authority-registry.mjs';
+import { authorityPayloadDigest, containsScope } from './procedure-validation.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 
 const assigned = 'workspace=? AND meet=? AND case_id IN (SELECT value FROM json_each(?))';

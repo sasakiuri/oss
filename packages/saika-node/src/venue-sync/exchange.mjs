@@ -8,11 +8,11 @@ import {
   capabilityDigest,
   simulatorCapabilityDigest,
   decodeDelivery,
-  digest,
   encodeFrame,
   streamId,
   windowLimit,
 } from './wire.mjs';
+import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 
 const handshakeMs = 30_000;
 const retryMs = 2_000;

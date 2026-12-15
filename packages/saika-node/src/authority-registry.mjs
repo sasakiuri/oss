@@ -2,11 +2,10 @@
 import { isDeepStrictEqual } from 'node:util';
 import { checkDomesticAthleteReview } from './athlete-appointment.mjs';
 import { delegationRecord, effectiveAppointment } from './delegations.mjs';
-import { authorityPayloadDigest } from './procedure-validation.mjs';
-import { containsScope, resolveAdoptedPolicy, verifyManifest } from './rule-manifest.mjs';
+import { authorityPayloadDigest, containsScope } from './procedure-validation.mjs';
+import { resolveAdoptedPolicy, verifyManifest } from './rule-manifest.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 
-export { authorityPayloadDigest };
 export { historicalMandate } from './delegations.mjs';
 
 const operations = {

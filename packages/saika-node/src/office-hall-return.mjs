@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { createHash, createPublicKey, verify } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { canonicalizeWireJson, parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+import { canonicalWireValue, parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { ApiError, validateRecord } from './wire.mjs';
 
 function digest(bytes) {
@@ -20,11 +20,7 @@ function signedOriginal(file, ref, type, keyDigest) {
     if (der.toString('base64url') !== publicKey || raw.toString('base64url') !== signature || digest(der) !== keyDigest)
       return null;
     const key = createPublicKey({ key: der, type: 'spki', format: 'der' });
-    if (
-      key.asymmetricKeyType !== 'ed25519' ||
-      !verify(null, canonicalizeWireJson(Buffer.from(JSON.stringify(value))), key, raw)
-    )
-      return null;
+    if (key.asymmetricKeyType !== 'ed25519' || !verify(null, canonicalWireValue(value), key, raw)) return null;
     return validateRecord(type, value);
   } catch {
     return null;
