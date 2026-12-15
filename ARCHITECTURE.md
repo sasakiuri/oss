@@ -62,7 +62,8 @@ forwarding. Modules stop before infrastructure; pending Lane repository writes
 finish before SQLite closes. Module registration is not transactional, so a
 registration failure can leave partial side effects.
 
-Dependency-cruiser checks import direction, including type-only imports. Feature
+Dependency-cruiser checks import direction, including type-only imports, in
+Lane, Director, Vista and the shared packages. Feature
 code uses service interfaces without importing application startup or concrete
 network adapters. Run `npx turbo depcruise` to check these dependencies.
 
