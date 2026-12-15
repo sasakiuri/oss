@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { createProtestFormDraft, assessProtestFormDraft } from '@/shared/forms/ProtestFormDraft';
-import { createProtestFormTransfer } from '@/shared/forms/ProtestFormTransfer';
+import { createProtestFormDraft, assessProtestFormDraft } from '@/renderer/infrastructure/forms/ProtestFormDraft';
+import { createProtestFormTransfer } from '@/renderer/infrastructure/forms/ProtestFormTransfer';
 
-import { protestFixture, APPEAL_ID, PROTEST_ID } from '../../../helpers/protestFixture';
+import { protestFixture, APPEAL_ID, PROTEST_ID } from '../../../../helpers/protestFixture';
 
 describe('official form completion', () => {
   it('separates draft entries from records and signatures from printable values', () => {

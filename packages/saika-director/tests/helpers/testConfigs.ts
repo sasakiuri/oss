@@ -3,8 +3,8 @@
  *
  * Tests use factories based on CompetitionTypeDefinition.
  */
-import { buildRoundConfig } from '@/shared/constants/roundConfig';
-import type { RoundConfig } from '@/shared/constants/roundConfig';
+import { buildRoundConfig } from '@/main/domain/roundConfig';
+import type { RoundConfig } from '@/main/domain/roundConfig';
 import { BR60S } from '@/shared/competitionTypes/definitions/BR60S';
 import { BR60S_FINAL } from '@/shared/competitionTypes/definitions/BR60S_FINAL';
 

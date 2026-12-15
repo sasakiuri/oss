@@ -2,12 +2,8 @@ import type { ResultScope } from '@/shared/ipc/contracts';
 import type Database from 'better-sqlite3';
 
 import type { IScoringDecisionRepository } from '../domain/IScoringDecisionRepository';
-import {
-  ScoringDecision,
-  type ScoringApplicationPolicy,
-  type ScoringClassificationCode,
-  type ScoringDecisionType,
-} from '../domain/ScoringDecision';
+import { ScoringDecision, type ScoringClassificationCode, type ScoringDecisionType } from '../domain/ScoringDecision';
+import type { ScoringApplicationPolicy } from '@/shared/scoringDecisionTargets';
 
 interface ScoringDecisionRow {
   id: string;

@@ -13,7 +13,7 @@ import {
   DirectorQualificationMalfunctionSubjectResolver,
   RegistryQualificationMalfunctionPolicyResolver,
 } from '@/main/modules/qualification-malfunctions';
-import { buildRoundConfig } from '@/shared/constants/roundConfig';
+import { buildRoundConfig } from '@/main/domain/roundConfig';
 import { CompetitionTypeRegistry, competitionTypeFromRulePack } from '@/shared/competitionTypes';
 
 import { InMemoryLaneControlRepository } from '../../../../helpers/InMemoryLaneControlRepository';

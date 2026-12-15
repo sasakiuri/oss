@@ -1,7 +1,7 @@
 import { useState } from 'react';
 
 import { errorMessage } from '@/renderer/services/serviceError';
-import { createProtestFormTransfer } from '@/shared/forms/ProtestFormTransfer';
+import { createProtestFormTransfer } from '@/renderer/infrastructure/forms/ProtestFormTransfer';
 import type { ProtestCaseDto } from '@/shared/ipc/contracts';
 
 import { ProtestOfficialFormPanel } from './ProtestOfficialFormPanel';

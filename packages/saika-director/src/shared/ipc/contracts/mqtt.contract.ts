@@ -249,7 +249,7 @@ export const ClockQualitySettingsSchema = z.object({
 });
 export type ClockQualitySettingsDto = z.infer<typeof ClockQualitySettingsSchema>;
 
-export const ClockQualityAssessmentDtoSchema = z.object({
+const ClockQualityAssessmentDtoSchema = z.object({
   policyId: z.string().min(1),
   mode: z.enum(OPERATIONAL_MODES),
   status: z.enum(['DISABLED', 'GOOD', 'DEGRADED', 'UNAVAILABLE']),
@@ -403,7 +403,6 @@ const FinalScriptStepExecutionResultSchema = z.object({
 // ---------------------------------------------------------------------------
 
 export type BrokerConfig = z.infer<typeof BrokerConfigSchema>;
-export type SetBrokerConfigPayload = z.infer<typeof SetBrokerConfigPayloadSchema>;
 export type BrokerStatus = z.infer<typeof BrokerStatusSchema>;
 export type DirectorLaneSnapshotDto = z.infer<typeof DirectorLaneSnapshotSchema>;
 export type MqttControlSnapshotDto = z.infer<typeof MqttControlSnapshotSchema>;
@@ -412,9 +411,7 @@ export type MqttCommandBatchResultDto = z.infer<typeof CommandBatchResultSchema>
 export type FiringWindowViolationDto = z.infer<typeof FiringWindowViolationDtoSchema>;
 export type ShotObservationEvidenceDto = z.infer<typeof ShotObservationEvidenceDtoSchema>;
 export type ClockQualityAssessmentDto = z.infer<typeof ClockQualityAssessmentDtoSchema>;
-export type LaneClockProbeResultDto = z.infer<typeof LaneClockProbeResultSchema>;
 export type SafetyStopAuditEntryDto = z.infer<typeof SafetyStopAuditEntrySchema>;
-export type SafetyStopLaneClearancePayload = z.infer<typeof SafetyStopLaneClearanceInputSchema>;
 export type ClearSafetyStopPayload = z.infer<typeof ClearSafetyStopSchema>;
 export type FinalScriptStepExecutionResultDto = z.infer<typeof FinalScriptStepExecutionResultSchema>;
 

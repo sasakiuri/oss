@@ -4,8 +4,6 @@ import { optionalText, requiredText } from '@/main/domain/guards';
 import { CLASSIFICATION_CODES } from '@/shared/ipc/contracts/athleteSanctions.contract';
 import { SCORING_DECISION_TYPES } from '@/shared/ipc/contracts/scoringDecisions.contract';
 
-export { SCORING_APPLICATION_POLICIES, type ScoringApplicationPolicy } from '@/shared/scoringDecisionTargets';
-
 export type ScoringDecisionType = (typeof SCORING_DECISION_TYPES)[number];
 export type ScoringClassificationCode = (typeof CLASSIFICATION_CODES)[number];
 

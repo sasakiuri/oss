@@ -2,8 +2,8 @@ import { z } from 'zod';
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 import { uuidSchema } from './primitives.schema';
 
-export const operatorPermissionSchema = z.enum(['ADMIN', 'OPERATE', 'OFFICIATE', 'EQUIPMENT']);
-export const operatorOfficialRoleSchema = z.enum([
+const operatorPermissionSchema = z.enum(['ADMIN', 'OPERATE', 'OFFICIATE', 'EQUIPMENT']);
+const operatorOfficialRoleSchema = z.enum([
   'JURY_MEMBER',
   'EQUIPMENT_CONTROL_JURY',
   'ANTI_DOPING_AUTHORITY',

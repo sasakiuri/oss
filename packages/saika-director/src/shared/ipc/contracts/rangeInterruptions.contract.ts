@@ -491,11 +491,9 @@ export type RangeInterruptionEntryTypeDto = z.infer<typeof entryTypeSchema>;
 export type RangeInterruptionEntryDto = z.infer<typeof RangeInterruptionEntryDtoSchema>;
 export type TargetRecoveryAssessmentDto = z.infer<typeof TargetRecoveryAssessmentDtoSchema>;
 export type RangeInterruptionCommandBatchDto = z.infer<typeof RangeInterruptionCommandBatchDtoSchema>;
-export type IssfInterruptionRecommendationDto = z.infer<typeof IssfInterruptionRecommendationDtoSchema>;
 export type QualificationTimedTargetInterruptionRecommendationDto = z.infer<
   typeof QualificationTimedTargetInterruptionRecommendationDtoSchema
 >;
-export type QualificationTimedTargetContextDto = z.infer<typeof QualificationTimedTargetContextDtoSchema>;
 export type QualificationTimedTargetRecoveryDecisionDto = z.infer<
   typeof QualificationTimedTargetRecoveryDecisionDtoSchema
 >;
