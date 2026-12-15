@@ -26,7 +26,6 @@ const namespacePermissions: Record<DirectorContractNamespace, OperatorPermission
   relayAthleteLifecycle: 'OPERATE',
   relayReadiness: 'OPERATE',
   reserveLaneTransfers: 'OPERATE',
-  shootoff: 'OPERATE',
   'unified-lane-control': 'OPERATE',
   adjudicationCases: 'OFFICIATE',
   athleteSanctions: 'OFFICIATE',
@@ -90,8 +89,6 @@ export function directorOperatorPermission({ namespace, operation }: IpcInvocati
     ['setBrokerConfig', 'startBroker', 'stopBroker', 'connect', 'disconnect'].includes(operation)
   )
     return 'ADMIN';
-  if (namespace === 'unified-lane-control' && ['editShot', 'deleteShot', 'insertShot', 'eliminate'].includes(operation))
-    return 'OFFICIATE';
   return Object.hasOwn(namespacePermissions, namespace)
     ? namespacePermissions[namespace as DirectorContractNamespace]
     : 'ADMIN';

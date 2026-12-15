@@ -151,7 +151,7 @@ describe('Operator access', { timeout: 30_000 }, () => {
     await expect(
       service.invoke({ ...request, namespace: 'equipmentRegistry', senderId: 3 }, async () => true),
     ).rejects.toThrow('Sign in');
-    expect(directorOperatorPermission({ ...request, namespace: 'unified-lane-control', operation: 'editShot' })).toBe(
+    expect(directorOperatorPermission({ ...request, namespace: 'finalControl', operation: 'recordDecision' })).toBe(
       'OFFICIATE',
     );
     expect(directorOperatorPermission({ ...request, namespace: 'futureModule' })).toBe('ADMIN');

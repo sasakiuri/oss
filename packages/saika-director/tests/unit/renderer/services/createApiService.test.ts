@@ -18,17 +18,6 @@ vi.mock('@/shared/logging', () => ({
 const mockMethods = {
   laneControl: {
     getAll: vi.fn(),
-    startPreparation: vi.fn(),
-    advanceStage: vi.fn(),
-    startSeries: vi.fn(),
-    finish: vi.fn(),
-    clear: vi.fn(),
-    assignPlayers: vi.fn(),
-    moveLane: vi.fn(),
-    editShot: vi.fn(),
-    deleteShot: vi.fn(),
-    insertShot: vi.fn(),
-    eliminate: vi.fn(),
     getScoreSheets: vi.fn(),
   },
   championship: {
@@ -71,13 +60,6 @@ const mockMethods = {
     getByRelay: vi.fn(),
     getFinalByEvent: vi.fn(),
   },
-  shootoff: {
-    start: vi.fn(),
-    addShot: vi.fn(),
-    completeRound: vi.fn(),
-    resolve: vi.fn(),
-    getActive: vi.fn(),
-  },
 };
 
 Object.defineProperty(globalThis, 'window', {
@@ -107,12 +89,12 @@ describe('createApiService', () => {
 
     it('should pass arguments through to the underlying method', async () => {
       const payload = { laneIds: ['lane-1', 'lane-2'] };
-      mockMethods.laneControl.startPreparation.mockResolvedValue({ success: true });
+      mockMethods.laneControl.getScoreSheets.mockResolvedValue({ success: true });
 
       const service = createApiService('laneControl');
-      await service.startPreparation(payload);
+      await service.getScoreSheets(payload);
 
-      expect(mockMethods.laneControl.startPreparation).toHaveBeenCalledWith(payload);
+      expect(mockMethods.laneControl.getScoreSheets).toHaveBeenCalledWith(payload);
     });
 
     it('should propagate errors from the underlying method', async () => {
@@ -154,12 +136,7 @@ describe('createApiService', () => {
       args?: unknown[];
     }> = [
       { namespace: 'laneControl', method: 'getAll' },
-      { namespace: 'laneControl', method: 'startPreparation', args: [{ laneIds: ['l1'] }] },
-      {
-        namespace: 'laneControl',
-        method: 'moveLane',
-        args: [{ fromLaneId: 'a', toLaneId: 'b' }],
-      },
+      { namespace: 'laneControl', method: 'getScoreSheets', args: [{ laneIds: ['l1'] }] },
       { namespace: 'championship', method: 'getAll' },
       { namespace: 'championship', method: 'getDetail', args: [{ id: 'c1' }] },
       { namespace: 'board', method: 'openRankingBoard' },
@@ -177,12 +154,6 @@ describe('createApiService', () => {
         args: [{ eventId: 'e1', resultIds: ['r1'] }],
       },
       { namespace: 'results', method: 'getByEvent', args: [{ eventId: 'e1' }] },
-      { namespace: 'shootoff', method: 'completeRound', args: [{ shootoffId: 's1' }] },
-      {
-        namespace: 'shootoff',
-        method: 'resolve',
-        args: [{ shootoffId: 's1', rankedLaneIds: ['l1'] }],
-      },
     ];
 
     it.each(testCases)('should proxy $namespace.$method', async ({ namespace, method, args }) => {
@@ -210,7 +181,7 @@ describe('createApiService', () => {
     });
 
     it('should not swallow errors for any namespace', async () => {
-      const namespaces = ['laneControl', 'championship', 'board', 'mqtt', 'results', 'shootoff'] as const;
+      const namespaces = ['laneControl', 'championship', 'board', 'mqtt', 'results'] as const;
 
       for (const ns of namespaces) {
         const mockNs = mockMethods[ns] as Record<string, ReturnType<typeof vi.fn>>;

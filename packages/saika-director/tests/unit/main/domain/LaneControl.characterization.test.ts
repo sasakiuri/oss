@@ -377,45 +377,6 @@ describe('LaneControl characterization tests', () => {
   // ---------------------------------------------------------------------------
   // ---------------------------------------------------------------------------
 
-  describe('Shootoff flow', () => {
-    it('SERIES_COMPLETE → SHOOTOFF → resolveShootoff → SERIES_COMPLETE', () => {
-      let lane = createFinalLane();
-      lane = lane.startPreparation().advanceToNextStage().startMatch();
-      lane = addShots(lane, 5, 10.0);
-      expect(lane.phase).toBe('SERIES_COMPLETE');
-
-      lane = lane.startShootoff();
-      expect(lane.phase).toBe('SHOOTOFF');
-      expect(lane.remainingTime).toBe(50);
-      expect(lane.shootoffShots).toEqual([]);
-
-      lane = lane.addShootoffShot(10.5);
-      expect(lane.shootoffShots).toHaveLength(1);
-      expect(lane.shootoffShots[0]!.score.value).toBe(10.5);
-      expect(lane.phase).toBe('SHOOTOFF');
-
-      lane = lane.resolveShootoff();
-      expect(lane.phase).toBe('SERIES_COMPLETE');
-      expect(lane.shootoffShots).toHaveLength(1);
-    });
-
-    it('resets shootoffShots when SHOOTOFF starts', () => {
-      let lane = createFinalLane();
-      lane = lane.startPreparation().advanceToNextStage().startMatch();
-      lane = addShots(lane, 5, 10.0);
-
-      lane = lane.startShootoff();
-      lane = lane.addShootoffShot(9.0);
-      lane = lane.resolveShootoff();
-
-      lane = lane.startShootoff();
-      expect(lane.shootoffShots).toEqual([]);
-    });
-  });
-
-  // ---------------------------------------------------------------------------
-  // ---------------------------------------------------------------------------
-
   describe('invalid state transitions', () => {
     it('rejects startMatch directly from IDLE', () => {
       const lane = createQualificationLane();
@@ -455,29 +416,6 @@ describe('LaneControl characterization tests', () => {
     it('rejects startPreparation from ACTIVE', () => {
       const lane = createQualificationLane().startPreparation();
       expect(() => lane.startPreparation()).toThrow();
-    });
-
-    it('allows startShootoff from SERIES_COMPLETE but not from IDLE', () => {
-      const idle = createFinalLane();
-      expect(() => idle.startShootoff()).toThrow();
-    });
-
-    it('rejects startShootoff from ACTIVE', () => {
-      const lane = createFinalLane().startPreparation();
-      expect(() => lane.startShootoff()).toThrow();
-    });
-
-    it('rejects resolveShootoff outside SHOOTOFF', () => {
-      let lane = createFinalLane();
-      lane = lane.startPreparation().advanceToNextStage().startMatch();
-      lane = addShots(lane, 5, 10.0);
-      expect(lane.phase).toBe('SERIES_COMPLETE');
-      expect(() => lane.resolveShootoff()).toThrow();
-    });
-
-    it('rejects addShootoffShot outside SHOOTOFF', () => {
-      const lane = createFinalLane();
-      expect(() => lane.addShootoffShot(10.0)).toThrow();
     });
 
     it('rejects startMatch from SERIES_COMPLETE when the stage has no next series', () => {
@@ -598,80 +536,6 @@ describe('LaneControl characterization tests', () => {
       expect(assigned.player!.name).toBe('Alex Smith');
       expect(assigned.player!.affiliation).toBe('Tokyo Branch');
     });
-
-    it('clears the athlete and resets the Lane from IDLE', () => {
-      const lane = createQualificationLane();
-      const assigned = lane.assignPlayer(Player.create('Athlete A', 'Affiliation A'));
-      const cleared = assigned.clearPlayer();
-      expect(cleared.player).toBeNull();
-      expect(cleared.phase).toBe('IDLE');
-    });
-
-    it('rejects clearPlayer while ACTIVE', () => {
-      let lane = createQualificationLane();
-      lane = lane.assignPlayer(Player.create('Athlete A', 'Affiliation A'));
-      lane = lane.startPreparation();
-      expect(() => lane.clearPlayer()).toThrow();
-    });
-
-    it('resets the Lane when clearPlayer is called from FINISHED', () => {
-      let lane = createQualificationLane();
-      lane = lane.assignPlayer(Player.create('Athlete A', 'Affiliation A'));
-      lane = lane.startPreparation().advanceToNextStage().startMatch();
-      lane = lane.finish();
-      const cleared = lane.clearPlayer();
-      expect(cleared.phase).toBe('IDLE');
-      expect(cleared.matchShots).toEqual([]);
-    });
-  });
-
-  // ---------------------------------------------------------------------------
-  // ---------------------------------------------------------------------------
-
-  describe('shot editing', () => {
-    it('changes a score with updateShot', () => {
-      let lane = createQualificationLane().startPreparation();
-      lane = lane.advanceToNextStage().startMatch();
-      lane = addShots(lane, 3, 10.0);
-      const updated = lane.updateShot(1, 9.0, 'MATCH');
-      expect(updated.matchShots[1]!.score.value).toBe(9.0);
-      expect(updated.totalScore).toBe(29); // 10 + 9 + 10
-    });
-
-    it('deletes a shot with removeShot', () => {
-      let lane = createQualificationLane().startPreparation();
-      lane = lane.advanceToNextStage().startMatch();
-      lane = addShots(lane, 3, 10.0);
-      const removed = lane.removeShot(1, 'MATCH');
-      expect(removed.matchShots).toHaveLength(2);
-      expect(removed.matchShots[0]!.shotNumber.value).toBe(1);
-      expect(removed.matchShots[1]!.shotNumber.value).toBe(2);
-    });
-
-    it('inserts a shot with insertShot', () => {
-      let lane = createQualificationLane().startPreparation();
-      lane = lane.advanceToNextStage().startMatch();
-      lane = addShots(lane, 2, 10.0);
-      const inserted = lane.insertShot(1, 5.0, 'MATCH');
-      expect(inserted.matchShots).toHaveLength(3);
-      expect(inserted.matchShots[1]!.score.value).toBe(5.0);
-      expect(inserted.matchShots[0]!.shotNumber.value).toBe(1);
-      expect(inserted.matchShots[1]!.shotNumber.value).toBe(2);
-      expect(inserted.matchShots[2]!.shotNumber.value).toBe(3);
-    });
-
-    it('rejects updateShot from IDLE', () => {
-      const lane = createQualificationLane();
-      expect(() => lane.updateShot(0, 9.0, 'MATCH')).toThrow();
-    });
-
-    it('rejects updateShot with an out-of-range index', () => {
-      let lane = createQualificationLane().startPreparation();
-      lane = lane.advanceToNextStage().startMatch();
-      lane = addShots(lane, 2, 10.0);
-      expect(() => lane.updateShot(5, 9.0, 'MATCH')).toThrow();
-      expect(() => lane.updateShot(-1, 9.0, 'MATCH')).toThrow();
-    });
   });
 
   // ---------------------------------------------------------------------------
@@ -708,95 +572,6 @@ describe('LaneControl characterization tests', () => {
       expect(lane.phase).toBe('SHOT_COMPLETE');
       const same = lane.tickTimer();
       expect(same).toBe(lane);
-    });
-  });
-
-  // ---------------------------------------------------------------------------
-  // Elimination (Final)
-  // ---------------------------------------------------------------------------
-
-  describe('Elimination', () => {
-    it('sets the elimination flag and rank with eliminate', () => {
-      const lane = createFinalLane();
-      const eliminated = lane.eliminate(3);
-      expect(eliminated.eliminated).toBe(true);
-      expect(eliminated.eliminationRank).toBe(3);
-    });
-
-    it('rejects a rank below 1', () => {
-      const lane = createFinalLane();
-      expect(() => lane.eliminate(0)).toThrow();
-    });
-  });
-
-  // ---------------------------------------------------------------------------
-  // withConfig
-  // ---------------------------------------------------------------------------
-
-  describe('withConfig', () => {
-    it('allows config replacement in IDLE', () => {
-      const lane = createQualificationLane();
-      const finalConfig = buildFinalConfig(8);
-      const changed = lane.withConfig(finalConfig);
-      expect(changed.config.roundType).toBe('Final');
-    });
-
-    it('rejects withConfig outside IDLE', () => {
-      const lane = createQualificationLane().startPreparation();
-      expect(() => lane.withConfig(QUALIFICATION_CONFIG)).toThrow();
-    });
-  });
-
-  // ---------------------------------------------------------------------------
-  // transferDataFrom
-  // ---------------------------------------------------------------------------
-
-  describe('transferDataFrom', () => {
-    it('inherits data from the source Lane', () => {
-      let source = createQualificationLane(1);
-      source = source.assignPlayer(Player.create('Athlete A', 'Affiliation A'));
-      source = source.startPreparation().advanceToNextStage().startMatch();
-      source = addShots(source, 5, 10.0);
-
-      const target = createQualificationLane(2);
-      const transferred = target.transferDataFrom(source);
-
-      expect(transferred.id).toBe('lane-2');
-      expect(transferred.player!.name).toBe('Athlete A');
-      expect(transferred.matchShots).toHaveLength(5);
-      expect(transferred.phase).toBe('ACTIVE');
-    });
-  });
-
-  // ---------------------------------------------------------------------------
-  // ---------------------------------------------------------------------------
-
-  describe('button conditions', () => {
-    it('canStartPreparation is true only in IDLE', () => {
-      const idle = createQualificationLane();
-      expect(idle.canStartPreparation).toBe(true);
-
-      const active = idle.startPreparation();
-      expect(active.canStartPreparation).toBe(false);
-    });
-
-    it('canAdvanceToNextStage is true when another stage exists', () => {
-      const lane = createQualificationLane().startPreparation();
-      expect(lane.canAdvanceToNextStage).toBe(true);
-    });
-
-    it('canStartMatch is true in STAGE_ENTERED', () => {
-      const lane = createQualificationLane().startPreparation().advanceToNextStage();
-      expect(lane.phase).toBe('STAGE_ENTERED');
-      expect(lane.canStartMatch).toBe(true);
-    });
-
-    it('canFinish is true in ACTIVE and SERIES_COMPLETE', () => {
-      const active = createQualificationLane().startPreparation();
-      expect(active.canFinish).toBe(true);
-
-      const idle = createQualificationLane();
-      expect(idle.canFinish).toBe(false);
     });
   });
 

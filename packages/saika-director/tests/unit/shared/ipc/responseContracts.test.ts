@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boardContract, laneControlContract, shootoffContract } from '@/shared/ipc/contracts';
+import { boardContract, laneControlContract } from '@/shared/ipc/contracts';
 
 const ID = '11111111-1111-4111-8111-111111111111';
 
@@ -71,44 +71,6 @@ describe('IPC response contracts', () => {
       boardContract.procedures.getLiveRanking.output.safeParse({
         success: true,
         data: [{ ...validResponse.data[0], totalScore: '102.1' }],
-      }).success,
-    ).toBe(false);
-  });
-
-  it('validates active shoot-off DTOs while allowing no active shoot-off', () => {
-    const validResponse = {
-      success: true,
-      data: {
-        shootoffId: ID,
-        contestedRank: 2,
-        currentRound: 0,
-        isResolved: false,
-        participantIds: ['participant-1', 'participant-2'],
-      },
-    };
-
-    expect(shootoffContract.procedures.getActive.output.safeParse(validResponse).success).toBe(true);
-    expect(shootoffContract.procedures.getActive.output.safeParse({ success: true, data: null }).success).toBe(true);
-    expect(shootoffContract.procedures.getActive.output.safeParse({ success: false, data: null }).success).toBe(false);
-    expect(
-      shootoffContract.procedures.getActive.output.safeParse({
-        success: true,
-        data: { ...validResponse.data, participantIds: ['participant-1'] },
-      }).success,
-    ).toBe(false);
-  });
-
-  it('accepts the structured result returned when a shoot-off starts', () => {
-    expect(
-      shootoffContract.procedures.start.output.safeParse({
-        success: true,
-        data: { shootoffId: ID },
-      }).success,
-    ).toBe(true);
-    expect(
-      shootoffContract.procedures.start.output.safeParse({
-        success: true,
-        data: ID,
       }).success,
     ).toBe(false);
   });
