@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: MIT
 import { ProbeClockCommandSchema } from '@sasakiuri/saika-protocol/commands';
-import type { FinalFiringTransportInput } from '@/main/modules/final-recovery-firing';
+import type { FinalFiringContext, FinalFiringTransportInput } from '@/main/modules/final-recovery-firing';
 import type { CompetitionStartIssue } from '@/main/shared-infra/operations/CompetitionStartReadiness';
 import { KeyedOperationQueue } from '@/main/shared-infra/operations/KeyedOperationQueue';
 import { CompetitionCuePayloadSchema, type CompetitionCuePayload } from '@sasakiuri/saika-protocol/CompetitionCue';
+import type { MalfunctionFiringEvidencePayload } from '@sasakiuri/saika-protocol/MalfunctionFiring';
 import type { CompetitionStatePayload } from '@sasakiuri/saika-protocol/CompetitionState';
-import type { Athlete } from '@sasakiuri/saika-protocol/LaneAssignment';
 import { mqttTopics } from '@sasakiuri/saika-protocol/topics';
-import type { ReserveLaneTransferAction } from '@sasakiuri/saika-protocol/ReserveLaneTransfer';
 import { Logger } from '@/shared/logging';
 
 import { ClockQualityPolicy, type IClockQualityPolicy } from '../domain/ClockQualityPolicy';
@@ -17,22 +16,30 @@ import type { LaneTimingEvidencePolicy } from '../domain/LaneTimingEvidencePolic
 import type { ITimedTargetReadinessPolicy } from '../domain/TimedTargetReadinessPolicy';
 
 import { CompetitionExpiryScheduler } from './CompetitionExpiryScheduler';
-import { CompetitionFinishCommands } from './CompetitionFinishCommands';
-import { CompetitionMembershipCommands } from './CompetitionMembershipCommands';
+import { CompetitionFinishCommands, type FinishCompetitionInput } from './CompetitionFinishCommands';
+import {
+  CompetitionMembershipCommands,
+  type AssignAthleteInput,
+  type LaneMembershipInput,
+  type ResetSessionInput,
+} from './CompetitionMembershipCommands';
 import { CompetitionStateRegistry } from './CompetitionStateRegistry';
-import { CompetitionTimerCommands, type NextSeriesTimer } from './CompetitionTimerCommands';
+import {
+  CompetitionTimerCommands,
+  type AdvanceSeriesInput,
+  type CompetitionInput,
+  type StartMatchInput,
+  type StartSightingInput,
+} from './CompetitionTimerCommands';
 import { createDirectorCommandPort, type DirectorCommandPort } from './DirectorCommandPort';
 import { DirectorLaneReadiness } from './DirectorLaneReadiness';
 import { DirectorMqttConnection } from './DirectorMqttConnection';
 import { DirectorMqttReceiver } from './DirectorMqttReceiver';
 import { DirectorMqttState } from './DirectorMqttState';
-import { FinalCompetitionCommands } from './FinalCompetitionCommands';
 import type {
   ApplyQualificationRecoveryInput,
   CancelQualificationRecoveryInput,
-  CommandBatchResult,
   CommandExecutionResult,
-  CompetitionResultLane,
   CreateCompetitionInput,
   DirectorLaneSnapshot,
   DirectorMqttCallbacks,
@@ -40,15 +47,27 @@ import type {
   LaneClockProbeResult,
   MqttControlSnapshot,
   SettleQualificationRecoveryInput,
-  ShootOffTiming,
   StartQualificationRecoveryInput,
 } from './DirectorMqttTypes';
+import {
+  FinalCompetitionCommands,
+  type CompetitionLaneInput,
+  type RetireFinalistInput,
+  type StartShootOffInput,
+  type StopShootOffInput,
+} from './FinalCompetitionCommands';
 import { LaneHardwareMonitor } from './LaneHardwareMonitor';
 import { MqttCommandDispatcher, type PublishCommandOptions } from './MqttCommandDispatcher';
 import { QualificationRecoveryCommands } from './QualificationRecoveryCommands';
-import { RangeInterruptionCommands } from './RangeInterruptionCommands';
-import { RangeSafetyCommands } from './RangeSafetyCommands';
-import { ReserveLaneTransferCommands } from './ReserveLaneTransferCommands';
+import {
+  RangeInterruptionCommands,
+  type LaneInterruptionInput,
+  type LaneTimerResumeInput,
+  type RangeInterruptionInput,
+  type RangeTimerResumeInput,
+} from './RangeInterruptionCommands';
+import { RangeSafetyCommands, type SafetyStopClearanceInput, type SafetyStopInput } from './RangeSafetyCommands';
+import { ReserveLaneTransferCommands, type ReserveLaneTransferInput } from './ReserveLaneTransferCommands';
 import {
   TimedTargetCommands,
   type CancelTimedTargetInput,
@@ -57,6 +76,13 @@ import {
 } from './TimedTargetCommands';
 
 const logger = Logger.create('DirectorMqttService');
+
+/** The operation also takes the membership queue, which orders every change of Lane membership. */
+const CHANGES_MEMBERSHIP = true;
+
+function competitionQueueKeys(competitionId: string, changesMembership: boolean): string[] {
+  return [`competition:${competitionId}`, ...(changesMembership ? ['competition-membership'] : [])];
+}
 
 /**
  * Coordinates Director's MQTT control: wires the broker session to the read model, runs each control
@@ -107,7 +133,8 @@ export class DirectorMqttService {
     this.expiry = new CompetitionExpiryScheduler({
       state: this.state,
       isConnected: () => this.connection.isConnected(),
-      runCompetitionOperation: (competitionId, operation) => this.runCompetitionOperation(competitionId, operation),
+      runCompetitionOperation: (competitionId, operation) =>
+        this.operations.run(competitionQueueKeys(competitionId, false), operation),
       publishExpiry: (competitionId, fields) => this.timers.publishBroadcast(competitionId, 'timer-expired', fields),
       clearActiveTimer: (state) => this.competitions.retainCompetitionState(state, { activeTimer: undefined }),
       onError: (error) => this.handleError(error),
@@ -266,26 +293,99 @@ export class DirectorMqttService {
     return this.readiness.recordClockProbe(laneId, directorSentAt, result);
   }
 
-  /** Activates a competition-independent safety latch on every selected Lane. */
-  activateSafetyStop(
-    laneIds: string[],
-    safetyStopId: string,
-    reason: string,
-    officialName: string,
-  ): Promise<CommandBatchResult> {
-    return this.runSafetyOperation(() => this.safety.activateSafetyStop(laneIds, safetyStopId, reason, officialName));
-  }
+  // Control operations, each with the queue it runs in. Competition operations queue per competition;
+  // those that change Lane membership also take the membership queue. Safety STOP and clearance use their
+  // own queue, so a STOP is sent while a competition command awaits acknowledgement.
 
-  clearSafetyStop(
-    laneIds: string[],
-    safetyStopId: string,
-    clearanceReason: string,
-    officialName: string,
-  ): Promise<CommandBatchResult> {
-    return this.runSafetyOperation(() =>
-      this.safety.clearSafetyStop(laneIds, safetyStopId, clearanceReason, officialName),
+  /** Activates a competition-independent safety latch on every selected Lane. */
+  readonly activateSafetyStop = this.inSafetyQueue((input: SafetyStopInput) => this.safety.activateSafetyStop(input));
+  readonly clearSafetyStop = this.inSafetyQueue((input: SafetyStopClearanceInput) =>
+    this.safety.clearSafetyStop(input),
+  );
+
+  readonly joinCompetition = this.inCompetitionQueue(
+    (input: LaneMembershipInput) => this.membership.joinCompetition(input),
+    CHANGES_MEMBERSHIP,
+  );
+  readonly leaveCompetition = this.inCompetitionQueue(
+    (input: LaneMembershipInput) => this.membership.leaveCompetition(input),
+    CHANGES_MEMBERSHIP,
+  );
+  readonly assignAthlete = this.inCompetitionQueue((input: AssignAthleteInput) => this.membership.assignAthlete(input));
+  readonly resetSession = this.inCompetitionQueue((input: ResetSessionInput) => this.membership.resetSession(input));
+  readonly finishCompetition = this.inCompetitionQueue(
+    (input: FinishCompetitionInput) => this.finish.finishCompetition(input),
+    CHANGES_MEMBERSHIP,
+  );
+
+  readonly startSighting = this.inCompetitionQueue((input: StartSightingInput) => this.timers.startSighting(input));
+  readonly endSighting = this.inCompetitionQueue((input: CompetitionInput) => this.timers.endSighting(input));
+  readonly stopActiveTimer = this.inCompetitionQueue((input: CompetitionInput) => this.timers.stopActiveTimer(input));
+  readonly startMatch = this.inCompetitionQueue((input: StartMatchInput) => this.timers.startMatch(input));
+  readonly advanceSeries = this.inCompetitionQueue((input: AdvanceSeriesInput) => this.timers.advanceSeries(input));
+
+  readonly startTimedTarget = this.inCompetitionQueue((input: StartTimedTargetInput) =>
+    this.timedTargets.startTimedTarget(input),
+  );
+  readonly recordTimedTargetUnload = this.inCompetitionQueue((input: RecordTimedTargetUnloadInput) =>
+    this.timedTargets.recordTimedTargetUnload(input),
+  );
+  readonly cancelTimedTarget = this.inCompetitionQueue((input: CancelTimedTargetInput) =>
+    this.timedTargets.cancelTimedTarget(input),
+  );
+
+  readonly pauseLaneTimer = this.inCompetitionQueue((input: LaneInterruptionInput) =>
+    this.interruptions.pauseLaneTimer(input),
+  );
+  /**
+   * Fans out a range STOP as lane-addressed commands. Each Lane has an independent acknowledgement, so a
+   * partial range operation is visible and retryable.
+   */
+  readonly pauseRangeTimers = this.inCompetitionQueue((input: RangeInterruptionInput) =>
+    this.interruptions.pauseRangeTimers(input),
+  );
+  readonly resumeLaneTimer = this.inCompetitionQueue((input: LaneTimerResumeInput) =>
+    this.interruptions.resumeLaneTimer(input),
+  );
+  readonly resumeRangeTimers = this.inCompetitionQueue((input: RangeTimerResumeInput) =>
+    this.interruptions.resumeRangeTimers(input),
+  );
+  readonly resumeLaneMatch = this.inCompetitionQueue((input: LaneInterruptionInput) =>
+    this.interruptions.resumeLaneMatch(input),
+  );
+  readonly resumeRangeMatch = this.inCompetitionQueue((input: RangeInterruptionInput) =>
+    this.interruptions.resumeRangeMatch(input),
+  );
+
+  /**
+   * Executes one firing phase from an official Qualification recovery decision. Recommendation, score
+   * credit and ordinary series mutation remain outside this transport boundary.
+   */
+  readonly startQualificationRecovery = this.inCompetitionQueue((input: StartQualificationRecoveryInput) =>
+    this.qualificationRecovery.startQualificationRecovery(input),
+  );
+  readonly cancelQualificationRecovery = this.inCompetitionQueue((input: CancelQualificationRecoveryInput) =>
+    this.qualificationRecovery.cancelQualificationRecovery(input),
+  );
+  readonly applyQualificationRecovery = this.inCompetitionQueue((input: ApplyQualificationRecoveryInput) =>
+    this.qualificationRecovery.applyQualificationRecovery(input),
+  );
+  readonly settleQualificationRecovery = this.inCompetitionQueue((input: SettleQualificationRecoveryInput) =>
+    this.qualificationRecovery.settleQualificationRecovery(input),
+  );
+
+  readonly retireFinalist = this.inCompetitionQueue((input: RetireFinalistInput) => this.finals.retireFinalist(input));
+  readonly startShootOff = this.inCompetitionQueue((input: StartShootOffInput) => this.finals.startShootOff(input));
+  readonly stopShootOff = this.inCompetitionQueue((input: StopShootOffInput) => this.finals.stopShootOff(input));
+  executeFinalFiring(input: FinalFiringTransportInput): Promise<MalfunctionFiringEvidencePayload> {
+    return this.operations.run(competitionQueueKeys(input.request.competitionId, false), () =>
+      this.finals.executeFinalFiring(input),
     );
   }
+
+  readonly transferReserveLane = this.inCompetitionQueue((input: ReserveLaneTransferInput) =>
+    this.reserveTransfers.transferReserveLane(input),
+  );
 
   connect(brokerUrl: string): Promise<void> {
     return this.connection.connect(brokerUrl);
@@ -316,267 +416,28 @@ export class DirectorMqttService {
     };
   }
 
-  async createCompetition(input: CreateCompetitionInput): Promise<CompetitionStatePayload> {
+  getFinalFiringContext(input: CompetitionLaneInput): FinalFiringContext {
+    return this.finals.getFinalFiringContext(input);
+  }
+
+  createCompetition(input: CreateCompetitionInput): Promise<CompetitionStatePayload> {
     const competitionId = input.competitionId ?? crypto.randomUUID();
-    return this.runCompetitionOperation(
-      competitionId,
-      () => this.membership.createCompetition(input, competitionId),
-      input.laneIds.length > 0,
+    return this.operations.run(competitionQueueKeys(competitionId, input.laneIds.length > 0), () =>
+      this.membership.createCompetition(input, competitionId),
     );
   }
 
-  async joinCompetition(competitionId: string, laneIds: string[]): Promise<CommandBatchResult> {
-    return this.runCompetitionOperation(
-      competitionId,
-      () => this.membership.joinCompetition(competitionId, laneIds),
-      true,
-    );
-  }
-
-  async leaveCompetition(competitionId: string, laneIds: string[]): Promise<CommandBatchResult> {
-    return this.runCompetitionOperation(
-      competitionId,
-      () => this.membership.leaveCompetition(competitionId, laneIds),
-      true,
-    );
-  }
-
-  async assignAthlete(competitionId: string, laneId: string, athlete: Athlete | null): Promise<CommandExecutionResult> {
-    return this.runCompetitionOperation(competitionId, () =>
-      this.membership.assignAthlete(competitionId, laneId, athlete),
-    );
-  }
-
-  async resetSession(competitionId: string, laneId: string, reason?: string): Promise<CommandExecutionResult> {
-    return this.runCompetitionOperation(competitionId, () =>
-      this.membership.resetSession(competitionId, laneId, reason),
-    );
-  }
-
-  async retireFinalist(
-    competitionId: string,
-    laneId: string,
-    checkpointId: string,
-    rank: number,
-    afterShot: number,
-  ): Promise<CommandExecutionResult> {
-    return this.runCompetitionOperation(competitionId, () =>
-      this.finals.retireFinalist(competitionId, laneId, checkpointId, rank, afterShot),
-    );
-  }
-
-  async startShootOff(
-    competitionId: string,
-    runId: string,
-    iteration: number,
-    timing: ShootOffTiming,
-    shotsPerLane: number,
-    eligibleLaneIds: readonly string[],
-  ): Promise<CommandExecutionResult> {
-    return this.runCompetitionOperation(competitionId, () =>
-      this.finals.startShootOff(competitionId, runId, iteration, timing, shotsPerLane, eligibleLaneIds),
-    );
-  }
-
-  async stopShootOff(
-    competitionId: string,
-    runId: string,
-    iteration: number,
-    eligibleLaneIds: readonly string[],
-  ): Promise<CommandExecutionResult> {
-    return this.runCompetitionOperation(competitionId, () =>
-      this.finals.stopShootOff(competitionId, runId, iteration, eligibleLaneIds),
-    );
-  }
-
-  getFinalFiringContext(competitionId: string, laneId: string) {
-    return this.finals.getFinalFiringContext(competitionId, laneId);
-  }
-
-  async executeFinalFiring(input: FinalFiringTransportInput) {
-    return this.runCompetitionOperation(input.request.competitionId, () => this.finals.executeFinalFiring(input));
-  }
-
-  async transferReserveLane(input: { competitionId: string; laneId: string; transfer: ReserveLaneTransferAction }) {
-    return this.runCompetitionOperation(input.competitionId, () => this.reserveTransfers.transferReserveLane(input));
-  }
-
-  async pauseLaneTimer(competitionId: string, laneId: string, interruptionId: string): Promise<CommandExecutionResult> {
-    return this.runCompetitionOperation(competitionId, () =>
-      this.interruptions.pauseLaneTimer(competitionId, laneId, interruptionId),
-    );
-  }
-
-  /**
-   * Fan out a range STOP as lane-addressed commands. Each Lane has an independent
-   * acknowledgement so a partial range operation is visible and retryable.
-   */
-  async pauseRangeTimers(
-    competitionId: string,
-    laneIds: string[],
-    interruptionId: string,
-  ): Promise<CommandBatchResult> {
-    return this.runCompetitionOperation(competitionId, () =>
-      this.interruptions.pauseRangeTimers(competitionId, laneIds, interruptionId),
-    );
-  }
-
-  async resumeLaneTimer(
-    competitionId: string,
-    laneId: string,
-    interruptionId: string,
-    authorizedRemainingSeconds: number,
-    unlimitedSightingShots: boolean,
-  ): Promise<CommandExecutionResult> {
-    return this.runCompetitionOperation(competitionId, () =>
-      this.interruptions.resumeLaneTimer(
-        competitionId,
-        laneId,
-        interruptionId,
-        authorizedRemainingSeconds,
-        unlimitedSightingShots,
-      ),
-    );
-  }
-
-  async resumeRangeTimers(
-    competitionId: string,
-    laneIds: string[],
-    interruptionId: string,
-    authorizedRemainingSeconds: number,
-    unlimitedSightingShots: boolean,
-  ): Promise<CommandBatchResult> {
-    return this.runCompetitionOperation(competitionId, () =>
-      this.interruptions.resumeRangeTimers(
-        competitionId,
-        laneIds,
-        interruptionId,
-        authorizedRemainingSeconds,
-        unlimitedSightingShots,
-      ),
-    );
-  }
-
-  async resumeLaneMatch(
-    competitionId: string,
-    laneId: string,
-    interruptionId: string,
-  ): Promise<CommandExecutionResult> {
-    return this.runCompetitionOperation(competitionId, () =>
-      this.interruptions.resumeLaneMatch(competitionId, laneId, interruptionId),
-    );
-  }
-
-  async resumeRangeMatch(
-    competitionId: string,
-    laneIds: string[],
-    interruptionId: string,
-  ): Promise<CommandBatchResult> {
-    return this.runCompetitionOperation(competitionId, () =>
-      this.interruptions.resumeRangeMatch(competitionId, laneIds, interruptionId),
-    );
-  }
-
-  /**
-   * Executes one firing phase from an official Qualification recovery decision.
-   * Recommendation, score credit and ordinary series mutation remain outside
-   * this transport boundary.
-   */
-  async startQualificationRecovery(input: StartQualificationRecoveryInput): Promise<CommandExecutionResult> {
-    return this.runCompetitionOperation(input.competitionId, () =>
-      this.qualificationRecovery.startQualificationRecovery(input),
-    );
-  }
-
-  async cancelQualificationRecovery(input: CancelQualificationRecoveryInput): Promise<CommandExecutionResult> {
-    return this.runCompetitionOperation(input.competitionId, () =>
-      this.qualificationRecovery.cancelQualificationRecovery(input),
-    );
-  }
-
-  async applyQualificationRecovery(input: ApplyQualificationRecoveryInput): Promise<CommandExecutionResult> {
-    return this.runCompetitionOperation(input.competitionId, () =>
-      this.qualificationRecovery.applyQualificationRecovery(input),
-    );
-  }
-
-  async settleQualificationRecovery(input: SettleQualificationRecoveryInput): Promise<CommandExecutionResult> {
-    return this.runCompetitionOperation(input.competitionId, () =>
-      this.qualificationRecovery.settleQualificationRecovery(input),
-    );
-  }
-
-  async startSighting(
-    competitionId: string,
-    durationSeconds: number,
-    targetLaneIds?: string[],
-  ): Promise<CommandExecutionResult> {
-    return this.runCompetitionOperation(competitionId, () =>
-      this.timers.startSighting(competitionId, durationSeconds, targetLaneIds),
-    );
-  }
-
-  async endSighting(competitionId: string): Promise<CommandExecutionResult> {
-    return this.runCompetitionOperation(competitionId, () => this.timers.endSighting(competitionId));
-  }
-
-  async stopActiveTimer(competitionId: string): Promise<CommandExecutionResult> {
-    return this.runCompetitionOperation(competitionId, () => this.timers.stopActiveTimer(competitionId));
-  }
-
-  async startMatch(competitionId: string, durationSeconds?: number): Promise<CommandExecutionResult> {
-    return this.runCompetitionOperation(competitionId, () => this.timers.startMatch(competitionId, durationSeconds));
-  }
-
-  async startTimedTarget(input: StartTimedTargetInput): Promise<CommandExecutionResult> {
-    return this.runCompetitionOperation(input.competitionId, () => this.timedTargets.startTimedTarget(input));
-  }
-
-  async recordTimedTargetUnload(input: RecordTimedTargetUnloadInput): Promise<CommandExecutionResult> {
-    return this.runCompetitionOperation(input.competitionId, () => this.timedTargets.recordTimedTargetUnload(input));
-  }
-
-  async cancelTimedTarget(input: CancelTimedTargetInput): Promise<CommandExecutionResult> {
-    return this.runCompetitionOperation(input.competitionId, () => this.timedTargets.cancelTimedTarget(input));
-  }
-
-  async advanceSeries(
-    competitionId: string,
-    stageIndex: number,
-    fromSeriesIndex: number,
-    resumeOnly?: boolean,
-    nextSeriesTimer?: NextSeriesTimer,
-  ): Promise<CommandExecutionResult> {
-    return this.runCompetitionOperation(competitionId, () =>
-      this.timers.advanceSeries(competitionId, stageIndex, fromSeriesIndex, resumeOnly, nextSeriesTimer),
-    );
-  }
-
-  async finishCompetition(
-    competitionId: string,
-    beforeCleanup?: (lanes: CompetitionResultLane[]) => Promise<boolean | void>,
-    beforeDataClear?: () => Promise<void> | void,
-  ): Promise<CommandExecutionResult> {
-    return this.runCompetitionOperation(
-      competitionId,
-      () => this.finish.finishCompetition(competitionId, beforeCleanup, beforeDataClear),
-      true,
-    );
-  }
-
-  private runCompetitionOperation<T>(
-    competitionId: string,
-    operation: () => Promise<T>,
+  /** Runs each call in the queue of the competition its input names. */
+  private inCompetitionQueue<Input extends { readonly competitionId: string }, Result>(
+    run: (input: Input) => Promise<Result>,
     changesMembership = false,
-  ): Promise<T> {
-    return this.operations.run(
-      [`competition:${competitionId}`, ...(changesMembership ? ['competition-membership'] : [])],
-      operation,
-    );
+  ): (input: Input) => Promise<Result> {
+    return (input) =>
+      this.operations.run(competitionQueueKeys(input.competitionId, changesMembership), () => run(input));
   }
 
-  private runSafetyOperation<T>(operation: () => Promise<T>): Promise<T> {
-    return this.operations.run(['range-safety'], operation);
+  private inSafetyQueue<Input, Result>(run: (input: Input) => Promise<Result>): (input: Input) => Promise<Result> {
+    return (input) => this.operations.run(['range-safety'], () => run(input));
   }
 
   private publishCommand(options: PublishCommandOptions): Promise<CommandExecutionResult> {

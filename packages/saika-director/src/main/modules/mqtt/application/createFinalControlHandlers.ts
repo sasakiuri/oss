@@ -75,7 +75,6 @@ export function createFinalControlHandlers({
       );
     },
     clearFinalCue: (input) => mqttService.clearCompetitionCue(input.competitionId),
-    retireFinalist: (input) =>
-      mqttService.retireFinalist(input.competitionId, input.laneId, input.checkpointId, input.rank, input.afterShot),
+    retireFinalist: (input) => mqttService.retireFinalist(input),
   });
 }

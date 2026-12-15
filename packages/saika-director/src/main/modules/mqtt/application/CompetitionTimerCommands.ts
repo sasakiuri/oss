@@ -46,6 +46,31 @@ export interface NextSeriesTimer {
   seriesIndex: number;
 }
 
+export interface CompetitionInput {
+  readonly competitionId: string;
+}
+
+export interface StartSightingInput {
+  readonly competitionId: string;
+  readonly durationSeconds: number;
+  /** Starts sighting only on these Lanes; used to start Lanes still pending after the competition started. */
+  readonly targetLaneIds?: string[];
+}
+
+export interface StartMatchInput {
+  readonly competitionId: string;
+  /** A generic MATCH timer; without it MATCH only arms the phase for target programs. */
+  readonly durationSeconds?: number;
+}
+
+export interface AdvanceSeriesInput {
+  readonly competitionId: string;
+  readonly stageIndex: number;
+  readonly fromSeriesIndex: number;
+  readonly resumeOnly?: boolean;
+  readonly nextSeriesTimer?: NextSeriesTimer;
+}
+
 /**
  * Sighting and MATCH phases, generic timers and series changes broadcast to every joined Lane; the
  * coordinator runs each in the competition queue.
@@ -58,11 +83,11 @@ export class CompetitionTimerCommands {
     private readonly startDelayMs: number,
   ) {}
 
-  async startSighting(
-    competitionId: string,
-    durationSeconds: number,
-    targetLaneIds?: string[],
-  ): Promise<CommandExecutionResult> {
+  async startSighting({
+    competitionId,
+    durationSeconds,
+    targetLaneIds,
+  }: StartSightingInput): Promise<CommandExecutionResult> {
     const state = this.competitions.requireCompetition(competitionId);
     const isTargetedContinuation = state.phase === 'SIGHTING' && targetLaneIds !== undefined;
     if (state.phase !== 'NOT_STARTED' && !isTargetedContinuation) {
@@ -131,7 +156,7 @@ export class CompetitionTimerCommands {
     return result;
   }
 
-  async stopActiveTimer(competitionId: string): Promise<CommandExecutionResult> {
+  async stopActiveTimer({ competitionId }: CompetitionInput): Promise<CommandExecutionResult> {
     const state = this.competitions.requireCompetition(competitionId);
     if ((state.phase !== 'SIGHTING' && state.phase !== 'MATCH') || !state.activeTimer) {
       throw new Error(`Competition ${competitionId} has no active firing timer to stop`);
@@ -157,7 +182,7 @@ export class CompetitionTimerCommands {
     }
   }
 
-  async endSighting(competitionId: string): Promise<CommandExecutionResult> {
+  async endSighting({ competitionId }: CompetitionInput): Promise<CommandExecutionResult> {
     const state = this.competitions.requireCompetitionPhase(competitionId, 'SIGHTING', 'end sighting');
     const pendingSightingLaneCount = state.pendingSightingLaneIds?.length ?? 0;
     if (pendingSightingLaneCount > 0) {
@@ -184,7 +209,7 @@ export class CompetitionTimerCommands {
     return result;
   }
 
-  async startMatch(competitionId: string, durationSeconds?: number): Promise<CommandExecutionResult> {
+  async startMatch({ competitionId, durationSeconds }: StartMatchInput): Promise<CommandExecutionResult> {
     const state = this.competitions.requireCompetitionPhase(competitionId, 'SIGHTING_COMPLETE', 'start match');
     // With no generic timer, MATCH only arms the enclosing phase; the target program opens firing later.
     if (durationSeconds !== undefined)
@@ -227,13 +252,13 @@ export class CompetitionTimerCommands {
     return result;
   }
 
-  async advanceSeries(
-    competitionId: string,
-    stageIndex: number,
-    fromSeriesIndex: number,
-    resumeOnly?: boolean,
-    nextSeriesTimer?: NextSeriesTimer,
-  ): Promise<CommandExecutionResult> {
+  async advanceSeries({
+    competitionId,
+    stageIndex,
+    fromSeriesIndex,
+    resumeOnly,
+    nextSeriesTimer,
+  }: AdvanceSeriesInput): Promise<CommandExecutionResult> {
     const state = this.competitions.requireCompetitionPhase(competitionId, 'MATCH', 'advance series');
     this.competitions.assertSafetyCleared(state.laneIds, 'advance series');
     if (nextSeriesTimer) this.competitions.assertTimedCommandReadiness(state.laneIds);

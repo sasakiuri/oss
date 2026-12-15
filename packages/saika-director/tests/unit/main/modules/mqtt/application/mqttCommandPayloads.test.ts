@@ -161,23 +161,38 @@ describe('MQTT command payloads', () => {
       clearCompetitionShotHistory: ignore,
       onResult: ignore,
     });
-    await outcome('join', () => membership.joinCompetition(COMPETITION_ID, [LANE_2]));
-    await outcome('leave', () => membership.leaveCompetition(COMPETITION_ID, [LANE_1]));
+    await outcome('join', () => membership.joinCompetition({ competitionId: COMPETITION_ID, laneIds: [LANE_2] }));
+    await outcome('leave', () => membership.leaveCompetition({ competitionId: COMPETITION_ID, laneIds: [LANE_1] }));
     await outcome('assign', () =>
-      membership.assignAthlete(COMPETITION_ID, LANE_1, {
-        id: 'participant-1',
-        name: 'Athlete One',
-        teamName: 'Team A',
-        startNumber: 7,
+      membership.assignAthlete({
+        competitionId: COMPETITION_ID,
+        laneId: LANE_1,
+        athlete: {
+          id: 'participant-1',
+          name: 'Athlete One',
+          teamName: 'Team A',
+          startNumber: 7,
+        },
       }),
     );
-    await outcome('assign none', () => membership.assignAthlete(COMPETITION_ID, LANE_1, null));
-    await outcome('reset', () => membership.resetSession(COMPETITION_ID, LANE_1, 'Wrong athlete'));
-    await outcome('reset without reason', () => membership.resetSession(COMPETITION_ID, LANE_1));
+    await outcome('assign none', () =>
+      membership.assignAthlete({ competitionId: COMPETITION_ID, laneId: LANE_1, athlete: null }),
+    );
+    await outcome('reset', () =>
+      membership.resetSession({ competitionId: COMPETITION_ID, laneId: LANE_1, reason: 'Wrong athlete' }),
+    );
+    await outcome('reset without reason', () =>
+      membership.resetSession({ competitionId: COMPETITION_ID, laneId: LANE_1 }),
+    );
 
     const timers = (state: CompetitionStatePayload) =>
       new CompetitionTimerCommands(recordingPort(sent), registry(state), { deadlines, onFiringBoundary: ignore }, 3000);
-    await outcome('sighting', () => timers(competition({ phase: 'NOT_STARTED' })).startSighting(COMPETITION_ID, 900));
+    await outcome('sighting', () =>
+      timers(competition({ phase: 'NOT_STARTED' })).startSighting({
+        competitionId: COMPETITION_ID,
+        durationSeconds: 900,
+      }),
+    );
     await outcome('targeted sighting', () =>
       timers(
         competition({
@@ -191,19 +206,40 @@ describe('MQTT command payloads', () => {
             seriesIndex: null,
           },
         }),
-      ).startSighting(COMPETITION_ID, 900, [LANE_2]),
+      ).startSighting({ competitionId: COMPETITION_ID, durationSeconds: 900, targetLaneIds: [LANE_2] }),
     );
-    await outcome('end sighting', () => timers(competition({ phase: 'SIGHTING' })).endSighting(COMPETITION_ID));
-    await outcome('match', () => timers(competition({ phase: 'SIGHTING_COMPLETE' })).startMatch(COMPETITION_ID, 4500));
-    await outcome('armed match', () => timers(competition({ phase: 'SIGHTING_COMPLETE' })).startMatch(COMPETITION_ID));
-    await outcome('advance', () =>
-      timers(competition()).advanceSeries(COMPETITION_ID, 1, 0, undefined, {
-        durationSeconds: 150,
-        stageIndex: 1,
-        seriesIndex: 1,
+    await outcome('end sighting', () =>
+      timers(competition({ phase: 'SIGHTING' })).endSighting({ competitionId: COMPETITION_ID }),
+    );
+    await outcome('match', () =>
+      timers(competition({ phase: 'SIGHTING_COMPLETE' })).startMatch({
+        competitionId: COMPETITION_ID,
+        durationSeconds: 4500,
       }),
     );
-    await outcome('resume series', () => timers(competition()).advanceSeries(COMPETITION_ID, 1, 2, true));
+    await outcome('armed match', () =>
+      timers(competition({ phase: 'SIGHTING_COMPLETE' })).startMatch({ competitionId: COMPETITION_ID }),
+    );
+    await outcome('advance', () =>
+      timers(competition()).advanceSeries({
+        competitionId: COMPETITION_ID,
+        stageIndex: 1,
+        fromSeriesIndex: 0,
+        nextSeriesTimer: {
+          durationSeconds: 150,
+          stageIndex: 1,
+          seriesIndex: 1,
+        },
+      }),
+    );
+    await outcome('resume series', () =>
+      timers(competition()).advanceSeries({
+        competitionId: COMPETITION_ID,
+        stageIndex: 1,
+        fromSeriesIndex: 2,
+        resumeOnly: true,
+      }),
+    );
     await outcome('stop timer', () =>
       timers(
         competition({
@@ -215,15 +251,27 @@ describe('MQTT command payloads', () => {
             seriesIndex: 1,
           },
         }),
-      ).stopActiveTimer(COMPETITION_ID),
+      ).stopActiveTimer({ competitionId: COMPETITION_ID }),
     );
     await outcome('finish', () => timers(competition()).publishBroadcast(COMPETITION_ID, 'finish-competition', {}));
 
     const safety = new RangeSafetyCommands(recordingPort(sent), { hasLane: () => true, onResult: ignore, log: ignore });
     await outcome('activate safety', () =>
-      safety.activateSafetyStop([LANE_1], SAFETY_STOP_ID, 'Person forward of the line', 'CRO A'),
+      safety.activateSafetyStop({
+        laneIds: [LANE_1],
+        safetyStopId: SAFETY_STOP_ID,
+        reason: 'Person forward of the line',
+        officialName: 'CRO A',
+      }),
     );
-    await outcome('clear safety', () => safety.clearSafetyStop([LANE_1], SAFETY_STOP_ID, 'Range is clear', 'CRO A'));
+    await outcome('clear safety', () =>
+      safety.clearSafetyStop({
+        laneIds: [LANE_1],
+        safetyStopId: SAFETY_STOP_ID,
+        clearanceReason: 'Range is clear',
+        officialName: 'CRO A',
+      }),
+    );
 
     const interruptions = new RangeInterruptionCommands(
       recordingPort(sent),
@@ -231,14 +279,30 @@ describe('MQTT command payloads', () => {
       { onResult: ignore, log: ignore },
       3000,
     );
-    await outcome('pause', () => interruptions.pauseLaneTimer(COMPETITION_ID, LANE_1, INTERRUPTION_ID));
+    await outcome('pause', () =>
+      interruptions.pauseLaneTimer({ competitionId: COMPETITION_ID, laneId: LANE_1, interruptionId: INTERRUPTION_ID }),
+    );
     await outcome('resume timer', () =>
-      interruptions.resumeLaneTimer(COMPETITION_ID, LANE_1, INTERRUPTION_ID, 120, true),
+      interruptions.resumeLaneTimer({
+        competitionId: COMPETITION_ID,
+        laneId: LANE_1,
+        interruptionId: INTERRUPTION_ID,
+        authorizedRemainingSeconds: 120,
+        unlimitedSightingShots: true,
+      }),
     );
     await outcome('resume range', () =>
-      interruptions.resumeRangeTimers(COMPETITION_ID, [LANE_1, LANE_2], INTERRUPTION_ID, 90, false),
+      interruptions.resumeRangeTimers({
+        competitionId: COMPETITION_ID,
+        laneIds: [LANE_1, LANE_2],
+        interruptionId: INTERRUPTION_ID,
+        authorizedRemainingSeconds: 90,
+        unlimitedSightingShots: false,
+      }),
     );
-    await outcome('resume match', () => interruptions.resumeLaneMatch(COMPETITION_ID, LANE_1, INTERRUPTION_ID));
+    await outcome('resume match', () =>
+      interruptions.resumeLaneMatch({ competitionId: COMPETITION_ID, laneId: LANE_1, interruptionId: INTERRUPTION_ID }),
+    );
 
     const pausedLane = lane({
       competitionState: {
@@ -430,24 +494,43 @@ describe('MQTT command payloads', () => {
         publishedAt: NOW,
       },
     });
-    await outcome('retire', () => finals(lane()).retireFinalist(COMPETITION_ID, LANE_1, DECISION_ID, 8, 10));
+    await outcome('retire', () =>
+      finals(lane()).retireFinalist({
+        competitionId: COMPETITION_ID,
+        laneId: LANE_1,
+        checkpointId: DECISION_ID,
+        rank: 8,
+        afterShot: 10,
+      }),
+    );
     await outcome('generic shoot-off', () =>
-      finals(seriesComplete).startShootOff(COMPETITION_ID, RUN_ID, 1, { type: 'GENERIC', durationSeconds: 50 }, 1, [
-        LANE_1,
-        LANE_2,
-      ]),
+      finals(seriesComplete).startShootOff({
+        competitionId: COMPETITION_ID,
+        runId: RUN_ID,
+        iteration: 1,
+        timing: { type: 'GENERIC', durationSeconds: 50 },
+        shotsPerLane: 1,
+        eligibleLaneIds: [LANE_1, LANE_2],
+      }),
     );
     await outcome('timed shoot-off', () =>
-      finals(seriesComplete).startShootOff(
-        COMPETITION_ID,
-        RUN_ID,
-        2,
-        { type: 'TIMED_TARGET', programId: 'P25_SHOOT_OFF', participantExecution: 'SEQUENTIAL' },
-        1,
-        [LANE_1, LANE_2],
-      ),
+      finals(seriesComplete).startShootOff({
+        competitionId: COMPETITION_ID,
+        runId: RUN_ID,
+        iteration: 2,
+        timing: { type: 'TIMED_TARGET', programId: 'P25_SHOOT_OFF', participantExecution: 'SEQUENTIAL' },
+        shotsPerLane: 1,
+        eligibleLaneIds: [LANE_1, LANE_2],
+      }),
     );
-    await outcome('stop shoot-off', () => finals(lane()).stopShootOff(COMPETITION_ID, RUN_ID, 2, [LANE_1, LANE_2]));
+    await outcome('stop shoot-off', () =>
+      finals(lane()).stopShootOff({
+        competitionId: COMPETITION_ID,
+        runId: RUN_ID,
+        iteration: 2,
+        eligibleLaneIds: [LANE_1, LANE_2],
+      }),
+    );
 
     const finalist = lane({
       safetyState: { status: 'CLEAR' } as DirectorLaneSnapshot['safetyState'],

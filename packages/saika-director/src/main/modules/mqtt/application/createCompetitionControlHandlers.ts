@@ -144,18 +144,18 @@ export function createCompetitionControlHandlers({
           laneIds: [],
         });
       },
-      joinCompetition: (input) => mqttService.joinCompetition(input.competitionId, input.laneIds),
+      joinCompetition: (input) => mqttService.joinCompetition(input),
       leaveCompetition: async (input) => {
         for (const laneId of input.laneIds) {
           competitionDataGuard.assertAllowed({ operation: 'LEAVE_LANE', competitionId: input.competitionId, laneId });
         }
-        return mqttService.leaveCompetition(input.competitionId, input.laneIds);
+        return mqttService.leaveCompetition(input);
       },
       assignAthlete: async (input) => {
         if (input.athlete && !input.athlete.id.startsWith('manual-')) {
           assertParticipantEligible(participantEligibilityReader, input.athlete.id);
         }
-        return mqttService.assignAthlete(input.competitionId, input.laneId, input.athlete);
+        return mqttService.assignAthlete(input);
       },
       resetSession: async (input) => {
         competitionDataGuard.assertAllowed({
@@ -163,43 +163,27 @@ export function createCompetitionControlHandlers({
           competitionId: input.competitionId,
           laneId: input.laneId,
         });
-        return mqttService.resetSession(input.competitionId, input.laneId, input.reason);
+        return mqttService.resetSession(input);
       },
-      pauseLaneTimer: (input) => mqttService.pauseLaneTimer(input.competitionId, input.laneId, input.interruptionId),
-      resumeLaneTimer: (input) =>
-        mqttService.resumeLaneTimer(
-          input.competitionId,
-          input.laneId,
-          input.interruptionId,
-          input.authorizedRemainingSeconds,
-          input.unlimitedSightingShots,
-        ),
-      resumeLaneMatch: (input) => mqttService.resumeLaneMatch(input.competitionId, input.laneId, input.interruptionId),
-      pauseRangeTimers: (input) =>
-        mqttService.pauseRangeTimers(input.competitionId, input.laneIds, input.interruptionId),
-      resumeRangeTimers: (input) =>
-        mqttService.resumeRangeTimers(
-          input.competitionId,
-          input.laneIds,
-          input.interruptionId,
-          input.authorizedRemainingSeconds,
-          input.unlimitedSightingShots,
-        ),
-      resumeRangeMatch: (input) =>
-        mqttService.resumeRangeMatch(input.competitionId, input.laneIds, input.interruptionId),
-      startSighting: async (input) => {
+      pauseLaneTimer: (input) => mqttService.pauseLaneTimer(input),
+      resumeLaneTimer: (input) => mqttService.resumeLaneTimer(input),
+      resumeLaneMatch: (input) => mqttService.resumeLaneMatch(input),
+      pauseRangeTimers: (input) => mqttService.pauseRangeTimers(input),
+      resumeRangeTimers: (input) => mqttService.resumeRangeTimers(input),
+      resumeRangeMatch: (input) => mqttService.resumeRangeMatch(input),
+      startSighting: async ({ acknowledgedRequirementIds, ...input }) => {
         const competition = requireCompetition(input.competitionId);
         if (competition.phase === 'NOT_STARTED') {
           assertPhaseStartReady(
             competitionTypeRegistry.get(competition.competitionTypeId),
             'SIGHTING',
-            input.acknowledgedRequirementIds,
+            acknowledgedRequirementIds,
           );
         }
-        return mqttService.startSighting(input.competitionId, input.durationSeconds, input.targetLaneIds);
+        return mqttService.startSighting(input);
       },
-      endSighting: (input) => mqttService.endSighting(input.competitionId),
-      startMatch: async (input) => {
+      endSighting: (input) => mqttService.endSighting(input),
+      startMatch: async ({ acknowledgedRequirementIds, ...input }) => {
         const competition = requireCompetition(input.competitionId);
         const definition = competitionTypeRegistry.get(competition.competitionTypeId);
         if (definition.timedTarget && input.durationSeconds !== undefined) {
@@ -209,9 +193,9 @@ export function createCompetitionControlHandlers({
           throw new Error(`Competition type ${definition.id} requires a generic MATCH timer duration`);
         }
         if (competition.phase === 'SIGHTING_COMPLETE') {
-          assertPhaseStartReady(definition, 'MATCH', input.acknowledgedRequirementIds);
+          assertPhaseStartReady(definition, 'MATCH', acknowledgedRequirementIds);
         }
-        return mqttService.startMatch(input.competitionId, input.durationSeconds);
+        return mqttService.startMatch(input);
       },
       startTimedTarget: async (input) => {
         const competition = requireCompetition(input.competitionId);
@@ -240,13 +224,10 @@ export function createCompetitionControlHandlers({
       advanceSeries: async (input) => {
         const competition = requireCompetition(input.competitionId);
         const definition = competitionTypeRegistry.get(competition.competitionTypeId);
-        return mqttService.advanceSeries(
-          input.competitionId,
-          input.stageIndex,
-          input.fromSeriesIndex,
-          input.resumeOnly,
-          getNextSeriesTimer(definition, input.stageIndex, input.fromSeriesIndex),
-        );
+        return mqttService.advanceSeries({
+          ...input,
+          nextSeriesTimer: getNextSeriesTimer(definition, input.stageIndex, input.fromSeriesIndex),
+        });
       },
       finishCompetition: async (input) => {
         const competition = requireCompetition(input.competitionId);
@@ -298,7 +279,11 @@ export function createCompetitionControlHandlers({
             operation: 'CLEAR_COMPETITION_DATA',
             competitionId: input.competitionId,
           });
-        const result = await mqttService.finishCompetition(input.competitionId, beforeCleanup, beforeDataClear);
+        const result = await mqttService.finishCompetition({
+          competitionId: input.competitionId,
+          beforeCleanup,
+          beforeDataClear,
+        });
         return resultPublication ? { ...result, resultPublication } : result;
       },
     }),

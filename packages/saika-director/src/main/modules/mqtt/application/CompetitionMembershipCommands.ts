@@ -38,6 +38,23 @@ export type CompetitionMembershipState = Pick<
   | 'activate'
 >;
 
+export interface LaneMembershipInput {
+  readonly competitionId: string;
+  readonly laneIds: readonly string[];
+}
+
+export interface AssignAthleteInput {
+  readonly competitionId: string;
+  readonly laneId: string;
+  readonly athlete: Athlete | null;
+}
+
+export interface ResetSessionInput {
+  readonly competitionId: string;
+  readonly laneId: string;
+  readonly reason?: string;
+}
+
 export interface CompetitionMembershipContext {
   clearCompetitionShotHistory(competitionId: string, laneId: string): void;
   onResult(result: CommandExecutionResult): void;
@@ -71,7 +88,7 @@ export class CompetitionMembershipCommands {
     return state;
   }
 
-  async joinCompetition(competitionId: string, laneIds: string[]): Promise<CommandBatchResult> {
+  async joinCompetition({ competitionId, laneIds }: LaneMembershipInput): Promise<CommandBatchResult> {
     const state = this.competitions.requireCompetitionPhase(competitionId, 'NOT_STARTED', 'join competition');
     const uniqueLaneIds = [...new Set(laneIds)];
     this.competitions.assertLanesAvailableForCompetition(competitionId, uniqueLaneIds);
@@ -115,7 +132,7 @@ export class CompetitionMembershipCommands {
     return result;
   }
 
-  async leaveCompetition(competitionId: string, laneIds: string[]): Promise<CommandBatchResult> {
+  async leaveCompetition({ competitionId, laneIds }: LaneMembershipInput): Promise<CommandBatchResult> {
     const state = this.competitions.requireCompetition(competitionId);
     const uniqueLaneIds = [...new Set(laneIds)];
     uniqueLaneIds.forEach((laneId) => this.competitions.requireCompetitionLane(competitionId, laneId));
@@ -163,14 +180,14 @@ export class CompetitionMembershipCommands {
     return result;
   }
 
-  async assignAthlete(competitionId: string, laneId: string, athlete: Athlete | null): Promise<CommandExecutionResult> {
+  async assignAthlete({ competitionId, laneId, athlete }: AssignAthleteInput): Promise<CommandExecutionResult> {
     this.requireAthleteAssignmentAllowed(competitionId);
     this.competitions.requireCompetitionLane(competitionId, laneId);
     const command = AssignAthleteCommandSchema.parse(this.commands.commandBase({ athlete }));
     return this.commands.publishCompetitionLaneCommand(competitionId, laneId, 'assign-athlete', command);
   }
 
-  async resetSession(competitionId: string, laneId: string, reason?: string): Promise<CommandExecutionResult> {
+  async resetSession({ competitionId, laneId, reason }: ResetSessionInput): Promise<CommandExecutionResult> {
     this.competitions.requireCompetitionPhase(competitionId, 'NOT_STARTED', 'reset a session');
     this.competitions.requireCompetitionLane(competitionId, laneId);
     const command = ResetSessionCommandSchema.parse(this.commands.commandBase({ ...(reason ? { reason } : {}) }));

@@ -46,12 +46,7 @@ export function createSafetyControlHandlers({
     ...controlled<ControlHandlers>({
       activateSafetyStop: async (input) => {
         const occurredAt = new Date();
-        const result = await mqttService.activateSafetyStop(
-          input.laneIds,
-          input.safetyStopId,
-          input.reason,
-          input.officialName,
-        );
+        const result = await mqttService.activateSafetyStop(input);
         safetyStopAuditJournal.append({
           id: crypto.randomUUID(),
           safetyStopId: input.safetyStopId,
@@ -71,12 +66,12 @@ export function createSafetyControlHandlers({
         safetyStopClearancePolicy.validate(input, mqttService.getSnapshot());
         const occurredAt = new Date();
         const targetLaneIds = input.laneClearances.map((clearance) => clearance.laneId);
-        const result = await mqttService.clearSafetyStop(
-          targetLaneIds,
-          input.safetyStopId,
-          input.clearanceReason,
-          input.officialName,
-        );
+        const result = await mqttService.clearSafetyStop({
+          laneIds: targetLaneIds,
+          safetyStopId: input.safetyStopId,
+          clearanceReason: input.clearanceReason,
+          officialName: input.officialName,
+        });
         const recordedAt = new Date();
         safetyStopAuditJournal.append({
           id: crypto.randomUUID(),

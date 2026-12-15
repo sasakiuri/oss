@@ -22,6 +22,27 @@ export interface RangeInterruptionContext {
   log(message: string): void;
 }
 
+export interface LaneInterruptionInput {
+  readonly competitionId: string;
+  readonly laneId: string;
+  readonly interruptionId: string;
+}
+
+export interface RangeInterruptionInput {
+  readonly competitionId: string;
+  readonly laneIds: readonly string[];
+  readonly interruptionId: string;
+}
+
+/** The official's grant for restarting a paused timer. */
+export interface TimerResumeGrant {
+  readonly authorizedRemainingSeconds: number;
+  readonly unlimitedSightingShots: boolean;
+}
+
+export type LaneTimerResumeInput = LaneInterruptionInput & TimerResumeGrant;
+export type RangeTimerResumeInput = RangeInterruptionInput & TimerResumeGrant;
+
 /** Lane-addressed interruption commands, executed inside the shared competition queue. */
 export class RangeInterruptionCommands {
   constructor(
@@ -31,7 +52,11 @@ export class RangeInterruptionCommands {
     private readonly startDelayMs: number,
   ) {}
 
-  async pauseLaneTimer(competitionId: string, laneId: string, interruptionId: string): Promise<CommandExecutionResult> {
+  async pauseLaneTimer({
+    competitionId,
+    laneId,
+    interruptionId,
+  }: LaneInterruptionInput): Promise<CommandExecutionResult> {
     const state = this.requireActiveFiringPhase(competitionId, 'pause a Lane timer');
     this.competitions.requireCompetitionLane(competitionId, laneId);
     const pausedAt = new Date().toISOString();
@@ -41,40 +66,20 @@ export class RangeInterruptionCommands {
     );
   }
 
-  async pauseRangeTimers(
-    competitionId: string,
-    laneIds: string[],
-    interruptionId: string,
-  ): Promise<CommandBatchResult> {
+  async pauseRangeTimers({ laneIds, ...input }: RangeInterruptionInput): Promise<CommandBatchResult> {
     return fanOutLaneCommands(
-      this.requireRangeOperationLanes(competitionId, laneIds),
-      (laneId) => this.pauseLaneTimer(competitionId, laneId, interruptionId),
+      this.requireRangeOperationLanes(input.competitionId, laneIds),
+      (laneId) => this.pauseLaneTimer({ ...input, laneId }),
       (laneId, error) => this.interruptionCommandFailure('pause-timer', laneId, error),
     );
   }
 
-  async resumeLaneTimer(
-    competitionId: string,
-    laneId: string,
-    interruptionId: string,
-    authorizedRemainingSeconds: number,
-    unlimitedSightingShots: boolean,
-  ): Promise<CommandExecutionResult> {
-    return this.resumeLaneTimerNow(
-      competitionId,
-      laneId,
-      interruptionId,
-      authorizedRemainingSeconds,
-      unlimitedSightingShots,
-    );
+  async resumeLaneTimer(input: LaneTimerResumeInput): Promise<CommandExecutionResult> {
+    return this.resumeLaneTimerNow(input);
   }
 
   private async resumeLaneTimerNow(
-    competitionId: string,
-    laneId: string,
-    interruptionId: string,
-    authorizedRemainingSeconds: number,
-    unlimitedSightingShots: boolean,
+    { competitionId, laneId, interruptionId, authorizedRemainingSeconds, unlimitedSightingShots }: LaneTimerResumeInput,
     clockQualityAlreadyChecked = false,
     sharedTimerStartAt?: string,
   ): Promise<CommandExecutionResult> {
@@ -93,37 +98,22 @@ export class RangeInterruptionCommands {
     return this.commands.publishCompetitionLaneCommand(competitionId, laneId, 'resume-timer', command);
   }
 
-  async resumeRangeTimers(
-    competitionId: string,
-    laneIds: string[],
-    interruptionId: string,
-    authorizedRemainingSeconds: number,
-    unlimitedSightingShots: boolean,
-  ): Promise<CommandBatchResult> {
-    const uniqueLaneIds = this.requireRangeOperationLanes(competitionId, laneIds);
+  async resumeRangeTimers({ laneIds, ...input }: RangeTimerResumeInput): Promise<CommandBatchResult> {
+    const uniqueLaneIds = this.requireRangeOperationLanes(input.competitionId, laneIds);
     this.competitions.assertTimedCommandReadiness(uniqueLaneIds);
     const timerStartAt = new Date(Date.now() + this.startDelayMs).toISOString();
     return fanOutLaneCommands(
       uniqueLaneIds,
-      (laneId) =>
-        this.resumeLaneTimerNow(
-          competitionId,
-          laneId,
-          interruptionId,
-          authorizedRemainingSeconds,
-          unlimitedSightingShots,
-          true,
-          timerStartAt,
-        ),
+      (laneId) => this.resumeLaneTimerNow({ ...input, laneId }, true, timerStartAt),
       (laneId, error) => this.interruptionCommandFailure('resume-timer', laneId, error),
     );
   }
 
-  async resumeLaneMatch(
-    competitionId: string,
-    laneId: string,
-    interruptionId: string,
-  ): Promise<CommandExecutionResult> {
+  async resumeLaneMatch({
+    competitionId,
+    laneId,
+    interruptionId,
+  }: LaneInterruptionInput): Promise<CommandExecutionResult> {
     this.requireActiveFiringPhase(competitionId, 'resume MATCH fire on a Lane');
     this.competitions.requireCompetitionLane(competitionId, laneId);
     this.competitions.assertSafetyCleared([laneId], 'resume MATCH fire on a Lane');
@@ -131,14 +121,10 @@ export class RangeInterruptionCommands {
     return this.commands.publishCompetitionLaneCommand(competitionId, laneId, 'resume-match', command);
   }
 
-  async resumeRangeMatch(
-    competitionId: string,
-    laneIds: string[],
-    interruptionId: string,
-  ): Promise<CommandBatchResult> {
+  async resumeRangeMatch({ laneIds, ...input }: RangeInterruptionInput): Promise<CommandBatchResult> {
     return fanOutLaneCommands(
-      this.requireRangeOperationLanes(competitionId, laneIds),
-      (laneId) => this.resumeLaneMatch(competitionId, laneId, interruptionId),
+      this.requireRangeOperationLanes(input.competitionId, laneIds),
+      (laneId) => this.resumeLaneMatch({ ...input, laneId }),
       (laneId, error) => this.interruptionCommandFailure('resume-match', laneId, error),
     );
   }
