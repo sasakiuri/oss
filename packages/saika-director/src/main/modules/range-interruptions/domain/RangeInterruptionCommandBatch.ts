@@ -89,6 +89,45 @@ export class RangeInterruptionCommandBatch {
   }
 }
 
+/** The operation, competition and intended Lanes that make range batches retries of one another. */
+export interface RangeCommandScope {
+  readonly operation: RangeCommandOperation;
+  readonly competitionId: string;
+  readonly targetLaneIds: readonly string[];
+}
+
+/** The latest outcome of each Lane over the batches of one range command scope, in recording order. */
+export function latestRangeCommandOutcomes(
+  batches: readonly RangeInterruptionCommandBatch[],
+  scope: RangeCommandScope,
+): Map<string, RangeCommandLaneOutcome> {
+  const latest = new Map<string, RangeCommandLaneOutcome>();
+  for (const batch of batches) {
+    if (
+      batch.operation !== scope.operation ||
+      batch.competitionId !== scope.competitionId ||
+      !sameLaneSet(batch.targetLaneIds, scope.targetLaneIds)
+    ) {
+      continue;
+    }
+    for (const outcome of batch.outcomes) latest.set(outcome.laneId, outcome);
+  }
+  return latest;
+}
+
+/** The intended Lanes whose latest outcome in the scope is not an acknowledgement. */
+export function pendingRangeCommandLaneIds(
+  batches: readonly RangeInterruptionCommandBatch[],
+  scope: RangeCommandScope,
+): string[] {
+  const latest = latestRangeCommandOutcomes(batches, scope);
+  return scope.targetLaneIds.filter((laneId) => latest.get(laneId)?.status !== 'done');
+}
+
+function sameLaneSet(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((value) => b.includes(value));
+}
+
 function actionFor(operation: RangeCommandOperation): RangeCommandLaneOutcome['action'] {
   if (operation === 'PAUSE') return 'pause-timer';
   if (operation === 'RESUME') return 'resume-timer';

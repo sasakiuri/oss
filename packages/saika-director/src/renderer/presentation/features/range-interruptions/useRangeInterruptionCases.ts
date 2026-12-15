@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: MIT
-import { mqttService, rangeInterruptionsService } from '@/renderer/services';
+import { rangeInterruptionsService } from '@/renderer/services';
 import { unwrap } from '@/renderer/services/serviceError';
 import type { RangeInterruptionCaseDto, CaseScopePayload } from '@/shared/ipc/contracts';
 
 import { useCaseWorkspace, type CaseWorkspaceOptions } from '../shared/cases/useCaseWorkspace';
 
 import type { RangeInterruptionCommands } from './interruptionPresentationTypes';
-import { applyLaneMatchResume, applyLanePause, applyLaneResume } from './rangeInterruptionLaneWorkflow';
-import { applyRangeMatchResume, applyRangePause, applyRangeResume } from './rangeInterruptionRangeWorkflow';
 
 const workspaceOptions: CaseWorkspaceOptions<CaseScopePayload['scopeType'], RangeInterruptionCaseDto> = {
   list: async (scope) =>
@@ -16,8 +14,6 @@ const workspaceOptions: CaseWorkspaceOptions<CaseScopePayload['scopeType'], Rang
   loadFailure: 'Failed to load range interruptions',
   mutationFailure: 'Failed to update the interruption record',
 };
-
-const workflowPorts = { lane: mqttService, ledger: rangeInterruptionsService };
 
 /** Owns one scope's queries, selection, commands and mutation recovery. */
 export function useRangeInterruptionCases(primaryScope?: CaseScopePayload) {
@@ -42,12 +38,10 @@ export function useRangeInterruptionCases(primaryScope?: CaseScopePayload) {
       runMutation(async () => unwrap(await rangeInterruptionsService.adjudicateQualificationRecoveryExecution(input))),
     applyQualificationSettlement: (input) =>
       runMutation(async () => unwrap(await rangeInterruptionsService.applyQualificationRecoverySettlement(input))),
-    pauseLane: (context) => runMutation(() => applyLanePause(context, workflowPorts)),
-    resumeLane: (context) => runMutation(() => applyLaneResume(context, workflowPorts)),
-    resumeLaneMatch: (context) => runMutation(() => applyLaneMatchResume(context, workflowPorts)),
-    pauseRange: (context) => runMutation(() => applyRangePause(context, workflowPorts)),
-    resumeRange: (context) => runMutation(() => applyRangeResume(context, workflowPorts)),
-    resumeRangeMatch: (context) => runMutation(() => applyRangeMatchResume(context, workflowPorts)),
+    applyLaneCommand: (input) =>
+      runMutation(async () => unwrap(await rangeInterruptionsService.applyLaneCommand(input))),
+    applyRangeCommand: (input) =>
+      runMutation(async () => unwrap(await rangeInterruptionsService.applyRangeCommand(input))),
   };
 
   return {

@@ -369,16 +369,8 @@ const entryBase = {
   officialName: z.string().trim().min(1).max(200),
 };
 
-const commandEntry = (type: 'PAUSE_APPLIED' | 'RESUME_APPLIED' | 'MATCH_RESUMED') =>
-  z.object({
-    ...entryBase,
-    type: z.literal(type),
-    commandId: uuidSchema,
-    ruleReference: z.string().trim().min(1).max(500).optional(),
-  });
-
+/** Applied Lane command entries are recorded by the Lane command procedures, never appended directly. */
 const AppendRangeInterruptionEntryInputSchema = z.discriminatedUnion('type', [
-  commandEntry('PAUSE_APPLIED'),
   z.object({
     ...entryBase,
     type: z.literal('ENDED'),
@@ -393,8 +385,6 @@ const AppendRangeInterruptionEntryInputSchema = z.discriminatedUnion('type', [
     incidentReportReference: z.string().trim().min(1).max(500),
     ruleReference: z.string().trim().min(1).max(500),
   }),
-  commandEntry('RESUME_APPLIED'),
-  commandEntry('MATCH_RESUMED'),
   z.object({
     ...entryBase,
     type: z.literal('NOTE'),
@@ -417,32 +407,15 @@ const AppendRangeInterruptionEntryInputSchema = z.discriminatedUnion('type', [
   }),
 ]);
 
-const RecordRangeCommandBatchInputSchema = z.object({
-  id: uuidSchema.optional(),
+const ApplyLaneInterruptionCommandInputSchema = z.object({
   caseId: uuidSchema,
   competitionId: uuidSchema,
   operation: rangeCommandOperationSchema,
-  targetLaneIds: z.array(z.string().min(1)).min(1),
   officialName: z.string().trim().min(1).max(200),
-  occurredAt: z.string().datetime(),
-  commands: z
-    .array(
-      z.object({
-        commandId: uuidSchema,
-        action: rangeCommandActionSchema,
-        lanes: z
-          .array(
-            z.object({
-              laneId: z.string().min(1),
-              status: z.enum(['done', 'error', 'timeout']),
-              error: z.object({ code: z.string(), message: z.string() }).optional(),
-              acknowledgedAt: z.string().datetime().optional(),
-            }),
-          )
-          .min(1),
-      }),
-    )
-    .min(1),
+});
+
+const ApplyRangeInterruptionCommandInputSchema = ApplyLaneInterruptionCommandInputSchema.extend({
+  targetLaneIds: z.array(z.string().min(1)).min(1),
 });
 
 const RecordQualificationTimedTargetRecoveryDecisionInputSchema = z.object({
@@ -513,7 +486,8 @@ export type RangeInterruptionCaseDto = z.infer<typeof RangeInterruptionCaseDtoSc
 export type CreateRangeInterruptionCasePayload = z.infer<typeof CreateRangeInterruptionCaseInputSchema>;
 export type AppendRangeInterruptionEntryPayload = z.infer<typeof AppendRangeInterruptionEntryInputSchema>;
 export type RecordTargetRecoveryAssessmentPayload = z.infer<typeof RecordTargetRecoveryAssessmentInputSchema>;
-export type RecordRangeCommandBatchPayload = z.infer<typeof RecordRangeCommandBatchInputSchema>;
+export type ApplyLaneInterruptionCommandPayload = z.infer<typeof ApplyLaneInterruptionCommandInputSchema>;
+export type ApplyRangeInterruptionCommandPayload = z.infer<typeof ApplyRangeInterruptionCommandInputSchema>;
 export type RecordQualificationTimedTargetRecoveryDecisionPayload = z.infer<
   typeof RecordQualificationTimedTargetRecoveryDecisionInputSchema
 >;
@@ -531,8 +505,12 @@ export const rangeInterruptionsContract = defineContract('rangeInterruptions', {
     RecordTargetRecoveryAssessmentInputSchema,
     commandDataResponseSchema(RangeInterruptionCaseDtoSchema),
   ),
-  recordCommandBatch: command(
-    RecordRangeCommandBatchInputSchema,
+  applyLaneCommand: command(
+    ApplyLaneInterruptionCommandInputSchema,
+    commandDataResponseSchema(RangeInterruptionCaseDtoSchema),
+  ),
+  applyRangeCommand: command(
+    ApplyRangeInterruptionCommandInputSchema,
     commandDataResponseSchema(RangeInterruptionCaseDtoSchema),
   ),
   recordQualificationTimedTargetRecoveryDecision: command(
