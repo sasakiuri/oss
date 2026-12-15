@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { createHash, X509Certificate } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { request } from 'node:https';
 import {
@@ -7,7 +7,11 @@ import {
   readNodeCredentials,
   type NodeCredentials,
 } from '@sasakiuri/saika-protocol/v3-node/node-credentials';
-import { checkClientCertificateTime, peerCertificateTimeProblem } from '@sasakiuri/saika-protocol/v3-node/tls-identity';
+import {
+  checkClientCertificateTime,
+  peerCertificateTimeProblem,
+  serverIdentityOptions,
+} from '@sasakiuri/saika-protocol/v3-node/tls-identity';
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import type * as v3 from '@sasakiuri/saika-protocol/v3';
 import { z } from 'zod';
@@ -89,15 +93,17 @@ export class NodeProblem extends Error {
 }
 
 export class DeskConnection {
-  private readonly clientCertificate: X509Certificate;
   private readonly requestOptions: ReturnType<typeof nodeRequestOptions>;
   private constructor(
     readonly context: DeskContext,
-    credentials: NodeCredentials,
+    private readonly credentials: NodeCredentials,
     readonly personId?: string,
   ) {
-    this.clientCertificate = new X509Certificate(credentials.cert);
-    this.requestOptions = nodeRequestOptions(credentials, context);
+    this.requestOptions = nodeRequestOptions(
+      credentials,
+      context.principalId,
+      serverIdentityOptions(context.serverPublicKeySha256),
+    );
   }
   static async open(filename: string, actorId: string, expected?: DeskContext & { personId?: string }, ballot = false) {
     let config;
@@ -171,7 +177,7 @@ export class DeskConnection {
     const mediaType = expectedDigest ? 'application/octet-stream' : 'application/json';
     const body = command ? Buffer.from(JSON.stringify(command)) : undefined;
     return new Promise((resolveResponse, reject) => {
-      checkClientCertificateTime(this.clientCertificate);
+      checkClientCertificateTime(this.credentials.certificate);
       const req = request(
         new URL(path, this.context.origin),
         {

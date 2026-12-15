@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { X509Certificate } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -6,13 +7,30 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { nodeRequestOptions, readNodeCredentials } from '../src/v3-node/node-credentials';
+import { serverIdentityOptions } from '../src/v3-node/tls-identity';
+
+// A public test certificate (no key), valid until 2126.
+const certificatePem = [
+  '-----BEGIN CERTIFICATE-----',
+  'MIIBjDCCATGgAwIBAgIUJ/bNMfumg2ut2ZRSp9SWvSBNC2wwCgYIKoZIzj0EAwIw',
+  'GjEYMBYGA1UEAwwPQ3JlZGVudGlhbCB0ZXN0MCAXDTI2MTIxNTE3MjU1MFoYDzIx',
+  'MjYxMTIxMTcyNTUwWjAaMRgwFgYDVQQDDA9DcmVkZW50aWFsIHRlc3QwWTATBgcq',
+  'hkjOPQIBBggqhkjOPQMBBwNCAAR0b+hwoAgG02E8ydpIcJcq06HIuaRLpiQXo66a',
+  '8JXa11f1rOBbtxXCRXc8+rOivW8Rp24BsO/HFUl4z7qt6htpo1MwUTAdBgNVHQ4E',
+  'FgQU3dHvgt8FOgSrpSt7Dj8ecQ/BaqwwHwYDVR0jBBgwFoAU3dHvgt8FOgSrpSt7',
+  'Dj8ecQ/BaqwwDwYDVR0TAQH/BAUwAwEB/zAKBggqhkjOPQQDAgNJADBGAiEAm9Ox',
+  'fpHSqkATvA5ovjjXXTVyk1s+ZAC9/of3YPCuu8YCIQDWGo2KXu7ClmEPgJBqen4l',
+  'IyW8IVCaMI7rrIep1ffA8g==',
+  '-----END CERTIFICATE-----',
+].join('\n');
 
 const dir = mkdtempSync(join(tmpdir(), 'saika-node-credentials-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 mkdirSync(join(dir, 'keys'));
 const fixtures: [string, string][] = [
   ['keys/ca.pem', 'ca'],
-  ['keys/client.pem', 'cert'],
+  ['keys/client.pem', certificatePem],
+  ['keys/broken.pem', 'not a certificate'],
   ['keys/client.key', 'key'],
   ['keys/token', ' ' + 'a'.repeat(32) + '\n'],
   ['keys/short', 'a'.repeat(31)],
@@ -27,17 +45,18 @@ const files = (bearerTokenFile = 'keys/token') => ({
 });
 
 describe('readNodeCredentials', () => {
-  it('reads the files relative to the enrollment and trims the bearer token', async () => {
+  it('reads the files relative to the enrollment, parses the certificate and trims the bearer token', async () => {
     const credentials = await readNodeCredentials(join(dir, 'desk.json'), files());
-    expect(credentials).toEqual({
+    expect(credentials).toMatchObject({
       ca: Buffer.from('ca'),
-      cert: Buffer.from('cert'),
+      cert: Buffer.from(certificatePem),
       key: Buffer.from('key'),
       token: 'a'.repeat(32),
     });
+    expect(credentials.certificate.subject).toBe('CN=Credential test');
   });
 
-  it('refuses a malformed bearer token and passes a missing file on', async () => {
+  it('refuses a malformed bearer token after the certificate and passes file errors on', async () => {
     for (const token of ['keys/short', 'keys/spaced'])
       await expect(readNodeCredentials(join(dir, 'desk.json'), files(token))).rejects.toThrow(
         'Invalid local bearer credential.',
@@ -45,6 +64,9 @@ describe('readNodeCredentials', () => {
     await expect(readNodeCredentials(join(dir, 'desk.json'), files('keys/missing'))).rejects.toMatchObject({
       code: 'ENOENT',
     });
+    await expect(
+      readNodeCredentials(join(dir, 'desk.json'), { ...files('keys/short'), certificateFile: 'keys/broken.pem' }),
+    ).rejects.not.toThrow('Invalid local bearer credential.');
   });
 });
 
@@ -53,11 +75,12 @@ describe('nodeRequestOptions', () => {
     ca: Buffer.from('ca'),
     cert: Buffer.from('cert'),
     key: Buffer.from('key'),
+    certificate: new X509Certificate(certificatePem),
     token: 't'.repeat(32),
   };
 
   it('authenticates the enrolled principal over TLS 1.2 or later without connection reuse', () => {
-    const options = nodeRequestOptions(credentials, { principalId: 'principal' });
+    const options = nodeRequestOptions(credentials, 'principal', {});
     expect(options).toEqual({
       ca: credentials.ca,
       cert: credentials.cert,
@@ -67,14 +90,13 @@ describe('nodeRequestOptions', () => {
       rejectUnauthorized: true,
       headers: { authorization: 'Bearer ' + 't'.repeat(32), 'If-Saika-Principal': 'principal' },
     });
+    expect(Object.keys(options.headers)).toEqual(['authorization', 'If-Saika-Principal']);
   });
 
-  it('pins the enrolled server key and refuses an invalid digest', () => {
-    expect(
-      nodeRequestOptions(credentials, { principalId: 'principal', serverPublicKeySha256: 'a'.repeat(64) }),
-    ).toHaveProperty('checkServerIdentity');
-    expect(() => nodeRequestOptions(credentials, { principalId: 'principal', serverPublicKeySha256: 'A' })).toThrow(
-      'Invalid enrolled Node TLS public key digest.',
+  it('applies the server identity check it is given', () => {
+    const identity = serverIdentityOptions('a'.repeat(64));
+    expect(nodeRequestOptions(credentials, 'principal', identity).checkServerIdentity).toBe(
+      identity.checkServerIdentity,
     );
   });
 });
