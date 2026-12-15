@@ -34,7 +34,9 @@ grant on each request. Officials use verified appointments and the event’s ado
 endpoint identifies the workspace, meet, principal and available operations. Director's
 desk schemas for v3 records are linked to the types `saika-protocol` generates from the
 wire schema (`wire.schema.ts`), so a wire change that a desk schema no longer matches
-fails Director's typecheck. Inside the
+fails Director's typecheck. Director's desk and the Node's office client read the enrollment's credentials and
+build their TLS and authentication options with protocol `v3-node/node-credentials`;
+Director's `DeskConnection` builds every request path and checks each command acknowledgement. Inside the
 Node, `app/roles.mjs` describes each permission once (grant terms, commands and readable
 resources), `http/routes.mjs` lists the HTTP API in matching order, and `app/composition.mjs`
 builds the stores on the ledger, each with the stores it uses. Procedure-official commands are
