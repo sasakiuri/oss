@@ -1,7 +1,29 @@
+import type { OperationalMode } from './OperationalProfileService';
 import type { OperationalProfilePreset } from './OperationalProfilePreset';
 
+/** The operational settings Director installs; presets and setting targets name them by these ids. */
+export type DirectorOperationalSettingId =
+  | 'backup-capture'
+  | 'publication-observations'
+  | 'publication-equipment'
+  | 'publication-protests'
+  | 'operator-access'
+  | 'publication-incidents'
+  | 'publication-recoveries'
+  | 'relay'
+  | 'inspection'
+  | 'timing-evidence'
+  | 'clock'
+  | 'timed-target-windowEnforcement'
+  | 'timed-target-boundedShotTiming'
+  | 'timed-target-physicalSignals';
+
+type DirectorPreset = OperationalProfilePreset & {
+  readonly modes: Readonly<Partial<Record<DirectorOperationalSettingId, OperationalMode>>>;
+};
+
 /** Application assembly chooses these suggestions; they are not competition rules or device capabilities. */
-export const directorOperationalPresets: readonly OperationalProfilePreset[] = [
+export const directorOperationalPresets: readonly DirectorPreset[] = [
   {
     id: 'officials-operated-targets',
     label: 'Officials operate target equipment',

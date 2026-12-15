@@ -247,6 +247,29 @@ describe('Director application composition', () => {
     expect(() => authentication.write(eventId, 'REQUIRED')).toThrow('administrator');
   });
 
+  it('installs the operational settings outside MQTT before its own, in preview order', async () => {
+    expect(registry.operationalSettingTargets.map(({ id, scope }) => id + ' ' + scope)).toEqual([
+      'backup-capture COMPETITION',
+      'publication-observations DIRECTOR',
+      'publication-equipment DIRECTOR',
+      'publication-protests DIRECTOR',
+      'operator-access DIRECTOR',
+      'publication-incidents DIRECTOR',
+      'publication-recoveries DIRECTOR',
+      'relay COMPETITION',
+      'inspection COMPETITION',
+    ]);
+    const competitionId = randomUUID();
+    for (const id of ['relay', 'inspection']) {
+      const target = registry.operationalSettingTargets.find((entry) => entry.id === id)!;
+      const before = await target.read(competitionId);
+      await target.write(competitionId, 'REQUIRED');
+      const after = await target.read(competitionId);
+      expect(after.mode).toBe('REQUIRED');
+      expect(JSON.parse(after.context)).toEqual({ ...JSON.parse(before.context), mode: 'REQUIRED' });
+    }
+  });
+
   it('saves publication review settings and serves them as live policy defaults', async () => {
     const { eventId } = await createEvent();
     const settings = {

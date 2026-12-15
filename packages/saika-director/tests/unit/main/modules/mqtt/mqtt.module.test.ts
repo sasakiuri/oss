@@ -324,11 +324,6 @@ function registerModule(
   const observeShootOffShot = vi.fn();
   const output = mqttModule.register({
     operationalSettingTargets,
-    relayReadinessService: {
-      getStartSettings: vi.fn(() => ({ mode: 'ADVISORY' })),
-      setStartSettings: vi.fn(),
-    } as never,
-    estInspectionStartService: { getSettings: vi.fn(() => ({ mode: 'ADVISORY' })), saveSettings: vi.fn() } as never,
     competitionStartReadiness: { assertAllowed: vi.fn(), getStartIssues: getOperationalStartIssues },
     database: {} as never,
     eventBus: { emit: emitEvent } as never,
@@ -911,7 +906,7 @@ describe('mqttModule operational setting targets', () => {
     getSnapshot.mockReturnValue({ competitions: [{ competitionId: COMPETITION_ID, phase: 'NOT_STARTED' }] });
   });
 
-  it('lists the injected targets first, then the relay, inspection, timing, clock and timed target policies', async () => {
+  it('lists the injected targets first, then the timing, clock and timed target policies', async () => {
     const { profiles } = registerModule('BR60S', injectedTargets());
 
     const preview = await profiles.preview({ competitionId: COMPETITION_ID, modes: {} });
@@ -934,24 +929,6 @@ describe('mqttModule operational setting targets', () => {
         before: 'ADVISORY',
         after: 'ADVISORY',
         context: 'competition context',
-      },
-      {
-        id: 'relay',
-        label: 'Relay readiness',
-        scope: 'COMPETITION',
-        supportedModes: ['DISABLED', 'ADVISORY', 'REQUIRED'],
-        before: 'ADVISORY',
-        after: 'ADVISORY',
-        context: '{"mode":"ADVISORY"}',
-      },
-      {
-        id: 'inspection',
-        label: 'EST inspection',
-        scope: 'COMPETITION',
-        supportedModes: ['DISABLED', 'ADVISORY', 'REQUIRED'],
-        before: 'ADVISORY',
-        after: 'ADVISORY',
-        context: '{"mode":"ADVISORY"}',
       },
       {
         id: 'timing-evidence',
@@ -1008,8 +985,6 @@ describe('mqttModule operational setting targets', () => {
       modes: {
         'shared-policy': 'REQUIRED' as const,
         'competition-policy': 'REQUIRED' as const,
-        relay: 'REQUIRED' as const,
-        inspection: 'REQUIRED' as const,
         'timing-evidence': 'REQUIRED' as const,
         clock: 'REQUIRED' as const,
         'timed-target-windowEnforcement': 'REQUIRED' as const,
@@ -1027,8 +1002,6 @@ describe('mqttModule operational setting targets', () => {
         message: 'Finish active competitions before changing a shared Director policy',
       },
       { id: 'competition-policy', status: 'APPLIED', message: 'Saved and confirmed' },
-      { id: 'relay', status: 'FAILED', message: 'The setting was not confirmed' },
-      { id: 'inspection', status: 'FAILED', message: 'The setting was not confirmed' },
       {
         id: 'timing-evidence',
         status: 'FAILED',
