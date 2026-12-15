@@ -31,6 +31,10 @@ test('each desk tool rejects an incomplete command line with its usage', () => {
     assert.equal(result.status, 1, name);
     assert.match(result.stderr, usage);
   }
+  // An action named like an object property is an unknown action.
+  const property = run('schedule-desk.mjs', 'toString', '--enrollment', 'missing.json');
+  assert.equal(property.status, 1);
+  assert.match(property.stderr, /^Use attach with --enrollment, --command and --file/);
 });
 
 test('the publication status display serves a browser module and needs exactly one publication source', (t) => {
