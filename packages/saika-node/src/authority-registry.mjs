@@ -4,7 +4,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { hasTable, writeTransaction } from './ledger/ledger-transaction.mjs';
 import { authorityPayloadDigest, containsScope } from './procedure-validation.mjs';
 import { checkDomesticAthleteReview } from './records/authority/athlete-appointment.mjs';
-import { delegationRecord, effectiveAppointment } from './records/authority/delegations.mjs';
+import { currentAuthorityRecord } from './records/authority/authority-records.mjs';
+import { appointmentInTerm, delegationRecord, effectiveAppointment } from './records/authority/delegations.mjs';
 import { resolveAdoptedPolicy, verifyManifest } from './rule-manifest.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 
@@ -146,6 +147,10 @@ function validateRuleChangeReview(review) {
   };
 }
 
+// The mandate of a grant that pins an appointment and its generation (appointed grant terms): that appointment's
+// current generation, with its delegated functions, must still be the pinned one, belong to the grant's person,
+// include `operation` and be in its term. Procedure officials' grants name only the person; their mandate comes
+// from any of the person's appointments under a policy's roles (records/procedures/procedure-mandates.mjs).
 export function requireAppointment(
   db,
   { workspaceId, meetId, appointmentId, personId, appointmentGeneration },
@@ -154,21 +159,14 @@ export function requireAppointment(
   now,
   errorCode,
 ) {
-  const row = db
-    .prepare(
-      "SELECT record FROM authority_registry WHERE workspace=? AND meet=? AND kind='appointments' AND id=? ORDER BY version DESC LIMIT 1",
-    )
-    .get(workspaceId, meetId, appointmentId);
-  const mandate = row && effectiveAppointment(db, workspaceId, JSON.parse(row.record), scope, now);
+  const recorded = currentAuthorityRecord(db, workspaceId, meetId, 'appointments', appointmentId);
+  const mandate = recorded && effectiveAppointment(db, workspaceId, recorded, scope, now);
   if (
     !mandate ||
     mandate.personId !== personId ||
     mandate.generation !== appointmentGeneration ||
     !mandate.eligibleFunctions.includes(operation) ||
-    !containsScope(mandate.scope, scope) ||
-    Date.parse(mandate.validFrom) > now ||
-    now >= Date.parse(mandate.validUntil) ||
-    (mandate.endedAt && now >= Date.parse(mandate.endedAt))
+    !appointmentInTerm(mandate, scope, now)
   )
     throw new ApiError(403, errorCode);
   return mandate;

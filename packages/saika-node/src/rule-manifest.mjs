@@ -9,7 +9,7 @@ import {
   manifestPoliciesMatch,
 } from './procedure-validation.mjs';
 import { currentAuthorityRecord } from './records/authority/authority-records.mjs';
-import { effectiveAppointment } from './records/authority/delegations.mjs';
+import { appointmentInTerm, effectiveAppointment } from './records/authority/delegations.mjs';
 import { checkFeeResolutions, chooseFeePolicy } from './records/authority/fee-policy-conflict.mjs';
 import { procedureRecord } from './records/cases/procedure-records.mjs';
 import { ApiError, validateRecord } from './wire.mjs';
@@ -370,11 +370,8 @@ export function verifyManifest(db, blobs, workspace, principal, manifest, approv
       !appointments.has(id) &&
         !people.has(app.personId) &&
         attestation &&
-        containsScope(app.scope, manifest.scope) &&
         app.eligibleFunctions.includes('ConfirmRuleManifest') &&
-        Date.parse(app.validFrom) <= now &&
-        now < Date.parse(app.validUntil) &&
-        (!app.endedAt || now < Date.parse(app.endedAt)),
+        appointmentInTerm(app, manifest.scope, now),
       'VERIFIER_NOT_AUTHORIZED',
     );
     people.add(app.personId);
