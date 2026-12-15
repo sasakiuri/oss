@@ -10,7 +10,6 @@ import {
 } from '@sasakiuri/saika-protocol/vista-node';
 import { VISTA_PROTOCOL_VERSION, parseVistaSourcePath, type VistaIdentity } from '@sasakiuri/saika-protocol/Vista';
 import { defineModule } from '@/main/shared-infra/module/ModuleDefinition';
-import { ResultBoardSnapshotService, ResultPublicationService } from '@/main/modules/result-publication';
 import { vistaContract } from '@/shared/ipc/contracts';
 import { Logger } from '@/shared/logging';
 import { DirectorVistaSource } from './application/DirectorVistaSource';
@@ -26,12 +25,7 @@ export const vistaModule = defineModule({
     'appConfigService',
     'competitionTypeRegistry',
     'competitionShotJournal',
-    'resultVerificationService',
-    'resultPublicationRepository',
-    'resultPublicationReadiness',
-    'resultPublicationPolicyResolver',
-    'officialSigningPolicy',
-    'finalResultDeclarationService',
+    'resultBoardSnapshotService',
     'qualificationResultsReader',
     'finalResultsReader',
     'finalOperationRepository',
@@ -71,16 +65,6 @@ export const vistaModule = defineModule({
       kind: 'director',
       name: 'Saika Director',
     };
-    const boards = new ResultBoardSnapshotService(
-      ctx.resultVerificationService,
-      new ResultPublicationService(
-        ctx.resultPublicationRepository,
-        ctx.resultPublicationReadiness,
-        ctx.resultPublicationPolicyResolver,
-        ctx.officialSigningPolicy,
-      ),
-      ctx.finalResultDeclarationService,
-    );
     const source = new DirectorVistaSource(
       new SqliteVistaSourceStore(ctx.database),
       {
@@ -90,7 +74,7 @@ export const vistaModule = defineModule({
       },
       ctx.competitionTypeRegistry,
       ctx.competitionShotJournal,
-      boards,
+      ctx.resultBoardSnapshotService,
       identity,
       Date.now,
       async (eventId, final) =>
