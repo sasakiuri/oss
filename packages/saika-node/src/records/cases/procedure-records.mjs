@@ -9,9 +9,11 @@
 // - procedure_commands: the commands that changed procedure records, with their source bytes.
 // Procedures, registers and readers find heads and write these tables through the functions below. Queries that
 // select records by their contents stay with the module that knows those contents.
+import { isDeepStrictEqual } from 'node:util';
+
 import { hasTable } from '../../ledger/ledger-transaction.mjs';
 import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs';
-import { ApiError, resourceRef, validateRecord } from '../../wire.mjs';
+import { ApiError, requireValue, resourceRef, validateRecord } from '../../wire.mjs';
 
 const maxRevision = 9223372036854775807n;
 
@@ -142,6 +144,17 @@ export function appliedReceipt(
     status: 'APPLIED',
     evidenceRefs,
   };
+}
+
+/**
+ * Answers a repeated application with the receipt recorded under `id`, which must be the same receipt.
+ * @param {(kind: string, id: string) => unknown} get Reads a procedure record's value.
+ * @param {string} id
+ * @param {object} receipt
+ */
+export function recordedReceipt(get, id, receipt) {
+  requireValue(isDeepStrictEqual(get('application-receipts', id), receipt), 'APPLICATION_RECEIPT_CONFLICT');
+  return resourceRef('application-receipts', id);
 }
 
 /**
