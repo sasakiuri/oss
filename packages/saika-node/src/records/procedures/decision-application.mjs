@@ -527,12 +527,15 @@ export function applyDecision(store, w, actor, cmd, bytes) {
   const now = new Date(store.clock()).toISOString();
   if (cmd.payload.receipt?.officeCopyInspection)
     verifyOfficeCopyInspection(store.db, store.blobs, w, actor, decision, cmd.payload.receipt, now);
-  const application = { w, actor, cmd, bytes, rid, caseId, decision, current, policy, get, now };
+  const application = { w, actor, cmd, bytes, rid, caseId, owner: ctx.owner, decision, current, policy, get, now };
   return (decisionEffect(decision.proposal).apply ?? applyRecordedEffects)(store, application);
 }
 
 /** The application of the effects that this module records itself (all but stays and reconsideration permits). */
-function applyRecordedEffects(store, { w, actor, cmd, bytes, rid, caseId, decision, current, policy, get, now }) {
+function applyRecordedEffects(
+  store,
+  { w, actor, cmd, bytes, rid, caseId, owner, decision, current, policy, get, now },
+) {
   return applyDecisionEffects({
     exhibitionClocks: store.exhibitionClocks,
     venueResults: store.venueResults,
@@ -553,6 +556,7 @@ function applyRecordedEffects(store, { w, actor, cmd, bytes, rid, caseId, decisi
     saveStatus: (value, changes) => saveStatusRecord(store, w, caseId, value, changes, actor),
     change: (event, patch = {}) => changeCase(store, w, current, patch, event),
     verifyEvidence: (ref) => store.blobs.content(w, actor.principalId, ref.digest, decision.proposal.scope),
+    filedPaper: (hash) => store.blobs.content(w, owner, hash, current.scope),
     recordActor: () => recordCommand(store, w, caseId, actor, cmd.commandId, bytes, now),
   });
 }

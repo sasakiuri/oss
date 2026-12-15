@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { containsScope, receiptScopeKey } from '../../procedure-validation.mjs';
 import { ApiError, readCommand } from '../../wire.mjs';
+import { filedReceipt } from '../cases/case-receipts.mjs';
 import { scheduledChanges } from '../office/scheduled-runs.mjs';
 
 export function classifyOrdinaryOfficeFiling(filedAt, heldAt, meetingRecordedAt) {
@@ -64,12 +65,14 @@ export function checkOfficeTimetableReview(db, blobs, actor, current, proposal, 
         : 'OFFICE_TIMETABLE_RULE_REQUIRED',
     );
 
-  const { workspaceId, meetId, principalId } = actor;
+  const { workspaceId, meetId } = actor;
   const includesDocument = (digest) =>
     current.evidenceRefs.some((ref) => ['DOCUMENT', 'SIGNED_MINUTES'].includes(ref.kind) && ref.digest === digest);
   const mismatch = postponement ? 'OFFICE_POSTPONEMENT_SOURCE_MISMATCH' : 'OFFICE_TIMETABLE_SOURCE_MISMATCH';
   if (!includesDocument(review.requestDocumentDigest)) throw new ApiError(409, mismatch);
-  const exhibit = blobs.content(workspaceId, principalId, review.requestDocumentDigest, current.scope);
+  // The exhibit is read from the case filing that cites it.
+  const { owner } = filedReceipt(db, workspaceId, current.caseId);
+  const exhibit = blobs.content(workspaceId, owner, review.requestDocumentDigest, current.scope);
   if (exhibit.size > 256 * 1024) throw new ApiError(409, mismatch);
   const submitted = readCommand(Buffer.concat([...exhibit.chunks]));
   const original = db

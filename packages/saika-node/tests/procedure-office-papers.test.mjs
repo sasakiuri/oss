@@ -130,13 +130,27 @@ test('a roster ruling approves one filed team amendment and records it after the
       status: 409,
       code: 'ROSTER_RULING_SOURCE_MISMATCH',
     });
-  // Drafting reads the request document from the deciding official's own uploads, not from the clerk's filing.
+  // An official with a separate account reads the request filed with the case and cites evidence of their own.
+  const elsewhereAccount = randomUUID();
   const elsewhere = office.as(
     'procedure-official',
-    { personId: judge.personId, caseIds: [first.caseId] },
-    randomUUID(),
+    { personId: judge.personId, caseIds: [first.caseId], manualOutcomeOwner: office.owner },
+    elsewhereAccount,
   );
-  assert.deepEqual(draftRefusal(office, elsewhere, ruling(first.change)), { status: 404, code: 'NOT_FOUND' });
+  const ownProof = [documentRef(office.upload(undefined, elsewhereAccount))];
+  office.draft(
+    elsewhere,
+    paperProposal(
+      office,
+      first.caseId,
+      cut,
+      roster,
+      { officeRosterChange: first.change, evidenceRefs: ownProof },
+      {
+        ruleRefs: [ruleRef],
+      },
+    ),
+  );
 
   const { decision } = office.decide(actor, judge, first.caseId, roster, {
     ruleRefs: [ruleRef],
@@ -163,7 +177,8 @@ test('a roster ruling approves one filed team amendment and records it after the
   office.serve(actor, judge, decision);
   const applied = office.applyManual(actor, decision, effect);
   assert.equal(office.store.rosterRuling(office.clerk, first.caseId), null);
-  office.confirm(actor, decision, [applied.id]);
+  // Confirmation records the disposition from the filed request, also for an official with another account.
+  office.confirm(elsewhere, decision, [applied.id]);
   const served = office.store.rosterRuling(office.clerk, first.caseId);
   assert.equal(served.state, 'CURRENT');
   assert.equal(served.decisionId, decision.decisionId);
@@ -422,6 +437,16 @@ test('an ordinary timetable review follows the technical meeting and is applied 
     office.refusal(actor, 'IssueDecision', office.issuePayload(wideProposal, timetable, judge), wideCase),
     { status: 409, code: 'OFFICE_TIMETABLE_RECIPIENTS_REQUIRED' },
   );
+
+  // An official with a separate account reads the request exhibit filed with the case.
+  const elsewhereAccount = randomUUID();
+  const elsewhere = office.as(
+    'procedure-official',
+    { personId: judge.personId, caseIds: [earlyCase] },
+    elsewhereAccount,
+  );
+  const ownProof = [documentRef(office.upload(undefined, elsewhereAccount))];
+  office.draft(elsewhere, draft({ ...review(early), evidenceRefs: ownProof }));
 
   const { decision } = office.decide(actor, judge, earlyCase, timetable, {
     ruleRefs,
