@@ -187,16 +187,13 @@ export function resultsBookFixture(
     () => undefined,
     now,
   );
-  const service = resultsBookCommands(
-    {
-      championshipOfficials,
-      recordClaimService,
-      resultsBookEditionService,
-      resultsBookDistributionRegister,
-      resultsBookWorkspace: new ResultsBookWorkspace(championshipOfficials, recordClaimService, repository, source),
-    },
+  const service = resultsBookCommands({
+    championshipOfficials,
+    recordClaimService,
+    resultsBookEditionService,
     resultsBookDistributionRegister,
-  );
+    resultsBookWorkspace: new ResultsBookWorkspace(championshipOfficials, recordClaimService, repository, source),
+  });
   return { database, service, repository, written, files, snapshotState, documentExporter };
 }
 
@@ -204,10 +201,7 @@ export function resultsBookFixture(
  * The Results Book procedures as the operator calls them, through the handlers the IPC module registers. The award
  * review and publication status are read directly: their handlers only wrap the same read.
  */
-function resultsBookCommands(
-  services: ModuleServices,
-  reads: Pick<ResultsBookDistributionRegister, 'reviewAward' | 'getPublicationStatus'>,
-) {
+function resultsBookCommands(services: ModuleServices) {
   let handlers: ResultsBookHandlers | undefined;
   let actor: Recorder = null;
   resultsBooksModule.register({
@@ -245,8 +239,9 @@ function resultsBookCommands(
     recordAward: as(procedures.recordAward),
     recordTransferEvent: as(procedures.recordTransferEvent),
     recordCorrectionNotice: as(procedures.recordCorrectionNotice),
-    reviewAward: (input: Parameters<ResultsBookDistributionRegister['reviewAward']>[0]) => reads.reviewAward(input),
-    getPublicationStatus: (bookId: string) => reads.getPublicationStatus(bookId),
+    reviewAward: (input: Parameters<ResultsBookDistributionRegister['reviewAward']>[0]) =>
+      services.resultsBookDistributionRegister.reviewAward(input),
+    getPublicationStatus: (bookId: string) => services.resultsBookDistributionRegister.getPublicationStatus(bookId),
   };
 }
 
