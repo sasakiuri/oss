@@ -16,7 +16,8 @@ export class EstBackupRecordImportService {
     return [...new Set([...this.parsers.supportedExtensions, '.xml'])];
   }
 
-  async importRecords(parser?: EstBackupRecordParser, eventId?: string): Promise<EstBackupRecordImportReceiptDto> {
+  /** Lets the operator choose a backup file and retains it for the event; without a parser the extension selects one. */
+  async importRecords(eventId: string, parser?: EstBackupRecordParser): Promise<EstBackupRecordImportReceiptDto> {
     const source = await this.files.chooseSource(parser?.extensions ?? this.supportedExtensions);
     if (!source) return { status: 'CANCELLED' };
     return this.captureSource(source, eventId, parser);
@@ -24,7 +25,7 @@ export class EstBackupRecordImportService {
 
   captureSource(
     source: SelectedEstBackupRecordFile,
-    eventId?: string,
+    eventId: string,
     parser?: EstBackupRecordParser,
     journalReferenceId?: string,
   ): Extract<EstBackupRecordImportReceiptDto, { status: 'IMPORTED' }> {
@@ -48,7 +49,6 @@ export class EstBackupRecordImportService {
       records: [...parsed.records],
       ...(journal && { journal }),
     };
-    if (!eventId) return receipt;
     const retained = this.sources.retain(eventId, source.content, receipt, journalReferenceId);
     return {
       ...receipt,
