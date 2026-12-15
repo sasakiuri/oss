@@ -1,0 +1,90 @@
+[
+  {
+    "type": "dependency",
+    "from": "src/records/archive/archive-eligibility-reviews.mjs",
+    "to": "src/records/procedures/entry-category-correction.mjs",
+    "unresolvedTo": "../procedures/entry-category-correction.mjs",
+    "dependencyTypes": ["local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "archive-below-procedures"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/records/archive/archive-selection.mjs",
+    "to": "src/records/procedures/filed-selection-withdrawal.mjs",
+    "unresolvedTo": "../procedures/filed-selection-withdrawal.mjs",
+    "dependencyTypes": ["local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "archive-below-procedures"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/records/cases/case-store.mjs",
+    "to": "src/records/procedures/appeal-remand.mjs",
+    "unresolvedTo": "../procedures/appeal-remand.mjs",
+    "dependencyTypes": ["local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "case-records-below-procedures"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/http/routes.mjs",
+    "to": "src/publication-source.mjs",
+    "unresolvedTo": "../publication-source.mjs",
+    "dependencyTypes": ["local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "http-through-app"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/http/routes.mjs",
+    "to": "src/records/office/receipt-coverage.mjs",
+    "unresolvedTo": "../records/office/receipt-coverage.mjs",
+    "dependencyTypes": ["local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "http-through-app"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/records/procedures/deliberation.mjs",
+    "to": "src/records/archive/archive-interval-accounting.mjs",
+    "unresolvedTo": "../archive/archive-interval-accounting.mjs",
+    "dependencyTypes": ["local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "procedures-read-named-archive-readers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/records/procedures/filed-selection-withdrawal.mjs",
+    "to": "src/records/archive/archived-selection.mjs",
+    "unresolvedTo": "../archive/archived-selection.mjs",
+    "dependencyTypes": ["local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "procedures-read-named-archive-readers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/records/results/final-certification.mjs",
+    "to": "src/app/auth.mjs",
+    "unresolvedTo": "../../app/auth.mjs",
+    "dependencyTypes": ["local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "records-below-app"
+    }
+  }
+]
