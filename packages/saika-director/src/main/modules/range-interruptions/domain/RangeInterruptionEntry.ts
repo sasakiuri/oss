@@ -1,16 +1,5 @@
 import { requiredText, validDate, optionalText } from '@/main/domain/guards';
-
-export const RANGE_INTERRUPTION_ENTRY_TYPES = [
-  'PAUSE_APPLIED',
-  'ENDED',
-  'TIME_GRANTED',
-  'RESUME_APPLIED',
-  'MATCH_RESUMED',
-  'NOTE',
-  'CLOSED',
-  'REOPENED',
-  'VOID',
-] as const;
+import { RANGE_INTERRUPTION_ENTRY_TYPES } from '@/shared/ipc/contracts/rangeInterruptions.contract';
 
 export type RangeInterruptionEntryType = (typeof RANGE_INTERRUPTION_ENTRY_TYPES)[number];
 export type RangeInterruptionStatus = 'OPEN' | 'ENDED' | 'GRANTED' | 'RESUMED' | 'CLOSED' | 'VOID';

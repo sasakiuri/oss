@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: MIT
-
-/** Entry types of a case that officials refer, resolve, reopen, close or void. */
-export const CASE_ENTRY_TYPES = ['NOTE', 'REFERRED', 'RESOLVED', 'REOPENED', 'CLOSED', 'VOID'] as const;
+import type { CASE_ENTRY_TYPES } from '@/shared/ipc/contracts/caseEntry.schema';
 
 export type CaseEntryType = (typeof CASE_ENTRY_TYPES)[number];
 export type CaseStatus = 'OPEN' | 'REFERRED' | 'RESOLVED' | 'CLOSED' | 'VOID';

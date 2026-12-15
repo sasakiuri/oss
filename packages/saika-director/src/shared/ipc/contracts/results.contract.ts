@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { defineContract, command, query, queryResponseSchema, commandDataResponseSchema } from '@sasakiuri/saika-ipc';
 
 import { participantEntryStatusSchema } from './championship.contract';
+import { CLASSIFICATION_CODES } from './athleteSanctions.contract';
 
 // ---------------------------------------------------------------------------
 // Shared sub-schemas
@@ -38,7 +39,7 @@ export const RankedResultDtoSchema = z.object({
   scoreAdjustment: z.number(),
   deductionTotal: z.number().nonnegative(),
   remarks: z.array(z.string()),
-  classificationCode: z.enum(['DSQ', 'DQB', 'AD_DSQ']).nullable(),
+  classificationCode: z.enum(CLASSIFICATION_CODES).nullable(),
   decisionCount: z.number().int().nonnegative(),
   projectionIssues: z.array(z.string()),
   evidenceSummary: z.object({
@@ -71,7 +72,7 @@ export const FinalRankedResultDtoSchema = z.object({
   totalScore: z.number(),
   scoreAdjustment: z.number(),
   deductionTotal: z.number().nonnegative(),
-  classificationCode: z.enum(['DSQ', 'DQB', 'AD_DSQ']).nullable(),
+  classificationCode: z.enum(CLASSIFICATION_CODES).nullable(),
   decisionCount: z.number().int().nonnegative(),
   projectionIssues: z.array(z.string()),
   scoringRevision: z.string().regex(/^[a-f0-9]{64}$/),

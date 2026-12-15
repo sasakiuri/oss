@@ -3,16 +3,10 @@ import {
   type QualificationTimedTargetInterruptionContext,
 } from './QualificationTimedTargetInterruptionContext';
 import { requiredText, validDate, optionalText } from '@/main/domain/guards';
-
-export const RANGE_INTERRUPTION_CAUSES = [
-  'ATHLETE_NON_FAULT',
-  'ALL_TARGET_FAILURE',
-  'SINGLE_TARGET_FAILURE',
-  'FIRING_POINT_MOVE',
-  'OTHER',
-] as const;
-
-export const RANGE_INTERRUPTION_PHASES = ['SIGHTING', 'MATCH'] as const;
+import {
+  RANGE_INTERRUPTION_CAUSES,
+  RANGE_INTERRUPTION_PHASES,
+} from '@/shared/ipc/contracts/rangeInterruptions.contract';
 
 export type RangeInterruptionCause = (typeof RANGE_INTERRUPTION_CAUSES)[number];
 export type RangeInterruptionPhase = (typeof RANGE_INTERRUPTION_PHASES)[number];

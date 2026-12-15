@@ -34,6 +34,7 @@ import {
 } from '@sasakiuri/saika-ipc';
 
 import { FinalOperationScriptStepDtoSchema } from './finalOperations.contract';
+import { OPERATIONAL_MODES } from './operationalSettings.schema';
 
 // ---------------------------------------------------------------------------
 // Response schemas
@@ -240,7 +241,7 @@ const ClearSafetyStopSchema = z
   });
 
 export const ClockQualitySettingsSchema = z.object({
-  mode: z.enum(['DISABLED', 'ADVISORY', 'REQUIRED']),
+  mode: z.enum(OPERATIONAL_MODES),
   maxAbsoluteOffsetMilliseconds: z.number().int().positive(),
   maxUncertaintyMilliseconds: z.number().int().positive(),
   maxSampleAgeMilliseconds: z.number().int().positive(),
@@ -249,7 +250,7 @@ export type ClockQualitySettingsDto = z.infer<typeof ClockQualitySettingsSchema>
 
 export const ClockQualityAssessmentDtoSchema = z.object({
   policyId: z.string().min(1),
-  mode: z.enum(['DISABLED', 'ADVISORY', 'REQUIRED']),
+  mode: z.enum(OPERATIONAL_MODES),
   status: z.enum(['DISABLED', 'GOOD', 'DEGRADED', 'UNAVAILABLE']),
   offsetMilliseconds: z.number().nullable(),
   roundTripMilliseconds: z.number().nonnegative().nullable(),

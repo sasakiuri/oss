@@ -3,10 +3,9 @@ import { z } from 'zod';
 
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 import { resultScopeSchema } from './resultScope.schema';
+import { CLASSIFICATION_CODES } from './athleteSanctions.contract';
 
-const uuidSchema = z.string().uuid();
-
-export const ScoringDecisionTypeSchema = z.enum([
+export const SCORING_DECISION_TYPES = [
   'DEDUCTION',
   'ANNUL_SHOT',
   'MARK_MISS',
@@ -18,11 +17,15 @@ export const ScoringDecisionTypeSchema = z.enum([
   'REPEAT_SHOT',
   'REPEAT_SERIES',
   'REVOCATION',
-]);
+] as const;
+
+const uuidSchema = z.string().uuid();
+
+export const ScoringDecisionTypeSchema = z.enum(SCORING_DECISION_TYPES);
 
 export const ScoringApplicationPolicySchema = z.enum(SCORING_APPLICATION_POLICIES);
 
-export const ScoringClassificationCodeSchema = z.enum(['DSQ', 'DQB', 'AD_DSQ']);
+export const ScoringClassificationCodeSchema = z.enum(CLASSIFICATION_CODES);
 
 export const ScoringDecisionDtoSchema = z.object({
   id: uuidSchema,

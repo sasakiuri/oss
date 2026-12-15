@@ -1,17 +1,26 @@
 import { z } from 'zod';
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
+import { OPERATIONAL_MODES } from './operationalSettings.schema';
 
-const phaseSchema = z.enum(['PRE_RELAY', 'POST_RELAY']);
-const requirementSchema = z.enum([
+export const RELAY_ATHLETE_LIFECYCLE_SOURCES = ['MANUAL', 'LANE_REPORTED', 'IMPORT'] as const;
+
+export const RELAY_ATHLETE_LIFECYCLE_STATES = ['CONFIRMED', 'REVOKED'] as const;
+
+export const RELAY_ATHLETE_LIFECYCLE_REQUIREMENTS = [
   'ATHLETE_IDENTITY_BIB_VERIFIED',
   'EQUIPMENT_APPROVAL_VERIFIED',
   'FIREARM_UNLOADED_SAFETY_FLAG_VERIFIED',
   'PRINTOUT_ATHLETE_SIGNED',
   'PRINTOUT_OFFICIAL_INITIALLED',
   'ATHLETE_RELEASED',
-]);
-const stateSchema = z.enum(['CONFIRMED', 'REVOKED']);
-const sourceSchema = z.enum(['MANUAL', 'LANE_REPORTED', 'IMPORT']);
+] as const;
+
+export const RELAY_ATHLETE_LIFECYCLE_PHASES = ['PRE_RELAY', 'POST_RELAY'] as const;
+
+const phaseSchema = z.enum(RELAY_ATHLETE_LIFECYCLE_PHASES);
+const requirementSchema = z.enum(RELAY_ATHLETE_LIFECYCLE_REQUIREMENTS);
+const stateSchema = z.enum(RELAY_ATHLETE_LIFECYCLE_STATES);
+const sourceSchema = z.enum(RELAY_ATHLETE_LIFECYCLE_SOURCES);
 
 const athleteSchema = z.object({
   laneId: z.string().min(1),
@@ -48,7 +57,7 @@ const recordSchema = scopeSchema.extend({
 });
 
 const assessmentSchema = z.object({
-  mode: z.enum(['DISABLED', 'ADVISORY', 'REQUIRED']),
+  mode: z.enum(OPERATIONAL_MODES),
   ready: z.boolean(),
   mayProceed: z.boolean(),
   items: z.array(

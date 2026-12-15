@@ -1,14 +1,5 @@
 import { requiredText, optionalText } from '@/main/domain/guards';
-
-export const TARGET_EXAMINATION_ENTRY_TYPES = [
-  'NOTE',
-  'DECISION',
-  'HOLD_RELEASED',
-  'HOLD_REINSTATED',
-  'CLOSED',
-  'REOPENED',
-  'VOID',
-] as const;
+import { TARGET_EXAMINATION_ENTRY_TYPES } from '@/shared/ipc/contracts/targetExaminations.contract';
 
 export type TargetExaminationEntryType = (typeof TARGET_EXAMINATION_ENTRY_TYPES)[number];
 export type TargetExaminationStatus = 'OPEN' | 'CLOSED' | 'VOID';

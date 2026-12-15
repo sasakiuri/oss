@@ -7,8 +7,24 @@ import { wireCounter } from './wire.schema';
 import { awardReview, awardReviewInput } from './bookAwardReview.schema';
 import { resultScopeSchema } from './resultScope.schema';
 
-const uuid = z.string().uuid();
-const officialRole = z.enum([
+export const RECORD_RESULT_BASES = ['QUALIFICATION_OR_ELIMINATION', 'FINAL', 'RECOGNIZED_NO_FINAL_TOTAL'] as const;
+
+export const RECORD_CODES = [
+  'WR',
+  'QWR',
+  'EWR',
+  'EQWR',
+  'WRJ',
+  'QWRJ',
+  'EWRJ',
+  'EQWRJ',
+  'OR',
+  'EOR',
+  'QOR',
+  'EQOR',
+] as const;
+
+export const CHAMPIONSHIP_OFFICIAL_ROLES = [
   'TECHNICAL_DELEGATE',
   'RTS_JURY_CHAIR',
   'COMPETITION_JURY_CHAIR',
@@ -18,9 +34,12 @@ const officialRole = z.enum([
   'RANGE_OFFICER',
   'ORGANIZING_COMMITTEE',
   'OTHER',
-]);
-const recordCode = z.enum(['WR', 'QWR', 'EWR', 'EQWR', 'WRJ', 'QWRJ', 'EWRJ', 'EQWRJ', 'OR', 'EOR', 'QOR', 'EQOR']);
-const recordResultBasis = z.enum(['QUALIFICATION_OR_ELIMINATION', 'FINAL', 'RECOGNIZED_NO_FINAL_TOTAL']);
+] as const;
+
+const uuid = z.string().uuid();
+const officialRole = z.enum(CHAMPIONSHIP_OFFICIAL_ROLES);
+const recordCode = z.enum(RECORD_CODES);
+const recordResultBasis = z.enum(RECORD_RESULT_BASES);
 const official = z.object({
   appointmentId: uuid,
   role: officialRole,

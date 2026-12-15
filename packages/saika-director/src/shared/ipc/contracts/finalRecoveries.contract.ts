@@ -2,27 +2,7 @@ import { z } from 'zod';
 
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 
-const uuid = z.string().uuid();
-const procedureProfile = z.enum([
-  'RIFLE_PISTOL_10M_50M',
-  'RIFLE_PISTOL_10M_50M_MIXED_TEAM',
-  'PISTOL_25M_RAPID_FIRE',
-  'PISTOL_25M_WOMEN',
-  'GENERAL',
-]);
-const incidentType = z.enum(['MALFUNCTION', 'EST_FAILURE', 'INCORRECT_COMMAND', 'IRREGULAR_CASE']);
-const phase = z.enum(['SIGHTING', 'MATCH_SINGLE', 'MATCH_SERIES', 'SHOOT_OFF', 'OTHER']);
-const entryType = z.enum(['NOTE', 'STOP_RECORDED', 'JURY_RULING', 'REMEDY_AUTHORIZED', 'RESUMED', 'COMPLETED', 'VOID']);
-const classification = z.enum([
-  'ALLOWABLE_MALFUNCTION',
-  'NON_ALLOWABLE_MALFUNCTION',
-  'TARGET_MALFUNCTION',
-  'SHOT_CONFIRMED_MISS',
-  'COMMAND_CONFIRMED',
-  'COMMAND_NOT_CONFIRMED',
-  'OTHER',
-]);
-const remedy = z.enum([
+export const FINAL_RECOVERY_REMEDIES = [
   'NONE',
   'FIRE_TEST_SHOT',
   'REPEAT_SINGLE_SHOT',
@@ -38,7 +18,52 @@ const remedy = z.enum([
   'APPLY_RULE_PENALTY',
   'CONTINUE',
   'OTHER',
-]);
+] as const;
+
+export const FINAL_RECOVERY_CLASSIFICATIONS = [
+  'ALLOWABLE_MALFUNCTION',
+  'NON_ALLOWABLE_MALFUNCTION',
+  'TARGET_MALFUNCTION',
+  'SHOT_CONFIRMED_MISS',
+  'COMMAND_CONFIRMED',
+  'COMMAND_NOT_CONFIRMED',
+  'OTHER',
+] as const;
+
+export const FINAL_RECOVERY_ENTRY_TYPES = [
+  'NOTE',
+  'STOP_RECORDED',
+  'JURY_RULING',
+  'REMEDY_AUTHORIZED',
+  'RESUMED',
+  'COMPLETED',
+  'VOID',
+] as const;
+
+export const FINAL_RECOVERY_PHASES = ['SIGHTING', 'MATCH_SINGLE', 'MATCH_SERIES', 'SHOOT_OFF', 'OTHER'] as const;
+
+export const FINAL_RECOVERY_INCIDENT_TYPES = [
+  'MALFUNCTION',
+  'EST_FAILURE',
+  'INCORRECT_COMMAND',
+  'IRREGULAR_CASE',
+] as const;
+
+export const FINAL_RECOVERY_PROCEDURE_PROFILES = [
+  'RIFLE_PISTOL_10M_50M',
+  'RIFLE_PISTOL_10M_50M_MIXED_TEAM',
+  'PISTOL_25M_RAPID_FIRE',
+  'PISTOL_25M_WOMEN',
+  'GENERAL',
+] as const;
+
+const uuid = z.string().uuid();
+const procedureProfile = z.enum(FINAL_RECOVERY_PROCEDURE_PROFILES);
+const incidentType = z.enum(FINAL_RECOVERY_INCIDENT_TYPES);
+const phase = z.enum(FINAL_RECOVERY_PHASES);
+const entryType = z.enum(FINAL_RECOVERY_ENTRY_TYPES);
+const classification = z.enum(FINAL_RECOVERY_CLASSIFICATIONS);
+const remedy = z.enum(FINAL_RECOVERY_REMEDIES);
 
 const entry = z.object({
   id: uuid,

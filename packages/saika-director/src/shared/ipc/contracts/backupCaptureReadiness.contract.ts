@@ -1,11 +1,12 @@
 import { z } from 'zod';
 
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
+import { OPERATIONAL_MODES } from './operationalSettings.schema';
 
 export const BackupCaptureReadinessSettingsSchema = z.object({
   competitionId: z.string().uuid(),
   eventId: z.string().uuid().nullable(),
-  mode: z.enum(['DISABLED', 'ADVISORY', 'REQUIRED']),
+  mode: z.enum(OPERATIONAL_MODES),
   maximumAgeMilliseconds: z.number().int().min(1000).max(3_600_000),
 });
 export type BackupCaptureReadinessSettings = z.infer<typeof BackupCaptureReadinessSettingsSchema>;

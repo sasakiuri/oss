@@ -1,8 +1,8 @@
 import { teamEntryIssues } from '@/shared/teamEntryIssues';
 import type { ParticipantEntryStatus, ParticipantGender } from '@/main/modules/championship';
 import type { RankingShotEvidence } from '@/shared/competitionTypes';
+import { TEAM_RESULT_FORMATS } from '@/shared/ipc/contracts/teamResults.contract';
 
-export const TEAM_RESULT_FORMATS = ['THREE_MEMBER', 'MIXED_PAIR'] as const;
 export type TeamResultFormat = (typeof TEAM_RESULT_FORMATS)[number];
 export const TEAM_TIE_BREAK_POLICIES = ['ISSF_FULL_RING', 'ISSF_DECIMAL_RIFLE'] as const;
 export type TeamTieBreakPolicy = (typeof TEAM_TIE_BREAK_POLICIES)[number];

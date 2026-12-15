@@ -1,5 +1,6 @@
 import { optionalText, requiredText } from '@/main/domain/guards';
-import { INCIDENT_REPORT_OFFICIAL_ROLES, type IncidentReportOfficialRole } from './RangeIncidentReportEntry';
+import type { IncidentReportOfficialRole } from './RangeIncidentReportEntry';
+import { INCIDENT_REPORT_OFFICIAL_ROLES } from '@/shared/ipc/contracts/incidentReports.contract';
 
 export interface CreateRangeIncidentReportProps {
   eventId: string;

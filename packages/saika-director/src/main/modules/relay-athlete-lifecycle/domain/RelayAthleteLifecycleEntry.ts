@@ -1,16 +1,10 @@
 import { requiredText } from '@/main/domain/guards';
-
-export const RELAY_ATHLETE_LIFECYCLE_PHASES = ['PRE_RELAY', 'POST_RELAY'] as const;
-export const RELAY_ATHLETE_LIFECYCLE_REQUIREMENTS = [
-  'ATHLETE_IDENTITY_BIB_VERIFIED',
-  'EQUIPMENT_APPROVAL_VERIFIED',
-  'FIREARM_UNLOADED_SAFETY_FLAG_VERIFIED',
-  'PRINTOUT_ATHLETE_SIGNED',
-  'PRINTOUT_OFFICIAL_INITIALLED',
-  'ATHLETE_RELEASED',
-] as const;
-export const RELAY_ATHLETE_LIFECYCLE_STATES = ['CONFIRMED', 'REVOKED'] as const;
-export const RELAY_ATHLETE_LIFECYCLE_SOURCES = ['MANUAL', 'LANE_REPORTED', 'IMPORT'] as const;
+import {
+  RELAY_ATHLETE_LIFECYCLE_PHASES,
+  RELAY_ATHLETE_LIFECYCLE_REQUIREMENTS,
+  RELAY_ATHLETE_LIFECYCLE_STATES,
+  RELAY_ATHLETE_LIFECYCLE_SOURCES,
+} from '@/shared/ipc/contracts/relayAthleteLifecycle.contract';
 
 export type RelayAthleteLifecyclePhase = (typeof RELAY_ATHLETE_LIFECYCLE_PHASES)[number];
 export type RelayAthleteLifecycleRequirement = (typeof RELAY_ATHLETE_LIFECYCLE_REQUIREMENTS)[number];

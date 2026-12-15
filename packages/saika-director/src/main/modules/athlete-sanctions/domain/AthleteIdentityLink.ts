@@ -1,7 +1,8 @@
 import { requiredText, optionalText, validDate } from '@/main/domain/guards';
-
-export const ATHLETE_IDENTITY_LINK_ENTRY_TYPES = ['LINKED', 'UNLINKED'] as const;
-export const ATHLETE_IDENTITY_LINK_BASES = ['ISSF_ID', 'MANUAL'] as const;
+import {
+  ATHLETE_IDENTITY_LINK_ENTRY_TYPES,
+  ATHLETE_IDENTITY_LINK_BASES,
+} from '@/shared/ipc/contracts/athleteSanctions.contract';
 
 export type AthleteIdentityLinkEntryType = (typeof ATHLETE_IDENTITY_LINK_ENTRY_TYPES)[number];
 export type AthleteIdentityLinkBasis = (typeof ATHLETE_IDENTITY_LINK_BASES)[number];

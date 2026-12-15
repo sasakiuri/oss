@@ -1,8 +1,7 @@
 import { requiredText, optionalText } from '@/main/domain/guards';
+import { CASE_SCOPE_TYPES } from '@/shared/ipc/contracts/caseScope.schema';
 
-export const TARGET_EXAMINATION_SCOPE_TYPES = ['COMPETITION', 'EVENT'] as const;
-
-export type TargetExaminationScopeType = (typeof TARGET_EXAMINATION_SCOPE_TYPES)[number];
+export type TargetExaminationScopeType = (typeof CASE_SCOPE_TYPES)[number];
 
 export interface CreateTargetExaminationScopeLinkProps {
   caseId: string;
@@ -65,5 +64,5 @@ export class TargetExaminationScopeLink {
 }
 
 function validateScopeType(value: TargetExaminationScopeType): void {
-  if (!TARGET_EXAMINATION_SCOPE_TYPES.includes(value)) throw new Error('scopeType is invalid');
+  if (!CASE_SCOPE_TYPES.includes(value)) throw new Error('scopeType is invalid');
 }

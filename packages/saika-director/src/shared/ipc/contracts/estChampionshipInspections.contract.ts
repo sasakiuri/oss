@@ -1,12 +1,15 @@
 import { z } from 'zod';
 
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
+import { OPERATIONAL_MODES } from './operationalSettings.schema';
+
+export const EST_INSPECTION_OUTCOMES = ['PASSED', 'FAILED'] as const;
 
 const uuid = z.string().uuid();
 const startSettings = z.object({
   competitionId: uuid,
   championshipId: uuid.nullable(),
-  mode: z.enum(['DISABLED', 'ADVISORY', 'REQUIRED']),
+  mode: z.enum(OPERATIONAL_MODES),
   laneTargets: z
     .array(
       z.object({
@@ -18,7 +21,7 @@ const startSettings = z.object({
     .readonly(),
 });
 export type EstInspectionStartSettingsDto = z.infer<typeof startSettings>;
-const outcome = z.enum(['PASSED', 'FAILED']);
+const outcome = z.enum(EST_INSPECTION_OUTCOMES);
 const entry = z.object({
   id: uuid,
   planId: uuid,

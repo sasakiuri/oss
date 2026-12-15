@@ -15,16 +15,7 @@ import {
   refineUniqueCaseScopes,
 } from './caseScope.schema';
 
-const uuidSchema = z.string().uuid();
-const causeSchema = z.enum([
-  'ATHLETE_NON_FAULT',
-  'ALL_TARGET_FAILURE',
-  'SINGLE_TARGET_FAILURE',
-  'FIRING_POINT_MOVE',
-  'OTHER',
-]);
-const phaseSchema = z.enum(['SIGHTING', 'MATCH']);
-const entryTypeSchema = z.enum([
+export const RANGE_INTERRUPTION_ENTRY_TYPES = [
   'PAUSE_APPLIED',
   'ENDED',
   'TIME_GRANTED',
@@ -34,7 +25,24 @@ const entryTypeSchema = z.enum([
   'CLOSED',
   'REOPENED',
   'VOID',
-]);
+] as const;
+
+export const RANGE_INTERRUPTION_PHASES = ['SIGHTING', 'MATCH'] as const;
+
+export const RANGE_INTERRUPTION_CAUSES = [
+  'ATHLETE_NON_FAULT',
+  'ALL_TARGET_FAILURE',
+  'SINGLE_TARGET_FAILURE',
+  'FIRING_POINT_MOVE',
+  'OTHER',
+] as const;
+
+export const RANGE_COMMAND_OPERATIONS = ['PAUSE', 'RESUME', 'MATCH_RESUME'] as const;
+
+const uuidSchema = z.string().uuid();
+const causeSchema = z.enum(RANGE_INTERRUPTION_CAUSES);
+const phaseSchema = z.enum(RANGE_INTERRUPTION_PHASES);
+const entryTypeSchema = z.enum(RANGE_INTERRUPTION_ENTRY_TYPES);
 
 const RangeInterruptionEntryDtoSchema = z.object({
   id: uuidSchema,
@@ -64,7 +72,7 @@ const TargetRecoveryAssessmentDtoSchema = z.object({
   assessedAt: z.string().datetime(),
 });
 
-const rangeCommandOperationSchema = z.enum(['PAUSE', 'RESUME', 'MATCH_RESUME']);
+const rangeCommandOperationSchema = z.enum(RANGE_COMMAND_OPERATIONS);
 const rangeCommandActionSchema = z.enum(['pause-timer', 'resume-timer', 'resume-match']);
 const RangeCommandLaneOutcomeDtoSchema = z.object({
   commandId: uuidSchema,

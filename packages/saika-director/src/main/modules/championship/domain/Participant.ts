@@ -1,9 +1,8 @@
 import { ParticipantId } from './ParticipantId';
 import { EventId } from './EventId';
 import { optionalText } from '@/main/domain/guards';
+import { PARTICIPANT_GENDERS, PARTICIPANT_ENTRY_STATUSES } from '@/shared/ipc/contracts/championship.contract';
 
-export const PARTICIPANT_GENDERS = ['M', 'F', 'X', 'UNSPECIFIED'] as const;
-export const PARTICIPANT_ENTRY_STATUSES = ['COMPETING', 'RPO', 'MQS', 'OOC', 'DNS', 'DNF', 'DSQ', 'DQB'] as const;
 export type ParticipantGender = (typeof PARTICIPANT_GENDERS)[number];
 export type ParticipantEntryStatus = (typeof PARTICIPANT_ENTRY_STATUSES)[number];
 

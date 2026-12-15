@@ -4,20 +4,24 @@ import { ScoringDecisionTypeSchema } from './scoringDecisions.contract';
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 import { resultScopeSchema } from './resultScope.schema';
 
-const uuidSchema = z.string().uuid();
-const officialRoleSchema = z.enum([
+export const INCIDENT_REPORT_ENTRY_TYPES = ['SIGNATURE', 'FORWARDED', 'NOTE', 'VOID'] as const;
+
+export const INCIDENT_REPORT_OFFICIAL_ROLES = [
   'RANGE_OFFICER',
   'COMPETITION_JURY_MEMBER',
   'RTS_OFFICER',
   'RTS_JURY_MEMBER',
   'RANKING_TECHNICAL_OFFICER',
   'OTHER_OFFICIAL',
-]);
+] as const;
+
+const uuidSchema = z.string().uuid();
+const officialRoleSchema = z.enum(INCIDENT_REPORT_OFFICIAL_ROLES);
 
 const IncidentReportEntryDtoSchema = z.object({
   id: uuidSchema,
   reportId: uuidSchema,
-  type: z.enum(['SIGNATURE', 'FORWARDED', 'NOTE', 'VOID']),
+  type: z.enum(INCIDENT_REPORT_ENTRY_TYPES),
   officialRole: officialRoleSchema.nullable(),
   destination: z.string().min(1).nullable(),
   statement: z.string().min(1),

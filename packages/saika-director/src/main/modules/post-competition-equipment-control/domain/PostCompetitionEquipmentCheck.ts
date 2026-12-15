@@ -1,14 +1,11 @@
 import { requiredText, optionalText, validDate } from '@/main/domain/guards';
+import {
+  EQUIPMENT_CONTROL_SELECTION_BASES,
+  EQUIPMENT_CONTROL_OUTCOMES,
+} from '@/shared/ipc/contracts/postCompetitionEquipmentControl.contract';
 
-export const EQUIPMENT_CONTROL_SELECTION_BASES = [
-  'RANDOM_DRAW',
-  'TARGETED_CREDIBLE_EVIDENCE',
-  'QUALIFICATION_FINALIST_TOP_10',
-  'PISTOL_TRIGGER_RANDOM_DRAW',
-] as const;
 export type EquipmentControlSelectionBasis = (typeof EQUIPMENT_CONTROL_SELECTION_BASES)[number];
 
-export const EQUIPMENT_CONTROL_OUTCOMES = ['PASSED', 'FAILED', 'DID_NOT_REPORT'] as const;
 export type EquipmentControlOutcome = (typeof EQUIPMENT_CONTROL_OUTCOMES)[number];
 
 export type EquipmentControlConfirmationRole =

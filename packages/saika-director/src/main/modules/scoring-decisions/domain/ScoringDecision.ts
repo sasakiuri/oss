@@ -1,27 +1,13 @@
 import { deductionTargetIssue, type ScoringApplicationPolicy } from '@/shared/scoringDecisionTargets';
 import type { ResultScope } from '@/shared/ipc/contracts';
 import { optionalText, requiredText } from '@/main/domain/guards';
-
-export const SCORING_DECISION_TYPES = [
-  'DEDUCTION',
-  'ANNUL_SHOT',
-  'MARK_MISS',
-  'WARNING',
-  'DISQUALIFICATION',
-  'REMARK',
-  'MALFUNCTION',
-  'EXTRA_TIME',
-  'REPEAT_SHOT',
-  'REPEAT_SERIES',
-  'REVOCATION',
-] as const;
+import { CLASSIFICATION_CODES } from '@/shared/ipc/contracts/athleteSanctions.contract';
+import { SCORING_DECISION_TYPES } from '@/shared/ipc/contracts/scoringDecisions.contract';
 
 export { SCORING_APPLICATION_POLICIES, type ScoringApplicationPolicy } from '@/shared/scoringDecisionTargets';
 
-export const SCORING_CLASSIFICATION_CODES = ['DSQ', 'DQB', 'AD_DSQ'] as const;
-
 export type ScoringDecisionType = (typeof SCORING_DECISION_TYPES)[number];
-export type ScoringClassificationCode = (typeof SCORING_CLASSIFICATION_CODES)[number];
+export type ScoringClassificationCode = (typeof CLASSIFICATION_CODES)[number];
 
 export interface ScoringDecisionTarget {
   eventId: string;

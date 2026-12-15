@@ -1,17 +1,5 @@
 import { requiredText, validDate, optionalText } from '@/main/domain/guards';
-
-export const TARGET_EXAMINATION_EVIDENCE_TYPES = [
-  'CONTROL_SHEET',
-  'BACKING_CARD',
-  'BACKING_TARGET',
-  'WITNESS_STRIP',
-  'RUBBER_BAND',
-  'RANGE_INCIDENT_REPORT',
-  'EST_LOG_PRINT',
-  'EST_COMPUTER_RECORD',
-  'TARGET_FACE',
-  'OTHER',
-] as const;
+import { TARGET_EXAMINATION_EVIDENCE_TYPES } from '@/shared/ipc/contracts/targetExaminations.contract';
 
 export type TargetExaminationEvidenceType = (typeof TARGET_EXAMINATION_EVIDENCE_TYPES)[number];
 

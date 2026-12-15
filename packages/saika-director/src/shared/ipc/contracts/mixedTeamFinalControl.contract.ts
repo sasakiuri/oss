@@ -1,11 +1,12 @@
 import { z } from 'zod';
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
+import { PARTICIPANT_GENDERS } from './championship.contract';
 
 const member = z.object({
   laneId: z.string().uuid(),
   participantId: z.string(),
   athleteName: z.string().min(1),
-  gender: z.enum(['M', 'F', 'X', 'UNSPECIFIED']),
+  gender: z.enum(PARTICIPANT_GENDERS),
   totalShotCount: z.number().int().nonnegative(),
   totalScoreX10: z.number().int().nonnegative(),
   finished: z.boolean(),
