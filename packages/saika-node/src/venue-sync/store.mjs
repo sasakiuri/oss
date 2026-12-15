@@ -18,10 +18,17 @@ export class VenueStore {
   #readRevision;
   #readFrontier;
 
-  constructor(db, { config, commitDelivery = () => db.exec('COMMIT') }) {
+  /**
+   * @param {import('node:sqlite').DatabaseSync} db
+   * @param {{ config: any, commitDelivery?: () => void, receiveSimulatorOriginal?: (record: any) => void }} options
+   *   `commitDelivery` commits a verified delivery's write transaction; `receiveSimulatorOriginal` files each
+   *   simulator original a receiving simulator exchange is delivered.
+   */
+  constructor(db, { config, commitDelivery = () => db.exec('COMMIT'), receiveSimulatorOriginal }) {
     this.db = db;
     this.config = config;
     this.commitDelivery = commitDelivery;
+    this.receiveSimulatorOriginal = receiveSimulatorOriginal;
     const hasSimulatorJournal = hasTable(db, 'simulator_exchange_identity');
     if (!!config.simulator !== hasSimulatorJournal)
       throw new Error('The registered exchange does not match this journal.');
@@ -370,7 +377,7 @@ export class VenueStore {
         if (prior && prior.digest !== packet.eventDigest) throw new Error('CONTENT_CONFLICT');
         if (!prior) {
           if (seq !== contiguous + 1n) throw new Error('Venue delivery gap');
-          if (this.config.simulator) this.config.receiveSimulatorOriginal(packet.record);
+          if (this.config.simulator) this.receiveSimulatorOriginal(packet.record);
           this.insert(sender, seq, packet.record, packet.eventDigest, bytes);
         }
         if (seq === contiguous + 1n) contiguous = seq;
