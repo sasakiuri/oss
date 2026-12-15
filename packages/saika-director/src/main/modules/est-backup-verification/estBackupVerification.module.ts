@@ -35,7 +35,7 @@ export const estBackupVerificationModule = defineModule({
       forgetCapture: async ({ eventId }) => capture.forgetSaved(eventId),
       checkCapture: ({ eventId, runId }) => capture.check(eventId, runId),
       captureRecords: ({ eventId, mapping }) =>
-        imports.importRecords(mapping ? new ColumnMappedEstBackupRecordParser(mapping) : undefined, eventId),
+        imports.importRecords(eventId, mapping ? new ColumnMappedEstBackupRecordParser(mapping) : undefined),
       listSources: async ({ eventId }) => sources.list(eventId),
       getSource: async ({ sourceId }) => sources.get(sourceId),
       previewChecks: ({ eventId, runId }) => checks.preview(eventId, runId),
