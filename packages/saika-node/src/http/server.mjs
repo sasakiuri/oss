@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { createServer } from 'node:https';
 
 import { identify } from '../app/auth.mjs';
