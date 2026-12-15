@@ -196,6 +196,28 @@ describe('RangeInterruptionCommandService', () => {
       ]);
     });
 
+    it('resumes the Lane once when the resume is requested twice at once', async () => {
+      const opened = await open(LANE_A);
+      await grant(opened.id);
+      transport.lane.mockResolvedValue(
+        laneResult('resume-timer', [{ laneId: LANE_A, status: 'done', acknowledgedAt: '2026-08-31T01:05:00.000Z' }]),
+      );
+      const resume = () =>
+        service.applyLaneCommand({
+          caseId: opened.id,
+          competitionId: COMPETITION_ID,
+          operation: 'RESUME',
+          officialName: 'Jury A',
+        });
+
+      const [first, second] = await Promise.allSettled([resume(), resume()]);
+
+      expect(first.status).toBe('fulfilled');
+      expect(second).toMatchObject({ status: 'rejected' });
+      expect(transport.lane).toHaveBeenCalledTimes(1);
+      expect(entryRows(opened.id).map((row) => (row as { type: string }).type)).toEqual(['RESUME_APPLIED']);
+    });
+
     it('records nothing when the Lane rejects the command', async () => {
       const opened = await open(LANE_A);
       await grant(opened.id);

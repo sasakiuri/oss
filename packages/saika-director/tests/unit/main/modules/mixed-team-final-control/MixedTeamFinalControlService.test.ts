@@ -188,6 +188,19 @@ describe('MixedTeamFinalControlService', () => {
     ]);
   });
 
+  it('retires each member once when the retirement is requested twice at once', async () => {
+    const decision = decide();
+    retire.mockImplementation(async ({ laneId }) => ({ commandId: COMMAND_A, lanes: [{ laneId, status: 'done' }] }));
+
+    await Promise.all([
+      service.retire({ decisionId: decision.id, officialName: 'CRO A' }),
+      service.retire({ decisionId: decision.id, officialName: 'CRO A' }),
+    ]);
+
+    expect(retire.mock.calls.map(([input]) => input.laneId)).toEqual([FEMALE, MALE]);
+    expect(service.list(COMPETITION_ID)[0]!.commandAttempts).toHaveLength(1);
+  });
+
   it('commands no member Lane of a voided decision', async () => {
     const decision = decide();
     repository.appendEntry({
