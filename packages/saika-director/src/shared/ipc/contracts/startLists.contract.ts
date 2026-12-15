@@ -84,7 +84,6 @@ const createVersion = z.object({
   scheduledStartAt: z.string().datetime(),
   publicationDueAt: z.string().datetime(),
   createdBy: z.string().trim().min(1).max(200),
-  createdAt: z.string().datetime().optional(),
 });
 
 const approval = z.object({
@@ -92,7 +91,6 @@ const approval = z.object({
   officialName: z.string().trim().min(1).max(200),
   officialRole,
   statement: z.string().trim().min(1).max(2000),
-  recordedAt: z.string().datetime().optional(),
 });
 
 const distribution = approval.extend({

@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import type {
   IEventSummaryReader,
   IFiringPointAssignmentRepository,
@@ -27,7 +26,7 @@ import {
   type IParticipantEligibilityReader,
 } from '@/main/shared-infra/operations/ParticipantEligibility';
 import { requiredText } from '@/main/domain/guards';
-import { sha256Json } from '@/main/domain/sha256Json';
+import { sha256Hex, sha256Json } from '@/main/domain/sha256Json';
 
 type StartListStatus = StartListVersionDto['status'];
 
@@ -43,6 +42,7 @@ export class StartListService {
     private readonly repository: IStartListRepository,
     private readonly sources: StartListSources,
     private readonly participantEligibility: IParticipantEligibilityReader = allowAllParticipantEligibility,
+    private readonly clock: { now(): Date } = { now: () => new Date() },
   ) {}
 
   list(eventId: string): StartListVersionDto[] {
@@ -58,7 +58,7 @@ export class StartListService {
     const snapshot = this.buildSnapshot(input.eventId);
     if (snapshot.rows.length === 0) throw new Error('A Start List cannot be created without participants');
     const sourceSnapshotJson = JSON.stringify(snapshot);
-    const createdAt = validIso(input.createdAt ?? new Date().toISOString(), 'createdAt');
+    const createdAt = this.clock.now().toISOString();
     let id = '';
     this.repository.transaction(() => {
       id = crypto.randomUUID();
@@ -72,7 +72,7 @@ export class StartListService {
         scheduledStartAt,
         publicationDueAt,
         sourceSnapshotJson,
-        sourceHash: sha256(sourceSnapshotJson),
+        sourceHash: sha256Hex(sourceSnapshotJson),
         snapshot,
         findings: assessStartListRows(snapshot.rows),
         createdBy: requiredText(input.createdBy, 'createdBy'),
@@ -168,7 +168,7 @@ export class StartListService {
       statement: requiredText(input.statement, 'statement'),
       channels: [...channels],
       finalReleaseBasis,
-      recordedAt: validIso(input.recordedAt ?? new Date().toISOString(), 'recordedAt'),
+      recordedAt: this.clock.now().toISOString(),
     };
   }
 
@@ -303,7 +303,8 @@ function findEntry(value: StartListVersionRecord, type: StartListEntryType): Sta
 
 function integrityValid(value: StartListVersionRecord): boolean {
   return (
-    sha256(value.sourceSnapshotJson) === value.sourceHash && JSON.stringify(value.snapshot) === value.sourceSnapshotJson
+    sha256Hex(value.sourceSnapshotJson) === value.sourceHash &&
+    JSON.stringify(value.snapshot) === value.sourceSnapshotJson
   );
 }
 
@@ -321,10 +322,6 @@ function compareRows(left: StartListSnapshot['rows'][number], right: StartListSn
     (left.firingPointNumber ?? Number.MAX_SAFE_INTEGER) - (right.firingPointNumber ?? Number.MAX_SAFE_INTEGER) ||
     left.participantId.localeCompare(right.participantId)
   );
-}
-
-function sha256(value: string): string {
-  return createHash('sha256').update(value).digest('hex');
 }
 
 function validIso(value: string, name: string): string {
