@@ -2,21 +2,17 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomBytes, randomUUID, X509Certificate } from 'node:crypto';
-import { once } from 'node:events';
 import {
   chmodSync,
   copyFileSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   readdirSync,
   renameSync,
-  rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { request } from 'node:https';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
@@ -37,6 +33,7 @@ import { verifyEvidenceHolds, verifyHeldArchiveIntegrity } from './support/evide
 import { verifyExternalRuling } from './support/external-ruling.mjs';
 import { verifyFeeRegister } from './support/fee-register.mjs';
 import { verifyMeetingMinutes } from './support/meeting-minutes.mjs';
+import { startTestNode } from './support/node-harness.mjs';
 import { verifyOfficialsReports } from './support/officials-reports.mjs';
 import { verifyOfflineDeskGrants } from './support/offline-desk-grants.mjs';
 import { verifyReferralHearing } from './support/referral-hearing.mjs';
@@ -44,145 +41,118 @@ import { verifyRetentionReview } from './support/retention-review.mjs';
 
 const sha = (data) => createHash('sha256').update(data).digest('hex');
 
-test('HTTPS enrollment, atomic submissions, private reads, restart and recovery', async (t) => {
-  const root = fileURLToPath(new URL('../../../.local/', import.meta.url));
-  mkdirSync(root, { recursive: true });
-  const dir = mkdtempSync(join(root, 'saika-node-test-'));
-  let server;
-  t.after(async () => {
-    if (server?.listening) {
-      const stopped = once(server, 'close');
-      server.close();
-      await stopped;
+/** A case receipt from the shared command fixture, filed in this node's meet. */
+function caseFiling(node) {
+  const payload = structuredClone(fixtures.find((f) => f.operation === 'RecordCaseReceipt').value.payload);
+  payload.scope.meetId = node.config.meetId;
+  return node.command('RecordCaseReceipt', payload);
+}
+
+test(
+  'startup reports STORAGE_FAULT when the office ledger loses write access',
+  { skip: process.getuid?.() === 0 },
+  async (t) => {
+    const node = await startTestNode(t, { mode: null });
+    const database = join(node.dir, 'permission-test.sqlite');
+    node.config.database = database;
+    await node.start();
+    await node.stop();
+    const mode = statSync(database).mode & 0o777;
+    try {
+      chmodSync(database, 0o444);
+      const main = fileURLToPath(new URL('../src/main.mjs', import.meta.url));
+      const run = spawnSync(process.execPath, [main, '--config', node.filename], { encoding: 'utf8', timeout: 15000 });
+      assert.ifError(run.error);
+      assert.equal(run.status, 1);
+      assert.match(run.stderr, /STORAGE_FAULT/);
+    } finally {
+      chmodSync(database, mode);
     }
-    rmSync(dir, { recursive: true, force: true });
-  });
-  certificates(dir);
-  const read = (name) => readFileSync(join(dir, name));
-  const token = randomBytes(32).toString('hex');
-  let clientDirectory = dir;
-  let bearer = token;
-  const workspaceId = randomUUID(),
-    meetId = randomUUID();
-  const filename = join(dir, 'node.json');
-  const config = {
-    workspaceId,
-    meetId,
-    profileId: randomUUID(),
-    nodeId: randomUUID(),
-    ownerEpoch: randomUUID(),
-    mode: 'ACTIVE',
-    ca: 'ca.pem',
-    key: 'server.key',
-    cert: 'server.pem',
-    host: '127.0.0.1',
-    port: 0,
-    database: 'test.db',
-    grants: 'grants.json',
-    authorityApprovals: 'approvals.json',
-    blobQuotaBytes: 4096,
-    uploadLifetimeMs: 600000,
-  };
-  const start = async (mode) => {
-    writeFileSync(filename, JSON.stringify({ ...config, mode }));
-    server = startNode(filename);
-    await once(server, 'listening');
-  };
-  const stop = async () => {
-    const stopped = once(server, 'close');
-    server.close();
-    await stopped;
-  };
-  const grant = {
-    workspaceId,
-    meetId,
-    principalId: randomUUID(),
-    tokenSha256: sha(token),
-    certificateFingerprint256: new X509Certificate(read('client.pem')).fingerprint256,
-    permission: 'evidence-submitter',
-    validFrom: new Date(Date.now() - 1000).toISOString(),
-    validUntil: new Date(Date.now() + 600000).toISOString(),
-  };
-  const saveGrants = (...items) => writeFileSync(join(dir, 'grants.json'), JSON.stringify(items));
-  saveGrants(grant);
-  await t.test(
-    'startup reports STORAGE_FAULT when the office ledger loses write access',
-    {
-      skip: process.getuid?.() === 0,
-    },
-    async () => {
-      const database = join(dir, 'permission-test.sqlite');
-      writeFileSync(filename, JSON.stringify({ ...config, database }));
-      server = startNode(filename);
-      await once(server, 'listening');
-      await stop();
-      const mode = statSync(database).mode & 0o777;
-      try {
-        chmodSync(database, 0o444);
-        const main = fileURLToPath(new URL('../src/main.mjs', import.meta.url));
-        const run = spawnSync(process.execPath, [main, '--config', filename], { encoding: 'utf8', timeout: 15000 });
-        assert.ifError(run.error);
-        assert.equal(run.status, 1);
-        assert.match(run.stderr, /STORAGE_FAULT/);
-      } finally {
-        chmodSync(database, mode);
-      }
-    },
-  );
-  await t.test('an office extension request is declined before a ledger is created', () => {
-    for (const plugins of [['unreviewed-paper-index'], { module: 'unreviewed-paper-index' }]) {
-      writeFileSync(filename, JSON.stringify({ ...config, mode: 'ACTIVE', plugins }));
-      assert.throws(() => startNode(filename), /External plugins are disabled/);
-      assert.equal(existsSync(join(dir, config.database)), false);
-    }
-  });
-  await start('ACTIVE');
-  function call(method, path, body, headers = {}, cert = true) {
-    const identity = typeof cert === 'string' ? cert : 'client';
-    return new Promise((resolve, reject) => {
-      const req = request(
-        {
-          agent: false,
-          method,
-          hostname: '127.0.0.1',
-          port: server.address().port,
-          path: '/api/v3' + path,
-          ca: readFileSync(join(clientDirectory, 'ca.pem')),
-          ...(cert
-            ? {
-                key: readFileSync(join(clientDirectory, identity + '.key')),
-                cert: readFileSync(join(clientDirectory, identity + '.pem')),
-              }
-            : {}),
-          headers: { authorization: 'Bearer ' + bearer, ...headers },
-        },
-        (res) => {
-          const data = [];
-          res.on('data', (chunk) => data.push(chunk));
-          res.on('end', () => {
-            const bytes = Buffer.concat(data);
-            resolve({
-              status: res.statusCode,
-              ...(res.headers['saika-expected-size'] !== undefined && { headers: res.headers }),
-              body: res.headers['content-type'] === 'application/json' ? JSON.parse(bytes) : bytes,
-            });
-          });
-        },
-      );
-      req.on('error', reject);
-      req.end(body);
-    });
+  },
+);
+
+test('an office extension request is declined before a ledger is created', async (t) => {
+  const node = await startTestNode(t, { mode: null });
+  for (const plugins of [['unreviewed-paper-index'], { module: 'unreviewed-paper-index' }]) {
+    writeFileSync(node.filename, JSON.stringify({ ...node.config, mode: 'ACTIVE', plugins }));
+    assert.throws(() => startNode(node.filename), /External plugins are disabled/);
+    assert.equal(existsSync(join(node.dir, node.config.database)), false);
   }
-  const send = (cmd) => call('POST', '/commands', JSON.stringify(cmd), { 'content-type': 'application/json' });
-  const command = (operation, payload) => ({
-    schemaVersion: '3.0',
-    operation,
-    commandId: randomUUID(),
-    targetId: randomUUID(),
-    workspaceId,
-    expiresAt: new Date(Date.now() + 60000).toISOString(),
-    payload,
+});
+
+test('the server logs a publication reader’s refused command and target', async (t) => {
+  const node = await startTestNode(t);
+  const { grant, saveGrants, call, send } = node;
+  const { workspaceId, meetId } = node.config;
+  const receipt = node.command('BeginBlobUpload', {
+    uploadId: randomUUID(),
+    expectedDigest: 'sha256:' + sha('record'),
+    expectedSize: '6',
+    mediaType: 'text/plain',
+    scope: { meetId, coverage: 'MEET', eventIds: [], roundIds: [], cellIds: [], attemptIds: [] },
   });
+  const reader = { ...grant, permission: 'publication-reader', principalId: randomUUID() };
+  saveGrants(reader);
+  const warnings = t.mock.method(console, 'warn', () => {});
+  const capabilities = (await call('GET', '/capabilities')).body;
+  assert.equal(capabilities.principalId, reader.principalId);
+  assert.deepEqual(capabilities.supportedCommands, []);
+  const rejected = await send(receipt);
+  assert.equal(rejected.status, 503);
+  assert.equal(rejected.body.code, 'CAPABILITY_UNAVAILABLE');
+  assert.equal(warnings.mock.callCount(), 1);
+  const entry = JSON.parse(warnings.mock.calls[0].arguments[0]);
+  assert.deepEqual(entry, {
+    event: 'COMMAND_REFUSED',
+    correlationId: rejected.body.correlationId,
+    workspaceId,
+    principalId: reader.principalId,
+    operation: receipt.operation,
+    targetId: receipt.targetId,
+    commandId: receipt.commandId,
+    code: rejected.body.code,
+  });
+});
+
+test('rejects repeated JSON field names before filing or storing a command acknowledgement', async (t) => {
+  const node = await startTestNode(t);
+  const { call } = node;
+  node.saveGrants({ ...node.grant, permission: 'case-clerk' });
+  const filing = caseFiling(node);
+  const fixture = filing.payload;
+  const original = JSON.stringify(filing);
+  for (const repeated of ['"facts"', String.raw`"f\u0061cts"`]) {
+    const bytes = original.replace('"facts":', repeated + ':"Earlier statement","facts":');
+    assert.notEqual(bytes, original);
+    const rejected = await call('POST', '/commands', bytes, { 'content-type': 'application/json' });
+    assert.equal(rejected.status, 400);
+    assert.equal(rejected.body.code, 'INVALID_JSON');
+    assert.equal((await call('GET', '/resources/cases/' + fixture.caseId)).status, 404);
+    assert.equal((await call('GET', '/commands/' + filing.commandId)).status, 404);
+  }
+});
+
+test('an offline records desk honors local revocation and its shift expiry before resuming filings', async (t) => {
+  const node = await startTestNode(t);
+  node.saveGrants({ ...node.grant, permission: 'case-clerk' });
+  const filing = caseFiling(node);
+  assert.equal((await node.send(filing)).status, 200);
+  const record = (await node.call('GET', '/resources/cases/' + filing.payload.caseId)).body;
+  // The scenario restores grants.json in its own hook, which must run before the node's directory is removed.
+  await t.test('for a filed case', (desk) =>
+    verifyOfflineDeskGrants(desk, { dir: node.dir, grant: node.grant, call: node.call, filing, record }),
+  );
+});
+
+test('HTTPS enrollment, atomic submissions, private reads, restart and recovery', async (t) => {
+  // This scenario follows one office day: later steps read what earlier steps recorded, and the restored
+  // inspection host at the end reads every record of the day. New scenarios start from meetingWorld instead.
+  const node = await startTestNode(t);
+  const { dir, config, grant, token, call, send, command, saveGrants } = node;
+  const { workspaceId, meetId } = config;
+  const read = (name) => readFileSync(join(dir, name));
+  const start = (mode) => node.start(mode);
+  const stop = () => node.stop();
   assert.equal((await call('GET', '/capabilities', null, { authorization: '' })).status, 401);
   await assert.rejects(call('GET', '/capabilities', null, {}, false));
   assert.deepEqual((await call('GET', '/capabilities')).body.supportedCommands, [
@@ -214,30 +184,6 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
     expectedSize: '6',
     mediaType: 'text/plain',
     scope: { meetId, coverage: 'MEET', eventIds: [], roundIds: [], cellIds: [], attemptIds: [] },
-  });
-  await t.test('the server logs a publication reader’s refused command and target', async (denial) => {
-    const reader = { ...grant, permission: 'publication-reader', principalId: randomUUID() };
-    saveGrants(reader);
-    denial.after(() => saveGrants(grant));
-    const warnings = denial.mock.method(console, 'warn', () => {});
-    const capabilities = (await call('GET', '/capabilities')).body;
-    assert.equal(capabilities.principalId, reader.principalId);
-    assert.deepEqual(capabilities.supportedCommands, []);
-    const rejected = await send(receipt);
-    assert.equal(rejected.status, 503);
-    assert.equal(rejected.body.code, 'CAPABILITY_UNAVAILABLE');
-    assert.equal(warnings.mock.callCount(), 1);
-    const entry = JSON.parse(warnings.mock.calls[0].arguments[0]);
-    assert.deepEqual(entry, {
-      event: 'COMMAND_REFUSED',
-      correlationId: rejected.body.correlationId,
-      workspaceId,
-      principalId: reader.principalId,
-      operation: receipt.operation,
-      targetId: receipt.targetId,
-      commandId: receipt.commandId,
-      code: rejected.body.code,
-    });
   });
   assert.equal((await send({ ...receipt, expiresAt: '2000-01-01T00:00:00Z' })).status, 410);
   assert.equal((await send({ ...receipt, workspaceId: randomUUID() })).status, 404);
@@ -291,28 +237,12 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
   const beforeFiling = join(dir, 'before-filing');
   const beforeFilingManifest = await createArchive(join(dir, config.database), beforeFiling);
   const filing = command('RecordCaseReceipt', fixture);
-  await t.test('rejects repeated JSON field names before filing or storing a command acknowledgement', async () => {
-    const original = JSON.stringify(filing);
-    for (const repeated of ['"facts"', String.raw`"f\u0061cts"`]) {
-      const bytes = original.replace('"facts":', repeated + ':"Earlier statement","facts":');
-      assert.notEqual(bytes, original);
-      const rejected = await call('POST', '/commands', bytes, { 'content-type': 'application/json' });
-      assert.equal(rejected.status, 400);
-      assert.equal(rejected.body.code, 'INVALID_JSON');
-      assert.equal((await call('GET', '/resources/cases/' + fixture.caseId)).status, 404);
-      assert.equal((await call('GET', '/commands/' + filing.commandId)).status, 404);
-    }
-  });
   const received = await send(filing);
   assert.equal(received.status, 200, JSON.stringify(received.body));
   assert.equal(received.body.resultRef.kind, 'cases');
   const record = (await call('GET', '/resources/cases/' + fixture.caseId)).body;
   assert.deepEqual(record.received.occurredSource, originalClock);
   assert.deepEqual(record.synchronizedSource, fixture.synchronizedSource);
-  await t.test(
-    'an offline records desk honors local revocation and its shift expiry before resuming filings',
-    (subtest) => verifyOfflineDeskGrants(subtest, { dir, grant, call, filing, record }),
-  );
   const scopedDocument = '/blobs/' + digest + '/cases/' + fixture.caseId;
   assert.equal((await call('GET', scopedDocument)).status, 404);
   saveGrants(grant);
@@ -374,7 +304,7 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
   approvedBundle.bundleDigest = authorityPayloadDigest(approvedBundle);
   const refs = [{ kind: 'DOCUMENT', digest }];
   const registration = command('RegisterProcedureBundle', { bundle: approvedBundle, authorityEvidence: refs });
-  const approve = (...pins) => writeFileSync(join(dir, 'approvals.json'), JSON.stringify(pins));
+  const { approve } = node;
   approve();
   saveGrants({ ...grant, permission: 'authority-registrar' });
   assert.deepEqual((await call('GET', '/capabilities')).body.supportedCommands, []);
@@ -484,7 +414,7 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
     writeFileSync(
       custodianProfile,
       JSON.stringify({
-        origin: 'https://127.0.0.1:' + server.address().port,
+        origin: 'https://127.0.0.1:' + node.server.address().port,
         workspaceId,
         meetId,
         principalId: grant.principalId,
@@ -773,12 +703,14 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
 
     config.database = join(restored, 'recovery', 'ledger.sqlite3');
     await assert.rejects(start('ACTIVE'), /requires recovery mode/);
-    clientDirectory = join(dir, 'inspection');
+    const clientDirectory = join(dir, 'inspection');
+    node.client.directory = clientDirectory;
     mkdirSync(clientDirectory);
     certificates(clientDirectory);
     config.grants = join(clientDirectory, 'grants.json');
     config.venueSync = join(dir, 'unavailable-production-venue.json');
-    bearer = randomBytes(32).toString('hex');
+    const bearer = randomBytes(32).toString('hex');
+    node.client.bearer = bearer;
     const inspectionGrant = {
       ...handover.official,
       certificateFingerprint256: new X509Certificate(readFileSync(join(clientDirectory, 'client.pem'))).fingerprint256,
