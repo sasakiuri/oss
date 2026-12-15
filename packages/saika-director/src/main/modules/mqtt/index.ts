@@ -11,7 +11,6 @@ export { SafetyStopClearancePolicy } from './domain/SafetyStopClearancePolicy';
 export type { IFiringWindowJournal } from './domain/IFiringWindowJournal';
 
 export type {
-  ShotReceived,
   LaneConnected,
   MqttConnectionError,
   MqttControlStateChanged,

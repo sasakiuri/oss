@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 import type { FinalOperationService } from '@/main/modules/final-operations';
-import type { ILaneControlRepository } from '@/main/modules/lane-control';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import type { CompetitionTypeRegistry, FiringWindowDetectionPolicy } from '@/shared/competitionTypes';
 import type { MqttControlSnapshotDto } from '@/shared/ipc/contracts';
@@ -20,13 +19,10 @@ const logger = Logger.create('mqtt.module');
 export interface MqttObservationRecorderDependencies {
   readonly eventBus: Pick<IEventBus, 'emit'>;
   readonly competitionTypeRegistry: Pick<CompetitionTypeRegistry, 'get'>;
-  readonly laneControlRepository: Pick<ILaneControlRepository, 'findByChannel'>;
   readonly competitionShotJournal: ICompetitionShotJournal;
   readonly firingWindowJournal: IFiringWindowJournal;
   readonly shotObservationEvidenceJournal: Pick<IShotObservationEvidenceJournal, 'append' | 'preservePending'>;
   readonly finalOperationService: Pick<FinalOperationService, 'observeShootOffShot'>;
-  /** The coordinator's current snapshot; read only when a competition shot arrives. */
-  readonly readSnapshot: () => MqttControlSnapshot;
 }
 
 type ObservationCallbacks = Required<
@@ -40,7 +36,6 @@ type ObservationCallbacks = Required<
     | 'onPendingObservation'
     | 'onShotObservationEvidenceObserved'
     | 'onFiringBoundary'
-    | 'onCompetitionShot'
     | 'onSessionReset'
     | 'onError'
   >
@@ -150,23 +145,6 @@ export class MqttObservationRecorder {
       } catch (error) {
         logger.error(`Failed to journal ${boundary.sourceAction} firing boundary:`, error);
       }
-    },
-    onCompetitionShot: (shot) => {
-      const lane = this.deps.readSnapshot().lanes.find((entry) => entry.laneId === shot.laneId);
-      if (!lane?.hardware) return;
-      const channel = this.firingPointNumberResolver.resolve(shot.laneId, lane.laneAlias);
-      if (channel === null) return;
-      const localLane = this.deps.laneControlRepository.findByChannel(channel);
-      const shotNumber = (localLane?.lastReceivedShotNumber ?? 0) + 1;
-      this.deps.eventBus.emit({
-        type: 'ShotReceived',
-        timestamp: Date.now(),
-        competitionId: shot.competitionId,
-        channel,
-        shotNumber,
-        score: (shot.effectiveScoreX10 ?? shot.rawScoreX10) / 10,
-        seriesNumber: shot.seriesIndex + 1,
-      });
     },
     onSessionReset: () => {
       this.firingPointNumberResolver.reset();

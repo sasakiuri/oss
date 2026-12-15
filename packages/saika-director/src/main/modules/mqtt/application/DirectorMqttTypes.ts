@@ -121,7 +121,6 @@ export interface DirectorMqttCallbacks {
   onQualificationRecoveryShotObserved?: (shot: QualificationRecoveryShotPayload, payloadJson: string) => void;
   /** Called for every valid retained Qualification recovery state publication. */
   onQualificationRecoveryStateObserved?: (state: QualificationRecoveryStatePayload, payloadJson: string) => void;
-  onCompetitionShot?: (shot: CompetitionShotPayload) => void;
   /** Called for every durable Lane observation outcome; duplicates are journal-safe by evidenceId. */
   onShotObservationEvidenceObserved?: (evidence: ShotObservationEvidencePayload, payloadJson: string) => void;
   /** Called once the broker has accepted a command that opens or closes firing. */

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { TypedEventBus, type IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import type { LaneTimerTick } from '@/main/modules/lane-control';
-import type { LaneConnected, ShotReceived } from '@/main/modules/mqtt';
+import type { LaneConnected } from '@/main/modules/mqtt';
 
 describe('EventBusIntegration', () => {
   let eventBus: IEventBus;
@@ -30,26 +30,24 @@ describe('EventBusIntegration', () => {
 
     it('should pass the complete event object to the handler', () => {
       const handler = vi.fn();
-      eventBus.on('ShotReceived', handler);
+      eventBus.on('LaneTimerTick', handler);
 
-      const event: ShotReceived = {
-        type: 'ShotReceived',
+      const event: LaneTimerTick = {
+        type: 'LaneTimerTick',
         timestamp: 1234567890,
-        competitionId: 'comp-1',
-        channel: 3,
-        shotNumber: 5,
-        score: 10.2,
-        seriesNumber: 1,
+        laneId: 'lane-3',
+        remainingTime: 42,
+        phase: 'ACTIVE',
       };
 
       eventBus.emit(event);
 
-      const receivedEvent = handler.mock.calls[0]![0] as ShotReceived;
-      expect(receivedEvent.type).toBe('ShotReceived');
-      expect(receivedEvent.channel).toBe(3);
-      expect(receivedEvent.shotNumber).toBe(5);
-      expect(receivedEvent.score).toBe(10.2);
-      expect(receivedEvent.seriesNumber).toBe(1);
+      const receivedEvent = handler.mock.calls[0]![0] as LaneTimerTick;
+      expect(receivedEvent.type).toBe('LaneTimerTick');
+      expect(receivedEvent.timestamp).toBe(1234567890);
+      expect(receivedEvent.laneId).toBe('lane-3');
+      expect(receivedEvent.remainingTime).toBe(42);
+      expect(receivedEvent.phase).toBe('ACTIVE');
     });
   });
 
@@ -235,17 +233,15 @@ describe('EventBusIntegration', () => {
   describe('Multiple Event Emissions', () => {
     it('should handle rapid consecutive emissions', () => {
       const handler = vi.fn();
-      eventBus.on('ShotReceived', handler);
+      eventBus.on('LaneTimerTick', handler);
 
       for (let i = 0; i < 100; i++) {
-        const event: ShotReceived = {
-          type: 'ShotReceived',
+        const event: LaneTimerTick = {
+          type: 'LaneTimerTick',
           timestamp: Date.now(),
-          competitionId: 'comp-1',
-          channel: 1,
-          shotNumber: i + 1,
-          score: 10.0,
-          seriesNumber: Math.ceil((i + 1) / 10),
+          laneId: 'lane-1',
+          remainingTime: 100 - i,
+          phase: 'ACTIVE',
         };
         eventBus.emit(event);
       }
@@ -255,10 +251,10 @@ describe('EventBusIntegration', () => {
 
     it('should emit different event types independently', () => {
       const connectionHandler = vi.fn();
-      const shotHandler = vi.fn();
+      const tickHandler = vi.fn();
 
       eventBus.on('LaneConnected', connectionHandler);
-      eventBus.on('ShotReceived', shotHandler);
+      eventBus.on('LaneTimerTick', tickHandler);
 
       const connectionEvent: LaneConnected = {
         type: 'LaneConnected',
@@ -267,22 +263,20 @@ describe('EventBusIntegration', () => {
         channel: 1,
       };
 
-      const shotEvent: ShotReceived = {
-        type: 'ShotReceived',
+      const tickEvent: LaneTimerTick = {
+        type: 'LaneTimerTick',
         timestamp: Date.now(),
-        competitionId: 'comp-1',
-        channel: 1,
-        shotNumber: 1,
-        score: 10.5,
-        seriesNumber: 1,
+        laneId: 'lane-1',
+        remainingTime: 30,
+        phase: 'ACTIVE',
       };
 
       eventBus.emit(connectionEvent);
-      eventBus.emit(shotEvent);
-      eventBus.emit(shotEvent);
+      eventBus.emit(tickEvent);
+      eventBus.emit(tickEvent);
 
       expect(connectionHandler).toHaveBeenCalledTimes(1);
-      expect(shotHandler).toHaveBeenCalledTimes(2);
+      expect(tickHandler).toHaveBeenCalledTimes(2);
     });
   });
 });

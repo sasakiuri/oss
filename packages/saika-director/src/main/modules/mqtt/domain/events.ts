@@ -7,15 +7,6 @@ import type {
 } from '@sasakiuri/saika-protocol/QualificationRecovery';
 import type { ShotObservationEvidencePayload } from '@sasakiuri/saika-protocol/Shots';
 
-export interface ShotReceived extends DomainEvent {
-  type: 'ShotReceived';
-  competitionId: string;
-  channel: number;
-  shotNumber: number;
-  score: number;
-  seriesNumber: number;
-}
-
 export interface LaneConnected extends DomainEvent {
   type: 'LaneConnected';
   laneId: string;
@@ -59,7 +50,6 @@ export interface QualificationRecoveryShotObserved extends DomainEvent {
 
 declare module '@/main/shared-infra/events/EventBus' {
   interface EventRegistry {
-    ShotReceived: ShotReceived;
     LaneConnected: LaneConnected;
     MqttConnectionError: MqttConnectionError;
     MqttControlStateChanged: MqttControlStateChanged;
