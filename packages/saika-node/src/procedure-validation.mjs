@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 // @ts-check
+import { isDeepStrictEqual } from 'node:util';
+
 import { matchesSourceTime, resolveSourceTime } from '@sasakiuri/saika-protocol/v3/source-time';
 import { wireDigest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 
@@ -53,6 +55,16 @@ export function isAdoptedRuleRef(manifest, ref) {
         doc.verification === 'EVENT_ADOPTED',
     )
   );
+}
+
+/**
+ * Whether `ref` is an adopted rule of the manifest that the policy also cites.
+ * @param {{ documents: any[] }} manifest
+ * @param {{ ruleRefs: any[] }} policy
+ * @param {any} ref
+ */
+export function citesAdoptedRule(manifest, policy, ref) {
+  return isAdoptedRuleRef(manifest, ref) && policy.ruleRefs.some((cited) => isDeepStrictEqual(cited, ref));
 }
 
 function orderedPolicyPins(pins) {
