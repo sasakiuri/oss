@@ -2,12 +2,7 @@
 import type Database from 'better-sqlite3';
 
 import type { SavedSource } from '../application/VistaSourceModel';
-import type {
-  IVistaSourceStore,
-  SavedSourceRow,
-  VistaParticipantRecord,
-  VistaSourceRow,
-} from '../application/VistaSourceStore';
+import type { IVistaSourceStore, SavedSourceRow, VistaSourceRow } from '../application/VistaSourceStore';
 
 type StoredSourceRow = Omit<VistaSourceRow, 'source'> & { source_json: string };
 
@@ -62,26 +57,5 @@ export class SqliteVistaSourceStore implements IVistaSourceStore {
     this.db
       .prepare('UPDATE vista_competition_sources SET snapshot_json = ?, revision = ? WHERE id = ?')
       .run(snapshotJson, revision, id);
-  }
-
-  participant(id: string): VistaParticipantRecord | null {
-    return (
-      (this.db
-        .prepare('SELECT id, event_id, player_name, affiliation, entry_status FROM participants WHERE id = ?')
-        .get(id) as VistaParticipantRecord | undefined) ?? null
-    );
-  }
-
-  eventLabels(eventId: string): { name: string; championship: string } | undefined {
-    return this.db
-      .prepare(
-        `SELECT e.name, c.name championship FROM events e JOIN championships c ON c.id = e.championship_id WHERE e.id = ?`,
-      )
-      .get(eventId) as { name: string; championship: string } | undefined;
-  }
-
-  eventType(eventId: string): { event_type: string } | undefined {
-    return this.db.prepare('SELECT event_type FROM events WHERE id = ?').get(eventId) as
-      { event_type: string } | undefined;
   }
 }

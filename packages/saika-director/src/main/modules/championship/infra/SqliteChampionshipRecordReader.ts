@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: MIT
+import type Database from 'better-sqlite3';
+
+import type {
+  ChampionshipRecord,
+  EventLabels,
+  EventRecord,
+  IChampionshipRecordReader,
+  ParticipantEntryRecord,
+  ParticipantRecord,
+} from '../domain/IChampionshipRecordReader';
+
+export class SqliteChampionshipRecordReader implements IChampionshipRecordReader {
+  constructor(private readonly db: Database.Database) {}
+
+  championship(championshipId: string): ChampionshipRecord | undefined {
+    return this.db.prepare('SELECT id, name, date, venue FROM championships WHERE id = ?').get(championshipId) as
+      ChampionshipRecord | undefined;
+  }
+
+  events(championshipId: string): EventRecord[] {
+    return this.db
+      .prepare(
+        `SELECT id, name, event_type AS eventType, round, sort_order AS sortOrder, rule_pack_id AS rulePackId,
+                rule_pack_fingerprint_sha256 AS rulePackFingerprint
+         FROM events WHERE championship_id = ? ORDER BY sort_order, id`,
+      )
+      .all(championshipId) as EventRecord[];
+  }
+
+  participantEntries(championshipId: string): ParticipantEntryRecord[] {
+    return this.db
+      .prepare(
+        `SELECT p.player_name AS playerName, p.family_name AS familyName, p.start_number AS startNumber,
+                p.issf_id AS issfId, p.nation_code AS nationCode
+         FROM participants p JOIN events e ON e.id = p.event_id
+         WHERE e.championship_id = ? ORDER BY e.sort_order, p.sort_order, p.id`,
+      )
+      .all(championshipId) as ParticipantEntryRecord[];
+  }
+
+  participant(participantId: string): ParticipantRecord | undefined {
+    return this.db
+      .prepare(
+        `SELECT id, event_id AS eventId, player_name AS playerName, affiliation, entry_status AS entryStatus
+         FROM participants WHERE id = ?`,
+      )
+      .get(participantId) as ParticipantRecord | undefined;
+  }
+
+  eventLabels(eventId: string): EventLabels | undefined {
+    return this.db
+      .prepare(
+        `SELECT e.name, c.name championship FROM events e JOIN championships c ON c.id = e.championship_id WHERE e.id = ?`,
+      )
+      .get(eventId) as EventLabels | undefined;
+  }
+}

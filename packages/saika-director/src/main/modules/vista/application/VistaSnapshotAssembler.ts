@@ -54,11 +54,8 @@ export class VistaSnapshotAssembler {
       if (archived) return archived;
       if (!source.frozenOperations) throw new Error(missingResetOperations);
     }
-    if (source.eventId) {
-      const event = this.store.eventType(source.eventId);
-      if (!event || event.event_type !== source.competition.competitionTypeId)
-        throw new Error('The event binding no longer matches the selected competition');
-    }
+    if (source.eventId && this.history.eventType(source.eventId) !== source.competition.competitionTypeId)
+      throw new Error('The event binding no longer matches the selected competition');
     const board =
       source.eventId && source.frozenShotIds === null
         ? this.boards.getSnapshot(source.eventId, vistaResultScope(source.competition.competitionTypeId))

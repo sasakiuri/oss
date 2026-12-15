@@ -1,4 +1,10 @@
 // SPDX-License-Identifier: MIT
+import type {
+  EventLabels,
+  IChampionshipRecordReader,
+  IEventSummaryReader,
+  ParticipantRecord,
+} from '@/main/modules/championship';
 import type { IFinalControlRepository } from '@/main/modules/final-control';
 import { projectFinalOperation, type IFinalOperationRepository } from '@/main/modules/final-operations';
 import type { CompetitionShotObservation, ICompetitionShotJournal } from '@/main/modules/mqtt';
@@ -13,11 +19,10 @@ import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
 import { vistaResultScope } from './directorVistaDefinition';
 import type { VistaProjectionReaders } from './VistaSnapshotProjector';
 import type { SavedSource, VistaOperations } from './VistaSourceModel';
-import type { IVistaSourceStore, VistaParticipantRecord } from './VistaSourceStore';
 
 /**
  * The records of other modules a Vista subject is shown with: the Final and reserve transfer history a snapshot
- * shows and an archive freezes, and the results its event filed.
+ * shows and an archive freezes, the results its event filed, and its event and participants.
  */
 export interface VistaRecordSources {
   readonly finalOperations: Pick<
@@ -27,12 +32,16 @@ export interface VistaRecordSources {
   readonly finalControls: Pick<IFinalControlRepository, 'findByCompetition'>;
   readonly reserveTransfers: Pick<IReserveTransferRepository, 'list' | 'entries' | 'activationRevision'>;
   readonly results: Pick<IEventResultRows, 'links' | 'relay'>;
+  readonly championships: Pick<IChampionshipRecordReader, 'participant' | 'eventLabels'>;
+  readonly events: Pick<IEventSummaryReader, 'findSummary'>;
 }
 
-/** The Director records a saved Vista subject is shown with: shots, Final and transfer operations, and results. */
+/**
+ * The Director records a saved Vista subject is shown with: shots, Final and transfer operations, results, and its
+ * event and participants.
+ */
 export class VistaSourceHistory implements VistaProjectionReaders {
   constructor(
-    private readonly store: IVistaSourceStore,
     private readonly sources: VistaRecordSources,
     readonly registry: CompetitionTypeRegistry,
     private readonly journal: ICompetitionShotJournal,
@@ -73,8 +82,17 @@ export class VistaSourceHistory implements VistaProjectionReaders {
     return this.sources.results.relay(eventId, competitionId);
   }
 
-  participant(id: string): VistaParticipantRecord | null {
-    return this.store.participant(id);
+  participant(id: string): ParticipantRecord | null {
+    return this.sources.championships.participant(id) ?? null;
+  }
+
+  eventLabels(eventId: string): EventLabels | undefined {
+    return this.sources.championships.eventLabels(eventId);
+  }
+
+  /** The competition type the event is stored with, if the event exists. */
+  eventType(eventId: string): string | undefined {
+    return this.sources.events.findSummary(eventId)?.eventType;
   }
 
   operations(competitionId: string): VistaOperations {

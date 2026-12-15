@@ -33,19 +33,19 @@ import { ResultVerificationService, ResultVerificationSourceRegistry } from '@/m
 import { QualificationResultVerificationSource } from '@/main/modules/result-verification/infra/QualificationResultVerificationSource';
 import {
   ChampionshipOfficials,
+  QualificationTeamRecordCandidateSource,
   RecordClaimService,
   ResultsBookDistributionRegister,
   ResultsBookEditionService,
+  ResultsBookSource,
   ResultsBookWorkspace,
 } from '@/main/modules/results-books';
 import { ElectronResultsBookDocumentExporter } from '@/main/modules/results-books/infra/ElectronResultsBookDocumentExporter';
-import { QualificationTeamRecordCandidateSource } from '@/main/modules/results-books/infra/QualificationTeamRecordCandidateSource';
 import { SqliteBookAwardReviewRecords } from '@/main/modules/results-books/infra/SqliteBookAwardReviewRecords';
 import { SqliteRecordClaimRepository } from '@/main/modules/results-books/infra/SqliteRecordClaimRepository';
 import { SqliteResultsBookEditionRepository } from '@/main/modules/results-books/infra/SqliteResultsBookEditionRepository';
 import { SqliteResultsBookDistributionRepository } from '@/main/modules/results-books/infra/SqliteResultsBookDistributionRepository';
 import { ResultWorkflowOfficialRevisionSource } from '@/main/modules/results-books/infra/ResultWorkflowOfficialRevisionSource';
-import { SqliteResultsBookSource } from '@/main/modules/results-books/infra/SqliteResultsBookSource';
 import { VerifiedResultsBookResultSnapshotSource } from '@/main/modules/results-books/infra/VerifiedResultsBookResultSnapshotSource';
 import type { ServiceRegistry } from '@/main/composition/ServiceRegistry';
 import { CompetitionStartReadiness } from '@/main/shared-infra/operations/CompetitionStartReadiness';
@@ -87,6 +87,8 @@ type PublicationServicesDependencies = {
     | 'finalResultDeclarationRepository'
     | 'eventRepository'
     | 'eventDefinitionReader'
+    | 'championshipRecordReader'
+    | 'startListScheduleReader'
     | 'eventResultRows'
     | 'resultCompetitionScope'
     | 'protestRepository'
@@ -110,6 +112,8 @@ export function createPublicationServices({
   estBackupVerificationRepository,
   eventRepository: policyEvents,
   eventDefinitionReader,
+  championshipRecordReader,
+  startListScheduleReader,
   eventResultRows,
   observationReviewService,
   athleteSanctionRepository,
@@ -225,9 +229,19 @@ export function createPublicationServices({
     resultListStates,
     new ResultWorkflowOfficialRevisionSource(resultPublicationRepository, finalResultDeclarationRepository),
   );
-  const resultsBookSource = new SqliteResultsBookSource(database, eventResultRows, resultsBookResultSnapshots, [
-    new QualificationTeamRecordCandidateSource(database, teamResultsService, resultsBookResultSnapshots),
-  ]);
+  const resultsBookSource = new ResultsBookSource(
+    championshipRecordReader,
+    startListScheduleReader,
+    eventResultRows,
+    resultsBookResultSnapshots,
+    [
+      new QualificationTeamRecordCandidateSource(
+        championshipRecordReader,
+        teamResultsService,
+        resultsBookResultSnapshots,
+      ),
+    ],
+  );
   const championshipOfficials = new ChampionshipOfficials(championshipOfficialLedger, officialSigningPolicy);
   const resultsBookEditionRepository = new SqliteResultsBookEditionRepository(database);
   const recordClaimService = new RecordClaimService(

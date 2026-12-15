@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sha256Json } from '@/main/domain/sha256Json';
 import { BackupCaptureReadinessService } from '@/main/modules/backup-capture-readiness/application/BackupCaptureReadinessService';
 import { EventId, Participant, ParticipantId } from '@/main/modules/championship';
+import { SqliteChampionshipRecordReader } from '@/main/modules/championship/infra/SqliteChampionshipRecordReader';
 import { SqliteEliminationPlanningSource } from '@/main/modules/elimination-planning/infra/SqliteEliminationPlanningSource';
 import { backupRecordsDigest } from '@/main/modules/est-backup-sources';
 import {
@@ -56,15 +57,18 @@ import type { IFinalResultRepository } from '@/main/modules/results/domain/IFina
 import type { IResultRepository } from '@/main/modules/results/domain/IResultRepository';
 import { Result } from '@/main/modules/results/domain/Result';
 import { ResultId } from '@/main/modules/results/domain/ResultId';
-import { type IResultsBookResultSnapshotSource } from '@/main/modules/results-books';
-import { QualificationTeamRecordCandidateSource } from '@/main/modules/results-books/infra/QualificationTeamRecordCandidateSource';
-import { SqliteResultsBookSource } from '@/main/modules/results-books/infra/SqliteResultsBookSource';
+import {
+  type IResultsBookResultSnapshotSource,
+  QualificationTeamRecordCandidateSource,
+  ResultsBookSource,
+} from '@/main/modules/results-books';
 import { SqliteEventResultRows } from '@/main/modules/results/infra/SqliteEventResultRows';
 import type { IScoringDecisionRepository } from '@/main/modules/scoring-decisions';
 import { SquaddingService } from '@/main/modules/squadding/application/SquaddingService';
 import { SqliteSquaddingRepository } from '@/main/modules/squadding/infra/SqliteSquaddingRepository';
 import { StartListService } from '@/main/modules/start-lists';
 import { SqliteStartListRepository } from '@/main/modules/start-lists/infra/SqliteStartListRepository';
+import { SqliteStartListScheduleReader } from '@/main/modules/start-lists/infra/SqliteStartListScheduleReader';
 import type { MixedTeamFinalResultRecord } from '@/main/modules/team-results';
 import { CompetitionTypeRegistry, competitionTypeFromRulePack } from '@/shared/competitionTypes';
 import { BR60S } from '@/shared/competitionTypes/definitions/BR60S';
@@ -760,7 +764,7 @@ describe('results books', () => {
       decisionCount: 0,
     });
     const source = new QualificationTeamRecordCandidateSource(
-      rangeDatabase(),
+      new SqliteChampionshipRecordReader(rangeDatabase()),
       {
         getQualification: () => [
           {
@@ -787,9 +791,14 @@ describe('results books', () => {
     expect(candidates[0]!.snapshotRevision).toBe('b8719fee16fbe0ece88e16a8bb39420a700426d0b89b733e1df208edf60481f6');
   });
 
-  it('pins SqliteResultsBookSource sourceHash from build', async () => {
+  it('pins ResultsBookSource sourceHash from build', async () => {
     const database = rangeDatabase();
-    const source = new SqliteResultsBookSource(database, new SqliteEventResultRows(database), snapshots);
+    const source = new ResultsBookSource(
+      new SqliteChampionshipRecordReader(database),
+      new SqliteStartListScheduleReader(database),
+      new SqliteEventResultRows(database),
+      snapshots,
+    );
 
     expect((await source.build(CHAMPIONSHIP_ID, [], [])).sourceHash).toBe(
       '9c78ca2a54e0488ba01f3a6cee1a9e4376f8e41d6ea1d6fe22d27c9b9c7c9a0c',
