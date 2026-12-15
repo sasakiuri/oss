@@ -11,7 +11,7 @@ import { createHash, randomBytes, randomUUID, X509Certificate } from 'node:crypt
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { restoreArchive } from '../../src/archive.mjs';
+import { restoreArchive } from '../../src/records/archive/archive-snapshot.mjs';
 
 import { archiveLedger } from './archive-cli.mjs';
 import { certificates } from './certificates.mjs';
@@ -60,7 +60,7 @@ export async function inspectRestored(node, check) {
   const { config, dir } = node;
   const archive = await archiveLedger(resolve(dir, config.database), dir, 'inspection-archive');
   const restored = join(dir, 'inspection-restored');
-  await restoreArchive(archive.path, restored, archive.sha256);
+  await restoreArchive(archive.path, restored, { sha256: archive.sha256 });
   const inspection = inspectionIdentity(node);
   Object.assign(config, {
     database: join(restored, 'recovery', 'ledger.sqlite3'),

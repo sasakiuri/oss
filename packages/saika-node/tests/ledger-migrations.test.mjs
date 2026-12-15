@@ -10,8 +10,8 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
 import { NodeStore } from '../src/app/node-store.mjs';
-import { createArchive, restoreArchive } from '../src/archive.mjs';
 import { ledgerVersion, migrations } from '../src/ledger/schema.mjs';
+import { createArchive, restoreArchive } from '../src/records/archive/archive-snapshot.mjs';
 
 import { testDirectory } from './support/work-dir.mjs';
 
@@ -148,7 +148,7 @@ test('an archive of a version 1 ledger keeps its recorded version and schema dig
   assert.equal(manifest.metadata.userVersion, 1);
   assert.equal(manifest.metadata.schemaSha256, createHash('sha256').update(JSON.stringify(schema)).digest('hex'));
   const restored = join(config.database, '..', 'restored');
-  await restoreArchive(archive, restored, manifest.file.sha256);
+  await restoreArchive(archive, restored, { sha256: manifest.file.sha256 });
   const recovery = { ...config, mode: 'RECOVERY', database: join(restored, 'recovery', 'ledger.sqlite3') };
   assert.equal(version(recovery.database), 1);
   const store = new NodeStore(recovery);

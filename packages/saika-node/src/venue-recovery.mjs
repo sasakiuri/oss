@@ -6,11 +6,11 @@ import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { canonicalWireValue as canonical, parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { runCli } from './app/cli.mjs';
-import { restoreArchive } from './archive.mjs';
 import { readLocalRecord } from './client/office-client.mjs';
 import { checkLedgerFile, inspectLedger, openLedger, openLedgerReader } from './ledger/ledger-format.mjs';
 import { localLedgerPath } from './ledger/ledger-location.mjs';
 import { acquireWriterLease } from './ledger/writer-lease.mjs';
+import { restoreArchive } from './records/archive/archive-snapshot.mjs';
 import { readArchivedOrigin } from './records/archive/archive-venue-origin.mjs';
 import { decodeSignature, encodeSignature, verifySignature } from './records/evidence/signed-statement.mjs';
 import { VenueStore } from './venue-sync/store.mjs';
@@ -147,7 +147,7 @@ export async function recoverReceivedPrefix(config, peer, archive, archiveSha256
   const temp = await mkdtemp(join(dirname(config.database), '.saika-received-'));
   try {
     const held = join(temp, 'copy');
-    await restoreArchive(archive, held, archiveSha256);
+    await restoreArchive(archive, held, { sha256: archiveSha256 });
     const source = openLedgerReader(join(held, 'recovery', 'ledger.sqlite3'), { immutable: true });
     try {
       return openRegistered(config, peer, (store) => importVerifiedPrefix(store, source, peer, archiveSha256));

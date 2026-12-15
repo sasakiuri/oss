@@ -16,9 +16,9 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { NodeStore } from '../src/app/node-store.mjs';
-import { createArchive, restoreArchive } from '../src/archive.mjs';
 import { bindServiceIdentity } from '../src/ledger/ledger-format.mjs';
 import { ledgerVersion } from '../src/ledger/schema.mjs';
+import { createArchive, restoreArchive } from '../src/records/archive/archive-snapshot.mjs';
 import { startSolo } from '../src/solo.mjs';
 import { openVenueAuthorityFence } from '../src/venue-sync/venue-authority-fence.mjs';
 
@@ -155,7 +155,7 @@ test('an office ledger with every optional section keeps its recorded schema', a
 
   const manifest = await createArchive(database, join(dir, 'archive'));
   assert.equal(manifest.metadata.schemaSha256, createHash('sha256').update(JSON.stringify(schema)).digest('hex'));
-  await restoreArchive(join(dir, 'archive'), join(dir, 'restored'), manifest.file.sha256);
+  await restoreArchive(join(dir, 'archive'), join(dir, 'restored'), { sha256: manifest.file.sha256 });
   const restored = readSchema(join(dir, 'restored', 'recovery', 'ledger.sqlite3'));
   assert.deepEqual(
     restored.filter((row) => row.name !== 'saika_recovery_hold' && row.tbl_name !== 'saika_recovery_hold'),
