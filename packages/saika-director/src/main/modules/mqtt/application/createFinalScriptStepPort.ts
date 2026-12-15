@@ -91,6 +91,7 @@ export function createFinalScriptStepPort(
 
       const previous = getPreviousSeriesPosition(definition, target);
       if (!previous) {
+        preconditions.assertMatchTimer(definition, step.effect.durationSeconds);
         preconditions.assertPhaseStartAcknowledged(definition, 'MATCH', acknowledgedRequirementIds);
         return mqttService.startMatch({ competitionId, durationSeconds: step.effect.durationSeconds });
       }
