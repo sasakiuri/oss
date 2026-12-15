@@ -61,9 +61,9 @@ import type { IReserveTransferRepository } from '@/main/modules/reserve-lane-tra
 import type { RelayReadinessService } from '@/main/modules/relay-readiness';
 import type {
   FinalResultDeclarationService,
-  IResultPublicationPolicyResolver,
-  IResultPublicationReadiness,
   IResultPublicationRepository,
+  ResultBoardSnapshotService,
+  ResultPublicationService,
 } from '@/main/modules/result-publication';
 import type { ResultVerificationService } from '@/main/modules/result-verification';
 import type {
@@ -163,9 +163,9 @@ export interface ServiceRegistry {
   readonly finalPlacementReviewRepository: IFinalPlacementReviewRepository;
   readonly officialSigningPolicy: IOfficialSigningPolicy;
   readonly resultPublicationRepository: IResultPublicationRepository;
-  readonly resultPublicationReadiness: IResultPublicationReadiness;
-  readonly resultPublicationPolicyResolver: IResultPublicationPolicyResolver;
   readonly finalResultDeclarationService: FinalResultDeclarationService;
+  readonly resultPublicationService: ResultPublicationService;
+  readonly resultBoardSnapshotService: ResultBoardSnapshotService;
   readonly irregularShotCaseRepository: IIrregularShotCaseRepository;
   readonly operationalArchiveService: OperationalArchiveService;
   readonly operationalSettingTargets: readonly OperationalSettingTarget[];

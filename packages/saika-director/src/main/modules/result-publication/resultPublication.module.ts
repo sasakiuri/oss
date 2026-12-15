@@ -2,8 +2,6 @@ import { defineModule } from '@/main/shared-infra/module/ModuleDefinition';
 import { resultPublicationContract } from '@/shared/ipc/contracts';
 
 import { ResultNoticeRegister } from './infra/ResultNoticeRegister';
-import { ResultBoardSnapshotService } from './application/ResultBoardSnapshotService';
-import { ResultPublicationService } from './application/ResultPublicationService';
 import { toResultPublicationStatusDto } from './application/ResultPublicationDto';
 import { readPublicationReviewSettings, writePublicationReviewSettings } from './application/publicationReviewSettings';
 
@@ -13,33 +11,20 @@ export const resultPublicationModule = defineModule({
     'database',
     'appConfigService',
     'ipcRouter',
-    'resultPublicationRepository',
-    'officialSigningPolicy',
     'operatorAccessService',
-    'resultPublicationReadiness',
-    'resultPublicationPolicyResolver',
     'finalResultDeclarationService',
-    'resultVerificationService',
+    'resultPublicationService',
+    'resultBoardSnapshotService',
   ],
   register({
     database,
     appConfigService,
     ipcRouter,
-    resultPublicationRepository,
-    officialSigningPolicy,
     operatorAccessService,
-    resultPublicationReadiness,
-    resultPublicationPolicyResolver,
     finalResultDeclarationService,
-    resultVerificationService,
+    resultPublicationService: service,
+    resultBoardSnapshotService: boards,
   }) {
-    const service = new ResultPublicationService(
-      resultPublicationRepository,
-      resultPublicationReadiness,
-      resultPublicationPolicyResolver,
-      officialSigningPolicy,
-    );
-    const boards = new ResultBoardSnapshotService(resultVerificationService, service, finalResultDeclarationService);
     const notices = new ResultNoticeRegister(database);
     ipcRouter.register(resultPublicationContract, {
       getNoticeRegister: async (input) => notices.read(input),
