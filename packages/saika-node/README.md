@@ -2290,9 +2290,11 @@ Run the package scripts from the repository root, for example
 - `typecheck` checks the JavaScript files that start with `// @ts-check` against the
   protocol's generated wire types (`tsconfig.json`, not strict). Add the comment to
   a file once it passes.
-- `src/roles.mjs` declares each permission's grant terms, commands and readable
-  resources, `src/routes.mjs` the HTTP routes in matching order, and
-  `src/composition.mjs` builds the stores with their collaborators.
+- `depcruise` checks the import directions between the source layers (see
+  "Source layout").
+- `src/app/roles.mjs` declares each permission's grant terms, commands and readable
+  resources, `src/http/routes.mjs` the HTTP routes in matching order, and
+  `src/app/composition.mjs` builds the stores with their collaborators.
   `tests/roles.test.mjs` and `tests/routes.test.mjs` check them against the
   protocol registries and the OpenAPI contract.
 - HTTP tests start their own Node with `startTestNode` from
@@ -2301,6 +2303,31 @@ Run the package scripts from the repository root, for example
   appointed official, a routing policy, a procedure bundle and a confirmed rule
   edition. Work directories are created under the repository's `.local/`, or under
   `SAIKA_TEST_WORKDIR` when it is set.
+
+### Source layout
+
+The top of `src/` holds the entry points: the command-line tools operators start by
+path, the worker and browser scripts, the self-hashed files (see below) and the
+modules those files import by relative path, such as `wire.mjs`,
+`procedure-validation.mjs`, `authority-registry.mjs` and `rule-manifest.mjs`. These
+paths do not change. The library modules are in layers:
+
+- `ledger/`: the ledger file format, transactions, location and writer lease.
+- `records/<area>/`: stores, procedures and archive readers by area (`cases`,
+  `evidence`, `authority`, `procedures`, `archive`, `results`, `office`, `personal`
+  and `replay`). `venue-sync/` holds the venue exchange.
+- `app/`: the roles registry, store composition, `NodeStore`, the configuration and
+  request identity.
+- `http/`: the HTTPS server and its route table.
+- `client/`: the office client used by the desk tools.
+
+`.dependency-cruiser.cjs` enforces the directions: the ledger and the office client
+import no other layer, records import neither `app/` nor `http/`, and HTTP reaches
+records through `app/`. Procedures read archived records only through
+`archive-issued-decision`, `archive-publication` and `archive-selection`, and archive
+readers do not import procedures. `.dependency-cruiser-known-violations.json` lists
+the dependencies that predate these rules; new code does not add to it. When a
+module moves, update the imports that name it instead of leaving a re-exporting file.
 
 ### Self-hashed source files
 

@@ -307,10 +307,10 @@ Common additions touch a fixed set of places:
   Never edit a published migration.
 - **Saika Node command or resource**: declare the operation in the protocol's
   `operation-registry.json` (or the kind in `resource-registry.json`), its wire
-  schema and its OpenAPI path. In `packages/saika-node/src/roles.mjs`, add the
+  schema and its OpenAPI path. In `packages/saika-node/src/app/roles.mjs`, add the
   command (its handler and, if needed, preparation and result access) or the
   resource kind (list and get) to the permission that owns it. Add a route to
-  `src/routes.mjs` only for a path other than `/commands` and
+  `src/http/routes.mjs` only for a path other than `/commands` and
   `/resources/{kind}/{id}`. `tests/roles.test.mjs` and `tests/routes.test.mjs`
   check both tables against the protocol; refresh the capability snapshot for the
   intended change.
