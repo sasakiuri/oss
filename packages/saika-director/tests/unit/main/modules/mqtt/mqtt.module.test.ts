@@ -639,6 +639,45 @@ describe('mqttModule broker transitions', () => {
     expect(settled.size).toBe(queries.length + commands.length + 1);
   });
 
+  it('waits for in-flight Final firing and reserve transfer commands before changing brokers', async () => {
+    const commands = [
+      { token: FinalFiringTransportToken, run: transportCommands.executeFinalFiring, result: 'fired' },
+      { token: TransferReserveLaneToken, run: transportCommands.transferReserveLane, result: 'transferred' },
+      { token: ResumeReserveLaneToken, run: transportCommands.resumeLaneTimer, result: { success: true, lanes: [] } },
+      { token: ResumeReserveMatchToken, run: transportCommands.resumeLaneMatch, result: { success: true, lanes: [] } },
+    ];
+    for (const { token, run, result } of commands) {
+      vi.clearAllMocks();
+      let releaseCommand!: () => void;
+      const commandBarrier = new Promise<void>((resolve) => {
+        releaseCommand = resolve;
+      });
+      run.mockImplementationOnce(async () => {
+        await commandBarrier;
+        return result;
+      });
+      const { handlers, executeCommand } = registerModule('BR60S');
+      const input = {
+        competitionId: COMPETITION_ID,
+        laneId: '44444444-4444-4444-8444-444444444444',
+        transferId: 'transfer-1',
+        grant: { remainingSeconds: 120, unlimitedSightingShots: true },
+      };
+
+      const commandRun = executeCommand(token, input);
+      await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1));
+      const changingBroker = handlers.setBrokerConfig({ mode: 'external', url: 'mqtt://broker-b:1883' });
+      for (let tick = 0; tick < 5; tick += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(disconnectDirector).not.toHaveBeenCalled();
+      expect(connectDirector).not.toHaveBeenCalled();
+
+      releaseCommand();
+      await Promise.all([commandRun, changingBroker]);
+      expect(connectDirector).toHaveBeenCalledWith('mqtt://broker-b:1883');
+    }
+  });
+
   it('waits for an in-flight competition operation before changing brokers', async () => {
     let releaseFinish!: () => void;
     const finishBarrier = new Promise<void>((resolve) => {
