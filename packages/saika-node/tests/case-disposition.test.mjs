@@ -198,7 +198,7 @@ test('venue markers catch up missed procedural revisions and roll back with a fa
   const self = { id: randomUUID(), epoch: randomUUID(), keyFingerprint: 'a'.repeat(64) };
   const peer = { id: randomUUID(), epoch: randomUUID(), keyFingerprint: 'b'.repeat(64), send: true };
   const config = { workspaceId: e.workspace, meetId: e.scope.meetId, self, peers: new Map([[peer.id, peer]]) };
-  const venue = new VenueStore(e.db, config);
+  const venue = new VenueStore(e.db, { config });
   assert.equal(venue.frontier(self), 2n);
   e.store.onCaseRevision = (marker) => venue.enqueue(marker);
   e.refer();

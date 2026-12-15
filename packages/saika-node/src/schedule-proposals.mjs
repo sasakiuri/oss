@@ -6,7 +6,7 @@ import { authorityPayloadDigest, containsScope } from './procedure-validation.mj
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 
 export class ScheduleProposals {
-  constructor(db, blobs, readOnly) {
+  constructor(db, { blobs, readOnly = false }) {
     this.db = db;
     this.blobs = blobs;
     if (!readOnly)

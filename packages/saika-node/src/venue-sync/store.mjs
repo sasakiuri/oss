@@ -17,7 +17,7 @@ export class VenueStore {
   #readRevision;
   #readFrontier;
 
-  constructor(db, config, commitDelivery = () => db.exec('COMMIT')) {
+  constructor(db, { config, commitDelivery = () => db.exec('COMMIT') }) {
     this.db = db;
     this.config = config;
     this.commitDelivery = commitDelivery;

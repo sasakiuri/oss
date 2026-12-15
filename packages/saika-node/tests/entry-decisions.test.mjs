@@ -50,17 +50,16 @@ for (const missing of [false, true])
         resultOwner: v.resultOwner,
       };
     });
-    const store = new VenueResults(
-      f.db,
-      f.blobs,
-      {
+    const store = new VenueResults(f.db, {
+      blobs: f.blobs,
+      config: {
         workspaceId,
         meetId,
         mode: 'ACTIVE',
         venueResultRegisters: [{ scopeId, scope, venues, ruleDependencies: [rule] }],
       },
-      (...args) => f.store.recordEntryApplications(...args),
-    );
+    });
+    store.onSubmission = (...args) => f.store.recordEntryApplications(...args);
     f.store.venueResults = store;
     function attach(actor, bytes, mediaType) {
       const ref = {

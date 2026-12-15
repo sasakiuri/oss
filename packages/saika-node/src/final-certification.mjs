@@ -13,7 +13,7 @@ import {
   candidateMatchesPublication,
   resultIssueFormats,
 } from './procedure-validation.mjs';
-import { postingForCertification } from './publication-posting.mjs';
+import { postingForCertification, recordPublicationPosting } from './publication-posting.mjs';
 import { publicationStatusResponse } from './publication-source.mjs';
 import { candidateChunks } from './result-candidates.mjs';
 import { checkResultCases, reviewCases } from './result-case-review.mjs';
@@ -50,10 +50,12 @@ function validGrant(grants, pin, permission, now) {
 
 export class FinalCertification {
   #currentPublications;
+  /** The collaborators that certification and postings read. */
+  #inputs;
 
-  constructor(store, db, readOnly) {
-    this.store = store;
+  constructor(db, { config, candidates, venueResults, coverage, blobs, entries, readOnly = false }) {
     this.db = db;
+    this.#inputs = { db, config, candidates, venueResults, coverage, blobs, entries };
     if (!readOnly) {
       db.exec(`CREATE TABLE IF NOT EXISTS candidate_approvals(workspace TEXT NOT NULL,scope TEXT NOT NULL,
         id TEXT NOT NULL, candidate TEXT NOT NULL, record TEXT NOT NULL, command BLOB NOT NULL,
@@ -82,12 +84,16 @@ export class FinalCertification {
     this.available = hasTable(db, 'final_certifications');
   }
 
+  recordPosting(actor, cmd) {
+    return recordPublicationPosting(this.#inputs, actor, cmd);
+  }
+
   checkGrant(actor, grants) {
     check(validGrant(grants, actor, actor.permission, Date.now()), 'RESULT_GRANT_CHANGED', 403);
   }
 
   assigned(actor) {
-    const { venueResults, coverage } = this.store;
+    const { venueResults, coverage } = this.#inputs;
     return (
       official(actor) &&
       venueResults.assigned(actor, actor.scopeId) &&
@@ -164,7 +170,7 @@ export class FinalCertification {
     );
     const { workspaceId, scopeId, scopeDigest, personId, principalId, grantId, grantDigest } = actor;
     const coverage = cut.receipt.coverageId;
-    const current = this.store.candidates.currentInput(actor, scopeId, cut.purpose, coverage);
+    const current = this.#inputs.candidates.currentInput(actor, scopeId, cut.purpose, coverage);
     check(
       current.cut.cutDigest === cut.cutDigest && current.dependencyRevision === candidate.dependencyRevision,
       'CANDIDATE_DEPENDENCIES_CHANGED',
@@ -176,7 +182,7 @@ export class FinalCertification {
       )
       .get(workspaceId, scopeId).revision;
     check(revision === candidate.expectedPublicationRevision, 'PUBLICATION_REVISION_CHANGED');
-    const scope = this.store.venueResults.plans.get(scopeId).scope;
+    const scope = this.#inputs.venueResults.plans.get(scopeId).scope;
     if (cmd.operation === 'ApproveCandidate') {
       const now = Date.now();
       check(validGrant(grants, actor, 'result-reviewer', now), 'REVIEWER_GRANT_CHANGED', 403);
@@ -208,9 +214,9 @@ export class FinalCertification {
     check(cmd.targetId === candidate.plannedPublicationId, 'PUBLICATION_RESERVATION_MISMATCH');
     check(cmd.payload.expectedPublicationRevision === revision, 'PUBLICATION_REVISION_CHANGED');
     check(cmd.payload.caseCoverageId === coverage, 'RECEIPT_COVERAGE_CHANGED');
-    if (this.store.config.directorPublicationSource) {
+    if (this.#inputs.config.directorPublicationSource) {
       try {
-        publicationStatusResponse(this.store.config.directorPublicationSource, actor.meetId, cmd.targetId);
+        publicationStatusResponse(this.#inputs.config.directorPublicationSource, actor.meetId, cmd.targetId);
         throw new ApiError(409, 'PUBLICATION_ID_CONFLICT');
       } catch (error) {
         if (error.code !== 'NOT_FOUND') throw error;
@@ -244,7 +250,7 @@ export class FinalCertification {
     const approvals = this.approvals(actor, candidate, scope, resultRelease.profile, grants, now);
     const format = resultIssueFormats[cmd.operation];
     const postingNoticeId =
-      cmd.operation === 'CertifyFinalResults' ? postingForCertification(this.store, actor, cut, now) : null;
+      cmd.operation === 'CertifyFinalResults' ? postingForCertification(this.#inputs, actor, cut, now) : null;
     const receipt = validateRecord(format.schema, {
       ...(postingNoticeId && { postingNoticeId }),
       ...(cmd.operation === 'IssuePreliminaryResults' && { publicationPurpose: cut.purpose }),
@@ -296,7 +302,7 @@ export class FinalCertification {
         pin.evidenceRefs.some((ref) => ref.digest === upload.digest),
       'CERTIFICATION_EVIDENCE_REQUIRED',
     );
-    const file = this.store.blobs.content(workspaceId, principalId, upload.digest, scope, mediaType);
+    const file = this.#inputs.blobs.content(workspaceId, principalId, upload.digest, scope, mediaType);
     check(file.size <= 262144, 'CERTIFICATION_EVIDENCE_INVALID');
     const bytes = Buffer.concat([...file.chunks]);
     check('sha256:' + createHash('sha256').update(bytes).digest('hex') === upload.digest, 'STORAGE_FAULT', 503);
@@ -316,7 +322,7 @@ export class FinalCertification {
     for (const a of pin.verifierAttestations)
       for (const ref of a.evidenceRefs) {
         check(ref.digest !== upload.digest, 'CERTIFICATION_EVIDENCE_REQUIRED');
-        this.store.blobs.content(workspaceId, principalId, ref.digest, scope);
+        this.#inputs.blobs.content(workspaceId, principalId, ref.digest, scope);
       }
     return upload.digest;
   }
@@ -373,8 +379,8 @@ export class FinalCertification {
       const cut = JSON.parse(r.cut);
       let changed;
       if (caseChanged) {
-        const plan = this.store.venueResults.plans.get(r.scope);
-        changed = !plan || reviewCases(this.store, actor.workspaceId, plan.scope).digest !== cut.caseReview.digest;
+        const plan = this.#inputs.venueResults.plans.get(r.scope);
+        changed = !plan || reviewCases(this.#inputs, actor.workspaceId, plan.scope).digest !== cut.caseReview.digest;
       } else if (cmd.operation === 'ConfirmRuleManifest') {
         const ruleId = cmd.payload.manifest.manifestId;
         const dep = JSON.parse(r.dependencies).find((dep) => dep.kind === 'RULE' && dep.id === ruleId);

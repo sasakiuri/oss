@@ -85,8 +85,14 @@ function registers(db, blobs, config) {
 }
 
 export class VenueResults {
-  constructor(db, blobs, config, onSubmission) {
-    this.onSubmission = onSubmission;
+  /**
+   * Runs in the filing transaction after a venue submission is recorded, with the edition, its entries and the
+   * actor. The composition connects the stores that follow venue results.
+   * @type {((edition: any, entries: any, actor: any) => void) | undefined}
+   */
+  onSubmission;
+
+  constructor(db, { blobs, config }) {
     this.db = db;
     this.blobs = blobs;
     this.config = config;

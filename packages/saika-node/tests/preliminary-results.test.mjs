@@ -15,7 +15,7 @@ test('preliminary review distinguishes protests, pending decision application an
   const workspace = randomUUID(),
     meetId = randomUUID();
   const scope = { meetId, coverage: 'EVENTS', eventIds: [randomUUID()], roundIds: [], cellIds: [], attemptIds: [] };
-  const store = { db, entries: { project: (_workspace, receipt) => receipt } };
+  const store = { db, entries: { project: (_workspace, receipt) => receipt }, venueResults: undefined };
   function filing(caseKind, lifecycle, targetScope = scope, decisionHeadId = null) {
     const caseId = randomUUID();
     const record = {

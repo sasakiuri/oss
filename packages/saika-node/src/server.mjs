@@ -2,7 +2,6 @@
 import { createServer } from 'node:https';
 
 import { identify } from './auth.mjs';
-import { bindServiceIdentity } from './ledger-format.mjs';
 import { json, matchRoute } from './routes.mjs';
 import { ApiError, problem, readCommand } from './wire.mjs';
 
@@ -63,7 +62,7 @@ export function createNodeServer(config, tls, store) {
       }
     },
   );
-  bindServiceIdentity(store.db, config, tls.cert);
+  store.bindServiceIdentity(tls.cert);
   server.requestTimeout = 30000;
   server.headersTimeout = 15000;
   return server;

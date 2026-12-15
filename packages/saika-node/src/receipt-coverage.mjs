@@ -43,7 +43,7 @@ function registers(config) {
 }
 
 export class ReceiptCoverage {
-  constructor(db, blobs, config) {
+  constructor(db, { blobs, config }) {
     this.db = db;
     this.blobs = blobs;
     this.config = config;

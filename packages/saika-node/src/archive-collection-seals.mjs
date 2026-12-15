@@ -14,9 +14,9 @@ const sealType = 'application/vnd.saika.capture-seal+json';
 const notFound = () => new ApiError(404, 'NOT_FOUND');
 
 export class ArchivedCollectionSeals {
-  constructor(db, venues, readOnly) {
+  constructor(db, { venueResults, readOnly = false }) {
     this.db = db;
-    this.venues = venues;
+    this.venues = venueResults;
     if (!readOnly) {
       db.exec(`CREATE TABLE IF NOT EXISTS archived_collection_seals (
         workspace TEXT NOT NULL, id TEXT NOT NULL, plan TEXT NOT NULL, segment TEXT NOT NULL,

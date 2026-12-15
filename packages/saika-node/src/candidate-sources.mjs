@@ -13,19 +13,23 @@ const reviewable = new Set([
   'PUBLICATION_ENGINE_NOT_ADOPTED',
 ]);
 
-export function candidateSources(store, actor, scopeId, purpose, caseCoverageId, pendingProtests) {
-  const { db, venueResults } = store;
+/**
+ * The venue results and receipt coverage a candidate for the scope would be built from, read in one snapshot.
+ * @param {{ db: any, config: any, coverage: any, venueResults: any, archivedInputs: any, entries: any }} results
+ */
+export function candidateSources(results, actor, scopeId, purpose, caseCoverageId, pendingProtests) {
+  const { db, config, venueResults } = results;
   if (
     !['candidate-preparer', 'result-reviewer', 'result-publisher'].includes(actor.permission) ||
     !venueResults.assigned(actor, scopeId)
   )
     throw new ApiError(404, 'NOT_FOUND');
-  if (store.config.mode !== 'ACTIVE') throw new ApiError(503, 'VENUE_RESULTS_UNAVAILABLE');
-  return readSnapshot(db, () => currentSources(store, actor, scopeId, purpose, caseCoverageId, pendingProtests));
+  if (config.mode !== 'ACTIVE') throw new ApiError(503, 'VENUE_RESULTS_UNAVAILABLE');
+  return readSnapshot(db, () => currentSources(results, actor, scopeId, purpose, caseCoverageId, pendingProtests));
 }
 
-function currentSources(store, actor, scopeId, purpose, caseCoverageId, pendingProtests) {
-  const { db, coverage, venueResults } = store;
+function currentSources(results, actor, scopeId, purpose, caseCoverageId, pendingProtests) {
+  const { db, coverage, venueResults, archivedInputs } = results;
   const receipt = coverage.candidateInput(actor, scopeId, caseCoverageId);
   const plan = venueResults.plans.get(scopeId);
   let procedure = null,
@@ -39,7 +43,7 @@ function currentSources(store, actor, scopeId, purpose, caseCoverageId, pendingP
   const count = db.prepare('SELECT count(*) AS n FROM venue_result_members WHERE workspace=? AND submission=?');
   const submissions = [],
     sources = [];
-  const pendingVenues = store.archivedInputs.pendingVenues(actor.workspaceId, scopeId);
+  const pendingVenues = archivedInputs.pendingVenues(actor.workspaceId, scopeId);
   for (const venueId of plan.orderedVenues) {
     const venue = plan.byVenue.get(venueId);
     const { record, current, ruleStatus } = venueResults.currentHead(actor, plan, venue);
@@ -53,7 +57,7 @@ function currentSources(store, actor, scopeId, purpose, caseCoverageId, pendingP
       if (record.unresolvedCaseCount !== '0') {
         if (purpose === 'PRELIMINARY_RESULTS' && procedure?.allowAnnotatedUnresolvedProtests && !pendingProtests) {
           pendingProtests = new Set();
-          reviewCases(store, actor.workspaceId, plan.scope, pendingProtests);
+          reviewCases(results, actor.workspaceId, plan.scope, pendingProtests);
         }
         if (
           !procedure?.allowAnnotatedUnresolvedProtests ||

@@ -12,7 +12,7 @@ import { authorityPayloadDigest } from '../src/procedure-validation.mjs';
 test('final approval counts current grant generations and different people and accounts under the adopted profile', (t) => {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
-  const service = new FinalCertification({}, db, false),
+  const service = new FinalCertification(db, /** @type {any} */ ({})),
     workspaceId = randomUUID(),
     scopeId = randomUUID(),
     meetId = randomUUID();
