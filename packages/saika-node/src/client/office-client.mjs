@@ -1,16 +1,12 @@
 // SPDX-License-Identifier: MIT
 import { createHash, X509Certificate } from 'node:crypto';
 import { constants } from 'node:fs';
-import { open, readFile } from 'node:fs/promises';
+import { open } from 'node:fs/promises';
 import { request } from 'node:https';
-import { dirname, resolve } from 'node:path';
 
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
-import {
-  checkClientCertificateTime,
-  peerCertificateTimeProblem,
-  serverIdentityOptions,
-} from '@sasakiuri/saika-protocol/v3-node/tls-identity';
+import { nodeRequestOptions, readNodeCredentials } from '@sasakiuri/saika-protocol/v3-node/node-credentials';
+import { checkClientCertificateTime, peerCertificateTimeProblem } from '@sasakiuri/saika-protocol/v3-node/tls-identity';
 
 import { validateRecord, wireRecordLimit } from '../wire.mjs';
 
@@ -54,15 +50,9 @@ export async function openOfficeClient(filename) {
   const origin = new URL(config.origin);
   if (origin.protocol !== 'https:' || origin.href !== origin.origin + '/') throw new Error('Expected an HTTPS origin.');
   for (const field of ['workspaceId', 'meetId', 'principalId']) validateRecord('Id', config[field]);
-  const identity = serverIdentityOptions(config.serverPublicKeySha256);
-  const [ca, cert, key, bearer] = await Promise.all(
-    ['caFile', 'certificateFile', 'keyFile', 'bearerTokenFile'].map((field) =>
-      readFile(resolve(dirname(filename), config[field])),
-    ),
-  );
-  const clientCertificate = new X509Certificate(cert);
-  const token = bearer.toString('utf8').trim();
-  if (!/^[A-Za-z0-9._~-]{32,512}$/.test(token)) throw new Error('Invalid local bearer credential.');
+  const credentials = await readNodeCredentials(filename, config);
+  const requestOptions = nodeRequestOptions(credentials, config);
+  const clientCertificate = new X509Certificate(credentials.cert);
 
   async function exchange(
     path,
@@ -71,14 +61,8 @@ export async function openOfficeClient(filename) {
     checkClientCertificateTime(clientCertificate);
     const req = request(new URL('/api/v3/' + path, origin), {
       method,
-      ca,
-      cert,
-      key,
-      agent: false,
-      minVersion: 'TLSv1.2',
-      rejectUnauthorized: true,
-      ...identity,
-      headers: { authorization: 'Bearer ' + token, 'If-Saika-Principal': config.principalId, ...headers },
+      ...requestOptions,
+      headers: { ...requestOptions.headers, ...headers },
     });
     req.setTimeout(30000, () => req.destroy(new Error('The connection to the Node timed out.')));
     const res = await new Promise((resolveResponse, reject) => {
