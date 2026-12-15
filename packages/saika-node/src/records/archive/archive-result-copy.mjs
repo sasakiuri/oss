@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // @ts-check
+// Reads local printed copies and venue returns, not a ledger (archive.mjs inspect-result and inspect-return).
 import { createHash } from 'node:crypto';
 import { closeSync, constants, fstatSync, openSync, readSync } from 'node:fs';
 

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 // @ts-check
+// Reads an issued decision on a verified archive snapshot or on the live ledger, for the archive readers and for live
+// commands that rely on an issued ruling.
 import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs';
 import { RecordIntegrityError, validateRecord } from '../../wire.mjs';
 import { isCurrentDecision, latestCaseChange, procedureRecord } from '../cases/procedure-records.mjs';

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 // @ts-check
+// The selection draft runs on a verified archive snapshot and on the live ledger (advancement); the selection checks
+// run on snapshots (archive.mjs).
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 

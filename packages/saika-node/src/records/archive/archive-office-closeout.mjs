@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+// The office inventory runs on a verified archive snapshot (office-closeout.mjs) and on the live ledger when a meet
+// closure is recorded.
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';

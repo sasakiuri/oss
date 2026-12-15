@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// Runs on a verified archive snapshot (archive.mjs assessment-papers).
 import schema from '@sasakiuri/saika-protocol/v3/contracts/wire.schema.json' with { type: 'json' };
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 

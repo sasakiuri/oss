@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // @ts-check
+// Pure comparison of filed team papers under two issued editions (archive.mjs compare-ranking-papers).
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 
