@@ -22,9 +22,10 @@ import signatureVector from '@sasakiuri/saika-protocol/v3/contracts/venue-signat
 import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 
 import { NodeStore } from '../src/app/node-store.mjs';
-import { compareVenueOrigin, createArchive, restoreArchive, verifyArchive } from '../src/archive.mjs';
 import { startNode } from '../src/main.mjs';
 import { receiptScopeKey } from '../src/procedure-validation.mjs';
+import { createArchive, restoreArchive, verifyArchive } from '../src/records/archive/archive-snapshot.mjs';
+import { compareVenueOrigin } from '../src/records/archive/archive-venue-origin.mjs';
 import { operateWitness } from '../src/venue-authority-witness.mjs';
 import { VenueExchange } from '../src/venue-sync/exchange.mjs';
 import { startVenueSync } from '../src/venue-sync/service.mjs';
@@ -1021,8 +1022,11 @@ test('independent archive checkpoints reveal simultaneous rollback of two venue 
     const digest = manifest.file.sha256;
     assert.notEqual(digest, earlier[index].file.sha256);
     assert.deepEqual(await verifyArchive(stale), earlier[index]);
-    await assert.rejects(restoreArchive(stale, join(f.dir, 'standby' + index), digest), /expected archive digest/i);
-    assert.deepEqual(await verifyArchive(join(f.dir, 'current' + index), digest), manifest);
+    await assert.rejects(
+      restoreArchive(stale, join(f.dir, 'standby' + index), { sha256: digest }),
+      /expected archive digest/i,
+    );
+    assert.deepEqual(await verifyArchive(join(f.dir, 'current' + index), { sha256: digest }), manifest);
   }
 });
 
@@ -1528,15 +1532,13 @@ test('compares a rolled-back office sender with independently received case mark
   laterNetwork.pop('receipt');
   const peerPin = (await createArchive(f.configs[1].database, peer)).file.sha256;
   await createArchive(f.configs[0].database, later);
-  const check = (a, b, origin = f.A.id, epoch = f.A.epoch, leftPin, rightPin) =>
-    compareVenueOrigin(a, b, origin, epoch, leftPin, rightPin);
+  const check = (a, b, nodeId = f.A.id, epoch = f.A.epoch, senderSha256, receiverSha256) =>
+    compareVenueOrigin(a, b, { nodeId, epoch, senderSha256, receiverSha256 });
   const result = await check(sender, peer, f.A.id, f.A.epoch, oldPin, peerPin);
-  const verified = await compareVenueOrigin(later, peer, f.A.id, f.A.epoch, undefined, peerPin, f.A.publicKey);
+  const origin = { nodeId: f.A.id, epoch: f.A.epoch, receiverSha256: peerPin };
+  const verified = await compareVenueOrigin(later, peer, { ...origin, publicKey: f.A.publicKey });
   assert.equal(verified.receiver.verifiedReceivedMarkers, '2');
-  await assert.rejects(
-    compareVenueOrigin(later, peer, f.A.id, f.A.epoch, undefined, peerPin, f.B.publicKey),
-    /signing key/i,
-  );
+  await assert.rejects(compareVenueOrigin(later, peer, { ...origin, publicKey: f.B.publicKey }), /signing key/i);
   assert.equal(result.state, 'RECEIVER_HAS_LATER_MARKERS');
   assert.equal(result.commonThrough, '1');
   assert.deepEqual(result.remaining, { first: '2', last: '2' });
@@ -1569,7 +1571,7 @@ test('reports gaps and conflicting histories without assuming that matching sequ
   const snapshot = async (name) => {
     const destination = join(f.dir, name);
     await createArchive(f.configs[1].database, destination);
-    return compareVenueOrigin(source, destination, f.A.id, f.A.epoch);
+    return compareVenueOrigin(source, destination, { nodeId: f.A.id, epoch: f.A.epoch });
   };
   const gap = await snapshot('gap');
   assert.equal(gap.state, 'INCOMPLETE_SEQUENCE');

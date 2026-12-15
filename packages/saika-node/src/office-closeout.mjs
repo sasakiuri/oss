@@ -5,8 +5,8 @@ import { parseArgs } from 'node:util';
 import { canonicalWireValue, parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { runCli } from './app/cli.mjs';
-import { inspectMeetDispositions, inspectOfficeCloseout } from './archive.mjs';
 import { readLocalRecord } from './client/office-client.mjs';
+import { inspectMeetDispositions, inspectOfficeCloseout } from './records/archive/archive-office-closeout.mjs';
 import { decodeSignature, encodeSignature, verifySignature } from './records/evidence/signed-statement.mjs';
 
 function signingBytes(statement) {
@@ -72,13 +72,11 @@ runCli(import.meta.url, async () => {
   if (action === 'handovers') {
     console.log(JSON.stringify(await inspectMeetDispositions(values.archive, values.sha256, ids), null, 2));
   } else {
-    const statement = await inspectOfficeCloseout(
-      values.archive,
-      values.sha256,
-      values.original,
-      values['field-register'],
-      values['for-meet'] ? ids : undefined,
-    );
+    const statement = await inspectOfficeCloseout(values.archive, values.sha256, {
+      originals: values.original,
+      fieldRegisterDigest: values['field-register'],
+      dispositionIds: values['for-meet'] ? ids : undefined,
+    });
     const pem = await readLocalRecord(values.key);
     if (action === 'sign') {
       const signed = signOfficeCloseout(statement, createPrivateKey(pem));

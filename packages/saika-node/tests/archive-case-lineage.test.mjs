@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
 
 import { NodeStore } from '../src/app/node-store.mjs';
-import { createArchive, restoreArchive, verifyArchive } from '../src/archive.mjs';
+import { createArchive, restoreArchive, verifyArchive } from '../src/records/archive/archive-snapshot.mjs';
 
 import { testDirectory } from './support/work-dir.mjs';
 
@@ -136,12 +136,12 @@ test('compares docket revisions from different writer epochs and identifies the 
     incomplete.close();
   }
   const recovery = join(dir, 'inspected-left');
-  const reconstructed = await restoreArchive(a.path, recovery, a.digest);
+  const reconstructed = await restoreArchive(a.path, recovery, { sha256: a.digest });
   assert.equal(reconstructed.state, 'RECOVERY_HOLD');
   assert.throws(
     () => new NodeStore({ ...config, database: join(recovery, 'recovery', 'ledger.sqlite3') }),
     /recovery mode/,
   );
-  assert.equal((await verifyArchive(a.path, a.digest)).file.sha256, a.digest);
-  assert.equal((await verifyArchive(b.path, b.digest)).file.sha256, b.digest);
+  assert.equal((await verifyArchive(a.path, { sha256: a.digest })).file.sha256, a.digest);
+  assert.equal((await verifyArchive(b.path, { sha256: b.digest })).file.sha256, b.digest);
 });

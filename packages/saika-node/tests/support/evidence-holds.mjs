@@ -8,9 +8,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
-import { createArchive, verifyArchive } from '../../src/archive.mjs';
 import { authorityPayloadDigest } from '../../src/procedure-validation.mjs';
 import { receiptEvidence } from '../../src/receipt-evidence.mjs';
+import { createArchive, verifyArchive } from '../../src/records/archive/archive-snapshot.mjs';
 import { BlobStore } from '../../src/records/evidence/blob-store.mjs';
 
 export async function verifyEvidenceHolds({
@@ -346,7 +346,7 @@ export async function verifyEvidenceHolds({
   assert.equal((await call('GET', blobPath + uploadId)).body.state, 'VERIFIED');
   saveGrants(custodian);
   assert.deepEqual((await call('GET', prefixPath)).body, prefix);
-  const preserved = await verifyArchive(cut, manifest.file.sha256);
+  const preserved = await verifyArchive(cut, { sha256: manifest.file.sha256 });
   assert.equal(preserved.state, 'COMPLETE');
   const copy = new DatabaseSync(join(cut, 'snapshot', 'ledger.sqlite3'), { readOnly: true });
   try {

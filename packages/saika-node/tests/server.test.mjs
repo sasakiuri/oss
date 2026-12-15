@@ -20,9 +20,9 @@ import { fileURLToPath } from 'node:url';
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
 
 import { NodeStore } from '../src/app/node-store.mjs';
-import { createArchive, restoreArchive, verifyArchive } from '../src/archive.mjs';
 import { startNode } from '../src/main.mjs';
 import { authorityPayloadDigest } from '../src/procedure-validation.mjs';
+import { createArchive, restoreArchive, verifyArchive } from '../src/records/archive/archive-snapshot.mjs';
 
 import { verifyAthleteAppointment } from './support/athlete-appointment.mjs';
 import { verifyDelegations } from './support/delegations.mjs';
@@ -422,10 +422,10 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
       }
       const backup = join(dir, 'successor-backup');
       const copy = await createArchive(file, backup);
-      const checked = await verifyArchive(backup, copy.file.sha256, [original, successor]);
+      const checked = await verifyArchive(backup, { sha256: copy.file.sha256, decisions: [original, successor] });
       assert.deepEqual(checked.verifiedDecisions, [original.decisionId, successor.decisionId]);
       await assert.rejects(
-        verifyArchive(backup, copy.file.sha256, [{ ...successor, decisionRevision: '1' }]),
+        verifyArchive(backup, { sha256: copy.file.sha256, decisions: [{ ...successor, decisionRevision: '1' }] }),
         /Expected decision is missing/,
       );
     });
@@ -579,7 +579,7 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
     const oldBackup = join(dir, 'old-backup'),
       oldRestore = join(dir, 'old-restore');
     const oldManifest = await createArchive(legacy, oldBackup);
-    await restoreArchive(oldBackup, oldRestore, oldManifest.file.sha256);
+    await restoreArchive(oldBackup, oldRestore, { sha256: oldManifest.file.sha256 });
     config.database = join(oldRestore, 'recovery', 'ledger.sqlite3');
     await assert.rejects(start('RECOVERY'), /no active service identity history/);
     config.recoverySourceIdentity = {

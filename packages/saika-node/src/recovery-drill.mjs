@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path';
 
 import { runCli } from './app/cli.mjs';
 import { NodeStore } from './app/node-store.mjs';
-import { createArchive, restoreArchive, verifyArchive } from './archive.mjs';
+import { createArchive, restoreArchive, verifyArchive } from './records/archive/archive-snapshot.mjs';
 
 async function rehearse(directory) {
   await mkdir(directory, { mode: 0o700 });
@@ -45,8 +45,8 @@ async function rehearse(directory) {
     ledger.close();
   }
   const archiveSha256 = archive.file.sha256;
-  await verifyArchive(backup, archiveSha256);
-  const receipt = await restoreArchive(backup, restored, archiveSha256);
+  await verifyArchive(backup, { sha256: archiveSha256 });
+  const receipt = await restoreArchive(backup, restored, { sha256: archiveSha256 });
   assert.equal(receipt.state, 'RECOVERY_HOLD');
   const inspection = new NodeStore({
     ...identity,
