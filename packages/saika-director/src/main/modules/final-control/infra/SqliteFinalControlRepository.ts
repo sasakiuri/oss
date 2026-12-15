@@ -1,5 +1,7 @@
 import type Database from 'better-sqlite3';
 import type { FinalControlDecisionDto } from '@/shared/ipc/contracts';
+import { selectGroupedBy } from '@/main/infrastructure/database/selectGroupedBy';
+import { finalControlDecisionState } from '../domain/FinalControlDecisionState';
 import type { FinalControlEntryInput, IFinalControlRepository } from '../domain/IFinalControlRepository';
 
 interface DecisionRow {
@@ -78,49 +80,44 @@ export class SqliteFinalControlRepository implements IFinalControlRepository {
   }
 
   private hydrate(decisions: DecisionRow[]): FinalControlDecisionDto[] {
-    if (decisions.length === 0) return [];
-    const placeholders = decisions.map(() => '?').join(', ');
-    const entries = this.db
-      .prepare(`SELECT * FROM final_control_entries WHERE decision_id IN (${placeholders}) ORDER BY recorded_at, rowid`)
-      .all(...decisions.map((decision) => decision.id)) as EntryRow[];
-    const entriesByDecision = new Map<string, EntryRow[]>();
-    for (const entry of entries) {
-      const group = entriesByDecision.get(entry.decision_id) ?? [];
-      group.push(entry);
-      entriesByDecision.set(entry.decision_id, group);
-    }
-    return decisions.map((row) => {
-      const history = entriesByDecision.get(row.id) ?? [];
-      const attempts = history
-        .filter((entry) => entry.entry_type === 'COMMAND_RESULT')
-        .map((entry) => ({
-          id: entry.id,
-          commandId: entry.command_id!,
-          status: entry.command_status!,
-          statement: entry.statement,
-          officialName: entry.official_name,
-          recordedAt: entry.recorded_at,
-        }));
-      return {
-        id: row.id,
-        competitionId: row.competition_id,
-        eventId: row.event_id,
-        competitionTypeId: row.competition_type_id,
-        participantCount: row.participant_count,
-        afterShot: row.after_shot,
-        rank: row.rank,
-        selectedLaneId: row.selected_lane_id,
-        scoreSnapshot: JSON.parse(row.score_snapshot_json) as FinalControlDecisionDto['scoreSnapshot'],
-        tiedLaneIds: JSON.parse(row.tied_lane_ids_json) as string[],
-        resolution: row.resolution,
-        resolutionStatement: row.resolution_statement,
-        officialName: row.official_name,
-        ruleReference: row.rule_reference,
-        recordedAt: row.recorded_at,
-        voided: history.some((entry) => entry.entry_type === 'VOID'),
-        commandCompleted: attempts.some((entry) => entry.status === 'DONE'),
-        commandAttempts: attempts,
-      };
-    });
+    const entries = selectGroupedBy(
+      this.db,
+      decisions.map((decision) => decision.id),
+      (placeholders) =>
+        `SELECT * FROM final_control_entries WHERE decision_id IN (${placeholders}) ORDER BY recorded_at, rowid`,
+      (row: EntryRow) => row.decision_id,
+      toEntry,
+    );
+    return decisions.map((row) => ({
+      id: row.id,
+      competitionId: row.competition_id,
+      eventId: row.event_id,
+      competitionTypeId: row.competition_type_id,
+      participantCount: row.participant_count,
+      afterShot: row.after_shot,
+      rank: row.rank,
+      selectedLaneId: row.selected_lane_id,
+      scoreSnapshot: JSON.parse(row.score_snapshot_json) as FinalControlDecisionDto['scoreSnapshot'],
+      tiedLaneIds: JSON.parse(row.tied_lane_ids_json) as string[],
+      resolution: row.resolution,
+      resolutionStatement: row.resolution_statement,
+      officialName: row.official_name,
+      ruleReference: row.rule_reference,
+      recordedAt: row.recorded_at,
+      ...finalControlDecisionState(entries.get(row.id) ?? []),
+    }));
   }
+}
+
+function toEntry(row: EntryRow): FinalControlEntryInput {
+  return {
+    id: row.id,
+    decisionId: row.decision_id,
+    entryType: row.entry_type,
+    commandId: row.command_id,
+    commandStatus: row.command_status,
+    statement: row.statement,
+    officialName: row.official_name,
+    recordedAt: row.recorded_at,
+  };
 }
