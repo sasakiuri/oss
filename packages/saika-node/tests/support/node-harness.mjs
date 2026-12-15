@@ -12,7 +12,8 @@
 // `call` sends one mutual-TLS request and returns `{ status, body }` (JSON bodies parsed, other bodies as a
 // Buffer, and upload state headers as `headers`). The configuration is a mutable object: change a field and
 // call `start(mode)` or `restart()` to apply it. `client` selects the client certificate directory and bearer
-// token. `meetingWorld` (support/meeting-world.mjs) adds an adopted rule edition with appointed officials.
+// token. `meetingWorld` (support/meeting-world.mjs) adds an adopted rule edition with appointed officials;
+// `inspectRestored` (support/restored-host.mjs) serves a restored copy of the ledger for read-only inspection.
 import { randomBytes, randomUUID, createHash, X509Certificate } from 'node:crypto';
 import { once } from 'node:events';
 import { readFileSync, writeFileSync } from 'node:fs';
