@@ -130,6 +130,7 @@ describe('Operator access', { timeout: 30_000 }, () => {
         'resultsBooks.getWorkspace',
         'resultsBooks.reviewAward',
         'resultPublication.getNoticeRegister',
+        'vista.getSettings',
       ]),
     );
   });

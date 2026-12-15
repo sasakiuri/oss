@@ -322,5 +322,5 @@ unified-lane-control.getScoreSheets query NONE -
 updater.checkForUpdates command WHEN_REQUIRED ADMIN
 updater.getUpdateState query NONE -
 updater.quitAndInstall command WHEN_REQUIRED ADMIN
-vista.getSettings query NONE -
+vista.getSettings query WHEN_REQUIRED ADMIN
 vista.setSettings command WHEN_REQUIRED ADMIN
