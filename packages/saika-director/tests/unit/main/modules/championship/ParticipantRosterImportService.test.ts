@@ -2,11 +2,12 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import type Database from 'better-sqlite3';
-import { ParticipantRosterImport } from '@/main/modules/championship/infra/ParticipantRosterImport';
+import { ParticipantRosterImportService } from '@/main/modules/championship/application/ParticipantRosterImportService';
+import { SqliteParticipantRosterRepository } from '@/main/modules/championship/infra/SqliteParticipantRosterRepository';
 import { migratedDatabase, seedChampionship, seedEvent, seedParticipant } from '../../../../helpers/database';
 
 let db: Database.Database;
-let desk: ParticipantRosterImport;
+let desk: ParticipantRosterImportService;
 const eventId = randomUUID();
 const otherEvent = randomUUID();
 const csv =
@@ -24,7 +25,7 @@ beforeEach(() => {
       round: 'Qualification',
       sort_order: 0,
     });
-  desk = new ParticipantRosterImport(db);
+  desk = new ParticipantRosterImportService(new SqliteParticipantRosterRepository(db));
 });
 afterEach(() => db.close());
 const preview = (source: string) => desk.preview({ eventId, csv: source });
