@@ -18,12 +18,14 @@ import {
   StoredScoreCorrectionTargetSource,
 } from '@/main/modules/score-corrections/infra/StoredScoreCorrectionSources';
 import { FinalFiringScoreCorrectionCaseSource } from '@/main/modules/score-corrections/infra/FinalFiringScoreCorrectionCaseSource';
+import { SqliteAppliedScoreCorrections } from '@/main/modules/score-corrections/infra/SqliteAppliedScoreCorrections';
 import { SqliteScoreCorrectionRepository } from '@/main/modules/score-corrections/infra/SqliteScoreCorrectionRepository';
 import { TeamResultsService } from '@/main/modules/team-results';
 import { CompetitionTypeTeamTieBreakPolicyResolver } from '@/main/modules/team-results/infra/CompetitionTypeTeamTieBreakPolicyResolver';
 import { SqliteFiledTeamEntries } from '@/main/modules/team-results/infra/SqliteFiledTeamEntries';
 import { TeamRosterRequestService } from '@/main/modules/adjudication-cases';
 import { SqliteAdjudicationCaseRepository } from '@/main/modules/adjudication-cases/infra/SqliteAdjudicationCaseRepository';
+import { SqliteParticipantRosterRequests } from '@/main/modules/adjudication-cases/infra/SqliteParticipantRosterRequests';
 import { SqliteTeamRosterRequestRepository } from '@/main/modules/adjudication-cases/infra/SqliteTeamRosterRequestRepository';
 import type { ServiceRegistry } from '@/main/composition/ServiceRegistry';
 
@@ -152,6 +154,8 @@ export function createScoringServices({
     finalResultsReader,
     scoringDecisionTargetResolver,
     teamResultsService,
+    appliedScoreCorrections: new SqliteAppliedScoreCorrections(database),
+    participantRosterRequests: new SqliteParticipantRosterRequests(database),
     teamRosterRequests: new TeamRosterRequestService(
       new SqliteTeamRosterRequestRepository(database),
       new SqliteAdjudicationCaseRepository(database),

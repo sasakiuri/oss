@@ -48,6 +48,24 @@ export interface IScoreCorrectionRepository {
   withdrawal(applicationId: string): ScoreCorrectionWithdrawal | null;
   withdraw(value: ScoreCorrectionWithdrawal): void;
 }
+/** A score correction applied to one of a participant's results, and whether it was withdrawn. */
+export interface AppliedScoreCorrection {
+  readonly applicationId: string;
+  readonly caseId: string;
+  readonly decisionId: string;
+  readonly recordedAt: string;
+  readonly withdrawn: boolean;
+}
+/** The score corrections applied to a participant's results, as other workflows list them. */
+export interface IAppliedScoreCorrections {
+  /** The participant's corrections in the scope that name one of the result IDs, in filing order. */
+  applicationsFor(
+    eventId: string,
+    participantId: string,
+    scope: ResultScope,
+    resultIds: readonly string[],
+  ): AppliedScoreCorrection[];
+}
 export interface IScoreCorrectionTargetSource {
   resolve(
     resultId: string,

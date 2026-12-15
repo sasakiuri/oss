@@ -59,7 +59,14 @@ type PublicationServicesDependencies = {
   bookPublicationChanged: (championshipId: string, bookId: string) => void;
   rulePackRegistry: RulePackRegistry;
 } & Pick<ServiceRegistry, 'database'> &
-  Pick<ScoringServices, 'qualificationResultsReader' | 'observationReviewService' | 'teamResultsService'> &
+  Pick<
+    ScoringServices,
+    | 'qualificationResultsReader'
+    | 'observationReviewService'
+    | 'teamResultsService'
+    | 'appliedScoreCorrections'
+    | 'participantRosterRequests'
+  > &
   Pick<
     BackupServices,
     | 'finalVerificationSource'
@@ -118,6 +125,8 @@ export function createPublicationServices({
   qualificationMalfunctionRepository,
   finalRecoveryRepository,
   championshipOfficialLedger,
+  appliedScoreCorrections,
+  participantRosterRequests,
 }: PublicationServicesDependencies) {
   const resultVerificationService = new ResultVerificationService(
     resultVerificationRepository,
@@ -236,7 +245,7 @@ export function createPublicationServices({
   );
   const resultsBookDistributionRegister = new ResultsBookDistributionRegister(
     new SqliteResultsBookDistributionRepository(database),
-    new SqliteBookAwardReviewRecords(database),
+    new SqliteBookAwardReviewRecords(database, appliedScoreCorrections, participantRosterRequests),
     resultsBookEditionRepository,
     officialSigningPolicy,
     bookPublicationChanged,
