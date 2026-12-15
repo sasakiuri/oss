@@ -1,3 +1,5 @@
+import { matchSeriesEndShots } from '@/main/domain/roundConfig';
+import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
 import type {
   AppendMixedTeamTimeoutPayload,
   MixedTeamTimeoutDto,
@@ -9,9 +11,17 @@ import type {
   MixedTeamTimeoutRecord,
 } from '../domain/IMixedTeamTimeoutRepository';
 
+/** The live MQTT competition whose Final the timeouts belong to. */
+export interface IMixedTeamTimeoutCompetitionSource {
+  /** The competition type of the MQTT competition, or null when MQTT does not know the competition. */
+  competitionTypeOf(competitionId: string): Promise<string | null>;
+}
+
 export class MixedTeamTimeoutService {
   constructor(
     private readonly repository: IMixedTeamTimeoutRepository,
+    private readonly competitionTypes: CompetitionTypeRegistry,
+    private readonly competitions: IMixedTeamTimeoutCompetitionSource,
     private readonly now: () => Date = () => new Date(),
   ) {}
 
@@ -20,7 +30,10 @@ export class MixedTeamTimeoutService {
   }
 
   async start(input: StartMixedTeamTimeoutPayload): Promise<MixedTeamTimeoutDto> {
-    if (!isRoundBoundary(input.afterShot)) {
+    const competitionTypeId = await this.competitions.competitionTypeOf(input.competitionId);
+    if (!competitionTypeId) throw new Error(`MQTT competition not found: ${input.competitionId}`);
+    // A round of the Final ends with each match series of the course of fire.
+    if (!matchSeriesEndShots(this.competitionTypes.get(competitionTypeId)).includes(input.afterShot)) {
       throw new Error('A Mixed Team timeout must start immediately after a completed Final round');
     }
     const courtesyTeamIds = [...new Set(input.courtesyTeamIds.map((id) => id.trim()))];
@@ -108,9 +121,6 @@ export class MixedTeamTimeoutService {
   }
 }
 
-function isRoundBoundary(afterShot: number): boolean {
-  return (afterShot <= 15 && afterShot % 5 === 0) || (afterShot >= 16 && afterShot <= 24);
-}
 function entry(session: MixedTeamTimeoutRecord, type: MixedTeamTimeoutEntryRecord['entryType']) {
   return session.entries.find((candidate) => candidate.entryType === type) ?? null;
 }
