@@ -185,6 +185,7 @@ describe('stored JSON documents', () => {
     }
 
     // A change here changes a stored format: review it, add a migration if old rows need one, then run `vitest -u`.
-    await expect(`${JSON.stringify(pinned, null, 2)}\n`).toMatchFileSnapshot('./stored-documents.json');
+    const lines = Object.entries(pinned).flatMap(([table, rows]) => rows.map((row) => `${table} ${row}`));
+    await expect(`${lines.join('\n')}\n`).toMatchFileSnapshot('./stored-documents.txt');
   });
 });
