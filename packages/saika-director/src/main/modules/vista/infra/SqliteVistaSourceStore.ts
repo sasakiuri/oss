@@ -4,6 +4,7 @@ import type Database from 'better-sqlite3';
 import type { SavedSource } from '../application/VistaSourceModel';
 import type {
   IVistaSourceStore,
+  SavedSourceRow,
   VistaLinkedResult,
   VistaParticipantRecord,
   VistaSourceRow,
@@ -27,6 +28,15 @@ export class SqliteVistaSourceStore implements IVistaSourceStore {
     return (this.db.prepare('SELECT * FROM vista_competition_sources ORDER BY rowid').all() as StoredSourceRow[]).map(
       toSourceRow,
     );
+  }
+
+  sources(): SavedSourceRow[] {
+    return (
+      this.db.prepare('SELECT id, source_json FROM vista_competition_sources ORDER BY rowid').all() as {
+        id: string;
+        source_json: string;
+      }[]
+    ).map(({ id, source_json }) => ({ id, source: JSON.parse(source_json) as SavedSource }));
   }
 
   row(id: string): VistaSourceRow | null {

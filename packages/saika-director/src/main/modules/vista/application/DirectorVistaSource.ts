@@ -30,7 +30,7 @@ import {
   type SavedSource,
   type VistaOperations,
 } from './VistaSourceModel';
-import type { IVistaSourceStore, VistaLinkedResult, VistaSourceRow } from './VistaSourceStore';
+import type { IVistaSourceStore, SavedSourceRow, VistaLinkedResult, VistaSourceRow } from './VistaSourceStore';
 
 type RankingScope = 'relay' | 'event';
 
@@ -79,7 +79,7 @@ export class DirectorVistaSource {
     });
     // A persisted connection flag cannot confirm the upstream connection in a new Director process.
     this.store.transaction(() => {
-      for (const { id, source } of this.store.rows()) {
+      for (const { id, source } of this.store.sources()) {
         if (source.competition.finishedAt) continue;
         source.upstreamConnected = false;
         source.confirmedLaneIds = [];
@@ -88,19 +88,23 @@ export class DirectorVistaSource {
     });
   }
 
-  /** Synchronous event capture also retains prior competitions when physical Lanes are reused. */
+  /**
+   * Synchronous event capture also retains prior competitions when physical Lanes are reused. The saved
+   * sources are read once per observation and kept in step with every write it makes.
+   */
   observe(snapshot: MqttControlSnapshotDto): void {
     this.store.transaction(() => {
-      this.disconnectUnreportedSources(snapshot);
-      for (const competition of snapshot.competitions) this.observeCompetition(snapshot, competition);
+      const saved = this.store.sources();
+      this.disconnectUnreportedSources(snapshot, saved);
+      for (const competition of snapshot.competitions) this.observeCompetition(snapshot, competition, saved);
     });
     this.latestControlSnapshot = structuredClone(snapshot);
     this.transferRevision = this.currentTransferRevision();
   }
 
   /** A running competition that the connected upstream no longer reports cannot stay confirmed. */
-  private disconnectUnreportedSources(snapshot: MqttControlSnapshotDto): void {
-    for (const { id, source } of this.store.rows()) {
+  private disconnectUnreportedSources(snapshot: MqttControlSnapshotDto, saved: readonly SavedSourceRow[]): void {
+    for (const { id, source } of saved) {
       if (
         snapshot.connected &&
         snapshot.competitions.some((competition) => competition.competitionId === source.competition.competitionId)
@@ -114,9 +118,12 @@ export class DirectorVistaSource {
     }
   }
 
-  private observeCompetition(snapshot: MqttControlSnapshotDto, competition: Competition): void {
-    const previousRow = this.store
-      .rows()
+  private observeCompetition(
+    snapshot: MqttControlSnapshotDto,
+    competition: Competition,
+    saved: SavedSourceRow[],
+  ): void {
+    const previousRow = [...saved]
       .reverse()
       .find((row) => row.source.competition.competitionId === competition.competitionId);
     const previous = previousRow?.source ?? null;
@@ -137,7 +144,9 @@ export class DirectorVistaSource {
         )
       : [];
     const shotWindows =
-      resetCommand && previousRow ? this.archiveBeforeReset(previousRow, resetLanes) : { ...previous?.shotWindows };
+      resetCommand && previousRow
+        ? this.archiveBeforeReset(previousRow, resetLanes, saved)
+        : { ...previous?.shotWindows };
     const sessionHistory = { ...previous?.sessionHistory };
     const observedSeriesCounts = { ...previous?.observedSeriesCounts };
     for (const lane of resetLanes) {
@@ -188,8 +197,13 @@ export class DirectorVistaSource {
       championship: event?.championship ?? previous?.championship ?? null,
       relay: relay ? String(relay.relay_number) : (previous?.relay ?? null),
     };
-    if (reset || !previous || JSON.stringify(source) !== JSON.stringify(previous))
+    if (reset || !previous || JSON.stringify(source) !== JSON.stringify(previous)) {
       this.store.upsertSource(subjectId, source);
+      // An upsert keeps an existing row's place; a new subject is the competition's latest row.
+      const existing = saved.find((row) => row.id === subjectId);
+      if (existing) existing.source = source;
+      else saved.push({ id: subjectId, source });
+    }
   }
 
   /** The reset-session command this snapshot acknowledges as starting a new run of the competition. */
@@ -223,7 +237,11 @@ export class DirectorVistaSource {
    * Freezes the run before a reset: the reset Lanes' shot windows close at their reset score, and the
    * archive keeps its shots and operations. Returns the shot windows of the new run.
    */
-  private archiveBeforeReset(row: VistaSourceRow, resetLanes: readonly Lane[]): SavedSource['shotWindows'] {
+  private archiveBeforeReset(
+    row: SavedSourceRow,
+    resetLanes: readonly Lane[],
+    saved: SavedSourceRow[],
+  ): SavedSource['shotWindows'] {
     const previous = row.source;
     const shotWindows = { ...previous.shotWindows };
     const archivedWindows = { ...previous.shotWindows };
@@ -234,14 +252,16 @@ export class DirectorVistaSource {
     }
     const archived = { ...previous, shotWindows: archivedWindows };
     const frozenShotIds = [...new Set(this.observations(archived).map((shot) => shot.shotId))];
-    this.store.saveSource(row.id, {
+    const archive: SavedSource = {
       ...previous,
       shotWindows: archivedWindows,
       frozenShotIds,
       frozenOperations: this.operations(previous.competition.competitionId),
       upstreamConnected: false,
       reason: previous.reason === unconfirmedReplacementReason ? null : previous.reason,
-    });
+    };
+    this.store.saveSource(row.id, archive);
+    saved[saved.indexOf(row)] = { id: row.id, source: archive };
     return shotWindows;
   }
 
