@@ -8,6 +8,7 @@ import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { archivedOfficeInventory } from './archive-office-closeout.mjs';
 import { approvedAction, requireAppointment } from './authority-registry.mjs';
+import { hasTable } from './ledger-transaction.mjs';
 import { readLocalRecord } from './office-client.mjs';
 import { verifyOfficeCloseout } from './office-closeout.mjs';
 import { authorityPayloadDigest } from './procedure-validation.mjs';
@@ -44,7 +45,7 @@ export class MeetCloseout {
         manifest BLOB NOT NULL,approval TEXT NOT NULL CHECK(json_valid(approval)),PRIMARY KEY(workspace,meet)) STRICT;
       CREATE TRIGGER IF NOT EXISTS preserve_meet_closure_update BEFORE UPDATE ON meet_closures BEGIN SELECT RAISE(ABORT,'Immutable meet closure'); END;
       CREATE TRIGGER IF NOT EXISTS preserve_meet_closure_delete BEFORE DELETE ON meet_closures BEGIN SELECT RAISE(ABORT,'Immutable meet closure'); END;`);
-    this.available = !!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='meet_closures'").get();
+    this.available = hasTable(db, 'meet_closures');
   }
 
   lookup(actor) {

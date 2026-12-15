@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { archiveRecoveryRequest } from './archive-sequence-ranges.mjs';
+import { hasTable } from './ledger-transaction.mjs';
 import { ApiError, validateRecord } from './wire.mjs';
 
 const sourceKeys = ['sourceInstanceId', 'sourceGeneration', 'streamId'];
@@ -114,7 +115,7 @@ export function resolveSampleBinding(db, profile, sample) {
 }
 
 export function readSoloSources(db, profile) {
-  const registered = db.prepare("SELECT 1 FROM sqlite_schema WHERE name='solo_source_changes'").get();
+  const registered = hasTable(db, 'solo_source_changes');
   const rows = registered
     ? db.prepare('SELECT ' + columns + ',change_id,previous,final_seq FROM solo_source_changes ORDER BY rowid').all()
     : [];

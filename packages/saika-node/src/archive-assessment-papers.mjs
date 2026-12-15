@@ -3,6 +3,7 @@ import schema from '@sasakiuri/saika-protocol/v3/contracts/wire.schema.json' wit
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { BlobStore } from './blob-store.mjs';
+import { hasTable } from './ledger-transaction.mjs';
 import { validateRecord } from './wire.mjs';
 
 const mediaType = 'application/vnd.saika.assessment-paper+json';
@@ -54,7 +55,7 @@ export function readAssessmentPapers(db, { workspaceId, meetId }, { caseId, subj
     }
   }
   collect(receipt.owner, null, original.evidenceRefs);
-  if (db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='case_entries'").get()) {
+  if (hasTable(db, 'case_entries')) {
     const entries = db.prepare(
       "SELECT entry_id,record_bytes FROM case_entries WHERE workspace=? AND case_id=? AND operation='RecordPartySubmission' ORDER BY revision",
     );

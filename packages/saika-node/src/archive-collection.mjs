@@ -3,6 +3,7 @@ import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { archiveRecoveryRequest } from './archive-sequence-ranges.mjs';
 import { BlobStore } from './blob-store.mjs';
+import { hasTable } from './ledger-transaction.mjs';
 import { authorityPayloadDigest } from './procedure-validation.mjs';
 import { validateRecord } from './wire.mjs';
 
@@ -51,9 +52,8 @@ export function readCollectionPlan(db, { workspaceId, meetId }, { caseId, planDi
 
 // Older archives may contain only one of these filing routes.
 function* collectionOriginals(db, workspaceId, scopeId, boundary) {
-  const table = db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?");
   const queries = [];
-  if (table.get('archived_result_inputs')) {
+  if (hasTable(db, 'archived_result_inputs')) {
     queries.push(`SELECT 'importId' AS referenceKind, i.job AS referenceId, i.venue, i.epoch,
       json_extract(i.recorder,'$.principalId') AS owner,
       json_extract(CAST(i.source_command AS TEXT),'$.payload.sourceArtifactDigest') AS recordDigest,
@@ -61,7 +61,7 @@ function* collectionOriginals(db, workspaceId, scopeId, boundary) {
       FROM archived_result_inputs i JOIN commands c ON c.id=i.command
       WHERE i.workspace=$workspace AND i.scope=$scope AND c.rowid>$boundary`);
   }
-  if (table.get('venue_qualification_results') && table.get('venue_result_members')) {
+  if (hasTable(db, 'venue_qualification_results') && hasTable(db, 'venue_result_members')) {
     // Only originals cited by an entry in a verified owner's signed edition count.
     queries.push(`SELECT DISTINCT 'submissionId' AS referenceKind, s.id AS referenceId, s.venue, s.epoch,
       c.principal AS owner, json_extract(q.record,'$.sourceDigest') AS recordDigest, c.rowid AS recorded_order
@@ -88,7 +88,7 @@ export function readFiledCollection(db, identity, filing, afterOrder) {
   const { caseId, planDigest } = filing;
   const blobs = new BlobStore(db, { readOnly: true });
   const sealed = new Map();
-  if (db.prepare("SELECT 1 FROM sqlite_schema WHERE name='archived_collection_seals'").get()) {
+  if (hasTable(db, 'archived_collection_seals')) {
     const heads = db.prepare(`SELECT s.record,c.rowid AS boundary FROM archived_collection_seals s
       JOIN scheduled_run_collections p USING(workspace,plan) JOIN commands c ON c.id=p.boundary_command
       WHERE s.workspace=? AND s.plan=? AND p.case_id=? AND p.digest=? AND NOT EXISTS

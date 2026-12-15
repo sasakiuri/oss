@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { checkDomesticAthleteReview } from './athlete-appointment.mjs';
 import { delegationRecord, effectiveAppointment } from './delegations.mjs';
+import { hasTable, writeTransaction } from './ledger-transaction.mjs';
 import { authorityPayloadDigest, containsScope } from './procedure-validation.mjs';
 import { resolveAdoptedPolicy, verifyManifest } from './rule-manifest.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
@@ -225,24 +226,13 @@ export class AuthorityRegistry {
       CREATE TRIGGER IF NOT EXISTS preserve_registry_delete BEFORE DELETE ON authority_registry
         BEGIN SELECT RAISE(ABORT,'Immutable authority record'); END;`);
     }
-    this.available = Boolean(
-      db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='authority_registry'").get(),
-    );
+    this.available = hasTable(db, 'authority_registry');
   }
 
   apply(workspace, principal, command, rawBytes) {
     registrar(workspace, principal);
     if (this.readOnly) throw new ApiError(403, 'READ_ONLY_MODE');
-    if (this.db.isTransaction) return this.#apply(workspace, principal, command, rawBytes);
-    this.db.exec('BEGIN IMMEDIATE');
-    try {
-      const ref = this.#apply(workspace, principal, command, rawBytes);
-      this.db.exec('COMMIT');
-      return ref;
-    } catch (error) {
-      if (this.db.isTransaction) this.db.exec('ROLLBACK');
-      throw error;
-    }
+    return writeTransaction(this.db, () => this.#apply(workspace, principal, command, rawBytes));
   }
 
   #apply(workspace, principal, command, rawBytes) {

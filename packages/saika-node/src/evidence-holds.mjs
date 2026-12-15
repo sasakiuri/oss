@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // @ts-check
 import { approvedAction, requireAppointment } from './authority-registry.mjs';
+import { hasTable } from './ledger-transaction.mjs';
 import { authorityPayloadDigest, containsScope } from './procedure-validation.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 
@@ -33,9 +34,7 @@ export class EvidenceHolds {
         SELECT i.workspace,i.upload_id,i.hold_id FROM evidence_hold_items i
         WHERE NOT EXISTS (SELECT 1 FROM evidence_holds r WHERE r.workspace=i.workspace AND r.id=i.hold_id AND r.revision=2);
     `);
-    this.available = Boolean(
-      db.prepare("SELECT 1 FROM sqlite_schema WHERE name='evidence_holds' AND type='table'").get(),
-    );
+    this.available = hasTable(db, 'evidence_holds');
   }
 
   retains(workspace, id) {

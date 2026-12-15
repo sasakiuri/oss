@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 
 import { canonicalWireValue } from '@sasakiuri/saika-protocol/v3/json';
 
+import { hasTable } from './ledger-transaction.mjs';
 import {
   activeEdition,
   nextSpectatorEdition,
@@ -72,7 +73,7 @@ function registerPeriod(db, settings) {
 }
 
 export function readSpectatorRun(db) {
-  const tables = db.prepare("SELECT 1 FROM sqlite_schema WHERE name='spectator_clock_period'").get();
+  const tables = hasTable(db, 'spectator_clock_period');
   if (!tables) throw new Error('Open the registered timing profile to record the period before reading its run.');
   const r = db
     .prepare(
@@ -128,7 +129,7 @@ export function successorTiming(db, config, base, requestedEdition) {
 }
 
 export function openSpectatorClock(db, config, base) {
-  const registered = db.prepare("SELECT 1 FROM sqlite_schema WHERE name='spectator_clock_registration'").get();
+  const registered = hasTable(db, 'spectator_clock_registration');
   const settings = config.spectatorClock;
   if (!settings) {
     if (registered) throw new Error('Restore the registered spectator clock configuration.');

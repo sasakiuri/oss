@@ -7,6 +7,7 @@ import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { readArchivedIssuedDecision } from './archive-issued-decision.mjs';
 import { BlobStore } from './blob-store.mjs';
 import { citedAtFreeze } from './case-entries.mjs';
+import { hasTable } from './ledger-transaction.mjs';
 import { containsScope } from './procedure-validation.mjs';
 import { resolveIssuedProcedure } from './rule-manifest.mjs';
 import { fixedFilingTime } from './utc-instant.mjs';
@@ -201,8 +202,7 @@ export function checkOfficeRosterRuling(db, blobs, actor, current, proposal, pol
 
 export function readArchivedRosterRegister(db, identity, { eventId, teamId }) {
   const { workspaceId, meetId } = identity;
-  if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='procedure_records'").get())
-    return { eventId, teamId, latestApproval: null, dispositions: [] };
+  if (!hasTable(db, 'procedure_records')) return { eventId, teamId, latestApproval: null, dispositions: [] };
   const rows = db.prepare(`SELECT record FROM procedure_records WHERE workspace=? AND kind='office-roster-dispositions'
     AND json_extract(record,'$.meetId')=? AND json_extract(record,'$.eventId')=? AND json_extract(record,'$.teamId')=? ORDER BY rowid`);
   const dispositions = [];
@@ -260,11 +260,7 @@ export function readArchivedRosterRegister(db, identity, { eventId, teamId }) {
 
 export function servedRosterRuling(db, actor, receipt) {
   const { workspaceId, meetId } = actor;
-  if (
-    receipt.caseKind !== 'ELIGIBILITY' ||
-    !db.prepare("SELECT 1 FROM sqlite_schema WHERE name='procedure_records'").get()
-  )
-    return null;
+  if (receipt.caseKind !== 'ELIGIBILITY' || !hasTable(db, 'procedure_records')) return null;
   const row = db
     .prepare(
       "SELECT record FROM procedure_records WHERE workspace=? AND case_id=? AND kind='office-roster-dispositions' ORDER BY rowid DESC LIMIT 1",

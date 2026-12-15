@@ -6,6 +6,7 @@ import { parseArgs } from 'node:util';
 import { runCli } from './cli.mjs';
 import { inspectLedger, openLedgerReader } from './ledger-format.mjs';
 import { localLedgerPath } from './ledger-location.mjs';
+import { hasTable } from './ledger-transaction.mjs';
 import { validateRecord } from './wire.mjs';
 
 export function reviewSourceRetention(db, digest, retainUntil) {
@@ -18,10 +19,9 @@ export function reviewSourceRetention(db, digest, retainUntil) {
       .prepare("SELECT 1 FROM blob_uploads WHERE workspace=? AND expected_digest=? AND state='VERIFIED' LIMIT 1")
       .get(workspaceId, digest);
     if (!verified) throw new Error('No verified original with this digest in this ledger.');
-    const exists = (name) => db.prepare('SELECT 1 FROM sqlite_schema WHERE name=?').get(name);
     // Older ledgers may predate candidate jobs or evidence holds. When their tables
     // do exist, resolve references from each reserved cut, including superseded editions.
-    const activeJobs = exists('candidate_reservations')
+    const activeJobs = hasTable(db, 'candidate_reservations')
       ? db
           .prepare(
             `
@@ -36,7 +36,7 @@ export function reviewSourceRetention(db, digest, retainUntil) {
           )
           .all(workspaceId, meetId, digest, digest)
       : [];
-    const activeHoldIds = exists('evidence_holds')
+    const activeHoldIds = hasTable(db, 'evidence_holds')
       ? db
           .prepare(
             `

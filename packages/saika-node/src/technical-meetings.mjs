@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // @ts-check
 import { requireAppointment } from './authority-registry.mjs';
+import { hasTable } from './ledger-transaction.mjs';
 import { authorityPayloadDigest } from './procedure-validation.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 
@@ -22,9 +23,7 @@ export class TechnicalMeetings {
         BEGIN SELECT RAISE(ABORT,'Immutable technical meeting'); END;
       CREATE TRIGGER IF NOT EXISTS preserve_meeting_delete BEFORE DELETE ON technical_meetings
         BEGIN SELECT RAISE(ABORT,'Immutable technical meeting'); END;`);
-    this.available = Boolean(
-      db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='technical_meetings'").get(),
-    );
+    this.available = hasTable(db, 'technical_meetings');
   }
 
   record(principal, { targetId, payload }, bytes) {

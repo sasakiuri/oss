@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 
+import { hasTable } from '../ledger-transaction.mjs';
 import { validateRecord } from '../wire.mjs';
 
 import { installVenueRanges, pendingAtPosition } from './ranges.mjs';
@@ -20,9 +21,7 @@ export class VenueStore {
     this.db = db;
     this.config = config;
     this.commitDelivery = commitDelivery;
-    const hasSimulatorJournal = !!db
-      .prepare("SELECT 1 FROM sqlite_schema WHERE name='simulator_exchange_identity'")
-      .get();
+    const hasSimulatorJournal = hasTable(db, 'simulator_exchange_identity');
     if (!!config.simulator !== hasSimulatorJournal)
       throw new Error('The registered exchange does not match this journal.');
     db.exec(`

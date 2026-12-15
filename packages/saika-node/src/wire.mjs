@@ -20,11 +20,14 @@ export class ApiError extends Error {
    * @param {number} status
    * @param {string} code
    * @param {string} [message]
+   * @param {{ commitState?: boolean }} [options] With `commitState`, the changes made before the rejection are
+   *   committed, and a command records the rejection as its result.
    */
-  constructor(status, code, message = code) {
+  constructor(status, code, message = code, { commitState = false } = {}) {
     super(message);
     this.status = status;
     this.code = code;
+    if (commitState) this.commitState = true;
   }
 }
 

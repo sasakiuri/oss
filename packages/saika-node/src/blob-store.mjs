@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto';
 
 import { EvidenceHolds } from './evidence-holds.mjs';
+import { writeTransaction } from './ledger-transaction.mjs';
 import { containsScope } from './procedure-validation.mjs';
 
 const maximumChunkBytes = 1024 * 1024;
@@ -87,16 +88,7 @@ export class BlobStore {
 
   #write(operation) {
     if (this.readOnly) throw failure(403, 'READ_ONLY_MODE');
-    if (this.db.isTransaction) return operation();
-    this.db.exec('BEGIN IMMEDIATE');
-    try {
-      const value = operation();
-      this.db.exec('COMMIT');
-      return value;
-    } catch (error) {
-      if (this.db.isTransaction) this.db.exec(error.commitState === true ? 'COMMIT' : 'ROLLBACK');
-      throw error;
-    }
+    return writeTransaction(this.db, operation);
   }
 
   #owned(workspace, owner, id) {

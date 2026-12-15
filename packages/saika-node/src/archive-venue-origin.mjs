@@ -4,13 +4,13 @@ import { createHash } from 'node:crypto';
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 
+import { hasTable } from './ledger-transaction.mjs';
 import { decodeFrame, streamId, topic } from './venue-sync/wire.mjs';
 import { validateRecord } from './wire.mjs';
 
 // Compare retained case markers. Each hash entry has fixed-length content and a delimited sequence number.
 export function readArchivedOrigin(db, { workspaceId, meetId }, { nodeId, epoch, sender, through, publicKey }) {
-  if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='venue_identities'").get())
-    throw new Error('The archive has no registered venue origin.');
+  if (!hasTable(db, 'venue_identities')) throw new Error('The archive has no registered venue origin.');
   const origin = db
     .prepare('SELECT is_local,fingerprint FROM venue_identities WHERE node=? AND epoch=?')
     .get(nodeId, epoch);

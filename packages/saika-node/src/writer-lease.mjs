@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { checkLedgerFile, inspectLedger, openLedgerReader } from './ledger-format.mjs';
 import { localLedgerPath } from './ledger-location.mjs';
+import { hasTable } from './ledger-transaction.mjs';
 
 function ledgerPath(filename) {
   const path = resolve(filename);
@@ -70,9 +71,7 @@ export function retireOfficeWriter(database, { workspaceId, meetId, profileId },
       const identity = inspectLedger(db);
       if (identity.workspaceId !== workspaceId || identity.meetId !== meetId)
         throw new Error('The retiring configuration belongs to a different workspace or meet.');
-      const knownProfiles = db
-        .prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='saika_active_service_identities'")
-        .get();
+      const knownProfiles = hasTable(db, 'saika_active_service_identities');
       if (
         !knownProfiles ||
         !db.prepare('SELECT 1 FROM saika_active_service_identities WHERE profile_id=? LIMIT 1').get(profileId)

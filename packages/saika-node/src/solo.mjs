@@ -28,6 +28,7 @@ import { wireDigest as transportDigest } from '@sasakiuri/saika-protocol/v3-node
 import { runCli } from './cli.mjs';
 import { checkLedgerFile, openLedgerReader } from './ledger-format.mjs';
 import { localLedgerPath } from './ledger-location.mjs';
+import { hasTable } from './ledger-transaction.mjs';
 import { NodeStore } from './node-store.mjs';
 import { authorityPayloadDigest } from './procedure-validation.mjs';
 import {
@@ -324,7 +325,7 @@ function enqueueSimulator(venue, capture, bytes) {
 }
 
 function openSimulatorExchange(db, config, profile, base) {
-  const existing = !!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='simulator_exchange_identity'").get();
+  const existing = hasTable(db, 'simulator_exchange_identity');
   if (!config.simulatorExchange) {
     if (existing) throw new Error('Restore the registered simulator exchange configuration.');
     return null;
@@ -346,7 +347,7 @@ function openSimulatorExchange(db, config, profile, base) {
   ]);
   db.exec('BEGIN IMMEDIATE');
   try {
-    if (!existing && db.prepare("SELECT 1 FROM sqlite_schema WHERE name='venue_identities'").get())
+    if (!existing && hasTable(db, 'venue_identities'))
       throw new Error('Register simulator originals on a separate ledger.');
     db.exec(
       'CREATE TABLE IF NOT EXISTS simulator_exchange_identity(singleton INTEGER PRIMARY KEY CHECK(singleton=1), identity TEXT NOT NULL) STRICT',
@@ -572,8 +573,7 @@ function inspect(config, base, after, receipt, action, requestedEdition) {
       return saved;
     }
     const rotated =
-      db.prepare("SELECT 1 FROM sqlite_schema WHERE name='solo_source_changes'").get() &&
-      db.prepare('SELECT 1 FROM solo_source_changes LIMIT 1').get();
+      hasTable(db, 'solo_source_changes') && db.prepare('SELECT 1 FROM solo_source_changes LIMIT 1').get();
     const position = rotated ? ',CAST(h.seq AS TEXT) AS position' : '';
     const rows = db
       .prepare(

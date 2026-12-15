@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto';
 
 import { requireAppointment } from './authority-registry.mjs';
+import { hasTable, readSnapshot } from './ledger-transaction.mjs';
 import { authorityPayloadDigest, containsScope } from './procedure-validation.mjs';
 import { requireReportSpace } from './report-capacity.mjs';
 import { resolveReportPolicy } from './rule-manifest.mjs';
@@ -34,9 +35,7 @@ export class OfficialsReports {
       CREATE TRIGGER IF NOT EXISTS preserve_officials_report_delete BEFORE DELETE ON officials_reports BEGIN SELECT RAISE(ABORT,'Immutable report'); END;
       CREATE TRIGGER IF NOT EXISTS preserve_report_dispatch_update BEFORE UPDATE ON report_dispatches BEGIN SELECT RAISE(ABORT,'Immutable dispatch'); END;
       CREATE TRIGGER IF NOT EXISTS preserve_report_dispatch_delete BEFORE DELETE ON report_dispatches BEGIN SELECT RAISE(ABORT,'Immutable dispatch'); END;`);
-    this.available = Boolean(
-      db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='officials_reports'").get(),
-    );
+    this.available = hasTable(db, 'officials_reports');
   }
 
   mandate(actor, scope, role, operation) {
@@ -120,17 +119,10 @@ export class OfficialsReports {
   }
 
   preview(actor, policyId, scope) {
-    if (!this.db.isTransaction) {
-      this.db.exec('BEGIN');
-      try {
-        const result = this.preview(actor, policyId, scope);
-        this.db.exec('COMMIT');
-        return result;
-      } catch (error) {
-        this.db.exec('ROLLBACK');
-        throw error;
-      }
-    }
+    return readSnapshot(this.db, () => this.#preview(actor, policyId, scope));
+  }
+
+  #preview(actor, policyId, scope) {
     const { workspaceId, meetId } = actor;
     const { manifest, policy, deadlinePolicy } = resolveReportPolicy(this.db, workspaceId, meetId, policyId, scope);
     scope ??= policy.scope;

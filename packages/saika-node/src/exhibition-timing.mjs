@@ -6,6 +6,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { runCli } from './cli.mjs';
 import { openLedgerReader } from './ledger-format.mjs';
+import { hasTable } from './ledger-transaction.mjs';
 import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 
@@ -55,7 +56,7 @@ const validSpan = (from, until) =>
 
 export function openExhibitionClocks(db, config, readOnly) {
   const sheet = config.exhibitionClockSheet;
-  const exists = !!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='exhibition_clock_sheet'").get();
+  const exists = hasTable(db, 'exhibition_clock_sheet');
   if (!sheet && !exists) return null;
   if (readOnly) return null;
   check(sheet && sheet.format === 'saika.exhibition-score-clock.v1', 'EXHIBITION_CLOCK_SHEET_REQUIRED');
