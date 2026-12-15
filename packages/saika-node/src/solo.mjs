@@ -357,27 +357,29 @@ function openSimulatorExchange(db, config, profile, base) {
       throw new Error('The saved source and destination differ from the simulator exchange.');
     if (!existing && peer.receive && db.prepare('SELECT 1 FROM solo_capture LIMIT 1').get())
       throw new Error('Use a fresh receiver ledger for remotely captured originals.');
-    const venue = new VenueStore(db, { config: transport });
+    // A receiving ledger captures each original its source delivers, as if read from its own simulator.
+    const receiveSimulatorOriginal = peer.send
+      ? undefined
+      : (packet) => {
+          const bytes = Buffer.from(packet.original, 'base64');
+          if (bytes.length > maxOriginal || bytes.toString('base64') !== packet.original)
+            throw new Error('Invalid simulator original');
+          const local = capture(profile, config.workspaceId, bytes);
+          if (transportDigest(local) !== transportDigest(packet.capture)) throw new Error('CONTENT_CONFLICT');
+          try {
+            saveOriginal(db, local, bytes);
+          } catch (error) {
+            if (error.code === 'SIMULATOR_SEQUENCE_CONFLICT') throw new Error('CONTENT_CONFLICT', { cause: error });
+            throw error;
+          }
+          applyContiguousHistory(db, profile);
+        };
+    const venue = new VenueStore(db, { config: transport, receiveSimulatorOriginal });
     if (venue.sending) {
       const missing = db.prepare(`SELECT c.record,c.original FROM solo_capture c WHERE NOT EXISTS
         (SELECT 1 FROM venue_events v WHERE v.sender=? AND v.epoch=? AND v.case_id=c.event) ORDER BY c.seq`);
       for (const row of missing.iterate(transport.self.id, transport.self.epoch))
         enqueueSimulator(venue, JSON.parse(row.record), row.original);
-    } else {
-      transport.receiveSimulatorOriginal = (packet) => {
-        const bytes = Buffer.from(packet.original, 'base64');
-        if (bytes.length > maxOriginal || bytes.toString('base64') !== packet.original)
-          throw new Error('Invalid simulator original');
-        const local = capture(profile, config.workspaceId, bytes);
-        if (transportDigest(local) !== transportDigest(packet.capture)) throw new Error('CONTENT_CONFLICT');
-        try {
-          saveOriginal(db, local, bytes);
-        } catch (error) {
-          if (error.code === 'SIMULATOR_SEQUENCE_CONFLICT') throw new Error('CONTENT_CONFLICT', { cause: error });
-          throw error;
-        }
-        applyContiguousHistory(db, profile);
-      };
     }
     db.exec('COMMIT');
     return venue;
