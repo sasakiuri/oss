@@ -2,6 +2,21 @@ import { z } from 'zod';
 
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 import { resultScopeSchema } from './resultScope.schema';
+import { CASE_ENTRY_TYPES } from './caseEntry.schema';
+
+export const IRREGULAR_SHOT_RESOLUTION_CODES = [
+  'EXCESS_IDENTIFIED',
+  'EXCESS_UNIDENTIFIED',
+  'CROSS_FIRE_CONFIRMED',
+  'RECEIVED_CROSS_FIRE_CONFIRMED',
+  'SHOT_ANNULLED',
+  'SHOT_CREDITED',
+  'HIT_PENALTY_APPLIED',
+  'DISQUALIFICATION_APPLIED',
+  'NO_SCORE_CHANGE',
+] as const;
+
+export const IRREGULAR_SHOT_EVIDENCE_RELATIONS = ['SUBJECT', 'POSSIBLE_SOURCE', 'RECIPIENT', 'CONTEXT'] as const;
 
 const uuid = z.string().uuid();
 const kind = z.enum([
@@ -12,19 +27,9 @@ const kind = z.enum([
   'MULTIPLE_SHOTS_SAME_TARGET',
   'READY_POSITION',
 ]);
-const evidenceRelation = z.enum(['SUBJECT', 'POSSIBLE_SOURCE', 'RECIPIENT', 'CONTEXT']);
-const entryType = z.enum(['NOTE', 'REFERRED', 'RESOLVED', 'REOPENED', 'CLOSED', 'VOID']);
-const resolutionCode = z.enum([
-  'EXCESS_IDENTIFIED',
-  'EXCESS_UNIDENTIFIED',
-  'CROSS_FIRE_CONFIRMED',
-  'RECEIVED_CROSS_FIRE_CONFIRMED',
-  'SHOT_ANNULLED',
-  'SHOT_CREDITED',
-  'HIT_PENALTY_APPLIED',
-  'DISQUALIFICATION_APPLIED',
-  'NO_SCORE_CHANGE',
-]);
+const evidenceRelation = z.enum(IRREGULAR_SHOT_EVIDENCE_RELATIONS);
+const entryType = z.enum(CASE_ENTRY_TYPES);
+const resolutionCode = z.enum(IRREGULAR_SHOT_RESOLUTION_CODES);
 
 const timelineObservation = z.object({
   observationId: uuid,

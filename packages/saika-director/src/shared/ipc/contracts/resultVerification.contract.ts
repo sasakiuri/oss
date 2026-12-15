@@ -5,11 +5,16 @@ import { command, commandDataResponseSchema, defineContract, query, queryRespons
 import { participantEntryStatusSchema } from './championship.contract';
 import { officialSigningEvidenceSchema, officialSigningRequestFields } from './officialSigning.schema';
 import { resultScopeSchema } from './resultScope.schema';
+import { CLASSIFICATION_CODES } from './athleteSanctions.contract';
+
+export const RESULT_COMPARISON_STATUSES = ['MATCHED', 'MISMATCH', 'UNAVAILABLE'] as const;
+
+export const RESULT_EVIDENCE_SOURCES = ['TARGET_PRINTOUT', 'INDEPENDENT_MEMORY', 'OTHER'] as const;
 
 const uuidSchema = z.string().uuid();
 const revisionSchema = z.string().regex(/^[a-f0-9]{64}$/);
-const evidenceSourceSchema = z.enum(['TARGET_PRINTOUT', 'INDEPENDENT_MEMORY', 'OTHER']);
-const comparisonStatusSchema = z.enum(['MATCHED', 'MISMATCH', 'UNAVAILABLE']);
+const evidenceSourceSchema = z.enum(RESULT_EVIDENCE_SOURCES);
+const comparisonStatusSchema = z.enum(RESULT_COMPARISON_STATUSES);
 
 const ResultVerificationCheckDtoSchema = z.object({
   id: uuidSchema,
@@ -60,7 +65,7 @@ const VerificationResultItemDtoSchema = z.object({
   affiliation: z.string(),
   relayNumber: z.number().int().positive().nullable(),
   totalScore: z.number().nonnegative(),
-  classificationCode: z.enum(['DSQ', 'DQB', 'AD_DSQ']).nullable(),
+  classificationCode: z.enum(CLASSIFICATION_CODES).nullable(),
   decisionCount: z.number().int().nonnegative(),
   projectionIssues: z.array(z.string()),
   status: z.enum(['published', 'confirmed']),

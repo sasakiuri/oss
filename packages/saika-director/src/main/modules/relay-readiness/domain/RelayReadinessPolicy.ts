@@ -4,9 +4,9 @@ import type {
   RelayReadinessPhase,
   RelayReadinessRequirement,
 } from './RelayReadinessEntry';
+import { OPERATIONAL_MODES } from '@/shared/ipc/contracts/operationalSettings.schema';
 
-export const RELAY_READINESS_MODES = ['DISABLED', 'ADVISORY', 'REQUIRED'] as const;
-export type RelayReadinessMode = (typeof RELAY_READINESS_MODES)[number];
+export type RelayReadinessMode = (typeof OPERATIONAL_MODES)[number];
 
 export interface RelayReadinessAssessmentItem {
   requirement: RelayReadinessRequirement;

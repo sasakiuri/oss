@@ -1,7 +1,8 @@
 import { optionalText, requiredText, sha256Digest } from '@/main/domain/guards';
-
-export const RESULT_EVIDENCE_SOURCES = ['TARGET_PRINTOUT', 'INDEPENDENT_MEMORY', 'OTHER'] as const;
-export const RESULT_COMPARISON_STATUSES = ['MATCHED', 'MISMATCH', 'UNAVAILABLE'] as const;
+import {
+  RESULT_EVIDENCE_SOURCES,
+  RESULT_COMPARISON_STATUSES,
+} from '@/shared/ipc/contracts/resultVerification.contract';
 
 export type ResultEvidenceSource = (typeof RESULT_EVIDENCE_SOURCES)[number];
 export type ResultComparisonStatus = (typeof RESULT_COMPARISON_STATUSES)[number];

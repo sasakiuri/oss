@@ -11,6 +11,10 @@ import {
 } from '@sasakiuri/saika-ipc';
 import { RulePackIdentitySchema } from '@sasakiuri/saika-protocol/CompetitionState';
 
+export const PARTICIPANT_ENTRY_STATUSES = ['COMPETING', 'RPO', 'MQS', 'OOC', 'DNS', 'DNF', 'DSQ', 'DQB'] as const;
+
+export const PARTICIPANT_GENDERS = ['M', 'F', 'X', 'UNSPECIFIED'] as const;
+
 // ---------------------------------------------------------------------------
 // Shared sub-schemas
 // ---------------------------------------------------------------------------
@@ -18,8 +22,8 @@ import { RulePackIdentitySchema } from '@sasakiuri/saika-protocol/CompetitionSta
 const uuidSchema = z.string().uuid();
 const eventTypeSchema = z.string();
 const roundSchema = z.enum(ROUND_TYPES);
-const participantGenderSchema = z.enum(['M', 'F', 'X', 'UNSPECIFIED']);
-export const participantEntryStatusSchema = z.enum(['COMPETING', 'RPO', 'MQS', 'OOC', 'DNS', 'DNF', 'DSQ', 'DQB']);
+const participantGenderSchema = z.enum(PARTICIPANT_GENDERS);
+export const participantEntryStatusSchema = z.enum(PARTICIPANT_ENTRY_STATUSES);
 
 // ---------------------------------------------------------------------------
 // Input schemas (command payloads)

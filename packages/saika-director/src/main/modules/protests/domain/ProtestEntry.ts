@@ -1,16 +1,6 @@
 import { requiredText } from '@/main/domain/guards';
+import { PROTEST_ENTRY_TYPES } from '@/shared/ipc/contracts/protests.contract';
 
-export const PROTEST_ENTRY_TYPES = [
-  'FORWARDED_TO_JURY',
-  'DECIDED_UPHELD',
-  'DECIDED_PARTLY_UPHELD',
-  'DECIDED_REJECTED',
-  'FEE_REFUNDED',
-  'FEE_RETAINED',
-  'NOTE',
-  'CLOSED',
-  'VOID',
-] as const;
 export type ProtestEntryType = (typeof PROTEST_ENTRY_TYPES)[number];
 
 export class ProtestEntry {

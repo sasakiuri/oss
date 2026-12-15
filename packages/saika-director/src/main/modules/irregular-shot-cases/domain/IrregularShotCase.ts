@@ -1,7 +1,12 @@
 import type { ResultScope } from '@/shared/ipc/contracts';
 import type { CompetitionShotObservation } from '@/main/modules/mqtt';
-import { CASE_ENTRY_TYPES, type CaseEntryType } from '@/main/domain/caseLifecycle';
+import type { CaseEntryType } from '@/main/domain/caseLifecycle';
+import { CASE_ENTRY_TYPES } from '@/shared/ipc/contracts/caseEntry.schema';
 import { requiredText, optionalText, validDate } from '@/main/domain/guards';
+import {
+  IRREGULAR_SHOT_EVIDENCE_RELATIONS,
+  IRREGULAR_SHOT_RESOLUTION_CODES,
+} from '@/shared/ipc/contracts/irregularShotCases.contract';
 
 export const FINAL_SERIES_IRREGULAR_SHOT_KINDS = [
   'LATE_OR_UNFIRED_SHOT',
@@ -13,18 +18,6 @@ export const IRREGULAR_SHOT_KINDS = [
   'CROSS_FIRE',
   'DISPUTED_SHOT',
   ...FINAL_SERIES_IRREGULAR_SHOT_KINDS,
-] as const;
-export const IRREGULAR_SHOT_EVIDENCE_RELATIONS = ['SUBJECT', 'POSSIBLE_SOURCE', 'RECIPIENT', 'CONTEXT'] as const;
-export const IRREGULAR_SHOT_RESOLUTION_CODES = [
-  'EXCESS_IDENTIFIED',
-  'EXCESS_UNIDENTIFIED',
-  'CROSS_FIRE_CONFIRMED',
-  'RECEIVED_CROSS_FIRE_CONFIRMED',
-  'SHOT_ANNULLED',
-  'SHOT_CREDITED',
-  'HIT_PENALTY_APPLIED',
-  'DISQUALIFICATION_APPLIED',
-  'NO_SCORE_CHANGE',
 ] as const;
 
 export type IrregularShotKind = (typeof IRREGULAR_SHOT_KINDS)[number];

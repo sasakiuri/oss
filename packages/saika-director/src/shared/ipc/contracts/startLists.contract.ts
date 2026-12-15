@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
+import { PARTICIPANT_GENDERS } from './championship.contract';
 
 const uuid = z.string().uuid();
 const listKind = z.enum(['PRE_EVENT_TRAINING', 'ELIMINATION', 'QUALIFICATION', 'FINAL', 'OTHER']);
@@ -18,7 +19,7 @@ const row = z.object({
   familyName: z.string().min(1),
   affiliation: z.string(),
   nationCode: z.string().nullable(),
-  gender: z.enum(['M', 'F', 'X', 'UNSPECIFIED']),
+  gender: z.enum(PARTICIPANT_GENDERS),
   entryStatus: z.enum(['COMPETING', 'RPO', 'MQS', 'OOC', 'DNS', 'DNF', 'DSQ', 'DQB', 'AD_DSQ']),
   teamId: z.string().nullable(),
   teamName: z.string().nullable(),

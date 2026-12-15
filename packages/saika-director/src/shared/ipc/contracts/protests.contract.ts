@@ -4,9 +4,7 @@ import { command, commandDataResponseSchema, defineContract, query, queryRespons
 
 import { caseScopeTypeSchema as scopeType } from './caseScope.schema';
 
-const uuid = z.string().uuid();
-const kind = z.enum(['VERBAL', 'WRITTEN', 'FINAL_VERBAL', 'APPEAL']);
-const entryType = z.enum([
+export const PROTEST_ENTRY_TYPES = [
   'FORWARDED_TO_JURY',
   'DECIDED_UPHELD',
   'DECIDED_PARTLY_UPHELD',
@@ -16,7 +14,13 @@ const entryType = z.enum([
   'NOTE',
   'CLOSED',
   'VOID',
-]);
+] as const;
+
+export const PROTEST_KINDS = ['VERBAL', 'WRITTEN', 'FINAL_VERBAL', 'APPEAL'] as const;
+
+const uuid = z.string().uuid();
+const kind = z.enum(PROTEST_KINDS);
+const entryType = z.enum(PROTEST_ENTRY_TYPES);
 const scope = z.object({ scopeType, scopeId: z.string().min(1) });
 const entry = z.object({
   id: uuid,

@@ -1,17 +1,13 @@
 import { z } from 'zod';
 
 import { commandDataResponseSchema, defineContract, query, queryResponseSchema, command } from '@sasakiuri/saika-ipc';
+import { OPERATIONAL_MODES } from './operationalSettings.schema';
 
-const startSettingsSchema = z.object({
-  competitionId: z.string().min(1),
-  relayNumber: z.number().int().positive(),
-  mode: z.enum(['DISABLED', 'ADVISORY', 'REQUIRED']),
-});
-export type RelayStartSettingsDto = z.infer<typeof startSettingsSchema>;
+export const RELAY_READINESS_SOURCES = ['MANUAL', 'LANE_REPORTED', 'IMPORT'] as const;
 
-const phaseSchema = z.enum(['RELAY', 'SIGHTING', 'MATCH']);
-const operationalPhaseSchema = z.enum(['SIGHTING', 'MATCH']);
-const requirementSchema = z.enum([
+export const RELAY_READINESS_STATES = ['CONFIRMED', 'REVOKED'] as const;
+
+export const RELAY_READINESS_REQUIREMENTS = [
   'RANGE_EQUIPMENT_READY',
   'TARGET_MODE_CONFIRMED',
   'BACKUP_MEMORY_READY',
@@ -19,9 +15,22 @@ const requirementSchema = z.enum([
   'TARGET_FRAME_MARKS_INDICATED',
   'CONTROL_SHEET_RENEWED',
   'BACKING_MATERIAL_CLEAR',
-]);
-const stateSchema = z.enum(['CONFIRMED', 'REVOKED']);
-const sourceSchema = z.enum(['MANUAL', 'LANE_REPORTED', 'IMPORT']);
+] as const;
+
+export const RELAY_READINESS_PHASES = ['RELAY', 'SIGHTING', 'MATCH'] as const;
+
+const startSettingsSchema = z.object({
+  competitionId: z.string().min(1),
+  relayNumber: z.number().int().positive(),
+  mode: z.enum(OPERATIONAL_MODES),
+});
+export type RelayStartSettingsDto = z.infer<typeof startSettingsSchema>;
+
+const phaseSchema = z.enum(RELAY_READINESS_PHASES);
+const operationalPhaseSchema = z.enum(['SIGHTING', 'MATCH']);
+const requirementSchema = z.enum(RELAY_READINESS_REQUIREMENTS);
+const stateSchema = z.enum(RELAY_READINESS_STATES);
+const sourceSchema = z.enum(RELAY_READINESS_SOURCES);
 
 const scopeSchema = z.object({
   competitionId: z.string().min(1),
@@ -56,7 +65,7 @@ const recordSchema = scopeSchema.extend({
 });
 
 const assessmentSchema = z.object({
-  mode: z.enum(['DISABLED', 'ADVISORY', 'REQUIRED']),
+  mode: z.enum(OPERATIONAL_MODES),
   ready: z.boolean(),
   mayStart: z.boolean(),
   items: z.array(

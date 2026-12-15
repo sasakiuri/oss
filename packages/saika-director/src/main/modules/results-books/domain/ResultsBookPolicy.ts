@@ -1,35 +1,14 @@
 import type { ResultScope } from '@/shared/ipc/contracts';
 import type { ChampionshipOfficialEntry, EligibleRecordResult, RecordClaim } from './ResultsBookModels';
+import {
+  CHAMPIONSHIP_OFFICIAL_ROLES,
+  RECORD_CODES,
+  RECORD_RESULT_BASES,
+} from '@/shared/ipc/contracts/resultsBooks.contract';
 
-export const CHAMPIONSHIP_OFFICIAL_ROLES = [
-  'TECHNICAL_DELEGATE',
-  'RTS_JURY_CHAIR',
-  'COMPETITION_JURY_CHAIR',
-  'EQUIPMENT_CONTROL_JURY_CHAIR',
-  'RANGE_JURY_CHAIR',
-  'RTS_OFFICER',
-  'RANGE_OFFICER',
-  'ORGANIZING_COMMITTEE',
-  'OTHER',
-] as const;
 export type ChampionshipOfficialRole = (typeof CHAMPIONSHIP_OFFICIAL_ROLES)[number];
 
-export const RECORD_CODES = [
-  'WR',
-  'QWR',
-  'EWR',
-  'EQWR',
-  'WRJ',
-  'QWRJ',
-  'EWRJ',
-  'EQWRJ',
-  'OR',
-  'EOR',
-  'QOR',
-  'EQOR',
-] as const;
 export type RecordCode = (typeof RECORD_CODES)[number];
-export const RECORD_RESULT_BASES = ['QUALIFICATION_OR_ELIMINATION', 'FINAL', 'RECOGNIZED_NO_FINAL_TOTAL'] as const;
 export type RecordResultBasis = (typeof RECORD_RESULT_BASES)[number];
 export type RecordClaimStatus = 'DRAFT' | 'TD_CONFIRMED' | 'SUBMITTED' | 'VERIFIED' | 'REJECTED' | 'VOID';
 

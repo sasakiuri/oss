@@ -2,15 +2,19 @@ import { z } from 'zod';
 
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 
-const uuid = z.string().uuid();
-const text = (max: number) => z.string().trim().min(1).max(max);
-const selectionBasis = z.enum([
+export const EQUIPMENT_CONTROL_OUTCOMES = ['PASSED', 'FAILED', 'DID_NOT_REPORT'] as const;
+
+export const EQUIPMENT_CONTROL_SELECTION_BASES = [
   'RANDOM_DRAW',
   'TARGETED_CREDIBLE_EVIDENCE',
   'QUALIFICATION_FINALIST_TOP_10',
   'PISTOL_TRIGGER_RANDOM_DRAW',
-]);
-const outcome = z.enum(['PASSED', 'FAILED', 'DID_NOT_REPORT']);
+] as const;
+
+const uuid = z.string().uuid();
+const text = (max: number) => z.string().trim().min(1).max(max);
+const selectionBasis = z.enum(EQUIPMENT_CONTROL_SELECTION_BASES);
+const outcome = z.enum(EQUIPMENT_CONTROL_OUTCOMES);
 const confirmerRole = z.enum([
   'EQUIPMENT_CONTROL_JURY_CHAIR',
   'EQUIPMENT_CONTROL_JURY_MEMBER',

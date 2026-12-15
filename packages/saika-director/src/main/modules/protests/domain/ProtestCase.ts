@@ -1,9 +1,9 @@
 import { requiredText, optionalText, validDate } from '@/main/domain/guards';
+import { PROTEST_KINDS } from '@/shared/ipc/contracts/protests.contract';
+import { CASE_SCOPE_TYPES } from '@/shared/ipc/contracts/caseScope.schema';
 
-export const PROTEST_KINDS = ['VERBAL', 'WRITTEN', 'FINAL_VERBAL', 'APPEAL'] as const;
-export const PROTEST_SCOPE_TYPES = ['COMPETITION', 'EVENT'] as const;
 export type ProtestKind = (typeof PROTEST_KINDS)[number];
-export type ProtestScopeType = (typeof PROTEST_SCOPE_TYPES)[number];
+export type ProtestScopeType = (typeof CASE_SCOPE_TYPES)[number];
 
 export interface ProtestCaseProps {
   id?: string;
@@ -46,7 +46,7 @@ export class ProtestCase {
 
   static create(props: ProtestCaseProps): ProtestCase {
     if (!PROTEST_KINDS.includes(props.kind)) throw new Error('Protest kind is invalid');
-    if (!PROTEST_SCOPE_TYPES.includes(props.scopeType)) throw new Error('Protest scope is invalid');
+    if (!CASE_SCOPE_TYPES.includes(props.scopeType)) throw new Error('Protest scope is invalid');
     const parentProtestId = optionalText(props.parentProtestId);
     if ((props.kind === 'APPEAL') !== Boolean(parentProtestId)) {
       throw new Error('An appeal must identify its parent protest, and only an appeal may do so');

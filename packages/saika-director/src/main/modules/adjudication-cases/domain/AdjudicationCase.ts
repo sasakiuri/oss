@@ -1,38 +1,14 @@
-import { CASE_ENTRY_TYPES, type CaseEntryType } from '@/main/domain/caseLifecycle';
+import type { CaseEntryType } from '@/main/domain/caseLifecycle';
+import { CASE_ENTRY_TYPES } from '@/shared/ipc/contracts/caseEntry.schema';
 import { requiredText, optionalText, validDate } from '@/main/domain/guards';
+import { CASE_SCOPE_TYPES } from '@/shared/ipc/contracts/caseScope.schema';
+import {
+  ADJUDICATION_CASE_CATEGORIES,
+  ADJUDICATION_ARTIFACT_TYPES,
+  ADJUDICATION_LINK_RELATIONS,
+} from '@/shared/ipc/contracts/adjudicationCases.contract';
 
-export const ADJUDICATION_CASE_SCOPE_TYPES = ['EVENT', 'COMPETITION'] as const;
-export const ADJUDICATION_CASE_CATEGORIES = [
-  'SCORING',
-  'RANGE_INCIDENT',
-  'PROTEST',
-  'MALFUNCTION',
-  'TARGET_FAILURE',
-  'COMMAND_ERROR',
-  'FINAL',
-  'OTHER',
-] as const;
-export const ADJUDICATION_ARTIFACT_TYPES = [
-  'SCORING_DECISION',
-  'RANGE_INCIDENT_REPORT',
-  'PROTEST',
-  'RANGE_INTERRUPTION',
-  'TARGET_EXAMINATION',
-  'FINAL_OPERATION',
-  'FINAL_RECOVERY',
-  'OTHER',
-] as const;
-export const ADJUDICATION_LINK_RELATIONS = [
-  'SOURCE',
-  'EVIDENCE',
-  'DECISION',
-  'REPORT',
-  'PROTEST',
-  'RECOVERY',
-  'RELATED',
-] as const;
-
-export type AdjudicationCaseScopeType = (typeof ADJUDICATION_CASE_SCOPE_TYPES)[number];
+export type AdjudicationCaseScopeType = (typeof CASE_SCOPE_TYPES)[number];
 export type AdjudicationCaseCategory = (typeof ADJUDICATION_CASE_CATEGORIES)[number];
 export type AdjudicationArtifactType = (typeof ADJUDICATION_ARTIFACT_TYPES)[number];
 export type AdjudicationLinkRelation = (typeof ADJUDICATION_LINK_RELATIONS)[number];
@@ -63,7 +39,7 @@ export class AdjudicationCase {
     openedAt?: Date;
     createdAt?: Date;
   }): AdjudicationCase {
-    if (!ADJUDICATION_CASE_SCOPE_TYPES.includes(props.scopeType)) throw new Error('Adjudication scope is invalid');
+    if (!CASE_SCOPE_TYPES.includes(props.scopeType)) throw new Error('Adjudication scope is invalid');
     if (!ADJUDICATION_CASE_CATEGORIES.includes(props.category)) throw new Error('Adjudication category is invalid');
     return new AdjudicationCase(
       props.id ?? crypto.randomUUID(),

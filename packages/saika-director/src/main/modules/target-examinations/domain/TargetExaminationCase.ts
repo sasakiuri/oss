@@ -1,15 +1,5 @@
 import { requiredText, validDate, optionalText } from '@/main/domain/guards';
-
-export const TARGET_EXAMINATION_ISSUE_KINDS = [
-  'SIGHTING_COMPLAINT',
-  'NO_SHOT_INDICATION',
-  'UNEXPECTED_ZERO',
-  'SCORE_VALUE_PROTEST',
-  'PAPER_OR_RUBBER_FAILURE',
-  'SINGLE_TARGET_FAILURE',
-  'RANGE_TARGET_FAILURE',
-  'OTHER',
-] as const;
+import { TARGET_EXAMINATION_ISSUE_KINDS } from '@/shared/ipc/contracts/targetExaminations.contract';
 
 export type TargetExaminationIssueKind = (typeof TARGET_EXAMINATION_ISSUE_KINDS)[number];
 

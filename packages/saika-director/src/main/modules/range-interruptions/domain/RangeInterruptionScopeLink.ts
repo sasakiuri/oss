@@ -1,8 +1,7 @@
 import { requiredText, validDate, optionalText } from '@/main/domain/guards';
+import { CASE_SCOPE_TYPES } from '@/shared/ipc/contracts/caseScope.schema';
 
-export const RANGE_INTERRUPTION_SCOPE_TYPES = ['COMPETITION', 'EVENT'] as const;
-
-export type RangeInterruptionScopeType = (typeof RANGE_INTERRUPTION_SCOPE_TYPES)[number];
+export type RangeInterruptionScopeType = (typeof CASE_SCOPE_TYPES)[number];
 
 interface CreateRangeInterruptionScopeLinkProps {
   caseId: string;
@@ -28,7 +27,7 @@ export class RangeInterruptionScopeLink {
   }
 
   static create(props: CreateRangeInterruptionScopeLinkProps): RangeInterruptionScopeLink {
-    if (!RANGE_INTERRUPTION_SCOPE_TYPES.includes(props.scopeType)) throw new Error('scopeType is invalid');
+    if (!CASE_SCOPE_TYPES.includes(props.scopeType)) throw new Error('scopeType is invalid');
     return new RangeInterruptionScopeLink(
       crypto.randomUUID(),
       requiredText(props.caseId, 'caseId'),

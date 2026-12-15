@@ -21,8 +21,8 @@ import {
 } from '../domain/IncidentReportCoverage';
 import type { IRangeIncidentReportRepository } from '../domain/IRangeIncidentReportRepository';
 import { RangeIncidentReport } from '../domain/RangeIncidentReport';
+import { INCIDENT_REPORT_OFFICIAL_ROLES } from '@/shared/ipc/contracts/incidentReports.contract';
 import {
-  INCIDENT_REPORT_OFFICIAL_ROLES,
   RangeIncidentReportEntry,
   isRangeIncidentReportVoided,
   type IncidentReportOfficialRole,

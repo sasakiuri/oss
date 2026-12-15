@@ -3,9 +3,9 @@ import type {
   RelayAthleteLifecyclePhase,
   RelayAthleteLifecycleRequirement,
 } from './RelayAthleteLifecycleEntry';
+import { OPERATIONAL_MODES } from '@/shared/ipc/contracts/operationalSettings.schema';
 
-export const RELAY_ATHLETE_LIFECYCLE_MODES = ['DISABLED', 'ADVISORY', 'REQUIRED'] as const;
-export type RelayAthleteLifecycleMode = (typeof RELAY_ATHLETE_LIFECYCLE_MODES)[number];
+export type RelayAthleteLifecycleMode = (typeof OPERATIONAL_MODES)[number];
 
 export interface RelayAthleteIdentity {
   laneId: string;

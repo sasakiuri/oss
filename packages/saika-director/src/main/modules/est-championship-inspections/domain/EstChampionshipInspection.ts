@@ -1,6 +1,6 @@
 import { requiredText, optionalText, validDate } from '@/main/domain/guards';
+import { EST_INSPECTION_OUTCOMES } from '@/shared/ipc/contracts/estChampionshipInspections.contract';
 
-export const EST_INSPECTION_OUTCOMES = ['PASSED', 'FAILED'] as const;
 export type EstInspectionOutcome = (typeof EST_INSPECTION_OUTCOMES)[number];
 
 export class EstInspectionPlan {

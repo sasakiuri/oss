@@ -1,10 +1,13 @@
 import { z } from 'zod';
 import { defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 import { RankedResultDtoSchema } from './results.contract';
+import { PARTICIPANT_GENDERS, PARTICIPANT_ENTRY_STATUSES } from './championship.contract';
 
-const formatSchema = z.enum(['THREE_MEMBER', 'MIXED_PAIR']);
-const genderSchema = z.enum(['M', 'F', 'X', 'UNSPECIFIED']);
-const entryStatusSchema = z.enum(['COMPETING', 'RPO', 'MQS', 'OOC', 'DNS', 'DNF', 'DSQ', 'DQB']);
+export const TEAM_RESULT_FORMATS = ['THREE_MEMBER', 'MIXED_PAIR'] as const;
+
+const formatSchema = z.enum(TEAM_RESULT_FORMATS);
+const genderSchema = z.enum(PARTICIPANT_GENDERS);
+const entryStatusSchema = z.enum(PARTICIPANT_ENTRY_STATUSES);
 
 const teamCompositionSchema = z.object({
   revision: z.number().int().positive(),
