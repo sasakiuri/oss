@@ -22,6 +22,35 @@ export type FinalCompetitionContext = Pick<
   | 'assertTimedTargetReadiness'
 >;
 
+export interface RetireFinalistInput {
+  readonly competitionId: string;
+  readonly laneId: string;
+  readonly checkpointId: string;
+  readonly rank: number;
+  readonly afterShot: number;
+}
+
+export interface StartShootOffInput {
+  readonly competitionId: string;
+  readonly runId: string;
+  readonly iteration: number;
+  readonly timing: ShootOffTiming;
+  readonly shotsPerLane: number;
+  readonly eligibleLaneIds: readonly string[];
+}
+
+export interface StopShootOffInput {
+  readonly competitionId: string;
+  readonly runId: string;
+  readonly iteration: number;
+  readonly eligibleLaneIds: readonly string[];
+}
+
+export interface CompetitionLaneInput {
+  readonly competitionId: string;
+  readonly laneId: string;
+}
+
 /**
  * Final-only commands: retiring a finalist, shoot-off start and stop, and Final recovery firing. The
  * coordinator runs each command in the competition operation queue.
@@ -33,13 +62,13 @@ export class FinalCompetitionCommands {
     private readonly startDelayMs: number,
   ) {}
 
-  async retireFinalist(
-    competitionId: string,
-    laneId: string,
-    checkpointId: string,
-    rank: number,
-    afterShot: number,
-  ): Promise<CommandExecutionResult> {
+  async retireFinalist({
+    competitionId,
+    laneId,
+    checkpointId,
+    rank,
+    afterShot,
+  }: RetireFinalistInput): Promise<CommandExecutionResult> {
     const competition = this.context.requireCompetitionPhase(competitionId, 'MATCH', 'retire a finalist');
     if (competition.roundName !== 'Final') throw new Error('Only a Final competitor can be retired');
     this.context.requireCompetitionLane(competitionId, laneId);
@@ -47,14 +76,14 @@ export class FinalCompetitionCommands {
     return this.commands.publishCompetitionLaneCommand(competitionId, laneId, 'retire-finalist', command);
   }
 
-  async startShootOff(
-    competitionId: string,
-    runId: string,
-    iteration: number,
-    timing: ShootOffTiming,
-    shotsPerLane: number,
-    eligibleLaneIds: readonly string[],
-  ): Promise<CommandExecutionResult> {
+  async startShootOff({
+    competitionId,
+    runId,
+    iteration,
+    timing,
+    shotsPerLane,
+    eligibleLaneIds,
+  }: StartShootOffInput): Promise<CommandExecutionResult> {
     const state = this.context.requireCompetitionPhase(competitionId, 'MATCH', 'start a Final shoot-off');
     if (state.roundName !== 'Final') throw new Error('A shoot-off can only be started for a Final');
     const targetLaneIds = [...new Set(eligibleLaneIds)];
@@ -100,12 +129,12 @@ export class FinalCompetitionCommands {
     return this.commands.publishCompetitionCommand(competitionId, 'start-shoot-off', command, targetLaneIds);
   }
 
-  async stopShootOff(
-    competitionId: string,
-    runId: string,
-    iteration: number,
-    eligibleLaneIds: readonly string[],
-  ): Promise<CommandExecutionResult> {
+  async stopShootOff({
+    competitionId,
+    runId,
+    iteration,
+    eligibleLaneIds,
+  }: StopShootOffInput): Promise<CommandExecutionResult> {
     const state = this.context.requireCompetitionPhase(competitionId, 'MATCH', 'stop a Final shoot-off');
     if (state.roundName !== 'Final') throw new Error('A shoot-off can only be stopped for a Final');
     const targetLaneIds = [...new Set(eligibleLaneIds)];
@@ -115,7 +144,7 @@ export class FinalCompetitionCommands {
     return this.commands.publishCompetitionCommand(competitionId, 'stop-shoot-off', command, targetLaneIds);
   }
 
-  getFinalFiringContext(competitionId: string, laneId: string): FinalFiringContext {
+  getFinalFiringContext({ competitionId, laneId }: CompetitionLaneInput): FinalFiringContext {
     const competition = this.context.requireCompetitionPhase(competitionId, 'MATCH', 'prepare Final recovery firing');
     if (competition.roundName !== 'Final') throw new Error('Final recovery requires a Final competition');
     this.context.requireCompetitionLane(competitionId, laneId);
@@ -149,7 +178,7 @@ export class FinalCompetitionCommands {
     this.context.requireCompetitionLane(competitionId, input.laneId);
     if (input.request.workflow !== 'FINAL_RECOVERY') throw new Error('Final firing workflow is required');
     if (input.operation === 'START') {
-      this.getFinalFiringContext(competitionId, input.laneId);
+      this.getFinalFiringContext({ competitionId, laneId: input.laneId });
       this.context.assertTimedCommandReadiness([input.laneId]);
       this.context.assertTimedTargetReadiness([input.laneId]);
       if (this.context.getLane(input.laneId)?.safetyState?.status !== 'CLEAR')

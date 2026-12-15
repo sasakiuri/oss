@@ -42,6 +42,14 @@ export interface CompetitionFinishContext {
   onResult(result: CommandExecutionResult): void;
 }
 
+export interface FinishCompetitionInput {
+  readonly competitionId: string;
+  /** Runs before the Lanes are released, with their final results; `false` keeps the competition for a retry. */
+  readonly beforeCleanup?: (lanes: CompetitionResultLane[]) => Promise<boolean | void>;
+  /** Runs once the competition is complete, before `beforeCleanup`; throwing stops the finish before any cleanup. */
+  readonly beforeDataClear?: () => Promise<void> | void;
+}
+
 /**
  * Finishes a competition, waits for final Lane snapshots, runs result publication and releases the
  * Lanes before clearing the retained competition; the coordinator runs it in the competition queue.
@@ -52,11 +60,11 @@ export class CompetitionFinishCommands {
     private readonly context: CompetitionFinishContext,
   ) {}
 
-  async finishCompetition(
-    competitionId: string,
-    beforeCleanup?: (lanes: CompetitionResultLane[]) => Promise<boolean | void>,
-    beforeDataClear?: () => Promise<void> | void,
-  ): Promise<CommandExecutionResult> {
+  async finishCompetition({
+    competitionId,
+    beforeCleanup,
+    beforeDataClear,
+  }: FinishCompetitionInput): Promise<CommandExecutionResult> {
     const { deadlines, snapshots } = this.context;
     this.context.callbacks.assertCompetitionFinishAllowed?.(competitionId);
     let state = this.competitions.requireCompetition(competitionId);

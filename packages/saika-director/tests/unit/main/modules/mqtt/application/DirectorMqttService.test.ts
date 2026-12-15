@@ -393,24 +393,24 @@ describe('DirectorMqttService', () => {
     );
     const before = transport.publications.length;
     await expect(
-      service.startShootOff(
-        COMPETITION_ID,
-        RECOVERY_RUN_ID,
-        1,
-        { type: 'TIMED_TARGET', programId: 'P25_FINAL_SHOOT_OFF', participantExecution: 'SIMULTANEOUS' },
-        5,
-        [LANE_ID, SECOND_LANE_ID],
-      ),
+      service.startShootOff({
+        competitionId: COMPETITION_ID,
+        runId: RECOVERY_RUN_ID,
+        iteration: 1,
+        timing: { type: 'TIMED_TARGET', programId: 'P25_FINAL_SHOOT_OFF', participantExecution: 'SIMULTANEOUS' },
+        shotsPerLane: 5,
+        eligibleLaneIds: [LANE_ID, SECOND_LANE_ID],
+      }),
     ).rejects.toThrow('Timed target readiness');
     expect(transport.publications).toHaveLength(before);
-    const starting = service.startShootOff(
-      COMPETITION_ID,
-      RECOVERY_RUN_ID,
-      1,
-      { type: 'GENERIC', durationSeconds: 50 },
-      1,
-      [LANE_ID, SECOND_LANE_ID],
-    );
+    const starting = service.startShootOff({
+      competitionId: COMPETITION_ID,
+      runId: RECOVERY_RUN_ID,
+      iteration: 1,
+      timing: { type: 'GENERIC', durationSeconds: 50 },
+      shotsPerLane: 1,
+      eligibleLaneIds: [LANE_ID, SECOND_LANE_ID],
+    });
     await vi.waitFor(() =>
       expect(transport.publications.some((entry) => entry.topic.endsWith('/command/start-shoot-off'))).toBe(true),
     );
@@ -432,7 +432,9 @@ describe('DirectorMqttService', () => {
     await createCompetition(service);
     service.setTimingEvidencePolicy(new LaneTimingEvidencePolicy(() => 'REQUIRED'));
     const before = transport.publications.length;
-    await expect(service.startSighting(COMPETITION_ID, 900)).rejects.toThrow('Timing evidence');
+    await expect(service.startSighting({ competitionId: COMPETITION_ID, durationSeconds: 900 })).rejects.toThrow(
+      'Timing evidence',
+    );
     expect(transport.publications).toHaveLength(before);
     expect(service.getSnapshot().competitions[0]?.pendingTimer).toBeUndefined();
     service.setTimingEvidencePolicy(new LaneTimingEvidencePolicy(() => 'ADVISORY'));
@@ -451,7 +453,9 @@ describe('DirectorMqttService', () => {
       expect.objectContaining({ code: 'CLOCK_QUALITY', blocking: true }),
     ]);
     const publicationCount = transport.publications.length;
-    await expect(service.startSighting(COMPETITION_ID, 900)).rejects.toThrow('Fresh GOOD clock-quality samples');
+    await expect(service.startSighting({ competitionId: COMPETITION_ID, durationSeconds: 900 })).rejects.toThrow(
+      'Fresh GOOD clock-quality samples',
+    );
     expect(transport.publications).toHaveLength(publicationCount);
     expect(service.getSnapshot().competitions[0]?.pendingTimer).toBeUndefined();
 
@@ -461,7 +465,7 @@ describe('DirectorMqttService', () => {
     expect(service.getClockStartIssues([LANE_ID])).toEqual([
       expect.objectContaining({ code: 'CLOCK_QUALITY', blocking: false }),
     ]);
-    const start = service.startSighting(COMPETITION_ID, 900);
+    const start = service.startSighting({ competitionId: COMPETITION_ID, durationSeconds: 900 });
     await vi.waitFor(() =>
       expect(transport.publications.some((entry) => entry.topic.endsWith('/command/start-sighting'))).toBe(true),
     );
@@ -508,7 +512,9 @@ describe('DirectorMqttService', () => {
     await service.connect('mqtt://localhost:1883');
     await createCompetition(service);
     const count = transport.publications.length;
-    await expect(service.startSighting(COMPETITION_ID, 900)).rejects.toThrow('Relay checks outstanding');
+    await expect(service.startSighting({ competitionId: COMPETITION_ID, durationSeconds: 900 })).rejects.toThrow(
+      'Relay checks outstanding',
+    );
     expect(assertPhaseStartAllowed).toHaveBeenCalledWith({
       competitionId: COMPETITION_ID,
       phase: 'SIGHTING',
@@ -521,7 +527,9 @@ describe('DirectorMqttService', () => {
       phase: 'SIGHTING_COMPLETE',
       publishedAt: new Date().toISOString(),
     });
-    await expect(service.startMatch(COMPETITION_ID, 4500)).rejects.toThrow('Relay checks outstanding');
+    await expect(service.startMatch({ competitionId: COMPETITION_ID, durationSeconds: 4500 })).rejects.toThrow(
+      'Relay checks outstanding',
+    );
     expect(assertPhaseStartAllowed).toHaveBeenLastCalledWith({
       competitionId: COMPETITION_ID,
       phase: 'MATCH',
@@ -762,7 +770,7 @@ describe('DirectorMqttService', () => {
       assignedAt: null,
       publishedAt: new Date().toISOString(),
     });
-    expect(service.getFinalFiringContext(COMPETITION_ID, LANE_ID)).toMatchObject({
+    expect(service.getFinalFiringContext({ competitionId: COMPETITION_ID, laneId: LANE_ID })).toMatchObject({
       participantId: PARTICIPANT_ID,
       seriesShotLimit: 5,
     });
@@ -845,7 +853,7 @@ describe('DirectorMqttService', () => {
       publishedAt: new Date(Date.parse(created.publishedAt) + 1).toISOString(),
     });
 
-    const starting = service.startMatch(COMPETITION_ID);
+    const starting = service.startMatch({ competitionId: COMPETITION_ID });
     await vi.waitFor(() =>
       expect(transport.publications.some((entry) => entry.topic.endsWith('/start-match'))).toBe(true),
     );
@@ -1099,7 +1107,11 @@ describe('DirectorMqttService', () => {
     const laneTopic = `saika/competition/${COMPETITION_ID}/lane/${LANE_ID}/state`;
     transport.emitMessage(laneTopic, pausedQualificationLaneState());
 
-    const pausing = service.pauseLaneTimer(COMPETITION_ID, LANE_ID, INTERRUPTION_ID);
+    const pausing = service.pauseLaneTimer({
+      competitionId: COMPETITION_ID,
+      laneId: LANE_ID,
+      interruptionId: INTERRUPTION_ID,
+    });
     await vi.waitFor(() =>
       expect(transport.publications.some((entry) => entry.topic.endsWith('/pause-timer'))).toBe(true),
     );
@@ -1141,7 +1153,11 @@ describe('DirectorMqttService', () => {
     expect(transport.publications.some((entry) => entry.topic.endsWith('/start-qualification-recovery'))).toBe(false);
 
     // A failed recovery releases the same queue for subsequent controls.
-    const resuming = service.resumeLaneMatch(COMPETITION_ID, LANE_ID, INTERRUPTION_ID);
+    const resuming = service.resumeLaneMatch({
+      competitionId: COMPETITION_ID,
+      laneId: LANE_ID,
+      interruptionId: INTERRUPTION_ID,
+    });
     await vi.waitFor(() =>
       expect(transport.publications.some((entry) => entry.topic.endsWith('/resume-match'))).toBe(true),
     );
@@ -1359,7 +1375,7 @@ describe('DirectorMqttService', () => {
     await service.connect('mqtt://localhost:1883');
     await createCompetition(service);
 
-    const startSighting = service.startSighting(COMPETITION_ID, 60);
+    const startSighting = service.startSighting({ competitionId: COMPETITION_ID, durationSeconds: 60 });
     await vi.advanceTimersByTimeAsync(0);
     const sightingStartCommand = publishedCommand(transport, 'start-sighting');
     expect(onFiringBoundary).toHaveBeenLastCalledWith({
@@ -1375,7 +1391,7 @@ describe('DirectorMqttService', () => {
     await startSighting;
 
     vi.setSystemTime(new Date('2026-08-30T00:00:10.000Z'));
-    const endSighting = service.endSighting(COMPETITION_ID);
+    const endSighting = service.endSighting({ competitionId: COMPETITION_ID });
     await vi.advanceTimersByTimeAsync(0);
     const sightingStopCommand = publishedCommand(transport, 'end-sighting');
     expect(onFiringBoundary).toHaveBeenLastCalledWith(
@@ -1391,7 +1407,7 @@ describe('DirectorMqttService', () => {
     await endSighting;
 
     vi.setSystemTime(new Date('2026-08-30T00:00:20.000Z'));
-    const startMatch = service.startMatch(COMPETITION_ID, 1);
+    const startMatch = service.startMatch({ competitionId: COMPETITION_ID, durationSeconds: 1 });
     await vi.advanceTimersByTimeAsync(0);
     const matchStartCommand = publishedCommand(transport, 'start-match');
     expect(onFiringBoundary).toHaveBeenLastCalledWith(
@@ -1457,7 +1473,7 @@ describe('DirectorMqttService', () => {
     await service.connect('mqtt://localhost:1883');
     await createCompetition(service);
 
-    const resultPromise = service.joinCompetition(COMPETITION_ID, [LANE_ID]);
+    const resultPromise = service.joinCompetition({ competitionId: COMPETITION_ID, laneIds: [LANE_ID] });
     await vi.waitFor(() => {
       expect(transport.publications.some((entry) => entry.topic.endsWith('/join-competition'))).toBe(true);
     });
@@ -1497,8 +1513,8 @@ describe('DirectorMqttService', () => {
       laneIds: [],
     });
 
-    const firstJoin = service.joinCompetition(COMPETITION_ID, [LANE_ID]);
-    const secondJoin = service.joinCompetition(COMPETITION_ID, [SECOND_LANE_ID]);
+    const firstJoin = service.joinCompetition({ competitionId: COMPETITION_ID, laneIds: [LANE_ID] });
+    const secondJoin = service.joinCompetition({ competitionId: COMPETITION_ID, laneIds: [SECOND_LANE_ID] });
     const acknowledgedCommandIds = new Set<string>();
 
     const acknowledgePublishedJoins = (): void => {
@@ -1540,7 +1556,7 @@ describe('DirectorMqttService', () => {
     await createCompetitionGroup(service, COMPETITION_ID, 'BR60S', []);
     const publicationCount = transport.publications.length;
 
-    await expect(service.startSighting(COMPETITION_ID, 600)).rejects.toThrow(
+    await expect(service.startSighting({ competitionId: COMPETITION_ID, durationSeconds: 600 })).rejects.toThrow(
       'Cannot start sighting for a competition with no joined Lanes',
     );
 
@@ -1553,20 +1569,22 @@ describe('DirectorMqttService', () => {
     await service.connect('mqtt://localhost:1883');
     await createCompetitionGroup(service, COMPETITION_ID, 'BR60S', []);
 
-    await expect(service.joinCompetition(COMPETITION_ID, [LANE_ID])).resolves.toMatchObject({
-      success: false,
-      commands: [{ lanes: [{ laneId: LANE_ID, status: 'timeout' }] }],
-    });
+    await expect(service.joinCompetition({ competitionId: COMPETITION_ID, laneIds: [LANE_ID] })).resolves.toMatchObject(
+      {
+        success: false,
+        commands: [{ lanes: [{ laneId: LANE_ID, status: 'timeout' }] }],
+      },
+    );
 
     expect(service.getSnapshot().competitions[0]).toMatchObject({
       laneIds: [LANE_ID],
       pendingJoinLaneIds: [LANE_ID],
     });
-    await expect(service.startSighting(COMPETITION_ID, 600)).rejects.toThrow(
+    await expect(service.startSighting({ competitionId: COMPETITION_ID, durationSeconds: 600 })).rejects.toThrow(
       '1 Lane(s) have unconfirmed competition membership',
     );
 
-    const retry = service.joinCompetition(COMPETITION_ID, [LANE_ID]);
+    const retry = service.joinCompetition({ competitionId: COMPETITION_ID, laneIds: [LANE_ID] });
     await vi.waitFor(() =>
       expect(transport.publications.filter((entry) => entry.topic.endsWith('/join-competition'))).toHaveLength(2),
     );
@@ -1590,7 +1608,7 @@ describe('DirectorMqttService', () => {
     await service.connect('mqtt://localhost:1883');
     await createCompetitionGroup(service, COMPETITION_ID, 'BR60S', []);
 
-    const joining = service.joinCompetition(COMPETITION_ID, [LANE_ID]);
+    const joining = service.joinCompetition({ competitionId: COMPETITION_ID, laneIds: [LANE_ID] });
     await vi.waitFor(() =>
       expect(transport.publications.filter((entry) => entry.topic.endsWith('/join-competition'))).toHaveLength(1),
     );
@@ -1615,8 +1633,8 @@ describe('DirectorMqttService', () => {
     await createCompetitionGroup(service, COMPETITION_ID, 'BR60S', []);
     await createCompetitionGroup(service, SECOND_COMPETITION_ID, 'BP60', []);
 
-    const firstJoin = service.joinCompetition(COMPETITION_ID, [LANE_ID]);
-    const conflictingJoin = service.joinCompetition(SECOND_COMPETITION_ID, [LANE_ID]);
+    const firstJoin = service.joinCompetition({ competitionId: COMPETITION_ID, laneIds: [LANE_ID] });
+    const conflictingJoin = service.joinCompetition({ competitionId: SECOND_COMPETITION_ID, laneIds: [LANE_ID] });
     await vi.waitFor(() => {
       expect(transport.publications.filter((entry) => entry.topic.endsWith('/join-competition'))).toHaveLength(1);
     });
@@ -1639,7 +1657,7 @@ describe('DirectorMqttService', () => {
     await service.connect('mqtt://localhost:1883');
     await createCompetition(service);
 
-    const resultPromise = service.startSighting(COMPETITION_ID, 600);
+    const resultPromise = service.startSighting({ competitionId: COMPETITION_ID, durationSeconds: 600 });
     await vi.waitFor(() => {
       expect(transport.publications.some((entry) => entry.topic.endsWith('/start-sighting'))).toBe(true);
     });
@@ -1671,7 +1689,7 @@ describe('DirectorMqttService', () => {
     await service.connect('mqtt://localhost:1883');
     await createCompetition(service);
 
-    const resultPromise = service.startSighting(COMPETITION_ID, 600);
+    const resultPromise = service.startSighting({ competitionId: COMPETITION_ID, durationSeconds: 600 });
     await vi.waitFor(() =>
       expect(transport.publications.some((entry) => entry.topic.endsWith('/start-sighting'))).toBe(true),
     );
@@ -1724,7 +1742,7 @@ describe('DirectorMqttService', () => {
       laneIds: [LANE_ID, SECOND_LANE_ID],
     });
 
-    const resultPromise = service.startSighting(COMPETITION_ID, 600);
+    const resultPromise = service.startSighting({ competitionId: COMPETITION_ID, durationSeconds: 600 });
     await vi.waitFor(() =>
       expect(transport.publications.some((entry) => entry.topic.endsWith('/start-sighting'))).toBe(true),
     );
@@ -1767,7 +1785,7 @@ describe('DirectorMqttService', () => {
     await service.connect('mqtt://localhost:1883');
     await createCompetition(service);
 
-    const firstStart = service.startSighting(COMPETITION_ID, 600);
+    const firstStart = service.startSighting({ competitionId: COMPETITION_ID, durationSeconds: 600 });
     await vi.waitFor(() =>
       expect(transport.publications.some((entry) => entry.topic.endsWith('/start-sighting'))).toBe(true),
     );
@@ -1784,7 +1802,9 @@ describe('DirectorMqttService', () => {
       entry.topic.endsWith('/start-sighting'),
     ).length;
 
-    await expect(service.startSighting(COMPETITION_ID, 600)).rejects.toThrow('phase SIGHTING');
+    await expect(service.startSighting({ competitionId: COMPETITION_ID, durationSeconds: 600 })).rejects.toThrow(
+      'phase SIGHTING',
+    );
     expect(transport.publications.filter((entry) => entry.topic.endsWith('/start-sighting'))).toHaveLength(
       startPublicationCount,
     );
@@ -1809,7 +1829,7 @@ describe('DirectorMqttService', () => {
       laneIds: [LANE_ID, SECOND_LANE_ID],
     });
 
-    const firstStart = service.startSighting(COMPETITION_ID, 600);
+    const firstStart = service.startSighting({ competitionId: COMPETITION_ID, durationSeconds: 600 });
     await vi.waitFor(() =>
       expect(transport.publications.some((entry) => entry.topic.endsWith('/start-sighting'))).toBe(true),
     );
@@ -1850,10 +1870,16 @@ describe('DirectorMqttService', () => {
       },
       pendingSightingLaneIds: [SECOND_LANE_ID],
     });
-    await expect(service.endSighting(COMPETITION_ID)).rejects.toThrow('1 Lane(s) have not started sighting');
+    await expect(service.endSighting({ competitionId: COMPETITION_ID })).rejects.toThrow(
+      '1 Lane(s) have not started sighting',
+    );
 
     now.mockReturnValue(firstNow + 60_000);
-    const secondStart = service.startSighting(COMPETITION_ID, 600, [SECOND_LANE_ID]);
+    const secondStart = service.startSighting({
+      competitionId: COMPETITION_ID,
+      durationSeconds: 600,
+      targetLaneIds: [SECOND_LANE_ID],
+    });
     await vi.waitFor(() =>
       expect(transport.publications.filter((entry) => entry.topic.endsWith('/start-sighting'))).toHaveLength(2),
     );
@@ -1894,7 +1920,7 @@ describe('DirectorMqttService', () => {
     await service.connect('mqtt://localhost:1883');
     await createCompetition(service);
 
-    const firstStart = service.startSighting(COMPETITION_ID, 600);
+    const firstStart = service.startSighting({ competitionId: COMPETITION_ID, durationSeconds: 600 });
     await vi.waitFor(() =>
       expect(transport.publications.filter((entry) => entry.topic.endsWith('/start-sighting'))).toHaveLength(1),
     );
@@ -1928,7 +1954,7 @@ describe('DirectorMqttService', () => {
     transport.emitMessage(`saika/competition/${COMPETITION_ID}/state`, retainedState);
     now.mockReturnValue(firstNow + 60_000);
 
-    const retry = restartedService.startSighting(COMPETITION_ID, 600);
+    const retry = restartedService.startSighting({ competitionId: COMPETITION_ID, durationSeconds: 600 });
     await vi.waitFor(() =>
       expect(transport.publications.filter((entry) => entry.topic.endsWith('/start-sighting'))).toHaveLength(1),
     );
@@ -1954,7 +1980,7 @@ describe('DirectorMqttService', () => {
     await service.connect('mqtt://localhost:1883');
     await createCompetition(service);
 
-    const firstStart = service.startSighting(COMPETITION_ID, 600);
+    const firstStart = service.startSighting({ competitionId: COMPETITION_ID, durationSeconds: 600 });
     await vi.waitFor(() =>
       expect(transport.publications.filter((entry) => entry.topic.endsWith('/start-sighting'))).toHaveLength(1),
     );
@@ -1973,7 +1999,7 @@ describe('DirectorMqttService', () => {
       timerStartAt: firstCommand.timerStartAt,
     });
 
-    const leaving = service.leaveCompetition(COMPETITION_ID, [LANE_ID]);
+    const leaving = service.leaveCompetition({ competitionId: COMPETITION_ID, laneIds: [LANE_ID] });
     await vi.waitFor(() =>
       expect(transport.publications.filter((entry) => entry.topic.endsWith('/leave-competition'))).toHaveLength(1),
     );
@@ -1990,7 +2016,7 @@ describe('DirectorMqttService', () => {
     expect(service.getSnapshot().competitions[0]?.pendingTimer).toBeUndefined();
 
     now.mockReturnValue(firstNow + 60_000);
-    const joining = service.joinCompetition(COMPETITION_ID, [SECOND_LANE_ID]);
+    const joining = service.joinCompetition({ competitionId: COMPETITION_ID, laneIds: [SECOND_LANE_ID] });
     await vi.waitFor(() =>
       expect(transport.publications.filter((entry) => entry.topic.endsWith('/join-competition'))).toHaveLength(1),
     );
@@ -2004,7 +2030,7 @@ describe('DirectorMqttService', () => {
     });
     await expect(joining).resolves.toMatchObject({ success: true });
 
-    const retry = service.startSighting(COMPETITION_ID, 600);
+    const retry = service.startSighting({ competitionId: COMPETITION_ID, durationSeconds: 600 });
     await vi.waitFor(() =>
       expect(transport.publications.filter((entry) => entry.topic.endsWith('/start-sighting'))).toHaveLength(2),
     );
@@ -2039,7 +2065,7 @@ describe('DirectorMqttService', () => {
       publishedAt: new Date(Date.parse(created.publishedAt) + 1).toISOString(),
     });
 
-    const firstStart = service.startMatch(COMPETITION_ID, 2_700);
+    const firstStart = service.startMatch({ competitionId: COMPETITION_ID, durationSeconds: 2_700 });
     await vi.waitFor(() =>
       expect(transport.publications.filter((entry) => entry.topic.endsWith('/start-match'))).toHaveLength(1),
     );
@@ -2066,7 +2092,7 @@ describe('DirectorMqttService', () => {
     transport.publishErrorForTopic = null;
     now.mockReturnValue(firstNow + 60_000);
 
-    const retry = service.startMatch(COMPETITION_ID, 2_700);
+    const retry = service.startMatch({ competitionId: COMPETITION_ID, durationSeconds: 2_700 });
     await vi.waitFor(() =>
       expect(transport.publications.filter((entry) => entry.topic.endsWith('/start-match'))).toHaveLength(2),
     );
@@ -2108,13 +2134,15 @@ describe('DirectorMqttService', () => {
       publishedAt: new Date(Date.now() + 1).toISOString(),
     });
 
-    await expect(service.joinCompetition(COMPETITION_ID, [THIRD_LANE_ID])).rejects.toThrow('Cannot join competition');
-    await expect(service.leaveCompetition(COMPETITION_ID, [LANE_ID])).rejects.toThrow(
+    await expect(service.joinCompetition({ competitionId: COMPETITION_ID, laneIds: [THIRD_LANE_ID] })).rejects.toThrow(
+      'Cannot join competition',
+    );
+    await expect(service.leaveCompetition({ competitionId: COMPETITION_ID, laneIds: [LANE_ID] })).rejects.toThrow(
       'only Lanes still pending sighting may leave',
     );
     expect(transport.publications.some((entry) => entry.topic.endsWith('/leave-competition'))).toBe(false);
 
-    const leavePromise = service.leaveCompetition(COMPETITION_ID, [SECOND_LANE_ID]);
+    const leavePromise = service.leaveCompetition({ competitionId: COMPETITION_ID, laneIds: [SECOND_LANE_ID] });
     await vi.waitFor(() =>
       expect(transport.publications.some((entry) => entry.topic.endsWith('/leave-competition'))).toBe(true),
     );
@@ -2144,7 +2172,11 @@ describe('DirectorMqttService', () => {
     await service.connect('mqtt://localhost:1883');
     const created = await createCompetition(service);
 
-    const resetPromise = service.resetSession(COMPETITION_ID, LANE_ID, 'pre-competition cleanup');
+    const resetPromise = service.resetSession({
+      competitionId: COMPETITION_ID,
+      laneId: LANE_ID,
+      reason: 'pre-competition cleanup',
+    });
     await vi.waitFor(() =>
       expect(transport.publications.some((entry) => entry.topic.endsWith('/reset-session'))).toBe(true),
     );
@@ -2168,7 +2200,9 @@ describe('DirectorMqttService', () => {
       entry.topic.endsWith('/reset-session'),
     ).length;
 
-    await expect(service.resetSession(COMPETITION_ID, LANE_ID)).rejects.toThrow('Cannot reset a session');
+    await expect(service.resetSession({ competitionId: COMPETITION_ID, laneId: LANE_ID })).rejects.toThrow(
+      'Cannot reset a session',
+    );
     expect(transport.publications.filter((entry) => entry.topic.endsWith('/reset-session'))).toHaveLength(
       resetPublicationCount,
     );
@@ -2202,7 +2236,11 @@ describe('DirectorMqttService', () => {
       return command;
     };
 
-    const pausePromise = service.pauseLaneTimer(COMPETITION_ID, LANE_ID, INTERRUPTION_ID);
+    const pausePromise = service.pauseLaneTimer({
+      competitionId: COMPETITION_ID,
+      laneId: LANE_ID,
+      interruptionId: INTERRUPTION_ID,
+    });
     const pauseCommand = await acknowledgeLast('pause-timer', {
       interruptionId: INTERRUPTION_ID,
       status: 'PAUSED',
@@ -2216,7 +2254,13 @@ describe('DirectorMqttService', () => {
       lanes: [{ data: { remainingSeconds: 240, totalSeconds: 600 } }],
     });
 
-    const resumePromise = service.resumeLaneTimer(COMPETITION_ID, LANE_ID, INTERRUPTION_ID, 540, true);
+    const resumePromise = service.resumeLaneTimer({
+      competitionId: COMPETITION_ID,
+      laneId: LANE_ID,
+      interruptionId: INTERRUPTION_ID,
+      authorizedRemainingSeconds: 540,
+      unlimitedSightingShots: true,
+    });
     const resumeCommand = await acknowledgeLast('resume-timer');
     expect(resumeCommand).toMatchObject({
       interruptionId: INTERRUPTION_ID,
@@ -2225,7 +2269,11 @@ describe('DirectorMqttService', () => {
     });
     await expect(resumePromise).resolves.toMatchObject({ success: true });
 
-    const matchPromise = service.resumeLaneMatch(COMPETITION_ID, LANE_ID, INTERRUPTION_ID);
+    const matchPromise = service.resumeLaneMatch({
+      competitionId: COMPETITION_ID,
+      laneId: LANE_ID,
+      interruptionId: INTERRUPTION_ID,
+    });
     await acknowledgeLast('resume-match');
     await expect(matchPromise).resolves.toMatchObject({ success: true });
     await service.disconnect();
@@ -2245,7 +2293,7 @@ describe('DirectorMqttService', () => {
       const publicationCount = transport.publications.filter((entry) =>
         entry.topic.endsWith('/command/assign-athlete'),
       ).length;
-      const resultPromise = service.assignAthlete(COMPETITION_ID, LANE_ID, athlete);
+      const resultPromise = service.assignAthlete({ competitionId: COMPETITION_ID, laneId: LANE_ID, athlete });
       await vi.waitFor(() =>
         expect(transport.publications.filter((entry) => entry.topic.endsWith('/command/assign-athlete'))).toHaveLength(
           publicationCount + 1,
@@ -2278,7 +2326,7 @@ describe('DirectorMqttService', () => {
     const activePublicationCount = transport.publications.filter((entry) =>
       entry.topic.endsWith('/command/assign-athlete'),
     ).length;
-    await expect(service.assignAthlete(COMPETITION_ID, LANE_ID, athlete)).rejects.toThrow(
+    await expect(service.assignAthlete({ competitionId: COMPETITION_ID, laneId: LANE_ID, athlete })).rejects.toThrow(
       'Cannot change athlete assignments',
     );
     expect(transport.publications.filter((entry) => entry.topic.endsWith('/command/assign-athlete'))).toHaveLength(
@@ -2306,7 +2354,7 @@ describe('DirectorMqttService', () => {
     const cleanupPublicationCount = transport.publications.filter((entry) =>
       entry.topic.endsWith('/command/assign-athlete'),
     ).length;
-    await expect(service.assignAthlete(COMPETITION_ID, LANE_ID, athlete)).rejects.toThrow(
+    await expect(service.assignAthlete({ competitionId: COMPETITION_ID, laneId: LANE_ID, athlete })).rejects.toThrow(
       'Cannot change athlete assignments',
     );
     expect(transport.publications.filter((entry) => entry.topic.endsWith('/command/assign-athlete'))).toHaveLength(
@@ -2339,7 +2387,7 @@ describe('DirectorMqttService', () => {
       publishedAt: new Date().toISOString(),
     });
 
-    const reset = service.resetSession(COMPETITION_ID, LANE_ID);
+    const reset = service.resetSession({ competitionId: COMPETITION_ID, laneId: LANE_ID });
     await vi.waitFor(() =>
       expect(transport.publications.some((entry) => entry.topic.endsWith('/reset-session'))).toBe(true),
     );
@@ -2356,7 +2404,7 @@ describe('DirectorMqttService', () => {
     expect(service.getSnapshot().lanes[0]?.lastCompetitionShot).toBeNull();
 
     const beforeCleanup = vi.fn().mockResolvedValue(false);
-    const finishing = service.finishCompetition(COMPETITION_ID, beforeCleanup);
+    const finishing = service.finishCompetition({ competitionId: COMPETITION_ID, beforeCleanup });
     await vi.waitFor(() =>
       expect(transport.publications.some((entry) => entry.topic.endsWith('/finish-competition'))).toBe(true),
     );
@@ -2386,7 +2434,7 @@ describe('DirectorMqttService', () => {
       publishedAt: new Date(Date.now() + 1).toISOString(),
     });
 
-    await expect(service.endSighting(COMPETITION_ID)).resolves.toMatchObject({
+    await expect(service.endSighting({ competitionId: COMPETITION_ID })).resolves.toMatchObject({
       success: false,
       lanes: [{ laneId: LANE_ID, status: 'timeout' }],
     });
@@ -2405,10 +2453,12 @@ describe('DirectorMqttService', () => {
     transport.publishBarrierForTopic = (topic) => (topic.endsWith('/assign-athlete') ? publishBarrier : null);
 
     let observedResult: Awaited<ReturnType<DirectorMqttService['assignAthlete']>> | undefined;
-    const command = service.assignAthlete(COMPETITION_ID, LANE_ID, null).then((result) => {
-      observedResult = result;
-      return result;
-    });
+    const command = service
+      .assignAthlete({ competitionId: COMPETITION_ID, laneId: LANE_ID, athlete: null })
+      .then((result) => {
+        observedResult = result;
+        return result;
+      });
     await vi.advanceTimersByTimeAsync(50);
     const resultBeforePublishSettled = observedResult;
 
@@ -2614,7 +2664,7 @@ describe('DirectorMqttService', () => {
     await createCompetitionGroup(service, SECOND_COMPETITION_ID, 'BR60S', [SECOND_LANE_ID]);
     const publicationCount = transport.publications.length;
 
-    await expect(service.joinCompetition(SECOND_COMPETITION_ID, [LANE_ID])).rejects.toThrow(
+    await expect(service.joinCompetition({ competitionId: SECOND_COMPETITION_ID, laneIds: [LANE_ID] })).rejects.toThrow(
       `Lane ${LANE_ID} is already joined to competition ${COMPETITION_ID} (BP60)`,
     );
     expect(transport.publications).toHaveLength(publicationCount);
@@ -2628,7 +2678,7 @@ describe('DirectorMqttService', () => {
     await createCompetitionGroup(service, SECOND_COMPETITION_ID, 'BR60S', [SECOND_LANE_ID]);
 
     const startAndAcknowledge = async (competitionId: string, laneId: string) => {
-      const starting = service.startSighting(competitionId, 1);
+      const starting = service.startSighting({ competitionId, durationSeconds: 1 });
       await vi.advanceTimersByTimeAsync(0);
       const publication = transport.publications.find(
         (entry) => entry.topic === `saika/competition/${competitionId}/command/start-sighting`,
@@ -2907,21 +2957,23 @@ describe('DirectorMqttService', () => {
     transport.publishErrorForTopic = (topic) =>
       topic.endsWith('/join-competition') ? new Error('socket closed') : null;
 
-    await expect(service.joinCompetition(COMPETITION_ID, [LANE_ID])).resolves.toMatchObject({
-      success: false,
-      commands: [
-        {
-          success: false,
-          lanes: [
-            {
-              laneId: LANE_ID,
-              status: 'error',
-              error: { code: 'MQTT_PUBLISH_FAILED', message: 'socket closed' },
-            },
-          ],
-        },
-      ],
-    });
+    await expect(service.joinCompetition({ competitionId: COMPETITION_ID, laneIds: [LANE_ID] })).resolves.toMatchObject(
+      {
+        success: false,
+        commands: [
+          {
+            success: false,
+            lanes: [
+              {
+                laneId: LANE_ID,
+                status: 'error',
+                error: { code: 'MQTT_PUBLISH_FAILED', message: 'socket closed' },
+              },
+            ],
+          },
+        ],
+      },
+    );
 
     expect(service.getSnapshot().competitions[0]).toMatchObject({
       laneIds: [LANE_ID],
@@ -2933,7 +2985,7 @@ describe('DirectorMqttService', () => {
     ) as { laneIds: string[]; pendingJoinLaneIds?: string[] };
     expect(finalState).toMatchObject({ laneIds: [LANE_ID], pendingJoinLaneIds: [LANE_ID] });
 
-    const leaving = service.leaveCompetition(COMPETITION_ID, [LANE_ID]);
+    const leaving = service.leaveCompetition({ competitionId: COMPETITION_ID, laneIds: [LANE_ID] });
     await vi.waitFor(() =>
       expect(transport.publications.filter((entry) => entry.topic.endsWith('/leave-competition'))).toHaveLength(1),
     );
@@ -3007,7 +3059,7 @@ describe('DirectorMqttService', () => {
     transport.emitMessage(`saika/competition/${COMPETITION_ID}/lane/${LANE_ID}/shot`, { ...shot, isReplay: true });
     const beforeCleanup = vi.fn().mockResolvedValue(true);
 
-    const finishing = service.finishCompetition(COMPETITION_ID, beforeCleanup);
+    const finishing = service.finishCompetition({ competitionId: COMPETITION_ID, beforeCleanup });
     await vi.waitFor(() =>
       expect(transport.publications.some((entry) => entry.topic.endsWith('/finish-competition'))).toBe(true),
     );
@@ -3088,7 +3140,7 @@ describe('DirectorMqttService', () => {
       (entry) => entry.topic === stateTopic && entry.payload !== '',
     ).length;
 
-    const finishing = service.finishCompetition(COMPETITION_ID);
+    const finishing = service.finishCompetition({ competitionId: COMPETITION_ID });
     await vi.waitFor(() =>
       expect(transport.publications.some((entry) => entry.topic.endsWith('/finish-competition'))).toBe(true),
     );
@@ -3133,7 +3185,7 @@ describe('DirectorMqttService', () => {
       throw new Error('Evidence hold is active');
     });
 
-    const finishing = service.finishCompetition(COMPETITION_ID, undefined, beforeDataClear);
+    const finishing = service.finishCompetition({ competitionId: COMPETITION_ID, beforeDataClear });
     await vi.waitFor(() =>
       expect(transport.publications.some((entry) => entry.topic.endsWith('/finish-competition'))).toBe(true),
     );
@@ -3158,7 +3210,7 @@ describe('DirectorMqttService', () => {
     expect(heldSnapshot.competitions[0]?.cleanupPreparedAt).toBeUndefined();
 
     beforeDataClear.mockImplementation(() => undefined);
-    const retry = service.finishCompetition(COMPETITION_ID, undefined, beforeDataClear);
+    const retry = service.finishCompetition({ competitionId: COMPETITION_ID, beforeDataClear });
     await vi.waitFor(() =>
       expect(transport.publications.some((entry) => entry.topic.endsWith('/leave-competition'))).toBe(true),
     );
@@ -3182,7 +3234,7 @@ describe('DirectorMqttService', () => {
     await createCompetition(service);
     const beforeCleanup = vi.fn().mockResolvedValue(true);
 
-    const finishing = service.finishCompetition(COMPETITION_ID, beforeCleanup);
+    const finishing = service.finishCompetition({ competitionId: COMPETITION_ID, beforeCleanup });
     await vi.waitFor(() =>
       expect(transport.publications.some((entry) => entry.topic.endsWith('/finish-competition'))).toBe(true),
     );
@@ -3224,7 +3276,7 @@ describe('DirectorMqttService', () => {
     await createCompetition(service);
     const beforeCleanup = vi.fn().mockResolvedValue(false);
 
-    const finishing = service.finishCompetition(COMPETITION_ID, beforeCleanup);
+    const finishing = service.finishCompetition({ competitionId: COMPETITION_ID, beforeCleanup });
     await vi.waitFor(() =>
       expect(transport.publications.some((entry) => entry.topic.endsWith('/finish-competition'))).toBe(true),
     );
@@ -3263,7 +3315,7 @@ describe('DirectorMqttService', () => {
     await createCompetition(service);
     const beforeCleanup = vi.fn().mockResolvedValue(false);
 
-    const firstFinish = service.finishCompetition(COMPETITION_ID, beforeCleanup);
+    const firstFinish = service.finishCompetition({ competitionId: COMPETITION_ID, beforeCleanup });
     await vi.waitFor(() =>
       expect(transport.publications.some((entry) => entry.topic.endsWith('/finish-competition'))).toBe(true),
     );
@@ -3291,7 +3343,7 @@ describe('DirectorMqttService', () => {
     expect(transport.publications.some((entry) => entry.options.retain && entry.payload === '')).toBe(false);
 
     beforeCleanup.mockResolvedValue(true);
-    const retry = service.finishCompetition(COMPETITION_ID, beforeCleanup);
+    const retry = service.finishCompetition({ competitionId: COMPETITION_ID, beforeCleanup });
     await vi.waitFor(() =>
       expect(transport.publications.some((entry) => entry.topic.endsWith('/leave-competition'))).toBe(true),
     );
@@ -3331,7 +3383,7 @@ describe('DirectorMqttService', () => {
     });
     const beforeCleanup = vi.fn().mockResolvedValue(true);
 
-    const retry = service.finishCompetition(COMPETITION_ID, beforeCleanup);
+    const retry = service.finishCompetition({ competitionId: COMPETITION_ID, beforeCleanup });
     await vi.waitFor(() =>
       expect(transport.publications.some((entry) => entry.topic.endsWith('/leave-competition'))).toBe(true),
     );
@@ -3355,7 +3407,7 @@ describe('DirectorMqttService', () => {
     await service.connect('mqtt://localhost:1883');
     await createCompetition(service);
     const beforeCleanup = vi.fn().mockResolvedValue(true);
-    const finishing = service.finishCompetition(COMPETITION_ID, beforeCleanup);
+    const finishing = service.finishCompetition({ competitionId: COMPETITION_ID, beforeCleanup });
     await vi.waitFor(() =>
       expect(transport.publications.some((entry) => entry.topic.endsWith('/finish-competition'))).toBe(true),
     );
@@ -3402,7 +3454,7 @@ describe('DirectorMqttService', () => {
     ).toBe(false);
 
     transport.publishErrorForTopic = null;
-    const retry = service.finishCompetition(COMPETITION_ID, beforeCleanup);
+    const retry = service.finishCompetition({ competitionId: COMPETITION_ID, beforeCleanup });
     await vi.waitFor(() =>
       expect(transport.publications.filter((entry) => entry.topic.endsWith('/leave-competition'))).toHaveLength(2),
     );
@@ -3434,7 +3486,12 @@ describe('DirectorMqttService', () => {
     await service.connect('mqtt://localhost:1883');
     transport.emitMessage(`saika/lane/${LANE_ID}/hardware/state`, hardwareState());
 
-    const stopping = service.activateSafetyStop([LANE_ID], safetyStopId, 'Person forward of firing line', 'CRO One');
+    const stopping = service.activateSafetyStop({
+      laneIds: [LANE_ID],
+      safetyStopId,
+      reason: 'Person forward of firing line',
+      officialName: 'CRO One',
+    });
     await vi.waitFor(() =>
       expect(transport.publications.some((entry) => entry.topic.endsWith('/command/activate-safety-stop'))).toBe(true),
     );
@@ -3472,7 +3529,12 @@ describe('DirectorMqttService', () => {
     });
     expect(service.getSnapshot().lanes[0]?.safetyState).toMatchObject({ status: 'STOPPED', safetyStopId });
 
-    const clearing = service.clearSafetyStop([LANE_ID], safetyStopId, 'Range inspected', 'CRO One');
+    const clearing = service.clearSafetyStop({
+      laneIds: [LANE_ID],
+      safetyStopId,
+      clearanceReason: 'Range inspected',
+      officialName: 'CRO One',
+    });
     await vi.waitFor(() =>
       expect(transport.publications.some((entry) => entry.topic.endsWith('/command/clear-safety-stop'))).toBe(true),
     );
@@ -3509,12 +3571,26 @@ describe('DirectorMqttService', () => {
       phase: 'MATCH',
       publishedAt: new Date().toISOString(),
     });
-    const pausing = service.pauseLaneTimer(COMPETITION_ID, LANE_ID, INTERRUPTION_ID);
+    const pausing = service.pauseLaneTimer({
+      competitionId: COMPETITION_ID,
+      laneId: LANE_ID,
+      interruptionId: INTERRUPTION_ID,
+    });
     await vi.waitFor(() =>
       expect(transport.publications.some((entry) => entry.topic.endsWith('/pause-timer'))).toBe(true),
     );
-    const stopping = service.activateSafetyStop([LANE_ID], INTERRUPTION_ID, 'Range inspection', 'CRO');
-    const clearing = service.clearSafetyStop([LANE_ID], INTERRUPTION_ID, 'Range checked', 'CRO');
+    const stopping = service.activateSafetyStop({
+      laneIds: [LANE_ID],
+      safetyStopId: INTERRUPTION_ID,
+      reason: 'Range inspection',
+      officialName: 'CRO',
+    });
+    const clearing = service.clearSafetyStop({
+      laneIds: [LANE_ID],
+      safetyStopId: INTERRUPTION_ID,
+      clearanceReason: 'Range checked',
+      officialName: 'CRO',
+    });
     await vi.waitFor(() =>
       expect(transport.publications.some((entry) => entry.topic.endsWith('/activate-safety-stop'))).toBe(true),
     );
@@ -3560,7 +3636,9 @@ describe('DirectorMqttService', () => {
       publishedAt: new Date().toISOString(),
     });
 
-    await expect(service.startSighting(COMPETITION_ID, 600)).rejects.toThrow('safety STOP is active');
+    await expect(service.startSighting({ competitionId: COMPETITION_ID, durationSeconds: 600 })).rejects.toThrow(
+      'safety STOP is active',
+    );
     expect(transport.publications.some((entry) => entry.topic.endsWith('/command/start-sighting'))).toBe(false);
   });
 });
@@ -4202,16 +4280,30 @@ describe('DirectorMqttService Final commands', () => {
   it('retires a Final competitor through its Lane after checking round, phase and membership', async () => {
     const qualification = createService(transport);
     await startMatchCompetition(qualification, transport);
-    await expect(qualification.retireFinalist(COMPETITION_ID, LANE_ID, CHECKPOINT_ID, 8, 12)).rejects.toThrow(
-      new Error('Only a Final competitor can be retired'),
-    );
+    await expect(
+      qualification.retireFinalist({
+        competitionId: COMPETITION_ID,
+        laneId: LANE_ID,
+        checkpointId: CHECKPOINT_ID,
+        rank: 8,
+        afterShot: 12,
+      }),
+    ).rejects.toThrow(new Error('Only a Final competitor can be retired'));
     await qualification.disconnect();
 
     transport = new FakeMqttTransport();
     const service = createService(transport);
     await service.connect('mqtt://localhost:1883');
     const created = await createCompetitionGroup(service, COMPETITION_ID, 'BR60S', [LANE_ID, SECOND_LANE_ID]);
-    await expect(service.retireFinalist(COMPETITION_ID, LANE_ID, CHECKPOINT_ID, 8, 12)).rejects.toThrow(
+    await expect(
+      service.retireFinalist({
+        competitionId: COMPETITION_ID,
+        laneId: LANE_ID,
+        checkpointId: CHECKPOINT_ID,
+        rank: 8,
+        afterShot: 12,
+      }),
+    ).rejects.toThrow(
       new Error(`Cannot retire a finalist while competition ${COMPETITION_ID} is in phase NOT_STARTED`),
     );
     transport.emitMessage(`saika/competition/${COMPETITION_ID}/state`, {
@@ -4220,11 +4312,23 @@ describe('DirectorMqttService Final commands', () => {
       roundName: 'Final',
       publishedAt: new Date(Date.parse(created.publishedAt) + 1).toISOString(),
     });
-    await expect(service.retireFinalist(COMPETITION_ID, THIRD_LANE_ID, CHECKPOINT_ID, 8, 12)).rejects.toThrow(
-      new Error(`Lane ${THIRD_LANE_ID} is not joined to competition ${COMPETITION_ID}`),
-    );
+    await expect(
+      service.retireFinalist({
+        competitionId: COMPETITION_ID,
+        laneId: THIRD_LANE_ID,
+        checkpointId: CHECKPOINT_ID,
+        rank: 8,
+        afterShot: 12,
+      }),
+    ).rejects.toThrow(new Error(`Lane ${THIRD_LANE_ID} is not joined to competition ${COMPETITION_ID}`));
 
-    const retiring = service.retireFinalist(COMPETITION_ID, LANE_ID, CHECKPOINT_ID, 8, 12);
+    const retiring = service.retireFinalist({
+      competitionId: COMPETITION_ID,
+      laneId: LANE_ID,
+      checkpointId: CHECKPOINT_ID,
+      rank: 8,
+      afterShot: 12,
+    });
     const { command } = await waitForPublication(transport, laneCompetitionCommandTopic(LANE_ID, 'retire-finalist'));
     expect(command).toEqual({
       commandId: expect.any(String),
@@ -4244,7 +4348,14 @@ describe('DirectorMqttService Final commands', () => {
     const service = createService(transport);
     await startMatchCompetition(service, transport, 'Final');
     const start = (laneIds: readonly string[]) =>
-      service.startShootOff(COMPETITION_ID, RUN_ID, 2, { type: 'GENERIC', durationSeconds: 50 }, 1, laneIds);
+      service.startShootOff({
+        competitionId: COMPETITION_ID,
+        runId: RUN_ID,
+        iteration: 2,
+        timing: { type: 'GENERIC', durationSeconds: 50 },
+        shotsPerLane: 1,
+        eligibleLaneIds: laneIds,
+      });
 
     await expect(start([LANE_ID, LANE_ID])).rejects.toThrow(
       new Error('A shoot-off requires at least two eligible Lanes'),
@@ -4294,21 +4405,37 @@ describe('DirectorMqttService Final commands', () => {
     const service = createService(transport);
     await startMatchCompetition(service, transport);
     await expect(
-      service.startShootOff(COMPETITION_ID, RUN_ID, 1, { type: 'GENERIC', durationSeconds: 50 }, 1, [
-        LANE_ID,
-        SECOND_LANE_ID,
-      ]),
+      service.startShootOff({
+        competitionId: COMPETITION_ID,
+        runId: RUN_ID,
+        iteration: 1,
+        timing: { type: 'GENERIC', durationSeconds: 50 },
+        shotsPerLane: 1,
+        eligibleLaneIds: [LANE_ID, SECOND_LANE_ID],
+      }),
     ).rejects.toThrow(new Error('A shoot-off can only be started for a Final'));
-    await expect(service.stopShootOff(COMPETITION_ID, RUN_ID, 1, [LANE_ID, SECOND_LANE_ID])).rejects.toThrow(
-      new Error('A shoot-off can only be stopped for a Final'),
-    );
+    await expect(
+      service.stopShootOff({
+        competitionId: COMPETITION_ID,
+        runId: RUN_ID,
+        iteration: 1,
+        eligibleLaneIds: [LANE_ID, SECOND_LANE_ID],
+      }),
+    ).rejects.toThrow(new Error('A shoot-off can only be stopped for a Final'));
     await service.disconnect();
 
     transport = new FakeMqttTransport();
     const idle = createService(transport);
     await idle.connect('mqtt://localhost:1883');
     await createCompetitionGroup(idle, COMPETITION_ID, 'BR60S', [LANE_ID, SECOND_LANE_ID]);
-    await expect(idle.stopShootOff(COMPETITION_ID, RUN_ID, 1, [LANE_ID, SECOND_LANE_ID])).rejects.toThrow(
+    await expect(
+      idle.stopShootOff({
+        competitionId: COMPETITION_ID,
+        runId: RUN_ID,
+        iteration: 1,
+        eligibleLaneIds: [LANE_ID, SECOND_LANE_ID],
+      }),
+    ).rejects.toThrow(
       new Error(`Cannot stop a Final shoot-off while competition ${COMPETITION_ID} is in phase NOT_STARTED`),
     );
     await idle.disconnect();
@@ -4328,7 +4455,14 @@ describe('DirectorMqttService Final commands', () => {
       phase: 'FIRING',
     });
     await expect(
-      service.startShootOff(COMPETITION_ID, RUN_ID, 1, timing, 5, [LANE_ID, SECOND_LANE_ID]),
+      service.startShootOff({
+        competitionId: COMPETITION_ID,
+        runId: RUN_ID,
+        iteration: 1,
+        timing,
+        shotsPerLane: 5,
+        eligibleLaneIds: [LANE_ID, SECOND_LANE_ID],
+      }),
     ).rejects.toThrow(new Error(`A timed target sequence is already active on shoot-off Lane(s): ${SECOND_LANE_ID}`));
     transport.emitMessage(
       `saika/competition/${COMPETITION_ID}/lane/${SECOND_LANE_ID}/timed-target/state`,
@@ -4336,7 +4470,14 @@ describe('DirectorMqttService Final commands', () => {
     );
     vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-09-03T00:00:00.000Z'));
 
-    const starting = service.startShootOff(COMPETITION_ID, RUN_ID, 1, timing, 5, [LANE_ID, SECOND_LANE_ID]);
+    const starting = service.startShootOff({
+      competitionId: COMPETITION_ID,
+      runId: RUN_ID,
+      iteration: 1,
+      timing,
+      shotsPerLane: 5,
+      eligibleLaneIds: [LANE_ID, SECOND_LANE_ID],
+    });
     const { command } = await waitForPublication(transport, competitionCommandTopic('start-shoot-off'));
     expect(command).toMatchObject({
       timerStartAt: '2026-09-03T00:00:20.000Z',
@@ -4352,11 +4493,16 @@ describe('DirectorMqttService Final commands', () => {
   it('stops a shoot-off on its eligible Lanes', async () => {
     const service = createService(transport);
     await startMatchCompetition(service, transport, 'Final');
-    await expect(service.stopShootOff(COMPETITION_ID, RUN_ID, 1, [LANE_ID])).rejects.toThrow(
-      new Error('A shoot-off requires at least two eligible Lanes'),
-    );
+    await expect(
+      service.stopShootOff({ competitionId: COMPETITION_ID, runId: RUN_ID, iteration: 1, eligibleLaneIds: [LANE_ID] }),
+    ).rejects.toThrow(new Error('A shoot-off requires at least two eligible Lanes'));
 
-    const stopping = service.stopShootOff(COMPETITION_ID, RUN_ID, 3, [LANE_ID, SECOND_LANE_ID, LANE_ID]);
+    const stopping = service.stopShootOff({
+      competitionId: COMPETITION_ID,
+      runId: RUN_ID,
+      iteration: 3,
+      eligibleLaneIds: [LANE_ID, SECOND_LANE_ID, LANE_ID],
+    });
     const { command } = await waitForPublication(transport, competitionCommandTopic('stop-shoot-off'));
     expect(command).toEqual({
       commandId: expect.any(String),
@@ -4381,7 +4527,7 @@ describe('DirectorMqttService Final commands', () => {
   it('describes the Final firing context only for an assigned finalist with an exact Rule Pack binding', async () => {
     const qualification = createService(transport);
     await startMatchCompetition(qualification, transport);
-    expect(() => qualification.getFinalFiringContext(COMPETITION_ID, LANE_ID)).toThrow(
+    expect(() => qualification.getFinalFiringContext({ competitionId: COMPETITION_ID, laneId: LANE_ID })).toThrow(
       new Error('Final recovery requires a Final competition'),
     );
     await qualification.disconnect();
@@ -4390,11 +4536,11 @@ describe('DirectorMqttService Final commands', () => {
     const service = createService(transport);
     await startMatchCompetition(service, transport, 'Final', rulePackBinding);
     transport.emitMessage(`saika/competition/${COMPETITION_ID}/lane/${LANE_ID}/state`, activeTimedLaneState(LANE_ID));
-    expect(() => service.getFinalFiringContext(COMPETITION_ID, LANE_ID)).toThrow(
+    expect(() => service.getFinalFiringContext({ competitionId: COMPETITION_ID, laneId: LANE_ID })).toThrow(
       new Error('Current finalist, scored series and exact Rule Pack binding are required'),
     );
     assignFinalist();
-    expect(service.getFinalFiringContext(COMPETITION_ID, LANE_ID)).toEqual({
+    expect(service.getFinalFiringContext({ competitionId: COMPETITION_ID, laneId: LANE_ID })).toEqual({
       sessionId: SESSION_ID,
       participantId: PARTICIPANT_ID,
       rulePackFingerprint: 'a'.repeat(64),
@@ -4470,7 +4616,13 @@ describe('DirectorMqttService Final commands', () => {
     });
     await waitForPublication(transport, competitionCommandTopic('cancel-timed-target'));
 
-    const retiring = service.retireFinalist(COMPETITION_ID, LANE_ID, CHECKPOINT_ID, 8, 12);
+    const retiring = service.retireFinalist({
+      competitionId: COMPETITION_ID,
+      laneId: LANE_ID,
+      checkpointId: CHECKPOINT_ID,
+      rank: 8,
+      afterShot: 12,
+    });
     await new Promise((resolve) => setTimeout(resolve, 5));
     const topic = laneCompetitionCommandTopic(LANE_ID, 'retire-finalist');
     expect(transport.publications.some((entry) => entry.topic === topic)).toBe(false);

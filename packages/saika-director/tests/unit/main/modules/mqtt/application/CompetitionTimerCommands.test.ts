@@ -116,7 +116,7 @@ describe('CompetitionTimerCommands.stopActiveTimer', () => {
   ])('rejects stopping %s', async (_label, state) => {
     const { timers, context, published } = setup(state);
 
-    await expect(timers.stopActiveTimer(COMPETITION_ID)).rejects.toThrow(
+    await expect(timers.stopActiveTimer({ competitionId: COMPETITION_ID })).rejects.toThrow(
       `Competition ${COMPETITION_ID} has no active firing timer to stop`,
     );
     expect(context.deadlines.clear).not.toHaveBeenCalled();
@@ -128,7 +128,7 @@ describe('CompetitionTimerCommands.stopActiveTimer', () => {
       competitionState({ activeTimer: SERIES_TIMER }),
     );
 
-    const result = await timers.stopActiveTimer(COMPETITION_ID);
+    const result = await timers.stopActiveTimer({ competitionId: COMPETITION_ID });
 
     expect(result.success).toBe(true);
     expect(context.deadlines.clear).toHaveBeenCalledExactlyOnceWith(COMPETITION_ID);
@@ -175,7 +175,7 @@ describe('CompetitionTimerCommands.stopActiveTimer', () => {
       };
     });
 
-    const result = await timers.stopActiveTimer(COMPETITION_ID);
+    const result = await timers.stopActiveTimer({ competitionId: COMPETITION_ID });
 
     expect(result.success).toBe(false);
     expect(context.deadlines.clear).toHaveBeenCalledExactlyOnceWith(COMPETITION_ID);
@@ -194,7 +194,7 @@ describe('CompetitionTimerCommands.stopActiveTimer', () => {
       throw new Error('broker offline');
     });
 
-    await expect(timers.stopActiveTimer(COMPETITION_ID)).rejects.toThrow('broker offline');
+    await expect(timers.stopActiveTimer({ competitionId: COMPETITION_ID })).rejects.toThrow('broker offline');
     expect(context.deadlines.restore).toHaveBeenCalledExactlyOnceWith(state);
     expect(competitions.retainCompetitionState).not.toHaveBeenCalled();
     expect(context.onFiringBoundary).not.toHaveBeenCalled();
@@ -209,7 +209,7 @@ describe('CompetitionTimerCommands.endSighting', () => {
       throw new Error('publish rejected');
     });
 
-    await expect(timers.endSighting(COMPETITION_ID)).rejects.toThrow('publish rejected');
+    await expect(timers.endSighting({ competitionId: COMPETITION_ID })).rejects.toThrow('publish rejected');
     expect(context.deadlines.clear).toHaveBeenCalledExactlyOnceWith(COMPETITION_ID);
     expect(context.deadlines.restore).toHaveBeenCalledExactlyOnceWith(state);
     expect(competitions.retainCompetitionState).not.toHaveBeenCalled();
@@ -221,9 +221,9 @@ describe('CompetitionTimerCommands.advanceSeries', () => {
   it('rejects advancing outside MATCH', async () => {
     const { timers, published } = setup(competitionState({ phase: 'SIGHTING_COMPLETE' }));
 
-    await expect(timers.advanceSeries(COMPETITION_ID, 1, 0)).rejects.toThrow(
-      `Cannot advance series while competition ${COMPETITION_ID} is in phase SIGHTING_COMPLETE`,
-    );
+    await expect(
+      timers.advanceSeries({ competitionId: COMPETITION_ID, stageIndex: 1, fromSeriesIndex: 0 }),
+    ).rejects.toThrow(`Cannot advance series while competition ${COMPETITION_ID} is in phase SIGHTING_COMPLETE`);
     expect(published).toHaveLength(0);
   });
 
@@ -233,10 +233,15 @@ describe('CompetitionTimerCommands.advanceSeries', () => {
     );
     const timerStartAt = new Date(NOW.getTime() + START_DELAY_MS).toISOString();
 
-    const result = await timers.advanceSeries(COMPETITION_ID, 1, 1, undefined, {
-      durationSeconds: 50,
-      stageIndex: 2,
-      seriesIndex: 0,
+    const result = await timers.advanceSeries({
+      competitionId: COMPETITION_ID,
+      stageIndex: 1,
+      fromSeriesIndex: 1,
+      nextSeriesTimer: {
+        durationSeconds: 50,
+        stageIndex: 2,
+        seriesIndex: 0,
+      },
     });
 
     expect(result.success).toBe(true);
@@ -262,7 +267,7 @@ describe('CompetitionTimerCommands.advanceSeries', () => {
   it('resumes the current series without a timer and clears the retained timer', async () => {
     const { timers, competitions, published, current } = setup(competitionState({ activeTimer: SERIES_TIMER }));
 
-    await timers.advanceSeries(COMPETITION_ID, 1, 0, true);
+    await timers.advanceSeries({ competitionId: COMPETITION_ID, stageIndex: 1, fromSeriesIndex: 0, resumeOnly: true });
 
     expect(competitions.assertTimedCommandReadiness).not.toHaveBeenCalled();
     expect(published[0]?.payload).toMatchObject({ stageIndex: 1, fromSeriesIndex: 0, resumeOnly: true });
@@ -281,10 +286,16 @@ describe('CompetitionTimerCommands.advanceSeries', () => {
       lanes: [{ laneId: LANE_B, status: 'error', error: { code: 'REJECTED', message: 'series incomplete' } }],
     }));
 
-    const result = await timers.advanceSeries(COMPETITION_ID, 1, 0, false, {
-      durationSeconds: 250,
+    const result = await timers.advanceSeries({
+      competitionId: COMPETITION_ID,
       stageIndex: 1,
-      seriesIndex: 1,
+      fromSeriesIndex: 0,
+      resumeOnly: false,
+      nextSeriesTimer: {
+        durationSeconds: 250,
+        stageIndex: 1,
+        seriesIndex: 1,
+      },
     });
 
     expect(result.success).toBe(false);

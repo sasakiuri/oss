@@ -49,7 +49,13 @@ describe('Range interruption commands', () => {
       throw new Error('Lane clock is not ready');
     });
     await expect(
-      workflow.resumeRangeTimers(COMPETITION_ID, [LANE_1, LANE_2], INTERRUPTION_ID, 120, true),
+      workflow.resumeRangeTimers({
+        competitionId: COMPETITION_ID,
+        laneIds: [LANE_1, LANE_2],
+        interruptionId: INTERRUPTION_ID,
+        authorizedRemainingSeconds: 120,
+        unlimitedSightingShots: true,
+      }),
     ).rejects.toThrow('Lane clock is not ready');
     expect(commands.publishCommand).not.toHaveBeenCalled();
 
@@ -59,7 +65,13 @@ describe('Range interruption commands', () => {
       return { commandId: options.payload.commandId, action: options.action, success: true, lanes: [] };
     });
     await expect(
-      workflow.resumeRangeTimers(COMPETITION_ID, [LANE_1, LANE_2, LANE_1], INTERRUPTION_ID, 120, true),
+      workflow.resumeRangeTimers({
+        competitionId: COMPETITION_ID,
+        laneIds: [LANE_1, LANE_2, LANE_1],
+        interruptionId: INTERRUPTION_ID,
+        authorizedRemainingSeconds: 120,
+        unlimitedSightingShots: true,
+      }),
     ).resolves.toMatchObject({ success: true });
     expect(competitions.assertTimedCommandReadiness).toHaveBeenLastCalledWith([LANE_1, LANE_2]);
     expect(commands.publishCommand).toHaveBeenCalledTimes(2);
@@ -79,7 +91,11 @@ describe('Range interruption commands', () => {
       if (lanes.includes(LANE_2)) throw new Error('Safety STOP is active');
     });
     const workflow = new RangeInterruptionCommands(commands, competitions, context, 0);
-    const result = await workflow.resumeRangeMatch(COMPETITION_ID, [LANE_1, LANE_2], INTERRUPTION_ID);
+    const result = await workflow.resumeRangeMatch({
+      competitionId: COMPETITION_ID,
+      laneIds: [LANE_1, LANE_2],
+      interruptionId: INTERRUPTION_ID,
+    });
     expect(result).toMatchObject({
       success: false,
       commands: [
@@ -103,9 +119,13 @@ describe('Range interruption commands', () => {
   it('validates every Lane before issuing any pause command', async () => {
     const { commands, competitions, context } = createPorts();
     const workflow = new RangeInterruptionCommands(commands, competitions, context, 0);
-    await expect(workflow.pauseRangeTimers(COMPETITION_ID, [LANE_1, 'unknown'], INTERRUPTION_ID)).rejects.toThrow(
-      'Lane is not joined',
-    );
+    await expect(
+      workflow.pauseRangeTimers({
+        competitionId: COMPETITION_ID,
+        laneIds: [LANE_1, 'unknown'],
+        interruptionId: INTERRUPTION_ID,
+      }),
+    ).rejects.toThrow('Lane is not joined');
     expect(commands.publishCommand).not.toHaveBeenCalled();
   });
 });
@@ -115,12 +135,12 @@ describe('Range safety commands', () => {
     const { commands, context } = createPorts();
     commands.publishCommand.mockRejectedValueOnce(new Error('Unavailable Lane'));
     const workflow = new RangeSafetyCommands(commands, context);
-    const result = await workflow.activateSafetyStop(
-      [LANE_1, LANE_2, LANE_1],
-      INTERRUPTION_ID,
-      'Range inspection',
-      'CRO',
-    );
+    const result = await workflow.activateSafetyStop({
+      laneIds: [LANE_1, LANE_2, LANE_1],
+      safetyStopId: INTERRUPTION_ID,
+      reason: 'Range inspection',
+      officialName: 'CRO',
+    });
     expect(result).toMatchObject({
       success: false,
       commands: [
@@ -141,10 +161,20 @@ describe('Range safety commands', () => {
     const { commands, context } = createPorts();
     const workflow = new RangeSafetyCommands(commands, context);
     await expect(
-      workflow.clearSafetyStop([LANE_1, 'unknown'], INTERRUPTION_ID, 'Range checked', 'CRO'),
+      workflow.clearSafetyStop({
+        laneIds: [LANE_1, 'unknown'],
+        safetyStopId: INTERRUPTION_ID,
+        clearanceReason: 'Range checked',
+        officialName: 'CRO',
+      }),
     ).rejects.toThrow('Unknown Lane');
     expect(commands.publishCommand).not.toHaveBeenCalled();
-    await workflow.clearSafetyStop([LANE_1], INTERRUPTION_ID, 'Range checked', 'CRO');
+    await workflow.clearSafetyStop({
+      laneIds: [LANE_1],
+      safetyStopId: INTERRUPTION_ID,
+      clearanceReason: 'Range checked',
+      officialName: 'CRO',
+    });
     const options = commands.publishCommand.mock.calls[0]![0];
     expect(options.payload).toMatchObject({
       safetyStopId: INTERRUPTION_ID,

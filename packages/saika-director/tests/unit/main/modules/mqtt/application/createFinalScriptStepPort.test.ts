@@ -187,7 +187,10 @@ describe('createFinalScriptStepPort cue and sighting control', () => {
     await expect(port.openSighting(120, [RULE_PACK_CALL_TO_LINE_REQUIREMENT_ID])).resolves.toMatchObject({
       action: 'start-sighting',
     });
-    expect(mqttService.startSighting).toHaveBeenCalledExactlyOnceWith(COMPETITION_ID, 120);
+    expect(mqttService.startSighting).toHaveBeenCalledExactlyOnceWith({
+      competitionId: COMPETITION_ID,
+      durationSeconds: 120,
+    });
   });
 
   it.each(['SIGHTING_COMPLETE', 'MATCH', 'MATCH_COMPLETE'] as const)(
@@ -204,7 +207,7 @@ describe('createFinalScriptStepPort cue and sighting control', () => {
     const { port, mqttService } = setup({ competitionTypeId: 'AR60_FINAL', phase: 'SIGHTING' });
 
     await expect(port.closeSighting()).resolves.toMatchObject({ action: 'end-sighting' });
-    expect(mqttService.endSighting).toHaveBeenCalledExactlyOnceWith(COMPETITION_ID);
+    expect(mqttService.endSighting).toHaveBeenCalledExactlyOnceWith({ competitionId: COMPETITION_ID });
   });
 });
 
@@ -261,7 +264,10 @@ describe('createFinalScriptStepPort MATCH firing', () => {
     await expect(port.openMatch(openFiring(seriesTarget(1, 0)), MATCH_REQUIREMENT_IDS)).resolves.toMatchObject({
       action: 'start-match',
     });
-    expect(mqttService.startMatch).toHaveBeenCalledExactlyOnceWith(COMPETITION_ID, 250);
+    expect(mqttService.startMatch).toHaveBeenCalledExactlyOnceWith({
+      competitionId: COMPETITION_ID,
+      durationSeconds: 250,
+    });
   });
 
   it('advances from the preceding series with the Rule Pack timer for the target', async () => {
@@ -274,10 +280,15 @@ describe('createFinalScriptStepPort MATCH firing', () => {
     await expect(port.openMatch(openFiring(seriesTarget(1, 1)), [])).resolves.toMatchObject({
       action: 'advance-series',
     });
-    expect(mqttService.advanceSeries).toHaveBeenCalledExactlyOnceWith(COMPETITION_ID, 1, 0, undefined, {
-      durationSeconds: 250,
+    expect(mqttService.advanceSeries).toHaveBeenCalledExactlyOnceWith({
+      competitionId: COMPETITION_ID,
       stageIndex: 1,
-      seriesIndex: 1,
+      fromSeriesIndex: 0,
+      nextSeriesTimer: {
+        durationSeconds: 250,
+        stageIndex: 1,
+        seriesIndex: 1,
+      },
     });
     expect(mqttService.startMatch).not.toHaveBeenCalled();
   });
@@ -291,10 +302,15 @@ describe('createFinalScriptStepPort MATCH firing', () => {
 
     await port.openMatch(openFiring(seriesTarget(2, 0), 50), []);
 
-    expect(mqttService.advanceSeries).toHaveBeenCalledExactlyOnceWith(COMPETITION_ID, 1, 1, undefined, {
-      durationSeconds: 50,
-      stageIndex: 2,
-      seriesIndex: 0,
+    expect(mqttService.advanceSeries).toHaveBeenCalledExactlyOnceWith({
+      competitionId: COMPETITION_ID,
+      stageIndex: 1,
+      fromSeriesIndex: 1,
+      nextSeriesTimer: {
+        durationSeconds: 50,
+        stageIndex: 2,
+        seriesIndex: 0,
+      },
     });
   });
 
@@ -328,7 +344,7 @@ describe('createFinalScriptStepPort MATCH firing', () => {
 
     expect(complete.mqttService.stopActiveTimer).not.toHaveBeenCalled();
     expect(idle.mqttService.stopActiveTimer).not.toHaveBeenCalled();
-    expect(running.mqttService.stopActiveTimer).toHaveBeenCalledExactlyOnceWith(COMPETITION_ID);
+    expect(running.mqttService.stopActiveTimer).toHaveBeenCalledExactlyOnceWith({ competitionId: COMPETITION_ID });
   });
 });
 
@@ -386,9 +402,12 @@ describe('createFinalScriptStepPort timed-target series', () => {
     );
 
     expect(competition.phase).toBe('MATCH');
-    expect(mqttService.startSighting).toHaveBeenCalledExactlyOnceWith(COMPETITION_ID, 120);
-    expect(mqttService.endSighting).toHaveBeenCalledExactlyOnceWith(COMPETITION_ID);
-    expect(mqttService.startMatch).toHaveBeenCalledExactlyOnceWith(COMPETITION_ID);
+    expect(mqttService.startSighting).toHaveBeenCalledExactlyOnceWith({
+      competitionId: COMPETITION_ID,
+      durationSeconds: 120,
+    });
+    expect(mqttService.endSighting).toHaveBeenCalledExactlyOnceWith({ competitionId: COMPETITION_ID });
+    expect(mqttService.startMatch).toHaveBeenCalledExactlyOnceWith({ competitionId: COMPETITION_ID });
     expect(mqttService.startSighting.mock.invocationCallOrder[0]).toBeLessThan(
       mqttService.endSighting.mock.invocationCallOrder[0]!,
     );
@@ -471,7 +490,11 @@ describe('createFinalScriptStepPort timed-target series', () => {
 
     await port.runTimedTarget(timedTargetStep({ target: seriesTarget(1, 1) }), [], [LANE_A, LANE_B, LANE_A]);
 
-    expect(mqttService.advanceSeries).toHaveBeenCalledExactlyOnceWith(COMPETITION_ID, 1, 0);
+    expect(mqttService.advanceSeries).toHaveBeenCalledExactlyOnceWith({
+      competitionId: COMPETITION_ID,
+      stageIndex: 1,
+      fromSeriesIndex: 0,
+    });
     expect(mqttService.startTimedTarget).toHaveBeenCalledExactlyOnceWith({
       competitionId: COMPETITION_ID,
       programId: 'P25_FINAL_MATCH_RAPID_3_7',
@@ -511,7 +534,11 @@ describe('createFinalScriptStepPort timed-target series', () => {
     await expect(port.runTimedTarget(timedTargetStep({ target: seriesTarget(1, 3) }), [], [])).rejects.toThrow(
       'Advancing to 1:3 did not complete on Lane(s): unknown',
     );
-    expect(mqttService.advanceSeries).toHaveBeenCalledExactlyOnceWith(COMPETITION_ID, 1, 2);
+    expect(mqttService.advanceSeries).toHaveBeenCalledExactlyOnceWith({
+      competitionId: COMPETITION_ID,
+      stageIndex: 1,
+      fromSeriesIndex: 2,
+    });
     expect(mqttService.startTimedTarget).not.toHaveBeenCalled();
   });
 });
@@ -572,14 +599,14 @@ describe('createFinalScriptStepPort timed-target shoot-off', () => {
       action: 'start-shootoff',
     });
 
-    expect(mqttService.startShootOff).toHaveBeenCalledExactlyOnceWith(
-      COMPETITION_ID,
-      RUN_ID,
-      2,
-      { type: 'TIMED_TARGET', programId: 'P25_FINAL_SHOOT_OFF_RAPID_3_7', participantExecution: 'SEQUENTIAL' },
-      5,
-      [LANE_B, LANE_C, LANE_A],
-    );
+    expect(mqttService.startShootOff).toHaveBeenCalledExactlyOnceWith({
+      competitionId: COMPETITION_ID,
+      runId: RUN_ID,
+      iteration: 2,
+      timing: { type: 'TIMED_TARGET', programId: 'P25_FINAL_SHOOT_OFF_RAPID_3_7', participantExecution: 'SEQUENTIAL' },
+      shotsPerLane: 5,
+      eligibleLaneIds: [LANE_B, LANE_C, LANE_A],
+    });
     expect(mqttService.startTimedTarget).not.toHaveBeenCalled();
   });
 
@@ -592,14 +619,14 @@ describe('createFinalScriptStepPort timed-target shoot-off', () => {
       [LANE_B, LANE_A],
     );
 
-    expect(mqttService.startShootOff).toHaveBeenCalledWith(
-      COMPETITION_ID,
-      RUN_ID,
-      2,
-      expect.objectContaining({ type: 'TIMED_TARGET', participantExecution: 'SIMULTANEOUS' }),
-      5,
-      [LANE_B, LANE_A],
-    );
+    expect(mqttService.startShootOff).toHaveBeenCalledWith({
+      competitionId: COMPETITION_ID,
+      runId: RUN_ID,
+      iteration: 2,
+      timing: expect.objectContaining({ type: 'TIMED_TARGET', participantExecution: 'SIMULTANEOUS' }),
+      shotsPerLane: 5,
+      eligibleLaneIds: [LANE_B, LANE_A],
+    });
   });
 });
 
@@ -610,15 +637,20 @@ describe('createFinalScriptStepPort generic shoot-off and declaration', () => {
     await expect(port.openShootOff(50, 1, [LANE_A, LANE_B])).resolves.toMatchObject({ action: 'start-shootoff' });
     await expect(port.closeShootOff([LANE_A, LANE_B])).resolves.toMatchObject({ action: 'stop-shootoff' });
 
-    expect(mqttService.startShootOff).toHaveBeenCalledExactlyOnceWith(
-      COMPETITION_ID,
-      RUN_ID,
-      2,
-      { type: 'GENERIC', durationSeconds: 50 },
-      1,
-      [LANE_A, LANE_B],
-    );
-    expect(mqttService.stopShootOff).toHaveBeenCalledExactlyOnceWith(COMPETITION_ID, RUN_ID, 2, [LANE_A, LANE_B]);
+    expect(mqttService.startShootOff).toHaveBeenCalledExactlyOnceWith({
+      competitionId: COMPETITION_ID,
+      runId: RUN_ID,
+      iteration: 2,
+      timing: { type: 'GENERIC', durationSeconds: 50 },
+      shotsPerLane: 1,
+      eligibleLaneIds: [LANE_A, LANE_B],
+    });
+    expect(mqttService.stopShootOff).toHaveBeenCalledExactlyOnceWith({
+      competitionId: COMPETITION_ID,
+      runId: RUN_ID,
+      iteration: 2,
+      eligibleLaneIds: [LANE_A, LANE_B],
+    });
   });
 
   const declaration = {

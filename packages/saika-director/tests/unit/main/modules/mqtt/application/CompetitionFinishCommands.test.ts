@@ -81,7 +81,7 @@ describe('CompetitionFinishCommands', () => {
     const { finish, competitions, context } = setup(state);
     context.timers.publishBroadcast.mockRejectedValueOnce(new Error('broker offline'));
 
-    await expect(finish.finishCompetition(COMPETITION_ID)).rejects.toThrow('broker offline');
+    await expect(finish.finishCompetition({ competitionId: COMPETITION_ID })).rejects.toThrow('broker offline');
 
     expect(context.deadlines.clear).toHaveBeenCalledExactlyOnceWith(COMPETITION_ID);
     expect(context.deadlines.restore).toHaveBeenCalledExactlyOnceWith(state);
@@ -98,7 +98,7 @@ describe('CompetitionFinishCommands', () => {
     ]);
     context.timers.publishBroadcast.mockResolvedValueOnce(rejected);
 
-    await expect(finish.finishCompetition(COMPETITION_ID)).resolves.toBe(rejected);
+    await expect(finish.finishCompetition({ competitionId: COMPETITION_ID })).resolves.toBe(rejected);
 
     expect(context.deadlines.restore).toHaveBeenCalledExactlyOnceWith(state);
     expect(competitions.publishCompetitionState).not.toHaveBeenCalled();
@@ -117,7 +117,7 @@ describe('CompetitionFinishCommands', () => {
       commands: [{ commandId: 'leave-command', action: 'leave-competition', success: false, lanes: leaveLanes }],
     });
 
-    const result = await finish.finishCompetition(COMPETITION_ID);
+    const result = await finish.finishCompetition({ competitionId: COMPETITION_ID });
 
     expect(result).toEqual({
       commandId: 'finish-command',
