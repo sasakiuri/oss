@@ -329,6 +329,13 @@ export async function main(argv) {
       );
       continue;
     }
+    // Changed lines are read from Vitest's Istanbul report. Node test runner coverage only enforces totals.
+    if (!/\bvitest\b/u.test(pkg.scripts["test:coverage"])) {
+      console.log(
+        `${name}: coverage is measured without Vitest; its test:coverage thresholds apply instead of changed lines.`,
+      );
+      continue;
+    }
     const scope = await coverageScope(pkg.directory);
     const result = measureChangedCoverage({ changed, scope, root });
     if (!result.total) {
