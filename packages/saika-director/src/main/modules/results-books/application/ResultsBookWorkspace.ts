@@ -3,7 +3,7 @@ import type { ResultsBookWorkspaceDto } from '@/shared/ipc/contracts';
 
 import type { ChampionshipOfficials } from './ChampionshipOfficials';
 import type { RecordClaimService } from './RecordClaimService';
-import type { IResultsBookRepository } from '../domain/IResultsBookRepository';
+import type { IResultsBookEditionRepository } from '../domain/IResultsBookEditionRepository';
 import type {
   ChampionshipOfficialEntry,
   IResultsBookSource,
@@ -24,7 +24,7 @@ export class ResultsBookWorkspace {
   constructor(
     private readonly officials: Pick<ChampionshipOfficials, 'active'>,
     private readonly claims: Pick<RecordClaimService, 'list'>,
-    private readonly repository: Pick<IResultsBookRepository, 'findBookSummaries'>,
+    private readonly repository: Pick<IResultsBookEditionRepository, 'findBookSummaries'>,
     private readonly source: Pick<IResultsBookSource, 'eligibleRecordResults'>,
   ) {}
 

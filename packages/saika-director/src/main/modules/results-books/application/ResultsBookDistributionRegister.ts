@@ -11,7 +11,7 @@ import type { BookAwardReviewInput } from '@/shared/ipc/contracts/bookAwardRevie
 
 import { bookAwardReview, type IBookAwardReviewRecords } from '../domain/BookAwardReview';
 import type { IResultsBookDistributionRepository } from '../domain/IResultsBookDistributionRepository';
-import type { IResultsBookRepository } from '../domain/IResultsBookRepository';
+import type { IResultsBookEditionRepository } from '../domain/IResultsBookEditionRepository';
 import { bookTransferRecord, isNewBookAward } from '../domain/ResultsBookDistribution';
 import { championshipBook } from '../domain/ResultsBookPolicy';
 
@@ -22,7 +22,7 @@ export class ResultsBookDistributionRegister {
   constructor(
     private readonly register: IResultsBookDistributionRepository,
     private readonly reviews: IBookAwardReviewRecords,
-    private readonly editions: Pick<IResultsBookRepository, 'findBookById' | 'findFinalization'>,
+    private readonly editions: Pick<IResultsBookEditionRepository, 'findBookById' | 'findFinalization'>,
     private readonly signing: Pick<IOfficialSigningPolicy, 'authorize'>,
     private readonly publicationChanged: (championshipId: string, bookId: string) => void,
     private readonly now: () => Date = () => new Date(),

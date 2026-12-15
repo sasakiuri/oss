@@ -11,11 +11,13 @@ import type {
 export type ResultsBookExportOutcome =
   { status: 'FAILED'; error: string } | { status: 'SUCCEEDED'; sha256: string } | { status: 'CANCELLED' };
 
-export interface IResultsBookRepository {
+/** A championship's Results Book editions with their signatures, PDF proofs, certifications and exports. */
+export interface IResultsBookEditionRepository {
   reserveBook(id: string, championshipId: string, createdBy: string, reservedAt: Date): void;
   appendBook(
     book: Pick<ResultsBookVersion, 'id' | 'sourceHash' | 'contentJson' | 'findings' | 'requiredSigners'>,
   ): void;
+  /** The championship's editions as listed, with their exports, transfer events, awards, withdrawal and notices. */
   findBookSummaries(championshipId: string): ResultsBookSummary[];
   findBookById(bookId: string): ResultsBookVersion | null;
   startExport(

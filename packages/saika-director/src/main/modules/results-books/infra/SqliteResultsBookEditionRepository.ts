@@ -8,7 +8,7 @@ import type {
   ResultsBookExportAttempt,
   ResultsBookWithdrawal,
 } from '@/shared/ipc/contracts';
-import type { IResultsBookRepository, ResultsBookExportOutcome } from '../domain/IResultsBookRepository';
+import type { IResultsBookEditionRepository, ResultsBookExportOutcome } from '../domain/IResultsBookEditionRepository';
 import type {
   ResultsBookFinalization,
   ResultsBookSignature,
@@ -49,7 +49,7 @@ interface FinalizationRow {
   pdf_sha256: string | null;
 }
 
-export class SqliteResultsBookRepository implements IResultsBookRepository {
+export class SqliteResultsBookEditionRepository implements IResultsBookEditionRepository {
   constructor(private readonly db: Database.Database) {}
 
   reserveBook(id: string, championshipId: string, createdBy: string, reservedAt: Date): void {

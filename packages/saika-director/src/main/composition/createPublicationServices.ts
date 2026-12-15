@@ -35,13 +35,14 @@ import {
   ChampionshipOfficials,
   RecordClaimService,
   ResultsBookDistributionRegister,
-  ResultsBookService,
+  ResultsBookEditionService,
   ResultsBookWorkspace,
 } from '@/main/modules/results-books';
 import { ElectronResultsBookDocumentExporter } from '@/main/modules/results-books/infra/ElectronResultsBookDocumentExporter';
 import { QualificationTeamRecordCandidateSource } from '@/main/modules/results-books/infra/QualificationTeamRecordCandidateSource';
 import { SqliteBookAwardReviewRecords } from '@/main/modules/results-books/infra/SqliteBookAwardReviewRecords';
 import { SqliteRecordClaimRepository } from '@/main/modules/results-books/infra/SqliteRecordClaimRepository';
+import { SqliteResultsBookEditionRepository } from '@/main/modules/results-books/infra/SqliteResultsBookEditionRepository';
 import { SqliteResultsBookDistributionRepository } from '@/main/modules/results-books/infra/SqliteResultsBookDistributionRepository';
 import { ResultWorkflowOfficialRevisionSource } from '@/main/modules/results-books/infra/ResultWorkflowOfficialRevisionSource';
 import { SqliteResultsBookSource } from '@/main/modules/results-books/infra/SqliteResultsBookSource';
@@ -83,7 +84,6 @@ type PublicationServicesDependencies = {
     | 'protestRepository'
     | 'qualificationMalfunctionRepository'
     | 'finalRecoveryRepository'
-    | 'resultsBookRepository'
     | 'championshipOfficialLedger'
   > &
   Pick<EvidenceServices, 'archiveFileGateway'>;
@@ -117,7 +117,6 @@ export function createPublicationServices({
   protestRepository,
   qualificationMalfunctionRepository,
   finalRecoveryRepository,
-  resultsBookRepository,
   championshipOfficialLedger,
 }: PublicationServicesDependencies) {
   const resultVerificationService = new ResultVerificationService(
@@ -219,13 +218,14 @@ export function createPublicationServices({
     new QualificationTeamRecordCandidateSource(database, teamResultsService, resultsBookResultSnapshots),
   ]);
   const championshipOfficials = new ChampionshipOfficials(championshipOfficialLedger, officialSigningPolicy);
+  const resultsBookEditionRepository = new SqliteResultsBookEditionRepository(database);
   const recordClaimService = new RecordClaimService(
     new SqliteRecordClaimRepository(database),
     championshipOfficials,
     resultsBookSource,
   );
-  const resultsBookService = new ResultsBookService(
-    resultsBookRepository,
+  const resultsBookEditionService = new ResultsBookEditionService(
+    resultsBookEditionRepository,
     championshipOfficials,
     recordClaimService,
     resultsBookSource,
@@ -237,14 +237,14 @@ export function createPublicationServices({
   const resultsBookDistributionRegister = new ResultsBookDistributionRegister(
     new SqliteResultsBookDistributionRepository(database),
     new SqliteBookAwardReviewRecords(database),
-    resultsBookRepository,
+    resultsBookEditionRepository,
     officialSigningPolicy,
     bookPublicationChanged,
   );
   const resultsBookWorkspace = new ResultsBookWorkspace(
     championshipOfficials,
     recordClaimService,
-    resultsBookRepository,
+    resultsBookEditionRepository,
     resultsBookSource,
   );
   const finalResultDeclarationService = new FinalResultDeclarationService(
@@ -278,7 +278,7 @@ export function createPublicationServices({
     competitionStartReadiness,
     championshipOfficials,
     recordClaimService,
-    resultsBookService,
+    resultsBookEditionService,
     resultsBookDistributionRegister,
     resultsBookWorkspace,
     finalResultDeclarationService,
