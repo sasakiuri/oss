@@ -23,7 +23,7 @@ import {
   type DeskReceiptCommand,
 } from '@/shared/ipc/contracts/receiptDesk.contract';
 
-import { DeskConnection, NodeProblem, resourceRef } from './DeskConnection';
+import { DeskConnection, NodeProblem, resourcePath, resourceRef } from './DeskConnection';
 const resource = resourceRef('cases', 'ProcedureCase');
 const ledgerRef = resourceRef('ledger-outcomes', 'LedgerOutcome');
 const page = z.object({ items: z.array(resource).max(8), next: receiptDeskId.nullable() });
@@ -39,14 +39,6 @@ const ledgerOutcome = readsWire<v3.LedgerOutcome, 'relatedRefs'>()(
     relatedRefs: z.array(resource),
   }),
 );
-const acknowledgement = z.object({
-  commandId: receiptDeskId,
-  targetId: receiptDeskId,
-  operation: z.enum(['RecordCaseReceipt', 'RecordAppealReceipt']),
-  phase: z.literal('COMMITTED'),
-  resultRef: resource,
-});
-const submissionAck = acknowledgement.extend({ operation: z.literal('RecordPartySubmission'), resultRef: ledgerRef });
 export class ReceiptDeskClient {
   private constructor(private readonly connection: DeskConnection) {}
   get context() {
@@ -67,11 +59,7 @@ export class ReceiptDeskClient {
     };
   }
   async list(after: string | null) {
-    const result = page.parse(
-      await this.connection.exchange(
-        '/api/v3/resources/cases?limit=8' + (after ? '&after=' + encodeURIComponent(after) : ''),
-      ),
-    );
+    const result = page.parse(await this.connection.exchange(resourcePath('cases', undefined, { limit: '8', after })));
     const items = await Promise.all(result.items.map(async (ref) => receiptSummary.parse(await this.get(ref.id))));
     return { items, next: result.next };
   }
@@ -82,7 +70,7 @@ export class ReceiptDeskClient {
     return this.read(id, originalReceipt, '1');
   }
   private async read<T extends DeskReceipt>(id: string, schema: z.ZodType<T>, revision?: '1') {
-    const path = '/api/v3/resources/cases/' + encodeURIComponent(id) + (revision ? '?revision=1' : '');
+    const path = resourcePath('cases', id, { revision: revision ?? null });
     const result = schema.parse(readClerkAttribution(await this.connection.exchange(path), 'enteredBy'));
     if (
       result.caseId !== id ||
@@ -113,9 +101,10 @@ export class ReceiptDeskClient {
           payload: { ...common, grounds: facts, targetDecisionId: appealedDecisionId },
         }
       : { ...envelope, operation: 'RecordCaseReceipt', payload: { ...common, caseKind, facts } };
-    let response: unknown;
+    const mismatch = 'The Node returned a different receipt acknowledgement.';
+    let result;
     try {
-      response = await this.connection.exchange('/api/v3/commands', command);
+      result = await this.connection.submit(command, resource, mismatch);
     } catch (error) {
       if (error instanceof NodeProblem && error.status === 410 && error.code === 'COMMAND_EXPIRED')
         throw new Error(
@@ -123,27 +112,20 @@ export class ReceiptDeskClient {
         );
       throw error;
     }
-    const ack = acknowledgement.parse(response);
-    if (
-      ack.operation !== command.operation ||
-      ack.commandId !== command.commandId ||
-      ack.targetId !== payload.caseId ||
-      ack.resultRef.id !== payload.caseId
-    )
-      throw new Error('The Node returned a different receipt acknowledgement.');
+    if (result.id !== payload.caseId) throw new Error(mismatch);
     return payload.caseId;
   }
 
   async history(caseId: string, after: string | null) {
-    const query = new URLSearchParams({ caseId, limit: '8' });
-    if (after) query.set('after', after);
-    const refs = ledgerPage.parse(await this.connection.exchange('/api/v3/resources/ledger-outcomes?' + query));
+    const refs = ledgerPage.parse(
+      await this.connection.exchange(resourcePath('ledger-outcomes', undefined, { caseId, limit: '8', after })),
+    );
     const entries = await Promise.all(refs.items.map((ref) => this.historyEntry(caseId, ref.id)));
     return { items: entries.filter((entry) => entry !== null), next: refs.next };
   }
 
   private async historyEntry(caseId: string, entryId: string) {
-    const outcome = ledgerOutcome.parse(await this.connection.exchange('/api/v3/resources/ledger-outcomes/' + entryId));
+    const outcome = ledgerOutcome.parse(await this.connection.exchange(resourcePath('ledger-outcomes', entryId)));
     if (outcome.resourceId !== entryId || outcome.relatedRefs.length !== 1 || outcome.relatedRefs[0]?.id !== caseId)
       throw new Error('The Node returned a history item from a different case.');
     const external = outcome.resourceKind === 'EXTERNAL_DECISION_EVIDENCE';
@@ -223,11 +205,7 @@ export class ReceiptDeskClient {
   async approvedRoster(original: Awaited<ReturnType<ReceiptDeskClient['reviewRosterCase']>>, localCaseId: string) {
     const ruling = filedRosterRuling
       .nullable()
-      .parse(
-        await this.connection.exchange(
-          '/api/v3/resources/cases/' + encodeURIComponent(original.caseId) + '/roster-ruling',
-        ),
-      );
+      .parse(await this.connection.exchange(resourcePath('cases', original.caseId) + '/roster-ruling'));
     if (!ruling || ruling.state !== 'CURRENT' || ruling.disposition !== 'APPROVE_PROSPECTIVE_CHANGE')
       throw new Error('This case has no current, confirmed prospective roster approval.');
     if (
@@ -251,10 +229,12 @@ export class ReceiptDeskClient {
       operation: 'RecordPartySubmission',
     };
     try {
-      const ack = submissionAck.parse(await this.connection.exchange('/api/v3/commands', command));
-      if (ack.commandId !== command.commandId || ack.targetId !== command.targetId)
-        throw new Error('The Node returned a different submission acknowledgement.');
-      return { status: 'RECORDED', entryId: ack.resultRef.id };
+      const entry = await this.connection.submit(
+        command,
+        ledgerRef,
+        'The Node returned a different submission acknowledgement.',
+      );
+      return { status: 'RECORDED', entryId: entry.id };
     } catch (error) {
       if (error instanceof NodeProblem && error.status === 409 && error.code === 'CASE_REVISION_MISMATCH')
         return { status: 'REVISION_CHANGED' };
