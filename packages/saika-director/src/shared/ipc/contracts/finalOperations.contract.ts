@@ -168,10 +168,10 @@ const run = z.object({
   entries: z.array(entry),
 });
 
+/** The run takes the competition type of the MQTT competition. */
 const createRun = z.object({
   competitionId: uuidSchema,
   eventId: uuidSchema.optional(),
-  competitionTypeId: z.string().min(1),
   scheduledStartAt: z.string().datetime(),
   officialName: z.string().trim().min(1).max(200),
 });

@@ -16,7 +16,7 @@ export type {
 } from './domain/IFinalOperationRepository';
 export {
   ExecuteFinalScriptStepToken,
+  FinalCompetitionTypeToken,
   type FinalScriptStepTransportInput,
-  type IFinalScriptStepTransport,
-} from './domain/IFinalScriptStepTransport';
+} from './domain/IFinalOperationMqttPorts';
 export { finalOperationsModule } from './finalOperations.module';

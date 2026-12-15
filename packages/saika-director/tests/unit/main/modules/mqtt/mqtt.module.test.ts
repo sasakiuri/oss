@@ -133,7 +133,7 @@ vi.mock('@/main/modules/mqtt/infra/EmbeddedMqttBroker', () => ({
 }));
 
 import { RetireFinalistTransportToken } from '@/main/modules/final-control';
-import { ExecuteFinalScriptStepToken } from '@/main/modules/final-operations';
+import { ExecuteFinalScriptStepToken, FinalCompetitionTypeToken } from '@/main/modules/final-operations';
 import { FinalFiringContextToken, FinalFiringTransportToken } from '@/main/modules/final-recovery-firing';
 import { toFiringWindowViolationDto } from '@/main/modules/mqtt/application/toFiringWindowViolationDto';
 import { ClockQualityPolicy } from '@/main/modules/mqtt/domain/ClockQualityPolicy';
@@ -882,6 +882,14 @@ describe('mqttModule wiring', () => {
       competitionId: COMPETITION_ID,
       laneId: LANE_ID,
     });
+    getSnapshot.mockReturnValue({
+      lanes: [],
+      competitions: [{ competitionId: COMPETITION_ID, competitionTypeId: 'AR60_FINAL' }],
+    });
+    await expect(executeQuery(FinalCompetitionTypeToken, { competitionId: COMPETITION_ID })).resolves.toBe(
+      'AR60_FINAL',
+    );
+    await expect(executeQuery(FinalCompetitionTypeToken, { competitionId: EVENT_ID })).resolves.toBeNull();
     await expect(executeCommand(FinalFiringTransportToken, { step: 1 })).resolves.toBe('fired');
     expect(transportCommands.executeFinalFiring).toHaveBeenCalledWith({ step: 1 });
     await expect(executeCommand(TransferReserveLaneToken, { transfer: 1 })).resolves.toBe('transferred');
