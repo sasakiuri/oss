@@ -53,32 +53,3 @@ export function normalizeShootOffUnits(
 
   return units;
 }
-
-/** Reads the persisted snapshot, while retaining compatibility with older individual rounds. */
-export function shootOffUnitsFromMetadata(
-  eligibleLaneIds: readonly string[],
-  metadata: Readonly<Record<string, unknown>> | null,
-): FinalOperationShootOffUnit[] {
-  const value = metadata?.units;
-  if (value === undefined) return normalizeShootOffUnits(eligibleLaneIds);
-  if (!Array.isArray(value)) throw new Error('Stored shoot-off scoring units are invalid');
-
-  const units = value.map((candidate): FinalOperationShootOffUnit => {
-    if (!isRecord(candidate)) throw new Error('Stored shoot-off scoring unit is invalid');
-    const laneIds = candidate.laneIds;
-    if (
-      typeof candidate.unitId !== 'string' ||
-      typeof candidate.label !== 'string' ||
-      !Array.isArray(laneIds) ||
-      laneIds.some((laneId) => typeof laneId !== 'string')
-    ) {
-      throw new Error('Stored shoot-off scoring unit is invalid');
-    }
-    return { unitId: candidate.unitId, label: candidate.label, laneIds: laneIds as string[] };
-  });
-  return normalizeShootOffUnits(eligibleLaneIds, units);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}

@@ -2,6 +2,7 @@ import type {
   DirectorLaneSnapshotDto,
   FinalOperationRunDto,
   FinalOperationScriptStepDto,
+  FinalOperationShootOffOutcomeDto,
 } from '@/shared/ipc/contracts';
 
 export const COMPETITION_ID = '11111111-1111-4111-8111-111111111111';
@@ -118,7 +119,8 @@ export function shootOffShot(laneId: string, scoreX10: number, index: number): S
   };
 }
 
-export function roundClosedEntry(metadata: Record<string, unknown> | null, index = 1): RunEntry {
+/** A closed round entry; the outcome fields left out are empty. */
+export function roundClosedEntry(outcome: Partial<FinalOperationShootOffOutcomeDto> | null, index = 1): RunEntry {
   return {
     id: `1000000${index}-2222-4222-8222-222222222222`,
     entryType: 'SHOOT_OFF_ROUND_CLOSED',
@@ -132,7 +134,16 @@ export function roundClosedEntry(metadata: Record<string, unknown> | null, index
     statement: 'Round closed',
     officialName: 'Jury Chair',
     recordedAt: '2026-11-16T01:40:00.000Z',
-    metadata,
+    metadata: outcome && {
+      eliminatedUnitId: null,
+      eliminatedUnitLabel: null,
+      eliminatedLaneIds: [],
+      eliminatedLaneId: null,
+      remainingTiedUnitIds: [],
+      remainingTiedLaneIds: [],
+      unitScores: [],
+      ...outcome,
+    },
   };
 }
 

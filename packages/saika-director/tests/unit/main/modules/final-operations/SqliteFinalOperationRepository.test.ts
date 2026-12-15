@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+import { randomUUID } from 'node:crypto';
+
 import { ISSF_2026_RULE_PACKS, JRSF_2026_RULE_PACKS, RulePackRegistry } from '@sasakiuri/saika-rules';
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -123,5 +125,110 @@ describe('SqliteFinalOperationRepository', () => {
     };
     expect(storedMetadata(run.id, 'SHOOT_OFF_ROUND_CLOSED')).toBe(JSON.stringify(closed));
     expect(run.entries.at(-1)?.metadata).toEqual(closed);
+  });
+
+  /** A run of its own with one stored shoot-off entry of the given metadata, written as an older version did. */
+  function storedEntry(entryType: 'SHOOT_OFF_STARTED' | 'SHOOT_OFF_ROUND_CLOSED', metadata: unknown) {
+    const run = service.create({
+      competitionId: randomUUID(),
+      competitionTypeId: 'BR60S_FINAL',
+      scheduledStartAt: '2026-09-11T00:00:00.000Z',
+      officialName: 'CRO',
+    });
+    database
+      .prepare(
+        `INSERT INTO final_operation_entries (
+           id, run_id, entry_type, branch, iteration, step_id, step_snapshot_json, eligible_lane_ids_json,
+           statement, official_name, recorded_at, metadata_json
+         ) VALUES (?, ?, ?, 'SHOOT_OFF', 1, 'checkpoint', '{}', ?, 'Recorded earlier', 'Jury', ?, ?)`,
+      )
+      .run(
+        randomUUID(),
+        run.id,
+        entryType,
+        JSON.stringify([LANE_A, LANE_B]),
+        '2026-09-11T00:10:00.000Z',
+        metadata === null ? null : JSON.stringify(metadata),
+      );
+    return () => repository.findEntriesByRun(run.id).find((entry) => entry.entryType === entryType)?.metadata;
+  }
+
+  it('reads an outcome recorded before scoring units existed with its Lanes as units', () => {
+    const metadata = storedEntry('SHOOT_OFF_ROUND_CLOSED', {
+      eliminatedLaneId: LANE_A,
+      remainingTiedLaneIds: [LANE_B, 7],
+      unitScores: 'none',
+    });
+
+    expect(metadata()).toEqual({
+      eliminatedUnitId: LANE_A,
+      eliminatedUnitLabel: null,
+      eliminatedLaneIds: [LANE_A],
+      eliminatedLaneId: LANE_A,
+      remainingTiedUnitIds: [LANE_B],
+      remainingTiedLaneIds: [LANE_B],
+      unitScores: [],
+    });
+    expect(storedEntry('SHOOT_OFF_ROUND_CLOSED', null)()).toBeNull();
+  });
+
+  it('leaves out malformed outcome fields and unit scores', () => {
+    const metadata = storedEntry('SHOOT_OFF_ROUND_CLOSED', {
+      eliminatedUnitId: 42,
+      remainingTiedUnitIds: [LANE_A, 7],
+      unitScores: [
+        'Score A',
+        null,
+        [LANE_A],
+        { unitId: LANE_A, label: 'Empty Lanes', laneIds: [], scoreX10: 99 },
+        { unitId: LANE_A, label: 'Text score', laneIds: [LANE_A], scoreX10: '99' },
+        { unitId: LANE_A, label: 7, laneIds: [LANE_A], scoreX10: 99 },
+        { unitId: LANE_B, label: 'Valid', laneIds: [LANE_B, 3], scoreX10: 98 },
+      ],
+      shotsPerLane: 0,
+      shots: [{ laneId: LANE_A, shotId: SHOT_A, scoreX10: 104 }, { laneId: LANE_B }],
+    });
+
+    expect(metadata()).toEqual({
+      eliminatedUnitId: null,
+      eliminatedUnitLabel: null,
+      eliminatedLaneIds: [],
+      eliminatedLaneId: null,
+      remainingTiedUnitIds: [LANE_A],
+      remainingTiedLaneIds: [],
+      unitScores: [{ unitId: LANE_B, label: 'Valid', laneIds: [LANE_B], scoreX10: 98 }],
+      shots: [{ laneId: LANE_A, shotId: SHOT_A, scoreX10: 104 }],
+    });
+  });
+
+  it('reads a shoot-off start without a snapshot and refuses a malformed one', () => {
+    expect(storedEntry('SHOOT_OFF_STARTED', null)()).toBeNull();
+    expect(storedEntry('SHOOT_OFF_STARTED', { checkpointStepId: 'checkpoint' })()).toEqual({
+      checkpointStepId: 'checkpoint',
+    });
+    expect(storedEntry('SHOOT_OFF_STARTED', { shotsPerLane: 0 })).toThrow('Stored shoot-off shot count is invalid');
+    expect(storedEntry('SHOOT_OFF_STARTED', { units: 'all' })).toThrow('Stored shoot-off scoring units are invalid');
+    expect(storedEntry('SHOOT_OFF_STARTED', { units: [{ unitId: LANE_A, label: 'A', laneIds: [1] }] })).toThrow(
+      'Stored shoot-off scoring unit is invalid',
+    );
+  });
+
+  it('projects a round started without a snapshot from its eligible Lanes and the script', () => {
+    storedEntry('SHOOT_OFF_STARTED', null);
+    const run = service.getByCompetition(
+      (
+        database.prepare('SELECT competition_id FROM final_operation_runs ORDER BY rowid DESC').get() as {
+          competition_id: string;
+        }
+      ).competition_id,
+    );
+
+    expect(run?.shootOff).toMatchObject({
+      shotsPerLane: 1,
+      units: [
+        { unitId: LANE_A, label: LANE_A, laneIds: [LANE_A] },
+        { unitId: LANE_B, label: LANE_B, laneIds: [LANE_B] },
+      ],
+    });
   });
 });

@@ -6,8 +6,8 @@ import type {
   FinalOperationRun,
   FinalOperationShootOffShot,
 } from './IFinalOperationRepository';
-import { shootOffUnitsFromMetadata, type FinalOperationShootOffUnit } from './FinalOperationShootOffUnit';
-import { shootOffShotsPerLaneFromMetadata } from './FinalOperationShootOffFormat';
+import { normalizeShootOffUnits, type FinalOperationShootOffUnit } from './FinalOperationShootOffUnit';
+import { inferShootOffShotsPerLane } from './FinalOperationShootOffFormat';
 
 export type FinalOperationStepStatus =
   'PENDING' | 'AWAITING_CONFIRMATION' | 'AWAITING_EXECUTION' | 'COMPLETED' | 'SKIPPED';
@@ -81,8 +81,8 @@ export function projectFinalOperation(
       iteration: activeShootOffStart.iteration,
       checkpointStepId: activeShootOffStart.stepId!,
       eligibleLaneIds: activeShootOffStart.eligibleLaneIds,
-      units: shootOffUnitsFromMetadata(activeShootOffStart.eligibleLaneIds, activeShootOffStart.metadata),
-      shotsPerLane: shootOffShotsPerLaneFromMetadata(activeShootOffStart.metadata, run.script.shootOff),
+      units: normalizeShootOffUnits(activeShootOffStart.eligibleLaneIds, activeShootOffStart.metadata?.units),
+      shotsPerLane: activeShootOffStart.metadata?.shotsPerLane ?? inferShootOffShotsPerLane(run.script.shootOff),
       status: branchCurrent ? 'ACTIVE' : 'AWAITING_RESOLUTION',
       steps: branchSteps,
       currentStep: branchCurrent,
@@ -171,8 +171,10 @@ function projectSteps(
   });
 }
 
-function findActiveShootOffStart(entries: readonly FinalOperationEntry[]): FinalOperationEntry | null {
-  const starts = entries.filter((entry) => entry.entryType === 'SHOOT_OFF_STARTED');
+type ShootOffStart = Extract<FinalOperationEntry, { readonly entryType: 'SHOOT_OFF_STARTED' }>;
+
+function findActiveShootOffStart(entries: readonly FinalOperationEntry[]): ShootOffStart | null {
+  const starts = entries.filter((entry): entry is ShootOffStart => entry.entryType === 'SHOOT_OFF_STARTED');
   return (
     [...starts]
       .reverse()
