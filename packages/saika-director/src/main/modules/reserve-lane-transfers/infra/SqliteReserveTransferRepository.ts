@@ -34,4 +34,13 @@ export class SqliteReserveTransferRepository implements IReserveTransferReposito
       .prepare('INSERT INTO reserve_lane_transfer_events (id, transfer_id, operation, entry_json) VALUES (?, ?, ?, ?)')
       .run(entry.id, entry.transferId, entry.operation, JSON.stringify(entry));
   }
+  activationRevision(): number {
+    return (
+      this.db
+        .prepare(
+          "SELECT COALESCE(MAX(rowid), 0) AS revision FROM reserve_lane_transfer_events WHERE operation = 'TARGET_ACTIVE'",
+        )
+        .get() as { revision: number }
+    ).revision;
+  }
 }

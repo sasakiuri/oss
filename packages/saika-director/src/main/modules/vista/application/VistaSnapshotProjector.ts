@@ -359,6 +359,58 @@ export class VistaSnapshotProjector {
     };
   }
 
+  /** Shows the published totals, classifications and official shots of the results this subject filed. */
+  applyPublishedResults(
+    participants: VistaParticipant[],
+    source: SavedSource,
+    board: ResultBoardSnapshotDto,
+    linkedResults: readonly VistaLinkedResult[],
+    resultProjections: readonly DirectorVistaResultProjection[],
+  ): void {
+    const observations = new Map(this.readers.observations(source).map((shot) => [shot.shotId, shot]));
+    for (const participant of participants) {
+      const link = linkedResults.find((result) => result.participant_id === participant.id);
+      const row = board.results.find((result) => result.resultId === link?.id);
+      if (row) {
+        participant.total = row.totalScore;
+        if (row.classificationCode) participant.status = row.classificationCode;
+        else if (row.entryStatus && row.entryStatus !== 'COMPETING') participant.status = row.entryStatus;
+        const projection = resultProjections.find(
+          (result) => result.resultId === row.resultId && result.participantId === participant.id,
+        );
+        if (projection) {
+          if (!row.classificationCode && ['eliminated', 'finished'].includes(projection.status))
+            participant.status = projection.status;
+          this.applyResultShots(participant, projection, source, observations);
+          participant.series = source.definition!.stages.flatMap((stage, stageIndex) =>
+            stage.scored
+              ? stage.seriesShots.flatMap((_, seriesIndex) => {
+                  const slot = this.resultSlot(source, stageIndex, seriesIndex)!;
+                  const total = projection.seriesScores[slot.seriesOffset];
+                  return total === undefined ? [] : [{ stage: stageIndex, index: seriesIndex, total }];
+                })
+              : [],
+          );
+        }
+      }
+    }
+  }
+
+  /** Orders a finished Final's relay rows by the declared placings. */
+  applyDeclaredPlacings(
+    ranking: NonNullable<VistaSnapshot['ranking']>,
+    board: ResultBoardSnapshotDto,
+    linkedResults: readonly VistaLinkedResult[],
+  ): void {
+    for (const result of ranking.rows) {
+      const link = linkedResults.find((candidate) => candidate.participant_id === result.id);
+      const declared = board.results.find((candidate) => candidate.resultId === link?.id);
+      if (declared) result.rank = declared.rank > 0 ? declared.rank : null;
+    }
+    ranking.rows.sort((a, b) => (a.rank ?? Number.MAX_SAFE_INTEGER) - (b.rank ?? Number.MAX_SAFE_INTEGER));
+    ranking.revision = vistaDigest({ ...ranking, revision: '' });
+  }
+
   /** Director owns the comparison and its live scope; no persisted official ranking is changed. */
   liveRanking(
     participants: VistaParticipant[],

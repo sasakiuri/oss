@@ -109,14 +109,4 @@ export class SqliteVistaSourceStore implements IVistaSourceStore {
   changeCount(): number {
     return (this.db.prepare('SELECT total_changes() AS count').get() as { count: number }).count;
   }
-
-  transferRevision(): number {
-    return (
-      this.db
-        .prepare(
-          "SELECT COALESCE(MAX(rowid), 0) AS revision FROM reserve_lane_transfer_events WHERE operation = 'TARGET_ACTIVE'",
-        )
-        .get() as { revision: number }
-    ).revision;
-  }
 }
