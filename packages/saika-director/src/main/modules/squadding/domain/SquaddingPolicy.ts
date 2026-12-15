@@ -1,8 +1,9 @@
 import type { SquaddingAssignmentDto, SquaddingFindingDto } from '@/shared/ipc/contracts';
+import { isStartingEntryStatus, type PARTICIPANT_ENTRY_STATUSES } from '@/shared/ipc/contracts/championship.contract';
 
 export const SQUADDING_ALGORITHM_VERSION = 'ISSF_2026_V2';
 
-export type SquaddingEntryStatus = 'COMPETING' | 'RPO' | 'MQS' | 'OOC' | 'DNS' | 'DNF' | 'DSQ' | 'DQB';
+export type SquaddingEntryStatus = (typeof PARTICIPANT_ENTRY_STATUSES)[number];
 
 export interface SquaddingParticipant {
   id: string;
@@ -40,7 +41,7 @@ interface AllocationUnit {
 export class IssfSquaddingPolicy {
   draw(input: SquaddingPolicyInput): SquaddingPolicyResult {
     validateGeometry(input);
-    const eligible = input.participants.filter((participant) => isStartingStatus(participant.entryStatus));
+    const eligible = input.participants.filter((participant) => isStartingEntryStatus(participant.entryStatus));
     const excluded = input.participants.length - eligible.length;
     if (eligible.length === 0) throw new Error('No starting participants are available for the draw');
     const missingNation = eligible.find((participant) => !participant.nationCode);
@@ -163,10 +164,6 @@ function validateGeometry(input: SquaddingPolicyInput): void {
   ] as const) {
     if (!Number.isInteger(value) || value < 1) throw new Error(`${name} must be a positive integer`);
   }
-}
-
-function isStartingStatus(status: SquaddingEntryStatus): boolean {
-  return status === 'COMPETING' || status === 'RPO' || status === 'MQS' || status === 'OOC';
 }
 
 function individualUnits(participants: readonly SquaddingParticipant[]): AllocationUnit[] {

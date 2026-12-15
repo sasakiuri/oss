@@ -4,12 +4,11 @@ import type {
   StartListFindingDto,
   StartListRowDto,
 } from '@/shared/ipc/contracts';
-
-const STARTING_STATUSES = new Set(['COMPETING', 'RPO', 'MQS', 'OOC']);
+import { isStartingEntryStatus } from '@/shared/ipc/contracts/championship.contract';
 
 export function assessStartListRows(rows: readonly StartListRowDto[]): StartListFindingDto[] {
   const findings: StartListFindingDto[] = [];
-  const unassigned = rows.filter((row) => STARTING_STATUSES.has(row.entryStatus) && row.relayNumber === null);
+  const unassigned = rows.filter((row) => isStartingEntryStatus(row.entryStatus) && row.relayNumber === null);
   if (unassigned.length > 0) {
     findings.push({
       code: 'STARTERS_WITHOUT_ALLOCATION',
@@ -18,7 +17,7 @@ export function assessStartListRows(rows: readonly StartListRowDto[]): StartList
       ruleReference: 'ISSF 6.6.5(a)',
     });
   }
-  const nonStartersAssigned = rows.filter((row) => !STARTING_STATUSES.has(row.entryStatus) && row.relayNumber !== null);
+  const nonStartersAssigned = rows.filter((row) => !isStartingEntryStatus(row.entryStatus) && row.relayNumber !== null);
   if (nonStartersAssigned.length > 0) {
     findings.push({
       code: 'NON_STARTERS_ALLOCATED',
@@ -27,7 +26,7 @@ export function assessStartListRows(rows: readonly StartListRowDto[]): StartList
       ruleReference: 'ISSF 6.6.5(a)',
     });
   }
-  const missingBib = rows.filter((row) => STARTING_STATUSES.has(row.entryStatus) && !row.startNumber);
+  const missingBib = rows.filter((row) => isStartingEntryStatus(row.entryStatus) && !row.startNumber);
   if (missingBib.length > 0) {
     findings.push({
       code: 'MISSING_START_NUMBER',
@@ -38,7 +37,7 @@ export function assessStartListRows(rows: readonly StartListRowDto[]): StartList
   }
   const duplicateBib = duplicateValues(
     rows
-      .filter((row) => STARTING_STATUSES.has(row.entryStatus))
+      .filter((row) => isStartingEntryStatus(row.entryStatus))
       .flatMap((row) => (row.startNumber ? [row.startNumber] : [])),
   );
   if (duplicateBib.length > 0) {
@@ -49,7 +48,7 @@ export function assessStartListRows(rows: readonly StartListRowDto[]): StartList
       ruleReference: 'ISSF 6.9.2(b)',
     });
   }
-  const missingNation = rows.filter((row) => STARTING_STATUSES.has(row.entryStatus) && !row.nationCode);
+  const missingNation = rows.filter((row) => isStartingEntryStatus(row.entryStatus) && !row.nationCode);
   if (missingNation.length > 0) {
     findings.push({
       code: 'MISSING_NATION_CODE',
