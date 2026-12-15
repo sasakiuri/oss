@@ -24,15 +24,21 @@ export class ObservedLaneSignalInbox<T extends { readonly signalId: string }> {
 
   constructor(private readonly reading: LaneSignalReading<T>) {}
 
+  /**
+   * Records the signals of every lane. A signal whose fixed fields changed keeps its first snapshot; the other
+   * lanes are still recorded, and the change is reported afterwards.
+   */
   observe(snapshot: MqttControlSnapshotDto): void {
+    const changed: string[] = [];
     for (const lane of snapshot.lanes) {
       const observed = this.reading.read(lane);
       if (!observed) continue;
       const existing = this.snapshots.get(observed.signalId);
       if (existing && this.reading.fingerprint(existing) !== this.reading.fingerprint(observed))
-        throw new Error(this.reading.changed(observed.signalId));
-      this.snapshots.set(observed.signalId, this.reading.freeze(observed));
+        changed.push(this.reading.changed(observed.signalId));
+      else this.snapshots.set(observed.signalId, this.reading.freeze(observed));
     }
+    if (changed.length) throw new Error(changed.join(' '));
   }
 
   find(signalId: string): T | null {
