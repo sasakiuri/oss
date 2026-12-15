@@ -1,0 +1,41 @@
+import { defineCommand } from '@/main/shared-infra/cqrs/CommandBus';
+import type { FinalOperationScriptStepDto } from '@/shared/ipc/contracts';
+
+/** The RESULTS ARE FINAL declaration a confirmed declaration step asks the result workflow to record. */
+export interface FinalResultDeclarationRequest {
+  readonly eventId: string;
+  readonly finalProtestsResolved: true;
+  readonly resultProcessConfirmed: true;
+  readonly statement: string;
+  readonly officialName: string;
+}
+
+/** A confirmed Final script step as the run ledger recorded it, ready for Lane. */
+export interface FinalScriptStepTransportInput {
+  readonly competitionId: string;
+  readonly runId: string;
+  readonly confirmationEntryId: string;
+  readonly branch: 'MAIN' | 'SHOOT_OFF';
+  readonly iteration: number;
+  readonly step: FinalOperationScriptStepDto;
+  readonly eligibleLaneIds: readonly string[];
+  readonly acknowledgedRequirementIds: readonly string[];
+  readonly declaration: FinalResultDeclarationRequest | null;
+}
+
+export interface FinalScriptStepOutcome {
+  readonly success: boolean;
+  readonly command: {
+    readonly commandId: string;
+    readonly lanes: readonly { readonly status: 'done' | 'error' | 'timeout' }[];
+  } | null;
+  readonly statement: string;
+}
+
+export interface IFinalScriptStepTransport {
+  execute(input: FinalScriptStepTransportInput): Promise<FinalScriptStepOutcome>;
+}
+
+export const ExecuteFinalScriptStepToken = defineCommand<FinalScriptStepTransportInput, FinalScriptStepOutcome>(
+  'mqtt.executeFinalScriptStep',
+);

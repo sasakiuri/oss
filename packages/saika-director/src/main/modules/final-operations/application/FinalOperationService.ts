@@ -1,5 +1,3 @@
-import { isDeepStrictEqual } from 'node:util';
-
 import { projectShotResult, type RulePackRegistry } from '@sasakiuri/saika-rules';
 
 import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
@@ -10,7 +8,6 @@ import type {
   CreateFinalOperationRunPayload,
   FinalOperationRunDto,
   FinalOperationScriptStepDto,
-  RecordFinalOperationExecutionPayload,
   SkipFinalOperationStepPayload,
   StartFinalOperationShootOffPayload,
 } from '@/shared/ipc/contracts';
@@ -38,19 +35,25 @@ export interface ObserveFinalShootOffShotInput {
   readonly observedAt?: string;
 }
 
-export interface FinalOperationExecutionAuthorizationInput {
-  readonly competitionId: string;
+/** The outcome of one execution attempt of a confirmed Final step. */
+export interface FinalOperationExecutionInput {
   readonly runId: string;
   readonly confirmationEntryId: string;
+  readonly status: 'DONE' | 'ERROR' | 'TIMEOUT';
+  readonly commandId?: string;
+  readonly statement: string;
+  readonly officialName: string;
+}
+
+/** The confirmed step a Final run awaits execution of, with the official who confirmed it. */
+export interface ExecutableFinalStep {
+  readonly competitionId: string;
+  readonly eventId: string | null;
   readonly branch: 'MAIN' | 'SHOOT_OFF';
   readonly iteration: number;
   readonly step: FinalOperationScriptStepDto;
   readonly eligibleLaneIds: readonly string[];
-}
-
-export interface FinalOperationExecutionAuthorization {
-  readonly eventId: string | null;
-  readonly officialName: string;
+  readonly confirmedBy: string;
 }
 
 export class FinalOperationService {
@@ -94,34 +97,26 @@ export class FinalOperationService {
     return toDto(this.project(run));
   }
 
-  assertExecutionAuthorized(input: FinalOperationExecutionAuthorizationInput): FinalOperationExecutionAuthorization {
-    const projection = this.requireActive(input.runId);
-    if (projection.run.competitionId !== input.competitionId) {
-      throw new Error(`Final run ${input.runId} does not belong to competition ${input.competitionId}`);
-    }
+  /** The run's current step when it awaits execution under this confirmation. */
+  requireExecutableStep(runId: string, confirmationEntryId: string): ExecutableFinalStep {
+    const projection = this.requireActive(runId);
     const current = projection.currentStep;
-    if (
-      !current ||
-      current.status !== 'AWAITING_EXECUTION' ||
-      current.confirmationEntryId !== input.confirmationEntryId
-    ) {
-      throw new Error(`Confirmation ${input.confirmationEntryId} is not the current executable Final step`);
-    }
-    const expectedIteration = projection.shootOff?.iteration ?? 0;
-    if (projection.currentBranch !== input.branch || expectedIteration !== input.iteration) {
-      throw new Error('Final execution branch or iteration does not match the confirmed step');
-    }
-    if (!isDeepStrictEqual(current.step, input.step)) {
-      throw new Error(`Final execution step ${input.step.id} does not match the confirmed snapshot`);
-    }
-    if (!sameUniqueIds(current.eligibleLaneIds, input.eligibleLaneIds)) {
-      throw new Error('Final execution target Lanes do not match the confirmed step');
+    if (!current || current.status !== 'AWAITING_EXECUTION' || current.confirmationEntryId !== confirmationEntryId) {
+      throw new Error(`Confirmation ${confirmationEntryId} is not the current executable Final step`);
     }
     const confirmation = projection.entries.find(
-      (entry) => entry.id === input.confirmationEntryId && entry.entryType === 'STEP_CONFIRMED',
+      (entry) => entry.id === confirmationEntryId && entry.entryType === 'STEP_CONFIRMED',
     );
-    if (!confirmation) throw new Error(`Final confirmation ${input.confirmationEntryId} is unavailable`);
-    return { eventId: projection.run.eventId, officialName: confirmation.officialName };
+    if (!confirmation) throw new Error(`Final confirmation ${confirmationEntryId} is unavailable`);
+    return {
+      competitionId: projection.run.competitionId,
+      eventId: projection.run.eventId,
+      branch: projection.currentBranch,
+      iteration: projection.shootOff?.iteration ?? 0,
+      step: current.step,
+      eligibleLaneIds: [...current.eligibleLaneIds],
+      confirmedBy: confirmation.officialName,
+    };
   }
 
   confirmStep(input: ConfirmFinalOperationStepPayload): FinalOperationRunDto {
@@ -174,7 +169,7 @@ export class FinalOperationService {
     return toDto(this.project(projection.run));
   }
 
-  recordExecution(input: RecordFinalOperationExecutionPayload): FinalOperationRunDto {
+  recordExecution(input: FinalOperationExecutionInput): FinalOperationRunDto {
     const projection = this.requireActive(input.runId);
     const current = projection.currentStep;
     if (
@@ -194,7 +189,7 @@ export class FinalOperationService {
         eligibleLaneIds: current.eligibleLaneIds,
         statement: input.statement.trim(),
         officialName: input.officialName.trim(),
-        recordedAt: input.recordedAt ?? new Date().toISOString(),
+        recordedAt: new Date().toISOString(),
       }),
       confirmationEntryId: input.confirmationEntryId,
       executionStatus: input.status,
@@ -543,17 +538,6 @@ function toShootOffShotDto(shot: FinalOperationShootOffShot): FinalOperationRunD
     firedAt: shot.firedAt,
     observedAt: shot.observedAt,
   };
-}
-
-function sameUniqueIds(expected: readonly string[], actual: readonly string[]): boolean {
-  const expectedIds = new Set(expected);
-  const actualIds = new Set(actual);
-  return (
-    expectedIds.size === expected.length &&
-    actualIds.size === actual.length &&
-    expectedIds.size === actualIds.size &&
-    [...expectedIds].every((id) => actualIds.has(id))
-  );
 }
 
 function assertNoRepeatedOfficialSelection(

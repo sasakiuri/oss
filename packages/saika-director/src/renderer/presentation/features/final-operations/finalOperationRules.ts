@@ -47,17 +47,6 @@ export function isAtMainCheckpoint(run: FinalOperationRunDto): boolean {
   );
 }
 
-interface StepExecutionResult {
-  readonly success: boolean;
-  readonly command: { readonly lanes: readonly { readonly status: string }[] } | null;
-}
-
-/** DONE on success; TIMEOUT when every failed Lane timed out (or no Lane failed); ERROR otherwise. */
-export function executionRecordStatus(result: StepExecutionResult): 'DONE' | 'TIMEOUT' | 'ERROR' {
-  const failedLanes = result.command?.lanes.filter((lane) => lane.status !== 'done') ?? [];
-  return result.success ? 'DONE' : failedLanes.every((lane) => lane.status === 'timeout') ? 'TIMEOUT' : 'ERROR';
-}
-
 export interface ShootOffUnitOption {
   unitId: string;
   label: string;

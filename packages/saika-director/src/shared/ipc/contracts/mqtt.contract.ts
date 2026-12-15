@@ -41,7 +41,6 @@ import {
   queryResponseSchema,
 } from '@sasakiuri/saika-ipc';
 
-import { FinalOperationScriptStepDtoSchema } from './finalOperations.contract';
 import { OPERATIONAL_MODES } from './operationalSettings.schema';
 import { uuidSchema } from './primitives.schema';
 
@@ -306,7 +305,8 @@ const StartTimerPhaseSchema = z.object({
   competitionId: uuidSchema,
   durationSeconds: z.number().int().positive(),
 });
-const AcknowledgedRequirementIdsSchema = z.array(z.string().min(1).max(128)).max(32).optional();
+/** The Rule Pack phase-start requirements the official acknowledged before a SIGHTING or MATCH start. */
+export const AcknowledgedRequirementIdsSchema = z.array(z.string().min(1).max(128)).max(32).optional();
 
 const StartSightingSchema = StartTimerPhaseSchema.extend({
   targetLaneIds: z.array(uuidSchema).min(1).optional(),
@@ -345,32 +345,6 @@ const AdvanceSeriesSchema = AdvanceSeriesCommandSchema.pick({
   resumeOnly: true,
 }).extend(CompetitionSchema.shape);
 
-const ExecuteFinalScriptStepSchema = z.object({
-  competitionId: uuidSchema,
-  runId: uuidSchema,
-  confirmationEntryId: uuidSchema,
-  branch: z.enum(['MAIN', 'SHOOT_OFF']).default('MAIN'),
-  iteration: z.number().int().nonnegative().default(0),
-  step: FinalOperationScriptStepDtoSchema,
-  eligibleLaneIds: z.array(uuidSchema).optional(),
-  acknowledgedRequirementIds: AcknowledgedRequirementIdsSchema,
-  declarationConfirmation: z
-    .object({
-      finalProtestsResolved: z.literal(true),
-      resultProcessConfirmed: z.literal(true),
-    })
-    .optional(),
-});
-
-const FinalScriptStepExecutionResultSchema = z.object({
-  success: z.boolean(),
-  cueId: uuidSchema,
-  cuePublished: z.boolean(),
-  command: CommandExecutionResultSchema.nullable(),
-  declarationId: uuidSchema.nullable(),
-  statement: z.string().min(1),
-});
-
 // ---------------------------------------------------------------------------
 // Inferred types
 // ---------------------------------------------------------------------------
@@ -386,7 +360,6 @@ export type ShotObservationEvidenceDto = z.infer<typeof ShotObservationEvidenceD
 export type ClockQualityAssessmentDto = z.infer<typeof ClockQualityAssessmentDtoSchema>;
 export type SafetyStopAuditEntryDto = z.infer<typeof SafetyStopAuditEntrySchema>;
 export type ClearSafetyStopPayload = z.infer<typeof ClearSafetyStopSchema>;
-export type FinalScriptStepExecutionResultDto = z.infer<typeof FinalScriptStepExecutionResultSchema>;
 
 // ---------------------------------------------------------------------------
 // Contract
@@ -435,10 +408,6 @@ export const mqttContract = defineContract('mqtt', {
     commandDataResponseSchema(CommandExecutionResultSchema),
   ),
   cancelTimedTarget: command(CancelTimedTargetSchema, commandDataResponseSchema(CommandExecutionResultSchema)),
-  executeFinalScriptStep: command(
-    ExecuteFinalScriptStepSchema,
-    commandDataResponseSchema(FinalScriptStepExecutionResultSchema),
-  ),
   clearFinalCue: command(CompetitionSchema, CommandResponseSchema),
   advanceSeries: command(AdvanceSeriesSchema, commandDataResponseSchema(CommandExecutionResultSchema)),
   finishCompetition: command(FinishCompetitionSchema, commandDataResponseSchema(CommandExecutionResultSchema)),

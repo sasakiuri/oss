@@ -149,6 +149,7 @@ export const mqttModule = defineModule({
       mqttService,
       runControl,
       preconditions,
+      finalResultDeclarationService,
     });
 
     const operationalProfiles = new OperationalProfileService(
@@ -188,13 +189,7 @@ export const mqttModule = defineModule({
         queryBus,
         competitionStartReadiness: ctx.competitionStartReadiness,
       }),
-      ...createFinalControlHandlers({
-        mqttService,
-        controlled,
-        preconditions,
-        finalOperationService,
-        finalResultDeclarationService,
-      }),
+      ...createFinalControlHandlers({ mqttService, controlled }),
       ...createSafetyControlHandlers({
         mqttService,
         controlled,

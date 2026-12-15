@@ -133,6 +133,7 @@ vi.mock('@/main/modules/mqtt/infra/EmbeddedMqttBroker', () => ({
 }));
 
 import { RetireFinalistTransportToken } from '@/main/modules/final-control';
+import { ExecuteFinalScriptStepToken } from '@/main/modules/final-operations';
 import { FinalFiringContextToken, FinalFiringTransportToken } from '@/main/modules/final-recovery-firing';
 import { toFiringWindowViolationDto } from '@/main/modules/mqtt/application/toFiringWindowViolationDto';
 import { ClockQualityPolicy } from '@/main/modules/mqtt/domain/ClockQualityPolicy';
@@ -211,27 +212,6 @@ interface MqttHandlers {
     seriesIndex: number;
     targetLaneIds?: string[];
   }): Promise<unknown>;
-  executeFinalScriptStep(input: {
-    competitionId: string;
-    runId: string;
-    confirmationEntryId: string;
-    branch: 'MAIN' | 'SHOOT_OFF';
-    iteration: number;
-    step: {
-      id: string;
-      actor: 'OFFICIAL' | 'CRO' | 'ANNOUNCER';
-      kind: 'CHECK' | 'COMMAND' | 'ANNOUNCEMENT' | 'DECLARATION';
-      text: string;
-      ruleReference: string;
-      timing: { mode: 'MANUAL' };
-      effect: { type: 'NONE' } | { type: 'DECLARE_RESULTS' };
-    };
-    eligibleLaneIds?: string[];
-    declarationConfirmation?: {
-      finalProtestsResolved: true;
-      resultProcessConfirmed: true;
-    };
-  }): Promise<unknown>;
   finishCompetition(input: {
     competitionId: string;
     resultContext?: { eventId: string; relayNumber: number };
@@ -250,7 +230,6 @@ function registerModule(
   config: Map<string, unknown>;
   firingWindowViolations: Record<string, unknown>[];
   assertCompetitionDataAllowed: ReturnType<typeof vi.fn>;
-  assertFinalExecutionAuthorized: ReturnType<typeof vi.fn>;
   getFinalDeclarationStatus: ReturnType<typeof vi.fn>;
   declareFinalResults: ReturnType<typeof vi.fn>;
   startQualificationRecoveryTransport: (
@@ -303,7 +282,6 @@ function registerModule(
   const firingWindowViolations: Record<string, unknown>[] = [];
   const violationKeys = new Set<string>();
   const assertCompetitionDataAllowed = vi.fn();
-  const assertFinalExecutionAuthorized = vi.fn(() => ({ eventId: EVENT_ID, officialName: 'CRO A' }));
   const getFinalDeclarationStatus = vi.fn();
   const declareFinalResults = vi.fn();
   const commandHandlers = new Map<string, (input: unknown) => Promise<unknown>>();
@@ -399,10 +377,7 @@ function registerModule(
     shotObservationEvidenceJournal: { append: appendObservationEvidence, findByCompetition: vi.fn(() => []) } as never,
     competitionDataGuard: { assertAllowed: assertCompetitionDataAllowed },
     reserveTransferDataGuard: { assertAllowed: vi.fn() },
-    finalOperationService: {
-      assertExecutionAuthorized: assertFinalExecutionAuthorized,
-      observeShootOffShot,
-    } as never,
+    finalOperationService: { observeShootOffShot } as never,
     finalResultDeclarationService: {
       getStatus: getFinalDeclarationStatus,
       declare: declareFinalResults,
@@ -430,7 +405,6 @@ function registerModule(
     config,
     firingWindowViolations,
     assertCompetitionDataAllowed,
-    assertFinalExecutionAuthorized,
     getFinalDeclarationStatus,
     declareFinalResults,
     startQualificationRecoveryTransport: (input) =>
@@ -1202,35 +1176,9 @@ describe('mqttModule operational setting targets', () => {
   });
 });
 
-describe('mqttModule Final step authorization', () => {
-  it('rejects a renderer-supplied step before publishing when it is not the confirmed runner snapshot', async () => {
-    const { handlers, assertFinalExecutionAuthorized } = registerModule('AR60');
-    assertFinalExecutionAuthorized.mockImplementationOnce(() => {
-      throw new Error('Final execution step was not confirmed');
-    });
-    const input = {
-      competitionId: COMPETITION_ID,
-      runId: '33333333-3333-4333-8333-333333333333',
-      confirmationEntryId: '44444444-4444-4444-8444-444444444444',
-      branch: 'MAIN' as const,
-      iteration: 0,
-      step: {
-        id: 'untrusted-step',
-        actor: 'CRO' as const,
-        kind: 'COMMAND' as const,
-        text: 'START',
-        ruleReference: '6.17',
-        timing: { mode: 'MANUAL' as const },
-        effect: { type: 'NONE' as const },
-      },
-    };
-
-    await expect(handlers.executeFinalScriptStep(input)).rejects.toThrow('was not confirmed');
-    expect(assertFinalExecutionAuthorized).toHaveBeenCalledWith({ ...input, eligibleLaneIds: [] });
-  });
-
+describe('mqttModule Final script steps', () => {
   it('does not replay a RESULTS ARE FINAL cue after the declaration gains a review blocker', async () => {
-    const { handlers, getFinalDeclarationStatus, declareFinalResults } = registerModule('AR60');
+    const { executeCommand, getFinalDeclarationStatus, declareFinalResults } = registerModule('AR60');
     getFinalDeclarationStatus.mockResolvedValue({
       declaration: { id: '55555555-5555-4555-8555-555555555555' },
       declarationCurrent: false,
@@ -1238,7 +1186,7 @@ describe('mqttModule Final step authorization', () => {
     });
 
     await expect(
-      handlers.executeFinalScriptStep({
+      executeCommand(ExecuteFinalScriptStepToken, {
         competitionId: COMPETITION_ID,
         runId: '33333333-3333-4333-8333-333333333333',
         confirmationEntryId: '44444444-4444-4444-8444-444444444444',
@@ -1253,9 +1201,14 @@ describe('mqttModule Final step authorization', () => {
           timing: { mode: 'MANUAL' },
           effect: { type: 'DECLARE_RESULTS' },
         },
-        declarationConfirmation: {
+        eligibleLaneIds: [],
+        acknowledgedRequirementIds: [],
+        declaration: {
+          eventId: EVENT_ID,
           finalProtestsResolved: true,
           resultProcessConfirmed: true,
+          statement: 'RESULTS ARE FINAL',
+          officialName: 'CRO A',
         },
       }),
     ).rejects.toThrow('no longer current or has review blockers');
