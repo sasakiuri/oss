@@ -69,11 +69,47 @@ export interface ResultsBookFacts {
   readonly currentRecordResults: readonly EligibleRecordResult[];
 }
 
+/** The ISSF 6.14.4 Results Book content of a version, in the key order its source hash covers. */
+export type ResultsBookContentV1 = ReturnType<typeof resultsBookContent>;
+
 /**
  * Composes the ISSF 6.14.4 Results Book content and its blocking findings. The content is hashed as
  * serialized, so its key order is part of the stored source hash.
  */
 export function composeResultsBook(facts: ResultsBookFacts): ResultsBookBuildResult {
+  const { participants, projections, claims } = facts;
+  const currentClaims = currentRecordClaimIds(claims, facts.currentRecordResults);
+  const content = resultsBookContent(facts, currentClaims);
+  const findings: string[] = [];
+  if (projections.length === 0) findings.push('The championship has no events');
+  for (const projection of projections) {
+    if (projection.projectionIssue) {
+      findings.push(`Event ${projection.eventName} result projection is unavailable: ${projection.projectionIssue}`);
+    } else if (!projection.officialPublicationRevision) {
+      findings.push(`Event ${projection.eventName} has no Official Final Results publication`);
+    } else if (!projection.publicationCurrent) {
+      findings.push(`Event ${projection.eventName} Official publication does not match the current result revision`);
+    }
+  }
+  for (const participant of participants) {
+    const missing = [
+      !participant.familyName && 'family name',
+      !participant.startNumber && 'Bib Number',
+      !participant.nationCode && 'IOC nation code',
+    ].filter(Boolean);
+    if (missing.length > 0) findings.push(`Participant ${participant.playerName} is missing ${missing.join(', ')}`);
+  }
+  for (const claim of claims) {
+    if (!currentClaims.has(claim.id)) {
+      findings.push(
+        `Record claim ${claim.code} for ${claim.source.subjectName} is not based on the current Official result`,
+      );
+    }
+  }
+  return { content, findings: [...new Set(findings)], sourceHash: sha256Json(content) };
+}
+
+function resultsBookContent(facts: ResultsBookFacts, currentClaims: ReadonlySet<string>) {
   const { championship, participants, schedule, projections, officials, claims } = facts;
   const medallists = projections.flatMap((event) =>
     event.results
@@ -103,8 +139,7 @@ export function composeResultsBook(facts: ResultsBookFacts): ResultsBookBuildRes
     row.entries += 1;
     entriesMap.set(nationCode, row);
   }
-  const currentClaims = currentRecordClaimIds(claims, facts.currentRecordResults);
-  const content = {
+  return {
     format: 'saika-issf-results-book',
     formatVersion: 1,
     ruleReference: 'ISSF 6.14.4',
@@ -155,31 +190,4 @@ export function composeResultsBook(facts: ResultsBookFacts): ResultsBookBuildRes
     nameFormat: 'FAMILY NAME, full Given name; Bib Number; IOC nation code',
     eventOrderBasis: 'Championship event sort order must be configured in ISSF 6.14.4(i) order',
   };
-  const findings: string[] = [];
-  if (projections.length === 0) findings.push('The championship has no events');
-  for (const projection of projections) {
-    if (projection.projectionIssue) {
-      findings.push(`Event ${projection.eventName} result projection is unavailable: ${projection.projectionIssue}`);
-    } else if (!projection.officialPublicationRevision) {
-      findings.push(`Event ${projection.eventName} has no Official Final Results publication`);
-    } else if (!projection.publicationCurrent) {
-      findings.push(`Event ${projection.eventName} Official publication does not match the current result revision`);
-    }
-  }
-  for (const participant of participants) {
-    const missing = [
-      !participant.familyName && 'family name',
-      !participant.startNumber && 'Bib Number',
-      !participant.nationCode && 'IOC nation code',
-    ].filter(Boolean);
-    if (missing.length > 0) findings.push(`Participant ${participant.playerName} is missing ${missing.join(', ')}`);
-  }
-  for (const claim of claims) {
-    if (!currentClaims.has(claim.id)) {
-      findings.push(
-        `Record claim ${claim.code} for ${claim.source.subjectName} is not based on the current Official result`,
-      );
-    }
-  }
-  return { content, findings: [...new Set(findings)], sourceHash: sha256Json(content) };
 }
