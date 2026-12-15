@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { createHash } from 'node:crypto';
-import { canonicalJson } from '@/main/domain/canonicalJson';
+import { localeOrderedJson } from '@/main/domain/localeOrderedJson';
 import type { CompetitionShotObservation } from '@/main/modules/mqtt';
 import type { ReviewSubject } from './ObservationReviewService';
 
@@ -30,7 +30,7 @@ export function archivedOriginalConflicts(receipts: readonly CompetitionShotObse
     for (const r of group) {
       // A replay may be published at a new time; the original frame and its recorded values are immutable.
       const { isReplay: _replay, publishedAt: _delivery, ...original } = JSON.parse(r.payloadJson);
-      const fingerprint = createHash('sha256').update(canonicalJson(original)).digest('hex');
+      const fingerprint = createHash('sha256').update(localeOrderedJson(original)).digest('hex');
       if (!variants.has(fingerprint)) variants.set(fingerprint, r);
     }
     if (variants.size < 2) return;
