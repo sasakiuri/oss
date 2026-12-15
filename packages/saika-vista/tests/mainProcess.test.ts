@@ -92,7 +92,8 @@ const mocks = vi.hoisted(() => {
     },
   };
 });
-vi.mock('@sasakiuri/saika-updater/main', () => ({
+vi.mock('@sasakiuri/saika-updater/main', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@sasakiuri/saika-updater/main')>()),
   UpdaterService: class {
     constructor(options: UpdaterServiceOptions) {
       mocks.updater = options;
