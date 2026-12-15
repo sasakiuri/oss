@@ -1,0 +1,160 @@
+import { ISSF_2026_ARMIX_FINAL } from '@sasakiuri/saika-rules';
+import type Database from 'better-sqlite3';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { MixedTeamFinalControlService } from '@/main/modules/mixed-team-final-control/application/MixedTeamFinalControlService';
+import { SqliteMixedTeamFinalControlRepository } from '@/main/modules/mixed-team-final-control/infra/SqliteMixedTeamFinalControlRepository';
+import { CompetitionTypeRegistry, competitionTypeFromRulePack } from '@/shared/competitionTypes';
+import type { MixedTeamFinalSnapshotDto } from '@/shared/ipc/contracts';
+
+import { migratedDatabase } from '../../../../helpers/database';
+
+const COMPETITION_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const COMMAND_A = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const COMMAND_B = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+const COMMAND_C = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+
+function teams(shotCount: number, totals = [1800, 1820, 1840, 1860]): MixedTeamFinalSnapshotDto[] {
+  return totals.map((total, teamIndex) => ({
+    teamId: `team-${teamIndex + 1}`,
+    teamName: `Team ${teamIndex + 1}`,
+    nationCode: ['USA', 'JPN', 'GER', 'FRA'][teamIndex]!,
+    members: (['F', 'M'] as const).map((gender, memberIndex) => ({
+      laneId: `${teamIndex + 1}${memberIndex + 1}111111-1111-4111-8111-111111111111`,
+      participantId: `participant-${teamIndex}-${memberIndex}`,
+      athleteName: `Athlete ${teamIndex}-${memberIndex}`,
+      gender,
+      totalShotCount: shotCount,
+      totalScoreX10: Math.floor(total / 2) + memberIndex,
+      finished: false,
+    })),
+  }));
+}
+
+const FEMALE = '11111111-1111-4111-8111-111111111111';
+const MALE = '12111111-1111-4111-8111-111111111111';
+
+describe('MixedTeamFinalControlService', () => {
+  let database: Database.Database;
+  let repository: SqliteMixedTeamFinalControlRepository;
+  let service: MixedTeamFinalControlService;
+
+  beforeEach(() => {
+    database = migratedDatabase();
+    repository = new SqliteMixedTeamFinalControlRepository(database);
+    const registry = new CompetitionTypeRegistry();
+    registry.register(competitionTypeFromRulePack(ISSF_2026_ARMIX_FINAL));
+    service = new MixedTeamFinalControlService(repository, registry);
+  });
+
+  afterEach(() => database.close());
+
+  const decide = () =>
+    service.recordDecision({
+      competitionId: COMPETITION_ID,
+      competitionTypeId: 'ARMIX_FINAL',
+      teams: teams(18),
+      selectedTeamId: 'team-1',
+      resolution: 'CLEAR_LOWEST',
+      officialName: 'Jury A',
+    });
+
+  it('records the lowest team with both member Lanes and the current rule reference', () => {
+    expect(decide()).toMatchObject({
+      afterShot: 18,
+      rank: 4,
+      selectedTeamId: 'team-1',
+      memberLaneIds: [FEMALE, MALE],
+      ruleReference: 'ISSF 6.18.3, 6.18.3.6',
+      voided: false,
+      commandCompleted: false,
+      latestLaneStatuses: {},
+      commandAttempts: [],
+    });
+  });
+
+  it('completes the decision when the latest result of every member Lane is DONE', () => {
+    const decision = decide();
+    const partial = service.recordCommandBatch({
+      decisionId: decision.id,
+      laneResults: [
+        { laneId: FEMALE, commandId: COMMAND_A, status: 'DONE', error: null },
+        { laneId: MALE, commandId: COMMAND_B, status: 'TIMEOUT', error: null },
+      ],
+      statement: 'Retirement command for team-1: 11111111=DONE, 12111111=TIMEOUT',
+      officialName: 'CRO A',
+    });
+    expect(partial).toMatchObject({
+      commandCompleted: false,
+      latestLaneStatuses: { [FEMALE]: 'DONE', [MALE]: 'TIMEOUT' },
+    });
+
+    const completed = service.recordCommandBatch({
+      decisionId: decision.id,
+      laneResults: [{ laneId: MALE, commandId: COMMAND_C, status: 'DONE', error: null }],
+      statement: 'Retirement command for team-1: 12111111=DONE',
+      officialName: 'CRO A',
+    });
+    expect(completed).toMatchObject({
+      commandCompleted: true,
+      latestLaneStatuses: { [FEMALE]: 'DONE', [MALE]: 'DONE' },
+    });
+    expect(
+      database
+        .prepare(
+          `SELECT entry_type, command_results_json, statement, official_name
+           FROM mixed_team_final_entries WHERE decision_id = ? ORDER BY rowid`,
+        )
+        .all(decision.id),
+    ).toEqual([
+      {
+        entry_type: 'COMMAND_BATCH',
+        command_results_json: JSON.stringify([
+          { laneId: FEMALE, commandId: COMMAND_A, status: 'DONE', error: null },
+          { laneId: MALE, commandId: COMMAND_B, status: 'TIMEOUT', error: null },
+        ]),
+        statement: 'Retirement command for team-1: 11111111=DONE, 12111111=TIMEOUT',
+        official_name: 'CRO A',
+      },
+      {
+        entry_type: 'COMMAND_BATCH',
+        command_results_json: JSON.stringify([{ laneId: MALE, commandId: COMMAND_C, status: 'DONE', error: null }]),
+        statement: 'Retirement command for team-1: 12111111=DONE',
+        official_name: 'CRO A',
+      },
+    ]);
+  });
+
+  it('refuses Lane results of another team and of a voided decision', () => {
+    const decision = decide();
+    expect(() =>
+      service.recordCommandBatch({
+        decisionId: decision.id,
+        laneResults: [
+          { laneId: '21111111-1111-4111-8111-111111111111', commandId: COMMAND_A, status: 'DONE', error: null },
+        ],
+        statement: 'Wrong team',
+        officialName: 'CRO A',
+      }),
+    ).toThrow('Command results must identify unique members of the selected team');
+
+    repository.appendEntry({
+      id: crypto.randomUUID(),
+      decisionId: decision.id,
+      entryType: 'VOID',
+      commandResults: null,
+      statement: 'Recorded in error',
+      officialName: 'Jury A',
+      recordedAt: '2026-08-31T01:00:00.000Z',
+    });
+    expect(service.list(COMPETITION_ID)[0]).toMatchObject({ voided: true, commandCompleted: false });
+    expect(() =>
+      service.recordCommandBatch({
+        decisionId: decision.id,
+        laneResults: [{ laneId: FEMALE, commandId: COMMAND_A, status: 'DONE', error: null }],
+        statement: 'Retirement command for team-1: 11111111=DONE',
+        officialName: 'CRO A',
+      }),
+    ).toThrow('Cannot append Lane results to a voided team decision');
+  });
+});
