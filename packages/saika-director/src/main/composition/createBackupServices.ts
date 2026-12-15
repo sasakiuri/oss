@@ -19,28 +19,19 @@ import { readEstBackupRecordFile } from '@/main/modules/est-backup-verification/
 import { FinalEstBackupSubjectSource } from '@/main/modules/est-backup-verification/infra/FinalEstBackupSubjectSource';
 import { SqliteEstBackupVerificationRepository } from '@/main/modules/est-backup-verification/infra/SqliteEstBackupVerificationRepository';
 import { FinalResultVerificationSource } from '@/main/modules/result-verification/infra/FinalResultVerificationSource';
-import type { ServiceRegistry } from '@/main/shared-infra/module/ModuleDefinition';
+import type { ServiceRegistry } from '@/main/composition/ServiceRegistry';
 
 import type { CompetitionServices } from './createCompetitionServices';
-import type { OperatorServices } from './createOperatorServices';
+import type { ScoringServices } from './createScoringServices';
 
-type BackupServicesDependencies = Pick<
-  ServiceRegistry,
-  | 'database'
-  | 'queryBus'
-  | 'finalResultsReader'
-  | 'mixedTeamFinalResultRepository'
-  | 'competitionTypeRegistry'
-  | 'qualificationResultsReader'
-  | 'teamResultsService'
-> &
-  Pick<OperatorServices, 'policyEvents'> &
-  Pick<CompetitionServices, 'participantRepository'>;
+type BackupServicesDependencies = Pick<ServiceRegistry, 'database' | 'queryBus' | 'competitionTypeRegistry'> &
+  Pick<ScoringServices, 'finalResultsReader' | 'qualificationResultsReader' | 'teamResultsService'> &
+  Pick<CompetitionServices, 'participantRepository' | 'eventRepository' | 'mixedTeamFinalResultRepository'>;
 
 /** Composes backup services from explicit dependencies. */
 export function createBackupServices({
   database,
-  policyEvents,
+  eventRepository: policyEvents,
   queryBus,
   finalResultsReader,
   mixedTeamFinalResultRepository,
@@ -86,8 +77,9 @@ export function createBackupServices({
     mixedTeamFinalResultRepository,
     competitionTypeRegistry,
   );
+  const estBackupVerificationRepository = new SqliteEstBackupVerificationRepository(database);
   const estBackupVerificationService = new EstBackupVerificationService(
-    new SqliteEstBackupVerificationRepository(database),
+    estBackupVerificationRepository,
     participantRepository,
     qualificationResultsReader,
     teamResultsService,
@@ -101,6 +93,7 @@ export function createBackupServices({
     estBackupCapturePlans,
     estBackupCaptureService,
     finalVerificationSource,
+    estBackupVerificationRepository,
     estBackupVerificationService,
   };
 }

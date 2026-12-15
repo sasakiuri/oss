@@ -3,14 +3,13 @@ import { defineModule } from '@/main/shared-infra/module/ModuleDefinition';
 import { finalRecoveriesContract } from '@/shared/ipc/contracts';
 
 import { FinalRecoveryService } from './application/FinalRecoveryService';
-import { SqliteFinalRecoveryRepository } from './infra/SqliteFinalRecoveryRepository';
 
 export const finalRecoveriesModule = defineModule({
   name: 'finalRecoveries',
-  deps: ['database', 'ipcRouter', 'laneControlRepository', 'participantRepository'],
-  register({ database, ipcRouter, laneControlRepository, participantRepository }) {
+  deps: ['ipcRouter', 'laneControlRepository', 'participantRepository', 'finalRecoveryRepository'],
+  register({ ipcRouter, laneControlRepository, participantRepository, finalRecoveryRepository }) {
     const service = new FinalRecoveryService(
-      new SqliteFinalRecoveryRepository(database),
+      finalRecoveryRepository,
       new AssignedFinalRecoverySubjectSource(participantRepository, laneControlRepository),
     );
     ipcRouter.register(finalRecoveriesContract, {

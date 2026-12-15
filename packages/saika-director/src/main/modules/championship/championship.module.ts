@@ -4,25 +4,38 @@ import { championshipContract } from '@/shared/ipc/contracts';
 import { ChampionshipService } from './application/ChampionshipService';
 import { GetEventByIdToken, GetFiringPointAssignmentsByRelayToken } from './application/championshipQueries';
 import { SqliteChampionshipRepository } from './infra/SqliteChampionshipRepository';
-import { SqliteEventRepository } from './infra/SqliteEventRepository';
 import { SqliteEventResultPresence } from './infra/SqliteEventResultPresence';
-import { SqliteFiringPointAssignmentRepository } from './infra/SqliteFiringPointAssignmentRepository';
-import { SqliteParticipantRepository } from './infra/SqliteParticipantRepository';
 
 import { ParticipantRosterImport } from './infra/ParticipantRosterImport';
 
 export const championshipModule = defineModule({
   name: 'championship',
-  deps: ['database', 'queryBus', 'ipcRouter', 'competitionTypeRegistry'],
+  deps: [
+    'database',
+    'queryBus',
+    'ipcRouter',
+    'competitionTypeRegistry',
+    'eventRepository',
+    'participantRepository',
+    'firingPointAssignmentRepository',
+  ],
   register(ctx) {
-    const { database, queryBus, ipcRouter, competitionTypeRegistry } = ctx;
+    const {
+      database,
+      queryBus,
+      ipcRouter,
+      competitionTypeRegistry,
+      eventRepository,
+      participantRepository,
+      firingPointAssignmentRepository,
+    } = ctx;
 
     const roster = new ParticipantRosterImport(database);
     const service = new ChampionshipService({
       championships: new SqliteChampionshipRepository(database),
-      events: new SqliteEventRepository(database, competitionTypeRegistry),
-      participants: new SqliteParticipantRepository(database),
-      assignments: new SqliteFiringPointAssignmentRepository(database),
+      events: eventRepository,
+      participants: participantRepository,
+      assignments: firingPointAssignmentRepository,
       competitionTypes: competitionTypeRegistry,
       results: new SqliteEventResultPresence(database),
     });

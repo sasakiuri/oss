@@ -18,11 +18,7 @@ const moduleBarrels = {
   message: 'Import from module barrel export instead (e.g., @/main/modules/championship).',
 };
 
-const infraComposers = [
-  'src/main/composition/**/*.ts',
-  'src/main/main.ts',
-  'src/main/shared-infra/module/ModuleDefinition.ts',
-];
+const infraComposers = ['src/main/composition/**/*.ts', 'src/main/main.ts'];
 const rendererFromMain = {
   group: ['@/renderer/*', '@/renderer/**'],
   message: 'Main process must not import from renderer.',
@@ -59,7 +55,7 @@ export default [
   },
 
   // Main-process modules use public module exports and cannot import renderer code. Module barrels export no
-  // infra/ adapters: the composition root, the startup entry and the service registry import those by path.
+  // infra/ adapters: the composition root and the startup entry import those by path.
   {
     files: ['src/main/**/*.{ts,tsx}'],
     ignores: [...infraComposers],

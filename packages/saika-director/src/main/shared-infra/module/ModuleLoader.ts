@@ -1,8 +1,8 @@
 /** Registers the static module catalog and collects module outputs. */
 
+import type { ServiceRegistry } from '@/main/composition/ServiceRegistry';
 import type {
   ModuleDefinition,
-  ServiceRegistry,
   LifecycleEntry,
   EventForwardingRule,
   TransformerForwardingRule,

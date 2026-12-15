@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: MIT
-import { SqliteEventRepository } from '@/main/modules/championship/infra/SqliteEventRepository';
-import { SqliteFinalRecoveryRepository } from '@/main/modules/final-recoveries/infra/SqliteFinalRecoveryRepository';
 import { SqliteFinalFiringRepository } from '@/main/modules/final-recovery-firing/infra/SqliteFinalFiringRepository';
 import { MalfunctionScoreApplicationService } from '@/main/modules/malfunction-score-applications';
 import { MalfunctionQualificationScoreOverlaySource } from '@/main/modules/malfunction-score-applications/infra/MalfunctionQualificationScoreOverlaySource';
@@ -13,9 +11,7 @@ import {
 } from '@/main/modules/observation-reviews';
 import { SqliteObservationReviewRepository } from '@/main/modules/observation-reviews/infra/SqliteObservationReviewRepository';
 import { SqliteMalfunctionScoreSheetRepository } from '@/main/modules/qualification-malfunctions/infra/SqliteMalfunctionScoreSheetRepository';
-import { SqliteQualificationMalfunctionRepository } from '@/main/modules/qualification-malfunctions/infra/SqliteQualificationMalfunctionRepository';
 import { FinalResultsReader, QualificationResultsReader, ScoringDecisionTargetResolver } from '@/main/modules/results';
-import { SqliteResultCompetitionScope } from '@/main/modules/results/infra/SqliteResultCompetitionScope';
 import { ScoreCorrectionService } from '@/main/modules/score-corrections';
 import { CompositeScoreCorrectionCaseSource } from '@/main/modules/score-corrections/infra/CompositeScoreCorrectionCaseSource';
 import {
@@ -28,25 +24,28 @@ import { TeamResultsService } from '@/main/modules/team-results';
 import { CompetitionTypeTeamTieBreakPolicyResolver } from '@/main/modules/team-results/infra/CompetitionTypeTeamTieBreakPolicyResolver';
 import { SqliteFiledTeamEntries } from '@/main/modules/team-results/infra/SqliteFiledTeamEntries';
 import { SqliteTeamRosterRequests } from '@/main/modules/adjudication-cases/infra/SqliteTeamRosterRequests';
-import type { ServiceRegistry } from '@/main/shared-infra/module/ModuleDefinition';
+import type { ServiceRegistry } from '@/main/composition/ServiceRegistry';
 
 import type { CompetitionServices } from './createCompetitionServices';
 
-type ScoringServicesDependencies = Pick<
-  ServiceRegistry,
-  | 'database'
-  | 'resultRepository'
-  | 'competitionTypeRegistry'
-  | 'finalResultRepository'
-  | 'targetExaminationRepository'
-  | 'competitionShotJournal'
-  | 'shotObservationEvidenceJournal'
-  | 'firingWindowJournal'
-  | 'queryBus'
-  | 'scoringDecisionRepository'
-  | 'finalPlacementReviewRepository'
-> &
-  Pick<CompetitionServices, 'sanctionResultClassificationSource' | 'participantRepository'>;
+type ScoringServicesDependencies = Pick<ServiceRegistry, 'database' | 'competitionTypeRegistry' | 'queryBus'> &
+  Pick<
+    CompetitionServices,
+    | 'resultRepository'
+    | 'finalResultRepository'
+    | 'targetExaminationRepository'
+    | 'competitionShotJournal'
+    | 'shotObservationEvidenceJournal'
+    | 'firingWindowJournal'
+    | 'scoringDecisionRepository'
+    | 'finalPlacementReviewRepository'
+    | 'sanctionResultClassificationSource'
+    | 'participantRepository'
+    | 'eventRepository'
+    | 'qualificationMalfunctionRepository'
+    | 'finalRecoveryRepository'
+    | 'resultCompetitionScope'
+  >;
 
 /** Composes scoring services from explicit dependencies. */
 export function createScoringServices({
@@ -63,11 +62,13 @@ export function createScoringServices({
   sanctionResultClassificationSource,
   finalPlacementReviewRepository,
   participantRepository,
+  eventRepository: events,
+  qualificationMalfunctionRepository: malfunctionScoreCases,
+  finalRecoveryRepository,
+  resultCompetitionScope: reviewCompetitionScope,
 }: ScoringServicesDependencies) {
-  const events = new SqliteEventRepository(database, competitionTypeRegistry);
   const scoreCorrections = new SqliteScoreCorrectionRepository(database);
   const malfunctionScoreApplicationRepository = new SqliteMalfunctionScoreApplicationRepository(database);
-  const malfunctionScoreCases = new SqliteQualificationMalfunctionRepository(database);
   const malfunctionScoreApplicationService = new MalfunctionScoreApplicationService(
     malfunctionScoreCases,
     new SqliteMalfunctionScoreSheetRepository(database),
@@ -89,13 +90,9 @@ export function createScoringServices({
     ),
     new CompositeScoreCorrectionCaseSource([
       new ExaminationScoreCorrectionCaseSource(targetExaminationRepository),
-      new FinalFiringScoreCorrectionCaseSource(
-        new SqliteFinalRecoveryRepository(database),
-        new SqliteFinalFiringRepository(database),
-      ),
+      new FinalFiringScoreCorrectionCaseSource(finalRecoveryRepository, new SqliteFinalFiringRepository(database)),
     ]),
   );
-  const reviewCompetitionScope = new SqliteResultCompetitionScope(database);
   const observationReviewService = new ObservationReviewService(
     new StoredReviewSubjects(
       shotObservationEvidenceJournal,
@@ -155,3 +152,5 @@ export function createScoringServices({
     teamRosterRequests: new SqliteTeamRosterRequests(database, participantRepository, filedTeamEntries),
   };
 }
+
+export type ScoringServices = ReturnType<typeof createScoringServices>;

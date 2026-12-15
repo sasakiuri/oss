@@ -11,7 +11,6 @@ import {
   ChampionshipSanctionScoringDecisionAdmissionPolicy,
   ManualAttestationSanctionAuthorizationResolver,
 } from '@/main/modules/athlete-sanctions';
-import { SqliteEventRepository } from '@/main/modules/championship/infra/SqliteEventRepository';
 import { OfficialSigningPolicy } from '@/main/modules/official-signing';
 import {
   directorOperatorAccess,
@@ -23,25 +22,25 @@ import { PublicationReviewPolicyService } from '@/main/modules/publication-revie
 import { SqliteProfilePublicationReview } from '@/main/modules/publication-review-policies/infra/SqliteProfilePublicationReview';
 import { SqlitePublicationReviewPolicyRepository } from '@/main/modules/publication-review-policies/infra/SqlitePublicationReviewPolicyRepository';
 import { activeChampionshipOfficials, isResultsBookCertifier } from '@/main/modules/results-books';
-import { SqliteResultsBookRepository } from '@/main/modules/results-books/infra/SqliteResultsBookRepository';
 import { readPublicationReviewSettings } from '@/main/modules/result-publication';
-import type { ServiceRegistry } from '@/main/shared-infra/module/ModuleDefinition';
+import type { ServiceRegistry } from '@/main/composition/ServiceRegistry';
 import type { CompetitionServices } from './createCompetitionServices';
 
-type OperatorServicesDependencies = Pick<
-  ServiceRegistry,
-  'database' | 'competitionTypeRegistry' | 'appConfigService' | 'resultPublicationRepository'
-> &
-  Pick<CompetitionServices, 'finalResultDeclarationRepository'> & { appVersion: string };
+type OperatorServicesDependencies = Pick<ServiceRegistry, 'database' | 'appConfigService'> &
+  Pick<
+    CompetitionServices,
+    'eventRepository' | 'resultPublicationRepository' | 'finalResultDeclarationRepository' | 'resultsBookRepository'
+  > & { appVersion: string };
 
 /** Composes operator services from explicit dependencies. */
 export function createOperatorServices({
   database,
   appVersion,
-  competitionTypeRegistry,
   appConfigService,
+  eventRepository: policyEvents,
   resultPublicationRepository,
   finalResultDeclarationRepository,
+  resultsBookRepository: appointments,
 }: OperatorServicesDependencies) {
   const operatorAccessStore = new SqliteOperatorAccessStore(database);
   const operatorAccessService = new OperatorAccessService(operatorAccessStore, directorOperatorAccess);
@@ -53,7 +52,6 @@ export function createOperatorServices({
     authenticationRequired: () => operatorAccessStore.enabled(),
     findActiveAccount: (id) => operatorAccessService.signingAccounts().find((actor) => actor.id === id) ?? null,
   });
-  const policyEvents = new SqliteEventRepository(database, competitionTypeRegistry);
   // A display name or a newly registered discipline does not extend existing publication coverage.
   const establishedEventCodes = new Set([
     'BR60S',
@@ -67,9 +65,8 @@ export function createOperatorServices({
       ...JRSF_2026_RULE_PACKS,
     ].map((p) => p.eventCode),
   ]);
-  const appointments = new SqliteResultsBookRepository(database);
   const profileReview = new SqliteProfilePublicationReview(database, appVersion);
-  const publicationReviewPolicies = new PublicationReviewPolicyService(
+  const publicationReviewPolicyService = new PublicationReviewPolicyService(
     new SqlitePublicationReviewPolicyRepository(database),
     () => readPublicationReviewSettings(appConfigService),
     (eventId, scope) => {
@@ -115,8 +112,7 @@ export function createOperatorServices({
     operatorAccessStore,
     operatorAccessService,
     officialSigningPolicy,
-    policyEvents,
-    publicationReviewPolicies,
+    publicationReviewPolicyService,
     sanctionAuthorizationResolver,
     scoringDecisionAdmissionPolicy,
   };

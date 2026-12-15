@@ -3,6 +3,9 @@ import type Database from 'better-sqlite3';
 
 import { GetFiringPointAssignmentsByRelayToken } from '@/main/modules/championship/application/championshipQueries';
 import { championshipModule } from '@/main/modules/championship/championship.module';
+import { SqliteEventRepository } from '@/main/modules/championship/infra/SqliteEventRepository';
+import { SqliteFiringPointAssignmentRepository } from '@/main/modules/championship/infra/SqliteFiringPointAssignmentRepository';
+import { SqliteParticipantRepository } from '@/main/modules/championship/infra/SqliteParticipantRepository';
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 import type { IpcRouter } from '@/main/shared-infra/ipc/IpcRouter';
 import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
@@ -164,6 +167,9 @@ function createHarness(
     queryBus,
     ipcRouter,
     competitionTypeRegistry,
+    eventRepository: new SqliteEventRepository(database, competitionTypeRegistry),
+    participantRepository: new SqliteParticipantRepository(database),
+    firingPointAssignmentRepository: new SqliteFiringPointAssignmentRepository(database),
   });
 
   if (!registeredHandlers) throw new Error('Championship handlers were not registered');

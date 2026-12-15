@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: MIT
 import { booleanOperationalSetting } from '@/main/modules/operational-profiles';
-import type { ServiceRegistry } from '@/main/shared-infra/module/ModuleDefinition';
+import type { ServiceRegistry } from '@/main/composition/ServiceRegistry';
 import type { OperatorServices } from './createOperatorServices';
 import type { PublicationServices } from './createPublicationServices';
 
 type Dependencies = Pick<ServiceRegistry, 'appConfigService'> &
   Pick<OperatorServices, 'operatorAccessStore' | 'operatorAccessService'> &
-  Pick<PublicationServices, 'backupCaptureReadiness'>;
+  Pick<PublicationServices, 'backupCaptureReadinessService'>;
 
 export function createOperationalSettingTargets({
   appConfigService,
   operatorAccessStore,
   operatorAccessService,
-  backupCaptureReadiness,
+  backupCaptureReadinessService: backupCaptureReadiness,
 }: Dependencies): ServiceRegistry['operationalSettingTargets'] {
   return [
     {
