@@ -1,21 +1,15 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { ISSF_2026_AR60, RulePackRegistry } from '@sasakiuri/saika-rules';
 
 import { RulePackResultPublicationPolicyResolver } from '@/main/modules/result-publication/infra/RulePackResultPublicationPolicyResolver';
-import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
-import { CompetitionTypeRegistry, competitionTypeFromRulePack } from '@/shared/competitionTypes';
+import { competitionTypeFromRulePack } from '@/shared/competitionTypes';
 import { BR60S } from '@/shared/competitionTypes/definitions/BR60S';
+import { eventsOf } from '../../../../helpers/eventDefinitions';
 
 describe('RulePackResultPublicationPolicyResolver', () => {
   it('uses the Rule Pack pinned by the event competition definition', async () => {
-    const queryBus = {
-      execute: vi.fn(async () => ({ eventType: 'AR60' })),
-    } as unknown as QueryBus;
-    const competitionTypes = new CompetitionTypeRegistry();
-    competitionTypes.register(competitionTypeFromRulePack(ISSF_2026_AR60));
     const resolver = new RulePackResultPublicationPolicyResolver(
-      queryBus,
-      competitionTypes,
+      eventsOf(competitionTypeFromRulePack(ISSF_2026_AR60)),
       new RulePackRegistry([ISSF_2026_AR60]),
       { scoreProtestWindowMs: 1 },
     );
@@ -26,12 +20,7 @@ describe('RulePackResultPublicationPolicyResolver', () => {
   });
 
   it('keeps local competition definitions on an injected fallback policy', async () => {
-    const queryBus = {
-      execute: vi.fn(async () => ({ eventType: 'BR60S' })),
-    } as unknown as QueryBus;
-    const competitionTypes = new CompetitionTypeRegistry();
-    competitionTypes.register(BR60S);
-    const resolver = new RulePackResultPublicationPolicyResolver(queryBus, competitionTypes, new RulePackRegistry(), {
+    const resolver = new RulePackResultPublicationPolicyResolver(eventsOf(BR60S), new RulePackRegistry(), {
       scoreProtestWindowMs: 300_000,
     });
 

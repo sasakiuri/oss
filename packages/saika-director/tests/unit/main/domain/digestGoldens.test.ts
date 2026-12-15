@@ -65,7 +65,6 @@ import { SqliteSquaddingRepository } from '@/main/modules/squadding/infra/Sqlite
 import { StartListService } from '@/main/modules/start-lists';
 import { SqliteStartListRepository } from '@/main/modules/start-lists/infra/SqliteStartListRepository';
 import type { MixedTeamFinalResultRecord } from '@/main/modules/team-results';
-import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 import { CompetitionTypeRegistry, competitionTypeFromRulePack } from '@/shared/competitionTypes';
 import { BR60S } from '@/shared/competitionTypes/definitions/BR60S';
 import { BR60S_FINAL } from '@/shared/competitionTypes/definitions/BR60S_FINAL';
@@ -75,6 +74,7 @@ import type { EstBackupVerificationRunDto, ResultPublicationReviewSettingsDto } 
 import { championshipSources } from '../../../helpers/championshipSources';
 import { migratedDatabase } from '../../../helpers/database';
 import { manualSigning } from '../../../helpers/officialSigning';
+import { eventsOf } from '../../../helpers/eventDefinitions';
 
 /** Events of established codes: no profile review applies. */
 const noProfileReview = {
@@ -192,12 +192,6 @@ function emptyDecisions(): IScoringDecisionRepository {
     findByTarget: vi.fn(() => []),
     findByEventId: vi.fn(() => []),
   };
-}
-
-function eventQueryBus(eventType: string, name: string, round: string): QueryBus {
-  return {
-    execute: vi.fn(async () => ({ id: EVENT_ID, name, eventType, round, sortOrder: 0 })),
-  } as unknown as QueryBus;
 }
 
 function emptyVerificationRepository(): IResultVerificationRepository {
@@ -485,7 +479,7 @@ describe('result verification', () => {
     const competitionTypes = new CompetitionTypeRegistry();
     competitionTypes.register(competitionTypeFromRulePack(ISSF_2026_ARMIX_FINAL, { includeTeamResults: true }));
     const source = new FinalResultVerificationSource(
-      eventQueryBus(ISSF_2026_ARMIX_FINAL.eventCode, 'Mixed Team Final', 'Final'),
+      eventsOf(competitionTypes.get(ISSF_2026_ARMIX_FINAL.eventCode)),
       {
         getByEvent: async () => [],
         getSnapshot: async () => ({
@@ -496,7 +490,6 @@ describe('result verification', () => {
         }),
       },
       { findByEvent: () => [mixedTeamResult(1), mixedTeamResult(2)] },
-      competitionTypes,
     );
 
     const snapshot = await source.load(EVENT_ID);
@@ -806,7 +799,7 @@ describe('result readers', () => {
     registry.registerStrategy(new IssfStandardStrategy());
     registry.register(BR60S);
     const reader = new QualificationResultsReader(
-      eventQueryBus(BR60S.id, 'Qualification', 'Qualification'),
+      eventsOf(BR60S),
       { findByEventId: () => [result], findByEventIdAndRelay: () => [result] } as unknown as IResultRepository,
       emptyDecisions(),
       registry,
@@ -828,11 +821,10 @@ describe('result readers', () => {
     const registry = new CompetitionTypeRegistry();
     registry.register(BR60S_FINAL);
     const reader = new FinalResultsReader(
-      eventQueryBus(BR60S_FINAL.id, 'Final', 'Final'),
+      eventsOf(BR60S_FINAL),
       { findByEventId: () => [result] } as unknown as IFinalResultRepository,
       emptyDecisions(),
       { findByEventId: () => [] } as unknown as IFinalPlacementReviewRepository,
-      registry,
     );
 
     const snapshot = await reader.getSnapshot(EVENT_ID);

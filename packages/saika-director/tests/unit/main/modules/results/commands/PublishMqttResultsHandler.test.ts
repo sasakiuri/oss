@@ -5,8 +5,9 @@ import { PublishMqttResultsHandler } from '@/main/modules/results/application/co
 import type { PublishMqttResultLane } from '@/main/modules/results/application/commands/PublishMqttResults';
 import type { IResultRepository } from '@/main/modules/results/domain/IResultRepository';
 import { Result } from '@/main/modules/results/domain/Result';
-import { GetEventByIdToken, GetFiringPointAssignmentsByRelayToken } from '@/main/modules/championship';
+import { GetFiringPointAssignmentsByRelayToken, type IEventDefinitionReader } from '@/main/modules/championship';
 import { CompetitionTypeRegistry } from '@/shared/competitionTypes';
+import { BP60 } from '@/shared/competitionTypes/definitions/BP60';
 import { BR60S } from '@/shared/competitionTypes/definitions/BR60S';
 import { IssfStandardStrategy } from '@/shared/competitionTypes/strategies/IssfStandardStrategy';
 
@@ -73,6 +74,8 @@ describe('PublishMqttResultsHandler', () => {
   let repository: IResultRepository;
   let handler: PublishMqttResultsHandler;
   let competitionTypeRegistry: CompetitionTypeRegistry;
+  let eventType: string;
+  let events: Pick<IEventDefinitionReader, 'find'>;
   let queryBusExecute: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
@@ -91,15 +94,6 @@ describe('PublishMqttResultsHandler', () => {
       transaction: vi.fn((file) => file()),
     };
     queryBusExecute = vi.fn(async (token: { name: string }) => {
-      if (token.name === GetEventByIdToken.name) {
-        return {
-          id: EVENT_ID,
-          name: 'Qualification',
-          eventType: 'BR60S',
-          round: 'Qualification',
-          sortOrder: 0,
-        };
-      }
       if (token.name === GetFiringPointAssignmentsByRelayToken.name) {
         return [
           {
@@ -124,10 +118,13 @@ describe('PublishMqttResultsHandler', () => {
     competitionTypeRegistry = new CompetitionTypeRegistry();
     competitionTypeRegistry.registerStrategy(new IssfStandardStrategy());
     competitionTypeRegistry.register(BR60S);
+    competitionTypeRegistry.register(BP60);
+    eventType = BR60S.id;
+    events = { find: () => competitionTypeRegistry.get(eventType) };
     handler = new PublishMqttResultsHandler(
       queryBus as never,
+      events,
       repository,
-      competitionTypeRegistry,
       { findByCompetition: () => [] },
       noReviews,
       noPendingOriginals,
@@ -156,8 +153,8 @@ describe('PublishMqttResultsHandler', () => {
     }));
     const filing = new PublishMqttResultsHandler(
       { execute: queryBusExecute } as never,
+      events,
       repository,
-      competitionTypeRegistry,
       { findByCompetition: () => archived } as never,
       noReviews,
       noPendingOriginals,
@@ -186,8 +183,8 @@ describe('PublishMqttResultsHandler', () => {
     };
     const unreadable = new PublishMqttResultsHandler(
       { execute: queryBusExecute } as never,
+      events,
       repository,
-      competitionTypeRegistry,
       {
         findByCompetition: () => {
           throw new Error('Archived journal is unreadable');
@@ -851,13 +848,7 @@ describe('PublishMqttResultsHandler', () => {
   });
 
   it('rejects a publication target with a different competition type', async () => {
-    queryBusExecute.mockResolvedValue({
-      id: EVENT_ID,
-      name: 'Pistol Qualification',
-      eventType: 'BP60',
-      round: 'Qualification',
-      sortOrder: 0,
-    });
+    eventType = BP60.id;
 
     const response = await handler.execute({
       competitionId: COMPETITION_ID,

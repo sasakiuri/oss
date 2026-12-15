@@ -48,7 +48,7 @@ import type { OperatorServices } from './createOperatorServices';
 type PublicationServicesDependencies = {
   bookPublicationChanged: (championshipId: string, bookId: string) => void;
   rulePackRegistry: RulePackRegistry;
-} & Pick<ServiceRegistry, 'queryBus' | 'competitionTypeRegistry' | 'database'> &
+} & Pick<ServiceRegistry, 'database'> &
   Pick<ScoringServices, 'qualificationResultsReader' | 'observationReviewService' | 'teamResultsService'> &
   Pick<
     BackupServices,
@@ -69,6 +69,7 @@ type PublicationServicesDependencies = {
     | 'athleteEntryReferenceSource'
     | 'finalResultDeclarationRepository'
     | 'eventRepository'
+    | 'eventDefinitionReader'
     | 'resultCompetitionScope'
     | 'protestRepository'
     | 'qualificationMalfunctionRepository'
@@ -81,9 +82,7 @@ type PublicationServicesDependencies = {
 export function createPublicationServices({
   bookPublicationChanged,
   resultVerificationRepository,
-  queryBus,
   qualificationResultsReader,
-  competitionTypeRegistry,
   estBackupVerificationService,
   finalVerificationSource,
   publicationReviewPolicyService: publicationReviewPolicies,
@@ -92,6 +91,7 @@ export function createPublicationServices({
   estBackupCaptureService,
   estBackupVerificationRepository,
   eventRepository: policyEvents,
+  eventDefinitionReader,
   observationReviewService,
   athleteSanctionRepository,
   athleteEntryReferenceSource,
@@ -114,9 +114,8 @@ export function createPublicationServices({
     new ResultVerificationSourceRegistry(
       [
         new QualificationResultVerificationSource(
-          queryBus,
+          eventDefinitionReader,
           qualificationResultsReader,
-          competitionTypeRegistry,
           estBackupVerificationService,
         ),
         finalVerificationSource,
@@ -216,8 +215,7 @@ export function createPublicationServices({
     resultListStates,
   );
   const resultPublicationPolicyResolver = new RulePackResultPublicationPolicyResolver(
-    queryBus,
-    competitionTypeRegistry,
+    eventDefinitionReader,
     rulePackRegistry,
     // Local/JRSF definitions can keep their existing operation until they get a Rule Pack.
     { scoreProtestWindowMs: 10 * 60 * 1000 },

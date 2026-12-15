@@ -2,7 +2,6 @@
 import { randomUUID } from 'node:crypto';
 import { ISSF_2026_RULE_PACKS } from '@sasakiuri/saika-rules';
 import { describe, expect, it, vi } from 'vitest';
-import { GetEventByIdToken } from '@/main/modules/championship';
 import { type IFinalControlRepository } from '@/main/modules/final-control';
 import { SqliteFinalControlRepository } from '@/main/modules/final-control/infra/SqliteFinalControlRepository';
 import { SqliteFinalOperationRepository } from '@/main/modules/final-operations/infra/SqliteFinalOperationRepository';
@@ -26,6 +25,7 @@ import {
   startedAt,
   vistaOperationSources,
 } from '../../../../helpers/vista/directorVistaFixture';
+import { eventsOf } from '../../../../helpers/eventDefinitions';
 
 // Director Vista source: Final provenance, placings and shoot-offs.
 describe('Director Vista source', () => {
@@ -55,15 +55,13 @@ describe('Director Vista source', () => {
       ];
     }
     const queryBus = {
-      execute: vi.fn(async (token) =>
-        token === GetEventByIdToken
-          ? { eventType: 'BR60S_FINAL' }
-          : lanes.map((lane, index) => ({
-              participantId: lane.assignment!.athlete!.id,
-              playerName: 'Athlete',
-              affiliation: '',
-              firingPointNumber: index + 1,
-            })),
+      execute: vi.fn(async () =>
+        lanes.map((lane, index) => ({
+          participantId: lane.assignment!.athlete!.id,
+          playerName: 'Athlete',
+          affiliation: '',
+          firingPointNumber: index + 1,
+        })),
       ),
     } as unknown as QueryBus;
     const controlRepository = {
@@ -80,7 +78,12 @@ describe('Director Vista source', () => {
       ],
     } as unknown as IFinalControlRepository;
     const repository = new SqliteFinalResultRepository(vista.db);
-    const handler = new PublishMqttFinalResultsHandler(queryBus, repository, vista.registry, controlRepository);
+    const handler = new PublishMqttFinalResultsHandler(
+      queryBus,
+      eventsOf(vista.registry.get('BR60S_FINAL')),
+      repository,
+      controlRepository,
+    );
     const result = await handler.execute({
       competitionId,
       competitionTypeId: 'BR60S_FINAL',

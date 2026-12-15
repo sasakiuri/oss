@@ -13,6 +13,7 @@ import type {
   BackupCaptureSourceReaders,
 } from '@/main/modules/backup-capture-readiness';
 import type {
+  IEventDefinitionReader,
   IEventRepository,
   IEventSummaryReader,
   IFiringPointAssignmentRepository,
@@ -148,6 +149,7 @@ export interface ServiceRegistry {
   readonly firingPointAssignmentRepository: IFiringPointAssignmentRepository;
   readonly eventRepository: IEventRepository;
   readonly eventSummaryReader: IEventSummaryReader;
+  readonly eventDefinitionReader: IEventDefinitionReader;
   readonly finalOperationRepository: IFinalOperationRepository;
   readonly finalControlRepository: IFinalControlRepository;
   readonly mixedTeamFinalControlRepository: IMixedTeamFinalControlRepository;

@@ -6,9 +6,8 @@ import { FinalResult } from '@/main/modules/results/domain/FinalResult';
 import { FinalResultId } from '@/main/modules/results/domain/FinalResultId';
 import type { IFinalResultRepository } from '@/main/modules/results/domain/IFinalResultRepository';
 import type { IResultRepository } from '@/main/modules/results/domain/IResultRepository';
-import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
-import { CompetitionTypeRegistry } from '@/shared/competitionTypes/CompetitionTypeRegistry';
 import { BR60S_FINAL } from '@/shared/competitionTypes/definitions/BR60S_FINAL';
+import { eventsOf } from '../../../../../helpers/eventDefinitions';
 
 describe('ScoringDecisionTargetResolver', () => {
   it('resolves a Final result into a stable target with its available variable-series layout', async () => {
@@ -34,17 +33,10 @@ describe('ScoringDecisionTargetResolver', () => {
     );
     const qualificationResults = { findById: vi.fn() } as unknown as IResultRepository;
     const finalResults = { findById: vi.fn(() => result) } as unknown as IFinalResultRepository;
-    const queryBus = {
-      execute: vi.fn(async () => ({ eventType: BR60S_FINAL.id })),
-    } as unknown as QueryBus;
-    const registry = new CompetitionTypeRegistry();
-    registry.register(BR60S_FINAL);
-
     const target = await new ScoringDecisionTargetResolver(
-      queryBus,
+      eventsOf(BR60S_FINAL),
       qualificationResults,
       finalResults,
-      registry,
     ).resolve(result.id.value, 'FINAL');
 
     expect(target).toEqual({

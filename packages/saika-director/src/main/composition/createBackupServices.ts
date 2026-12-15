@@ -24,18 +24,20 @@ import type { ServiceRegistry } from '@/main/composition/ServiceRegistry';
 import type { CompetitionServices } from './createCompetitionServices';
 import type { ScoringServices } from './createScoringServices';
 
-type BackupServicesDependencies = Pick<ServiceRegistry, 'database' | 'queryBus' | 'competitionTypeRegistry'> &
+type BackupServicesDependencies = Pick<ServiceRegistry, 'database'> &
   Pick<ScoringServices, 'finalResultsReader' | 'qualificationResultsReader' | 'teamResultsService'> &
-  Pick<CompetitionServices, 'participantRepository' | 'eventRepository' | 'mixedTeamFinalResultRepository'>;
+  Pick<
+    CompetitionServices,
+    'participantRepository' | 'eventRepository' | 'eventDefinitionReader' | 'mixedTeamFinalResultRepository'
+  >;
 
 /** Composes backup services from explicit dependencies. */
 export function createBackupServices({
   database,
   eventRepository: policyEvents,
-  queryBus,
+  eventDefinitionReader,
   finalResultsReader,
   mixedTeamFinalResultRepository,
-  competitionTypeRegistry,
   participantRepository,
   qualificationResultsReader,
   teamResultsService,
@@ -72,10 +74,9 @@ export function createBackupServices({
     },
   );
   const finalVerificationSource = new FinalResultVerificationSource(
-    queryBus,
+    eventDefinitionReader,
     finalResultsReader,
     mixedTeamFinalResultRepository,
-    competitionTypeRegistry,
   );
   const estBackupVerificationRepository = new SqliteEstBackupVerificationRepository(database);
   const estBackupVerificationService = new EstBackupVerificationService(

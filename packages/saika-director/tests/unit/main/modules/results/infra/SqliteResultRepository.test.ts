@@ -1,6 +1,6 @@
 import { ISSF_2026_RFPM } from '@sasakiuri/saika-rules';
 import type Database from 'better-sqlite3';
-import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, afterEach, describe, expect, it } from 'vitest';
 
 import { EventId, Participant, ParticipantId } from '@/main/modules/championship';
 import { QualificationResultsReader } from '@/main/modules/results/application/QualificationResultsReader';
@@ -9,10 +9,10 @@ import { ResultId } from '@/main/modules/results/domain/ResultId';
 import { SqliteResultRepository } from '@/main/modules/results/infra/SqliteResultRepository';
 import type { IScoringDecisionRepository } from '@/main/modules/scoring-decisions';
 import { ScoringDecision } from '@/main/modules/scoring-decisions/domain/ScoringDecision';
-import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 import { CompetitionTypeRegistry, competitionTypeFromRulePack, IssfStandardStrategy } from '@/shared/competitionTypes';
 
 import { migratedDatabase, seedChampionship, seedEvent, seedParticipant } from '../../../../../helpers/database';
+import { eventsOf } from '../../../../../helpers/eventDefinitions';
 
 const CHAMPIONSHIP_ID = '99999999-9999-4999-8999-999999999999';
 const EVENT_ID = '22222222-2222-4222-8222-222222222222';
@@ -230,7 +230,7 @@ describe('SqliteResultRepository', () => {
       officialName: 'RTS',
     });
     const reader = new QualificationResultsReader(
-      { execute: vi.fn(async () => ({ eventType: definition.id })) } as unknown as QueryBus,
+      eventsOf(definition),
       new SqliteResultRepository(database!),
       { findByEventId: () => [decision] } as unknown as IScoringDecisionRepository,
       registry,

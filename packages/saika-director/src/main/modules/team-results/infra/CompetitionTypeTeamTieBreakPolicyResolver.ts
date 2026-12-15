@@ -1,6 +1,4 @@
-import { GetEventByIdToken } from '@/main/modules/championship';
-import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
-import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
+import type { IEventDefinitionReader } from '@/main/modules/championship';
 
 import type { ITeamTieBreakPolicyResolver } from '../application/TeamResultPorts';
 import type { TeamTieBreakPolicy } from '../domain/TeamResultPolicy';
@@ -8,14 +6,11 @@ import type { TeamTieBreakPolicy } from '../domain/TeamResultPolicy';
 /** Adapts the competition definition pinned to an event into a team-ranking policy. */
 export class CompetitionTypeTeamTieBreakPolicyResolver implements ITeamTieBreakPolicyResolver {
   constructor(
-    private readonly queryBus: QueryBus,
-    private readonly competitionTypes: CompetitionTypeRegistry,
+    private readonly events: Pick<IEventDefinitionReader, 'get'>,
     private readonly fallback: TeamTieBreakPolicy = 'ISSF_FULL_RING',
   ) {}
 
   async resolve(eventId: string): Promise<TeamTieBreakPolicy> {
-    const event = await this.queryBus.execute(GetEventByIdToken, { eventId });
-    if (!event) throw new Error(`Event ${eventId} not found`);
-    return this.competitionTypes.get(event.eventType).resultFormat.tieBreakPolicy ?? this.fallback;
+    return this.events.get(eventId).resultFormat.tieBreakPolicy ?? this.fallback;
   }
 }

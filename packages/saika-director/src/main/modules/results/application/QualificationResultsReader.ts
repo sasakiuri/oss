@@ -1,11 +1,10 @@
-import { GetEventByIdToken, type IParticipantRepository } from '@/main/modules/championship';
+import type { IEventDefinitionReader, IParticipantRepository } from '@/main/modules/championship';
 import {
   compareDecisionOrder,
   ScoringDecisionProjector,
   type IScoringDecisionRepository,
   type ScoringDecision,
 } from '@/main/modules/scoring-decisions';
-import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 import { sumScoresBySeries } from '@/shared/competitionTypes';
 import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
 import type { RankedResultDto } from '@/shared/ipc/contracts';
@@ -48,7 +47,7 @@ export class QualificationResultsReader implements IQualificationResultsReader, 
   private readonly decisionProjector = new ScoringDecisionProjector();
 
   constructor(
-    private readonly queryBus: QueryBus,
+    private readonly events: Pick<IEventDefinitionReader, 'get'>,
     private readonly results: IResultRepository,
     private readonly decisions: IScoringDecisionRepository,
     private readonly competitionTypes: CompetitionTypeRegistry,
@@ -80,9 +79,7 @@ export class QualificationResultsReader implements IQualificationResultsReader, 
     sourceResults: Result[],
     eventId: string,
   ): Promise<{ result: RankedResultDto; display: ResultDisplayProjection }[]> {
-    const event = await this.queryBus.execute(GetEventByIdToken, { eventId });
-    if (!event) throw new Error(`Event ${eventId} not found`);
-    const definition = this.competitionTypes.get(event.eventType);
+    const definition = this.events.get(eventId);
     const strategy = this.competitionTypes.getStrategyFor(definition);
     const participantsById = new Map(
       this.participants.findByEventId(eventId).map((participant) => [participant.id.value, participant]),

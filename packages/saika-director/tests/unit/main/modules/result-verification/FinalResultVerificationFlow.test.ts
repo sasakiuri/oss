@@ -8,10 +8,10 @@ import { FinalResultVerificationSource } from '@/main/modules/result-verificatio
 import type { IResultVerificationRepository } from '@/main/modules/result-verification/domain/IResultVerificationRepository';
 import type { ResultListApprovalEntry } from '@/main/modules/result-verification/domain/ResultListApprovalEntry';
 import type { ResultVerificationCheck } from '@/main/modules/result-verification/domain/ResultVerificationCheck';
-import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 import { CompetitionTypeRegistry, competitionTypeFromRulePack } from '@/shared/competitionTypes';
 import { resultVerificationContract, type FinalRankedResultDto } from '@/shared/ipc/contracts';
 import { manualSigning } from '../../../../helpers/officialSigning';
+import { eventsOf } from '../../../../helpers/eventDefinitions';
 
 const EVENT_ID = '11111111-1111-4111-8111-111111111111';
 
@@ -70,9 +70,7 @@ describe('Final result verification flow', () => {
     ];
     const competitionTypes = new CompetitionTypeRegistry();
     competitionTypes.register(competitionTypeFromRulePack(ISSF_2026_AR60_FINAL));
-    const queryBus = {
-      execute: vi.fn(async () => ({ id: EVENT_ID, eventType: ISSF_2026_AR60_FINAL.eventCode })),
-    } as unknown as QueryBus;
+    const events = eventsOf(competitionTypes.get(ISSF_2026_AR60_FINAL.eventCode));
     const reader = {
       getByEvent: vi.fn(async () => results),
       getSnapshot: vi.fn(async () => ({
@@ -82,7 +80,7 @@ describe('Final result verification flow', () => {
         results,
       })),
     } satisfies IFinalResultsReader;
-    const source = new FinalResultVerificationSource(queryBus, reader, { findByEvent: () => [] }, competitionTypes);
+    const source = new FinalResultVerificationSource(events, reader, { findByEvent: () => [] });
     const store = repository();
     const service = new ResultVerificationService(
       store,
@@ -131,9 +129,7 @@ describe('Final result verification flow', () => {
   it('adapts Mixed Team Final aggregates as independently checkable result items', async () => {
     const competitionTypes = new CompetitionTypeRegistry();
     competitionTypes.register(competitionTypeFromRulePack(ISSF_2026_ARMIX_FINAL, { includeTeamResults: true }));
-    const queryBus = {
-      execute: vi.fn(async () => ({ id: EVENT_ID, eventType: ISSF_2026_ARMIX_FINAL.eventCode })),
-    } as unknown as QueryBus;
+    const events = eventsOf(competitionTypes.get(ISSF_2026_ARMIX_FINAL.eventCode));
     const reader = {
       getByEvent: vi.fn(async () => []),
       getSnapshot: vi.fn(async () => ({
@@ -144,7 +140,7 @@ describe('Final result verification flow', () => {
       })),
     } satisfies IFinalResultsReader;
     const mixed = [1, 2, 3, 4].map(mixedResult);
-    const source = new FinalResultVerificationSource(queryBus, reader, { findByEvent: () => mixed }, competitionTypes);
+    const source = new FinalResultVerificationSource(events, reader, { findByEvent: () => mixed });
     const service = new ResultVerificationService(
       repository(),
       new ResultVerificationSourceRegistry([source]),
