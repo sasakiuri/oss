@@ -6,6 +6,7 @@ import type {
 
 import {
   type FinalRecoveryAllowanceSubject,
+  type IFinalRecoveryAuthorizationPolicy,
   IssfFinalRecoveryAuthorizationPolicy,
 } from '../domain/FinalRecoveryAuthorizationPolicy';
 import {
@@ -19,11 +20,10 @@ import type { IFinalRecoverySubjectSource } from '../domain/IFinalRecoverySubjec
 import { getIssfFinalRecoveryGuidance } from '../domain/IssfFinalRecoveryPolicy';
 
 export class FinalRecoveryService {
-  private readonly authorizationPolicy = new IssfFinalRecoveryAuthorizationPolicy();
-
   constructor(
     private readonly repository: IFinalRecoveryRepository,
     private readonly subjects?: IFinalRecoverySubjectSource,
+    private readonly authorizationPolicy: IFinalRecoveryAuthorizationPolicy = new IssfFinalRecoveryAuthorizationPolicy(),
   ) {}
 
   listByCompetition(competitionId: string): FinalRecoveryCaseDto[] {
