@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { parentPort, workerData } from 'node:worker_threads';
 
 import { openLedgerReader } from './ledger/ledger-format.mjs';
-import { rendererFor } from './records/results/result-candidates.mjs';
+import { rendererFor } from './records/results/result-renderers.mjs';
 import { ApiError, problem } from './wire.mjs';
 
 const { database, reservation } = workerData;

@@ -2,47 +2,19 @@
 // @ts-check
 import { createHash, randomUUID } from 'node:crypto';
 import { on } from 'node:events';
-import { readFileSync } from 'node:fs';
 import { Worker } from 'node:worker_threads';
 
 import { hasTable, writeTransaction } from '../../ledger/ledger-transaction.mjs';
-import { preliminaryStandings } from '../../preliminary-standings.mjs';
 import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs';
-import { qualificationPolicy, qualificationStandings } from '../../qualification-standings.mjs';
-import { venueBulletin } from '../../venue-bulletin.mjs';
+import { qualificationPolicy } from '../../qualification-standings.mjs';
 import { ApiError, problem, resourceRef, validateRecord } from '../../wire.mjs';
 
 import { candidateSources } from './candidate-sources.mjs';
 import { requireReportSpace } from './report-capacity.mjs';
 import { checkResultCases, reviewCases } from './result-case-review.mjs';
+import { candidateChunks, rendererFor } from './result-renderers.mjs';
 
-// The renderer identity is the SHA-256 of these source files. Reservations and issued editions store it,
-// and rendering, certification and archive replay compare it. Any byte change to the hashed files, even
-// formatting or a comment, breaks queued jobs and the replay of issued editions. Tools that rewrite or
-// annotate sources must skip these files; tests/self-hashed-sources.test.mjs pins the digests.
-function rendererDigest(...files) {
-  const hash = createHash('sha256');
-  for (const file of files) hash.update(readFileSync(new URL(file, import.meta.url)));
-  return 'sha256:' + hash.digest('hex');
-}
-const informationRenderer = rendererDigest('../../venue-bulletin.mjs');
-const qualificationRenderer = rendererDigest('../../qualification-standings.mjs');
-const preliminaryRenderer = rendererDigest('../../preliminary-standings.mjs', '../../qualification-standings.mjs');
-export function rendererFor(cut) {
-  if (cut.purpose === 'PRELIMINARY_RESULTS') return { digest: preliminaryRenderer, document: preliminaryStandings };
-  if (cut.qualification) return { digest: qualificationRenderer, document: qualificationStandings };
-  return { digest: informationRenderer, document: venueBulletin };
-}
 const mediaType = 'text/html; charset=utf-8';
-
-export function* candidateChunks(db, job) {
-  const read = db.prepare('SELECT bytes FROM candidate_artifact_chunks WHERE job=? AND ordinal=?');
-  for (let i = 0; ; i++) {
-    const row = read.get(job, i);
-    if (!row) return;
-    yield row.bytes;
-  }
-}
 
 export class ResultCandidates {
   /** The collaborators that candidate inputs are read from. */
