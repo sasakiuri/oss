@@ -2,35 +2,38 @@
 import { expect, it } from 'vitest';
 
 import { publicResultsBookContent } from '@/main/modules/results-books/domain/publicResultsBookContent';
+import { storedResultsBookEditionSchema } from '@/main/modules/results-books/domain/StoredResultsBookEdition';
 
 it('selects public fields from historical snapshots, including nested entries and members', () => {
   const privateReference = 'Office exhibit 19';
-  const document = publicResultsBookContent({
-    evidenceReference: privateReference,
-    championship: { name: 'Spring meeting', caseFile: privateReference },
-    tableOfContents: ['Records', { evidence: privateReference }],
-    resultsCertification: { requiredRoles: ['TECHNICAL_DELEGATE'], notes: privateReference },
-    finalResults: [
-      {
-        eventName: 'Historical event',
-        projectionIssue: privateReference,
-        results: [
-          {
-            name: 'Example Athlete',
-            totalScore: 410,
-            explanation: privateReference,
-            bibNumber: { note: privateReference },
-          },
-        ],
-      },
-    ],
-    newAndEqualledRecords: [
-      {
-        code: 'NR',
-        members: [{ playerName: 'Example Athlete', scoreX10: 4100, decisionCount: 2, evidence: privateReference }],
-      },
-    ],
-  });
+  const document = publicResultsBookContent(
+    storedResultsBookEditionSchema.parse({
+      evidenceReference: privateReference,
+      championship: { name: 'Spring meeting', caseFile: privateReference },
+      tableOfContents: ['Records', { evidence: privateReference }],
+      resultsCertification: { requiredRoles: ['TECHNICAL_DELEGATE'], notes: privateReference },
+      finalResults: [
+        {
+          eventName: 'Historical event',
+          projectionIssue: privateReference,
+          results: [
+            {
+              name: 'Example Athlete',
+              totalScore: 410,
+              explanation: privateReference,
+              bibNumber: { note: privateReference },
+            },
+          ],
+        },
+      ],
+      newAndEqualledRecords: [
+        {
+          code: 'NR',
+          members: [{ playerName: 'Example Athlete', scoreX10: 4100, decisionCount: 2, evidence: privateReference }],
+        },
+      ],
+    }),
+  );
   expect(document.championship).toEqual({ name: 'Spring meeting' });
   expect(document.tableOfContents).toEqual(['Records']);
   expect(document.finalResults).toEqual([

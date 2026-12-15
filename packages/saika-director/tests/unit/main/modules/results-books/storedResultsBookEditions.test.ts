@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { allMigrations } from '@/main/infrastructure/database/migrations';
 import { MigrationRunner } from '@/main/infrastructure/database/migrations/MigrationRunner';
 import { renderResultsBookHtml } from '@/main/modules/results-books/domain/renderResultsBookHtml';
+import { storedResultsBookEditionSchema } from '@/main/modules/results-books/domain/StoredResultsBookEdition';
 
 import {
   appointCertifiers,
@@ -249,5 +250,29 @@ describe('Stored Results Book editions', () => {
         html: '6e5b1936d5a5c8f455f500158ed7393da0e8c4c6c1c21af4d3a5391c8a6b0be7',
       },
     });
+  });
+
+  it('parses each written shape with all its fields, and any other JSON as an edition without them', async () => {
+    for (const shape of [ruleShape, await currentShape()])
+      expect(storedResultsBookEditionSchema.parse(shape)).toEqual(shape);
+    // The first shape's records had no members; an absent list reads as empty.
+    expect(storedResultsBookEditionSchema.parse(firstShape)).toEqual({
+      ...firstShape,
+      newAndEqualledRecords: [{ ...firstShape.newAndEqualledRecords[0], members: [] }],
+    });
+    const empty = {
+      championship: {},
+      tableOfContents: [],
+      resultsCertification: { requiredRoles: [] },
+      competitionOfficials: [],
+      entriesByCountry: [],
+      competitionSchedule: [],
+      medallistsByName: [],
+      medalsByCountry: [],
+      newAndEqualledRecords: [],
+      finalResults: [],
+    };
+    for (const content of [{}, [], null, 'edition', 7])
+      expect(storedResultsBookEditionSchema.parse(content)).toEqual(empty);
   });
 });
