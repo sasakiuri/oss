@@ -73,7 +73,8 @@ Use the enrolled Node's capabilities to discover implemented commands.
 
 Run `npm run api:generate -w @sasakiuri/saika-protocol` after editing the schema and
 `npm run api:check -w @sasakiuri/saika-protocol` to verify the generated types and
-operation registry. A value set used in more than one place is a named `$defs` entry referenced
+operation registry. Each registry entry's `status` is `IMPLEMENTED` or `NOT_IMPLEMENTED`; an optional
+`note` describes the implemented scope. A value set used in more than one place is a named `$defs` entry referenced
 with `$ref`, so the generated types name it. The protocol tests validate the command shape fixtures
 against the schema with Ajv, as saika-node does. Appointments, rule adoption, private access and the
 state of the ledger require separate checks.

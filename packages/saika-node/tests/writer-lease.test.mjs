@@ -635,7 +635,7 @@ test('every operation marked implemented is reachable under the scoped records-s
     assert.deepEqual(
       [...new Set(grants)].sort(),
       Object.keys(operations)
-        .filter((op) => operations[op].status.startsWith('IMPLEMENTED_'))
+        .filter((op) => operations[op].status === 'IMPLEMENTED')
         .sort(),
     );
   } finally {

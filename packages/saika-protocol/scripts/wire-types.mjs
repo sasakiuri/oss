@@ -51,6 +51,8 @@ for (const [name, spec] of Object.entries(registry)) {
   const command = schema.$defs[name + 'Command'];
   if (
     !commands.includes(name + 'Command') ||
+    !['IMPLEMENTED', 'NOT_IMPLEMENTED'].includes(spec.status) ||
+    (spec.note !== undefined && typeof spec.note !== 'string') ||
     command.properties.operation.const !== name ||
     command.required.includes('expectedControlRevision') !== spec.controlRevisionRequired
   )
