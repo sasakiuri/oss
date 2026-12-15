@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
-import { classificationSuppressesScore } from '@/shared/utils/resultClassification';
+import { classificationSuppressesScore, RESULT_LIST_CLASSIFICATION_CODES } from '@/shared/utils/resultClassification';
 import type { VistaParticipant, VistaSnapshot } from '@sasakiuri/saika-protocol/Vista';
 
 import type { CompetitionShotObservation } from '@/main/modules/mqtt';
-import { assembleRankingEvidence } from '@/main/modules/results';
+import { assembleRankingEvidence, rankWithTies } from '@/main/modules/results';
 import type { CompetitionTypeRegistry, QualificationRankingInput } from '@/shared/competitionTypes';
 import type { ResultBoardSnapshotDto } from '@/shared/ipc/contracts';
 
@@ -410,35 +410,17 @@ export class VistaSnapshotProjector {
     );
     const input = (participant: VistaParticipant): QualificationRankingInput => inputs.get(participant.id)!;
     const classified = (participant: VistaParticipant) =>
-      ['DSQ', 'DQB', 'AD_DSQ', 'DNS', 'DNF', 'RPO', 'MQS', 'OOC'].includes(participant.status);
+      (RESULT_LIST_CLASSIFICATION_CODES as readonly string[]).includes(participant.status);
     const rankable = (participant: VistaParticipant) => participant.total !== null && !classified(participant);
-    const compare = (a: VistaParticipant, b: VistaParticipant) =>
-      strategy.compareResults(input(a), input(b), definition.resultFormat);
-    const displayOrder = (a: VistaParticipant, b: VistaParticipant) =>
-      strategy.compareEqualResultsForDisplay?.(input(a), input(b)) ?? 0;
-    const eligible = participants.filter(rankable).sort((a, b) => b.total! - a.total!);
-    const ordered: VistaParticipant[] = [];
-    const ranks = new Map<string, number | null>();
     // Missing higher-priority evidence makes the whole tied total provisional.
-    for (let offset = 0; offset < eligible.length;) {
-      const group = eligible.slice(offset).filter((participant) => participant.total === eligible[offset]!.total);
-      const uncertain = group.some((left, index) =>
-        group
-          .slice(index + 1)
-          .some(
-            (right) =>
-              (strategy.assessComparison?.(input(left), input(right), definition.resultFormat).issues.length ?? 0) > 0,
-          ),
-      );
-      group.sort(uncertain ? displayOrder : (a, b) => compare(a, b) || displayOrder(a, b));
-      let rank = offset + 1;
-      for (const [index, participant] of group.entries()) {
-        if (index > 0 && compare(group[index - 1]!, participant) !== 0) rank = offset + index + 1;
-        ranks.set(participant.id, uncertain ? null : rank);
-      }
-      ordered.push(...group);
-      offset += group.length;
-    }
+    const ranked = rankWithTies(participants.filter(rankable), {
+      score: (participant) => participant.total!,
+      compare: (a, b) => strategy.compareResults(input(a), input(b), definition.resultFormat),
+      displayOrder: (a, b) => strategy.compareEqualResultsForDisplay?.(input(a), input(b)) ?? 0,
+      comparisonIssues: (a, b) => strategy.assessComparison?.(input(a), input(b), definition.resultFormat).issues ?? [],
+    });
+    const ordered = ranked.map(({ item }) => item);
+    const ranks = new Map(ranked.map(({ item, rank, issues }) => [item.id, issues.length ? null : rank]));
     ordered.push(...participants.filter((participant) => !rankable(participant)));
     const ranking: NonNullable<VistaSnapshot['ranking']> = {
       scope: `${this.label(source)} · current competition only`,

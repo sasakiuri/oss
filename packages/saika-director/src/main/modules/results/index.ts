@@ -1,6 +1,7 @@
 // Domain entities (used by tests)
 export { Result } from './domain/Result';
 export { assembleRankingEvidence } from './domain/RankingEvidenceAssembler';
+export { rankWithTies } from './domain/rankWithTies';
 export { qualificationScoreSourceDigest } from './application/QualificationScoreOverlaySource';
 export * from './application/ResultScoreCorrectionSource';
 export type { IResultDisplayReader, ResultDisplayProjection } from './application/ResultDisplayProjection';

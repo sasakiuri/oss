@@ -7,11 +7,10 @@ import type {
   ResultFormat,
 } from '@/shared/competitionTypes';
 
-import type { IRankable } from './IRankable';
 import type { Result } from './Result';
 
 /** Read model that composes immutable source results with immutable official decisions. */
-export class ProjectedQualificationResult implements IRankable<ProjectedQualificationResult> {
+export class ProjectedQualificationResult {
   constructor(
     readonly source: Result,
     readonly projection: ScoreDecisionProjection,

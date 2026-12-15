@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { EventId, ParticipantId } from '@/main/modules/championship';
 import { ProjectedQualificationResult } from '@/main/modules/results/domain/ProjectedQualificationResult';
-import { RankingService } from '@/main/modules/results/domain/RankingService';
+import { QualificationRankingService } from '@/main/modules/results/domain/QualificationRankingService';
 import { Result } from '@/main/modules/results/domain/Result';
 import { ResultId } from '@/main/modules/results/domain/ResultId';
 import { ScoringDecisionProjector } from '@/main/modules/scoring-decisions';
@@ -49,7 +49,7 @@ function projected(familyName: string, innerTens: [boolean, boolean]): Projected
 
 describe('ProjectedQualificationResult ranking', () => {
   it('keeps an unresolved tie at the same rank while listing family names alphabetically', () => {
-    const rankings = new RankingService().calculateRankings([
+    const rankings = new QualificationRankingService().calculateRankings([
       projected('Zulu', [false, false]),
       projected('Adams', [false, false]),
     ]);
@@ -59,7 +59,7 @@ describe('ProjectedQualificationResult ranking', () => {
   });
 
   it('assigns different ranks when the ISSF inner-ten criterion resolves the tie', () => {
-    const rankings = new RankingService().calculateRankings([
+    const rankings = new QualificationRankingService().calculateRankings([
       projected('Adams', [false, false]),
       projected('Zulu', [true, false]),
     ]);
