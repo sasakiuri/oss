@@ -420,4 +420,39 @@ describe('Director Vista source', () => {
         .filter((id) => id.includes(':reset:')),
     ).toEqual([expect.stringContaining(nextCompetition)]);
   });
+
+  it('reads the saved subjects once per MQTT observation, however many competitions it reports', () => {
+    const store = new SqliteVistaSourceStore(vista.db);
+    let reads = 0;
+    const counted = new Proxy(store, {
+      get(target, property, receiver) {
+        const value: unknown = Reflect.get(target, property, receiver);
+        if (typeof value !== 'function') return value;
+        return (...args: unknown[]) => {
+          // Each of these parses every saved subject's source JSON.
+          if (property === 'rows' || property === 'sources') reads += 1;
+          return (value as (...values: unknown[]) => unknown).apply(target, args);
+        };
+      },
+    });
+    vista.source = new DirectorVistaSource(
+      counted,
+      vistaOperationSources(vista.db),
+      vista.registry,
+      vista.journal,
+      { getSnapshot: vista.board },
+      identity,
+      () => vista.checkedAt,
+    );
+    const snapshot = control(vista.registry);
+    for (let index = 0; index < 3; index++) {
+      const competition = { ...snapshot.competitions[0]!, competitionId: randomUUID() };
+      snapshot.competitions.push(competition);
+    }
+    reads = 0;
+    vista.source.observe(snapshot);
+    vista.source.observe(snapshot);
+    expect(reads).toBe(2);
+    expect(vista.source.catalog().subjects).toHaveLength(4);
+  });
 });
