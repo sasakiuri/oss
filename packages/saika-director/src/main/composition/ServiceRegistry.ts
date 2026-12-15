@@ -74,7 +74,7 @@ import type {
   IResultRepository,
   IResultDisplayReader,
 } from '@/main/modules/results';
-import type { ResultsBookService } from '@/main/modules/results-books';
+import type { ResultsBookService, ResultsBookWorkspace } from '@/main/modules/results-books';
 import type { ScoreCorrectionService } from '@/main/modules/score-corrections';
 import type {
   IScoringDecisionAdmissionPolicy,
@@ -173,6 +173,7 @@ export interface ServiceRegistry {
   readonly operationalArchiveService: OperationalArchiveService;
   readonly operationalSettingTargets: readonly OperationalSettingTarget[];
   readonly resultsBookService: ResultsBookService;
+  readonly resultsBookWorkspace: ResultsBookWorkspace;
   readonly athleteSanctionService: AthleteSanctionService;
   readonly participantEligibilityReader: IParticipantEligibilityReader;
   readonly sanctionAuthorizationResolver: ISanctionAuthorizationResolver;

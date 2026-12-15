@@ -6,7 +6,6 @@ import { optionalText, requiredText } from '@/main/domain/guards';
 import type { ArchiveFileGateway } from '@/main/modules/operational-archives';
 import type { IOfficialSigningPolicy, OfficialSigningRequest } from '@/main/modules/official-signing';
 import type {
-  ResultsBookWorkspaceDto,
   ResultScope,
   WithdrawBookInput,
   RecordBookCorrectionNoticeInput,
@@ -23,24 +22,21 @@ import {
 import { publicResultsBookContent } from '../domain/publicResultsBookContent';
 import type { IResultsBookRepository } from '../domain/IResultsBookRepository';
 import type {
-  ChampionshipOfficialEntry,
   IResultsBookSource,
   RecordClaim,
   RecordClaimEntry,
   ResultsBookFinalization,
-  ResultsBookSignature,
-  ResultsBookSummary,
   ResultsBookVersion,
 } from '../domain/ResultsBookModels';
 import {
   activeChampionshipOfficials,
   assertRecordCode,
   assertRecordTransition,
-  currentRecordClaimIds,
   isJuryChair,
   isResultsBookCertifier,
   recordClaimStatus,
   requiredResultsBookSigners,
+  signerAppointmentsCurrent,
   type ChampionshipOfficialRole,
   type RecordCode,
   type RecordResultBasis,
@@ -64,34 +60,7 @@ export class ResultsBookService {
     private readonly now: () => Date = () => new Date(),
   ) {}
 
-  async getWorkspace(championshipId: string): Promise<ResultsBookWorkspaceDto> {
-    const officialEntries = this.repository.findOfficialEntries(championshipId);
-    const officials = activeChampionshipOfficials(officialEntries);
-    const certifiers = officials.filter((entry) => isResultsBookCertifier(entry.role));
-    const claims = this.repository.findRecordClaims(championshipId);
-    const claimEntries = this.repository.findRecordClaimEntries(claims.map((claim) => claim.id));
-    const eligibleRecordResults = this.source.eligibleRecordResults(championshipId);
-    const currentClaims = currentRecordClaimIds(claims, eligibleRecordResults);
-    const books = this.repository.findBookSummaries(championshipId);
-    return {
-      officials: officials.map((entry) => ({
-        appointmentId: entry.id,
-        role: entry.role,
-        officialName: entry.officialName,
-        officialActorId: entry.officialActorId ?? null,
-        organization: entry.organization,
-        appointedAt: entry.recordedAt.toISOString(),
-      })),
-      currentBookId: books.find((book) => book.publicationStatus === 'CURRENT')?.id ?? null,
-      eligibleRecordResults: eligibleRecordResults.map(toEligibleResultDto),
-      recordClaims: claims.map((claim) =>
-        toClaimDto(claim, claimEntries.get(claim.id) ?? [], currentClaims.has(claim.id)),
-      ),
-      books: books.map((book) => toBookDto(book, certifiers)),
-    };
-  }
-
-  async appointOfficial(input: {
+  appointOfficial(input: {
     championshipId: string;
     role: ChampionshipOfficialRole;
     officialName: string;
@@ -99,7 +68,7 @@ export class ResultsBookService {
     statement: string;
     recordedBy: string;
     officialActorId?: string;
-  }): Promise<ResultsBookWorkspaceDto> {
+  }): void {
     const account = input.officialActorId ? this.signing.resolveAccount(input.officialActorId) : null;
     const officialName = account?.name ?? requiredText(input.officialName, 'officialName');
     const active = activeChampionshipOfficials(this.repository.findOfficialEntries(input.championshipId));
@@ -125,15 +94,14 @@ export class ResultsBookService {
       recordedAt: this.now(),
       reversesEntryId: null,
     });
-    return this.getWorkspace(input.championshipId);
   }
 
-  async revokeOfficial(input: {
+  revokeOfficial(input: {
     championshipId: string;
     appointmentId: string;
     statement: string;
     recordedBy: string;
-  }): Promise<ResultsBookWorkspaceDto> {
+  }): void {
     const entries = this.repository.findOfficialEntries(input.championshipId);
     const appointment = activeChampionshipOfficials(entries).find((entry) => entry.id === input.appointmentId);
     if (!appointment) throw new Error('The selected official appointment is not active');
@@ -146,10 +114,9 @@ export class ResultsBookService {
       recordedAt: this.now(),
       reversesEntryId: appointment.id,
     });
-    return this.getWorkspace(input.championshipId);
   }
 
-  async createRecordClaim(input: {
+  createRecordClaim(input: {
     championshipId: string;
     resultId: string;
     resultScope: ResultScope;
@@ -159,7 +126,7 @@ export class ResultsBookService {
     olympicGamesConfirmed: boolean;
     claimedBy: string;
     achievedAt: string;
-  }): Promise<ResultsBookWorkspaceDto> {
+  }): void {
     const source = this.source
       .eligibleRecordResults(input.championshipId)
       .find((result) => result.resultId === input.resultId && result.resultScope === input.resultScope);
@@ -203,10 +170,9 @@ export class ResultsBookService {
       achievedAt: validDate(input.achievedAt, 'achievedAt'),
       createdAt: this.now(),
     });
-    return this.getWorkspace(input.championshipId);
   }
 
-  async appendRecordClaimEntry(input: {
+  appendRecordClaimEntry(input: {
     championshipId: string;
     claimId: string;
     type: RecordClaimEntry['type'];
@@ -214,7 +180,7 @@ export class ResultsBookService {
     officialName: string;
     appointmentId?: string;
     reference?: string;
-  }): Promise<ResultsBookWorkspaceDto> {
+  }): void {
     const claim = this.repository.findRecordClaimById(input.claimId);
     if (!claim || claim.championshipId !== input.championshipId) throw new Error('Record claim not found');
     const entries = this.repository.findRecordClaimEntries([claim.id]).get(claim.id) ?? [];
@@ -247,10 +213,9 @@ export class ResultsBookService {
       reference: optionalText(input.reference),
       recordedAt: this.now(),
     });
-    return this.getWorkspace(input.championshipId);
   }
 
-  async generateBook(championshipId: string, createdBy: string): Promise<ResultsBookWorkspaceDto> {
+  generateBook(championshipId: string, createdBy: string): void {
     const id = crypto.randomUUID();
     this.repository.reserveBook(id, championshipId, requiredText(createdBy, 'createdBy'), this.now());
     const officialEntries = this.repository.findOfficialEntries(championshipId);
@@ -290,17 +255,16 @@ export class ResultsBookService {
       findings: [...new Set(findings)],
       requiredSigners,
     });
-    return this.getWorkspace(championshipId);
   }
 
-  async signBook(
+  signBook(
     input: Pick<OfficialSigningRequest, 'method' | 'recordedBy' | 'evidenceReference'> & {
       championshipId: string;
       bookId: string;
       appointmentId: string;
       statement: string;
     },
-  ): Promise<ResultsBookWorkspaceDto> {
+  ): void {
     const book = this.requireBook(input.bookId, input.championshipId);
     if (this.repository.findFinalization(book.id))
       throw new Error('A certified Results Book cannot receive more signatures');
@@ -326,13 +290,11 @@ export class ResultsBookService {
       signedAt: this.now(),
       signingEvidence,
     });
-    return this.getWorkspace(input.championshipId);
   }
 
-  async prepareBookPdf(input: BookCertificationInput): Promise<ResultsBookWorkspaceDto> {
+  async prepareBookPdf(input: BookCertificationInput): Promise<void> {
     const book = await this.bookForCertification(input);
     await this.recordFileAttempt(book.id, 'PDF', 'REVIEW', () => this.saveReviewCopy(book, input));
-    return this.getWorkspace(input.championshipId);
   }
 
   private async saveReviewCopy(book: ResultsBookVersion, input: BookCertificationInput) {
@@ -368,7 +330,7 @@ export class ResultsBookService {
     return copy;
   }
 
-  async finalizeBook(input: BookCertificationInput & { pdfSha256: string }): Promise<ResultsBookWorkspaceDto> {
+  async finalizeBook(input: BookCertificationInput & { pdfSha256: string }): Promise<void> {
     const book = await this.bookForCertification(input);
     const proof = this.repository.findPdfProof(book.id);
     if (
@@ -391,7 +353,6 @@ export class ResultsBookService {
       pdfSha256: proof.sha256,
     });
     this.publicationChanged(input.championshipId, book.id);
-    return this.getWorkspace(input.championshipId);
   }
 
   private async bookForCertification(input: BookCertificationInput) {
@@ -433,7 +394,7 @@ export class ResultsBookService {
     return { ...status, confirmedAt: this.now().toISOString() };
   }
 
-  async withdrawBook(input: WithdrawBookInput): Promise<ResultsBookWorkspaceDto> {
+  withdrawBook(input: WithdrawBookInput): void {
     const book = this.requireBook(input.bookId, input.championshipId);
     if (!this.repository.findFinalization(book.id)) throw new Error('Only a certified Results Book can be withdrawn');
     const issuedBy = requiredText(input.issuedBy, 'Issuing authority');
@@ -453,17 +414,13 @@ export class ResultsBookService {
       recordedAt: this.now().toISOString(),
     });
     if (changed) this.publicationChanged(input.championshipId, book.id);
-    return this.getWorkspace(input.championshipId);
   }
 
   reviewAward(input: BookAwardReviewInput) {
     return this.repository.reviewAward(input);
   }
 
-  async recordAward(
-    input: RecordBookAwardInput,
-    recorder: { id: string; name: string } | null,
-  ): Promise<ResultsBookWorkspaceDto> {
+  recordAward(input: RecordBookAwardInput, recorder: { id: string; name: string } | null): void {
     const { championshipId, bookId, recordedBy, ...facts } = input;
     this.requireBook(bookId, championshipId);
     const now = this.now();
@@ -476,13 +433,9 @@ export class ResultsBookService {
       recorderActorId: recorder?.id ?? null,
       recordedBy: recorder?.name ?? requiredText(recordedBy ?? '', 'Recorder name'),
     });
-    return this.getWorkspace(championshipId);
   }
 
-  async recordTransferEvent(
-    input: RecordBookTransferInput,
-    recorder: { id: string; name: string } | null,
-  ): Promise<ResultsBookWorkspaceDto> {
+  recordTransferEvent(input: RecordBookTransferInput, recorder: { id: string; name: string } | null): void {
     const { championshipId, bookId, recordedBy, ...facts } = input;
     this.requireBook(bookId, championshipId);
     const now = this.now(),
@@ -497,13 +450,9 @@ export class ResultsBookService {
       reference: requiredText(facts.reference, 'Transfer evidence reference'),
       recipientSystem: requiredText(facts.recipientSystem, 'Recipient system'),
     });
-    return this.getWorkspace(championshipId);
   }
 
-  async recordCorrectionNotice(
-    input: RecordBookCorrectionNoticeInput,
-    recorder: { id: string; name: string } | null,
-  ): Promise<ResultsBookWorkspaceDto> {
+  recordCorrectionNotice(input: RecordBookCorrectionNoticeInput, recorder: { id: string; name: string } | null): void {
     const book = this.requireBook(input.bookId, input.championshipId);
     if (this.repository.findPublicationStatus(book.id)?.currentStatus !== 'WITHDRAWN') {
       throw new Error('Withdraw the affected edition before recording a correction notice');
@@ -521,7 +470,6 @@ export class ResultsBookService {
       recorderActorId: recorder?.id ?? null,
       recordedAt: recordedAt.toISOString(),
     });
-    return this.getWorkspace(input.championshipId);
   }
 
   private requirePublicPdf(bookId: string, publicProjection: number): void {
@@ -666,91 +614,6 @@ export class ResultsBookService {
     if (!book || book.championshipId !== championshipId) throw new Error('Results Book not found');
     return book;
   }
-}
-
-function signerAppointmentsCurrent(
-  book: Pick<ResultsBookVersion, 'requiredSigners'>,
-  certifiers: readonly ChampionshipOfficialEntry[],
-): boolean {
-  return (
-    certifiers.length === book.requiredSigners.length &&
-    book.requiredSigners.every((signer) =>
-      certifiers.some(
-        (entry) =>
-          entry.id === signer.appointmentId && (entry.officialActorId ?? null) === (signer.officialActorId ?? null),
-      ),
-    )
-  );
-}
-
-function toBookDto(
-  book: ResultsBookSummary,
-  certifiers: readonly ChampionshipOfficialEntry[],
-): ResultsBookWorkspaceDto['books'][number] {
-  return {
-    id: book.id,
-    championshipId: book.championshipId,
-    versionNumber: book.versionNumber,
-    exports: [...book.exports],
-    publicationStatus: book.publicationStatus,
-    pdfProof: book.pdfProof,
-    sourceHash: book.sourceHash,
-    findings: [...book.findings],
-    requiredSigners: [...book.requiredSigners],
-    signerAppointmentsCurrent: signerAppointmentsCurrent(book, certifiers),
-    signatures: book.signatures.map((signature) => ({ id: signature.id, ...toSignatureDto(signature) })),
-    createdBy: book.createdBy,
-    createdAt: book.createdAt.toISOString(),
-    status: book.withdrawal ? 'WITHDRAWN' : book.finalizedAt ? 'CERTIFIED' : 'DRAFT',
-    withdrawal: book.withdrawal,
-    awards: [...book.awards],
-    correctionNotices: [...book.correctionNotices],
-    finalizedAt: book.finalizedAt?.toISOString() ?? null,
-  };
-}
-
-function toSignatureDto(signature: ResultsBookSignature) {
-  return {
-    appointmentId: signature.appointmentId,
-    role: signature.role,
-    officialName: signature.officialName,
-    statement: signature.statement,
-    signedAt: signature.signedAt.toISOString(),
-    signingEvidence: signature.signingEvidence ?? null,
-  };
-}
-
-function toClaimDto(claim: RecordClaim, entries: readonly RecordClaimEntry[], sourceCurrent: boolean) {
-  return {
-    id: claim.id,
-    championshipId: claim.championshipId,
-    source: toEligibleResultDto(claim.source),
-    code: claim.code,
-    resultBasis: claim.resultBasis,
-    benchmarkScoreX10: claim.benchmarkScoreX10,
-    ruleReference: claim.ruleReference,
-    claimedBy: claim.claimedBy,
-    achievedAt: claim.achievedAt.toISOString(),
-    createdAt: claim.createdAt.toISOString(),
-    status: recordClaimStatus(entries),
-    sourceCurrent,
-    entries: entries.map((entry) => ({
-      id: entry.id,
-      type: entry.type,
-      statement: entry.statement,
-      officialName: entry.officialName,
-      appointmentId: entry.appointmentId,
-      reference: entry.reference,
-      recordedAt: entry.recordedAt.toISOString(),
-    })),
-  };
-}
-
-function toEligibleResultDto(result: RecordClaim['source']): ResultsBookWorkspaceDto['eligibleRecordResults'][number] {
-  return {
-    ...result,
-    members: result.members?.map((member) => ({ ...member })),
-  };
 }
 
 function recordRule(code: RecordCode): string {
