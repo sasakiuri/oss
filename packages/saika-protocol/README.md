@@ -73,8 +73,10 @@ Use the enrolled Node's capabilities to discover implemented commands.
 
 Run `npm run api:generate -w @sasakiuri/saika-protocol` after editing the schema and
 `npm run api:check -w @sasakiuri/saika-protocol` to verify the generated types and
-operation registry. Shape fixtures exercise the wire format. Appointments, rule adoption,
-private access and the state of the ledger require separate checks.
+operation registry. A value set used in more than one place is a named `$defs` entry referenced
+with `$ref`, so the generated types name it. The protocol tests validate the command shape fixtures
+against the schema with Ajv, as saika-node does. Appointments, rule adoption, private access and the
+state of the ledger require separate checks.
 
 The [venue case register profile](../saika-node/venue-exchange.md#wire-profile)
 defines the MQTT v3 topics, signed handshake, window and checkpoint digest vector.
