@@ -1,4 +1,5 @@
 import { GetEventByIdToken, GetFiringPointAssignmentsByRelayToken } from '@/main/modules/championship';
+import { isEffectiveElimination } from '@/main/modules/final-control';
 import type { IMixedTeamFinalControlRepository } from '@/main/modules/mixed-team-final-control';
 import type {
   IMixedTeamFinalResultRepository,
@@ -71,9 +72,7 @@ export class PublishMqttMixedTeamFinalResultsHandler {
     }
     const assignmentByParticipant = new Map(assignments.map((assignment) => [assignment.participantId, assignment]));
 
-    const decisions = this.finalControl
-      .findByCompetition(command.competitionId)
-      .filter((decision) => !decision.voided && decision.commandCompleted);
+    const decisions = this.finalControl.findByCompetition(command.competitionId).filter(isEffectiveElimination);
     const decisionByRank = new Map(decisions.map((decision) => [decision.rank, decision]));
     for (let rank = expectedTeamCount; rank >= 2; rank -= 1) {
       const decision = decisionByRank.get(rank);
