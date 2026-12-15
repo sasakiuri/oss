@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
-import type { EstInspectionStartService } from '@/main/modules/est-championship-inspections';
-import type { OperationalMode, OperationalSettingTarget } from '@/main/modules/operational-profiles';
-import type { RelayReadinessService } from '@/main/modules/relay-readiness';
+import type {
+  DirectorOperationalSettingId,
+  OperationalMode,
+  OperationalSettingTarget,
+} from '@/main/modules/operational-profiles';
 
 import { ClockQualityPolicy, type ClockQualityPolicyOptions } from '../domain/ClockQualityPolicy';
 import type { TimedTargetReadinessSettings } from '../domain/TimedTargetReadinessPolicy';
@@ -20,8 +22,6 @@ export interface OperationalPolicyConfig {
 export interface OperationalProfileTargetsDependencies {
   /** Targets composed outside this module, listed first in the order given. */
   readonly composedTargets: readonly OperationalSettingTarget[];
-  readonly relayReadiness: Pick<RelayReadinessService, 'getStartSettings' | 'setStartSettings'>;
-  readonly estInspection: Pick<EstInspectionStartService, 'getSettings' | 'saveSettings'>;
   readonly config: OperationalPolicyConfig;
   readonly readClockQualitySettings: () => ClockQualityPolicyOptions & { readonly mode: OperationalMode };
   readonly applyClockQualityPolicy: (policy: ClockQualityPolicy) => void;
@@ -56,31 +56,7 @@ export function createOperationalProfileTargets(
       },
     })),
     {
-      id: 'relay',
-      label: 'Relay readiness',
-      scope: 'COMPETITION',
-      read: (competitionId) => {
-        const value = deps.relayReadiness.getStartSettings(competitionId);
-        return { mode: value.mode, context: JSON.stringify(value) };
-      },
-      write: (competitionId, mode) => {
-        deps.relayReadiness.setStartSettings({ ...deps.relayReadiness.getStartSettings(competitionId), mode });
-      },
-    },
-    {
-      id: 'inspection',
-      label: 'EST inspection',
-      scope: 'COMPETITION',
-      read: (competitionId) => {
-        const value = deps.estInspection.getSettings(competitionId);
-        return { mode: value.mode, context: JSON.stringify(value) };
-      },
-      write: (competitionId, mode) => {
-        deps.estInspection.saveSettings({ ...deps.estInspection.getSettings(competitionId), mode });
-      },
-    },
-    {
-      id: 'timing-evidence',
+      id: 'timing-evidence' satisfies DirectorOperationalSettingId,
       label: 'Lane measurement evidence, expiry and installation match',
       scope: 'DIRECTOR',
       read: () => ({
@@ -93,7 +69,7 @@ export function createOperationalProfileTargets(
       },
     },
     {
-      id: 'clock',
+      id: 'clock' satisfies DirectorOperationalSettingId,
       label: 'Clock quality',
       scope: 'DIRECTOR',
       read: () => ({
@@ -108,7 +84,7 @@ export function createOperationalProfileTargets(
       },
     },
     ...timedTargetPolicies.map(([key, label]): OperationalSettingTarget => ({
-      id: `timed-target-${key}`,
+      id: `timed-target-${key}` satisfies DirectorOperationalSettingId,
       label,
       scope: 'DIRECTOR',
       read: () => ({

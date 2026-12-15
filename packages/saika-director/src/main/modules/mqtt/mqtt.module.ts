@@ -62,8 +62,6 @@ export function mqttDirectorIdFromEnvironment(
 export const mqttModule = defineModule({
   name: 'mqtt',
   deps: [
-    'relayReadinessService',
-    'estInspectionStartService',
     'competitionStartReadiness',
     'database',
     'eventBus',
@@ -186,8 +184,6 @@ export const mqttModule = defineModule({
     const operationalProfiles = new OperationalProfileService(
       createOperationalProfileTargets({
         composedTargets: ctx.operationalSettingTargets,
-        relayReadiness: ctx.relayReadinessService,
-        estInspection: ctx.estInspectionStartService,
         config: appConfigService,
         readClockQualitySettings,
         applyClockQualityPolicy: (policy) => mqttService.setClockQualityPolicy(policy),
