@@ -58,45 +58,45 @@ export interface QualificationRecoveryExecutionStart {
   readonly requestedAt: Date;
 }
 
-export type QualificationRecoveryExecutionEventType =
-  | 'START_RESULT'
-  | 'START_ERROR'
-  | 'LANE_STATE'
-  | 'LANE_STATE_REJECTED'
-  | 'SHOT'
-  | 'SHOT_REJECTED'
-  | 'CANCEL_REQUESTED'
-  | 'CANCEL_RESULT'
-  | 'CANCEL_ERROR'
-  | 'ADJUDICATION_REQUESTED'
-  | 'ADJUDICATION_RESULT'
-  | 'ADJUDICATION_ERROR';
-
 export interface QualificationRecoveryAdjudicationRequest {
   readonly appliedBy: string;
   readonly statement: string;
   readonly appliedAt: string;
 }
 
-export type QualificationRecoveryExecutionEventPayload =
-  | { readonly command: QualificationRecoveryCommandResult }
-  | { readonly error: string }
-  | { readonly state: QualificationRecoveryStatePayload }
-  | { readonly state: QualificationRecoveryStatePayload; readonly reason: string }
-  | { readonly shot: QualificationRecoveryShotPayload }
-  | { readonly shot: QualificationRecoveryShotPayload; readonly reason: string }
-  | { readonly reason: string }
-  | { readonly adjudication: QualificationRecoveryAdjudicationRequest };
+/** The payload each execution event type keeps. */
+export interface QualificationRecoveryExecutionEventPayloads {
+  readonly START_RESULT: { readonly command: QualificationRecoveryCommandResult };
+  readonly START_ERROR: { readonly error: string };
+  readonly LANE_STATE: { readonly state: QualificationRecoveryStatePayload };
+  readonly LANE_STATE_REJECTED: { readonly state: QualificationRecoveryStatePayload; readonly reason: string };
+  readonly SHOT: { readonly shot: QualificationRecoveryShotPayload };
+  readonly SHOT_REJECTED: { readonly shot: QualificationRecoveryShotPayload; readonly reason: string };
+  readonly CANCEL_REQUESTED: { readonly reason: string };
+  readonly CANCEL_RESULT: { readonly command: QualificationRecoveryCommandResult };
+  readonly CANCEL_ERROR: { readonly error: string };
+  readonly ADJUDICATION_REQUESTED: { readonly adjudication: QualificationRecoveryAdjudicationRequest };
+  readonly ADJUDICATION_RESULT: { readonly command: QualificationRecoveryCommandResult };
+  readonly ADJUDICATION_ERROR: { readonly error: string };
+}
 
-export interface QualificationRecoveryExecutionEvent {
+export type QualificationRecoveryExecutionEventType = keyof QualificationRecoveryExecutionEventPayloads;
+
+/** An event type with its payload. */
+export type QualificationRecoveryExecutionEventBody = {
+  readonly [T in QualificationRecoveryExecutionEventType]: {
+    readonly type: T;
+    readonly payload: QualificationRecoveryExecutionEventPayloads[T];
+  };
+}[QualificationRecoveryExecutionEventType];
+
+export type QualificationRecoveryExecutionEvent = QualificationRecoveryExecutionEventBody & {
   readonly id: string;
   readonly eventKey: string;
   readonly runId: string;
-  readonly type: QualificationRecoveryExecutionEventType;
-  readonly payload: QualificationRecoveryExecutionEventPayload;
   readonly occurredAt: Date;
   readonly recordedAt: Date;
-}
+};
 
 export interface QualificationRecoveryExecutionRecord extends QualificationRecoveryExecutionStart {
   readonly status: QualificationRecoveryExecutionStatus;
@@ -147,7 +147,7 @@ export function createQualificationRecoveryExecutionEvent(
   requiredText(input.runId, 'runId');
   const occurredAt = validDate(input.occurredAt, 'occurredAt');
   const recordedAt = validDate(input.recordedAt, 'recordedAt');
-  return deepFreeze({ ...input, payload: clone(input.payload), occurredAt, recordedAt });
+  return deepFreeze({ ...withClonedPayload(input), occurredAt, recordedAt });
 }
 
 export function createQualificationRecoveryExecutionRecord(
@@ -160,36 +160,38 @@ export function createQualificationRecoveryExecutionRecord(
     throw new Error(`Qualification recovery execution ${start.runId} contains an event for another run`);
   }
   const latestLaneState = events
-    .filter((event) => event.type === 'LANE_STATE')
-    .map((event) => event.payload as { state: QualificationRecoveryStatePayload })
+    .flatMap((event) => (event.type === 'LANE_STATE' ? [event.payload] : []))
     .sort((left, right) => Date.parse(left.state.publishedAt) - Date.parse(right.state.publishedAt))
     .at(-1);
   const shots = events
-    .filter((event) => event.type === 'SHOT')
-    .map((event) => (event.payload as { shot: QualificationRecoveryShotPayload }).shot)
+    .flatMap((event) => (event.type === 'SHOT' ? [event.payload.shot] : []))
     .sort(
       (left, right) => Date.parse(left.firedAt) - Date.parse(right.firedAt) || left.shotId.localeCompare(right.shotId),
     );
   const latestStartOutcome = [...events]
     .reverse()
-    .find((event) => event.type === 'START_RESULT' || event.type === 'START_ERROR');
+    .find(
+      (event): event is EventOf<'START_RESULT' | 'START_ERROR'> =>
+        event.type === 'START_RESULT' || event.type === 'START_ERROR',
+    );
   const latestCancellationOutcome = [...events]
     .reverse()
     .find(
-      (event) => event.type === 'CANCEL_REQUESTED' || event.type === 'CANCEL_RESULT' || event.type === 'CANCEL_ERROR',
+      (event): event is EventOf<'CANCEL_REQUESTED' | 'CANCEL_RESULT' | 'CANCEL_ERROR'> =>
+        event.type === 'CANCEL_REQUESTED' || event.type === 'CANCEL_RESULT' || event.type === 'CANCEL_ERROR',
     );
   const cancellationPending =
     latestCancellationOutcome?.type === 'CANCEL_REQUESTED' ||
     (latestCancellationOutcome?.type === 'CANCEL_RESULT' &&
       commandAccepted(
-        (latestCancellationOutcome.payload as { command: QualificationRecoveryCommandResult }).command,
+        latestCancellationOutcome.payload.command,
         validatedStart.laneId,
         'cancel-qualification-recovery',
       ));
   const latestAdjudicationOutcome = [...events]
     .reverse()
     .find(
-      (event) =>
+      (event): event is EventOf<'ADJUDICATION_REQUESTED' | 'ADJUDICATION_RESULT' | 'ADJUDICATION_ERROR'> =>
         event.type === 'ADJUDICATION_REQUESTED' ||
         event.type === 'ADJUDICATION_RESULT' ||
         event.type === 'ADJUDICATION_ERROR',
@@ -197,11 +199,7 @@ export function createQualificationRecoveryExecutionRecord(
   const adjudicationAccepted = events.some(
     (event) =>
       event.type === 'ADJUDICATION_RESULT' &&
-      commandAccepted(
-        (event.payload as { command: QualificationRecoveryCommandResult }).command,
-        validatedStart.laneId,
-        'apply-qualification-recovery',
-      ),
+      commandAccepted(event.payload.command, validatedStart.laneId, 'apply-qualification-recovery'),
   );
   const status = executionStatus(
     validatedStart.laneId,
@@ -223,20 +221,16 @@ export function createQualificationRecoveryExecutionRecord(
 function executionStatus(
   laneId: string,
   state: QualificationRecoveryStatePayload | undefined,
-  startOutcome: QualificationRecoveryExecutionEvent | undefined,
+  startOutcome: EventOf<'START_RESULT' | 'START_ERROR'> | undefined,
   cancellationRequested: boolean,
   adjudicationAccepted: boolean,
-  adjudicationOutcome: QualificationRecoveryExecutionEvent | undefined,
+  adjudicationOutcome: EventOf<'ADJUDICATION_REQUESTED' | 'ADJUDICATION_RESULT' | 'ADJUDICATION_ERROR'> | undefined,
 ): QualificationRecoveryExecutionStatus {
   if (adjudicationAccepted) return 'ADJUDICATED';
   if (adjudicationOutcome?.type === 'ADJUDICATION_REQUESTED') return 'ADJUDICATING';
   if (adjudicationOutcome?.type === 'ADJUDICATION_ERROR') return 'ADJUDICATION_FAILED';
   if (adjudicationOutcome?.type === 'ADJUDICATION_RESULT') {
-    return commandAccepted(
-      (adjudicationOutcome.payload as { command: QualificationRecoveryCommandResult }).command,
-      laneId,
-      'apply-qualification-recovery',
-    )
+    return commandAccepted(adjudicationOutcome.payload.command, laneId, 'apply-qualification-recovery')
       ? 'ADJUDICATED'
       : 'ADJUDICATION_FAILED';
   }
@@ -246,11 +240,7 @@ function executionStatus(
   if (cancellationRequested) return 'CANCELLING';
   if (!startOutcome) return 'REQUESTED';
   if (startOutcome.type === 'START_ERROR') return 'COMMAND_FAILED';
-  return commandAccepted(
-    (startOutcome.payload as { command: QualificationRecoveryCommandResult }).command,
-    laneId,
-    'start-qualification-recovery',
-  )
+  return commandAccepted(startOutcome.payload.command, laneId, 'start-qualification-recovery')
     ? 'ACCEPTED'
     : 'COMMAND_FAILED';
 }
@@ -265,6 +255,15 @@ function commandAccepted(
     command.success &&
     command.lanes.some((lane) => lane.laneId === laneId && lane.status === 'done')
   );
+}
+
+type EventOf<T extends QualificationRecoveryExecutionEventType> = Extract<
+  QualificationRecoveryExecutionEvent,
+  { readonly type: T }
+>;
+
+function withClonedPayload<E extends { readonly payload: unknown }>(event: E): E {
+  return { ...event, payload: clone(event.payload) };
 }
 
 function clone<T>(value: T): T {
