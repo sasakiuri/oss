@@ -9,9 +9,10 @@ import { rendererEventSender } from '@/main/shared-infra/ipc/rendererEvents';
 import { AppConfigService } from '@/main/infrastructure/config/AppConfigService';
 import { DatabaseManager } from '@/main/infrastructure/database/DatabaseManager';
 import { WindowManager } from '@/main/infrastructure/window/WindowManager';
-import { SqliteEventRepository } from '@/main/modules/championship';
-import { FinalOperationService, SqliteFinalOperationRepository } from '@/main/modules/final-operations';
-import { LaneTimerService } from '@/main/modules/lane-control';
+import { SqliteEventRepository } from '@/main/modules/championship/infra/SqliteEventRepository';
+import { FinalOperationService } from '@/main/modules/final-operations';
+import { SqliteFinalOperationRepository } from '@/main/modules/final-operations/infra/SqliteFinalOperationRepository';
+import { LaneTimerService } from '@/main/modules/lane-control/infra/LaneTimerService';
 import { CommandBus } from '@/main/shared-infra/cqrs/CommandBus';
 import {
   CommandLoggingMiddleware,
@@ -183,6 +184,7 @@ export function createApp(
     finalResultsReader,
     scoringDecisionTargetResolver,
     teamResultsService,
+    teamRosterRequests,
   } = createScoringServices({
     competitionShotJournal,
     database,
@@ -303,6 +305,7 @@ export function createApp(
     finalResultRepository,
     mixedTeamFinalResultRepository,
     teamResultsService,
+    teamRosterRequests,
     estBackupRecordImportService,
     estBackupCaptureService,
     estBackupSourceService,

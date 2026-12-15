@@ -1,8 +1,4 @@
 export { resultPublicationModule } from './resultPublication.module';
-export { SqliteResultPublicationRepository } from './infra/SqliteResultPublicationRepository';
-export { SqliteFinalResultDeclarationRepository } from './infra/SqliteFinalResultDeclarationRepository';
-export { VerifiedResultPublicationReadiness } from './infra/VerifiedResultPublicationReadiness';
-export { RulePackResultPublicationPolicyResolver } from './infra/RulePackResultPublicationPolicyResolver';
 export { FinalResultDeclarationService } from './application/FinalResultDeclarationService';
 export { GuardedResultPublicationReadiness } from './application/GuardedResultPublicationReadiness';
 export { FinalResultDeclaration } from './domain/FinalResultDeclaration';

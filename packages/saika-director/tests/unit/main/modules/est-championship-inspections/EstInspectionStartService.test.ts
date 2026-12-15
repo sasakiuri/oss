@@ -4,9 +4,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   EstChampionshipInspectionService,
   EstInspectionStartService,
-  SqliteEstInspectionStartSettingsRepository,
-  SqliteEstChampionshipInspectionRepository,
 } from '@/main/modules/est-championship-inspections';
+import { SqliteEstInspectionStartSettingsRepository } from '@/main/modules/est-championship-inspections/infra/SqliteEstInspectionStartSettingsRepository';
+import { SqliteEstChampionshipInspectionRepository } from '@/main/modules/est-championship-inspections/infra/SqliteEstChampionshipInspectionRepository';
 import { CompetitionStartReadiness } from '@/main/shared-infra/operations/CompetitionStartReadiness';
 
 import { migratedDatabase } from '../../../../helpers/database';

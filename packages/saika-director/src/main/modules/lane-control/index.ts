@@ -16,8 +16,6 @@ export type { ILaneControlRepository } from './domain/ILaneControlRepository';
 export type { LaneControlSnapshot } from './domain/LaneControl';
 
 // Infrastructure implementations (used by composition)
-export { SqliteLaneControlRepository } from './infra/SqliteLaneControlRepository';
-export { LaneTimerService } from './infra/LaneTimerService';
 
 // Cross-module query tokens
 export { GetAllLanesToken } from './application/tokens';

@@ -3,11 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WindowManager } from '@/main/infrastructure/window/WindowManager';
 import { receiptDeskModule } from '@/main/modules/receipt-desk';
-import {
-  directorOperatorAccess,
-  OperatorAccessService,
-  SqliteOperatorAccessStore,
-} from '@/main/modules/operator-access';
+import { directorOperatorAccess, OperatorAccessService } from '@/main/modules/operator-access';
+import { SqliteOperatorAccessStore } from '@/main/modules/operator-access/infra/SqliteOperatorAccessStore';
 import { IpcRouter } from '@/main/shared-infra/ipc/IpcRouter';
 import { ballotDeskContract } from '@/shared/ipc/contracts/ballotDesk.contract';
 import { receiptDeskContract } from '@/shared/ipc/contracts/receiptDesk.contract';
@@ -54,6 +51,7 @@ async function setup(windowId: string | null = 'main') {
     operatorAccessService: access,
     windowManager,
     database,
+    teamRosterRequests: {} as never,
   });
   const frame = {};
   const event = { sender: { id: senderId, mainFrame: frame }, senderFrame: frame };

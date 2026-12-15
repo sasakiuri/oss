@@ -5,14 +5,13 @@ import { mainWindowSender } from '@/main/shared-infra/ipc/IpcRouter';
 import { defineModule } from '@/main/shared-infra/module/ModuleDefinition';
 import { receiptDeskContract, type DeskContext } from '@/shared/ipc/contracts/receiptDesk.contract';
 import { ballotDeskContract, type BallotContext } from '@/shared/ipc/contracts/ballotDesk.contract';
-import { SqliteTeamRosterRequests } from '@/main/modules/adjudication-cases';
 import { BallotDeskClient } from './BallotDeskClient';
 import { ReceiptDeskClient } from './ReceiptDeskClient';
 
 export const receiptDeskModule = defineModule({
   name: 'receipt-desk',
-  deps: ['ipcRouter', 'operatorAccessService', 'windowManager', 'database'],
-  register({ ipcRouter, operatorAccessService, windowManager, database }) {
+  deps: ['ipcRouter', 'operatorAccessService', 'windowManager', 'database', 'teamRosterRequests'],
+  register({ ipcRouter, operatorAccessService, windowManager, database, teamRosterRequests: requests }) {
     // The operator access table requires a signed-in officiating operator before a desk handler runs; the desk
     // connects with that operator's enrollment and refuses to continue when the window's session changes.
     const access = (event: unknown) => {
@@ -74,7 +73,6 @@ export const receiptDeskModule = defineModule({
     ipcRouter.register(receiptDeskContract, {
       fileApprovedRoster: ({ context, localCaseId, centralCaseId, evidenceEntryId }, event) =>
         run(event, context, async (client) => {
-          const requests = new SqliteTeamRosterRequests(database);
           const { eventId, digest } = requests.filedDocument(localCaseId);
           const original = await client.reviewRosterCase({
             localCaseId,
@@ -90,7 +88,7 @@ export const receiptDeskModule = defineModule({
         }),
       reviewRosterCase: ({ context, localCaseId, centralCaseId, evidenceEntryId }, event) =>
         run(event, context, async (client) => {
-          const { digest, eventId } = new SqliteTeamRosterRequests(database).filedDocument(localCaseId);
+          const { digest, eventId } = requests.filedDocument(localCaseId);
           const meetId = database
             .prepare<[string], { championship_id: string }>('SELECT championship_id FROM events WHERE id=?')
             .get(eventId)?.championship_id;

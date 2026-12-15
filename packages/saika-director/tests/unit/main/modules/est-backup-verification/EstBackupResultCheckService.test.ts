@@ -7,15 +7,15 @@ import { Participant, ParticipantId, EventId } from '@/main/modules/championship
 import {
   EstBackupVerificationService,
   EstBackupResultCheckService,
-  SqliteEstBackupVerificationRepository,
   compareEstBackup,
 } from '@/main/modules/est-backup-verification';
+import { SqliteEstBackupVerificationRepository } from '@/main/modules/est-backup-verification/infra/SqliteEstBackupVerificationRepository';
 import {
   ResultVerificationService,
   ResultVerificationSourceRegistry,
-  SqliteResultVerificationRepository,
   type VerifiableResult,
 } from '@/main/modules/result-verification';
+import { SqliteResultVerificationRepository } from '@/main/modules/result-verification/infra/SqliteResultVerificationRepository';
 import type {
   RankedResultDto,
   ApplyEstBackupChecksPayload,

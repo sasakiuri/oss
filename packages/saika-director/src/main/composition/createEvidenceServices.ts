@@ -1,20 +1,15 @@
 // SPDX-License-Identifier: MIT
 import { allMigrations } from '@/main/infrastructure/database/migrations';
-import {
-  ElectronEvidenceFileTransfer,
-  EvidenceFileArchiveSource,
-  EvidenceFileService,
-  SqliteEvidenceFileStore,
-  SqliteEvidenceFileRepository,
-  TargetEvidenceFileSubjectSource,
-} from '@/main/modules/evidence-files';
-import {
-  CompetitionEvidenceBundleBuilder,
-  ElectronArchiveFileGateway,
-  OperationalArchiveService,
-  SqliteCompetitionEvidenceSource,
-  SqliteDatabaseBackupGateway,
-} from '@/main/modules/operational-archives';
+import { EvidenceFileService } from '@/main/modules/evidence-files';
+import { ElectronEvidenceFileTransfer } from '@/main/modules/evidence-files/infra/ElectronEvidenceFileTransfer';
+import { EvidenceFileArchiveSource } from '@/main/modules/evidence-files/infra/EvidenceFileArchiveSource';
+import { SqliteEvidenceFileStore } from '@/main/modules/evidence-files/infra/SqliteEvidenceFileStore';
+import { SqliteEvidenceFileRepository } from '@/main/modules/evidence-files/infra/SqliteEvidenceFileRepository';
+import { TargetEvidenceFileSubjectSource } from '@/main/modules/evidence-files/infra/TargetEvidenceFileSubjectSource';
+import { CompetitionEvidenceBundleBuilder, OperationalArchiveService } from '@/main/modules/operational-archives';
+import { ElectronArchiveFileGateway } from '@/main/modules/operational-archives/infra/ElectronArchiveFileGateway';
+import { SqliteCompetitionEvidenceSource } from '@/main/modules/operational-archives/infra/SqliteCompetitionEvidenceSource';
+import { SqliteDatabaseBackupGateway } from '@/main/modules/operational-archives/infra/SqliteDatabaseBackupGateway';
 import type { ServiceRegistry } from '@/main/shared-infra/module/ModuleDefinition';
 
 type EvidenceServicesDependencies = { userDataPath: string; appVersion: string; dbPath: string } & Pick<

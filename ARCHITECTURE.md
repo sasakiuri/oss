@@ -69,7 +69,9 @@ Director's `createApp` in `createContainer.ts` combines service factories. Modul
 are declared with `defineModule`, which derives the services `register` receives
 from the `deps` list. Repositories and services used by more than one module are
 built in composition and passed through `ServiceRegistry`; a module does not
-construct another module's `infra/`. `createAppRuntime` starts and stops modules and event
+construct another module's `infra/`. Module `index.ts` files export no `infra/`
+classes; composition imports them by path, and dependency-cruiser rejects a
+module's import of another module's `infra/`. `createAppRuntime` starts and stops modules and event
 forwarding. Modules stop before infrastructure; pending Lane repository writes
 finish before SQLite closes. Module registration is not transactional, so a
 registration failure can leave partial side effects.

@@ -11,24 +11,19 @@ import {
   ChampionshipSanctionScoringDecisionAdmissionPolicy,
   ManualAttestationSanctionAuthorizationResolver,
 } from '@/main/modules/athlete-sanctions';
-import { SqliteEventRepository } from '@/main/modules/championship';
+import { SqliteEventRepository } from '@/main/modules/championship/infra/SqliteEventRepository';
 import { OfficialSigningPolicy } from '@/main/modules/official-signing';
 import {
   directorOperatorAccess,
   OperatorAccessService,
   SessionSanctionAuthorizationResolver,
-  SqliteOperatorAccessStore,
 } from '@/main/modules/operator-access';
-import {
-  PublicationReviewPolicyService,
-  SqliteProfilePublicationReview,
-  SqlitePublicationReviewPolicyRepository,
-} from '@/main/modules/publication-review-policies';
-import {
-  activeChampionshipOfficials,
-  isResultsBookCertifier,
-  SqliteResultsBookRepository,
-} from '@/main/modules/results-books';
+import { SqliteOperatorAccessStore } from '@/main/modules/operator-access/infra/SqliteOperatorAccessStore';
+import { PublicationReviewPolicyService } from '@/main/modules/publication-review-policies';
+import { SqliteProfilePublicationReview } from '@/main/modules/publication-review-policies/infra/SqliteProfilePublicationReview';
+import { SqlitePublicationReviewPolicyRepository } from '@/main/modules/publication-review-policies/infra/SqlitePublicationReviewPolicyRepository';
+import { activeChampionshipOfficials, isResultsBookCertifier } from '@/main/modules/results-books';
+import { SqliteResultsBookRepository } from '@/main/modules/results-books/infra/SqliteResultsBookRepository';
 import { readPublicationReviewSettings } from '@/main/modules/result-publication';
 import type { ServiceRegistry } from '@/main/shared-infra/module/ModuleDefinition';
 import type { CompetitionServices } from './createCompetitionServices';

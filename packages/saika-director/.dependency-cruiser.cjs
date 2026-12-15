@@ -359,6 +359,14 @@ module.exports = {
       to: { path: '^src/main/modules/mqtt/(infra/|mqtt\\.module\\.ts$)' },
     },
     {
+      name: 'no-cross-module-infra',
+      comment:
+        'A feature reaches another feature through its public surface or the composition root, never its infra/ adapters.',
+      severity: 'error',
+      from: { path: '^src/main/modules/([^/]+)/' },
+      to: { path: '^src/main/modules/[^/]+/infra/', pathNot: '^src/main/modules/$1/' },
+    },
+    {
       name: 'no-feature-to-bootstrap',
       comment: 'Feature modules must not depend on application construction or startup.',
       severity: 'error',

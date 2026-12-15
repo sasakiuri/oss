@@ -1,12 +1,10 @@
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import {
-  SqliteEstComplaintCaseLinkRepository,
-  estComplaintSnapshotHash,
-  type EstComplaintCaseLink,
-} from '@/main/modules/est-complaints';
-import { SqliteTargetExaminationRepository, TargetExaminationService } from '@/main/modules/target-examinations';
+import { estComplaintSnapshotHash, type EstComplaintCaseLink } from '@/main/modules/est-complaints';
+import { SqliteEstComplaintCaseLinkRepository } from '@/main/modules/est-complaints/infra/SqliteEstComplaintCaseLinkRepository';
+import { TargetExaminationService } from '@/main/modules/target-examinations';
+import { SqliteTargetExaminationRepository } from '@/main/modules/target-examinations/infra/SqliteTargetExaminationRepository';
 
 import { migratedDatabase } from '../../../../helpers/database';
 

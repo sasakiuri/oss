@@ -3,11 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { IFinalResultsReader } from '@/main/modules/results';
 import type { MixedTeamFinalResultRecord } from '@/main/modules/team-results';
-import {
-  FinalResultVerificationSource,
-  ResultVerificationService,
-  ResultVerificationSourceRegistry,
-} from '@/main/modules/result-verification';
+import { ResultVerificationService, ResultVerificationSourceRegistry } from '@/main/modules/result-verification';
+import { FinalResultVerificationSource } from '@/main/modules/result-verification/infra/FinalResultVerificationSource';
 import type { IResultVerificationRepository } from '@/main/modules/result-verification/domain/IResultVerificationRepository';
 import type { ResultListApprovalEntry } from '@/main/modules/result-verification/domain/ResultListApprovalEntry';
 import type { ResultVerificationCheck } from '@/main/modules/result-verification/domain/ResultVerificationCheck';

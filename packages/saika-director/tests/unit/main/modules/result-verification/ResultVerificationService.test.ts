@@ -3,11 +3,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { OfficialSigningPolicy, type IOfficialSigningPolicy, type SigningActor } from '@/main/modules/official-signing';
 import { VerifiedResultPublicationReadiness } from '@/main/modules/result-publication/infra/VerifiedResultPublicationReadiness';
 import {
-  QualificationResultVerificationSource,
   ResultVerificationService,
   ResultVerificationSourceRegistry,
   type ITeamResultVerificationReadiness,
 } from '@/main/modules/result-verification';
+import { QualificationResultVerificationSource } from '@/main/modules/result-verification/infra/QualificationResultVerificationSource';
 import type { IResultVerificationRepository } from '@/main/modules/result-verification/domain/IResultVerificationRepository';
 import type { ResultListApprovalEntry } from '@/main/modules/result-verification/domain/ResultListApprovalEntry';
 import type { ResultVerificationCheck } from '@/main/modules/result-verification/domain/ResultVerificationCheck';

@@ -1,7 +1,8 @@
 import type Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { FinalResultDeclaration, SqliteFinalResultDeclarationRepository } from '@/main/modules/result-publication';
+import { FinalResultDeclaration } from '@/main/modules/result-publication';
+import { SqliteFinalResultDeclarationRepository } from '@/main/modules/result-publication/infra/SqliteFinalResultDeclarationRepository';
 
 import { ResultNoticeRegister } from '@/main/modules/result-publication/infra/ResultNoticeRegister';
 

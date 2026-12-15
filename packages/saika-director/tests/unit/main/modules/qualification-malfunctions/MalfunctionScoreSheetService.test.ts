@@ -11,11 +11,8 @@ import {
 
 import { allMigrations } from '@/main/infrastructure/database/migrations';
 import { MigrationRunner } from '@/main/infrastructure/database/migrations/MigrationRunner';
-import {
-  QualificationMalfunctionCase,
-  QualificationMalfunctionEntry,
-  SqliteQualificationMalfunctionRepository,
-} from '@/main/modules/qualification-malfunctions';
+import { QualificationMalfunctionCase, QualificationMalfunctionEntry } from '@/main/modules/qualification-malfunctions';
+import { SqliteQualificationMalfunctionRepository } from '@/main/modules/qualification-malfunctions/infra/SqliteQualificationMalfunctionRepository';
 import { MalfunctionScoreSheetService } from '@/main/modules/qualification-malfunctions/application/MalfunctionScoreSheetService';
 import type {
   MalfunctionScoreSheetInput,
@@ -23,7 +20,7 @@ import type {
 } from '@/main/modules/qualification-malfunctions/domain/MalfunctionScoreSheet';
 import { SqliteMalfunctionScoreSheetRepository } from '@/main/modules/qualification-malfunctions/infra/SqliteMalfunctionScoreSheetRepository';
 import { renderMalfunctionScoreSheetHtml } from '@/main/modules/qualification-malfunctions/domain/renderMalfunctionScoreSheetHtml';
-import { SqliteCompetitionEvidenceSource } from '@/main/modules/operational-archives';
+import { SqliteCompetitionEvidenceSource } from '@/main/modules/operational-archives/infra/SqliteCompetitionEvidenceSource';
 import { qualificationMalfunctionsContract } from '@/shared/ipc/contracts';
 
 import { migratedDatabase } from '../../../../helpers/database';
