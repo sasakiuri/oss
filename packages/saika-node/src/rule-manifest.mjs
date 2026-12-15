@@ -448,6 +448,15 @@ export function resolveIssuedProcedure(db, workspace, meet, decision) {
   });
 }
 
+/** The adopted procedure of an issued decision, with the appeal remedy (`remedy`) that the decision named. */
+export function resolveIssuedRemedy(db, workspace, meet, decision) {
+  const issued = resolveIssuedProcedure(db, workspace, meet, decision);
+  return {
+    ...issued,
+    remedy: issued.bundle.appealPolicies.find((p) => p.policyId === decision.proposal.appealPolicyId),
+  };
+}
+
 export function resolveRecordedProcedure(db, workspace, meet, { policyId, policyRevision, manifestDigest }) {
   const authority = snapshot(db, workspace, meet, 'authority-policies', policyId, BigInt(policyRevision));
   const rows = db
