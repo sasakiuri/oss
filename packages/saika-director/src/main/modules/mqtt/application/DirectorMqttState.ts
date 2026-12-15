@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT
 import type { CompetitionStatePayload } from '@sasakiuri/saika-protocol/CompetitionState';
 import type { CompetitionShotPayload } from '@sasakiuri/saika-protocol/Shots';
-import type {
-  CompetitionLaneData,
-  CompetitionLaneSnapshotRevision,
-  CompetitionResultLane,
-  DirectorLaneSnapshot,
+import {
+  EMPTY_COMPETITION_LANE_DATA,
+  type CompetitionLaneData,
+  type CompetitionLaneSnapshotRevision,
+  type CompetitionResultLane,
+  type DirectorLaneSnapshot,
 } from './DirectorMqttTypes';
 
 /** Broker-scoped read model. Retained delivery order does not determine Lane ownership. */
@@ -74,15 +75,9 @@ export class DirectorMqttState {
         rangeOfficerRequest: null,
         qualificationMalfunctionSignal: null,
         estComplaintSignal: null,
-        timedTargetState: null,
-        qualificationRecoveryState: null,
-        competitionState: null,
-        assignment: null,
-        score: null,
         lastRawShot: null,
-        lastCompetitionShot: null,
-        lastQualificationRecoveryShot: null,
         lastSeenAt: new Date(0).toISOString(),
+        ...EMPTY_COMPETITION_LANE_DATA,
       }
     );
   }
@@ -98,15 +93,7 @@ export class DirectorMqttState {
       dataByLane = new Map();
       this.competitionLaneData.set(competitionId, dataByLane);
     }
-    const currentData = dataByLane.get(laneId) ?? {
-      competitionState: null,
-      assignment: null,
-      score: null,
-      lastCompetitionShot: null,
-      timedTargetState: null,
-      qualificationRecoveryState: null,
-      lastQualificationRecoveryShot: null,
-    };
+    const currentData = dataByLane.get(laneId) ?? EMPTY_COMPETITION_LANE_DATA;
     const updatedData = { ...currentData, ...patch };
     dataByLane.set(laneId, updatedData);
     this.updateCompetitionLaneSnapshotRevision(competitionId, laneId, patch);
@@ -278,16 +265,7 @@ export class DirectorMqttState {
     for (const [laneId, lane] of this.lanes) {
       const competitionId = this.getCompetitionIdForLane(laneId);
       const data = competitionId ? this.competitionLaneData.get(competitionId)?.get(laneId) : undefined;
-      this.lanes.set(laneId, {
-        ...lane,
-        competitionState: data?.competitionState ?? null,
-        assignment: data?.assignment ?? null,
-        score: data?.score ?? null,
-        lastCompetitionShot: data?.lastCompetitionShot ?? null,
-        timedTargetState: data?.timedTargetState ?? null,
-        qualificationRecoveryState: data?.qualificationRecoveryState ?? null,
-        lastQualificationRecoveryShot: data?.lastQualificationRecoveryShot ?? null,
-      });
+      this.lanes.set(laneId, { ...lane, ...(data ?? EMPTY_COMPETITION_LANE_DATA) });
     }
 
     for (const state of this.competitions.values()) {

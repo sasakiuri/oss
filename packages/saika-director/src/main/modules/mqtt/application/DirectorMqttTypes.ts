@@ -37,24 +37,21 @@ export type ShootOffTiming =
       readonly participantExecution: 'SIMULTANEOUS' | 'SEQUENTIAL';
     };
 
-export interface DirectorLaneSnapshot {
+/** A Lane's own retained states, kept whichever competition the Lane belongs to. */
+export interface LaneOwnData {
   laneId: string;
   laneAlias: string;
   hardware: HardwareStatePayload | null;
   safetyState: LaneSafetyStatePayload | null;
-  rangeOfficerRequest?: RangeOfficerRequestPayload | null;
-  qualificationMalfunctionSignal?: QualificationMalfunctionSignalPayload | null;
-  estComplaintSignal?: EstComplaintSignalPayload | null;
-  timedTargetState?: TimedTargetStatePayload | null;
-  qualificationRecoveryState?: QualificationRecoveryStatePayload | null;
-  competitionState: LaneCompetitionStatePayload | null;
-  assignment: LaneAssignmentPayload | null;
-  score: LaneScorePayload | null;
+  rangeOfficerRequest: RangeOfficerRequestPayload | null;
+  qualificationMalfunctionSignal: QualificationMalfunctionSignalPayload | null;
+  estComplaintSignal: EstComplaintSignalPayload | null;
   lastRawShot: RawShotPayload | null;
-  lastCompetitionShot: CompetitionShotPayload | null;
-  lastQualificationRecoveryShot?: QualificationRecoveryShotPayload | null;
   lastSeenAt: string;
 }
+
+/** A Lane's own states and the states it publishes for the competition it currently belongs to. */
+export type DirectorLaneSnapshot = LaneOwnData & CompetitionLaneData;
 
 export interface LaneCommandResult {
   laneId: string;
@@ -196,6 +193,7 @@ export interface SettleQualificationRecoveryInput {
   readonly appliedAt: string;
 }
 
+/** The states a Lane publishes for one competition; Director keeps them per competition and Lane. */
 export interface CompetitionLaneData {
   competitionState: LaneCompetitionStatePayload | null;
   assignment: LaneAssignmentPayload | null;
@@ -205,6 +203,16 @@ export interface CompetitionLaneData {
   qualificationRecoveryState: QualificationRecoveryStatePayload | null;
   lastQualificationRecoveryShot: QualificationRecoveryShotPayload | null;
 }
+
+export const EMPTY_COMPETITION_LANE_DATA: CompetitionLaneData = Object.freeze({
+  competitionState: null,
+  assignment: null,
+  score: null,
+  lastCompetitionShot: null,
+  timedTargetState: null,
+  qualificationRecoveryState: null,
+  lastQualificationRecoveryShot: null,
+});
 
 /** Publication counters of a Lane's competition state and score, compared to detect a fresh final snapshot. */
 export interface CompetitionLaneSnapshotRevision {
