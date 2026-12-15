@@ -8,12 +8,49 @@ import { authorityPayloadDigest as digest } from '../../src/procedure-validation
 
 import { registerFinalsProcedure, issueFinalsDecision, verifyFinalsRemedy } from './finals-appeal.mjs';
 import { verifyManualOutcome } from './manual-outcome.mjs';
+import { startTestNode } from './node-harness.mjs';
 import { issuePanelRuling } from './panel-ruling.mjs';
 
 const example = (operation) => structuredClone(fixtures.find((item) => item.operation === operation).value.payload);
 function seal(record, field) {
   const { [field]: _ignored, ...fields } = record;
   record[field] = digest(fields);
+}
+
+/**
+ * Starts a node with an uploaded document and a filed case, then runs the referral hearing. Scenarios that build
+ * on its decisions, handed-over cases or later rule edition start here; the others start from meetingWorld
+ * (support/meeting-world.mjs), which is much quicker.
+ * @param {import('node:test').TestContext} t
+ */
+export async function heardOffice(t) {
+  const node = await startTestNode(t);
+  const { call, command, send, grant, saveGrants, approve, config } = node;
+  const content = Buffer.from('record');
+  const sha256 = 'sha256:' + createHash('sha256').update(content).digest('hex');
+  const upload = { uploadId: randomUUID(), expectedDigest: sha256, expectedSize: '6' };
+  const scope = { meetId: config.meetId, coverage: 'MEET', eventIds: [], roundIds: [], cellIds: [], attemptIds: [] };
+  assert.equal((await send(command('BeginBlobUpload', { ...upload, mediaType: 'text/plain', scope }))).status, 200);
+  const headers = { 'content-type': 'application/octet-stream', 'content-range': 'bytes 0-5/6' };
+  assert.equal((await call('PUT', '/blob-uploads/' + upload.uploadId + '/content', content, headers)).status, 200);
+  assert.equal((await send(command('CompleteBlobUpload', upload))).status, 200);
+  const refs = [{ kind: 'DOCUMENT', digest: upload.expectedDigest }];
+  saveGrants({ ...grant, permission: 'case-clerk' });
+  const filing = example('RecordCaseReceipt');
+  filing.scope.meetId = config.meetId;
+  assert.equal((await send(command('RecordCaseReceipt', filing))).status, 200);
+  const handover = await verifyReferralHearing({
+    call,
+    command,
+    send,
+    grant,
+    saveGrants,
+    approve,
+    refs,
+    config,
+    restart: () => node.restart('ACTIVE'),
+  });
+  return { node, refs, uploadId: upload.uploadId, filing, handover };
 }
 
 export async function verifyReferralHearing({
