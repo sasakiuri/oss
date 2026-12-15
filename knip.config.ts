@@ -98,6 +98,17 @@ const config: KnipConfig = {
       project: ["src/**/*.{ts,tsx}", "tests/**/*.{ts,tsx}"],
     },
     "packages/saika-node": {
+      // Operators start these command-line tools by path (see the package README).
+      entry: [
+        "src/{archive,book-status-display,enrollment,exhibition-timing,main,office-closeout,office-update}.mjs",
+        "src/{official-result-export,publication-source,publication-status,receipt-coverage-desk}.mjs",
+        "src/{receipt-evidence,recovery-drill,result-candidate-desk,retire-writer,schedule-desk}.mjs",
+        "src/{score-replay,score-replay-desk,simulator-registry,solo,source-retention}.mjs",
+        "src/{sqlite-build-check,venue-authority-witness,venue-recovery,venue-results-desk}.mjs",
+        "src/venue-sync/status.mjs",
+      ],
+      // The tools are also libraries, so report their unused exports too.
+      includeEntryExports: true,
       // Enrollment and TLS tests use the system OpenSSL executable.
       ignoreBinaries: ["openssl"],
     },
