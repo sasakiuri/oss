@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: MIT
-import { constants } from 'node:fs';
-import { open } from 'node:fs/promises';
 
 import { readAction, runCli } from './app/cli.mjs';
 import { checkEnrollment, openOfficeClient, readLocalRecord } from './client/office-client.mjs';
-import { measureOriginal, uploadOriginal } from './client/office-upload.mjs';
+import { attachOriginal } from './client/office-upload.mjs';
 import { hallReleaseOrder } from './records/procedures/office-hall-return.mjs';
 import { readCommand, validateRecord } from './wire.mjs';
 
@@ -59,27 +57,14 @@ export async function scheduleDesk(action, options) {
     if (action === 'attach') {
       if (!['BeginBlobUpload', 'CompleteBlobUpload'].every((op) => caps.supportedCommands.includes(op)))
         throw new Error('Use the evidence enrollment for the organizer who will file this proposal.');
-      const file = await open(options.file, constants.O_RDONLY | constants.O_NONBLOCK);
-      try {
-        const source = await measureOriginal(file);
+      return attachOriginal(client, options.file, cmd, cmd.payload.affectedScope, (source) => {
         if (
           source.expectedDigest !== cmd.payload.changeDigest &&
           !cmd.payload.evidenceRefs.some((r) => r.digest === source.expectedDigest)
         )
           throw new Error('This document is not cited by the reviewed proposal.');
-        await uploadOriginal(
-          client,
-          file,
-          source,
-          cmd,
-          cmd.payload.affectedScope,
-          'application/octet-stream',
-          cmd.commandId + '/' + source.expectedDigest,
-        );
-        return source;
-      } finally {
-        await file.close();
-      }
+        return { mediaType: 'application/octet-stream' };
+      });
     }
     if (!caps.supportedCommands.includes(cmd.operation)) throw new Error('An organizer enrollment is required.');
     await client.command(cmd, 'schedule-proposals', proposalId);
