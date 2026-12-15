@@ -2,15 +2,15 @@
 // @ts-check
 import { isDeepStrictEqual } from 'node:util';
 
-import { currentAuthorityRecord } from './authority-records.mjs';
-import { effectiveAppointment } from './delegations.mjs';
-import { checkFeeResolutions, chooseFeePolicy } from './fee-policy-conflict.mjs';
 import {
   authorityPayloadDigest,
   containsScope,
   isAdoptedRuleRef,
   manifestPoliciesMatch,
 } from './procedure-validation.mjs';
+import { currentAuthorityRecord } from './records/authority/authority-records.mjs';
+import { effectiveAppointment } from './records/authority/delegations.mjs';
+import { checkFeeResolutions, chooseFeePolicy } from './records/authority/fee-policy-conflict.mjs';
 import { ApiError, validateRecord } from './wire.mjs';
 
 function requireVerified(condition, code = 'RULE_REFERENCES_INCOMPLETE') {

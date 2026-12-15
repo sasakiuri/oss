@@ -5,8 +5,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
-import { BlobStore } from '../src/blob-store.mjs';
-import { readEntryCategoryCorrection } from '../src/entry-category-correction.mjs';
+import { BlobStore } from '../src/records/evidence/blob-store.mjs';
+import { readEntryCategoryCorrection } from '../src/records/procedures/entry-category-correction.mjs';
 
 test('a registration correction compares the two admitted editions of the same event entry', (t) => {
   const db = new DatabaseSync(':memory:');

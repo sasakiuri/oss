@@ -4,9 +4,9 @@ import { parseArgs } from 'node:util';
 
 import { canonicalWireValue, parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
+import { runCli } from './app/cli.mjs';
 import { inspectMeetDispositions, inspectOfficeCloseout } from './archive.mjs';
-import { runCli } from './cli.mjs';
-import { readLocalRecord } from './office-client.mjs';
+import { readLocalRecord } from './client/office-client.mjs';
 
 function signingBytes(statement) {
   return canonicalWireValue({ domain: 'saika.office.archive-closeout.v1', statement });

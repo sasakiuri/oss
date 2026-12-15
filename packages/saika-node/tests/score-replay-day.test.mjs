@@ -6,7 +6,7 @@ import test from 'node:test';
 
 import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 
-import { checkDayReview } from '../src/score-replay-day.mjs';
+import { checkDayReview } from '../src/records/replay/score-replay-day.mjs';
 
 test('an archived deferral is tied to its next-day credentials and score source', () => {
   const id = randomUUID;

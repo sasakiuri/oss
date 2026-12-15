@@ -5,10 +5,10 @@ import { isDeepStrictEqual, parseArgs } from 'node:util';
 
 import { readClerkAttribution } from '@sasakiuri/saika-protocol/v3/clerk-attribution';
 
-import { runCli } from './cli.mjs';
-import { reviewFiledTimetable } from './filed-timetable.mjs';
-import { checkEnrollment, openOfficeClient, readLocalRecord } from './office-client.mjs';
-import { measureOriginal, uploadOriginal } from './office-upload.mjs';
+import { runCli } from './app/cli.mjs';
+import { checkEnrollment, openOfficeClient, readLocalRecord } from './client/office-client.mjs';
+import { measureOriginal, uploadOriginal } from './client/office-upload.mjs';
+import { reviewFiledTimetable } from './records/procedures/filed-timetable.mjs';
 import { readCommand, resourceRef, validateRecord } from './wire.mjs';
 
 function verifyDocument(submitter, caseId, digest) {

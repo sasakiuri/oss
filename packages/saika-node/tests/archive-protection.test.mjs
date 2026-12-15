@@ -5,7 +5,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { readProtectionStatus } from '../src/archive-protection.mjs';
+import { readProtectionStatus } from '../src/records/archive/archive-protection.mjs';
 
 import { testDirectory } from './support/work-dir.mjs';
 

@@ -8,9 +8,9 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { NodeStore } from '../src/app/node-store.mjs';
 import { createArchive, inspectOfficeCloseout, restoreArchive, verifyArchive } from '../src/archive.mjs';
-import { BlobStore } from '../src/blob-store.mjs';
-import { NodeStore } from '../src/node-store.mjs';
+import { BlobStore } from '../src/records/evidence/blob-store.mjs';
 
 import { testDirectory, workDirectory } from './support/work-dir.mjs';
 

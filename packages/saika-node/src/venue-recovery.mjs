@@ -6,15 +6,15 @@ import { isDeepStrictEqual, parseArgs } from 'node:util';
 
 import { canonicalWireValue as canonical, parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
-import { readArchivedOrigin } from './archive-venue-origin.mjs';
+import { runCli } from './app/cli.mjs';
 import { restoreArchive } from './archive.mjs';
-import { runCli } from './cli.mjs';
-import { checkLedgerFile, inspectLedger, openLedger, openLedgerReader } from './ledger-format.mjs';
-import { localLedgerPath } from './ledger-location.mjs';
-import { readLocalRecord } from './office-client.mjs';
+import { readLocalRecord } from './client/office-client.mjs';
+import { checkLedgerFile, inspectLedger, openLedger, openLedgerReader } from './ledger/ledger-format.mjs';
+import { localLedgerPath } from './ledger/ledger-location.mjs';
+import { acquireWriterLease } from './ledger/writer-lease.mjs';
+import { readArchivedOrigin } from './records/archive/archive-venue-origin.mjs';
 import { VenueStore } from './venue-sync/store.mjs';
 import { readVenueConfig } from './venue-sync/wire.mjs';
-import { acquireWriterLease } from './writer-lease.mjs';
 
 const signingBytes = (value) => canonical({ domain: 'saika.venue.recovered-case-register.v1', value });
 

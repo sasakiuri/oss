@@ -6,7 +6,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { readNodeConfig } from '../src/node-config.mjs';
+import { readNodeConfig } from '../src/app/node-config.mjs';
 
 import { certificates } from './support/certificates.mjs';
 import { testDirectory } from './support/work-dir.mjs';

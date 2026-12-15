@@ -3,10 +3,10 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { runCli } from '../cli.mjs';
-import { checkLedgerFile, inspectLedger, openLedgerReader } from '../ledger-format.mjs';
-import { localLedgerPath } from '../ledger-location.mjs';
-import { hasTable } from '../ledger-transaction.mjs';
+import { runCli } from '../app/cli.mjs';
+import { checkLedgerFile, inspectLedger, openLedgerReader } from '../ledger/ledger-format.mjs';
+import { localLedgerPath } from '../ledger/ledger-location.mjs';
+import { hasTable } from '../ledger/ledger-transaction.mjs';
 import { validateRecord } from '../wire.mjs';
 
 import { pendingAtPosition, readVenueStreams } from './ranges.mjs';

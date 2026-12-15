@@ -4,8 +4,8 @@ import { createHash, randomUUID as id } from 'node:crypto';
 import test from 'node:test';
 
 import { authorityPayloadDigest as digest, receiptScopeKey } from '../src/procedure-validation.mjs';
-import { checkResultCases, reviewCases } from '../src/result-case-review.mjs';
-import { VenueResults } from '../src/venue-results.mjs';
+import { checkResultCases, reviewCases } from '../src/records/results/result-case-review.mjs';
+import { VenueResults } from '../src/records/results/venue-results.mjs';
 
 import { setup } from './support/deliberation.mjs';
 

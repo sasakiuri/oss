@@ -7,7 +7,7 @@ import {
   reviewFiledSelection,
   reviewFiledOpeningScores,
   reviewFiledReplacement,
-} from '../src/archived-selection.mjs';
+} from '../src/records/archive/archived-selection.mjs';
 
 test('a fixed-place selection audit keeps a tie at the boundary unresolved for every ordering', () => {
   const rows = [

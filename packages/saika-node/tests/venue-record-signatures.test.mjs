@@ -8,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
 import { authorityPayloadDigest as digest } from '../src/procedure-validation.mjs';
-import { readVenueRecordKeys } from '../src/venue-record-signatures.mjs';
+import { readVenueRecordKeys } from '../src/records/results/venue-record-signatures.mjs';
 
 import { testDirectory } from './support/work-dir.mjs';
 

@@ -7,9 +7,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { canonicalWireValue as canonical, parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 
-import { runCli } from './cli.mjs';
-import { localLedgerPath } from './ledger-location.mjs';
-import { encodedKey, verificationKey } from './venue-authority-fence.mjs';
+import { runCli } from './app/cli.mjs';
+import { localLedgerPath } from './ledger/ledger-location.mjs';
+import { encodedKey, verificationKey } from './venue-sync/venue-authority-fence.mjs';
 import { ApiError, readCommand, validateRecord } from './wire.mjs';
 
 export const claimFormat = 'saika.solo.simulator-claim.v1';

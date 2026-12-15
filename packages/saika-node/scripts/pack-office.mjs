@@ -101,7 +101,7 @@ try {
     bundleDependencies: true,
     files: ['packages', 'distribution.json', 'LICENSE'],
   });
-  const { officeProtocol } = await import(pathToFileURL(join(stage, nodePath, 'src/office-protocol.mjs')));
+  const { officeProtocol } = await import(pathToFileURL(join(stage, nodePath, 'src/app/office-protocol.mjs')));
   await writeJson(join(stage, 'distribution.json'), {
     officeProtocolSha256: officeProtocol().sha256,
     node: repo.volta.node,

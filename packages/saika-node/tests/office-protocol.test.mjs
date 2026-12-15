@@ -6,7 +6,7 @@ import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { vendorOfficeProtocol } from '../scripts/office-sdk.mjs';
-import { officeModules, officeProtocol } from '../src/office-protocol.mjs';
+import { officeModules, officeProtocol } from '../src/app/office-protocol.mjs';
 
 import { testDirectory } from './support/work-dir.mjs';
 
@@ -29,7 +29,7 @@ test('the vendored office SDK loads from portable media and its digest covers on
   const nodeSource = join(root, 'packages/saika-node/src');
   await vendorOfficeProtocol(protocolRoot, vendor);
   await mkdir(nodeSource, { recursive: true });
-  await copyFile(new URL('../src/office-protocol.mjs', import.meta.url), join(nodeSource, 'office-protocol.mjs'));
+  await copyFile(new URL('../src/app/office-protocol.mjs', import.meta.url), join(nodeSource, 'office-protocol.mjs'));
   const media = await import(pathToFileURL(join(nodeSource, 'office-protocol.mjs')));
 
   const installed = media.officeProtocol();

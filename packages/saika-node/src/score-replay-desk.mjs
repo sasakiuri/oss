@@ -5,8 +5,8 @@ import { join } from 'node:path';
 import { emitKeypressEvents } from 'node:readline';
 import { DatabaseSync } from 'node:sqlite';
 
-import { runCli } from './cli.mjs';
-import { localLedgerPath } from './ledger-location.mjs';
+import { runCli } from './app/cli.mjs';
+import { localLedgerPath } from './ledger/ledger-location.mjs';
 import { readReplay, replayRequest } from './score-replay.mjs';
 
 function context({ venueId, workspaceId, cell }) {

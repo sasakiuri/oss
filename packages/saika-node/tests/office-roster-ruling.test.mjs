@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { fixedFilingTime } from '../src/utc-instant.mjs';
+import { fixedFilingTime } from '../src/records/procedures/utc-instant.mjs';
 
 test('assess the central filing instant against the adopted boundary at the recorded precision', () => {
   const at = '2026-05-03T12:15:00.120Z';

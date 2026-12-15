@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
 import operations from '@sasakiuri/saika-protocol/v3/contracts/operation-registry.json' with { type: 'json' };
 
-import { NodeStore } from '../../src/node-store.mjs';
+import { NodeStore } from '../../src/app/node-store.mjs';
 import { authorityPayloadDigest, receiptScopeKey } from '../../src/procedure-validation.mjs';
 
 import { startTestNode } from './node-harness.mjs';

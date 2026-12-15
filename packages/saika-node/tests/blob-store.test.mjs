@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
-import { BlobStore } from '../src/blob-store.mjs';
+import { BlobStore } from '../src/records/evidence/blob-store.mjs';
 import { problem } from '../src/wire.mjs';
 
 import { workDirectory } from './support/work-dir.mjs';

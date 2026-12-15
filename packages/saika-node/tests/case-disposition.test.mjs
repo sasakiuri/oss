@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import test from 'node:test';
 
-import { canCloseDecidedCase, checkCaseWithdrawal } from '../src/case-disposition.mjs';
-import { meetCaseDispositions } from '../src/meet-case-dispositions.mjs';
+import { meetCaseDispositions } from '../src/records/archive/meet-case-dispositions.mjs';
+import { canCloseDecidedCase, checkCaseWithdrawal } from '../src/records/procedures/case-disposition.mjs';
 import { VenueStore } from '../src/venue-sync/store.mjs';
 
 import { sample, setup } from './support/deliberation.mjs';

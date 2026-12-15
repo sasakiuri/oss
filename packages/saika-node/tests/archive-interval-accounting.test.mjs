@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { inspectIntervalAccounting } from '../src/archive-interval-accounting.mjs';
+import { inspectIntervalAccounting } from '../src/records/archive/archive-interval-accounting.mjs';
 
 const freeze = {
   documentDigest: 'freeze',

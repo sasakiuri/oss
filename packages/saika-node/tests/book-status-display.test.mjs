@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 
-import { BookStatusView } from '../src/book-status-view.mjs';
+import { BookStatusView } from '../src/client/book-status-view.mjs';
 
 test('a book reader can catch up from its snapshot and sees a reset after retention or access changes', () => {
   const bookId = randomUUID();

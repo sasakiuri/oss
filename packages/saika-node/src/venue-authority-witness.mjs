@@ -3,9 +3,9 @@ import { createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify } 
 import { closeSync, openSync, readFileSync, statSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
-import { runCli } from './cli.mjs';
-import { localLedgerPath } from './ledger-location.mjs';
-import { encodedKey, fenceStatement, verificationKey } from './venue-authority-fence.mjs';
+import { runCli } from './app/cli.mjs';
+import { localLedgerPath } from './ledger/ledger-location.mjs';
+import { encodedKey, fenceStatement, verificationKey } from './venue-sync/venue-authority-fence.mjs';
 import { validateRecord } from './wire.mjs';
 
 export function operateWitness(action, filename, input) {

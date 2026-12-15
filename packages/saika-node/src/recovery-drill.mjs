@@ -5,9 +5,9 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
+import { runCli } from './app/cli.mjs';
+import { NodeStore } from './app/node-store.mjs';
 import { createArchive, restoreArchive, verifyArchive } from './archive.mjs';
-import { runCli } from './cli.mjs';
-import { NodeStore } from './node-store.mjs';
 
 async function rehearse(directory) {
   await mkdir(directory, { mode: 0o700 });
