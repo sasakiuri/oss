@@ -1,3 +1,4 @@
+import { KeyedOperationQueue } from '@/main/shared-infra/operations/KeyedOperationQueue';
 import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
 import type {
   AssessFinalCheckpointPayload,
@@ -21,6 +22,9 @@ export interface FinalControlCommandResultInput {
 }
 
 export class FinalControlService {
+  /** Retirements of one decision run one at a time, so a repeated request reads the first outcome. */
+  private readonly retirements = new KeyedOperationQueue();
+
   constructor(
     private readonly repository: IFinalControlRepository,
     private readonly competitionTypes: CompetitionTypeRegistry,
@@ -99,7 +103,11 @@ export class FinalControlService {
    * Stops the decided Lane at the decided rank and shot, then records the Lane's answer as a command result. A
    * decision whose Lane already acknowledged is returned unchanged; a voided decision commands nothing.
    */
-  async retire(input: RetireFinalControlDecisionPayload): Promise<FinalControlDecisionDto> {
+  retire(input: RetireFinalControlDecisionPayload): Promise<FinalControlDecisionDto> {
+    return this.retirements.run([input.decisionId], () => this.retireNow(input));
+  }
+
+  private async retireNow(input: RetireFinalControlDecisionPayload): Promise<FinalControlDecisionDto> {
     const decision = this.requireDecision(input.decisionId);
     if (decision.voided) throw new Error('Cannot append a command result to a voided Final decision');
     if (decision.commandCompleted) return decision;

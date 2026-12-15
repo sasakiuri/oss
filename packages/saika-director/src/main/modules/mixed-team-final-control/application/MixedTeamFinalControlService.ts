@@ -1,4 +1,5 @@
 import type { IFinalistRetirementTransport } from '@/main/modules/final-control';
+import { KeyedOperationQueue } from '@/main/shared-infra/operations/KeyedOperationQueue';
 import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
 import type {
   AssessMixedTeamFinalPayload,
@@ -21,6 +22,9 @@ export interface MixedTeamFinalCommandBatchInput {
 }
 
 export class MixedTeamFinalControlService {
+  /** Retirements of one decision run one at a time, so a repeated request reads the first outcome. */
+  private readonly retirements = new KeyedOperationQueue();
+
   constructor(
     private readonly repository: IMixedTeamFinalControlRepository,
     private readonly competitionTypes: CompetitionTypeRegistry,
@@ -93,7 +97,11 @@ export class MixedTeamFinalControlService {
    * Stops every member Lane that has not acknowledged the retirement yet and records their answers as one attempt.
    * Throws after recording when a member Lane still needs a retry. A voided decision commands nothing.
    */
-  async retire(input: RetireMixedTeamFinalDecisionPayload): Promise<MixedTeamFinalDecisionDto> {
+  retire(input: RetireMixedTeamFinalDecisionPayload): Promise<MixedTeamFinalDecisionDto> {
+    return this.retirements.run([input.decisionId], () => this.retireNow(input));
+  }
+
+  private async retireNow(input: RetireMixedTeamFinalDecisionPayload): Promise<MixedTeamFinalDecisionDto> {
     const decision = this.requireDecision(input.decisionId);
     if (decision.voided) throw new Error('Cannot append Lane results to a voided team decision');
     const incompleteLaneIds = decision.memberLaneIds.filter((laneId) => decision.latestLaneStatuses[laneId] !== 'DONE');
