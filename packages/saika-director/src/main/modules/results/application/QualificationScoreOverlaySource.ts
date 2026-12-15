@@ -38,6 +38,7 @@ export function qualificationScoreSourceDigest(result: Result): string {
   });
 }
 
+/** The filed scores with the active score overlays applied, and the source digest the overlays are bound to. */
 export function applyQualificationScoreOverlays(result: Result, history: QualificationScoreOverlayHistory) {
   const shotsX10 = result.shots.map((shot) => Math.round(shot * 10));
   const seriesScoresX10 = result.seriesScores.map((score) => Math.round(score * 10));
@@ -85,5 +86,5 @@ export function applyQualificationScoreOverlays(result: Result, history: Qualifi
     ids.push(overlay.id);
     remarks.push(overlay.publicRemark);
   }
-  return { totalScoreX10, seriesScoresX10, shotsX10, rankingShots, issues, ids, remarks };
+  return { sourceDigest, totalScoreX10, seriesScoresX10, shotsX10, rankingShots, issues, ids, remarks };
 }

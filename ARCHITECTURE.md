@@ -315,6 +315,9 @@ from it, and the operational holds, in one synchronous read transaction. Nothing
 that chain awaits, from the result readers and `EventDefinitionReader` to the board,
 so result boards, Results Book sources, Vista snapshots and the publication and
 declaration status built from one read describe the same revision without re-reading.
+Both result readers project a filed result with the steps in `ResultScoreProjection`:
+the Jury correction's shots, then the scoring decisions and a wider-scoped
+classification; each reader keeps its own ranking and revision.
 Only a Qualification result list is published; a Final is declared. `resultKindOf`
 decides from a competition type whether it files Qualification or Final results and
 whether its subjects are Mixed Team pairs. Qualification results and Vista's live

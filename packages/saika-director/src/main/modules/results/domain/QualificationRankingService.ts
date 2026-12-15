@@ -3,7 +3,7 @@ import { rankWithTies } from './rankWithTies';
 
 /** Ranks competing results with ISSF ties; unranked entries follow with rank 0. */
 export class QualificationRankingService {
-  calculateRankings(results: readonly ProjectedQualificationResult[]) {
+  calculateRankings<T extends ProjectedQualificationResult>(results: readonly T[]) {
     return [
       ...rankWithTies(
         results.filter((item) => item.isRanked),

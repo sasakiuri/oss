@@ -8,7 +8,6 @@ import {
 import {
   compareDecisionOrder,
   getActiveScoringDecisions,
-  ScoringDecisionProjector,
   type IScoringDecisionRepository,
   type ScoreDecisionProjection,
   type ScoringDecision,
@@ -21,7 +20,6 @@ import type { IFinalResultRepository } from '../domain/IFinalResultRepository';
 import { displayResultShots, type IResultDisplayReader, type ResultDisplayProjection } from './ResultDisplayProjection';
 
 import {
-  applyResultClassificationOverlay,
   noResultClassificationOverlays,
   type IResultClassificationOverlaySource,
   type ResultClassificationOverlay,
@@ -32,6 +30,7 @@ import {
   noResultScoreCorrections,
   type IResultScoreCorrectionSource,
 } from './ResultScoreCorrectionSource';
+import { eventProjectionInputs, projectDecisions, withCorrectedShots } from './ResultScoreProjection';
 import { sha256Json } from '@/main/domain/sha256Json';
 
 export interface IFinalResultsReader {
@@ -51,8 +50,6 @@ const PLACEMENT_REVIEW_ISSUE = 'Final placement must be reviewed after a score o
 
 /** Public Final read port. Source rank history stays immutable while decisions are projected for publication. */
 export class FinalResultsReader implements IFinalResultsReader, IResultDisplayReader {
-  private readonly projector = new ScoringDecisionProjector();
-
   constructor(
     private readonly events: Pick<IEventDefinitionReader, 'get'>,
     private readonly results: IFinalResultRepository,
@@ -80,26 +77,21 @@ export class FinalResultsReader implements IFinalResultsReader, IResultDisplayRe
     const stage1Shots = definition.resultFormat.stage1Shots ?? 0;
     ensureStageBoundary(declaredSeriesShotCounts, stage1Shots);
 
-    const decisionsByParticipant = new Map<string, ScoringDecision[]>();
-    for (const decision of this.decisions.findByEventId(eventId, 'FINAL')) {
-      const history = decisionsByParticipant.get(decision.participantId) ?? [];
-      history.push(decision);
-      decisionsByParticipant.set(decision.participantId, history);
-    }
-    const overlaysByParticipant = new Map(
-      this.classificationOverlays.findByEventId(eventId).map((overlay) => [overlay.participantId, overlay]),
+    const inputs = eventProjectionInputs(
+      this.decisions.findByEventId(eventId, 'FINAL'),
+      this.classificationOverlays.findByEventId(eventId),
+      (decision) => decision.participantId,
     );
 
     const candidates = sortSourceResults(this.results.findByEventId(eventId)).map((result, index) =>
-      this.projectResult(
-        result,
-        index,
-        stage1Shots,
+      this.projectResult(result, {
+        sourceRank: sourceRank(result, index),
+        stage1ShotCount: stage1Shots,
         declaredSeriesShotCounts,
-        filedResultUnitIssues(result, definition),
-        decisionsByParticipant.get(result.participantId.value) ?? [],
-        overlaysByParticipant.get(result.participantId.value),
-      ),
+        filedIssues: filedResultUnitIssues(result, definition),
+        history: inputs.decisions(result.participantId.value),
+        overlay: inputs.classification(result.participantId.value),
+      }),
     );
     const scoringRevision = calculateSnapshotRevision(
       eventId,
@@ -136,33 +128,39 @@ export class FinalResultsReader implements IFinalResultsReader, IResultDisplayRe
 
   private projectResult(
     result: FinalResult,
-    sourceIndex: number,
-    stage1ShotCount: number,
-    declaredSeriesShotCounts: readonly number[],
-    filedIssues: readonly string[],
-    history: readonly ScoringDecision[],
-    overlay: ResultClassificationOverlay | undefined,
+    {
+      sourceRank: resolvedSourceRank,
+      stage1ShotCount,
+      declaredSeriesShotCounts,
+      filedIssues,
+      history,
+      overlay,
+    }: {
+      readonly sourceRank: number;
+      readonly stage1ShotCount: number;
+      readonly declaredSeriesShotCounts: readonly number[];
+      readonly filedIssues: readonly string[];
+      readonly history: readonly ScoringDecision[];
+      readonly overlay: ResultClassificationOverlay | undefined;
+    },
   ): FinalProjectionCandidate {
     const sourceShots = [...result.stage1Shots, ...result.stage2Shots];
-    const originalShotsX10 = sourceShots.map((score) => Math.round(score * 10));
     const seriesShotCounts = getAvailableSeriesShotCounts(declaredSeriesShotCounts, sourceShots.length);
-    const correction = this.corrections.project(finalCorrectionBasis(result, seriesShotCounts));
-    const shotsX10 = correction.shots.map((shot) => shot.scoreX10);
-    const correctionDelta =
-      shotsX10.reduce((sum, score) => sum + score, 0) - originalShotsX10.reduce((sum, score) => sum + score, 0);
-    const sourceSeriesScoresX10 = sumScoresBySeries(shotsX10, seriesShotCounts);
-    const projection = applyResultClassificationOverlay(
-      this.projector.project(
-        {
-          totalScoreX10: Math.round(result.totalScore * 10) + correctionDelta,
-          seriesScoresX10: sourceSeriesScoresX10,
-          shotsX10,
-          seriesShotCounts,
-        },
-        history,
-      ),
-      overlay,
+    const basis = finalCorrectionBasis(result, seriesShotCounts);
+    const correction = this.corrections.project(basis);
+    const filedShotsX10 = basis.shots.map((shot) => shot.scoreX10);
+    // A Final's projection always takes the correction's shots; it reports a correction's issues beside them.
+    const scores = withCorrectedShots(
+      {
+        totalScoreX10: Math.round(result.totalScore * 10),
+        seriesScoresX10: sumScoresBySeries(filedShotsX10, seriesShotCounts),
+        shotsX10: filedShotsX10,
+        rankingShots: basis.shots.map((shot) => shot.ranking),
+      },
+      seriesShotCounts,
+      correction.shots,
     );
+    const projection = projectDecisions(scores, { seriesShotCounts }, history, overlay);
     const stage1SeriesCount = countCompletedSeriesAtBoundary(seriesShotCounts, stage1ShotCount);
     const stage1TotalX10 = projection.seriesScoresX10
       .slice(0, stage1SeriesCount)
@@ -179,7 +177,6 @@ export class FinalResultsReader implements IFinalResultsReader, IResultDisplayRe
     const series = held
       ? sumScoresBySeries(sourceShots, seriesShotCounts)
       : projection.seriesScoresX10.map((score) => score / 10);
-    const resolvedSourceRank = sourceRank(result, sourceIndex);
     const issues = [...filedIssues, ...projection.issues, ...correction.issues];
     const scoringRevision = calculateResultScoringRevision(
       result,
@@ -199,11 +196,7 @@ export class FinalResultsReader implements IFinalResultsReader, IResultDisplayRe
         seriesScores: series,
         status: result.status,
         rankingShots: [], // Final places come from the declared operation and placement review.
-        shots: displayResultShots(
-          projectedShots,
-          correction.shots.map((shot) => shot.ranking),
-          correction.shotOrigins,
-        ),
+        shots: displayResultShots(projectedShots, scores.rankingShots, correction.shotOrigins),
       },
       dto: {
         id: result.id.value,
