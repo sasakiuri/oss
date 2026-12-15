@@ -1,5 +1,4 @@
 import { MalfunctionScoreSheetService } from './application/MalfunctionScoreSheetService';
-import { SqliteMalfunctionScoreSheetRepository } from './infra/SqliteMalfunctionScoreSheetRepository';
 import { ElectronMalfunctionScoreSheetExporter } from './infra/ElectronMalfunctionScoreSheetExporter';
 import { defineModule } from '@/main/shared-infra/module/ModuleDefinition';
 import { qualificationMalfunctionsContract } from '@/shared/ipc/contracts';
@@ -12,7 +11,6 @@ import { ObservedQualificationMalfunctionSignalSource } from './infra/ObservedQu
 export const qualificationMalfunctionsModule = defineModule({
   name: 'qualificationMalfunctions',
   deps: [
-    'database',
     'eventBus',
     'ipcRouter',
     'competitionTypeRegistry',
@@ -20,9 +18,9 @@ export const qualificationMalfunctionsModule = defineModule({
     'eventRepository',
     'participantRepository',
     'qualificationMalfunctionRepository',
+    'malfunctionScoreSheetRepository',
   ],
   register({
-    database,
     eventBus,
     ipcRouter,
     competitionTypeRegistry,
@@ -30,11 +28,12 @@ export const qualificationMalfunctionsModule = defineModule({
     eventRepository,
     participantRepository,
     qualificationMalfunctionRepository: repository,
+    malfunctionScoreSheetRepository,
   }) {
     const signals = new ObservedQualificationMalfunctionSignalSource();
     const scoreSheets = new MalfunctionScoreSheetService(
       repository,
-      new SqliteMalfunctionScoreSheetRepository(database),
+      malfunctionScoreSheetRepository,
       new ElectronMalfunctionScoreSheetExporter(),
     );
     const service = new QualificationMalfunctionService(
