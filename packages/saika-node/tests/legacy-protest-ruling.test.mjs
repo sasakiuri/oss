@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
-import { exportLegacyRuling } from '../src/archive.mjs';
+import { exportLegacyRuling } from '../src/records/archive/legacy-protest-ruling.mjs';
 
 import { testDirectory } from './support/work-dir.mjs';
 
