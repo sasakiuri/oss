@@ -6,7 +6,7 @@ import { hasTable } from '../../ledger/ledger-transaction.mjs';
 import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs';
 import { resolveIssuedProcedure } from '../../rule-manifest.mjs';
 import { requireValue, resourceRef, validateRecord } from '../../wire.mjs';
-import { procedureRecord } from '../cases/procedure-records.mjs';
+import { appliedReceipt, procedureRecord } from '../cases/procedure-records.mjs';
 import { scheduledChanges } from '../office/scheduled-runs.mjs';
 
 import { checkCaseEffect } from './appeal-jurisdiction.mjs';
@@ -229,20 +229,17 @@ function applyLocalProcedure(
     );
   if (!confirming) {
     requireValue(request.status === 'APPLIED', 'APPLICATION_STATUS_UNAVAILABLE', 422);
-    const receipt = validateRecord('ApplicationReceipt', {
-      decisionId,
-      decisionRevision,
-      proposalDigest,
-      targetSetDigest,
-      effectId: effect.effectId,
-      targetId: target.targetId,
-      ownerNodeId,
-      ownerEpoch,
-      applicationRevision: '1',
-      resultingRevision,
-      status: 'APPLIED',
-      evidenceRefs: request.evidenceRefs,
-    });
+    const receipt = validateRecord(
+      'ApplicationReceipt',
+      appliedReceipt(decision, {
+        effectId: effect.effectId,
+        targetId: target.targetId,
+        ownerNodeId,
+        ownerEpoch,
+        resultingRevision,
+        evidenceRefs: request.evidenceRefs,
+      }),
+    );
     requireValue(isDeepStrictEqual(request, receipt), 'APPLICATION_RECEIPT_MISMATCH');
     if (entry) {
       requireValue(!finality || current.admissibility === effect.payload.status, 'APPLICATION_HEAD_STALE');

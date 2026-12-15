@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { authorityPayloadDigest as digest, receiptScopeKey } from '../../procedure-validation.mjs';
 import { resolveIssuedRemedy } from '../../rule-manifest.mjs';
 import { requireValue, resourceRef, validateRecord } from '../../wire.mjs';
+import { appliedReceipt } from '../cases/procedure-records.mjs';
 
 import {
   assignedCase,
@@ -73,20 +74,17 @@ export function applyReconsideration({
       'TARGET_OWNER_MANDATE_REQUIRED',
       403,
     );
-    const expected = validateRecord('ApplicationReceipt', {
-      decisionId,
-      decisionRevision,
-      proposalDigest: proposal.proposalDigest,
-      targetSetDigest,
-      effectId: effect.effectId,
-      targetId: source.caseId,
-      ownerNodeId: target.ownerNodeId,
-      ownerEpoch: target.ownerEpoch,
-      applicationRevision: '1',
-      status: 'APPLIED',
-      resultingRevision: resultRevision,
-      evidenceRefs: receipt.evidenceRefs,
-    });
+    const expected = validateRecord(
+      'ApplicationReceipt',
+      appliedReceipt(decision, {
+        effectId: effect.effectId,
+        targetId: source.caseId,
+        ownerNodeId: target.ownerNodeId,
+        ownerEpoch: target.ownerEpoch,
+        resultingRevision: resultRevision,
+        evidenceRefs: receipt.evidenceRefs,
+      }),
+    );
     requireValue(isDeepStrictEqual(expected, receipt), 'APPLICATION_RECEIPT_MISMATCH');
     if (outbox.reconsiderationReceiptId) {
       requireValue(

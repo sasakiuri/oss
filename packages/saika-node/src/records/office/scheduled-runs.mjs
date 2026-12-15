@@ -3,11 +3,12 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { requireAppointment } from '../../authority-registry.mjs';
 import { hasTable } from '../../ledger/ledger-transaction.mjs';
-import { authorityPayloadDigest as digest, containsScope, receiptScopeKey } from '../../procedure-validation.mjs';
+import { containsScope, receiptScopeKey } from '../../procedure-validation.mjs';
 import { ApiError, resourceRef, validateRecord } from '../../wire.mjs';
 import { readCollectionPlan, readFiledCollection } from '../archive/archive-collection.mjs';
 import { readArchivedIssuedDecision } from '../archive/archive-issued-decision.mjs';
 import {
+  appliedReceipt,
   procedureRecord,
   recordProcedureCommand,
   saveDecisionStatus,
@@ -264,20 +265,17 @@ export class ScheduledRuns {
       this.db
         .prepare('INSERT INTO scheduled_run_postponements VALUES(?,?,?,?,?,?)')
         .run(actor.workspaceId, runId, BigInt(next.controlRevision), decisionId, cmd.commandId, JSON.stringify(next));
-    const receipt = validateRecord('ApplicationReceipt', {
-      decisionId,
-      decisionRevision: decision.decisionRevision,
-      proposalDigest: decision.proposal.proposalDigest,
-      targetSetDigest: digest(decision.proposal.affectedTargets),
-      effectId: change.effectId,
-      targetId: runId,
-      ownerNodeId: row.owner,
-      ownerEpoch: row.epoch,
-      applicationRevision: '1',
-      resultingRevision: next.controlRevision,
-      status: 'APPLIED',
-      evidenceRefs: [],
-    });
+    const receipt = validateRecord(
+      'ApplicationReceipt',
+      appliedReceipt(decision, {
+        effectId: change.effectId,
+        targetId: runId,
+        ownerNodeId: row.owner,
+        ownerEpoch: row.epoch,
+        resultingRevision: next.controlRevision,
+        evidenceRefs: [],
+      }),
+    );
     const now = new Date(this.clock()).toISOString(),
       caseId = decision.proposal.caseId;
     const recorded = { actor: actor.personId, at: now };

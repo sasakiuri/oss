@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { authorityPayloadDigest as digest, containsScope } from '../../procedure-validation.mjs';
 import { resolveIssuedRemedy } from '../../rule-manifest.mjs';
 import { requireValue, resourceRef, validateRecord } from '../../wire.mjs';
+import { appliedReceipt } from '../cases/procedure-records.mjs';
 
 import {
   assignedCase,
@@ -90,20 +91,17 @@ export function reconcilePaperStay({
       403,
     );
     const next = String(BigInt(target.expectedRevision) + 1n);
-    const expected = validateRecord('ApplicationReceipt', {
-      decisionId,
-      decisionRevision,
-      proposalDigest: proposal.proposalDigest,
-      targetSetDigest: request.targetSetDigest,
-      effectId: effect.effectId,
-      targetId: target.targetId,
-      ownerNodeId: target.ownerNodeId,
-      ownerEpoch: target.ownerEpoch,
-      applicationRevision: '1',
-      status: 'APPLIED',
-      resultingRevision: next,
-      evidenceRefs: receipt.evidenceRefs,
-    });
+    const expected = validateRecord(
+      'ApplicationReceipt',
+      appliedReceipt(decision, {
+        effectId: effect.effectId,
+        targetId: target.targetId,
+        ownerNodeId: target.ownerNodeId,
+        ownerEpoch: target.ownerEpoch,
+        resultingRevision: next,
+        evidenceRefs: receipt.evidenceRefs,
+      }),
+    );
     requireValue(isDeepStrictEqual(expected, receipt) && receipt.evidenceRefs.length, 'APPLICATION_RECEIPT_MISMATCH');
     if (outbox.stayReceiptId) {
       requireValue(
