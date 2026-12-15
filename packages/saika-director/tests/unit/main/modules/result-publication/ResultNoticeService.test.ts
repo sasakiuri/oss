@@ -3,7 +3,8 @@ import { afterEach, expect, it } from 'vitest';
 import type Database from 'better-sqlite3';
 
 import { migratedDatabase } from '../../../../helpers/database';
-import { ResultNoticeRegister } from '@/main/modules/result-publication/infra/ResultNoticeRegister';
+import { ResultNoticeService } from '@/main/modules/result-publication/application/ResultNoticeService';
+import { SqliteResultNoticeRepository } from '@/main/modules/result-publication/infra/SqliteResultNoticeRepository';
 
 let db: Database.Database;
 afterEach(() => db?.close());
@@ -42,7 +43,10 @@ it('distinguishes a preliminary email and an official final posting with the sam
     JSON.stringify({ snapshotRevision: revision, postedAt: time }),
     time,
   );
-  const register = new ResultNoticeRegister(db, () => new Date('2026-09-02T00:00:00Z'));
+  const register = new ResultNoticeService(
+    new SqliteResultNoticeRepository(db),
+    () => new Date('2026-09-02T00:00:00Z'),
+  );
   const email = { ...scope, publicationId: preliminary, channel: 'EMAIL' as const, officialPosting: false };
   const board = {
     ...scope,
