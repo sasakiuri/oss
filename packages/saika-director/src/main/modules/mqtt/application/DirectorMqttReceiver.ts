@@ -105,14 +105,18 @@ const isCompetitionLaneStateTopic = (
   parsed: CompetitionScopedTopic,
 ): parsed is ParsedMqttTopicOf<CompetitionLaneStateKind> => Object.hasOwn(COMPETITION_LANE_STATE_TOPICS, parsed.kind);
 
-interface DirectorMqttReceiverCallbacks extends Pick<
+/** Observations the receiver hands on unchanged; the coordinator passes its own callbacks. */
+type ReceiverObservations = Pick<
   DirectorMqttCallbacks,
   | 'onCompetitionShootOffShotObserved'
   | 'onQualificationRecoveryStateObserved'
   | 'onQualificationRecoveryShotObserved'
   | 'onShotObservationEvidenceObserved'
   | 'onPendingObservation'
-> {
+>;
+
+interface DirectorMqttReceiverCallbacks {
+  readonly observations: ReceiverObservations;
   isRegisteredEvidenceSource?: (competitionId: string, laneId: string) => boolean;
   onHardwareState: (state: HardwareStatePayload) => void;
   onCompetitionState: (state: CompetitionStatePayload) => void;
@@ -173,7 +177,7 @@ export class DirectorMqttReceiver {
       case 'laneHardwareObservation': {
         const evidence = this.parsePayload(ShotObservationEvidencePayloadSchema, payload, 'shot observation evidence');
         if (!evidence || evidence.laneId !== parsed.laneId || evidence.competition !== null) return;
-        this.callbacks.onShotObservationEvidenceObserved?.(evidence, payload.toString('utf8'));
+        this.callbacks.observations.onShotObservationEvidenceObserved?.(evidence, payload.toString('utf8'));
         return;
       }
       case 'laneCommandAcknowledgement':
@@ -200,7 +204,7 @@ export class DirectorMqttReceiver {
       case 'competitionShootOffShot': {
         const shot = this.parsePayload(CompetitionShootOffShotPayloadSchema, payload, 'competition shoot-off shot');
         if (!shot || shot.competitionId !== competitionId || shot.laneId !== parsed.laneId) return;
-        this.callbacks.onCompetitionShootOffShotObserved?.(shot, payload.toString('utf8'));
+        this.callbacks.observations.onCompetitionShootOffShotObserved?.(shot, payload.toString('utf8'));
         return;
       }
       case 'laneCompetitionState':
@@ -217,14 +221,15 @@ export class DirectorMqttReceiver {
           COMPETITION_LANE_STATE_TOPICS.qualificationRecoveryState,
           parsed,
           payload,
-          (state) => this.callbacks.onQualificationRecoveryStateObserved?.(state, payload.toString('utf8')),
+          (state) =>
+            this.callbacks.observations.onQualificationRecoveryStateObserved?.(state, payload.toString('utf8')),
         );
         return;
       case 'qualificationRecoveryShot': {
         const shot = this.parsePayload(QualificationRecoveryShotPayloadSchema, payload, 'Qualification recovery shot');
         const { laneId } = parsed;
         if (!shot || !laneId || shot.laneId !== laneId || shot.competitionId !== competitionId) return;
-        this.callbacks.onQualificationRecoveryShotObserved?.(shot, payload.toString('utf8'));
+        this.callbacks.observations.onQualificationRecoveryShotObserved?.(shot, payload.toString('utf8'));
         this.callbacks.onCompetitionLaneUpdate(
           shot.competitionId,
           laneId,
@@ -275,7 +280,7 @@ export class DirectorMqttReceiver {
     const decoded = ShotObservationEvidencePayloadSchema.safeParse(value);
     if (decoded.success) {
       if (decoded.data.laneId === laneId && decoded.data.competition?.competitionId === competitionId)
-        this.callbacks.onShotObservationEvidenceObserved?.(decoded.data, bytes.toString('utf8'));
+        this.callbacks.observations.onShotObservationEvidenceObserved?.(decoded.data, bytes.toString('utf8'));
       return;
     }
     if (value !== undefined) this.callbacks.onDebugLog('Unrecognized shot observation evidence');
@@ -287,7 +292,7 @@ export class DirectorMqttReceiver {
     if (header?.competition?.competitionId !== undefined && header.competition.competitionId !== competitionId) return;
     const scopedDocument = header?.laneId === laneId && header.competition?.competitionId === competitionId;
     if (!scopedDocument && !this.callbacks.isRegisteredEvidenceSource?.(competitionId, laneId)) return;
-    this.callbacks.onPendingObservation?.({
+    this.callbacks.observations.onPendingObservation?.({
       competitionId,
       laneId,
       sessionId: id.safeParse(header?.sessionId).data ?? null,

@@ -16,8 +16,7 @@ function setup() {
     onCompetitionShot: vi.fn(),
     onAcknowledgement: vi.fn(),
     onDebugLog: vi.fn(),
-    onShotObservationEvidenceObserved: vi.fn(),
-    onPendingObservation: vi.fn(),
+    observations: { onShotObservationEvidenceObserved: vi.fn(), onPendingObservation: vi.fn() },
   };
   return { callbacks, receiver: new DirectorMqttReceiver(callbacks) };
 }
@@ -56,19 +55,19 @@ describe('DirectorMqttReceiver', () => {
     );
     const topic = `saika/competition/${competitionId}/lane/${laneId}/observation`;
     receiver.handleMessage(topic, original);
-    expect(callbacks.onPendingObservation).toHaveBeenCalledExactlyOnceWith({
+    expect(callbacks.observations.onPendingObservation).toHaveBeenCalledExactlyOnceWith({
       competitionId,
       laneId,
       sessionId: competitionId,
       reason: 'UNKNOWN_FORMAT',
       bytes: original,
     });
-    expect(callbacks.onShotObservationEvidenceObserved).not.toHaveBeenCalled();
+    expect(callbacks.observations.onShotObservationEvidenceObserved).not.toHaveBeenCalled();
     receiver.handleMessage(
       topic,
       buffer({ evidenceVersion: 2, laneId: competitionId, competition: { competitionId, phase: 'FINISHED' } }),
     );
-    expect(callbacks.onPendingObservation).toHaveBeenCalledTimes(1);
+    expect(callbacks.observations.onPendingObservation).toHaveBeenCalledTimes(1);
   });
 
   it('separates an undecodable document on a registered route from documents with no known source', () => {
@@ -80,14 +79,14 @@ describe('DirectorMqttReceiver', () => {
     const bytes = Buffer.from('incomplete archived document');
     receiver.handleMessage(`saika/competition/${competitionId}/lane/${competitionId}/observation`, bytes);
     receiver.handleMessage(`saika/competition/${competitionId}/lane/${laneId}/observation`, bytes);
-    expect(callbacks.onPendingObservation).toHaveBeenCalledExactlyOnceWith({
+    expect(callbacks.observations.onPendingObservation).toHaveBeenCalledExactlyOnceWith({
       competitionId,
       laneId,
       sessionId: null,
       reason: 'UNREADABLE_RECORD',
       bytes,
     });
-    expect(callbacks.onShotObservationEvidenceObserved).not.toHaveBeenCalled();
+    expect(callbacks.observations.onShotObservationEvidenceObserved).not.toHaveBeenCalled();
   });
 
   it('validates both Lane and competition identity before projecting an assignment', () => {
@@ -182,10 +181,12 @@ describe('DirectorMqttReceiver topic routing', () => {
       onCompetitionShot: record('onCompetitionShot'),
       onAcknowledgement: record('onAcknowledgement'),
       onDebugLog: record('onDebugLog'),
-      onCompetitionShootOffShotObserved: record('onCompetitionShootOffShotObserved'),
-      onQualificationRecoveryStateObserved: record('onQualificationRecoveryStateObserved'),
-      onQualificationRecoveryShotObserved: record('onQualificationRecoveryShotObserved'),
-      onShotObservationEvidenceObserved: record('onShotObservationEvidenceObserved'),
+      observations: {
+        onCompetitionShootOffShotObserved: record('onCompetitionShootOffShotObserved'),
+        onQualificationRecoveryStateObserved: record('onQualificationRecoveryStateObserved'),
+        onQualificationRecoveryShotObserved: record('onQualificationRecoveryShotObserved'),
+        onShotObservationEvidenceObserved: record('onShotObservationEvidenceObserved'),
+      },
     });
     return { calls, receiver };
   }
