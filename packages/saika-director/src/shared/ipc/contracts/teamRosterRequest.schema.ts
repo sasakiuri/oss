@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type * as v3 from '@sasakiuri/saika-protocol/v3';
 import { z } from 'zod';
-import { participantEntryStatusSchema } from './championship.contract';
+import { participantEntryStatusSchema, PARTICIPANT_GENDERS } from './championship.contract';
 import { readsWire, wireValues } from './wire.schema';
 
 const text = z.string().trim().min(1);
@@ -13,7 +13,7 @@ const member = z.object({
   familyName: z.string(),
   teamName: z.string().nullable(),
   nationCode: z.string().nullable(),
-  gender: z.enum(['F', 'M', 'X', 'UNSPECIFIED']),
+  gender: z.enum(PARTICIPANT_GENDERS),
   entryStatus: participantEntryStatusSchema,
 });
 export const teamRosterBasis = teamRosterTarget.extend({

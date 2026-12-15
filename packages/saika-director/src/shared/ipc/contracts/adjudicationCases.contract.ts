@@ -10,20 +10,19 @@ import {
   rosterRequestInput,
   rosterRequestPreview,
 } from './teamRosterRequest.schema';
+import { CASE_ENTRY_TYPES } from './caseEntry.schema';
 
-const uuid = z.string().uuid();
-const category = z.enum([
-  'SCORING',
-  'RANGE_INCIDENT',
+export const ADJUDICATION_LINK_RELATIONS = [
+  'SOURCE',
+  'EVIDENCE',
+  'DECISION',
+  'REPORT',
   'PROTEST',
-  'MALFUNCTION',
-  'TARGET_FAILURE',
-  'COMMAND_ERROR',
-  'FINAL',
-  'OTHER',
-]);
-const entryType = z.enum(['NOTE', 'REFERRED', 'RESOLVED', 'REOPENED', 'CLOSED', 'VOID']);
-const artifactType = z.enum([
+  'RECOVERY',
+  'RELATED',
+] as const;
+
+export const ADJUDICATION_ARTIFACT_TYPES = [
   'SCORING_DECISION',
   'RANGE_INCIDENT_REPORT',
   'PROTEST',
@@ -32,8 +31,24 @@ const artifactType = z.enum([
   'FINAL_OPERATION',
   'FINAL_RECOVERY',
   'OTHER',
-]);
-const relation = z.enum(['SOURCE', 'EVIDENCE', 'DECISION', 'REPORT', 'PROTEST', 'RECOVERY', 'RELATED']);
+] as const;
+
+export const ADJUDICATION_CASE_CATEGORIES = [
+  'SCORING',
+  'RANGE_INCIDENT',
+  'PROTEST',
+  'MALFUNCTION',
+  'TARGET_FAILURE',
+  'COMMAND_ERROR',
+  'FINAL',
+  'OTHER',
+] as const;
+
+const uuid = z.string().uuid();
+const category = z.enum(ADJUDICATION_CASE_CATEGORIES);
+const entryType = z.enum(CASE_ENTRY_TYPES);
+const artifactType = z.enum(ADJUDICATION_ARTIFACT_TYPES);
+const relation = z.enum(ADJUDICATION_LINK_RELATIONS);
 
 const entry = z.object({
   id: uuid,

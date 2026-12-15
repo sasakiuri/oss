@@ -1,15 +1,32 @@
 import { z } from 'zod';
 
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
+import { PARTICIPANT_ENTRY_STATUSES } from './championship.contract';
+
+export const ATHLETE_IDENTITY_LINK_BASES = ['ISSF_ID', 'MANUAL'] as const;
+
+export const ATHLETE_IDENTITY_LINK_ENTRY_TYPES = ['LINKED', 'UNLINKED'] as const;
+
+export const SANCTION_DECISION_TYPES = ['IMPOSED', 'REVOKED'] as const;
+
+export const SANCTION_AUTHORIZATION_MODES = ['MANUAL_ATTESTATION', 'AUTHENTICATED_SESSION'] as const;
+
+export const SANCTION_OFFICIAL_ROLES = ['JURY_MEMBER', 'EQUIPMENT_CONTROL_JURY', 'ANTI_DOPING_AUTHORITY'] as const;
+
+export const SANCTION_AUTHORITY_BASES = ['JURY_MAJORITY', 'POST_COMPETITION_CHECK', 'ANTI_DOPING_DECISION'] as const;
+
+export const SANCTION_SCOPES = ['EVENT', 'CHAMPIONSHIP'] as const;
+
+export const CLASSIFICATION_CODES = ['DSQ', 'DQB', 'AD_DSQ'] as const;
 
 const uuid = z.string().uuid();
-const linkBasis = z.enum(['ISSF_ID', 'MANUAL']);
-const classificationCode = z.enum(['DSQ', 'DQB', 'AD_DSQ']);
-const sanctionScope = z.enum(['EVENT', 'CHAMPIONSHIP']);
-const authorityBasis = z.enum(['JURY_MAJORITY', 'POST_COMPETITION_CHECK', 'ANTI_DOPING_DECISION']);
-const officialRole = z.enum(['JURY_MEMBER', 'EQUIPMENT_CONTROL_JURY', 'ANTI_DOPING_AUTHORITY']);
-const authorizationMode = z.enum(['MANUAL_ATTESTATION', 'AUTHENTICATED_SESSION']);
-const entryStatus = z.enum(['COMPETING', 'RPO', 'MQS', 'OOC', 'DNS', 'DNF', 'DSQ', 'DQB']);
+const linkBasis = z.enum(ATHLETE_IDENTITY_LINK_BASES);
+const classificationCode = z.enum(CLASSIFICATION_CODES);
+const sanctionScope = z.enum(SANCTION_SCOPES);
+const authorityBasis = z.enum(SANCTION_AUTHORITY_BASES);
+const officialRole = z.enum(SANCTION_OFFICIAL_ROLES);
+const authorizationMode = z.enum(SANCTION_AUTHORIZATION_MODES);
+const entryStatus = z.enum(PARTICIPANT_ENTRY_STATUSES);
 
 const championshipScope = z.object({ championshipId: uuid });
 
@@ -41,7 +58,7 @@ const identityLink = z.object({
   eventNameSnapshot: z.string(),
   playerNameSnapshot: z.string(),
   issfIdSnapshot: z.string().nullable(),
-  entryType: z.enum(['LINKED', 'UNLINKED']),
+  entryType: z.enum(ATHLETE_IDENTITY_LINK_ENTRY_TYPES),
   linkBasis,
   statement: z.string(),
   officialName: z.string(),
@@ -54,7 +71,7 @@ const sanctionDecision = z.object({
   id: uuid,
   athleteIdentityId: uuid,
   sourceEventId: uuid,
-  decisionType: z.enum(['IMPOSED', 'REVOKED']),
+  decisionType: z.enum(SANCTION_DECISION_TYPES),
   classificationCode,
   scope: sanctionScope,
   authorityBasis,

@@ -6,6 +6,7 @@ import { wireCounter } from './wire.schema';
 import { participantEntryStatusSchema } from './championship.contract';
 import { resultNoticeOperations } from './resultNotice.schema';
 import { resultScopeSchema } from './resultScope.schema';
+import { CLASSIFICATION_CODES } from './athleteSanctions.contract';
 
 const uuidSchema = z.string().uuid();
 const revisionSchema = z.string().regex(/^[a-f0-9]{64}$/);
@@ -43,7 +44,7 @@ export const publicationRowsSchema = z.array(
     playerName: z.string(),
     affiliation: z.string(),
     totalScore: z.number().nonnegative(),
-    classificationCode: z.enum(['DSQ', 'DQB', 'AD_DSQ']).nullable(),
+    classificationCode: z.enum(CLASSIFICATION_CODES).nullable(),
   }),
 );
 

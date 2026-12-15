@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { OPERATIONAL_MODES } from '../ipc/contracts/operationalSettings.schema';
 
 export const MqttBrokerUrlSchema = z
   .string()
@@ -51,11 +52,11 @@ export const AppConfigSchema = z.object({
   'mqtt.director.id': z.string().min(1).default('saika-director'),
   'mqtt.commandTimeoutMs': z.coerce.number().int().min(100).max(60_000).default(10_000),
   'mqtt.startDelayMs': z.coerce.number().int().min(0).max(30_000).default(3_000),
-  'timingEvidence.mode': z.enum(['DISABLED', 'ADVISORY', 'REQUIRED']).default('DISABLED'),
-  'clockQuality.mode': z.enum(['DISABLED', 'ADVISORY', 'REQUIRED']).default('ADVISORY'),
-  'timedTargetReadiness.windowEnforcement': z.enum(['DISABLED', 'ADVISORY', 'REQUIRED']).default('ADVISORY'),
-  'timedTargetReadiness.boundedShotTiming': z.enum(['DISABLED', 'ADVISORY', 'REQUIRED']).default('ADVISORY'),
-  'timedTargetReadiness.physicalSignals': z.enum(['DISABLED', 'ADVISORY', 'REQUIRED']).default('ADVISORY'),
+  'timingEvidence.mode': z.enum(OPERATIONAL_MODES).default('DISABLED'),
+  'clockQuality.mode': z.enum(OPERATIONAL_MODES).default('ADVISORY'),
+  'timedTargetReadiness.windowEnforcement': z.enum(OPERATIONAL_MODES).default('ADVISORY'),
+  'timedTargetReadiness.boundedShotTiming': z.enum(OPERATIONAL_MODES).default('ADVISORY'),
+  'timedTargetReadiness.physicalSignals': z.enum(OPERATIONAL_MODES).default('ADVISORY'),
   'clockQuality.maxAbsoluteOffsetMilliseconds': z.coerce.number().int().positive().default(250),
   'clockQuality.maxUncertaintyMilliseconds': z.coerce.number().int().positive().default(100),
   'clockQuality.maxSampleAgeMilliseconds': z.coerce.number().int().positive().default(300_000),

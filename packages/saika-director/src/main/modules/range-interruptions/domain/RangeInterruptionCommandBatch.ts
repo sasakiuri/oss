@@ -1,6 +1,6 @@
 import { requiredText, validDate } from '@/main/domain/guards';
+import { RANGE_COMMAND_OPERATIONS } from '@/shared/ipc/contracts/rangeInterruptions.contract';
 
-export const RANGE_COMMAND_OPERATIONS = ['PAUSE', 'RESUME', 'MATCH_RESUME'] as const;
 export type RangeCommandOperation = (typeof RANGE_COMMAND_OPERATIONS)[number];
 
 export interface RangeCommandLaneOutcome {

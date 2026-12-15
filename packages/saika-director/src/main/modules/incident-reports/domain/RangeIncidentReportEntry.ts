@@ -1,15 +1,8 @@
 import { requiredText } from '@/main/domain/guards';
-
-export const INCIDENT_REPORT_OFFICIAL_ROLES = [
-  'RANGE_OFFICER',
-  'COMPETITION_JURY_MEMBER',
-  'RTS_OFFICER',
-  'RTS_JURY_MEMBER',
-  'RANKING_TECHNICAL_OFFICER',
-  'OTHER_OFFICIAL',
-] as const;
-
-export const INCIDENT_REPORT_ENTRY_TYPES = ['SIGNATURE', 'FORWARDED', 'NOTE', 'VOID'] as const;
+import {
+  INCIDENT_REPORT_OFFICIAL_ROLES,
+  INCIDENT_REPORT_ENTRY_TYPES,
+} from '@/shared/ipc/contracts/incidentReports.contract';
 
 export type IncidentReportOfficialRole = (typeof INCIDENT_REPORT_OFFICIAL_ROLES)[number];
 export type IncidentReportEntryType = (typeof INCIDENT_REPORT_ENTRY_TYPES)[number];

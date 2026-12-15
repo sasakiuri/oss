@@ -1,13 +1,14 @@
 import { requiredText, optionalText, validDate } from '@/main/domain/guards';
+import {
+  CLASSIFICATION_CODES,
+  SANCTION_SCOPES,
+  SANCTION_AUTHORITY_BASES,
+  SANCTION_OFFICIAL_ROLES,
+  SANCTION_AUTHORIZATION_MODES,
+  SANCTION_DECISION_TYPES,
+} from '@/shared/ipc/contracts/athleteSanctions.contract';
 
-export const SANCTION_CLASSIFICATION_CODES = ['DSQ', 'DQB', 'AD_DSQ'] as const;
-export const SANCTION_SCOPES = ['EVENT', 'CHAMPIONSHIP'] as const;
-export const SANCTION_AUTHORITY_BASES = ['JURY_MAJORITY', 'POST_COMPETITION_CHECK', 'ANTI_DOPING_DECISION'] as const;
-export const SANCTION_OFFICIAL_ROLES = ['JURY_MEMBER', 'EQUIPMENT_CONTROL_JURY', 'ANTI_DOPING_AUTHORITY'] as const;
-export const SANCTION_AUTHORIZATION_MODES = ['MANUAL_ATTESTATION', 'AUTHENTICATED_SESSION'] as const;
-export const SANCTION_DECISION_TYPES = ['IMPOSED', 'REVOKED'] as const;
-
-export type SanctionClassificationCode = (typeof SANCTION_CLASSIFICATION_CODES)[number];
+export type SanctionClassificationCode = (typeof CLASSIFICATION_CODES)[number];
 export type SanctionScope = (typeof SANCTION_SCOPES)[number];
 export type SanctionAuthorityBasis = (typeof SANCTION_AUTHORITY_BASES)[number];
 export type SanctionOfficialRole = (typeof SANCTION_OFFICIAL_ROLES)[number];
@@ -175,7 +176,7 @@ function assertSanctionShape(
   scope: SanctionScope,
   authorization: SanctionAuthorization,
 ): void {
-  if (!SANCTION_CLASSIFICATION_CODES.includes(code)) throw new Error('classificationCode is invalid');
+  if (!CLASSIFICATION_CODES.includes(code)) throw new Error('classificationCode is invalid');
   if (!SANCTION_SCOPES.includes(scope)) throw new Error('scope is invalid');
   if (code === 'DSQ' && scope !== 'EVENT') throw new Error('DSQ must apply to every phase of one event');
   if (code !== 'DSQ' && scope !== 'CHAMPIONSHIP') {

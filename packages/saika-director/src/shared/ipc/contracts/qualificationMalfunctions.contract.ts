@@ -3,11 +3,15 @@ import { z } from 'zod';
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 import { RulePackIdentitySchema } from '@sasakiuri/saika-protocol/CompetitionState';
 
-const uuid = z.string().uuid();
-const reportSource = z.enum(['LANE_SIGNAL', 'DIRECTOR_MANUAL']);
-const claimMode = z.enum(['CLAIM', 'DOCUMENTATION_ONLY']);
-const officialRole = z.enum(['RANGE_OFFICER', 'CRO', 'JURY_MEMBER', 'RTS_OFFICER', 'TECHNICAL_OFFICER']);
-const entryType = z.enum([
+export const QUALIFICATION_MALFUNCTION_REMEDIES = [
+  'CONTINUE_WITHIN_ORIGINAL_TIME',
+  'REPEAT_FULL_SERIES',
+  'COMPLETE_REMAINING_SHOTS',
+  'SCORE_UNFIRED_AS_MISS',
+  'NO_FURTHER_ACTION',
+] as const;
+
+export const QUALIFICATION_MALFUNCTION_ENTRY_TYPES = [
   'NOTE',
   'INSPECTION_RECORDED',
   'CLASSIFIED',
@@ -20,15 +24,27 @@ const entryType = z.enum([
   'SCORE_REOPENED',
   'COMPLETED',
   'VOID',
-]);
+] as const;
+
+export const QUALIFICATION_MALFUNCTION_OFFICIAL_ROLES = [
+  'RANGE_OFFICER',
+  'CRO',
+  'JURY_MEMBER',
+  'RTS_OFFICER',
+  'TECHNICAL_OFFICER',
+] as const;
+
+export const QUALIFICATION_MALFUNCTION_CLAIM_MODES = ['CLAIM', 'DOCUMENTATION_ONLY'] as const;
+
+export const QUALIFICATION_MALFUNCTION_REPORT_SOURCES = ['LANE_SIGNAL', 'DIRECTOR_MANUAL'] as const;
+
+const uuid = z.string().uuid();
+const reportSource = z.enum(QUALIFICATION_MALFUNCTION_REPORT_SOURCES);
+const claimMode = z.enum(QUALIFICATION_MALFUNCTION_CLAIM_MODES);
+const officialRole = z.enum(QUALIFICATION_MALFUNCTION_OFFICIAL_ROLES);
+const entryType = z.enum(QUALIFICATION_MALFUNCTION_ENTRY_TYPES);
 const classification = z.enum(['ALLOWABLE', 'NON_ALLOWABLE']);
-const remedy = z.enum([
-  'CONTINUE_WITHIN_ORIGINAL_TIME',
-  'REPEAT_FULL_SERIES',
-  'COMPLETE_REMAINING_SHOTS',
-  'SCORE_UNFIRED_AS_MISS',
-  'NO_FURTHER_ACTION',
-]);
+const remedy = z.enum(QUALIFICATION_MALFUNCTION_REMEDIES);
 const status = z.enum([
   'OPEN',
   'INSPECTED',

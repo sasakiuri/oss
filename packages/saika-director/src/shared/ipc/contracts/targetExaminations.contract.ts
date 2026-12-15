@@ -9,8 +9,7 @@ import {
   refineUniqueCaseScopes,
 } from './caseScope.schema';
 
-const uuidSchema = z.string().uuid();
-const issueKindSchema = z.enum([
+export const TARGET_EXAMINATION_ISSUE_KINDS = [
   'SIGHTING_COMPLAINT',
   'NO_SHOT_INDICATION',
   'UNEXPECTED_ZERO',
@@ -19,8 +18,19 @@ const issueKindSchema = z.enum([
   'SINGLE_TARGET_FAILURE',
   'RANGE_TARGET_FAILURE',
   'OTHER',
-]);
-const evidenceTypeSchema = z.enum([
+] as const;
+
+export const TARGET_EXAMINATION_ENTRY_TYPES = [
+  'NOTE',
+  'DECISION',
+  'HOLD_RELEASED',
+  'HOLD_REINSTATED',
+  'CLOSED',
+  'REOPENED',
+  'VOID',
+] as const;
+
+export const TARGET_EXAMINATION_EVIDENCE_TYPES = [
   'CONTROL_SHEET',
   'BACKING_CARD',
   'BACKING_TARGET',
@@ -31,8 +41,12 @@ const evidenceTypeSchema = z.enum([
   'EST_COMPUTER_RECORD',
   'TARGET_FACE',
   'OTHER',
-]);
-const entryTypeSchema = z.enum(['NOTE', 'DECISION', 'HOLD_RELEASED', 'HOLD_REINSTATED', 'CLOSED', 'REOPENED', 'VOID']);
+] as const;
+
+const uuidSchema = z.string().uuid();
+const issueKindSchema = z.enum(TARGET_EXAMINATION_ISSUE_KINDS);
+const evidenceTypeSchema = z.enum(TARGET_EXAMINATION_EVIDENCE_TYPES);
+const entryTypeSchema = z.enum(TARGET_EXAMINATION_ENTRY_TYPES);
 
 const TargetExaminationEvidenceDtoSchema = z.object({
   id: uuidSchema,

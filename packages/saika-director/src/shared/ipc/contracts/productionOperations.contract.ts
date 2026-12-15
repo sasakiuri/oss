@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
+import { OPERATIONAL_MODES } from './operationalSettings.schema';
 
 const action = z.enum([
   'MUSIC_PROGRAM_APPROVED',
@@ -24,7 +25,7 @@ const entry = scope.extend({
   recordedAt: z.string().datetime(),
 });
 const assessment = z.object({
-  mode: z.enum(['DISABLED', 'ADVISORY', 'REQUIRED']),
+  mode: z.enum(OPERATIONAL_MODES),
   musicRequired: z.boolean(),
   musicPlaying: z.boolean(),
   musicProgramApproved: z.boolean(),

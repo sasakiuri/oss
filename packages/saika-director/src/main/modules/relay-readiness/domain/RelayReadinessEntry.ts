@@ -1,17 +1,10 @@
 import { requiredText, optionalText } from '@/main/domain/guards';
-
-export const RELAY_READINESS_PHASES = ['RELAY', 'SIGHTING', 'MATCH'] as const;
-export const RELAY_READINESS_REQUIREMENTS = [
-  'RANGE_EQUIPMENT_READY',
-  'TARGET_MODE_CONFIRMED',
-  'BACKUP_MEMORY_READY',
-  'TARGET_WHITE_SURFACE_CLEAR',
-  'TARGET_FRAME_MARKS_INDICATED',
-  'CONTROL_SHEET_RENEWED',
-  'BACKING_MATERIAL_CLEAR',
-] as const;
-export const RELAY_READINESS_STATES = ['CONFIRMED', 'REVOKED'] as const;
-export const RELAY_READINESS_SOURCES = ['MANUAL', 'LANE_REPORTED', 'IMPORT'] as const;
+import {
+  RELAY_READINESS_PHASES,
+  RELAY_READINESS_REQUIREMENTS,
+  RELAY_READINESS_STATES,
+  RELAY_READINESS_SOURCES,
+} from '@/shared/ipc/contracts/relayReadiness.contract';
 
 export type RelayReadinessPhase = (typeof RELAY_READINESS_PHASES)[number];
 export type RelayReadinessOperationalPhase = Exclude<RelayReadinessPhase, 'RELAY'>;

@@ -1,9 +1,11 @@
 import { z } from 'zod';
 
+export const CASE_SCOPE_TYPES = ['COMPETITION', 'EVENT'] as const;
+
 const uuidSchema = z.string().uuid();
 
 /** The kind of record a case is linked to. */
-export const caseScopeTypeSchema = z.enum(['COMPETITION', 'EVENT']);
+export const caseScopeTypeSchema = z.enum(CASE_SCOPE_TYPES);
 
 /** One competition or event link of a case. */
 export const caseScopeDtoSchema = z.object({
