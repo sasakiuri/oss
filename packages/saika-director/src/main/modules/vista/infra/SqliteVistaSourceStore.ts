@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 import type Database from 'better-sqlite3';
 
+import type { ResultScope } from '@/shared/ipc/contracts';
+
 import type { SavedSource } from '../application/VistaSourceModel';
 import type {
   IVistaSourceStore,
@@ -92,8 +94,8 @@ export class SqliteVistaSourceStore implements IVistaSourceStore {
       { event_type: string } | undefined;
   }
 
-  resultLinks(eventId: string, final: boolean): VistaLinkedResult[] {
-    if (final)
+  resultLinks(eventId: string, scope: ResultScope): VistaLinkedResult[] {
+    if (scope === 'FINAL')
       return this.db
         .prepare(
           'SELECT id, participant_id, source_competition_id, NULL source_lane_id, 1 relay_number FROM final_results WHERE event_id = ?',

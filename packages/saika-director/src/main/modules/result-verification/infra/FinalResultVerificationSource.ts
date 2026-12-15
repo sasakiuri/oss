@@ -2,7 +2,7 @@ import { GetEventByIdToken } from '@/main/modules/championship';
 import type { IFinalResultsReader } from '@/main/modules/results';
 import type { IMixedTeamFinalResultRepository, MixedTeamFinalResultRecord } from '@/main/modules/team-results';
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
-import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
+import { resultKindOf, type CompetitionTypeRegistry } from '@/shared/competitionTypes';
 import type { FinalRankedResultDto } from '@/shared/ipc/contracts';
 
 import type {
@@ -34,11 +34,12 @@ export class FinalResultVerificationSource implements IResultVerificationSource 
       throw new Error('An event cannot publish both individual and Mixed Team Final result sets');
     }
 
-    const isMixed = definition.teamFormat === 'MIXED_PAIR';
+    const kind = resultKindOf(definition);
+    const isMixed = kind.unit === 'MIXED_TEAM';
     const results = isMixed ? mixedResults.map(toMixedTeamResult) : individualSnapshot.results.map(toIndividualResult);
     const configuredChecks = isMixed ? policy.topTeamResults : policy.topIndividualResults;
     const issues: string[] = [];
-    if (definition.config.name !== 'Final') issues.push('The event is not configured as a Final');
+    if (kind.scope !== 'FINAL') issues.push('The event is not configured as a Final');
     if (isMixed && individualSnapshot.results.length > 0) {
       issues.push('Individual Final results are present for a Mixed Team event');
     }

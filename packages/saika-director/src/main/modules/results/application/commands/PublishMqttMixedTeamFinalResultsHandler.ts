@@ -7,7 +7,7 @@ import type {
   MixedTeamFinalResultRecord,
 } from '@/main/modules/team-results';
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
-import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
+import { resultKindOf, type CompetitionTypeRegistry } from '@/shared/competitionTypes';
 import type { LaneScorePayload } from '@sasakiuri/saika-protocol/LaneScore';
 
 import { expectedScoreMode, flattenShots, sumShots } from './laneScoreSnapshot';
@@ -48,7 +48,8 @@ export class PublishMqttMixedTeamFinalResultsHandler {
     }
 
     const definition = this.competitionTypes.get(command.competitionTypeId);
-    if (definition.config.name !== 'Final' || definition.teamFormat !== 'MIXED_PAIR') {
+    const kind = resultKindOf(definition);
+    if (kind.scope !== 'FINAL' || kind.unit !== 'MIXED_TEAM') {
       return failure(`${definition.id} is not a Mixed Team Final`);
     }
     const expectedTeamCount = (definition.config.maxParticipants ?? 0) / 2;

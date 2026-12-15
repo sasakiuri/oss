@@ -3,7 +3,7 @@ import { VISTA_PROTOCOL_VERSION, type VistaIdentity } from '@sasakiuri/saika-pro
 
 import type { ResultBoardSnapshotDto, ResultScope } from '@/shared/ipc/contracts';
 
-import { directorVistaDefinition, vistaDigest } from './directorVistaDefinition';
+import { directorVistaDefinition, vistaDigest, vistaResultScope } from './directorVistaDefinition';
 import type { VistaSnapshotProjector } from './VistaSnapshotProjector';
 import type { VistaSourceHistory } from './VistaSourceHistory';
 import {
@@ -32,7 +32,7 @@ export class VistaSnapshotAssembler {
     private readonly recorder: VistaSourceRecorder,
     private readonly boards: DirectorVistaBoards,
     private readonly identity: VistaIdentity,
-    private readonly projectResults?: (eventId: string, final: boolean) => Promise<DirectorVistaResultProjection[]>,
+    private readonly projectResults?: (eventId: string, scope: ResultScope) => Promise<DirectorVistaResultProjection[]>,
   ) {}
 
   /** Retries if any local result, evidence, assignment or publication changed across an async board read. */
@@ -60,16 +60,11 @@ export class VistaSnapshotAssembler {
       }
       const board =
         source.eventId && source.frozenShotIds === null
-          ? await this.boards.getSnapshot(
-              source.eventId,
-              source.competition.roundName === 'Final' || source.competition.competitionTypeId.endsWith('_FINAL')
-                ? 'FINAL'
-                : 'QUALIFICATION',
-            )
+          ? await this.boards.getSnapshot(source.eventId, vistaResultScope(source.competition.competitionTypeId))
           : null;
       const resultProjections =
         board?.results.length && source.eventId && this.projectResults
-          ? await this.projectResults(source.eventId, board.resultScope === 'FINAL')
+          ? await this.projectResults(source.eventId, board.resultScope)
           : [];
       if (boundary !== this.boundary()) continue;
       const { participants, shootOffActive } = this.projector.projectParticipants(source);

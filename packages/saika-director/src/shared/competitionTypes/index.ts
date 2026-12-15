@@ -26,6 +26,7 @@ export {
   getSeriesIndexForShot,
   sumScoresBySeries,
 } from './ScoringSeriesLayout';
+export { resultKindOf, type ResultKind } from './resultKind';
 export { IssfStandardStrategy } from './strategies/IssfStandardStrategy';
 export {
   competitionTypeFromRulePack,

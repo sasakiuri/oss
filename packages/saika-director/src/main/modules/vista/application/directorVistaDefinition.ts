@@ -4,6 +4,7 @@ import { canonicalJson } from '@sasakiuri/saika-rules';
 import { VISTA_EVENT_CODES, VistaDefinitionSchema, type VistaDefinition } from '@sasakiuri/saika-protocol/Vista';
 import type { CompetitionStatePayload } from '@sasakiuri/saika-protocol/CompetitionState';
 import type { CompetitionTypeDefinition, CompetitionTypeRegistry } from '@/shared/competitionTypes';
+import type { ResultScope } from '@/shared/ipc/contracts';
 import { builtinCompetitionTypeDefinitions } from '@/shared/competitionTypes/builtinCompetitionTypes';
 import { BR60S } from '@/shared/competitionTypes/definitions/BR60S';
 import { BP60 } from '@/shared/competitionTypes/definitions/BP60';
@@ -26,6 +27,14 @@ const standardDefinitions = new Map<string, CompetitionTypeDefinition>([
     .filter((definition) => rulePackEventCodes.includes(definition.id))
     .map((definition) => [definition.id, definition] as const),
 ]);
+
+/**
+ * The result list a Vista subject shows. Vista event codes name their Final with `_FINAL`, and each standard
+ * definition with that suffix is a Final (resultKindOf), so the code alone decides it.
+ */
+export function vistaResultScope(competitionTypeId: string): ResultScope {
+  return competitionTypeId.endsWith('_FINAL') ? 'FINAL' : 'QUALIFICATION';
+}
 
 /** Frozen source geometry follows Lane's documented TargetScoringProfile values. */
 export function directorVistaDefinition(
