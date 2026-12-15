@@ -2,7 +2,7 @@
 // @ts-check
 import { isDeepStrictEqual } from 'node:util';
 
-import { isAdoptedRuleRef } from '../../procedure-validation.mjs';
+import { citesAdoptedRule } from '../../procedure-validation.mjs';
 import { resolveIssuedProcedure } from '../../rule-manifest.mjs';
 
 import { readArchivedIssuedDecision } from './archive-issued-decision.mjs';
@@ -18,8 +18,7 @@ export function readPublicRuling(db, { workspaceId, meetId }, decisionId) {
   const rule = policy.publicExtractRule;
   if (
     !rule ||
-    !isAdoptedRuleRef(manifest, rule) ||
-    !policy.ruleRefs.some((ref) => isDeepStrictEqual(ref, rule)) ||
+    !citesAdoptedRule(manifest, policy, rule) ||
     !proposal.ruleRefs.some((ref) => isDeepStrictEqual(ref, rule))
   )
     throw new Error('Public extract is not authorized by the issued procedure');
