@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 // Decision proposals: drafting a proposal or verifying an external decision, and the advice it needs.
 import { isDeepStrictEqual } from 'node:util';
 

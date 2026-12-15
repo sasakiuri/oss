@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 // Reading procedure records and the case desk: which records an official may read, and the actions the desk
 // offers on a case.
 import { requireAppointment } from '../../authority-registry.mjs';
@@ -123,6 +124,7 @@ export function procedureResource(store, w, actor, kind, id, revision) {
 
 export function routeOptions(store, w, actor, current) {
   const id = current.caseId;
+  /** @type {Record<string, any>} */
   const actions = { routePolicyIds: [] };
   let policies;
   if (current.caseKind === 'APPEAL') {
@@ -197,6 +199,7 @@ export function caseDesk(store, w, actor, id) {
       )
       .get(w, id, BigInt(reviewedRevision));
   const rehearing = current.remandDecisionId && filedRemand(store.db, w, id);
+  /** @type {Record<string, any>} */
   const actions = {
     ...(rehearing && {
       rehearingOrder: {
@@ -320,6 +323,7 @@ export function readRecord(store, w, actor, kind, id, revision) {
   requireValue(store.available && publicKinds.includes(kind), 'NOT_FOUND', 404);
   requireValue(revision === undefined || kind === 'panels' || kind === 'advancements', 'INVALID_REVISION', 422);
   if (kind === 'individual-reviews') return individualReview(store, w, actor, id);
+  /** @type {any} */
   const item =
     kind === 'cases'
       ? { caseId: id }

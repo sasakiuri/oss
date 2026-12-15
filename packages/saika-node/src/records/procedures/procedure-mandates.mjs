@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 // An official's appointments in a case's scope and the mandate they give for a procedure function.
 import { containsScope } from '../../procedure-validation.mjs';
 import { effectiveAppointment } from '../authority/delegations.mjs';

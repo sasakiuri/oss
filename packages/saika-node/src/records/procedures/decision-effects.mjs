@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 // The decision effects this Node applies, one entry each, for the phases after drafting: whether an issued
 // proposal's targets are still the ones it was drafted on, what the decision outbox records for its application,
 // how the application is recorded and confirmed, and whether the decided case may close. Drafting checks the kinds

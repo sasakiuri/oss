@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 // The case record a panel hears: the frozen evidence cut and the panel's constitution.
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
@@ -33,7 +34,7 @@ export function freezeCaseRecord(store, c) {
       ),
     'EVIDENCE_LIST_INCOMPLETE',
   );
-  const material = [current, ...entries.map((e) => JSON.parse(Buffer.from(e.record_bytes)))];
+  const material = [current, ...entries.map((e) => JSON.parse(Buffer.from(e.record_bytes).toString()))];
   verifyTranslationSources(store, w, ctx.owner, current, entries, material);
   for (const item of material) {
     const refs = [

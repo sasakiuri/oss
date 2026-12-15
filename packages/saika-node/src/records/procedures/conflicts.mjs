@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 // Conflict declarations of appointed officials and their resolution.
 import { containsScope } from '../../procedure-validation.mjs';
 import { requireValue, resourceRef } from '../../wire.mjs';

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { hasTable, writeTransaction } from '../../ledger/ledger-transaction.mjs';
 import { requireValue } from '../../wire.mjs';
 
@@ -23,6 +24,18 @@ export class DeliberationStore {
    * @type {Map<string, any[]> | undefined}
    */
   appointments;
+  /** @type {any} */ db;
+  /** @type {any} */ entries;
+  /** @type {any} */ blobs;
+  /** @type {any} */ resolvePolicy;
+  /** @type {any} */ scheduledRuns;
+  /** @type {any} */ venueResults;
+  /** @type {any} */ exhibitionClocks;
+  /** @type {boolean} */ readOnly;
+  /** @type {string | undefined} */ ownerNodeId;
+  /** @type {string | undefined} */ ownerEpoch;
+  /** @type {() => number} */ clock;
+  /** @type {boolean} */ available;
 
   constructor(
     db,
