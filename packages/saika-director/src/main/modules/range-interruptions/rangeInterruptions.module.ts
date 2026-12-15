@@ -51,8 +51,11 @@ export const rangeInterruptionsModule = defineModule({
       lane: (input) => commandBus.execute(LaneInterruptionCommandToken, input),
       range: (input) => commandBus.execute(RangeInterruptionCommandToken, input),
     });
-    eventBus.on('QualificationRecoveryStateObserved', (event) => executionService.observeState(event.state));
-    eventBus.on('QualificationRecoveryShotObserved', (event) => executionService.observeShot(event.shot));
+    // Observing from registration on keeps the recovery states and shots MQTT delivers when it starts.
+    const unsubscribe = [
+      eventBus.on('QualificationRecoveryStateObserved', (event) => executionService.observeState(event.state)),
+      eventBus.on('QualificationRecoveryShotObserved', (event) => executionService.observeShot(event.shot)),
+    ];
     ipcRouter.register(rangeInterruptionsContract, {
       listAll: () => service.listAll(),
       listByScope: (scope) => service.listByScope(scope),
@@ -81,5 +84,17 @@ export const rangeInterruptionsModule = defineModule({
         return service.getById(input.caseId);
       },
     });
+    return {
+      lifecycle: [
+        {
+          name: 'QualificationRecoveryObservations',
+          start: () => Promise.resolve(),
+          stop: () => {
+            for (const stop of unsubscribe) stop();
+            return Promise.resolve();
+          },
+        },
+      ],
+    };
   },
 });
