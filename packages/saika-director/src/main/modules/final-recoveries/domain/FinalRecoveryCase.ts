@@ -1,5 +1,5 @@
 import type { FinalRecoveryAllowanceSubject } from './FinalRecoveryAuthorizationPolicy';
-import { requiredText, optionalText, validDate } from '@/main/domain/guards';
+import { optionalNonNegativeInteger, optionalText, requiredText, validDate } from '@/main/domain/guards';
 import {
   FINAL_RECOVERY_PROCEDURE_PROFILES,
   FINAL_RECOVERY_INCIDENT_TYPES,
@@ -193,12 +193,6 @@ export function finalRecoveryStatus(entries: readonly FinalRecoveryEntry[]): Fin
     }
   }
   return status;
-}
-
-function optionalNonNegativeInteger(value: number | null | undefined, name: string): number | null {
-  if (value === undefined || value === null) return null;
-  if (!Number.isInteger(value) || value < 0) throw new Error(`${name} must be a non-negative integer`);
-  return value;
 }
 
 function normalizeSubject(

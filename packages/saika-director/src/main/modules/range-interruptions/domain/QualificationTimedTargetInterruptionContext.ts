@@ -1,4 +1,5 @@
-import { requiredText } from '@/main/domain/guards';
+import { deepFreeze, jsonCopy } from '@/main/domain/freeze';
+import { nonNegativeInteger, positiveInteger, requiredText } from '@/main/domain/guards';
 import type { CompetitionTypeDefinition } from '@/shared/competitionTypes';
 import type { CreateRangeInterruptionCasePayload } from '@/shared/ipc/contracts';
 import {
@@ -88,7 +89,7 @@ export function qualificationTimedTargetContextFor(
 export function createQualificationTimedTargetInterruptionContext(
   input: QualificationTimedTargetInterruptionContext,
 ): QualificationTimedTargetInterruptionContext {
-  const value = clone(input);
+  const value = jsonCopy(input);
   requiredText(value.competitionTypeId, 'competitionTypeId');
   requiredText(value.stageId, 'stageId');
   nonNegativeInteger(value.stageIndex, 'stageIndex');
@@ -122,24 +123,4 @@ export function createQualificationTimedTargetInterruptionContext(
     seriesComplete: value.seriesComplete,
   });
   return deepFreeze(value);
-}
-
-function clone<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value)) as T;
-}
-
-function deepFreeze<T>(value: T): T {
-  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
-    Object.freeze(value);
-    for (const nested of Object.values(value)) deepFreeze(nested);
-  }
-  return value;
-}
-
-function positiveInteger(value: number, name: string): void {
-  if (!Number.isInteger(value) || value <= 0) throw new Error(`${name} must be a positive integer`);
-}
-
-function nonNegativeInteger(value: number, name: string): void {
-  if (!Number.isInteger(value) || value < 0) throw new Error(`${name} must be a non-negative integer`);
 }

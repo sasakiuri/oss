@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3';
 
+import { appendKeyedEvent } from '@/main/infrastructure/database/appendKeyedEvent';
 import { selectGroupedBy } from '@/main/infrastructure/database/selectGroupedBy';
 import type { IQualificationRecoveryExecutionRepository } from '../domain/IQualificationRecoveryExecutionRepository';
 import {
@@ -82,33 +83,21 @@ export class SqliteQualificationRecoveryExecutionRepository implements IQualific
 
   appendEvent(event: QualificationRecoveryExecutionEvent): void {
     const value = createQualificationRecoveryExecutionEvent(event);
-    const payloadJson = JSON.stringify(value.payload);
-    const result = this.db
-      .prepare(
-        `INSERT OR IGNORE INTO qualification_recovery_execution_events (
-           id, event_key, run_id, event_type, payload_json, occurred_at, recorded_at
-         ) VALUES (@id, @eventKey, @runId, @type, @payloadJson, @occurredAt, @recordedAt)`,
-      )
-      .run({
-        ...value,
-        payloadJson,
+    appendKeyedEvent(
+      this.db,
+      'qualification_recovery_execution_events',
+      'run_id',
+      {
+        id: value.id,
+        eventKey: value.eventKey,
+        parentId: value.runId,
+        type: value.type,
+        payloadJson: JSON.stringify(value.payload),
         occurredAt: value.occurredAt.toISOString(),
         recordedAt: value.recordedAt.toISOString(),
-      });
-    if (result.changes > 0) return;
-
-    const existing = this.db
-      .prepare('SELECT * FROM qualification_recovery_execution_events WHERE event_key = ?')
-      .get(value.eventKey) as EventRow | undefined;
-    if (
-      !existing ||
-      existing.run_id !== value.runId ||
-      existing.event_type !== value.type ||
-      existing.payload_json !== payloadJson ||
-      existing.occurred_at !== value.occurredAt.toISOString()
-    ) {
-      throw new Error(`Qualification recovery event key ${value.eventKey} was reused with different evidence`);
-    }
+      },
+      `Qualification recovery event key ${value.eventKey} was reused with different evidence`,
+    );
   }
 
   findByRunId(runId: string): QualificationRecoveryExecutionRecord | null {
