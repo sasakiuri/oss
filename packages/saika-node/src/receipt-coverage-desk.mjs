@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: MIT
-import { parseArgs } from 'node:util';
-
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
-import { runCli } from './app/cli.mjs';
+import { readAction, runCli } from './app/cli.mjs';
 import { checkEnrollment, openOfficeClient, readLocalRecord } from './client/office-client.mjs';
 import { authorityPayloadDigest, receiptScopeKey } from './procedure-validation.mjs';
 import { readCommand, validateRecord } from './wire.mjs';
@@ -86,31 +84,16 @@ export async function receiptCoverageDesk(action, options) {
 }
 
 runCli(import.meta.url, async () => {
-  const { values, positionals } = parseArgs({
-    allowPositionals: true,
-    options: Object.fromEntries(
-      ['registrar', 'scope', 'command', 'coverage', 'preparer', 'scope-id'].map((k) => [k, { type: 'string' }]),
-    ),
-  });
-  const [action] = positionals;
-  const candidate = action === 'candidate';
-  const selected = {
-    inputs: 'scope',
-    confirm: 'command',
-    review: 'coverage',
-    candidate: values.command ? 'command' : 'scope-id',
-  }[action];
-  if (
-    positionals.length !== 1 ||
-    !selected ||
-    !values[candidate ? 'preparer' : 'registrar'] ||
-    !values[selected] ||
-    Object.keys(values).length !== 2
-  )
-    throw new Error(
-      'Use --registrar FILE with inputs --scope FILE, confirm --command FILE, or review --coverage ID. For candidate use --preparer FILE with --scope-id ID or --command FILE.',
-    );
+  const { action, values } = readAction(
+    {
+      inputs: ['registrar', 'scope'],
+      confirm: ['registrar', 'command'],
+      review: ['registrar', 'coverage'],
+      candidate: ['preparer', 'scope-id|command'],
+    },
+    'Use --registrar FILE with inputs --scope FILE, confirm --command FILE, or review --coverage ID. For candidate use --preparer FILE with --scope-id ID or --command FILE.',
+  );
   const result = await receiptCoverageDesk(action, values);
   console.log(JSON.stringify(result, null, 2));
-  if (candidate && result.blockers.length) process.exitCode = 2;
+  if (action === 'candidate' && result.blockers.length) process.exitCode = 2;
 });
