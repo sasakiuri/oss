@@ -229,7 +229,8 @@ Pass a v3 JSON command to `simulator-registry.mjs submit REGISTRY command.json`.
 For each returned `packet`, save just that object and submit the file through
 `solo.mjs submit personal packet.json`. Send the full output of
 `solo.mjs receipt personal RECEIPT_ID` back to the registrar, who runs
-`simulator-registry.mjs receive REGISTRY receipt.json`. If a reply goes missing,
+`simulator-registry.mjs receive REGISTRY receipt.json`. Both files must be regular local
+JSON files of at most 256 KiB. If a reply goes missing,
 use `query REGISTRY COMMAND_ID` to request a signed reading. Submit the original
 command again to redeliver a pending change. Use `inspect REGISTRY` to see the
 current state. A recovery hold requires reconciling both copies.
