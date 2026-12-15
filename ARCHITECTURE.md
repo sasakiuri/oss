@@ -307,6 +307,10 @@ sandboxed preload scripts. Every window denies new windows and navigation away
 from its page. Lane and Vista apply `protectWindow` from `saika-platform`, which
 also refuses webviews and permission requests. Renderer code accesses local services through the declared IPC bridge.
 
+Lane and Director write uncaught main-process failures to their log files. Lane
+records them with `recordCrashes` from `saika-platform` and keeps Electron's
+error dialog; Director logs them, shows its own error and exits.
+
 Lane's domain errors carry a code, message, severity, and metadata.
 `ErrorCatalog` creates errors from shared definitions. `toIpcError` from
 `saika-ipc` serializes errors at the process boundary in Lane and Director:

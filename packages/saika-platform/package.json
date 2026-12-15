@@ -8,6 +8,7 @@
   "exports": {
     "./files": "./src/replaceFile.ts",
     "./publication-window": "./src/publicationWindow.ts",
+    "./record-crashes": "./src/recordCrashes.ts",
     "./serial-queue": "./src/SerialQueue.ts",
     "./window": "./src/protectWindow.ts"
   },
