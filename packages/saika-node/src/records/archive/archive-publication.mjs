@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+// Reads an issued publication on a verified archive snapshot (archive.mjs verify and compare-rules) or on the live
+// ledger (selection withdrawal and advancement).
 import { createHash, createPublicKey } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
@@ -66,7 +68,8 @@ function readRules(db, r, cut, dependencies) {
       bundles.push({ id: bundle.bundleId, revision: bundle.revision, digest: bundle.bundleDigest });
       blobs.content(r.workspace, row.principal, manifest.calculationBundleDigest, manifest.scope);
       for (const ref of manifest.documents) {
-        // inspectDatabase verified all blob chunks. Resolve each reference under its original custodian and scope.
+        // The blob store serves only verified originals (an archive's are also rehashed by inspectArchive). Resolve each
+        // reference under its original custodian and scope.
         blobs.content(r.workspace, row.principal, ref.documentDigest, manifest.scope);
       }
       return { ...dep, procedureBundleDigest: bundle.bundleDigest, documents: manifest.documents };
@@ -122,7 +125,8 @@ function readSources(db, r, cut) {
   });
 }
 
-// The caller opens the archive in immutable, query-only mode and verifies its original blobs.
+// The caller opens a verified archive snapshot or the live ledger; either way the stored originals it reads are
+// verified uploads.
 export function readIssuedPublication(db, identity, publicationId) {
   const r = db
     .prepare(

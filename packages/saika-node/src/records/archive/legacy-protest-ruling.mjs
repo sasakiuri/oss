@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // @ts-check
+// Reads a closed legacy Director database copy, not a Node ledger.
 import { createReadStream, createWriteStream } from 'node:fs';
 import { lstat, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';

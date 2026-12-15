@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // @ts-check
+// Pure range reconciliation, used on archive snapshots and live venue sequences.
 
 /** Reconcile the closed interval without enumerating potentially absent 64-bit sequence numbers. */
 export function archiveRecoveryRequest(seal, sourceInstanceId, observed) {

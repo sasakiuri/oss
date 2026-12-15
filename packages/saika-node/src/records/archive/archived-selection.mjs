@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// Pure selection reviews of issued ranks, used on archive snapshots and in live selection commands.
 
 export function reviewFiledSelection(rows, places, selected) {
   const entries = new Map();

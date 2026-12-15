@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// Runs on a verified archive snapshot (archive.mjs eligibility-reviews).
 import { isDeepStrictEqual } from 'node:util';
 
 import { containsScope } from '../../procedure-validation.mjs';

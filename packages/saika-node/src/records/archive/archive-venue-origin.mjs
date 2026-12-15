@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+// Runs on verified archive snapshots (archive.mjs compare-origin) and on a ledger opened read-only for venue
+// recovery.
 import { createHash } from 'node:crypto';
 
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
