@@ -2,11 +2,10 @@ import type { BookAwardReviewInput } from '@/shared/ipc/contracts/bookAwardRevie
 import { createHash } from 'node:crypto';
 import { basename } from 'node:path';
 
-import { optionalText, requiredText } from '@/main/domain/guards';
+import { requiredText } from '@/main/domain/guards';
 import type { ArchiveFileGateway } from '@/main/modules/operational-archives';
 import type { IOfficialSigningPolicy, OfficialSigningRequest } from '@/main/modules/official-signing';
 import type {
-  ResultScope,
   WithdrawBookInput,
   RecordBookCorrectionNoticeInput,
   RecordBookAwardInput,
@@ -20,26 +19,16 @@ import {
   type ResultsBookExportResult,
 } from './IResultsBookDocumentExporter';
 import type { ChampionshipOfficials } from './ChampionshipOfficials';
+import type { RecordClaimService } from './RecordClaimService';
 import { publicResultsBookContent } from '../domain/publicResultsBookContent';
 import type { IResultsBookRepository } from '../domain/IResultsBookRepository';
-import type {
-  IResultsBookSource,
-  RecordClaim,
-  RecordClaimEntry,
-  ResultsBookFinalization,
-  ResultsBookVersion,
-} from '../domain/ResultsBookModels';
+import type { IResultsBookSource, ResultsBookFinalization, ResultsBookVersion } from '../domain/ResultsBookModels';
 import {
   activeChampionshipOfficials,
-  assertRecordCode,
-  assertRecordTransition,
   isJuryChair,
   isResultsBookCertifier,
-  recordClaimStatus,
   requiredResultsBookSigners,
   signerAppointmentsCurrent,
-  type RecordCode,
-  type RecordResultBasis,
 } from '../domain/ResultsBookPolicy';
 
 interface BookCertificationInput {
@@ -53,7 +42,8 @@ export class ResultsBookService {
   constructor(
     private readonly repository: IResultsBookRepository,
     private readonly officials: Pick<ChampionshipOfficials, 'entries' | 'active'>,
-    private readonly source: IResultsBookSource,
+    private readonly claims: Pick<RecordClaimService, 'forBook'>,
+    private readonly source: Pick<IResultsBookSource, 'build'>,
     private readonly files: ArchiveFileGateway,
     private readonly documentExporter: IResultsBookDocumentExporter,
     private readonly signing: IOfficialSigningPolicy,
@@ -61,109 +51,12 @@ export class ResultsBookService {
     private readonly now: () => Date = () => new Date(),
   ) {}
 
-  createRecordClaim(input: {
-    championshipId: string;
-    resultId: string;
-    resultScope: ResultScope;
-    code: RecordCode;
-    resultBasis: RecordResultBasis;
-    benchmarkScoreX10: number;
-    olympicGamesConfirmed: boolean;
-    claimedBy: string;
-    achievedAt: string;
-  }): void {
-    const source = this.source
-      .eligibleRecordResults(input.championshipId)
-      .find((result) => result.resultId === input.resultId && result.resultScope === input.resultScope);
-    if (!source) throw new Error('The selected result is not an officially published result for this championship');
-    if (source.entryStatus !== 'COMPETING') {
-      throw new Error(`${source.entryStatus} entries cannot establish ISSF records`);
-    }
-    if (source.subjectKind === 'TEAM' && source.members?.length !== 3) {
-      throw new Error('A three-member Team record source must preserve all three member results');
-    }
-    assertRecordCode({
-      code: input.code,
-      resultScope: input.resultScope,
-      resultBasis: input.resultBasis,
-      scoreX10: source.scoreX10,
-      benchmarkScoreX10: input.benchmarkScoreX10,
-      olympicGamesConfirmed: input.olympicGamesConfirmed,
-    });
-    const existingClaims = this.repository.findRecordClaims(input.championshipId);
-    const existingEntries = this.repository.findRecordClaimEntries(existingClaims.map((claim) => claim.id));
-    const duplicate = existingClaims.find(
-      (claim) =>
-        claim.source.resultId === source.resultId &&
-        claim.source.resultScope === source.resultScope &&
-        claim.source.snapshotRevision === source.snapshotRevision &&
-        claim.code === input.code &&
-        recordClaimStatus(existingEntries.get(claim.id) ?? []) !== 'VOID',
-    );
-    if (duplicate) {
-      throw new Error('A non-void claim already exists for this record code and Official result revision');
-    }
-    this.repository.appendRecordClaim({
-      id: crypto.randomUUID(),
-      championshipId: input.championshipId,
-      source,
-      code: input.code,
-      resultBasis: input.resultBasis,
-      benchmarkScoreX10: input.benchmarkScoreX10,
-      ruleReference: recordRule(input.code),
-      claimedBy: requiredText(input.claimedBy, 'claimedBy'),
-      achievedAt: validDate(input.achievedAt, 'achievedAt'),
-      createdAt: this.now(),
-    });
-  }
-
-  appendRecordClaimEntry(input: {
-    championshipId: string;
-    claimId: string;
-    type: RecordClaimEntry['type'];
-    statement: string;
-    officialName: string;
-    appointmentId?: string;
-    reference?: string;
-  }): void {
-    const claim = this.repository.findRecordClaimById(input.claimId);
-    if (!claim || claim.championshipId !== input.championshipId) throw new Error('Record claim not found');
-    const entries = this.repository.findRecordClaimEntries([claim.id]).get(claim.id) ?? [];
-    const status = recordClaimStatus(entries);
-    assertRecordTransition(status, input.type);
-    if (input.type === 'TD_CONFIRMED') {
-      const appointment = this.officials.active(input.championshipId).find((entry) => entry.id === input.appointmentId);
-      if (!appointment || appointment.role !== 'TECHNICAL_DELEGATE') {
-        throw new Error('An active Technical Delegate appointment must confirm the record report');
-      }
-      if (appointment.officialName !== input.officialName.trim()) {
-        throw new Error('The confirming name must match the selected Technical Delegate appointment');
-      }
-    }
-    if (input.type === 'TECHNICAL_COMMITTEE_VERIFIED' && !input.reference?.trim()) {
-      throw new Error('ISSF Technical Committee verification requires a reference');
-    }
-    if (input.type === 'VOID' && status === 'VERIFIED' && !input.reference?.trim()) {
-      throw new Error('Voiding a verified record claim requires a formal correction or withdrawal reference');
-    }
-    this.repository.appendRecordClaimEntry({
-      id: crypto.randomUUID(),
-      claimId: claim.id,
-      type: input.type,
-      statement: requiredText(input.statement, 'statement'),
-      officialName: requiredText(input.officialName, 'officialName'),
-      appointmentId: optionalText(input.appointmentId),
-      reference: optionalText(input.reference),
-      recordedAt: this.now(),
-    });
-  }
-
   generateBook(championshipId: string, createdBy: string): void {
     const id = crypto.randomUUID();
     this.repository.reserveBook(id, championshipId, requiredText(createdBy, 'createdBy'), this.now());
     const officialEntries = this.officials.entries(championshipId);
     const officials = activeChampionshipOfficials(officialEntries);
-    const { verified: claims, unresolved } = this.classifyBookClaims(championshipId);
+    const { verified: claims, unresolved } = this.claims.forBook(championshipId);
     const built = this.source.build(championshipId, officialEntries, claims);
     const requiredSigners = requiredResultsBookSigners(
       officials.map((entry) => ({
@@ -307,7 +200,7 @@ export class ResultsBookService {
     const missing = book.requiredSigners.filter((signer) => !signed.has(signer.appointmentId));
     if (missing.length > 0)
       throw new Error(`Missing certification signatures: ${missing.map((item) => item.officialName).join(', ')}`);
-    const claims = this.classifyBookClaims(input.championshipId);
+    const claims = this.claims.forBook(input.championshipId);
     if (claims.unresolved.length > 0) {
       throw new Error('Resolve all open record claims before certifying the Results Book');
     }
@@ -534,38 +427,11 @@ export class ResultsBookService {
     };
   }
 
-  private classifyBookClaims(championshipId: string): {
-    verified: RecordClaim[];
-    unresolved: Array<{ claim: RecordClaim; status: ReturnType<typeof recordClaimStatus> }>;
-  } {
-    const claims = this.repository.findRecordClaims(championshipId);
-    const entries = this.repository.findRecordClaimEntries(claims.map((claim) => claim.id));
-    const classified = claims.map((claim) => ({
-      claim,
-      status: recordClaimStatus(entries.get(claim.id) ?? []),
-    }));
-    return {
-      verified: classified.filter((item) => item.status === 'VERIFIED').map((item) => item.claim),
-      unresolved: classified.filter(
-        (item) => item.status === 'DRAFT' || item.status === 'TD_CONFIRMED' || item.status === 'SUBMITTED',
-      ),
-    };
-  }
-
   private requireBook(bookId: string, championshipId: string): ResultsBookVersion {
     const book = this.repository.findBookById(bookId);
     if (!book || book.championshipId !== championshipId) throw new Error('Results Book not found');
     return book;
   }
-}
-
-function recordRule(code: RecordCode): string {
-  if (['OR', 'EOR', 'QOR', 'EQOR'].includes(code)) return 'ISSF 3.10.2.1, 6.14.9.1, 6.14.9.4, Annex R';
-  if (['QWR', 'EQWR', 'QWRJ', 'EQWRJ'].includes(code)) {
-    return 'ISSF 3.10.2.3, 6.14.9.3, 6.14.9.4, Annex R';
-  }
-  if (['WRJ', 'EWRJ'].includes(code)) return 'ISSF 3.10.2.2, 6.14.9.2, 6.14.9.4, Annex R';
-  return 'ISSF 3.10.2.2, 6.14.9, 6.14.9.4, Annex R';
 }
 
 function validDate(value: string, name: string): Date {
