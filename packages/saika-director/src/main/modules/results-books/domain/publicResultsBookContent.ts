@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: MIT
+import type { ResultsBookContentV1 } from './composeResultsBook';
+
 type Row = Record<string, unknown>;
+/** Field names of a content section's items; a renamed content field fails the type check here. */
+type Keys<T> = readonly (keyof T & string)[];
+type Item<K extends keyof ResultsBookContentV1> = ResultsBookContentV1[K] extends readonly (infer T)[] ? T : never;
+type FinalResultRow = Item<'finalResults'>['results'][number];
 
 function row(value: unknown): Row {
   return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Row) : {};
@@ -29,24 +35,32 @@ function strings(value: unknown): string[] {
 export function publicResultsBookContent(snapshot: unknown) {
   const source = row(snapshot);
   return {
-    ...fields(source, ['format', 'formatVersion', 'ruleReference', 'nameFormat', 'eventOrderBasis']),
+    ...fields(source, [
+      'format',
+      'formatVersion',
+      'ruleReference',
+      'nameFormat',
+      'eventOrderBasis',
+    ] satisfies Keys<ResultsBookContentV1>),
     championship: fields(source.championship, ['id', 'name', 'date', 'venue']),
     tableOfContents: strings(source.tableOfContents),
     resultsCertification: { requiredRoles: strings(row(source.resultsCertification).requiredRoles) },
     competitionOfficials: list(source.competitionOfficials, (official) =>
-      fields(official, ['role', 'officialName', 'organization']),
+      fields(official, ['role', 'officialName', 'organization'] satisfies Keys<Item<'competitionOfficials'>>),
     ),
     entriesByCountry: list(source.entriesByCountry, (entry) =>
-      fields(entry, ['nationCode', 'athleteCount', 'entryCount']),
+      fields(entry, ['nationCode', 'athleteCount', 'entryCount'] satisfies Keys<Item<'entriesByCountry'>>),
     ),
     competitionSchedule: list(source.competitionSchedule, (event) =>
-      fields(event, ['eventId', 'eventName', 'eventType', 'scheduledStartAt']),
+      fields(event, ['eventId', 'eventName', 'eventType', 'scheduledStartAt'] satisfies Keys<
+        Item<'competitionSchedule'>
+      >),
     ),
     medallistsByName: list(source.medallistsByName, (entry) =>
-      fields(entry, ['eventId', 'eventName', 'medal', 'name', 'nationCode']),
+      fields(entry, ['eventId', 'eventName', 'medal', 'name', 'nationCode'] satisfies Keys<Item<'medallistsByName'>>),
     ),
     medalsByCountry: list(source.medalsByCountry, (entry) =>
-      fields(entry, ['nationCode', 'gold', 'silver', 'bronze', 'total']),
+      fields(entry, ['nationCode', 'gold', 'silver', 'bronze', 'total'] satisfies Keys<Item<'medalsByCountry'>>),
     ),
     newAndEqualledRecords: list(source.newAndEqualledRecords, (record) => ({
       ...fields(record, [
@@ -59,8 +73,12 @@ export function publicResultsBookContent(snapshot: unknown) {
         'scoreX10',
         'achievedAt',
         'officialResultRevision',
-      ]),
-      members: list(record.members, (member) => fields(member, ['playerName', 'familyName', 'nationCode', 'scoreX10'])),
+      ] satisfies Keys<Item<'newAndEqualledRecords'>>),
+      members: list(record.members, (member) =>
+        fields(member, ['playerName', 'familyName', 'nationCode', 'scoreX10'] satisfies Keys<
+          Item<'newAndEqualledRecords'>['members'][number]
+        >),
+      ),
     })),
     finalResults: list(source.finalResults, (event) => ({
       ...fields(event, [
@@ -73,7 +91,7 @@ export function publicResultsBookContent(snapshot: unknown) {
         'snapshotRevision',
         'officialPublicationRevision',
         'publicationCurrent',
-      ]),
+      ] satisfies Keys<Item<'finalResults'>>),
       results: list(event.results, (result) =>
         fields(result, [
           'rank',
@@ -90,7 +108,7 @@ export function publicResultsBookContent(snapshot: unknown) {
           'classificationCode',
           'resultStatus',
           'remarks',
-        ]),
+        ] satisfies Keys<FinalResultRow>),
       ),
     })),
   };
