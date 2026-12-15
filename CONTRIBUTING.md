@@ -270,6 +270,15 @@ Common additions touch a fixed set of places:
   `tests/unit/main/infrastructure/database/published-migrations.json` and refresh
   `migrated-schema.txt` by running `PublishedMigrations.test.ts` with `vitest -u`.
   Never edit a published migration.
+- **Saika Node command or resource**: declare the operation in the protocol's
+  `operation-registry.json` (or the kind in `resource-registry.json`), its wire
+  schema and its OpenAPI path. In `packages/saika-node/src/roles.mjs`, add the
+  command (its handler and, if needed, preparation and result access) or the
+  resource kind (list and get) to the permission that owns it. Add a route to
+  `src/routes.mjs` only for a path other than `/commands` and
+  `/resources/{kind}/{id}`. `tests/roles.test.mjs` and `tests/routes.test.mjs`
+  check both tables against the protocol; refresh the capability snapshot for the
+  intended change.
 - **Lane target device**: add the definition to `src/shared/target/targetDevices.ts`
   and to the list in `tests/unit/shared/target/targetDevices.test.ts`. Existing
   device identifiers and aliases are saved in settings and never change.
