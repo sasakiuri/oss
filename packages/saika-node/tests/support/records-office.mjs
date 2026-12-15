@@ -2,12 +2,15 @@
 // A records office in which every implemented command is available to some permission.
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
+import { join } from 'node:path';
 
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
 import operations from '@sasakiuri/saika-protocol/v3/contracts/operation-registry.json' with { type: 'json' };
 
 import { NodeStore } from '../../src/node-store.mjs';
 import { authorityPayloadDigest, receiptScopeKey } from '../../src/procedure-validation.mjs';
+
+import { startTestNode } from './node-harness.mjs';
 
 /**
  * Adds every optional office section to `config` and opens its ledger once to register a collection plan
@@ -61,8 +64,10 @@ export function prepareRecordsOffice(config) {
   });
   const principal = { principalId: randomUUID(), workspaceId: config.workspaceId, meetId: config.meetId };
   // A venue official seals capture segments only under a registered collection plan and an appointment
-  // that includes SubmitCaptureSeal (ArchivedCollectionSeals.canRecord). Establish both through commands.
-  const sealOfficial = { personId: randomUUID(), appointmentId: randomUUID(), appointmentGeneration: '0' };
+  // that includes SubmitCaptureSeal (ArchivedCollectionSeals.canRecord). An organizer reads scheduled runs
+  // under an ORGANIZER appointment for ChangeRunLifecycle. Establish these through commands; one person
+  // holds the appointment for both.
+  const official = { personId: randomUUID(), appointmentId: randomUUID(), appointmentGeneration: '0' };
   const filing = structuredClone(fixtures.find((f) => f.operation === 'RecordCaseReceipt').value.payload);
   const store = new NodeStore(config);
   try {
@@ -126,15 +131,16 @@ export function prepareRecordsOffice(config) {
     );
     const authorityId = randomUUID();
     Object.assign(appointment, {
-      appointmentId: sealOfficial.appointmentId,
-      personId: sealOfficial.personId,
-      generation: sealOfficial.appointmentGeneration,
+      appointmentId: official.appointmentId,
+      personId: official.personId,
+      generation: official.appointmentGeneration,
+      role: 'ORGANIZER',
       scope,
       validFrom: new Date(Date.now() - 60000).toISOString(),
       validUntil: new Date(Date.now() + 600000).toISOString(),
       appointingAuthorityId: authorityId,
       instrumentRefs: refs,
-      eligibleFunctions: ['SubmitCaptureSeal'],
+      eligibleFunctions: ['SubmitCaptureSeal', 'ChangeRunLifecycle'],
     });
     appointment.basis[0].documentDigest = instrument;
     const payload = { appointment };
@@ -175,7 +181,25 @@ export function prepareRecordsOffice(config) {
     referralOwner: { nodeId: config.nodeId, epoch: config.ownerEpoch },
     venueId: venue.venueId,
     sourceEpoch: venue.sourceEpoch,
-    ...sealOfficial,
+    ...official,
   };
   return { principal, approvals, terms, scope, scopeId };
+}
+
+/**
+ * Starts a Node (support/node-harness.mjs) over a prepared records office, with local approvals for its
+ * principal. `grant(permission)` enrolls the harness client as that principal with every grant term.
+ * @param {import('node:test').TestContext} t
+ */
+export async function startRecordsOffice(t) {
+  const node = await startTestNode(t, { mode: null });
+  const ledger = { ...node.config, database: join(node.dir, node.config.database) };
+  const office = prepareRecordsOffice(ledger);
+  Object.assign(node.config, ledger, { database: node.config.database });
+  node.approve(...office.approvals);
+  await node.start();
+  /** @param {string} permission */
+  const grant = (permission) =>
+    node.saveGrants({ ...node.grant, ...office.principal, ...office.terms, grantId: randomUUID(), permission });
+  return { node, office, grant };
 }
