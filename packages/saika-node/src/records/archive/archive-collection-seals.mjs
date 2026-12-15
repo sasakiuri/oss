@@ -11,7 +11,7 @@ import { ApiError, resourceRef, validateRecord } from '../../wire.mjs';
 import { wireDocumentBytes } from '../evidence/blob-store.mjs';
 import { decodeSignature, verifySignature } from '../evidence/signed-statement.mjs';
 
-import { readCollectionPlan, readFiledCollection } from './archive-collection.mjs';
+import { readCollectionPlan, readFiledCollection, readRegisteredPlan } from './archive-collection.mjs';
 
 const sealType = 'application/vnd.saika.capture-seal+json';
 const notFound = () => new ApiError(404, 'NOT_FOUND');
@@ -85,7 +85,7 @@ export class ArchivedCollectionSeals {
       )
       .get(workspaceId, validateRecord('Id', statement.planId));
     if (!filing) throw notFound();
-    const { plan, segments } = readCollectionPlan(this.db, actor, filing);
+    const { plan, segments } = readRegisteredPlan(() => readCollectionPlan(this.db, actor, filing));
     const segment = segments.get(seal.segmentId)?.segment;
     if (
       plan.scopeId !== scopeId ||
@@ -185,7 +185,7 @@ export class ArchivedCollectionSeals {
 
   request(actor, id) {
     const row = this.owned(actor, id);
-    const report = readFiledCollection(this.db, actor, row);
+    const report = readRegisteredPlan(() => readFiledCollection(this.db, actor, row));
     const latest = report.sources.find((item) => item.segment.segmentId === row.segment)?.recoveryRequest;
     if (!latest || latest.sealId !== id) throw new ApiError(409, 'ARCHIVED_SEAL_SUPERSEDED');
     return latest;

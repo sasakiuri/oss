@@ -7,6 +7,7 @@ import test from 'node:test';
 import { canonicalizeWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { hallReleaseOrder } from '../src/records/procedures/office-hall-return.mjs';
+import { problem } from '../src/wire.mjs';
 
 import { example, procedureOffice } from './support/procedure-office.mjs';
 
@@ -597,6 +598,35 @@ test('a postponement is confirmed after the organizer postpones the run and the 
     ),
     expectedControlRevision: '0',
   };
+  // A ruling whose stored record no longer matches its issuance (a damaged ledger, made here by lifting the
+  // immutability trigger) is refused like a missing order, not as an internal error.
+  const { db } = office.store;
+  const servedPolicy = /** @type {any} */ (
+    db
+      .prepare("SELECT rowid,record FROM procedure_records WHERE kind='decision-notice-policy' AND id=?")
+      .get(decision.decisionId)
+  );
+  const trigger = /** @type {any} */ (
+    db.prepare("SELECT sql FROM sqlite_schema WHERE name='preserve_procedure_update'").get()
+  ).sql;
+  db.exec('DROP TRIGGER preserve_procedure_update');
+  const damage = (record) =>
+    db.prepare('UPDATE procedure_records SET record=? WHERE rowid=?').run(record, servedPolicy.rowid);
+  damage(JSON.stringify({ ...JSON.parse(servedPolicy.record), decisionDigest: 'sha256:' + '0'.repeat(64) }));
+  let refused;
+  try {
+    office.store.submit(organizer, Buffer.from(JSON.stringify({ ...change, commandId: randomUUID() })));
+  } catch (error) {
+    refused = problem(error);
+  }
+  assert.deepEqual(refused && [refused.status, refused.body.code, refused.body.message, refused.body.retryable], [
+    409,
+    'SCHEDULED_POSTPONEMENT_REQUIRED',
+    'Issued decision does not match its procedure record',
+    false,
+  ]);
+  damage(servedPolicy.record);
+  db.exec(trigger);
   assert.equal(office.store.submit(organizer, Buffer.from(JSON.stringify(change))).phase, 'COMMITTED');
   const postponed = office.read(organizer, 'runs', run.runId);
   assert.equal(postponed.state, 'POSTPONED');

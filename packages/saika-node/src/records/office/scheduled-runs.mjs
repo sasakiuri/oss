@@ -4,8 +4,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { requireAppointment } from '../../authority-registry.mjs';
 import { hasTable } from '../../ledger/ledger-transaction.mjs';
 import { containsScope, receiptScopeKey } from '../../procedure-validation.mjs';
-import { ApiError, resourceRef, validateRecord } from '../../wire.mjs';
-import { readCollectionPlan, readFiledCollection } from '../archive/archive-collection.mjs';
+import { ApiError, RecordIntegrityError, resourceRef, validateRecord } from '../../wire.mjs';
+import { readCollectionPlan, readFiledCollection, readRegisteredPlan } from '../archive/archive-collection.mjs';
 import { readArchivedIssuedDecision } from '../archive/archive-issued-decision.mjs';
 import {
   appliedReceipt,
@@ -132,7 +132,7 @@ export class ScheduledRuns {
       runId: id,
       runState: run.state,
       revision: filing.revision,
-      ...readFiledCollection(this.db, this.config, filing, filing.afterOrder),
+      ...readRegisteredPlan(() => readFiledCollection(this.db, this.config, filing, filing.afterOrder)),
     };
   }
 
@@ -237,7 +237,15 @@ export class ScheduledRuns {
     )
       throw new ApiError(409, 'SCHEDULED_RUN_NOT_CURRENT');
     if (!procedureRecord(this.db, actor.workspaceId, 'decisions', decisionId)) throw new ApiError(409, missingOrder);
-    const { decision, current, status } = readArchivedIssuedDecision(this.db, actor, decisionId);
+    let issued;
+    try {
+      issued = readArchivedIssuedDecision(this.db, actor, decisionId);
+    } catch (error) {
+      // The stored ruling no longer supports an order: the same refusal as a missing or inapplicable one.
+      if (error instanceof RecordIntegrityError) throw new ApiError(409, missingOrder, error.message);
+      throw error;
+    }
+    const { decision, current, status } = issued;
     const change = scheduledChanges(decision.proposal)?.find((effect) => effect.payload.runId === runId);
     if (
       !current ||
