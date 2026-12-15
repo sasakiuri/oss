@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, resetAppInitialization, type AppServices } from '@/main/composition/createContainer';
 import { SqliteEstBackupCapturePlanRepository } from '@/main/modules/est-backup-capture/infra/SqliteEstBackupCapturePlanRepository';
 import { MqttTransport } from '@/main/modules/mqtt/infra/MqttTransport';
-import type { ServiceRegistry } from '@/main/shared-infra/module/ModuleDefinition';
+import type { ServiceRegistry } from '@/main/composition/ServiceRegistry';
 import { ModuleLoader } from '@/main/shared-infra/module/ModuleLoader';
 import { championshipContract, eventsContract, resultPublicationContract } from '@/shared/ipc/contracts';
 import { backupCaptureReadinessContract, type BackupCaptureReadinessDto } from '@/shared/ipc/contracts';

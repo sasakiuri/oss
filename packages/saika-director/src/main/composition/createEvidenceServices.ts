@@ -10,12 +10,15 @@ import { CompetitionEvidenceBundleBuilder, OperationalArchiveService } from '@/m
 import { ElectronArchiveFileGateway } from '@/main/modules/operational-archives/infra/ElectronArchiveFileGateway';
 import { SqliteCompetitionEvidenceSource } from '@/main/modules/operational-archives/infra/SqliteCompetitionEvidenceSource';
 import { SqliteDatabaseBackupGateway } from '@/main/modules/operational-archives/infra/SqliteDatabaseBackupGateway';
-import type { ServiceRegistry } from '@/main/shared-infra/module/ModuleDefinition';
+import type { ServiceRegistry } from '@/main/composition/ServiceRegistry';
+
+import type { CompetitionServices } from './createCompetitionServices';
 
 type EvidenceServicesDependencies = { userDataPath: string; appVersion: string; dbPath: string } & Pick<
   ServiceRegistry,
-  'database' | 'targetExaminationRepository'
->;
+  'database'
+> &
+  Pick<CompetitionServices, 'targetExaminationRepository'>;
 
 /** Composes evidence services from explicit dependencies. */
 export function createEvidenceServices({

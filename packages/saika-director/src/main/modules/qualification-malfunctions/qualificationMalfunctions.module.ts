@@ -7,7 +7,6 @@ import { qualificationMalfunctionsContract } from '@/shared/ipc/contracts';
 import { DirectorQualificationMalfunctionSubjectResolver } from './application/DirectorQualificationMalfunctionSubjectResolver';
 import { QualificationMalfunctionService } from './application/QualificationMalfunctionService';
 import { RegistryQualificationMalfunctionPolicyResolver } from './application/RegistryQualificationMalfunctionPolicyResolver';
-import { SqliteQualificationMalfunctionRepository } from './infra/SqliteQualificationMalfunctionRepository';
 import { ObservedQualificationMalfunctionSignalSource } from './infra/ObservedQualificationMalfunctionSignalSource';
 
 export const qualificationMalfunctionsModule = defineModule({
@@ -20,6 +19,7 @@ export const qualificationMalfunctionsModule = defineModule({
     'laneControlRepository',
     'eventRepository',
     'participantRepository',
+    'qualificationMalfunctionRepository',
   ],
   register({
     database,
@@ -29,9 +29,9 @@ export const qualificationMalfunctionsModule = defineModule({
     laneControlRepository,
     eventRepository,
     participantRepository,
+    qualificationMalfunctionRepository: repository,
   }) {
     const signals = new ObservedQualificationMalfunctionSignalSource();
-    const repository = new SqliteQualificationMalfunctionRepository(database);
     const scoreSheets = new MalfunctionScoreSheetService(
       repository,
       new SqliteMalfunctionScoreSheetRepository(database),

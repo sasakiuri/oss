@@ -65,11 +65,14 @@ reaches another feature through its public interfaces or a service built in
 `composition/`, never through the other feature's `infra/`. Module `index.ts` files
 export no `infra/` classes; composition imports them by path.
 
-Director's `createApp` in `createContainer.ts` combines service factories. Modules
-are declared with `defineModule`, which derives the services `register` receives
-from the `deps` list. Repositories and services used by more than one module are
-built in composition and passed through `ServiceRegistry`; a module does not
-construct another module's `infra/`. Module `index.ts` files export no `infra/`
+Director's `createApp` in `createContainer.ts` combines service factories. Each
+factory builds its services once; `createApp` passes the factory results to later
+factories and spreads them into the registry, which must satisfy the
+`ServiceRegistry` type in `composition/ServiceRegistry.ts`. Modules are declared
+with `defineModule`, which derives the services `register` receives from the
+`deps` list. Repositories and services used by more than one module are built in
+composition and passed through `ServiceRegistry`; a module does not construct
+another module's `infra/`. Module `index.ts` files export no `infra/`
 classes; composition imports them by path, and dependency-cruiser rejects a
 module's import of another module's `infra/`. `createAppRuntime` starts and stops modules and event
 forwarding. Modules stop before infrastructure; pending Lane repository writes
