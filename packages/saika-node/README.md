@@ -1843,6 +1843,11 @@ node packages/saika-node/src/archive.mjs verify /archives/meet-01 --sha256 EXPEC
 node packages/saika-node/src/archive.mjs restore /archives/meet-01 /recovery/meet-01 --sha256 EXPECTED_LEDGER_SHA256
 ```
 
+`--sha256` is optional for `verify`, `restore` and the archive checks in this README. Without
+it, a command checks the snapshot only against the archive's own manifest, so an older but
+intact archive also passes. Pass the independently retained digest whenever you have it.
+`export-observation-assessment`, `export-legacy-ruling` and `office-closeout.mjs` require it.
+
 To compare the storage currently holding a verified archive and a local ledger for the
 same meet, add `--compare-storage-with data/ledger.sqlite3` to `verify`.
 To compare two archives with matching workspace and meet IDs, pass the other archive's
