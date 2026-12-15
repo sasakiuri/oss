@@ -70,6 +70,13 @@ function hasSameResultData(existing: Result, candidate: Result): boolean {
   );
 }
 
+/** A failure to read or assess the archived originals a filing is checked against. */
+class ArchivedSourceError extends Error {
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+  }
+}
+
 export class PublishMqttResultsHandler {
   constructor(
     private readonly queryBus: QueryBus,
@@ -116,10 +123,34 @@ export class PublishMqttResultsHandler {
     try {
       return this.resultRepository.transaction ? this.resultRepository.transaction(file) : file();
     } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
       return {
         savedCount: 0,
-        errors: [`Cannot verify archived sources: ${error instanceof Error ? error.message : String(error)}`],
+        errors: [error instanceof ArchivedSourceError ? `Cannot verify archived sources: ${message}` : message],
       };
+    }
+  }
+
+  /** The archived shot journal, its original conflicts and their reviews, and the originals still undecoded. */
+  private archivedSources(competitionId: string) {
+    try {
+      const journalObservations = this.shotJournal?.findByCompetition(competitionId) ?? [];
+      const conflicts = archivedOriginalConflicts(journalObservations);
+      const undecoded = this.evidence?.findPending(competitionId) ?? [];
+      const resolved = new Set(
+        (conflicts.length
+          ? (this.reviews?.assess(
+              competitionId,
+              conflicts.map((c) => c.subject),
+            ) ?? [])
+          : []
+        )
+          .filter((c) => c.resolved)
+          .map((c) => c.subject.id),
+      );
+      return { journalObservations, conflicts, undecoded, resolved };
+    } catch (error) {
+      throw new ArchivedSourceError(error);
     }
   }
 
@@ -142,20 +173,7 @@ export class PublishMqttResultsHandler {
       command.relayNumber,
       command.competitionId,
     );
-    const journalObservations = this.shotJournal?.findByCompetition(command.competitionId) ?? [];
-    const conflicts = archivedOriginalConflicts(journalObservations);
-    const undecoded = this.evidence?.findPending(command.competitionId) ?? [];
-    const resolved = new Set(
-      (conflicts.length
-        ? (this.reviews?.assess(
-            command.competitionId,
-            conflicts.map((c) => c.subject),
-          ) ?? [])
-        : []
-      )
-        .filter((c) => c.resolved)
-        .map((c) => c.subject.id),
-    );
+    const { journalObservations, conflicts, undecoded, resolved } = this.archivedSources(command.competitionId);
     const holds: string[] = [];
     for (const lane of command.lanes) {
       const athlete = lane.assignment?.competitionId === command.competitionId ? lane.assignment.athlete : null;
