@@ -5,15 +5,15 @@ import {
   ApplyQualificationRecoveryTransportToken,
   CancelQualificationRecoveryTransportToken,
   StartQualificationRecoveryTransportToken,
-  type StartQualificationRecoveryTransportInput,
 } from '@/main/modules/range-interruptions';
 import {
   ResumeReserveLaneToken,
   ResumeReserveMatchToken,
   TransferReserveLaneToken,
 } from '@/main/modules/reserve-lane-transfers';
-import type { CommandBus } from '@/main/shared-infra/cqrs/CommandBus';
+import type { CommandBus, CommandHandler, CommandToken } from '@/main/shared-infra/cqrs/CommandBus';
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
+import type { RuntimeOperationGate } from '@/main/shared-infra/operations/RuntimeOperationGate';
 import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
 import type { CompetitionStatePayload } from '@sasakiuri/saika-protocol/CompetitionState';
 
@@ -34,23 +34,27 @@ interface Dependencies {
     | 'applyQualificationRecovery'
     | 'settleQualificationRecovery'
   >;
-  readonly runWithControlLock: <T>(operation: () => Promise<T>) => Promise<T>;
+  readonly runControl: RuntimeOperationGate['runControl'];
   readonly competitionTypeRegistry: Pick<CompetitionTypeRegistry, 'get'>;
   readonly requireCompetition: (competitionId: string) => CompetitionStatePayload;
 }
 
 /**
  * Serves the MQTT commands that other modules send through the command bus: Final firing, reserve Lane
- * transfer and Qualification recovery. Recovery commands run under the competition control lock.
+ * transfer and Qualification recovery. Commands registered with `registerControl` run as one control
+ * operation each, so a broker change waits for them.
  */
 export function registerMqttTransportCommands({
   commandBus,
   queryBus,
   mqttService,
-  runWithControlLock,
+  runControl,
   competitionTypeRegistry,
   requireCompetition,
 }: Dependencies): void {
+  const registerControl = <Input, Output>(token: CommandToken<Input, Output>, handler: CommandHandler<Input, Output>) =>
+    commandBus.register(token, (input) => runControl(() => handler(input)));
+
   queryBus.register(FinalFiringContextToken, async ({ competitionId, laneId }) =>
     mqttService.getFinalFiringContext(competitionId, laneId),
   );
@@ -103,31 +107,25 @@ export function registerMqttTransportCommands({
     }
   };
 
-  const startQualificationRecovery = async (input: StartQualificationRecoveryTransportInput) => {
+  registerControl(StartQualificationRecoveryTransportToken, async (input) => {
     assertQualificationRecoveryPosition(input);
     const result = await mqttService.startQualificationRecovery(input);
     return { ...result, action: 'start-qualification-recovery' as const };
-  };
-
-  commandBus.register(StartQualificationRecoveryTransportToken, (input) =>
-    runWithControlLock(() => startQualificationRecovery(input)),
-  );
-  commandBus.register(CancelQualificationRecoveryTransportToken, async (input) => {
-    const result = await runWithControlLock(() => mqttService.cancelQualificationRecovery(input));
+  });
+  registerControl(CancelQualificationRecoveryTransportToken, async (input) => {
+    const result = await mqttService.cancelQualificationRecovery(input);
     return { ...result, action: 'cancel-qualification-recovery' as const };
   });
-  commandBus.register(ApplyQualificationRecoveryTransportToken, async (input) => {
-    const result = await runWithControlLock(() => mqttService.applyQualificationRecovery(input));
+  registerControl(ApplyQualificationRecoveryTransportToken, async (input) => {
+    const result = await mqttService.applyQualificationRecovery(input);
     return { ...result, action: 'apply-qualification-recovery' as const };
   });
-  commandBus.register(ApplyQualificationRecoverySettlementTransportToken, async (input) => {
-    const result = await runWithControlLock(() => {
-      assertQualificationRecoveryPosition(input);
-      if (input.expectedRecordedShots !== input.expectedSeriesShotLimit) {
-        throw new Error('KEEP_RECORDED_SERIES requires every series shot to be recorded');
-      }
-      return mqttService.settleQualificationRecovery(input);
-    });
+  registerControl(ApplyQualificationRecoverySettlementTransportToken, async (input) => {
+    assertQualificationRecoveryPosition(input);
+    if (input.expectedRecordedShots !== input.expectedSeriesShotLimit) {
+      throw new Error('KEEP_RECORDED_SERIES requires every series shot to be recorded');
+    }
+    const result = await mqttService.settleQualificationRecovery(input);
     return { ...result, action: 'settle-qualification-recovery' as const };
   });
 }

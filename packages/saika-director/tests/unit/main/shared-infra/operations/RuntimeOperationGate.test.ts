@@ -83,4 +83,77 @@ describe('RuntimeOperationGate', () => {
     await expect(recovered).resolves.toBe('recovered');
     await expect(gate.runTransition(async () => 'shutdown')).resolves.toBe('shutdown');
   });
+
+  it('runs a control nested in another control at once, even with a transition queued in between', async () => {
+    const gate = new RuntimeOperationGate();
+    const outerStarted = deferred();
+    const queuedTransition = deferred();
+    const order: string[] = [];
+    const outer = gate.runControl(async () => {
+      outerStarted.resolve();
+      await queuedTransition.promise;
+      order.push('outer');
+      return gate.runControl(async () => {
+        order.push('nested');
+        return 'nested result';
+      });
+    });
+    await outerStarted.promise;
+    const transition = gate.runTransition(async () => {
+      order.push('transition');
+    });
+    queuedTransition.resolve();
+
+    await expect(outer).resolves.toBe('nested result');
+    await transition;
+    expect(order).toEqual(['outer', 'nested', 'transition']);
+  });
+
+  it('joins a nested transition to the running transition and refuses one inside a control', async () => {
+    const gate = new RuntimeOperationGate();
+    await expect(gate.runTransition(() => gate.runTransition(async () => 'joined'))).resolves.toBe('joined');
+    await expect(gate.runControl(() => gate.runTransition(async () => 'never'))).rejects.toThrow(
+      'A runtime transition cannot start inside a control operation',
+    );
+    await expect(gate.runTransition(async () => 'later')).resolves.toBe('later');
+  });
+
+  it('queues work that a finished control left running', async () => {
+    const gate = new RuntimeOperationGate();
+    const leftRunning = deferred();
+    let detached: Promise<string> | undefined;
+    await gate.runControl(async () => {
+      detached = leftRunning.promise.then(() => gate.runControl(async () => 'queued'));
+    });
+    const transitionBarrier = deferred();
+    const transition = gate.runTransition(() => transitionBarrier.promise);
+    leftRunning.resolve();
+    await Promise.resolve();
+    let detachedSettled = false;
+    void detached!.then(() => {
+      detachedSettled = true;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(detachedSettled).toBe(false);
+
+    transitionBarrier.resolve();
+    await transition;
+    await expect(detached).resolves.toBe('queued');
+  });
+
+  it('wraps each handler as a control operation with the same arguments', async () => {
+    const gate = new RuntimeOperationGate();
+    const transitionBarrier = deferred();
+    const transition = gate.runTransition(() => transitionBarrier.promise);
+    const handler = vi.fn(async (input: { value: number }) => input.value * 2);
+    const handlers = gate.controlled({ double: handler });
+
+    const doubled = handlers.double({ value: 21 });
+    await Promise.resolve();
+    expect(handler).not.toHaveBeenCalled();
+    transitionBarrier.resolve();
+    await transition;
+    await expect(doubled).resolves.toBe(42);
+    expect(handler).toHaveBeenCalledWith({ value: 21 });
+  });
 });

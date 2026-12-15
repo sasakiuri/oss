@@ -5,6 +5,7 @@ import { RuntimeOperationGate } from '@/main/shared-infra/operations/RuntimeOper
 import { mqttContract } from '@/shared/ipc/contracts';
 import { operationalProfilesContract } from '@/shared/ipc/contracts';
 import { Logger } from '@/shared/logging';
+import type { InferHandlers } from '@sasakiuri/saika-ipc';
 
 import { createCompetitionControlHandlers } from './application/createCompetitionControlHandlers';
 import { createFinalControlHandlers } from './application/createFinalControlHandlers';
@@ -168,15 +169,16 @@ export const mqttModule = defineModule({
       return competition;
     };
 
+    // Broker changes run as transitions; every MQTT command runs as a control operation that waits for
+    // them. Each entry point below applies the gate once, where its handlers are registered.
     const operationGate = new RuntimeOperationGate();
-    const runWithRuntimeLock = operationGate.runTransition;
-    const runWithControlLock = operationGate.runControl;
+    const { runTransition, runControl, controlled } = operationGate;
 
     registerMqttTransportCommands({
       commandBus,
       queryBus,
       mqttService,
-      runWithControlLock,
+      runControl,
       competitionTypeRegistry,
       requireCompetition,
     });
@@ -202,13 +204,15 @@ export const mqttModule = defineModule({
     );
     ipcRouter.register(operationalProfilesContract, {
       preview: (input) => operationalProfiles.preview(input),
-      apply: (input) => runWithControlLock(() => operationalProfiles.apply(input)),
+      ...controlled<Pick<InferHandlers<typeof operationalProfilesContract>, 'apply'>>({
+        apply: (input) => operationalProfiles.apply(input),
+      }),
     });
 
     ipcRouter.register(mqttContract, {
       ...createCompetitionControlHandlers({
         mqttService,
-        runWithControlLock,
+        controlled,
         competitionTypeRegistry,
         competitionDataGuard,
         participantEligibilityReader,
@@ -219,7 +223,7 @@ export const mqttModule = defineModule({
       }),
       ...createFinalControlHandlers({
         mqttService,
-        runWithControlLock,
+        controlled,
         competitionTypeRegistry,
         finalOperationService,
         finalResultDeclarationService,
@@ -227,22 +231,22 @@ export const mqttModule = defineModule({
       }),
       ...createSafetyControlHandlers({
         mqttService,
-        runWithControlLock,
+        controlled,
         safetyStopAuditJournal,
         safetyStopClearancePolicy,
       }),
-      getBrokerConfig: () => runWithRuntimeLock(async () => brokerRuntime.readConfig()),
-      setBrokerConfig: (input) => runWithRuntimeLock(() => brokerRuntime.reconfigure(input)),
-      getBrokerStatus: () => runWithRuntimeLock(async () => brokerRuntime.status()),
-      connect: () => runWithRuntimeLock(() => brokerRuntime.reconnect()),
+      getBrokerConfig: () => runTransition(async () => brokerRuntime.readConfig()),
+      setBrokerConfig: (input) => runTransition(() => brokerRuntime.reconfigure(input)),
+      getBrokerStatus: () => runTransition(async () => brokerRuntime.status()),
+      connect: () => runTransition(() => brokerRuntime.reconnect()),
       getControlState: async () => recorder.toControlSnapshotDto(mqttService.getSnapshot()),
       getFiringWindowViolations: async (input) =>
         firingWindowJournal.findViolationsByCompetition(input.competitionId).map(toFiringWindowViolationDto),
       getShotObservationEvidence: async (input) =>
         shotObservationEvidenceJournal.findByCompetition(input.competitionId).map(toShotObservationEvidenceDto),
       getClockQualitySettings: async () => readClockQualitySettings(),
-      setClockQualitySettings: (input) =>
-        runWithControlLock(async () => {
+      ...controlled<Pick<InferHandlers<typeof mqttContract>, 'setClockQualitySettings' | 'probeLaneClock'>>({
+        setClockQualitySettings: async (input) => {
           const policy = new ClockQualityPolicy(input);
           appConfigService.setMany({
             'clockQuality.mode': input.mode,
@@ -252,21 +256,22 @@ export const mqttModule = defineModule({
           });
           mqttService.setClockQualityPolicy(policy);
           return readClockQualitySettings();
-        }),
-      probeLaneClock: (input) => runWithControlLock(() => mqttService.probeLaneClock(input.laneId)),
+        },
+        probeLaneClock: (input) => mqttService.probeLaneClock(input.laneId),
+      }),
     });
 
     return {
       lifecycle: [
         {
           name: 'EmbeddedMqttBroker',
-          start: () => runWithRuntimeLock(() => brokerRuntime.startConfiguredBroker()),
-          stop: () => runWithRuntimeLock(() => brokerRuntime.stopEmbeddedBroker()),
+          start: () => runTransition(() => brokerRuntime.startConfiguredBroker()),
+          stop: () => runTransition(() => brokerRuntime.stopEmbeddedBroker()),
         },
         {
           name: 'DirectorMqttService',
           start: () =>
-            runWithRuntimeLock(async () => {
+            runTransition(async () => {
               try {
                 await brokerRuntime.reconnect();
               } catch (error) {
@@ -281,7 +286,7 @@ export const mqttModule = defineModule({
                 }, 1_000);
               }
             }),
-          stop: () => runWithRuntimeLock(() => mqttService.disconnect()),
+          stop: () => runTransition(() => mqttService.disconnect()),
         },
       ],
       eventForwarding: mqttEventForwarding,
