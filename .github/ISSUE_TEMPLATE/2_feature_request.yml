@@ -23,6 +23,7 @@ body:
         - saika-ipc
         - saika-lane
         - saika-live
+        - saika-node
         - saika-platform
         - saika-protocol
         - saika-rules
