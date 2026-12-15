@@ -15,13 +15,13 @@ describe('settingsContract', () => {
     expect(settingsContract.procedures.savePrintSettings.input.safeParse({ settings: printing }).success).toBe(false);
   });
 
-  it('has 4 commands and 4 queries', () => {
+  it('has 5 commands and 5 queries', () => {
     const procs = settingsContract.procedures;
     const commands = Object.values(procs).filter((p) => p.kind === 'command');
     const queries = Object.values(procs).filter((p) => p.kind === 'query');
 
-    expect(commands).toHaveLength(4);
-    expect(queries).toHaveLength(4);
+    expect(commands).toHaveLength(5);
+    expect(queries).toHaveLength(5);
   });
 
   it('has the expected channel names configured', () => {

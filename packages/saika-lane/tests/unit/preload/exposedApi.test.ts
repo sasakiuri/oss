@@ -52,6 +52,8 @@ const expectedInvocations: Record<string, unknown[]> = {
   'settings.saveAppSettings': ['settings:save-app-settings', PROBE],
   'settings.getAppSettings': ['settings:get-app-settings'],
   'settings.getSettingsFileInfo': ['settings:get-settings-file-info'],
+  'settings.reviewSoftwareInventory': ['settings:reviewSoftwareInventory', PROBE],
+  'settings.getReviewedSoftwareInventory': ['settings:getReviewedSoftwareInventory', PROBE],
   'settings.savePrintSettings': ['settings:savePrintSettings', PROBE],
   'report.getScoreSheet': ['query:getScoreSheet', PROBE],
   'report.openPrintWindow': ['command:openPrintWindow', PROBE],
