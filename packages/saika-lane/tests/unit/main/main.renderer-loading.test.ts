@@ -45,6 +45,7 @@ vi.mock('@/main/startup/restoreActiveRun', () => ({
 }));
 
 vi.mock('@/main/shared-infra/compat/setupCjsCompat', () => ({}));
+vi.mock('@sasakiuri/saika-platform/record-crashes', () => ({ recordCrashes: vi.fn() }));
 vi.mock('@/main/shared-infra/logging', () => ({ getLogger: () => state.logger }));
 vi.mock('@/main/composition/createLaneApp', () => ({ createLaneApp: state.createLaneApp }));
 

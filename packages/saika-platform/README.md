@@ -9,6 +9,7 @@ must not import it.
 | `@sasakiuri/saika-platform/files`              | `replaceFile`, `replaceFileSync`: durable replacement of one file |
 | `@sasakiuri/saika-platform/window`             | `protectWindow`: keeps a window on the page main loaded into it   |
 | `@sasakiuri/saika-platform/publication-window` | `openPublicationWindow`: the enrolled Results Book display viewer |
+| `@sasakiuri/saika-platform/record-crashes`     | `recordCrashes`: logs main-process crashes without handling them  |
 | `@sasakiuri/saika-platform/serial-queue`       | `SerialQueue`: runs operations one at a time in call order        |
 
 `protectWindow` denies new windows, webviews and permission requests, and blocks navigation away from the loaded
@@ -30,6 +31,10 @@ a `mode` option the new file keeps the permissions of the file it replaces. Vist
 `settings.json` and Lane's Vista archives use it. Director's exports keep their own writer, which moves the previous
 file aside so an export lock can guard the rename, and the Vista credentials in `saika-protocol` keep a minimal
 writer of their own, since that package uses only Node.js builtins.
+
+`recordCrashes` passes each uncaught main-process exception, including an unhandled rejection that Node raises as
+one, to the application's log. It does not change what happens next: Lane keeps Electron's default error dialog, and
+Director keeps its own handlers, which log, show an error and exit.
 
 `SerialQueue.run` rejects only the caller of a failed operation; later operations still run. `settled()` waits for
 the work submitted so far.

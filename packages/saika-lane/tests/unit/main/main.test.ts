@@ -30,7 +30,11 @@ interface MainHarnessOptions {
   deferStartup?: boolean;
 }
 
+const crashes = vi.hoisted(() => ({ recordCrashes: vi.fn() }));
+vi.mock('@sasakiuri/saika-platform/record-crashes', () => crashes);
+
 const commandExecute = vi.fn();
+const fileLog = { error: vi.fn() };
 const logger = {
   info: vi.fn(),
   debug: vi.fn(),
@@ -162,6 +166,7 @@ function setupMainHarness({
   vi.doMock('@/main/shared-infra/logging', () => ({
     getLogger: () => logger,
     initializeLogger: () => logger,
+    Logger: { getInstance: () => fileLog },
   }));
   vi.doMock('@/main/composition/ModuleLoader', () => ({
     ModuleLoader: class {
@@ -337,5 +342,30 @@ describe('main.ts updater close confirmation handling', () => {
 
     expect(secondCloseEvent.preventDefault).toHaveBeenCalledTimes(1);
     expect(electron.showMessageBox).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('main.ts crash recording', () => {
+  it('writes main-process failures to the Lane log without handling them', async () => {
+    crashes.recordCrashes.mockClear();
+    setupMainHarness();
+    await startMain();
+    expect(crashes.recordCrashes).toHaveBeenCalledOnce();
+    const record = crashes.recordCrashes.mock.calls[0]![0] as (origin: string, error: unknown) => void;
+    const write = fileLog.error;
+    write.mockClear();
+
+    const failure = new Error('lost connection');
+    record('unhandledRejection', failure);
+    record('uncaughtException', 'thrown text');
+
+    expect(write).toHaveBeenNthCalledWith(1, 'Main process failure (unhandledRejection)', {
+      source: 'main',
+      error: failure.stack,
+    });
+    expect(write).toHaveBeenNthCalledWith(2, 'Main process failure (uncaughtException)', {
+      source: 'main',
+      error: 'thrown text',
+    });
   });
 });

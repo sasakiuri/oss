@@ -35,6 +35,7 @@ const state = vi.hoisted(() => ({
 
 vi.mock('electron', () => ({ app: state.app, BrowserWindow: state.BrowserWindow }));
 vi.mock('@/main/shared-infra/compat/setupCjsCompat', () => ({}));
+vi.mock('@sasakiuri/saika-platform/record-crashes', () => ({ recordCrashes: vi.fn() }));
 vi.mock('@/main/shared-infra/logging', () => ({ getLogger: () => ({ debug: vi.fn() }) }));
 vi.mock('@/main/composition/createLaneApp', () => ({ createLaneApp: state.createLaneApp }));
 
