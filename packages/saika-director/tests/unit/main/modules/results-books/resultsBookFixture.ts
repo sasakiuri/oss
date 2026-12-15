@@ -1,0 +1,246 @@
+// SPDX-License-Identifier: MIT
+import { createHash } from 'node:crypto';
+import type { InferHandlers } from '@sasakiuri/saika-ipc';
+import { vi } from 'vitest';
+
+import type { ArchiveFileGateway } from '@/main/modules/operational-archives';
+import type { IOfficialSigningPolicy } from '@/main/modules/official-signing';
+import type { OperatorAccessService } from '@/main/modules/operator-access';
+import {
+  type IResultsBookRecordCandidateSource,
+  type IResultsBookResultSnapshotSource,
+  ResultsBookService,
+  ResultsBookWorkspace,
+  resultsBooksModule,
+} from '@/main/modules/results-books';
+import type { ResultsBookExportResult } from '@/main/modules/results-books/application/IResultsBookDocumentExporter';
+import { SqliteResultsBookRepository } from '@/main/modules/results-books/infra/SqliteResultsBookRepository';
+import { SqliteResultsBookSource } from '@/main/modules/results-books/infra/SqliteResultsBookSource';
+import type { IpcRouter } from '@/main/shared-infra/ipc/IpcRouter';
+import type { resultsBooksContract } from '@/shared/ipc/contracts';
+import { migratedDatabase } from '../../../../helpers/database';
+import { manualSigning } from '../../../../helpers/officialSigning';
+
+export const CHAMPIONSHIP_ID = '11111111-1111-4111-8111-111111111111';
+export const EVENT_ID = '22222222-2222-4222-8222-222222222222';
+export const PARTICIPANT_ID = '33333333-3333-4333-8333-333333333333';
+export const RESULT_ID = '44444444-4444-4444-8444-444444444444';
+export const SNAPSHOT_REVISION = 'a'.repeat(64);
+
+type ResultsBookHandlers = InferHandlers<typeof resultsBooksContract>;
+type ModuleServices = Omit<Parameters<typeof resultsBooksModule.register>[0], 'ipcRouter' | 'operatorAccessService'>;
+type Recorder = { id: string; name: string } | null;
+
+/**
+ * A championship with one published Qualification result and its Results Book services, called through the IPC
+ * module: each command answers with the workspace the module composes after it.
+ */
+export function resultsBookFixture(
+  entryStatus = 'COMPETING',
+  additionalRecordCandidates: readonly IResultsBookRecordCandidateSource[] = [],
+  signing?: IOfficialSigningPolicy,
+  migrationVersion?: number,
+) {
+  const database = migratedDatabase(migrationVersion);
+  database.pragma('foreign_keys = ON');
+  database
+    .prepare('INSERT INTO championships (id, name, date, venue) VALUES (?, ?, ?, ?)')
+    .run(CHAMPIONSHIP_ID, 'ISSF Championship', '2026-09-02', 'Range A');
+  database
+    .prepare(
+      `INSERT INTO events (id, championship_id, name, event_type, round, sort_order)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    )
+    .run(EVENT_ID, CHAMPIONSHIP_ID, '10m Air Rifle Women', 'AR60W', 'Qualification', 1);
+  database
+    .prepare(
+      `INSERT INTO participants (
+        id, event_id, player_name, affiliation, sort_order, family_name, start_number,
+        issf_id, nation_code, gender, entry_status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(PARTICIPANT_ID, EVENT_ID, 'Aiko Sato', 'Japan', 1, 'Sato', '101', 'ISSF-101', 'JPN', 'F', entryStatus);
+  database
+    .prepare(
+      `INSERT INTO results (
+        id, event_id, participant_id, player_name, affiliation, relay_number, total_score,
+        shots_detail, family_name
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(RESULT_ID, EVENT_ID, PARTICIPANT_ID, 'Aiko Sato', 'Japan', 1, 632.4, '[]', 'Sato');
+  database
+    .prepare(
+      `INSERT INTO result_publication_entries (
+        id, event_id, result_scope, entry_type, preliminary_id, payload_json, recorded_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      '55555555-5555-4555-8555-555555555555',
+      EVENT_ID,
+      'QUALIFICATION',
+      'OFFICIAL_PUBLISHED',
+      '66666666-6666-4666-8666-666666666666',
+      JSON.stringify({ snapshotRevision: SNAPSHOT_REVISION }),
+      '2026-09-02T06:00:00.000Z',
+    );
+
+  const repository = new SqliteResultsBookRepository(database);
+  const snapshotState = { revision: SNAPSHOT_REVISION, publicationIssues: [] as string[] };
+  const snapshots: IResultsBookResultSnapshotSource = {
+    load: vi.fn((eventId, resultScope) => {
+      if (eventId !== EVENT_ID || resultScope !== 'QUALIFICATION') {
+        throw new Error('Unexpected result snapshot request');
+      }
+      const result = database.prepare('SELECT total_score FROM results WHERE id = ?').get(RESULT_ID) as {
+        total_score: number;
+      };
+      return {
+        eventId,
+        resultScope,
+        snapshotRevision: snapshotState.revision,
+        officialPublicationRevision: SNAPSHOT_REVISION,
+        publicationIssues: [...snapshotState.publicationIssues],
+        results: [
+          {
+            resultId: RESULT_ID,
+            participantId: PARTICIPANT_ID,
+            subjectKind: 'INDIVIDUAL' as const,
+            rank: 1,
+            playerName: 'Aiko Sato',
+            affiliation: 'Japan',
+            totalScore: result.total_score,
+            classificationCode: null,
+            status: 'confirmed' as const,
+          },
+        ],
+      };
+    }),
+  };
+  const written = { path: '', content: '' };
+  const files: ArchiveFileGateway = {
+    chooseEvidenceDestination: vi.fn(async () => null),
+    chooseResultsBookDestination: vi.fn(async () => '/tmp/official-results-book.json'),
+    chooseBackupDestination: vi.fn(async () => null),
+    chooseRestoreSource: vi.fn(async () => null),
+    writeUtf8Atomic: vi.fn(async (path, content) => {
+      written.path = path;
+      written.content = content;
+    }),
+  };
+  const documentExporter = {
+    renderPdf: vi.fn(async (document: Readonly<Record<string, unknown>>) => ({
+      bytes: Buffer.from(JSON.stringify(document)),
+      rendererDigest: 'b'.repeat(64),
+    })),
+    savePdf: vi.fn(async (bytes: Buffer, fileName: string): Promise<ResultsBookExportResult> => ({
+      status: 'COMPLETED',
+      path: fileName,
+      fileName,
+      sizeBytes: bytes.length,
+      sha256: createHash('sha256').update(bytes).digest('hex'),
+    })),
+    export: vi.fn(async (_document: Readonly<Record<string, unknown>>, _format: 'HTML' | 'PDF', fileName: string) => ({
+      status: 'COMPLETED' as const,
+      path: `/tmp/${fileName}`,
+      fileName,
+      sizeBytes: 100,
+      sha256: 'a'.repeat(64),
+    })),
+  };
+  const source = new SqliteResultsBookSource(database, snapshots, additionalRecordCandidates);
+  const resultsBookService = new ResultsBookService(
+    repository,
+    source,
+    files,
+    documentExporter,
+    signing ?? manualSigning(),
+    () => undefined,
+    () => new Date('2026-09-02T07:00:00.000Z'),
+  );
+  const service = resultsBookCommands(
+    { resultsBookService, resultsBookWorkspace: new ResultsBookWorkspace(repository, source) },
+    resultsBookService,
+  );
+  return { database, service, repository, written, files, snapshotState, documentExporter };
+}
+
+/**
+ * The Results Book procedures as the operator calls them, through the handlers the IPC module registers. The award
+ * review and publication status are read directly: their handlers only wrap the same read.
+ */
+function resultsBookCommands(
+  services: ModuleServices,
+  reads: Pick<ResultsBookService, 'reviewAward' | 'getPublicationStatus'>,
+) {
+  let handlers: ResultsBookHandlers | undefined;
+  let actor: Recorder = null;
+  resultsBooksModule.register({
+    ...services,
+    ipcRouter: {
+      register: (_contract: unknown, registered: ResultsBookHandlers) => {
+        handlers = registered;
+      },
+    } as unknown as IpcRouter,
+    operatorAccessService: { currentActor: () => actor } as unknown as OperatorAccessService,
+  });
+  if (!handlers) throw new Error('Results Book handlers were not registered');
+  const procedures = handlers;
+  const as =
+    <I, O>(command: (input: I) => O) =>
+    (input: I, recorder: Recorder) => {
+      actor = recorder;
+      return command(input);
+    };
+  return {
+    getWorkspace: (championshipId: string) => procedures.getWorkspace({ championshipId }),
+    appointOfficial: procedures.appointOfficial,
+    revokeOfficial: procedures.revokeOfficial,
+    createRecordClaim: procedures.createRecordClaim,
+    appendRecordClaimEntry: procedures.appendRecordClaimEntry,
+    generateBook: (championshipId: string, createdBy: string) => procedures.generateBook({ championshipId, createdBy }),
+    signBook: procedures.signBook,
+    prepareBookPdf: procedures.prepareBookPdf,
+    finalizeBook: procedures.finalizeBook,
+    exportBook: (bookId: string, format?: 'JSON' | 'HTML' | 'PDF', purpose?: 'DISTRIBUTION' | 'ARCHIVE') =>
+      purpose === 'ARCHIVE'
+        ? procedures.exportArchivedBook({ bookId, format: format ?? 'JSON' })
+        : procedures.exportBook({ bookId, format }),
+    withdrawBook: procedures.withdrawBook,
+    recordAward: as(procedures.recordAward),
+    recordTransferEvent: as(procedures.recordTransferEvent),
+    recordCorrectionNotice: as(procedures.recordCorrectionNotice),
+    reviewAward: (input: Parameters<ResultsBookService['reviewAward']>[0]) => reads.reviewAward(input),
+    getPublicationStatus: (bookId: string) => reads.getPublicationStatus(bookId),
+  };
+}
+
+export type ResultsBookCommands = ReturnType<typeof resultsBookCommands>;
+
+export async function certify(
+  service: ResultsBookCommands,
+  input: Parameters<ResultsBookCommands['prepareBookPdf']>[0],
+) {
+  const { books } = await service.prepareBookPdf(input);
+  return service.finalizeBook({
+    ...input,
+    pdfSha256: books.find((book) => book.id === input.bookId)!.pdfProof!.sha256,
+  });
+}
+
+export async function appointCertifiers(service: ResultsBookCommands) {
+  let workspace = await service.appointOfficial({
+    championshipId: CHAMPIONSHIP_ID,
+    role: 'TECHNICAL_DELEGATE',
+    officialName: 'TD A',
+    statement: 'Official appointment list',
+    recordedBy: 'Organizing Committee',
+  });
+  workspace = await service.appointOfficial({
+    championshipId: CHAMPIONSHIP_ID,
+    role: 'RTS_JURY_CHAIR',
+    officialName: 'RTS Chair A',
+    statement: 'Official appointment list',
+    recordedBy: 'Organizing Committee',
+  });
+  return workspace;
+}

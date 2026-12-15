@@ -3,26 +3,61 @@ import { resultsBooksContract } from '@/shared/ipc/contracts';
 
 export const resultsBooksModule = defineModule({
   name: 'resultsBooks',
-  deps: ['ipcRouter', 'resultsBookService', 'operatorAccessService'],
-  register({ ipcRouter, resultsBookService, operatorAccessService }) {
+  deps: ['ipcRouter', 'resultsBookService', 'resultsBookWorkspace', 'operatorAccessService'],
+  register({ ipcRouter, resultsBookService, resultsBookWorkspace: workspace, operatorAccessService }) {
+    // A command answers with the championship's workspace as it stands after the command.
     ipcRouter.register(resultsBooksContract, {
       getPublicationStatus: async (input) => resultsBookService.getPublicationStatus(input.bookId),
-      getWorkspace: (input) => resultsBookService.getWorkspace(input.championshipId),
-      appointOfficial: (input) => resultsBookService.appointOfficial(input),
-      revokeOfficial: (input) => resultsBookService.revokeOfficial(input),
-      createRecordClaim: (input) => resultsBookService.createRecordClaim(input),
-      appendRecordClaimEntry: (input) => resultsBookService.appendRecordClaimEntry(input),
-      generateBook: (input) => resultsBookService.generateBook(input.championshipId, input.createdBy),
-      signBook: (input) => resultsBookService.signBook(input),
-      prepareBookPdf: (input) => resultsBookService.prepareBookPdf(input),
+      getWorkspace: async (input) => workspace.read(input.championshipId),
+      appointOfficial: async (input) => {
+        resultsBookService.appointOfficial(input);
+        return workspace.read(input.championshipId);
+      },
+      revokeOfficial: async (input) => {
+        resultsBookService.revokeOfficial(input);
+        return workspace.read(input.championshipId);
+      },
+      createRecordClaim: async (input) => {
+        resultsBookService.createRecordClaim(input);
+        return workspace.read(input.championshipId);
+      },
+      appendRecordClaimEntry: async (input) => {
+        resultsBookService.appendRecordClaimEntry(input);
+        return workspace.read(input.championshipId);
+      },
+      generateBook: async (input) => {
+        resultsBookService.generateBook(input.championshipId, input.createdBy);
+        return workspace.read(input.championshipId);
+      },
+      signBook: async (input) => {
+        resultsBookService.signBook(input);
+        return workspace.read(input.championshipId);
+      },
+      prepareBookPdf: async (input) => {
+        await resultsBookService.prepareBookPdf(input);
+        return workspace.read(input.championshipId);
+      },
       reviewAward: async (input) => resultsBookService.reviewAward(input),
-      recordAward: (input) => resultsBookService.recordAward(input, operatorAccessService.currentActor()),
-      recordTransferEvent: (input) =>
-        resultsBookService.recordTransferEvent(input, operatorAccessService.currentActor()),
-      recordCorrectionNotice: (input) =>
-        resultsBookService.recordCorrectionNotice(input, operatorAccessService.currentActor()),
-      withdrawBook: (input) => resultsBookService.withdrawBook(input),
-      finalizeBook: (input) => resultsBookService.finalizeBook(input),
+      recordAward: async (input) => {
+        resultsBookService.recordAward(input, operatorAccessService.currentActor());
+        return workspace.read(input.championshipId);
+      },
+      recordTransferEvent: async (input) => {
+        resultsBookService.recordTransferEvent(input, operatorAccessService.currentActor());
+        return workspace.read(input.championshipId);
+      },
+      recordCorrectionNotice: async (input) => {
+        resultsBookService.recordCorrectionNotice(input, operatorAccessService.currentActor());
+        return workspace.read(input.championshipId);
+      },
+      withdrawBook: async (input) => {
+        resultsBookService.withdrawBook(input);
+        return workspace.read(input.championshipId);
+      },
+      finalizeBook: async (input) => {
+        await resultsBookService.finalizeBook(input);
+        return workspace.read(input.championshipId);
+      },
       exportArchivedBook: (input) => resultsBookService.exportBook(input.bookId, input.format, 'ARCHIVE'),
       exportBook: (input) => resultsBookService.exportBook(input.bookId, input.format),
     });
