@@ -3,7 +3,7 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import { authorityPayloadDigest as digest, receiptScopeKey } from '../../procedure-validation.mjs';
-import { resolveIssuedProcedure } from '../../rule-manifest.mjs';
+import { resolveIssuedRemedy } from '../../rule-manifest.mjs';
 import { requireValue, resourceRef, validateRecord } from '../../wire.mjs';
 
 import {
@@ -159,8 +159,7 @@ export function reconsiderationSource(store, w, actor, current, proposal, { appl
       !hasOpenAppeal(store, w, actor.meetId, original.decisionId),
     'RECONSIDERATION_SOURCE_MISMATCH',
   );
-  const { bundle, manifest } = resolveIssuedProcedure(store.db, w, actor.meetId, original);
-  const remedy = bundle.appealPolicies.find((p) => p.policyId === original.proposal.appealPolicyId);
+  const { manifest, remedy } = resolveIssuedRemedy(store.db, w, actor.meetId, original);
   requireValue(
     remedy?.reconsiderationAuthorityPolicyId === proposal.procedurePolicyId &&
       proposal.ruleManifestDigest === digest(manifest) &&

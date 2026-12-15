@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { hasTable } from '../../ledger/ledger-transaction.mjs';
 import { authorityPayloadDigest as digest, containsScope } from '../../procedure-validation.mjs';
-import { resolveIssuedProcedure, resolveManifestPolicy } from '../../rule-manifest.mjs';
+import { resolveIssuedProcedure, resolveIssuedRemedy, resolveManifestPolicy } from '../../rule-manifest.mjs';
 import { ApiError, requireValue, resourceRef } from '../../wire.mjs';
 import { casePartySources } from '../cases/case-entries.mjs';
 import { isCurrentDecision, isUnstayed, procedureRecord } from '../cases/procedure-records.mjs';
@@ -208,8 +208,7 @@ export function copyCorrectionAuthority(store, w, actor, current, decision) {
   if (decision.recordOrigin !== 'NATIVE_ISSUANCE' || current.decisionHeadId !== decision.decisionId) return unavailable;
   let policy;
   try {
-    const { manifest, bundle } = resolveIssuedProcedure(store.db, w, actor.meetId, decision);
-    const remedy = bundle.appealPolicies.find((p) => p.policyId === decision.proposal.appealPolicyId);
+    const { manifest, remedy } = resolveIssuedRemedy(store.db, w, actor.meetId, decision);
     if (!remedy?.correctionAuthorityPolicyId || !containsScope(remedy.scope, current.scope)) return unavailable;
     policy = resolveManifestPolicy(store.db, w, actor.meetId, manifest, remedy.correctionAuthorityPolicyId);
   } catch (e) {

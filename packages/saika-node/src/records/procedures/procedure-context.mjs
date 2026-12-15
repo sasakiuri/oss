@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: MIT
 // The procedure context of an official's command or read on one case: the case, its routing, the adopted policy
 // and rule edition, the appeal review, a reserved rehearing and the official's mandate.
-import { isDeepStrictEqual } from 'node:util';
 
 import { authorityPayloadDigest as digest, containsScope } from '../../procedure-validation.mjs';
 import { resolveRecordedProcedure } from '../../rule-manifest.mjs';
-import { ApiError, requireValue } from '../../wire.mjs';
+import { requireValue } from '../../wire.mjs';
 
-import { appealBasis, confirmedAdmission } from './appeal-jurisdiction.mjs';
+import { appealReview, checkAppealJurisdiction } from './appeal-jurisdiction.mjs';
 import { filedRemand, releasedRemand } from './appeal-remand.mjs';
 import { assignedCase, currentRouting } from './procedure-case.mjs';
-import { availableOnAppeal, availableUnder } from './procedure-functions.mjs';
+import { availableUnder } from './procedure-functions.mjs';
 import { mandated } from './procedure-mandates.mjs';
 
 /** Whether the case is admitted for a hearing, or is under an appeal review that decides its admission. */
@@ -27,13 +26,8 @@ export function procedureContext(store, w, actor, id, operation, policyId, recor
   const { manifest, policy, bundle } = recordedRead
     ? resolveRecordedProcedure(store.db, w, actor.meetId, route)
     : store.resolvePolicy(w, actor.meetId, policyId ?? route.policyId);
-  const appeal = ctx.current.caseKind === 'APPEAL' ? appealBasis(store, w, actor, ctx.current) : null;
-  const meritsRoute =
-    appeal?.remandRule &&
-    (ctx.current.appealAdmissionDecisionId || (operation === 'RouteCase' && ctx.current.decisionHeadId));
-  const admissionId = meritsRoute && confirmedAdmission(store, w, ctx.current);
-  const appealMerits = Boolean(meritsRoute && admissionId && appeal.sourceCurrent);
-  if (meritsRoute) requireValue(appealMerits, 'APPEAL_MERITS_HANDOFF_REQUIRED');
+  const review = appealReview(store, w, actor, ctx.current, operation, route, policy);
+  const { appeal, finalityReview, ordinaryAdmission, appealMerits, admissionId } = review;
   const remand = ctx.current.remandDecisionId && filedRemand(store.db, w, id);
   if (remand)
     requireValue(
@@ -42,30 +36,7 @@ export function procedureContext(store, w, actor, id, operation, policyId, recor
         releasedRemand(store.db, w, remand),
       'REMAND_HEARING_AUTHORITY_REQUIRED',
     );
-  const finalityReview = Boolean(
-    appeal &&
-    !appeal.review.ordinaryAppealAllowed &&
-    appeal.review.finalityRuleRefs.length &&
-    isDeepStrictEqual(route?.appealReview, appeal.review) &&
-    ['PANEL', 'INDIVIDUAL'].includes(policy.method) &&
-    policy.permittedEffectKinds.includes('SET_ADMISSIBILITY'),
-  );
-  const ordinaryAdmission = Boolean(
-    appeal?.review.ordinaryAppealAllowed &&
-    isDeepStrictEqual(route?.appealReview, appeal.review) &&
-    policy.decisionKind === 'APPEAL' &&
-    ['PANEL', 'INDIVIDUAL'].includes(policy.method) &&
-    policy.permittedEffectKinds.includes('SET_ADMISSIBILITY'),
-  );
-  if (appeal) {
-    requireValue(
-      (appealMerits ? appeal.meritsPin : appeal.authority)?.policyId === policy.policyId &&
-        (appealMerits ? appeal.meritsPin : appeal.authority)?.policyDigest === digest(policy),
-      'APPEAL_JURISDICTION_MISMATCH',
-    );
-    if (!availableOnAppeal(operation, { current: ctx.current, finalityReview, ordinaryAdmission, appealMerits }))
-      throw new ApiError(409, 'APPEAL_ADMISSIBILITY_REVIEW_REQUIRED');
-  }
+  if (appeal) checkAppealJurisdiction(review, policy, operation);
   requireValue(
     manifest.activation === 'VERIFIED_FOR_EVENT' &&
       containsScope(policy.scope, ctx.current.scope) &&

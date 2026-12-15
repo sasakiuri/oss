@@ -2,14 +2,15 @@
 // Appeal jurisdiction: the review an appeal case is under, its admission and the effects it may decide.
 import { isDeepStrictEqual } from 'node:util';
 
-import { containsScope } from '../../procedure-validation.mjs';
-import { resolveIssuedProcedure, resolveManifestPolicy } from '../../rule-manifest.mjs';
+import { authorityPayloadDigest as digest, containsScope } from '../../procedure-validation.mjs';
+import { resolveIssuedRemedy, resolveManifestPolicy } from '../../rule-manifest.mjs';
 import { ApiError, requireValue } from '../../wire.mjs';
 import { citedAtFreeze } from '../cases/case-entries.mjs';
 
 import { checkAdmissionReview } from './appeal-admission.mjs';
 import { checkRemandProposal, releasedRuling } from './appeal-remand.mjs';
 import { assignedCase, hasDecisionBasis, requireRecord, requiresExternalClassification } from './procedure-case.mjs';
+import { availableOnAppeal } from './procedure-functions.mjs';
 
 /** The appeal review as recorded with a decision and shown at the desk. */
 export function appealInformation({ review, correctionAuthority, standing, automaticStay }) {
@@ -66,8 +67,7 @@ export function appealBasis(store, w, actor, current) {
   requireValue(row && actor.caseIds.includes(row.case_id), 'APPEAL_TARGET_REVIEW_REQUIRED');
   const original = JSON.parse(row.record);
   requireValue(containsScope(original.proposal.scope, current.scope), 'APPEAL_SCOPE_REVIEW_REQUIRED');
-  const { manifest, bundle } = resolveIssuedProcedure(store.db, w, actor.meetId, original);
-  const remedy = bundle.appealPolicies.find((p) => p.policyId === original.proposal.appealPolicyId);
+  const { manifest, bundle, remedy } = resolveIssuedRemedy(store.db, w, actor.meetId, original);
   const authority =
     remedy && manifest.authorityPolicyPins.find((pin) => pin.policyId === remedy.admissibilityAuthorityPolicyId);
   requireValue(authority && containsScope(remedy.scope, current.scope), 'APPEAL_PROCEDURE_UNAVAILABLE');
@@ -126,4 +126,45 @@ export function confirmedAdmission(store, w, current) {
     value.appealReview?.decisionId === current.appealedDecisionId
     ? id
     : null;
+}
+
+/**
+ * The review an appeal case is under for `operation` under the routed `policy`: its basis (`appeal`, null for other
+ * cases), whether it is a finality review or an ordinary admission, and whether an admitted appeal is before its
+ * merits authority (`appealMerits`, with the released admission in `admissionId`).
+ */
+export function appealReview(store, w, actor, current, operation, route, policy) {
+  const appeal = current.caseKind === 'APPEAL' ? appealBasis(store, w, actor, current) : null;
+  const meritsRoute =
+    appeal?.remandRule && (current.appealAdmissionDecisionId || (operation === 'RouteCase' && current.decisionHeadId));
+  const admissionId = meritsRoute && confirmedAdmission(store, w, current);
+  const appealMerits = Boolean(meritsRoute && admissionId && appeal.sourceCurrent);
+  if (meritsRoute) requireValue(appealMerits, 'APPEAL_MERITS_HANDOFF_REQUIRED');
+  const finalityReview = Boolean(
+    appeal &&
+    !appeal.review.ordinaryAppealAllowed &&
+    appeal.review.finalityRuleRefs.length &&
+    isDeepStrictEqual(route?.appealReview, appeal.review) &&
+    ['PANEL', 'INDIVIDUAL'].includes(policy.method) &&
+    policy.permittedEffectKinds.includes('SET_ADMISSIBILITY'),
+  );
+  const ordinaryAdmission = Boolean(
+    appeal?.review.ordinaryAppealAllowed &&
+    isDeepStrictEqual(route?.appealReview, appeal.review) &&
+    policy.decisionKind === 'APPEAL' &&
+    ['PANEL', 'INDIVIDUAL'].includes(policy.method) &&
+    policy.permittedEffectKinds.includes('SET_ADMISSIBILITY'),
+  );
+  return { current, appeal, finalityReview, ordinaryAdmission, appealMerits, admissionId };
+}
+
+/** The routed policy is the appeal's admissibility or merits authority, and `operation` is open under the review. */
+export function checkAppealJurisdiction(review, policy, operation) {
+  const { appeal, appealMerits } = review;
+  const authority = appealMerits ? appeal.meritsPin : appeal.authority;
+  requireValue(
+    authority?.policyId === policy.policyId && authority?.policyDigest === digest(policy),
+    'APPEAL_JURISDICTION_MISMATCH',
+  );
+  requireValue(availableOnAppeal(operation, review), 'APPEAL_ADMISSIBILITY_REVIEW_REQUIRED');
 }
