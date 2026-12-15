@@ -173,7 +173,6 @@ describe('SqliteResultRepository', () => {
     expect(restored.shots).toEqual(shots);
     expect(restored.totalScore).toBe(original.totalScore);
     expect(restored.status).toBe('confirmed');
-    expect(restored.confirm().seriesScores).toEqual(series);
   });
 
   it('reads legacy six-column evidence without inventing missing series', () => {

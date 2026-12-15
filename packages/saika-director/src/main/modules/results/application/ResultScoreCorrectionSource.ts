@@ -119,6 +119,17 @@ export function qualificationCorrectionBasis(
     issues: [...base.issues, ...(!Number.isInteger(size) || size <= 0 ? ['Reconcile the source series layout'] : [])],
   };
 }
+/**
+ * Stored Final correction bases hash the result as it was first released, when every restored Final result
+ * carried this fixed stage layout. It describes nothing about the result; it only keeps the stored revisions.
+ */
+const RELEASED_FINAL_STAGE_LAYOUT = {
+  stage1TotalShots: 10,
+  stage2TotalShots: 14,
+  stage2ShotsPerSeries: 2,
+  maxParticipants: 8,
+} as const;
+
 export function finalCorrectionBasis(result: FinalResult, seriesShotCounts: readonly number[]): ScoreCorrectionBasis {
   const scores = [...result.stage1Shots, ...result.stage2Shots];
   return {
@@ -128,7 +139,7 @@ export function finalCorrectionBasis(result: FinalResult, seriesShotCounts: read
     participantId: result.participantId.value,
     relayNumber: 1,
     competitionId: null,
-    sourceRevision: sha256Json(result),
+    sourceRevision: sha256Json({ ...result, stageConfig: RELEASED_FINAL_STAGE_LAYOUT }),
     seriesShotCounts,
     shots: scores.map((score, index) => ({
       scoreX10: Math.round(score * 10),

@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PublishMqttResultsHandler } from '@/main/modules/results/application/commands/PublishMqttResultsHandler';
 import type { PublishMqttResultLane } from '@/main/modules/results/application/commands/PublishMqttResults';
 import type { IResultRepository } from '@/main/modules/results/domain/IResultRepository';
+import { Result } from '@/main/modules/results/domain/Result';
 import { GetEventByIdToken, GetFiringPointAssignmentsByRelayToken } from '@/main/modules/championship';
 import { CompetitionTypeRegistry } from '@/shared/competitionTypes';
 import { BR60S } from '@/shared/competitionTypes/definitions/BR60S';
@@ -733,7 +734,7 @@ describe('PublishMqttResultsHandler', () => {
     };
     await handler.execute(command);
     const published = vi.mocked(repository.replaceByCompetitionId).mock.calls[0]![3][0]!;
-    const confirmed = published.confirm();
+    const confirmed = confirmedCopy(published);
     vi.mocked(repository.findByParticipantId).mockReturnValue(confirmed);
     vi.mocked(repository.findByCompetitionId).mockReturnValue([confirmed]);
     vi.mocked(repository.replaceByCompetitionId).mockClear();
@@ -759,7 +760,7 @@ describe('PublishMqttResultsHandler', () => {
       lanes: [createLaneResultData()],
     };
     await handler.execute(originalCommand);
-    const confirmed = vi.mocked(repository.replaceByCompetitionId).mock.calls[0]![3][0]!.confirm();
+    const confirmed = confirmedCopy(vi.mocked(repository.replaceByCompetitionId).mock.calls[0]![3][0]!);
     vi.mocked(repository.findByParticipantId).mockReturnValue(confirmed);
     vi.mocked(repository.findByCompetitionId).mockReturnValue([confirmed]);
     vi.mocked(repository.replaceByCompetitionId).mockClear();
@@ -785,7 +786,7 @@ describe('PublishMqttResultsHandler', () => {
       lanes: [createLaneResultData()],
     };
     await handler.execute(initialCommand);
-    const confirmed = vi.mocked(repository.replaceByCompetitionId).mock.calls[0]![3][0]!.confirm();
+    const confirmed = confirmedCopy(vi.mocked(repository.replaceByCompetitionId).mock.calls[0]![3][0]!);
     vi.mocked(repository.findByCompetitionId).mockReturnValue([confirmed]);
     vi.mocked(repository.replaceByCompetitionId).mockClear();
 
@@ -825,3 +826,24 @@ describe('PublishMqttResultsHandler', () => {
     expect(repository.replaceByCompetitionId).not.toHaveBeenCalled();
   });
 });
+
+/** The stored result after RTS confirmation; confirmation changes only its status. */
+function confirmedCopy(result: Result): Result {
+  return Result.reconstruct(
+    result.id,
+    result.eventId,
+    result.participantId,
+    result.playerName,
+    result.affiliation,
+    result.totalScore,
+    [...result.seriesScores],
+    [...result.shots],
+    result.relayNumber,
+    result.confirmedAt,
+    'confirmed',
+    result.sourceCompetitionId,
+    result.familyName,
+    result.sourceLaneId,
+    result.rankingShots,
+  );
+}

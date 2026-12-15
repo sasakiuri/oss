@@ -204,35 +204,4 @@ describe('Result Entity', () => {
       expect(result.shots).toEqual([]);
     });
   });
-
-  describe('compareTo', () => {
-    it('should compare by total score first', () => {
-      const result1 = ResultEntity.create(
-        createResultId(),
-        createEventId(),
-        createParticipantId(),
-        'Player 1',
-        'Team',
-        630.5,
-        [],
-        [],
-        1,
-      );
-      const result2 = ResultEntity.create(
-        createResultId(),
-        createEventId(),
-        createParticipantId(),
-        'Player 2',
-        'Team',
-        620.3,
-        [],
-        [],
-        1,
-      );
-
-      // Player 1 has higher score, should be ranked higher (negative comparison)
-      expect(result1.compareTo(result2)).toBeLessThan(0);
-      expect(result2.compareTo(result1)).toBeGreaterThan(0);
-    });
-  });
 });

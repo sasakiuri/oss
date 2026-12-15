@@ -7,7 +7,7 @@ import {
 import type { IFinalControlRepository } from '@/main/modules/final-control';
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
-import { FinalResult, type FinalStageConfig } from '../../domain/FinalResult';
+import { FinalResult } from '../../domain/FinalResult';
 import { FinalResultId } from '../../domain/FinalResultId';
 import type { IFinalResultRepository } from '../../domain/IFinalResultRepository';
 import { expectedScoreMode, flattenShots, sumShots } from './laneScoreSnapshot';
@@ -63,7 +63,7 @@ export class PublishMqttFinalResultsHandler {
     const remaining = command.lanes.filter((lane) => !laneDecision.has(lane.laneId));
     if (remaining.length !== 1) return failure(`Final history must leave one winner; found ${remaining.length}`);
     const expectedAcc = expectedScoreMode(definition);
-    const stageConfig = toFinalStageConfig(definition);
+    const stage1Shots = definition.resultFormat.stage1Shots ?? 0;
     const prepared: FinalResult[] = [];
     const seenParticipants = new Set<string>();
     for (const lane of command.lanes) {
@@ -84,8 +84,8 @@ export class PublishMqttFinalResultsHandler {
       }
       const shots = flattenShots(score);
       if (shots.length !== score.totalShotCount) return failure(`Lane ${lane.laneId} score snapshot is incomplete`);
-      const stage1Shots = shots.slice(0, stageConfig.stage1TotalShots);
-      const stage2Shots = shots.slice(stageConfig.stage1TotalShots);
+      const stage1 = shots.slice(0, stage1Shots);
+      const stage2 = shots.slice(stage1Shots);
       prepared.push(
         FinalResult.reconstruct(
           FinalResultId.generate(),
@@ -94,17 +94,16 @@ export class PublishMqttFinalResultsHandler {
           assignment.playerName,
           assignment.affiliation,
           assignment.firingPointNumber,
-          stage1Shots,
-          sumShots(stage1Shots),
-          stage2Shots,
-          sumShots(stage2Shots),
+          stage1,
+          sumShots(stage1),
+          stage2,
+          sumShots(stage2),
           score.totalScoreX10 / 10,
           rank,
           placing?.afterShot,
           placing?.resolution === 'SHOOT_OFF' ? placing.id : undefined,
           placing?.resolutionStatement ?? '',
           placing ? 'eliminated' : 'finished',
-          stageConfig,
         ),
       );
     }
@@ -115,19 +114,4 @@ export class PublishMqttFinalResultsHandler {
     });
     return { savedCount: prepared.length, errors: [] };
   }
-}
-
-function toFinalStageConfig(definition: ReturnType<CompetitionTypeRegistry['get']>): FinalStageConfig {
-  const stage1TotalShots = definition.resultFormat.stage1Shots ?? 0;
-  const eliminationStage = definition.config.stages.find((stage) => stage.elimination);
-  const checkpointSeries = eliminationStage?.elimination?.checkpointEverySeries ?? 1;
-  const stage2ShotsPerSeries = eliminationStage
-    ? eliminationStage.series.slice(0, checkpointSeries).reduce((total, series) => total + series.shots, 0)
-    : 1;
-  return {
-    stage1TotalShots,
-    stage2TotalShots: definition.resultFormat.totalShots - stage1TotalShots,
-    stage2ShotsPerSeries,
-    maxParticipants: definition.config.maxParticipants ?? 99,
-  };
 }
