@@ -2,11 +2,7 @@
 import { approvedAction, historicalMandate, requireAppointment } from '../../authority-registry.mjs';
 import { authorityPayloadDigest as digest, containsScope } from '../../procedure-validation.mjs';
 import { resolveRecordedProcedure } from '../../rule-manifest.mjs';
-import { ApiError, validateRecord } from '../../wire.mjs';
-
-function requireFact(condition, code) {
-  if (!condition) throw new ApiError(409, code);
-}
+import { requireValue, validateRecord } from '../../wire.mjs';
 
 function sameMembers(left, right) {
   const members = new Set(left);
@@ -42,7 +38,7 @@ export function externalDecisionAuthority(db, blobs, workspace, actor, cmd, ctx,
     now,
     'MANDATE_REQUIRED',
   );
-  requireFact(
+  requireValue(
     ctx.policy.authorityRoles.includes(verifier.role) &&
       approval.authorityId === verifier.appointingAuthorityId &&
       approval.verifiedByPersonId === actor.personId,
@@ -53,7 +49,7 @@ export function externalDecisionAuthority(db, blobs, workspace, actor, cmd, ctx,
       "SELECT record_bytes,record_digest FROM case_entries WHERE workspace=? AND case_id=? AND entry_id=? AND operation='RecordExternalDecisionEvidence'",
     )
     .get(workspace, current.caseId, externalRecordId);
-  requireFact(
+  requireValue(
     recorded &&
       cut.evidenceIds.includes(externalRecordId) &&
       sameMembers(review.reviewedExternalRecordIds, cut.evidenceIds),
@@ -61,7 +57,7 @@ export function externalDecisionAuthority(db, blobs, workspace, actor, cmd, ctx,
   );
   const source = JSON.parse(Buffer.from(recorded.record_bytes));
   const recorder = source.recordedByPrincipalId ?? owner;
-  requireFact(
+  requireValue(
     recorder !== actor.principalId &&
       review.sourceRecorderPersonId !== actor.personId &&
       (!source.recordedByPersonId || review.sourceRecorderPersonId === source.recordedByPersonId) &&
@@ -69,7 +65,7 @@ export function externalDecisionAuthority(db, blobs, workspace, actor, cmd, ctx,
     'EXTERNAL_VERIFIER_NOT_INDEPENDENT',
   );
   blobs.content(workspace, recorder, source.documentDigest, current.scope);
-  requireFact(
+  requireValue(
     historicalAppointmentEvidence.length &&
       authenticityEvidence.length &&
       (review.noticeStatus !== 'DOCUMENTED' || review.noticeEvidenceRefs.length),
@@ -95,7 +91,7 @@ export function externalDecisionAuthority(db, blobs, workspace, actor, cmd, ctx,
           manifestDigest: proposal.ruleManifestDigest,
         });
   const { policy, manifest, bundle } = history;
-  requireFact(
+  requireValue(
     authorityPolicyId === policy.policyId &&
       proposal.procedurePolicyId === policy.policyId &&
       ['PANEL', 'INDIVIDUAL'].includes(policy.method) &&
@@ -108,15 +104,15 @@ export function externalDecisionAuthority(db, blobs, workspace, actor, cmd, ctx,
 
   const from = Date.parse(review.decisionFrom),
     through = Date.parse(review.decisionThrough);
-  requireFact(from <= through && through <= now, 'HISTORICAL_TIME_UNCONFIRMED');
+  requireValue(from <= through && through <= now, 'HISTORICAL_TIME_UNCONFIRMED');
   if (source.claimedDecisionTime.occurredAt !== null) {
     const occurred = Date.parse(source.claimedDecisionTime.occurredAt);
     const margin = Number(source.claimedDecisionTime.uncertaintyMs ?? 0);
-    requireFact(from <= occurred - margin && occurred + margin <= through, 'HISTORICAL_TIME_UNCONFIRMED');
+    requireValue(from <= occurred - margin && occurred + margin <= through, 'HISTORICAL_TIME_UNCONFIRMED');
   }
   const mandate = (pin) => historicalMandate(db, workspace, current.scope, pin, from, through);
   const deciding = review.decidingAppointments.map(mandate);
-  requireFact(
+  requireValue(
     sameMembers(
       deciding.map((a) => a.personId),
       source.claimedDeciders,
@@ -133,7 +129,7 @@ export function externalDecisionAuthority(db, blobs, workspace, actor, cmd, ctx,
     'HISTORICAL_AUTHORITY_UNCONFIRMED',
   );
   const consulted = review.consultedAppointments.map(mandate);
-  requireFact(
+  requireValue(
     consulted.every((a) => a.eligibleFunctions.includes('RecordConsultation') && a.personId !== actor.personId) &&
       policy.requiredConsultationRoles.every((role) => consulted.some((a) => a.role === role)),
     'HISTORICAL_CONSULTATION_UNCONFIRMED',

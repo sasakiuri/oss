@@ -1,16 +1,12 @@
 // SPDX-License-Identifier: MIT
 import { isDeepStrictEqual } from 'node:util';
 
-import { ApiError, validateRecord } from '../../wire.mjs';
+import { requireValue, validateRecord } from '../../wire.mjs';
 import { isApplied, isCurrentDecision, isServed, isUnstayed } from '../cases/procedure-records.mjs';
 
 import { decisionEffect } from './decision-effects.mjs';
 import { decisionClosures } from './procedure-case.mjs';
 import { utcInstantKey } from './utc-instant.mjs';
-
-function check(value, code) {
-  if (!value) throw new ApiError(409, code);
-}
 
 export function checkCaseWithdrawal(db, workspace, current, proposal, policy, cut, decisionFrom) {
   const effects = proposal.effects.filter((effect) => effect.payload.acceptedWithdrawal);
@@ -18,7 +14,7 @@ export function checkCaseWithdrawal(db, workspace, current, proposal, policy, cu
   const [effect] = effects;
   const withdrawal = effect.payload.acceptedWithdrawal;
   const rule = policy.caseWithdrawalRule;
-  check(
+  requireValue(
     proposal.effects.length === 1 &&
       effect.kind === 'MANUAL_OUTCOME_ONLY' &&
       effect.target.targetKind === 'PROCEDURE' &&
@@ -32,33 +28,33 @@ export function checkCaseWithdrawal(db, workspace, current, proposal, policy, cu
     'WITHDRAWAL_RULE_REQUIRED',
   );
   const parties = { REPORTER: current.reportedByRef, REPRESENTATIVE: current.representation?.representativeRef };
-  check(
+  requireValue(
     rule.parties.some((role) => parties[role] === withdrawal.partyId),
     'WITHDRAWAL_PARTY_NOT_AUTHORIZED',
   );
-  check(cut.partySubmissionIds.includes(withdrawal.requestId), 'WITHDRAWAL_REQUEST_REQUIRED');
+  requireValue(cut.partySubmissionIds.includes(withdrawal.requestId), 'WITHDRAWAL_REQUEST_REQUIRED');
   const entry = db
     .prepare(
       "SELECT record_bytes FROM case_entries WHERE workspace=? AND case_id=? AND entry_id=? AND operation='RecordPartySubmission'",
     )
     .get(workspace, current.caseId, withdrawal.requestId);
   const request = entry && JSON.parse(Buffer.from(entry.record_bytes));
-  check(
+  requireValue(
     request?.submissionKind === 'WITHDRAWAL_REQUEST' && request.partyId === withdrawal.partyId,
     'WITHDRAWAL_REQUEST_REQUIRED',
   );
   if (decisionFrom) {
     const { occurredAt, uncertaintyMs, evidenceRefs } = request.received;
-    check(
+    requireValue(
       occurredAt && uncertaintyMs != null && (request.evidenceRefs.length || evidenceRefs.length),
       'WITHDRAWAL_REQUEST_TIME_UNCONFIRMED',
     );
     const elapsedMs = Date.parse(decisionFrom) - Date.parse(occurredAt);
-    check(Number.isSafeInteger(elapsedMs), 'WITHDRAWAL_REQUEST_TIME_UNCONFIRMED');
+    requireValue(Number.isSafeInteger(elapsedMs), 'WITHDRAWAL_REQUEST_TIME_UNCONFIRMED');
     const margin = BigInt(elapsedMs) - BigInt(uncertaintyMs);
     // Date.parse truncates subseconds after milliseconds. The remainder decides equality at the boundary.
     const fraction = (instant) => (utcInstantKey(instant).split('.')[1] ?? '').slice(3);
-    check(
+    requireValue(
       margin > 0n || (margin === 0n && fraction(occurredAt) <= fraction(decisionFrom)),
       'WITHDRAWAL_REQUEST_TIME_UNCONFIRMED',
     );
@@ -151,14 +147,14 @@ export function recordCaseDisposition({
   venueResults,
 }) {
   const { operation, payload } = cmd;
-  check(payload.expectedCaseRevision === current.caseRevision, 'CASE_REVISION_MISMATCH');
+  requireValue(payload.expectedCaseRevision === current.caseRevision, 'CASE_REVISION_MISMATCH');
   const decisionId = current.decisionHeadId;
   const decision = decisionId && get('decisions', decisionId);
   const status = decisionId && get('decision-status', decisionId);
   const outbox = decisionId && get('decision-outbox', decisionId);
   if (operation === 'CloseProcedureCase' && decisionClosures.includes(payload.closure)) {
     const withdrawal = decision?.proposal.effects[0].payload.acceptedWithdrawal;
-    check(
+    requireValue(
       !payload.handover &&
         decision &&
         payload.decisionId === decisionId &&
@@ -166,12 +162,15 @@ export function recordCaseDisposition({
         payload.closure === decisionClosure(decision),
       'CLOSURE_BASIS_MISMATCH',
     );
-    check(
+    requireValue(
       canCloseDecidedCase({ current, decision, status, outbox, bundle, hasOpenAppeal, venueResults }),
       'CLOSURE_OBLIGATIONS_PENDING',
     );
-    check(payload.applicationBarrierId === decisionId, 'CLOSURE_BARRIER_MISMATCH');
-    check(isDeepStrictEqual([...payload.noticeIds].sort(), [...status.noticeIds].sort()), 'CLOSURE_NOTICE_MISMATCH');
+    requireValue(payload.applicationBarrierId === decisionId, 'CLOSURE_BARRIER_MISMATCH');
+    requireValue(
+      isDeepStrictEqual([...payload.noticeIds].sort(), [...status.noticeIds].sort()),
+      'CLOSURE_NOTICE_MISMATCH',
+    );
     const closureRecord = validateRecord('CaseClosure', {
       closure: payload.closure,
       ...(withdrawal && { acceptedWithdrawal: withdrawal }),
@@ -188,18 +187,18 @@ export function recordCaseDisposition({
     return { lifecycle: 'CLOSED', closureRecord };
   }
   if (decision) {
-    check(applicationConfirmed(decisionId, status, outbox), 'REFERRAL_APPLICATION_PENDING');
+    requireValue(applicationConfirmed(decisionId, status, outbox), 'REFERRAL_APPLICATION_PENDING');
   } else {
-    check(
+    requireValue(
       policy.method === 'EXTERNAL_RECORD_ONLY' && current.admissibility === 'UNDECIDED',
       'REFERRAL_DECISION_REQUIRED',
     );
   }
   if (operation === 'ReferToExternalAuthority') {
-    check(isDeepStrictEqual(current.scope, payload.affectedScope), 'REFERRAL_SCOPE_MISMATCH');
+    requireValue(isDeepStrictEqual(current.scope, payload.affectedScope), 'REFERRAL_SCOPE_MISMATCH');
     if (decision) {
       const [effect] = decision.proposal.effects;
-      check(
+      requireValue(
         decision.proposal.effects.length === 1 &&
           effect.kind === 'REFERRAL_ONLY' &&
           effect.target.targetId === current.caseId &&
@@ -208,8 +207,8 @@ export function recordCaseDisposition({
         'REFERRAL_DESTINATION_MISMATCH',
       );
     } else {
-      check(policy.referralAuthorities?.includes(payload.authorityName), 'REFERRAL_DESTINATION_MISMATCH');
-      check(policy.requiredConsultationRoles.length === 0, 'CONSULTATION_MISSING');
+      requireValue(policy.referralAuthorities?.includes(payload.authorityName), 'REFERRAL_DESTINATION_MISMATCH');
+      requireValue(policy.requiredConsultationRoles.length === 0, 'CONSULTATION_MISSING');
     }
     for (const ref of payload.evidenceRefs) verify(ref);
     const referral = validateRecord('CaseReferral', {
@@ -225,20 +224,20 @@ export function recordCaseDisposition({
     return { lifecycle: 'REFERRED', referral };
   }
   const { handover, closure } = payload;
-  check(
+  requireValue(
     current.lifecycle === 'REFERRED' &&
       handover &&
       current.referral?.referralId === handover.referralId &&
       current.referral.caseRevision === current.caseRevision,
     'CURRENT_REFERRAL_REQUIRED',
   );
-  check(
+  requireValue(
     ['REFERRED', 'CLOSED_UNRESOLVED'].includes(closure) && payload.decisionId === decisionId,
     'CLOSURE_BASIS_MISMATCH',
   );
   const pending = handover.outstandingObligations;
   const hasOutstandingWork = pending.length > 0;
-  check(
+  requireValue(
     (closure === 'CLOSED_UNRESOLVED') === hasOutstandingWork &&
       pending.every((item) => item.trim()) &&
       handover.nextAction.trim() &&
@@ -246,18 +245,18 @@ export function recordCaseDisposition({
     'HANDOVER_OBLIGATIONS_REQUIRED',
   );
   const notices = status?.noticeIds ?? [];
-  check(isDeepStrictEqual([...payload.noticeIds].sort(), [...notices].sort()), 'CLOSURE_NOTICE_MISMATCH');
+  requireValue(isDeepStrictEqual([...payload.noticeIds].sort(), [...notices].sort()), 'CLOSURE_NOTICE_MISMATCH');
   // This implementation has a single local application barrier with a single confirmed receipt.
   const receiptIds = outbox?.applicationReceiptIds ?? [];
-  check(
+  requireValue(
     decision
       ? receiptIds.length === 1 && payload.applicationBarrierId === receiptIds[0]
       : payload.applicationBarrierId === null,
     'CLOSURE_BARRIER_MISMATCH',
   );
   if (decision && closure !== 'CLOSED_UNRESOLVED')
-    check(!hasPendingReview(decision, status, bundle, hasOpenAppeal), 'CLOSURE_OBLIGATIONS_PENDING');
-  check(
+    requireValue(!hasPendingReview(decision, status, bundle, hasOpenAppeal), 'CLOSURE_OBLIGATIONS_PENDING');
+  requireValue(
     handover.acceptanceEvidence.some((e) => ['SIGNED_MINUTES', 'NOTICE_PROOF'].includes(e.kind)) &&
       handover.notificationEvidence.some((e) => ['SIGNED_MINUTES', 'NOTICE_PROOF'].includes(e.kind)),
     'HANDOVER_PROOF_REQUIRED',

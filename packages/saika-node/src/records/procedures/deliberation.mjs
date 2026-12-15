@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 import { hasTable, writeTransaction } from '../../ledger/ledger-transaction.mjs';
+import { requireValue } from '../../wire.mjs';
 
 import { caseDesk, listProcedureResources, procedureResource } from './case-desk.mjs';
 import { recordEntryApplications, signedEntryOrder } from './entry-decision-application.mjs';
-import { requireValue } from './procedure-case.mjs';
 import { executeProcedureCommand } from './procedure-operations.mjs';
 
 /**

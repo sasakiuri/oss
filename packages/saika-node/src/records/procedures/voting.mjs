@@ -3,19 +3,12 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs';
-import { ApiError, resourceRef } from '../../wire.mjs';
+import { ApiError, requireValue, resourceRef } from '../../wire.mjs';
 import { procedureRecord } from '../cases/procedure-records.mjs';
 
 import { panelMembers } from './case-record.mjs';
 import { issueDecision } from './issuance.mjs';
-import {
-  hasDecisionBasis,
-  meritsReady,
-  requireRecord,
-  requireValue,
-  sameIds,
-  unresolvedConflict,
-} from './procedure-case.mjs';
+import { hasDecisionBasis, meritsReady, requireRecord, sameIds, unresolvedConflict } from './procedure-case.mjs';
 import { hearingEligible } from './procedure-context.mjs';
 import { individualMandates, mandated } from './procedure-mandates.mjs';
 import { requiredAdvice } from './proposals.mjs';
