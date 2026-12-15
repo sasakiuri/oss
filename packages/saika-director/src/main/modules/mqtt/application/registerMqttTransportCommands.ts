@@ -41,8 +41,8 @@ interface Dependencies {
 
 /**
  * Serves the MQTT commands that other modules send through the command bus: Final firing, reserve Lane
- * transfer and Qualification recovery. Commands registered with `registerControl` run as one control
- * operation each, so a broker change waits for them.
+ * transfer and Qualification recovery. Each command runs as one control operation, so a broker change
+ * waits for it like for an IPC command.
  */
 export function registerMqttTransportCommands({
   commandBus,
@@ -58,9 +58,9 @@ export function registerMqttTransportCommands({
   queryBus.register(FinalFiringContextToken, async ({ competitionId, laneId }) =>
     mqttService.getFinalFiringContext(competitionId, laneId),
   );
-  commandBus.register(FinalFiringTransportToken, (input) => mqttService.executeFinalFiring(input));
-  commandBus.register(TransferReserveLaneToken, (input) => mqttService.transferReserveLane(input));
-  commandBus.register(ResumeReserveLaneToken, async (input) => {
+  registerControl(FinalFiringTransportToken, (input) => mqttService.executeFinalFiring(input));
+  registerControl(TransferReserveLaneToken, (input) => mqttService.transferReserveLane(input));
+  registerControl(ResumeReserveLaneToken, async (input) => {
     const result = await mqttService.resumeLaneTimer(
       input.competitionId,
       input.laneId,
@@ -70,7 +70,7 @@ export function registerMqttTransportCommands({
     );
     if (!result.success) throw new Error(result.lanes[0]?.error?.message ?? 'Lane resume was not acknowledged');
   });
-  commandBus.register(ResumeReserveMatchToken, async (input) => {
+  registerControl(ResumeReserveMatchToken, async (input) => {
     const result = await mqttService.resumeLaneMatch(input.competitionId, input.laneId, input.transferId);
     if (!result.success) throw new Error(result.lanes[0]?.error?.message ?? 'MATCH resume was not acknowledged');
   });
