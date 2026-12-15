@@ -9,12 +9,11 @@ import {
   query,
   queryResponseSchema,
 } from '@sasakiuri/saika-ipc';
+import { uuidSchema } from './primitives.schema';
 
 // ---------------------------------------------------------------------------
 // Shared sub-schemas
 // ---------------------------------------------------------------------------
-
-const uuidSchema = z.string().uuid();
 
 // ---------------------------------------------------------------------------
 // Input schemas (named for type export)

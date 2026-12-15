@@ -2,7 +2,8 @@ import { z } from 'zod';
 
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 import { resultScopeSchema } from './resultScope.schema';
-import { CASE_ENTRY_TYPES } from './caseEntry.schema';
+import { CASE_ENTRY_TYPES, recordedCaseEntryFields, caseEntryInputFields } from './caseEntry.schema';
+import { uuidSchema as uuid } from './primitives.schema';
 
 export const IRREGULAR_SHOT_RESOLUTION_CODES = [
   'EXCESS_IDENTIFIED',
@@ -18,7 +19,6 @@ export const IRREGULAR_SHOT_RESOLUTION_CODES = [
 
 export const IRREGULAR_SHOT_EVIDENCE_RELATIONS = ['SUBJECT', 'POSSIBLE_SOURCE', 'RECIPIENT', 'CONTEXT'] as const;
 
-const uuid = z.string().uuid();
 const kind = z.enum([
   'EXCESS_SHOTS',
   'CROSS_FIRE',
@@ -72,9 +72,7 @@ const entry = z.object({
   id: uuid,
   caseId: uuid,
   type: entryType,
-  statement: z.string().min(1),
-  officialName: z.string().min(1),
-  ruleReference: z.string().min(1).nullable(),
+  ...recordedCaseEntryFields,
   resolutionCode: resolutionCode.nullable(),
   incidentReportId: uuid.nullable(),
   scoringDecisionIds: z.array(uuid),
@@ -129,9 +127,7 @@ const addEvidence = z.object({
 const appendEntry = z.object({
   caseId: uuid,
   type: entryType,
-  statement: z.string().trim().min(1).max(5000),
-  officialName: z.string().trim().min(1).max(200),
-  ruleReference: z.string().trim().min(1).max(500).optional(),
+  ...caseEntryInputFields,
   resolutionCode: resolutionCode.optional(),
   incidentReportId: uuid.optional(),
   scoringDecisionIds: z.array(uuid).max(20).optional(),

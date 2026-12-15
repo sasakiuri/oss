@@ -2,8 +2,8 @@
 import { z } from 'zod';
 import { command, commandDataResponseSchema, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 import { resultScopeSchema } from './resultScope.schema';
+import { uuidSchema as uuid, sha256HexSchema } from './primitives.schema';
 
-const uuid = z.string().uuid();
 const scope = z.object({ eventId: uuid, resultScope: resultScopeSchema });
 const channel = z.enum(['BOARD', 'EMAIL', 'PRINT', 'OTHER']);
 const outcome = z.enum(['REPLACEMENT_SENT', 'RECIPIENT_NOTIFIED', 'COPY_RECOVERED', 'UNRECOVERABLE']);
@@ -13,10 +13,7 @@ const delivery = z.object({
   channel,
   officialPosting: z.boolean(),
   designationReference: reference.optional(),
-  artifactSha256: z
-    .string()
-    .regex(/^[0-9a-f]{64}$/)
-    .optional(),
+  artifactSha256: sha256HexSchema.optional(),
   audience: z.string().trim().min(1).max(500),
   reference,
 });
@@ -39,7 +36,7 @@ const edition = z.object({
   publicationId: uuid,
   version: z.number().int().positive(),
   purpose: z.enum(['PRELIMINARY_RESULTS', 'FINAL_RESULTS', 'FINALS_DECLARATION']),
-  snapshotRevision: z.string().regex(/^[0-9a-f]{64}$/),
+  snapshotRevision: sha256HexSchema,
   publishedAt: z.string().datetime(),
 });
 const noticeRequest = scope.extend({
@@ -57,7 +54,7 @@ const notice = edition.extend({
   state: z.string(),
   protestPending: z.boolean(),
   content: z.string(),
-  sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  sha256: sha256HexSchema,
 });
 const record = z.object({
   id: uuid,

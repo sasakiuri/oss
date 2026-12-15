@@ -3,21 +3,22 @@ import { command, commandDataResponseSchema, defineContract, query, queryRespons
 import { officialSigningEvidenceSchema } from './officialSigning.schema';
 import { reviewSettingsSchema } from './resultPublication.contract';
 import { resultScopeSchema } from './resultScope.schema';
+import { uuidSchema, sha256HexSchema } from './primitives.schema';
 
-const scope = z.object({ eventId: z.string().uuid(), resultScope: resultScopeSchema });
+const scope = z.object({ eventId: uuidSchema, resultScope: resultScopeSchema });
 const mode = z.enum(['INHERIT', 'PINNED']);
 export const publicationReviewPolicyEntrySchema = scope.extend({
-  id: z.string().uuid(),
+  id: uuidSchema,
   mode,
   settings: reviewSettingsSchema,
   reason: z.string().trim().min(1).max(2000),
   signingEvidence: officialSigningEvidenceSchema,
   profileReview: z
     .object({
-      fileId: z.string().uuid(),
-      closureId: z.string().uuid(),
-      recordedBy: z.string().uuid(),
-      appointmentId: z.string().uuid(),
+      fileId: uuidSchema,
+      closureId: uuidSchema,
+      recordedBy: uuidSchema,
+      appointmentId: uuidSchema,
     })
     .optional(),
   recordedAt: z.string().datetime(),
@@ -26,7 +27,7 @@ const status = scope.extend({
   mode,
   effectiveSettings: reviewSettingsSchema,
   defaults: reviewSettingsSchema,
-  revision: z.string().regex(/^[a-f0-9]{64}$/),
+  revision: sha256HexSchema,
   editable: z.boolean(),
   requiresProfileReview: z.boolean().optional(),
   history: z.array(publicationReviewPolicyEntrySchema),
@@ -34,8 +35,8 @@ const status = scope.extend({
 const save = scope.extend({
   mode,
   settings: reviewSettingsSchema,
-  profileReviewFileId: z.string().uuid().nullable().optional(),
-  expectedRevision: z.string().regex(/^[a-f0-9]{64}$/),
+  profileReviewFileId: uuidSchema.nullable().optional(),
+  expectedRevision: sha256HexSchema,
   reason: z.string().trim().min(1).max(2000),
   officialName: z.string().trim().min(1).max(200),
 });

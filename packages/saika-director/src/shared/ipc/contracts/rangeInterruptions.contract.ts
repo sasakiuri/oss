@@ -14,6 +14,8 @@ import {
   linkCaseScopeInputSchema,
   refineUniqueCaseScopes,
 } from './caseScope.schema';
+import { uuidSchema, sha256HexSchema } from './primitives.schema';
+import { recordedCaseEntryFields } from './caseEntry.schema';
 
 export const RANGE_INTERRUPTION_ENTRY_TYPES = [
   'PAUSE_APPLIED',
@@ -39,7 +41,6 @@ export const RANGE_INTERRUPTION_CAUSES = [
 
 export const RANGE_COMMAND_OPERATIONS = ['PAUSE', 'RESUME', 'MATCH_RESUME'] as const;
 
-const uuidSchema = z.string().uuid();
 const causeSchema = z.enum(RANGE_INTERRUPTION_CAUSES);
 const phaseSchema = z.enum(RANGE_INTERRUPTION_PHASES);
 const entryTypeSchema = z.enum(RANGE_INTERRUPTION_ENTRY_TYPES);
@@ -49,9 +50,7 @@ const RangeInterruptionEntryDtoSchema = z.object({
   caseId: uuidSchema,
   type: entryTypeSchema,
   occurredAt: z.string().datetime(),
-  statement: z.string().min(1),
-  officialName: z.string().min(1),
-  ruleReference: z.string().min(1).nullable(),
+  ...recordedCaseEntryFields,
   lostTimeSeconds: z.number().int().nonnegative().nullable(),
   extensionSeconds: z.number().int().nonnegative().nullable(),
   authorizedRemainingSeconds: z.number().int().nonnegative().nullable(),
@@ -160,7 +159,7 @@ const QualificationTimedTargetContextDtoSchema = z.object({
     .object({
       id: z.string().min(1),
       schemaVersion: z.number().int().positive(),
-      fingerprintSha256: z.string().regex(/^[a-f0-9]{64}$/),
+      fingerprintSha256: sha256HexSchema,
     })
     .nullable(),
   stageId: z.string().min(1),

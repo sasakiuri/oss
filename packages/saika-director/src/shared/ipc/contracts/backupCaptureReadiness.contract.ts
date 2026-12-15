@@ -2,10 +2,11 @@ import { z } from 'zod';
 
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 import { OPERATIONAL_MODES } from './operationalSettings.schema';
+import { uuidSchema } from './primitives.schema';
 
 export const BackupCaptureReadinessSettingsSchema = z.object({
-  competitionId: z.string().uuid(),
-  eventId: z.string().uuid().nullable(),
+  competitionId: uuidSchema,
+  eventId: uuidSchema.nullable(),
   mode: z.enum(OPERATIONAL_MODES),
   maximumAgeMilliseconds: z.number().int().min(1000).max(3_600_000),
 });
@@ -20,10 +21,10 @@ const assessment = z.object({
 });
 export type BackupCaptureReadinessDto = z.infer<typeof assessment>;
 export const backupCaptureReadinessContract = defineContract('backupCaptureReadiness', {
-  get: query(z.object({ competitionId: z.string().uuid() }), queryResponseSchema(assessment)),
+  get: query(z.object({ competitionId: uuidSchema }), queryResponseSchema(assessment)),
   save: command(
     BackupCaptureReadinessSettingsSchema.extend({ expectedRevision: z.string() }),
     commandDataResponseSchema(assessment),
   ),
-  sources: query(z.void(), queryResponseSchema(z.array(z.object({ eventId: z.string().uuid(), label: z.string() })))),
+  sources: query(z.void(), queryResponseSchema(z.array(z.object({ eventId: uuidSchema, label: z.string() })))),
 });

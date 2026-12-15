@@ -2,8 +2,8 @@ import { z } from 'zod';
 
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 import { RulePackIdentitySchema } from '@sasakiuri/saika-protocol/CompetitionState';
+import { uuidSchema as uuid, sha256HexSchema } from './primitives.schema';
 
-const uuid = z.string().uuid();
 const pointNumber = z.number().int().positive().safe();
 const venueCapacity = z.object({
   firstFiringPoint: pointNumber,
@@ -24,7 +24,7 @@ const plan = z.object({
   eventId: uuid,
   competitionTypeId: z.string().min(1),
   rulePackIdentity: RulePackIdentitySchema,
-  sourceHash: z.string().regex(/^[a-f0-9]{64}$/),
+  sourceHash: sha256HexSchema,
   entryCount: z.number().int().positive(),
   usableFiringPoints: z.number().int().positive(),
   venueCapacity: venueCapacity.optional(),

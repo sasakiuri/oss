@@ -9,6 +9,7 @@ import {
   queryResponseSchema,
 } from '@sasakiuri/saika-ipc';
 import { OperationalModesSchema } from './operationalSettings.schema';
+import { uuidSchema } from './primitives.schema';
 
 const details = z.object({
   name: z.string().trim().min(1).max(80),
@@ -19,13 +20,13 @@ const details = z.object({
   ),
 });
 export const OperationalTemplateSchema = details.extend({
-  id: z.string().uuid(),
+  id: uuidSchema,
   revision: z.number().int().positive(),
   updatedAt: z.string().datetime(),
 });
 export const SaveOperationalTemplateSchema = details
   .extend({
-    id: z.string().uuid().optional(),
+    id: uuidSchema.optional(),
     expectedRevision: z.number().int().nonnegative(),
   })
   .refine(
@@ -33,7 +34,7 @@ export const SaveOperationalTemplateSchema = details
     'Reload the template before updating it',
   );
 export const RemoveOperationalTemplateSchema = z.object({
-  id: z.string().uuid(),
+  id: uuidSchema,
   expectedRevision: z.number().int().positive(),
 });
 

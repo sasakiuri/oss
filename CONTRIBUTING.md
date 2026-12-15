@@ -291,7 +291,9 @@ Common additions touch a fixed set of places:
   golden tests (`tests/topics.test.ts`, `tests/commands.test.ts`). On Lane, add the
   action's policy to the handler table for its topic scope.
 - **Director IPC contract**: export the contract from `src/shared/ipc/contracts`,
-  add it to `directorBridgeContracts`, and give its namespace an access rule in
+  building its schemas from the shared ones there (`primitives.schema.ts`,
+  `wire.schema.ts` for v3 records, `caseEntry.schema.ts`, `caseScope.schema.ts`
+  and the value lists the domain also uses); add it to `directorBridgeContracts`, and give its namespace an access rule in
   `DirectorOperatorAccess.ts`: the permission, and by procedure name any
   operation with another permission, a read that needs sign-in or a command
   open while signed out. Review the change in `operator-access-rules.txt` and

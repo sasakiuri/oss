@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
+import { uuidSchema as uuid } from './primitives.schema';
 
 export const EQUIPMENT_CONTROL_OUTCOMES = ['PASSED', 'FAILED', 'DID_NOT_REPORT'] as const;
 
@@ -11,7 +12,6 @@ export const EQUIPMENT_CONTROL_SELECTION_BASES = [
   'PISTOL_TRIGGER_RANDOM_DRAW',
 ] as const;
 
-const uuid = z.string().uuid();
 const text = (max: number) => z.string().trim().min(1).max(max);
 const selectionBasis = z.enum(EQUIPMENT_CONTROL_SELECTION_BASES);
 const outcome = z.enum(EQUIPMENT_CONTROL_OUTCOMES);

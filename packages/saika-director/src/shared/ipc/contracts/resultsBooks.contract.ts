@@ -6,6 +6,7 @@ import { officialSigningEvidenceSchema, officialSigningRequestFields } from './o
 import { wireCounter } from './wire.schema';
 import { awardReview, awardReviewInput } from './bookAwardReview.schema';
 import { resultScopeSchema } from './resultScope.schema';
+import { uuidSchema as uuid, sha256HexSchema as pdfDigest } from './primitives.schema';
 
 export const RECORD_RESULT_BASES = ['QUALIFICATION_OR_ELIMINATION', 'FINAL', 'RECOGNIZED_NO_FINAL_TOTAL'] as const;
 
@@ -36,7 +37,6 @@ export const CHAMPIONSHIP_OFFICIAL_ROLES = [
   'OTHER',
 ] as const;
 
-const uuid = z.string().uuid();
 const officialRole = z.enum(CHAMPIONSHIP_OFFICIAL_ROLES);
 const recordCode = z.enum(RECORD_CODES);
 const recordResultBasis = z.enum(RECORD_RESULT_BASES);
@@ -70,7 +70,7 @@ const eligibleResult = z.object({
   nationCode: z.string().nullable(),
   entryStatus: z.string().min(1),
   scoreX10: z.number().int().nonnegative(),
-  snapshotRevision: z.string().regex(/^[a-f0-9]{64}$/),
+  snapshotRevision: pdfDigest,
   members: z.array(eligibleRecordMember).optional(),
 });
 const claimEntry = z.object({
@@ -158,7 +158,7 @@ const transferFacts = z.object({
   event: z.enum(['DISPATCHED', 'RECEIVED', 'ADOPTED', 'CORRECTION_SENT']),
   recipientSystem: z.string().trim().min(1).max(500),
   reference: z.string().trim().min(1).max(1000),
-  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  sha256: pdfDigest,
   occurredAt: z.string().datetime(),
 });
 const recordTransfer = transferFacts.extend({
@@ -184,12 +184,8 @@ const exportAttempt = z.object({
   startedAt: z.string().datetime(),
   status: z.enum(['UNCONFIRMED', 'FAILED', 'SUCCEEDED', 'CANCELLED']),
   error: z.string().nullable(),
-  sha256: z
-    .string()
-    .regex(/^[a-f0-9]{64}$/)
-    .nullable(),
+  sha256: pdfDigest.nullable(),
 });
-const pdfDigest = z.string().regex(/^[a-f0-9]{64}$/);
 const pdfProof = z.object({
   sha256: pdfDigest,
   rendererDigest: pdfDigest,
@@ -252,7 +248,7 @@ const book = z.object({
   id: uuid,
   championshipId: uuid,
   versionNumber: z.number().int().positive(),
-  sourceHash: z.string().regex(/^[a-f0-9]{64}$/),
+  sourceHash: pdfDigest,
   findings: z.array(z.string()),
   requiredSigners: z.array(signer),
   signerAppointmentsCurrent: z.boolean(),
@@ -276,7 +272,7 @@ const bookExport = z.discriminatedUnion('status', [
     path: z.string().min(1),
     fileName: z.string().min(1),
     sizeBytes: z.number().int().nonnegative(),
-    sha256: z.string().regex(/^[a-f0-9]{64}$/),
+    sha256: pdfDigest,
   }),
 ]);
 

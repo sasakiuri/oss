@@ -8,6 +8,7 @@ import {
   linkCaseScopeInputSchema,
   refineUniqueCaseScopes,
 } from './caseScope.schema';
+import { uuidSchema, sha256HexSchema } from './primitives.schema';
 
 export const TARGET_EXAMINATION_ISSUE_KINDS = [
   'SIGHTING_COMPLAINT',
@@ -43,7 +44,6 @@ export const TARGET_EXAMINATION_EVIDENCE_TYPES = [
   'OTHER',
 ] as const;
 
-const uuidSchema = z.string().uuid();
 const issueKindSchema = z.enum(TARGET_EXAMINATION_ISSUE_KINDS);
 const evidenceTypeSchema = z.enum(TARGET_EXAMINATION_EVIDENCE_TYPES);
 const entryTypeSchema = z.enum(TARGET_EXAMINATION_ENTRY_TYPES);
@@ -54,10 +54,7 @@ const TargetExaminationEvidenceDtoSchema = z.object({
   type: evidenceTypeSchema,
   description: z.string().min(1),
   reference: z.string().min(1).nullable(),
-  contentHashSha256: z
-    .string()
-    .regex(/^[a-f0-9]{64}$/)
-    .nullable(),
+  contentHashSha256: sha256HexSchema.nullable(),
   collectedBy: z.string().min(1),
   collectedAt: z.string().datetime(),
   recordedAt: z.string().datetime(),

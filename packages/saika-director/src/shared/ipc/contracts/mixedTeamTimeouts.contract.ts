@@ -1,16 +1,17 @@
 import { z } from 'zod';
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
+import { uuidSchema } from './primitives.schema';
 
 const entry = z.object({
-  id: z.string().uuid(),
+  id: uuidSchema,
   entryType: z.enum(['CLOSED', 'VOID']),
   officialName: z.string(),
   statement: z.string(),
   recordedAt: z.string().datetime(),
 });
 const session = z.object({
-  id: z.string().uuid(),
-  competitionId: z.string().uuid(),
+  id: uuidSchema,
+  competitionId: uuidSchema,
   requestingTeamId: z.string(),
   courtesyTeamIds: z.array(z.string()),
   requestedByRole: z.enum(['COACH', 'ATHLETE']),
@@ -26,7 +27,7 @@ const session = z.object({
   active: z.boolean(),
 });
 const start = z.object({
-  competitionId: z.string().uuid(),
+  competitionId: uuidSchema,
   requestingTeamId: z.string().min(1),
   courtesyTeamIds: z.array(z.string().min(1)).default([]),
   requestedByRole: z.enum(['COACH', 'ATHLETE']),
@@ -37,7 +38,7 @@ const start = z.object({
   startedAt: z.string().datetime().optional(),
 });
 const append = z.object({
-  timeoutId: z.string().uuid(),
+  timeoutId: uuidSchema,
   officialName: z.string().trim().min(1).max(200),
   statement: z.string().trim().min(1).max(2000),
   recordedAt: z.string().datetime().optional(),
@@ -48,7 +49,7 @@ export type StartMixedTeamTimeoutPayload = z.infer<typeof start>;
 export type AppendMixedTeamTimeoutPayload = z.infer<typeof append>;
 
 export const mixedTeamTimeoutsContract = defineContract('mixedTeamTimeouts', {
-  list: query(z.object({ competitionId: z.string().uuid() }), queryResponseSchema(z.array(session))),
+  list: query(z.object({ competitionId: uuidSchema }), queryResponseSchema(z.array(session))),
   start: command(start, commandDataResponseSchema(session)),
   close: command(append, commandDataResponseSchema(session)),
 });

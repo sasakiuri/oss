@@ -35,6 +35,7 @@ import {
 
 import { FinalOperationScriptStepDtoSchema } from './finalOperations.contract';
 import { OPERATIONAL_MODES } from './operationalSettings.schema';
+import { uuidSchema } from './primitives.schema';
 
 // ---------------------------------------------------------------------------
 // Response schemas
@@ -66,7 +67,7 @@ const BrokerStatusSchema = z.object({
 });
 
 const LaneCommandResultSchema = z.object({
-  laneId: z.string().uuid(),
+  laneId: uuidSchema,
   status: z.enum(['done', 'error', 'timeout']),
   error: z.object({ code: z.string(), message: z.string() }).optional(),
   warning: z.string().optional(),
@@ -75,8 +76,8 @@ const LaneCommandResultSchema = z.object({
 });
 
 const CommandExecutionResultSchema = z.object({
-  competitionId: z.string().uuid().optional(),
-  commandId: z.string().uuid(),
+  competitionId: uuidSchema.optional(),
+  commandId: uuidSchema,
   action: MqttCommandActionSchema,
   success: z.boolean(),
   lanes: z.array(LaneCommandResultSchema),
@@ -94,10 +95,10 @@ const CommandBatchResultSchema = z.object({
 });
 
 const SafetyStopAuditEntrySchema = z.object({
-  id: z.string().uuid(),
-  safetyStopId: z.string().uuid(),
+  id: uuidSchema,
+  safetyStopId: uuidSchema,
   operation: z.enum(['ACTIVATE', 'CLEAR']),
-  targetLaneIds: z.array(z.string().uuid()).min(1),
+  targetLaneIds: z.array(uuidSchema).min(1),
   success: z.boolean(),
   reason: z.string(),
   officialName: z.string(),
@@ -105,7 +106,7 @@ const SafetyStopAuditEntrySchema = z.object({
   recordedAt: z.string().datetime(),
   laneOutcomes: z.array(
     z.object({
-      laneId: z.string().uuid(),
+      laneId: uuidSchema,
       status: z.enum(['done', 'error', 'timeout']),
       errorCode: z.string().nullable(),
       errorMessage: z.string().nullable(),
@@ -114,8 +115,8 @@ const SafetyStopAuditEntrySchema = z.object({
   ),
   laneClearances: z.array(
     z.object({
-      id: z.string().uuid(),
-      laneId: z.string().uuid(),
+      id: uuidSchema,
+      laneId: uuidSchema,
       participantId: z.string().min(1).nullable(),
       participantName: z.string().min(1).nullable(),
       athleteConfirmationStatus: z.enum(['CONFIRMED', 'NOT_APPLICABLE']),
@@ -133,7 +134,7 @@ const SafetyStopAuditEntrySchema = z.object({
 });
 
 const DirectorLaneSnapshotSchema = z.object({
-  laneId: z.string().uuid(),
+  laneId: uuidSchema,
   laneAlias: z.string(),
   firingPointNumber: z.number().int().min(1).max(99).nullable(),
   hardware: HardwareStatePayloadSchema.nullable(),
@@ -155,19 +156,19 @@ const DirectorLaneSnapshotSchema = z.object({
 export const MqttControlSnapshotSchema = z.object({
   connected: z.boolean(),
   brokerUrl: z.string().nullable(),
-  activeCompetitionId: z.string().uuid().nullable(),
+  activeCompetitionId: uuidSchema.nullable(),
   lanes: z.array(DirectorLaneSnapshotSchema),
   competitions: z.array(CompetitionStatePayloadSchema),
   lastCommand: CommandExecutionResultSchema.nullable(),
 });
 
 export const FiringWindowViolationDtoSchema = z.object({
-  id: z.string().uuid(),
-  competitionId: z.string().uuid(),
-  laneId: z.string().uuid(),
-  sessionId: z.string().uuid(),
-  shotId: z.string().uuid(),
-  observationId: z.string().uuid(),
+  id: uuidSchema,
+  competitionId: uuidSchema,
+  laneId: uuidSchema,
+  sessionId: uuidSchema,
+  shotId: uuidSchema,
+  observationId: uuidSchema,
   shotMode: z.enum(['SIGHTING', 'MATCH']),
   policyRuleId: z.string().min(1),
   kind: z.enum([
@@ -183,7 +184,7 @@ export const FiringWindowViolationDtoSchema = z.object({
   firedAt: z.string().datetime(),
   receivedAt: z.string().datetime(),
   observedAt: z.string().datetime(),
-  decisiveBoundaryId: z.string().uuid(),
+  decisiveBoundaryId: uuidSchema,
   detectedAt: z.string().datetime(),
 });
 
@@ -192,23 +193,23 @@ export const ShotObservationEvidenceDtoSchema = ShotObservationEvidencePayloadSc
 });
 
 const CompetitionAndLanesSchema = z.object({
-  competitionId: z.string().uuid(),
-  laneIds: z.array(z.string().uuid()).min(1),
+  competitionId: uuidSchema,
+  laneIds: z.array(uuidSchema).min(1),
 });
 
-const CompetitionSchema = z.object({ competitionId: z.string().uuid() });
-const LaneSchema = z.object({ laneId: z.string().uuid() });
+const CompetitionSchema = z.object({ competitionId: uuidSchema });
+const LaneSchema = z.object({ laneId: uuidSchema });
 
 const ActivateSafetyStopSchema = z.object({
-  safetyStopId: z.string().uuid(),
-  laneIds: z.array(z.string().uuid()).min(1),
+  safetyStopId: uuidSchema,
+  laneIds: z.array(uuidSchema).min(1),
   reason: z.string().trim().min(1).max(500),
   officialName: z.string().trim().min(1).max(200),
 });
 
 const SafetyStopLaneClearanceInputSchema = z
   .object({
-    laneId: z.string().uuid(),
+    laneId: uuidSchema,
     participantId: z.string().min(1).nullable(),
     participantName: z.string().min(1).nullable(),
     athleteConfirmation: z.discriminatedUnion('status', [
@@ -228,7 +229,7 @@ const SafetyStopLaneClearanceInputSchema = z
 
 const ClearSafetyStopSchema = z
   .object({
-    safetyStopId: z.string().uuid(),
+    safetyStopId: uuidSchema,
     clearanceReason: z.string().trim().min(1).max(500),
     officialName: z.string().trim().min(1).max(200),
     laneClearances: z.array(SafetyStopLaneClearanceInputSchema).min(1),
@@ -271,7 +272,7 @@ const LaneClockProbeResultSchema = z.object({
 const FinishCompetitionSchema = CompetitionSchema.extend({
   resultContext: z
     .object({
-      eventId: z.string().uuid(),
+      eventId: uuidSchema,
       relayNumber: z.number().int().positive(),
     })
     .optional(),
@@ -279,25 +280,25 @@ const FinishCompetitionSchema = CompetitionSchema.extend({
 
 const CreateCompetitionSchema = z.object({
   competitionTypeId: z.string().min(1),
-  laneIds: z.array(z.string().uuid()).min(1),
+  laneIds: z.array(uuidSchema).min(1),
 });
 
 const AssignAthleteSchema = z.object({
-  competitionId: z.string().uuid(),
-  laneId: z.string().uuid(),
+  competitionId: uuidSchema,
+  laneId: uuidSchema,
   athlete: AthleteSchema.nullable(),
 });
 
 const ResetSessionSchema = z.object({
-  competitionId: z.string().uuid(),
-  laneId: z.string().uuid(),
+  competitionId: uuidSchema,
+  laneId: uuidSchema,
   reason: z.string().optional(),
 });
 
 const InterruptionLaneSchema = z.object({
-  competitionId: z.string().uuid(),
-  laneId: z.string().uuid(),
-  interruptionId: z.string().uuid(),
+  competitionId: uuidSchema,
+  laneId: uuidSchema,
+  interruptionId: uuidSchema,
 });
 
 const ResumeLaneTimerSchema = InterruptionLaneSchema.extend({
@@ -306,9 +307,9 @@ const ResumeLaneTimerSchema = InterruptionLaneSchema.extend({
 });
 
 const InterruptionRangeSchema = z.object({
-  competitionId: z.string().uuid(),
-  laneIds: z.array(z.string().uuid()).min(1),
-  interruptionId: z.string().uuid(),
+  competitionId: uuidSchema,
+  laneIds: z.array(uuidSchema).min(1),
+  interruptionId: uuidSchema,
 });
 
 const ResumeRangeTimersSchema = InterruptionRangeSchema.extend({
@@ -317,13 +318,13 @@ const ResumeRangeTimersSchema = InterruptionRangeSchema.extend({
 });
 
 const StartTimerPhaseSchema = z.object({
-  competitionId: z.string().uuid(),
+  competitionId: uuidSchema,
   durationSeconds: z.number().int().positive(),
 });
 const AcknowledgedRequirementIdsSchema = z.array(z.string().min(1).max(128)).max(32).optional();
 
 const StartSightingSchema = StartTimerPhaseSchema.extend({
-  targetLaneIds: z.array(z.string().uuid()).min(1).optional(),
+  targetLaneIds: z.array(uuidSchema).min(1).optional(),
   acknowledgedRequirementIds: AcknowledgedRequirementIdsSchema,
 });
 
@@ -333,52 +334,52 @@ const StartMatchSchema = StartTimerPhaseSchema.extend({
 });
 
 const StartTimedTargetSchema = z.object({
-  competitionId: z.string().uuid(),
+  competitionId: uuidSchema,
   programId: z.string().min(1),
   purpose: z.enum(['SIGHTING', 'MATCH']),
   stageIndex: z.number().int().nonnegative(),
   seriesIndex: z.number().int().nonnegative(),
-  targetLaneIds: z.array(z.string().uuid()).min(1).optional(),
+  targetLaneIds: z.array(uuidSchema).min(1).optional(),
 });
 
 const RecordTimedTargetUnloadSchema = z.object({
-  competitionId: z.string().uuid(),
-  sequenceId: z.string().uuid(),
+  competitionId: uuidSchema,
+  sequenceId: uuidSchema,
   observedAt: z.string().datetime(),
   officialName: z.string().trim().min(1).max(200),
-  targetLaneIds: z.array(z.string().uuid()).min(1),
+  targetLaneIds: z.array(uuidSchema).min(1),
 });
 
 const CancelTimedTargetSchema = z.object({
-  competitionId: z.string().uuid(),
-  sequenceId: z.string().uuid(),
+  competitionId: uuidSchema,
+  sequenceId: uuidSchema,
   reason: z.string().trim().min(1).max(500),
-  targetLaneIds: z.array(z.string().uuid()).min(1).optional(),
+  targetLaneIds: z.array(uuidSchema).min(1).optional(),
 });
 
 const AdvanceSeriesSchema = z.object({
-  competitionId: z.string().uuid(),
+  competitionId: uuidSchema,
   stageIndex: z.number().int().min(0),
   fromSeriesIndex: z.number().int().min(0),
   resumeOnly: z.boolean().optional(),
 });
 
 const RetireFinalistSchema = z.object({
-  competitionId: z.string().uuid(),
-  laneId: z.string().uuid(),
-  checkpointId: z.string().uuid(),
+  competitionId: uuidSchema,
+  laneId: uuidSchema,
+  checkpointId: uuidSchema,
   rank: z.number().int().min(2).max(99),
   afterShot: z.number().int().positive(),
 });
 
 const ExecuteFinalScriptStepSchema = z.object({
-  competitionId: z.string().uuid(),
-  runId: z.string().uuid(),
-  confirmationEntryId: z.string().uuid(),
+  competitionId: uuidSchema,
+  runId: uuidSchema,
+  confirmationEntryId: uuidSchema,
   branch: z.enum(['MAIN', 'SHOOT_OFF']).default('MAIN'),
   iteration: z.number().int().nonnegative().default(0),
   step: FinalOperationScriptStepDtoSchema,
-  eligibleLaneIds: z.array(z.string().uuid()).optional(),
+  eligibleLaneIds: z.array(uuidSchema).optional(),
   acknowledgedRequirementIds: AcknowledgedRequirementIdsSchema,
   declarationConfirmation: z
     .object({
@@ -390,10 +391,10 @@ const ExecuteFinalScriptStepSchema = z.object({
 
 const FinalScriptStepExecutionResultSchema = z.object({
   success: z.boolean(),
-  cueId: z.string().uuid(),
+  cueId: uuidSchema,
   cuePublished: z.boolean(),
   command: CommandExecutionResultSchema.nullable(),
-  declarationId: z.string().uuid().nullable(),
+  declarationId: uuidSchema.nullable(),
   statement: z.string().min(1),
 });
 
@@ -422,12 +423,12 @@ export type FinalScriptStepExecutionResultDto = z.infer<typeof FinalScriptStepEx
 // ---------------------------------------------------------------------------
 
 const StartReadinessScopeSchema = z.object({
-  competitionId: z.string().uuid(),
+  competitionId: uuidSchema,
   phase: z.enum(['SIGHTING', 'MATCH']),
 });
 const StartReadinessSchema = StartReadinessScopeSchema.extend({
   checkedAt: z.string().datetime(),
-  laneIds: z.array(z.string().uuid()),
+  laneIds: z.array(uuidSchema),
   issues: z.array(z.object({ code: z.string(), message: z.string(), blocking: z.boolean() })),
 });
 export type CompetitionStartReadinessDto = z.infer<typeof StartReadinessSchema>;
@@ -444,7 +445,7 @@ export const mqttContract = defineContract('mqtt', {
   getClockQualitySettings: query(queryResponseSchema(ClockQualitySettingsSchema)),
   setClockQualitySettings: command(ClockQualitySettingsSchema, commandDataResponseSchema(ClockQualitySettingsSchema)),
   getSafetyStopAudit: query(
-    z.object({ safetyStopId: z.string().uuid().optional() }),
+    z.object({ safetyStopId: uuidSchema.optional() }),
     queryResponseSchema(z.array(SafetyStopAuditEntrySchema)),
   ),
   probeLaneClock: command(LaneSchema, commandDataResponseSchema(LaneClockProbeResultSchema)),

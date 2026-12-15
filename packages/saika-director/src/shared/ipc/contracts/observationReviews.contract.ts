@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 import { resultScopeSchema } from './resultScope.schema';
-const uuid = z.string().uuid();
+import { uuidSchema as uuid } from './primitives.schema';
 const subject = z.object({
   id: z.string(),
   competitionId: uuid,

@@ -2,8 +2,8 @@ import { z } from 'zod';
 
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 import { PARTICIPANT_GENDERS } from './championship.contract';
+import { uuidSchema as uuid, sha256HexSchema } from './primitives.schema';
 
-const uuid = z.string().uuid();
 const listKind = z.enum(['PRE_EVENT_TRAINING', 'ELIMINATION', 'QUALIFICATION', 'FINAL', 'OTHER']);
 const disciplineGroup = z.enum(['RIFLE_PISTOL', 'SHOTGUN', 'OTHER']);
 const distributionMode = z.enum(['PRINTED', 'PAPERLESS']);
@@ -58,7 +58,7 @@ const version = z.object({
   scheduledStartAt: z.string().datetime(),
   publicationDueAt: z.string().datetime(),
   substitutionDeadlineAt: z.string().datetime(),
-  sourceHash: z.string().regex(/^[a-f0-9]{64}$/),
+  sourceHash: sha256HexSchema,
   rows: z.array(row),
   findings: z.array(finding),
   createdBy: z.string().min(1),

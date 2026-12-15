@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 import { OPERATIONAL_MODES } from './operationalSettings.schema';
+import { uuidSchema } from './primitives.schema';
 
 const action = z.enum([
   'MUSIC_PROGRAM_APPROVED',
@@ -12,13 +13,13 @@ const action = z.enum([
   'ANNOUNCEMENT_NOTE',
 ]);
 const scope = z.object({
-  competitionId: z.string().uuid(),
+  competitionId: uuidSchema,
   competitionTypeId: z.string().min(1),
   roundName: z.string().min(1),
   phase: z.string().min(1),
 });
 const entry = scope.extend({
-  id: z.string().uuid(),
+  id: uuidSchema,
   action,
   statement: z.string(),
   officialName: z.string(),
