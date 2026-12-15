@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
+import { filedReceipt } from './case-receipts.mjs';
 import { reviewFiledTimetable } from './filed-timetable.mjs';
 import { containsScope } from './procedure-validation.mjs';
 import { validateRecord } from './wire.mjs';
@@ -10,9 +11,7 @@ import { validateRecord } from './wire.mjs';
 export function readAttemptTimetable(db, blobs, config, register) {
   const { caseId, documentDigest } = register.attemptTimetable;
   const { workspaceId, meetId } = config;
-  const filed = db
-    .prepare('SELECT owner,record FROM case_receipts WHERE workspace=? AND meet_id=? AND case_id=?')
-    .get(workspaceId, meetId, caseId);
+  const filed = filedReceipt(db, workspaceId, caseId, { meetId });
   const receipt = filed && JSON.parse(filed.record);
   if (
     receipt?.caseKind !== 'SCHEDULE_VARIATION' ||

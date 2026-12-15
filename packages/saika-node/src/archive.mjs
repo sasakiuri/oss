@@ -38,6 +38,7 @@ import { readFiledReadingComparison } from './archive-reading-comparison.mjs';
 import { inspectResultCopy, inspectVenueReturn } from './archive-result-copy.mjs';
 import { checkArchivedSelection, draftArchivedSelection } from './archive-selection.mjs';
 import { readArchivedOrigin } from './archive-venue-origin.mjs';
+import { filedReceipt } from './case-receipts.mjs';
 import { runCli } from './cli.mjs';
 import { readArchivedSelectionWithdrawal } from './filed-selection-withdrawal.mjs';
 import { checkLedgerFile, inspectLedger, openLedgerReader, verifyLedgerIntegrity } from './ledger-format.mjs';
@@ -107,11 +108,10 @@ function compareNotices(db, workspaceId, notices) {
 
 function compareReceipts(db, workspaceId, receipts) {
   if (!receipts.length) return [];
-  const lookup = db.prepare('SELECT record FROM case_receipts WHERE workspace=? AND meet_id=? AND case_id=?');
   return receipts.map((receipt) => {
     const expected = validateRecord('ProcedureCase', readClerkAttribution(receipt, 'enteredBy'));
     if (expected.caseRevision !== '1') throw new Error('Expected the original receipt at revision 1');
-    const row = lookup.get(workspaceId, expected.scope.meetId, expected.caseId);
+    const row = filedReceipt(db, workspaceId, expected.caseId, { meetId: expected.scope.meetId });
     const stored = row && readClerkAttribution(JSON.parse(row.record), 'enteredBy');
     return { caseId: expected.caseId, receiptNumber: expected.receiptNumber, status: recordStatus(stored, expected) };
   });

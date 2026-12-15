@@ -5,6 +5,7 @@ import { readClerkAttribution } from '@sasakiuri/saika-protocol/v3/clerk-attribu
 import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 
 import { checkRemandReceipt } from './appeal-remand.mjs';
+import { filedReceipt } from './case-receipts.mjs';
 import { hasTable } from './ledger-transaction.mjs';
 import { assessReceiptInterval } from './receipt-clock.mjs';
 import { ApiError, validateRecord } from './wire.mjs';
@@ -19,7 +20,6 @@ export function authorizeClerk(workspace, principal) {
 
 export class CaseStore {
   #insertReceipt;
-  #findReceipt;
   #readOwnedReceipt;
 
   constructor(db, { readOnly = false } = {}) {
@@ -64,10 +64,7 @@ export class CaseStore {
     const { principalId, meetId } = principal;
     const { caseId, receiptEvidence, ...facts } = payload;
     const receiptDigest = digest(payload);
-    this.#findReceipt ??= this.db.prepare(
-      'SELECT owner, meet_id, receipt_digest, record FROM case_receipts WHERE workspace = ? AND case_id = ?',
-    );
-    const existing = this.#findReceipt.get(workspace, caseId);
+    const existing = filedReceipt(this.db, workspace, caseId);
     if (existing) {
       if (existing.owner !== principalId || existing.meet_id !== meetId) throw new ApiError(404, 'NOT_FOUND');
       if (existing.receipt_digest === receiptDigest)

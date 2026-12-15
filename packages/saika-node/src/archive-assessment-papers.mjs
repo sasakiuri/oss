@@ -2,7 +2,8 @@
 import schema from '@sasakiuri/saika-protocol/v3/contracts/wire.schema.json' with { type: 'json' };
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
-import { BlobStore } from './blob-store.mjs';
+import { BlobStore, verifiedOriginals } from './blob-store.mjs';
+import { filedReceipt } from './case-receipts.mjs';
 import { hasTable } from './ledger-transaction.mjs';
 import { validateRecord } from './wire.mjs';
 
@@ -22,22 +23,18 @@ export function summarizeAssessmentPapers(papers) {
 }
 
 export function readAssessmentPapers(db, { workspaceId, meetId }, { caseId, subjectDigest }) {
-  const receipt = db
-    .prepare('SELECT owner,record FROM case_receipts WHERE workspace=? AND meet_id=? AND case_id=?')
-    .get(workspaceId, meetId, caseId);
+  const receipt = filedReceipt(db, workspaceId, caseId, { meetId });
   if (!receipt) throw new Error('Assessment case receipt unavailable');
   const original = JSON.parse(receipt.record);
   if (original.caseId !== caseId || original.scope.meetId !== meetId)
     throw new Error('Assessment case identity differs');
   const blobs = new BlobStore(db, { readOnly: true });
-  const typed = db.prepare(
-    "SELECT 1 FROM blob_uploads WHERE workspace=? AND owner=? AND expected_digest=? AND media_type=? AND state='VERIFIED' LIMIT 1",
-  );
+  const verified = verifiedOriginals(db);
   const papers = [];
   function collect(owner, entryId, refs) {
     const documents = new Set(refs.filter((ref) => ref.kind === 'DOCUMENT').map((ref) => ref.digest));
     for (const digest of documents) {
-      if (!typed.get(workspaceId, owner, digest, mediaType)) continue;
+      if (!verified(workspaceId, owner, digest, mediaType)) continue;
       const file = blobs.content(workspaceId, owner, digest, original.scope, mediaType);
       if (file.size > 256 * 1024) throw new Error('Filed assessment exceeds the wire record size limit');
       const paper = validateRecord('FiledAssessmentPaper', parseWireJson(Buffer.concat([...file.chunks])));
