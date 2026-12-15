@@ -2,30 +2,9 @@ import type {
   DirectorLaneSnapshotDto,
   FinalOperationRunDto,
   FinalRecoveryCaseDto,
-  FinalRecoveryEntryTypeDto,
   FinalRecoveryIncidentTypeDto,
   FinalRecoveryProcedureProfileDto,
 } from '@/shared/ipc/contracts';
-
-/** The actions an official may record on a case in its current status; none once it is void. */
-export function availableEntryTypes(status: FinalRecoveryCaseDto['status']): FinalRecoveryEntryTypeDto[] {
-  switch (status) {
-    case 'OPEN':
-      return ['STOP_RECORDED', 'JURY_RULING', 'NOTE', 'VOID'];
-    case 'STOPPED':
-      return ['JURY_RULING', 'NOTE', 'VOID'];
-    case 'RULING_RECORDED':
-      return ['REMEDY_AUTHORIZED', 'NOTE', 'VOID'];
-    case 'RECOVERY_AUTHORIZED':
-      return ['REMEDY_AUTHORIZED', 'RESUMED', 'COMPLETED', 'NOTE', 'VOID'];
-    case 'RESUMED':
-      return ['COMPLETED', 'NOTE', 'VOID'];
-    case 'COMPLETED':
-      return ['NOTE', 'VOID'];
-    case 'VOID':
-      return [];
-  }
-}
 
 /** A 25m Final malfunction claim is tracked for exactly one finalist and Lane. */
 export function requiresSingleLane(

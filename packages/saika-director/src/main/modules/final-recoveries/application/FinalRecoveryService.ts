@@ -1,3 +1,5 @@
+import { FINAL_RECOVERY_LIFECYCLE } from '@/shared/finalRecoveryLifecycle';
+import { lifecycleAllows } from '@/shared/procedureLifecycle';
 import type {
   AppendFinalRecoveryEntryPayload,
   CreateFinalRecoveryCasePayload,
@@ -194,20 +196,5 @@ function assertPolicySelection(value: FinalRecoveryCase, input: AppendFinalRecov
 
 function assertTransition(status: FinalRecoveryStatus, next: AppendFinalRecoveryEntryPayload['type']): void {
   if (status === 'VOID') throw new Error('A void Final recovery case cannot be changed');
-  if (next === 'NOTE') return;
-  if (next === 'VOID') return;
-  if (next === 'STOP_RECORDED' && status !== 'OPEN') throw new Error('Only an open recovery case can record the stop');
-  if (next === 'JURY_RULING' && status !== 'OPEN' && status !== 'STOPPED') {
-    throw new Error('Record the Jury ruling before authorizing recovery');
-  }
-  if (next === 'REMEDY_AUTHORIZED' && status !== 'RULING_RECORDED' && status !== 'RECOVERY_AUTHORIZED') {
-    throw new Error('A Jury ruling is required before authorizing recovery');
-  }
-  if (next === 'RESUMED' && status !== 'RECOVERY_AUTHORIZED') {
-    throw new Error('Recovery must be authorized before recording resumption');
-  }
-  if (next === 'COMPLETED' && status !== 'RECOVERY_AUTHORIZED' && status !== 'RESUMED') {
-    throw new Error('Recovery must be authorized before completing the case');
-  }
-  if (status === 'COMPLETED') throw new Error('A completed recovery case only accepts notes or a void correction');
+  if (!lifecycleAllows(FINAL_RECOVERY_LIFECYCLE, status, next)) throw new Error(FINAL_RECOVERY_LIFECYCLE[next].refusal);
 }

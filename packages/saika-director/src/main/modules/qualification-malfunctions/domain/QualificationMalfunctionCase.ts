@@ -1,3 +1,5 @@
+import { lifecycleStatus } from '@/shared/procedureLifecycle';
+import { QUALIFICATION_MALFUNCTION_LIFECYCLE } from '@/shared/qualificationMalfunctionLifecycle';
 import { deepFreeze } from '@/main/domain/freeze';
 import type {
   QualificationMalfunctionCapability,
@@ -301,43 +303,7 @@ export class QualificationMalfunctionEntry {
 export function qualificationMalfunctionStatus(
   entries: readonly QualificationMalfunctionEntry[],
 ): QualificationMalfunctionStatus {
-  let status: QualificationMalfunctionStatus = 'OPEN';
-  for (const entry of entries) {
-    switch (entry.type) {
-      case 'INSPECTION_RECORDED':
-        status = 'INSPECTED';
-        break;
-      case 'CLASSIFIED':
-        status = 'CLASSIFIED';
-        break;
-      case 'REPAIR_STARTED':
-      case 'REPAIR_EXTENDED':
-        status = 'REPAIRING';
-        break;
-      case 'REPAIR_COMPLETED':
-        status = 'REPAIRED';
-        break;
-      case 'REMEDY_AUTHORIZED':
-        status = 'RECOVERY_AUTHORIZED';
-        break;
-      case 'SCORE_REOPENED':
-      case 'EXECUTION_RECORDED':
-        status = 'EXECUTED';
-        break;
-      case 'SCORE_SETTLED':
-        status = 'SETTLED';
-        break;
-      case 'COMPLETED':
-        status = 'COMPLETED';
-        break;
-      case 'VOID':
-        status = 'VOID';
-        break;
-      case 'NOTE':
-        break;
-    }
-  }
-  return status;
+  return lifecycleStatus(QUALIFICATION_MALFUNCTION_LIFECYCLE, 'OPEN', entries);
 }
 
 export function latestQualificationMalfunctionClassification(

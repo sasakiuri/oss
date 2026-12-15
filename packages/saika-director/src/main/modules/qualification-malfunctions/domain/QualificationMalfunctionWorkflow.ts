@@ -1,3 +1,5 @@
+import { lifecycleAllows } from '@/shared/procedureLifecycle';
+import { QUALIFICATION_MALFUNCTION_LIFECYCLE } from '@/shared/qualificationMalfunctionLifecycle';
 import type { AppendQualificationMalfunctionEntryPayload } from '@/shared/ipc/contracts';
 
 import type { IQualificationMalfunctionPolicyResolver } from './IQualificationMalfunctionPolicyResolver';
@@ -40,41 +42,12 @@ export function assertQualificationMalfunctionTransition(
   next: AppendQualificationMalfunctionEntryPayload['type'],
 ): void {
   if (status === 'VOID') throw new Error('A void qualification malfunction case cannot be changed');
-  if (next === 'NOTE') return;
-  if (next === 'VOID') return;
-  if (next === 'SCORE_REOPENED') {
-    if (!['SETTLED', 'COMPLETED'].includes(status)) throw new Error('Only settled scoring may be reopened');
-    return;
-  }
-  if (status === 'COMPLETED') {
+  if (next === 'NOTE' || next === 'VOID') return;
+  if (status === 'COMPLETED' && next !== 'SCORE_REOPENED') {
     throw new Error('A completed qualification malfunction case only accepts notes or a void correction');
   }
-  if (next === 'INSPECTION_RECORDED' && status !== 'OPEN' && status !== 'INSPECTED') {
-    throw new Error('Inspection must be recorded before classification');
-  }
-  if (next === 'CLASSIFIED' && status !== 'INSPECTED' && status !== 'CLASSIFIED') {
-    throw new Error('Classification requires a recorded inspection');
-  }
-  if (next === 'REPAIR_STARTED' && status !== 'CLASSIFIED') {
-    throw new Error('Repair may start only after classification');
-  }
-  if (next === 'REPAIR_EXTENDED' && status !== 'REPAIRING') {
-    throw new Error('Only an active repair may be extended');
-  }
-  if (next === 'REPAIR_COMPLETED' && status !== 'REPAIRING') {
-    throw new Error('Only an active repair may be completed');
-  }
-  if (next === 'REMEDY_AUTHORIZED' && !['CLASSIFIED', 'REPAIRED', 'RECOVERY_AUTHORIZED'].includes(status)) {
-    throw new Error('Classification is required before authorizing a remedy');
-  }
-  if (next === 'EXECUTION_RECORDED' && status !== 'RECOVERY_AUTHORIZED') {
-    throw new Error('A remedy must be authorized before recording execution');
-  }
-  if (next === 'SCORE_SETTLED' && status !== 'EXECUTED') {
-    throw new Error('Recovery execution must be recorded before score settlement');
-  }
-  if (next === 'COMPLETED' && status !== 'SETTLED') {
-    throw new Error('Score settlement is required before completing the case');
+  if (!lifecycleAllows(QUALIFICATION_MALFUNCTION_LIFECYCLE, status, next)) {
+    throw new Error(QUALIFICATION_MALFUNCTION_LIFECYCLE[next].refusal);
   }
 }
 
