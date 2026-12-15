@@ -16,7 +16,11 @@ export class FinalResultDeclarationService {
   ) {}
 
   async getStatus(eventId: string): Promise<FinalResultDeclarationStatusDto> {
-    const readiness = await this.readiness.getCurrent(eventId, 'FINAL');
+    return this.statusWith(eventId, await this.readiness.getCurrent(eventId, 'FINAL'));
+  }
+
+  /** The declaration status against a Final readiness the caller has read. */
+  statusWith(eventId: string, readiness: ResultPublicationReadiness): FinalResultDeclarationStatusDto {
     const declaration = this.repository.findByEvent(eventId);
     const issues = declaration ? declarationIssues(declaration, readiness) : readinessIssues(readiness);
     return {

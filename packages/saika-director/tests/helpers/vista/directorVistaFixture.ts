@@ -530,28 +530,40 @@ export function useDirectorVistaFixture() {
         );
     const boards = new ResultBoardSnapshotService(
       {
-        getStatus: async (_, scope) => {
+        read: async (_, scope) => {
           const results = await reader.getByEvent(eventId);
+          const snapshotRevision = vistaDigest(results);
           return {
-            eventId,
-            resultScope: scope,
-            snapshotRevision: vistaDigest(results),
-            currentApproval: null,
-            readyForApproval: false,
-            results: results.map((result) => ({
-              resultId: result.id,
-              rank: result.rank,
-              entryStatus: 'entryStatus' in result ? result.entryStatus : null,
-              playerName: result.playerName,
-              affiliation: result.affiliation,
-              totalScore: result.totalScore,
-              classificationCode: result.classificationCode,
-            })),
+            verification: {
+              eventId,
+              resultScope: scope,
+              snapshotRevision,
+              currentApproval: null,
+              readyForApproval: false,
+              results: results.map((result) => ({
+                resultId: result.id,
+                rank: result.rank,
+                entryStatus: 'entryStatus' in result ? result.entryStatus : null,
+                playerName: result.playerName,
+                affiliation: result.affiliation,
+                totalScore: result.totalScore,
+                classificationCode: result.classificationCode,
+              })),
+            },
+            readiness: {
+              supported: true,
+              resultCount: results.length,
+              rows: [],
+              snapshotRevision,
+              approvalId: null,
+              approvalSnapshotRevision: null,
+              verificationIssues: [],
+            },
           };
         },
       },
       {
-        getStatus: async (_, resultScope) => ({
+        statusWith: (_, resultScope) => ({
           eventId,
           resultScope,
           currentSnapshotRevision: null,
@@ -564,7 +576,7 @@ export function useDirectorVistaFixture() {
         }),
       },
       {
-        getStatus: async () => ({
+        statusWith: () => ({
           eventId,
           currentSnapshotRevision: null,
           declarationCurrent: false,

@@ -1,6 +1,7 @@
 import type { ResultScope } from '@/shared/ipc/contracts';
 import { describe, expect, it, vi } from 'vitest';
 
+import type { ResultPublicationReadiness } from '@/main/modules/result-publication';
 import {
   ResultBoardSnapshotService,
   type IResultBoardSource,
@@ -11,7 +12,7 @@ import {
 const revision = 'a'.repeat(64);
 const changedRevision = 'b'.repeat(64);
 function setup(scope: ResultScope = 'QUALIFICATION') {
-  const snapshot: Awaited<ReturnType<IResultBoardSource['getStatus']>> = {
+  const snapshot: Awaited<ReturnType<IResultBoardSource['read']>>['verification'] = {
     eventId: 'event',
     resultScope: scope,
     snapshotRevision: revision,
@@ -29,7 +30,16 @@ function setup(scope: ResultScope = 'QUALIFICATION') {
       },
     ],
   };
-  const publication: Awaited<ReturnType<IResultBoardPublication['getStatus']>> = {
+  const readiness: ResultPublicationReadiness = {
+    supported: true,
+    resultCount: 1,
+    rows: [],
+    snapshotRevision: revision,
+    approvalId: 'approval',
+    approvalSnapshotRevision: revision,
+    verificationIssues: [],
+  };
+  const publication: ReturnType<IResultBoardPublication['statusWith']> = {
     eventId: 'event',
     resultScope: 'QUALIFICATION',
     currentSnapshotRevision: revision,
@@ -40,17 +50,18 @@ function setup(scope: ResultScope = 'QUALIFICATION') {
     postedAt: new Date('2026-09-09T01:00:00Z'),
     protestEndsAt: new Date('2026-09-09T01:10:00Z'),
   };
-  const declaration: Awaited<ReturnType<IResultBoardDeclaration['getStatus']>> = {
+  const declaration: ReturnType<IResultBoardDeclaration['statusWith']> = {
     eventId: 'event',
     currentSnapshotRevision: revision,
     declarationCurrent: true,
     declaration: { approvalId: 'approval', declaredAt: '2026-09-09T02:00:00.000Z' },
   };
-  const source = { getStatus: vi.fn(async () => snapshot) };
-  const qualifications = { getStatus: vi.fn(async () => publication) };
-  const finals = { getStatus: vi.fn(async () => declaration) };
+  const source = { read: vi.fn(async () => ({ verification: snapshot, readiness })) };
+  const qualifications = { statusWith: vi.fn(() => publication) };
+  const finals = { statusWith: vi.fn(() => declaration) };
   return {
     source,
+    readiness,
     snapshot,
     qualifications,
     publication,
@@ -86,7 +97,7 @@ describe('ResultBoardSnapshotService', () => {
       postedAt: '2026-09-09T01:00:00.000Z',
       protestEndsAt: '2026-09-09T01:10:00.000Z',
     });
-    expect(context.finals.getStatus).not.toHaveBeenCalled();
+    expect(context.finals.statusWith).not.toHaveBeenCalled();
   });
 
   it.each(['PRELIMINARY', 'PROTEST_PENDING', 'PROTEST_CLOSED'] as const)(
@@ -114,9 +125,8 @@ describe('ResultBoardSnapshotService', () => {
     expect(stale.protestPending).toBeUndefined();
   });
 
-  it('retries a revision change while assembling the board and withdraws the old publication label', async () => {
+  it('labels the rows from one read of the result list and withdraws a publication of another revision', async () => {
     const context = setup();
-    context.source.getStatus.mockResolvedValueOnce({ ...context.snapshot });
     context.snapshot.snapshotRevision = changedRevision;
     context.snapshot.results = [{ ...context.snapshot.results[0]!, totalScore: 623.4 }];
     context.publication.currentSnapshotRevision = changedRevision;
@@ -129,14 +139,14 @@ describe('ResultBoardSnapshotService', () => {
       protestEndsAt: null,
       results: [{ totalScore: 623.4 }],
     });
-    expect(context.source.getStatus).toHaveBeenCalledTimes(4);
+    expect(context.source.read).toHaveBeenCalledTimes(1);
+    expect(context.qualifications.statusWith).toHaveBeenCalledWith('event', 'QUALIFICATION', context.readiness);
   });
 
   it.each(['revocation', 'review issue'] as const)(
     'withdraws Official after a late %s without a score change',
     async (change) => {
       const context = setup();
-      context.source.getStatus.mockResolvedValueOnce({ ...context.snapshot });
       if (change === 'revocation') context.snapshot.currentApproval = null;
       else context.snapshot.readyForApproval = false;
       expect((await context.service.getSnapshot('event', 'QUALIFICATION')).state).toBe('REVIEW_REQUIRED');
@@ -150,18 +160,16 @@ describe('ResultBoardSnapshotService', () => {
       postedAt: '2026-09-09T02:00:00.000Z',
       protestEndsAt: null,
     });
-    expect(context.qualifications.getStatus).not.toHaveBeenCalled();
+    expect(context.qualifications.statusWith).not.toHaveBeenCalled();
+    expect(context.finals.statusWith).toHaveBeenCalledWith('event', context.readiness);
     context.declaration.declarationCurrent = false;
     expect((await context.service.getSnapshot('event', 'FINAL')).state).toBe('REVIEW_REQUIRED');
     context.declaration.declaration = null;
     expect((await context.service.getSnapshot('event', 'FINAL')).state).toBe('DRAFT');
   });
 
-  it('fails closed after bounded retries and rejects cross-event source data', async () => {
+  it('rejects cross-event source data', async () => {
     const context = setup();
-    context.publication.currentSnapshotRevision = changedRevision;
-    await expect(context.service.getSnapshot('event', 'QUALIFICATION')).rejects.toThrow('consistent board snapshot');
-    expect(context.source.getStatus).toHaveBeenCalledTimes(6);
     context.snapshot.eventId = 'another-event';
     await expect(context.service.getSnapshot('event', 'QUALIFICATION')).rejects.toThrow('another event');
   });

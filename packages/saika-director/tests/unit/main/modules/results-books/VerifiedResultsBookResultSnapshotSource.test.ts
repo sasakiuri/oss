@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   FinalResultDeclaration,
   type IFinalResultDeclarationRepository,
-  type IResultPublicationReadiness,
+  type ResultPublicationReadiness,
   type IResultPublicationRepository,
 } from '@/main/modules/result-publication';
 import { createOfficialPublishedEntry } from '@/main/modules/result-publication/domain/ResultPublicationEntry';
@@ -20,27 +20,22 @@ const REVISION = 'a'.repeat(64);
 describe('VerifiedResultsBookResultSnapshotSource', () => {
   it('preserves the projected score and independently reports the Official revision', async () => {
     const verification = {
-      getStatus: vi.fn(
-        async () =>
-          ({
-            eventId: EVENT_ID,
-            resultScope: 'QUALIFICATION',
-            snapshotRevision: 'b'.repeat(64),
-            results: [
-              {
-                resultId: RESULT_ID,
-                participantId: PARTICIPANT_ID,
-                rank: 1,
-                playerName: 'Athlete A',
-                affiliation: 'Nation A',
-                totalScore: 632.4,
-                classificationCode: null,
-                status: 'confirmed',
-              },
-            ],
-          }) as ResultVerificationStatusDto,
-      ),
-    };
+      eventId: EVENT_ID,
+      resultScope: 'QUALIFICATION',
+      snapshotRevision: 'b'.repeat(64),
+      results: [
+        {
+          resultId: RESULT_ID,
+          participantId: PARTICIPANT_ID,
+          rank: 1,
+          playerName: 'Athlete A',
+          affiliation: 'Nation A',
+          totalScore: 632.4,
+          classificationCode: null,
+          status: 'confirmed',
+        },
+      ],
+    } as ResultVerificationStatusDto;
     const official = createOfficialPublishedEntry({
       eventId: EVENT_ID,
       resultScope: 'QUALIFICATION',
@@ -55,16 +50,14 @@ describe('VerifiedResultsBookResultSnapshotSource', () => {
       findCommand: () => null,
       findByEvent: vi.fn(() => [official]),
     };
-    const readiness: IResultPublicationReadiness = {
-      getCurrent: vi.fn(async () => ({
-        supported: true,
-        rows: [],
-        resultCount: 1,
-        snapshotRevision: 'b'.repeat(64),
-        approvalId: APPROVAL_ID,
-        approvalSnapshotRevision: 'b'.repeat(64),
-        verificationIssues: ['Irregular shot case is unresolved'],
-      })),
+    const readiness: ResultPublicationReadiness = {
+      supported: true,
+      rows: [],
+      resultCount: 1,
+      snapshotRevision: 'b'.repeat(64),
+      approvalId: APPROVAL_ID,
+      approvalSnapshotRevision: 'b'.repeat(64),
+      verificationIssues: ['Irregular shot case is unresolved'],
     };
     const declarations: IFinalResultDeclarationRepository = {
       append: vi.fn(),
@@ -72,9 +65,8 @@ describe('VerifiedResultsBookResultSnapshotSource', () => {
     };
 
     const snapshot = await new VerifiedResultsBookResultSnapshotSource(
-      verification,
+      { read: vi.fn(async () => ({ verification, readiness })) },
       new ResultWorkflowOfficialRevisionSource(publications, declarations),
-      readiness,
     ).load(EVENT_ID, 'QUALIFICATION');
 
     expect(snapshot).toMatchObject({

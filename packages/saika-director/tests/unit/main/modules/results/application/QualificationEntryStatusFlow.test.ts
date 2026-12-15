@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { EventId, Participant, ParticipantId, type ParticipantEntryStatus } from '@/main/modules/championship';
 import { ResultBoardSnapshotService } from '@/main/modules/result-publication';
+import { VerifiedResultPublicationReadiness } from '@/main/modules/result-publication/infra/VerifiedResultPublicationReadiness';
 import { ResultVerificationService, ResultVerificationSourceRegistry } from '@/main/modules/result-verification';
 import { QualificationResultVerificationSource } from '@/main/modules/result-verification/infra/QualificationResultVerificationSource';
 import type { ResultListApprovalEntry } from '@/main/modules/result-verification/domain/ResultListApprovalEntry';
@@ -199,9 +200,9 @@ describe('Qualification entry status projection', () => {
   it('carries entry classification and the recorded score through the saved board snapshot', async () => {
     const f = setup();
     const boards = new ResultBoardSnapshotService(
-      f.verification,
+      new VerifiedResultPublicationReadiness(f.verification, () => null),
       {
-        getStatus: async () => ({
+        statusWith: () => ({
           eventId: f.eventId,
           resultScope: 'QUALIFICATION',
           currentSnapshotRevision: null,
@@ -214,7 +215,7 @@ describe('Qualification entry status projection', () => {
         }),
       },
       {
-        getStatus: async () => ({
+        statusWith: () => ({
           eventId: f.eventId,
           currentSnapshotRevision: null,
           declarationCurrent: false,
