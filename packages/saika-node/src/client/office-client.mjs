@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: MIT
-import { createHash, X509Certificate } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { request } from 'node:https';
 
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { nodeRequestOptions, readNodeCredentials } from '@sasakiuri/saika-protocol/v3-node/node-credentials';
-import { checkClientCertificateTime, peerCertificateTimeProblem } from '@sasakiuri/saika-protocol/v3-node/tls-identity';
+import {
+  checkClientCertificateTime,
+  peerCertificateTimeProblem,
+  serverIdentityOptions,
+} from '@sasakiuri/saika-protocol/v3-node/tls-identity';
 
 import { validateRecord, wireRecordLimit } from '../wire.mjs';
 
@@ -50,15 +54,15 @@ export async function openOfficeClient(filename) {
   const origin = new URL(config.origin);
   if (origin.protocol !== 'https:' || origin.href !== origin.origin + '/') throw new Error('Expected an HTTPS origin.');
   for (const field of ['workspaceId', 'meetId', 'principalId']) validateRecord('Id', config[field]);
+  const identity = serverIdentityOptions(config.serverPublicKeySha256);
   const credentials = await readNodeCredentials(filename, config);
-  const requestOptions = nodeRequestOptions(credentials, config);
-  const clientCertificate = new X509Certificate(credentials.cert);
+  const requestOptions = nodeRequestOptions(credentials, config.principalId, identity);
 
   async function exchange(
     path,
     { method = 'GET', body, headers, content = 'json', expectedDigest, expectedSize, writeChunk } = {},
   ) {
-    checkClientCertificateTime(clientCertificate);
+    checkClientCertificateTime(credentials.certificate);
     const req = request(new URL('/api/v3/' + path, origin), {
       method,
       ...requestOptions,
