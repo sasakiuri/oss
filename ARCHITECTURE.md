@@ -325,6 +325,14 @@ and the athlete's or pair's ID, so no consumer parses the stored `TEAM:` referen
 Qualification results and Vista's live ranking rank ties with one rule,
 `rankWithTies`.
 
+The Results Book module keeps one service and repository per workflow:
+`ChampionshipOfficials` (the appointment ledger, which publication review rules also
+read), `RecordClaimService`, `ResultsBookEditionService` (generation, signing, PDF
+proof, certification and export) and `ResultsBookDistributionRegister` (withdrawals,
+awards, transfer events and correction notices, whose order rules are domain
+functions). The IPC module answers each command with the workspace that
+`ResultsBookWorkspace` composes.
+
 ## Vista Display Data
 
 Lane and Director expose optional, read-only display sources. Portable contracts
