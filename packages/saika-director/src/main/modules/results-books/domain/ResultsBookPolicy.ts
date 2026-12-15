@@ -54,6 +54,12 @@ export function requiredResultsBookSigners(
   return officials.filter((official) => isResultsBookCertifier(official.role));
 }
 
+/** The edition, when it belongs to the championship. */
+export function championshipBook(book: ResultsBookVersion | null, championshipId: string): ResultsBookVersion {
+  if (!book || book.championshipId !== championshipId) throw new Error('Results Book not found');
+  return book;
+}
+
 /** True when the edition's signers are exactly the active certifier appointments, with the same linked accounts. */
 export function signerAppointmentsCurrent(
   book: Pick<ResultsBookVersion, 'requiredSigners'>,

@@ -8,6 +8,7 @@ export const resultsBooksModule = defineModule({
     'championshipOfficials',
     'recordClaimService',
     'resultsBookService',
+    'resultsBookDistributionRegister',
     'resultsBookWorkspace',
     'operatorAccessService',
   ],
@@ -16,12 +17,13 @@ export const resultsBooksModule = defineModule({
     championshipOfficials,
     recordClaimService,
     resultsBookService,
+    resultsBookDistributionRegister: register,
     resultsBookWorkspace: workspace,
     operatorAccessService,
   }) {
     // A command answers with the championship's workspace as it stands after the command.
     ipcRouter.register(resultsBooksContract, {
-      getPublicationStatus: async (input) => resultsBookService.getPublicationStatus(input.bookId),
+      getPublicationStatus: async (input) => register.getPublicationStatus(input.bookId),
       getWorkspace: async (input) => workspace.read(input.championshipId),
       appointOfficial: async (input) => {
         championshipOfficials.appoint(input);
@@ -51,21 +53,21 @@ export const resultsBooksModule = defineModule({
         await resultsBookService.prepareBookPdf(input);
         return workspace.read(input.championshipId);
       },
-      reviewAward: async (input) => resultsBookService.reviewAward(input),
+      reviewAward: async (input) => register.reviewAward(input),
       recordAward: async (input) => {
-        resultsBookService.recordAward(input, operatorAccessService.currentActor());
+        register.recordAward(input, operatorAccessService.currentActor());
         return workspace.read(input.championshipId);
       },
       recordTransferEvent: async (input) => {
-        resultsBookService.recordTransferEvent(input, operatorAccessService.currentActor());
+        register.recordTransferEvent(input, operatorAccessService.currentActor());
         return workspace.read(input.championshipId);
       },
       recordCorrectionNotice: async (input) => {
-        resultsBookService.recordCorrectionNotice(input, operatorAccessService.currentActor());
+        register.recordCorrectionNotice(input, operatorAccessService.currentActor());
         return workspace.read(input.championshipId);
       },
       withdrawBook: async (input) => {
-        resultsBookService.withdrawBook(input);
+        register.withdrawBook(input);
         return workspace.read(input.championshipId);
       },
       finalizeBook: async (input) => {

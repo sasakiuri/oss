@@ -1,16 +1,9 @@
-import type { BookAwardReviewInput } from '@/shared/ipc/contracts/bookAwardReview.schema';
 import { createHash } from 'node:crypto';
 import { basename } from 'node:path';
 
 import { requiredText } from '@/main/domain/guards';
 import type { ArchiveFileGateway } from '@/main/modules/operational-archives';
 import type { IOfficialSigningPolicy, OfficialSigningRequest } from '@/main/modules/official-signing';
-import type {
-  WithdrawBookInput,
-  RecordBookCorrectionNoticeInput,
-  RecordBookAwardInput,
-  RecordBookTransferInput,
-} from '@/shared/ipc/contracts';
 
 import {
   describeBookExportFailure,
@@ -25,6 +18,7 @@ import type { IResultsBookRepository } from '../domain/IResultsBookRepository';
 import type { IResultsBookSource, ResultsBookFinalization, ResultsBookVersion } from '../domain/ResultsBookModels';
 import {
   activeChampionshipOfficials,
+  championshipBook,
   isJuryChair,
   isResultsBookCertifier,
   requiredResultsBookSigners,
@@ -224,90 +218,6 @@ export class ResultsBookService {
     return book;
   }
 
-  getPublicationStatus(bookId: string) {
-    const status = this.repository.findPublicationStatus(bookId);
-    if (!status) throw new Error('No published edition with this ID');
-    return { ...status, confirmedAt: this.now().toISOString() };
-  }
-
-  withdrawBook(input: WithdrawBookInput): void {
-    const book = this.requireBook(input.bookId, input.championshipId);
-    if (!this.repository.findFinalization(book.id)) throw new Error('Only a certified Results Book can be withdrawn');
-    const issuedBy = requiredText(input.issuedBy, 'Issuing authority');
-    const evidenceReference = requiredText(input.evidenceReference, 'Withdrawal decision reference');
-    const recorder = this.signing.authorize({
-      method: 'EXTERNAL',
-      officialName: issuedBy,
-      evidenceReference,
-      recordedBy: input.recordedBy,
-    });
-    const changed = this.repository.recordWithdrawal(book.id, {
-      issuedBy,
-      evidenceReference,
-      reason: requiredText(input.reason, 'Withdrawal reason'),
-      recordedBy: recorder.recordedBy,
-      recorderActorId: recorder.actorId,
-      recordedAt: this.now().toISOString(),
-    });
-    if (changed) this.publicationChanged(input.championshipId, book.id);
-  }
-
-  reviewAward(input: BookAwardReviewInput) {
-    return this.repository.reviewAward(input);
-  }
-
-  recordAward(input: RecordBookAwardInput, recorder: { id: string; name: string } | null): void {
-    const { championshipId, bookId, recordedBy, ...facts } = input;
-    this.requireBook(bookId, championshipId);
-    const now = this.now();
-    const occurred = validDate(facts.occurredAt, 'Award event time');
-    if (occurred > now) throw new Error('Record the award event after it occurred');
-    this.repository.recordAward(bookId, {
-      ...facts,
-      occurredAt: occurred.toISOString(),
-      recordedAt: now.toISOString(),
-      recorderActorId: recorder?.id ?? null,
-      recordedBy: recorder?.name ?? requiredText(recordedBy ?? '', 'Recorder name'),
-    });
-  }
-
-  recordTransferEvent(input: RecordBookTransferInput, recorder: { id: string; name: string } | null): void {
-    const { championshipId, bookId, recordedBy, ...facts } = input;
-    this.requireBook(bookId, championshipId);
-    const now = this.now(),
-      occurred = validDate(facts.occurredAt, 'Transfer event time');
-    if (occurred > now) throw new Error('Record the transfer event after it occurred');
-    this.repository.recordTransferEvent(bookId, {
-      ...facts,
-      occurredAt: occurred.toISOString(),
-      recordedAt: now.toISOString(),
-      recorderActorId: recorder?.id ?? null,
-      recordedBy: recorder?.name ?? requiredText(recordedBy ?? '', 'Recorder name'),
-      reference: requiredText(facts.reference, 'Transfer evidence reference'),
-      recipientSystem: requiredText(facts.recipientSystem, 'Recipient system'),
-    });
-  }
-
-  recordCorrectionNotice(input: RecordBookCorrectionNoticeInput, recorder: { id: string; name: string } | null): void {
-    const book = this.requireBook(input.bookId, input.championshipId);
-    if (this.repository.findPublicationStatus(book.id)?.currentStatus !== 'WITHDRAWN') {
-      throw new Error('Withdraw the affected edition before recording a correction notice');
-    }
-    const recordedAt = this.now();
-    const notifiedAt = validDate(input.notifiedAt, 'Notification time');
-    if (notifiedAt > recordedAt) throw new Error('Record the correction after notice has been given');
-    this.repository.recordCorrectionNotice(book.id, {
-      id: input.id,
-      audience: requiredText(input.audience, 'Recipients and channel'),
-      noticeReference: requiredText(input.noticeReference, 'Correction notice reference'),
-      recoveryLimits: requiredText(input.recoveryLimits, 'Recovery limits'),
-      notifiedAt: notifiedAt.toISOString(),
-      recordedBy: recorder?.name ?? requiredText(input.recordedBy ?? '', 'Recorder name'),
-      recorderActorId: recorder?.id ?? null,
-      recordedAt: recordedAt.toISOString(),
-    });
-  }
-
   private requirePublicPdf(bookId: string, publicProjection: number): void {
     if (publicProjection === 1) return;
     const privateSignature = this.repository
@@ -428,16 +338,8 @@ export class ResultsBookService {
   }
 
   private requireBook(bookId: string, championshipId: string): ResultsBookVersion {
-    const book = this.repository.findBookById(bookId);
-    if (!book || book.championshipId !== championshipId) throw new Error('Results Book not found');
-    return book;
+    return championshipBook(this.repository.findBookById(bookId), championshipId);
   }
-}
-
-function validDate(value: string, name: string): Date {
-  const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) throw new Error(`${name} must be valid`);
-  return date;
 }
 
 function pdfDigest(bytes: Buffer): string {
