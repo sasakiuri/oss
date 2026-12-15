@@ -2,6 +2,7 @@
 import type { ResultsBookWorkspaceDto } from '@/shared/ipc/contracts';
 
 import type { ChampionshipOfficials } from './ChampionshipOfficials';
+import type { RecordClaimService } from './RecordClaimService';
 import type { IResultsBookRepository } from '../domain/IResultsBookRepository';
 import type {
   ChampionshipOfficialEntry,
@@ -22,18 +23,15 @@ import {
 export class ResultsBookWorkspace {
   constructor(
     private readonly officials: Pick<ChampionshipOfficials, 'active'>,
-    private readonly repository: Pick<
-      IResultsBookRepository,
-      'findRecordClaims' | 'findRecordClaimEntries' | 'findBookSummaries'
-    >,
+    private readonly claims: Pick<RecordClaimService, 'list'>,
+    private readonly repository: Pick<IResultsBookRepository, 'findBookSummaries'>,
     private readonly source: Pick<IResultsBookSource, 'eligibleRecordResults'>,
   ) {}
 
   read(championshipId: string): ResultsBookWorkspaceDto {
     const officials = this.officials.active(championshipId);
     const certifiers = officials.filter((entry) => isResultsBookCertifier(entry.role));
-    const claims = this.repository.findRecordClaims(championshipId);
-    const claimEntries = this.repository.findRecordClaimEntries(claims.map((claim) => claim.id));
+    const { claims, entries: claimEntries } = this.claims.list(championshipId);
     const eligibleRecordResults = this.source.eligibleRecordResults(championshipId);
     const currentClaims = currentRecordClaimIds(claims, eligibleRecordResults);
     const books = this.repository.findBookSummaries(championshipId);

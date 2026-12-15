@@ -31,9 +31,15 @@ import { RulePackResultPublicationPolicyResolver } from '@/main/modules/result-p
 import { VerifiedResultPublicationReadiness } from '@/main/modules/result-publication/infra/VerifiedResultPublicationReadiness';
 import { ResultVerificationService, ResultVerificationSourceRegistry } from '@/main/modules/result-verification';
 import { QualificationResultVerificationSource } from '@/main/modules/result-verification/infra/QualificationResultVerificationSource';
-import { ChampionshipOfficials, ResultsBookService, ResultsBookWorkspace } from '@/main/modules/results-books';
+import {
+  ChampionshipOfficials,
+  RecordClaimService,
+  ResultsBookService,
+  ResultsBookWorkspace,
+} from '@/main/modules/results-books';
 import { ElectronResultsBookDocumentExporter } from '@/main/modules/results-books/infra/ElectronResultsBookDocumentExporter';
 import { QualificationTeamRecordCandidateSource } from '@/main/modules/results-books/infra/QualificationTeamRecordCandidateSource';
+import { SqliteRecordClaimRepository } from '@/main/modules/results-books/infra/SqliteRecordClaimRepository';
 import { ResultWorkflowOfficialRevisionSource } from '@/main/modules/results-books/infra/ResultWorkflowOfficialRevisionSource';
 import { SqliteResultsBookSource } from '@/main/modules/results-books/infra/SqliteResultsBookSource';
 import { VerifiedResultsBookResultSnapshotSource } from '@/main/modules/results-books/infra/VerifiedResultsBookResultSnapshotSource';
@@ -210,9 +216,15 @@ export function createPublicationServices({
     new QualificationTeamRecordCandidateSource(database, teamResultsService, resultsBookResultSnapshots),
   ]);
   const championshipOfficials = new ChampionshipOfficials(championshipOfficialLedger, officialSigningPolicy);
+  const recordClaimService = new RecordClaimService(
+    new SqliteRecordClaimRepository(database),
+    championshipOfficials,
+    resultsBookSource,
+  );
   const resultsBookService = new ResultsBookService(
     resultsBookRepository,
     championshipOfficials,
+    recordClaimService,
     resultsBookSource,
     archiveFileGateway,
     new ElectronResultsBookDocumentExporter(),
@@ -221,6 +233,7 @@ export function createPublicationServices({
   );
   const resultsBookWorkspace = new ResultsBookWorkspace(
     championshipOfficials,
+    recordClaimService,
     resultsBookRepository,
     resultsBookSource,
   );
@@ -254,6 +267,7 @@ export function createPublicationServices({
     backupCaptureReadinessService,
     competitionStartReadiness,
     championshipOfficials,
+    recordClaimService,
     resultsBookService,
     resultsBookWorkspace,
     finalResultDeclarationService,
