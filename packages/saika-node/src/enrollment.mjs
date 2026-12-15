@@ -21,6 +21,7 @@ import { isDeepStrictEqual, parseArgs } from 'node:util';
 
 import { grantTerms, permissions } from './auth.mjs';
 import { runCli } from './cli.mjs';
+import { effectOwnerBindings } from './effect-owners.mjs';
 import { measureOriginal } from './office-upload.mjs';
 import { checkPostponedOfficeWindow } from './postponed-office-window.mjs';
 import { utcInstantKey } from './utc-instant.mjs';
@@ -29,6 +30,7 @@ import { validateRecord } from './wire.mjs';
 const fingerprint = /^(?:[A-F\d]{2}:){31}[A-F\d]{2}$/;
 const tokenHash = /^[a-f\d]{64}$/;
 const maxGrantMs = 7 * 24 * 60 * 60 * 1000;
+const ownerBindingFields = Object.values(effectOwnerBindings).map(({ field }) => field);
 
 function requiredText(value, field) {
   if (typeof value !== 'string' || !value.trim()) throw new Error('Missing ' + field);
@@ -357,15 +359,9 @@ export function enroll(
     );
     Object.assign(terms, grantTerms(request));
     if (
-      [
-        terms.referralOwner,
-        terms.manualOutcomeOwner,
-        terms.exhibitionClockOwner,
-        terms.appealDispositionOwner,
-        terms.admissibilityOwner,
-        terms.reconsiderationOwner,
-        terms.stayOwner,
-      ].some((binding) => binding && (binding.nodeId !== config.nodeId || binding.epoch !== config.ownerEpoch))
+      ownerBindingFields.some(
+        (field) => terms[field] && (terms[field].nodeId !== config.nodeId || terms[field].epoch !== config.ownerEpoch),
+      )
     )
       throw new Error('The requested target owner differs from the registered local Node or epoch');
   } else if (action === 'revoke') {
@@ -397,14 +393,7 @@ export function enroll(
       const storedTerms = { ...entry, ...grantTerms(entry) };
       if (
         entry.revokedAt ||
-        !isDeepStrictEqual(entry.resultOwner, terms.resultOwner) ||
-        !isDeepStrictEqual(entry.referralOwner, terms.referralOwner) ||
-        !isDeepStrictEqual(entry.manualOutcomeOwner, terms.manualOutcomeOwner) ||
-        !isDeepStrictEqual(entry.exhibitionClockOwner, terms.exhibitionClockOwner) ||
-        !isDeepStrictEqual(entry.stayOwner, terms.stayOwner) ||
-        !isDeepStrictEqual(entry.appealDispositionOwner, terms.appealDispositionOwner) ||
-        !isDeepStrictEqual(entry.admissibilityOwner, terms.admissibilityOwner) ||
-        !isDeepStrictEqual(entry.reconsiderationOwner, terms.reconsiderationOwner) ||
+        ['resultOwner', ...ownerBindingFields].some((field) => !isDeepStrictEqual(entry[field], terms[field])) ||
         Object.entries(terms).some(([key, value]) => !isDeepStrictEqual(storedTerms[key], value))
       ) {
         throw new Error('Grant ID has already been used with revoked or different terms');

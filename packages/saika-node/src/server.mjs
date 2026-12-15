@@ -10,6 +10,7 @@ import { bindServiceIdentity } from './ledger-format.mjs';
 import { servedRosterRuling } from './office-roster-ruling.mjs';
 import { publicationStatusResponse } from './publication-source.mjs';
 import { coverageReviewPage } from './receipt-coverage.mjs';
+import { resourceOf, roleOf } from './roles.mjs';
 import { ApiError, problem, readCommand, resourceRef, validateRecord } from './wire.mjs';
 
 async function readBody(req, type, limit) {
@@ -45,152 +46,26 @@ async function sendFile(res, file) {
   await pipeline(Readable.from(file.chunks), res);
 }
 
-function resourcePage(list, kind, params) {
+function resourcePage(store, principal, kind, resource, params) {
   const rawLimit = params.get('limit') ?? '64';
   if (!/^([1-9]\d{0,2})$/.test(rawLimit) || Number(rawLimit) > 128) throw new ApiError(400, 'INVALID_LIMIT');
   const after = params.get('after');
   if (after !== null) validateRecord('Id', after);
   const limit = Number(rawLimit);
   const caseId = params.get('caseId');
-  if (caseId !== null && !['ledger-outcomes', 'evidence-holds', 'fee-movements'].includes(kind))
-    throw new ApiError(400, 'INVALID_CASE_FILTER');
+  if (caseId !== null && !resource.caseFilter) throw new ApiError(400, 'INVALID_CASE_FILTER');
   if (caseId !== null) validateRecord('Id', caseId);
-  const ids = list(after, limit + 1, caseId);
+  const ids = resource.list(store, principal, after, limit + 1, caseId);
   return {
     items: ids.slice(0, limit).map((id) => resourceRef(kind, id)),
     next: ids.length > limit ? ids[limit - 1] : null,
   };
 }
 
-function visibleResources(store, kind, principal) {
-  const { workspaceId, principalId, permission } = principal;
-  if (
-    ['result-reviewer', 'result-publisher'].includes(permission) &&
-    ['result-candidates', 'candidate-approvals', 'preliminary-issues', 'final-certifications', 'notices'].includes(kind)
-  )
-    return {
-      list: (after, limit) => store.certification.list(principal, kind, after, limit),
-      get: (id) => store.certification.get(principal, kind, id),
-    };
-  if (permission === 'meet-custodian' && kind === 'meet-closures')
-    return {
-      list: (after) => store.meetCloseout.list(principal, after),
-      get: (id) => store.meetCloseout.get(principal, id),
-    };
-  if (permission === 'candidate-preparer' && ['jobs', 'result-candidates'].includes(kind))
-    return {
-      list: (after, limit) => store.candidates.list(principal, kind, after, limit),
-      get: (id) => store.candidates.get(principal, kind, id),
-    };
-  if (permission === 'venue-result-submitter' && ['jobs', 'interpretations'].includes(kind))
-    return {
-      list: (after, limit) => store.archivedInputs.list(principal, kind, after, limit),
-      get: (id) => store.archivedInputs.get(principal, kind, id),
-    };
-  if (kind === 'venue-submissions' && ['candidate-preparer', 'venue-result-submitter'].includes(permission))
-    return {
-      list: (after, limit) => store.venueResults.list(principal, after, limit),
-      get: (id) => store.venueResults.get(principal, id),
-    };
-  if (permission === 'authority-registrar' && kind === 'case-coverages')
-    return {
-      list: (after, limit) => store.coverage.list(principal, after, limit),
-      get: (id) => store.coverage.get(principal, id),
-    };
-  if (
-    permission === 'authority-registrar' &&
-    ['appointments', 'delegations', 'authority-policies', 'procedure-bundles', 'rules'].includes(kind)
-  ) {
-    return {
-      list: (after, limit) => store.authority.list(workspaceId, principal, kind, after, limit),
-      get: (id, revision) => store.authority.get(workspaceId, principal, kind, id, revision),
-    };
-  }
-  if (
-    permission === 'procedure-official' &&
-    [
-      'cases',
-      'evidence-cuts',
-      'panels',
-      'decision-proposals',
-      'deliberations',
-      'ballot-cuts',
-      'individual-reviews',
-      'advancements',
-      'decisions',
-      'external-verifications',
-      'decision-status',
-      'consultations',
-      'notices',
-      'application-receipts',
-    ].includes(kind)
-  ) {
-    return {
-      list: (after, limit) => store.deliberations.list(workspaceId, principal, kind, after, limit),
-      get: (id, revision) => store.deliberations.get(workspaceId, principal, kind, id, revision),
-    };
-  }
-  if (permission === 'cashier' && kind === 'fee-movements') {
-    return {
-      list: (after, limit, caseId) => store.fees.list(principal, after, limit, caseId),
-      get: (id) => store.fees.get(principal, id),
-    };
-  }
-  if (permission === 'evidence-custodian' && kind === 'evidence-holds') {
-    return {
-      list: (after, limit, caseId) => store.blobs.holds.list(principal, after, limit, caseId),
-      get: (id) => store.blobs.holds.get(principal, id),
-    };
-  }
-  if (permission === 'report-official' && ['jobs', 'officials-reports', 'report-dispatches'].includes(kind))
-    return {
-      list: (after, limit) => store.reports.list(principal, kind, after, limit),
-      get: (id) => store.reports.get(principal, kind, id),
-    };
-  if (permission === 'schedule-organizer' && kind === 'runs')
-    return {
-      list: (after, limit) => store.scheduledRuns.list(principal, after, limit),
-      get: (id) => store.scheduledRuns.read(principal, id),
-    };
-  if (permission === 'schedule-organizer' && kind === 'schedule-proposals')
-    return {
-      list: (after, limit) => store.scheduleProposals.list(principal, after, limit),
-      get: (id) => store.scheduleProposals.get(principal, id),
-    };
-  if (permission === 'meeting-recorder' && kind === 'technical-meetings') {
-    return {
-      list: (after, limit) => store.meetings.list(principal, after, limit),
-      get: (id) => store.meetings.get(principal, id),
-    };
-  }
-  if (permission === 'case-clerk' && kind === 'cases') {
-    return {
-      list: (after, limit) => store.cases.list(workspaceId, principal, after, limit),
-      get: (id, revision) => {
-        if (revision === undefined) return store.entries.getCase(workspaceId, principal, id);
-        if (revision === '1') return store.cases.get(workspaceId, principal, id);
-        throw new ApiError(400, 'INVALID_REVISION');
-      },
-    };
-  }
-  if (permission === 'venue-result-submitter' && kind === 'ledger-outcomes')
-    return {
-      list: (after, limit, caseId) => store.collectionSeals.list(principal, after, limit, caseId),
-      get: (id) => store.collectionSeals.get(principal, id),
-    };
-  if (permission === 'case-clerk' && kind === 'ledger-outcomes') {
-    return {
-      list: (after, limit, caseId) => store.entries.list(workspaceId, principal, after, limit, caseId),
-      get: (id) => store.entries.get(workspaceId, principal, id),
-    };
-  }
-  if (permission === 'evidence-submitter' && kind === 'blob-uploads') {
-    return {
-      list: (after, limit) => store.blobs.list(workspaceId, principalId, after, limit),
-      get: (id) => store.blobs.get(workspaceId, principalId, id),
-    };
-  }
-  throw new ApiError(404, 'NOT_FOUND');
+function visibleResource(principal, kind) {
+  const resource = resourceOf(principal.permission, kind);
+  if (!resource) throw new ApiError(404, 'NOT_FOUND');
+  return resource;
 }
 
 export function createNodeServer(config, tls, store) {
@@ -214,21 +89,7 @@ export function createNodeServer(config, tls, store) {
           if (route === 'capabilities' && path.length === 4)
             return json(res, 200, {
               wireMajor: 3,
-              ...([
-                'procedure-official',
-                'report-official',
-                'meeting-recorder',
-                'schedule-organizer',
-                'venue-result-submitter',
-                'candidate-preparer',
-                'result-reviewer',
-                'result-publisher',
-                'evidence-custodian',
-                'meet-custodian',
-                'cashier',
-              ].includes(principal.permission)
-                ? { personId: principal.personId }
-                : {}),
+              ...(roleOf(principal.permission).personBound ? { personId: principal.personId } : {}),
               workspaceId,
               meetId: principal.meetId,
               principalId,
@@ -460,7 +321,7 @@ export function createNodeServer(config, tls, store) {
           if (route === 'commands' && path.length === 5)
             return json(res, 200, store.result(principal, validateRecord('Id', id)));
           if (route === 'resources' && (path.length === 5 || path.length === 6)) {
-            const collection = visibleResources(store, id, principal);
+            const resource = visibleResource(principal, id);
             const revision = url.searchParams.get('revision');
             if (url.searchParams.has('deskActions')) {
               if (
@@ -470,25 +331,16 @@ export function createNodeServer(config, tls, store) {
                 url.searchParams.get('deskActions') !== '1'
               )
                 throw new ApiError(400, 'INVALID_CASE_DESK_QUERY');
-              if (principal.permission !== 'procedure-official') throw new ApiError(403, 'MANDATE_REQUIRED');
-              return json(res, 200, store.deliberations.caseDesk(workspaceId, principal, validateRecord('Id', suffix)));
+              if (!resource.caseDesk) throw new ApiError(403, 'MANDATE_REQUIRED');
+              return json(res, 200, resource.caseDesk(store, principal, validateRecord('Id', suffix)));
             }
-            if (
-              revision !== null &&
-              ((![
-                'authority-policies',
-                'appointments',
-                'procedure-bundles',
-                'rules',
-                'panels',
-                'advancements',
-              ].includes(id) &&
-                !(id === 'cases' && principal.permission === 'case-clerk')) ||
-                path.length !== 6)
-            )
+            if (revision !== null && (!resource.revisions || path.length !== 6))
               throw new ApiError(400, 'INVALID_REVISION');
-            if (path.length === 5) return json(res, 200, resourcePage(collection.list, id, url.searchParams));
-            const value = collection.get(
+            if (path.length === 5)
+              return json(res, 200, resourcePage(store, principal, id, resource, url.searchParams));
+            const value = resource.get(
+              store,
+              principal,
               validateRecord('Id', suffix),
               revision === null ? undefined : validateRecord('Counter', revision),
             );

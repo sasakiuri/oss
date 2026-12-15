@@ -165,27 +165,25 @@ export class VenueStore {
       this.enqueue(row);
   }
 
-  recordCommand(command, ref) {
+  // A filed receipt or case entry changes the case register that venues replicate.
+  replicateReceipt(caseId) {
     if (!this.sending) return;
-    const workspace = this.config.workspaceId;
-    if (command.operation === 'RecordCaseReceipt' || command.operation === 'RecordAppealReceipt') {
-      const row = this.db
-        .prepare('SELECT record FROM case_receipts WHERE workspace=? AND case_id=?')
-        .get(workspace, command.payload.caseId);
-      this.enqueue(JSON.parse(row.record));
-    } else if (
-      command.operation === 'RecordPartySubmission' ||
-      command.operation === 'RecordExternalDecisionEvidence'
-    ) {
-      const row = this.db
-        .prepare(
-          `SELECT e.case_id AS caseId,json_extract(r.record,'$.receiptNumber') AS receiptNumber,
+    const row = this.db
+      .prepare('SELECT record FROM case_receipts WHERE workspace=? AND case_id=?')
+      .get(this.config.workspaceId, caseId);
+    this.enqueue(JSON.parse(row.record));
+  }
+
+  replicateEntry(entryId) {
+    if (!this.sending) return;
+    const row = this.db
+      .prepare(
+        `SELECT e.case_id AS caseId,json_extract(r.record,'$.receiptNumber') AS receiptNumber,
         CAST(e.revision AS TEXT) AS caseRevision,e.case_digest AS caseDigest FROM case_entries e JOIN case_receipts r
         ON e.workspace=r.workspace AND e.case_id=r.case_id WHERE e.workspace=? AND e.entry_id=?`,
-        )
-        .get(workspace, ref.id);
-      this.enqueue(row);
-    }
+      )
+      .get(this.config.workspaceId, entryId);
+    this.enqueue(row);
   }
 
   enqueue({ caseId, receiptNumber, caseRevision, caseDigest }) {
