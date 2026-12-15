@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { certificatePublicKeySha256 } from '@sasakiuri/saika-protocol/v3/node-tls-identity';
+import { certificatePublicKeySha256 } from '@sasakiuri/saika-protocol/v3-node/tls-identity';
 import { execFileSync } from 'node:child_process';
 import { existsSync, realpathSync, statSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';

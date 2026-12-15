@@ -7,7 +7,7 @@ import {
   checkClientCertificateTime,
   peerCertificateTimeProblem,
   serverIdentityOptions,
-} from '@sasakiuri/saika-protocol/v3/node-tls-identity';
+} from '@sasakiuri/saika-protocol/v3-node/tls-identity';
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import type {
   IssueDecisionCommand,
