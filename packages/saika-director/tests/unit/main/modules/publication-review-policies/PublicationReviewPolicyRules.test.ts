@@ -39,6 +39,14 @@ describe('PublicationReviewPolicyEditability', () => {
     // A Final declaration does not freeze the Qualification policy.
     expect(editability(event('Qualification'), [], { id: 'declaration' }).canEdit('event', 'QUALIFICATION')).toBe(true);
   });
+
+  it.each(['Elimination', 'Individual'])(
+    'never lets an %s event fix its own policy, although its results are published as Qualification results',
+    (round) => {
+      expect(editability(event(round)).canEdit('event', 'QUALIFICATION')).toBe(false);
+      expect(editability(event(round)).canEdit('event', 'FINAL')).toBe(false);
+    },
+  );
 });
 
 describe('EventProfileReviewRules', () => {
