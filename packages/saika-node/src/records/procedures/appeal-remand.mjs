@@ -6,7 +6,7 @@ import { hasTable } from '../../ledger/ledger-transaction.mjs';
 import { containsScope } from '../../procedure-validation.mjs';
 import { ApiError } from '../../wire.mjs';
 import { filedReceipt } from '../cases/case-receipts.mjs';
-import { latestCaseChange, procedureRecord } from '../cases/procedure-records.mjs';
+import { isReleased, latestCaseChange, procedureRecord } from '../cases/procedure-records.mjs';
 
 function requireRecord(value, code) {
   if (!value) throw new ApiError(409, code);
@@ -19,13 +19,7 @@ export function filedRemand(db, workspace, caseId) {
 
 export function releasedRuling(db, workspace, decisionId) {
   const status = procedureRecord(db, workspace, 'decision-status', decisionId)?.value;
-  return (
-    status?.currentHeadId === decisionId &&
-    status.reviewStatus === 'CURRENT' &&
-    !status.stayedEffectIds.length &&
-    status.effectStatus === 'APPLIED' &&
-    status.noticeState === 'RECIPIENTS_CONFIRMED'
-  );
+  return !!status && isReleased(status, decisionId);
 }
 
 export function releasedRemand(db, workspace, order) {

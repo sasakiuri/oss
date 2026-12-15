@@ -207,3 +207,34 @@ export function appendCaseChange(db, workspace, current, patch, event) {
   );
   return record;
 }
+
+// Decision status predicates. A status is the head record of 'decision-status' for its decision; readers compose
+// these names, so a check that leaves one out states so.
+/**
+ * The status names `decisionId` as the current head of its decision and is under no review.
+ * @param {any} status
+ * @param {string} decisionId
+ */
+export function isCurrentDecision(status, decisionId) {
+  return status.currentHeadId === decisionId && status.reviewStatus === 'CURRENT';
+}
+/** No effect of the decision is stayed. @param {any} status */
+export function isUnstayed(status) {
+  return !status.stayedEffectIds.length;
+}
+/** Every effect of the decision is applied. @param {any} status */
+export function isApplied(status) {
+  return status.effectStatus === 'APPLIED';
+}
+/** Every required recipient has received the decision. @param {any} status */
+export function isServed(status) {
+  return status.noticeState === 'RECIPIENTS_CONFIRMED';
+}
+/**
+ * A released ruling: current, unstayed, applied and served.
+ * @param {any} status
+ * @param {string} decisionId
+ */
+export function isReleased(status, decisionId) {
+  return isCurrentDecision(status, decisionId) && isUnstayed(status) && isApplied(status) && isServed(status);
+}

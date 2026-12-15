@@ -9,6 +9,9 @@ import { ApiError } from '../../wire.mjs';
 import { filedReceipt } from '../cases/case-receipts.mjs';
 import {
   appendCaseChange,
+  isApplied,
+  isCurrentDecision,
+  isUnstayed,
   procedureRecord,
   recordProcedureCommand,
   saveDecisionStatus,
@@ -131,10 +134,9 @@ export function meritsReady(store, w, current) {
     current.lifecycle === 'ROUTED' &&
     current.decisionHeadId === previousDecisionId &&
     !hasOpenAppeal(store, w, current.scope.meetId, previousDecisionId) &&
-    permit.effectStatus === 'APPLIED' &&
-    permit.currentHeadId === authorizationDecisionId &&
-    permit.reviewStatus === 'CURRENT' &&
-    !permit.stayedEffectIds.length
+    isApplied(permit) &&
+    isCurrentDecision(permit, authorizationDecisionId) &&
+    isUnstayed(permit)
   );
 }
 

@@ -2,7 +2,7 @@
 import { readNativePublicationHead } from '../../publication-source.mjs';
 import { ApiError } from '../../wire.mjs';
 import { draftArchivedSelection } from '../archive/archive-selection.mjs';
-import { procedureRecord } from '../cases/procedure-records.mjs';
+import { isApplied, isCurrentDecision, isUnstayed, procedureRecord } from '../cases/procedure-records.mjs';
 
 import { recordCommand, requireRecord, requireValue, saveRecord, unresolvedConflict } from './procedure-case.mjs';
 import { procedureContext } from './procedure-context.mjs';
@@ -98,10 +98,9 @@ export function advancementState(db, workspace, record, status) {
     head?.head !== publicationId ||
     head.state !== 'CURRENT' ||
     latest?.id !== record.authorityDecisionId ||
-    status.currentHeadId !== record.authorityDecisionId ||
-    status.reviewStatus !== 'CURRENT' ||
-    status.stayedEffectIds.length ||
-    status.effectStatus !== 'APPLIED'
+    !isCurrentDecision(status, record.authorityDecisionId) ||
+    !isUnstayed(status) ||
+    !isApplied(status)
   )
     return { ...record, status: 'REVIEW_REQUIRED' };
   return record;
