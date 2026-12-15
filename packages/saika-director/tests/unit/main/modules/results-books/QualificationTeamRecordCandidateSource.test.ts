@@ -29,15 +29,15 @@ describe('QualificationTeamRecordCandidateSource', () => {
       round: 'Qualification',
       sort_order: 1,
     });
-    const revisions = [OFFICIAL_REVISION, OFFICIAL_REVISION];
+    const revisions: string[] = [];
     const snapshots: IResultsBookResultSnapshotSource = {
-      load: vi.fn(async (eventId, resultScope) => {
+      load: vi.fn((eventId, resultScope) => {
         const snapshotRevision = revisions.shift() ?? OFFICIAL_REVISION;
         return {
           eventId,
           resultScope,
           snapshotRevision,
-          officialPublicationRevision: snapshotRevision,
+          officialPublicationRevision: OFFICIAL_REVISION,
           publicationIssues: [],
           results: [],
         };
@@ -58,13 +58,14 @@ describe('QualificationTeamRecordCandidateSource', () => {
       ],
     };
     const teams: IResultsBookQualificationTeamSource = {
-      getQualification: vi.fn(async () => [team]),
+      getQualification: vi.fn(() => [team]),
     };
     return {
       source: new QualificationTeamRecordCandidateSource(database, teams, snapshots),
       revisions,
       snapshots,
       team,
+      teams,
     };
   }
 
@@ -105,7 +106,7 @@ describe('QualificationTeamRecordCandidateSource', () => {
     expect(first[0]?.resultId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     expect(first[0]?.snapshotRevision).toMatch(/^[0-9a-f]{64}$/);
     expect(second[0]).toEqual(first[0]);
-    expect(snapshots.load).toHaveBeenCalledTimes(4);
+    expect(snapshots.load).toHaveBeenCalledTimes(2);
 
     team.members.reverse();
     const reordered = await source.eligibleRecordResults(CHAMPIONSHIP_ID);
@@ -122,25 +123,26 @@ describe('QualificationTeamRecordCandidateSource', () => {
     expect(changed[0]?.snapshotRevision).not.toBe(first[0]?.snapshotRevision);
   });
 
-  it('omits Team candidates when the Official result changes during aggregation', async () => {
-    const { source, revisions } = setup();
-    revisions.splice(0, revisions.length, OFFICIAL_REVISION, 'b'.repeat(64));
+  it('omits Team candidates while the current result list is not the Official one', async () => {
+    const { source, revisions, teams } = setup();
+    revisions.push('b'.repeat(64));
 
-    await expect(source.eligibleRecordResults(CHAMPIONSHIP_ID)).resolves.toEqual([]);
+    expect(source.eligibleRecordResults(CHAMPIONSHIP_ID)).toEqual([]);
+    expect(teams.getQualification).not.toHaveBeenCalled();
   });
 
   it('defensively rejects a malformed Team result from a replaceable source', async () => {
     const { source, team } = setup();
     team.members.pop();
 
-    await expect(source.eligibleRecordResults(CHAMPIONSHIP_ID)).resolves.toEqual([]);
+    expect(source.eligibleRecordResults(CHAMPIONSHIP_ID)).toEqual([]);
   });
 
   it('requires three distinct athlete identities in a Team candidate', async () => {
     const { source, team } = setup();
     team.members[2]!.participantId = team.members[0]!.participantId;
 
-    await expect(source.eligibleRecordResults(CHAMPIONSHIP_ID)).resolves.toEqual([]);
+    expect(source.eligibleRecordResults(CHAMPIONSHIP_ID)).toEqual([]);
   });
 });
 

@@ -27,7 +27,7 @@ describe('FinalResultDeclarationService', () => {
       },
       findByEvent: () => stored,
     };
-    const readinessPort: IResultPublicationReadiness = { getCurrent: async () => readiness };
+    const readinessPort: IResultPublicationReadiness = { getCurrent: () => readiness };
     const service = new FinalResultDeclarationService(repository, readinessPort);
 
     expect(await service.getStatus(EVENT_ID)).toMatchObject({ canDeclare: false, declaration: null });
@@ -91,7 +91,7 @@ describe('FinalResultDeclarationService', () => {
       findByEvent: () => stored,
     };
     const readiness: IResultPublicationReadiness = {
-      getCurrent: async () => ({
+      getCurrent: () => ({
         supported: true,
         rows: [],
         resultCount: 8,

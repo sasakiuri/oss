@@ -52,10 +52,10 @@ export class ResultPublicationService {
     private readonly clock: PublicationClock = { now: () => new Date() },
   ) {}
 
-  async getStatus(eventId: string, resultScope: ResultScope): Promise<ResultPublicationView> {
+  getStatus(eventId: string, resultScope: ResultScope): ResultPublicationView {
     const now = this.clock.now();
     const publication = this.load(eventId, resultScope);
-    const readiness = await this.readiness.getCurrent(eventId, resultScope);
+    const readiness = this.readiness.getCurrent(eventId, resultScope);
     return this.describe(publication, readiness, now);
   }
 
@@ -115,20 +115,14 @@ export class ResultPublicationService {
   ): Promise<ResultPublicationView> {
     if (!input.posting) throw new Error('Confirm the actual posting before starting the protest period');
     return this.runPublication(input, actorId, 'PRELIMINARY', async (command) => {
-      const readiness = await this.readiness.getCurrent(input.eventId, input.resultScope);
+      const readiness = this.readiness.getCurrent(input.eventId, input.resultScope);
       assertPublicationSupported(readiness, input.resultScope);
       if (readiness.resultCount === 0 || readiness.snapshotRevision === null) {
         throw new Error('No result list is available for preliminary publication');
       }
-      const policy = await this.policies.resolve(input.eventId, input.resultScope);
-      // Re-read after asynchronous policy resolution so a prepared posting cannot silently change revisions.
-      const current = await this.readiness.getCurrent(input.eventId, input.resultScope);
-      assertPublicationSupported(current, input.resultScope);
+      const policy = this.policies.resolve(input.eventId, input.resultScope);
       const publication = this.loadForPublication(input);
-      if (
-        current.snapshotRevision !== readiness.snapshotRevision ||
-        input.posting.snapshotRevision !== current.snapshotRevision
-      ) {
+      if (input.posting.snapshotRevision !== readiness.snapshotRevision) {
         throw new Error(
           'The result list changed; reload and confirm the displayed revision before recording its posting',
         );
@@ -136,7 +130,7 @@ export class ResultPublicationService {
       const recordedAt = this.clock.now();
       const entry = publication.publishPreliminary({
         snapshotRevision: readiness.snapshotRevision,
-        rows: current.rows,
+        rows: readiness.rows,
         postedAt: input.posting.postedAt ? new Date(input.posting.postedAt) : recordedAt,
         recordedAt,
         postingLocation: input.posting.location,
@@ -144,7 +138,7 @@ export class ResultPublicationService {
         protestWindowMs: policy.scoreProtestWindowMs,
         officialName: input.officialName,
       });
-      return this.commitPublication(command, publication, entry, current);
+      return this.commitPublication(command, publication, entry, readiness);
     });
   }
 
@@ -204,7 +198,7 @@ export class ResultPublicationService {
     actorId: string | null = null,
   ): Promise<ResultPublicationView> {
     return this.runPublication(input, actorId, 'OFFICIAL', async (command) => {
-      const readiness = await this.readiness.getCurrent(input.eventId, input.resultScope);
+      const readiness = this.readiness.getCurrent(input.eventId, input.resultScope);
       const publication = this.loadForPublication(input);
       assertPublicationSupported(readiness, input.resultScope);
       if (!readiness.snapshotRevision) throw new Error('No current result-list revision is available');

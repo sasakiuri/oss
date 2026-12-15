@@ -311,13 +311,14 @@ share a transaction. `SettingsDocument` performs no I/O or identity allocation.
 
 Director reads an event's current result list once per request through
 `ResultListStateReader`: the RTS verification, the publication readiness derived
-from it, and the operational holds. Result boards, Results Book sources and the
-publication and declaration status are built from that one read, so their rows and
-labels describe the same revision. Only a Qualification result list is published;
-a Final is declared. `resultKindOf` decides from a competition type whether it files
-Qualification or Final results and whether its subjects are Mixed Team pairs.
-Qualification results and Vista's live ranking rank ties with one rule,
-`rankWithTies`.
+from it, and the operational holds, in one synchronous read transaction. Nothing in
+that chain awaits, from the result readers and `EventDefinitionReader` to the board,
+so result boards, Results Book sources, Vista snapshots and the publication and
+declaration status built from one read describe the same revision without re-reading.
+Only a Qualification result list is published; a Final is declared. `resultKindOf`
+decides from a competition type whether it files Qualification or Final results and
+whether its subjects are Mixed Team pairs. Qualification results and Vista's live
+ranking rank ties with one rule, `rankWithTies`.
 
 ## Vista Display Data
 

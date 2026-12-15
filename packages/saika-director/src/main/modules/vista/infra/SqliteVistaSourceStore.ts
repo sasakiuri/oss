@@ -107,8 +107,4 @@ export class SqliteVistaSourceStore implements IVistaSourceStore {
       )
       .all(eventId) as VistaLinkedResult[];
   }
-
-  changeCount(): number {
-    return (this.db.prepare('SELECT total_changes() AS count').get() as { count: number }).count;
-  }
 }

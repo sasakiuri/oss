@@ -35,8 +35,8 @@ describe('FinalPlacementReviewService', () => {
       ],
     };
     reader = {
-      getSnapshot: vi.fn(async () => snapshot),
-      getByEvent: vi.fn(async () => [...snapshot.results]),
+      getSnapshot: vi.fn(() => snapshot),
+      getByEvent: vi.fn(() => [...snapshot.results]),
     };
     service = new FinalPlacementReviewService(reader, repository, () => null);
   });

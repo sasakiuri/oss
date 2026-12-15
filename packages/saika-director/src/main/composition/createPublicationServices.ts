@@ -195,7 +195,11 @@ export function createPublicationServices({
     ),
   ]);
   // Every reader of the current result list reads its verification, readiness and holds once.
-  const resultListStates = new ResultListStateReader(verifiedResultPublicationReadiness, publicationHolds);
+  const resultListStates = new ResultListStateReader(
+    verifiedResultPublicationReadiness,
+    publicationHolds,
+    <T>(read: () => T): T => database.transaction(read)(),
+  );
   const resultsBookResultSnapshots = new VerifiedResultsBookResultSnapshotSource(
     resultListStates,
     new ResultWorkflowOfficialRevisionSource(resultPublicationRepository, finalResultDeclarationRepository),

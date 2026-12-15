@@ -41,7 +41,7 @@ export class DirectorVistaSource {
     boards: DirectorVistaBoards,
     private readonly identity: VistaIdentity,
     now: () => number,
-    projectResults: (eventId: string, scope: ResultScope) => Promise<DirectorVistaResultProjection[]>,
+    projectResults: (eventId: string, scope: ResultScope) => DirectorVistaResultProjection[],
   ) {
     const history = new VistaSourceHistory(store, operationSources, registry, journal, now);
     this.projector = new VistaSnapshotProjector(history);
@@ -101,7 +101,7 @@ export class DirectorVistaSource {
     const match = /^(.*):(relay|event)$/.exec(subjectId);
     if (!match) throw new Error('Select a current competition or event-results Vista subject');
     const scope = match[2] as RankingScope;
-    const { eventRanking, ...snapshot } = await this.assembler.canonicalSnapshot(match[1]!);
+    const { eventRanking, ...snapshot } = this.assembler.canonicalSnapshot(match[1]!);
     if (scope === 'event' && !eventRanking)
       throw new Error('Event results have not been acquired for this competition');
     return VistaSnapshotSchema.parse({

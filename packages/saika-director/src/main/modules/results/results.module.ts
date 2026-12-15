@@ -96,7 +96,7 @@ export const resultsModule = defineModule({
       // --- Queries (inlined) ---
 
       getByRelay: async (input): Promise<GetRelayResultsResponse> => {
-        const resultDtos = await qualificationResultsReader.getByRelay(input.eventId, input.relayNumber);
+        const resultDtos = qualificationResultsReader.getByRelay(input.eventId, input.relayNumber);
         return {
           eventId: input.eventId,
           relayNumber: input.relayNumber,
@@ -105,7 +105,7 @@ export const resultsModule = defineModule({
       },
 
       getByEvent: async (input): Promise<GetEventResultsResponse> => {
-        const resultDtos = await qualificationResultsReader.getByEvent(input.eventId);
+        const resultDtos = qualificationResultsReader.getByEvent(input.eventId);
         return {
           eventId: input.eventId,
           results: resultDtos,
@@ -115,7 +115,7 @@ export const resultsModule = defineModule({
       getFinalByEvent: async (input): Promise<GetFinalEventResultsResponse> => {
         return {
           eventId: input.eventId,
-          results: await finalResultsReader.getByEvent(input.eventId),
+          results: finalResultsReader.getByEvent(input.eventId),
         };
       },
     });

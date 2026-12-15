@@ -10,7 +10,7 @@ export class CompetitionTypeTeamTieBreakPolicyResolver implements ITeamTieBreakP
     private readonly fallback: TeamTieBreakPolicy = 'ISSF_FULL_RING',
   ) {}
 
-  async resolve(eventId: string): Promise<TeamTieBreakPolicy> {
+  resolve(eventId: string): TeamTieBreakPolicy {
     return this.events.get(eventId).resultFormat.tieBreakPolicy ?? this.fallback;
   }
 }

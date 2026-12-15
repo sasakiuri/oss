@@ -65,7 +65,7 @@ describe('VerifiedResultsBookResultSnapshotSource', () => {
     };
 
     const snapshot = await new VerifiedResultsBookResultSnapshotSource(
-      { read: vi.fn(async () => ({ verification, readiness })) },
+      { read: vi.fn(() => ({ verification, readiness })) },
       new ResultWorkflowOfficialRevisionSource(publications, declarations),
     ).load(EVENT_ID, 'QUALIFICATION');
 

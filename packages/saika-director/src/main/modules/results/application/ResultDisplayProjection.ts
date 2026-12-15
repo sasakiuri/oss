@@ -20,7 +20,7 @@ export interface ResultDisplayProjection {
 }
 
 export interface IResultDisplayReader {
-  getDisplayByEvent(eventId: string): Promise<ResultDisplayProjection[]>;
+  getDisplayByEvent(eventId: string): ResultDisplayProjection[];
 }
 
 export function displayResultShots(

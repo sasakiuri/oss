@@ -56,7 +56,7 @@ function setup(scope: ResultScope = 'QUALIFICATION') {
     declarationCurrent: true,
     declaration: { approvalId: 'approval', declaredAt: '2026-09-09T02:00:00.000Z' },
   };
-  const source = { read: vi.fn(async () => ({ verification: snapshot, readiness })) };
+  const source = { read: vi.fn(() => ({ verification: snapshot, readiness })) };
   const qualifications = { statusWith: vi.fn(() => publication) };
   const finals = { statusWith: vi.fn(() => declaration) };
   return {
@@ -171,6 +171,6 @@ describe('ResultBoardSnapshotService', () => {
   it('rejects cross-event source data', async () => {
     const context = setup();
     context.snapshot.eventId = 'another-event';
-    await expect(context.service.getSnapshot('event', 'QUALIFICATION')).rejects.toThrow('another event');
+    expect(() => context.service.getSnapshot('event', 'QUALIFICATION')).toThrow('another event');
   });
 });

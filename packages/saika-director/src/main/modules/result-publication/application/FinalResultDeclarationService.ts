@@ -15,8 +15,8 @@ export class FinalResultDeclarationService {
     private readonly readiness: IResultPublicationReadiness,
   ) {}
 
-  async getStatus(eventId: string): Promise<FinalResultDeclarationStatusDto> {
-    return this.statusWith(eventId, await this.readiness.getCurrent(eventId, 'FINAL'));
+  getStatus(eventId: string): FinalResultDeclarationStatusDto {
+    return this.statusWith(eventId, this.readiness.getCurrent(eventId, 'FINAL'));
   }
 
   /** The declaration status against a Final readiness the caller has read. */
@@ -39,7 +39,7 @@ export class FinalResultDeclarationService {
     if (this.repository.findByEvent(input.eventId)) {
       throw new Error('Final results have already been declared; use the event correction procedure for changes');
     }
-    const readiness = await this.readiness.getCurrent(input.eventId, 'FINAL');
+    const readiness = this.readiness.getCurrent(input.eventId, 'FINAL');
     const issues = readinessIssues(readiness);
     if (issues.length > 0) throw new Error(`Final results cannot be declared: ${issues.join('; ')}`);
     const declaration = FinalResultDeclaration.create({

@@ -201,7 +201,7 @@ describe('Event publication review policies', () => {
           },
         ],
       };
-      const source = { resultScope: scope, load: async () => snapshot };
+      const source = { resultScope: scope, load: () => snapshot };
       const repo = new SqliteResultVerificationRepository(h.db);
       const legacy = new ResultVerificationService(
         repo,

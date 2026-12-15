@@ -61,11 +61,11 @@ export class SqliteResultsBookSource implements IResultsBookSource {
     private readonly additionalRecordCandidates: readonly IResultsBookRecordCandidateSource[] = [],
   ) {}
 
-  async build(
+  build(
     championshipId: string,
     officials: readonly ChampionshipOfficialEntry[],
     claims: readonly RecordClaim[],
-  ): Promise<ResultsBookBuildResult> {
+  ): ResultsBookBuildResult {
     const championship = this.db
       .prepare('SELECT id, name, date, venue FROM championships WHERE id = ?')
       .get(championshipId) as Record<string, unknown> | undefined;
@@ -78,7 +78,7 @@ export class SqliteResultsBookSource implements IResultsBookSource {
       )
       .all(championshipId) as ParticipantRow[];
     const schedule = this.schedule(events);
-    const projections = await Promise.all(events.map((event) => this.eventProjection(event)));
+    const projections = events.map((event) => this.eventProjection(event));
     return composeResultsBook({
       championship,
       participants: participants.map((participant) => ({
@@ -92,26 +92,24 @@ export class SqliteResultsBookSource implements IResultsBookSource {
       projections,
       officials,
       claims,
-      currentRecordResults: claims.length === 0 ? [] : await this.eligibleRecordResults(championshipId),
+      currentRecordResults: claims.length === 0 ? [] : this.eligibleRecordResults(championshipId),
     });
   }
 
-  async eligibleRecordResults(championshipId: string): Promise<readonly EligibleRecordResult[]> {
+  eligibleRecordResults(championshipId: string): readonly EligibleRecordResult[] {
     const events = this.events(championshipId);
     const inputs = events.flatMap((event) =>
       this.availableScopes(event.id).map((resultScope) => ({ event, resultScope })),
     );
-    const loaded = await Promise.all(
-      inputs.map(async ({ event, resultScope }) => {
-        try {
-          return { event, resultScope, snapshot: await this.snapshots.load(event.id, resultScope) };
-        } catch {
-          // A failed event projection must not hide appointments or other record workflows.
-          // The same failure is reported as a blocking finding when a book is generated.
-          return { event, resultScope, snapshot: null };
-        }
-      }),
-    );
+    const loaded = inputs.map(({ event, resultScope }) => {
+      try {
+        return { event, resultScope, snapshot: this.snapshots.load(event.id, resultScope) };
+      } catch {
+        // A failed event projection must not hide appointments or other record workflows.
+        // The same failure is reported as a blocking finding when a book is generated.
+        return { event, resultScope, snapshot: null };
+      }
+    });
     const projected = loaded.flatMap(({ event, resultScope, snapshot }) => {
       if (
         !snapshot ||
@@ -140,9 +138,9 @@ export class SqliteResultsBookSource implements IResultsBookSource {
           } satisfies EligibleRecordResult;
         });
     });
-    const additional = (
-      await Promise.all(this.additionalRecordCandidates.map((source) => source.eligibleRecordResults(championshipId)))
-    ).flat();
+    const additional = this.additionalRecordCandidates.flatMap((source) =>
+      source.eligibleRecordResults(championshipId),
+    );
     return uniqueRecordCandidates([...projected, ...additional]);
   }
 
@@ -171,10 +169,10 @@ export class SqliteResultsBookSource implements IResultsBookSource {
     });
   }
 
-  private async eventProjection(event: EventRow): Promise<ResultsBookEventProjection> {
+  private eventProjection(event: EventRow): ResultsBookEventProjection {
     const scope = this.eventResultScope(event);
     try {
-      const snapshot = await this.snapshots.load(event.id, scope);
+      const snapshot = this.snapshots.load(event.id, scope);
       const metadata = this.resultMetadata(event.id, scope);
       return {
         eventId: event.id,

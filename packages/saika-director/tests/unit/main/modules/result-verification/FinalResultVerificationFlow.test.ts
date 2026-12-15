@@ -72,8 +72,8 @@ describe('Final result verification flow', () => {
     competitionTypes.register(competitionTypeFromRulePack(ISSF_2026_AR60_FINAL));
     const events = eventsOf(competitionTypes.get(ISSF_2026_AR60_FINAL.eventCode));
     const reader = {
-      getByEvent: vi.fn(async () => results),
-      getSnapshot: vi.fn(async () => ({
+      getByEvent: vi.fn(() => results),
+      getSnapshot: vi.fn(() => ({
         eventId: EVENT_ID,
         scoringRevision: 'a'.repeat(64),
         currentPlacementReviewId: null,
@@ -131,8 +131,8 @@ describe('Final result verification flow', () => {
     competitionTypes.register(competitionTypeFromRulePack(ISSF_2026_ARMIX_FINAL, { includeTeamResults: true }));
     const events = eventsOf(competitionTypes.get(ISSF_2026_ARMIX_FINAL.eventCode));
     const reader = {
-      getByEvent: vi.fn(async () => []),
-      getSnapshot: vi.fn(async () => ({
+      getByEvent: vi.fn(() => []),
+      getSnapshot: vi.fn(() => ({
         eventId: EVENT_ID,
         scoringRevision: 'a'.repeat(64),
         currentPlacementReviewId: null,

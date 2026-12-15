@@ -70,9 +70,9 @@ describe('ResultPublicationService', () => {
       approvalSnapshotRevision: null,
       verificationIssues: ['A current approval is required'],
     };
-    const readinessPort: IResultPublicationReadiness = { getCurrent: async () => readiness };
+    const readinessPort: IResultPublicationReadiness = { getCurrent: () => readiness };
     const policyPort: IResultPublicationPolicyResolver = {
-      resolve: async () => ({ scoreProtestWindowMs: 600_000 }),
+      resolve: () => ({ scoreProtestWindowMs: 600_000 }),
     };
     const clock: PublicationClock = { now: () => new Date(now.getTime()) };
     service = new ResultPublicationService(repository, readinessPort, policyPort, manualSigning(), clock);
@@ -88,24 +88,14 @@ describe('ResultPublicationService', () => {
     },
   );
 
-  it('rechecks profile eligibility after loading posting rules and preserves the recorded edition', async () => {
+  it('refuses a publication once the profile becomes ineligible and preserves the recorded edition', async () => {
     const notice = await service.publishPreliminary(confirmedPosting);
     const issue = 'Reference results only for the unverified profile';
-    const changed = new ResultPublicationService(
-      repository,
-      { getCurrent: async () => readiness },
-      {
-        resolve: async () => {
-          readiness = { ...readiness, supported: false, verificationIssues: [issue] };
-          return { scoreProtestWindowMs: 600_000 };
-        },
-      },
-      manualSigning(),
-    );
+    readiness = { ...readiness, supported: false, verificationIssues: [issue] };
     const next = { ...confirmedPosting, expectedPublicationRevision: String(notice.history.length) };
-    await expect(changed.publishPreliminary(next)).rejects.toThrow(issue);
-    await expect(changed.publishOfficial(next)).rejects.toThrow(issue);
-    const status = await changed.getStatus(next.eventId, next.resultScope);
+    await expect(service.publishPreliminary(next)).rejects.toThrow(issue);
+    await expect(service.publishOfficial(next)).rejects.toThrow(issue);
+    const status = service.getStatus(next.eventId, next.resultScope);
     expect(status.publicationCurrent).toBe(false);
     expect(status.issues).toContain(issue);
     expect(status.history).toEqual(notice.history);
@@ -127,8 +117,8 @@ describe('ResultPublicationService', () => {
     const otherRevision = 'b'.repeat(64);
     const other = new ResultPublicationService(
       repository,
-      { getCurrent: async () => ({ ...readiness, snapshotRevision: otherRevision }) },
-      { resolve: async () => ({ scoreProtestWindowMs: 600_000 }) },
+      { getCurrent: () => ({ ...readiness, snapshotRevision: otherRevision }) },
+      { resolve: () => ({ scoreProtestWindowMs: 600_000 }) },
       manualSigning(),
       { now: () => now },
     );
@@ -203,7 +193,7 @@ describe('ResultPublicationService', () => {
       verificationIssues: ['Review requested'],
     };
     expect(await service.publishOfficial(input)).toEqual(official);
-    await expect(service.getStatus(input.eventId, input.resultScope)).resolves.toMatchObject({
+    expect(service.getStatus(input.eventId, input.resultScope)).toMatchObject({
       publicationCurrent: false,
     });
     expect(repository.entries).toHaveLength(2);
@@ -399,19 +389,8 @@ describe('ResultPublicationService', () => {
     expect(repository.entries).toEqual([]);
   });
 
-  it('rejects a revision change during asynchronous policy resolution', async () => {
-    service = new ResultPublicationService(
-      repository,
-      { getCurrent: async () => readiness },
-      {
-        resolve: async () => {
-          readiness = { ...readiness, snapshotRevision: 'b'.repeat(64) };
-          return { scoreProtestWindowMs: 600_000 };
-        },
-      },
-      manualSigning(),
-      { now: () => now },
-    );
+  it('rejects a posting confirmed for another revision of the result list', async () => {
+    readiness = { ...readiness, snapshotRevision: 'b'.repeat(64) };
     await expect(service.publishPreliminary(confirmedPosting)).rejects.toThrow('result list changed');
     expect(repository.entries).toEqual([]);
   });

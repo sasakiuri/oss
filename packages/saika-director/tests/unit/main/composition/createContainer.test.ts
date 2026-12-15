@@ -123,7 +123,7 @@ describe('Director application composition', () => {
       success: true,
       data: { id: championshipId, events: [{ id: eventId, eventType: 'BP60' }] },
     });
-    await expect(registry.qualificationResultsReader.getByEvent(eventId)).resolves.toEqual([]);
+    expect(registry.qualificationResultsReader.getByEvent(eventId)).toEqual([]);
     expect(() => createApp('/another/preload.js', { beforeInstall, onInstallError })).toThrow('Double initialization');
     expect(application!.updater.getState()).toMatchObject({ status: 'unsupported', currentVersion: '0.4.0' });
   });

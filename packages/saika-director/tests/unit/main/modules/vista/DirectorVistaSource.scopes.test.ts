@@ -64,7 +64,7 @@ describe('Director Vista source', () => {
         },
       ],
     };
-    vista.board.mockResolvedValue(eventBoard);
+    vista.board.mockReturnValue(eventBoard);
     const snapshot = control(vista.registry);
     fire(snapshot);
     vista.source.observe(snapshot);
@@ -117,7 +117,7 @@ describe('Director Vista source', () => {
       { getSnapshot: vista.board },
       identity,
       () => vista.checkedAt,
-      async () => [],
+      () => [],
     );
     expect(await vista.source.snapshot(relayId)).toEqual(correctedRelay);
     expect(await vista.source.snapshot(eventSubjectId)).toEqual(correctedEvent);
@@ -156,7 +156,7 @@ describe('Director Vista source', () => {
           'INSERT INTO results (id, event_id, participant_id, player_name, relay_number, total_score, shots_detail, source_competition_id, source_lane_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
         )
         .run('result', eventId, participantId, 'Athlete', 2, 8.4, '[10.4]', competitionId, laneId);
-      vista.board.mockResolvedValue({
+      vista.board.mockReturnValue({
         eventId,
         resultScope: 'QUALIFICATION',
         snapshotRevision: 'official-correction',
@@ -221,7 +221,7 @@ describe('Director Vista source', () => {
         { getSnapshot: vista.board },
         identity,
         () => vista.checkedAt,
-        async () => [],
+        () => [],
       );
       expect(
         vista.source.catalog().subjects.find((subject) => subject.id === `${competitionId}:relay`)?.availability,

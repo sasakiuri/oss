@@ -22,7 +22,7 @@ export interface IResultBoardSource {
   read(
     eventId: string,
     scope: Scope,
-  ): Promise<{
+  ): {
     verification: {
       eventId: string;
       resultScope: Scope;
@@ -32,7 +32,7 @@ export interface IResultBoardSource {
       results: readonly BoardRow[];
     };
     readiness: ResultPublicationReadiness;
-  }>;
+  };
 }
 export interface IResultBoardPublication {
   statusWith(
@@ -77,8 +77,8 @@ export class ResultBoardSnapshotService {
     private readonly now: () => Date = () => new Date(),
   ) {}
 
-  async getSnapshot(eventId: string, scope: Scope): Promise<ResultBoardSnapshotDto> {
-    const { verification: current, readiness } = await this.source.read(eventId, scope);
+  getSnapshot(eventId: string, scope: Scope): ResultBoardSnapshotDto {
+    const { verification: current, readiness } = this.source.read(eventId, scope);
     if (current.eventId !== eventId || current.resultScope !== scope) {
       throw new Error('The board source returned another event or result scope');
     }

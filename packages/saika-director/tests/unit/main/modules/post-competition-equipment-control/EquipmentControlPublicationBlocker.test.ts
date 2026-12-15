@@ -201,7 +201,7 @@ describe('Equipment publication review', () => {
     const revision = 'a'.repeat(64);
     const readiness = new GuardedResultPublicationReadiness(
       {
-        getCurrent: async () => ({
+        getCurrent: () => ({
           supported: true,
           rows: [],
           resultCount: 1,
@@ -216,7 +216,7 @@ describe('Equipment publication review', () => {
     const publication = new ResultPublicationService(
       new SqliteResultPublicationRepository(db),
       readiness,
-      { resolve: async () => ({ scoreProtestWindowMs: 600_000 }) },
+      { resolve: () => ({ scoreProtestWindowMs: 600_000 }) },
       manualSigning(),
       { now: () => publicationNow },
     );

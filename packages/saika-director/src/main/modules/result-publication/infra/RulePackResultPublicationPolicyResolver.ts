@@ -11,7 +11,7 @@ export class RulePackResultPublicationPolicyResolver implements IResultPublicati
     private readonly fallback: ResultPublicationPolicy,
   ) {}
 
-  async resolve(eventId: string, _resultScope: ResultScope): Promise<ResultPublicationPolicy> {
+  resolve(eventId: string, _resultScope: ResultScope): ResultPublicationPolicy {
     const definition = this.events.get(eventId);
     if (!definition.rulePackId) return this.fallback;
     const publication = this.rulePacks.getById(definition.rulePackId).capabilities.publication;
