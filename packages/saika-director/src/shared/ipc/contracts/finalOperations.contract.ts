@@ -85,28 +85,65 @@ const stepProjection = z.object({
   scheduledFor: z.string().datetime().nullable(),
 });
 
-const entry = z.object({
-  id: uuidSchema,
-  entryType: z.enum([
-    'STEP_CONFIRMED',
-    'STEP_SKIPPED',
-    'EXECUTION_RESULT',
-    'SHOOT_OFF_STARTED',
-    'SHOOT_OFF_ROUND_CLOSED',
-    'ABORTED',
-  ]),
-  branch: z.enum(['MAIN', 'SHOOT_OFF']),
-  iteration: z.number().int().nonnegative(),
-  stepId: z.string().nullable(),
-  confirmationEntryId: uuidSchema.nullable(),
-  executionStatus: z.enum(['DONE', 'ERROR', 'TIMEOUT']).nullable(),
-  commandId: uuidSchema.nullable(),
-  eligibleLaneIds: z.array(uuidSchema),
-  statement: z.string(),
-  officialName: z.string(),
-  recordedAt: z.string().datetime(),
-  metadata: z.record(z.string(), z.unknown()).nullable(),
+const storedShootOffUnit = z.object({ unitId: z.string(), label: z.string(), laneIds: z.array(z.string()) });
+
+/** The scoring snapshot of a started round; rounds started before it existed lack its fields. */
+const shootOffStartedMetadata = z.object({
+  checkpointStepId: z.string().optional(),
+  shotsPerLane: z.number().int().positive().optional(),
+  units: z.array(storedShootOffUnit).optional(),
 });
+
+/** The outcome of a closed round, as main reads it (older Lane-only outcomes name their Lanes as units). */
+const shootOffRoundClosedMetadata = z.object({
+  minimumScoreX10: z.number().optional(),
+  eliminatedUnitId: z.string().nullable(),
+  eliminatedUnitLabel: z.string().nullable(),
+  eliminatedLaneIds: z.array(z.string()),
+  eliminatedLaneId: z.string().nullable(),
+  remainingTiedUnitIds: z.array(z.string()),
+  remainingTiedLaneIds: z.array(z.string()),
+  unitScores: z.array(storedShootOffUnit.extend({ scoreX10: z.number() })),
+  shotsPerLane: z.number().int().positive().optional(),
+  shots: z
+    .array(
+      z.object({
+        laneId: z.string(),
+        shotId: z.string(),
+        scoreX10: z.number(),
+        sourceScoreX10: z.number().optional(),
+      }),
+    )
+    .optional(),
+});
+
+function entryOf<const EntryType extends string, Metadata extends z.ZodType>(
+  entryTypes: readonly [EntryType, ...EntryType[]],
+  metadata: Metadata,
+) {
+  return z.object({
+    id: uuidSchema,
+    entryType: z.enum(entryTypes),
+    branch: z.enum(['MAIN', 'SHOOT_OFF']),
+    iteration: z.number().int().nonnegative(),
+    stepId: z.string().nullable(),
+    confirmationEntryId: uuidSchema.nullable(),
+    executionStatus: z.enum(['DONE', 'ERROR', 'TIMEOUT']).nullable(),
+    commandId: uuidSchema.nullable(),
+    eligibleLaneIds: z.array(uuidSchema),
+    statement: z.string(),
+    officialName: z.string(),
+    recordedAt: z.string().datetime(),
+    metadata,
+  });
+}
+
+/** A run entry; only the shoot-off entries carry metadata, typed by their entry type. */
+const entry = z.discriminatedUnion('entryType', [
+  entryOf(['STEP_CONFIRMED', 'STEP_SKIPPED', 'EXECUTION_RESULT', 'ABORTED'], z.null()),
+  entryOf(['SHOOT_OFF_STARTED'], shootOffStartedMetadata.nullable()),
+  entryOf(['SHOOT_OFF_ROUND_CLOSED'], shootOffRoundClosedMetadata.nullable()),
+]);
 
 const shootOffShot = z.object({
   id: uuidSchema,
@@ -260,6 +297,7 @@ const closeShootOffRound = z.object({
 });
 
 export type FinalOperationScriptStepDto = z.infer<typeof FinalOperationScriptStepDtoSchema>;
+export type FinalOperationShootOffOutcomeDto = z.infer<typeof shootOffRoundClosedMetadata>;
 export type FinalOperationRunDto = z.infer<typeof run>;
 export type CreateFinalOperationRunPayload = z.infer<typeof createRun>;
 export type ConfirmFinalOperationStepPayload = z.infer<typeof confirmStep>;

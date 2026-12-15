@@ -1,5 +1,7 @@
 import type { FinalCommandScriptCapability, RuleCommandScriptStep } from '@sasakiuri/saika-rules';
 
+import type { ShootOffRoundClosedMetadata, ShootOffStartedMetadata } from './FinalOperationEntryMetadata';
+
 export interface FinalOperationRun {
   readonly id: string;
   readonly competitionId: string;
@@ -13,15 +15,13 @@ export interface FinalOperationRun {
   readonly createdAt: string;
 }
 
-export type FinalOperationEntryType =
-  'STEP_CONFIRMED' | 'STEP_SKIPPED' | 'EXECUTION_RESULT' | 'SHOOT_OFF_STARTED' | 'SHOOT_OFF_ROUND_CLOSED' | 'ABORTED';
 export type FinalOperationExecutionStatus = 'DONE' | 'ERROR' | 'TIMEOUT';
 export type FinalOperationBranch = 'MAIN' | 'SHOOT_OFF';
 
-export interface FinalOperationEntry {
+/** The fields every Final run entry has. */
+export interface FinalOperationEntryFields {
   readonly id: string;
   readonly runId: string;
-  readonly entryType: FinalOperationEntryType;
   readonly branch: FinalOperationBranch;
   readonly iteration: number;
   readonly stepId: string | null;
@@ -33,8 +33,20 @@ export interface FinalOperationEntry {
   readonly statement: string;
   readonly officialName: string;
   readonly recordedAt: string;
-  readonly metadata: Readonly<Record<string, unknown>> | null;
 }
+
+/** A Final run entry; the shoot-off entries keep metadata of their own type. */
+export type FinalOperationEntry = FinalOperationEntryFields &
+  (
+    | { readonly entryType: 'SHOOT_OFF_STARTED'; readonly metadata: ShootOffStartedMetadata | null }
+    | { readonly entryType: 'SHOOT_OFF_ROUND_CLOSED'; readonly metadata: ShootOffRoundClosedMetadata | null }
+    | {
+        readonly entryType: 'STEP_CONFIRMED' | 'STEP_SKIPPED' | 'EXECUTION_RESULT' | 'ABORTED';
+        readonly metadata: null;
+      }
+  );
+
+export type FinalOperationEntryType = FinalOperationEntry['entryType'];
 
 export interface FinalOperationShootOffShot {
   readonly id: string;

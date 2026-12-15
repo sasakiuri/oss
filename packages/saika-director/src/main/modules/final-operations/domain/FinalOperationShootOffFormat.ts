@@ -13,16 +13,3 @@ export function inferShootOffShotsPerLane(script: readonly RuleCommandScriptStep
   }
   return counts[0];
 }
-
-/** Reads newer persisted metadata and safely infers the value for older runs. */
-export function shootOffShotsPerLaneFromMetadata(
-  metadata: Readonly<Record<string, unknown>> | null,
-  script: readonly RuleCommandScriptStep[],
-): number {
-  const stored = metadata?.shotsPerLane;
-  if (stored === undefined) return inferShootOffShotsPerLane(script);
-  if (!Number.isInteger(stored) || (stored as number) <= 0) {
-    throw new Error('Stored shoot-off shot count is invalid');
-  }
-  return stored as number;
-}

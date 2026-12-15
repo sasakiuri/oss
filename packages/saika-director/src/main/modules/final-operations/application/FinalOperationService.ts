@@ -8,15 +8,18 @@ import type {
   CreateFinalOperationRunPayload,
   FinalOperationRunDto,
   FinalOperationScriptStepDto,
+  FinalOperationShootOffOutcomeDto,
   SkipFinalOperationStepPayload,
   StartFinalOperationShootOffPayload,
 } from '@/shared/ipc/contracts';
 
+import type { ShootOffRoundClosedMetadata, ShootOffStartedMetadata } from '../domain/FinalOperationEntryMetadata';
 import { projectFinalOperation, type FinalOperationProjection } from '../domain/FinalOperationProjector';
 import { normalizeShootOffUnits } from '../domain/FinalOperationShootOffUnit';
 import { inferShootOffShotsPerLane } from '../domain/FinalOperationShootOffFormat';
 import type {
   FinalOperationEntry,
+  FinalOperationEntryFields,
   FinalOperationRun,
   FinalOperationShootOffShot,
   IFinalOperationRepository,
@@ -154,10 +157,9 @@ export class FinalOperationService {
       }
       assertNoRepeatedOfficialSelection(projection, current.step, eligibleLaneIds);
     }
-    this.repository.appendEntry(
-      stepEntry({
+    this.repository.appendEntry({
+      ...stepEntry({
         runId: projection.run.id,
-        entryType: 'STEP_CONFIRMED',
         branch,
         iteration,
         step: current.step,
@@ -166,7 +168,9 @@ export class FinalOperationService {
         officialName: input.officialName.trim(),
         recordedAt: input.recordedAt ?? new Date().toISOString(),
       }),
-    );
+      entryType: 'STEP_CONFIRMED',
+      metadata: null,
+    });
     return toDto(this.project(projection.run));
   }
 
@@ -183,7 +187,6 @@ export class FinalOperationService {
     this.repository.appendEntry({
       ...stepEntry({
         runId: projection.run.id,
-        entryType: 'EXECUTION_RESULT',
         branch: projection.currentBranch,
         iteration: projection.shootOff?.iteration ?? 0,
         step: current.step,
@@ -192,9 +195,11 @@ export class FinalOperationService {
         officialName: input.officialName.trim(),
         recordedAt: new Date().toISOString(),
       }),
+      entryType: 'EXECUTION_RESULT',
       confirmationEntryId: input.confirmationEntryId,
       executionStatus: input.status,
       commandId: input.commandId ?? null,
+      metadata: null,
     });
     return toDto(this.project(projection.run));
   }
@@ -208,10 +213,9 @@ export class FinalOperationService {
     if (current.step.effect.type !== 'NONE' || !['CHECK', 'ANNOUNCEMENT'].includes(current.step.kind)) {
       throw new Error(`Operational command step ${input.stepId} cannot be skipped`);
     }
-    this.repository.appendEntry(
-      stepEntry({
+    this.repository.appendEntry({
+      ...stepEntry({
         runId: projection.run.id,
-        entryType: 'STEP_SKIPPED',
         branch: projection.currentBranch,
         iteration: projection.shootOff?.iteration ?? 0,
         step: current.step,
@@ -220,7 +224,9 @@ export class FinalOperationService {
         officialName: input.officialName.trim(),
         recordedAt: input.recordedAt ?? new Date().toISOString(),
       }),
-    );
+      entryType: 'STEP_SKIPPED',
+      metadata: null,
+    });
     return toDto(this.project(projection.run));
   }
 
@@ -253,7 +259,6 @@ export class FinalOperationService {
     this.repository.appendEntry({
       ...stepEntry({
         runId: projection.run.id,
-        entryType: 'SHOOT_OFF_STARTED',
         branch: 'SHOOT_OFF',
         iteration,
         step: current.step,
@@ -262,6 +267,7 @@ export class FinalOperationService {
         officialName: input.officialName.trim(),
         recordedAt: input.recordedAt ?? new Date().toISOString(),
       }),
+      entryType: 'SHOOT_OFF_STARTED',
       metadata: {
         checkpointStepId: current.step.id,
         shotsPerLane,
@@ -359,7 +365,6 @@ export class FinalOperationService {
     this.repository.appendEntry({
       ...stepEntry({
         runId: projection.run.id,
-        entryType: 'SHOOT_OFF_ROUND_CLOSED',
         branch: 'SHOOT_OFF',
         iteration: shootOff.iteration,
         step: projection.steps.find((step) => step.step.id === shootOff.checkpointStepId)!.step,
@@ -368,6 +373,7 @@ export class FinalOperationService {
         officialName: input.officialName.trim(),
         recordedAt: input.recordedAt ?? new Date().toISOString(),
       }),
+      entryType: 'SHOOT_OFF_ROUND_CLOSED',
       metadata: {
         minimumScoreX10: minimumScore,
         eliminatedUnitId: eliminatedUnit?.unitId ?? null,
@@ -430,7 +436,6 @@ export class FinalOperationService {
 
 interface StepEntryInput {
   readonly runId: string;
-  readonly entryType: FinalOperationEntry['entryType'];
   readonly branch: FinalOperationEntry['branch'];
   readonly iteration: number;
   readonly step: NonNullable<FinalOperationEntry['stepSnapshot']>;
@@ -440,11 +445,11 @@ interface StepEntryInput {
   readonly recordedAt: string;
 }
 
-function stepEntry(input: StepEntryInput): FinalOperationEntry {
+/** The fields of an entry about one script step; the caller adds its type and metadata. */
+function stepEntry(input: StepEntryInput): FinalOperationEntryFields {
   return {
     id: crypto.randomUUID(),
     runId: input.runId,
-    entryType: input.entryType,
     branch: input.branch,
     iteration: input.iteration,
     stepId: input.step.id,
@@ -456,7 +461,6 @@ function stepEntry(input: StepEntryInput): FinalOperationEntry {
     statement: input.statement,
     officialName: input.officialName,
     recordedAt: input.recordedAt,
-    metadata: null,
   };
 }
 
@@ -490,21 +494,50 @@ function toDto(projection: FinalOperationProjection): FinalOperationRunDto {
         }
       : null,
     shootOffShots: projection.shootOffShots.map(toShootOffShotDto),
-    entries: projection.entries.map((entry) => ({
-      id: entry.id,
-      entryType: entry.entryType,
-      branch: entry.branch,
-      iteration: entry.iteration,
-      stepId: entry.stepId,
-      confirmationEntryId: entry.confirmationEntryId,
-      executionStatus: entry.executionStatus,
-      commandId: entry.commandId,
-      eligibleLaneIds: [...entry.eligibleLaneIds],
-      statement: entry.statement,
-      officialName: entry.officialName,
-      recordedAt: entry.recordedAt,
-      metadata: entry.metadata ? { ...entry.metadata } : null,
-    })),
+    entries: projection.entries.map(toEntryDto),
+  };
+}
+
+function toEntryDto(entry: FinalOperationEntry): FinalOperationRunDto['entries'][number] {
+  const fields = {
+    id: entry.id,
+    branch: entry.branch,
+    iteration: entry.iteration,
+    stepId: entry.stepId,
+    confirmationEntryId: entry.confirmationEntryId,
+    executionStatus: entry.executionStatus,
+    commandId: entry.commandId,
+    eligibleLaneIds: [...entry.eligibleLaneIds],
+    statement: entry.statement,
+    officialName: entry.officialName,
+    recordedAt: entry.recordedAt,
+  };
+  switch (entry.entryType) {
+    case 'SHOOT_OFF_STARTED':
+      return {
+        ...fields,
+        entryType: entry.entryType,
+        metadata: entry.metadata && toStartedMetadataDto(entry.metadata),
+      };
+    case 'SHOOT_OFF_ROUND_CLOSED':
+      return { ...fields, entryType: entry.entryType, metadata: entry.metadata && toOutcomeDto(entry.metadata) };
+    default:
+      return { ...fields, entryType: entry.entryType, metadata: null };
+  }
+}
+
+function toStartedMetadataDto({ units, ...metadata }: ShootOffStartedMetadata) {
+  return { ...metadata, ...(units ? { units: units.map((unit) => ({ ...unit, laneIds: [...unit.laneIds] })) } : {}) };
+}
+
+function toOutcomeDto({ shots, ...metadata }: ShootOffRoundClosedMetadata): FinalOperationShootOffOutcomeDto {
+  return {
+    ...metadata,
+    eliminatedLaneIds: [...metadata.eliminatedLaneIds],
+    remainingTiedUnitIds: [...metadata.remainingTiedUnitIds],
+    remainingTiedLaneIds: [...metadata.remainingTiedLaneIds],
+    unitScores: metadata.unitScores.map((score) => ({ ...score, laneIds: [...score.laneIds] })),
+    ...(shots ? { shots: shots.map((shot) => ({ ...shot })) } : {}),
   };
 }
 

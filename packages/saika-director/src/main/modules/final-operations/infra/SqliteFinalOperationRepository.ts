@@ -3,7 +3,15 @@ import type Database from 'better-sqlite3';
 import { assertSupportedFinalCommandScript } from '@sasakiuri/saika-rules';
 
 import type {
+  ShootOffRoundClosedMetadata,
+  ShootOffRoundShot,
+  ShootOffStartedMetadata,
+  ShootOffUnitScore,
+} from '../domain/FinalOperationEntryMetadata';
+import type { FinalOperationShootOffUnit } from '../domain/FinalOperationShootOffUnit';
+import type {
   FinalOperationEntry,
+  FinalOperationEntryFields,
   FinalOperationEntryType,
   FinalOperationExecutionStatus,
   FinalOperationRun,
@@ -159,10 +167,9 @@ function toRun(row: RunRow): FinalOperationRun {
 }
 
 function toEntry(row: EntryRow): FinalOperationEntry {
-  return {
+  const fields: FinalOperationEntryFields = {
     id: row.id,
     runId: row.run_id,
-    entryType: row.entry_type,
     branch: row.branch,
     iteration: row.iteration,
     stepId: row.step_id,
@@ -176,8 +183,118 @@ function toEntry(row: EntryRow): FinalOperationEntry {
     statement: row.statement,
     officialName: row.official_name,
     recordedAt: row.recorded_at,
-    metadata: row.metadata_json ? (JSON.parse(row.metadata_json) as Record<string, unknown>) : null,
   };
+  const metadata: unknown = row.metadata_json ? JSON.parse(row.metadata_json) : null;
+  switch (row.entry_type) {
+    case 'SHOOT_OFF_STARTED':
+      return {
+        ...fields,
+        entryType: row.entry_type,
+        metadata: metadata === null ? null : readShootOffStarted(metadata),
+      };
+    case 'SHOOT_OFF_ROUND_CLOSED':
+      return {
+        ...fields,
+        entryType: row.entry_type,
+        metadata: metadata === null ? null : readShootOffRoundClosed(metadata),
+      };
+    default:
+      return { ...fields, entryType: row.entry_type, metadata: null };
+  }
+}
+
+/** Reads a stored shoot-off start; a round started before the snapshot existed lacks units and the shot count. */
+function readShootOffStarted(value: unknown): ShootOffStartedMetadata {
+  const record = isRecord(value) ? value : {};
+  const { checkpointStepId, shotsPerLane, units } = record;
+  if (shotsPerLane !== undefined && (!Number.isInteger(shotsPerLane) || (shotsPerLane as number) <= 0)) {
+    throw new Error('Stored shoot-off shot count is invalid');
+  }
+  if (units !== undefined && !Array.isArray(units)) throw new Error('Stored shoot-off scoring units are invalid');
+  return {
+    ...(typeof checkpointStepId === 'string' ? { checkpointStepId } : {}),
+    ...(shotsPerLane !== undefined ? { shotsPerLane: shotsPerLane as number } : {}),
+    ...(units !== undefined ? { units: units.map(readShootOffUnit) } : {}),
+  };
+}
+
+function readShootOffUnit(candidate: unknown): FinalOperationShootOffUnit {
+  if (
+    !isRecord(candidate) ||
+    typeof candidate.unitId !== 'string' ||
+    typeof candidate.label !== 'string' ||
+    !Array.isArray(candidate.laneIds) ||
+    candidate.laneIds.some((laneId) => typeof laneId !== 'string')
+  ) {
+    throw new Error('Stored shoot-off scoring unit is invalid');
+  }
+  return { unitId: candidate.unitId, label: candidate.label, laneIds: candidate.laneIds as string[] };
+}
+
+/**
+ * Reads a stored round outcome. Fields that are missing or malformed are left out or read as empty; an outcome
+ * recorded before scoring units existed reads its eliminated and tied Lanes as one-Lane units.
+ */
+function readShootOffRoundClosed(value: unknown): ShootOffRoundClosedMetadata {
+  const record = isRecord(value) ? value : {};
+  const eliminatedLaneId = typeof record.eliminatedLaneId === 'string' ? record.eliminatedLaneId : null;
+  const eliminatedLaneIds = readStrings(record.eliminatedLaneIds);
+  const remainingTiedLaneIds = readStrings(record.remainingTiedLaneIds);
+  const remainingTiedUnitIds = readStrings(record.remainingTiedUnitIds);
+  const { minimumScoreX10, shotsPerLane, shots } = record;
+  return {
+    ...(typeof minimumScoreX10 === 'number' ? { minimumScoreX10 } : {}),
+    eliminatedUnitId: typeof record.eliminatedUnitId === 'string' ? record.eliminatedUnitId : eliminatedLaneId,
+    eliminatedUnitLabel: typeof record.eliminatedUnitLabel === 'string' ? record.eliminatedUnitLabel : null,
+    eliminatedLaneIds: eliminatedLaneIds.length > 0 ? eliminatedLaneIds : eliminatedLaneId ? [eliminatedLaneId] : [],
+    eliminatedLaneId,
+    remainingTiedUnitIds: remainingTiedUnitIds.length > 0 ? remainingTiedUnitIds : remainingTiedLaneIds,
+    remainingTiedLaneIds,
+    unitScores: Array.isArray(record.unitScores) ? record.unitScores.flatMap(readUnitScore) : [],
+    ...(Number.isInteger(shotsPerLane) && (shotsPerLane as number) > 0 ? { shotsPerLane: shotsPerLane as number } : {}),
+    ...(Array.isArray(shots) ? { shots: shots.flatMap(readRoundShot) } : {}),
+  };
+}
+
+function readUnitScore(candidate: unknown): ShootOffUnitScore[] {
+  if (!isRecord(candidate)) return [];
+  const laneIds = readStrings(candidate.laneIds);
+  if (
+    typeof candidate.unitId !== 'string' ||
+    typeof candidate.label !== 'string' ||
+    typeof candidate.scoreX10 !== 'number' ||
+    laneIds.length === 0
+  ) {
+    return [];
+  }
+  return [{ unitId: candidate.unitId, label: candidate.label, laneIds, scoreX10: candidate.scoreX10 }];
+}
+
+function readRoundShot(candidate: unknown): ShootOffRoundShot[] {
+  if (
+    !isRecord(candidate) ||
+    typeof candidate.laneId !== 'string' ||
+    typeof candidate.shotId !== 'string' ||
+    typeof candidate.scoreX10 !== 'number'
+  ) {
+    return [];
+  }
+  return [
+    {
+      laneId: candidate.laneId,
+      shotId: candidate.shotId,
+      scoreX10: candidate.scoreX10,
+      ...(typeof candidate.sourceScoreX10 === 'number' ? { sourceScoreX10: candidate.sourceScoreX10 } : {}),
+    },
+  ];
+}
+
+function readStrings(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function toShootOffShot(row: ShootOffShotRow): FinalOperationShootOffShot {
