@@ -4,6 +4,8 @@ import {
   ApplyQualificationRecoverySettlementTransportToken,
   ApplyQualificationRecoveryTransportToken,
   CancelQualificationRecoveryTransportToken,
+  LaneInterruptionCommandToken,
+  RangeInterruptionCommandToken,
   StartQualificationRecoveryTransportToken,
 } from '@/main/modules/range-interruptions';
 import {
@@ -26,8 +28,12 @@ interface Dependencies {
     | 'getFinalFiringContext'
     | 'executeFinalFiring'
     | 'transferReserveLane'
+    | 'pauseLaneTimer'
     | 'resumeLaneTimer'
     | 'resumeLaneMatch'
+    | 'pauseRangeTimers'
+    | 'resumeRangeTimers'
+    | 'resumeRangeMatch'
     | 'startQualificationRecovery'
     | 'cancelQualificationRecovery'
     | 'applyQualificationRecovery'
@@ -39,7 +45,7 @@ interface Dependencies {
 
 /**
  * Serves the MQTT commands that other modules send through the command bus: Final firing, reserve Lane
- * transfer and Qualification recovery. Each command runs as one control operation, so a broker change
+ * transfer, range interruption and Qualification recovery. Each command runs as one control operation, so a broker change
  * waits for it like for an IPC command.
  */
 export function registerMqttTransportCommands({
@@ -72,6 +78,27 @@ export function registerMqttTransportCommands({
       interruptionId: input.transferId,
     });
     if (!result.success) throw new Error(result.lanes[0]?.error?.message ?? 'MATCH resume was not acknowledged');
+  });
+
+  registerControl(LaneInterruptionCommandToken, async (input) => {
+    const lane = { competitionId: input.competitionId, laneId: input.laneId, interruptionId: input.interruptionId };
+    if (input.operation === 'PAUSE') return mqttService.pauseLaneTimer(lane);
+    if (input.operation === 'MATCH_RESUME') return mqttService.resumeLaneMatch(lane);
+    return mqttService.resumeLaneTimer({
+      ...lane,
+      authorizedRemainingSeconds: input.authorizedRemainingSeconds,
+      unlimitedSightingShots: input.unlimitedSightingShots,
+    });
+  });
+  registerControl(RangeInterruptionCommandToken, async (input) => {
+    const range = { competitionId: input.competitionId, laneIds: input.laneIds, interruptionId: input.interruptionId };
+    if (input.operation === 'PAUSE') return mqttService.pauseRangeTimers(range);
+    if (input.operation === 'MATCH_RESUME') return mqttService.resumeRangeMatch(range);
+    return mqttService.resumeRangeTimers({
+      ...range,
+      authorizedRemainingSeconds: input.authorizedRemainingSeconds,
+      unlimitedSightingShots: input.unlimitedSightingShots,
+    });
   });
 
   registerControl(StartQualificationRecoveryTransportToken, async (input) => {

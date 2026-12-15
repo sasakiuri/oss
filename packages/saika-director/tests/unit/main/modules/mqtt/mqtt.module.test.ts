@@ -48,8 +48,12 @@ const {
     getFinalFiringContext: vi.fn(),
     executeFinalFiring: vi.fn(),
     transferReserveLane: vi.fn(),
+    pauseLaneTimer: vi.fn(),
     resumeLaneTimer: vi.fn(),
     resumeLaneMatch: vi.fn(),
+    pauseRangeTimers: vi.fn(),
+    resumeRangeTimers: vi.fn(),
+    resumeRangeMatch: vi.fn(),
   },
   directorCallbacks: {
     all: null as Record<string, (...args: never[]) => unknown> | null,
@@ -101,8 +105,12 @@ vi.mock('@/main/modules/mqtt/application/DirectorMqttService', () => ({
     getFinalFiringContext = transportCommands.getFinalFiringContext;
     executeFinalFiring = transportCommands.executeFinalFiring;
     transferReserveLane = transportCommands.transferReserveLane;
+    pauseLaneTimer = transportCommands.pauseLaneTimer;
     resumeLaneTimer = transportCommands.resumeLaneTimer;
     resumeLaneMatch = transportCommands.resumeLaneMatch;
+    pauseRangeTimers = transportCommands.pauseRangeTimers;
+    resumeRangeTimers = transportCommands.resumeRangeTimers;
+    resumeRangeMatch = transportCommands.resumeRangeMatch;
     setTimingEvidencePolicy = vi.fn();
     getTimingEvidenceStartIssues = getTimingEvidenceStartIssues;
     startMatch = startMatchDirector;
@@ -137,6 +145,10 @@ import {
   StartQualificationRecoveryTransportToken,
 } from '@/main/modules/range-interruptions/domain/IQualificationRecoveryExecutionTransport';
 import { ApplyQualificationRecoverySettlementTransportToken } from '@/main/modules/range-interruptions/domain/IQualificationRecoverySettlementTransport';
+import {
+  LaneInterruptionCommandToken,
+  RangeInterruptionCommandToken,
+} from '@/main/modules/range-interruptions/domain/IRangeInterruptionCommandTransport';
 import {
   competitionTypeFromRulePack,
   RULE_PACK_CALL_TO_LINE_REQUIREMENT_ID,
@@ -639,14 +651,26 @@ describe('mqttModule broker transitions', () => {
     expect(settled.size).toBe(queries.length + commands.length + 1);
   });
 
-  it('waits for in-flight Final firing and reserve transfer commands before changing brokers', async () => {
+  it('waits for in-flight Final firing, reserve transfer and interruption commands before changing brokers', async () => {
     const commands = [
       { token: FinalFiringTransportToken, run: transportCommands.executeFinalFiring, result: 'fired' },
       { token: TransferReserveLaneToken, run: transportCommands.transferReserveLane, result: 'transferred' },
       { token: ResumeReserveLaneToken, run: transportCommands.resumeLaneTimer, result: { success: true, lanes: [] } },
       { token: ResumeReserveMatchToken, run: transportCommands.resumeLaneMatch, result: { success: true, lanes: [] } },
+      {
+        token: LaneInterruptionCommandToken,
+        run: transportCommands.pauseLaneTimer,
+        result: 'paused',
+        operation: 'PAUSE',
+      },
+      {
+        token: RangeInterruptionCommandToken,
+        run: transportCommands.pauseRangeTimers,
+        result: 'paused',
+        operation: 'PAUSE',
+      },
     ];
-    for (const { token, run, result } of commands) {
+    for (const { token, run, result, operation } of commands) {
       vi.clearAllMocks();
       let releaseCommand!: () => void;
       const commandBarrier = new Promise<void>((resolve) => {
@@ -662,9 +686,10 @@ describe('mqttModule broker transitions', () => {
         laneId: '44444444-4444-4444-8444-444444444444',
         transferId: 'transfer-1',
         grant: { remainingSeconds: 120, unlimitedSightingShots: true },
+        operation,
       };
 
-      const commandRun = executeCommand(token, input);
+      const commandRun = executeCommand(token, input as never);
       await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1));
       const changingBroker = handlers.setBrokerConfig({ mode: 'external', url: 'mqtt://broker-b:1883' });
       for (let tick = 0; tick < 5; tick += 1) await new Promise((resolve) => setTimeout(resolve, 0));
@@ -919,6 +944,41 @@ describe('mqttModule wiring', () => {
     await expect(executeCommand(ResumeReserveMatchToken, resume)).rejects.toThrow(
       new Error('MATCH resume was not acknowledged'),
     );
+  });
+
+  it('serves the range interruption Lane and range commands for the interruption ledger', async () => {
+    const { executeCommand } = registerModule('BR60S');
+    const lane = { competitionId: COMPETITION_ID, laneId: LANE_ID, interruptionId: 'interruption-1' };
+    const range = { competitionId: COMPETITION_ID, laneIds: [LANE_ID], interruptionId: 'interruption-1' };
+    const grant = { authorizedRemainingSeconds: 120, unlimitedSightingShots: true };
+    for (const name of Object.keys(transportCommands) as (keyof typeof transportCommands)[]) {
+      transportCommands[name].mockResolvedValue(name);
+    }
+
+    await expect(executeCommand(LaneInterruptionCommandToken, { ...lane, operation: 'PAUSE' })).resolves.toBe(
+      'pauseLaneTimer',
+    );
+    await expect(
+      executeCommand(LaneInterruptionCommandToken, { ...lane, operation: 'RESUME', ...grant }),
+    ).resolves.toBe('resumeLaneTimer');
+    await expect(executeCommand(LaneInterruptionCommandToken, { ...lane, operation: 'MATCH_RESUME' })).resolves.toBe(
+      'resumeLaneMatch',
+    );
+    await expect(executeCommand(RangeInterruptionCommandToken, { ...range, operation: 'PAUSE' })).resolves.toBe(
+      'pauseRangeTimers',
+    );
+    await expect(
+      executeCommand(RangeInterruptionCommandToken, { ...range, operation: 'RESUME', ...grant }),
+    ).resolves.toBe('resumeRangeTimers');
+    await expect(executeCommand(RangeInterruptionCommandToken, { ...range, operation: 'MATCH_RESUME' })).resolves.toBe(
+      'resumeRangeMatch',
+    );
+    expect(transportCommands.pauseLaneTimer).toHaveBeenCalledWith(lane);
+    expect(transportCommands.resumeLaneTimer).toHaveBeenCalledWith({ ...lane, ...grant });
+    expect(transportCommands.resumeLaneMatch).toHaveBeenCalledWith(lane);
+    expect(transportCommands.pauseRangeTimers).toHaveBeenCalledWith(range);
+    expect(transportCommands.resumeRangeTimers).toHaveBeenCalledWith({ ...range, ...grant });
+    expect(transportCommands.resumeRangeMatch).toHaveBeenCalledWith(range);
   });
 
   it('reports broker status', async () => {

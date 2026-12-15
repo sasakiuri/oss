@@ -1,6 +1,7 @@
 import { defineModule } from '@/main/shared-infra/module/ModuleDefinition';
 import { rangeInterruptionsContract } from '@/shared/ipc/contracts';
 
+import { RangeInterruptionCommandService } from './application/RangeInterruptionCommandService';
 import { RangeInterruptionService } from './application/RangeInterruptionService';
 import { QualificationRecoveryExecutionService } from './application/QualificationRecoveryExecutionService';
 import { QualificationRecoverySettlementService } from './application/QualificationRecoverySettlementService';
@@ -10,6 +11,10 @@ import {
   StartQualificationRecoveryTransportToken,
 } from './domain/IQualificationRecoveryExecutionTransport';
 import { ApplyQualificationRecoverySettlementTransportToken } from './domain/IQualificationRecoverySettlementTransport';
+import {
+  LaneInterruptionCommandToken,
+  RangeInterruptionCommandToken,
+} from './domain/IRangeInterruptionCommandTransport';
 import { SqliteQualificationRecoveryExecutionRepository } from './infra/SqliteQualificationRecoveryExecutionRepository';
 import { SqliteQualificationRecoverySettlementRepository } from './infra/SqliteQualificationRecoverySettlementRepository';
 
@@ -42,6 +47,10 @@ export const rangeInterruptionsModule = defineModule({
       executionRepository,
       settlementRepository,
     );
+    const commandService = new RangeInterruptionCommandService(rangeInterruptionRepository, service, {
+      lane: (input) => commandBus.execute(LaneInterruptionCommandToken, input),
+      range: (input) => commandBus.execute(RangeInterruptionCommandToken, input),
+    });
     eventBus.on('QualificationRecoveryStateObserved', (event) => executionService.observeState(event.state));
     eventBus.on('QualificationRecoveryShotObserved', (event) => executionService.observeShot(event.shot));
     ipcRouter.register(rangeInterruptionsContract, {
@@ -51,7 +60,8 @@ export const rangeInterruptionsModule = defineModule({
       linkScope: (input) => service.linkScope(input),
       appendEntry: (input) => service.appendEntry(input),
       recordTargetRecovery: (input) => service.recordTargetRecovery(input),
-      recordCommandBatch: (input) => service.recordCommandBatch(input),
+      applyLaneCommand: (input) => commandService.applyLaneCommand(input),
+      applyRangeCommand: (input) => commandService.applyRangeCommand(input),
       recordQualificationTimedTargetRecoveryDecision: (input) =>
         service.recordQualificationTimedTargetRecoveryDecision(input),
       startQualificationRecoveryExecution: async (input) => {

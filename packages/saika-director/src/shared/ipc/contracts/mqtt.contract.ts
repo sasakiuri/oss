@@ -6,10 +6,8 @@ import {
   AdvanceSeriesCommandSchema,
   CancelTimedTargetCommandSchema,
   MqttCommandActionSchema,
-  PauseTimerCommandSchema,
   RecordTimedTargetUnloadCommandSchema,
   ResetSessionCommandSchema,
-  ResumeTimerCommandSchema,
   RetireFinalistCommandSchema,
   StartTimedTargetCommandSchema,
 } from '@sasakiuri/saika-protocol/commands';
@@ -305,25 +303,6 @@ const ResetSessionSchema = ResetSessionCommandSchema.pick({ reason: true }).exte
   laneId: uuidSchema,
 });
 
-const InterruptionLaneSchema = PauseTimerCommandSchema.pick({ interruptionId: true }).extend({
-  competitionId: uuidSchema,
-  laneId: uuidSchema,
-});
-
-const TimerResumeGrantSchema = ResumeTimerCommandSchema.pick({
-  authorizedRemainingSeconds: true,
-  unlimitedSightingShots: true,
-});
-
-const ResumeLaneTimerSchema = InterruptionLaneSchema.extend(TimerResumeGrantSchema.shape);
-
-const InterruptionRangeSchema = PauseTimerCommandSchema.pick({ interruptionId: true }).extend({
-  competitionId: uuidSchema,
-  laneIds: z.array(uuidSchema).min(1),
-});
-
-const ResumeRangeTimersSchema = InterruptionRangeSchema.extend(TimerResumeGrantSchema.shape);
-
 const StartTimerPhaseSchema = z.object({
   competitionId: uuidSchema,
   durationSeconds: z.number().int().positive(),
@@ -457,12 +436,6 @@ export const mqttContract = defineContract('mqtt', {
   leaveCompetition: command(CompetitionAndLanesSchema, commandDataResponseSchema(CommandBatchResultSchema)),
   assignAthlete: command(AssignAthleteSchema, commandDataResponseSchema(CommandExecutionResultSchema)),
   resetSession: command(ResetSessionSchema, commandDataResponseSchema(CommandExecutionResultSchema)),
-  pauseLaneTimer: command(InterruptionLaneSchema, commandDataResponseSchema(CommandExecutionResultSchema)),
-  resumeLaneTimer: command(ResumeLaneTimerSchema, commandDataResponseSchema(CommandExecutionResultSchema)),
-  resumeLaneMatch: command(InterruptionLaneSchema, commandDataResponseSchema(CommandExecutionResultSchema)),
-  pauseRangeTimers: command(InterruptionRangeSchema, commandDataResponseSchema(CommandBatchResultSchema)),
-  resumeRangeTimers: command(ResumeRangeTimersSchema, commandDataResponseSchema(CommandBatchResultSchema)),
-  resumeRangeMatch: command(InterruptionRangeSchema, commandDataResponseSchema(CommandBatchResultSchema)),
   startSighting: command(StartSightingSchema, commandDataResponseSchema(CommandExecutionResultSchema)),
   endSighting: command(CompetitionSchema, commandDataResponseSchema(CommandExecutionResultSchema)),
   startMatch: command(StartMatchSchema, commandDataResponseSchema(CommandExecutionResultSchema)),

@@ -35,12 +35,6 @@ interface Dependencies {
     | 'leaveCompetition'
     | 'assignAthlete'
     | 'resetSession'
-    | 'pauseLaneTimer'
-    | 'resumeLaneTimer'
-    | 'resumeLaneMatch'
-    | 'pauseRangeTimers'
-    | 'resumeRangeTimers'
-    | 'resumeRangeMatch'
     | 'startSighting'
     | 'endSighting'
     | 'startMatch'
@@ -66,12 +60,6 @@ type ControlHandlers = Pick<
   | 'leaveCompetition'
   | 'assignAthlete'
   | 'resetSession'
-  | 'pauseLaneTimer'
-  | 'resumeLaneTimer'
-  | 'resumeLaneMatch'
-  | 'pauseRangeTimers'
-  | 'resumeRangeTimers'
-  | 'resumeRangeMatch'
   | 'startSighting'
   | 'endSighting'
   | 'startMatch'
@@ -163,12 +151,6 @@ export function createCompetitionControlHandlers({
         });
         return mqttService.resetSession(input);
       },
-      pauseLaneTimer: (input) => mqttService.pauseLaneTimer(input),
-      resumeLaneTimer: (input) => mqttService.resumeLaneTimer(input),
-      resumeLaneMatch: (input) => mqttService.resumeLaneMatch(input),
-      pauseRangeTimers: (input) => mqttService.pauseRangeTimers(input),
-      resumeRangeTimers: (input) => mqttService.resumeRangeTimers(input),
-      resumeRangeMatch: (input) => mqttService.resumeRangeMatch(input),
       startSighting: async ({ acknowledgedRequirementIds, ...input }) => {
         const competition = preconditions.requireCompetition(input.competitionId);
         if (competition.phase === 'NOT_STARTED') {

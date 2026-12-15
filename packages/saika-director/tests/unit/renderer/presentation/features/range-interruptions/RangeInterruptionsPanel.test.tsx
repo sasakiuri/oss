@@ -29,9 +29,7 @@ const {
   cancelQualificationRecoveryExecution,
   adjudicateQualificationRecoveryExecution,
   applyQualificationRecoverySettlement,
-  pauseLaneTimer,
-  resumeLaneTimer,
-  resumeLaneMatch,
+  applyLaneCommand,
 } = vi.hoisted(() => ({
   listAll: vi.fn(),
   listByScope: vi.fn(),
@@ -44,9 +42,7 @@ const {
   cancelQualificationRecoveryExecution: vi.fn(),
   adjudicateQualificationRecoveryExecution: vi.fn(),
   applyQualificationRecoverySettlement: vi.fn(),
-  pauseLaneTimer: vi.fn(),
-  resumeLaneTimer: vi.fn(),
-  resumeLaneMatch: vi.fn(),
+  applyLaneCommand: vi.fn(),
 }));
 
 vi.mock('@/renderer/services', () => ({
@@ -62,8 +58,8 @@ vi.mock('@/renderer/services', () => ({
     cancelQualificationRecoveryExecution,
     adjudicateQualificationRecoveryExecution,
     applyQualificationRecoverySettlement,
+    applyLaneCommand,
   },
-  mqttService: { pauseLaneTimer, resumeLaneTimer, resumeLaneMatch },
 }));
 
 function qualificationFixture(executionStatus?: QualificationRecoveryExecutionDto['status']): RangeInterruptionCaseDto {
@@ -236,25 +232,7 @@ describe('RangeInterruptionsPanel', () => {
     cancelQualificationRecoveryExecution.mockResolvedValue(ok(qualificationFixture('CANCELLED')));
     adjudicateQualificationRecoveryExecution.mockResolvedValue(ok(qualificationFixture('ADJUDICATED')));
     applyQualificationRecoverySettlement.mockResolvedValue(ok(retainSeriesFixture('APPLIED')));
-    pauseLaneTimer.mockResolvedValue(
-      ok({
-        commandId: '66666666-6666-4666-8666-666666666666',
-        action: 'pause-timer',
-        success: true,
-        lanes: [
-          {
-            laneId: LANE_ID,
-            status: 'done',
-            acknowledgedAt: '2026-08-31T01:00:03.000Z',
-            data: {
-              capturedAt: '2026-08-31T01:00:02.000Z',
-              remainingSeconds: 238,
-              totalSeconds: 600,
-            },
-          },
-        ],
-      }),
-    );
+    applyLaneCommand.mockResolvedValue(ok(fixture()));
   });
 
   it('opens an append-only record without implicitly stopping a Lane', async () => {
@@ -290,7 +268,7 @@ describe('RangeInterruptionsPanel', () => {
         }),
       ),
     );
-    expect(pauseLaneTimer).not.toHaveBeenCalled();
+    expect(applyLaneCommand).not.toHaveBeenCalled();
   });
 
   it('captures the current Lane series for a 25m Qualification policy snapshot', async () => {
@@ -408,7 +386,7 @@ describe('RangeInterruptionsPanel', () => {
     );
   });
 
-  it('appends a Lane STOP only after a separate acknowledged command', async () => {
+  it('sends a Lane STOP through the interruption record, which keeps the acknowledged command', async () => {
     render(
       <RangeInterruptionsPanel
         primaryScope={{ scopeType: 'COMPETITION', scopeId: COMPETITION_ID }}
@@ -421,15 +399,14 @@ describe('RangeInterruptionsPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send STOP' }));
 
     await waitFor(() =>
-      expect(pauseLaneTimer).toHaveBeenCalledWith({
+      expect(applyLaneCommand).toHaveBeenCalledWith({
+        caseId: INTERRUPTION_ID,
         competitionId: COMPETITION_ID,
-        laneId: LANE_ID,
-        interruptionId: INTERRUPTION_ID,
+        operation: 'PAUSE',
+        officialName: 'Range Officer A',
       }),
     );
-    expect(appendEntry).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'PAUSE_APPLIED', commandId: '66666666-6666-4666-8666-666666666666' }),
-    );
+    expect(appendEntry).not.toHaveBeenCalled();
   });
 
   it('records a 25m official decision separately from the recommendation and Lane', async () => {
@@ -500,8 +477,7 @@ describe('RangeInterruptionsPanel', () => {
         }),
       ),
     );
-    expect(pauseLaneTimer).not.toHaveBeenCalled();
-    expect(resumeLaneTimer).not.toHaveBeenCalled();
+    expect(applyLaneCommand).not.toHaveBeenCalled();
   });
 
   it('starts an authorized series recovery only after a separate firing confirmation', async () => {
@@ -526,8 +502,7 @@ describe('RangeInterruptionsPanel', () => {
         phase: 'SERIES_RECOVERY',
       }),
     );
-    expect(pauseLaneTimer).not.toHaveBeenCalled();
-    expect(resumeLaneTimer).not.toHaveBeenCalled();
+    expect(applyLaneCommand).not.toHaveBeenCalled();
   });
 
   it('cancels an active recovery through the high-level interruption workflow', async () => {
@@ -670,8 +645,8 @@ describe('RangeInterruptionsPanel', () => {
     expect(screen.getByLabelText('Summary')).toHaveValue('Target carrier interruption');
   });
 
-  it('shows a failed Lane STOP as its message and a failed ledger entry with the audit prefix', async () => {
-    pauseLaneTimer.mockResolvedValueOnce(fail('Lane 12 is offline'));
+  it('shows a failed Lane STOP as its message and keeps the form for a retry', async () => {
+    applyLaneCommand.mockResolvedValueOnce(fail('Lane 12 is offline'));
     render(
       <RangeInterruptionsPanel
         primaryScope={{ scopeType: 'COMPETITION', scopeId: COMPETITION_ID }}
@@ -683,9 +658,10 @@ describe('RangeInterruptionsPanel', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Apply Lane STOP' }));
     fireEvent.click(screen.getByRole('button', { name: 'Send STOP' }));
     expect(await screen.findByText('Lane 12 is offline')).toBeInTheDocument();
-    expect(appendEntry).not.toHaveBeenCalled();
 
-    appendEntry.mockResolvedValueOnce(fail('The ledger is read-only'));
+    applyLaneCommand.mockResolvedValueOnce(
+      fail('The Lane command succeeded, but its audit entry could not be recorded: The ledger is read-only'),
+    );
     await waitFor(() => expect(screen.getByRole('button', { name: 'Send STOP' })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: 'Send STOP' }));
     expect(
@@ -693,6 +669,7 @@ describe('RangeInterruptionsPanel', () => {
         'The Lane command succeeded, but its audit entry could not be recorded: The ledger is read-only',
       ),
     ).toBeInTheDocument();
+    expect(applyLaneCommand).toHaveBeenCalledTimes(2);
   });
 
   it('shows failed end and audit entries as the response message and keeps the form open', async () => {
