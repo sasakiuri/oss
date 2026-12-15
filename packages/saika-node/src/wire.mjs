@@ -54,6 +54,20 @@ export class RecordIntegrityError extends Error {
   name = 'RecordIntegrityError';
 }
 
+/**
+ * Whether reading a filed JSON document failed because the document is malformed: not wire JSON (the parser's
+ * SyntaxError, RangeError or TypeError) or not the expected record (`INVALID_RECORD`).
+ * @param {any} error
+ */
+export function isMalformedWireDocument(error) {
+  return (
+    error instanceof SyntaxError ||
+    error instanceof RangeError ||
+    error instanceof TypeError ||
+    error?.code === 'INVALID_RECORD'
+  );
+}
+
 export function problem(error, correlationId = randomUUID()) {
   if (error?.recordedProblem) return { status: error.status, body: error.recordedProblem };
   // Extended SQLite result codes retain the primary code in the low byte.
