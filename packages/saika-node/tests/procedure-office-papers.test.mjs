@@ -1,0 +1,657 @@
+// SPDX-License-Identifier: MIT
+// Office papers on manual outcomes: team roster rulings, ordinary timetable reviews and postponements.
+import assert from 'node:assert/strict';
+import { createHash, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
+import test from 'node:test';
+
+import { canonicalizeWireJson } from '@sasakiuri/saika-protocol/v3/json';
+
+import { hallReleaseOrder } from '../src/records/procedures/office-hall-return.mjs';
+
+import { example, procedureOffice } from './support/procedure-office.mjs';
+
+const later = (ms) => new Date(Date.now() + ms).toISOString();
+const documentRef = (digest) => ({ kind: 'DOCUMENT', digest });
+/** Waits until the clock has passed `instant`, so a following record is strictly later. */
+function after(instant) {
+  while (Date.now() <= Date.parse(instant));
+}
+
+/** Routes a case under `policy`, freezes it and returns the evidence cut. */
+function hear(office, actor, caseId, policy) {
+  office.route(actor, caseId, policy.policyId);
+  return office.freeze(actor, caseId);
+}
+/** A proposal whose single manual outcome on the case carries `paper`. */
+function paperProposal(office, caseId, cut, policy, paper, changes = {}) {
+  return office.proposal(caseId, cut, policy, {
+    effects: [office.manualEffect(office.caseTarget(caseId), paper)],
+    ...changes,
+  });
+}
+function draftRefusal(office, actor, proposal) {
+  return office.refusal(actor, 'DraftDecision', { proposal }, proposal.caseId);
+}
+
+const fixedDeadline = (office, fixedAt) => ({
+  policyId: randomUUID(),
+  trigger: 'FIXED_TIME',
+  durationSeconds: null,
+  fixedAt,
+  boundary: 'EXCLUSIVE',
+  ruleRefs: [office.doc],
+  lateReceiptHandling: 'RECORD_THEN_ADMISSIBILITY_REVIEW',
+});
+
+/** Roster rulings under a deadline that has not passed (`roster`) and one that has (`late`). */
+function rosterOffice(t) {
+  const office = procedureOffice(t);
+  const judge = office.appoint();
+  const ruleRef = office.clause('Team roster amendments');
+  const timely = fixedDeadline(office, later(3600000)),
+    passed = fixedDeadline(office, later(-3600000));
+  const rosterPolicy = (deadline) =>
+    office.policy({
+      decisionKind: 'ELIGIBILITY',
+      ruleRefs: [office.doc, ruleRef],
+      officeRosterRule: {
+        ruleRef,
+        deadlinePolicyId: deadline.policyId,
+        filingClock: 'CENTRAL_RECEIPT_ENTRY',
+        amendments: 'PROSPECTIVE_ONLY',
+      },
+    });
+  const roster = rosterPolicy(timely),
+    late = rosterPolicy(passed);
+  office.adopt([roster, late], { deadlinePolicies: [timely, passed] });
+  return { office, judge, ruleRef, roster, late };
+}
+
+/** Uploads a Director team roster amendment request and files it as an ELIGIBILITY case. */
+function fileRosterRequest(office, { eventId = randomUUID(), teamId = 'Team East' } = {}) {
+  const requestId = randomUUID();
+  const basis = {
+    eventId,
+    teamId,
+    revision: 1,
+    source: 'FIRST_TEAM_RESULT',
+    filed: [{ participantId: 'P-1', playerName: 'First Shooter' }],
+    proposed: [{ participantId: 'P-2', playerName: 'Second Shooter' }],
+    resultSources: [],
+  };
+  const expectedDigest = createHash('sha256').update(JSON.stringify(basis)).digest('hex');
+  const paper = {
+    format: 'saika-team-roster-request',
+    version: 1,
+    receipt: { request: { id: requestId, eventId, teamId, expectedDigest }, basis },
+  };
+  const documentDigest = office.upload(Buffer.from(JSON.stringify(paper)));
+  const caseId = office.file({
+    caseKind: 'ELIGIBILITY',
+    sourceReceiptNumber: requestId,
+    evidenceRefs: [...office.refs, documentRef(documentDigest)],
+  });
+  const change = {
+    requestId,
+    documentDigest,
+    eventId,
+    teamId,
+    baseRevision: '1',
+    resultingRevision: '2',
+    disposition: 'APPROVE_PROSPECTIVE_CHANGE',
+  };
+  return { caseId, change };
+}
+
+test('a roster ruling approves one filed team amendment and records it after the parties are served', (t) => {
+  const { office, judge, ruleRef, roster } = rosterOffice(t);
+  const first = fileRosterRequest(office);
+  const rival = fileRosterRequest(office, { eventId: first.change.eventId, teamId: first.change.teamId });
+  const actor = office.official(judge, [first.caseId, rival.caseId], { manualOutcomeOwner: office.owner });
+  const cut = hear(office, actor, first.caseId, roster);
+  const ruling = (change, changes = { ruleRefs: [ruleRef] }) =>
+    paperProposal(office, first.caseId, cut, roster, { officeRosterChange: change }, changes);
+
+  // Under a roster rule, a manual outcome needs the filed amendment under the rule's clause.
+  assert.deepEqual(draftRefusal(office, actor, office.proposal(first.caseId, cut, roster, { ruleRefs: [ruleRef] })), {
+    status: 409,
+    code: 'ROSTER_RULING_SOURCE_REQUIRED',
+  });
+  assert.deepEqual(draftRefusal(office, actor, ruling(first.change, {})), {
+    status: 409,
+    code: 'ROSTER_RULING_SOURCE_REQUIRED',
+  });
+  for (const change of [
+    { ...first.change, requestId: randomUUID() },
+    { ...first.change, resultingRevision: '1' },
+    { ...first.change, teamId: 'Team West' },
+  ])
+    assert.deepEqual(draftRefusal(office, actor, ruling(change)), {
+      status: 409,
+      code: 'ROSTER_RULING_SOURCE_MISMATCH',
+    });
+  // Drafting reads the request document from the deciding official's own uploads, not from the clerk's filing.
+  const elsewhere = office.as(
+    'procedure-official',
+    { personId: judge.personId, caseIds: [first.caseId] },
+    randomUUID(),
+  );
+  assert.deepEqual(draftRefusal(office, elsewhere, ruling(first.change)), { status: 404, code: 'NOT_FOUND' });
+
+  const { decision } = office.decide(actor, judge, first.caseId, roster, {
+    ruleRefs: [ruleRef],
+    effects: (target) => [office.manualEffect(target, { officeRosterChange: first.change })],
+  });
+  // A second approval of the same team revision can be drafted but not issued.
+  const rivalCut = hear(office, actor, rival.caseId, roster);
+  const rivalRuling = (rivalProposal) =>
+    paperProposal(office, rival.caseId, rivalCut, roster, { officeRosterChange: rival.change }, rivalProposal);
+  const competing = office.draft(actor, rivalRuling({ ruleRefs: [ruleRef] }));
+  assert.deepEqual(
+    office.refusal(actor, 'IssueDecision', office.issuePayload(competing, roster, judge), rival.caseId),
+    { status: 409, code: 'ROSTER_APPROVAL_ALREADY_ISSUED' },
+  );
+
+  // The amendment is recorded only after the parties are served.
+  const [effect] = decision.proposal.effects;
+  const unserved = { receipt: office.manualReceipt(actor, decision, effect) };
+  assert.deepEqual(office.refusal(actor, 'RecordDecisionApplication', unserved, first.caseId), {
+    status: 409,
+    code: 'ROSTER_RULING_NOTICE_REQUIRED',
+  });
+  assert.equal(office.store.rosterRuling(office.clerk, first.caseId), null);
+  office.serve(actor, judge, decision);
+  const applied = office.applyManual(actor, decision, effect);
+  assert.equal(office.store.rosterRuling(office.clerk, first.caseId), null);
+  office.confirm(actor, decision, [applied.id]);
+  const served = office.store.rosterRuling(office.clerk, first.caseId);
+  assert.equal(served.state, 'CURRENT');
+  assert.equal(served.decisionId, decision.decisionId);
+  assert.equal(served.caseId, first.caseId);
+  assert.equal(served.resultingRevision, '2');
+
+  // The register now continues from the approved roster; a request on the first filing no longer fits.
+  assert.deepEqual(draftRefusal(office, actor, rivalRuling({ ruleRefs: [ruleRef] })), {
+    status: 409,
+    code: 'ROSTER_REGISTER_REVISION_CHANGED',
+  });
+
+  assert.equal(office.desk(actor, first.caseId).deskActions.canCloseResolved, true);
+  office.submit(actor, 'CloseProcedureCase', office.closePayload(actor, first.caseId), first.caseId);
+  assert.equal(office.caseOf(first.caseId).lifecycle, 'CLOSED');
+});
+
+test('a late roster request can be denied, but its approval needs a deadline review', (t) => {
+  const { office, judge, ruleRef, late } = rosterOffice(t);
+  const filed = fileRosterRequest(office);
+  const actor = office.official(judge, [filed.caseId]);
+  const cut = hear(office, actor, filed.caseId, late);
+  const ruling = (change) =>
+    paperProposal(office, filed.caseId, cut, late, { officeRosterChange: change }, { ruleRefs: [ruleRef] });
+  assert.deepEqual(draftRefusal(office, actor, ruling(filed.change)), {
+    status: 409,
+    code: 'ROSTER_RULING_DEADLINE_REVIEW_REQUIRED',
+  });
+  const denial = ruling({ ...filed.change, disposition: 'DENY_CHANGE', resultingRevision: '1' });
+  office.draft(actor, denial);
+  assert.equal(office.read(actor, 'decision-proposals', denial.proposalId).proposalDigest, denial.proposalDigest);
+});
+
+/**
+ * Schedule variation cases: an organizer files schedule proposals, a recorder records the technical meeting
+ * named by the timetable rule, and an adviser gives the advice the postponement policy requires.
+ */
+function scheduleOffice(t) {
+  const run = {
+    runId: randomUUID(),
+    cellId: randomUUID(),
+    planId: randomUUID(),
+    currentStepId: randomUUID(),
+    state: 'PLANNED',
+    lifecycleEpoch: '0',
+    controlRevision: '0',
+    blockingConditionIds: [],
+  };
+  // One planned run of the adopted edition, imported from the configuration when the Node opens.
+  const office = procedureOffice(t, {
+    config: ({ scope, manifestId }) => ({ scheduledRuns: [{ scope, run: { ...run, ruleManifestId: manifestId } }] }),
+  });
+  const judge = office.appoint();
+  const organizerAppointment = office.appoint({
+    role: 'ORGANIZER',
+    eligibleFunctions: ['ProposeScheduleChange', 'ChangeRunLifecycle'],
+  });
+  const recorderAppointment = office.appoint({
+    role: 'TECHNICAL_DELEGATE',
+    eligibleFunctions: ['RecordTechnicalMeeting'],
+  });
+  const adviser = office.appoint({ role: 'TECHNICAL_DELEGATE', eligibleFunctions: ['RecordConsultation'] });
+  const appointed = (permission, appointment) =>
+    office.as(permission, {
+      personId: appointment.personId,
+      appointmentId: appointment.appointmentId,
+      appointmentGeneration: appointment.generation,
+    });
+  const meetingId = randomUUID();
+  const timetableRule = {
+    meetingId,
+    ruleRef: office.clause('Ordinary timetable changes'),
+    ordinaryChanges: 'REVIEW_EARLY_RETURN_LATE',
+  };
+  const postponementRule = office.clause('Postponement of a run');
+  const timetable = office.policy({
+    decisionKind: 'SCHEDULE_VARIATION',
+    ruleRefs: [office.doc, timetableRule.ruleRef],
+    officeTimetableRule: timetableRule,
+  });
+  const postponement = office.policy({
+    decisionKind: 'SCHEDULE_VARIATION',
+    ruleRefs: [office.doc, postponementRule],
+    officePostponementRule: postponementRule,
+    requiredConsultationRoles: ['TECHNICAL_DELEGATE'],
+    permittedEffectKinds: ['MANUAL_OUTCOME_ONLY', 'CHANGE_LIFECYCLE'],
+  });
+  const plain = office.policy({
+    decisionKind: 'SCHEDULE_VARIATION',
+    permittedEffectKinds: ['MANUAL_OUTCOME_ONLY', 'CHANGE_LIFECYCLE'],
+  });
+  // The venue custodian signs hall bookings and releases; one policy also holds the hall return rule.
+  const custodian = generateKeyPairSync('ed25519');
+  const hallRule = {
+    ruleRef: office.clause('Return of office halls'),
+    custodianKeyDigest: 'sha256:' + createHash('sha256').update(custodianKey(custodian)).digest('hex'),
+  };
+  const halls = office.policy({
+    decisionKind: 'SCHEDULE_VARIATION',
+    ruleRefs: [office.doc, timetableRule.ruleRef, hallRule.ruleRef],
+    officeTimetableRule: timetableRule,
+    officeHallReturnRule: hallRule,
+  });
+  office.adopt([timetable, postponement, plain, halls]);
+  return {
+    office,
+    run: { ...run, ruleManifestId: office.manifest.manifestId },
+    judge,
+    adviser,
+    organizer: appointed('schedule-organizer', organizerAppointment),
+    recorder: appointed('meeting-recorder', recorderAppointment),
+    reporter: organizerAppointment.personId,
+    meetingId,
+    timetableRule,
+    postponementRule,
+    timetable,
+    postponement,
+    plain,
+    custodian,
+    hallRule,
+    halls,
+  };
+}
+
+const custodianKey = (custodian) => custodian.publicKey.export({ type: 'spki', format: 'der' });
+/** Uploads a value signed by the venue custodian and returns its digest. */
+function signedOriginal(office, custodian, value) {
+  const signature = sign(null, canonicalizeWireJson(Buffer.from(JSON.stringify(value))), custodian.privateKey);
+  const original = {
+    value,
+    publicKey: custodianKey(custodian).toString('base64url'),
+    signature: signature.toString('base64url'),
+  };
+  return office.upload(Buffer.from(JSON.stringify(original)));
+}
+
+/** Files a schedule proposal and uploads its exact command as the request exhibit. */
+function propose(office, organizer, { evidence = [], affectedRecipientRefs } = {}) {
+  const changeDigest = office.upload();
+  const payload = {
+    ...example('ProposeScheduleChange'),
+    proposalId: randomUUID(),
+    expectedScheduleRevision: '0',
+    changeDigest,
+    affectedScope: office.scope,
+    changeReason: 'Move the document intake to the afternoon.',
+    afterTechnicalMeeting: false,
+    evidenceRefs: evidence.map(documentRef),
+    ...(affectedRecipientRefs && { affectedRecipientRefs }),
+  };
+  const bytes = Buffer.from(JSON.stringify(office.command('ProposeScheduleChange', payload, payload.proposalId)));
+  assert.equal(office.store.submit(organizer, bytes).phase, 'COMMITTED');
+  const filing = office.read(organizer, 'schedule-proposals', payload.proposalId);
+  return { proposalId: payload.proposalId, changeDigest, exhibit: office.upload(bytes), filing };
+}
+
+function recordMeeting(office, recorder, meetingId, minutesDigest, occurredAt) {
+  office.submit(
+    recorder,
+    'RecordTechnicalMeeting',
+    {
+      meetingId,
+      scope: office.scope,
+      minutesDigest,
+      attendeeAppointmentIds: [],
+      heldAt: {
+        occurredAt,
+        recordedAt: occurredAt,
+        uncertaintyMs: '0',
+        basis: 'OFFICIAL_ATTESTATION',
+        evidenceRefs: [{ kind: 'SIGNED_MINUTES', digest: minutesDigest }],
+      },
+    },
+    meetingId,
+  );
+}
+
+test('an ordinary timetable review follows the technical meeting and is applied only after service', (t) => {
+  const world = scheduleOffice(t);
+  const { office, judge, organizer, reporter, timetable } = world;
+  const minutes = office.upload();
+  // Two requests filed before the meeting (one naming another affected person) and one after it.
+  const early = propose(office, organizer);
+  const wide = propose(office, organizer, { affectedRecipientRefs: [randomUUID()] });
+  after(wide.filing.filing.filedAt);
+  const heldAt = new Date().toISOString();
+  recordMeeting(office, world.recorder, world.meetingId, minutes, heldAt);
+  after(heldAt);
+  const late = propose(office, organizer);
+
+  const fileReview = (request) =>
+    office.file({
+      caseKind: 'SCHEDULE_VARIATION',
+      reportedByRef: reporter,
+      evidenceRefs: [...office.refs, ...[request.exhibit, request.changeDigest, minutes].map(documentRef)],
+    });
+  const [earlyCase, wideCase, lateCase, plainCase] = [early, wide, late, early].map(fileReview);
+  const actor = office.official(judge, [earlyCase, wideCase, lateCase, plainCase], {
+    manualOutcomeOwner: office.owner,
+  });
+  const ruleRefs = [world.timetableRule.ruleRef];
+  const review = (request, changes = {}) => ({
+    officeTimetableReview: {
+      scheduleProposalId: request.proposalId,
+      requestDocumentDigest: request.exhibit,
+      minutesDigest: minutes,
+      expectedScheduleRevision: '0',
+      subject: 'DOCUMENT_INTAKE',
+      requestKind: 'ORDINARY',
+      disposition: 'APPROVE_PAPER_REVISION',
+      affectedRecipientRefs: [reporter],
+      ...changes,
+    },
+  });
+
+  // A policy without the timetable rule cannot decide a timetable review.
+  const plainCut = hear(office, actor, plainCase, world.plain);
+  assert.deepEqual(
+    draftRefusal(office, actor, paperProposal(office, plainCase, plainCut, world.plain, review(early))),
+    {
+      status: 409,
+      code: 'OFFICE_TIMETABLE_RULE_REQUIRED',
+    },
+  );
+
+  const cut = hear(office, actor, earlyCase, timetable);
+  const draft = (paper) => paperProposal(office, earlyCase, cut, timetable, paper, { ruleRefs });
+  assert.deepEqual(draftRefusal(office, actor, draft(review(late))), {
+    status: 409,
+    code: 'OFFICE_TIMETABLE_SOURCE_MISMATCH',
+  });
+  assert.deepEqual(draftRefusal(office, actor, draft(review(early, { affectedRecipientRefs: [randomUUID()] }))), {
+    status: 409,
+    code: 'OFFICE_TIMETABLE_RECIPIENTS_REQUIRED',
+  });
+
+  // A request filed after the meeting may only be returned for review.
+  const lateCut = hear(office, actor, lateCase, timetable);
+  const lateDraft = (paper) => paperProposal(office, lateCase, lateCut, timetable, paper, { ruleRefs });
+  assert.deepEqual(draftRefusal(office, actor, lateDraft(review(late))), {
+    status: 409,
+    code: 'ORDINARY_TIMETABLE_CHANGE_AFTER_MEETING',
+  });
+  office.draft(actor, lateDraft(review(late, { disposition: 'RETURN_FOR_REVIEW' })));
+
+  // A review naming a person outside the notice policy's recipients is drafted but cannot be issued.
+  const wideCut = hear(office, actor, wideCase, timetable);
+  const everyone = [reporter, ...wide.filing.filing.affectedRecipientRefs];
+  const wideProposal = office.draft(
+    actor,
+    paperProposal(office, wideCase, wideCut, timetable, review(wide, { affectedRecipientRefs: everyone }), {
+      ruleRefs,
+    }),
+  );
+  assert.deepEqual(
+    office.refusal(actor, 'IssueDecision', office.issuePayload(wideProposal, timetable, judge), wideCase),
+    { status: 409, code: 'OFFICE_TIMETABLE_RECIPIENTS_REQUIRED' },
+  );
+
+  const { decision } = office.decide(actor, judge, earlyCase, timetable, {
+    ruleRefs,
+    effects: (target) => [office.manualEffect(target, review(early))],
+  });
+  const [effect] = decision.proposal.effects;
+  const unserved = { receipt: office.manualReceipt(actor, decision, effect) };
+  assert.deepEqual(office.refusal(actor, 'RecordDecisionApplication', unserved, earlyCase), {
+    status: 409,
+    code: 'OFFICE_TIMETABLE_NOTICE_REQUIRED',
+  });
+  office.serve(actor, judge, decision);
+  const applied = office.applyManual(actor, decision, effect);
+  office.confirm(actor, decision, [applied.id]);
+  assert.equal(office.read(actor, 'decision-status', decision.decisionId).effectStatus, 'APPLIED');
+  assert.equal(office.desk(actor, earlyCase).deskActions.canCloseResolved, true);
+  office.submit(actor, 'CloseProcedureCase', office.closePayload(actor, earlyCase), earlyCase);
+  assert.equal(office.caseOf(earlyCase).lifecycle, 'CLOSED');
+});
+
+test('a postponement is confirmed after the organizer postpones the run and the parties are served', (t) => {
+  const world = scheduleOffice(t);
+  const { office, judge, organizer, reporter, postponement } = world;
+  const { run } = world;
+  const previous = office.upload(),
+    disruption = office.upload();
+  const request = propose(office, organizer, { evidence: [previous, disruption] });
+  const filePostponement = () =>
+    office.file({
+      caseKind: 'SCHEDULE_VARIATION',
+      reportedByRef: reporter,
+      evidenceRefs: [...office.refs, ...[request.exhibit, request.changeDigest, previous, disruption].map(documentRef)],
+    });
+  const caseId = filePostponement(),
+    plainCase = filePostponement();
+  const actor = office.official(judge, [caseId, plainCase], { manualOutcomeOwner: office.owner });
+  const paper = {
+    officePostponement: {
+      scheduleProposalId: request.proposalId,
+      requestDocumentDigest: request.exhibit,
+      expectedScheduleRevision: '0',
+      revisedScheduleRevision: '1',
+      previousTimetableDigest: previous,
+      disruptionEvidenceDigest: disruption,
+      revisedTimetableDigest: request.changeDigest,
+      postponedUntil: null,
+      affectedRecipientRefs: [reporter],
+    },
+  };
+  const runTarget = {
+    targetKind: 'RUN',
+    targetId: run.runId,
+    ownerNodeId: office.config.nodeId,
+    ownerEpoch: office.config.ownerEpoch,
+    expectedRevision: '0',
+  };
+  const postpone = (onCase) => {
+    const target = office.caseTarget(onCase);
+    return {
+      affectedTargets: [target, runTarget],
+      effects: [
+        office.manualEffect(target, paper),
+        {
+          effectId: randomUUID(),
+          kind: 'CHANGE_LIFECYCLE',
+          target: runTarget,
+          payload: { runId: run.runId, action: 'POSTPONE', expectedLifecycleEpoch: '0' },
+        },
+      ],
+    };
+  };
+
+  // A run postponement needs a policy with the postponement rule.
+  const plainCut = hear(office, actor, plainCase, world.plain);
+  assert.deepEqual(
+    draftRefusal(office, actor, office.proposal(plainCase, plainCut, world.plain, postpone(plainCase))),
+    {
+      status: 409,
+      code: 'OFFICE_POSTPONEMENT_RULE_REQUIRED',
+    },
+  );
+
+  const cut = hear(office, actor, caseId, postponement);
+  const proposal = office.draft(
+    actor,
+    office.proposal(caseId, cut, postponement, { ruleRefs: [world.postponementRule], ...postpone(caseId) }),
+  );
+  const issue = (consultationIds) => {
+    const payload = office.issuePayload(proposal, postponement, judge);
+    return { ...payload, authority: { ...payload.authority, consultationIds } };
+  };
+  assert.deepEqual(office.refusal(actor, 'IssueDecision', issue([]), caseId), {
+    status: 409,
+    code: 'CONSULTATION_MISSING',
+  });
+  const advice = office.submit(
+    office.official(world.adviser, [caseId]),
+    'RecordConsultation',
+    {
+      ...example('RecordConsultation'),
+      caseId,
+      consultedAppointmentId: world.adviser.appointmentId,
+      appointmentGeneration: world.adviser.generation,
+      proposalId: proposal.proposalId,
+      proposalDigest: proposal.proposalDigest,
+      evidenceCutDigest: cut.cutDigest,
+    },
+    caseId,
+  );
+  const decision = office.read(
+    actor,
+    'decisions',
+    office.submit(actor, 'IssueDecision', issue([advice.id]), caseId).id,
+  );
+  const status = () => office.read(actor, 'decision-status', decision.decisionId);
+  assert.equal(status().effectStatus, 'MANUAL_RECONCILIATION_REQUIRED');
+  assert.deepEqual(status().pendingTargetIds, [caseId, run.runId]);
+
+  // The manual outcome needs the revised timetable, then service, then the organizer's run change.
+  const [manual] = decision.proposal.effects;
+  const report = (evidenceRefs) => ({ receipt: office.manualReceipt(actor, decision, manual, { evidenceRefs }) });
+  const revised = [documentRef(request.changeDigest)];
+  assert.deepEqual(office.refusal(actor, 'RecordDecisionApplication', report(office.refs), caseId), {
+    status: 409,
+    code: 'OFFICE_POSTPONEMENT_PAPER_REQUIRED',
+  });
+  assert.deepEqual(office.refusal(actor, 'RecordDecisionApplication', report(revised), caseId), {
+    status: 409,
+    code: 'OFFICE_TIMETABLE_NOTICE_REQUIRED',
+  });
+  office.serve(actor, judge, decision);
+  assert.deepEqual(office.refusal(actor, 'RecordDecisionApplication', report(revised), caseId), {
+    status: 409,
+    code: 'APPLICATION_STATUS_STALE',
+  });
+
+  const change = {
+    ...office.command(
+      'ChangeRunLifecycle',
+      {
+        runId: run.runId,
+        action: 'POSTPONE',
+        expectedLifecycleEpoch: '0',
+        decisionId: decision.decisionId,
+        reason: 'Postponed under the issued ruling.',
+      },
+      run.runId,
+    ),
+    expectedControlRevision: '0',
+  };
+  assert.equal(office.store.submit(organizer, Buffer.from(JSON.stringify(change))).phase, 'COMMITTED');
+  const postponed = office.read(organizer, 'runs', run.runId);
+  assert.equal(postponed.state, 'POSTPONED');
+  assert.equal(postponed.controlRevision, '1');
+  assert.deepEqual(status().pendingTargetIds, [caseId]);
+  const runReceipt = office.read(actor, 'application-receipts', change.commandId);
+  assert.equal(runReceipt.targetId, run.runId);
+  assert.equal(runReceipt.resultingRevision, '1');
+
+  const applied = office.submit(actor, 'RecordDecisionApplication', report(revised), caseId);
+  assert.deepEqual(
+    office.refusal(actor, 'ConfirmDecisionApplication', office.confirmPayload(decision, [applied.id]), caseId),
+    { status: 409, code: 'APPLICATION_RECEIPT_SET_MISMATCH' },
+  );
+  office.confirm(actor, decision, [applied.id, change.commandId]);
+  assert.equal(status().effectStatus, 'APPLIED');
+  assert.equal(office.desk(actor, caseId).deskActions.canCloseResolved, true);
+  office.submit(actor, 'CloseProcedureCase', office.closePayload(actor, caseId), caseId);
+  assert.equal(office.caseOf(caseId).lifecycle, 'CLOSED');
+});
+
+test('one manual outcome may carry a hall return together with a timetable review', (t) => {
+  const world = scheduleOffice(t);
+  const { office, judge, organizer, reporter, halls, custodian } = world;
+  const minutes = office.upload();
+  const request = propose(office, organizer);
+  after(request.filing.filing.filedAt);
+  const heldAt = new Date().toISOString();
+  recordMeeting(office, world.recorder, world.meetingId, minutes, heldAt);
+  const resourceId = randomUUID();
+  const booking = signedOriginal(office, custodian, {
+    kind: 'OFFICE_HALL_BOOKING',
+    workspaceId: office.config.workspaceId,
+    meetId: office.config.meetId,
+    reservationId: randomUUID(),
+    resourceIds: [resourceId],
+  });
+  const caseId = office.file({
+    caseKind: 'SCHEDULE_VARIATION',
+    reportedByRef: reporter,
+    evidenceRefs: [...office.refs, ...[request.exhibit, request.changeDigest, minutes, booking].map(documentRef)],
+  });
+  const actor = office.official(judge, [caseId], { manualOutcomeOwner: office.owner });
+  const paper = {
+    evidenceRefs: [documentRef(booking)],
+    officeHallReturn: { bookingDigest: booking, resourceId },
+    officeTimetableReview: {
+      scheduleProposalId: request.proposalId,
+      requestDocumentDigest: request.exhibit,
+      minutesDigest: minutes,
+      expectedScheduleRevision: '0',
+      subject: 'DOCUMENT_INTAKE',
+      requestKind: 'ORDINARY',
+      disposition: 'APPROVE_PAPER_REVISION',
+      affectedRecipientRefs: [reporter],
+    },
+  };
+  // Neither paper check excludes the other, so the combined outcome is drafted and issued.
+  const { decision } = office.decide(actor, judge, caseId, halls, {
+    ruleRefs: [world.timetableRule.ruleRef, world.hallRule.ruleRef],
+    effects: (target) => [office.manualEffect(target, paper)],
+  });
+  const [effect] = decision.proposal.effects;
+  const report = (evidenceRefs) => ({ receipt: office.manualReceipt(actor, decision, effect, { evidenceRefs }) });
+  assert.deepEqual(office.refusal(actor, 'RecordDecisionApplication', report(office.refs), caseId), {
+    status: 422,
+    code: 'OFFICE_HALL_RELEASE_RECEIPT_REQUIRED',
+  });
+  const released = signedOriginal(office, custodian, {
+    kind: 'OFFICE_HALL_RELEASED',
+    order: hallReleaseOrder(office.config.workspaceId, decision, effect),
+    releasedAt: new Date().toISOString(),
+  });
+  // With the venue's release, the application waits for service and reports the timetable notice code.
+  assert.deepEqual(office.refusal(actor, 'RecordDecisionApplication', report([documentRef(released)]), caseId), {
+    status: 409,
+    code: 'OFFICE_TIMETABLE_NOTICE_REQUIRED',
+  });
+  office.serve(actor, judge, decision);
+  const applied = office.submit(actor, 'RecordDecisionApplication', report([documentRef(released)]), caseId);
+  office.confirm(actor, decision, [applied.id]);
+  assert.equal(office.read(actor, 'decision-status', decision.decisionId).effectStatus, 'APPLIED');
+});
