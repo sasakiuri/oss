@@ -2290,6 +2290,11 @@ Run the package scripts from the repository root, for example
 - `typecheck` checks the JavaScript files that start with `// @ts-check` against the
   protocol's generated wire types (`tsconfig.json`, not strict). Add the comment to
   a file once it passes.
+- `src/roles.mjs` declares each permission's grant terms, commands and readable
+  resources, `src/routes.mjs` the HTTP routes in matching order, and
+  `src/composition.mjs` builds the stores with their collaborators.
+  `tests/roles.test.mjs` and `tests/routes.test.mjs` check them against the
+  protocol registries and the OpenAPI contract.
 - HTTP tests start their own Node with `startTestNode` from
   `tests/support/node-harness.mjs`, which also provides the HTTPS client and office
   client enrollments. `meetingWorld` (`tests/support/meeting-world.mjs`) adds an
