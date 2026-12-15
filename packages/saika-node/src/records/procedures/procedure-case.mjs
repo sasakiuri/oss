@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 // The case side of the procedure store (deliberation.mjs): an official's assigned case, its procedure records and
 // the writes a procedure command makes. Each function takes the DeliberationStore as `store` and uses its ledger
 // (`db`), case entries, clock and case revision hook.

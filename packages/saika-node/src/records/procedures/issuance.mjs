@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 // Issuing a decision: the current targets of its effects, the decision record, its status, outbox and notice pin.
 import { isDeepStrictEqual } from 'node:util';
 

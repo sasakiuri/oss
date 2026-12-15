@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 // The commands of a procedure official, one entry per operation, and the checks every case command passes first.
 import { requireValue, validateRecord } from '../../wire.mjs';
 
@@ -68,7 +69,11 @@ function deliberationCase(store, w, x) {
   return { id: deliberation.caseId, deliberation };
 }
 
-/** @type {(store: any, c: CaseCommand) => any} */
+/**
+ * A handler that decides an individual policy's command itself and passes a panel's command to `panel`.
+ * @param {(store: any, c: CaseCommand) => any} panel
+ * @returns {(store: any, c: CaseCommand) => any}
+ */
 const individualOrPanel = (panel) => (store, c) =>
   c.ctx.policy.method === 'INDIVIDUAL' ? individualDecision(store, c) : panel(store, c);
 
@@ -119,7 +124,7 @@ export const procedureOperations = Object.freeze({
 
 /** Executes a procedure official's command in the caller's transaction and returns its result reference. */
 export function executeProcedureCommand(store, w, actor, cmd, bytes) {
-  validateRecord(cmd.operation + 'Command', cmd);
+  validateRecord(/** @type {any} */ (cmd.operation + 'Command'), cmd);
   requireValue(w === cmd.workspaceId, 'NOT_FOUND', 404);
   const { operation: op, payload: x, commandId } = cmd;
   const operation = procedureOperations[op];
