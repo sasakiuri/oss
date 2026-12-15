@@ -3,11 +3,10 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { constants, createReadStream } from 'node:fs';
 import { copyFile, cp, lstat, mkdir, mkdtemp, readFile, rename, rm, unlink, writeFile } from 'node:fs/promises';
-import { stripTypeScriptTypes } from 'node:module';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { officeModules, officeContracts } from '../src/office-protocol.mjs';
 import { parseArgs } from 'node:util';
+import { vendorOfficeProtocol } from './office-sdk.mjs';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const { values } = parseArgs({ options: { output: { type: 'string' } } });
@@ -63,30 +62,7 @@ try {
   const dependencies = join(stage, 'node_modules');
   // npm creates workspace links for development. Portable media must contain the actual runtime files.
   for (const pkg of [app, protocol]) await unlink(join(dependencies, pkg.name));
-  const vendor = join(dependencies, protocol.name);
-  await mkdir(join(vendor, 'contracts', 'v3'), { recursive: true });
-  await copyFile(join(root, protocolPath, 'LICENSE'), join(vendor, 'LICENSE'));
-  await writeJson(join(vendor, 'package.json'), {
-    name: protocol.name,
-    version: protocol.version,
-    private: true,
-    type: 'module',
-    license: protocol.license,
-    exports: {
-      ...Object.fromEntries(officeModules.map((name) => ['./v3/' + name, './' + name + '.mjs'])),
-      './v3/contracts/*': './contracts/v3/*',
-    },
-  });
-  // Node does not strip TypeScript under node_modules. Use the same pinned runtime to emit JavaScript.
-  for (const module of officeModules) {
-    await writeFile(
-      join(vendor, module + '.mjs'),
-      stripTypeScriptTypes(await readFile(join(root, protocolPath, 'src/v3', module + '.ts'), 'utf8')),
-    );
-  }
-  for (const file of officeContracts) {
-    await copyFile(join(root, protocolPath, 'contracts/v3', file), join(vendor, 'contracts/v3', file));
-  }
+  await vendorOfficeProtocol(join(root, protocolPath), join(dependencies, protocol.name));
   await cp(join(root, nodePath, 'src'), join(stage, nodePath, 'src'), {
     recursive: true,
     filter: async (source) => {

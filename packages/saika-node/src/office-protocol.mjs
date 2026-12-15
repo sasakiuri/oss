@@ -2,20 +2,25 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
-export const officeModules = ['json', 'clerk-attribution', 'node-tls-identity', 'source-time'];
 export const officeContracts = ['wire.schema.json', 'operation-registry.json', 'resource-registry.json'];
 
+/** The office SDK modules are the protocol package's named `./v3/*` and `./v3-node/*` exports. */
+export function officeModules(exports) {
+  return Object.entries(exports)
+    .filter(([name, target]) => typeof target === 'string' && /^\.\/v3(?:-node)?\/[a-z-]+$/.test(name))
+    .map(([name]) => name.slice(2))
+    .sort();
+}
+
+/** Digest of the runtime files the office SDK loads, keyed by package subpath. The manifest itself is not hashed. */
 export function officeProtocol() {
-  const names = [...officeModules, ...officeContracts.map((name) => 'contracts/' + name)];
-  const sources = names.map((name) => [name, new URL(import.meta.resolve('@sasakiuri/saika-protocol/v3/' + name))]);
-  const manifest = new URL(
-    '../../package.json',
-    import.meta.resolve('@sasakiuri/saika-protocol/v3/contracts/wire.schema.json'),
+  const resolve = (subpath) => new URL(import.meta.resolve('@sasakiuri/saika-protocol/' + subpath));
+  const manifest = JSON.parse(
+    readFileSync(new URL('../../package.json', resolve('v3/contracts/wire.schema.json')), 'utf8'),
   );
+  const names = [...officeModules(manifest.exports), ...officeContracts.map((name) => 'v3/contracts/' + name)];
   const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
-  const files = Object.fromEntries(
-    [['package.json', manifest], ...sources].map(([name, url]) => [name, sha256(readFileSync(url))]),
-  );
+  const files = Object.fromEntries(names.map((name) => [name, sha256(readFileSync(resolve(name)))]));
   return { files, sha256: sha256(JSON.stringify(files)) };
 }
 
