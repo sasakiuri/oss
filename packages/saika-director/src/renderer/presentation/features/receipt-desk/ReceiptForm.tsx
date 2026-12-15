@@ -5,11 +5,11 @@ import { SourceTimeInput, SourceZoneField, TimeEvidenceFields } from './TimeEvid
 import { useState } from 'react';
 import {
   caseKinds,
-  evidenceKinds,
   receiptPayload,
   type DeskContext,
   type DeskReceiptPayload,
 } from '@/shared/ipc/contracts/receiptDesk.contract';
+import { evidenceKinds } from '@/shared/ipc/contracts/wire.schema';
 import { Button } from '../shared/common/Button';
 import { Field } from '../shared/common/Field';
 import { blockInputClass } from '../shared/common/formClasses';
