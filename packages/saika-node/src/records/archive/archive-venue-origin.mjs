@@ -8,6 +8,8 @@ import { hasTable } from '../../ledger/ledger-transaction.mjs';
 import { decodeFrame, streamId, topic } from '../../venue-sync/wire.mjs';
 import { validateRecord } from '../../wire.mjs';
 
+import { inspectArchive } from './archive-snapshot.mjs';
+
 // Compare retained case markers. Each hash entry has fixed-length content and a delimited sequence number.
 export function readArchivedOrigin(db, { workspaceId, meetId }, { nodeId, epoch, sender, through, publicKey }) {
   if (!hasTable(db, 'venue_identities')) throw new Error('The archive has no registered venue origin.');
@@ -87,5 +89,63 @@ export function readArchivedOrigin(db, { workspaceId, meetId }, { nodeId, epoch,
     highestStored: String(highest),
     comparedThrough: String(compared),
     prefixSha256: hash.digest('hex'),
+  };
+}
+
+/**
+ * Compares the case markers of the origin `nodeId`/`epoch` retained in the sender's archive with those its
+ * independent receiver retained, optionally checking the receiver's signed frames with the origin's `publicKey`.
+ * @param {string} senderArchive
+ * @param {string} receiverArchive
+ * @param {{ nodeId: string, epoch: string, senderSha256?: string, receiverSha256?: string,
+ *   publicKey?: import('node:crypto').KeyObject }} origin
+ */
+export async function compareVenueOrigin(
+  senderArchive,
+  receiverArchive,
+  { nodeId, epoch, senderSha256: senderPin, receiverSha256: receiverPin, publicKey },
+) {
+  validateRecord('Id', nodeId);
+  validateRecord('Id', epoch);
+  async function inspect(path, pin, sender, through) {
+    const { manifest, report: register } = await inspectArchive(path, pin, (db, identity) =>
+      readArchivedOrigin(db, identity, { nodeId, epoch, sender, through, publicKey }),
+    );
+    return { ...register, archiveSha256: manifest.file.sha256 };
+  }
+  let sender = await inspect(senderArchive, senderPin, true);
+  const receiver = await inspect(receiverArchive, receiverPin, false, sender.contiguousThrough);
+  if (
+    sender.sourceStreamId !== receiver.sourceStreamId ||
+    sender.keyFingerprint !== receiver.keyFingerprint ||
+    sender.identity.nodeId === receiver.identity.nodeId
+  )
+    throw new Error('The archives do not identify the same origin on independent office nodes.');
+  if (sender.comparedThrough !== receiver.comparedThrough)
+    sender = await inspect(senderArchive, sender.archiveSha256, true, receiver.comparedThrough);
+  const source = BigInt(sender.contiguousThrough),
+    received = BigInt(receiver.contiguousThrough);
+  let state = 'MATCH',
+    remaining;
+  const matched = sender.prefixSha256 === receiver.prefixSha256;
+  if (!matched) state = 'CONFLICTING_PREFIX';
+  else if (sender.contiguousThrough !== sender.highestStored || receiver.contiguousThrough !== receiver.highestStored)
+    state = 'INCOMPLETE_SEQUENCE';
+  else if (source !== received) {
+    state = source < received ? 'RECEIVER_HAS_LATER_MARKERS' : 'SENDER_HAS_LATER_MARKERS';
+    remaining = {
+      first: String((source < received ? source : received) + 1n),
+      last: String(source < received ? received : source),
+    };
+  }
+  return {
+    state,
+    originNodeId: nodeId,
+    originEpoch: epoch,
+    sourceStreamId: sender.sourceStreamId,
+    commonThrough: matched ? receiver.comparedThrough : null,
+    remaining,
+    sender,
+    receiver,
   };
 }

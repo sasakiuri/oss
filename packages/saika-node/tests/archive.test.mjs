@@ -9,7 +9,8 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { NodeStore } from '../src/app/node-store.mjs';
-import { createArchive, inspectOfficeCloseout, restoreArchive, verifyArchive } from '../src/archive.mjs';
+import { inspectOfficeCloseout } from '../src/records/archive/archive-office-closeout.mjs';
+import { createArchive, restoreArchive, verifyArchive } from '../src/records/archive/archive-snapshot.mjs';
 import { BlobStore } from '../src/records/evidence/blob-store.mjs';
 
 import { testDirectory, workDirectory } from './support/work-dir.mjs';
@@ -26,14 +27,14 @@ test('offline office recovery drill restores only the earlier original and leave
   assert.equal(report.state, 'RECOVERY_HOLD');
   assert.deepEqual(report.recoveredOriginals, ['PAPER-001']);
   assert.deepEqual(report.outsideBackup, ['PAPER-002']);
-  const archive = await verifyArchive(join(directory, 'backup'), report.archiveSha256);
+  const archive = await verifyArchive(join(directory, 'backup'), { sha256: report.archiveSha256 });
   assert.equal(archive.metadata.verifiedBlobs, 1);
   const receipt = JSON.parse(await readFile(join(directory, 'restored', 'recovery', 'restore.json'), 'utf8'));
   assert.equal(receipt.archiveSha256, report.archiveSha256);
   await writeFile(join(directory, 'existing.txt'), 'already in use');
   assert.throws(run);
   assert.equal(await readFile(join(directory, 'existing.txt'), 'utf8'), 'already in use');
-  assert.deepEqual(await verifyArchive(join(directory, 'backup'), report.archiveSha256), archive);
+  assert.deepEqual(await verifyArchive(join(directory, 'backup'), { sha256: report.archiveSha256 }), archive);
 });
 
 async function fixture(t) {
@@ -147,8 +148,11 @@ test('a caller-pinned archive digest detects a rollback to an otherwise valid sn
   );
   await assert.rejects(stat(f.restore), { code: 'ENOENT' });
   assert.throws(() => run('verify', latest, '--sha256', ''), /Invalid expected archive digest/);
-  await assert.rejects(verifyArchive(f.archive, current.file.sha256), /expected archive digest/i);
-  await assert.rejects(restoreArchive(f.archive, f.restore, current.file.sha256), /expected archive digest/i);
+  await assert.rejects(verifyArchive(f.archive, { sha256: current.file.sha256 }), /expected archive digest/i);
+  await assert.rejects(
+    restoreArchive(f.archive, f.restore, { sha256: current.file.sha256 }),
+    /expected archive digest/i,
+  );
   await assert.rejects(stat(f.restore), { code: 'ENOENT' });
   const receipt = run('restore', latest, f.restore, '--sha256', current.file.sha256);
   assert.equal(receipt.state, 'RECOVERY_HOLD');
@@ -160,7 +164,7 @@ test('a records handover binds the collected copies to verified originals in thi
   const snapshot = await createArchive(f.source, f.archive);
   const copy = join(f.root, 'recovered-paper.bin');
   await writeFile(copy, f.bytes);
-  const check = (...files) => inspectOfficeCloseout(f.archive, snapshot.file.sha256, files);
+  const check = (...files) => inspectOfficeCloseout(f.archive, snapshot.file.sha256, { originals: files });
   assert.deepEqual((await check(copy, copy)).collectedOriginals, {
     distinctContents: 1,
     listSha256: createHash('sha256').update(f.upload.expectedDigest).digest('hex'),
@@ -223,7 +227,7 @@ test('a meet closeout compares the independently pinned field register with the 
   const misidentified = file({ ...index, runs: { [randomUUID()]: run } });
   const missing = file({ ...index, evidence: {} });
   const snapshot = await createArchive(f.source, f.archive);
-  const check = (digest) => inspectOfficeCloseout(f.archive, snapshot.file.sha256, [], digest);
+  const check = (digest) => inspectOfficeCloseout(f.archive, snapshot.file.sha256, { fieldRegisterDigest: digest });
   const { fieldResources } = await check(pin);
   assert.equal(fieldResources.registerDigest, pin);
   assert.equal(fieldResources.runs[0].state, 'ENDED');
@@ -242,8 +246,11 @@ test('publication verification only reports findings from the currently inspecte
     join(f.archive, 'snapshot', 'manifest.json'),
     JSON.stringify({ ...manifest, verifiedPublication: { publicationId: id } }),
   );
-  assert.deepEqual(await verifyArchive(f.archive, manifest.file.sha256), manifest);
-  await assert.rejects(verifyArchive(f.archive, manifest.file.sha256, [], [], undefined, id), /no issued results/);
+  assert.deepEqual(await verifyArchive(f.archive, { sha256: manifest.file.sha256 }), manifest);
+  await assert.rejects(
+    verifyArchive(f.archive, { sha256: manifest.file.sha256, publicationId: id }),
+    /no issued results/,
+  );
 });
 
 test('an administrator compares the current archive and ledger filesystems without qualifying independent storage', async (t) => {
@@ -264,7 +271,7 @@ test('an administrator compares the current archive and ledger filesystems witho
   const retained = join(f.root, 'retained-archive');
   const retainedManifest = await createArchive(f.source, retained);
   assert.deepEqual(compare(join(retained, 'snapshot', 'ledger.sqlite3')), report);
-  assert.deepEqual(await verifyArchive(retained, retainedManifest.file.sha256), retainedManifest);
+  assert.deepEqual(await verifyArchive(retained, { sha256: retainedManifest.file.sha256 }), retainedManifest);
   const other = await fixture(t);
   assert.throws(() => compare(other.source), /different workspace or meet/i);
   const unseen = join(f.root, 'missing-source.sqlite3');

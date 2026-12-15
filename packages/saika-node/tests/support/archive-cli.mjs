@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { createArchive } from '../../src/archive.mjs';
+import { createArchive } from '../../src/records/archive/archive-snapshot.mjs';
 
 const cli = fileURLToPath(new URL('../../src/archive.mjs', import.meta.url));
 

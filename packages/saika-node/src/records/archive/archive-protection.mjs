@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: MIT
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readdir, readFile, realpath, stat } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { join, resolve, sep } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 
 import { readLocalRecord } from '../../client/office-client.mjs';
 import { openLedgerReader } from '../../ledger/ledger-format.mjs';
 import { hasTable } from '../../ledger/ledger-transaction.mjs';
+import { publishDirectory, writePrivateJson } from '../../ledger/private-directory.mjs';
 import { readVenueStreams } from '../../venue-sync/ranges.mjs';
+
+import { createArchive, databaseName, verifyArchive } from './archive-snapshot.mjs';
 
 const targetMs = 300_000;
 const receiptName = /^\d{13}-[0-9a-f-]{36}$/;
@@ -113,4 +117,54 @@ export async function readProtectionStatus(archiveRoot, receiptDirectory, now = 
     recoveryPointAgeMs: state === 'CLOCK_UNCERTAIN' ? null : age,
     lastVerified: receipt,
   };
+}
+
+// The custody directory belongs to one backup series. Failed attempts never replace its last completed receipt.
+export async function protectArchive(database, root, receiptDirectory, evidenceFile) {
+  const archiveRoot = resolve(root);
+  const media = await verifyBackupMedia(database, archiveRoot, evidenceFile);
+  const custody = await realpath(receiptDirectory);
+  const archivePath = await realpath(archiveRoot);
+  if (custody === archivePath || custody.startsWith(archivePath + sep))
+    throw new Error('Keep the status receipts outside the destination that can become unavailable.');
+  await readProtectionStatus(archiveRoot, custody);
+  const snapshotStartedMs = Date.now();
+  const id = snapshotStartedMs + '-' + randomUUID();
+  const destination = join(archiveRoot, id);
+  const created = await createArchive(database, destination);
+  const verified = await verifyArchive(destination, { sha256: created.file.sha256, compareStorageWith: database });
+  if (verified.storageComparison.filesystem !== 'DIFFERENT')
+    throw new Error('Could not verify separate mounted filesystems.');
+  const receipt = {
+    format: 'saika-office-protection-v1',
+    id,
+    archiveRoot,
+    snapshotStartedMs,
+    archiveSha256: verified.file.sha256,
+    workspaceId: verified.metadata.workspaceId,
+    meetId: verified.metadata.meetId,
+    coverage: archivedCoverage(join(destination, 'snapshot', databaseName)),
+    media,
+    confirmedMs: Date.now(),
+  };
+  if (receipt.confirmedMs < snapshotStartedMs) throw new Error('Clock moved backwards during backup.');
+  const series = {
+    workspaceId: receipt.workspaceId,
+    meetId: receipt.meetId,
+    sourcePath: media.sourcePath,
+    archiveRoot,
+  };
+  const binding = join(custody, 'series');
+  try {
+    await publishDirectory(binding, 'evidence', (dir) => writePrivateJson(join(dir, 'identity.json'), series));
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+    const existing = JSON.parse(await readFile(join(binding, 'evidence', 'identity.json'), 'utf8'));
+    if (!isDeepStrictEqual(existing, series))
+      throw new Error('Receipt directory belongs to a different backup series.');
+  }
+  await publishDirectory(join(custody, id), 'evidence', async (dir) =>
+    writePrivateJson(join(dir, 'receipt.json'), receipt),
+  );
+  return receipt;
 }

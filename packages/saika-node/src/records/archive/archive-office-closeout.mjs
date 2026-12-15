@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: MIT
+import { createHash } from 'node:crypto';
+import { constants } from 'node:fs';
+import { open } from 'node:fs/promises';
+
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
+import { measureOriginal } from '../../client/office-upload.mjs';
 import { hasTable } from '../../ledger/ledger-transaction.mjs';
 import { pendingAtPosition, readVenueStreams } from '../../venue-sync/ranges.mjs';
 import { validateRecord } from '../../wire.mjs';
 import { BlobStore } from '../evidence/blob-store.mjs';
 
+import { inspectArchive } from './archive-snapshot.mjs';
 import { caseDispositionSummary, meetCaseDispositions, officeCommandFrontier } from './meet-case-dispositions.mjs';
 
 function caseInventory(db, workspace, meet) {
@@ -179,4 +185,61 @@ export function archivedOfficeInventory(db, { workspaceId, meetId }, fieldRegist
     };
   }
   return inventory;
+}
+
+export async function inspectMeetDispositions(archive, expectedSha256, ids) {
+  if (!expectedSha256) throw new Error('Supply the independently retained archive SHA-256.');
+  const { report } = await inspectArchive(archive, expectedSha256, (db, identity) =>
+    meetCaseDispositions(db, identity.workspaceId, identity.meetId, ids),
+  );
+  return report;
+}
+
+/**
+ * Builds the records office closeout statement of an archive pinned by `expectedSha256`: its verified originals,
+ * the collected copies `originals` (each must be a verified original of the meet's workspace), the field register
+ * `fieldRegisterDigest` and the case dispositions `dispositionIds` (archivedOfficeInventory).
+ * @param {string} archive
+ * @param {string} expectedSha256
+ * @param {{ originals?: string[], fieldRegisterDigest?: string, dispositionIds?: string[] }} [inputs]
+ */
+export async function inspectOfficeCloseout(
+  archive,
+  expectedSha256,
+  { originals: originalFiles = [], fieldRegisterDigest, dispositionIds } = {},
+) {
+  if (!expectedSha256) throw new Error('Supply the independently retained archive SHA-256.');
+  const digests = new Set();
+  for (const filename of originalFiles) {
+    const file = await open(filename, constants.O_RDONLY | constants.O_NONBLOCK);
+    try {
+      digests.add((await measureOriginal(file)).expectedDigest);
+    } finally {
+      await file.close();
+    }
+  }
+  const { manifest, report: officeInventory } = await inspectArchive(archive, expectedSha256, (db, identity) => {
+    const verified = db.prepare(
+      "SELECT 1 FROM blob_uploads WHERE workspace=? AND expected_digest=? AND state='VERIFIED' LIMIT 1",
+    );
+    const missing = [...digests].find((digest) => !verified.get(identity.workspaceId, digest));
+    if (missing) throw new Error('Collected original is missing from the archive: ' + missing);
+    return archivedOfficeInventory(db, identity, fieldRegisterDigest, dispositionIds);
+  });
+  return {
+    format: 'saika-office-closeout-v1',
+    workspaceId: manifest.metadata.workspaceId,
+    meetId: manifest.metadata.meetId,
+    archiveSha256: manifest.file.sha256,
+    verifiedOriginals: manifest.metadata.verifiedBlobs,
+    ...(digests.size && {
+      collectedOriginals: {
+        distinctContents: digests.size,
+        listSha256: createHash('sha256')
+          .update([...digests].sort().join('\n'))
+          .digest('hex'),
+      },
+    }),
+    ...officeInventory,
+  };
 }
