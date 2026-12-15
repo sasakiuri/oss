@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // @ts-check
+// Runs on a verified archive snapshot (archive.mjs public-ruling).
 import { isDeepStrictEqual } from 'node:util';
 
 import { citesAdoptedRule } from '../../procedure-validation.mjs';

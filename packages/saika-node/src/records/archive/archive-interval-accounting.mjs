@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+// The time relief check runs on the live ledger when a proposal is drafted; readArchivedIntervalAccounting runs on a
+// verified archive snapshot (archive.mjs check-filed-interval).
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { readRulingPapers } from '../../archive-ruling-papers.mjs';

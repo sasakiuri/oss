@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // @ts-check
+// Runs on a verified archive snapshot (archive.mjs compare-rules).
 import { createHash } from 'node:crypto';
 
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';

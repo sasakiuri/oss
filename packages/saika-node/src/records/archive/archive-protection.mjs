@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// Runs on archive directories and custody receipts (archive.mjs protect and protection-status), not on a live ledger.
 import { createHash, randomUUID } from 'node:crypto';
 import { readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';

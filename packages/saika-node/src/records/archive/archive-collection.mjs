@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+// Runs on a verified archive snapshot (archive.mjs inspect-collection) and on the live ledger for a scheduled run's
+// registered plan (scheduled runs, archived capture seals).
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { hasTable } from '../../ledger/ledger-transaction.mjs';

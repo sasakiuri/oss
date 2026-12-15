@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // @ts-check
+// Runs on a verified archive snapshot (archive.mjs compare-ranking-papers).
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { validateRecord } from '../../wire.mjs';

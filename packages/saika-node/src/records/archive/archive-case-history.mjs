@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// Runs on verified archive snapshots (archive.mjs compare-case).
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 

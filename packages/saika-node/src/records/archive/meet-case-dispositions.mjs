@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// Runs on a verified archive snapshot and on the live ledger, through the office inventory.
 import { createHash } from 'node:crypto';
 
 import { canonicalWireValue, parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
