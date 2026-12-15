@@ -392,7 +392,14 @@ function readReplayRequest(bytes) {
     check(wireFormat.includes(request.operation), 'REPLAY_COMMAND_REQUIRED');
     return request;
   }
-  check(cmd.format === format && cmd.schemaVersion === '3.0', 'REPLAY_COMMAND_REQUIRED');
+  check(
+    cmd.format === format &&
+      cmd.schemaVersion === '3.0' &&
+      typeof cmd.payload === 'object' &&
+      cmd.payload !== null &&
+      !Array.isArray(cmd.payload),
+    'REPLAY_COMMAND_REQUIRED',
+  );
   id(cmd.commandId);
   id(cmd.targetId);
   validateRecord('Timestamp', cmd.expiresAt);
