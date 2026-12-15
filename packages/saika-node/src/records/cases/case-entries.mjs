@@ -55,8 +55,9 @@ const authorizedEntries = `FROM case_entries e
   WHERE e.workspace=? AND c.meet_id=? AND c.owner=?`;
 
 export class CaseEntries {
-  constructor(db, { cases, blobs, readOnly = false }) {
+  constructor(db, { cases, blobs, readOnly = false, clock = () => Date.now() }) {
     this.db = db;
+    this.clock = clock;
     this.cases = cases;
     this.blobs = blobs;
     this.readOnly = readOnly;
@@ -127,7 +128,7 @@ export class CaseEntries {
         recordedByPrincipalId: principal.principalId,
         recordedByPersonId: principal.personId ?? null,
       }),
-      enteredAt: new Date().toISOString(),
+      enteredAt: new Date(this.clock()).toISOString(),
       ...facts,
     });
     const recordDigest = sha256(record);

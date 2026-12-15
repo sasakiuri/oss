@@ -6,9 +6,10 @@ import { authorityPayloadDigest } from '../../procedure-validation.mjs';
 import { ApiError, resourceRef, validateRecord } from '../../wire.mjs';
 
 export class TechnicalMeetings {
-  constructor(db, { blobs }) {
+  constructor(db, { blobs, clock = () => Date.now() }) {
     this.db = db;
     this.blobs = blobs;
+    this.clock = clock;
     this.available = hasTable(db, 'technical_meetings');
   }
 
@@ -27,7 +28,7 @@ export class TechnicalMeetings {
       if (previous.payload_digest !== digest) throw new ApiError(409, 'MEETING_ALREADY_RECORDED');
       return ref;
     }
-    const now = Date.now();
+    const now = this.clock();
     requireAppointment(this.db, principal, scope, 'RecordTechnicalMeeting', now, 'MEETING_RECORDER_MANDATE_REQUIRED');
     for (const hash of new Set([minutesDigest, ...heldAt.evidenceRefs.map((item) => item.digest)]))
       this.blobs.content(workspaceId, principalId, hash, scope);

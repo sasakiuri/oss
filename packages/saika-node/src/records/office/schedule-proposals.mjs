@@ -6,9 +6,10 @@ import { authorityPayloadDigest, containsScope } from '../../procedure-validatio
 import { ApiError, resourceRef, validateRecord } from '../../wire.mjs';
 
 export class ScheduleProposals {
-  constructor(db, { blobs }) {
+  constructor(db, { blobs, clock = () => Date.now() }) {
     this.db = db;
     this.blobs = blobs;
+    this.clock = clock;
     this.available = hasTable(db, 'schedule_proposal_filings');
   }
 
@@ -35,7 +36,7 @@ export class ScheduleProposals {
       if (previous.digest !== digest) throw new ApiError(409, 'SCHEDULE_PROPOSAL_ALREADY_FILED');
       return ref;
     }
-    const now = Date.now();
+    const now = this.clock();
     const mandate = requireAppointment(
       this.db,
       actor,
