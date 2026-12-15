@@ -8,6 +8,7 @@ import { canonicalWireValue as canonical, parseWireJson } from '@sasakiuri/saika
 import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 
 import { runCli } from './app/cli.mjs';
+import { readLocalRecord } from './client/office-client.mjs';
 import { localLedgerPath } from './ledger/ledger-location.mjs';
 import { createLedgerSection } from './ledger/schema.mjs';
 import { decodeSignature, encodeSignature, verifySignature } from './records/evidence/signed-statement.mjs';
@@ -412,6 +413,6 @@ runCli(import.meta.url, async () => {
     throw new Error(
       'Use inspect DIRECTORY, query DIRECTORY ID, submit DIRECTORY COMMAND.json or receive DIRECTORY RECEIPT.json.',
     );
-  const input = ['submit', 'receive'].includes(action) ? readFileSync(arg) : arg;
+  const input = ['submit', 'receive'].includes(action) ? await readLocalRecord(arg) : arg;
   console.log(JSON.stringify(operateSimulatorRegistry(dir, action, input)));
 });
