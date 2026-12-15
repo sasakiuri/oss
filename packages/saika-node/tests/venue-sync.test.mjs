@@ -27,7 +27,8 @@ import { VenueExchange } from '../src/venue-sync/exchange.mjs';
 import { startVenueSync } from '../src/venue-sync/service.mjs';
 import { startNode } from '../src/main.mjs';
 import { venueStatus } from '../src/venue-sync/status.mjs';
-import { decodeFrame, digest, encodeFrame, readVenueConfig, streamId } from '../src/venue-sync/wire.mjs';
+import { decodeFrame, encodeFrame, readVenueConfig, streamId } from '../src/venue-sync/wire.mjs';
+import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 
 function directory() {
   const root = process.env.SAIKA_TEST_WORKDIR ?? fileURLToPath(new URL('../../../.local/', import.meta.url));

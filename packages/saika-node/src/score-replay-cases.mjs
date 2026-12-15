@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { verify } from 'node:crypto';
-import { canonical, digest } from './venue-sync/wire.mjs';
+import { canonicalWireValue as canonical } from '@sasakiuri/saika-protocol/v3/json';
+import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 import { verificationKey } from './venue-authority-fence.mjs';
 import { ApiError, validateRecord } from './wire.mjs';
 

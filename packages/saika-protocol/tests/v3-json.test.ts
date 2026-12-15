@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { describe, expect, it } from 'vitest';
 
-import { canonicalizeWireJson, parseWireJson } from '../src/v3/json';
+import { canonicalizeWireJson, canonicalWireValue, parseWireJson } from '../src/v3/json';
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const canonical = (text: string) => new TextDecoder().decode(canonicalizeWireJson(encode(text)));
@@ -96,5 +96,16 @@ describe('v3 wire JSON', () => {
     expect(() => parseWireJson(encode('{"extra":1,' + properties + '}'))).toThrow(RangeError);
     expect(parseWireJson(encode('[' + elements + ']'))).toHaveLength(100_000);
     expect(() => parseWireJson(encode('[1,' + elements + ']'))).toThrow(RangeError);
+  });
+
+  it('canonicalizes a value as JSON.stringify serializes it, with the wire reader limits', () => {
+    const value = { z: [1, undefined, 'e\u0301'], a: { skipped: undefined, at: new Date(0) }, '10': -0 };
+    expect(new TextDecoder().decode(canonicalWireValue(value))).toBe(
+      '{"10":0,"a":{"at":"1970-01-01T00:00:00.000Z"},"z":[1,null,"e\u0301"]}',
+    );
+    expect(canonicalWireValue(value)).toEqual(canonicalizeWireJson(encode(JSON.stringify(value))));
+    expect(() => canonicalWireValue({ é: 1 })).toThrow(SyntaxError);
+    expect(() => canonicalWireValue(2 ** 53)).toThrow(RangeError);
+    expect(() => canonicalWireValue('x'.repeat(16), 17)).toThrow(RangeError);
   });
 });

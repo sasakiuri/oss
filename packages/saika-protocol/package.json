@@ -13,6 +13,7 @@
     "./v3/source-time": "./src/v3/source-time.ts",
     "./v3/json": "./src/v3/json.ts",
     "./v3-node/tls-identity": "./src/v3-node/tls-identity.ts",
+    "./v3-node/wire-digest": "./src/v3-node/wire-digest.ts",
     "./v3/contracts/*": "./contracts/v3/*",
     "./*": "./src/*.ts"
   },

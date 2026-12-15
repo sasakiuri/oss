@@ -56,12 +56,13 @@ Import wire payload types from `@sasakiuri/saika-protocol/v3`. The schema, refer
 and operation registries, fixtures and OpenAPI document are available under
 `@sasakiuri/saika-protocol/v3/contracts/*`. The runtime modules are:
 
-| Import                 | Contents                                                      |
-| ---------------------- | ------------------------------------------------------------- |
-| `v3/json`              | Restricted JSON reader and canonical UTF-8 serializer         |
-| `v3/source-time`       | Source-local time candidates and their check against instants |
-| `v3/clerk-attribution` | Projection of legacy clerk attribution fields                 |
-| `v3-node/tls-identity` | Node TLS public key pinning and certificate time checks       |
+| Import                 | Contents                                                                    |
+| ---------------------- | --------------------------------------------------------------------------- |
+| `v3/json`              | Restricted JSON reader, canonical UTF-8 serializer and `canonicalWireValue` |
+| `v3/source-time`       | Source-local time candidates and their check against instants               |
+| `v3/clerk-attribution` | Projection of legacy clerk attribution fields                               |
+| `v3-node/tls-identity` | Node TLS public key pinning and certificate time checks                     |
+| `v3-node/wire-digest`  | `wireDigest`: the `sha256:` digest of a value's canonical wire bytes        |
 
 saika-node loads these modules without a build step and ships them on the office media, one file per subpath
 (see its [office installation](../saika-node/README.md#prepare-an-offline-installation)). Each must therefore be

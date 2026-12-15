@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 import { createHash } from 'node:crypto';
-import { canonicalizeWireJson, parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+import { canonicalWireValue, parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { BlobStore } from './blob-store.mjs';
 import { CaseEntries } from './case-entries.mjs';
-import { containsScope } from './rule-manifest.mjs';
+import { containsScope } from './procedure-validation.mjs';
 import { validateRecord } from './wire.mjs';
 
 export function meetCaseDispositions(db, workspaceId, meetId, ids) {
@@ -88,7 +88,7 @@ export function meetCaseDispositions(db, workspaceId, meetId, ids) {
 
 export function caseDispositionSummary(rows) {
   const hash = createHash('sha256');
-  for (const row of rows) hash.update(canonicalizeWireJson(Buffer.from(JSON.stringify(row)))).update('\n');
+  for (const row of rows) hash.update(canonicalWireValue(row)).update('\n');
   return { dispositionIds: rows.map((r) => r.dispositionId), digest: 'sha256:' + hash.digest('hex') };
 }
 

@@ -15,7 +15,7 @@ import { requireAppointment } from './authority-registry.mjs';
 import { effectiveAppointment } from './delegations.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { createHash } from 'node:crypto';
-import { authorityPayloadDigest as digest, receiptScopeKey } from './procedure-validation.mjs';
+import { authorityPayloadDigest as digest, containsScope, receiptScopeKey } from './procedure-validation.mjs';
 import { historicalNoticePolicy, pinNoticePolicy, recordDecisionNotice } from './decision-notices.mjs';
 import { verifyCorrectedCopy } from './notice-copy-correction.mjs';
 import { entryOrder, recordEntryApplication } from './entry-decision-application.mjs';
@@ -44,12 +44,7 @@ import {
   hasPendingReview,
   recordCaseDisposition,
 } from './case-disposition.mjs';
-import {
-  containsScope,
-  resolveIssuedProcedure,
-  resolveManifestPolicy,
-  resolveRecordedProcedure,
-} from './rule-manifest.mjs';
+import { resolveIssuedProcedure, resolveManifestPolicy, resolveRecordedProcedure } from './rule-manifest.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 
 const publicKinds = [

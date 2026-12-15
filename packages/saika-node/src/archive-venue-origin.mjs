@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { createHash } from 'node:crypto';
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
-import { decodeFrame, digest, streamId, topic } from './venue-sync/wire.mjs';
+import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
+import { decodeFrame, streamId, topic } from './venue-sync/wire.mjs';
 import { validateRecord } from './wire.mjs';
 
 // Compare retained case markers. Each hash entry has fixed-length content and a delimited sequence number.

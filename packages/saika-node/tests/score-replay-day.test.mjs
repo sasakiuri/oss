@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { checkDayReview } from '../src/score-replay-day.mjs';
-import { digest } from '../src/venue-sync/wire.mjs';
+import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 
 test('an archived deferral is tied to its next-day credentials and score source', () => {
   const id = randomUUID;
