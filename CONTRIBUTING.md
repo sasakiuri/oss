@@ -323,6 +323,14 @@ Common additions touch a fixed set of places:
   intended change. A procedure-official command is an entry in
   `src/records/procedures/procedure-operations.mjs` instead; the roles registry lists
   those entries (see the Node README, "Procedure modules").
+- **Saika Node archive check**: write the reader in
+  `packages/saika-node/src/records/archive/` as a function `(db, identity, input)` of
+  the verified snapshot, and add one `report` row to the `commands` table in
+  `src/archive.mjs`: its usage, positional arguments, `input` (argument checks and local
+  files), `read`, envelope and the states that need review (exit code 2). An option
+  that only this command takes also needs an entry in `optionOwners`. Pin the command's
+  output with a test that runs it through `runArchive`
+  (`tests/support/archive-cli.mjs`).
 - **Lane target device**: add the definition to `src/shared/target/targetDevices.ts`
   and to the list in `tests/unit/shared/target/targetDevices.test.ts`. Existing
   device identifiers and aliases are saved in settings and never change.
