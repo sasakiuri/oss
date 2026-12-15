@@ -11,7 +11,6 @@ import { pipeline } from 'node:stream/promises';
 
 import { identify } from '../app/auth.mjs';
 import { resourceOf, roleOf } from '../app/roles.mjs';
-import { publicationStatusResponse } from '../publication-source.mjs';
 import { coverageReviewPage } from '../records/office/receipt-coverage.mjs';
 import { ApiError, resourceRef, validateRecord, wireRecordLimit } from '../wire.mjs';
 
@@ -84,24 +83,18 @@ function visibleResource(principal, kind) {
 }
 
 /** @param {RouteContext} ctx */
-async function publication({ req, res, params, principal, config, store }, suffix) {
+async function publication({ req, res, params, principal, store }, suffix) {
   const publicationId = validateRecord('Id', params.id);
-  const native = store.published.read(publicationId, suffix, req.headers['if-none-match']);
   if (suffix !== 'status') {
+    const native = store.published.read(publicationId, suffix);
     if (!native) throw new ApiError(404, 'NOT_FOUND');
     if (suffix === 'content') return json(res, 200, native);
     await sendFile(res, native);
     return;
   }
-  if (!native && !config.directorPublicationSource) throw new ApiError(404, 'NOT_FOUND');
-  const { value, etag, notModified } =
-    native ??
-    publicationStatusResponse(
-      config.directorPublicationSource,
-      principal.meetId,
-      publicationId,
-      req.headers['if-none-match'],
-    );
+  const status = store.published.status(publicationId, principal.meetId, req.headers['if-none-match']);
+  if (!status) throw new ApiError(404, 'NOT_FOUND');
+  const { value, etag, notModified } = status;
   res.setHeader('etag', etag);
   res.setHeader('vary', 'Authorization');
   if (notModified) return res.writeHead(304, { 'cache-control': 'private, no-cache' }).end();

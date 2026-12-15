@@ -13,11 +13,11 @@ import {
   candidateMatchesPublication,
   resultIssueFormats,
 } from '../../procedure-validation.mjs';
-import { publicationStatusResponse } from '../../publication-source.mjs';
 import { ApiError, resourceRef, validateRecord } from '../../wire.mjs';
 import { currentAuthorityRecord } from '../authority/authority-records.mjs';
 import { wireDocumentBytes } from '../evidence/blob-store.mjs';
 
+import { readDirectorPublicationStatus } from './director-publication-source.mjs';
 import { postingForCertification, recordPublicationPosting } from './publication-posting.mjs';
 import { checkResultCases, reviewCases } from './result-case-review.mjs';
 import { candidateChunks } from './result-renderers.mjs';
@@ -195,7 +195,7 @@ export class FinalCertification {
     check(cmd.payload.caseCoverageId === coverage, 'RECEIPT_COVERAGE_CHANGED');
     if (this.#inputs.config.directorPublicationSource) {
       try {
-        publicationStatusResponse(this.#inputs.config.directorPublicationSource, actor.meetId, cmd.targetId);
+        readDirectorPublicationStatus(this.#inputs.config.directorPublicationSource, actor.meetId, cmd.targetId);
         throw new ApiError(409, 'PUBLICATION_ID_CONFLICT');
       } catch (error) {
         if (error.code !== 'NOT_FOUND') throw error;

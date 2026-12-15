@@ -35,17 +35,6 @@
   {
     "type": "dependency",
     "from": "src/http/routes.mjs",
-    "to": "src/publication-source.mjs",
-    "unresolvedTo": "../publication-source.mjs",
-    "dependencyTypes": ["local", "import"],
-    "rule": {
-      "severity": "error",
-      "name": "http-through-app"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/http/routes.mjs",
     "to": "src/records/office/receipt-coverage.mjs",
     "unresolvedTo": "../records/office/receipt-coverage.mjs",
     "dependencyTypes": ["local", "import"],
@@ -56,9 +45,9 @@
   },
   {
     "type": "dependency",
-    "from": "src/records/procedures/proposals.mjs",
-    "to": "src/records/archive/archive-interval-accounting.mjs",
-    "unresolvedTo": "../archive/archive-interval-accounting.mjs",
+    "from": "src/records/procedures/filed-selection-withdrawal.mjs",
+    "to": "src/records/archive/archived-selection.mjs",
+    "unresolvedTo": "../archive/archived-selection.mjs",
     "dependencyTypes": ["local", "import"],
     "rule": {
       "severity": "error",
@@ -67,9 +56,9 @@
   },
   {
     "type": "dependency",
-    "from": "src/records/procedures/filed-selection-withdrawal.mjs",
-    "to": "src/records/archive/archived-selection.mjs",
-    "unresolvedTo": "../archive/archived-selection.mjs",
+    "from": "src/records/procedures/proposals.mjs",
+    "to": "src/records/archive/archive-interval-accounting.mjs",
+    "unresolvedTo": "../archive/archive-interval-accounting.mjs",
     "dependencyTypes": ["local", "import"],
     "rule": {
       "severity": "error",

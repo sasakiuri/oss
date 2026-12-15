@@ -11,8 +11,8 @@ import { bindServiceIdentity, checkLedgerFile, openLedger } from '../ledger/ledg
 import { localLedgerPath } from '../ledger/ledger-location.mjs';
 import { hasTable } from '../ledger/ledger-transaction.mjs';
 import { acquireWriterLease } from '../ledger/writer-lease.mjs';
-import { NativePublicationReader } from '../publication-source.mjs';
 import { servedRosterRuling } from '../records/procedures/office-roster-ruling.mjs';
+import { NativePublicationReader } from '../records/results/native-publication-reader.mjs';
 import { openVenueAuthorityFence } from '../venue-sync/venue-authority-fence.mjs';
 import { ApiError, problem, readCommand } from '../wire.mjs';
 
