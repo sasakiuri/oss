@@ -10,7 +10,7 @@ import { createArchive, verifyArchive } from '../../src/archive.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { BlobStore } from '../../src/blob-store.mjs';
 import { receiptEvidence } from '../../src/receipt-evidence.mjs';
-import { authorityPayloadDigest } from '../../src/authority-registry.mjs';
+import { authorityPayloadDigest } from '../../src/procedure-validation.mjs';
 
 export async function verifyEvidenceHolds({
   call,

@@ -2,7 +2,7 @@
 import { createHash, createPublicKey, randomUUID, verify } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { canonicalizeWireJson } from '@sasakiuri/saika-protocol/v3/json';
+import { canonicalWireValue } from '@sasakiuri/saika-protocol/v3/json';
 import { ApiError, validateRecord } from './wire.mjs';
 
 import {
@@ -202,7 +202,7 @@ export function openSpectatorClock(db, config, base) {
     )
       throw new ApiError(422, 'INVALID_CLOCK_INSTANT');
     const signature = Buffer.from(input.signature, 'base64');
-    const data = canonicalizeWireJson(Buffer.from(JSON.stringify({ format: spectatorClockFormat, statement })));
+    const data = canonicalWireValue({ format: spectatorClockFormat, statement });
     if (
       signature.length !== 64 ||
       signature.toString('base64') !== input.signature ||

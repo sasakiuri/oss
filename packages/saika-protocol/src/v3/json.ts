@@ -143,3 +143,8 @@ function serialize(value: JsonValue): string {
 export function canonicalizeWireJson(bytes: Uint8Array, maxBytes = wireByteLimit): Uint8Array {
   return encoder.encode(serialize(parseWireJson(bytes, maxBytes)));
 }
+
+/** Canonical wire bytes of a value as `JSON.stringify` serializes it, under the same limits as received wire JSON. */
+export function canonicalWireValue(value: unknown, maxBytes = wireByteLimit): Uint8Array {
+  return canonicalizeWireJson(encoder.encode(JSON.stringify(value)), maxBytes);
+}

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { authorityPayloadDigest as digest } from '../../src/authority-registry.mjs';
+import { authorityPayloadDigest as digest } from '../../src/procedure-validation.mjs';
 
 export async function verifyFeeRegister({
   call,

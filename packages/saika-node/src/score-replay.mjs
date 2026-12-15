@@ -5,12 +5,12 @@ import { createInterface } from 'node:readline';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
-import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+import { canonicalWireValue as canonical, parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 import { waitingFor, fileCaseReview, reviewRequirements } from './score-replay-cases.mjs';
 import { reviewDay } from './score-replay-day.mjs';
 import { localLedgerPath } from './ledger-location.mjs';
 import { verificationKey } from './venue-authority-fence.mjs';
-import { canonical, digest } from './venue-sync/wire.mjs';
 import {
   validateExternalSheet,
   changes,

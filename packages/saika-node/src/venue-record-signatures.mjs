@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
-import { canonicalizeWireJson } from '@sasakiuri/saika-protocol/v3/json';
+import { canonicalWireValue } from '@sasakiuri/saika-protocol/v3/json';
 
 import { ApiError, validateRecord } from './wire.mjs';
 
@@ -23,7 +23,7 @@ const editionFields = [
 ];
 
 function bytes(kind, value) {
-  return canonicalizeWireJson(Buffer.from(JSON.stringify({ domain: 'saika.archived-results.v1/' + kind, value })));
+  return canonicalWireValue({ domain: 'saika.archived-results.v1/' + kind, value });
 }
 
 function signRecord(kind, value, key) {

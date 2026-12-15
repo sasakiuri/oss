@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: MIT
-import { createHash } from 'node:crypto';
 import { matchesSourceTime, resolveSourceTime } from '@sasakiuri/saika-protocol/v3/source-time';
-import { canonicalizeWireJson } from '@sasakiuri/saika-protocol/v3/json';
+import { wireDigest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 
-export function authorityPayloadDigest(value) {
-  const bytes = canonicalizeWireJson(Buffer.from(JSON.stringify(value)));
-  return 'sha256:' + createHash('sha256').update(bytes).digest('hex');
-}
+// The frozen decoder and engine modules import the wire digest from here under this name.
+export const authorityPayloadDigest = wireDigest;
 
 export function receiptScopeKey(scope) {
   return authorityPayloadDigest({

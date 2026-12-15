@@ -7,7 +7,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { encodedKey } from '../src/venue-authority-fence.mjs';
-import { canonical, digest } from '../src/venue-sync/wire.mjs';
+import { canonicalWireValue as canonical } from '@sasakiuri/saika-protocol/v3/json';
+import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 import { createReplay, replayRequest, readReplay } from '../src/score-replay.mjs';
 
 function setup(t, external = false) {
