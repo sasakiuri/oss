@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: MIT
+// The ledger schema is an external contract: archives record `schemaSha256` over the same query
+// (`archive.mjs`), and older ledgers must open unchanged. A changed snapshot means a changed ledger
+// format. Refresh it only for an intended format change, from the repository root:
+//   node --test --test-update-snapshots packages/saika-node/tests/ledger-schema.test.mjs
+// Not covered here: the spectator clock, its rule editions and the simulator exchange tables of a
+// personal ledger, which need a preceding meet or an enrolled exchange.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createHash, generateKeyPairSync, randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { createArchive, restoreArchive } from '../src/archive.mjs';
+import { bindServiceIdentity } from '../src/ledger-format.mjs';
+import { NodeStore } from '../src/node-store.mjs';
+import { startSolo } from '../src/solo.mjs';
+import { openVenueAuthorityFence } from '../src/venue-authority-fence.mjs';
+
+import { certificates } from './support/certificates.mjs';
+import { testDirectory } from './support/work-dir.mjs';
+
+const schemaQuery = 'SELECT type,name,tbl_name,sql FROM sqlite_schema ORDER BY type,name';
+const asText = {
+  serializers: [(rows) => rows.map((r) => `${r.type} ${r.name} ON ${r.tbl_name}\n${r.sql}`).join('\n\n')],
+};
+
+function readSchema(file) {
+  const db = new DatabaseSync(file, { readOnly: true });
+  try {
+    return db.prepare(schemaQuery).all();
+  } finally {
+    db.close();
+  }
+}
+
+function venueIdentity() {
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  return {
+    id: randomUUID(),
+    epoch: randomUUID(),
+    privateKey,
+    publicKey,
+    keyFingerprint: createHash('sha256')
+      .update(publicKey.export({ type: 'spki', format: 'der' }))
+      .digest('hex'),
+  };
+}
+
+/** An office configuration that enables every optional section a records office can open. */
+function officeConfig(dir) {
+  const workspaceId = randomUUID(),
+    meetId = randomUUID(),
+    nodeId = randomUUID(),
+    ownerEpoch = randomUUID(),
+    scopeId = randomUUID();
+  const scope = { meetId, coverage: 'MEET', eventIds: [], roundIds: [], cellIds: [], attemptIds: [] };
+  const self = venueIdentity(),
+    peer = venueIdentity();
+  return {
+    database: join(dir, 'office.sqlite'),
+    workspaceId,
+    meetId,
+    nodeId,
+    ownerEpoch,
+    mode: 'ACTIVE',
+    blobQuotaBytes: 1024,
+    uploadLifetimeMs: 60000,
+    meetCloseout: {
+      archiveDirectory: 'verified-archive',
+      statementFile: 'signed-closeout.json',
+      custodianPublicKeyFile: 'custodian.pem',
+      originalFiles: [],
+    },
+    receiptDeskRegisters: [
+      { scopeId, scope, desks: [{ deskId: nodeId, storeEpoch: ownerEpoch, channel: 'Office', source: 'LOCAL' }] },
+    ],
+    scheduledRuns: [
+      {
+        scope,
+        run: {
+          runId: randomUUID(),
+          cellId: randomUUID(),
+          planId: randomUUID(),
+          ruleManifestId: randomUUID(),
+          currentStepId: randomUUID(),
+          state: 'PLANNED',
+          lifecycleEpoch: '0',
+          controlRevision: '0',
+          blockingConditionIds: [],
+        },
+      },
+    ],
+    venueResultRegisters: [
+      {
+        scopeId,
+        scope,
+        venues: [{ venueId: randomUUID(), sourceEpoch: randomUUID(), entryIds: [randomUUID()] }],
+        ruleDependencies: [{ kind: 'RULE', id: randomUUID(), revision: '1', digest: 'sha256:' + 'a'.repeat(64) }],
+      },
+    ],
+    exhibitionClockSheet: {
+      format: 'saika.exhibition-score-clock.v1',
+      openedAt: new Date(Date.now() - 1000).toISOString(),
+      eventId: randomUUID(),
+      cellId: randomUUID(),
+      intervalOriginal: 'sha256:' + 'b'.repeat(64),
+      durationMs: 60000,
+      participants: [{ personId: randomUUID(), frozen: [] }],
+    },
+    venueSync: {
+      workspaceId,
+      meetId,
+      self,
+      privateKey: self.privateKey,
+      peers: new Map([[peer.id, { ...peer, send: true, receive: true }]]),
+    },
+  };
+}
+
+/** Opens the office ledger and runs the schema statements that follow the open in service. */
+function createOfficeLedger(dir) {
+  const config = officeConfig(dir);
+  new NodeStore(config).close();
+  certificates(dir);
+  const db = new DatabaseSync(config.database);
+  try {
+    bindServiceIdentity(db, { mode: 'ACTIVE', profileId: randomUUID() }, readFileSync(join(dir, 'server.pem')));
+    openVenueAuthorityFence(db, config, { node: config.venueSync.self.id, epoch: config.venueSync.self.epoch });
+  } finally {
+    db.close();
+  }
+  return config;
+}
+
+test('an office ledger with every optional section keeps its recorded schema', async (t) => {
+  const dir = testDirectory(t, 'schema');
+  const { database } = createOfficeLedger(dir);
+  const schema = readSchema(database);
+  t.assert.snapshot(schema, asText);
+
+  const manifest = await createArchive(database, join(dir, 'archive'));
+  assert.equal(manifest.metadata.schemaSha256, createHash('sha256').update(JSON.stringify(schema)).digest('hex'));
+  await restoreArchive(join(dir, 'archive'), join(dir, 'restored'), manifest.file.sha256);
+  const restored = readSchema(join(dir, 'restored', 'recovery', 'ledger.sqlite3'));
+  assert.deepEqual(
+    restored.filter((row) => row.name !== 'saika_recovery_hold' && row.tbl_name !== 'saika_recovery_hold'),
+    schema,
+  );
+  t.assert.snapshot(
+    restored.filter((row) => row.tbl_name === 'saika_recovery_hold'),
+    asText,
+  );
+});
+
+test('a personal ledger keeps its recorded schema', (t) => {
+  const dir = join(testDirectory(t, 'schema'), 'personal');
+  const cli = fileURLToPath(new URL('../src/solo.mjs', import.meta.url));
+  execFileSync(process.execPath, [cli, 'init', dir, '--person', 'Schema check', '--device', 'Simulator', '--shared'], {
+    stdio: 'pipe',
+  });
+  const file = join(dir, 'node.json');
+  const config = JSON.parse(readFileSync(file, 'utf8'));
+  startSolo(config, file).close();
+  t.assert.snapshot(readSchema(join(dir, config.database)), asText);
+});
+
+test('opening an older ledger adds each later column with its current definition', async (t) => {
+  // Each entry removes what a later version added, as a ledger written before that version lacks it.
+  const olderLedgers = {
+    'case_receipts without recording_clock': ['ALTER TABLE case_receipts DROP COLUMN recording_clock'],
+    'archived_result_inputs without decode_problem and equivalence': [
+      'DROP INDEX quarantined_archive_sources',
+      'ALTER TABLE archived_result_inputs DROP COLUMN equivalence',
+      'ALTER TABLE archived_result_inputs DROP COLUMN decode_problem',
+    ],
+    'archived_result_inputs without equivalence': ['ALTER TABLE archived_result_inputs DROP COLUMN equivalence'],
+    'venue_transport_status without last_shutdown': ['ALTER TABLE venue_transport_status DROP COLUMN last_shutdown'],
+  };
+  for (const [name, statements] of Object.entries(olderLedgers))
+    await t.test(name, (st) => {
+      const config = officeConfig(testDirectory(st, 'upgrade'));
+      new NodeStore(config).close();
+      const current = readSchema(config.database);
+      const db = new DatabaseSync(config.database);
+      try {
+        for (const statement of statements) db.exec(statement);
+      } finally {
+        db.close();
+      }
+      assert.notDeepEqual(readSchema(config.database), current);
+      new NodeStore(config).close();
+      assert.deepEqual(readSchema(config.database), current);
+    });
+});
