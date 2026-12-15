@@ -2283,6 +2283,20 @@ with `venue:status`. See the [venue exchange setup and wire profile](./venue-exc
 Run the package scripts from the repository root, for example
 `npm test --workspace=@sasakiuri/saika-node`, so the pinned Node.js 24 is used.
 
+- `test` runs the `node:test` suites; `test:coverage` also enforces the line,
+  branch and function coverage thresholds of `src`.
+- `lint` runs ESLint with the shared configuration and checks Prettier formatting;
+  `fix` applies their fixes.
+- `typecheck` checks the JavaScript files that start with `// @ts-check` against the
+  protocol's generated wire types (`tsconfig.json`, not strict). Add the comment to
+  a file once it passes.
+- HTTP tests start their own Node with `startTestNode` from
+  `tests/support/node-harness.mjs`, which also provides the HTTPS client and office
+  client enrollments. `meetingWorld` (`tests/support/meeting-world.mjs`) adds an
+  appointed official, a routing policy, a procedure bundle and a confirmed rule
+  edition. Work directories are created under the repository's `.local/`, or under
+  `SAIKA_TEST_WORKDIR` when it is set.
+
 ### Self-hashed source files
 
 Seven modules are identified by the SHA-256 of their own source bytes. Formatting, import
@@ -2301,4 +2315,4 @@ order, comments and type-check directives all change those bytes.
   and then state in the commit that new records carry a new digest.
 
 `tests/self-hashed-sources.test.mjs` pins all seven. Prettier (`.prettierignore`) and ESLint
-(`eslint.config.mjs`) skip them.
+(`eslint.config.mjs`) skip them, and they never opt in to type checking.
