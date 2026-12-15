@@ -6,29 +6,26 @@ import { applicationConfirmed, hasDecisionClosure } from './case-disposition.mjs
 import { authorityPayloadDigest as digest, scopesOverlap } from './procedure-validation.mjs';
 import { ApiError } from './wire.mjs';
 
-export function reviewCases(store, workspace, scope, pendingProtests) {
+export function reviewCases({ db, entries, venueResults }, workspace, scope, pendingProtests) {
   const hash = createHash('sha256');
   let count = 0,
     unresolved = 0,
     blockingCases = 0,
     applicationPending = 0;
-  const status = store.db
-    .prepare(`SELECT record FROM procedure_records WHERE workspace=? AND case_id=? AND kind=? AND id=?
+  const status = db.prepare(`SELECT record FROM procedure_records WHERE workspace=? AND case_id=? AND kind=? AND id=?
     ORDER BY version DESC LIMIT 1`);
-  const receipts = store.db.prepare(
-    'SELECT record FROM case_receipts WHERE workspace=? AND meet_id=? ORDER BY case_id',
-  );
+  const receipts = db.prepare('SELECT record FROM case_receipts WHERE workspace=? AND meet_id=? ORDER BY case_id');
   for (const { record } of receipts.iterate(workspace, scope.meetId)) {
     const receipt = JSON.parse(record);
     if (!scopesOverlap(scope, receipt.scope)) continue;
-    const filing = store.entries.project(workspace, receipt);
+    const filing = entries.project(workspace, receipt);
     const decision = filing.decisionHeadId;
     const read = (kind) => JSON.parse(status.get(workspace, filing.caseId, kind, decision)?.record ?? 'null');
     const current = decision ? read('decision-status') : null,
       outbox = decision ? read('decision-outbox') : null;
     const closed = hasDecisionClosure(filing);
     const staleEntryResults =
-      outbox?.entryInputs && outbox.applicationState === 'APPLIED' && !store.venueResults.applicationsCurrent(outbox);
+      outbox?.entryInputs && outbox.applicationState === 'APPLIED' && !venueResults.applicationsCurrent(outbox);
     const open = !closed || ['UNDER_APPEAL', 'REVIEW_REQUIRED'].includes(current?.reviewStatus);
     if (open) unresolved++;
     if (decision && (!current || !outbox || staleEntryResults || !applicationConfirmed(decision, current, outbox)))

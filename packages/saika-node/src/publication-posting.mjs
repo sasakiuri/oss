@@ -41,19 +41,12 @@ function currentBulletin(db, actor) {
     .get(actor.workspaceId, actor.scopeId);
 }
 
-export function recordPublicationPosting(store, actor, command) {
+export function recordPublicationPosting({ db, venueResults, blobs }, actor, command) {
   const { notice, postingAuthorityAppointmentId } = command.payload;
-  const plan = store.venueResults.plans.get(actor.scopeId);
+  const plan = venueResults.plans.get(actor.scopeId);
   const now = Date.now();
   requireFact(plan && actor.appointmentId === postingAuthorityAppointmentId, 'POSTING_MANDATE_INACTIVE', 403);
-  const appointment = requireAppointment(
-    store.db,
-    actor,
-    plan.scope,
-    command.operation,
-    now,
-    'POSTING_MANDATE_INACTIVE',
-  );
+  const appointment = requireAppointment(db, actor, plan.scope, command.operation, now, 'POSTING_MANDATE_INACTIVE');
   requireFact(
     [notice.noticeId, notice.publicationId].includes(command.targetId) &&
       notice.purpose === 'OFFICIAL_POSTING' &&
@@ -63,12 +56,12 @@ export function recordPublicationPosting(store, actor, command) {
       !notice.postingEntry,
     'POSTING_REFERENCE_MISMATCH',
   );
-  const bulletin = currentBulletin(store.db, actor);
+  const bulletin = currentBulletin(db, actor);
   requireFact(bulletin?.id === notice.publicationId && bulletin.state === 'CURRENT', 'POSTING_EDITION_CHANGED');
   const candidate = JSON.parse(bulletin.candidate),
     issued = JSON.parse(bulletin.record);
   requireFact(notice.servedContentDigest === candidate.artifacts[0].digest, 'POSTING_DOCUMENT_CHANGED');
-  const terms = resolvePostingProcedure(store.db, actor.workspaceId, plan.scope, plan.basis);
+  const terms = resolvePostingProcedure(db, actor.workspaceId, plan.scope, plan.basis);
   requireFact(
     terms &&
       JSON.parse(bulletin.cut).procedure.ruleBasisDigest === digest(plan.basis) &&
@@ -93,16 +86,16 @@ export function recordPublicationPosting(store, actor, command) {
       ),
     'OFFICIAL_POSTING_PROOF_REQUIRED',
   );
-  for (const ref of fact.evidenceRefs) evidenceFile(store.blobs, actor, plan.scope, ref.digest);
+  for (const ref of fact.evidenceRefs) evidenceFile(blobs, actor, plan.scope, ref.digest);
   const { noticeId, ...facts } = notice;
-  const collision = store.db
+  const collision = db
     .prepare(
       `SELECT 1 FROM publication_postings WHERE workspace=? AND id=? AND publication<>?
     UNION ALL SELECT 1 FROM procedure_records WHERE workspace=? AND kind='notices' AND id=? LIMIT 1`,
     )
     .get(actor.workspaceId, noticeId, issued.publicationId, actor.workspaceId, noticeId);
   requireFact(!collision, 'NOTICE_ID_CONFLICT');
-  const prior = store.db
+  const prior = db
     .prepare('SELECT record FROM publication_postings WHERE workspace=? AND publication=?')
     .get(actor.workspaceId, issued.publicationId);
   if (prior) {
@@ -122,17 +115,21 @@ export function recordPublicationPosting(store, actor, command) {
       deadlineAt: postingDeadline(fact, terms.deadline),
     },
   });
-  store.db
-    .prepare('INSERT INTO publication_postings(workspace,scope,id,publication,record) VALUES(?,?,?,?,?)')
-    .run(actor.workspaceId, actor.scopeId, noticeId, issued.publicationId, JSON.stringify(entry));
+  db.prepare('INSERT INTO publication_postings(workspace,scope,id,publication,record) VALUES(?,?,?,?,?)').run(
+    actor.workspaceId,
+    actor.scopeId,
+    noticeId,
+    issued.publicationId,
+    JSON.stringify(entry),
+  );
   return resourceRef('notices', noticeId);
 }
 
-export function postingForCertification(store, actor, cut, now) {
-  const plan = store.venueResults.plans.get(actor.scopeId);
-  const terms = resolvePostingProcedure(store.db, actor.workspaceId, plan.scope, plan.basis);
+export function postingForCertification({ db, venueResults }, actor, cut, now) {
+  const plan = venueResults.plans.get(actor.scopeId);
+  const terms = resolvePostingProcedure(db, actor.workspaceId, plan.scope, plan.basis);
   if (!terms) return null;
-  const bulletin = currentBulletin(store.db, actor);
+  const bulletin = currentBulletin(db, actor);
   requireFact(bulletin, 'OFFICIAL_POSTING_REQUIRED');
   const former = JSON.parse(bulletin.cut);
   requireFact(
@@ -141,7 +138,7 @@ export function postingForCertification(store, actor, cut, now) {
       isDeepStrictEqual(former.inputSubmissionIds, cut.inputSubmissionIds),
     'POSTING_EDITION_CHANGED',
   );
-  const saved = store.db
+  const saved = db
     .prepare('SELECT record FROM publication_postings WHERE workspace=? AND scope=? AND publication=?')
     .get(actor.workspaceId, actor.scopeId, bulletin.id);
   requireFact(saved, 'OFFICIAL_POSTING_REQUIRED');

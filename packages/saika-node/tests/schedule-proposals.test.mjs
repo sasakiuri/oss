@@ -16,9 +16,9 @@ test('a new proposal register has no draft or cross-person records to disclose',
       principalId: randomUUID(),
       personId: randomUUID(),
     };
-    const earlier = new ScheduleProposals(db, {}, true);
+    const earlier = new ScheduleProposals(db, { blobs: {}, readOnly: true });
     assert.deepEqual(earlier.list(opaque, null, 20), []);
-    const proposals = new ScheduleProposals(db, {}, false);
+    const proposals = new ScheduleProposals(db, { blobs: {} });
     assert.deepEqual(proposals.list(opaque, null, 20), []);
     assert.throws(() => proposals.get(opaque, randomUUID()), { code: 'NOT_FOUND' });
   } finally {

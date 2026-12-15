@@ -10,8 +10,6 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
 import { identify } from './auth.mjs';
-import { candidateSources } from './candidate-sources.mjs';
-import { servedRosterRuling } from './office-roster-ruling.mjs';
 import { publicationStatusResponse } from './publication-source.mjs';
 import { coverageReviewPage } from './receipt-coverage.mjs';
 import { resourceOf, roleOf } from './roles.mjs';
@@ -165,7 +163,7 @@ export const routes = [
     permissions: ['candidate-preparer'],
     handle(ctx) {
       const { scopeId, purpose, coverageId } = candidateQuery(ctx);
-      return json(ctx.res, 200, candidateSources(ctx.store, ctx.principal, scopeId, purpose, coverageId));
+      return json(ctx.res, 200, ctx.store.candidates.sources(ctx.principal, scopeId, purpose, coverageId));
     },
   },
   {
@@ -352,10 +350,8 @@ export const routes = [
     method: 'GET',
     path: '/resources/cases/{id}/roster-ruling',
     permissions: ['case-clerk'],
-    handle({ res, params, principal, store }) {
-      const receipt = store.cases.get(principal.workspaceId, principal, validateRecord('Id', params.id));
-      return json(res, 200, servedRosterRuling(store.db, principal, receipt));
-    },
+    handle: ({ res, params, principal, store }) =>
+      json(res, 200, store.rosterRuling(principal, validateRecord('Id', params.id))),
   },
   {
     method: 'GET',

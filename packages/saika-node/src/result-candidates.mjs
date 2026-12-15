@@ -44,9 +44,12 @@ export function* candidateChunks(db, job) {
 }
 
 export class ResultCandidates {
-  constructor(db, store, readOnly) {
+  /** The collaborators that candidate inputs are read from. */
+  #inputs;
+
+  constructor(db, { config, venueResults, coverage, archivedInputs, blobs, entries, readOnly = false }) {
     this.db = db;
-    this.store = store;
+    this.#inputs = { db, config, venueResults, coverage, archivedInputs, blobs, entries };
     this.closed = false;
     this.running = false;
     if (!readOnly)
@@ -93,9 +96,13 @@ export class ResultCandidates {
     return (
       actor.permission === 'candidate-preparer' &&
       actor.prepareCandidates === true &&
-      this.store.venueResults.assigned(actor, actor.scopeId) &&
-      this.store.coverage.registers.get(actor.scopeDigest)?.scopeId === actor.scopeId
+      this.#inputs.venueResults.assigned(actor, actor.scopeId) &&
+      this.#inputs.coverage.registers.get(actor.scopeDigest)?.scopeId === actor.scopeId
     );
+  }
+
+  sources(actor, scopeId, purpose, coverageId) {
+    return candidateSources(this.#inputs, actor, scopeId, purpose, coverageId);
   }
 
   input(actor, scopeId, purpose, coverageId) {
@@ -104,15 +111,15 @@ export class ResultCandidates {
   }
 
   currentInput(actor, scopeId, purpose, coverageId) {
-    if (this.store.config.mode !== 'ACTIVE') throw new ApiError(503, 'CAPABILITY_UNAVAILABLE');
+    if (this.#inputs.config.mode !== 'ACTIVE') throw new ApiError(503, 'CAPABILITY_UNAVAILABLE');
     return writeTransaction(this.db, () => {
-      const plan = this.store.venueResults.plans.get(scopeId);
-      if (!plan || !this.store.venueResults.assigned(actor, scopeId)) throw new ApiError(404, 'NOT_FOUND');
-      this.store.archivedInputs.assertResolved(actor.workspaceId, scopeId);
+      const plan = this.#inputs.venueResults.plans.get(scopeId);
+      if (!plan || !this.#inputs.venueResults.assigned(actor, scopeId)) throw new ApiError(404, 'NOT_FOUND');
+      this.#inputs.archivedInputs.assertResolved(actor.workspaceId, scopeId);
       const pendingProtests = purpose === 'PRELIMINARY_RESULTS' ? new Set() : undefined;
-      const caseReview = reviewCases(this.store, actor.workspaceId, plan.scope, pendingProtests);
+      const caseReview = reviewCases(this.#inputs, actor.workspaceId, plan.scope, pendingProtests);
       const { cutDigest: venueCutDigest, ...sources } = candidateSources(
-        this.store,
+        this.#inputs,
         actor,
         scopeId,
         purpose,
@@ -122,9 +129,9 @@ export class ResultCandidates {
       /** @type {typeof sources & { venueCutDigest: string, caseReview: typeof caseReview, qualification?: ReturnType<typeof qualificationPolicy>, publicationOwner?: { nodeId: string, ownerEpoch: string, profileId: string } }} */
       const input = { ...sources, venueCutDigest, caseReview };
       if (['FINAL_RESULTS', 'PRELIMINARY_RESULTS'].includes(purpose) && sources.procedure)
-        input.qualification = qualificationPolicy(this.store, actor.workspaceId, plan);
+        input.qualification = qualificationPolicy(this.#inputs, actor.workspaceId, plan);
       if (input.qualification && sources.procedure.resultRelease) {
-        const { nodeId, ownerEpoch, profileId } = this.store.config;
+        const { nodeId, ownerEpoch, profileId } = this.#inputs.config;
         input.publicationOwner = {
           nodeId: validateRecord('Id', nodeId),
           ownerEpoch: validateRecord('Id', ownerEpoch),
@@ -149,7 +156,7 @@ export class ResultCandidates {
     const { scopeId, purpose, caseCoverageId, expectedDependencyRevision, plannedPublicationId } = cmd.payload;
     if (actor.scopeId !== scopeId || !this.assigned(actor)) throw new ApiError(404, 'NOT_FOUND');
     requireReportSpace(this.db);
-    const plan = this.store.venueResults.plans.get(scopeId);
+    const plan = this.#inputs.venueResults.plans.get(scopeId);
     const { cut, dependencyRevision } = this.input(actor, scopeId, purpose, caseCoverageId);
     if (expectedDependencyRevision !== dependencyRevision) throw new ApiError(409, 'CANDIDATE_DEPENDENCIES_CHANGED');
     checkResultCases(cut);
@@ -187,7 +194,7 @@ export class ResultCandidates {
     ];
     for (const source of cut.sources)
       if (source.submissionId) {
-        const edition = this.store.venueResults.get(actor, source.submissionId);
+        const edition = this.#inputs.venueResults.get(actor, source.submissionId);
         deps.push({
           kind: 'ASSESSMENT',
           id: edition.submissionId,
@@ -351,7 +358,7 @@ export class ResultCandidates {
   }
 
   schedule() {
-    if (this.closed || this.running || this.store.config.mode !== 'ACTIVE') return;
+    if (this.closed || this.running || this.#inputs.config.mode !== 'ACTIVE') return;
     this.running = true;
     this.timer = setImmediate(async () => {
       let jobId;

@@ -142,6 +142,12 @@ function finalityProposal(proposal, { current, finalityReview, appeal }) {
 }
 
 export class DeliberationStore {
+  /**
+   * Receives each procedural case revision as a venue case marker. The composition connects venue replication.
+   * @type {((marker: { caseId: string, receiptNumber: string, caseRevision: string, caseDigest: string }) => void) | undefined}
+   */
+  onCaseRevision;
+
   constructor(
     db,
     {
@@ -155,7 +161,6 @@ export class DeliberationStore {
       ownerNodeId,
       ownerEpoch,
       clock = Date.now,
-      onCaseRevision,
     },
   ) {
     Object.assign(this, {
@@ -170,7 +175,6 @@ export class DeliberationStore {
       ownerNodeId,
       ownerEpoch,
       clock,
-      onCaseRevision,
     });
     if (!readOnly)
       db.exec(`

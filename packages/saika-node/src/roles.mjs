@@ -10,7 +10,6 @@
 // - available: which of these operations its current assignment offers;
 // - resources: the resource kinds it can list and read.
 import { effectOwnerBindings } from './effect-owners.mjs';
-import { recordPublicationPosting } from './publication-posting.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 
 /**
@@ -257,7 +256,7 @@ export const roles = Object.freeze({
       IssuePreliminaryResults: certify,
       CertifyFinalResults: certify,
       RecordOfficialPosting: {
-        handle: (app, actor, cmd) => recordPublicationPosting(app, actor, cmd),
+        handle: (app, actor, cmd) => app.certification.recordPosting(actor, cmd),
         enrollmentGrants: true,
         resultAccess: certify.resultAccess,
       },

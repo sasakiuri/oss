@@ -1,49 +1,70 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { createHash } from 'node:crypto';
-import { Worker } from 'node:worker_threads';
 
 import { canonicalizeWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
-import { ArchivedCollectionSeals } from './archive-collection-seals.mjs';
-import { ArchivedResultInputs } from './archived-result-inputs.mjs';
-import { AuthorityRegistry } from './authority-registry.mjs';
-import { BlobStore } from './blob-store.mjs';
-import { CaseEntries } from './case-entries.mjs';
-import { CaseStore } from './case-store.mjs';
-import { DeliberationStore } from './deliberation.mjs';
+import { CheckpointWorker } from './checkpoint-worker.mjs';
+import { composeStores } from './composition.mjs';
 import { withEnrollmentGrants } from './enrollment.mjs';
-import { openExhibitionClocks } from './exhibition-timing.mjs';
-import { FeeRegister } from './fee-register.mjs';
-import { FinalCertification } from './final-certification.mjs';
-import { checkLedgerFile, openLedger } from './ledger-format.mjs';
+import { bindServiceIdentity, checkLedgerFile, openLedger } from './ledger-format.mjs';
 import { localLedgerPath } from './ledger-location.mjs';
 import { hasTable } from './ledger-transaction.mjs';
-import { MeetCloseout } from './meet-closeout.mjs';
-import { OfficialsReports } from './officials-reports.mjs';
+import { servedRosterRuling } from './office-roster-ruling.mjs';
 import { NativePublicationReader } from './publication-source.mjs';
-import { ReceiptCoverage } from './receipt-coverage.mjs';
-import { ResultCandidates } from './result-candidates.mjs';
+import { ReceiptBatcher } from './receipt-batcher.mjs';
 import { batchedOperations, commandOf, roleOf } from './roles.mjs';
-import { ScheduleProposals } from './schedule-proposals.mjs';
-import { ScheduledRuns } from './scheduled-runs.mjs';
-import { TechnicalMeetings } from './technical-meetings.mjs';
 import { openVenueAuthorityFence } from './venue-authority-fence.mjs';
-import { VenueResults } from './venue-results.mjs';
-import { VenueStore } from './venue-sync/store.mjs';
 import { ApiError, problem, readCommand } from './wire.mjs';
 import { acquireWriterLease } from './writer-lease.mjs';
 
+/**
+ * The Node on one ledger: the stores built by composeStores, command execution through the roles registry,
+ * grouped receipt filing and the background checkpoint.
+ */
+/** @typedef {ReturnType<typeof composeStores>} Stores */
+
 export class NodeStore {
-  #receipts = [];
+  /** @type {Stores['meetCloseout']} */
+  meetCloseout;
+  /** @type {Stores['cases']} */
+  cases;
+  /** @type {Stores['blobs']} */
+  blobs;
+  /** @type {Stores['venueResults']} */
+  venueResults;
+  /** @type {Stores['archivedInputs']} */
+  archivedInputs;
+  /** @type {Stores['coverage']} */
+  coverage;
+  /** @type {Stores['entries']} */
+  entries;
+  /** @type {Stores['candidates']} */
+  candidates;
+  /** @type {Stores['certification']} */
+  certification;
+  /** @type {Stores['fees']} */
+  fees;
+  /** @type {Stores['meetings']} */
+  meetings;
+  /** @type {Stores['scheduledRuns']} */
+  scheduledRuns;
+  /** @type {Stores['collectionSeals']} */
+  collectionSeals;
+  /** @type {Stores['scheduleProposals']} */
+  scheduleProposals;
+  /** @type {Stores['authority']} */
+  authority;
+  /** @type {Stores['reports']} */
+  reports;
+  /** @type {Stores['deliberations']} */
+  deliberations;
+  /** @type {Stores['venue']} */
+  venue;
   #findCommand;
   #saveCommand;
-  #receiptBytes = 0;
-  #receiptTimer;
-  #receiptDelayMs = 0;
-  #filingBucket = -1;
-  #bucketCount = 0;
-  #checkpointState;
-  #checkpointWorker;
+  #receipts;
+  #checkpoint;
   #localIdentityConflict;
   #authorityFence;
 
@@ -54,46 +75,8 @@ export class NodeStore {
     this.lease = config.mode === 'ACTIVE' ? acquireWriterLease(config.database) : null;
     try {
       this.db = openLedger(config, (db, readOnly) => {
-        this.meetCloseout = new MeetCloseout(db, config);
-        this.cases = new CaseStore(db, { readOnly });
-        this.blobs = new BlobStore(db, {
-          readOnly,
-          quotaBytes: config.blobQuotaBytes,
-          ownerQuotaBytes: config.blobOwnerQuotaBytes,
-        });
-        this.venueResults = new VenueResults(db, this.blobs, config, (edition, entries, actor) => {
-          this.deliberations.recordEntryApplications(edition, entries, actor);
-          this.archivedInputs.filed(edition, entries);
-          this.certification.venueChanged(edition);
-        });
-        this.archivedInputs = new ArchivedResultInputs(db, this.venueResults, readOnly, config.archiveQuarantineLimits);
-        this.coverage = new ReceiptCoverage(db, this.blobs, config);
-        this.candidates = new ResultCandidates(db, this, readOnly);
-        this.certification = new FinalCertification(this, db, readOnly);
-        this.fees = new FeeRegister(db, this.blobs, readOnly);
-        this.meetings = new TechnicalMeetings(db, this.blobs, readOnly);
-        this.scheduledRuns = new ScheduledRuns(db, config, readOnly);
-        this.collectionSeals = new ArchivedCollectionSeals(db, this.venueResults, readOnly);
-        this.scheduleProposals = new ScheduleProposals(db, this.blobs, readOnly);
-        this.authority = new AuthorityRegistry(db, { readOnly, blobs: this.blobs });
-        this.entries = new CaseEntries(db, { readOnly, cases: this.cases, blobs: this.blobs });
-        this.reports = new OfficialsReports(db, this.entries, this.blobs, readOnly);
-        this.deliberations = new DeliberationStore(db, {
-          venueResults: this.venueResults,
-          exhibitionClocks: openExhibitionClocks(db, config, readOnly),
-          scheduledRuns: this.scheduledRuns,
-          entries: this.entries,
-          blobs: this.blobs,
-          readOnly,
-          resolvePolicy: (workspace, meet, policyId) => this.authority.resolvePolicy(workspace, meet, policyId),
-          ownerNodeId: config.nodeId,
-          ownerEpoch: config.ownerEpoch,
-          onCaseRevision: (marker) => {
-            if (this.venue?.sending) this.venue.enqueue(marker);
-          },
-        });
-        if (!readOnly && config.venueSync)
-          this.venue = new VenueStore(db, config.venueSync, () => this.#flushReceipts(true));
+        const receipts = (this.#receipts = new ReceiptBatcher(db));
+        Object.assign(this, composeStores(db, config, readOnly, { commitDelivery: () => receipts.flush(true) }));
       });
       if (hasTable(this.db, 'venue_identity_conflicts')) {
         this.#localIdentityConflict = this.db.prepare(
@@ -105,31 +88,26 @@ export class NodeStore {
         if (local) this.#authorityFence = openVenueAuthorityFence(this.db, config, local);
       }
       if (config.mode === 'ACTIVE') this.published = new NativePublicationReader(config);
-      if (this.venue) {
-        this.#checkpointState = new Int32Array(new SharedArrayBuffer(3 * Int32Array.BYTES_PER_ELEMENT));
-        const pageBytes = this.db.prepare('PRAGMA page_size').get().page_size;
-        this.#checkpointWorker = new Worker(new URL('./office-checkpoint.mjs', import.meta.url), {
-          workerData: {
-            database: config.database,
-            nodeId: config.venueSync.self.id,
-            state: this.#checkpointState.buffer,
-          },
-          execArgv: [],
-          resourceLimits: { maxOldGenerationSizeMb: 8, maxYoungGenerationSizeMb: 1, stackSizeMb: 1 },
+      if (this.venue)
+        this.#checkpoint = new CheckpointWorker(this.db, {
+          database: config.database,
+          nodeId: config.venueSync.self.id,
         });
-        this.#checkpointWorker.once('error', (error) => {
-          console.error('Receipt ledger checkpoint:', error.message);
-          if (this.db.isOpen) this.db.exec('PRAGMA wal_autocheckpoint=1000');
-        });
-        this.#checkpointWorker.unref();
-        // SQLite still checkpoints in the writer if the background reader falls behind.
-        this.db.exec('PRAGMA wal_autocheckpoint=' + Math.ceil((256 * 1024 * 1024) / pageBytes));
-      }
       this.candidates.schedule();
     } catch (error) {
       this.close();
       throw error;
     }
+  }
+
+  /** Binds the service's TLS identity to the ledger (see bindServiceIdentity). */
+  bindServiceIdentity(certificate) {
+    bindServiceIdentity(this.db, this.config, certificate);
+  }
+
+  /** The roster ruling filed with the clerk's case, as served to the receipt desk. */
+  rosterRuling(principal, caseId) {
+    return servedRosterRuling(this.db, principal, this.cases.get(principal.workspaceId, principal, caseId));
   }
 
   supportedCommands(principal) {
@@ -163,7 +141,7 @@ export class NodeStore {
       .prepare('SELECT result FROM commands WHERE id=? AND principal=?')
       .get(id, principal.principalId);
     if (!row) throw new ApiError(404, 'NOT_FOUND');
-    const { result } = JSON.parse(row.result);
+    const { result } = JSON.parse(String(row.result));
     if (!commandOf(principal.permission, result.operation)) throw new ApiError(404, 'NOT_FOUND');
     this.checkResultAccess(principal, result);
     return result;
@@ -191,33 +169,14 @@ export class NodeStore {
     if (!this.#enrolledCommands(principal).includes(cmd.operation)) throw new ApiError(503, 'CAPABILITY_UNAVAILABLE');
     const command = commandOf(principal.permission, cmd.operation);
     if (queueReceipt) {
-      if (this.#checkpointState) {
-        const now = Math.trunc(performance.now());
-        const bucket = Math.floor(now / 250);
-        if (bucket !== this.#filingBucket) {
-          this.#filingBucket = bucket;
-          this.#bucketCount = 0;
-        }
-        if (++this.#bucketCount > 20) Atomics.store(this.#checkpointState, 0, now);
-        Atomics.add(this.#checkpointState, 1, 1);
-      }
-      if (this.#receiptBytes + bytes.byteLength > 512 * 1024) this.#flushReceipts();
-      const pending = Promise.withResolvers();
-      this.#receiptBytes += bytes.byteLength;
-      this.#receipts.push({
-        ...pending,
-        file: () => {
-          const actor = currentPrincipal();
-          if (!command.batch.every((key) => actor[key] === principal[key]))
-            throw new ApiError(412, 'PRINCIPAL_CHANGED');
-          return this.#commitCommand(actor, cmd, bytes, { groupedReceipt: true });
-        },
+      this.#checkpoint?.noteFiling();
+      return this.#receipts.queue(bytes.byteLength, () => {
+        const actor = currentPrincipal();
+        if (!command.batch.every((key) => actor[key] === principal[key])) throw new ApiError(412, 'PRINCIPAL_CHANGED');
+        return this.#commitCommand(actor, cmd, bytes, { groupedReceipt: true });
       });
-      if (this.#receipts.length === 64) this.#flushReceipts();
-      else this.#receiptTimer ??= setTimeout(() => this.#flushReceipts(), this.#receiptDelayMs);
-      return pending.promise;
     }
-    this.#flushReceipts();
+    this.#receipts.flush();
     const { prepare } = command;
     if (
       prepare &&
@@ -245,46 +204,15 @@ export class NodeStore {
     return this.#commitCommand(principal, cmd, bytes);
   }
 
-  #flushReceipts(commitOpenTransaction = false) {
-    if (!this.#receipts.length) {
-      if (commitOpenTransaction) this.db.exec('COMMIT');
-      return;
-    }
-    clearTimeout(this.#receiptTimer);
-    this.#receiptTimer = undefined;
-    const requests = this.#receipts;
-    this.#receipts = [];
-    this.#receiptBytes = 0;
-    // A lone clerk can file again on the next event-loop turn. Concurrent desks share a brief commit window.
-    this.#receiptDelayMs = requests.length === 1 ? 0 : 8;
-    try {
-      // A verified incoming delivery already holds the write transaction on this ledger.
-      if (!commitOpenTransaction) this.db.exec('BEGIN IMMEDIATE');
-      for (const request of requests) {
-        try {
-          request.result = request.file();
-        } catch (error) {
-          if (!(error instanceof ApiError) || !this.db.isTransaction) throw error;
-          request.error = error;
-        }
-      }
-      this.db.exec('COMMIT');
-    } catch (error) {
-      try {
-        if (this.db.isTransaction) this.db.exec('ROLLBACK');
-      } catch (rollbackError) {
-        error = rollbackError;
-      }
-      for (const request of requests) request.reject(error);
-      if (commitOpenTransaction) throw error;
-      return;
-    }
-    for (const request of requests) {
-      if (request.error) request.reject(request.error);
-      else request.resolve(request.result);
-    }
-  }
-
+  /**
+   * Executes the command once in its transaction (a savepoint of the receipt group when grouped) and records its
+   * result, or replays the recorded result of the same command.
+   * @param {import('./auth.mjs').Principal} principal
+   * @param {any} cmd
+   * @param {Buffer} bytes
+   * @param {{ prepared?: any, groupedReceipt?: boolean }} [options] `prepared`: the value of the command's
+   *   preparation or enrollment-grant check.
+   */
   #commitCommand(principal, cmd, bytes, { prepared, groupedReceipt = false } = {}) {
     const role = roleOf(principal.permission);
     const command = role.commands[cmd.operation];
@@ -309,9 +237,9 @@ export class NodeStore {
         this.checkResultAccess(principal, result);
         finish();
         if (result.phase === 'REJECTED') {
-          const failure = new ApiError(status, result.problem.code, result.problem.message);
-          failure.recordedProblem = result.problem;
-          throw failure;
+          throw Object.assign(new ApiError(status, result.problem.code, result.problem.message), {
+            recordedProblem: result.problem,
+          });
         }
         return { ...result, replayed: true };
       }
@@ -361,18 +289,13 @@ export class NodeStore {
 
   close() {
     try {
-      this.#flushReceipts();
+      this.#receipts?.flush();
       this.published?.close();
       this.candidates?.close();
       this.archivedInputs?.reader.close();
-      if (this.#checkpointWorker) {
-        this.#checkpointWorker.ref();
-        this.#checkpointWorker.postMessage('close');
-        // close() is synchronous. Keep the writer's lease while the checkpoint connection closes.
-        if (Atomics.wait(this.#checkpointState, 2, 0, 5000) === 'timed-out')
-          console.error('Receipt ledger checkpoint did not finish within five seconds.');
-        this.#checkpointWorker = undefined;
-      }
+      // close() is synchronous. Keep the writer's lease while the checkpoint connection closes.
+      this.#checkpoint?.close();
+      this.#checkpoint = undefined;
       this.db?.close();
       this.#authorityFence?.stopped?.();
       this.#authorityFence = undefined;

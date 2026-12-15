@@ -7,7 +7,7 @@ import { resolveCaseFee } from './rule-manifest.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 
 export class FeeRegister {
-  constructor(db, blobs, readOnly) {
+  constructor(db, { blobs, readOnly = false }) {
     this.db = db;
     this.blobs = blobs;
     this.readOnly = readOnly;

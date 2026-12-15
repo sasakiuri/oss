@@ -36,7 +36,7 @@ export function closeoutCutMatches(live, statement) {
 }
 
 export class MeetCloseout {
-  constructor(db, config) {
+  constructor(db, { config }) {
     this.db = db;
     this.files = config.meetCloseout;
     if (config.mode === 'ACTIVE')
