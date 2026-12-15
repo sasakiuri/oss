@@ -76,12 +76,12 @@ export function createFinalScriptStepPort(
         'SIGHTING',
         acknowledgedRequirementIds,
       );
-      return mqttService.startSighting(competitionId, durationSeconds);
+      return mqttService.startSighting({ competitionId, durationSeconds });
     },
     closeSighting: async () => {
       const phase = requireCompetition(competitionId).phase;
       if (phase === 'SIGHTING_COMPLETE' || phase === 'MATCH' || phase === 'MATCH_COMPLETE') return null;
-      return mqttService.endSighting(competitionId);
+      return mqttService.endSighting({ competitionId });
     },
     openMatch: async (step, acknowledgedRequirementIds) => {
       if (step.effect.type !== 'OPEN_FIRING' || step.effect.purpose !== 'MATCH' || !step.effect.target) {
@@ -97,7 +97,7 @@ export function createFinalScriptStepPort(
       const previous = getPreviousSeriesPosition(definition, target);
       if (!previous) {
         assertPhaseStartReady(definition, 'MATCH', acknowledgedRequirementIds);
-        return mqttService.startMatch(competitionId, step.effect.durationSeconds);
+        return mqttService.startMatch({ competitionId, durationSeconds: step.effect.durationSeconds });
       }
       const nextTimer = getNextSeriesTimer(definition, previous.stageIndex, previous.seriesIndex);
       if (
@@ -108,7 +108,12 @@ export function createFinalScriptStepPort(
       ) {
         throw new Error(`Final script timer does not match target ${target.stageIndex}:${target.seriesIndex}`);
       }
-      return mqttService.advanceSeries(competitionId, previous.stageIndex, previous.seriesIndex, undefined, nextTimer);
+      return mqttService.advanceSeries({
+        competitionId,
+        stageIndex: previous.stageIndex,
+        fromSeriesIndex: previous.seriesIndex,
+        nextSeriesTimer: nextTimer,
+      });
     },
     runTimedTarget: async (step, acknowledgedRequirementIds, eligibleLaneIds) => {
       if (step.effect.type !== 'RUN_TIMED_TARGET') {
@@ -144,18 +149,18 @@ export function createFinalScriptStepPort(
           (laneId) => mqttService.getLane(laneId)?.assignment?.athlete?.startNumber,
         );
 
-        return mqttService.startShootOff(
+        return mqttService.startShootOff({
           competitionId,
-          scope.runId,
-          scope.iteration,
-          {
+          runId: scope.runId,
+          iteration: scope.iteration,
+          timing: {
             type: 'TIMED_TARGET',
             programId: program.id,
             participantExecution: effect.participantExecution,
           },
-          effect.shotsPerParticipant,
-          orderedLaneIds,
-        );
+          shotsPerLane: effect.shotsPerParticipant,
+          eligibleLaneIds: orderedLaneIds,
+        });
       }
 
       if (!effect.target) throw new Error(`Final step ${step.id} has no timed-target series target`);
@@ -173,18 +178,18 @@ export function createFinalScriptStepPort(
         assertPhaseStartReady(definition, 'SIGHTING', acknowledgedRequirementIds);
         const preparationDuration =
           definition.config.stages.find((candidate) => candidate.type === 'preparation')?.timer.durationSec ?? 1;
-        const sightingStart = await mqttService.startSighting(competitionId, preparationDuration);
+        const sightingStart = await mqttService.startSighting({ competitionId, durationSeconds: preparationDuration });
         assertCommandSucceeded(sightingStart, 'Preparing the Lane sighting stage');
         competition = requireCompetition(competitionId);
       }
       if (competition.phase === 'SIGHTING') {
-        const sightingEnd = await mqttService.endSighting(competitionId);
+        const sightingEnd = await mqttService.endSighting({ competitionId });
         assertCommandSucceeded(sightingEnd, 'Closing the Lane sighting stage');
         competition = requireCompetition(competitionId);
       }
       if (competition.phase === 'SIGHTING_COMPLETE') {
         assertPhaseStartReady(definition, 'MATCH', acknowledgedRequirementIds);
-        const matchStart = await mqttService.startMatch(competitionId);
+        const matchStart = await mqttService.startMatch({ competitionId });
         assertCommandSucceeded(matchStart, 'Entering the timed-target MATCH stage');
         competition = requireCompetition(competitionId);
       }
@@ -207,7 +212,11 @@ export function createFinalScriptStepPort(
       if (!atTarget) {
         const previous = getPreviousSeriesPosition(definition, target);
         if (previous) {
-          const advanced = await mqttService.advanceSeries(competitionId, previous.stageIndex, previous.seriesIndex);
+          const advanced = await mqttService.advanceSeries({
+            competitionId,
+            stageIndex: previous.stageIndex,
+            fromSeriesIndex: previous.seriesIndex,
+          });
           assertCommandSucceeded(advanced, `Advancing to ${target.stageIndex}:${target.seriesIndex}`);
         }
       }
@@ -224,19 +233,19 @@ export function createFinalScriptStepPort(
     closeMatch: async () => {
       const competition = requireCompetition(competitionId);
       if (competition.phase === 'MATCH_COMPLETE' || !competition.activeTimer) return null;
-      return mqttService.stopActiveTimer(competitionId);
+      return mqttService.stopActiveTimer({ competitionId });
     },
     openShootOff: async (durationSeconds, shotsPerLane, eligibleLaneIds) =>
-      mqttService.startShootOff(
+      mqttService.startShootOff({
         competitionId,
-        scope.runId,
-        scope.iteration,
-        { type: 'GENERIC', durationSeconds },
+        runId: scope.runId,
+        iteration: scope.iteration,
+        timing: { type: 'GENERIC', durationSeconds },
         shotsPerLane,
         eligibleLaneIds,
-      ),
+      }),
     closeShootOff: async (eligibleLaneIds) =>
-      mqttService.stopShootOff(competitionId, scope.runId, scope.iteration, eligibleLaneIds),
+      mqttService.stopShootOff({ competitionId, runId: scope.runId, iteration: scope.iteration, eligibleLaneIds }),
     declareResults: async (declarationInput) => {
       const current = await finalResultDeclarationService.getStatus(declarationInput.eventId);
       if (current.declaration) {

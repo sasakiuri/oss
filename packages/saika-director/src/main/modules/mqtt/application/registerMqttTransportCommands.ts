@@ -55,23 +55,25 @@ export function registerMqttTransportCommands({
   const registerControl = <Input, Output>(token: CommandToken<Input, Output>, handler: CommandHandler<Input, Output>) =>
     commandBus.register(token, (input) => runControl(() => handler(input)));
 
-  queryBus.register(FinalFiringContextToken, async ({ competitionId, laneId }) =>
-    mqttService.getFinalFiringContext(competitionId, laneId),
-  );
+  queryBus.register(FinalFiringContextToken, async (input) => mqttService.getFinalFiringContext(input));
   registerControl(FinalFiringTransportToken, (input) => mqttService.executeFinalFiring(input));
   registerControl(TransferReserveLaneToken, (input) => mqttService.transferReserveLane(input));
   registerControl(ResumeReserveLaneToken, async (input) => {
-    const result = await mqttService.resumeLaneTimer(
-      input.competitionId,
-      input.laneId,
-      input.transferId,
-      input.grant.remainingSeconds,
-      input.grant.unlimitedSightingShots,
-    );
+    const result = await mqttService.resumeLaneTimer({
+      competitionId: input.competitionId,
+      laneId: input.laneId,
+      interruptionId: input.transferId,
+      authorizedRemainingSeconds: input.grant.remainingSeconds,
+      unlimitedSightingShots: input.grant.unlimitedSightingShots,
+    });
     if (!result.success) throw new Error(result.lanes[0]?.error?.message ?? 'Lane resume was not acknowledged');
   });
   registerControl(ResumeReserveMatchToken, async (input) => {
-    const result = await mqttService.resumeLaneMatch(input.competitionId, input.laneId, input.transferId);
+    const result = await mqttService.resumeLaneMatch({
+      competitionId: input.competitionId,
+      laneId: input.laneId,
+      interruptionId: input.transferId,
+    });
     if (!result.success) throw new Error(result.lanes[0]?.error?.message ?? 'MATCH resume was not acknowledged');
   });
 

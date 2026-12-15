@@ -14,6 +14,12 @@ export type ReserveLaneTransferContext = Pick<
   'requireCompetitionPhase' | 'requireCompetitionLane' | 'getLane' | 'retainCompetitionState'
 >;
 
+export interface ReserveLaneTransferInput {
+  readonly competitionId: string;
+  readonly laneId: string;
+  readonly transfer: ReserveLaneTransferAction;
+}
+
 /** Moves a competitor's Lane state to a reserve Lane, one Lane-addressed step at a time. */
 export class ReserveLaneTransferCommands {
   constructor(
@@ -21,11 +27,7 @@ export class ReserveLaneTransferCommands {
     private readonly context: ReserveLaneTransferContext,
   ) {}
 
-  async transferReserveLane(input: {
-    competitionId: string;
-    laneId: string;
-    transfer: ReserveLaneTransferAction;
-  }): Promise<ReserveLaneTransferBundle> {
+  async transferReserveLane(input: ReserveLaneTransferInput): Promise<ReserveLaneTransferBundle> {
     const competition = this.context.requireCompetitionPhase(
       input.competitionId,
       'MATCH',
