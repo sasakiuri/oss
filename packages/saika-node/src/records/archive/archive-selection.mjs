@@ -20,8 +20,12 @@ function rulingReference({ decisionId, decisionDigest, state, publicationId, rev
   return { decisionId, decisionDigest, state, publicationId, revisedListDigest, authority };
 }
 
+/** The rows of an issued edition's standings table. */
+const issuedRows = (db, publication) => readQualificationRows(reportLines(candidateChunks(db, publication.r.job)));
+
 export function draftArchivedSelection(db, identity, publicationId, roundId) {
-  const { r, cut, artifact, rules } = readIssuedPublication(db, identity, publicationId);
+  const issued = readIssuedPublication(db, identity, publicationId);
+  const { r, cut, artifact, rules } = issued;
   if (cut.purpose !== 'FINAL_RESULTS')
     throw new RecordIntegrityError('Archived publication: a selection draft requires issued final standings');
   const head = readNativePublicationHead(db, identity.workspaceId, publicationId);
@@ -43,7 +47,7 @@ export function draftArchivedSelection(db, identity, publicationId, roundId) {
     };
   const terms = readSelectionTerms(db, r, cut, rules);
   if (!terms) return { ...source, state: 'OFFICIAL_REVIEW_REQUIRED', reason: 'NO_ADOPTED_SELECTION_TERMS' };
-  const rows = readQualificationRows(reportLines(candidateChunks(db, r.job)));
+  const rows = issuedRows(db, issued);
   const withdrawal = latestRoundWithdrawal(db, identity, r.scope, roundId);
   if (withdrawal) {
     const withdrawalRuling = rulingReference(withdrawal.report);
@@ -89,22 +93,35 @@ export function draftArchivedSelection(db, identity, publicationId, roundId) {
   };
 }
 
-export function checkArchivedSelection(db, identity, listBytes, checkCurrent = false, teamPapers, selectionRegister) {
+/**
+ * Reads a filed selection list and assesses it against the issued edition it cites. `withRows` also returns the
+ * issued table (the ranking comparison reads it).
+ */
+function readFiledList(db, identity, listBytes, withRows) {
   const list = validateRecord('FiledSelectionList', parseWireJson(listBytes));
   const filedListDigest = 'sha256:' + createHash('sha256').update(listBytes).digest('hex');
   const original = readIssuedPublication(db, identity, list.publicationId);
   if (original.r.scope !== list.scopeId || original.artifact.digest !== list.documentDigest)
     throw new RecordIntegrityError('Archived publication: selection list cites a different scope or issued document');
-  const originalRows = teamPapers && readQualificationRows(reportLines(candidateChunks(db, original.r.job)));
+  const originalRows = withRows ? issuedRows(db, original) : undefined;
   const filedAssessment = assessSelection(db, list, original, filedListDigest, originalRows);
-  if (!checkCurrent) return filedAssessment;
+  return { list, filedListDigest, originalRows, filedAssessment };
+}
+
+/**
+ * The archived head of the filed list's publication series, or the review report when the series has no current
+ * head to compare with.
+ */
+function readArchivedHead(db, identity, { list, filedListDigest, filedAssessment }) {
   const head = readNativePublicationHead(db, identity.workspaceId, list.publicationId);
   if (!head)
     return {
-      filedListDigest,
-      filedAssessment,
-      state: 'OFFICIAL_REVIEW_REQUIRED',
-      reason: 'ARCHIVED_PUBLICATION_STATUS_UNKNOWN',
+      review: {
+        filedListDigest,
+        filedAssessment,
+        state: 'OFFICIAL_REVIEW_REQUIRED',
+        reason: 'ARCHIVED_PUBLICATION_STATUS_UNKNOWN',
+      },
     };
   const archivedStatus = {
     headPublicationId: head.head,
@@ -114,20 +131,36 @@ export function checkArchivedSelection(db, identity, listBytes, checkCurrent = f
   };
   if (head.state !== 'CURRENT')
     return {
-      filedListDigest,
-      filedAssessment,
-      archivedStatus,
-      state: 'OFFICIAL_REVIEW_REQUIRED',
-      reason: head.state === 'REVIEW_REQUIRED' ? 'ARCHIVED_PUBLICATION_UNDER_REVIEW' : 'NO_CURRENT_ISSUED_STANDINGS',
-    };
-  if (head.head === list.publicationId) {
-    if (teamPapers)
-      return {
+      review: {
+        filedListDigest,
         filedAssessment,
         archivedStatus,
         state: 'OFFICIAL_REVIEW_REQUIRED',
-        reason: 'NO_REPLACEMENT_FINAL_EDITION',
-      };
+        reason: head.state === 'REVIEW_REQUIRED' ? 'ARCHIVED_PUBLICATION_UNDER_REVIEW' : 'NO_CURRENT_ISSUED_STANDINGS',
+      },
+    };
+  return { head, archivedStatus };
+}
+
+/** The issued edition that replaced the filed list's publication as the head of its series. */
+function readReplacement(db, identity, list, head) {
+  const latest = readIssuedPublication(db, identity, head.head);
+  if (latest.r.scope !== list.scopeId)
+    throw new RecordIntegrityError('Archived publication: the archived head belongs to a different scope');
+  return latest;
+}
+
+/**
+ * Checks a filed selection list against the issued edition it cites and, with `checkCurrent`, against the current
+ * archived standings and any withdrawal ruling for its round (`archive.mjs check-selection`).
+ */
+export function checkArchivedSelection(db, identity, listBytes, checkCurrent = false) {
+  const filed = readFiledList(db, identity, listBytes, false);
+  const { list, filedListDigest, filedAssessment } = filed;
+  if (!checkCurrent) return filedAssessment;
+  const { review, head, archivedStatus } = readArchivedHead(db, identity, filed);
+  if (review) return review;
+  if (head.head === list.publicationId) {
     const roundId = list.selectionRoundId ?? list.nextRound?.roundId;
     const withdrawal = latestRoundWithdrawal(db, identity, list.scopeId, roundId);
     if (!withdrawal) {
@@ -151,24 +184,43 @@ export function checkArchivedSelection(db, identity, listBytes, checkCurrent = f
       return { ...basis, state: 'OFFICIAL_REVIEW_REQUIRED', reason: 'FILED_SELECTION_DIFFERS_FROM_RULING' };
     return { ...basis, state: 'CONSISTENT_WITH_FILED_RULING' };
   }
-  const latest = readIssuedPublication(db, identity, head.head);
-  if (latest.r.scope !== list.scopeId)
-    throw new RecordIntegrityError('Archived publication: the archived head belongs to a different scope');
+  const latest = readReplacement(db, identity, list, head);
   const pending = { filedListDigest, filedAssessment, archivedStatus, state: 'OFFICIAL_REVIEW_REQUIRED' };
   if (latest.cut.purpose !== 'FINAL_RESULTS') return { ...pending, reason: 'ARCHIVED_HEAD_IS_NOT_FINAL' };
-  const latestRows = teamPapers && readQualificationRows(reportLines(candidateChunks(db, latest.r.job)));
+  const latestAssessment = assessSelection(db, list, latest, filedListDigest);
+  return { ...pending, reason: 'FILED_SELECTION_SOURCE_REPLACED', latestAssessment };
+}
+
+/**
+ * Compares the team papers filed with a selection under the edition it cites and under the final edition that
+ * replaced it, with the selection papers indexed by `selectionRegister` (`archive.mjs compare-ranking-papers`).
+ */
+export function compareArchivedRankingPapers(db, identity, listBytes, teamPapers, selectionRegister) {
+  const filed = readFiledList(db, identity, listBytes, true);
+  const { list, filedListDigest, filedAssessment, originalRows } = filed;
+  const { review, head, archivedStatus } = readArchivedHead(db, identity, filed);
+  if (review) return review;
+  if (head.head === list.publicationId)
+    return {
+      filedAssessment,
+      archivedStatus,
+      state: 'OFFICIAL_REVIEW_REQUIRED',
+      reason: 'NO_REPLACEMENT_FINAL_EDITION',
+    };
+  const latest = readReplacement(db, identity, list, head);
+  const pending = { filedListDigest, filedAssessment, archivedStatus, state: 'OFFICIAL_REVIEW_REQUIRED' };
+  if (latest.cut.purpose !== 'FINAL_RESULTS') return { ...pending, reason: 'ARCHIVED_HEAD_IS_NOT_FINAL' };
+  const latestRows = issuedRows(db, latest);
   const latestAssessment = assessSelection(db, list, latest, filedListDigest, latestRows);
   return {
     ...pending,
     reason: 'FILED_SELECTION_SOURCE_REPLACED',
     latestAssessment,
-    ...(teamPapers && {
-      rankingImpact: compareRankingPapers(
-        { rows: originalRows, assessment: filedAssessment },
-        { rows: latestRows, assessment: latestAssessment },
-        teamPapers,
-        selectionRegister && readFiledSelectionPapers(db, identity, selectionRegister),
-      ),
-    }),
+    rankingImpact: compareRankingPapers(
+      { rows: originalRows, assessment: filedAssessment },
+      { rows: latestRows, assessment: latestAssessment },
+      teamPapers,
+      selectionRegister && readFiledSelectionPapers(db, identity, selectionRegister),
+    ),
   };
 }
