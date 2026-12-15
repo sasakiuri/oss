@@ -16,7 +16,7 @@ function linked(condition) {
 }
 
 export class OfficialsReports {
-  constructor(db, entries, blobs, readOnly) {
+  constructor(db, { entries, blobs, readOnly = false }) {
     Object.assign(this, { db, entries, blobs });
     if (!readOnly)
       db.exec(`

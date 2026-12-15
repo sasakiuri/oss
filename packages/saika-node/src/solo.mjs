@@ -357,7 +357,7 @@ function openSimulatorExchange(db, config, profile, base) {
       throw new Error('The saved source and destination differ from the simulator exchange.');
     if (!existing && peer.receive && db.prepare('SELECT 1 FROM solo_capture LIMIT 1').get())
       throw new Error('Use a fresh receiver ledger for remotely captured originals.');
-    const venue = new VenueStore(db, transport);
+    const venue = new VenueStore(db, { config: transport });
     if (venue.sending) {
       const missing = db.prepare(`SELECT c.record,c.original FROM solo_capture c WHERE NOT EXISTS
         (SELECT 1 FROM venue_events v WHERE v.sender=? AND v.epoch=? AND v.case_id=c.event) ORDER BY c.seq`);

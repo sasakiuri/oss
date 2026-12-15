@@ -177,7 +177,7 @@ test('reads a legacy account-only receipt without changing its stored bytes or a
 
 test('withholds elapsed time across a clock change observed by another clerk on the ledger', (t) => {
   const { store, db, clerk, payload, workspaceId } = setup(t);
-  new ReceiptCoverage(db, null, { mode: 'ACTIVE' });
+  new ReceiptCoverage(db, { blobs: null, config: { mode: 'ACTIVE' } });
   const other = { ...clerk, principalId: randomUUID() };
   const now = Date.now();
   t.mock.timers.enable({ apis: ['Date'], now });

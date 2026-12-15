@@ -68,7 +68,7 @@ function openRegistered(config, peer, work) {
     db = openLedger(config, (conn) => {
       checkEnrolled(conn, config.venueSync.self, true);
       checkEnrolled(conn, peer, false);
-      store = new VenueStore(conn, config.venueSync);
+      store = new VenueStore(conn, { config: config.venueSync });
     });
     db.exec('BEGIN IMMEDIATE');
     const self = config.venueSync.self;

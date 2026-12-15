@@ -6,7 +6,7 @@ import { authorityPayloadDigest } from './procedure-validation.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 
 export class TechnicalMeetings {
-  constructor(db, blobs, readOnly) {
+  constructor(db, { blobs, readOnly = false }) {
     this.db = db;
     this.blobs = blobs;
     if (!readOnly)

@@ -206,6 +206,10 @@ function draftBundle(bundle) {
 }
 
 export class AuthorityRegistry {
+  /**
+   * @param {import('node:sqlite').DatabaseSync} db
+   * @param {{ blobs?: any, readOnly?: boolean, clock?: () => number }} [options]
+   */
   constructor(db, { blobs, readOnly = false, clock = Date.now } = {}) {
     this.db = db;
     this.blobs = blobs;

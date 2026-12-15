@@ -321,11 +321,11 @@ test('migration assigns existing original receipts stable positions before subse
   const actor = { permission: 'case-clerk', workspaceId, meetId, principalId: randomUUID() };
   cases.receive(workspaceId, actor, payload);
   const config = { workspaceId, meetId, mode: 'ACTIVE' };
-  new ReceiptCoverage(db, null, config);
+  new ReceiptCoverage(db, { blobs: null, config });
   const second = { ...payload, caseId: randomUUID() };
   cases.receive(workspaceId, actor, second);
   cases.receive(workspaceId, actor, second);
-  new ReceiptCoverage(db, null, config);
+  new ReceiptCoverage(db, { blobs: null, config });
   assert.deepEqual(
     db
       .prepare('SELECT seq,case_id FROM local_receipt_sequence ORDER BY seq')

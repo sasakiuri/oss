@@ -31,7 +31,7 @@ export function scheduledChanges(proposal) {
 }
 
 export class ScheduledRuns {
-  constructor(db, config, readOnly) {
+  constructor(db, { config, readOnly = false }) {
     this.db = db;
     this.config = config;
     this.hasPostponements = !readOnly || hasTable(db, 'scheduled_run_postponements');
