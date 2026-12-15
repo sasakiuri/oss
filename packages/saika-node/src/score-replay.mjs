@@ -227,78 +227,79 @@ export function readReplay(db, session) {
       .map((r) => ({ stop: JSON.parse(r.record), resolution: JSON.parse(r.resolution) })),
   };
 }
-function apply(db, archive, command, session) {
-  const { operation, targetId, payload, expectedControlRevision } = command;
-  check(Date.parse(command.expiresAt) > Date.now(), 'COMMAND_EXPIRED');
-  const venue = targetId === archive.venueId;
-  const plan = archive.plans.find((p) => p.paper.cellId === targetId);
-  const cell = db.prepare('SELECT * FROM replay_cells WHERE id=?').get(targetId);
-  if (operation === 'CreateCell') {
-    check(
-      !cell && plan && payload.policyId === plan.paper.policyId && payload.planId === plan.paper.planId,
-      'REPLAY_PLAN_CONFLICT',
-    );
-    const status = plan.paper.sheet ? 'PLANNED' : activeStops(db, archive, targetId).length ? 'PAUSED' : 'ACTIVE';
-    db.prepare('INSERT INTO replay_cells VALUES(?,?,0,1)').run(targetId, status);
-    return { cellId: targetId, planId: payload.planId, status };
-  }
-  check(cell || venue, 'REPLAY_UNKNOWN_CELL');
-  const stop = db.prepare('SELECT * FROM replay_stops WHERE id=?').get(payload.stopId ?? null);
-  if (operation === 'RequestStop') {
-    check(payload.scope.id === targetId && payload.scope.kind === (venue ? 'VENUE' : 'CELL'), 'REPLAY_STOP_SCOPE');
-    check(!stop?.resolution, 'REPLAY_STOP_CLEARED');
-    check(!stop, 'REPLAY_STOP_EXISTS');
-    db.prepare('INSERT INTO replay_stops VALUES(?,?,?,NULL)').run(payload.stopId, targetId, JSON.stringify(payload));
-    db.prepare(
-      "UPDATE replay_cells SET status=CASE WHEN status IN ('PLANNED','CANCELLED','ENDED','POSTPONED') THEN status ELSE 'PAUSED' END,revision=revision+1 WHERE id=? OR ?",
-    ).run(targetId, Number(venue));
-    return payload;
-  }
-  if (operation === 'ClearStop') {
-    check(stop && stop.scope === targetId && !stop.resolution, 'REPLAY_STOP_UNKNOWN');
-    check(payload.evidenceRefs.length, 'REPLAY_MISSING_EVIDENCE');
-    const revision = venue ? venueRevision(db, archive) : cell.revision;
-    check(String(revision) === expectedControlRevision, 'REPLAY_REVISION_CONFLICT');
-    db.prepare('UPDATE replay_stops SET resolution=? WHERE id=?').run(JSON.stringify(payload), payload.stopId);
-    db.prepare('UPDATE replay_cells SET revision=revision+1 WHERE id=? OR ?').run(targetId, Number(venue));
-    return payload;
-  }
-  check(cell, 'REPLAY_UNKNOWN_CELL');
-  const { paper } = plan;
-  if (paper.sheet && changes(db, paper)?.cancellation && payload.lifecycleEpoch === paper.lifecycleEpoch)
-    throw new ApiError(409, 'REPLAY_STALE_EPOCH');
-  check(expectedControlRevision === String(cell.revision), 'REPLAY_REVISION_CONFLICT');
-  if (['ContinueScoreReview', 'CreateResumptionRun'].includes(operation)) {
-    check(paper.sheet && paper.window, 'REPLAY_DAY_REQUIRED');
-    const status = sheetStatus(db, paper, session, activeStops(db, archive, targetId), waitingFor(db, paper));
-    if (status.issues.length) throw new ApiError(409, status.issues[0]);
-    return reviewDay(db, archive, paper, cell, command, session);
-  }
-  if (
-    paper.window &&
-    operation === 'ResumeStep' &&
-    !db.prepare('SELECT 1 FROM replay_calendar WHERE cell=?').get(cell.id)
-  )
+function createCell({ db, archive, command: { targetId, payload }, plan, cell }) {
+  check(
+    !cell && plan && payload.policyId === plan.paper.policyId && payload.planId === plan.paper.planId,
+    'REPLAY_PLAN_CONFLICT',
+  );
+  const status = plan.paper.sheet ? 'PLANNED' : activeStops(db, archive, targetId).length ? 'PAUSED' : 'ACTIVE';
+  db.prepare('INSERT INTO replay_cells VALUES(?,?,0,1)').run(targetId, status);
+  return { cellId: targetId, planId: payload.planId, status };
+}
+function requestStop({ db, command: { targetId, payload }, venue, stop }) {
+  check(payload.scope.id === targetId && payload.scope.kind === (venue ? 'VENUE' : 'CELL'), 'REPLAY_STOP_SCOPE');
+  check(!stop?.resolution, 'REPLAY_STOP_CLEARED');
+  check(!stop, 'REPLAY_STOP_EXISTS');
+  db.prepare('INSERT INTO replay_stops VALUES(?,?,?,NULL)').run(payload.stopId, targetId, JSON.stringify(payload));
+  db.prepare(
+    "UPDATE replay_cells SET status=CASE WHEN status IN ('PLANNED','CANCELLED','ENDED','POSTPONED') THEN status ELSE 'PAUSED' END,revision=revision+1 WHERE id=? OR ?",
+  ).run(targetId, Number(venue));
+  return payload;
+}
+// A stop is cleared at the revision of its own target, so a venue stop does not wait for any one cell.
+function clearStop({ db, archive, command: { targetId, payload, expectedControlRevision }, venue, cell, stop }) {
+  check(stop && stop.scope === targetId && !stop.resolution, 'REPLAY_STOP_UNKNOWN');
+  check(payload.evidenceRefs.length, 'REPLAY_MISSING_EVIDENCE');
+  const revision = venue ? venueRevision(db, archive) : cell.revision;
+  check(String(revision) === expectedControlRevision, 'REPLAY_REVISION_CONFLICT');
+  db.prepare('UPDATE replay_stops SET resolution=? WHERE id=?').run(JSON.stringify(payload), payload.stopId);
+  db.prepare('UPDATE replay_cells SET revision=revision+1 WHERE id=? OR ?').run(targetId, Number(venue));
+  return payload;
+}
+function recordDayReview({ db, archive, command, session, plan: { paper }, cell }) {
+  check(paper.sheet && paper.window, 'REPLAY_DAY_REQUIRED');
+  const status = sheetStatus(db, paper, session, activeStops(db, archive, cell.id), waitingFor(db, paper));
+  if (status.issues.length) throw new ApiError(409, status.issues[0]);
+  return reviewDay(db, archive, paper, cell, command, session);
+}
+function openSheet({ db, archive, command, session, plan: { paper }, cell }) {
+  check(paper.sheet && session?.dir && session.bootId, 'REPLAY_EXTERNAL_SCORE_FILE_REQUIRED');
+  return openScoreSheet(
+    db,
+    paper,
+    cell,
+    stepAt(paper, cell),
+    command,
+    session,
+    sheetStatus(db, paper, session, activeStops(db, archive, cell.id), waitingFor(db, paper)),
+    indexPaper,
+  );
+}
+// A sheet with a next-day window reopens only after that day's review is filed, which is reported before
+// anything about the review session or the sheet itself.
+function resumeSheet(context) {
+  const { db, plan, cell } = context;
+  if (plan.paper.window && !db.prepare('SELECT 1 FROM replay_calendar WHERE cell=?').get(cell.id))
     throw new ApiError(409, 'REPLAY_DAY_REQUIRED');
-  if (operation === 'FileScoreChange' && paper.sheet) return fileChange(db, archive, paper, command);
-  if (['PrepareStep', 'AuthorizeStep', 'ResumeStep'].includes(operation)) {
-    check(paper.sheet && session?.dir && session.bootId, 'REPLAY_EXTERNAL_SCORE_FILE_REQUIRED');
-    return openScoreSheet(
-      db,
-      paper,
-      cell,
-      stepAt(paper, cell),
-      command,
-      session,
-      sheetStatus(db, paper, session, activeStops(db, archive, targetId), waitingFor(db, paper)),
-      indexPaper,
-    );
-  }
-  if (operation === 'FileCaseReview') {
-    const result = fileCaseReview(db, paper, archive.reviewerKey, payload);
-    db.prepare('UPDATE replay_cells SET revision=revision+1 WHERE id=?').run(targetId);
-    return result;
-  }
+  return openSheet(context);
+}
+// A case review is what an open case waits for, so filing one does not wait for the frame checks.
+function fileCase({ db, archive, command: { targetId, payload }, plan: { paper } }) {
+  const result = fileCaseReview(db, paper, archive.reviewerKey, payload);
+  db.prepare('UPDATE replay_cells SET revision=revision+1 WHERE id=?').run(targetId);
+  return result;
+}
+// A score change amends an external score sheet and, like a case review, does not wait for the frame checks.
+// A paper without a sheet has nothing to amend: the request goes on to the frame checks and is refused there.
+function fileScoreChange(context) {
+  const { db, archive, command, plan } = context;
+  return plan.paper.sheet ? fileChange(db, archive, plan.paper, command) : progress(context);
+}
+// Reading the next frame, ending a step and advancing to the next step move through the signed frames, so
+// they wait for an open score sheet, the stops and the open cases.
+function progress({ db, archive, command, session, plan, cell }) {
+  const { operation, targetId, payload } = command;
+  const { paper } = plan;
   if (paper.sheet) {
     check(cell.status === 'ACTIVE' || cell.status === 'ENDED', 'REPLAY_REVIEW_CLOSED');
     const status = sheetStatus(db, paper, session, [], []);
@@ -340,24 +341,55 @@ function apply(db, archive, command, session) {
     step: operation === 'AdvanceStep' ? following : step,
   };
 }
+
+// The operations a replay runs. `format` is how a request arrives: in this tool's own format (`replay`),
+// read field by field in readReplayRequest, or as a v3 command validated by the wire contract (`wire`).
+// `target` is what the request names, and decides the checks apply makes before `run`: `plan` is a cell not
+// created yet; `cell or venue` needs a created cell or the venue; `cell` needs a created cell, its current
+// lifecycle epoch once a score change cancelled it, and its control revision.
+const replayOperations = {
+  CreateCell: { format: 'wire', target: 'plan', run: createCell },
+  RequestStop: { format: 'wire', target: 'cell or venue', run: requestStop },
+  ClearStop: { format: 'wire', target: 'cell or venue', run: clearStop },
+  NextFrame: { format: 'replay', target: 'cell', run: progress },
+  EndStep: { format: 'wire', target: 'cell', run: progress },
+  AdvanceStep: { format: 'wire', target: 'cell', run: progress },
+  PrepareStep: { format: 'wire', target: 'cell', run: openSheet },
+  AuthorizeStep: { format: 'wire', target: 'cell', run: openSheet },
+  ResumeStep: { format: 'wire', target: 'cell', run: resumeSheet },
+  ContinueScoreReview: { format: 'replay', target: 'cell', run: recordDayReview },
+  CreateResumptionRun: { format: 'wire', target: 'cell', run: recordDayReview },
+  FileCaseReview: { format: 'replay', target: 'cell', run: fileCase },
+  FileScoreChange: { format: 'replay', target: 'cell', run: fileScoreChange },
+};
+const arrivingAs = (kind) => Object.keys(replayOperations).filter((name) => replayOperations[name].format === kind);
+const replayFormat = arrivingAs('replay'),
+  wireFormat = arrivingAs('wire');
+
+function apply(db, archive, command, session) {
+  const { operation, targetId, payload, expectedControlRevision } = command;
+  check(Date.parse(command.expiresAt) > Date.now(), 'COMMAND_EXPIRED');
+  const { target, run } = replayOperations[operation];
+  const venue = targetId === archive.venueId;
+  const plan = archive.plans.find((p) => p.paper.cellId === targetId);
+  const cell = db.prepare('SELECT * FROM replay_cells WHERE id=?').get(targetId);
+  const context = { db, archive, command, session, venue, plan, cell };
+  if (target === 'plan') return run(context);
+  check(cell || venue, 'REPLAY_UNKNOWN_CELL');
+  const stop = db.prepare('SELECT * FROM replay_stops WHERE id=?').get(payload.stopId ?? null);
+  if (target === 'cell or venue') return run({ ...context, stop });
+  check(cell, 'REPLAY_UNKNOWN_CELL');
+  const { paper } = plan;
+  if (paper.sheet && changes(db, paper)?.cancellation && payload.lifecycleEpoch === paper.lifecycleEpoch)
+    throw new ApiError(409, 'REPLAY_STALE_EPOCH');
+  check(expectedControlRevision === String(cell.revision), 'REPLAY_REVISION_CONFLICT');
+  return run(context);
+}
 function readReplayRequest(bytes) {
   const cmd = parseWireJson(bytes);
-  if (!['NextFrame', 'FileCaseReview', 'FileScoreChange', 'ContinueScoreReview'].includes(cmd.operation)) {
+  if (!replayFormat.includes(cmd.operation)) {
     const request = readCommand(bytes);
-    check(
-      [
-        'CreateCell',
-        'RequestStop',
-        'ClearStop',
-        'AdvanceStep',
-        'CreateResumptionRun',
-        'EndStep',
-        'PrepareStep',
-        'AuthorizeStep',
-        'ResumeStep',
-      ].includes(request.operation),
-      'REPLAY_COMMAND_REQUIRED',
-    );
+    check(wireFormat.includes(request.operation), 'REPLAY_COMMAND_REQUIRED');
     return request;
   }
   check(cmd.format === format && cmd.schemaVersion === '3.0', 'REPLAY_COMMAND_REQUIRED');
