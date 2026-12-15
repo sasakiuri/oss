@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 export interface EvidenceSectionQuery {
   readonly id: string;
+  /** The table the section's records come from. */
+  readonly table: string;
   readonly sql: string;
 }
 
@@ -22,10 +24,13 @@ const eventScope = `scope_type = 'EVENT' AND scope_id IN (${eventIds})`;
 const eventOrCompetitionScope = `${eventScope} OR scope_type = 'COMPETITION' AND scope_id IN (${runtimeCompetitionIds})`;
 const examinationCaseIds = `SELECT case_id FROM target_examination_scope_links WHERE ${eventOrCompetitionScope}`;
 const interruptionCaseIds = `SELECT case_id FROM range_interruption_scope_links WHERE ${eventOrCompetitionScope}`;
+const interruptionCaseRows = `case_id IN (${interruptionCaseIds})`;
+// A range safety stop is not bound to one competition; it belongs to a championship through the athletes it cleared.
+const safetyStopIds = `SELECT safety_stop_id FROM range_safety_lane_clearances WHERE participant_id IN (SELECT id FROM participants WHERE ${eventRows})`;
 
 // Table and column names come from this catalog. The selected championship is bound by the caller.
 function section(table: string, where: string, id = table.replaceAll('_', '-')): EvidenceSectionQuery {
-  return { id, sql: `SELECT * FROM ${table} WHERE ${where}` };
+  return { id, table, sql: `SELECT * FROM ${table} WHERE ${where}` };
 }
 
 function children(foreignKey: string, parent: string, parentRows: string): string {
@@ -63,6 +68,8 @@ const DIRECT_EVENT_TABLES = [
   'final_recovery_cases',
   'irregular_shot_cases',
   'qualification_malfunction_cases',
+  'final_control_decisions',
+  'mixed_team_final_decisions',
 ] as const;
 
 const athleteIdentityChildren = children('athlete_identity_id', 'athlete_identities', championshipRows);
@@ -114,8 +121,12 @@ export const evidenceSectionQueries: readonly EvidenceSectionQuery[] = [
   section('results_book_exports', resultsBookChildren),
   section('results_book_withdrawals', resultsBookChildren),
   section('results_book_correction_notices', resultsBookChildren),
+  section('results_book_awards', resultsBookChildren),
+  section('results_book_reference_editions', resultsBookChildren),
+  section('results_book_transfers', children('export_id', 'results_book_exports', resultsBookChildren)),
   {
     id: 'results-book-pdf-proofs',
+    table: 'results_book_pdf_proofs',
     sql: `SELECT book_id, sha256, renderer_digest, public_projection, length(pdf) AS size_bytes, official_name, statement, prepared_at, review_saved_at FROM results_book_pdf_proofs WHERE ${resultsBookChildren}`,
   },
   ...DIRECT_EVENT_TABLES.map((table) => section(table, eventRows)),
@@ -130,15 +141,32 @@ export const evidenceSectionQueries: readonly EvidenceSectionQuery[] = [
   section('final_recovery_entries', finalRecoveryChildren),
   section('qualification_malfunction_entries', malfunctionCaseChildren),
   section('qualification_malfunction_score_sheets', malfunctionCaseChildren),
+  section('final_control_entries', children('decision_id', 'final_control_decisions', eventRows)),
+  section('mixed_team_final_entries', children('decision_id', 'mixed_team_final_decisions', eventRows)),
+  section('mixed_team_timeout_sessions', competitionRows),
+  section('mixed_team_timeout_entries', children('timeout_id', 'mixed_team_timeout_sessions', competitionRows)),
   section('protest_cases', eventScope),
   section('protest_entries', children('case_id', 'protest_cases', eventScope)),
   section('target_examination_cases', `id IN (${examinationCaseIds})`),
   section('target_examination_scope_links', `case_id IN (${examinationCaseIds})`),
   section('target_examination_evidence', `case_id IN (${examinationCaseIds})`),
   section('target_examination_entries', `case_id IN (${examinationCaseIds})`),
+  section('est_complaint_target_examination_links', `target_examination_case_id IN (${examinationCaseIds})`),
   section('range_interruption_cases', `id IN (${interruptionCaseIds})`),
-  section('range_interruption_scope_links', `case_id IN (${interruptionCaseIds})`),
-  section('range_interruption_entries', `case_id IN (${interruptionCaseIds})`),
+  section('range_interruption_scope_links', interruptionCaseRows),
+  section('range_interruption_entries', interruptionCaseRows),
+  section('target_recovery_assessments', interruptionCaseRows),
+  section('qualification_timed_target_recovery_decisions', interruptionCaseRows),
+  section('qualification_recovery_executions', interruptionCaseRows),
+  section(
+    'qualification_recovery_execution_events',
+    `run_id IN (SELECT run_id FROM qualification_recovery_executions WHERE ${interruptionCaseRows})`,
+  ),
+  section('qualification_recovery_settlement_requests', interruptionCaseRows),
+  section(
+    'qualification_recovery_settlement_events',
+    `settlement_id IN (SELECT settlement_id FROM qualification_recovery_settlement_requests WHERE ${interruptionCaseRows})`,
+  ),
   section('adjudication_cases', eventOrCompetitionScope),
   section('adjudication_case_entries', adjudicationCaseChildren),
   section('adjudication_case_links', adjudicationCaseChildren),
@@ -147,5 +175,36 @@ export const evidenceSectionQueries: readonly EvidenceSectionQuery[] = [
   section('mqtt_firing_window_violations', competitionRows),
   section('mqtt_shot_observation_evidence', competitionRows),
   section('relay_readiness_entries', competitionRows),
+  section('relay_athlete_lifecycle_entries', competitionRows),
+  section('production_operation_entries', competitionRows),
+  section('range_safety_stop_audit', `safety_stop_id IN (${safetyStopIds})`),
+  section('range_safety_lane_clearances', `safety_stop_id IN (${safetyStopIds})`),
   section('range_interruption_command_batches', competitionRows),
 ];
+
+/**
+ * The tables a competition evidence bundle leaves out, each with the reason. Every table of the schema is read by a
+ * section above or listed here.
+ */
+export const tablesOutsideEvidence: Readonly<Record<string, string>> = {
+  app_settings: 'Application settings.',
+  backup_capture_readiness_settings: 'Operational setting.',
+  est_backup_capture_plans: 'Capture setup of an event; the retained EST backup sources are exported.',
+  est_inspection_start_settings: 'Operational setting.',
+  evidence_file_contents: 'Original bytes; the bundle attaches the files of the exported examination evidence.',
+  evidence_files: 'File metadata; the bundle attaches the files of the exported examination evidence.',
+  lane_state: 'Live Lane state, rebuilt from MQTT.',
+  mqtt_retained_messages: 'Retained MQTT messages, a transport cache.',
+  operational_setting_templates: 'Setting templates.',
+  operator_access_audit: 'Sign-in audit of the Director installation, not of a championship.',
+  operator_access_settings: 'Operational setting.',
+  operator_accounts: 'Operator accounts and their password hashes.',
+  outdoor_elimination_plans: 'Planning projection of an event; the start lists and results are exported.',
+  outdoor_elimination_plan_entries: 'Planning projection of an event; the start lists and results are exported.',
+  relay_readiness_start_settings: 'Operational setting.',
+  schema_meta: 'Database schema version.',
+  sqlite_sequence: 'SQLite bookkeeping.',
+  squadding_draws: 'Draw working record; the start list versions it produced are exported.',
+  squadding_draw_entries: 'Draw working record; the start list versions it produced are exported.',
+  vista_competition_sources: 'Vista transport state.',
+};

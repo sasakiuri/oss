@@ -313,7 +313,10 @@ Common additions touch a fixed set of places:
   Append its entry (version, name, file, SHA-256) to
   `tests/unit/main/infrastructure/database/published-migrations.json` and refresh
   `migrated-schema.txt` by running `PublishedMigrations.test.ts` with `vitest -u`.
-  Never edit a published migration.
+  Never edit a published migration. A new table needs a section in the competition
+  evidence catalog (`operational-archives/infra/evidenceSectionQueries.ts`) or an entry
+  with its reason in `tablesOutsideEvidence`; `evidenceSectionQueries.test.ts` fails
+  until it has one.
 - **Saika Node ledger migration**: add the next numbered file under
   `packages/saika-node/src/ledger/migrations/` and register it in
   `src/ledger/schema.mjs`. It may import only Node.js built-ins and

@@ -411,6 +411,8 @@ node packages/saika-node/src/publication-status.mjs --reader reader.json --publi
 
 証拠資料は大会詳細の「Export evidence」で JSON ファイルへ保存します。出力完了の通知とファイルを確認し、対象大会・保存日が分かる形で保管してください。証拠資料の JSON は、[データベース復元](#director-のバックアップと復元) には使用できません。
 
+証拠資料には、大会の成績、裁定・判断と案件の記録、調査資料、決勝の判定、射場の安全停止と解除確認、成績冊子の送付・受領記録が入ります。設定、担当者アカウント、通信の一時データは含みません。
+
 ## Director のバックアップと復元
 
 「Settings」→「Backups」→「Operational archives」を開きます。更新前や大会の登録・結果確認後など、残したい状態でバックアップを作成してください。
