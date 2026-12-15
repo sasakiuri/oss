@@ -1,3 +1,4 @@
+import type { RoundType } from '@/shared/competitionTypes/CompetitionTypeDefinition';
 import type { LanePhase } from '@/shared/constants/competition';
 
 /**
@@ -20,7 +21,7 @@ export interface LaneControlIpcPayload extends Record<string, unknown> {
   readonly matchShots: number[];
   readonly stageIndex: number;
   readonly seriesIndex: number;
-  readonly roundType: string;
+  readonly roundType: RoundType;
   readonly unifiedPhase: LanePhase;
   readonly stageName: string;
   readonly stage1Total: number;

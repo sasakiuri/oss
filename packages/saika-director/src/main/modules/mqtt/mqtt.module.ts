@@ -16,6 +16,7 @@ import { MqttObservationRecorder } from './application/MqttObservationRecorder';
 import { createOperationalProfileTargets } from './application/operationalProfileTargets';
 import { registerMqttTransportCommands } from './application/registerMqttTransportCommands';
 import { toFiringWindowViolationDto } from './application/toFiringWindowViolationDto';
+import { toShotObservationEvidenceDto } from './application/toShotObservationEvidenceDto';
 import { ClockQualityPolicy } from './domain/ClockQualityPolicy';
 import { embeddedMqttSecurityFromEnvironment } from './domain/EmbeddedMqttAccessPolicy';
 import type { MqttCredentials } from './domain/IMqttTransport';
@@ -242,10 +243,7 @@ export const mqttModule = defineModule({
       getFiringWindowViolations: async (input) =>
         firingWindowJournal.findViolationsByCompetition(input.competitionId).map(toFiringWindowViolationDto),
       getShotObservationEvidence: async (input) =>
-        shotObservationEvidenceJournal.findByCompetition(input.competitionId).map((record) => ({
-          ...record.evidence,
-          observedAt: record.observedAt.toISOString(),
-        })),
+        shotObservationEvidenceJournal.findByCompetition(input.competitionId).map(toShotObservationEvidenceDto),
       getClockQualitySettings: async () => readClockQualitySettings(),
       setClockQualitySettings: (input) =>
         runWithControlLock(async () => {

@@ -1,5 +1,4 @@
-import type { EventTransformer } from '@/main/shared-infra/ipc/EventForwardingRule';
-import { eventsContract } from '@/shared/ipc/contracts';
+import type { EventTransformer, SendRendererEvent } from '@/main/shared-infra/ipc/EventForwardingRule';
 import type { LaneControlIpcPayload } from '@/shared/types/LaneControlIpcPayload';
 
 import type { LaneControlUpdated } from '../domain/events';
@@ -13,18 +12,18 @@ export class LaneControlUpdatedTransformer implements EventTransformer<'LaneCont
   private diffCalculator = new DiffCalculator<LaneControlIpcPayload>();
   private seqMap = new Map<string, number>();
 
-  forward(e: LaneControlUpdated, send: (ch: string, data: unknown) => void): void {
+  forward(e: LaneControlUpdated, send: SendRendererEvent): void {
     const current = this.extractPayload(e);
     const { isInitial, patch } = this.diffCalculator.calculateDiff(e.laneId, current);
 
     if (isInitial) {
-      send(eventsContract.channels.laneControlUpdated, {
+      send('laneControlUpdated', {
         laneId: e.laneId,
         ...current,
       });
     } else if (Object.keys(patch).length > 0) {
       const seq = this.getNextSequenceNumber(e.laneId);
-      send(eventsContract.channels.laneControlPatched, {
+      send('laneControlPatched', {
         laneId: e.laneId,
         seq,
         patch,

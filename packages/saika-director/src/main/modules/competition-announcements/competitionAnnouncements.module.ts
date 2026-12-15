@@ -1,5 +1,5 @@
 import { defineModule } from '@/main/shared-infra/module/ModuleDefinition';
-import { competitionAnnouncementsContract, eventsContract } from '@/shared/ipc/contracts';
+import { competitionAnnouncementsContract } from '@/shared/ipc/contracts';
 import type { MqttControlSnapshotDto } from '@/shared/ipc/contracts';
 
 import { CompetitionAnnouncementScheduler } from './application/CompetitionAnnouncementScheduler';
@@ -50,7 +50,7 @@ export const competitionAnnouncementsModule = defineModule({
       eventForwarding: [
         {
           eventType: 'CompetitionAnnouncementDue',
-          channel: eventsContract.channels.competitionAnnouncementDue,
+          event: 'competitionAnnouncementDue',
           extractPayload: (announcement) => ({
             competitionId: announcement.competitionId,
             competitionTypeId: announcement.competitionTypeId,

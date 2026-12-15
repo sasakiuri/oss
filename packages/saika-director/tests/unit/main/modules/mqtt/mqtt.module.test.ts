@@ -152,7 +152,6 @@ import {
 } from '@/main/modules/reserve-lane-transfers';
 import type { EventForwardingRule } from '@/main/shared-infra/ipc/EventForwardingRule';
 import type { ModuleOutput } from '@/main/shared-infra/module/ModuleDefinition';
-import { eventsContract } from '@/shared/ipc/contracts';
 
 const COMPETITION_ID = '11111111-1111-4111-8111-111111111111';
 const EVENT_ID = '22222222-2222-4222-8222-222222222222';
@@ -682,12 +681,12 @@ describe('mqttModule wiring', () => {
     const evidence = { evidenceId: 'evidence-1', laneId: LANE_ID };
     const snapshot = connectedSnapshot();
 
-    expect(rules.map((rule) => [rule.eventType, rule.channel])).toEqual([
-      ['LaneConnected', eventsContract.channels.laneConnected],
-      ['MqttConnectionError', eventsContract.channels.mqttConnectionError],
-      ['MqttControlStateChanged', eventsContract.channels.mqttControlStateChanged],
-      ['FiringWindowViolationDetected', eventsContract.channels.firingWindowViolationDetected],
-      ['ShotObservationEvidenceObserved', eventsContract.channels.shotObservationEvidenceObserved],
+    expect(rules.map((rule) => [rule.eventType, rule.event])).toEqual([
+      ['LaneConnected', 'laneConnected'],
+      ['MqttConnectionError', 'mqttConnectionError'],
+      ['MqttControlStateChanged', 'mqttControlStateChanged'],
+      ['FiringWindowViolationDetected', 'firingWindowViolationDetected'],
+      ['ShotObservationEvidenceObserved', 'shotObservationEvidenceObserved'],
     ]);
     expect(payload('LaneConnected', { timestamp: 1, laneId: LANE_ID, channel: 3 })).toStrictEqual({ channel: 3 });
     expect(payload('MqttConnectionError', { timestamp: 1, message: 'offline' })).toStrictEqual({
