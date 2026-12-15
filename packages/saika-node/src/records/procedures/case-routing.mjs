@@ -3,7 +3,7 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs';
-import { resourceRef } from '../../wire.mjs';
+import { requireValue, resourceRef } from '../../wire.mjs';
 
 import { recordCaseDisposition } from './case-disposition.mjs';
 import {
@@ -13,7 +13,6 @@ import {
   hasOpenAppeal,
   recordCommand,
   requireRecord,
-  requireValue,
   sameIds,
   saveNextRecord,
   unresolvedConflict,

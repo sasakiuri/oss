@@ -2,7 +2,7 @@
 // Issuing a decision: the current targets of its effects, the decision record, its status, outbox and notice pin.
 import { isDeepStrictEqual } from 'node:util';
 
-import { validateRecord } from '../../wire.mjs';
+import { requireValue, validateRecord } from '../../wire.mjs';
 
 import { appealInformation, checkCaseEffect } from './appeal-jurisdiction.mjs';
 import { reserveRehearing } from './appeal-remand.mjs';
@@ -12,7 +12,7 @@ import { pinNoticePolicy } from './decision-notices.mjs';
 import { checkSelectionWithdrawal } from './filed-selection-withdrawal.mjs';
 import { checkRosterIssue } from './office-roster-ruling.mjs';
 import { checkPartyHearing } from './party-hearing.mjs';
-import { changeCase, meritsReady, requireRecord, requireValue } from './procedure-case.mjs';
+import { changeCase, meritsReady, requireRecord } from './procedure-case.mjs';
 
 /** A public extract is issued natively under the policy's disclosure clause. */
 export function checkPublicExtract(proposal, policy, native) {

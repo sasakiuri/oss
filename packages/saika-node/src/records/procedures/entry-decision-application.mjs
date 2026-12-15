@@ -5,28 +5,23 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { requireAppointment } from '../../authority-registry.mjs';
 import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs';
-import { ApiError, resourceRef } from '../../wire.mjs';
+import { ApiError, requireValue, resourceRef } from '../../wire.mjs';
 import { filedReceipt } from '../cases/case-receipts.mjs';
 import { isCurrentDecision, isUnstayed } from '../cases/procedure-records.mjs';
 
 import {
   recordConfirmedApplication,
   requireRecord,
-  requireValue,
   saveNextRecord,
   saveRecord,
   saveStatusRecord,
   unresolvedConflict,
 } from './procedure-case.mjs';
 
-function check(value, code) {
-  if (!value) throw new ApiError(409, code);
-}
-
 export function entryOrder(decision, outbox, effectId) {
   const input = outbox.entryInputs?.find((i) => i.effectId === effectId);
   const effect = decision.proposal.effects.find((e) => e.effectId === effectId);
-  check(input && effect?.kind === 'SET_ENTRY_STATUS', 'ENTRY_APPLICATION_MISMATCH');
+  requireValue(input && effect?.kind === 'SET_ENTRY_STATUS', 'ENTRY_APPLICATION_MISMATCH');
   return {
     decisionId: decision.decisionId,
     decisionRevision: decision.decisionRevision,
@@ -41,7 +36,7 @@ export function entryOrder(decision, outbox, effectId) {
 export function verifyEntryReport({ order, edition, row, previous, venues }) {
   const { input } = order;
   const receipt = row.decisionApplication;
-  check(
+  requireValue(
     input.entryId === row.entryId &&
       input.venueId === edition.venueId &&
       input.scopeId === edition.scopeId &&
@@ -60,7 +55,7 @@ export function verifyEntryReport({ order, edition, row, previous, venues }) {
     'ENTRY_APPLICATION_MISMATCH',
   );
   if (previous?.revision === receipt.applicationRevision) {
-    check(
+    requireValue(
       isDeepStrictEqual(previous.receipt, receipt) &&
         previous.resultRevisionId === row.resultRevisionId &&
         venues.matchesEntry(input, previous.resultRevisionId, previous.submissionId),
@@ -68,16 +63,16 @@ export function verifyEntryReport({ order, edition, row, previous, venues }) {
     );
     return false;
   }
-  check(
+  requireValue(
     previous?.status !== 'APPLIED' && receipt.applicationRevision === String(BigInt(previous?.revision ?? '0') + 1n),
     'APPLICATION_REVISION_STALE',
   );
-  check(
+  requireValue(
     venues.matchesEntry(input, row.resultRevisionId) && venues.heldEntryThrough(input, edition.previousSubmissionId),
     'TARGET_REVISION_STALE',
   );
   const applied = receipt.status === 'APPLIED';
-  check(
+  requireValue(
     applied
       ? receipt.resultingRevision === edition.sourceRevision &&
           row.resultRevisionId !== input.resultRevisionId &&
@@ -86,7 +81,7 @@ export function verifyEntryReport({ order, edition, row, previous, venues }) {
       : receipt.resultingRevision === null && row.resultRevisionId === input.resultRevisionId,
     'ENTRY_OUTCOME_MISMATCH',
   );
-  check(
+  requireValue(
     receipt.evidenceRefs.every((ref) => edition.artifactRefs.some((artifact) => artifact.digest === ref.digest)),
     'ENTRY_APPLICATION_EVIDENCE_MISSING',
   );
@@ -144,24 +139,24 @@ export function confirmEntryApplications({
   recordActor,
 }) {
   const { decisionId, proposal } = decision;
-  check(cmd.operation === 'ConfirmDecisionApplication', 'VENUE_SUBMISSION_REQUIRED');
-  check(cmd.payload.targetSetDigest === digest(proposal.affectedTargets), 'TARGET_SET_MISMATCH');
-  check(current.caseRevision === String(BigInt(proposal.expectedCaseRevision) + 1n), 'APPLICATION_HEAD_STALE');
+  requireValue(cmd.operation === 'ConfirmDecisionApplication', 'VENUE_SUBMISSION_REQUIRED');
+  requireValue(cmd.payload.targetSetDigest === digest(proposal.affectedTargets), 'TARGET_SET_MISMATCH');
+  requireValue(current.caseRevision === String(BigInt(proposal.expectedCaseRevision) + 1n), 'APPLICATION_HEAD_STALE');
   const ids = proposal.effects.map((e) => outbox.entryReceipts[e.effectId]?.id);
-  check(
+  requireValue(
     !status.pendingTargetIds.length &&
       ids.every(Boolean) &&
       isDeepStrictEqual([...ids].sort(), [...cmd.payload.receiptIds].sort()),
     'APPLICATION_RECEIPT_SET_MISMATCH',
   );
-  check(venueResults.applicationsCurrent(outbox), 'APPLICATION_HEAD_STALE');
+  requireValue(venueResults.applicationsCurrent(outbox), 'APPLICATION_HEAD_STALE');
   if (
     status.effectStatus === 'APPLIED' &&
     outbox.applicationState === 'APPLIED' &&
     isDeepStrictEqual(outbox.applicationReceiptIds, ids)
   )
     return resourceRef('decision-status', decisionId);
-  check(
+  requireValue(
     status.effectStatus === 'PARTIALLY_APPLIED' && outbox.applicationState === status.effectStatus,
     'APPLICATION_STATUS_STALE',
   );

@@ -32,6 +32,17 @@ export class ApiError extends Error {
 }
 
 /**
+ * Throws ApiError(status, code) unless `condition` holds.
+ * @param {unknown} condition
+ * @param {string} code
+ * @param {number} [status]
+ * @returns {asserts condition}
+ */
+export function requireValue(condition, code, status = 409) {
+  if (!condition) throw new ApiError(status, code);
+}
+
+/**
  * A stored or filed record that does not match what it must, found by a reader of archived or issued records (an
  * issued decision, an archived publication or selection, a filed withdrawal register). An archive tool reports
  * its message. A live command that relies on the reader turns it into its own 409; uncaught, it is a 500.

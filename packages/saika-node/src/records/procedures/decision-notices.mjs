@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { hasTable } from '../../ledger/ledger-transaction.mjs';
 import { authorityPayloadDigest as digest, containsScope } from '../../procedure-validation.mjs';
 import { resolveIssuedProcedure, resolveManifestPolicy } from '../../rule-manifest.mjs';
-import { ApiError, resourceRef } from '../../wire.mjs';
+import { ApiError, requireValue, resourceRef } from '../../wire.mjs';
 import { casePartySources } from '../cases/case-entries.mjs';
 import { isCurrentDecision, isUnstayed, procedureRecord } from '../cases/procedure-records.mjs';
 
@@ -14,7 +14,6 @@ import {
   assignedCase,
   recordCommand,
   requireRecord,
-  requireValue,
   saveNextRecord,
   saveRecord,
   saveStatusRecord,
@@ -22,13 +21,9 @@ import {
 } from './procedure-case.mjs';
 import { activeAppointment, individualMandates, officialAppointments } from './procedure-mandates.mjs';
 
-function check(condition, code, status = 409) {
-  if (!condition) throw new ApiError(status, code);
-}
-
 export function pinNoticePolicy(db, workspace, decision, receipt, authority, bundle) {
   const policy = bundle.noticePolicies.find((p) => p.policyId === decision.proposal.noticePolicyId);
-  check(policy, 'NOTICE_POLICY_UNAVAILABLE');
+  requireValue(policy, 'NOTICE_POLICY_UNAVAILABLE');
   const sources = casePartySources(db, workspace, receipt, decision.proposal.expectedCaseRevision);
   const knownRecipients = [...new Set(Object.values(sources).flat().filter(Boolean))].sort();
   const selected = (policy.recipientSources ?? []).flatMap((source) => sources[source] ?? []);
@@ -39,7 +34,7 @@ export function pinNoticePolicy(db, workspace, decision, receipt, authority, bun
   const deadline = policy.deadlinePolicyId
     ? bundle.deadlinePolicies.find((p) => p.policyId === policy.deadlinePolicyId)
     : null;
-  check(!policy.deadlinePolicyId || deadline, 'NOTICE_POLICY_UNAVAILABLE');
+  requireValue(!policy.deadlinePolicyId || deadline, 'NOTICE_POLICY_UNAVAILABLE');
   return {
     policy,
     deadline,
@@ -79,7 +74,7 @@ export function recordDecisionNotice({
 }) {
   const { service } = notice;
   const { policy, deadline } = pin;
-  check(
+  requireValue(
     service &&
       !notice.serviceEntry &&
       notice.publicationId === null &&
@@ -90,7 +85,7 @@ export function recordDecisionNotice({
       service.decisionDigest === pin.decisionDigest,
     'NOTICE_VERSION_MISMATCH',
   );
-  check(
+  requireValue(
     policy.purpose !== 'OFFICIAL_POSTING' &&
       policy.purpose === notice.purpose &&
       policy.allowedChannels.includes(notice.channel) &&
@@ -98,7 +93,7 @@ export function recordDecisionNotice({
     'NOTICE_POLICY_MISMATCH',
   );
   const recipients = notice.recipientRefs;
-  check(
+  requireValue(
     recipients.length &&
       new Set(recipients).size === recipients.length &&
       recipients.every((ref) =>
@@ -107,18 +102,18 @@ export function recordDecisionNotice({
     'NOTICE_RECIPIENT_UNVERIFIED',
   );
   const delivered = service.event === 'RECEIVED';
-  check(
+  requireValue(
     delivered ? recipients.length === 1 && service.receivedByRef === recipients[0] : service.receivedByRef === null,
     'NOTICE_RECEIPT_MISMATCH',
   );
-  check(
+  requireValue(
     notice.fact.occurredAt &&
       Date.parse(notice.fact.occurredAt) >= Date.parse(issuedThrough) &&
       Date.parse(notice.fact.occurredAt) <= now,
     'NOTICE_TIME_INVALID',
   );
   const proof = notice.fact.evidenceRefs;
-  check(
+  requireValue(
     proof.length &&
       (service.event === 'DISPATCHED' ||
         (['OFFICIAL_ATTESTATION', 'DOCUMENT', 'RECEIPT'].includes(notice.fact.basis) &&
@@ -128,7 +123,7 @@ export function recordDecisionNotice({
   for (const ref of [...proof, ...service.copyVerificationRefs]) verifyBlob(ref.digest);
   if (notice.servedContentDigest !== pin.decisionDigest) {
     verifyBlob(notice.servedContentDigest);
-    check(
+    requireValue(
       service.copyVerificationRefs.some(
         (r) =>
           ['SIGNED_MINUTES', 'DOCUMENT', 'NOTICE_PROOF'].includes(r.kind) && r.digest !== notice.servedContentDigest,
@@ -138,7 +133,7 @@ export function recordDecisionNotice({
   }
   if (service.sourceNoticeId !== null) {
     const sent = previous.find((row) => row.noticeId === service.sourceNoticeId);
-    check(
+    requireValue(
       sent &&
         sent.service.event === 'DISPATCHED' &&
         sent.servedContentDigest === notice.servedContentDigest &&
@@ -153,7 +148,7 @@ export function recordDecisionNotice({
   for (const old of previous) {
     const { noticeId: priorId, serviceEntry: _serviceEntry, ...oldFacts } = old;
     if (isDeepStrictEqual(facts, oldFacts)) return resourceRef('notices', priorId);
-    check(priorId !== noticeId, 'NOTICE_ID_CONFLICT');
+    requireValue(priorId !== noticeId, 'NOTICE_ID_CONFLICT');
   }
   const requiresReview = !!deadline && deadline.trigger !== 'NOT_APPLICABLE' && policy.purpose !== 'INFORMATION';
   const entry = {

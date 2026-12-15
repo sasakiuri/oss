@@ -5,11 +5,11 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { authorityPayloadDigest as digest, containsScope } from '../../procedure-validation.mjs';
 import { resolveRecordedProcedure } from '../../rule-manifest.mjs';
-import { ApiError } from '../../wire.mjs';
+import { ApiError, requireValue } from '../../wire.mjs';
 
 import { appealBasis, confirmedAdmission } from './appeal-jurisdiction.mjs';
 import { filedRemand, releasedRemand } from './appeal-remand.mjs';
-import { assignedCase, currentRouting, requireValue } from './procedure-case.mjs';
+import { assignedCase, currentRouting } from './procedure-case.mjs';
 import { availableOnAppeal, availableUnder } from './procedure-functions.mjs';
 import { mandated } from './procedure-mandates.mjs';
 

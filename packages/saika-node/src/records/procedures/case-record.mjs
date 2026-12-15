@@ -4,11 +4,11 @@ import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 
 import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs';
-import { ApiError } from '../../wire.mjs';
+import { ApiError, requireValue } from '../../wire.mjs';
 import { filedReceipt } from '../cases/case-receipts.mjs';
 
 import { filedRemand } from './appeal-remand.mjs';
-import { distinct, hashRecord, requireValue, sameIds, unresolvedConflict } from './procedure-case.mjs';
+import { distinct, hashRecord, sameIds, unresolvedConflict } from './procedure-case.mjs';
 import { activeAppointment, officialAppointments } from './procedure-mandates.mjs';
 
 /** FreezeCaseRecord. */
