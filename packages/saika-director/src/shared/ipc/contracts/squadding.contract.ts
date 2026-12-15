@@ -1,10 +1,11 @@
 import { z } from 'zod';
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
+import { uuidSchema } from './primitives.schema';
 
 const assignment = z.object({
   relayNumber: z.number().int().positive(),
   firingPointNumber: z.number().int().positive(),
-  participantId: z.string().uuid(),
+  participantId: uuidSchema,
 });
 const finding = z.object({
   code: z.string(),
@@ -13,14 +14,14 @@ const finding = z.object({
   ruleReference: z.string(),
 });
 const ledgerEntry = z.object({
-  id: z.string().uuid(),
+  id: uuidSchema,
   officialName: z.string(),
   statement: z.string(),
   recordedAt: z.string().datetime(),
 });
 const draw = z.object({
-  id: z.string().uuid(),
-  eventId: z.string().uuid(),
+  id: uuidSchema,
+  eventId: uuidSchema,
   competitionTypeId: z.string(),
   seed: z.string(),
   algorithmVersion: z.string(),
@@ -41,7 +42,7 @@ const draw = z.object({
 });
 
 const createDraw = z.object({
-  eventId: z.string().uuid(),
+  eventId: uuidSchema,
   competitionTypeId: z.string().min(1),
   seed: z.string().trim().min(1).max(200),
   relayCount: z.number().int().min(1).max(99),
@@ -52,7 +53,7 @@ const createDraw = z.object({
   createdAt: z.string().datetime().optional(),
 });
 const entryInput = z.object({
-  drawId: z.string().uuid(),
+  drawId: uuidSchema,
   officialName: z.string().trim().min(1).max(200),
   statement: z.string().trim().min(1).max(2000),
   recordedAt: z.string().datetime().optional(),
@@ -65,7 +66,7 @@ export type CreateSquaddingDrawPayload = z.infer<typeof createDraw>;
 export type SquaddingDrawEntryPayload = z.infer<typeof entryInput>;
 
 export const squaddingContract = defineContract('squadding', {
-  list: query(z.object({ eventId: z.string().uuid() }), queryResponseSchema(z.array(draw))),
+  list: query(z.object({ eventId: uuidSchema }), queryResponseSchema(z.array(draw))),
   createDraw: command(createDraw, commandDataResponseSchema(draw)),
   approve: command(entryInput, commandDataResponseSchema(draw)),
   apply: command(entryInput, commandDataResponseSchema(draw)),

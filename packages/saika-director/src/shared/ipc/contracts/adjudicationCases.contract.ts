@@ -10,7 +10,8 @@ import {
   rosterRequestInput,
   rosterRequestPreview,
 } from './teamRosterRequest.schema';
-import { CASE_ENTRY_TYPES } from './caseEntry.schema';
+import { CASE_ENTRY_TYPES, recordedCaseEntryFields, caseEntryInputFields } from './caseEntry.schema';
+import { uuidSchema as uuid, sha256DigestSchema } from './primitives.schema';
 
 export const ADJUDICATION_LINK_RELATIONS = [
   'SOURCE',
@@ -44,7 +45,6 @@ export const ADJUDICATION_CASE_CATEGORIES = [
   'OTHER',
 ] as const;
 
-const uuid = z.string().uuid();
 const category = z.enum(ADJUDICATION_CASE_CATEGORIES);
 const entryType = z.enum(CASE_ENTRY_TYPES);
 const artifactType = z.enum(ADJUDICATION_ARTIFACT_TYPES);
@@ -54,9 +54,7 @@ const entry = z.object({
   id: uuid,
   caseId: uuid,
   type: entryType,
-  statement: z.string().min(1),
-  officialName: z.string().min(1),
-  ruleReference: z.string().min(1).nullable(),
+  ...recordedCaseEntryFields,
   occurredAt: z.string().datetime(),
   recordedAt: z.string().datetime(),
 });
@@ -103,9 +101,7 @@ const create = scope.extend({
 const appendEntry = z.object({
   caseId: uuid,
   type: entryType,
-  statement: z.string().trim().min(1).max(5000),
-  officialName: z.string().trim().min(1).max(200),
-  ruleReference: z.string().trim().min(1).max(500).optional(),
+  ...caseEntryInputFields,
   occurredAt: z.string().datetime().optional(),
 });
 const linkArtifact = z.object({
@@ -141,7 +137,7 @@ export const adjudicationCasesContract = defineContract('adjudicationCases', {
     commandDataResponseSchema(
       z.discriminatedUnion('status', [
         z.object({ status: z.literal('CANCELLED') }),
-        z.object({ status: z.literal('COMPLETED'), digest: z.string().regex(/^sha256:[0-9a-f]{64}$/) }),
+        z.object({ status: z.literal('COMPLETED'), digest: sha256DigestSchema }),
       ]),
     ),
   ),

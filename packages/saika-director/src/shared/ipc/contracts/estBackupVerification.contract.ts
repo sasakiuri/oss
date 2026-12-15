@@ -2,6 +2,7 @@ import { command, commandDataResponseSchema, defineContract, query, queryRespons
 import { z } from 'zod';
 
 import { resultScopeSchema } from './resultScope.schema';
+import { uuidSchema, sha256HexSchema } from './primitives.schema';
 
 const resultKind = z.enum(['INDIVIDUAL', 'TEAM', 'MIXED_TEAM']);
 const keyType = z.enum(['PARTICIPANT_ID', 'START_NUMBER', 'ISSF_ID', 'TEAM_ID']);
@@ -40,7 +41,7 @@ export const EstBackupColumnMappingSchema = columnMapping;
 const resultBinding = z.object({
   resultId: z.string().min(1),
   participantId: z.string().min(1),
-  resultRevision: z.string().regex(/^[a-f0-9]{64}$/),
+  resultRevision: sha256HexSchema,
 });
 const item = z.object({
   detailChecks: z
@@ -67,21 +68,21 @@ const item = z.object({
   backupTotalScore: z.number().nullable(),
   status: z.enum(['MATCH', 'MISMATCH', 'MISSING', 'EXTRA']),
   interventionCount: z.number().int().nonnegative(),
-  resultBinding: resultBinding.extend({ resultId: z.string().uuid() }).optional(),
+  resultBinding: resultBinding.extend({ resultId: uuidSchema }).optional(),
   teamCompositionRevision: z.number().int().positive().optional(),
   memberResultBindings: z.array(resultBinding).optional(),
 });
 const run = z.object({
-  sourceId: z.string().uuid().nullable().optional(),
-  id: z.string().uuid(),
-  eventId: z.string().uuid(),
+  sourceId: uuidSchema.nullable().optional(),
+  id: uuidSchema,
+  eventId: uuidSchema,
   resultScope: resultScopeSchema.optional(),
   resultKind,
   keyType,
   sourceName: z.string(),
   sourceReference: z.string().nullable(),
   items: z.array(item),
-  snapshotRevision: z.string().regex(/^[a-f0-9]{64}$/),
+  snapshotRevision: sha256HexSchema,
   interventionReviewStatement: z.string().nullable(),
   verified: z.boolean(),
   officialName: z.string(),
@@ -89,9 +90,9 @@ const run = z.object({
 });
 const create = z.object({
   detailRequirement: z.enum(['AVAILABLE', 'SERIES', 'SHOTS', 'BOTH']).optional(),
-  sourceId: z.string().uuid().optional(),
-  id: z.string().uuid().optional(),
-  eventId: z.string().uuid(),
+  sourceId: uuidSchema.optional(),
+  id: uuidSchema.optional(),
+  eventId: uuidSchema,
   resultScope: resultScopeSchema.optional(),
   resultKind,
   keyType,
@@ -123,7 +124,7 @@ const seriesJournal = z.object({
 });
 export type ArchivedSeriesJournalDto = z.infer<typeof seriesJournal>;
 const journalReview = z.object({
-  referenceSourceId: z.string().uuid(),
+  referenceSourceId: uuidSchema,
   state: z.enum(['CONSISTENT', 'UNCONFIRMED']),
   databaseChanged: z.boolean(),
   sessions: z.array(
@@ -144,10 +145,10 @@ const importReceipt = z.discriminatedUnion('status', [
   z
     .object({
       status: z.literal('IMPORTED'),
-      sourceId: z.string().uuid().optional(),
+      sourceId: uuidSchema.optional(),
       fileName: z.string().min(1).max(255),
       sizeBytes: z.number().int().nonnegative(),
-      sha256: z.string().regex(/^[a-f0-9]{64}$/),
+      sha256: sha256HexSchema,
       format: z.string().trim().min(1).max(100),
       sourceName: z.string().trim().min(1).max(200),
       sourceReference: z.string().trim().min(1).max(4000),
@@ -164,8 +165,8 @@ export type EstBackupVerificationRunDto = z.infer<typeof run>;
 export type EstBackupRecordImportReceiptDto = z.infer<typeof importReceipt>;
 
 const retainedSource = z.object({
-  id: z.string().uuid(),
-  eventId: z.string().uuid(),
+  id: uuidSchema,
+  eventId: uuidSchema,
   fileName: z.string().min(1).max(255),
   sourceName: z.string().min(1).max(200),
   sourceReference: z.string().min(1).max(4000),
@@ -174,8 +175,8 @@ const retainedSource = z.object({
     .int()
     .nonnegative()
     .max(2 * 1024 * 1024),
-  sha256: z.string().regex(/^[a-f0-9]{64}$/),
-  recordsSha256: z.string().regex(/^[a-f0-9]{64}$/),
+  sha256: sha256HexSchema,
+  recordsSha256: sha256HexSchema,
   format: z.string().min(1).max(100),
   content: z.string().max(2 * 1024 * 1024),
   records: z.array(backupRecord).max(1000),
@@ -191,8 +192,8 @@ export type EstBackupSourceSummaryDto = z.infer<typeof sourceSummary>;
 
 const snapshotMode = z.enum(['STABLE_READS', 'COMPLETE_FILES']);
 const captureStatus = z.object({
-  eventId: z.string().uuid(),
-  runId: z.string().uuid().nullable(),
+  eventId: uuidSchema,
+  runId: uuidSchema.nullable(),
   state: z.enum(['STOPPED', 'WAITING', 'READING', 'READY', 'ARCHIVED', 'UNCONFIRMED', 'ERROR']),
   sourceLabel: z.string().nullable(),
   intervalMilliseconds: z.number().int().positive().nullable(),
@@ -202,19 +203,19 @@ const captureStatus = z.object({
   checkedAt: z.string().datetime().nullable(),
   capturedAt: z.string().datetime().nullable(),
   retainedSourceCheckedAt: z.string().datetime().nullable(),
-  sourceId: z.string().uuid().nullable(),
+  sourceId: uuidSchema.nullable(),
   error: z.string().nullable(),
 });
-const captureRun = z.object({ eventId: z.string().uuid(), runId: z.string().uuid() });
+const captureRun = z.object({ eventId: uuidSchema, runId: uuidSchema });
 export type EstBackupCaptureStatusDto = z.infer<typeof captureStatus>;
 
-const checkRequest = z.object({ eventId: z.string().uuid(), runId: z.string().uuid() });
+const checkRequest = z.object({ eventId: uuidSchema, runId: uuidSchema });
 const checkPreview = checkRequest.extend({
-  digest: z.string().regex(/^[a-f0-9]{64}$/),
+  digest: sha256HexSchema,
   items: z.array(
     z.object({
       key: z.string(),
-      resultId: z.string().uuid().nullable(),
+      resultId: uuidSchema.nullable(),
       name: z.string(),
       rank: z.number(),
       totalScore: z.number(),
@@ -225,9 +226,9 @@ const checkPreview = checkRequest.extend({
   ),
 });
 const applyChecks = checkRequest.extend({
-  digest: z.string().regex(/^[a-f0-9]{64}$/),
+  digest: sha256HexSchema,
   resultIds: z
-    .array(z.string().uuid())
+    .array(uuidSchema)
     .min(1)
     .max(1000)
     .refine((ids) => new Set(ids).size === ids.length),
@@ -239,9 +240,9 @@ const applyChecks = checkRequest.extend({
 const checkReceipt = z.object({
   items: z.array(
     z.object({
-      resultId: z.string().uuid(),
+      resultId: uuidSchema,
       state: z.enum(['CREATED', 'ALREADY_VERIFIED', 'FAILED']),
-      checkId: z.string().uuid().nullable(),
+      checkId: uuidSchema.nullable(),
       issue: z.string().nullable(),
     }),
   ),
@@ -251,10 +252,10 @@ export type ApplyEstBackupChecksPayload = z.infer<typeof applyChecks>;
 export type EstBackupCheckReceiptDto = z.infer<typeof checkReceipt>;
 
 export const estBackupVerificationContract = defineContract('estBackupVerification', {
-  getCapture: query(z.object({ eventId: z.string().uuid() }), queryResponseSchema(captureStatus)),
+  getCapture: query(z.object({ eventId: uuidSchema }), queryResponseSchema(captureStatus)),
   startCapture: command(
     z.object({
-      eventId: z.string().uuid(),
+      eventId: uuidSchema,
       mapping: columnMapping.optional(),
       intervalMilliseconds: z.number().int().min(1000).max(300_000),
       snapshotMode: snapshotMode.optional(),
@@ -263,17 +264,17 @@ export const estBackupVerificationContract = defineContract('estBackupVerificati
     commandDataResponseSchema(captureStatus),
   ),
   stopCapture: command(captureRun, commandDataResponseSchema(captureStatus)),
-  resumeCapture: command(z.object({ eventId: z.string().uuid() }), commandDataResponseSchema(captureStatus)),
-  forgetCapture: command(z.object({ eventId: z.string().uuid() }), commandDataResponseSchema(captureStatus)),
+  resumeCapture: command(z.object({ eventId: uuidSchema }), commandDataResponseSchema(captureStatus)),
+  forgetCapture: command(z.object({ eventId: uuidSchema }), commandDataResponseSchema(captureStatus)),
   checkCapture: command(captureRun, commandDataResponseSchema(captureStatus)),
   captureRecords: command(
-    z.object({ eventId: z.string().uuid(), mapping: columnMapping.optional() }),
+    z.object({ eventId: uuidSchema, mapping: columnMapping.optional() }),
     commandDataResponseSchema(importReceipt),
   ),
-  listSources: query(z.object({ eventId: z.string().uuid() }), queryResponseSchema(z.array(sourceSummary))),
-  getSource: query(z.object({ sourceId: z.string().uuid() }), queryResponseSchema(EstBackupSourceSchema)),
+  listSources: query(z.object({ eventId: uuidSchema }), queryResponseSchema(z.array(sourceSummary))),
+  getSource: query(z.object({ sourceId: uuidSchema }), queryResponseSchema(EstBackupSourceSchema)),
   previewChecks: query(checkRequest, queryResponseSchema(checkPreview)),
   applyChecks: command(applyChecks, commandDataResponseSchema(checkReceipt)),
-  list: query(z.object({ eventId: z.string().uuid() }), queryResponseSchema(z.array(run))),
+  list: query(z.object({ eventId: uuidSchema }), queryResponseSchema(z.array(run))),
   verify: command(create, commandDataResponseSchema(run)),
 });

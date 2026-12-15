@@ -9,6 +9,8 @@
 import type * as v3 from '@sasakiuri/saika-protocol/v3';
 import { z } from 'zod';
 
+import { sha256DigestSchema } from './primitives.schema';
+
 /** A wire `Id`: a lower-case UUID. */
 export const wireId = z
   .string()
@@ -26,7 +28,7 @@ export const wireCounter = z
 export const wirePositiveCounter = wireCounter.refine((value) => value !== '0') satisfies z.ZodType<v3.PositiveCounter>;
 
 /** A wire `Digest`: `sha256:` and 64 lower-case hexadecimal digits. */
-export const wireDigest = z.string().regex(/^sha256:[0-9a-f]{64}$/) satisfies z.ZodType<v3.Digest>;
+export const wireDigest = sha256DigestSchema satisfies z.ZodType<v3.Digest>;
 
 /** A wire `Timestamp`. */
 export const wireTimestamp = z.iso.datetime() satisfies z.ZodType<v3.Timestamp>;

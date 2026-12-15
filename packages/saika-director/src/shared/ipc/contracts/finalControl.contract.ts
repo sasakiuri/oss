@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
+import { uuidSchema } from './primitives.schema';
 
 const laneSnapshot = z.object({
-  laneId: z.string().uuid(),
+  laneId: uuidSchema,
   athleteName: z.string().min(1),
   /** Finals Start Number assigned from qualification ranking where the event requires it. */
   finalStartNumber: z.number().int().positive().optional(),
@@ -26,7 +27,7 @@ const laneSnapshot = z.object({
 });
 
 const assessmentInput = z.object({
-  competitionId: z.string().uuid(),
+  competitionId: uuidSchema,
   competitionTypeId: z.string().min(1),
   participantCount: z.number().int().min(2).max(99),
   lanes: z.array(laneSnapshot).min(2),
@@ -36,16 +37,16 @@ const assessment = z.object({
   status: z.enum(['NOT_DUE', 'READY', 'TIE', 'COMPLETE', 'INCONSISTENT']),
   afterShot: z.number().int().positive().nullable(),
   expectedRank: z.number().int().min(2).nullable(),
-  activeLaneIds: z.array(z.string().uuid()),
-  candidateLaneIds: z.array(z.string().uuid()),
+  activeLaneIds: z.array(uuidSchema),
+  candidateLaneIds: z.array(uuidSchema),
   resolutionRequirement: z.enum(['CLEAR_LOWEST', 'COUNTBACK', 'FINAL_START_NUMBER', 'SHOOT_OFF_OR_JURY']).nullable(),
   ruleReference: z.string().min(1),
   guidance: z.string().min(1),
 });
 
 const commandAttempt = z.object({
-  id: z.string().uuid(),
-  commandId: z.string().uuid(),
+  id: uuidSchema,
+  commandId: uuidSchema,
   status: z.enum(['DONE', 'ERROR', 'TIMEOUT']),
   statement: z.string(),
   officialName: z.string(),
@@ -53,16 +54,16 @@ const commandAttempt = z.object({
 });
 
 const decision = z.object({
-  id: z.string().uuid(),
-  competitionId: z.string().uuid(),
-  eventId: z.string().uuid().nullable(),
+  id: uuidSchema,
+  competitionId: uuidSchema,
+  eventId: uuidSchema.nullable(),
   competitionTypeId: z.string(),
   participantCount: z.number().int().min(2),
   afterShot: z.number().int().positive(),
   rank: z.number().int().min(2),
-  selectedLaneId: z.string().uuid(),
+  selectedLaneId: uuidSchema,
   scoreSnapshot: z.array(laneSnapshot),
-  tiedLaneIds: z.array(z.string().uuid()),
+  tiedLaneIds: z.array(uuidSchema),
   resolution: z.enum(['CLEAR_LOWEST', 'COUNTBACK', 'FINAL_START_NUMBER', 'SHOOT_OFF', 'JURY_DECISION']),
   resolutionStatement: z.string().nullable(),
   officialName: z.string(),
@@ -74,9 +75,9 @@ const decision = z.object({
 });
 
 const recordDecision = assessmentInput.extend({
-  id: z.string().uuid().optional(),
-  eventId: z.string().uuid().optional(),
-  selectedLaneId: z.string().uuid(),
+  id: uuidSchema.optional(),
+  eventId: uuidSchema.optional(),
+  selectedLaneId: uuidSchema,
   resolution: z.enum(['CLEAR_LOWEST', 'COUNTBACK', 'FINAL_START_NUMBER', 'SHOOT_OFF', 'JURY_DECISION']),
   resolutionStatement: z.string().trim().min(1).max(2000).optional(),
   officialName: z.string().trim().min(1).max(200),
@@ -84,9 +85,9 @@ const recordDecision = assessmentInput.extend({
 });
 
 const recordCommandResult = z.object({
-  id: z.string().uuid().optional(),
-  decisionId: z.string().uuid(),
-  commandId: z.string().uuid(),
+  id: uuidSchema.optional(),
+  decisionId: uuidSchema,
+  commandId: uuidSchema,
   status: z.enum(['DONE', 'ERROR', 'TIMEOUT']),
   statement: z.string().trim().min(1).max(2000),
   officialName: z.string().trim().min(1).max(200),
@@ -94,8 +95,8 @@ const recordCommandResult = z.object({
 });
 
 const voidDecision = z.object({
-  id: z.string().uuid().optional(),
-  decisionId: z.string().uuid(),
+  id: uuidSchema.optional(),
+  decisionId: uuidSchema,
   reason: z.string().trim().min(1).max(2000),
   officialName: z.string().trim().min(1).max(200),
   recordedAt: z.string().datetime().optional(),
@@ -110,7 +111,7 @@ export type RecordFinalControlCommandResultPayload = z.infer<typeof recordComman
 export type VoidFinalControlDecisionPayload = z.infer<typeof voidDecision>;
 
 export const finalControlContract = defineContract('finalControl', {
-  list: query(z.object({ competitionId: z.string().uuid() }), queryResponseSchema(z.array(decision))),
+  list: query(z.object({ competitionId: uuidSchema }), queryResponseSchema(z.array(decision))),
   assess: query(assessmentInput, queryResponseSchema(assessment)),
   recordDecision: command(recordDecision, commandDataResponseSchema(decision)),
   recordCommandResult: command(recordCommandResult, commandDataResponseSchema(decision)),

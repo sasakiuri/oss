@@ -3,10 +3,10 @@ import type * as v3 from '@sasakiuri/saika-protocol/v3';
 import { z } from 'zod';
 import { participantEntryStatusSchema, PARTICIPANT_GENDERS } from './championship.contract';
 import { readsWire, wireValues } from './wire.schema';
+import { uuidSchema, sha256HexSchema as digest, sha256DigestSchema as paperDigest } from './primitives.schema';
 
 const text = z.string().trim().min(1);
-const digest = z.string().regex(/^[a-f0-9]{64}$/);
-export const teamRosterTarget = z.object({ eventId: z.string().uuid(), teamId: text });
+export const teamRosterTarget = z.object({ eventId: uuidSchema, teamId: text });
 const member = z.object({
   participantId: text,
   playerName: z.string(),
@@ -22,11 +22,11 @@ export const teamRosterBasis = teamRosterTarget.extend({
   sourceResultId: z.string().nullable(),
   approval: z
     .object({
-      workspaceId: z.string().uuid(),
-      caseId: z.string().uuid(),
-      decisionId: z.string().uuid(),
-      decisionDigest: z.string().regex(/^sha256:[0-9a-f]{64}$/),
-      requestId: z.string().uuid(),
+      workspaceId: uuidSchema,
+      caseId: uuidSchema,
+      decisionId: uuidSchema,
+      decisionDigest: paperDigest,
+      requestId: uuidSchema,
     })
     .optional(),
   filed: z.array(member),
@@ -35,7 +35,7 @@ export const teamRosterBasis = teamRosterTarget.extend({
 });
 export const rosterRequestPreview = z.object({ basis: teamRosterBasis, digest });
 export const rosterRequestInput = teamRosterTarget.extend({
-  id: z.string().uuid(),
+  id: uuidSchema,
   expectedDigest: digest,
   applicant: text.max(200),
   receivedBy: text.max(200),
@@ -56,16 +56,15 @@ export type RosterRequestInput = z.infer<typeof rosterRequestInput>;
 export type FiledRosterRequest = z.infer<typeof filedRosterRequest>;
 
 const version = z.string().regex(/^[1-9][0-9]{0,18}$/);
-const paperDigest = z.string().regex(/^sha256:[0-9a-f]{64}$/);
 /** The ruling Saika Node returns when an approved roster change is filed. */
 export const filedRosterRuling = readsWire<v3.FiledRosterRulingReceipt>()(
   z.object({
-    workspaceId: z.string().uuid(),
-    meetId: z.string().uuid(),
-    caseId: z.string().uuid(),
-    requestId: z.string().uuid(),
-    decisionId: z.string().uuid(),
-    eventId: z.string().uuid(),
+    workspaceId: uuidSchema,
+    meetId: uuidSchema,
+    caseId: uuidSchema,
+    requestId: uuidSchema,
+    decisionId: uuidSchema,
+    eventId: uuidSchema,
     teamId: text,
     decisionDigest: paperDigest,
     decisionRevision: version,

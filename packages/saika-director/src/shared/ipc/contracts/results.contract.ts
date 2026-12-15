@@ -4,12 +4,13 @@ import { defineContract, command, query, queryResponseSchema, commandDataRespons
 
 import { participantEntryStatusSchema } from './championship.contract';
 import { CLASSIFICATION_CODES } from './athleteSanctions.contract';
+import { resultEvidenceSummarySchema } from './resultVerification.contract';
+import { uuidSchema, sha256HexSchema } from './primitives.schema';
 
 // ---------------------------------------------------------------------------
 // Shared sub-schemas
 // ---------------------------------------------------------------------------
 
-const uuidSchema = z.string().uuid();
 const uniqueUuidArraySchema = z
   .array(uuidSchema)
   .min(1)
@@ -42,14 +43,8 @@ export const RankedResultDtoSchema = z.object({
   classificationCode: z.enum(CLASSIFICATION_CODES).nullable(),
   decisionCount: z.number().int().nonnegative(),
   projectionIssues: z.array(z.string()),
-  evidenceSummary: z.object({
-    expectedShots: z.number().int().nonnegative(),
-    linkedShots: z.number().int().nonnegative(),
-    independentDecimalShots: z.number().int().nonnegative(),
-    innerTenClassifiedShots: z.number().int().nonnegative(),
-    scoreConflicts: z.number().int().nonnegative(),
-  }),
-  revision: z.string().regex(/^[a-f0-9]{64}$/),
+  evidenceSummary: resultEvidenceSummarySchema,
+  revision: sha256HexSchema,
   confirmedAt: z.string(),
   status: z.enum(['published', 'confirmed']),
 });
@@ -75,7 +70,7 @@ export const FinalRankedResultDtoSchema = z.object({
   classificationCode: z.enum(CLASSIFICATION_CODES).nullable(),
   decisionCount: z.number().int().nonnegative(),
   projectionIssues: z.array(z.string()),
-  scoringRevision: z.string().regex(/^[a-f0-9]{64}$/),
+  scoringRevision: sha256HexSchema,
   placementReviewId: uuidSchema.nullable(),
   placementReviewRequired: z.boolean(),
   eliminatedAtShot: z.number().optional(),

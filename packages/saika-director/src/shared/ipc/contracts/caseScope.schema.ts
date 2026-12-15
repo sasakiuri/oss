@@ -1,8 +1,7 @@
 import { z } from 'zod';
+import { uuidSchema } from './primitives.schema';
 
 export const CASE_SCOPE_TYPES = ['COMPETITION', 'EVENT'] as const;
-
-const uuidSchema = z.string().uuid();
 
 /** The kind of record a case is linked to. */
 export const caseScopeTypeSchema = z.enum(CASE_SCOPE_TYPES);

@@ -1,8 +1,8 @@
 import { z } from 'zod';
 
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
+import { uuidSchema, sha256HexSchema as sha256 } from './primitives.schema';
 
-const sha256 = z.string().regex(/^[a-f0-9]{64}$/);
 const cancelled = z.object({ status: z.literal('CANCELLED') });
 const backupInspection = z.object({
   path: z.string().min(1),
@@ -34,7 +34,7 @@ const restoreCandidate = z.discriminatedUnion('status', [
   cancelled,
   z.object({
     status: z.literal('READY'),
-    candidateToken: z.string().uuid(),
+    candidateToken: uuidSchema,
     inspection: backupInspection,
     compatible: z.boolean(),
     compatibilityIssues: z.array(z.string()),
@@ -56,13 +56,13 @@ export type PendingRestoreDto = z.infer<typeof pendingRestore>;
 
 export const operationalArchivesContract = defineContract('operationalArchives', {
   exportCompetitionEvidence: command(
-    z.object({ championshipId: z.string().uuid() }),
+    z.object({ championshipId: uuidSchema }),
     commandDataResponseSchema(evidenceReceipt),
   ),
   createDatabaseBackup: command(commandDataResponseSchema(backupReceipt)),
   inspectRestoreCandidate: command(commandDataResponseSchema(restoreCandidate)),
   scheduleRestore: command(
-    z.object({ candidateToken: z.string().uuid(), confirmation: z.literal(true) }),
+    z.object({ candidateToken: uuidSchema, confirmation: z.literal(true) }),
     commandDataResponseSchema(pendingRestore),
   ),
   getPendingRestore: query(queryResponseSchema(pendingRestore.nullable())),

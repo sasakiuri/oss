@@ -6,13 +6,21 @@ import { participantEntryStatusSchema } from './championship.contract';
 import { officialSigningEvidenceSchema, officialSigningRequestFields } from './officialSigning.schema';
 import { resultScopeSchema } from './resultScope.schema';
 import { CLASSIFICATION_CODES } from './athleteSanctions.contract';
+import { uuidSchema, sha256HexSchema as revisionSchema } from './primitives.schema';
+
+/** How many shots of a result the stored evidence covers. */
+export const resultEvidenceSummarySchema = z.object({
+  expectedShots: z.number().int().nonnegative(),
+  linkedShots: z.number().int().nonnegative(),
+  independentDecimalShots: z.number().int().nonnegative(),
+  innerTenClassifiedShots: z.number().int().nonnegative(),
+  scoreConflicts: z.number().int().nonnegative(),
+});
 
 export const RESULT_COMPARISON_STATUSES = ['MATCHED', 'MISMATCH', 'UNAVAILABLE'] as const;
 
 export const RESULT_EVIDENCE_SOURCES = ['TARGET_PRINTOUT', 'INDEPENDENT_MEMORY', 'OTHER'] as const;
 
-const uuidSchema = z.string().uuid();
-const revisionSchema = z.string().regex(/^[a-f0-9]{64}$/);
 const evidenceSourceSchema = z.enum(RESULT_EVIDENCE_SOURCES);
 const comparisonStatusSchema = z.enum(RESULT_COMPARISON_STATUSES);
 
@@ -69,13 +77,7 @@ const VerificationResultItemDtoSchema = z.object({
   decisionCount: z.number().int().nonnegative(),
   projectionIssues: z.array(z.string()),
   status: z.enum(['published', 'confirmed']),
-  evidenceSummary: z.object({
-    expectedShots: z.number().int().nonnegative(),
-    linkedShots: z.number().int().nonnegative(),
-    independentDecimalShots: z.number().int().nonnegative(),
-    innerTenClassifiedShots: z.number().int().nonnegative(),
-    scoreConflicts: z.number().int().nonnegative(),
-  }),
+  evidenceSummary: resultEvidenceSummarySchema,
   required: z.boolean(),
   latestCheck: ResultVerificationCheckDtoSchema.nullable(),
   currentCheck: ResultVerificationCheckDtoSchema.nullable(),

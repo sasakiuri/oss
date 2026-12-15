@@ -8,6 +8,7 @@ import {
 import { defineEventContract, defineEvent, type InferEventPayload } from '@sasakiuri/saika-ipc';
 import { ROUND_TYPES } from '@/shared/competitionTypes/CompetitionTypeDefinition';
 import { LANE_PHASES } from '@/shared/constants/competition';
+import { uuidSchema } from './primitives.schema';
 
 // ---------------------------------------------------------------------------
 // Shared sub-schemas
@@ -66,7 +67,7 @@ const mqttControlStateChangedSchema = MqttControlSnapshotSchema;
 const firingWindowViolationDetectedSchema = FiringWindowViolationDtoSchema;
 const shotObservationEvidenceObservedSchema = ShotObservationEvidenceDtoSchema;
 const competitionAnnouncementDueSchema = z.object({
-  competitionId: z.string().uuid(),
+  competitionId: uuidSchema,
   competitionTypeId: z.string().min(1),
   rulePackId: z.string().min(1).optional(),
   phase: z.enum(['PREPARATION', 'MATCH']),
@@ -101,9 +102,7 @@ export type LaneControlPatchedEvent = z.infer<typeof laneControlPatchedSchema>;
 // ---------------------------------------------------------------------------
 
 export const eventsContract = defineEventContract('event', {
-  resultsBookPublicationChanged: defineEvent(
-    z.object({ championshipId: z.string().uuid(), bookId: z.string().uuid() }),
-  ),
+  resultsBookPublicationChanged: defineEvent(z.object({ championshipId: uuidSchema, bookId: uuidSchema })),
   appUpdateStateChanged: defineEvent(AppUpdateStateSchema),
   laneConnected: defineEvent(laneConnectedSchema),
   mqttConnectionError: defineEvent(mqttConnectionErrorSchema),

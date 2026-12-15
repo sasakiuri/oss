@@ -2,10 +2,10 @@ import { z } from 'zod';
 
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 import { OPERATIONAL_MODES } from './operationalSettings.schema';
+import { uuidSchema as uuid } from './primitives.schema';
 
 export const EST_INSPECTION_OUTCOMES = ['PASSED', 'FAILED'] as const;
 
-const uuid = z.string().uuid();
 const startSettings = z.object({
   competitionId: uuid,
   championshipId: uuid.nullable(),

@@ -1,8 +1,9 @@
 import { z } from 'zod';
+import { uuidSchema } from './primitives.schema';
 
 export const officialSigningEvidenceSchema = z.object({
   method: z.enum(['AUTHENTICATED', 'MANUAL', 'EXTERNAL']),
-  actorId: z.string().uuid().nullable(),
+  actorId: uuidSchema.nullable(),
   recordedBy: z.string().trim().min(1).max(200),
   evidenceReference: z.string().trim().min(1).max(2000).nullable(),
 });

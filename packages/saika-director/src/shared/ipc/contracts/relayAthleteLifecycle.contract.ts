@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 import { OPERATIONAL_MODES } from './operationalSettings.schema';
+import { uuidSchema } from './primitives.schema';
 
 export const RELAY_ATHLETE_LIFECYCLE_SOURCES = ['MANUAL', 'LANE_REPORTED', 'IMPORT'] as const;
 
@@ -36,7 +37,7 @@ const scopeSchema = z.object({
 });
 
 const entrySchema = scopeSchema.extend({
-  id: z.string().uuid(),
+  id: uuidSchema,
   ...athleteSchema.shape,
   requirement: requirementSchema,
   state: stateSchema,

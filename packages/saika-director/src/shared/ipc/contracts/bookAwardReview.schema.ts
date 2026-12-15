@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { z } from 'zod';
 import { resultScopeSchema } from './resultScope.schema';
+import { uuidSchema as id, sha256HexSchema as digest } from './primitives.schema';
 
-const id = z.string().uuid();
-const digest = z.string().regex(/^[a-f0-9]{64}$/);
 export const awardReviewInput = z.object({ championshipId: id, bookId: id, presentationId: id, revisedBookId: id });
 const result = z.object({
   eventId: id,

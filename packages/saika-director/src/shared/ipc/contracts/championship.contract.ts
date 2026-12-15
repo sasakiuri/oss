@@ -10,6 +10,7 @@ import {
   queryResponseSchema,
 } from '@sasakiuri/saika-ipc';
 import { RulePackIdentitySchema } from '@sasakiuri/saika-protocol/CompetitionState';
+import { uuidSchema, sha256HexSchema } from './primitives.schema';
 
 export const PARTICIPANT_ENTRY_STATUSES = ['COMPETING', 'RPO', 'MQS', 'OOC', 'DNS', 'DNF', 'DSQ', 'DQB'] as const;
 
@@ -19,7 +20,6 @@ export const PARTICIPANT_GENDERS = ['M', 'F', 'X', 'UNSPECIFIED'] as const;
 // Shared sub-schemas
 // ---------------------------------------------------------------------------
 
-const uuidSchema = z.string().uuid();
 const eventTypeSchema = z.string();
 const roundSchema = z.enum(ROUND_TYPES);
 const participantGenderSchema = z.enum(PARTICIPANT_GENDERS);
@@ -95,7 +95,7 @@ const rosterImportInput = z.union([
   }),
   z.object({ eventId: uuidSchema, csv: z.string().min(1) }),
 ]);
-const rosterImportCommit = rosterImportInput.and(z.object({ digest: z.string().regex(/^[a-f0-9]{64}$/) }));
+const rosterImportCommit = rosterImportInput.and(z.object({ digest: sha256HexSchema }));
 const rosterReviewRow = z.object({
   externalRowId: z.string(),
   participantId: uuidSchema.nullable(),

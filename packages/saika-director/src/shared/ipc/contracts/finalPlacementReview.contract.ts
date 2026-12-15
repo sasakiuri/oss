@@ -3,9 +3,7 @@ import { z } from 'zod';
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 import { RulePackIdentitySchema } from '@sasakiuri/saika-protocol/CompetitionState';
 import { FinalRankedResultDtoSchema } from './results.contract';
-
-const uuidSchema = z.string().uuid();
-const revisionSchema = z.string().regex(/^[a-f0-9]{64}$/);
+import { uuidSchema, sha256HexSchema as revisionSchema } from './primitives.schema';
 
 const FinalPlacementAssignmentDtoSchema = z.object({
   resultId: uuidSchema,

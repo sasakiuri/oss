@@ -7,9 +7,8 @@ import { participantEntryStatusSchema } from './championship.contract';
 import { resultNoticeOperations } from './resultNotice.schema';
 import { resultScopeSchema } from './resultScope.schema';
 import { CLASSIFICATION_CODES } from './athleteSanctions.contract';
+import { uuidSchema, sha256HexSchema as revisionSchema } from './primitives.schema';
 
-const uuidSchema = z.string().uuid();
-const revisionSchema = z.string().regex(/^[a-f0-9]{64}$/);
 const statusSchema = z.enum([
   'DRAFT',
   'PRELIMINARY',
