@@ -23,7 +23,9 @@ import { SqliteScoreCorrectionRepository } from '@/main/modules/score-correction
 import { TeamResultsService } from '@/main/modules/team-results';
 import { CompetitionTypeTeamTieBreakPolicyResolver } from '@/main/modules/team-results/infra/CompetitionTypeTeamTieBreakPolicyResolver';
 import { SqliteFiledTeamEntries } from '@/main/modules/team-results/infra/SqliteFiledTeamEntries';
-import { SqliteTeamRosterRequests } from '@/main/modules/adjudication-cases/infra/SqliteTeamRosterRequests';
+import { TeamRosterRequestService } from '@/main/modules/adjudication-cases';
+import { SqliteAdjudicationCaseRepository } from '@/main/modules/adjudication-cases/infra/SqliteAdjudicationCaseRepository';
+import { SqliteTeamRosterRequestRepository } from '@/main/modules/adjudication-cases/infra/SqliteTeamRosterRequestRepository';
 import type { ServiceRegistry } from '@/main/composition/ServiceRegistry';
 
 import type { CompetitionServices } from './createCompetitionServices';
@@ -149,7 +151,13 @@ export function createScoringServices({
     finalResultsReader,
     scoringDecisionTargetResolver,
     teamResultsService,
-    teamRosterRequests: new SqliteTeamRosterRequests(database, participantRepository, filedTeamEntries),
+    teamRosterRequests: new TeamRosterRequestService(
+      new SqliteTeamRosterRequestRepository(database),
+      new SqliteAdjudicationCaseRepository(database),
+      participantRepository,
+      filedTeamEntries,
+      events,
+    ),
   };
 }
 

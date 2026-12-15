@@ -32,6 +32,7 @@ vi.mock('@/main/modules/receipt-desk/BallotDeskClient', () => ({
 }));
 
 const password = 'correct horse battery';
+const rosterRequests = { filedDocument: vi.fn(), meetOf: vi.fn(), fileRuling: vi.fn() };
 const senderId = 2;
 
 async function setup(windowId: string | null = 'main') {
@@ -50,8 +51,7 @@ async function setup(windowId: string | null = 'main') {
     ipcRouter: new IpcRouter(access),
     operatorAccessService: access,
     windowManager,
-    database,
-    teamRosterRequests: {} as never,
+    teamRosterRequests: rosterRequests as never,
   });
   const frame = {};
   const event = { sender: { id: senderId, mainFrame: frame }, senderFrame: frame };
@@ -62,6 +62,8 @@ async function setup(windowId: string | null = 'main') {
     signOut: () => access.signOut(senderId),
     setEnabled: (enabled: boolean) => access.setEnabled(1, enabled),
     connect: (channel: string, input = event) => mocks.handlers.get(channel)!(input),
+    call: (channel: string, payload: unknown) => mocks.handlers.get(channel)!(event, payload),
+    actorId: () => access.status(senderId).actor!.id,
   };
 }
 
@@ -136,6 +138,53 @@ describe('receipt desk access', () => {
     await expect(connect(channel)).resolves.toMatchObject({
       success: false,
       error: { message: 'Records desk account changed. Reconnect.' },
+    });
+  });
+});
+
+describe('receipt desk roster filings', () => {
+  const ids = {
+    workspaceId: '00000000-0000-4000-8000-000000000001',
+    meetId: '00000000-0000-4000-8000-000000000002',
+    localCaseId: '00000000-0000-4000-8000-000000000003',
+    centralCaseId: '00000000-0000-4000-8000-000000000004',
+    eventId: '00000000-0000-4000-8000-000000000005',
+  };
+  const digest = 'sha256:' + 'd'.repeat(64);
+  beforeEach(() => {
+    mocks.handlers.clear();
+    vi.clearAllMocks();
+    rosterRequests.filedDocument.mockReturnValue({ eventId: ids.eventId, digest });
+  });
+  const request = (principalId: string) => ({
+    context: { origin: 'https://node.example', workspaceId: ids.workspaceId, meetId: ids.meetId, principalId },
+    localCaseId: ids.localCaseId,
+    centralCaseId: ids.centralCaseId,
+    evidenceEntryId: null,
+  });
+
+  it('reviews a roster case only for a request of the connected meet', async () => {
+    const desk = await setup();
+    await desk.account('Desk official', ['OFFICIATE']);
+    await desk.signIn('Desk official');
+    const reviewRosterCase = vi.fn(async () => ({}));
+    mocks.openReceiptDesk.mockResolvedValue({ reviewRosterCase });
+    rosterRequests.meetOf.mockReturnValue('00000000-0000-4000-8000-0000000000ff');
+    const call = () => desk.call(receiptDeskContract.channels.reviewRosterCase, request(desk.actorId()));
+    await expect(call()).resolves.toMatchObject({
+      success: false,
+      error: { message: 'The local roster request belongs to a different meet.' },
+    });
+    expect(rosterRequests.meetOf).toHaveBeenCalledWith(ids.eventId);
+    expect(reviewRosterCase).not.toHaveBeenCalled();
+    rosterRequests.meetOf.mockReturnValue(ids.meetId);
+    await call();
+    expect(reviewRosterCase).toHaveBeenCalledWith({
+      localCaseId: ids.localCaseId,
+      centralCaseId: ids.centralCaseId,
+      evidenceEntryId: null,
+      digest,
+      eventId: ids.eventId,
     });
   });
 });

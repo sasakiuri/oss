@@ -7,7 +7,7 @@ import type {
 } from '@sasakiuri/saika-protocol/v3';
 import { readClerkAttribution } from '@sasakiuri/saika-protocol/v3/clerk-attribution';
 import { z } from 'zod';
-import { filedRosterRuling } from '@/shared/ipc/contracts/teamRosterRequest.schema';
+import { filedRosterRuling, isCurrentProspectiveApproval } from '@/shared/ipc/contracts/teamRosterRequest.schema';
 import { readsWire, wireCounter, wireDigest } from '@/shared/ipc/contracts/wire.schema';
 import {
   deskReceipt,
@@ -206,7 +206,7 @@ export class ReceiptDeskClient {
     const ruling = filedRosterRuling
       .nullable()
       .parse(await this.connection.exchange(resourcePath('cases', original.caseId) + '/roster-ruling'));
-    if (!ruling || ruling.state !== 'CURRENT' || ruling.disposition !== 'APPROVE_PROSPECTIVE_CHANGE')
+    if (!ruling || !isCurrentProspectiveApproval(ruling))
       throw new Error('This case has no current, confirmed prospective roster approval.');
     if (
       ruling.workspaceId !== this.context.workspaceId ||

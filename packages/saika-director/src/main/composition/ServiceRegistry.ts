@@ -2,6 +2,7 @@
  * Each module receives only the ServiceRegistry entries listed in its deps array. Composition builds the registry
  * from its factories; modules import this type only.
  */
+import type { TeamRosterRequestService } from '@/main/modules/adjudication-cases';
 import type Database from 'better-sqlite3';
 
 import type { AppConfigService } from '@/main/infrastructure/config/AppConfigService';
@@ -75,7 +76,6 @@ import type {
 } from '@/main/modules/scoring-decisions';
 import type { TargetExaminationService } from '@/main/modules/target-examinations';
 import type { IMixedTeamFinalResultRepository, TeamResultsService } from '@/main/modules/team-results';
-import type { SqliteTeamRosterRequests } from '@/main/modules/adjudication-cases/infra/SqliteTeamRosterRequests';
 import type { CommandBus } from '@/main/shared-infra/cqrs/CommandBus';
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 import type { TypedEventBus } from '@/main/shared-infra/events/TypedEventBus';
@@ -112,7 +112,7 @@ export interface ServiceRegistry {
   readonly finalResultRepository: IFinalResultRepository;
   readonly mixedTeamFinalResultRepository: IMixedTeamFinalResultRepository;
   readonly teamResultsService: TeamResultsService;
-  readonly teamRosterRequests: SqliteTeamRosterRequests;
+  readonly teamRosterRequests: TeamRosterRequestService;
   readonly estBackupRecordImportService: EstBackupRecordImportService;
   readonly estBackupSourceService: EstBackupSourceService;
   readonly estBackupResultCheckService: EstBackupResultCheckService;
