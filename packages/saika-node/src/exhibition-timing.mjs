@@ -9,6 +9,7 @@ import { openLedgerReader } from './ledger/ledger-format.mjs';
 import { hasTable } from './ledger/ledger-transaction.mjs';
 import { createLedgerSection } from './ledger/schema.mjs';
 import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
+import { appliedReceipt } from './records/cases/procedure-records.mjs';
 import { recordConfirmedApplication } from './records/procedures/procedure-case.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 
@@ -287,20 +288,14 @@ class ExhibitionClocks {
       'EXHIBITION_CLOCK_OWNER_REQUIRED',
     );
     const t = effect.target,
-      expected = {
-        decisionId,
-        decisionRevision: decision.decisionRevision,
-        proposalDigest: proposal.proposalDigest,
-        targetSetDigest: set,
+      expected = appliedReceipt(decision, {
         effectId: effect.effectId,
         targetId: t.targetId,
         ownerNodeId: t.ownerNodeId,
         ownerEpoch: t.ownerEpoch,
-        applicationRevision: '1',
         resultingRevision: String(BigInt(t.expectedRevision) + 1n),
-        status: 'APPLIED',
         evidenceRefs: receipt.evidenceRefs,
-      };
+      });
     check(isDeepStrictEqual(expected, receipt), 'APPLICATION_RECEIPT_MISMATCH');
     const previous = rows.find((x) => x.effect === effect.effectId);
     if (previous) {
