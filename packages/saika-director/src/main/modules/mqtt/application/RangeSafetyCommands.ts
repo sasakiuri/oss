@@ -1,9 +1,5 @@
 // SPDX-License-Identifier: MIT
-import {
-  ActivateSafetyStopCommandSchema,
-  ClearSafetyStopCommandSchema,
-  type MqttCommandActionOf,
-} from '@sasakiuri/saika-protocol/commands';
+import type { MqttCommandActionOf } from '@sasakiuri/saika-protocol/commands';
 
 import { createLaneCommandFailure, fanOutLaneCommands } from './laneCommandBatch';
 import type { DirectorCommandPort } from './DirectorCommandPort';
@@ -45,9 +41,7 @@ export class RangeSafetyCommands {
     return fanOutLaneCommands(
       this.requireKnownLanes(laneIds),
       (laneId) => {
-        const command = ActivateSafetyStopCommandSchema.parse(
-          this.commands.commandBase({ safetyStopId, reason, issuedBy: officialName }),
-        );
+        const command = this.commands.command('activate-safety-stop', { safetyStopId, reason, issuedBy: officialName });
         return this.commands.publishLaneCommand(laneId, 'activate-safety-stop', command, () =>
           this.context.log(`Emergency STOP published for Lane ${laneId} (${safetyStopId})`),
         );
@@ -65,9 +59,12 @@ export class RangeSafetyCommands {
     return fanOutLaneCommands(
       this.requireKnownLanes(laneIds),
       (laneId) => {
-        const command = ClearSafetyStopCommandSchema.parse(
-          this.commands.commandBase({ safetyStopId, clearanceReason, confirmedSafe: true, issuedBy: officialName }),
-        );
+        const command = this.commands.command('clear-safety-stop', {
+          safetyStopId,
+          clearanceReason,
+          confirmedSafe: true,
+          issuedBy: officialName,
+        });
         return this.commands.publishLaneCommand(laneId, 'clear-safety-stop', command);
       },
       (laneId, error) => this.safetyCommandFailure('clear-safety-stop', laneId, error),

@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: MIT
 import type { FinalFiringContext, FinalFiringTransportInput } from '@/main/modules/final-recovery-firing';
-import {
-  RetireFinalistCommandSchema,
-  StartShootOffCommandSchema,
-  StopShootOffCommandSchema,
-} from '@sasakiuri/saika-protocol/commands';
+import { CancelMalfunctionFiringCommandSchema, type MqttCommandActionOf } from '@sasakiuri/saika-protocol/commands';
 import { MalfunctionFiringEvidenceSchema } from '@sasakiuri/saika-protocol/MalfunctionFiring';
 
 import { roundTypeOf, type CompetitionStateRegistry } from './CompetitionStateRegistry';
-import type { DirectorCommandPort } from './DirectorCommandPort';
+import type { DirectorCommandPort, MqttCommand } from './DirectorCommandPort';
 import type { CommandExecutionResult, ShootOffTiming } from './DirectorMqttTypes';
 import { earliestTimedTargetLoadMs, lanesWithActiveTimedTarget } from './TimedTargetCommands';
+
+type MalfunctionFiringAction = Extract<
+  MqttCommandActionOf<'competition-lane'>,
+  'start-malfunction-firing' | 'read-malfunction-firing' | 'cancel-malfunction-firing'
+>;
 
 export type FinalCompetitionContext = Pick<
   CompetitionStateRegistry,
@@ -72,7 +73,7 @@ export class FinalCompetitionCommands {
     const competition = this.context.requireCompetitionPhase(competitionId, 'MATCH', 'retire a finalist');
     if (roundTypeOf(competition) !== 'Final') throw new Error('Only a Final competitor can be retired');
     this.context.requireCompetitionLane(competitionId, laneId);
-    const command = RetireFinalistCommandSchema.parse(this.commands.commandBase({ checkpointId, rank, afterShot }));
+    const command = this.commands.command('retire-finalist', { checkpointId, rank, afterShot });
     return this.commands.publishCompetitionLaneCommand(competitionId, laneId, 'retire-finalist', command);
   }
 
@@ -109,23 +110,21 @@ export class FinalCompetitionCommands {
       timing.type === 'TIMED_TARGET'
         ? earliestTimedTargetLoadMs(this.context, targetLaneIds, Date.now() + this.startDelayMs)
         : Date.now() + this.startDelayMs;
-    const command = StartShootOffCommandSchema.parse(
-      this.commands.commandBase({
-        runId,
-        iteration,
-        timerStartAt: new Date(earliestStartMs).toISOString(),
-        ...(timing.type === 'GENERIC'
-          ? { timerDurationSeconds: timing.durationSeconds }
-          : {
-              timedTarget: {
-                programId: timing.programId,
-                participantExecution: timing.participantExecution,
-              },
-            }),
-        shotsPerLane,
-        targetLaneIds,
-      }),
-    );
+    const command = this.commands.command('start-shoot-off', {
+      runId,
+      iteration,
+      timerStartAt: new Date(earliestStartMs).toISOString(),
+      ...(timing.type === 'GENERIC'
+        ? { timerDurationSeconds: timing.durationSeconds }
+        : {
+            timedTarget: {
+              programId: timing.programId,
+              participantExecution: timing.participantExecution,
+            },
+          }),
+      shotsPerLane,
+      targetLaneIds,
+    });
     return this.commands.publishCompetitionCommand(competitionId, 'start-shoot-off', command, targetLaneIds);
   }
 
@@ -140,7 +139,7 @@ export class FinalCompetitionCommands {
     const targetLaneIds = [...new Set(eligibleLaneIds)];
     if (targetLaneIds.length < 2) throw new Error('A shoot-off requires at least two eligible Lanes');
     targetLaneIds.forEach((laneId) => this.context.requireCompetitionLane(competitionId, laneId));
-    const command = StopShootOffCommandSchema.parse(this.commands.commandBase({ runId, iteration, targetLaneIds }));
+    const command = this.commands.command('stop-shoot-off', { runId, iteration, targetLaneIds });
     return this.commands.publishCompetitionCommand(competitionId, 'stop-shoot-off', command, targetLaneIds);
   }
 
@@ -184,22 +183,30 @@ export class FinalCompetitionCommands {
       if (this.context.getLane(input.laneId)?.safetyState?.status !== 'CLEAR')
         throw new Error('Clear the Lane safety STOP before authorized recovery firing');
     }
-    const action =
-      input.operation === 'START'
-        ? 'start-malfunction-firing'
-        : input.operation === 'READ'
-          ? 'read-malfunction-firing'
-          : 'cancel-malfunction-firing';
-    const command = this.commands.commandBase(
-      input.operation === 'START'
-        ? { request: input.request }
-        : {
-            runId: input.request.runId,
-            ...(input.operation === 'CANCEL' ? { request: input.request } : {}),
-            ...(input.reason ? { reason: input.reason } : {}),
-          },
-    );
-    const result = await this.commands.publishCompetitionLaneCommand(competitionId, input.laneId, action, command);
+    const send = <Action extends MalfunctionFiringAction>(action: Action, command: MqttCommand<Action>) =>
+      this.commands.publishCompetitionLaneCommand(competitionId, input.laneId, action, command);
+    let result: CommandExecutionResult;
+    if (input.operation === 'START') {
+      result = await send(
+        'start-malfunction-firing',
+        this.commands.command('start-malfunction-firing', { request: input.request }),
+      );
+    } else if (input.operation === 'READ') {
+      result = await send(
+        'read-malfunction-firing',
+        this.commands.command('read-malfunction-firing', { runId: input.request.runId }),
+      );
+    } else {
+      // Sent as built and only validated: the released payload lists runId before request, and parsing
+      // would emit them in schema order.
+      const cancel = this.commands.commandBase({
+        runId: input.request.runId,
+        request: input.request,
+        ...(input.reason ? { reason: input.reason } : {}),
+      });
+      CancelMalfunctionFiringCommandSchema.parse(cancel);
+      result = await send('cancel-malfunction-firing', cancel as MqttCommand<'cancel-malfunction-firing'>);
+    }
     const response = result.lanes.find((lane) => lane.laneId === input.laneId);
     if (!result.success || response?.status !== 'done')
       throw new Error(response?.error?.message ?? 'Final firing was not acknowledged; read or retry the same run');

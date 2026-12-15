@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: MIT
-import { ProbeClockCommandSchema } from '@sasakiuri/saika-protocol/commands';
 import type { FinalFiringContext, FinalFiringTransportInput } from '@/main/modules/final-recovery-firing';
 import type { CompetitionStartIssue } from '@/main/shared-infra/operations/CompetitionStartReadiness';
 import { KeyedOperationQueue } from '@/main/shared-infra/operations/KeyedOperationQueue';
@@ -251,9 +250,7 @@ export class DirectorMqttService {
     this.connection.assertConnected();
     if (!this.state.getLane(laneId)) throw new Error(`Lane not found: ${laneId}`);
     const directorSentAt = new Date();
-    const command = ProbeClockCommandSchema.parse(
-      this.commands.commandBase({ directorSentAt: directorSentAt.toISOString() }),
-    );
+    const command = this.commands.command('probe-clock', { directorSentAt: directorSentAt.toISOString() });
     const result = await this.commands.publishLaneCommand(laneId, 'probe-clock', command);
     return this.readiness.recordClockProbe(laneId, directorSentAt, result);
   }

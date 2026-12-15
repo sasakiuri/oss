@@ -1,11 +1,4 @@
 // SPDX-License-Identifier: MIT
-import {
-  ApplyQualificationRecoveryCommandSchema,
-  CancelQualificationRecoveryCommandSchema,
-  SettleQualificationRecoveryCommandSchema,
-  StartQualificationRecoveryCommandSchema,
-} from '@sasakiuri/saika-protocol/commands';
-
 import type { CompetitionStateRegistry } from './CompetitionStateRegistry';
 import type { DirectorCommandPort } from './DirectorCommandPort';
 import type {
@@ -100,24 +93,22 @@ export class QualificationRecoveryCommands {
           timedState ? Date.parse(timedState.nextLoadAllowedAt) : Number.NEGATIVE_INFINITY,
         ),
       ).toISOString();
-    const command = StartQualificationRecoveryCommandSchema.parse(
-      this.commands.commandBase({
-        runId: input.runId,
-        decisionId: input.decisionId,
-        interruptionId: input.interruptionId,
-        stageIndex: input.stageIndex,
-        seriesIndex: input.seriesIndex,
-        expectedMatchProgramId: input.expectedMatchProgramId,
-        expectedSeriesShotLimit: input.expectedSeriesShotLimit,
-        expectedRecordedShots: input.expectedRecordedShots,
-        authorization: input.authorization,
-        loadAt,
-        officialName: input.officialName,
-        decisionRuleReference: input.decisionRuleReference,
-        decidedAt: input.decidedAt,
-        issuedBy: input.officialName,
-      }),
-    );
+    const command = this.commands.command('start-qualification-recovery', {
+      runId: input.runId,
+      decisionId: input.decisionId,
+      interruptionId: input.interruptionId,
+      stageIndex: input.stageIndex,
+      seriesIndex: input.seriesIndex,
+      expectedMatchProgramId: input.expectedMatchProgramId,
+      expectedSeriesShotLimit: input.expectedSeriesShotLimit,
+      expectedRecordedShots: input.expectedRecordedShots,
+      authorization: input.authorization,
+      loadAt,
+      officialName: input.officialName,
+      decisionRuleReference: input.decisionRuleReference,
+      decidedAt: input.decidedAt,
+      issuedBy: input.officialName,
+    });
     return this.commands.publishCompetitionLaneCommand(
       input.competitionId,
       input.laneId,
@@ -133,9 +124,10 @@ export class QualificationRecoveryCommands {
     if (active?.status === 'RUNNING' && active.runId !== input.runId) {
       throw new Error(`Qualification recovery run ${active.runId} is active instead of ${input.runId}`);
     }
-    const command = CancelQualificationRecoveryCommandSchema.parse(
-      this.commands.commandBase({ runId: input.runId, reason: input.reason }),
-    );
+    const command = this.commands.command('cancel-qualification-recovery', {
+      runId: input.runId,
+      reason: input.reason,
+    });
     return this.commands.publishCompetitionLaneCommand(
       input.competitionId,
       input.laneId,
@@ -157,15 +149,13 @@ export class QualificationRecoveryCommands {
     if (recovery.authorization.phase !== 'SERIES_RECOVERY') {
       throw new Error('Extra sighting shots can never be applied to the MATCH score');
     }
-    const command = ApplyQualificationRecoveryCommandSchema.parse(
-      this.commands.commandBase({
-        runId: input.runId,
-        appliedBy: input.appliedBy,
-        statement: input.statement,
-        appliedAt: input.appliedAt,
-        issuedBy: input.appliedBy,
-      }),
-    );
+    const command = this.commands.command('apply-qualification-recovery', {
+      runId: input.runId,
+      appliedBy: input.appliedBy,
+      statement: input.statement,
+      appliedAt: input.appliedAt,
+      issuedBy: input.appliedBy,
+    });
     return this.commands.publishCompetitionLaneCommand(
       input.competitionId,
       input.laneId,
@@ -181,25 +171,23 @@ export class QualificationRecoveryCommands {
     if (recovery?.status === 'RUNNING') {
       throw new Error(`Qualification recovery run ${recovery.runId} is still running on Lane ${input.laneId}`);
     }
-    const command = SettleQualificationRecoveryCommandSchema.parse(
-      this.commands.commandBase({
-        decisionId: input.decisionId,
-        interruptionId: input.interruptionId,
-        stageIndex: input.stageIndex,
-        seriesIndex: input.seriesIndex,
-        expectedMatchProgramId: input.expectedMatchProgramId,
-        expectedSeriesShotLimit: input.expectedSeriesShotLimit,
-        expectedRecordedShots: input.expectedRecordedShots,
-        treatment: input.treatment,
-        decisionOfficialName: input.decisionOfficialName,
-        decisionRuleReference: input.decisionRuleReference,
-        decidedAt: input.decidedAt,
-        appliedBy: input.appliedBy,
-        statement: input.statement,
-        appliedAt: input.appliedAt,
-        issuedBy: input.appliedBy,
-      }),
-    );
+    const command = this.commands.command('settle-qualification-recovery', {
+      decisionId: input.decisionId,
+      interruptionId: input.interruptionId,
+      stageIndex: input.stageIndex,
+      seriesIndex: input.seriesIndex,
+      expectedMatchProgramId: input.expectedMatchProgramId,
+      expectedSeriesShotLimit: input.expectedSeriesShotLimit,
+      expectedRecordedShots: input.expectedRecordedShots,
+      treatment: input.treatment,
+      decisionOfficialName: input.decisionOfficialName,
+      decisionRuleReference: input.decisionRuleReference,
+      decidedAt: input.decidedAt,
+      appliedBy: input.appliedBy,
+      statement: input.statement,
+      appliedAt: input.appliedAt,
+      issuedBy: input.appliedBy,
+    });
     return this.commands.publishCompetitionLaneCommand(
       input.competitionId,
       input.laneId,

@@ -1,11 +1,5 @@
 // SPDX-License-Identifier: MIT
-import {
-  AssignAthleteCommandSchema,
-  JoinCompetitionCommandSchema,
-  LeaveCompetitionCommandSchema,
-  ResetSessionCommandSchema,
-  type MqttCommandActionOf,
-} from '@sasakiuri/saika-protocol/commands';
+import type { MqttCommandActionOf } from '@sasakiuri/saika-protocol/commands';
 import {
   CompetitionStatePayloadSchema,
   type CompetitionStatePayload,
@@ -183,14 +177,14 @@ export class CompetitionMembershipCommands {
   async assignAthlete({ competitionId, laneId, athlete }: AssignAthleteInput): Promise<CommandExecutionResult> {
     this.requireAthleteAssignmentAllowed(competitionId);
     this.competitions.requireCompetitionLane(competitionId, laneId);
-    const command = AssignAthleteCommandSchema.parse(this.commands.commandBase({ athlete }));
+    const command = this.commands.command('assign-athlete', { athlete });
     return this.commands.publishCompetitionLaneCommand(competitionId, laneId, 'assign-athlete', command);
   }
 
   async resetSession({ competitionId, laneId, reason }: ResetSessionInput): Promise<CommandExecutionResult> {
     this.competitions.requireCompetitionPhase(competitionId, 'NOT_STARTED', 'reset a session');
     this.competitions.requireCompetitionLane(competitionId, laneId);
-    const command = ResetSessionCommandSchema.parse(this.commands.commandBase({ ...(reason ? { reason } : {}) }));
+    const command = this.commands.command('reset-session', { ...(reason ? { reason } : {}) });
     const result = await this.commands.publishCompetitionLaneCommand(competitionId, laneId, 'reset-session', command);
     const scopedResult: CommandExecutionResult = { ...result, competitionId };
     this.context.onResult(scopedResult);
@@ -204,12 +198,11 @@ export class CompetitionMembershipCommands {
     laneIds: readonly string[],
     action: MembershipCommandAction,
   ): Promise<CommandBatchResult> {
-    const schema = action === 'join-competition' ? JoinCompetitionCommandSchema : LeaveCompetitionCommandSchema;
     const commandIds = new Map<string, string>();
     return fanOutLaneCommands(
       laneIds,
       async (laneId) => {
-        const command = schema.parse(this.commands.commandBase({ competitionId }));
+        const command = this.commands.command(action, { competitionId });
         commandIds.set(laneId, command.commandId);
         return this.commands.publishLaneCommand(laneId, action, command);
       },

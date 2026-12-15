@@ -1,38 +1,59 @@
 // SPDX-License-Identifier: MIT
-import type { MqttCommandActionOf } from '@sasakiuri/saika-protocol/commands';
+import {
+  MQTT_COMMAND_ACTIONS,
+  MQTT_COMMAND_SCHEMAS,
+  type MqttCommandAction,
+  type MqttCommandActionOf,
+} from '@sasakiuri/saika-protocol/commands';
 import { mqttTopics } from '@sasakiuri/saika-protocol/topics';
+import type { z } from 'zod';
 
 import type { CommandExecutionResult } from './DirectorMqttTypes';
 import type { PublishCommandOptions } from './MqttCommandDispatcher';
 
-type CommandPayload = PublishCommandOptions['payload'];
+type CommandSchema<Action extends MqttCommandAction> =
+  (typeof MQTT_COMMAND_SCHEMAS)[(typeof MQTT_COMMAND_ACTIONS)[Action]['schema']];
+
+/** The payload Lane receives for an action. */
+export type MqttCommand<Action extends MqttCommandAction> = z.output<CommandSchema<Action>>;
+
+type CommandIdentity = 'commandId' | 'issuedBy' | 'issuerId' | 'issuedAt';
+
+/** The action's own payload fields; the port adds the command identity. `issuedBy` may name the official. */
+export type CommandFields<Action extends MqttCommandAction> = Omit<z.input<CommandSchema<Action>>, CommandIdentity> & {
+  readonly issuedBy?: string;
+};
 
 /**
  * Command identity and connected publication, shared by focused control workflows. Each publish
- * method addresses one topic scope, so an action can only be sent on the topic its scope defines.
+ * method addresses one topic scope, so an action can only be sent on the topic its scope defines, and
+ * only with the payload of that action.
  */
 export interface DirectorCommandPort {
-  commandBase(fields: Record<string, unknown>): CommandPayload;
+  /** Adds a new command identity to the fields and validates them with the action's schema. */
+  command<Action extends MqttCommandAction>(action: Action, fields: CommandFields<Action>): MqttCommand<Action>;
+  /** The command identity and fields as built, without validation; prefer `command`. */
+  commandBase(fields: Record<string, unknown>): PublishCommandOptions['payload'];
   /** Sends a Lane command and waits for that Lane's acknowledgement. */
-  publishLaneCommand(
+  publishLaneCommand<Action extends MqttCommandActionOf<'lane'>>(
     laneId: string,
-    action: MqttCommandActionOf<'lane'>,
-    payload: CommandPayload,
+    action: Action,
+    payload: MqttCommand<Action>,
     onPublished?: () => void,
   ): Promise<CommandExecutionResult>;
   /** Sends a command to one competition Lane and waits for that Lane's acknowledgement. */
-  publishCompetitionLaneCommand(
+  publishCompetitionLaneCommand<Action extends MqttCommandActionOf<'competition-lane'>>(
     competitionId: string,
     laneId: string,
-    action: MqttCommandActionOf<'competition-lane'>,
-    payload: CommandPayload,
+    action: Action,
+    payload: MqttCommand<Action>,
     onPublished?: () => void,
   ): Promise<CommandExecutionResult>;
   /** Broadcasts a competition command and waits for an acknowledgement from each expected Lane. */
-  publishCompetitionCommand(
+  publishCompetitionCommand<Action extends MqttCommandActionOf<'competition'>>(
     competitionId: string,
-    action: MqttCommandActionOf<'competition'>,
-    payload: CommandPayload,
+    action: Action,
+    payload: MqttCommand<Action>,
     expectedLaneIds: readonly string[],
     onPublished?: () => void,
   ): Promise<CommandExecutionResult>;
@@ -42,14 +63,19 @@ export function createDirectorCommandPort(
   directorId: string,
   publishCommand: (options: PublishCommandOptions) => Promise<CommandExecutionResult>,
 ): DirectorCommandPort {
+  const commandBase = (fields: Record<string, unknown>) => ({
+    commandId: crypto.randomUUID(),
+    issuedBy: directorId,
+    issuerId: directorId,
+    issuedAt: new Date().toISOString(),
+    ...fields,
+  });
   return {
-    commandBase: (fields) => ({
-      commandId: crypto.randomUUID(),
-      issuedBy: directorId,
-      issuerId: directorId,
-      issuedAt: new Date().toISOString(),
-      ...fields,
-    }),
+    command: (action, fields) =>
+      MQTT_COMMAND_SCHEMAS[MQTT_COMMAND_ACTIONS[action].schema].parse(commandBase(fields)) as MqttCommand<
+        typeof action
+      >,
+    commandBase,
     publishLaneCommand: (laneId, action, payload, onPublished) =>
       publishCommand({
         action,
