@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { createHash, createPublicKey, verify } from 'node:crypto';
+import { createHash, createPublicKey } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
@@ -8,6 +8,7 @@ import { requireAppointment } from '../../authority-registry.mjs';
 import { hasTable } from '../../ledger/ledger-transaction.mjs';
 import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs';
 import { ApiError, resourceRef, validateRecord } from '../../wire.mjs';
+import { decodeSignature, verifySignature } from '../evidence/signed-statement.mjs';
 
 import { readCollectionPlan, readFiledCollection } from './archive-collection.mjs';
 
@@ -99,11 +100,10 @@ export class ArchivedCollectionSeals {
     if (typeof key === 'string' && typeof paper.signature === 'string') {
       try {
         const publicKey = createPublicKey(key);
-        const sig = Buffer.from(paper.signature, 'base64');
+        const sig = decodeSignature(paper.signature, 'base64', 'exact');
         valid =
           publicKey.asymmetricKeyType === 'ed25519' &&
-          sig.toString('base64') === paper.signature &&
-          verify(null, Buffer.from('saika.archived-collection-seal.v1\n' + digest(statement)), publicKey, sig);
+          verifySignature(Buffer.from('saika.archived-collection-seal.v1\n' + digest(statement)), publicKey, sig);
       } catch {
         valid = false;
       }

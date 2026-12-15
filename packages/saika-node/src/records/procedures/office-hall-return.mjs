@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
-import { createHash, createPublicKey, verify } from 'node:crypto';
+import { createHash, createPublicKey } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 
 import { canonicalWireValue, parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { ApiError, validateRecord } from '../../wire.mjs';
+import { decodeSignature, verifySignature } from '../evidence/signed-statement.mjs';
 
 function digest(bytes) {
   return 'sha256:' + createHash('sha256').update(bytes).digest('hex');
@@ -18,11 +19,10 @@ function signedOriginal(file, ref, type, keyDigest) {
   try {
     const { value, publicKey, signature } = parseWireJson(bytes);
     const der = Buffer.from(publicKey, 'base64url'),
-      raw = Buffer.from(signature, 'base64url');
-    if (der.toString('base64url') !== publicKey || raw.toString('base64url') !== signature || digest(der) !== keyDigest)
-      return null;
+      raw = decodeSignature(signature, 'base64url', 'exact');
+    if (der.toString('base64url') !== publicKey || !raw || digest(der) !== keyDigest) return null;
     const key = createPublicKey({ key: der, type: 'spki', format: 'der' });
-    if (key.asymmetricKeyType !== 'ed25519' || !verify(null, canonicalWireValue(value), key, raw)) return null;
+    if (key.asymmetricKeyType !== 'ed25519' || !verifySignature(canonicalWireValue(value), key, raw)) return null;
     return validateRecord(type, value);
   } catch {
     return null;

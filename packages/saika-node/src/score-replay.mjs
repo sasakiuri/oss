@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { randomUUID, verify } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -10,6 +10,7 @@ import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-dig
 
 import { runCli } from './app/cli.mjs';
 import { localLedgerPath } from './ledger/ledger-location.mjs';
+import { decodeSignature, verifySignature } from './records/evidence/signed-statement.mjs';
 import { waitingFor, fileCaseReview, reviewRequirements } from './records/replay/score-replay-cases.mjs';
 import { reviewDay } from './records/replay/score-replay-day.mjs';
 import {
@@ -77,7 +78,10 @@ export function createReplay(db, archive) {
     cells = new Set();
   check(Array.isArray(archive.plans) && archive.plans.length, 'REPLAY_PLAN_REQUIRED');
   for (const { paper, signature, frames } of archive.plans) {
-    check(verify(null, canonical(paper), key, Buffer.from(signature, 'base64')), 'REPLAY_SIGNATURE_REQUIRED');
+    check(
+      verifySignature(canonical(paper), key, decodeSignature(signature, 'base64', 'lenient')),
+      'REPLAY_SIGNATURE_REQUIRED',
+    );
     check(
       !cells.has(id(paper.cellId)) && !planIds.has(id(paper.planId)) && paper.cellId !== archive.venueId,
       'REPLAY_PLAN_CONFLICT',

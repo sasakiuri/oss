@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // @ts-check
-import { createPrivateKey, createPublicKey, sign, verify } from 'node:crypto';
+import { createPrivateKey, createPublicKey } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
@@ -8,6 +8,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { canonicalWireValue } from '@sasakiuri/saika-protocol/v3/json';
 
 import { ApiError, validateRecord } from '../../wire.mjs';
+import { decodeSignature, encodeSignature, verifySignature } from '../evidence/signed-statement.mjs';
 
 const editionFields = [
   'resultOwner',
@@ -28,14 +29,13 @@ function bytes(kind, value) {
 }
 
 function signRecord(kind, value, key) {
-  return validateRecord(kind, { ...value, signature: sign(null, bytes(kind, value), key).toString('base64url') });
+  return validateRecord(kind, { ...value, signature: encodeSignature(bytes(kind, value), key, 'base64url') });
 }
 
 function verifyRecord(kind, record, key) {
   const { signature, ...value } = validateRecord(kind, record);
-  const raw = Buffer.from(signature, 'base64url');
-  if (raw.toString('base64url') !== signature || !verify(null, bytes(kind, value), key, raw))
-    throw new ApiError(409, 'VENUE_RECORD_SIGNATURE_INVALID');
+  const raw = decodeSignature(signature, 'base64url', 'exact');
+  if (!verifySignature(bytes(kind, value), key, raw)) throw new ApiError(409, 'VENUE_RECORD_SIGNATURE_INVALID');
   return value;
 }
 
@@ -104,8 +104,8 @@ export function readVenueRecordKeys(base, config) {
       const route = byOwner.get(document.routeId);
       if (!route || route.identity.epoch !== document.routeEpoch)
         throw new ApiError(409, 'ARCHIVE_SOURCE_INDEX_AUTHORITY_REQUIRED');
-      const raw = Buffer.from(signature, 'base64');
-      if (raw.toString('base64') !== signature || !verify(null, bytes('ArchivedSourceIndex', document), route.key, raw))
+      const raw = decodeSignature(signature, 'base64', 'exact');
+      if (!verifySignature(bytes('ArchivedSourceIndex', document), route.key, raw))
         throw new ApiError(409, 'ARCHIVE_SOURCE_INDEX_SIGNATURE_INVALID');
     },
     verifyEdition(attestation, record) {

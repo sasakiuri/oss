@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // @ts-check
-import { createHash, createPublicKey, randomUUID, verify } from 'node:crypto';
+import { createHash, createPublicKey, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -9,6 +9,7 @@ import { canonicalWireValue } from '@sasakiuri/saika-protocol/v3/json';
 import { hasTable } from '../../ledger/ledger-transaction.mjs';
 import { createLedgerSection } from '../../ledger/schema.mjs';
 import { ApiError, validateRecord } from '../../wire.mjs';
+import { decodeSignature, verifySignature } from '../evidence/signed-statement.mjs';
 
 import {
   activeEdition,
@@ -192,13 +193,9 @@ export function openSpectatorClock(db, config, base) {
       !Number.isSafeInteger(instant + duration * 1000)
     )
       throw new ApiError(422, 'INVALID_CLOCK_INSTANT');
-    const signature = Buffer.from(input.signature, 'base64');
+    const signature = decodeSignature(input.signature, 'base64', 'exact');
     const data = canonicalWireValue({ format: spectatorClockFormat, statement });
-    if (
-      signature.length !== 64 ||
-      signature.toString('base64') !== input.signature ||
-      !verify(null, data, finish || statement.kind === 'REVIEW_EDITION' ? official : observer, signature)
-    )
+    if (!verifySignature(data, finish || statement.kind === 'REVIEW_EDITION' ? official : observer, signature))
       throw new ApiError(403, 'CLOCK_SIGNATURE_REQUIRED');
     if (statement.kind === 'FILE_EDITION' || statement.kind === 'REVIEW_EDITION')
       return reviewEdition(db, edition, statement, bytes, digest);

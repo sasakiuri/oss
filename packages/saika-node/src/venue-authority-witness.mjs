@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
-import { createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify } from 'node:crypto';
+import { createPrivateKey, createPublicKey, generateKeyPairSync } from 'node:crypto';
 import { closeSync, openSync, readFileSync, statSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
 import { runCli } from './app/cli.mjs';
 import { localLedgerPath } from './ledger/ledger-location.mjs';
+import { decodeSignature, encodeSignature, verifySignature } from './records/evidence/signed-statement.mjs';
 import { encodedKey, fenceStatement, verificationKey } from './venue-sync/venue-authority-fence.mjs';
 import { validateRecord } from './wire.mjs';
 
@@ -54,11 +55,15 @@ export function operateWitness(action, filename, input) {
           throw new Error('The previous authority holder has no verified stop.');
         if (!previous)
           db.prepare('INSERT INTO sessions VALUES(?,?,1)').run(request.sessionKey, JSON.stringify(request));
-        output = { request, signature: sign(null, statement, key).toString('base64') };
+        output = { request, signature: encodeSignature(statement, key, 'base64') };
       } else {
         if (
           !previous ||
-          !verify(null, fenceStatement('stopped', request), processKey, Buffer.from(input.signature, 'base64'))
+          !verifySignature(
+            fenceStatement('stopped', request),
+            processKey,
+            decodeSignature(input.signature, 'base64', 'lenient'),
+          )
         )
           throw new Error('The stop receipt must come from the enrolled process.');
         db.prepare('UPDATE sessions SET active=0 WHERE key=?').run(request.sessionKey);

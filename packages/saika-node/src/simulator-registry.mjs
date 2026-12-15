@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { createPrivateKey, createPublicKey, generateKeyPairSync, randomUUID, sign, verify } from 'node:crypto';
+import { createPrivateKey, createPublicKey, generateKeyPairSync, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -10,6 +10,7 @@ import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-dig
 import { runCli } from './app/cli.mjs';
 import { localLedgerPath } from './ledger/ledger-location.mjs';
 import { createLedgerSection } from './ledger/schema.mjs';
+import { decodeSignature, encodeSignature, verifySignature } from './records/evidence/signed-statement.mjs';
 import { encodedKey, verificationKey } from './venue-sync/venue-authority-fence.mjs';
 import { ApiError, readCommand, validateRecord } from './wire.mjs';
 
@@ -21,7 +22,7 @@ function requireClaim(ok, code) {
 
 function signMessage(key, message) {
   const body = { format: claimFormat, ...message };
-  return { ...body, signature: sign(null, canonical(body), key).toString('base64') };
+  return { ...body, signature: encodeSignature(canonical(body), key, 'base64') };
 }
 
 function verified(message, key, kind, enrollment) {
@@ -32,7 +33,7 @@ function verified(message, key, kind, enrollment) {
       body.kind === kind &&
       body.enrollment === enrollment &&
       typeof signature === 'string' &&
-      verify(null, canonical(body), verificationKey(key), Buffer.from(signature, 'base64')),
+      verifySignature(canonical(body), verificationKey(key), decodeSignature(signature, 'base64', 'lenient')),
     'SIMULATOR_MESSAGE_UNVERIFIED',
   );
   return body;
