@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import type { IResultsBookResultSnapshotSource, ResultsBookProjectedResult } from '@/main/modules/results-books';
 import { SqliteResultsBookSource } from '@/main/modules/results-books/infra/SqliteResultsBookSource';
+import { SqliteEventResultRows } from '@/main/modules/results/infra/SqliteEventResultRows';
 import type { ResultScope } from '@/shared/ipc/contracts';
 
 import { migratedDatabase, seedChampionship, seedEvent, seedParticipant } from '../../../../helpers/database';
@@ -143,7 +144,8 @@ describe('Results Book source', () => {
   }
 
   it('composes the book from the events in order, their result scopes, entries and start lists', () => {
-    const source = new SqliteResultsBookSource(championshipDatabase(), snapshots);
+    const db = championshipDatabase();
+    const source = new SqliteResultsBookSource(db, new SqliteEventResultRows(db), snapshots);
 
     const built = source.build(CHAMPIONSHIP_ID, [], []);
 
@@ -316,7 +318,8 @@ describe('Results Book source', () => {
   });
 
   it('offers the ranked, unclassified results of every scope with filed results as record candidates', () => {
-    const source = new SqliteResultsBookSource(championshipDatabase(), snapshots);
+    const db = championshipDatabase();
+    const source = new SqliteResultsBookSource(db, new SqliteEventResultRows(db), snapshots);
 
     expect(source.eligibleRecordResults(CHAMPIONSHIP_ID)).toEqual([
       {

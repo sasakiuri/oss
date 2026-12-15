@@ -7,28 +7,33 @@ import {
   type CompletedReserveTransfer,
   type IReserveTransferRepository,
 } from '@/main/modules/reserve-lane-transfers';
+import type { EventResultLink, IEventResultRows } from '@/main/modules/results';
 import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
 
 import { vistaResultScope } from './directorVistaDefinition';
 import type { VistaProjectionReaders } from './VistaSnapshotProjector';
 import type { SavedSource, VistaOperations } from './VistaSourceModel';
-import type { IVistaSourceStore, VistaLinkedResult, VistaParticipantRecord } from './VistaSourceStore';
+import type { IVistaSourceStore, VistaParticipantRecord } from './VistaSourceStore';
 
-/** The Final and reserve transfer history a Vista snapshot shows and an archive freezes. */
-export interface VistaOperationSources {
+/**
+ * The records of other modules a Vista subject is shown with: the Final and reserve transfer history a snapshot
+ * shows and an archive freezes, and the results its event filed.
+ */
+export interface VistaRecordSources {
   readonly finalOperations: Pick<
     IFinalOperationRepository,
     'findLatestRunByCompetition' | 'findShootOffShotsByRun' | 'findEntriesByRun'
   >;
   readonly finalControls: Pick<IFinalControlRepository, 'findByCompetition'>;
   readonly reserveTransfers: Pick<IReserveTransferRepository, 'list' | 'entries' | 'activationRevision'>;
+  readonly results: Pick<IEventResultRows, 'links' | 'relay'>;
 }
 
 /** The Director records a saved Vista subject is shown with: shots, Final and transfer operations, and results. */
 export class VistaSourceHistory implements VistaProjectionReaders {
   constructor(
     private readonly store: IVistaSourceStore,
-    private readonly operationSources: VistaOperationSources,
+    private readonly sources: VistaRecordSources,
     readonly registry: CompetitionTypeRegistry,
     private readonly journal: ICompetitionShotJournal,
     readonly now: () => number,
@@ -58,9 +63,14 @@ export class VistaSourceHistory implements VistaProjectionReaders {
     });
   }
 
-  resultLinks(source: SavedSource): VistaLinkedResult[] {
+  resultLinks(source: SavedSource): EventResultLink[] {
     if (!source.eventId) return [];
-    return this.store.resultLinks(source.eventId, vistaResultScope(source.competition.competitionTypeId));
+    return this.sources.results.links(source.eventId, vistaResultScope(source.competition.competitionTypeId));
+  }
+
+  /** The relay of a result the competition produced for the event, if any. */
+  resultRelay(eventId: string, competitionId: string): number | undefined {
+    return this.sources.results.relay(eventId, competitionId);
   }
 
   participant(id: string): VistaParticipantRecord | null {
@@ -68,26 +78,24 @@ export class VistaSourceHistory implements VistaProjectionReaders {
   }
 
   operations(competitionId: string): VistaOperations {
-    const finals = this.operationSources.finalOperations;
+    const finals = this.sources.finalOperations;
     const run = finals.findLatestRunByCompetition(competitionId);
     const shootOffShots = run ? finals.findShootOffShotsByRun(run.id) : [];
     const finalEntries = run ? finals.findEntriesByRun(run.id) : [];
     return {
       completedTransfers: this.completedTransfers(competitionId),
-      decisions: this.operationSources.finalControls
-        .findByCompetition(competitionId)
-        .filter((decision) => !decision.voided),
+      decisions: this.sources.finalControls.findByCompetition(competitionId).filter((decision) => !decision.voided),
       shootOff: run ? projectFinalOperation(run, finalEntries, shootOffShots).shootOff : null,
       shootOffShots,
     };
   }
 
   completedTransfers(competitionId: string): CompletedReserveTransfer[] {
-    return completedReserveTransfers(this.operationSources.reserveTransfers, competitionId);
+    return completedReserveTransfers(this.sources.reserveTransfers, competitionId);
   }
 
   /** Changes when a reserve transfer's target becomes active. */
   transferRevision(): number {
-    return this.operationSources.reserveTransfers.activationRevision();
+    return this.sources.reserveTransfers.activationRevision();
   }
 }

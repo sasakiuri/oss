@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: MIT
-import type { ResultScope } from '@/shared/ipc/contracts';
-
 import type { SavedSource } from './VistaSourceModel';
 
 export interface VistaSourceRow {
@@ -20,14 +18,6 @@ export interface VistaParticipantRecord {
   entry_status: string;
 }
 
-export interface VistaLinkedResult {
-  id: string;
-  participant_id: string;
-  source_competition_id: string | null;
-  source_lane_id: string | null;
-  relay_number: number;
-}
-
 /** Saved Vista subjects and the Director records a Vista snapshot reads. */
 export interface IVistaSourceStore {
   /** Runs the operation in one database transaction. */
@@ -42,9 +32,5 @@ export interface IVistaSourceStore {
   saveSnapshot(id: string, snapshotJson: string, revision: number): void;
   participant(id: string): VistaParticipantRecord | null;
   eventLabels(eventId: string): { name: string; championship: string } | undefined;
-  /** The relay of a result the competition produced for the event, if any. */
-  resultRelay(eventId: string, competitionId: string): { relay_number: number } | undefined;
   eventType(eventId: string): { event_type: string } | undefined;
-  /** The results the event filed in the scope's result list. */
-  resultLinks(eventId: string, scope: ResultScope): VistaLinkedResult[];
 }
