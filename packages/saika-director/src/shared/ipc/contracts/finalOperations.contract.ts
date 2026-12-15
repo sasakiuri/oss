@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
+import { AcknowledgedRequirementIdsSchema } from './mqtt.contract';
 import { uuidSchema } from './primitives.schema';
 
 const commandTarget = z.object({
@@ -184,14 +185,17 @@ const confirmStep = z.object({
   recordedAt: z.string().datetime().optional(),
 });
 
-const recordExecution = z.object({
+const executeStep = z.object({
   runId: uuidSchema,
   confirmationEntryId: uuidSchema,
-  status: z.enum(['DONE', 'ERROR', 'TIMEOUT']),
-  commandId: uuidSchema.optional(),
-  statement: z.string().trim().min(1).max(2000),
+  acknowledgedRequirementIds: AcknowledgedRequirementIdsSchema,
+  declarationConfirmation: z
+    .object({
+      finalProtestsResolved: z.literal(true),
+      resultProcessConfirmed: z.literal(true),
+    })
+    .optional(),
   officialName: z.string().trim().min(1).max(200),
-  recordedAt: z.string().datetime().optional(),
 });
 
 const skipStep = z.object({
@@ -259,7 +263,7 @@ export type FinalOperationScriptStepDto = z.infer<typeof FinalOperationScriptSte
 export type FinalOperationRunDto = z.infer<typeof run>;
 export type CreateFinalOperationRunPayload = z.infer<typeof createRun>;
 export type ConfirmFinalOperationStepPayload = z.infer<typeof confirmStep>;
-export type RecordFinalOperationExecutionPayload = z.infer<typeof recordExecution>;
+export type ExecuteFinalOperationStepPayload = z.infer<typeof executeStep>;
 export type SkipFinalOperationStepPayload = z.infer<typeof skipStep>;
 export type AbortFinalOperationRunPayload = z.infer<typeof abortRun>;
 export type StartFinalOperationShootOffPayload = z.infer<typeof startShootOff>;
@@ -269,7 +273,7 @@ export const finalOperationsContract = defineContract('finalOperations', {
   getByCompetition: query(z.object({ competitionId: uuidSchema }), queryResponseSchema(run.nullable())),
   create: command(createRun, commandDataResponseSchema(run)),
   confirmStep: command(confirmStep, commandDataResponseSchema(run)),
-  recordExecution: command(recordExecution, commandDataResponseSchema(run)),
+  executeStep: command(executeStep, commandDataResponseSchema(run)),
   skipStep: command(skipStep, commandDataResponseSchema(run)),
   abort: command(abortRun, commandDataResponseSchema(run)),
   startShootOff: command(startShootOff, commandDataResponseSchema(run)),

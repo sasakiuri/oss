@@ -20,7 +20,7 @@ import { toDateTimeLocalValue } from '../shared/common/dateUtils';
 import { toggleSetMember } from '../shared/common/toggleSetMember';
 
 import { readLatestShootOffOutcome } from './finalOperationOutcome';
-import { buildShootOffUnitOptions, executionRecordStatus, isOfficialSelectedTimedTarget } from './finalOperationRules';
+import { buildShootOffUnitOptions, isOfficialSelectedTimedTarget } from './finalOperationRules';
 
 export interface FinalOperationRunOptions {
   readonly competitionId: string;
@@ -166,7 +166,7 @@ export function useFinalOperationRun({
     });
   };
 
-  /** Confirms the step when it awaits confirmation, executes it on Lane and records the execution outcome. */
+  /** Confirms the step when it awaits confirmation, then has main execute it on Lane and record the outcome. */
   const executeCurrentStep = async () => {
     if (!run?.currentStep || !officialName.trim()) return;
     const { step } = run.currentStep;
@@ -201,14 +201,9 @@ export function useFinalOperationRun({
       ) {
         throw new Error('RESULTS ARE FINAL requires an event and both explicit confirmations');
       }
-      const execution = await mqttService.executeFinalScriptStep({
-        competitionId,
+      const executed = await finalOperationsService.executeStep({
         runId: pendingRun.id,
         confirmationEntryId: current.confirmationEntryId,
-        branch: pendingRun.currentBranch,
-        iteration: pendingRun.shootOff?.iteration ?? 0,
-        step: current.step,
-        ...(current.eligibleLaneIds.length > 0 ? { eligibleLaneIds: current.eligibleLaneIds } : {}),
         ...(acknowledgedRequirementIds.length > 0 ? { acknowledgedRequirementIds } : {}),
         ...(current.step.effect.type === 'DECLARE_RESULTS'
           ? {
@@ -218,33 +213,14 @@ export function useFinalOperationRun({
               },
             }
           : {}),
+        officialName: officialName.trim(),
       });
-      if (!execution.success) {
-        const recorded = unwrap(
-          await finalOperationsService.recordExecution({
-            runId: pendingRun.id,
-            confirmationEntryId: current.confirmationEntryId,
-            status: 'ERROR',
-            statement: execution.error.message,
-            officialName: officialName.trim(),
-          }),
-        );
-        applyCommandRun(recorded);
-        throw new Error(execution.error.message);
+      if (!executed.success) {
+        // Main recorded the failed attempt; show it with the error.
+        await load({ background: true });
+        throw new Error(executed.error.message);
       }
-
-      const result = execution.data;
-      const recorded = unwrap(
-        await finalOperationsService.recordExecution({
-          runId: pendingRun.id,
-          confirmationEntryId: current.confirmationEntryId,
-          status: executionRecordStatus(result),
-          ...(result.command ? { commandId: result.command.commandId } : {}),
-          statement: result.statement,
-          officialName: officialName.trim(),
-        }),
-      );
-      applyCommandRun(recorded);
+      applyCommandRun(executed.data);
       setStatement('');
       if (current.step.effect.type === 'DECLARE_RESULTS') {
         setFinalProtestsResolved(false);

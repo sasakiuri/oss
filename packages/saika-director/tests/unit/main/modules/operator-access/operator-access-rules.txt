@@ -101,8 +101,8 @@ finalOperations.abort command WHEN_REQUIRED OPERATE
 finalOperations.closeShootOffRound command WHEN_REQUIRED OPERATE
 finalOperations.confirmStep command WHEN_REQUIRED OPERATE
 finalOperations.create command WHEN_REQUIRED OPERATE
+finalOperations.executeStep command WHEN_REQUIRED OPERATE
 finalOperations.getByCompetition query NONE -
-finalOperations.recordExecution command WHEN_REQUIRED OPERATE
 finalOperations.skipStep command WHEN_REQUIRED OPERATE
 finalOperations.startShootOff command WHEN_REQUIRED OPERATE
 finalPlacementReview.filePlacingReturn command WHEN_REQUIRED OFFICIATE
@@ -147,7 +147,6 @@ mqtt.clearSafetyStop command WHEN_REQUIRED OPERATE
 mqtt.connect command WHEN_REQUIRED ADMIN
 mqtt.createCompetition command WHEN_REQUIRED OPERATE
 mqtt.endSighting command WHEN_REQUIRED OPERATE
-mqtt.executeFinalScriptStep command WHEN_REQUIRED OPERATE
 mqtt.finishCompetition command WHEN_REQUIRED OPERATE
 mqtt.getBrokerConfig query NONE -
 mqtt.getBrokerStatus query NONE -

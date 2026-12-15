@@ -5,8 +5,9 @@ import {
   ISSF_2026_RFPM_FINAL,
   RulePackRegistry,
 } from '@sasakiuri/saika-rules';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
+import { FinalOperationStepExecutionService } from '@/main/modules/final-operations/application/FinalOperationStepExecutionService';
 import {
   FinalOperationService,
   type FinalOperationEntry,
@@ -201,37 +202,18 @@ describe('FinalOperationService', () => {
     });
     expect(confirmed.currentStep?.status).toBe('AWAITING_EXECUTION');
     const confirmationEntryId = confirmed.currentStep!.confirmationEntryId!;
-    const authorizedExecution = {
+    expect(service.requireExecutableStep(run.id, confirmationEntryId)).toEqual({
       competitionId,
-      runId: run.id,
-      confirmationEntryId,
-      branch: 'MAIN' as const,
+      eventId: null,
+      branch: 'MAIN',
       iteration: 0,
       step: confirmed.currentStep!.step,
-      eligibleLaneIds: [] as string[],
-    };
-    expect(() => service.assertExecutionAuthorized(authorizedExecution)).not.toThrow();
-    expect(() =>
-      service.assertExecutionAuthorized({
-        ...authorizedExecution,
-        competitionId: '99999999-9999-4999-8999-999999999999',
-      }),
-    ).toThrow('does not belong to competition');
-    expect(() => service.assertExecutionAuthorized({ ...authorizedExecution, branch: 'SHOOT_OFF' })).toThrow(
-      'branch or iteration does not match',
+      eligibleLaneIds: [],
+      confirmedBy: 'CRO A',
+    });
+    expect(() => service.requireExecutableStep(run.id, '99999999-9999-4999-8999-999999999999')).toThrow(
+      'is not the current executable Final step',
     );
-    expect(() =>
-      service.assertExecutionAuthorized({
-        ...authorizedExecution,
-        step: { ...authorizedExecution.step, text: 'START' },
-      }),
-    ).toThrow('does not match the confirmed snapshot');
-    expect(() =>
-      service.assertExecutionAuthorized({
-        ...authorizedExecution,
-        eligibleLaneIds: [laneA],
-      }),
-    ).toThrow('target Lanes do not match');
 
     const failed = service.recordExecution({
       runId: run.id,
@@ -587,5 +569,133 @@ describe('FinalOperationService', () => {
       eliminatedLaneId: laneB,
       shotsPerLane: 5,
     });
+  });
+});
+
+describe('FinalOperationStepExecutionService', () => {
+  function awaitingExecution(eventId?: string) {
+    const { service } = createService();
+    const run = service.create({
+      competitionId,
+      ...(eventId ? { eventId } : {}),
+      competitionTypeId: 'AR60_FINAL',
+      scheduledStartAt: '2026-09-02T03:00:00.000Z',
+      officialName: 'CRO A',
+    });
+    const confirmed = service.confirmStep({ runId: run.id, stepId: run.currentStep!.step.id, officialName: 'Jury A' });
+    const execute = vi.fn();
+    return {
+      service,
+      execute,
+      steps: new FinalOperationStepExecutionService(service, { execute }),
+      runId: run.id,
+      confirmationEntryId: confirmed.currentStep!.confirmationEntryId!,
+      step: confirmed.currentStep!.step,
+    };
+  }
+
+  it('sends the confirmed step as the ledger recorded it and records the outcome', async () => {
+    const { steps, execute, runId, confirmationEntryId, step } = awaitingExecution();
+    execute.mockResolvedValue({
+      success: true,
+      command: { commandId, lanes: [{ status: 'done' }] },
+      statement: 'Lane cue published',
+    });
+
+    const run = await steps.execute({
+      runId,
+      confirmationEntryId,
+      acknowledgedRequirementIds: ['requirement-1'],
+      officialName: 'CRO B',
+    });
+
+    expect(execute).toHaveBeenCalledWith({
+      competitionId,
+      runId,
+      confirmationEntryId,
+      branch: 'MAIN',
+      iteration: 0,
+      step,
+      eligibleLaneIds: [],
+      acknowledgedRequirementIds: ['requirement-1'],
+      declaration: null,
+    });
+    expect(run.steps[0]!.executionAttempts).toEqual([
+      expect.objectContaining({ status: 'DONE', commandId, statement: 'Lane cue published', officialName: 'CRO B' }),
+    ]);
+    expect(run.currentStep?.step.id).not.toBe(step.id);
+  });
+
+  it.each([
+    {
+      name: 'every failed Lane timed out',
+      status: 'TIMEOUT',
+      outcome: { success: false, command: { commandId, lanes: [{ status: 'done' }, { status: 'timeout' }] } },
+      recordedCommandId: commandId,
+    },
+    {
+      name: 'a failed Lane did not time out',
+      status: 'ERROR',
+      outcome: { success: false, command: { commandId, lanes: [{ status: 'timeout' }, { status: 'error' }] } },
+      recordedCommandId: commandId,
+    },
+    {
+      name: 'no Lane command failed',
+      status: 'TIMEOUT',
+      outcome: { success: false, command: null },
+      recordedCommandId: null,
+    },
+  ])('records $status when $name', async ({ status, outcome, recordedCommandId }) => {
+    const { steps, execute, runId, confirmationEntryId } = awaitingExecution();
+    execute.mockResolvedValue({ ...outcome, statement: 'Lane outcome' });
+
+    const run = await steps.execute({ runId, confirmationEntryId, officialName: 'CRO A' });
+
+    expect(run.currentStep?.status).toBe('AWAITING_EXECUTION');
+    expect(run.currentStep?.executionAttempts).toEqual([
+      expect.objectContaining({ status, commandId: recordedCommandId, statement: 'Lane outcome' }),
+    ]);
+  });
+
+  it('records a failure to send the step as an ERROR attempt before reporting it', async () => {
+    const { service, steps, execute, runId, confirmationEntryId } = awaitingExecution();
+    execute.mockRejectedValue(new Error('Lane broker is offline'));
+
+    await expect(steps.execute({ runId, confirmationEntryId, officialName: 'CRO A' })).rejects.toThrow(
+      /^Lane broker is offline$/,
+    );
+    expect(service.getByCompetition(competitionId)?.currentStep?.executionAttempts).toEqual([
+      expect.objectContaining({ status: 'ERROR', commandId: null, statement: 'Lane broker is offline' }),
+    ]);
+  });
+
+  it('refuses a confirmation that is not awaiting execution without recording an attempt', async () => {
+    const { service, steps, execute, runId } = awaitingExecution();
+
+    await expect(
+      steps.execute({ runId, confirmationEntryId: '99999999-9999-4999-8999-999999999999', officialName: 'CRO A' }),
+    ).rejects.toThrow('Confirmation 99999999-9999-4999-8999-999999999999 is not the current executable Final step');
+    expect(execute).not.toHaveBeenCalled();
+    expect(service.getByCompetition(competitionId)?.currentStep?.executionAttempts).toEqual([]);
+  });
+
+  it('records declaration confirmations on a step that declares nothing as an ERROR attempt', async () => {
+    const { service, steps, execute, runId, confirmationEntryId } = awaitingExecution();
+
+    await expect(
+      steps.execute({
+        runId,
+        confirmationEntryId,
+        declarationConfirmation: { finalProtestsResolved: true, resultProcessConfirmed: true },
+        officialName: 'CRO A',
+      }),
+    ).rejects.toThrow('Declaration confirmations are only valid for RESULTS ARE FINAL');
+    expect(execute).not.toHaveBeenCalled();
+    expect(service.getByCompetition(competitionId)?.currentStep?.executionAttempts).toEqual([
+      expect.objectContaining({
+        status: 'ERROR',
+        statement: 'Declaration confirmations are only valid for RESULTS ARE FINAL',
+      }),
+    ]);
   });
 });

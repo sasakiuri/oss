@@ -3,7 +3,7 @@ import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { FinalOperationPanel } from '@/renderer/presentation/features/final-operations/FinalOperationPanel';
-import { finalOperationsService, mqttService } from '@/renderer/services';
+import { finalOperationsService } from '@/renderer/services';
 import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
 import {
   COMPETITION_ID,
@@ -15,7 +15,6 @@ import {
   LANE_E,
   LANE_F,
   RUN_ID,
-  executed,
   finalRun,
   laneSnapshot,
   roundClosedEntry,
@@ -28,8 +27,7 @@ import {
 vi.mock('@/renderer/services', async () =>
   (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
 );
-const { getByCompetition, startShootOff, closeShootOffRound, recordExecution } = vi.mocked(finalOperationsService);
-const { executeFinalScriptStep } = vi.mocked(mqttService);
+const { getByCompetition, startShootOff, closeShootOffRound, executeStep } = vi.mocked(finalOperationsService);
 
 const checkpoint = scriptStep({
   id: 'checkpoint-10',
@@ -198,7 +196,7 @@ describe('FinalOperationPanel shoot-off branch', () => {
     expect(screen.queryByText('Shoot-off branch (only when the low score is tied)')).not.toBeInTheDocument();
   });
 
-  it('executes shoot-off steps in the shoot-off branch and iteration', async () => {
+  it('executes the shoot-off step main has awaiting execution', async () => {
     const load = scriptStep({
       id: 'so-load',
       text: 'Shoot-off LOAD',
@@ -208,21 +206,17 @@ describe('FinalOperationPanel shoot-off branch', () => {
     getByCompetition.mockResolvedValue(
       ok(finalRun(awaiting, { currentBranch: 'SHOOT_OFF', shootOff: shootOff({ iteration: 3 }) })),
     );
-    executeFinalScriptStep.mockResolvedValue(executed());
-    recordExecution.mockResolvedValue(fail('Stop here'));
+    executeStep.mockResolvedValue(fail('Stop here'));
     renderPanel();
     await screen.findByText('Shoot-off LOAD');
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry execution' }));
 
     await screen.findByText('Stop here');
-    expect(executeFinalScriptStep).toHaveBeenCalledWith({
-      competitionId: COMPETITION_ID,
+    expect(executeStep).toHaveBeenCalledWith({
       runId: RUN_ID,
       confirmationEntryId: CONFIRMATION_ID,
-      branch: 'SHOOT_OFF',
-      iteration: 3,
-      step: load,
+      officialName: 'Jury Chair',
     });
   });
 });
