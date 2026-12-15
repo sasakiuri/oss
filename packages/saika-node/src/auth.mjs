@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+
 import { authorityPayloadDigest } from './procedure-validation.mjs';
 import { ApiError, validateRecord } from './wire.mjs';
 

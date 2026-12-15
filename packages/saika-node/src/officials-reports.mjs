@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 import { createHash } from 'node:crypto';
-import { requireReportSpace } from './report-capacity.mjs';
+
 import { requireAppointment } from './authority-registry.mjs';
 import { authorityPayloadDigest, containsScope } from './procedure-validation.mjs';
+import { requireReportSpace } from './report-capacity.mjs';
 import { resolveReportPolicy } from './rule-manifest.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 

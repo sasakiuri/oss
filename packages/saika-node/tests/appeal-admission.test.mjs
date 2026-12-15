@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
 import test from 'node:test';
+
 import { checkAdmissionReview } from '../src/appeal-admission.mjs';
 
 test('ordinary admission binds the filer and every applicable rule to the frozen exhibits', () => {

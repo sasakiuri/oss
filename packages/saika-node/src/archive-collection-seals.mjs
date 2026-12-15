@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MIT
 import { createHash, createPublicKey, verify } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
+
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
-import { requireAppointment } from './authority-registry.mjs';
+
 import { readCollectionPlan, readFiledCollection } from './archive-collection.mjs';
+import { requireAppointment } from './authority-registry.mjs';
 import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 

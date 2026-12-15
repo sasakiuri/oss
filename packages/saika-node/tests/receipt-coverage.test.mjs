@@ -2,15 +2,17 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
-import { CaseStore } from '../src/case-store.mjs';
-import { ReceiptCoverage, coverageReviewPage } from '../src/receipt-coverage.mjs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
+
+import { CaseStore } from '../src/case-store.mjs';
 import { NodeStore } from '../src/node-store.mjs';
 import { authorityPayloadDigest as digest, receiptScopeKey } from '../src/procedure-validation.mjs';
+import { ReceiptCoverage, coverageReviewPage } from '../src/receipt-coverage.mjs';
 
 test('checks registered receipt desks, preserves unknown channels and invalidates an electronic cut after a late filing', (t) => {
   const root = process.env.SAIKA_TEST_WORKDIR ?? fileURLToPath(new URL('../../../.local/', import.meta.url));

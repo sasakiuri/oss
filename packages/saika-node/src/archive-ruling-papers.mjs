@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+
 import { readArchivedIssuedDecision } from './archive-issued-decision.mjs';
 import { BlobStore } from './blob-store.mjs';
 import { citedAtFreeze } from './case-entries.mjs';

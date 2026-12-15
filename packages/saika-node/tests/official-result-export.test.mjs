@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
+
 import { readOfficialResult, registeredExport } from '../src/official-result-export.mjs';
 
 const competitors = ['A', 'B'].map((code) => ({ code, entryId: randomUUID() }));

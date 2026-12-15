@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { createHash } from 'node:crypto';
+
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+
 import { resultGrantDigest } from './auth.mjs';
 import { approvedAction, requireAppointment } from './authority-registry.mjs';
 import {
@@ -9,10 +11,10 @@ import {
   candidateMatchesPublication,
   resultIssueFormats,
 } from './procedure-validation.mjs';
-import { candidateChunks } from './result-candidates.mjs';
-import { checkResultCases, reviewCases } from './result-case-review.mjs';
 import { postingForCertification } from './publication-posting.mjs';
 import { publicationStatusResponse } from './publication-source.mjs';
+import { candidateChunks } from './result-candidates.mjs';
+import { checkResultCases, reviewCases } from './result-case-review.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 
 function check(condition, code, status = 409) {

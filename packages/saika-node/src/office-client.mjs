@@ -4,12 +4,14 @@ import { constants } from 'node:fs';
 import { open, readFile } from 'node:fs/promises';
 import { request } from 'node:https';
 import { dirname, resolve } from 'node:path';
+
+import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import {
   checkClientCertificateTime,
   peerCertificateTimeProblem,
   serverIdentityOptions,
 } from '@sasakiuri/saika-protocol/v3-node/tls-identity';
-import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+
 import { validateRecord } from './wire.mjs';
 
 const wireLimit = 256 * 1024;

@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: MIT
-import { readClerkAttribution } from '@sasakiuri/saika-protocol/v3/clerk-attribution';
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
-import { checkEnrollment, openOfficeClient, readLocalRecord } from './office-client.mjs';
-import { readCommand, resourceRef, validateRecord } from './wire.mjs';
+
+import { readClerkAttribution } from '@sasakiuri/saika-protocol/v3/clerk-attribution';
 
 import { reviewFiledTimetable } from './filed-timetable.mjs';
+import { checkEnrollment, openOfficeClient, readLocalRecord } from './office-client.mjs';
 import { measureOriginal, uploadOriginal } from './office-upload.mjs';
+import { readCommand, resourceRef, validateRecord } from './wire.mjs';
 
 function verifyDocument(submitter, caseId, digest) {
   return submitter.exchange('blobs/' + digest + '/cases/' + caseId, { content: 'digest', expectedDigest: digest });

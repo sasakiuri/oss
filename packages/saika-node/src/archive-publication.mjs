@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 import { createHash, createPublicKey } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { isDeepStrictEqual } from 'node:util';
-import { readNativePublicationHead } from './publication-source.mjs';
-import { reviewFiledSelection, reviewFiledOpeningScores } from './archived-selection.mjs';
-import { readQualificationRows, reportLines } from './qualification-table.mjs';
+
+import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+
 import { compareArchivedRules } from './archive-rule-comparison.mjs';
+import { reviewFiledSelection, reviewFiledOpeningScores } from './archived-selection.mjs';
 import { BlobStore } from './blob-store.mjs';
 import {
   authorityPayloadDigest as digest,
@@ -14,7 +14,9 @@ import {
   isAdoptedRuleRef,
   resultIssueFormats,
 } from './procedure-validation.mjs';
+import { readNativePublicationHead } from './publication-source.mjs';
 import { qualificationPolicy } from './qualification-standings.mjs';
+import { readQualificationRows, reportLines } from './qualification-table.mjs';
 import { candidateChunks, rendererFor } from './result-candidates.mjs';
 import { readBundle } from './rule-manifest.mjs';
 import { verifyVenueEdition } from './venue-record-signatures.mjs';

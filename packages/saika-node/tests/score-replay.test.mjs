@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
 import { randomUUID, sign, generateKeyPairSync } from 'node:crypto';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { tmpdir } from 'node:os';
-import { encodedKey } from '../src/venue-authority-fence.mjs';
+
 import { canonicalWireValue as canonical } from '@sasakiuri/saika-protocol/v3/json';
 import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
+
 import { createReplay, replayRequest, readReplay } from '../src/score-replay.mjs';
+import { encodedKey } from '../src/venue-authority-fence.mjs';
 
 function setup(t, external = false) {
   const db = new DatabaseSync(':memory:');

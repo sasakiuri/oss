@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: MIT
 import { isDeepStrictEqual } from 'node:util';
+
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
-import { readWithdrawalStandings } from './archive-publication.mjs';
+
 import { readArchivedIssuedDecision } from './archive-issued-decision.mjs';
+import { readWithdrawalStandings } from './archive-publication.mjs';
+import { reviewFiledReplacement } from './archived-selection.mjs';
 import { BlobStore } from './blob-store.mjs';
+import { citedAtFreeze } from './case-entries.mjs';
+import { containsScope } from './procedure-validation.mjs';
 import { readNativePublicationHead } from './publication-source.mjs';
 import { resolveIssuedProcedure } from './rule-manifest.mjs';
-import { reviewFiledReplacement } from './archived-selection.mjs';
-import { citedAtFreeze } from './case-entries.mjs';
 import { fixedFilingTime, utcInstantKey } from './utc-instant.mjs';
-import { containsScope } from './procedure-validation.mjs';
 import { ApiError, validateRecord } from './wire.mjs';
 
 function requirePaper(ok, code = 'SELECTION_WITHDRAWAL_SOURCE_MISMATCH') {

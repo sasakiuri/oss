@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: MIT
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import Ajv2020 from 'ajv/dist/2020.js';
-import addFormats from 'ajv-formats';
-import schema from '@sasakiuri/saika-protocol/v3/contracts/wire.schema.json' with { type: 'json' };
+
 import operations from '@sasakiuri/saika-protocol/v3/contracts/operation-registry.json' with { type: 'json' };
 import resources from '@sasakiuri/saika-protocol/v3/contracts/resource-registry.json' with { type: 'json' };
-import { procedureInvariants } from './procedure-validation.mjs';
+import schema from '@sasakiuri/saika-protocol/v3/contracts/wire.schema.json' with { type: 'json' };
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+import Ajv2020 from 'ajv/dist/2020.js';
+import addFormats from 'ajv-formats';
+
+import { procedureInvariants } from './procedure-validation.mjs';
 
 export class ApiError extends Error {
   constructor(status, code, message = code) {

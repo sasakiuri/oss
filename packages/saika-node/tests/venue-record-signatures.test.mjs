@@ -4,10 +4,11 @@ import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { readVenueRecordKeys } from '../src/venue-record-signatures.mjs';
+import { fileURLToPath } from 'node:url';
+
 import { authorityPayloadDigest as digest } from '../src/procedure-validation.mjs';
+import { readVenueRecordKeys } from '../src/venue-record-signatures.mjs';
 
 test('issued orders and archived editions bind their issuer, owner generation, register and original manifest', (t) => {
   const root = process.env.SAIKA_TEST_WORKDIR ?? fileURLToPath(new URL('../../../.local/', import.meta.url));

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+
 import { enroll } from '../../src/enrollment.mjs';
 
 export async function verifyOfflineDeskGrants(t, { dir, grant, call, filing, record }) {

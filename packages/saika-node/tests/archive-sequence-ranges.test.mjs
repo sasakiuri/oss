@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
 import test from 'node:test';
+
 import { archiveRecoveryRequest } from '../src/archive-sequence-ranges.mjs';
 
 function request(firstSeq, finalSeq, observed) {

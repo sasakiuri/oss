@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
-import { readClerkAttribution } from '@sasakiuri/saika-protocol/v3/clerk-attribution';
 import { createHash } from 'node:crypto';
+
+import { readClerkAttribution } from '@sasakiuri/saika-protocol/v3/clerk-attribution';
 import { canonicalWireValue, parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { wireDigest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
+
 import { authorizeClerk } from './case-store.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 

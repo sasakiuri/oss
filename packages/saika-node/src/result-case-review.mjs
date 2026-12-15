@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { createHash } from 'node:crypto';
+
 import { applicationConfirmed, hasDecisionClosure } from './case-disposition.mjs';
 import { authorityPayloadDigest as digest, scopesOverlap } from './procedure-validation.mjs';
 import { ApiError } from './wire.mjs';

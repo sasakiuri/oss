@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { isDeepStrictEqual } from 'node:util';
+
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+
 import { citedAtFreeze } from './case-entries.mjs';
 import { containsScope } from './procedure-validation.mjs';
 import { ApiError, validateRecord } from './wire.mjs';

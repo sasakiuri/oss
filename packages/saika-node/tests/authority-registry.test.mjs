@@ -3,11 +3,13 @@ import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
+
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
+
 import { AuthorityRegistry } from '../src/authority-registry.mjs';
+import { BlobStore } from '../src/blob-store.mjs';
 import { authorityPayloadDigest } from '../src/procedure-validation.mjs';
 import { resolvePublicationBasis } from '../src/rule-manifest.mjs';
-import { BlobStore } from '../src/blob-store.mjs';
 
 const now = Date.parse('2026-06-01T12:00:00Z');
 

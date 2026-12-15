@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 import { isDeepStrictEqual } from 'node:util';
+
 import { containsScope, receiptScopeKey } from './procedure-validation.mjs';
-import { ApiError, readCommand } from './wire.mjs';
 import { scheduledChanges } from './scheduled-runs.mjs';
+import { ApiError, readCommand } from './wire.mjs';
 
 export function classifyOrdinaryOfficeFiling(filedAt, heldAt, meetingRecordedAt) {
   if (

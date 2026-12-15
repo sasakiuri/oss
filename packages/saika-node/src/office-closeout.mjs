@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MIT
-import { canonicalWireValue, parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { createPrivateKey, createPublicKey, sign, verify } from 'node:crypto';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+
+import { canonicalWireValue, parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+
 import { inspectMeetDispositions, inspectOfficeCloseout } from './archive.mjs';
 import { readLocalRecord } from './office-client.mjs';
 

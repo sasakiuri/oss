@@ -2,8 +2,10 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID as id } from 'node:crypto';
 import test from 'node:test';
+
 import { authorityPayloadDigest as digest } from '../src/procedure-validation.mjs';
 import { validateRecord } from '../src/wire.mjs';
+
 import { fixtureTime, setup, sample } from './support/deliberation.mjs';
 
 test('assigned officials route a private receipt, replace one ordinary vote, close independently and issue the pinned administrative decision', (t) => {

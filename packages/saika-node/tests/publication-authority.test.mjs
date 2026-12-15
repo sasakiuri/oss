@@ -7,10 +7,12 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+
 import { startNode } from '../src/main.mjs';
 import { openOfficeClient } from '../src/office-client.mjs';
-import { certificates } from './support/certificates.mjs';
 import { registerPublicationSource } from '../src/publication-source.mjs';
+
+import { certificates } from './support/certificates.mjs';
 
 test('the registered publication authority revalidates the live edition and stops serving a replaced source', async (t) => {
   const root = process.env.SAIKA_TEST_WORKDIR ?? fileURLToPath(new URL('../../../.local/', import.meta.url));

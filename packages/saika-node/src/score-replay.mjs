@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: MIT
 import { randomUUID, verify } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { createInterface } from 'node:readline';
 import { join, resolve } from 'node:path';
+import { createInterface } from 'node:readline';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
+
 import { canonicalWireValue as canonical, parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
+
+import { localLedgerPath } from './ledger-location.mjs';
 import { waitingFor, fileCaseReview, reviewRequirements } from './score-replay-cases.mjs';
 import { reviewDay } from './score-replay-day.mjs';
-import { localLedgerPath } from './ledger-location.mjs';
-import { verificationKey } from './venue-authority-fence.mjs';
 import {
   validateExternalSheet,
   changes,
@@ -19,6 +20,7 @@ import {
   sheetStatus,
   openScoreSheet,
 } from './score-replay-sheets.mjs';
+import { verificationKey } from './venue-authority-fence.mjs';
 import { ApiError, problem, readCommand, validateRecord } from './wire.mjs';
 
 // A replay is a private copy of a finite, pre-recorded score archive. Its only

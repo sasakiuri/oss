@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { createHash } from 'node:crypto';
+
 import { EvidenceHolds } from './evidence-holds.mjs';
 import { containsScope } from './procedure-validation.mjs';
 

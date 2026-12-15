@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { isDeepStrictEqual } from 'node:util';
+
 import { containsScope } from './procedure-validation.mjs';
 import { ApiError } from './wire.mjs';
 

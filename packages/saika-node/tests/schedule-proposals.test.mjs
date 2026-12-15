@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
-import test from 'node:test';
-import { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import test from 'node:test';
+
 import { ScheduleProposals } from '../src/schedule-proposals.mjs';
 
 test('a new proposal register has no draft or cross-person records to disclose', () => {

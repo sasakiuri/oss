@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
+
 import { authorityPayloadDigest } from '../../src/procedure-validation.mjs';
 
 export async function verifyAthleteAppointment({

@@ -3,12 +3,14 @@ import { execFile } from 'node:child_process';
 import { createHash, createPublicKey } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual, promisify } from 'node:util';
+
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+
 import { archivedOfficeInventory } from './archive-office-closeout.mjs';
 import { approvedAction, requireAppointment } from './authority-registry.mjs';
-import { authorityPayloadDigest } from './procedure-validation.mjs';
 import { readLocalRecord } from './office-client.mjs';
 import { verifyOfficeCloseout } from './office-closeout.mjs';
+import { authorityPayloadDigest } from './procedure-validation.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 
 const run = promisify(execFile);

@@ -23,27 +23,27 @@ import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+import { wireDigest as transportDigest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
+
 import { checkLedgerFile } from './ledger-format.mjs';
 import { localLedgerPath } from './ledger-location.mjs';
 import { NodeStore } from './node-store.mjs';
 import { authorityPayloadDigest } from './procedure-validation.mjs';
-import { ApiError, problem, validateRecord } from './wire.mjs';
-import { readVenueConfig } from './venue-sync/wire.mjs';
-import { wireDigest as transportDigest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
-import { VenueStore } from './venue-sync/store.mjs';
-import { startVenueSync } from './venue-sync/service.mjs';
-import { openSpectatorClock, readSpectatorRun, spectatorClockFormat, successorTiming } from './spectator-clock.mjs';
-
-import { fileSourceChange, openSourceChanges, readSoloSources, resolveSampleBinding } from './solo-source-changes.mjs';
-
-import { spectatorEditions } from './spectator-rule-editions.mjs';
 import {
   claimFormat,
   enrollSharedSimulator,
   openSimulatorClaims,
   sharedSimulatorSources,
 } from './simulator-registry.mjs';
+import { fileSourceChange, openSourceChanges, readSoloSources, resolveSampleBinding } from './solo-source-changes.mjs';
+import { openSpectatorClock, readSpectatorRun, spectatorClockFormat, successorTiming } from './spectator-clock.mjs';
+import { spectatorEditions } from './spectator-rule-editions.mjs';
+import { startVenueSync } from './venue-sync/service.mjs';
+import { VenueStore } from './venue-sync/store.mjs';
+import { readVenueConfig } from './venue-sync/wire.mjs';
+import { ApiError, problem, validateRecord } from './wire.mjs';
 
 const maxOriginal = 64 * 1024;
 const sourceFormat = 'saika.solo.simulator.v1';

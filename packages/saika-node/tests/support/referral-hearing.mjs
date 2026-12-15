@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
-import { registerFinalsProcedure, issueFinalsDecision, verifyFinalsRemedy } from './finals-appeal.mjs';
-import { issuePanelRuling } from './panel-ruling.mjs';
-import { verifyManualOutcome } from './manual-outcome.mjs';
+
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
+
 import { authorityPayloadDigest as digest } from '../../src/procedure-validation.mjs';
+
+import { registerFinalsProcedure, issueFinalsDecision, verifyFinalsRemedy } from './finals-appeal.mjs';
+import { verifyManualOutcome } from './manual-outcome.mjs';
+import { issuePanelRuling } from './panel-ruling.mjs';
 
 const example = (operation) => structuredClone(fixtures.find((item) => item.operation === operation).value.payload);
 function seal(record, field) {

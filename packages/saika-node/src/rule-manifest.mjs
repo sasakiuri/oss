@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { isDeepStrictEqual } from 'node:util';
-import { checkFeeResolutions, chooseFeePolicy } from './fee-policy-conflict.mjs';
+
 import { effectiveAppointment } from './delegations.mjs';
+import { checkFeeResolutions, chooseFeePolicy } from './fee-policy-conflict.mjs';
 import {
   authorityPayloadDigest,
   containsScope,

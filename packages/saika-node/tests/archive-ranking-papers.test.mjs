@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
+
 import { compareRankingPapers } from '../src/archive-ranking-papers.mjs';
 
 const scopeId = randomUUID(),

@@ -6,6 +6,7 @@ import { copyFile, cp, lstat, mkdir, mkdtemp, readFile, rename, rm, unlink, writ
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+
 import { vendorOfficeProtocol } from './office-sdk.mjs';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));

@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID, X509Certificate } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+
 import { enroll } from '../../src/enrollment.mjs';
 
 export function renewalCertificates(dir) {

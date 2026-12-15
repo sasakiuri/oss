@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { issuePanelRuling } from './panel-ruling.mjs';
+
 import { authorityPayloadDigest as digest } from '../../src/procedure-validation.mjs';
+
+import { issuePanelRuling } from './panel-ruling.mjs';
 
 export async function registerFinalsProcedure({ policy, individual, appointment, secondMember, register, refs, doc }) {
   const jury = {

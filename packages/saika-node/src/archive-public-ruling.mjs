@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 import { isDeepStrictEqual } from 'node:util';
+
+import { readArchivedIssuedDecision } from './archive-issued-decision.mjs';
 import { isAdoptedRuleRef } from './procedure-validation.mjs';
 import { resolveIssuedProcedure } from './rule-manifest.mjs';
-import { readArchivedIssuedDecision } from './archive-issued-decision.mjs';
 
 export function readPublicRuling(db, { workspaceId, meetId }, decisionId) {
   const { decision, status, current } = readArchivedIssuedDecision(db, { workspaceId, meetId }, decisionId);
