@@ -19,6 +19,11 @@ import { PageHeader } from '../shared/layout/PageHeader';
 const choiceNames = { YES: 'Yes', NO: 'No', ABSTAIN: 'Abstain' } as const;
 const choices = ['YES', 'NO', 'ABSTAIN'] as const;
 const deskClass = 'space-y-3 border-t border-vscode-border pt-4';
+/** A new command for the Node; sending the same identity again repeats that command instead of adding one. */
+const commandIdentity = () => ({
+  commandId: crypto.randomUUID(),
+  expiresAt: new Date(Date.now() + 60000).toISOString(),
+});
 
 export function BallotDeskPanel({ onBack }: { onBack: () => void }) {
   const [session, setSession] = useState<BallotSession | null>(null);
@@ -229,6 +234,8 @@ export function BallotDeskPanel({ onBack }: { onBack: () => void }) {
                               unwrapData(
                                 await ballotDeskService.vote({
                                   context: session.context,
+                                  ...commandIdentity(),
+                                  ballotId: crypto.randomUUID(),
                                   pins: view,
                                   choice,
                                   replacesBallotId: view.viewer.myBallot?.ballotId ?? null,
@@ -274,6 +281,7 @@ export function BallotDeskPanel({ onBack }: { onBack: () => void }) {
                                   unwrapData(
                                     await ballotDeskService.close({
                                       context: session.context,
+                                      ...commandIdentity(),
                                       pins: view,
                                       ...(view.viewer.requiresOutstandingReason
                                         ? { outstandingReason: reason.trim() }
