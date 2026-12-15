@@ -39,7 +39,7 @@ import {
   type RangeInterruptionState,
 } from '../domain/RangeInterruptionEntry';
 import { recommendRangeInterruption } from '../domain/RangeInterruptionRecommendationPolicy';
-import { RangeInterruptionScopeLink } from '../domain/RangeInterruptionScopeLink';
+import { assertUniqueCaseScopes, CaseScopeLink } from '@/main/domain/caseScope';
 import { TargetRecoveryAssessment } from '../domain/TargetRecoveryAssessment';
 import { assertCompetitionLinked } from './qualificationRecoveryPreconditions';
 import { toRangeInterruptionCaseDto } from './RangeInterruptionDto';
@@ -100,7 +100,7 @@ export class RangeInterruptionService {
   }
 
   async create(input: CreateRangeInterruptionCasePayload): Promise<RangeInterruptionCaseDto> {
-    validateUniqueScopes(input.scopes);
+    assertUniqueCaseScopes(input.scopes, 'Range interruption scopes must be unique');
     const { qualificationTimedTargetContext: requestedContext, ...caseInput } = input;
     const interruption = RangeInterruptionCase.create({
       ...caseInput,
@@ -110,7 +110,7 @@ export class RangeInterruptionService {
         : {}),
     });
     const scopes = input.scopes.map((scope) =>
-      RangeInterruptionScopeLink.create({
+      CaseScopeLink.create({
         caseId: interruption.id,
         ...scope,
         linkedBy: input.openedBy,
@@ -136,7 +136,7 @@ export class RangeInterruptionService {
       throw new Error('This scope is already linked to the range interruption');
     }
     this.repository.appendScope(
-      RangeInterruptionScopeLink.create({
+      CaseScopeLink.create({
         caseId: input.caseId,
         ...input.scope,
         linkedBy: input.linkedBy,
@@ -379,11 +379,6 @@ export class RangeInterruptionService {
       ),
     );
   }
-}
-
-function validateUniqueScopes(scopes: readonly CaseScopePayload[]): void {
-  const keys = scopes.map((scope) => `${scope.scopeType}:${scope.scopeId}`);
-  if (new Set(keys).size !== keys.length) throw new Error('Range interruption scopes must be unique');
 }
 
 function validateTransition(type: RangeInterruptionEntryType, state: RangeInterruptionState): void {

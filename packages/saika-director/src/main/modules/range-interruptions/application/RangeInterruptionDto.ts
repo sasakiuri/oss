@@ -17,14 +17,14 @@ import type { RangeInterruptionCase } from '../domain/RangeInterruptionCase';
 import type { RangeInterruptionCommandBatch } from '../domain/RangeInterruptionCommandBatch';
 import { getRangeInterruptionState, type RangeInterruptionEntry } from '../domain/RangeInterruptionEntry';
 import { recommendRangeInterruption } from '../domain/RangeInterruptionRecommendationPolicy';
-import type { RangeInterruptionScopeLink } from '../domain/RangeInterruptionScopeLink';
+import type { CaseScopeLink } from '@/main/domain/caseScope';
 import type { TargetRecoveryAssessment } from '../domain/TargetRecoveryAssessment';
 
 // Maps the interruption ledger records to the IPC DTOs the renderer shows.
 
 export function toRangeInterruptionCaseDto(
   interruption: RangeInterruptionCase,
-  scopes: readonly RangeInterruptionScopeLink[],
+  scopes: readonly CaseScopeLink[],
   entries: readonly RangeInterruptionEntry[],
   targetRecoveryAssessments: readonly TargetRecoveryAssessment[],
   commandBatches: readonly RangeInterruptionCommandBatch[],
@@ -204,7 +204,7 @@ function toTargetRecoveryAssessmentDto(assessment: TargetRecoveryAssessment): Ta
   };
 }
 
-function toScopeDto(scope: RangeInterruptionScopeLink): CaseScopeDto {
+function toScopeDto(scope: CaseScopeLink): CaseScopeDto {
   return {
     id: scope.id,
     caseId: scope.caseId,

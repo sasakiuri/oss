@@ -17,7 +17,6 @@ export * from './domain/QualificationRecoverySettlement';
 export * from './domain/RangeInterruptionRecommendationPolicy';
 export * from './domain/RangeInterruptionCase';
 export * from './domain/RangeInterruptionEntry';
-export * from './domain/RangeInterruptionScopeLink';
 export * from './domain/TargetRecoveryAssessment';
 export * from './domain/RangeInterruptionCommandBatch';
 export * from './rangeInterruptions.module';
