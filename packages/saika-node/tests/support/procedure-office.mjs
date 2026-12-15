@@ -162,15 +162,19 @@ export function procedureOffice(t, { config: changes = {} } = {}) {
     return roleOf(principal.permission).resources.cases.caseDesk(office, principal, caseId);
   }
 
-  /** Uploads `bytes` (made unique when omitted) and returns its digest. */
-  function upload(bytes = Buffer.from('Synthetic office record ' + randomUUID()), owner = principalId) {
+  /** Uploads `bytes` (made unique when omitted) as `mediaType` and returns its digest. */
+  function upload(
+    bytes = Buffer.from('Synthetic office record ' + randomUUID()),
+    owner = principalId,
+    mediaType = 'text/plain',
+  ) {
     const submitter = as('evidence-submitter', {}, owner);
     const file = {
       uploadId: randomUUID(),
       expectedDigest: 'sha256:' + createHash('sha256').update(bytes).digest('hex'),
       expectedSize: String(bytes.length),
     };
-    submit(submitter, 'BeginBlobUpload', { ...file, mediaType: 'text/plain', scope });
+    submit(submitter, 'BeginBlobUpload', { ...file, mediaType, scope });
     office.blobs.put(workspaceId, owner, file.uploadId, 0, bytes.length, bytes);
     submit(submitter, 'CompleteBlobUpload', file);
     return file.expectedDigest;
@@ -290,8 +294,11 @@ export function procedureOffice(t, { config: changes = {} } = {}) {
    * Registers the policies and a procedure bundle and confirms the rule edition that pins them.
    * @param {object[]} policies
    * @param {{ appealPolicies?: object[], noticePolicies?: object[], deadlinePolicies?: object[],
-   *   publicationPolicies?: object[] }} [procedures] Defaults: `noticePolicy()` and `appealPolicy()`. An appeal
-   *   policy without an admissibility authority gets the first policy.
+   *   publicationPolicies?: object[], calculationBundleDigest?: string, scoreAuthority?: string }} [procedures]
+   *   Defaults: `noticePolicy()` and `appealPolicy()`. An appeal policy without an admissibility authority gets the
+   *   first policy. The rule edition names the rule document as its calculation bundle unless
+   *   `calculationBundleDigest` names another upload of the office principal, and keeps the example's score
+   *   authority unless `scoreAuthority` is given.
    */
   function adopt(
     policies,
@@ -300,6 +307,8 @@ export function procedureOffice(t, { config: changes = {} } = {}) {
       noticePolicies = [noticePolicy()],
       deadlinePolicies = [],
       publicationPolicies = [],
+      calculationBundleDigest = ruleDigest,
+      scoreAuthority,
     } = {},
   ) {
     for (const item of policies)
@@ -341,7 +350,8 @@ export function procedureOffice(t, { config: changes = {} } = {}) {
         .map((item) => ({ policyId: item.policyId, policyRevision: item.policyRevision, policyDigest: digest(item) }))
         .sort((a, b) => (a.policyId < b.policyId ? -1 : 1)),
       procedureBundleDigest: bundle.bundleDigest,
-      calculationBundleDigest: ruleDigest,
+      calculationBundleDigest,
+      ...(scoreAuthority && { scoreAuthority }),
       verifiedByAppointmentIds: [verifier.appointmentId],
     });
     register('ConfirmRuleManifest', { manifest: edition, expectedManifestRevision: '0' }, manifestId, {
