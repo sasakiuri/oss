@@ -1,13 +1,9 @@
-import { ISSF_2026_RULE_PACKS, JRSF_2026_RULE_PACKS, type RulePack } from '@sasakiuri/saika-rules';
-
 import type {
   CompetitionTypeDefinition,
   PhaseStartRequirement,
   PhaseStartRequirements,
 } from '@/shared/competitionTypes';
-import { BP60 } from '@/shared/competitionTypes/definitions/BP60';
-import { BR60S } from '@/shared/competitionTypes/definitions/BR60S';
-import { competitionTypeFromRulePack } from '@/shared/competitionTypes/fromRulePack';
+import { builtinCompetitionTypeDefinitions } from '@/shared/competitionTypes/builtinCompetitionTypes';
 
 export const LANE_COMPETITION_TYPES = [
   'BR60S',
@@ -46,17 +42,14 @@ export const LANE_COMPETITION_TYPES = [
 
 export type SupportedLaneCompetitionType = (typeof LANE_COMPETITION_TYPES)[number];
 
-const RULE_PACKS_BY_EVENT_CODE: ReadonlyMap<string, RulePack> = new Map(
-  [...ISSF_2026_RULE_PACKS, ...JRSF_2026_RULE_PACKS].map((pack) => [pack.eventCode, pack]),
+const builtinDefinitions: ReadonlyMap<string, CompetitionTypeDefinition> = new Map(
+  builtinCompetitionTypeDefinitions().map((definition) => [definition.id, definition]),
 );
 
-/** The Beam qualifications are Director definitions; every other type is its Rule Pack's definition. */
 function definitionOf(competitionType: SupportedLaneCompetitionType): CompetitionTypeDefinition {
-  if (competitionType === 'BR60S') return BR60S;
-  if (competitionType === 'BP60') return BP60;
-  const pack = RULE_PACKS_BY_EVENT_CODE.get(competitionType);
-  if (!pack) throw new Error(`Competition type ${competitionType} has no Rule Pack`);
-  return competitionTypeFromRulePack(pack);
+  const definition = builtinDefinitions.get(competitionType);
+  if (!definition) throw new Error(`Competition type ${competitionType} is not built in`);
+  return definition;
 }
 
 const definitions: Readonly<Record<SupportedLaneCompetitionType, CompetitionTypeDefinition>> = Object.freeze(

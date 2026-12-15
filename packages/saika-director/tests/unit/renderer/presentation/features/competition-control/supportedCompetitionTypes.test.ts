@@ -16,7 +16,12 @@ import {
 } from '@/shared/competitionTypes';
 import { BP60 } from '@/shared/competitionTypes/definitions/BP60';
 import { BR60S } from '@/shared/competitionTypes/definitions/BR60S';
+import { CompetitionTypeRegistry } from '@/shared/competitionTypes/CompetitionTypeRegistry';
 import { competitionTypeFromRulePack } from '@/shared/competitionTypes/fromRulePack';
+import { registerBuiltinCompetitionTypes } from '@/shared/competitionTypes/registerBuiltinCompetitionTypes';
+
+const mainRegistry = new CompetitionTypeRegistry();
+registerBuiltinCompetitionTypes(mainRegistry);
 
 describe('supported Lane competition types', () => {
   it('allows the Rule Pack-backed 10m air qualification events', () => {
@@ -130,13 +135,15 @@ describe('supported Lane competition types', () => {
   });
 
   it.each(LANE_COMPETITION_TYPES.filter((type) => type !== 'BR60S' && type !== 'BP60'))(
-    'defines %s by the one ISSF or JRSF Rule Pack with that event code',
+    'defines %s by the one ISSF or JRSF Rule Pack with that event code, as main registers it',
     (competitionType) => {
       const matching = [...ISSF_2026_RULE_PACKS, ...JRSF_2026_RULE_PACKS].filter(
         (pack) => pack.eventCode === competitionType,
       );
       expect(matching).toHaveLength(1);
-      expect(getLaneCompetitionDefinition(competitionType)).toEqual(competitionTypeFromRulePack(matching[0]!));
+      const definition = getLaneCompetitionDefinition(competitionType);
+      expect(definition.rulePackIdentity).toEqual(competitionTypeFromRulePack(matching[0]!).rulePackIdentity);
+      expect(definition).toEqual(mainRegistry.get(competitionType));
     },
   );
 });
