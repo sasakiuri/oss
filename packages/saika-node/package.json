@@ -14,7 +14,8 @@
     "verify:office": "node scripts/verify-office.mjs",
     "build": "node -e \"import('./src/main.mjs')\"",
     "test": "node --test tests/*.test.mjs",
-    "lint": "prettier --check src tests",
+    "lint": "eslint . --max-warnings 0 && prettier --check src tests scripts",
+    "fix": "eslint --fix . && prettier --write src tests scripts",
     "archive": "node src/archive.mjs",
     "venue:status": "node src/venue-sync/status.mjs"
   },
@@ -27,7 +28,9 @@
     "ws": "^8.21.3"
   },
   "devDependencies": {
+    "@sasakiuri/eslint-config": "*",
     "@sasakiuri/prettier-config": "*",
+    "eslint": "^9",
     "prettier": "^3.6.2"
   },
   "prettier": "@sasakiuri/prettier-config"

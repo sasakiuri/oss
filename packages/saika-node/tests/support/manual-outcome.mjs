@@ -117,7 +117,7 @@ export async function verifyManualOutcome({
   });
   assert.equal((await send(record())).body.code, 'TARGET_OWNER_MANDATE_REQUIRED');
   saveGrants({ ...assigned, manualOutcomeOwner: owner });
-  const { manualReconciliation, ...delivery } = receipt;
+  const { manualReconciliation: _manualReconciliation, ...delivery } = receipt;
   const received = { ...delivery, resultingRevision: null, status: 'RECEIVED' };
   const receivedRef = await acted(record(received));
   const stored = { ...received, applicationRevision: '2', status: 'STORED' };

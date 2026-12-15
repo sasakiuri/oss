@@ -2300,4 +2300,5 @@ order, comments and type-check directives all change those bytes.
   carry these digests as provenance only. Leave them unchanged unless a change needs it,
   and then state in the commit that new records carry a new digest.
 
-`tests/self-hashed-sources.test.mjs` pins all seven, and Prettier skips them.
+`tests/self-hashed-sources.test.mjs` pins all seven. Prettier (`.prettierignore`) and ESLint
+(`eslint.config.mjs`) skip them.

@@ -263,7 +263,7 @@ test('operator-verified enrollment and revocation', async (t) => {
       assert.equal(verify().principalId, request.principalId);
       assert.equal(verify().personId, request.personId);
       assert.equal(enroll('issue', opts), 'already-issued');
-      const { personId, ...withoutPerson } = request;
+      const { personId: _personId, ...withoutPerson } = request;
       json('issue.json', withoutPerson);
       assert.throws(() => enroll('issue', opts), /different terms/);
       json('issue.json', request);

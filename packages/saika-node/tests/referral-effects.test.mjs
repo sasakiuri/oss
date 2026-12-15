@@ -247,7 +247,7 @@ test('manual outcomes retain their restrictions until the designated owner attes
 });
 test('manual delivery reports retain their revisions and cannot discharge an unapplied effect', (t) => {
   const { decision, receipt, record, confirm, status } = issued(t, { manual: true });
-  const { manualReconciliation, ...base } = receipt;
+  const { manualReconciliation: _manualReconciliation, ...base } = receipt;
   const second = record({ ...receipt, effectId: decision.proposal.effects[1].effectId });
   let revision = 0;
   for (const state of ['UNKNOWN', 'RECEIVED', 'STORED', 'REJECTED', 'NOT_APPLICABLE']) {
