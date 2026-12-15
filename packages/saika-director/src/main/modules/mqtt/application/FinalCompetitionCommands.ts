@@ -7,7 +7,7 @@ import {
 } from '@sasakiuri/saika-protocol/commands';
 import { MalfunctionFiringEvidenceSchema } from '@sasakiuri/saika-protocol/MalfunctionFiring';
 
-import type { CompetitionStateRegistry } from './CompetitionStateRegistry';
+import { roundTypeOf, type CompetitionStateRegistry } from './CompetitionStateRegistry';
 import type { DirectorCommandPort } from './DirectorCommandPort';
 import type { CommandExecutionResult, ShootOffTiming } from './DirectorMqttTypes';
 import { earliestTimedTargetLoadMs, lanesWithActiveTimedTarget } from './TimedTargetCommands';
@@ -70,7 +70,7 @@ export class FinalCompetitionCommands {
     afterShot,
   }: RetireFinalistInput): Promise<CommandExecutionResult> {
     const competition = this.context.requireCompetitionPhase(competitionId, 'MATCH', 'retire a finalist');
-    if (competition.roundName !== 'Final') throw new Error('Only a Final competitor can be retired');
+    if (roundTypeOf(competition) !== 'Final') throw new Error('Only a Final competitor can be retired');
     this.context.requireCompetitionLane(competitionId, laneId);
     const command = RetireFinalistCommandSchema.parse(this.commands.commandBase({ checkpointId, rank, afterShot }));
     return this.commands.publishCompetitionLaneCommand(competitionId, laneId, 'retire-finalist', command);
@@ -85,7 +85,7 @@ export class FinalCompetitionCommands {
     eligibleLaneIds,
   }: StartShootOffInput): Promise<CommandExecutionResult> {
     const state = this.context.requireCompetitionPhase(competitionId, 'MATCH', 'start a Final shoot-off');
-    if (state.roundName !== 'Final') throw new Error('A shoot-off can only be started for a Final');
+    if (roundTypeOf(state) !== 'Final') throw new Error('A shoot-off can only be started for a Final');
     const targetLaneIds = [...new Set(eligibleLaneIds)];
     if (targetLaneIds.length < 2) throw new Error('A shoot-off requires at least two eligible Lanes');
     targetLaneIds.forEach((laneId) => this.context.requireCompetitionLane(competitionId, laneId));
@@ -136,7 +136,7 @@ export class FinalCompetitionCommands {
     eligibleLaneIds,
   }: StopShootOffInput): Promise<CommandExecutionResult> {
     const state = this.context.requireCompetitionPhase(competitionId, 'MATCH', 'stop a Final shoot-off');
-    if (state.roundName !== 'Final') throw new Error('A shoot-off can only be stopped for a Final');
+    if (roundTypeOf(state) !== 'Final') throw new Error('A shoot-off can only be stopped for a Final');
     const targetLaneIds = [...new Set(eligibleLaneIds)];
     if (targetLaneIds.length < 2) throw new Error('A shoot-off requires at least two eligible Lanes');
     targetLaneIds.forEach((laneId) => this.context.requireCompetitionLane(competitionId, laneId));
@@ -146,7 +146,7 @@ export class FinalCompetitionCommands {
 
   getFinalFiringContext({ competitionId, laneId }: CompetitionLaneInput): FinalFiringContext {
     const competition = this.context.requireCompetitionPhase(competitionId, 'MATCH', 'prepare Final recovery firing');
-    if (competition.roundName !== 'Final') throw new Error('Final recovery requires a Final competition');
+    if (roundTypeOf(competition) !== 'Final') throw new Error('Final recovery requires a Final competition');
     this.context.requireCompetitionLane(competitionId, laneId);
     const lane = this.context.getLane(laneId);
     const state = lane?.competitionState;

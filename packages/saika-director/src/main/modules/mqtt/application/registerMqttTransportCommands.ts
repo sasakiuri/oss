@@ -17,6 +17,7 @@ import type { RuntimeOperationGate } from '@/main/shared-infra/operations/Runtim
 import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
 import type { CompetitionStatePayload } from '@sasakiuri/saika-protocol/CompetitionState';
 
+import { roundTypeOf } from './CompetitionStateRegistry';
 import type { DirectorMqttService } from './DirectorMqttService';
 
 interface Dependencies {
@@ -86,7 +87,7 @@ export function registerMqttTransportCommands({
   }): void => {
     const competition = requireCompetition(input.competitionId);
     const definition = competitionTypeRegistry.get(competition.competitionTypeId);
-    if (competition.roundName !== 'Qualification' || definition.config.name !== 'Qualification') {
+    if (roundTypeOf(competition) !== 'Qualification' || definition.config.name !== 'Qualification') {
       throw new Error('Qualification recovery requires a Qualification competition');
     }
     if (definition.timedTarget?.recovery.procedure !== 'QUALIFICATION') {
