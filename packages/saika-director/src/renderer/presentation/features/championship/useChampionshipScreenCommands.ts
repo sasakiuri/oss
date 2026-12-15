@@ -4,7 +4,7 @@ import type { useChampionshipActions } from '@/renderer/presentation/hooks/useCh
 import { useConfirmDialogStore } from '@/renderer/presentation/stores/ui/confirmDialog.store';
 import { useNotificationStore } from '@/renderer/presentation/stores/ui/notifications.store';
 import { operationalArchivesService } from '@/renderer/services';
-import { unwrap } from '@/renderer/services/serviceError';
+import { unwrap, unwrapData } from '@/renderer/services/serviceError';
 import type { EventType } from '@/shared/constants/competition';
 import type {
   ChampionshipDetailDto,
@@ -145,18 +145,13 @@ export function useChampionshipScreenCommands({
       if (!selectedChampionship) return;
       let eventId: string;
       try {
-        const result = await createEvent({ championshipId: selectedChampionship.id, ...data });
         // A success without the new event's id fails like an unsuccessful response.
-        if (!result.success || !result.data) {
-          addNotification(
-            'error',
-            failureMessage(result.success ? undefined : result.error, 'Failed to add the event'),
-          );
-          return;
-        }
+        eventId = unwrapData(
+          await createEvent({ championshipId: selectedChampionship.id, ...data }),
+          'Failed to add the event',
+        );
         hideEventForm();
-        setSelectedEventId(result.data);
-        eventId = result.data;
+        setSelectedEventId(eventId);
       } catch (error) {
         addNotification('error', failureMessage(error, 'Failed to add the event'));
         return;
@@ -164,9 +159,13 @@ export function useChampionshipScreenCommands({
       // The event exists by now: a failed load of its entries is reported on its own.
       let loadFailure: string | null;
       try {
-        const responses = await Promise.all([loadParticipants(eventId), loadFiringPointAssignments(eventId)]);
-        const failed = responses.find((response) => !response.success);
-        loadFailure = failed && !failed.success ? failed.error.message : null;
+        const [participantsLoaded, assignmentsLoaded] = await Promise.all([
+          loadParticipants(eventId),
+          loadFiringPointAssignments(eventId),
+        ]);
+        unwrap(participantsLoaded);
+        unwrap(assignmentsLoaded);
+        loadFailure = null;
       } catch (error) {
         loadFailure = error instanceof Error ? error.message : String(error);
       }

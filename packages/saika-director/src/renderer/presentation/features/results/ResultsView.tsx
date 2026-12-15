@@ -20,6 +20,7 @@ import { ResultPublicationPanel } from '../result-publication/ResultPublicationP
 import { ResultVerificationPanel } from '../result-verification/ResultVerificationPanel';
 import { ScoringDecisionPanel } from '../scoring-decisions/ScoringDecisionPanel';
 import { TeamResultsPanel } from '../team-results/TeamResultsPanel';
+import { unwrap } from '@/renderer/services/serviceError';
 
 const logger = Logger.create('ResultsView');
 
@@ -162,12 +163,13 @@ export function ResultsView({ eventId, eventName, round = 'Qualification', readO
   const handlePrint = useCallback(async () => {
     setPrintLoading(true);
     try {
-      const response = await boardService.openResultsListPrint({
-        eventId,
-        eventName,
-        relayNumber: selectedRelay === 'all' ? undefined : selectedRelay,
-      });
-      if (!response.success) throw new Error(response.error.message);
+      unwrap(
+        await boardService.openResultsListPrint({
+          eventId,
+          eventName,
+          relayNumber: selectedRelay === 'all' ? undefined : selectedRelay,
+        }),
+      );
     } catch (err) {
       logger.error('Error opening print window:', err);
       useNotificationStore.getState().addNotification('error', 'Failed to open the print window');

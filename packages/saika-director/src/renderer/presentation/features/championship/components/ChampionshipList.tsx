@@ -7,6 +7,7 @@ import { useChampionshipActions } from '../../../hooks/useChampionshipActions';
 import type { ChampionshipDto } from '@/shared/ipc/contracts';
 import { useConfirmDialogStore } from '@/renderer/presentation/stores/ui/confirmDialog.store';
 import { useNotificationStore } from '@/renderer/presentation/stores/ui/notifications.store';
+import { unwrap } from '@/renderer/services/serviceError';
 
 interface ChampionshipListProps {
   onSelect: (championship: ChampionshipDto) => void;
@@ -29,8 +30,8 @@ export function ChampionshipList({ onSelect, onCreate, onOpenReceiptDesk, onOpen
     const fallback = 'Failed to delete the championship';
     let failure: string | null;
     try {
-      const result = await deleteChampionship(id);
-      failure = result.success ? null : (result.error?.message ?? fallback);
+      unwrap(await deleteChampionship(id), fallback);
+      failure = null;
     } catch (error) {
       failure = error instanceof Error ? error.message : fallback;
     }
