@@ -176,6 +176,19 @@ describe('Final control ledger', () => {
     expect(retire).not.toHaveBeenCalled();
   });
 
+  it('retires a decision once when the retirement is requested twice at once', async () => {
+    const decision = decide();
+    retire.mockResolvedValue({ commandId: COMMAND_A, lanes: [{ laneId: lanes[0]!.laneId, status: 'done' }] });
+
+    await Promise.all([
+      service.retire({ decisionId: decision.id, officialName: 'CRO A' }),
+      service.retire({ decisionId: decision.id, officialName: 'CRO A' }),
+    ]);
+
+    expect(retire).toHaveBeenCalledTimes(1);
+    expect(entryRows(decision.id)).toHaveLength(1);
+  });
+
   it('records nothing when the retirement cannot be sent', async () => {
     const decision = decide();
     retire.mockRejectedValue(new Error('MQTT broker is not connected'));

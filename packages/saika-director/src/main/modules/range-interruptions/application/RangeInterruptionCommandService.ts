@@ -1,3 +1,4 @@
+import { KeyedOperationQueue } from '@/main/shared-infra/operations/KeyedOperationQueue';
 import type { RangeInterruptionCaseDto } from '@/shared/ipc/contracts';
 
 import type {
@@ -36,6 +37,9 @@ const LANE_COMMAND_RULE_REFERENCE = 'ISSF 6.10.9 / 6.11.3';
  * recorded time grant.
  */
 export class RangeInterruptionCommandService {
+  /** Commands of one interruption run one at a time, so a repeated request reads the first outcome. */
+  private readonly operations = new KeyedOperationQueue();
+
   constructor(
     private readonly repository: Pick<
       IRangeInterruptionRepository,
@@ -50,7 +54,19 @@ export class RangeInterruptionCommandService {
   ) {}
 
   /** Commands the interruption's affected Lane and records the acknowledged command as a ledger entry. */
-  async applyLaneCommand(input: ApplyLaneInterruptionCommandInput): Promise<RangeInterruptionCaseDto> {
+  applyLaneCommand(input: ApplyLaneInterruptionCommandInput): Promise<RangeInterruptionCaseDto> {
+    return this.operations.run([input.caseId], () => this.applyLaneCommandNow(input));
+  }
+
+  /**
+   * Commands the intended Lanes that have not acknowledged the operation yet and records every Lane outcome as one
+   * batch. Throws after recording when a Lane still requires a retry.
+   */
+  applyRangeCommand(input: ApplyRangeInterruptionCommandInput): Promise<RangeInterruptionCaseDto> {
+    return this.operations.run([input.caseId], () => this.applyRangeCommandNow(input));
+  }
+
+  private async applyLaneCommandNow(input: ApplyLaneInterruptionCommandInput): Promise<RangeInterruptionCaseDto> {
     const interruption = this.requireCase(input.caseId);
     const laneId = interruption.laneId;
     if (!laneId) throw new Error('This range interruption has no affected Lane');
@@ -82,11 +98,7 @@ export class RangeInterruptionCommandService {
     }
   }
 
-  /**
-   * Commands the intended Lanes that have not acknowledged the operation yet and records every Lane outcome as one
-   * batch. Throws after recording when a Lane still requires a retry.
-   */
-  async applyRangeCommand(input: ApplyRangeInterruptionCommandInput): Promise<RangeInterruptionCaseDto> {
+  private async applyRangeCommandNow(input: ApplyRangeInterruptionCommandInput): Promise<RangeInterruptionCaseDto> {
     const interruption = this.requireCase(input.caseId);
     this.ledger.assertCommandAllowed({ ...input, scope: 'RANGE' });
     const command = this.interruptionCommand(interruption, input.operation);
