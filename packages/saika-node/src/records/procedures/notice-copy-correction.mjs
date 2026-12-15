@@ -5,6 +5,7 @@ import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs';
 import { ApiError } from '../../wire.mjs';
+import { wireDocumentBytes } from '../evidence/blob-store.mjs';
 
 export function verifyCorrectedCopy(notice, decision, previous, readBlob) {
   const { service } = notice;
@@ -29,9 +30,8 @@ export function verifyCorrectedCopy(notice, decision, previous, readBlob) {
       'SUBSTANTIVE_REVIEW_REQUIRED',
       'The corrected copy must reproduce the issued decision. Refer a proposed change to the designated review authority.',
     );
-  const source = readBlob(original.servedContentDigest);
-  if (source.size > 256 * 1024) throw new ApiError(409, 'CORRECTED_COPY_UNREADABLE');
-  const bytes = Buffer.concat([...source.chunks]);
+  const bytes = wireDocumentBytes(readBlob(original.servedContentDigest));
+  if (!bytes) throw new ApiError(409, 'CORRECTED_COPY_UNREADABLE');
   let copy;
   try {
     copy = parseWireJson(bytes);

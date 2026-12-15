@@ -12,16 +12,15 @@ import {
   serverIdentityOptions,
 } from '@sasakiuri/saika-protocol/v3-node/tls-identity';
 
-import { validateRecord } from '../wire.mjs';
+import { validateRecord, wireRecordLimit } from '../wire.mjs';
 
-const wireLimit = 256 * 1024;
 export const officeBlobLimit = 512 * 1024 * 1024;
 
 export async function readLocalRecord(filename) {
   const file = await open(filename, constants.O_RDONLY | constants.O_NONBLOCK);
   try {
     if (!(await file.stat()).isFile()) throw new Error('Expected a local JSON file.');
-    const bytes = Buffer.alloc(wireLimit + 1);
+    const bytes = Buffer.alloc(wireRecordLimit + 1);
     let offset = 0;
     while (offset < bytes.length) {
       const { bytesRead } = await file.read(bytes, offset, bytes.length - offset, offset);
@@ -103,7 +102,7 @@ export async function openOfficeClient(filename) {
       let size = 0;
       for await (const part of res) {
         size += part.length;
-        if (size > (toFile ? Number(expectedSize) : digestOnly ? officeBlobLimit : wireLimit))
+        if (size > (toFile ? Number(expectedSize) : digestOnly ? officeBlobLimit : wireRecordLimit))
           throw new Error('Node response too large.');
         hash?.update(part);
         if (toFile) await writeChunk(part);

@@ -3,7 +3,7 @@ import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { readRulingPapers } from '../../archive-ruling-papers.mjs';
 import { ApiError, validateRecord } from '../../wire.mjs';
-import { verifiedOriginals } from '../evidence/blob-store.mjs';
+import { verifiedOriginals, wireDocumentBytes } from '../evidence/blob-store.mjs';
 
 function coveredDuration(intervals) {
   let covered = 0n;
@@ -114,9 +114,9 @@ export function checkFiledTimeRelief(db, blobs, workspace, owner, current, cut, 
   const byAttempt = new Map();
   for (const digest of documents) {
     if (!verified(workspace, owner, digest, type)) continue;
-    const file = blobs.content(workspace, owner, digest, current.scope, type);
-    if (file.size > 256 * 1024) throw new ApiError(409, 'INTERVAL_PAPER_REVIEW_REQUIRED');
-    const paper = validateRecord('FiledIntervalAccounting', parseWireJson(Buffer.concat([...file.chunks])));
+    const bytes = wireDocumentBytes(blobs.content(workspace, owner, digest, current.scope, type));
+    if (!bytes) throw new ApiError(409, 'INTERVAL_PAPER_REVIEW_REQUIRED');
+    const paper = validateRecord('FiledIntervalAccounting', parseWireJson(bytes));
     if (!selectedAttempts.has(paper.attemptId) || !selectedIntervals.has(paper.intervalId)) continue;
     if (
       BigInt(paper.fromMs) >= BigInt(paper.untilMs) ||

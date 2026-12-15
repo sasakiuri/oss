@@ -13,7 +13,7 @@ import { reviewFiledReplacement } from '../archive/archived-selection.mjs';
 import { citedAtFreeze } from '../cases/case-entries.mjs';
 import { filedReceipt } from '../cases/case-receipts.mjs';
 import { isApplied, isServed, isUnstayed, procedureRecord } from '../cases/procedure-records.mjs';
-import { BlobStore } from '../evidence/blob-store.mjs';
+import { BlobStore, wireDocumentBytes } from '../evidence/blob-store.mjs';
 
 import { fixedFilingTime, utcInstantKey } from './utc-instant.mjs';
 
@@ -74,9 +74,9 @@ export function checkSelectionWithdrawal(db, blobs, workspace, proposal, policy,
       effect.payload.evidenceRefs.some((ref) => ref.kind === 'DOCUMENT' && ref.digest === hash) &&
         citedAtFreeze(db, workspace, receipt, proposal, hash),
     );
-    const blob = blobs.content(workspace, row.owner, hash, receipt.scope);
-    requirePaper(blob.size <= 256 * 1024, 'SELECTION_WITHDRAWAL_PAPER_REQUIRES_MANUAL_REVIEW');
-    return validateRecord(kind, parseWireJson(Buffer.concat([...blob.chunks])));
+    const bytes = wireDocumentBytes(blobs.content(workspace, row.owner, hash, receipt.scope));
+    requirePaper(bytes, 'SELECTION_WITHDRAWAL_PAPER_REQUIRES_MANUAL_REVIEW');
+    return validateRecord(kind, parseWireJson(bytes));
   }
   const original = read('FiledSelectionList', change.originalListDigest),
     revised = read('FiledSelectionList', change.revisedListDigest);

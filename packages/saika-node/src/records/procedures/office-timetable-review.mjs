@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { containsScope, receiptScopeKey } from '../../procedure-validation.mjs';
 import { ApiError, readCommand } from '../../wire.mjs';
 import { filedReceipt } from '../cases/case-receipts.mjs';
+import { wireDocumentBytes } from '../evidence/blob-store.mjs';
 import { scheduledChanges } from '../office/scheduled-runs.mjs';
 
 export function classifyOrdinaryOfficeFiling(filedAt, heldAt, meetingRecordedAt) {
@@ -72,9 +73,9 @@ export function checkOfficeTimetableReview(db, blobs, actor, current, proposal, 
   if (!includesDocument(review.requestDocumentDigest)) throw new ApiError(409, mismatch);
   // The exhibit is read from the case filing that cites it.
   const { owner } = filedReceipt(db, workspaceId, current.caseId);
-  const exhibit = blobs.content(workspaceId, owner, review.requestDocumentDigest, current.scope);
-  if (exhibit.size > 256 * 1024) throw new ApiError(409, mismatch);
-  const submitted = readCommand(Buffer.concat([...exhibit.chunks]));
+  const exhibit = wireDocumentBytes(blobs.content(workspaceId, owner, review.requestDocumentDigest, current.scope));
+  if (!exhibit) throw new ApiError(409, mismatch);
+  const submitted = readCommand(exhibit);
   const original = db
     .prepare('SELECT record,source_command FROM schedule_proposal_filings WHERE workspace=? AND meet=? AND id=?')
     .get(workspaceId, meetId, review.scheduleProposalId);

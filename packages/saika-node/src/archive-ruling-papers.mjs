@@ -5,7 +5,7 @@ import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { readArchivedIssuedDecision } from './records/archive/archive-issued-decision.mjs';
 import { citedAtFreeze } from './records/cases/case-entries.mjs';
 import { filedReceipt } from './records/cases/case-receipts.mjs';
-import { BlobStore, verifiedOriginals } from './records/evidence/blob-store.mjs';
+import { BlobStore, verifiedOriginals, wireDocumentBytes } from './records/evidence/blob-store.mjs';
 import { validateRecord } from './wire.mjs';
 
 export function readRulingPapers(db, identity, decisionId, mediaType, recordType) {
@@ -32,9 +32,9 @@ export function readRulingPapers(db, identity, decisionId, mediaType, recordType
   const papers = [];
   for (const digest of refs) {
     if (!verified(workspaceId, row.owner, digest, mediaType)) continue;
-    const file = requireSource(digest, mediaType);
-    if (file.size > 256 * 1024) throw new Error('Filed paper exceeds the wire record size limit');
-    const paper = validateRecord(recordType, parseWireJson(Buffer.concat([...file.chunks])));
+    const bytes = wireDocumentBytes(requireSource(digest, mediaType));
+    if (!bytes) throw new Error('Filed paper exceeds the wire record size limit');
+    const paper = validateRecord(recordType, parseWireJson(bytes));
     papers.push({ ...paper, documentDigest: digest });
   }
   return { decision, current, requireSource, papers };

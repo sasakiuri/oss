@@ -13,7 +13,7 @@ import { identify } from '../app/auth.mjs';
 import { resourceOf, roleOf } from '../app/roles.mjs';
 import { publicationStatusResponse } from '../publication-source.mjs';
 import { coverageReviewPage } from '../records/office/receipt-coverage.mjs';
-import { ApiError, resourceRef, validateRecord } from '../wire.mjs';
+import { ApiError, resourceRef, validateRecord, wireRecordLimit } from '../wire.mjs';
 
 /**
  * @typedef {import('node:http').IncomingMessage} Request
@@ -127,7 +127,7 @@ export const routes = [
     path: '/commands',
     async handle(ctx) {
       const { req, res, principal, config, store } = ctx;
-      const bytes = await readBody(req, 'application/json', 262144);
+      const bytes = await readBody(req, 'application/json', wireRecordLimit);
       ctx.submitted = { workspaceId: principal.workspaceId, principalId: principal.principalId, bytes };
       return json(res, 200, await store.submitRequest(principal, bytes, () => identify(req, config)));
     },
