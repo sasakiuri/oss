@@ -6,7 +6,6 @@ import type {
   RangeInterruptionCaseDto,
   CaseScopePayload,
   RecordTargetRecoveryAssessmentPayload,
-  RecordRangeCommandBatchPayload,
   RecordQualificationTimedTargetRecoveryDecisionPayload,
 } from '@/shared/ipc/contracts';
 
@@ -28,6 +27,7 @@ import {
 } from '../domain/QualificationTimedTargetRecoveryDecision';
 import { RangeInterruptionCase } from '../domain/RangeInterruptionCase';
 import {
+  pendingRangeCommandLaneIds,
   RangeInterruptionCommandBatch,
   type RangeCommandLaneOutcome,
   type RangeCommandOperation,
@@ -35,12 +35,44 @@ import {
 import {
   getRangeInterruptionState,
   RangeInterruptionEntry,
+  type RangeInterruptionEntryType,
   type RangeInterruptionState,
 } from '../domain/RangeInterruptionEntry';
 import { recommendRangeInterruption } from '../domain/RangeInterruptionRecommendationPolicy';
 import { RangeInterruptionScopeLink } from '../domain/RangeInterruptionScopeLink';
 import { TargetRecoveryAssessment } from '../domain/TargetRecoveryAssessment';
 import { toRangeInterruptionCaseDto } from './RangeInterruptionDto';
+
+/** A Lane STOP, timer resume or MATCH resume that the Lane acknowledged. */
+export interface AppliedLaneCommandEntryInput {
+  readonly caseId: string;
+  readonly type: 'PAUSE_APPLIED' | 'RESUME_APPLIED' | 'MATCH_RESUMED';
+  readonly occurredAt: string;
+  readonly statement: string;
+  readonly officialName: string;
+  readonly ruleReference: string;
+  readonly commandId: string;
+}
+
+/** Every Lane outcome of one range command fan-out. */
+export interface RangeCommandBatchInput {
+  readonly caseId: string;
+  readonly competitionId: string;
+  readonly operation: RangeCommandOperation;
+  readonly targetLaneIds: readonly string[];
+  readonly officialName: string;
+  readonly occurredAt: string;
+  readonly commands: readonly {
+    readonly commandId: string;
+    readonly action: RangeCommandLaneOutcome['action'];
+    readonly lanes: readonly {
+      readonly laneId: string;
+      readonly status: RangeCommandLaneOutcome['status'];
+      readonly error?: { readonly code: string; readonly message: string };
+      readonly acknowledgedAt?: string;
+    }[];
+  }[];
+}
 
 /** Coordinates the independent, append-only interruption ledger and recommendation policy. */
 export class RangeInterruptionService {
@@ -113,7 +145,9 @@ export class RangeInterruptionService {
     return this.getById(input.caseId);
   }
 
-  async appendEntry(input: AppendRangeInterruptionEntryPayload): Promise<RangeInterruptionCaseDto> {
+  async appendEntry(
+    input: AppendRangeInterruptionEntryPayload | AppliedLaneCommandEntryInput,
+  ): Promise<RangeInterruptionCaseDto> {
     const { interruption, state } = this.requireChangeableCase(input.caseId, {
       allowClosed: input.type === 'REOPENED' || input.type === 'VOID',
     });
@@ -239,7 +273,7 @@ export class RangeInterruptionService {
     return this.getById(input.caseId);
   }
 
-  async recordCommandBatch(input: RecordRangeCommandBatchPayload): Promise<RangeInterruptionCaseDto> {
+  async recordCommandBatch(input: RangeCommandBatchInput): Promise<RangeInterruptionCaseDto> {
     const { state } = this.requireChangeableCase(input.caseId);
     const transitionType = transitionForOperation(input.operation);
     validateTransition(transitionType, state);
@@ -255,7 +289,6 @@ export class RangeInterruptionService {
       })),
     );
     const batch = RangeInterruptionCommandBatch.create({
-      id: input.id,
       caseId: input.caseId,
       competitionId: input.competitionId,
       operation: input.operation,
@@ -266,17 +299,7 @@ export class RangeInterruptionService {
     });
 
     const prior = this.repository.findCommandBatchesByCaseIds([input.caseId]).get(input.caseId) ?? [];
-    const related = [...prior, batch].filter(
-      (candidate) =>
-        candidate.operation === batch.operation &&
-        candidate.competitionId === batch.competitionId &&
-        sameSet(candidate.targetLaneIds, batch.targetLaneIds),
-    );
-    const latestOutcomeByLane = new Map<string, RangeCommandLaneOutcome>();
-    for (const candidate of related) {
-      for (const outcome of candidate.outcomes) latestOutcomeByLane.set(outcome.laneId, outcome);
-    }
-    const completed = batch.targetLaneIds.every((laneId) => latestOutcomeByLane.get(laneId)?.status === 'done');
+    const completed = pendingRangeCommandLaneIds([...prior, batch], batch).length === 0;
     const transitionEntry = completed
       ? RangeInterruptionEntry.create({
           caseId: input.caseId,
@@ -349,7 +372,7 @@ function validateUniqueScopes(scopes: readonly CaseScopePayload[]): void {
   if (new Set(keys).size !== keys.length) throw new Error('Range interruption scopes must be unique');
 }
 
-function validateTransition(type: AppendRangeInterruptionEntryPayload['type'], state: RangeInterruptionState): void {
+function validateTransition(type: RangeInterruptionEntryType, state: RangeInterruptionState): void {
   switch (type) {
     case 'PAUSE_APPLIED':
       if (state.status !== 'OPEN') throw new Error('A pause can only be recorded before the interruption ends');
@@ -435,8 +458,4 @@ function unique(values: readonly string[]): string[] {
   const result = [...new Set(values)];
   if (result.length !== values.length) throw new Error('targetLaneIds must be unique');
   return result;
-}
-
-function sameSet(a: readonly string[], b: readonly string[]): boolean {
-  return a.length === b.length && a.every((value) => b.includes(value));
 }

@@ -268,7 +268,9 @@ export function InterruptionDetail({
           saving={saving}
           onCancel={() => onAction(null)}
           onSubmit={(officialName) =>
-            submitAndClose(commands.pauseLane({ competitionId, laneId, interruptionId: interruption.id, officialName }))
+            submitAndClose(
+              commands.applyLaneCommand({ caseId: interruption.id, competitionId, operation: 'PAUSE', officialName }),
+            )
           }
         />
       )}
@@ -282,11 +284,11 @@ export function InterruptionDetail({
           onCancel={() => onAction(null)}
           onSubmit={(officialName) =>
             submitAndClose(
-              commands.pauseRange({
+              commands.applyRangeCommand({
+                caseId: interruption.id,
                 competitionId,
+                operation: 'PAUSE',
                 targetLaneIds: targetRangeLaneIds,
-                commandLaneIds: pendingRangeLaneIds(interruption, 'PAUSE', targetRangeLaneIds),
-                interruptionId: interruption.id,
                 officialName,
               }),
             )
@@ -335,14 +337,7 @@ export function InterruptionDetail({
           onCancel={() => onAction(null)}
           onSubmit={(officialName) =>
             submitAndClose(
-              commands.resumeLane({
-                competitionId,
-                laneId,
-                interruptionId: interruption.id,
-                officialName,
-                authorizedRemainingSeconds,
-                unlimitedSightingShots: latestGrant.unlimitedSightingShots === true,
-              }),
+              commands.applyLaneCommand({ caseId: interruption.id, competitionId, operation: 'RESUME', officialName }),
             )
           }
         />
@@ -361,14 +356,12 @@ export function InterruptionDetail({
             onCancel={() => onAction(null)}
             onSubmit={(officialName) =>
               submitAndClose(
-                commands.resumeRange({
+                commands.applyRangeCommand({
+                  caseId: interruption.id,
                   competitionId,
+                  operation: 'RESUME',
                   targetLaneIds: targetRangeLaneIds,
-                  commandLaneIds: pendingRangeLaneIds(interruption, 'RESUME', targetRangeLaneIds),
-                  interruptionId: interruption.id,
                   officialName,
-                  authorizedRemainingSeconds,
-                  unlimitedSightingShots: latestGrant.unlimitedSightingShots === true,
                 }),
               )
             }
@@ -384,7 +377,12 @@ export function InterruptionDetail({
           onCancel={() => onAction(null)}
           onSubmit={(officialName) =>
             submitAndClose(
-              commands.resumeLaneMatch({ competitionId, laneId, interruptionId: interruption.id, officialName }),
+              commands.applyLaneCommand({
+                caseId: interruption.id,
+                competitionId,
+                operation: 'MATCH_RESUME',
+                officialName,
+              }),
             )
           }
         />
@@ -399,11 +397,11 @@ export function InterruptionDetail({
           onCancel={() => onAction(null)}
           onSubmit={(officialName) =>
             submitAndClose(
-              commands.resumeRangeMatch({
+              commands.applyRangeCommand({
+                caseId: interruption.id,
                 competitionId,
+                operation: 'MATCH_RESUME',
                 targetLaneIds: targetRangeLaneIds,
-                commandLaneIds: pendingRangeLaneIds(interruption, 'MATCH_RESUME', targetRangeLaneIds),
-                interruptionId: interruption.id,
                 officialName,
               }),
             )

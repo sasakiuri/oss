@@ -1,4 +1,5 @@
 export * from './application/InterruptionCompetitionDataGuard';
+export * from './application/RangeInterruptionCommandService';
 export * from './application/RangeInterruptionService';
 export * from './application/QualificationRecoveryExecutionService';
 export * from './application/QualificationRecoverySettlementService';
@@ -6,6 +7,7 @@ export * from './domain/IQualificationRecoveryExecutionRepository';
 export * from './domain/IQualificationRecoveryExecutionTransport';
 export * from './domain/IQualificationRecoverySettlementRepository';
 export * from './domain/IQualificationRecoverySettlementTransport';
+export * from './domain/IRangeInterruptionCommandTransport';
 export * from './domain/IRangeInterruptionRepository';
 export * from './domain/IssfInterruptionPolicy';
 export * from './domain/QualificationTimedTargetInterruptionContext';
