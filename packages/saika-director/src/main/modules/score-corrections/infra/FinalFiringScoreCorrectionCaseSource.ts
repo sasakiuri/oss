@@ -1,4 +1,9 @@
-import { finalRecoveryStatus, type IFinalRecoveryRepository } from '@/main/modules/final-recoveries';
+import {
+  finalRecoveryDecisions,
+  finalRecoveryStatus,
+  isP25FinalEstReplacement,
+  type IFinalRecoveryRepository,
+} from '@/main/modules/final-recoveries';
 import type { IFinalFiringRepository } from '@/main/modules/final-recovery-firing';
 import { type ScoreCorrectionBasis } from '@/main/modules/results';
 
@@ -30,7 +35,10 @@ export class FinalFiringScoreCorrectionCaseSource implements IScoreCorrectionCas
     if (basis.seriesShotCounts[series] !== 5)
       throw new Error('Reconcile the original five-shot Final result series first');
     const offset = basis.seriesShotCounts.slice(0, series).reduce((sum, count) => sum + count, 0);
-    const missingEstShot = firing.finalIncident === 'EST_FAILURE' && value.procedureProfile === 'PISTOL_25M_WOMEN';
+    const missingEstShot = isP25FinalEstReplacement({
+      incidentType: firing.finalIncident,
+      procedureProfile: value.procedureProfile,
+    });
     if (missingEstShot && firing.shotsToFire !== 1)
       throw new Error('A P25 Final EST replacement must contain one shot');
     const start = offset + (firing.remedy === 'COMPLETE_REMAINING_SHOTS' ? firing.recordedShots : 0);
@@ -60,19 +68,13 @@ export class FinalFiringScoreCorrectionCaseSource implements IScoreCorrectionCas
     return this.recoveries.findCasesByEvent(basis.eventId).flatMap((value) => {
       const entries = this.recoveries.findEntries([value.id]).get(value.id) ?? [];
       if (finalRecoveryStatus(entries) !== 'COMPLETED') return [];
-      const ruling = entries.filter((entry) => entry.type === 'JURY_RULING').at(-1);
-      const authorization = entries.filter((entry) => entry.type === 'REMEDY_AUTHORIZED').at(-1);
-      const completion = entries.filter((entry) => entry.type === 'COMPLETED').at(-1);
+      const { ruling, authorization, completion } = finalRecoveryDecisions(entries);
       if (!ruling || !authorization || !completion) return [];
       const runs = this.firings
         .list(value.id)
         .filter(
           (run) =>
-            !(
-              value.incidentType === 'EST_FAILURE' &&
-              value.procedureProfile === 'PISTOL_25M_WOMEN' &&
-              (authorization.shotCount !== 1 || run.request.shotsToFire !== 1)
-            ) &&
+            !(isP25FinalEstReplacement(value) && (authorization.shotCount !== 1 || run.request.shotsToFire !== 1)) &&
             run.request.participantId === basis.participantId &&
             run.request.competitionId === value.competitionId &&
             run.request.authorizationId === authorization.id &&

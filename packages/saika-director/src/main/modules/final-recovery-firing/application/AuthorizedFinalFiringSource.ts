@@ -1,5 +1,11 @@
-import type { IFinalRecoveryRepository } from '@/main/modules/final-recoveries';
-import { finalRecoveryStatus } from '@/main/modules/final-recoveries';
+import {
+  finalRecoveryDecisions,
+  finalRecoveryFiringRemedy,
+  finalRecoveryStatus,
+  is25mFinalProfile,
+  isP25FinalEstReplacement,
+  type IFinalRecoveryRepository,
+} from '@/main/modules/final-recoveries';
 import { MalfunctionFiringRequestSchema } from '@sasakiuri/saika-protocol/MalfunctionFiring';
 
 import type { FinalFiringIntent } from '../domain/IFinalFiringRepository';
@@ -48,7 +54,7 @@ export class AuthorizedFinalFiringSource implements IFinalFiringAuthorizationSou
     if (!value || !value.affectedLaneIds.includes(intent.laneId))
       throw new Error('Recovery case does not cover this Lane');
     if (
-      !['PISTOL_25M_RAPID_FIRE', 'PISTOL_25M_WOMEN'].includes(value.procedureProfile) ||
+      !is25mFinalProfile(value.procedureProfile) ||
       value.phase !== 'MATCH_SERIES' ||
       !['MALFUNCTION', 'EST_FAILURE'].includes(value.incidentType)
     )
@@ -56,16 +62,12 @@ export class AuthorizedFinalFiringSource implements IFinalFiringAuthorizationSou
     const entries = this.recoveries.findEntries([value.id]).get(value.id) ?? [];
     if (!['RECOVERY_AUTHORIZED', 'RESUMED'].includes(finalRecoveryStatus(entries)))
       throw new Error('A current Jury firing authorization is required');
-    const authorization = entries.filter((entry) => entry.type === 'REMEDY_AUTHORIZED').at(-1);
-    const ruling = entries.filter((entry) => entry.type === 'JURY_RULING').at(-1);
-    const expected = value.procedureProfile === 'PISTOL_25M_RAPID_FIRE' ? 'REPEAT_SERIES' : 'COMPLETE_SERIES';
+    const { authorization, ruling } = finalRecoveryDecisions(entries);
     if (
       !authorization ||
       authorization.id !== intent.authorizationId ||
-      authorization.remedy !== expected ||
-      (value.incidentType === 'EST_FAILURE' &&
-        value.procedureProfile === 'PISTOL_25M_WOMEN' &&
-        authorization.shotCount !== 1) ||
+      authorization.remedy !== finalRecoveryFiringRemedy(value.procedureProfile) ||
+      (isP25FinalEstReplacement(value) && authorization.shotCount !== 1) ||
       ruling?.classification !== (value.incidentType === 'MALFUNCTION' ? 'ALLOWABLE_MALFUNCTION' : 'TARGET_MALFUNCTION')
     )
       throw new Error('The latest Jury ruling and authorization do not permit this recovery firing');
