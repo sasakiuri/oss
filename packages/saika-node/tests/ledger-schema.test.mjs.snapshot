@@ -1,0 +1,2193 @@
+exports[`a personal ledger keeps its recorded schema 1`] = `
+index approvals_for_candidate ON candidate_approvals
+CREATE INDEX approvals_for_candidate ON candidate_approvals(workspace,candidate)
+
+index archive_comparison_job ON archived_source_comparisons
+CREATE INDEX archive_comparison_job ON archived_source_comparisons(job)
+
+index authority_delegated_appointment ON authority_registry
+CREATE INDEX authority_delegated_appointment ON authority_registry(workspace,meet,json_extract(record,'$.delegateAppointmentId')) WHERE kind='delegations'
+
+index authority_registry_reader ON authority_registry
+CREATE INDEX authority_registry_reader ON authority_registry(workspace,meet,principal,kind,id)
+
+index blob_owner ON blob_uploads
+CREATE INDEX blob_owner ON blob_uploads(workspace, owner, upload_id)
+
+index candidate_job_queue ON candidate_job_status
+CREATE INDEX candidate_job_queue ON candidate_job_status(state,job)
+
+index case_entry_content ON case_entries
+CREATE INDEX case_entry_content ON case_entries(workspace,record_digest)
+
+index cases_by_clerk ON case_receipts
+CREATE INDEX cases_by_clerk ON case_receipts(workspace, meet_id, owner, case_id)
+
+index expiring_blob ON blob_uploads
+CREATE INDEX expiring_blob ON blob_uploads(expires_ms) WHERE state = 'OPEN'
+
+index fees_by_case ON fee_movements
+CREATE INDEX fees_by_case ON fee_movements(workspace,meet,case_id,id)
+
+index fees_by_currency ON fee_movements
+CREATE INDEX fees_by_currency ON fee_movements(workspace,case_id,currency)
+
+index holds_by_case ON evidence_holds
+CREATE INDEX holds_by_case ON evidence_holds(workspace,meet,case_id,id)
+
+index holds_by_upload ON evidence_hold_items
+CREATE INDEX holds_by_upload ON evidence_hold_items(workspace,upload_id,hold_id)
+
+index meetings_by_minutes ON technical_meetings
+CREATE INDEX meetings_by_minutes ON technical_meetings(workspace,meet,json_extract(record,'$.minutesDigest'))
+
+index meetings_by_recorder ON technical_meetings
+CREATE INDEX meetings_by_recorder ON technical_meetings(workspace,meet,principal,person,id)
+
+index office_roster_edition ON procedure_records
+CREATE UNIQUE INDEX office_roster_edition ON procedure_records(workspace,json_extract(record,'$.meetId'),json_extract(record,'$.eventId'),json_extract(record,'$.teamId'),json_extract(record,'$.resultingRevision'))
+        WHERE kind='office-roster-dispositions' AND json_extract(record,'$.disposition')='APPROVE_PROSPECTIVE_CHANGE'
+
+index pending_archived_inputs ON archived_result_inputs
+CREATE INDEX pending_archived_inputs ON archived_result_inputs(workspace,scope,venue,epoch,register_digest)
+          WHERE resolution IS NULL
+
+index procedure_case_index ON procedure_records
+CREATE INDEX procedure_case_index ON procedure_records(workspace,case_id,kind,id)
+
+index quarantined_archive_sources ON archived_result_inputs
+CREATE INDEX quarantined_archive_sources ON archived_result_inputs(workspace,venue)
+        WHERE decode_problem IS NOT NULL
+
+index receipt_coverage_reader ON receipt_coverages
+CREATE INDEX receipt_coverage_reader ON receipt_coverages(workspace,meet,principal,id)
+
+index receipt_coverage_scope_order ON receipt_coverage_scopes
+CREATE INDEX receipt_coverage_scope_order ON receipt_coverage_scopes(workspace,scope,seq)
+
+index reports_by_author ON officials_reports
+CREATE INDEX reports_by_author ON officials_reports(workspace,meet,principal,person,appointment,generation,id)
+
+index schedule_proposals_by_organizer ON schedule_proposal_filings
+CREATE INDEX schedule_proposals_by_organizer ON schedule_proposal_filings(workspace,meet,principal,person,id)
+
+index sqlite_autoindex_archived_capture_interpretations_1 ON archived_capture_interpretations
+null
+
+index sqlite_autoindex_archived_collection_seals_1 ON archived_collection_seals
+null
+
+index sqlite_autoindex_archived_collection_seals_2 ON archived_collection_seals
+null
+
+index sqlite_autoindex_archived_result_inputs_1 ON archived_result_inputs
+null
+
+index sqlite_autoindex_archived_result_inputs_2 ON archived_result_inputs
+null
+
+index sqlite_autoindex_archived_scope_assignments_1 ON archived_scope_assignments
+null
+
+index sqlite_autoindex_archived_scope_assignments_2 ON archived_scope_assignments
+null
+
+index sqlite_autoindex_archived_scope_holds_1 ON archived_scope_holds
+null
+
+index sqlite_autoindex_archived_scope_holds_2 ON archived_scope_holds
+null
+
+index sqlite_autoindex_archived_scope_holds_3 ON archived_scope_holds
+null
+
+index sqlite_autoindex_archived_source_comparisons_1 ON archived_source_comparisons
+null
+
+index sqlite_autoindex_archived_source_indexes_1 ON archived_source_indexes
+null
+
+index sqlite_autoindex_authority_registry_1 ON authority_registry
+null
+
+index sqlite_autoindex_authority_registry_2 ON authority_registry
+null
+
+index sqlite_autoindex_blob_chunks_1 ON blob_chunks
+null
+
+index sqlite_autoindex_blob_uploads_1 ON blob_uploads
+null
+
+index sqlite_autoindex_candidate_approvals_1 ON candidate_approvals
+null
+
+index sqlite_autoindex_candidate_artifact_chunks_1 ON candidate_artifact_chunks
+null
+
+index sqlite_autoindex_candidate_job_status_1 ON candidate_job_status
+null
+
+index sqlite_autoindex_candidate_reservations_1 ON candidate_reservations
+null
+
+index sqlite_autoindex_candidate_reservations_2 ON candidate_reservations
+null
+
+index sqlite_autoindex_candidate_reservations_3 ON candidate_reservations
+null
+
+index sqlite_autoindex_candidate_reservations_4 ON candidate_reservations
+null
+
+index sqlite_autoindex_candidate_reservations_5 ON candidate_reservations
+null
+
+index sqlite_autoindex_candidate_source_heads_1 ON candidate_source_heads
+null
+
+index sqlite_autoindex_case_entries_1 ON case_entries
+null
+
+index sqlite_autoindex_case_entries_2 ON case_entries
+null
+
+index sqlite_autoindex_case_entries_3 ON case_entries
+null
+
+index sqlite_autoindex_case_receipt_conflicts_1 ON case_receipt_conflicts
+null
+
+index sqlite_autoindex_case_receipts_1 ON case_receipts
+null
+
+index sqlite_autoindex_commands_1 ON commands
+null
+
+index sqlite_autoindex_evidence_hold_items_1 ON evidence_hold_items
+null
+
+index sqlite_autoindex_evidence_holds_1 ON evidence_holds
+null
+
+index sqlite_autoindex_fee_movements_1 ON fee_movements
+null
+
+index sqlite_autoindex_final_certifications_1 ON final_certifications
+null
+
+index sqlite_autoindex_final_certifications_2 ON final_certifications
+null
+
+index sqlite_autoindex_local_receipt_sequence_1 ON local_receipt_sequence
+null
+
+index sqlite_autoindex_meet_closures_1 ON meet_closures
+null
+
+index sqlite_autoindex_officials_reports_1 ON officials_reports
+null
+
+index sqlite_autoindex_procedure_case_changes_1 ON procedure_case_changes
+null
+
+index sqlite_autoindex_procedure_commands_1 ON procedure_commands
+null
+
+index sqlite_autoindex_procedure_records_1 ON procedure_records
+null
+
+index sqlite_autoindex_publication_postings_1 ON publication_postings
+null
+
+index sqlite_autoindex_publication_postings_2 ON publication_postings
+null
+
+index sqlite_autoindex_receipt_coverage_scopes_1 ON receipt_coverage_scopes
+null
+
+index sqlite_autoindex_receipt_coverages_1 ON receipt_coverages
+null
+
+index sqlite_autoindex_report_dispatches_1 ON report_dispatches
+null
+
+index sqlite_autoindex_report_dispatches_2 ON report_dispatches
+null
+
+index sqlite_autoindex_result_candidates_1 ON result_candidates
+null
+
+index sqlite_autoindex_result_publication_outbox_1 ON result_publication_outbox
+null
+
+index sqlite_autoindex_result_publication_series_1 ON result_publication_series
+null
+
+index sqlite_autoindex_schedule_proposal_filings_1 ON schedule_proposal_filings
+null
+
+index sqlite_autoindex_scheduled_run_cancellations_1 ON scheduled_run_cancellations
+null
+
+index sqlite_autoindex_scheduled_run_collections_1 ON scheduled_run_collections
+null
+
+index sqlite_autoindex_scheduled_run_collections_2 ON scheduled_run_collections
+null
+
+index sqlite_autoindex_scheduled_run_postponements_1 ON scheduled_run_postponements
+null
+
+index sqlite_autoindex_scheduled_runs_1 ON scheduled_runs
+null
+
+index sqlite_autoindex_simulator_claim_events_1 ON simulator_claim_events
+null
+
+index sqlite_autoindex_simulator_claim_receipts_1 ON simulator_claim_receipts
+null
+
+index sqlite_autoindex_solo_capture_1 ON solo_capture
+null
+
+index sqlite_autoindex_solo_deliveries_1 ON solo_deliveries
+null
+
+index sqlite_autoindex_solo_source_changes_1 ON solo_source_changes
+null
+
+index sqlite_autoindex_solo_source_changes_2 ON solo_source_changes
+null
+
+index sqlite_autoindex_solo_source_changes_3 ON solo_source_changes
+null
+
+index sqlite_autoindex_solo_source_changes_4 ON solo_source_changes
+null
+
+index sqlite_autoindex_solo_source_changes_5 ON solo_source_changes
+null
+
+index sqlite_autoindex_technical_meetings_1 ON technical_meetings
+null
+
+index sqlite_autoindex_venue_attempt_identities_1 ON venue_attempt_identities
+null
+
+index sqlite_autoindex_venue_attempt_timetables_1 ON venue_attempt_timetables
+null
+
+index sqlite_autoindex_venue_entry_applications_1 ON venue_entry_applications
+null
+
+index sqlite_autoindex_venue_qualification_results_1 ON venue_qualification_results
+null
+
+index sqlite_autoindex_venue_record_keys_1 ON venue_record_keys
+null
+
+index sqlite_autoindex_venue_result_attempts_1 ON venue_result_attempts
+null
+
+index sqlite_autoindex_venue_result_members_1 ON venue_result_members
+null
+
+index sqlite_autoindex_venue_result_submissions_1 ON venue_result_submissions
+null
+
+index sqlite_autoindex_venue_result_versions_1 ON venue_result_versions
+null
+
+index venue_entry_order_history ON venue_entry_applications
+CREATE INDEX venue_entry_order_history ON venue_entry_applications(
+        workspace, json_extract(instruction,'$.input.entryId'),
+        coalesce(json_extract(instruction,'$.priorDecisions[0].decisionId'),decision),
+        coalesce(json_array_length(instruction,'$.priorDecisions'),0) DESC)
+
+index venue_result_epochs ON venue_result_submissions
+CREATE INDEX venue_result_epochs ON venue_result_submissions(workspace,meet,scope,venue,epoch)
+
+index venue_result_heads ON venue_result_submissions
+CREATE INDEX venue_result_heads ON venue_result_submissions(workspace,meet,scope,venue,seq)
+
+index verified_blob_digest ON blob_uploads
+CREATE INDEX verified_blob_digest ON blob_uploads(workspace, owner, expected_digest)
+        WHERE state = 'VERIFIED'
+
+table archived_capture_interpretations ON archived_capture_interpretations
+CREATE TABLE archived_capture_interpretations(
+        job TEXT PRIMARY KEY REFERENCES archived_result_inputs(job),source_event TEXT NOT NULL,
+        previous_interpretation TEXT
+      ) STRICT
+
+table archived_collection_seals ON archived_collection_seals
+CREATE TABLE archived_collection_seals (
+        workspace TEXT NOT NULL, id TEXT NOT NULL, plan TEXT NOT NULL, segment TEXT NOT NULL,
+        venue TEXT NOT NULL, epoch TEXT NOT NULL, scope TEXT NOT NULL, revision INTEGER NOT NULL,
+        record TEXT NOT NULL CHECK(json_valid(record)), source_command BLOB NOT NULL,
+        PRIMARY KEY(workspace,id), UNIQUE(workspace,plan,segment,revision),
+        FOREIGN KEY(workspace,plan) REFERENCES scheduled_run_collections(workspace,plan)
+      ) STRICT
+
+table archived_result_inputs ON archived_result_inputs
+CREATE TABLE archived_result_inputs(
+          job TEXT PRIMARY KEY,command TEXT NOT NULL,workspace TEXT NOT NULL,scope TEXT NOT NULL,
+          venue TEXT NOT NULL,epoch TEXT NOT NULL,register_digest TEXT NOT NULL,recorder TEXT NOT NULL,
+          baseline TEXT,decoder TEXT NOT NULL,meaning TEXT NOT NULL,rows TEXT NOT NULL,source_command BLOB NOT NULL,
+          resolution TEXT UNIQUE,resolution_decoder TEXT,status TEXT,submission TEXT,cancellation BLOB,reviewer TEXT
+        , decode_problem TEXT, equivalence TEXT) STRICT
+
+table archived_scope_assignments ON archived_scope_assignments
+CREATE TABLE archived_scope_assignments(
+        original TEXT PRIMARY KEY REFERENCES archived_scope_holds(job),
+        mapped TEXT NOT NULL UNIQUE REFERENCES archived_result_inputs(job)
+      ) STRICT
+
+table archived_scope_holds ON archived_scope_holds
+CREATE TABLE archived_scope_holds(
+        job TEXT PRIMARY KEY REFERENCES archived_result_inputs(job), workspace TEXT NOT NULL, venue TEXT NOT NULL,
+        epoch TEXT NOT NULL, stream TEXT NOT NULL, seq TEXT NOT NULL, event TEXT NOT NULL, digest TEXT NOT NULL, registers TEXT NOT NULL,
+        UNIQUE(workspace,venue,epoch,event), UNIQUE(workspace,venue,epoch,stream,seq)
+      ) STRICT
+
+table archived_source_comparisons ON archived_source_comparisons
+CREATE TABLE archived_source_comparisons(
+        command TEXT PRIMARY KEY, job TEXT NOT NULL REFERENCES archived_result_inputs(job), comparison TEXT NOT NULL
+      ) STRICT
+
+table archived_source_indexes ON archived_source_indexes
+CREATE TABLE archived_source_indexes(job TEXT PRIMARY KEY REFERENCES archived_result_inputs(job), digest TEXT NOT NULL) STRICT
+
+table authority_registry ON authority_registry
+CREATE TABLE authority_registry (
+        workspace TEXT NOT NULL, meet TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL,
+        version INTEGER NOT NULL CHECK(version >= 0), authority TEXT NOT NULL, principal TEXT NOT NULL,
+        operation TEXT NOT NULL, payload_digest TEXT NOT NULL, recorded_at TEXT NOT NULL,
+        approval TEXT NOT NULL CHECK(json_valid(approval)), record TEXT NOT NULL CHECK(json_valid(record)), source_command BLOB NOT NULL,
+        PRIMARY KEY(workspace,kind,id,version), UNIQUE(workspace,kind,id,payload_digest)
+      ) STRICT
+
+table blob_chunks ON blob_chunks
+CREATE TABLE blob_chunks (
+        workspace TEXT NOT NULL,
+        upload_id TEXT NOT NULL,
+        start_byte INTEGER NOT NULL CHECK(start_byte >= 0),
+        bytes BLOB NOT NULL CHECK(length(bytes) BETWEEN 1 AND 1048576),
+        PRIMARY KEY(workspace, upload_id, start_byte),
+        FOREIGN KEY(workspace, upload_id) REFERENCES blob_uploads(workspace, upload_id)
+      ) STRICT
+
+table blob_uploads ON blob_uploads
+CREATE TABLE blob_uploads (
+        workspace TEXT NOT NULL,
+        upload_id TEXT NOT NULL,
+        owner TEXT NOT NULL,
+        scope TEXT NOT NULL,
+        media_type TEXT NOT NULL,
+        expected_digest TEXT NOT NULL,
+        expected_size INTEGER NOT NULL CHECK(expected_size BETWEEN 0 AND 536870912),
+        accepted_offset INTEGER NOT NULL DEFAULT 0 CHECK(accepted_offset BETWEEN 0 AND expected_size),
+        expires_at TEXT NOT NULL,
+        expires_ms INTEGER NOT NULL,
+        state TEXT NOT NULL DEFAULT 'OPEN' CHECK(state IN ('OPEN','VERIFIED','FAILED','CANCELLED')),
+        PRIMARY KEY(workspace, upload_id)
+      ) STRICT
+
+table candidate_approvals ON candidate_approvals
+CREATE TABLE candidate_approvals(workspace TEXT NOT NULL,scope TEXT NOT NULL,
+        id TEXT NOT NULL, candidate TEXT NOT NULL, record TEXT NOT NULL, command BLOB NOT NULL,
+        PRIMARY KEY(workspace,id)) STRICT
+
+table candidate_artifact_chunks ON candidate_artifact_chunks
+CREATE TABLE candidate_artifact_chunks(
+        job TEXT NOT NULL REFERENCES candidate_reservations(job),ordinal INTEGER NOT NULL,bytes BLOB NOT NULL,
+        PRIMARY KEY(job,ordinal)) STRICT
+
+table candidate_job_status ON candidate_job_status
+CREATE TABLE candidate_job_status(
+        job TEXT PRIMARY KEY REFERENCES candidate_reservations(job),state TEXT NOT NULL,revision INTEGER NOT NULL,
+        attempt INTEGER NOT NULL,problem TEXT,cancellation BLOB) STRICT
+
+table candidate_reservations ON candidate_reservations
+CREATE TABLE candidate_reservations(
+        job TEXT PRIMARY KEY, command TEXT NOT NULL UNIQUE,workspace TEXT NOT NULL,meet TEXT NOT NULL,
+        scope TEXT NOT NULL,scope_digest TEXT NOT NULL,principal TEXT NOT NULL,person TEXT,
+        candidate TEXT NOT NULL,publication TEXT NOT NULL,edition INTEGER NOT NULL,
+        publication_revision TEXT NOT NULL,dependency_revision TEXT NOT NULL,cut TEXT NOT NULL,
+        dependencies TEXT NOT NULL,renderer TEXT NOT NULL,source_command BLOB NOT NULL,
+        UNIQUE(workspace,candidate),UNIQUE(workspace,publication),UNIQUE(workspace,scope,edition)) STRICT
+
+table candidate_source_heads ON candidate_source_heads
+CREATE TABLE candidate_source_heads(
+        workspace TEXT NOT NULL,scope TEXT NOT NULL,purpose TEXT NOT NULL,digest TEXT NOT NULL,
+        revision INTEGER NOT NULL,PRIMARY KEY(workspace,scope,purpose)) STRICT
+
+table case_entries ON case_entries
+CREATE TABLE case_entries (
+          workspace TEXT NOT NULL, case_id TEXT NOT NULL, entry_id TEXT NOT NULL,
+          revision INTEGER NOT NULL CHECK(revision >= 2), case_digest TEXT NOT NULL,
+          operation TEXT NOT NULL CHECK(operation IN ('RecordPartySubmission','RecordExternalDecisionEvidence')),
+          facts_digest TEXT NOT NULL, record_digest TEXT NOT NULL, record_bytes BLOB NOT NULL, source_command BLOB NOT NULL,
+          PRIMARY KEY(workspace,entry_id),
+          UNIQUE(workspace,case_id,revision),
+          UNIQUE(workspace,case_id,operation,facts_digest),
+          FOREIGN KEY(workspace,case_id) REFERENCES case_receipts(workspace,case_id)
+        ) STRICT
+
+table case_receipt_conflicts ON case_receipt_conflicts
+CREATE TABLE case_receipt_conflicts (
+        workspace TEXT NOT NULL, case_id TEXT NOT NULL, receipt_digest TEXT NOT NULL,
+        first_seen_at TEXT NOT NULL, incoming_receipt TEXT NOT NULL CHECK (json_valid(incoming_receipt)), source_command BLOB,
+        PRIMARY KEY (workspace, case_id, receipt_digest),
+        FOREIGN KEY (workspace, case_id) REFERENCES case_receipts (workspace, case_id)
+      ) STRICT
+
+table case_receipts ON case_receipts
+CREATE TABLE case_receipts (
+        workspace TEXT NOT NULL, case_id TEXT NOT NULL, meet_id TEXT NOT NULL, owner TEXT NOT NULL,
+        receipt_digest TEXT NOT NULL, record TEXT NOT NULL CHECK (json_valid(record)), source_command BLOB, recording_clock TEXT CHECK(recording_clock IS NULL OR json_valid(recording_clock)),
+        PRIMARY KEY (workspace, case_id)
+      ) STRICT
+
+table commands ON commands
+CREATE TABLE commands (
+          id TEXT PRIMARY KEY, principal TEXT NOT NULL, digest TEXT NOT NULL, result TEXT NOT NULL
+        ) STRICT
+
+table evidence_hold_items ON evidence_hold_items
+CREATE TABLE evidence_hold_items (
+        workspace TEXT NOT NULL, hold_id TEXT NOT NULL, upload_id TEXT NOT NULL,
+        PRIMARY KEY(workspace,hold_id,upload_id)
+      ) STRICT
+
+table evidence_holds ON evidence_holds
+CREATE TABLE evidence_holds (
+        workspace TEXT NOT NULL, meet TEXT NOT NULL, id TEXT NOT NULL, case_id TEXT NOT NULL,
+        revision INTEGER NOT NULL CHECK(revision IN (1,2)), payload_digest TEXT NOT NULL,
+        record TEXT NOT NULL CHECK(json_valid(record)), source_command BLOB NOT NULL,
+        approval TEXT CHECK(approval IS NULL OR json_valid(approval)),
+        PRIMARY KEY(workspace,id,revision)
+      ) STRICT
+
+table fee_movements ON fee_movements
+CREATE TABLE fee_movements(
+        workspace TEXT NOT NULL, meet TEXT NOT NULL, case_id TEXT NOT NULL, id TEXT NOT NULL,
+        currency TEXT NOT NULL, kind TEXT NOT NULL, minor_units TEXT NOT NULL, payload_digest TEXT NOT NULL,
+        record TEXT NOT NULL CHECK(json_valid(record)), source_command BLOB NOT NULL,
+        PRIMARY KEY(workspace,id), FOREIGN KEY(workspace,case_id) REFERENCES case_receipts(workspace,case_id)
+      ) STRICT
+
+table final_certifications ON final_certifications
+CREATE TABLE final_certifications(workspace TEXT NOT NULL,scope TEXT NOT NULL,id TEXT NOT NULL,
+        job TEXT NOT NULL UNIQUE REFERENCES result_candidates(job),record TEXT NOT NULL,authority TEXT NOT NULL,
+        command BLOB NOT NULL,PRIMARY KEY(workspace,id)) STRICT
+
+table installation ON installation
+CREATE TABLE installation (
+          singleton INTEGER PRIMARY KEY CHECK(singleton = 1), workspace TEXT NOT NULL, meet TEXT NOT NULL
+        ) STRICT
+
+table local_receipt_sequence ON local_receipt_sequence
+CREATE TABLE local_receipt_sequence(seq INTEGER PRIMARY KEY,workspace TEXT NOT NULL,case_id TEXT NOT NULL,
+          UNIQUE(workspace,case_id),FOREIGN KEY(workspace,case_id) REFERENCES case_receipts(workspace,case_id)) STRICT
+
+table meet_closures ON meet_closures
+CREATE TABLE meet_closures(workspace TEXT NOT NULL,meet TEXT NOT NULL,record TEXT NOT NULL CHECK(json_valid(record)),
+        manifest BLOB NOT NULL,approval TEXT NOT NULL CHECK(json_valid(approval)),PRIMARY KEY(workspace,meet)) STRICT
+
+table officials_reports ON officials_reports
+CREATE TABLE officials_reports (
+        workspace TEXT NOT NULL, meet TEXT NOT NULL, id TEXT NOT NULL, principal TEXT NOT NULL,
+        person TEXT NOT NULL, appointment TEXT NOT NULL, generation TEXT NOT NULL, payload_digest TEXT NOT NULL, artifact_digest TEXT NOT NULL,
+        document BLOB NOT NULL, job TEXT NOT NULL, PRIMARY KEY(workspace,id)
+      ) STRICT
+
+table procedure_case_changes ON procedure_case_changes
+CREATE TABLE procedure_case_changes (
+        workspace TEXT NOT NULL, case_id TEXT NOT NULL, revision INTEGER NOT NULL, record TEXT NOT NULL CHECK(json_valid(record)),
+        PRIMARY KEY(workspace,case_id,revision), FOREIGN KEY(workspace,case_id) REFERENCES case_receipts(workspace,case_id)
+      ) STRICT
+
+table procedure_commands ON procedure_commands
+CREATE TABLE procedure_commands (
+        workspace TEXT NOT NULL, case_id TEXT NOT NULL, command_id TEXT NOT NULL, person TEXT NOT NULL, principal TEXT NOT NULL,
+        recorded_at TEXT NOT NULL, source_command BLOB NOT NULL, PRIMARY KEY(workspace,command_id),
+        FOREIGN KEY(workspace,case_id) REFERENCES case_receipts(workspace,case_id)
+      ) STRICT
+
+table procedure_owner ON procedure_owner
+CREATE TABLE procedure_owner (
+    singleton INTEGER PRIMARY KEY CHECK(singleton=1), node TEXT NOT NULL, epoch TEXT NOT NULL
+  ) STRICT
+
+table procedure_records ON procedure_records
+CREATE TABLE procedure_records (
+        workspace TEXT NOT NULL, case_id TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL, version INTEGER NOT NULL,
+        actor TEXT NOT NULL, entered_at TEXT NOT NULL, record TEXT NOT NULL CHECK(json_valid(record)),
+        PRIMARY KEY(workspace,kind,id,version), FOREIGN KEY(workspace,case_id) REFERENCES case_receipts(workspace,case_id)
+      ) STRICT
+
+table publication_postings ON publication_postings
+CREATE TABLE publication_postings(workspace TEXT NOT NULL,scope TEXT NOT NULL,id TEXT NOT NULL,
+        publication TEXT NOT NULL,record TEXT NOT NULL,PRIMARY KEY(workspace,id),UNIQUE(workspace,publication),
+        FOREIGN KEY(workspace,publication) REFERENCES final_certifications(workspace,id)) STRICT
+
+table receipt_coverage_scopes ON receipt_coverage_scopes
+CREATE TABLE receipt_coverage_scopes (
+          seq INTEGER PRIMARY KEY, workspace TEXT NOT NULL, scope TEXT NOT NULL, id TEXT NOT NULL,
+          UNIQUE(workspace,id), FOREIGN KEY(workspace,id) REFERENCES receipt_coverages(workspace,id)) STRICT
+
+table receipt_coverages ON receipt_coverages
+CREATE TABLE receipt_coverages (
+        workspace TEXT NOT NULL,meet TEXT NOT NULL,id TEXT NOT NULL,principal TEXT NOT NULL,
+        record TEXT NOT NULL,registration TEXT NOT NULL,approval TEXT NOT NULL,recorded_at TEXT NOT NULL,
+        source_command BLOB NOT NULL, PRIMARY KEY(workspace,id)) STRICT
+
+table report_dispatches ON report_dispatches
+CREATE TABLE report_dispatches (
+        workspace TEXT NOT NULL, id TEXT NOT NULL, report TEXT NOT NULL, payload_digest TEXT NOT NULL, record TEXT NOT NULL,
+        PRIMARY KEY(workspace,id), UNIQUE(workspace,report,payload_digest),
+        FOREIGN KEY(workspace,report) REFERENCES officials_reports(workspace,id)
+      ) STRICT
+
+table result_candidates ON result_candidates
+CREATE TABLE result_candidates(
+        job TEXT PRIMARY KEY REFERENCES candidate_reservations(job),record TEXT NOT NULL) STRICT
+
+table result_publication_outbox ON result_publication_outbox
+CREATE TABLE result_publication_outbox(workspace TEXT NOT NULL,scope TEXT NOT NULL,
+        revision INTEGER NOT NULL,head TEXT NOT NULL,state TEXT NOT NULL,cause TEXT NOT NULL,
+        PRIMARY KEY(workspace,scope,revision),FOREIGN KEY(workspace,head) REFERENCES final_certifications(workspace,id)) STRICT
+
+table result_publication_series ON result_publication_series
+CREATE TABLE result_publication_series(
+        workspace TEXT NOT NULL,scope TEXT NOT NULL,last_edition INTEGER NOT NULL,publication_revision INTEGER NOT NULL,
+        PRIMARY KEY(workspace,scope)) STRICT
+
+table saika_writer_builds ON saika_writer_builds
+CREATE TABLE saika_writer_builds (
+    revision INTEGER PRIMARY KEY,
+    observed_at TEXT NOT NULL,
+    runtime TEXT NOT NULL
+  ) STRICT
+
+table schedule_proposal_filings ON schedule_proposal_filings
+CREATE TABLE schedule_proposal_filings(
+        workspace TEXT NOT NULL,meet TEXT NOT NULL,id TEXT NOT NULL,principal TEXT NOT NULL,person TEXT NOT NULL,
+        digest TEXT NOT NULL,record TEXT NOT NULL CHECK(json_valid(record)),source_command BLOB NOT NULL,
+        PRIMARY KEY(workspace,id)
+      ) STRICT
+
+table scheduled_run_cancellations ON scheduled_run_cancellations
+CREATE TABLE scheduled_run_cancellations (
+        workspace TEXT NOT NULL, id TEXT NOT NULL, decision TEXT NOT NULL, command TEXT NOT NULL,
+        record TEXT NOT NULL CHECK(json_valid(record)), PRIMARY KEY(workspace,id),
+        FOREIGN KEY(workspace,id) REFERENCES scheduled_runs(workspace,id)
+      ) STRICT
+
+table scheduled_run_collections ON scheduled_run_collections
+CREATE TABLE scheduled_run_collections (
+        workspace TEXT NOT NULL, id TEXT NOT NULL, plan TEXT NOT NULL, revision TEXT NOT NULL,
+        case_id TEXT NOT NULL, digest TEXT NOT NULL, boundary_command TEXT NOT NULL REFERENCES commands(id),
+        PRIMARY KEY(workspace,id), UNIQUE(workspace,plan), FOREIGN KEY(workspace,id) REFERENCES scheduled_runs(workspace,id)
+      ) STRICT
+
+table scheduled_run_postponements ON scheduled_run_postponements
+CREATE TABLE scheduled_run_postponements (
+        workspace TEXT NOT NULL, id TEXT NOT NULL, revision INTEGER NOT NULL,
+        decision TEXT NOT NULL, command TEXT NOT NULL, record TEXT NOT NULL CHECK(json_valid(record)),
+        PRIMARY KEY(workspace,id,revision), FOREIGN KEY(workspace,id) REFERENCES scheduled_runs(workspace,id)
+      ) STRICT
+
+table scheduled_runs ON scheduled_runs
+CREATE TABLE scheduled_runs (
+        workspace TEXT NOT NULL, meet TEXT NOT NULL, id TEXT NOT NULL, owner TEXT NOT NULL, epoch TEXT NOT NULL,
+        scope TEXT NOT NULL CHECK(json_valid(scope)), planned TEXT NOT NULL CHECK(json_valid(planned)),
+        PRIMARY KEY(workspace,id)
+      ) STRICT
+
+table simulator_claim_events ON simulator_claim_events
+CREATE TABLE simulator_claim_events (
+      command TEXT PRIMARY KEY, head TEXT NOT NULL, previous TEXT NOT NULL, packet TEXT NOT NULL
+    ) STRICT
+
+table simulator_claim_receipts ON simulator_claim_receipts
+CREATE TABLE simulator_claim_receipts (delivery TEXT PRIMARY KEY, response TEXT NOT NULL) STRICT
+
+table solo_capture ON solo_capture
+CREATE TABLE solo_capture (
+    seq INTEGER PRIMARY KEY CHECK(seq>0), event TEXT UNIQUE NOT NULL, digest TEXT NOT NULL, original BLOB NOT NULL,
+    record TEXT NOT NULL CHECK(json_valid(record))
+  ) STRICT
+
+table solo_deliveries ON solo_deliveries
+CREATE TABLE solo_deliveries (
+    id TEXT PRIMARY KEY, outcome TEXT NOT NULL, event TEXT, digest TEXT NOT NULL
+  ) STRICT
+
+table solo_history ON solo_history
+CREATE TABLE solo_history (
+    seq INTEGER PRIMARY KEY REFERENCES solo_capture(seq), person TEXT NOT NULL, attempt TEXT NOT NULL, cell TEXT NOT NULL
+  ) STRICT
+
+table solo_profile ON solo_profile
+CREATE TABLE solo_profile (
+    singleton INTEGER PRIMARY KEY CHECK(singleton=1), identity TEXT NOT NULL CHECK(json_valid(identity))
+  ) STRICT
+
+table solo_source_changes ON solo_source_changes
+CREATE TABLE solo_source_changes (
+    change_id TEXT PRIMARY KEY, previous TEXT NOT NULL UNIQUE, final_seq TEXT NOT NULL,
+    next_segment TEXT UNIQUE NOT NULL, next_binding TEXT UNIQUE NOT NULL,
+    instance TEXT NOT NULL, generation TEXT NOT NULL, stream TEXT NOT NULL, offset INTEGER NOT NULL,
+    device TEXT NOT NULL CHECK(json_valid(device)), digest TEXT NOT NULL, original BLOB NOT NULL,
+    UNIQUE(instance,generation,stream)
+  ) STRICT
+
+table technical_meetings ON technical_meetings
+CREATE TABLE technical_meetings (
+        workspace TEXT NOT NULL, meet TEXT NOT NULL, id TEXT NOT NULL,
+        principal TEXT NOT NULL, person TEXT NOT NULL, payload_digest TEXT NOT NULL,
+        record TEXT NOT NULL CHECK(json_valid(record)), source_command BLOB NOT NULL,
+        PRIMARY KEY(workspace,id)
+      ) STRICT
+
+table venue_attempt_identities ON venue_attempt_identities
+CREATE TABLE venue_attempt_identities(
+        workspace TEXT NOT NULL, attempt TEXT NOT NULL, entry TEXT NOT NULL, person TEXT NOT NULL, event TEXT NOT NULL,
+        PRIMARY KEY(workspace,attempt)) STRICT
+
+table venue_attempt_timetables ON venue_attempt_timetables
+CREATE TABLE venue_attempt_timetables(
+        seq INTEGER PRIMARY KEY, workspace TEXT NOT NULL, scope TEXT NOT NULL, revision TEXT NOT NULL, digest TEXT NOT NULL,
+        UNIQUE(workspace,scope,revision)) STRICT
+
+table venue_entry_applications ON venue_entry_applications
+CREATE TABLE venue_entry_applications(
+        workspace TEXT NOT NULL, decision TEXT NOT NULL, effect TEXT NOT NULL, revision INTEGER NOT NULL,
+        submission TEXT NOT NULL, version TEXT NOT NULL, receipt TEXT NOT NULL, instruction TEXT NOT NULL,
+        PRIMARY KEY(workspace,decision,effect,revision),
+        FOREIGN KEY(workspace,submission) REFERENCES venue_result_submissions(workspace,id)) STRICT
+
+table venue_qualification_results ON venue_qualification_results
+CREATE TABLE venue_qualification_results(workspace TEXT NOT NULL, version TEXT NOT NULL,
+        record TEXT NOT NULL, PRIMARY KEY(workspace,version),
+        FOREIGN KEY(workspace,version) REFERENCES venue_result_versions(workspace,version)) STRICT
+
+table venue_record_keys ON venue_record_keys
+CREATE TABLE venue_record_keys(node TEXT NOT NULL, epoch TEXT NOT NULL, spki TEXT NOT NULL,
+        PRIMARY KEY(node,epoch)) STRICT
+
+table venue_result_attempts ON venue_result_attempts
+CREATE TABLE venue_result_attempts(
+        workspace TEXT NOT NULL, version TEXT NOT NULL, record TEXT NOT NULL CHECK(json_valid(record)),
+        PRIMARY KEY(workspace,version), FOREIGN KEY(workspace,version) REFERENCES venue_result_versions(workspace,version)) STRICT
+
+table venue_result_members ON venue_result_members
+CREATE TABLE venue_result_members(workspace TEXT NOT NULL, submission TEXT NOT NULL,
+        entry TEXT NOT NULL, version TEXT NOT NULL, PRIMARY KEY(workspace,submission,entry),
+        FOREIGN KEY(workspace,submission) REFERENCES venue_result_submissions(workspace,id),
+        FOREIGN KEY(workspace,version) REFERENCES venue_result_versions(workspace,version)) STRICT
+
+table venue_result_submissions ON venue_result_submissions
+CREATE TABLE venue_result_submissions(
+        seq INTEGER PRIMARY KEY, workspace TEXT NOT NULL, meet TEXT NOT NULL, id TEXT NOT NULL, scope TEXT NOT NULL,
+        venue TEXT NOT NULL, epoch TEXT NOT NULL, entry_digest TEXT NOT NULL, record TEXT NOT NULL,
+        source_command BLOB NOT NULL, UNIQUE(workspace,id)) STRICT
+
+table venue_result_versions ON venue_result_versions
+CREATE TABLE venue_result_versions(workspace TEXT NOT NULL, version TEXT NOT NULL, venue TEXT NOT NULL,
+        entry TEXT NOT NULL, reported TEXT NOT NULL, PRIMARY KEY(workspace,version)) STRICT
+
+trigger append_local_receipt_seq ON case_receipts
+CREATE TRIGGER append_local_receipt_seq AFTER INSERT ON case_receipts BEGIN
+          INSERT INTO local_receipt_sequence(workspace,case_id) VALUES(NEW.workspace,NEW.case_id); END
+
+trigger immutable_candidate_approvals_DELETE ON candidate_approvals
+CREATE TRIGGER immutable_candidate_approvals_DELETE BEFORE DELETE ON candidate_approvals
+          BEGIN SELECT RAISE(ABORT,'Immutable publication history'); END
+
+trigger immutable_candidate_approvals_UPDATE ON candidate_approvals
+CREATE TRIGGER immutable_candidate_approvals_UPDATE BEFORE UPDATE ON candidate_approvals
+          BEGIN SELECT RAISE(ABORT,'Immutable publication history'); END
+
+trigger immutable_final_certifications_DELETE ON final_certifications
+CREATE TRIGGER immutable_final_certifications_DELETE BEFORE DELETE ON final_certifications
+          BEGIN SELECT RAISE(ABORT,'Immutable publication history'); END
+
+trigger immutable_final_certifications_UPDATE ON final_certifications
+CREATE TRIGGER immutable_final_certifications_UPDATE BEFORE UPDATE ON final_certifications
+          BEGIN SELECT RAISE(ABORT,'Immutable publication history'); END
+
+trigger immutable_publication_postings_DELETE ON publication_postings
+CREATE TRIGGER immutable_publication_postings_DELETE BEFORE DELETE ON publication_postings
+          BEGIN SELECT RAISE(ABORT,'Immutable publication history'); END
+
+trigger immutable_publication_postings_UPDATE ON publication_postings
+CREATE TRIGGER immutable_publication_postings_UPDATE BEFORE UPDATE ON publication_postings
+          BEGIN SELECT RAISE(ABORT,'Immutable publication history'); END
+
+trigger immutable_result_publication_outbox_DELETE ON result_publication_outbox
+CREATE TRIGGER immutable_result_publication_outbox_DELETE BEFORE DELETE ON result_publication_outbox
+          BEGIN SELECT RAISE(ABORT,'Immutable publication history'); END
+
+trigger immutable_result_publication_outbox_UPDATE ON result_publication_outbox
+CREATE TRIGGER immutable_result_publication_outbox_UPDATE BEFORE UPDATE ON result_publication_outbox
+          BEGIN SELECT RAISE(ABORT,'Immutable publication history'); END
+
+trigger preserve_archive_comparison ON archived_source_comparisons
+CREATE TRIGGER preserve_archive_comparison BEFORE UPDATE ON archived_source_comparisons
+        BEGIN SELECT RAISE(ABORT,'Immutable archive source comparison'); END
+
+trigger preserve_archive_input ON archived_result_inputs
+CREATE TRIGGER preserve_archive_input BEFORE DELETE ON archived_result_inputs
+          BEGIN SELECT RAISE(ABORT,'Immutable archive input'); END
+
+trigger preserve_archive_input_resolution ON archived_result_inputs
+CREATE TRIGGER preserve_archive_input_resolution BEFORE UPDATE ON archived_result_inputs
+          WHEN OLD.resolution IS NOT NULL OR NEW.resolution IS NULL
+          BEGIN SELECT RAISE(ABORT,'Immutable archive interpretation'); END
+
+trigger preserve_archive_input_source ON archived_result_inputs
+CREATE TRIGGER preserve_archive_input_source BEFORE UPDATE OF job,command,workspace,scope,
+          venue,epoch,register_digest,recorder,baseline,decoder,meaning,rows,source_command ON archived_result_inputs
+          BEGIN SELECT RAISE(ABORT,'Immutable archive input'); END
+
+trigger preserve_archived_collection_seals_DELETE ON archived_collection_seals
+CREATE TRIGGER preserve_archived_collection_seals_DELETE
+          BEFORE DELETE ON archived_collection_seals BEGIN SELECT RAISE(ABORT,'Immutable archived seal'); END
+
+trigger preserve_archived_collection_seals_UPDATE ON archived_collection_seals
+CREATE TRIGGER preserve_archived_collection_seals_UPDATE
+          BEFORE UPDATE ON archived_collection_seals BEGIN SELECT RAISE(ABORT,'Immutable archived seal'); END
+
+trigger preserve_archived_scope_assignments_DELETE ON archived_scope_assignments
+CREATE TRIGGER preserve_archived_scope_assignments_DELETE BEFORE DELETE ON archived_scope_assignments
+            BEGIN SELECT RAISE(ABORT,'Immutable archived scope review'); END
+
+trigger preserve_archived_scope_assignments_UPDATE ON archived_scope_assignments
+CREATE TRIGGER preserve_archived_scope_assignments_UPDATE BEFORE UPDATE ON archived_scope_assignments
+            BEGIN SELECT RAISE(ABORT,'Immutable archived scope review'); END
+
+trigger preserve_archived_scope_holds_DELETE ON archived_scope_holds
+CREATE TRIGGER preserve_archived_scope_holds_DELETE BEFORE DELETE ON archived_scope_holds
+            BEGIN SELECT RAISE(ABORT,'Immutable archived scope review'); END
+
+trigger preserve_archived_scope_holds_UPDATE ON archived_scope_holds
+CREATE TRIGGER preserve_archived_scope_holds_UPDATE BEFORE UPDATE ON archived_scope_holds
+            BEGIN SELECT RAISE(ABORT,'Immutable archived scope review'); END
+
+trigger preserve_candidate_reservations_DELETE ON candidate_reservations
+CREATE TRIGGER preserve_candidate_reservations_DELETE BEFORE DELETE ON candidate_reservations
+            BEGIN SELECT RAISE(ABORT,'Immutable candidate record'); END
+
+trigger preserve_candidate_reservations_UPDATE ON candidate_reservations
+CREATE TRIGGER preserve_candidate_reservations_UPDATE BEFORE UPDATE ON candidate_reservations
+            BEGIN SELECT RAISE(ABORT,'Immutable candidate record'); END
+
+trigger preserve_capture_reading ON archived_capture_interpretations
+CREATE TRIGGER preserve_capture_reading BEFORE UPDATE ON archived_capture_interpretations
+        BEGIN SELECT RAISE(ABORT,'Immutable archive interpretation source'); END
+
+trigger preserve_case_change_delete ON procedure_case_changes
+CREATE TRIGGER preserve_case_change_delete BEFORE DELETE ON procedure_case_changes BEGIN SELECT RAISE(ABORT,'Immutable case revision'); END
+
+trigger preserve_case_change_update ON procedure_case_changes
+CREATE TRIGGER preserve_case_change_update BEFORE UPDATE ON procedure_case_changes BEGIN SELECT RAISE(ABORT,'Immutable case revision'); END
+
+trigger preserve_case_conflict_delete ON case_receipt_conflicts
+CREATE TRIGGER preserve_case_conflict_delete BEFORE DELETE ON case_receipt_conflicts
+        BEGIN SELECT RAISE(ABORT, 'Immutable case receipt conflict'); END
+
+trigger preserve_case_conflict_update ON case_receipt_conflicts
+CREATE TRIGGER preserve_case_conflict_update BEFORE UPDATE ON case_receipt_conflicts
+        BEGIN SELECT RAISE(ABORT, 'Immutable case receipt conflict'); END
+
+trigger preserve_case_entry_delete ON case_entries
+CREATE TRIGGER preserve_case_entry_delete BEFORE DELETE ON case_entries
+          BEGIN SELECT RAISE(ABORT,'Immutable case entry'); END
+
+trigger preserve_case_entry_update ON case_entries
+CREATE TRIGGER preserve_case_entry_update BEFORE UPDATE ON case_entries
+          BEGIN SELECT RAISE(ABORT,'Immutable case entry'); END
+
+trigger preserve_case_receipt_delete ON case_receipts
+CREATE TRIGGER preserve_case_receipt_delete BEFORE DELETE ON case_receipts
+        BEGIN SELECT RAISE(ABORT, 'Immutable case receipt'); END
+
+trigger preserve_case_receipt_update ON case_receipts
+CREATE TRIGGER preserve_case_receipt_update BEFORE UPDATE ON case_receipts
+        BEGIN SELECT RAISE(ABORT, 'Immutable case receipt'); END
+
+trigger preserve_coverage_delete ON receipt_coverages
+CREATE TRIGGER preserve_coverage_delete BEFORE DELETE ON receipt_coverages BEGIN SELECT RAISE(ABORT,'Immutable receipt coverage'); END
+
+trigger preserve_coverage_update ON receipt_coverages
+CREATE TRIGGER preserve_coverage_update BEFORE UPDATE ON receipt_coverages BEGIN SELECT RAISE(ABORT,'Immutable receipt coverage'); END
+
+trigger preserve_fee_delete ON fee_movements
+CREATE TRIGGER preserve_fee_delete BEFORE DELETE ON fee_movements BEGIN SELECT RAISE(ABORT,'Immutable fee movement'); END
+
+trigger preserve_fee_update ON fee_movements
+CREATE TRIGGER preserve_fee_update BEFORE UPDATE ON fee_movements BEGIN SELECT RAISE(ABORT,'Immutable fee movement'); END
+
+trigger preserve_hold_delete ON evidence_holds
+CREATE TRIGGER preserve_hold_delete BEFORE DELETE ON evidence_holds
+        BEGIN SELECT RAISE(ABORT,'Immutable evidence hold'); END
+
+trigger preserve_hold_update ON evidence_holds
+CREATE TRIGGER preserve_hold_update BEFORE UPDATE ON evidence_holds
+        BEGIN SELECT RAISE(ABORT,'Immutable evidence hold'); END
+
+trigger preserve_local_receipt_seq_delete ON local_receipt_sequence
+CREATE TRIGGER preserve_local_receipt_seq_delete BEFORE DELETE ON local_receipt_sequence BEGIN SELECT RAISE(ABORT,'Immutable receipt sequence'); END
+
+trigger preserve_local_receipt_seq_update ON local_receipt_sequence
+CREATE TRIGGER preserve_local_receipt_seq_update BEFORE UPDATE ON local_receipt_sequence BEGIN SELECT RAISE(ABORT,'Immutable receipt sequence'); END
+
+trigger preserve_meet_closure_delete ON meet_closures
+CREATE TRIGGER preserve_meet_closure_delete BEFORE DELETE ON meet_closures BEGIN SELECT RAISE(ABORT,'Immutable meet closure'); END
+
+trigger preserve_meet_closure_update ON meet_closures
+CREATE TRIGGER preserve_meet_closure_update BEFORE UPDATE ON meet_closures BEGIN SELECT RAISE(ABORT,'Immutable meet closure'); END
+
+trigger preserve_meeting_delete ON technical_meetings
+CREATE TRIGGER preserve_meeting_delete BEFORE DELETE ON technical_meetings
+        BEGIN SELECT RAISE(ABORT,'Immutable technical meeting'); END
+
+trigger preserve_meeting_update ON technical_meetings
+CREATE TRIGGER preserve_meeting_update BEFORE UPDATE ON technical_meetings
+        BEGIN SELECT RAISE(ABORT,'Immutable technical meeting'); END
+
+trigger preserve_officials_report_delete ON officials_reports
+CREATE TRIGGER preserve_officials_report_delete BEFORE DELETE ON officials_reports BEGIN SELECT RAISE(ABORT,'Immutable report'); END
+
+trigger preserve_officials_report_update ON officials_reports
+CREATE TRIGGER preserve_officials_report_update BEFORE UPDATE ON officials_reports BEGIN SELECT RAISE(ABORT,'Immutable report'); END
+
+trigger preserve_procedure_command_delete ON procedure_commands
+CREATE TRIGGER preserve_procedure_command_delete BEFORE DELETE ON procedure_commands BEGIN SELECT RAISE(ABORT,'Immutable procedure command'); END
+
+trigger preserve_procedure_command_update ON procedure_commands
+CREATE TRIGGER preserve_procedure_command_update BEFORE UPDATE ON procedure_commands BEGIN SELECT RAISE(ABORT,'Immutable procedure command'); END
+
+trigger preserve_procedure_delete ON procedure_records
+CREATE TRIGGER preserve_procedure_delete BEFORE DELETE ON procedure_records BEGIN SELECT RAISE(ABORT,'Immutable procedure record'); END
+
+trigger preserve_procedure_update ON procedure_records
+CREATE TRIGGER preserve_procedure_update BEFORE UPDATE ON procedure_records BEGIN SELECT RAISE(ABORT,'Immutable procedure record'); END
+
+trigger preserve_registry_delete ON authority_registry
+CREATE TRIGGER preserve_registry_delete BEFORE DELETE ON authority_registry
+        BEGIN SELECT RAISE(ABORT,'Immutable authority record'); END
+
+trigger preserve_registry_update ON authority_registry
+CREATE TRIGGER preserve_registry_update BEFORE UPDATE ON authority_registry
+        BEGIN SELECT RAISE(ABORT,'Immutable authority record'); END
+
+trigger preserve_report_dispatch_delete ON report_dispatches
+CREATE TRIGGER preserve_report_dispatch_delete BEFORE DELETE ON report_dispatches BEGIN SELECT RAISE(ABORT,'Immutable dispatch'); END
+
+trigger preserve_report_dispatch_update ON report_dispatches
+CREATE TRIGGER preserve_report_dispatch_update BEFORE UPDATE ON report_dispatches BEGIN SELECT RAISE(ABORT,'Immutable dispatch'); END
+
+trigger preserve_result_candidates_DELETE ON result_candidates
+CREATE TRIGGER preserve_result_candidates_DELETE BEFORE DELETE ON result_candidates
+            BEGIN SELECT RAISE(ABORT,'Immutable candidate record'); END
+
+trigger preserve_result_candidates_UPDATE ON result_candidates
+CREATE TRIGGER preserve_result_candidates_UPDATE BEFORE UPDATE ON result_candidates
+            BEGIN SELECT RAISE(ABORT,'Immutable candidate record'); END
+
+trigger preserve_schedule_filing_delete ON schedule_proposal_filings
+CREATE TRIGGER preserve_schedule_filing_delete BEFORE DELETE ON schedule_proposal_filings
+        BEGIN SELECT RAISE(ABORT,'Immutable schedule filing'); END
+
+trigger preserve_schedule_filing_update ON schedule_proposal_filings
+CREATE TRIGGER preserve_schedule_filing_update BEFORE UPDATE ON schedule_proposal_filings
+        BEGIN SELECT RAISE(ABORT,'Immutable schedule filing'); END
+
+trigger preserve_scheduled_run_cancellations_DELETE ON scheduled_run_cancellations
+CREATE TRIGGER preserve_scheduled_run_cancellations_DELETE BEFORE DELETE ON scheduled_run_cancellations
+            BEGIN SELECT RAISE(ABORT,'Immutable schedule record'); END
+
+trigger preserve_scheduled_run_cancellations_UPDATE ON scheduled_run_cancellations
+CREATE TRIGGER preserve_scheduled_run_cancellations_UPDATE BEFORE UPDATE ON scheduled_run_cancellations
+            BEGIN SELECT RAISE(ABORT,'Immutable schedule record'); END
+
+trigger preserve_scheduled_run_collections_DELETE ON scheduled_run_collections
+CREATE TRIGGER preserve_scheduled_run_collections_DELETE BEFORE DELETE ON scheduled_run_collections
+            BEGIN SELECT RAISE(ABORT,'Immutable schedule record'); END
+
+trigger preserve_scheduled_run_collections_UPDATE ON scheduled_run_collections
+CREATE TRIGGER preserve_scheduled_run_collections_UPDATE BEFORE UPDATE ON scheduled_run_collections
+            BEGIN SELECT RAISE(ABORT,'Immutable schedule record'); END
+
+trigger preserve_scheduled_run_postponements_DELETE ON scheduled_run_postponements
+CREATE TRIGGER preserve_scheduled_run_postponements_DELETE BEFORE DELETE ON scheduled_run_postponements
+            BEGIN SELECT RAISE(ABORT,'Immutable schedule record'); END
+
+trigger preserve_scheduled_run_postponements_UPDATE ON scheduled_run_postponements
+CREATE TRIGGER preserve_scheduled_run_postponements_UPDATE BEFORE UPDATE ON scheduled_run_postponements
+            BEGIN SELECT RAISE(ABORT,'Immutable schedule record'); END
+
+trigger preserve_scheduled_runs_DELETE ON scheduled_runs
+CREATE TRIGGER preserve_scheduled_runs_DELETE BEFORE DELETE ON scheduled_runs
+            BEGIN SELECT RAISE(ABORT,'Immutable schedule record'); END
+
+trigger preserve_scheduled_runs_UPDATE ON scheduled_runs
+CREATE TRIGGER preserve_scheduled_runs_UPDATE BEFORE UPDATE ON scheduled_runs
+            BEGIN SELECT RAISE(ABORT,'Immutable schedule record'); END
+
+trigger preserve_source_index ON archived_source_indexes
+CREATE TRIGGER preserve_source_index BEFORE UPDATE ON archived_source_indexes
+        BEGIN SELECT RAISE(ABORT,'Immutable archive source index'); END
+
+trigger preserve_venue_attempt_identities_DELETE ON venue_attempt_identities
+CREATE TRIGGER preserve_venue_attempt_identities_DELETE BEFORE DELETE ON venue_attempt_identities
+        BEGIN SELECT RAISE(ABORT,'Immutable venue result'); END
+
+trigger preserve_venue_attempt_identities_UPDATE ON venue_attempt_identities
+CREATE TRIGGER preserve_venue_attempt_identities_UPDATE BEFORE UPDATE ON venue_attempt_identities
+        BEGIN SELECT RAISE(ABORT,'Immutable venue result'); END
+
+trigger preserve_venue_attempt_timetables_DELETE ON venue_attempt_timetables
+CREATE TRIGGER preserve_venue_attempt_timetables_DELETE BEFORE DELETE ON venue_attempt_timetables
+        BEGIN SELECT RAISE(ABORT,'Immutable venue result'); END
+
+trigger preserve_venue_attempt_timetables_UPDATE ON venue_attempt_timetables
+CREATE TRIGGER preserve_venue_attempt_timetables_UPDATE BEFORE UPDATE ON venue_attempt_timetables
+        BEGIN SELECT RAISE(ABORT,'Immutable venue result'); END
+
+trigger preserve_venue_entry_applications_DELETE ON venue_entry_applications
+CREATE TRIGGER preserve_venue_entry_applications_DELETE BEFORE DELETE ON venue_entry_applications
+        BEGIN SELECT RAISE(ABORT,'Immutable venue result'); END
+
+trigger preserve_venue_entry_applications_UPDATE ON venue_entry_applications
+CREATE TRIGGER preserve_venue_entry_applications_UPDATE BEFORE UPDATE ON venue_entry_applications
+        BEGIN SELECT RAISE(ABORT,'Immutable venue result'); END
+
+trigger preserve_venue_qualification_results_DELETE ON venue_qualification_results
+CREATE TRIGGER preserve_venue_qualification_results_DELETE BEFORE DELETE ON venue_qualification_results
+        BEGIN SELECT RAISE(ABORT,'Immutable venue result'); END
+
+trigger preserve_venue_qualification_results_UPDATE ON venue_qualification_results
+CREATE TRIGGER preserve_venue_qualification_results_UPDATE BEFORE UPDATE ON venue_qualification_results
+        BEGIN SELECT RAISE(ABORT,'Immutable venue result'); END
+
+trigger preserve_venue_record_keys_DELETE ON venue_record_keys
+CREATE TRIGGER preserve_venue_record_keys_DELETE BEFORE DELETE ON venue_record_keys
+        BEGIN SELECT RAISE(ABORT,'Immutable venue result'); END
+
+trigger preserve_venue_record_keys_UPDATE ON venue_record_keys
+CREATE TRIGGER preserve_venue_record_keys_UPDATE BEFORE UPDATE ON venue_record_keys
+        BEGIN SELECT RAISE(ABORT,'Immutable venue result'); END
+
+trigger preserve_venue_result_attempts_DELETE ON venue_result_attempts
+CREATE TRIGGER preserve_venue_result_attempts_DELETE BEFORE DELETE ON venue_result_attempts
+        BEGIN SELECT RAISE(ABORT,'Immutable venue result'); END
+
+trigger preserve_venue_result_attempts_UPDATE ON venue_result_attempts
+CREATE TRIGGER preserve_venue_result_attempts_UPDATE BEFORE UPDATE ON venue_result_attempts
+        BEGIN SELECT RAISE(ABORT,'Immutable venue result'); END
+
+trigger preserve_venue_result_members_DELETE ON venue_result_members
+CREATE TRIGGER preserve_venue_result_members_DELETE BEFORE DELETE ON venue_result_members
+        BEGIN SELECT RAISE(ABORT,'Immutable venue result'); END
+
+trigger preserve_venue_result_members_UPDATE ON venue_result_members
+CREATE TRIGGER preserve_venue_result_members_UPDATE BEFORE UPDATE ON venue_result_members
+        BEGIN SELECT RAISE(ABORT,'Immutable venue result'); END
+
+trigger preserve_venue_result_submissions_DELETE ON venue_result_submissions
+CREATE TRIGGER preserve_venue_result_submissions_DELETE BEFORE DELETE ON venue_result_submissions
+        BEGIN SELECT RAISE(ABORT,'Immutable venue result'); END
+
+trigger preserve_venue_result_submissions_UPDATE ON venue_result_submissions
+CREATE TRIGGER preserve_venue_result_submissions_UPDATE BEFORE UPDATE ON venue_result_submissions
+        BEGIN SELECT RAISE(ABORT,'Immutable venue result'); END
+
+trigger preserve_venue_result_versions_DELETE ON venue_result_versions
+CREATE TRIGGER preserve_venue_result_versions_DELETE BEFORE DELETE ON venue_result_versions
+        BEGIN SELECT RAISE(ABORT,'Immutable venue result'); END
+
+trigger preserve_venue_result_versions_UPDATE ON venue_result_versions
+CREATE TRIGGER preserve_venue_result_versions_UPDATE BEFORE UPDATE ON venue_result_versions
+        BEGIN SELECT RAISE(ABORT,'Immutable venue result'); END
+
+trigger retain_archive_comparison ON archived_source_comparisons
+CREATE TRIGGER retain_archive_comparison BEFORE DELETE ON archived_source_comparisons
+        BEGIN SELECT RAISE(ABORT,'Immutable archive source comparison'); END
+
+trigger retain_capture_reading ON archived_capture_interpretations
+CREATE TRIGGER retain_capture_reading BEFORE DELETE ON archived_capture_interpretations
+        BEGIN SELECT RAISE(ABORT,'Immutable archive interpretation source'); END
+
+trigger retain_source_index ON archived_source_indexes
+CREATE TRIGGER retain_source_index BEFORE DELETE ON archived_source_indexes
+        BEGIN SELECT RAISE(ABORT,'Immutable archive source index'); END
+
+trigger sealed_candidate_chunks_DELETE ON candidate_artifact_chunks
+CREATE TRIGGER sealed_candidate_chunks_DELETE BEFORE DELETE ON candidate_artifact_chunks
+          WHEN EXISTS(SELECT 1 FROM result_candidates WHERE job=OLD.job)
+          BEGIN SELECT RAISE(ABORT,'Sealed candidate document'); END
+
+trigger sealed_candidate_chunks_INSERT ON candidate_artifact_chunks
+CREATE TRIGGER sealed_candidate_chunks_INSERT BEFORE INSERT ON candidate_artifact_chunks
+          WHEN EXISTS(SELECT 1 FROM result_candidates WHERE job=NEW.job)
+          BEGIN SELECT RAISE(ABORT,'Sealed candidate document'); END
+
+trigger sealed_candidate_chunks_UPDATE ON candidate_artifact_chunks
+CREATE TRIGGER sealed_candidate_chunks_UPDATE BEFORE UPDATE ON candidate_artifact_chunks
+          WHEN EXISTS(SELECT 1 FROM result_candidates WHERE job=OLD.job)
+          BEGIN SELECT RAISE(ABORT,'Sealed candidate document'); END
+
+view active_evidence_hold_items ON active_evidence_hold_items
+CREATE VIEW active_evidence_hold_items AS
+        SELECT i.workspace,i.upload_id,i.hold_id FROM evidence_hold_items i
+        WHERE NOT EXISTS (SELECT 1 FROM evidence_holds r WHERE r.workspace=i.workspace AND r.id=i.hold_id AND r.revision=2)
+`;
+
+exports[`an office ledger with every optional section keeps its recorded schema 1`] = `
+index approvals_for_candidate ON candidate_approvals
+CREATE INDEX approvals_for_candidate ON candidate_approvals(workspace,candidate)
+
+index archive_comparison_job ON archived_source_comparisons
+CREATE INDEX archive_comparison_job ON archived_source_comparisons(job)
+
+index authority_delegated_appointment ON authority_registry
+CREATE INDEX authority_delegated_appointment ON authority_registry(workspace,meet,json_extract(record,'$.delegateAppointmentId')) WHERE kind='delegations'
+
+index authority_registry_reader ON authority_registry
+CREATE INDEX authority_registry_reader ON authority_registry(workspace,meet,principal,kind,id)
+
+index blob_owner ON blob_uploads
+CREATE INDEX blob_owner ON blob_uploads(workspace, owner, upload_id)
+
+index candidate_job_queue ON candidate_job_status
+CREATE INDEX candidate_job_queue ON candidate_job_status(state,job)
+
+index case_entry_content ON case_entries
+CREATE INDEX case_entry_content ON case_entries(workspace,record_digest)
+
+index cases_by_clerk ON case_receipts
+CREATE INDEX cases_by_clerk ON case_receipts(workspace, meet_id, owner, case_id)
+
+index expiring_blob ON blob_uploads
+CREATE INDEX expiring_blob ON blob_uploads(expires_ms) WHERE state = 'OPEN'
+
+index fees_by_case ON fee_movements
+CREATE INDEX fees_by_case ON fee_movements(workspace,meet,case_id,id)
+
+index fees_by_currency ON fee_movements
+CREATE INDEX fees_by_currency ON fee_movements(workspace,case_id,currency)
+
+index holds_by_case ON evidence_holds
+CREATE INDEX holds_by_case ON evidence_holds(workspace,meet,case_id,id)
+
+index holds_by_upload ON evidence_hold_items
+CREATE INDEX holds_by_upload ON evidence_hold_items(workspace,upload_id,hold_id)
+
+index meetings_by_minutes ON technical_meetings
+CREATE INDEX meetings_by_minutes ON technical_meetings(workspace,meet,json_extract(record,'$.minutesDigest'))
+
+index meetings_by_recorder ON technical_meetings
+CREATE INDEX meetings_by_recorder ON technical_meetings(workspace,meet,principal,person,id)
+
+index office_roster_edition ON procedure_records
+CREATE UNIQUE INDEX office_roster_edition ON procedure_records(workspace,json_extract(record,'$.meetId'),json_extract(record,'$.eventId'),json_extract(record,'$.teamId'),json_extract(record,'$.resultingRevision'))
+        WHERE kind='office-roster-dispositions' AND json_extract(record,'$.disposition')='APPROVE_PROSPECTIVE_CHANGE'
+
+index pending_archived_inputs ON archived_result_inputs
+CREATE INDEX pending_archived_inputs ON archived_result_inputs(workspace,scope,venue,epoch,register_digest)
+          WHERE resolution IS NULL
+
+index procedure_case_index ON procedure_records
+CREATE INDEX procedure_case_index ON procedure_records(workspace,case_id,kind,id)
+
+index quarantined_archive_sources ON archived_result_inputs
+CREATE INDEX quarantined_archive_sources ON archived_result_inputs(workspace,venue)
+        WHERE decode_problem IS NOT NULL
+
+index receipt_coverage_reader ON receipt_coverages
+CREATE INDEX receipt_coverage_reader ON receipt_coverages(workspace,meet,principal,id)
+
+index receipt_coverage_scope_order ON receipt_coverage_scopes
+CREATE INDEX receipt_coverage_scope_order ON receipt_coverage_scopes(workspace,scope,seq)
+
+index reports_by_author ON officials_reports
+CREATE INDEX reports_by_author ON officials_reports(workspace,meet,principal,person,appointment,generation,id)
+
+index schedule_proposals_by_organizer ON schedule_proposal_filings
+CREATE INDEX schedule_proposals_by_organizer ON schedule_proposal_filings(workspace,meet,principal,person,id)
+
+index sqlite_autoindex_archived_capture_interpretations_1 ON archived_capture_interpretations
+null
+
+index sqlite_autoindex_archived_collection_seals_1 ON archived_collection_seals
+null
+
+index sqlite_autoindex_archived_collection_seals_2 ON archived_collection_seals
+null
+
+index sqlite_autoindex_archived_result_inputs_1 ON archived_result_inputs
+null
+
+index sqlite_autoindex_archived_result_inputs_2 ON archived_result_inputs
+null
+
+index sqlite_autoindex_archived_scope_assignments_1 ON archived_scope_assignments
+null
+
+index sqlite_autoindex_archived_scope_assignments_2 ON archived_scope_assignments
+null
+
+index sqlite_autoindex_archived_scope_holds_1 ON archived_scope_holds
+null
+
+index sqlite_autoindex_archived_scope_holds_2 ON archived_scope_holds
+null
+
+index sqlite_autoindex_archived_scope_holds_3 ON archived_scope_holds
+null
+
+index sqlite_autoindex_archived_source_comparisons_1 ON archived_source_comparisons
+null
+
+index sqlite_autoindex_archived_source_indexes_1 ON archived_source_indexes
+null
+
+index sqlite_autoindex_authority_registry_1 ON authority_registry
+null
+
+index sqlite_autoindex_authority_registry_2 ON authority_registry
+null
+
+index sqlite_autoindex_blob_chunks_1 ON blob_chunks
+null
+
+index sqlite_autoindex_blob_uploads_1 ON blob_uploads
+null
+
+index sqlite_autoindex_candidate_approvals_1 ON candidate_approvals
+null
+
+index sqlite_autoindex_candidate_artifact_chunks_1 ON candidate_artifact_chunks
+null
+
+index sqlite_autoindex_candidate_job_status_1 ON candidate_job_status
+null
+
+index sqlite_autoindex_candidate_reservations_1 ON candidate_reservations
+null
+
+index sqlite_autoindex_candidate_reservations_2 ON candidate_reservations
+null
+
+index sqlite_autoindex_candidate_reservations_3 ON candidate_reservations
+null
+
+index sqlite_autoindex_candidate_reservations_4 ON candidate_reservations
+null
+
+index sqlite_autoindex_candidate_reservations_5 ON candidate_reservations
+null
+
+index sqlite_autoindex_candidate_source_heads_1 ON candidate_source_heads
+null
+
+index sqlite_autoindex_case_entries_1 ON case_entries
+null
+
+index sqlite_autoindex_case_entries_2 ON case_entries
+null
+
+index sqlite_autoindex_case_entries_3 ON case_entries
+null
+
+index sqlite_autoindex_case_receipt_conflicts_1 ON case_receipt_conflicts
+null
+
+index sqlite_autoindex_case_receipts_1 ON case_receipts
+null
+
+index sqlite_autoindex_commands_1 ON commands
+null
+
+index sqlite_autoindex_evidence_hold_items_1 ON evidence_hold_items
+null
+
+index sqlite_autoindex_evidence_holds_1 ON evidence_holds
+null
+
+index sqlite_autoindex_exhibition_attempt_clocks_1 ON exhibition_attempt_clocks
+null
+
+index sqlite_autoindex_exhibition_attempt_clocks_2 ON exhibition_attempt_clocks
+null
+
+index sqlite_autoindex_exhibition_clock_credits_1 ON exhibition_clock_credits
+null
+
+index sqlite_autoindex_exhibition_clock_credits_2 ON exhibition_clock_credits
+null
+
+index sqlite_autoindex_fee_movements_1 ON fee_movements
+null
+
+index sqlite_autoindex_final_certifications_1 ON final_certifications
+null
+
+index sqlite_autoindex_final_certifications_2 ON final_certifications
+null
+
+index sqlite_autoindex_local_receipt_sequence_1 ON local_receipt_sequence
+null
+
+index sqlite_autoindex_meet_closures_1 ON meet_closures
+null
+
+index sqlite_autoindex_officials_reports_1 ON officials_reports
+null
+
+index sqlite_autoindex_procedure_case_changes_1 ON procedure_case_changes
+null
+
+index sqlite_autoindex_procedure_commands_1 ON procedure_commands
+null
+
+index sqlite_autoindex_procedure_records_1 ON procedure_records
+null
+
+index sqlite_autoindex_publication_postings_1 ON publication_postings
+null
+
+index sqlite_autoindex_publication_postings_2 ON publication_postings
+null
+
+index sqlite_autoindex_receipt_coverage_scopes_1 ON receipt_coverage_scopes
+null
+
+index sqlite_autoindex_receipt_coverages_1 ON receipt_coverages
+null
+
+index sqlite_autoindex_report_dispatches_1 ON report_dispatches
+null
+
+index sqlite_autoindex_report_dispatches_2 ON report_dispatches
+null
+
+index sqlite_autoindex_result_candidates_1 ON result_candidates
+null
+
+index sqlite_autoindex_result_publication_outbox_1 ON result_publication_outbox
+null
+
+index sqlite_autoindex_result_publication_series_1 ON result_publication_series
+null
+
+index sqlite_autoindex_saika_active_service_identities_1 ON saika_active_service_identities
+null
+
+index sqlite_autoindex_schedule_proposal_filings_1 ON schedule_proposal_filings
+null
+
+index sqlite_autoindex_scheduled_run_cancellations_1 ON scheduled_run_cancellations
+null
+
+index sqlite_autoindex_scheduled_run_collections_1 ON scheduled_run_collections
+null
+
+index sqlite_autoindex_scheduled_run_collections_2 ON scheduled_run_collections
+null
+
+index sqlite_autoindex_scheduled_run_postponements_1 ON scheduled_run_postponements
+null
+
+index sqlite_autoindex_scheduled_runs_1 ON scheduled_runs
+null
+
+index sqlite_autoindex_technical_meetings_1 ON technical_meetings
+null
+
+index sqlite_autoindex_venue_attempt_identities_1 ON venue_attempt_identities
+null
+
+index sqlite_autoindex_venue_attempt_timetables_1 ON venue_attempt_timetables
+null
+
+index sqlite_autoindex_venue_authority_witness_1 ON venue_authority_witness
+null
+
+index sqlite_autoindex_venue_entry_applications_1 ON venue_entry_applications
+null
+
+index sqlite_autoindex_venue_events_1 ON venue_events
+null
+
+index sqlite_autoindex_venue_events_2 ON venue_events
+null
+
+index sqlite_autoindex_venue_holds_1 ON venue_holds
+null
+
+index sqlite_autoindex_venue_identities_1 ON venue_identities
+null
+
+index sqlite_autoindex_venue_identity_conflicts_1 ON venue_identity_conflicts
+null
+
+index sqlite_autoindex_venue_notice_heads_1 ON venue_notice_heads
+null
+
+index sqlite_autoindex_venue_qualification_results_1 ON venue_qualification_results
+null
+
+index sqlite_autoindex_venue_ranges_1 ON venue_ranges
+null
+
+index sqlite_autoindex_venue_receipts_1 ON venue_receipts
+null
+
+index sqlite_autoindex_venue_record_keys_1 ON venue_record_keys
+null
+
+index sqlite_autoindex_venue_recovery_prefixes_1 ON venue_recovery_prefixes
+null
+
+index sqlite_autoindex_venue_result_attempts_1 ON venue_result_attempts
+null
+
+index sqlite_autoindex_venue_result_members_1 ON venue_result_members
+null
+
+index sqlite_autoindex_venue_result_submissions_1 ON venue_result_submissions
+null
+
+index sqlite_autoindex_venue_result_versions_1 ON venue_result_versions
+null
+
+index sqlite_autoindex_venue_transport_status_1 ON venue_transport_status
+null
+
+index venue_current_epoch ON venue_identities
+CREATE UNIQUE INDEX venue_current_epoch ON venue_identities(node) WHERE active=1
+
+index venue_entry_order_history ON venue_entry_applications
+CREATE INDEX venue_entry_order_history ON venue_entry_applications(
+        workspace, json_extract(instruction,'$.input.entryId'),
+        coalesce(json_extract(instruction,'$.priorDecisions[0].decisionId'),decision),
+        coalesce(json_array_length(instruction,'$.priorDecisions'),0) DESC)
+
+index venue_range_ends ON venue_ranges
+CREATE INDEX venue_range_ends ON venue_ranges(sender,epoch,last_seq)
+
+index venue_result_epochs ON venue_result_submissions
+CREATE INDEX venue_result_epochs ON venue_result_submissions(workspace,meet,scope,venue,epoch)
+
+index venue_result_heads ON venue_result_submissions
+CREATE INDEX venue_result_heads ON venue_result_submissions(workspace,meet,scope,venue,seq)
+
+index verified_blob_digest ON blob_uploads
+CREATE INDEX verified_blob_digest ON blob_uploads(workspace, owner, expected_digest)
+        WHERE state = 'VERIFIED'
+
+table archived_capture_interpretations ON archived_capture_interpretations
+CREATE TABLE archived_capture_interpretations(
+        job TEXT PRIMARY KEY REFERENCES archived_result_inputs(job),source_event TEXT NOT NULL,
+        previous_interpretation TEXT
+      ) STRICT
+
+table archived_collection_seals ON archived_collection_seals
+CREATE TABLE archived_collection_seals (
+        workspace TEXT NOT NULL, id TEXT NOT NULL, plan TEXT NOT NULL, segment TEXT NOT NULL,
+        venue TEXT NOT NULL, epoch TEXT NOT NULL, scope TEXT NOT NULL, revision INTEGER NOT NULL,
+        record TEXT NOT NULL CHECK(json_valid(record)), source_command BLOB NOT NULL,
+        PRIMARY KEY(workspace,id), UNIQUE(workspace,plan,segment,revision),
+        FOREIGN KEY(workspace,plan) REFERENCES scheduled_run_collections(workspace,plan)
+      ) STRICT
+
+table archived_result_inputs ON archived_result_inputs
+CREATE TABLE archived_result_inputs(
+          job TEXT PRIMARY KEY,command TEXT NOT NULL,workspace TEXT NOT NULL,scope TEXT NOT NULL,
+          venue TEXT NOT NULL,epoch TEXT NOT NULL,register_digest TEXT NOT NULL,recorder TEXT NOT NULL,
+          baseline TEXT,decoder TEXT NOT NULL,meaning TEXT NOT NULL,rows TEXT NOT NULL,source_command BLOB NOT NULL,
+          resolution TEXT UNIQUE,resolution_decoder TEXT,status TEXT,submission TEXT,cancellation BLOB,reviewer TEXT
+        , decode_problem TEXT, equivalence TEXT) STRICT
+
+table archived_scope_assignments ON archived_scope_assignments
+CREATE TABLE archived_scope_assignments(
+        original TEXT PRIMARY KEY REFERENCES archived_scope_holds(job),
+        mapped TEXT NOT NULL UNIQUE REFERENCES archived_result_inputs(job)
+      ) STRICT
+
+table archived_scope_holds ON archived_scope_holds
+CREATE TABLE archived_scope_holds(
+        job TEXT PRIMARY KEY REFERENCES archived_result_inputs(job), workspace TEXT NOT NULL, venue TEXT NOT NULL,
+        epoch TEXT NOT NULL, stream TEXT NOT NULL, seq TEXT NOT NULL, event TEXT NOT NULL, digest TEXT NOT NULL, registers TEXT NOT NULL,
+        UNIQUE(workspace,venue,epoch,event), UNIQUE(workspace,venue,epoch,stream,seq)
+      ) STRICT
+
+table archived_source_comparisons ON archived_source_comparisons
+CREATE TABLE archived_source_comparisons(
+        command TEXT PRIMARY KEY, job TEXT NOT NULL REFERENCES archived_result_inputs(job), comparison TEXT NOT NULL
+      ) STRICT
+
+table archived_source_indexes ON archived_source_indexes
+CREATE TABLE archived_source_indexes(job TEXT PRIMARY KEY REFERENCES archived_result_inputs(job), digest TEXT NOT NULL) STRICT
+
+table authority_registry ON authority_registry
+CREATE TABLE authority_registry (
+        workspace TEXT NOT NULL, meet TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL,
+        version INTEGER NOT NULL CHECK(version >= 0), authority TEXT NOT NULL, principal TEXT NOT NULL,
+        operation TEXT NOT NULL, payload_digest TEXT NOT NULL, recorded_at TEXT NOT NULL,
+        approval TEXT NOT NULL CHECK(json_valid(approval)), record TEXT NOT NULL CHECK(json_valid(record)), source_command BLOB NOT NULL,
+        PRIMARY KEY(workspace,kind,id,version), UNIQUE(workspace,kind,id,payload_digest)
+      ) STRICT
+
+table blob_chunks ON blob_chunks
+CREATE TABLE blob_chunks (
+        workspace TEXT NOT NULL,
+        upload_id TEXT NOT NULL,
+        start_byte INTEGER NOT NULL CHECK(start_byte >= 0),
+        bytes BLOB NOT NULL CHECK(length(bytes) BETWEEN 1 AND 1048576),
+        PRIMARY KEY(workspace, upload_id, start_byte),
+        FOREIGN KEY(workspace, upload_id) REFERENCES blob_uploads(workspace, upload_id)
+      ) STRICT
+
+table blob_uploads ON blob_uploads
+CREATE TABLE blob_uploads (
+        workspace TEXT NOT NULL,
+        upload_id TEXT NOT NULL,
+        owner TEXT NOT NULL,
+        scope TEXT NOT NULL,
+        media_type TEXT NOT NULL,
+        expected_digest TEXT NOT NULL,
+        expected_size INTEGER NOT NULL CHECK(expected_size BETWEEN 0 AND 536870912),
+        accepted_offset INTEGER NOT NULL DEFAULT 0 CHECK(accepted_offset BETWEEN 0 AND expected_size),
+        expires_at TEXT NOT NULL,
+        expires_ms INTEGER NOT NULL,
+        state TEXT NOT NULL DEFAULT 'OPEN' CHECK(state IN ('OPEN','VERIFIED','FAILED','CANCELLED')),
+        PRIMARY KEY(workspace, upload_id)
+      ) STRICT
+
+table candidate_approvals ON candidate_approvals
+CREATE TABLE candidate_approvals(workspace TEXT NOT NULL,scope TEXT NOT NULL,
+        id TEXT NOT NULL, candidate TEXT NOT NULL, record TEXT NOT NULL, command BLOB NOT NULL,
+        PRIMARY KEY(workspace,id)) STRICT
+
+table candidate_artifact_chunks ON candidate_artifact_chunks
+CREATE TABLE candidate_artifact_chunks(
+        job TEXT NOT NULL REFERENCES candidate_reservations(job),ordinal INTEGER NOT NULL,bytes BLOB NOT NULL,
+        PRIMARY KEY(job,ordinal)) STRICT
+
+table candidate_job_status ON candidate_job_status
+CREATE TABLE candidate_job_status(
+        job TEXT PRIMARY KEY REFERENCES candidate_reservations(job),state TEXT NOT NULL,revision INTEGER NOT NULL,
+        attempt INTEGER NOT NULL,problem TEXT,cancellation BLOB) STRICT
+
+table candidate_reservations ON candidate_reservations
+CREATE TABLE candidate_reservations(
+        job TEXT PRIMARY KEY, command TEXT NOT NULL UNIQUE,workspace TEXT NOT NULL,meet TEXT NOT NULL,
+        scope TEXT NOT NULL,scope_digest TEXT NOT NULL,principal TEXT NOT NULL,person TEXT,
+        candidate TEXT NOT NULL,publication TEXT NOT NULL,edition INTEGER NOT NULL,
+        publication_revision TEXT NOT NULL,dependency_revision TEXT NOT NULL,cut TEXT NOT NULL,
+        dependencies TEXT NOT NULL,renderer TEXT NOT NULL,source_command BLOB NOT NULL,
+        UNIQUE(workspace,candidate),UNIQUE(workspace,publication),UNIQUE(workspace,scope,edition)) STRICT
+
+table candidate_source_heads ON candidate_source_heads
+CREATE TABLE candidate_source_heads(
+        workspace TEXT NOT NULL,scope TEXT NOT NULL,purpose TEXT NOT NULL,digest TEXT NOT NULL,
+        revision INTEGER NOT NULL,PRIMARY KEY(workspace,scope,purpose)) STRICT
+
+table case_entries ON case_entries
+CREATE TABLE case_entries (
+          workspace TEXT NOT NULL, case_id TEXT NOT NULL, entry_id TEXT NOT NULL,
+          revision INTEGER NOT NULL CHECK(revision >= 2), case_digest TEXT NOT NULL,
+          operation TEXT NOT NULL CHECK(operation IN ('RecordPartySubmission','RecordExternalDecisionEvidence')),
+          facts_digest TEXT NOT NULL, record_digest TEXT NOT NULL, record_bytes BLOB NOT NULL, source_command BLOB NOT NULL,
+          PRIMARY KEY(workspace,entry_id),
+          UNIQUE(workspace,case_id,revision),
+          UNIQUE(workspace,case_id,operation,facts_digest),
+          FOREIGN KEY(workspace,case_id) REFERENCES case_receipts(workspace,case_id)
+        ) STRICT
+
+table case_receipt_conflicts ON case_receipt_conflicts
+CREATE TABLE case_receipt_conflicts (
+        workspace TEXT NOT NULL, case_id TEXT NOT NULL, receipt_digest TEXT NOT NULL,
+        first_seen_at TEXT NOT NULL, incoming_receipt TEXT NOT NULL CHECK (json_valid(incoming_receipt)), source_command BLOB,
+        PRIMARY KEY (workspace, case_id, receipt_digest),
+        FOREIGN KEY (workspace, case_id) REFERENCES case_receipts (workspace, case_id)
+      ) STRICT
+
+table case_receipts ON case_receipts
+CREATE TABLE case_receipts (
+        workspace TEXT NOT NULL, case_id TEXT NOT NULL, meet_id TEXT NOT NULL, owner TEXT NOT NULL,
+        receipt_digest TEXT NOT NULL, record TEXT NOT NULL CHECK (json_valid(record)), source_command BLOB, recording_clock TEXT CHECK(recording_clock IS NULL OR json_valid(recording_clock)),
+        PRIMARY KEY (workspace, case_id)
+      ) STRICT
+
+table commands ON commands
+CREATE TABLE commands (
+          id TEXT PRIMARY KEY, principal TEXT NOT NULL, digest TEXT NOT NULL, result TEXT NOT NULL
+        ) STRICT
+
+table evidence_hold_items ON evidence_hold_items
+CREATE TABLE evidence_hold_items (
+        workspace TEXT NOT NULL, hold_id TEXT NOT NULL, upload_id TEXT NOT NULL,
+        PRIMARY KEY(workspace,hold_id,upload_id)
+      ) STRICT
+
+table evidence_holds ON evidence_holds
+CREATE TABLE evidence_holds (
+        workspace TEXT NOT NULL, meet TEXT NOT NULL, id TEXT NOT NULL, case_id TEXT NOT NULL,
+        revision INTEGER NOT NULL CHECK(revision IN (1,2)), payload_digest TEXT NOT NULL,
+        record TEXT NOT NULL CHECK(json_valid(record)), source_command BLOB NOT NULL,
+        approval TEXT CHECK(approval IS NULL OR json_valid(approval)),
+        PRIMARY KEY(workspace,id,revision)
+      ) STRICT
+
+table exhibition_attempt_clocks ON exhibition_attempt_clocks
+CREATE TABLE exhibition_attempt_clocks(attempt TEXT PRIMARY KEY, person TEXT NOT NULL UNIQUE, revision INTEGER NOT NULL) STRICT
+
+table exhibition_clock_credits ON exhibition_clock_credits
+CREATE TABLE exhibition_clock_credits(effect TEXT PRIMARY KEY, receipt TEXT UNIQUE NOT NULL, decision TEXT NOT NULL,
+      attempt TEXT NOT NULL REFERENCES exhibition_attempt_clocks(attempt), application TEXT NOT NULL, accounting TEXT NOT NULL) STRICT
+
+table exhibition_clock_sheet ON exhibition_clock_sheet
+CREATE TABLE exhibition_clock_sheet(single INTEGER PRIMARY KEY CHECK(single=1), workspace TEXT NOT NULL,
+      meet TEXT NOT NULL, owner TEXT NOT NULL, epoch TEXT NOT NULL, config TEXT NOT NULL) STRICT
+
+table fee_movements ON fee_movements
+CREATE TABLE fee_movements(
+        workspace TEXT NOT NULL, meet TEXT NOT NULL, case_id TEXT NOT NULL, id TEXT NOT NULL,
+        currency TEXT NOT NULL, kind TEXT NOT NULL, minor_units TEXT NOT NULL, payload_digest TEXT NOT NULL,
+        record TEXT NOT NULL CHECK(json_valid(record)), source_command BLOB NOT NULL,
+        PRIMARY KEY(workspace,id), FOREIGN KEY(workspace,case_id) REFERENCES case_receipts(workspace,case_id)
+      ) STRICT
+
+table final_certifications ON final_certifications
+CREATE TABLE final_certifications(workspace TEXT NOT NULL,scope TEXT NOT NULL,id TEXT NOT NULL,
+        job TEXT NOT NULL UNIQUE REFERENCES result_candidates(job),record TEXT NOT NULL,authority TEXT NOT NULL,
+        command BLOB NOT NULL,PRIMARY KEY(workspace,id)) STRICT
+
+table installation ON installation
+CREATE TABLE installation (
+          singleton INTEGER PRIMARY KEY CHECK(singleton = 1), workspace TEXT NOT NULL, meet TEXT NOT NULL
+        ) STRICT
+
+table local_receipt_sequence ON local_receipt_sequence
+CREATE TABLE local_receipt_sequence(seq INTEGER PRIMARY KEY,workspace TEXT NOT NULL,case_id TEXT NOT NULL,
+          UNIQUE(workspace,case_id),FOREIGN KEY(workspace,case_id) REFERENCES case_receipts(workspace,case_id)) STRICT
+
+table meet_closures ON meet_closures
+CREATE TABLE meet_closures(workspace TEXT NOT NULL,meet TEXT NOT NULL,record TEXT NOT NULL CHECK(json_valid(record)),
+        manifest BLOB NOT NULL,approval TEXT NOT NULL CHECK(json_valid(approval)),PRIMARY KEY(workspace,meet)) STRICT
+
+table officials_reports ON officials_reports
+CREATE TABLE officials_reports (
+        workspace TEXT NOT NULL, meet TEXT NOT NULL, id TEXT NOT NULL, principal TEXT NOT NULL,
+        person TEXT NOT NULL, appointment TEXT NOT NULL, generation TEXT NOT NULL, payload_digest TEXT NOT NULL, artifact_digest TEXT NOT NULL,
+        document BLOB NOT NULL, job TEXT NOT NULL, PRIMARY KEY(workspace,id)
+      ) STRICT
+
+table procedure_case_changes ON procedure_case_changes
+CREATE TABLE procedure_case_changes (
+        workspace TEXT NOT NULL, case_id TEXT NOT NULL, revision INTEGER NOT NULL, record TEXT NOT NULL CHECK(json_valid(record)),
+        PRIMARY KEY(workspace,case_id,revision), FOREIGN KEY(workspace,case_id) REFERENCES case_receipts(workspace,case_id)
+      ) STRICT
+
+table procedure_commands ON procedure_commands
+CREATE TABLE procedure_commands (
+        workspace TEXT NOT NULL, case_id TEXT NOT NULL, command_id TEXT NOT NULL, person TEXT NOT NULL, principal TEXT NOT NULL,
+        recorded_at TEXT NOT NULL, source_command BLOB NOT NULL, PRIMARY KEY(workspace,command_id),
+        FOREIGN KEY(workspace,case_id) REFERENCES case_receipts(workspace,case_id)
+      ) STRICT
+
+table procedure_owner ON procedure_owner
+CREATE TABLE procedure_owner (
+    singleton INTEGER PRIMARY KEY CHECK(singleton=1), node TEXT NOT NULL, epoch TEXT NOT NULL
+  ) STRICT
+
+table procedure_records ON procedure_records
+CREATE TABLE procedure_records (
+        workspace TEXT NOT NULL, case_id TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL, version INTEGER NOT NULL,
+        actor TEXT NOT NULL, entered_at TEXT NOT NULL, record TEXT NOT NULL CHECK(json_valid(record)),
+        PRIMARY KEY(workspace,kind,id,version), FOREIGN KEY(workspace,case_id) REFERENCES case_receipts(workspace,case_id)
+      ) STRICT
+
+table publication_postings ON publication_postings
+CREATE TABLE publication_postings(workspace TEXT NOT NULL,scope TEXT NOT NULL,id TEXT NOT NULL,
+        publication TEXT NOT NULL,record TEXT NOT NULL,PRIMARY KEY(workspace,id),UNIQUE(workspace,publication),
+        FOREIGN KEY(workspace,publication) REFERENCES final_certifications(workspace,id)) STRICT
+
+table receipt_coverage_scopes ON receipt_coverage_scopes
+CREATE TABLE receipt_coverage_scopes (
+          seq INTEGER PRIMARY KEY, workspace TEXT NOT NULL, scope TEXT NOT NULL, id TEXT NOT NULL,
+          UNIQUE(workspace,id), FOREIGN KEY(workspace,id) REFERENCES receipt_coverages(workspace,id)) STRICT
+
+table receipt_coverages ON receipt_coverages
+CREATE TABLE receipt_coverages (
+        workspace TEXT NOT NULL,meet TEXT NOT NULL,id TEXT NOT NULL,principal TEXT NOT NULL,
+        record TEXT NOT NULL,registration TEXT NOT NULL,approval TEXT NOT NULL,recorded_at TEXT NOT NULL,
+        source_command BLOB NOT NULL, PRIMARY KEY(workspace,id)) STRICT
+
+table report_dispatches ON report_dispatches
+CREATE TABLE report_dispatches (
+        workspace TEXT NOT NULL, id TEXT NOT NULL, report TEXT NOT NULL, payload_digest TEXT NOT NULL, record TEXT NOT NULL,
+        PRIMARY KEY(workspace,id), UNIQUE(workspace,report,payload_digest),
+        FOREIGN KEY(workspace,report) REFERENCES officials_reports(workspace,id)
+      ) STRICT
+
+table result_candidates ON result_candidates
+CREATE TABLE result_candidates(
+        job TEXT PRIMARY KEY REFERENCES candidate_reservations(job),record TEXT NOT NULL) STRICT
+
+table result_publication_outbox ON result_publication_outbox
+CREATE TABLE result_publication_outbox(workspace TEXT NOT NULL,scope TEXT NOT NULL,
+        revision INTEGER NOT NULL,head TEXT NOT NULL,state TEXT NOT NULL,cause TEXT NOT NULL,
+        PRIMARY KEY(workspace,scope,revision),FOREIGN KEY(workspace,head) REFERENCES final_certifications(workspace,id)) STRICT
+
+table result_publication_series ON result_publication_series
+CREATE TABLE result_publication_series(
+        workspace TEXT NOT NULL,scope TEXT NOT NULL,last_edition INTEGER NOT NULL,publication_revision INTEGER NOT NULL,
+        PRIMARY KEY(workspace,scope)) STRICT
+
+table saika_active_service_identities ON saika_active_service_identities
+CREATE TABLE saika_active_service_identities (
+      profile_id TEXT NOT NULL, key_sha256 TEXT NOT NULL, PRIMARY KEY(profile_id,key_sha256)
+    ) STRICT
+
+table saika_writer_builds ON saika_writer_builds
+CREATE TABLE saika_writer_builds (
+    revision INTEGER PRIMARY KEY,
+    observed_at TEXT NOT NULL,
+    runtime TEXT NOT NULL
+  ) STRICT
+
+table schedule_proposal_filings ON schedule_proposal_filings
+CREATE TABLE schedule_proposal_filings(
+        workspace TEXT NOT NULL,meet TEXT NOT NULL,id TEXT NOT NULL,principal TEXT NOT NULL,person TEXT NOT NULL,
+        digest TEXT NOT NULL,record TEXT NOT NULL CHECK(json_valid(record)),source_command BLOB NOT NULL,
+        PRIMARY KEY(workspace,id)
+      ) STRICT
+
+table scheduled_run_cancellations ON scheduled_run_cancellations
+CREATE TABLE scheduled_run_cancellations (
+        workspace TEXT NOT NULL, id TEXT NOT NULL, decision TEXT NOT NULL, command TEXT NOT NULL,
+        record TEXT NOT NULL CHECK(json_valid(record)), PRIMARY KEY(workspace,id),
+        FOREIGN KEY(workspace,id) REFERENCES scheduled_runs(workspace,id)
+      ) STRICT
+
+table scheduled_run_collections ON scheduled_run_collections
+CREATE TABLE scheduled_run_collections (
+        workspace TEXT NOT NULL, id TEXT NOT NULL, plan TEXT NOT NULL, revision TEXT NOT NULL,
+        case_id TEXT NOT NULL, digest TEXT NOT NULL, boundary_command TEXT NOT NULL REFERENCES commands(id),
+        PRIMARY KEY(workspace,id), UNIQUE(workspace,plan), FOREIGN KEY(workspace,id) REFERENCES scheduled_runs(workspace,id)
+      ) STRICT
+
+table scheduled_run_postponements ON scheduled_run_postponements
+CREATE TABLE scheduled_run_postponements (
+        workspace TEXT NOT NULL, id TEXT NOT NULL, revision INTEGER NOT NULL,
+        decision TEXT NOT NULL, command TEXT NOT NULL, record TEXT NOT NULL CHECK(json_valid(record)),
+        PRIMARY KEY(workspace,id,revision), FOREIGN KEY(workspace,id) REFERENCES scheduled_runs(workspace,id)
+      ) STRICT
+
+table scheduled_runs ON scheduled_runs
+CREATE TABLE scheduled_runs (
+        workspace TEXT NOT NULL, meet TEXT NOT NULL, id TEXT NOT NULL, owner TEXT NOT NULL, epoch TEXT NOT NULL,
+        scope TEXT NOT NULL CHECK(json_valid(scope)), planned TEXT NOT NULL CHECK(json_valid(planned)),
+        PRIMARY KEY(workspace,id)
+      ) STRICT
+
+table technical_meetings ON technical_meetings
+CREATE TABLE technical_meetings (
+        workspace TEXT NOT NULL, meet TEXT NOT NULL, id TEXT NOT NULL,
+        principal TEXT NOT NULL, person TEXT NOT NULL, payload_digest TEXT NOT NULL,
+        record TEXT NOT NULL CHECK(json_valid(record)), source_command BLOB NOT NULL,
+        PRIMARY KEY(workspace,id)
+      ) STRICT
+
+table venue_attempt_identities ON venue_attempt_identities
+CREATE TABLE venue_attempt_identities(
+        workspace TEXT NOT NULL, attempt TEXT NOT NULL, entry TEXT NOT NULL, person TEXT NOT NULL, event TEXT NOT NULL,
+        PRIMARY KEY(workspace,attempt)) STRICT
+
+table venue_attempt_timetables ON venue_attempt_timetables
+CREATE TABLE venue_attempt_timetables(
+        seq INTEGER PRIMARY KEY, workspace TEXT NOT NULL, scope TEXT NOT NULL, revision TEXT NOT NULL, digest TEXT NOT NULL,
+        UNIQUE(workspace,scope,revision)) STRICT
+
+table venue_authority_witness ON venue_authority_witness
+CREATE TABLE venue_authority_witness (node TEXT PRIMARY KEY, spki TEXT NOT NULL) STRICT
+
+table venue_entry_applications ON venue_entry_applications
+CREATE TABLE venue_entry_applications(
+        workspace TEXT NOT NULL, decision TEXT NOT NULL, effect TEXT NOT NULL, revision INTEGER NOT NULL,
+        submission TEXT NOT NULL, version TEXT NOT NULL, receipt TEXT NOT NULL, instruction TEXT NOT NULL,
+        PRIMARY KEY(workspace,decision,effect,revision),
+        FOREIGN KEY(workspace,submission) REFERENCES venue_result_submissions(workspace,id)) STRICT
+
+table venue_events ON venue_events
+CREATE TABLE venue_events (
+        sender TEXT NOT NULL, epoch TEXT NOT NULL, seq INTEGER NOT NULL CHECK(seq>0), case_id TEXT NOT NULL,
+        revision TEXT NOT NULL, digest TEXT NOT NULL, record TEXT NOT NULL, source_frame BLOB,
+        PRIMARY KEY(sender,epoch,seq), UNIQUE(sender,epoch,case_id,revision)
+      ) STRICT
+
+table venue_holds ON venue_holds
+CREATE TABLE venue_holds (
+        sender TEXT NOT NULL, source_epoch TEXT NOT NULL, receiver TEXT NOT NULL, receiver_epoch TEXT NOT NULL,
+        reason TEXT NOT NULL, recorded_at TEXT NOT NULL, PRIMARY KEY(sender,source_epoch,receiver,receiver_epoch)
+      ) STRICT
+
+table venue_identities ON venue_identities
+CREATE TABLE venue_identities (
+        node TEXT NOT NULL, epoch TEXT NOT NULL, is_local INTEGER NOT NULL, active INTEGER NOT NULL, fingerprint TEXT NOT NULL,
+        PRIMARY KEY(node,epoch)
+      ) STRICT
+
+table venue_identity_conflicts ON venue_identity_conflicts
+CREATE TABLE venue_identity_conflicts (
+        node TEXT NOT NULL, epoch TEXT NOT NULL, recorded_at TEXT NOT NULL, PRIMARY KEY(node,epoch)
+      ) STRICT
+
+table venue_notice_heads ON venue_notice_heads
+CREATE TABLE venue_notice_heads (
+        sender TEXT NOT NULL, epoch TEXT NOT NULL, seq INTEGER NOT NULL CHECK(seq>0),
+        digest TEXT NOT NULL, record TEXT NOT NULL, signed_frame BLOB NOT NULL,
+        PRIMARY KEY(sender,epoch)
+      ) STRICT
+
+table venue_qualification_results ON venue_qualification_results
+CREATE TABLE venue_qualification_results(workspace TEXT NOT NULL, version TEXT NOT NULL,
+        record TEXT NOT NULL, PRIMARY KEY(workspace,version),
+        FOREIGN KEY(workspace,version) REFERENCES venue_result_versions(workspace,version)) STRICT
+
+table venue_ranges ON venue_ranges
+CREATE TABLE venue_ranges (
+      sender TEXT NOT NULL, epoch TEXT NOT NULL, first_seq INTEGER NOT NULL CHECK(first_seq>0),
+      last_seq INTEGER NOT NULL CHECK(last_seq>=first_seq), PRIMARY KEY(sender,epoch,first_seq)
+    ) STRICT
+
+table venue_receipts ON venue_receipts
+CREATE TABLE venue_receipts (
+        sender TEXT NOT NULL, source_epoch TEXT NOT NULL, receiver TEXT NOT NULL, receiver_epoch TEXT NOT NULL,
+        through_seq INTEGER NOT NULL, revision INTEGER NOT NULL, receipt TEXT NOT NULL, receipt_frame BLOB NOT NULL, PRIMARY KEY(sender,source_epoch,receiver,receiver_epoch)
+      ) STRICT
+
+table venue_record_keys ON venue_record_keys
+CREATE TABLE venue_record_keys(node TEXT NOT NULL, epoch TEXT NOT NULL, spki TEXT NOT NULL,
+        PRIMARY KEY(node,epoch)) STRICT
+
+table venue_recovery_prefixes ON venue_recovery_prefixes
+CREATE TABLE venue_recovery_prefixes (
+        sender TEXT NOT NULL, source_epoch TEXT NOT NULL, receiver TEXT NOT NULL, receiver_epoch TEXT NOT NULL,
+        through_seq INTEGER NOT NULL CHECK(through_seq>0), statement TEXT NOT NULL,
+        PRIMARY KEY(sender,source_epoch,receiver,receiver_epoch)
+      ) STRICT
+
+table venue_result_attempts ON venue_result_attempts
+CREATE TABLE venue_result_attempts(
+        workspace TEXT NOT NULL, version TEXT NOT NULL, record TEXT NOT NULL CHECK(json_valid(record)),
+        PRIMARY KEY(workspace,version), FOREIGN KEY(workspace,version) REFERENCES venue_result_versions(workspace,version)) STRICT
+
+table venue_result_members ON venue_result_members
+CREATE TABLE venue_result_members(workspace TEXT NOT NULL, submission TEXT NOT NULL,
+        entry TEXT NOT NULL, version TEXT NOT NULL, PRIMARY KEY(workspace,submission,entry),
+        FOREIGN KEY(workspace,submission) REFERENCES venue_result_submissions(workspace,id),
+        FOREIGN KEY(workspace,version) REFERENCES venue_result_versions(workspace,version)) STRICT
+
+table venue_result_submissions ON venue_result_submissions
+CREATE TABLE venue_result_submissions(
+        seq INTEGER PRIMARY KEY, workspace TEXT NOT NULL, meet TEXT NOT NULL, id TEXT NOT NULL, scope TEXT NOT NULL,
+        venue TEXT NOT NULL, epoch TEXT NOT NULL, entry_digest TEXT NOT NULL, record TEXT NOT NULL,
+        source_command BLOB NOT NULL, UNIQUE(workspace,id)) STRICT
+
+table venue_result_versions ON venue_result_versions
+CREATE TABLE venue_result_versions(workspace TEXT NOT NULL, version TEXT NOT NULL, venue TEXT NOT NULL,
+        entry TEXT NOT NULL, reported TEXT NOT NULL, PRIMARY KEY(workspace,version)) STRICT
+
+table venue_transport_status ON venue_transport_status
+CREATE TABLE venue_transport_status (
+        node TEXT NOT NULL, epoch TEXT NOT NULL, state TEXT NOT NULL, changed_at TEXT NOT NULL,
+        destinations TEXT NOT NULL, through_at_connect INTEGER, last_shutdown TEXT, PRIMARY KEY(node,epoch)
+      ) STRICT
+
+trigger append_local_receipt_seq ON case_receipts
+CREATE TRIGGER append_local_receipt_seq AFTER INSERT ON case_receipts BEGIN
+          INSERT INTO local_receipt_sequence(workspace,case_id) VALUES(NEW.workspace,NEW.case_id); END
+
+trigger extend_venue_ranges ON venue_events
+CREATE TRIGGER extend_venue_ranges AFTER INSERT ON venue_events BEGIN
+      INSERT INTO venue_ranges(sender,epoch,first_seq,last_seq) VALUES(
+        NEW.sender,NEW.epoch,
+        COALESCE((SELECT first_seq FROM venue_ranges WHERE sender=NEW.sender AND epoch=NEW.epoch AND last_seq=NEW.seq-1),NEW.seq),
+        COALESCE((SELECT last_seq FROM venue_ranges WHERE sender=NEW.sender AND epoch=NEW.epoch AND first_seq=NEW.seq+1),NEW.seq)
+      ) ON CONFLICT(sender,epoch,first_seq) DO UPDATE SET last_seq=excluded.last_seq;
+      DELETE FROM venue_ranges WHERE sender=NEW.sender AND epoch=NEW.epoch AND first_seq=NEW.seq+1;
+    END
+
+trigger immutable_candidate_approvals_DELETE ON candidate_approvals
+CREATE TRIGGER immutable_candidate_approvals_DELETE BEFORE DELETE ON candidate_approvals
+          BEGIN SELECT RAISE(ABORT,'Immutable publication history'); END
+
+trigger immutable_candidate_approvals_UPDATE ON candidate_approvals
+CREATE TRIGGER immutable_candidate_approvals_UPDATE BEFORE UPDATE ON candidate_approvals
+          BEGIN SELECT RAISE(ABORT,'Immutable publication history'); END
+
+trigger immutable_final_certifications_DELETE ON final_certifications
+CREATE TRIGGER immutable_final_certifications_DELETE BEFORE DELETE ON final_certifications
+          BEGIN SELECT RAISE(ABORT,'Immutable publication history'); END
+
+trigger immutable_final_certifications_UPDATE ON final_certifications
+CREATE TRIGGER immutable_final_certifications_UPDATE BEFORE UPDATE ON final_certifications
+          BEGIN SELECT RAISE(ABORT,'Immutable publication history'); END
+
+trigger immutable_publication_postings_DELETE ON publication_postings
+CREATE TRIGGER immutable_publication_postings_DELETE BEFORE DELETE ON publication_postings
+          BEGIN SELECT RAISE(ABORT,'Immutable publication history'); END
+
+trigger immutable_publication_postings_UPDATE ON publication_postings
+CREATE TRIGGER immutable_publication_postings_UPDATE BEFORE UPDATE ON publication_postings
+          BEGIN SELECT RAISE(ABORT,'Immutable publication history'); END
+
+trigger immutable_result_publication_outbox_DELETE ON result_publication_outbox
+CREATE TRIGGER immutable_result_publication_outbox_DELETE BEFORE DELETE ON result_publication_outbox
+          BEGIN SELECT RAISE(ABORT,'Immutable publication history'); END
+
+trigger immutable_result_publication_outbox_UPDATE ON result_publication_outbox
+CREATE TRIGGER immutable_result_publication_outbox_UPDATE BEFORE UPDATE ON result_publication_outbox
+          BEGIN SELECT RAISE(ABORT,'Immutable publication history'); END
+
+trigger preserve_archive_comparison ON archived_source_comparisons
+CREATE TRIGGER preserve_archive_comparison BEFORE UPDATE ON archived_source_comparisons
+        BEGIN SELECT RAISE(ABORT,'Immutable archive source comparison'); END
+
+trigger preserve_archive_input ON archived_result_inputs
+CREATE TRIGGER preserve_archive_input BEFORE DELETE ON archived_result_inputs
+          BEGIN SELECT RAISE(ABORT,'Immutable archive input'); END
+
+trigger preserve_archive_input_resolution ON archived_result_inputs
+CREATE TRIGGER preserve_archive_input_resolution BEFORE UPDATE ON archived_result_inputs
+          WHEN OLD.resolution IS NOT NULL OR NEW.resolution IS NULL
+          BEGIN SELECT RAISE(ABORT,'Immutable archive interpretation'); END
+
+trigger preserve_archive_input_source ON archived_result_inputs
+CREATE TRIGGER preserve_archive_input_source BEFORE UPDATE OF job,command,workspace,scope,
+          venue,epoch,register_digest,recorder,baseline,decoder,meaning,rows,source_command ON archived_result_inputs
+          BEGIN SELECT RAISE(ABORT,'Immutable archive input'); END
+
+trigger preserve_archived_collection_seals_DELETE ON archived_collection_seals
+CREATE TRIGGER preserve_archived_collection_seals_DELETE
+          BEFORE DELETE ON archived_collection_seals BEGIN SELECT RAISE(ABORT,'Immutable archived seal'); END
+
+trigger preserve_archived_collection_seals_UPDATE ON archived_collection_seals
+CREATE TRIGGER preserve_archived_collection_seals_UPDATE
+          BEFORE UPDATE ON archived_collection_seals BEGIN SELECT RAISE(ABORT,'Immutable archived seal'); END
+
+trigger preserve_archived_scope_assignments_DELETE ON archived_scope_assignments
+CREATE TRIGGER preserve_archived_scope_assignments_DELETE BEFORE DELETE ON archived_scope_assignments
+            BEGIN SELECT RAISE(ABORT,'Immutable archived scope review'); END
+
+trigger preserve_archived_scope_assignments_UPDATE ON archived_scope_assignments
+CREATE TRIGGER preserve_archived_scope_assignments_UPDATE BEFORE UPDATE ON archived_scope_assignments
+            BEGIN SELECT RAISE(ABORT,'Immutable archived scope review'); END
+
+trigger preserve_archived_scope_holds_DELETE ON archived_scope_holds
+CREATE TRIGGER preserve_archived_scope_holds_DELETE BEFORE DELETE ON archived_scope_holds
+            BEGIN SELECT RAISE(ABORT,'Immutable archived scope review'); END
+
+trigger preserve_archived_scope_holds_UPDATE ON archived_scope_holds
+CREATE TRIGGER preserve_archived_scope_holds_UPDATE BEFORE UPDATE ON archived_scope_holds
+            BEGIN SELECT RAISE(ABORT,'Immutable archived scope review'); END
+
+trigger preserve_candidate_reservations_DELETE ON candidate_reservations
+CREATE TRIGGER preserve_candidate_reservations_DELETE BEFORE DELETE ON candidate_reservations
+            BEGIN SELECT RAISE(ABORT,'Immutable candidate record'); END
+
+trigger preserve_candidate_reservations_UPDATE ON candidate_reservations
+CREATE TRIGGER preserve_candidate_reservations_UPDATE BEFORE UPDATE ON candidate_reservations
+            BEGIN SELECT RAISE(ABORT,'Immutable candidate record'); END
+
+trigger preserve_capture_reading ON archived_capture_interpretations
+CREATE TRIGGER preserve_capture_reading BEFORE UPDATE ON archived_capture_interpretations
+        BEGIN SELECT RAISE(ABORT,'Immutable archive interpretation source'); END
+
+trigger preserve_case_change_delete ON procedure_case_changes
+CREATE TRIGGER preserve_case_change_delete BEFORE DELETE ON procedure_case_changes BEGIN SELECT RAISE(ABORT,'Immutable case revision'); END
+
+trigger preserve_case_change_update ON procedure_case_changes
+CREATE TRIGGER preserve_case_change_update BEFORE UPDATE ON procedure_case_changes BEGIN SELECT RAISE(ABORT,'Immutable case revision'); END
+
+trigger preserve_case_conflict_delete ON case_receipt_conflicts
+CREATE TRIGGER preserve_case_conflict_delete BEFORE DELETE ON case_receipt_conflicts
+        BEGIN SELECT RAISE(ABORT, 'Immutable case receipt conflict'); END
+
+trigger preserve_case_conflict_update ON case_receipt_conflicts
+CREATE TRIGGER preserve_case_conflict_update BEFORE UPDATE ON case_receipt_conflicts
+        BEGIN SELECT RAISE(ABORT, 'Immutable case receipt conflict'); END
+
+trigger preserve_case_entry_delete ON case_entries
+CREATE TRIGGER preserve_case_entry_delete BEFORE DELETE ON case_entries
+          BEGIN SELECT RAISE(ABORT,'Immutable case entry'); END
+
+trigger preserve_case_entry_update ON case_entries
+CREATE TRIGGER preserve_case_entry_update BEFORE UPDATE ON case_entries
+          BEGIN SELECT RAISE(ABORT,'Immutable case entry'); END
+
+trigger preserve_case_receipt_delete ON case_receipts
+CREATE TRIGGER preserve_case_receipt_delete BEFORE DELETE ON case_receipts
+        BEGIN SELECT RAISE(ABORT, 'Immutable case receipt'); END
+
+trigger preserve_case_receipt_update ON case_receipts
+CREATE TRIGGER preserve_case_receipt_update BEFORE UPDATE ON case_receipts
+        BEGIN SELECT RAISE(ABORT, 'Immutable case receipt'); END
+
+trigger preserve_coverage_delete ON receipt_coverages
+CREATE TRIGGER preserve_coverage_delete BEFORE DELETE ON receipt_coverages BEGIN SELECT RAISE(ABORT,'Immutable receipt coverage'); END
+
+trigger preserve_coverage_update ON receipt_coverages
+CREATE TRIGGER preserve_coverage_update BEFORE UPDATE ON receipt_coverages BEGIN SELECT RAISE(ABORT,'Immutable receipt coverage'); END
+
+trigger preserve_fee_delete ON fee_movements
+CREATE TRIGGER preserve_fee_delete BEFORE DELETE ON fee_movements BEGIN SELECT RAISE(ABORT,'Immutable fee movement'); END
+
+trigger preserve_fee_update ON fee_movements
+CREATE TRIGGER preserve_fee_update BEFORE UPDATE ON fee_movements BEGIN SELECT RAISE(ABORT,'Immutable fee movement'); END
+
+trigger preserve_hold_delete ON evidence_holds
+CREATE TRIGGER preserve_hold_delete BEFORE DELETE ON evidence_holds
+        BEGIN SELECT RAISE(ABORT,'Immutable evidence hold'); END
+
+trigger preserve_hold_update ON evidence_holds
+CREATE TRIGGER preserve_hold_update BEFORE UPDATE ON evidence_holds
+        BEGIN SELECT RAISE(ABORT,'Immutable evidence hold'); END
+
+trigger preserve_local_receipt_seq_delete ON local_receipt_sequence
+CREATE TRIGGER preserve_local_receipt_seq_delete BEFORE DELETE ON local_receipt_sequence BEGIN SELECT RAISE(ABORT,'Immutable receipt sequence'); END
+
+trigger preserve_local_receipt_seq_update ON local_receipt_sequence
+CREATE TRIGGER preserve_local_receipt_seq_update BEFORE UPDATE ON local_receipt_sequence BEGIN SELECT RAISE(ABORT,'Immutable receipt sequence'); END
+
+trigger preserve_meet_closure_delete ON meet_closures
+CREATE TRIGGER preserve_meet_closure_delete BEFORE DELETE ON meet_closures BEGIN SELECT RAISE(ABORT,'Immutable meet closure'); END
+
+trigger preserve_meet_closure_update ON meet_closures
+CREATE TRIGGER preserve_meet_closure_update BEFORE UPDATE ON meet_closures BEGIN SELECT RAISE(ABORT,'Immutable meet closure'); END
+
+trigger preserve_meeting_delete ON technical_meetings
+CREATE TRIGGER preserve_meeting_delete BEFORE DELETE ON technical_meetings
+        BEGIN SELECT RAISE(ABORT,'Immutable technical meeting'); END
+
+trigger preserve_meeting_update ON technical_meetings
+CREATE TRIGGER preserve_meeting_update BEFORE UPDATE ON technical_meetings
+        BEGIN SELECT RAISE(ABORT,'Immutable technical meeting'); END
+
+trigger preserve_officials_report_delete ON officials_reports
+CREATE TRIGGER preserve_officials_report_delete BEFORE DELETE ON officials_reports BEGIN SELECT RAISE(ABORT,'Immutable report'); END
+
+trigger preserve_officials_report_update ON officials_reports
+CREATE TRIGGER preserve_officials_report_update BEFORE UPDATE ON officials_reports BEGIN SELECT RAISE(ABORT,'Immutable report'); END
+
+trigger preserve_procedure_command_delete ON procedure_commands
+CREATE TRIGGER preserve_procedure_command_delete BEFORE DELETE ON procedure_commands BEGIN SELECT RAISE(ABORT,'Immutable procedure command'); END
+
+trigger preserve_procedure_command_update ON procedure_commands
+CREATE TRIGGER preserve_procedure_command_update BEFORE UPDATE ON procedure_commands BEGIN SELECT RAISE(ABORT,'Immutable procedure command'); END
+
+trigger preserve_procedure_delete ON procedure_records
+CREATE TRIGGER preserve_procedure_delete BEFORE DELETE ON procedure_records BEGIN SELECT RAISE(ABORT,'Immutable procedure record'); END
+
+trigger preserve_procedure_update ON procedure_records
+CREATE TRIGGER preserve_procedure_update BEFORE UPDATE ON procedure_records BEGIN SELECT RAISE(ABORT,'Immutable procedure record'); END
+
+trigger preserve_registry_delete ON authority_registry
+CREATE TRIGGER preserve_registry_delete BEFORE DELETE ON authority_registry
+        BEGIN SELECT RAISE(ABORT,'Immutable authority record'); END
+
+trigger preserve_registry_update ON authority_registry
+CREATE TRIGGER preserve_registry_update BEFORE UPDATE ON authority_registry
+        BEGIN SELECT RAISE(ABORT,'Immutable authority record'); END
+
+trigger preserve_report_dispatch_delete ON report_dispatches
+CREATE TRIGGER preserve_report_dispatch_delete BEFORE DELETE ON report_dispatches BEGIN SELECT RAISE(ABORT,'Immutable dispatch'); END
+
+trigger preserve_report_dispatch_update ON report_dispatches
+CREATE TRIGGER preserve_report_dispatch_update BEFORE UPDATE ON report_dispatches BEGIN SELECT RAISE(ABORT,'Immutable dispatch'); END
+
+trigger preserve_result_candidates_DELETE ON result_candidates
+CREATE TRIGGER preserve_result_candidates_DELETE BEFORE DELETE ON result_candidates
+            BEGIN SELECT RAISE(ABORT,'Immutable candidate record'); END
+
+trigger preserve_result_candidates_UPDATE ON result_candidates
+CREATE TRIGGER preserve_result_candidates_UPDATE BEFORE UPDATE ON result_candidates
+            BEGIN SELECT RAISE(ABORT,'Immutable candidate record'); END
+
+trigger preserve_schedule_filing_delete ON schedule_proposal_filings
+CREATE TRIGGER preserve_schedule_filing_delete BEFORE DELETE ON schedule_proposal_filings
+        BEGIN SELECT RAISE(ABORT,'Immutable schedule filing'); END
+
+trigger preserve_schedule_filing_update ON schedule_proposal_filings
+CREATE TRIGGER preserve_schedule_filing_update BEFORE UPDATE ON schedule_proposal_filings
+        BEGIN SELECT RAISE(ABORT,'Immutable schedule filing'); END
+
+trigger preserve_scheduled_run_cancellations_DELETE ON scheduled_run_cancellations
+CREATE TRIGGER preserve_scheduled_run_cancellations_DELETE BEFORE DELETE ON scheduled_run_cancellations
+            BEGIN SELECT RAISE(ABORT,'Immutable schedule record'); END
+
+trigger preserve_scheduled_run_cancellations_UPDATE ON scheduled_run_cancellations
+CREATE TRIGGER preserve_scheduled_run_cancellations_UPDATE BEFORE UPDATE ON scheduled_run_cancellations
+            BEGIN SELECT RAISE(ABORT,'Immutable schedule record'); END
+
+trigger preserve_scheduled_run_collections_DELETE ON scheduled_run_collections
+CREATE TRIGGER preserve_scheduled_run_collections_DELETE BEFORE DELETE ON scheduled_run_collections
+            BEGIN SELECT RAISE(ABORT,'Immutable schedule record'); END
+
+trigger preserve_scheduled_run_collections_UPDATE ON scheduled_run_collections
+CREATE TRIGGER preserve_scheduled_run_collections_UPDATE BEFORE UPDATE ON scheduled_run_collections
+            BEGIN SELECT RAISE(ABORT,'Immutable schedule record'); END
+
+trigger preserve_scheduled_run_postponements_DELETE ON scheduled_run_postponements
+CREATE TRIGGER preserve_scheduled_run_postponements_DELETE BEFORE DELETE ON scheduled_run_postponements
+            BEGIN SELECT RAISE(ABORT,'Immutable schedule record'); END
+
+trigger preserve_scheduled_run_postponements_UPDATE ON scheduled_run_postponements
+CREATE TRIGGER preserve_scheduled_run_postponements_UPDATE BEFORE UPDATE ON scheduled_run_postponements
+            BEGIN SELECT RAISE(ABORT,'Immutable schedule record'); END
+
+trigger preserve_scheduled_runs_DELETE ON scheduled_runs
+CREATE TRIGGER preserve_scheduled_runs_DELETE BEFORE DELETE ON scheduled_runs
+            BEGIN SELECT RAISE(ABORT,'Immutable schedule record'); END
+
+trigger preserve_scheduled_runs_UPDATE ON scheduled_runs
+CREATE TRIGGER preserve_scheduled_runs_UPDATE BEFORE UPDATE ON scheduled_runs
+            BEGIN SELECT RAISE(ABORT,'Immutable schedule record'); END
+
+trigger preserve_source_index ON archived_source_indexes
+CREATE TRIGGER preserve_source_index BEFORE UPDATE ON archived_source_indexes
+        BEGIN SELECT RAISE(ABORT,'Immutable archive source index'); END
+
+trigger preserve_venue_attempt_identities_DELETE ON venue_attempt_identities
+CREATE TRIGGER preserve_venue_attempt_identities_DELETE BEFORE DELETE ON venue_attempt_identities
+        BEGIN SELECT RAISE(ABORT,'Immutable venue result'); END
+
+trigger preserve_venue_attempt_identities_UPDATE ON venue_attempt_identities
+CREATE TRIGGER preserve_venue_attempt_identities_UPDATE BEFORE UPDATE ON venue_attempt_identities
+        BEGIN SELECT RAISE(ABORT,'Immutable venue result'); END
+
+trigger preserve_venue_attempt_timetables_DELETE ON venue_attempt_timetables
+CREATE TRIGGER preserve_venue_attempt_timetables_DELETE BEFORE DELETE ON venue_attempt_timetables
+        BEGIN SELECT RAISE(ABORT,'Immutable venue result'); END
+
+trigger preserve_venue_attempt_timetables_UPDATE ON venue_attempt_timetables
+CREATE TRIGGER preserve_venue_attempt_timetables_UPDATE BEFORE UPDATE ON venue_attempt_timetables
+        BEGIN SELECT RAISE(ABORT,'Immutable venue result'); END
+
+trigger preserve_venue_entry_applications_DELETE ON venue_entry_applications
+CREATE TRIGGER preserve_venue_entry_applications_DELETE BEFORE DELETE ON venue_entry_applications
+        BEGIN SELECT RAISE(ABORT,'Immutable venue result'); END
+
+trigger preserve_venue_entry_applications_UPDATE ON venue_entry_applications
+CREATE TRIGGER preserve_venue_entry_applications_UPDATE BEFORE UPDATE ON venue_entry_applications
+        BEGIN SELECT RAISE(ABORT,'Immutable venue result'); END
+
+trigger preserve_venue_event_delete ON venue_events
+CREATE TRIGGER preserve_venue_event_delete BEFORE DELETE ON venue_events
+        BEGIN SELECT RAISE(ABORT,'Immutable venue event'); END
+
+trigger preserve_venue_event_update ON venue_events
+CREATE TRIGGER preserve_venue_event_update BEFORE UPDATE ON venue_events
+        BEGIN SELECT RAISE(ABORT,'Immutable venue event'); END
+
+trigger preserve_venue_qualification_results_DELETE ON venue_qualification_results
+CREATE TRIGGER preserve_venue_qualification_results_DELETE BEFORE DELETE ON venue_qualification_results
+        BEGIN SELECT RAISE(ABORT,'Immutable venue result'); END
+
+trigger preserve_venue_qualification_results_UPDATE ON venue_qualification_results
+CREATE TRIGGER preserve_venue_qualification_results_UPDATE BEFORE UPDATE ON venue_qualification_results
+        BEGIN SELECT RAISE(ABORT,'Immutable venue result'); END
+
+trigger preserve_venue_record_keys_DELETE ON venue_record_keys
+CREATE TRIGGER preserve_venue_record_keys_DELETE BEFORE DELETE ON venue_record_keys
+        BEGIN SELECT RAISE(ABORT,'Immutable venue result'); END
+
+trigger preserve_venue_record_keys_UPDATE ON venue_record_keys
+CREATE TRIGGER preserve_venue_record_keys_UPDATE BEFORE UPDATE ON venue_record_keys
+        BEGIN SELECT RAISE(ABORT,'Immutable venue result'); END
+
+trigger preserve_venue_result_attempts_DELETE ON venue_result_attempts
+CREATE TRIGGER preserve_venue_result_attempts_DELETE BEFORE DELETE ON venue_result_attempts
+        BEGIN SELECT RAISE(ABORT,'Immutable venue result'); END
+
+trigger preserve_venue_result_attempts_UPDATE ON venue_result_attempts
+CREATE TRIGGER preserve_venue_result_attempts_UPDATE BEFORE UPDATE ON venue_result_attempts
+        BEGIN SELECT RAISE(ABORT,'Immutable venue result'); END
+
+trigger preserve_venue_result_members_DELETE ON venue_result_members
+CREATE TRIGGER preserve_venue_result_members_DELETE BEFORE DELETE ON venue_result_members
+        BEGIN SELECT RAISE(ABORT,'Immutable venue result'); END
+
+trigger preserve_venue_result_members_UPDATE ON venue_result_members
+CREATE TRIGGER preserve_venue_result_members_UPDATE BEFORE UPDATE ON venue_result_members
+        BEGIN SELECT RAISE(ABORT,'Immutable venue result'); END
+
+trigger preserve_venue_result_submissions_DELETE ON venue_result_submissions
+CREATE TRIGGER preserve_venue_result_submissions_DELETE BEFORE DELETE ON venue_result_submissions
+        BEGIN SELECT RAISE(ABORT,'Immutable venue result'); END
+
+trigger preserve_venue_result_submissions_UPDATE ON venue_result_submissions
+CREATE TRIGGER preserve_venue_result_submissions_UPDATE BEFORE UPDATE ON venue_result_submissions
+        BEGIN SELECT RAISE(ABORT,'Immutable venue result'); END
+
+trigger preserve_venue_result_versions_DELETE ON venue_result_versions
+CREATE TRIGGER preserve_venue_result_versions_DELETE BEFORE DELETE ON venue_result_versions
+        BEGIN SELECT RAISE(ABORT,'Immutable venue result'); END
+
+trigger preserve_venue_result_versions_UPDATE ON venue_result_versions
+CREATE TRIGGER preserve_venue_result_versions_UPDATE BEFORE UPDATE ON venue_result_versions
+        BEGIN SELECT RAISE(ABORT,'Immutable venue result'); END
+
+trigger retain_archive_comparison ON archived_source_comparisons
+CREATE TRIGGER retain_archive_comparison BEFORE DELETE ON archived_source_comparisons
+        BEGIN SELECT RAISE(ABORT,'Immutable archive source comparison'); END
+
+trigger retain_capture_reading ON archived_capture_interpretations
+CREATE TRIGGER retain_capture_reading BEFORE DELETE ON archived_capture_interpretations
+        BEGIN SELECT RAISE(ABORT,'Immutable archive interpretation source'); END
+
+trigger retain_source_index ON archived_source_indexes
+CREATE TRIGGER retain_source_index BEFORE DELETE ON archived_source_indexes
+        BEGIN SELECT RAISE(ABORT,'Immutable archive source index'); END
+
+trigger sealed_candidate_chunks_DELETE ON candidate_artifact_chunks
+CREATE TRIGGER sealed_candidate_chunks_DELETE BEFORE DELETE ON candidate_artifact_chunks
+          WHEN EXISTS(SELECT 1 FROM result_candidates WHERE job=OLD.job)
+          BEGIN SELECT RAISE(ABORT,'Sealed candidate document'); END
+
+trigger sealed_candidate_chunks_INSERT ON candidate_artifact_chunks
+CREATE TRIGGER sealed_candidate_chunks_INSERT BEFORE INSERT ON candidate_artifact_chunks
+          WHEN EXISTS(SELECT 1 FROM result_candidates WHERE job=NEW.job)
+          BEGIN SELECT RAISE(ABORT,'Sealed candidate document'); END
+
+trigger sealed_candidate_chunks_UPDATE ON candidate_artifact_chunks
+CREATE TRIGGER sealed_candidate_chunks_UPDATE BEFORE UPDATE ON candidate_artifact_chunks
+          WHEN EXISTS(SELECT 1 FROM result_candidates WHERE job=OLD.job)
+          BEGIN SELECT RAISE(ABORT,'Sealed candidate document'); END
+
+view active_evidence_hold_items ON active_evidence_hold_items
+CREATE VIEW active_evidence_hold_items AS
+        SELECT i.workspace,i.upload_id,i.hold_id FROM evidence_hold_items i
+        WHERE NOT EXISTS (SELECT 1 FROM evidence_holds r WHERE r.workspace=i.workspace AND r.id=i.hold_id AND r.revision=2)
+`;
+
+exports[`an office ledger with every optional section keeps its recorded schema 2`] = `
+index sqlite_autoindex_saika_recovery_hold_1 ON saika_recovery_hold
+null
+
+table saika_recovery_hold ON saika_recovery_hold
+CREATE TABLE saika_recovery_hold (
+        archive_sha256 TEXT NOT NULL, restored_at TEXT NOT NULL, PRIMARY KEY(archive_sha256,restored_at)
+      ) STRICT
+`;
