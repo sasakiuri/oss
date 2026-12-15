@@ -24,21 +24,32 @@ export function casePartySources(db, workspace, receipt, revision) {
   };
 }
 
-export function citedAtFreeze(db, workspace, current, proposal, digest) {
-  const cited = (refs) => refs.some((r) => r.kind === 'DOCUMENT' && r.digest === digest);
-  if (cited(current.evidenceRefs)) return true;
-  const cut = procedureRecord(db, workspace, 'evidence-cuts', proposal.evidenceCutId);
-  if (cut?.caseId !== current.caseId) return false;
-  const frozen = cut.value;
-  if (frozen.cutDigest !== proposal.evidenceCutDigest) return false;
+/**
+ * The documents of a case's record frozen by `cut`: those the receipt cites and those cited by the evidence
+ * submissions the cut includes. The caller decides whether the cut is the one a proposal names.
+ */
+export function frozenDocuments(db, workspace, current, cut) {
+  const documents = new Set();
+  const collect = (refs) => {
+    for (const ref of refs) if (ref.kind === 'DOCUMENT') documents.add(ref.digest);
+  };
+  collect(current.evidenceRefs);
   const submissions = db.prepare(
     "SELECT record_bytes FROM case_entries WHERE workspace=? AND case_id=? AND operation='RecordPartySubmission' AND entry_id IN (SELECT value FROM json_each(?))",
   );
-  for (const entry of submissions.iterate(workspace, current.caseId, JSON.stringify(frozen.partySubmissionIds))) {
+  for (const entry of submissions.iterate(workspace, current.caseId, JSON.stringify(cut.partySubmissionIds))) {
     const paper = parseWireJson(entry.record_bytes);
-    if (paper.submissionKind === 'EVIDENCE' && cited(paper.evidenceRefs)) return true;
+    if (paper.submissionKind === 'EVIDENCE') collect(paper.evidenceRefs);
   }
-  return false;
+  return documents;
+}
+
+/** Whether the receipt, or the evidence cut the proposal names and pins by digest, cites the document `digest`. */
+export function citedAtFreeze(db, workspace, current, proposal, digest) {
+  if (current.evidenceRefs.some((r) => r.kind === 'DOCUMENT' && r.digest === digest)) return true;
+  const cut = procedureRecord(db, workspace, 'evidence-cuts', proposal.evidenceCutId);
+  if (cut?.caseId !== current.caseId || cut.value.cutDigest !== proposal.evidenceCutDigest) return false;
+  return frozenDocuments(db, workspace, current, cut.value).has(digest);
 }
 
 const entryKinds = {
