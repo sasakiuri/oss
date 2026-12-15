@@ -98,6 +98,7 @@ describe('ResultsBookService', () => {
             {
               resultId: RESULT_ID,
               participantId: PARTICIPANT_ID,
+              subjectKind: 'INDIVIDUAL' as const,
               rank: 1,
               playerName: 'Aiko Sato',
               affiliation: 'Japan',

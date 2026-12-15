@@ -114,6 +114,8 @@ describe('ResultVerificationPanel errors', () => {
     entryStatus: null,
     resultId: 'result',
     participantId: 'participant',
+    subjectKind: 'INDIVIDUAL',
+    subjectId: 'participant',
     revision: 'b'.repeat(64),
     rank: 1,
     playerName: 'Athlete A',

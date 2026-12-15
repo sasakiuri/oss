@@ -208,6 +208,8 @@ function verifiableResults(): VerifiableResult[] {
   return [RESULT_ID, SECOND_RESULT_ID].map((resultId, index) => ({
     resultId,
     participantId: index === 0 ? PARTICIPANT_A : PARTICIPANT_B,
+    subjectKind: 'INDIVIDUAL',
+    subjectId: index === 0 ? PARTICIPANT_A : PARTICIPANT_B,
     playerName: index === 0 ? 'Aiko Sato' : 'Zoë Müller',
     affiliation: index === 0 ? 'Japan' : 'Germany',
     relayNumber: 1,
@@ -732,6 +734,7 @@ describe('results books', () => {
         {
           resultId: RESULT_ID,
           participantId: PARTICIPANT_A,
+          subjectKind: 'INDIVIDUAL',
           rank: 1,
           playerName: 'Aiko Sato',
           affiliation: 'Japan',

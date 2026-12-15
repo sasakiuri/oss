@@ -37,6 +37,7 @@ export class VerifiedResultsBookResultSnapshotSource implements IResultsBookResu
       results: status.results.map((result) => ({
         resultId: result.resultId,
         participantId: result.participantId,
+        subjectKind: result.subjectKind,
         rank: result.rank,
         playerName: result.playerName,
         affiliation: result.affiliation,
