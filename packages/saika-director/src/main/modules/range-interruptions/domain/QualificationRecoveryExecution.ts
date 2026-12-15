@@ -1,10 +1,11 @@
+import { deepFreeze, withCopiedPayload } from '@/main/domain/freeze';
 import {
   QualificationRecoveryFiringAuthorizationSchema,
   type QualificationRecoveryFiringAuthorizationPayload,
   type QualificationRecoveryShotPayload,
   type QualificationRecoveryStatePayload,
 } from '@sasakiuri/saika-protocol/QualificationRecovery';
-import { validDate, requiredText } from '@/main/domain/guards';
+import { nonNegativeInteger, positiveInteger, requiredText, validDate } from '@/main/domain/guards';
 
 export type QualificationRecoveryExecutionPhase = QualificationRecoveryFiringAuthorizationPayload['phase'];
 export type QualificationRecoveryExecutionStatus =
@@ -147,7 +148,7 @@ export function createQualificationRecoveryExecutionEvent(
   requiredText(input.runId, 'runId');
   const occurredAt = validDate(input.occurredAt, 'occurredAt');
   const recordedAt = validDate(input.recordedAt, 'recordedAt');
-  return deepFreeze({ ...withClonedPayload(input), occurredAt, recordedAt });
+  return deepFreeze({ ...withCopiedPayload(input), occurredAt, recordedAt });
 }
 
 export function createQualificationRecoveryExecutionRecord(
@@ -261,27 +262,3 @@ type EventOf<T extends QualificationRecoveryExecutionEventType> = Extract<
   QualificationRecoveryExecutionEvent,
   { readonly type: T }
 >;
-
-function withClonedPayload<E extends { readonly payload: unknown }>(event: E): E {
-  return { ...event, payload: clone(event.payload) };
-}
-
-function clone<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value)) as T;
-}
-
-function deepFreeze<T>(value: T): T {
-  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
-    Object.freeze(value);
-    for (const nested of Object.values(value)) deepFreeze(nested);
-  }
-  return value;
-}
-
-function positiveInteger(value: number, name: string): void {
-  if (!Number.isInteger(value) || value <= 0) throw new Error(`${name} must be a positive integer`);
-}
-
-function nonNegativeInteger(value: number, name: string): void {
-  if (!Number.isInteger(value) || value < 0) throw new Error(`${name} must be a non-negative integer`);
-}

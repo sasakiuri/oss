@@ -1,10 +1,19 @@
+import { deepFreeze } from '@/main/domain/freeze';
 import type {
   QualificationMalfunctionCapability,
   QualificationMalfunctionClaimAssessment,
   QualificationMalfunctionClassification,
   RulePackIdentity,
 } from '@sasakiuri/saika-rules';
-import { requiredText, optionalText, validDate } from '@/main/domain/guards';
+import {
+  nonNegativeInteger,
+  optionalNonNegativeInteger,
+  optionalPositiveInteger,
+  optionalText,
+  positiveInteger,
+  requiredText,
+  validDate,
+} from '@/main/domain/guards';
 import {
   QUALIFICATION_MALFUNCTION_REPORT_SOURCES,
   QUALIFICATION_MALFUNCTION_CLAIM_MODES,
@@ -341,36 +350,10 @@ export function latestQualificationMalfunctionClassification(
   return null;
 }
 
-function nonNegativeInteger(value: number, name: string): number {
-  if (!Number.isInteger(value) || value < 0) throw new Error(`${name} must be a non-negative integer`);
-  return value;
-}
-
-function positiveInteger(value: number, name: string): number {
-  if (!Number.isInteger(value) || value <= 0) throw new Error(`${name} must be a positive integer`);
-  return value;
-}
-
-function optionalNonNegativeInteger(value: number | null | undefined, name: string): number | null {
-  return value === undefined || value === null ? null : nonNegativeInteger(value, name);
-}
-
-function optionalPositiveInteger(value: number | null | undefined, name: string): number | null {
-  return value === undefined || value === null ? null : positiveInteger(value, name);
-}
-
 function copyRulePackIdentity(identity: RulePackIdentity | null): RulePackIdentity | null {
   return identity ? immutableCopy(identity) : null;
 }
 
 function immutableCopy<T>(value: T): T {
   return deepFreeze(structuredClone(value));
-}
-
-function deepFreeze<T>(value: T): T {
-  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
-    Object.freeze(value);
-    for (const child of Object.values(value)) deepFreeze(child);
-  }
-  return value;
 }

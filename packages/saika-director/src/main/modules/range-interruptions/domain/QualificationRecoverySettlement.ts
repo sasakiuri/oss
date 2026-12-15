@@ -1,5 +1,6 @@
+import { deepFreeze, withCopiedPayload } from '@/main/domain/freeze';
 import type { QualificationRecoveryCommandResult } from './QualificationRecoveryExecution';
-import { requiredText, validDate } from '@/main/domain/guards';
+import { nonNegativeInteger, positiveInteger, requiredText, validDate } from '@/main/domain/guards';
 
 export type QualificationRecoverySettlementStatus = 'REQUESTED' | 'COMMAND_FAILED' | 'APPLIED';
 
@@ -90,7 +91,7 @@ export function createQualificationRecoverySettlementEvent(
   input: QualificationRecoverySettlementEvent,
 ): QualificationRecoverySettlementEvent {
   return deepFreeze({
-    ...withClonedPayload(input),
+    ...withCopiedPayload(input),
     id: requiredText(input.id, 'id'),
     eventKey: requiredText(input.eventKey, 'eventKey'),
     settlementId: requiredText(input.settlementId, 'settlementId'),
@@ -126,30 +127,4 @@ function commandAccepted(command: QualificationRecoveryCommandResult, laneId: st
     command.success &&
     command.lanes.some((lane) => lane.laneId === laneId && lane.status === 'done')
   );
-}
-
-function positiveInteger(value: number, name: string): number {
-  if (!Number.isInteger(value) || value <= 0) throw new Error(`${name} must be a positive integer`);
-  return value;
-}
-
-function nonNegativeInteger(value: number, name: string): number {
-  if (!Number.isInteger(value) || value < 0) throw new Error(`${name} must be a non-negative integer`);
-  return value;
-}
-
-function withClonedPayload<E extends { readonly payload: unknown }>(event: E): E {
-  return { ...event, payload: clone(event.payload) };
-}
-
-function clone<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value)) as T;
-}
-
-function deepFreeze<T>(value: T): T {
-  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
-    Object.freeze(value);
-    for (const nested of Object.values(value)) deepFreeze(nested);
-  }
-  return value;
 }

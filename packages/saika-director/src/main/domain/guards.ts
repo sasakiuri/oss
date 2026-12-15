@@ -24,3 +24,25 @@ export function sha256Digest(value: string, name: string): string {
   if (!/^[a-f0-9]{64}$/.test(value)) throw new Error(`${name} must be a SHA-256 digest`);
   return value;
 }
+
+/** Returns the value, or throws `<name> must be a positive integer`. */
+export function positiveInteger(value: number, name: string): number {
+  if (!Number.isInteger(value) || value <= 0) throw new Error(`${name} must be a positive integer`);
+  return value;
+}
+
+/** Returns the value, or throws `<name> must be a non-negative integer`. */
+export function nonNegativeInteger(value: number, name: string): number {
+  if (!Number.isInteger(value) || value < 0) throw new Error(`${name} must be a non-negative integer`);
+  return value;
+}
+
+/** Returns null for a missing value, else the value checked like `positiveInteger`. */
+export function optionalPositiveInteger(value: number | null | undefined, name: string): number | null {
+  return value === undefined || value === null ? null : positiveInteger(value, name);
+}
+
+/** Returns null for a missing value, else the value checked like `nonNegativeInteger`. */
+export function optionalNonNegativeInteger(value: number | null | undefined, name: string): number | null {
+  return value === undefined || value === null ? null : nonNegativeInteger(value, name);
+}

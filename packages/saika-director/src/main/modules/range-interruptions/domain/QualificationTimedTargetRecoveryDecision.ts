@@ -1,8 +1,9 @@
+import { deepFreeze, jsonCopy } from '@/main/domain/freeze';
 import type {
   QualificationTimedTargetInterruptionRecommendation,
   QualificationTimedTargetSeriesRecoveryRecommendation,
 } from '@sasakiuri/saika-rules';
-import { requiredText, optionalText, validDate } from '@/main/domain/guards';
+import { nonNegativeInteger, optionalText, positiveInteger, requiredText, validDate } from '@/main/domain/guards';
 
 import type { QualificationRecoveryExecutionRecord } from './QualificationRecoveryExecution';
 import type { QualificationRecoverySettlementRecord } from './QualificationRecoverySettlement';
@@ -44,7 +45,7 @@ export class QualificationTimedTargetRecoveryDecision {
     decidedAt?: Date;
     recordedAt?: Date;
   }): QualificationTimedTargetRecoveryDecision {
-    const recommendation = deepFreeze(clone(props.recommendation));
+    const recommendation = deepFreeze(jsonCopy(props.recommendation));
     const authorizedRecovery = validateAuthorizedRecovery(props.authorizedRecovery);
     return new QualificationTimedTargetRecoveryDecision(
       props.id ? requiredText(props.id, 'id') : crypto.randomUUID(),
@@ -99,7 +100,7 @@ export class QualificationTimedTargetRecoveryDecision {
 function validateAuthorizedRecovery(
   input: QualificationTimedTargetAuthorizedRecovery,
 ): QualificationTimedTargetAuthorizedRecovery {
-  const value = clone(input);
+  const value = jsonCopy(input);
   nonNegativeInteger(value.extraSightingSeriesShots, 'extraSightingSeriesShots');
   if (value.minimumPauseAfterSightingSeconds !== undefined) {
     nonNegativeInteger(value.minimumPauseAfterSightingSeconds, 'minimumPauseAfterSightingSeconds');
@@ -141,26 +142,6 @@ function authorizationMatchesRecommendation(
     (authorized.minimumPauseAfterSightingSeconds ?? 0) === (recommendation.minimumPauseAfterSightingSeconds ?? 0) &&
     JSON.stringify(authorized.seriesRecovery) === JSON.stringify(recommendation.seriesRecovery)
   );
-}
-
-function clone<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value)) as T;
-}
-
-function deepFreeze<T>(value: T): T {
-  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
-    Object.freeze(value);
-    for (const nested of Object.values(value)) deepFreeze(nested);
-  }
-  return value;
-}
-
-function positiveInteger(value: number, name: string): void {
-  if (!Number.isInteger(value) || value <= 0) throw new Error(`${name} must be a positive integer`);
-}
-
-function nonNegativeInteger(value: number, name: string): void {
-  if (!Number.isInteger(value) || value < 0) throw new Error(`${name} must be a non-negative integer`);
 }
 
 /**
