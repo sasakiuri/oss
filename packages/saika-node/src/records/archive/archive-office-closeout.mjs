@@ -9,7 +9,7 @@ import { measureOriginal } from '../../client/office-upload.mjs';
 import { hasTable } from '../../ledger/ledger-transaction.mjs';
 import { pendingAtPosition, readVenueStreams } from '../../venue-sync/ranges.mjs';
 import { validateRecord } from '../../wire.mjs';
-import { BlobStore } from '../evidence/blob-store.mjs';
+import { BlobStore, wireDocumentBytes } from '../evidence/blob-store.mjs';
 
 import { inspectArchive } from './archive-snapshot.mjs';
 import { caseDispositionSummary, meetCaseDispositions, officeCommandFrontier } from './meet-case-dispositions.mjs';
@@ -106,9 +106,9 @@ function readFieldRegister(db, workspaceId, meetId, registerDigest) {
     return blobs.content(workspaceId, row.owner, digest, JSON.parse(row.scope));
   }
   function readJson(digest, meetWide = false) {
-    const file = filed(digest, meetWide);
-    if (file.size > 256 * 1024) throw new Error('The filed field record exceeds the wire record size limit.');
-    return parseWireJson(Buffer.concat([...file.chunks]));
+    const bytes = wireDocumentBytes(filed(digest, meetWide));
+    if (!bytes) throw new Error('The filed field record exceeds the wire record size limit.');
+    return parseWireJson(bytes);
   }
   const index = readJson(registerDigest, true);
   if (

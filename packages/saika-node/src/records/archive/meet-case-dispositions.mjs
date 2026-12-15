@@ -7,7 +7,7 @@ import { containsScope } from '../../procedure-validation.mjs';
 import { validateRecord } from '../../wire.mjs';
 import { CaseEntries } from '../cases/case-entries.mjs';
 import { meetReceipts } from '../cases/case-receipts.mjs';
-import { BlobStore } from '../evidence/blob-store.mjs';
+import { BlobStore, wireDocumentBytes } from '../evidence/blob-store.mjs';
 
 export function meetCaseDispositions(db, workspaceId, meetId, ids) {
   const remaining = new Set(ids.map((id) => validateRecord('Id', id)));
@@ -27,9 +27,9 @@ export function meetCaseDispositions(db, workspaceId, meetId, ids) {
     if (!row) continue; // A referral ID identifies a handover recorded directly in the case.
     const scope = JSON.parse(row.scope);
     if (scope.meetId !== meetId) throw new Error('Disposition paper belongs to a different meet.');
-    const file = blobs.content(workspaceId, row.owner, row.expected_digest, scope);
-    if (file.size > 256 * 1024) throw new Error('Disposition paper exceeds the wire size limit.');
-    const paper = validateRecord('FiledMeetDisposition', parseWireJson(Buffer.concat([...file.chunks])));
+    const bytes = wireDocumentBytes(blobs.content(workspaceId, row.owner, row.expected_digest, scope));
+    if (!bytes) throw new Error('Disposition paper exceeds the wire size limit.');
+    const paper = validateRecord('FiledMeetDisposition', parseWireJson(bytes));
     if (paper.workspaceId !== workspaceId || paper.meetId !== meetId || external.has(paper.caseId))
       throw new Error('Conflicting case disposition or meet.');
     external.set(paper.caseId, { id, paper, scope, digest: row.expected_digest });

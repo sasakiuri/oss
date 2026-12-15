@@ -14,6 +14,9 @@ import { procedureInvariants } from './procedure-validation.mjs';
 
 /** @typedef {import('@sasakiuri/saika-protocol/v3').WireRecords} WireRecords */
 
+/** The largest JSON record the Node reads in one piece: a command body, a filed paper or a local record. */
+export const wireRecordLimit = 256 * 1024;
+
 /** An error with the HTTP status and v3 problem code returned to the client. */
 export class ApiError extends Error {
   /**

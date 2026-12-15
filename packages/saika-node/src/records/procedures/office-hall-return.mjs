@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { canonicalWireValue, parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { ApiError, validateRecord } from '../../wire.mjs';
+import { wireDocumentBytes } from '../evidence/blob-store.mjs';
 import { decodeSignature, verifySignature } from '../evidence/signed-statement.mjs';
 
 function digest(bytes) {
@@ -13,8 +14,8 @@ function digest(bytes) {
 
 // The venue signs its booking and return originals. The event's adopted policy pins the venue's public key.
 function signedOriginal(file, ref, type, keyDigest) {
-  if (file.size > 256 * 1024) return null;
-  const bytes = Buffer.concat([...file.chunks]);
+  const bytes = wireDocumentBytes(file);
+  if (!bytes) return null;
   if (digest(bytes) !== ref.digest) throw new ApiError(409, 'OFFICE_HALL_ORIGINAL_DIGEST_MISMATCH');
   try {
     const { value, publicKey, signature } = parseWireJson(bytes);

@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 
 import { writeTransaction } from '../../ledger/ledger-transaction.mjs';
 import { containsScope } from '../../procedure-validation.mjs';
+import { wireRecordLimit } from '../../wire.mjs';
 
 import { EvidenceHolds } from './evidence-holds.mjs';
 
@@ -20,6 +21,15 @@ export function verifiedOriginals(db) {
     "SELECT 1 FROM blob_uploads WHERE workspace=? AND owner=? AND expected_digest=? AND media_type=? AND state='VERIFIED' LIMIT 1",
   );
   return (workspace, owner, digest, mediaType) => Boolean(typed.get(workspace, owner, digest, mediaType));
+}
+
+/**
+ * The bytes of stored content (from BlobStore.content) when it fits in one wire record, otherwise null. Each
+ * reader refuses a larger document with its own code.
+ * @param {{ size: number, chunks: Iterable<Uint8Array> }} file
+ */
+export function wireDocumentBytes(file) {
+  return file.size > wireRecordLimit ? null : Buffer.concat([...file.chunks]);
 }
 
 function failure(status, code, commitState = false) {

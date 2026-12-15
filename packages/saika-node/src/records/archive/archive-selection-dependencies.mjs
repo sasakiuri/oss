@@ -3,7 +3,7 @@
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { validateRecord } from '../../wire.mjs';
-import { BlobStore } from '../evidence/blob-store.mjs';
+import { BlobStore, wireDocumentBytes } from '../evidence/blob-store.mjs';
 
 export function affectedSelectionPapers(papers, changedEntries, changedTeams) {
   const byId = new Map(),
@@ -64,9 +64,9 @@ export function readFiledSelectionPapers(db, { workspaceId, meetId }, indexBytes
     const scope = row && JSON.parse(row.scope);
     if (row?.state !== 'VERIFIED' || row.expected_digest !== ref.documentDigest || scope.meetId !== meetId)
       throw new Error('Selection paper differs from its verified upload');
-    const file = blobs.content(workspaceId, row.owner, ref.documentDigest, scope);
-    if (file.size > 256 * 1024) throw new Error('The filed selection paper exceeds the wire record size limit');
-    const paper = validateRecord(type, parseWireJson(Buffer.concat([...file.chunks])));
+    const bytes = wireDocumentBytes(blobs.content(workspaceId, row.owner, ref.documentDigest, scope));
+    if (!bytes) throw new Error('The filed selection paper exceeds the wire record size limit');
+    const paper = validateRecord(type, parseWireJson(bytes));
     return { paper, source: ref };
   }
   return index.selections.map((entry) => {

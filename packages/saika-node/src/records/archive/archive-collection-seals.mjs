@@ -8,6 +8,7 @@ import { requireAppointment } from '../../authority-registry.mjs';
 import { hasTable } from '../../ledger/ledger-transaction.mjs';
 import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs';
 import { ApiError, resourceRef, validateRecord } from '../../wire.mjs';
+import { wireDocumentBytes } from '../evidence/blob-store.mjs';
 import { decodeSignature, verifySignature } from '../evidence/signed-statement.mjs';
 
 import { readCollectionPlan, readFiledCollection } from './archive-collection.mjs';
@@ -53,9 +54,10 @@ export class ArchivedCollectionSeals {
     const originals = seal.evidenceRefs.filter((ref) => ref.kind === 'SOURCE_SNAPSHOT');
     if (cmd.targetId !== seal.sealId || originals.length !== 1)
       throw new ApiError(422, 'ARCHIVED_SEAL_ORIGINAL_REQUIRED');
-    const file = this.venues.blobs.content(workspaceId, actor.principalId, originals[0].digest, scope, sealType);
-    if (!file.size || file.size > 262144) throw new ApiError(422, 'INVALID_ARCHIVED_SEAL');
-    const original = Buffer.concat([...file.chunks]);
+    const original = wireDocumentBytes(
+      this.venues.blobs.content(workspaceId, actor.principalId, originals[0].digest, scope, sealType),
+    );
+    if (!original?.length) throw new ApiError(422, 'INVALID_ARCHIVED_SEAL');
     if ('sha256:' + createHash('sha256').update(original).digest('hex') !== originals[0].digest)
       throw new ApiError(422, 'ARCHIVED_SEAL_DIGEST_MISMATCH');
     let paper;
