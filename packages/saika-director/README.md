@@ -109,6 +109,16 @@ The embedded Lane account is role-level rather than device-specific; its ACL sco
 Use an external broker with per-client credentials/ACLs when cryptographic per-device identity is required. `mqtts://`
 uses system-trusted server certificates, but custom CA and TLS client-certificate selection are not currently configurable.
 
+## Other Runtime Settings
+
+| Setting                              | Values                             | Default    | Purpose                                                                        |
+| ------------------------------------ | ---------------------------------- | ---------- | ------------------------------------------------------------------------------ |
+| `SAIKA_RELAY_ATHLETE_LIFECYCLE_MODE` | `DISABLED`, `ADVISORY`, `REQUIRED` | `ADVISORY` | Whether unconfirmed pre-relay and post-relay athlete checks stop the procedure |
+| `--spectator-clock=<path>`           | Path of a saika-node `node.json`   | —          | The ranking board shows the spectator clock of that solo Node profile          |
+
+Any other `SAIKA_RELAY_ATHLETE_LIFECYCLE_MODE` value means `ADVISORY`. Director reads these settings and the MQTT
+variables once at startup.
+
 ## Distribution
 
 Release artifacts are prepared for:

@@ -28,6 +28,8 @@ import type {
 import type { EstInspectionStartService } from '@/main/modules/est-championship-inspections';
 import type { IOfficialSigningPolicy } from '@/main/modules/official-signing';
 import type { EvidenceFileService } from '@/main/modules/evidence-files';
+import type { MqttRuntimeOptions } from '@/main/modules/mqtt';
+import type { RelayAthleteLifecycleMode } from '@/main/modules/relay-athlete-lifecycle';
 import type { IFinalControlRepository } from '@/main/modules/final-control';
 import type { IMixedTeamFinalControlRepository } from '@/main/modules/mixed-team-final-control';
 import type { FinalOperationService, IFinalOperationRepository } from '@/main/modules/final-operations';
@@ -84,6 +86,14 @@ import type { ICompetitionDataGuard } from '@/main/shared-infra/operations/Compe
 import type { ICompetitionStartReadiness } from '@/main/shared-infra/operations/CompetitionStartReadiness';
 import type { IParticipantEligibilityReader } from '@/main/shared-infra/operations/ParticipantEligibility';
 import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
+
+/** Settings an installation passes through environment variables and command-line flags, read once at startup. */
+export interface DirectorRuntimeOptions {
+  readonly mqtt: MqttRuntimeOptions;
+  readonly relayAthleteLifecycleMode: RelayAthleteLifecycleMode;
+  /** The saika-node profile named by `--spectator-clock=`, whose clock the ranking board shows. */
+  readonly spectatorClockProfile: string | undefined;
+}
 
 // ---------------------------------------------------------------------------
 // ServiceRegistry — the services composition shares with modules
@@ -161,4 +171,5 @@ export interface ServiceRegistry {
   readonly publicationReviewPolicyService: PublicationReviewPolicyService;
   readonly backupCaptureReadinessService: BackupCaptureReadinessService;
   readonly backupCaptureSources: BackupCaptureSourceReaders;
+  readonly runtimeOptions: DirectorRuntimeOptions;
 }

@@ -23,6 +23,7 @@ function harness(lanes: LaneControl[] = []) {
   let handlers!: InferHandlers<typeof boardContract>;
   boardModule.register({
     queryBus,
+    runtimeOptions: { spectatorClockProfile: undefined } as never,
     windowManager: windowManager as never,
     ipcRouter: {
       register: vi.fn((contract, registeredHandlers) => {

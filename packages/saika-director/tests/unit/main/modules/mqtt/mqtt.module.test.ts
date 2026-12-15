@@ -125,7 +125,8 @@ vi.mock('@/main/modules/mqtt/infra/EmbeddedMqttBroker', () => ({
 import { FinalFiringContextToken, FinalFiringTransportToken } from '@/main/modules/final-recovery-firing';
 import { toFiringWindowViolationDto } from '@/main/modules/mqtt/application/toFiringWindowViolationDto';
 import { ClockQualityPolicy } from '@/main/modules/mqtt/domain/ClockQualityPolicy';
-import { mqttDirectorIdFromEnvironment, mqttModule } from '@/main/modules/mqtt/mqtt.module';
+import { mqttDirectorId } from '@/main/modules/mqtt/application/mqttRuntimeOptions';
+import { mqttModule } from '@/main/modules/mqtt/mqtt.module';
 import {
   booleanOperationalSetting,
   type OperationalProfileService,
@@ -162,15 +163,11 @@ const ISSF_SIGHTING_REQUIREMENT_IDS = [
   RULE_PACK_SETUP_REQUIREMENT_ID,
 ];
 
-describe('mqttDirectorIdFromEnvironment', () => {
+describe('mqttDirectorId', () => {
   it('uses a distinct configured issuer identity and rejects an empty override', () => {
-    expect(mqttDirectorIdFromEnvironment({}, 'persisted-director')).toBe('persisted-director');
-    expect(mqttDirectorIdFromEnvironment({ SAIKA_MQTT_DIRECTOR_ID: ' director-a ' }, 'persisted-director')).toBe(
-      'director-a',
-    );
-    expect(() => mqttDirectorIdFromEnvironment({ SAIKA_MQTT_DIRECTOR_ID: '   ' }, 'persisted-director')).toThrow(
-      'SAIKA_MQTT_DIRECTOR_ID must not be empty',
-    );
+    expect(mqttDirectorId(undefined, 'persisted-director')).toBe('persisted-director');
+    expect(mqttDirectorId(' director-a ', 'persisted-director')).toBe('director-a');
+    expect(() => mqttDirectorId('   ', 'persisted-director')).toThrow('SAIKA_MQTT_DIRECTOR_ID must not be empty');
   });
 });
 
@@ -325,6 +322,9 @@ function registerModule(
   const observeShootOffShot = vi.fn();
   const output = mqttModule.register({
     operationalSettingTargets,
+    runtimeOptions: {
+      mqtt: { embeddedBrokerSecurity: { mode: 'DISABLED' }, directorCredentials: undefined, directorId: undefined },
+    } as never,
     competitionStartReadiness: { assertAllowed: vi.fn(), getStartIssues: getOperationalStartIssues },
     database: {} as never,
     eventBus: { emit: emitEvent } as never,
