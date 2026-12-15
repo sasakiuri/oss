@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 import {
   authorityPayloadDigest,
+  citesAdoptedRule,
   containsScope,
   isAdoptedRuleRef,
   manifestPoliciesMatch,
@@ -44,7 +45,10 @@ export function readBundle(db, workspace, meet, digest) {
   return bundle;
 }
 
-function checkClosure(manifest, policies, bundle) {
+// The closure checks of an adopted rule edition, in the order they run: the first failing check names the code.
+
+/** The edition adopts each document once, with its adoption evidence; returns the adopted documents by ID. */
+function checkAdoptedDocuments(manifest, policies, bundle) {
   requireVerified(manifestPoliciesMatch(manifest, policies));
   requireVerified(containsScope(bundle.scope, manifest.scope));
   const adopted = new Map();
@@ -65,6 +69,11 @@ function checkClosure(manifest, policies, bundle) {
       editions.size === manifest.adoptionEvidence?.length &&
       [...editions].every((id) => adopted.has(id)),
   );
+  return adopted;
+}
+
+/** Every rule an authority policy or procedure cites is an adopted document of the edition. */
+function checkCitedRules(adopted, policies, bundle) {
   const procedures = [
     ...bundle.deadlinePolicies,
     ...bundle.appealPolicies,
@@ -86,6 +95,9 @@ function checkClosure(manifest, policies, bundle) {
         ref.applicabilityId === source.applicabilityId,
     );
   }
+}
+
+function checkPublicationPolicies(manifest, bundle) {
   for (const policy of bundle.publicationPolicies) {
     if (policy.postingNoticePolicyId) {
       const notice = bundle.noticePolicies.find((p) => p.policyId === policy.postingNoticePolicyId);
@@ -113,156 +125,152 @@ function checkClosure(manifest, policies, bundle) {
       'PUBLICATION_RULE_NOT_ADOPTED',
     );
   }
-  const fees = bundle.feePolicies ?? [];
-  for (const fee of fees)
+}
+
+/** Fee and report policies stay within the bundle and cite adopted clauses; reports name a known deadline. */
+function checkFeeAndReportPolicies(bundle, deadlines) {
+  for (const fee of bundle.feePolicies ?? [])
     requireVerified(
       containsScope(bundle.scope, fee.scope) &&
         [...fee.ruleRefs, ...fee.waiverRuleRefs].every(
           (ref) => ref.verification === 'EVENT_ADOPTED' && ref.clause.trim(),
         ),
     );
-  const deadlines = new Set(bundle.deadlinePolicies.map((item) => item.policyId));
   for (const report of bundle.reportPolicies ?? [])
     requireVerified(
       containsScope(bundle.scope, report.scope) &&
         (report.deadlinePolicyId === null || deadlines.has(report.deadlinePolicyId)) &&
         report.ruleRefs.every((ref) => ref.verification === 'EVENT_ADOPTED' && ref.clause.trim()),
     );
+}
+
+const individualOrPanel = (policy) => ['INDIVIDUAL', 'PANEL'].includes(policy.method);
+const manualOutcome = (policy) => policy.permittedEffectKinds.includes('MANUAL_OUTCOME_ONLY');
+/** The policy's notice serves its decision on the recipients, or with `reporter` on the reporter. */
+const servesDecision = (bundle, policy, reporter = false) =>
+  bundle.noticePolicies.some(
+    (n) =>
+      n.policyId === policy.noticePolicyId &&
+      n.purpose === 'DECISION_SERVICE' &&
+      (reporter ? n.recipientSources?.includes('REPORTER') : n.recipientSources?.length),
+  );
+
+/**
+ * The optional rules an authority policy can carry, in the order they are checked. Each must be an adopted rule the
+ * policy cites (`citesAdoptedRule`), on a policy of the kind and method the procedure needs.
+ */
+const authorityRules = [
+  {
+    field: 'caseWithdrawalRule',
+    code: 'WITHDRAWAL_RULE_NOT_ADOPTED',
+    valid: (policy, rule, { manifest }) => manualOutcome(policy) && citesAdoptedRule(manifest, policy, rule.ruleRef),
+  },
+  {
+    field: 'partyHearingRule',
+    code: 'PARTY_HEARING_RULE_NOT_ADOPTED',
+    valid: (policy, rule, { manifest }) =>
+      individualOrPanel(policy) && citesAdoptedRule(manifest, policy, rule.ruleRef),
+  },
+  {
+    field: 'publicExtractRule',
+    code: 'PUBLIC_EXTRACT_NOT_AUTHORIZED',
+    valid: (policy, rule, { manifest }) => citesAdoptedRule(manifest, policy, rule),
+  },
+  {
+    field: 'officeTimetableRule',
+    code: 'OFFICE_TIMETABLE_RULE_REQUIRED',
+    valid: (policy, rule, { manifest, bundle }) =>
+      policy.decisionKind === 'SCHEDULE_VARIATION' &&
+      individualOrPanel(policy) &&
+      manualOutcome(policy) &&
+      citesAdoptedRule(manifest, policy, rule.ruleRef) &&
+      servesDecision(bundle, policy, true),
+  },
+  {
+    field: 'selectionWithdrawalRule',
+    code: 'SELECTION_WITHDRAWAL_RULE_REQUIRED',
+    valid: (policy, rule, { manifest, bundle }) => {
+      const deadline = bundle.deadlinePolicies.find((p) => p.policyId === rule.deadlinePolicyId);
+      return (
+        policy.decisionKind === 'ELIGIBILITY' &&
+        individualOrPanel(policy) &&
+        containsScope(policy.scope, {
+          meetId: manifest.scope.meetId,
+          coverage: 'ROUNDS',
+          eventIds: [rule.eventId],
+          roundIds: [rule.roundId],
+          cellIds: [],
+          attemptIds: [],
+        }) &&
+        manualOutcome(policy) &&
+        citesAdoptedRule(manifest, policy, rule.ruleRef) &&
+        deadline?.trigger === 'FIXED_TIME' &&
+        deadline.ruleRefs.every((r) => isAdoptedRuleRef(manifest, r)) &&
+        bundle.publicationPolicies.some((p) => p.purpose === 'FINAL_RESULTS' && p.archivedSelection) &&
+        servesDecision(bundle, policy, true)
+      );
+    },
+  },
+  {
+    field: 'entryCategoryRule',
+    code: 'ENTRY_CATEGORY_AUTHORITY_REQUIRED',
+    valid: (policy, rule, { manifest, bundle }) =>
+      policy.decisionKind === 'ELIGIBILITY' &&
+      individualOrPanel(policy) &&
+      manualOutcome(policy) &&
+      citesAdoptedRule(manifest, policy, rule) &&
+      servesDecision(bundle, policy),
+  },
+  {
+    field: 'officeRosterRule',
+    code: 'ROSTER_RULING_AUTHORITY_REQUIRED',
+    valid: (policy, rule, { manifest, bundle }) => {
+      const deadline = bundle.deadlinePolicies.find((p) => p.policyId === rule.deadlinePolicyId);
+      return (
+        policy.decisionKind === 'ELIGIBILITY' &&
+        individualOrPanel(policy) &&
+        manualOutcome(policy) &&
+        citesAdoptedRule(manifest, policy, rule.ruleRef) &&
+        deadline?.trigger === 'FIXED_TIME' &&
+        deadline.ruleRefs.every((r) => isAdoptedRuleRef(manifest, r)) &&
+        servesDecision(bundle, policy)
+      );
+    },
+  },
+  {
+    field: 'officeHallReturnRule',
+    code: 'OFFICE_HALL_RETURN_RULE_REQUIRED',
+    valid: (policy, rule, { manifest }) =>
+      policy.decisionKind === 'SCHEDULE_VARIATION' &&
+      individualOrPanel(policy) &&
+      manualOutcome(policy) &&
+      citesAdoptedRule(manifest, policy, rule.ruleRef),
+  },
+  {
+    field: 'officePostponementRule',
+    code: 'OFFICE_POSTPONEMENT_RULE_REQUIRED',
+    valid: (policy, rule, { manifest, bundle }) =>
+      policy.decisionKind === 'SCHEDULE_VARIATION' &&
+      individualOrPanel(policy) &&
+      policy.requiredConsultationRoles.length &&
+      manualOutcome(policy) &&
+      citesAdoptedRule(manifest, policy, rule) &&
+      servesDecision(bundle, policy, true),
+  },
+  {
+    field: 'officeCopyDeliveryRule',
+    code: 'OFFICE_COPY_DELIVERY_NOT_AUTHORIZED',
+    valid: (policy, rule, { manifest, bundle }) =>
+      manualOutcome(policy) && citesAdoptedRule(manifest, policy, rule) && servesDecision(bundle, policy),
+  },
+];
+
+/** Each authority policy stays within the edition, its optional rules hold, and it names a notice and appeal policy. */
+function checkAuthorityPolicies(manifest, policies, bundle) {
   for (const policy of policies) {
     requireVerified(containsScope(manifest.scope, policy.scope));
-    if (policy.caseWithdrawalRule)
-      requireVerified(
-        policy.permittedEffectKinds.includes('MANUAL_OUTCOME_ONLY') &&
-          isAdoptedRuleRef(manifest, policy.caseWithdrawalRule.ruleRef) &&
-          policy.ruleRefs.some((ref) => isDeepStrictEqual(ref, policy.caseWithdrawalRule.ruleRef)),
-        'WITHDRAWAL_RULE_NOT_ADOPTED',
-      );
-    if (policy.partyHearingRule)
-      requireVerified(
-        ['INDIVIDUAL', 'PANEL'].includes(policy.method) &&
-          isAdoptedRuleRef(manifest, policy.partyHearingRule.ruleRef) &&
-          policy.ruleRefs.some((ref) => isDeepStrictEqual(ref, policy.partyHearingRule.ruleRef)),
-        'PARTY_HEARING_RULE_NOT_ADOPTED',
-      );
-    if (policy.publicExtractRule)
-      requireVerified(
-        isAdoptedRuleRef(manifest, policy.publicExtractRule) &&
-          policy.ruleRefs.some((ref) => isDeepStrictEqual(ref, policy.publicExtractRule)),
-        'PUBLIC_EXTRACT_NOT_AUTHORIZED',
-      );
-    if (policy.officeTimetableRule)
-      requireVerified(
-        policy.decisionKind === 'SCHEDULE_VARIATION' &&
-          ['INDIVIDUAL', 'PANEL'].includes(policy.method) &&
-          policy.permittedEffectKinds.includes('MANUAL_OUTCOME_ONLY') &&
-          isAdoptedRuleRef(manifest, policy.officeTimetableRule.ruleRef) &&
-          policy.ruleRefs.some((ref) => isDeepStrictEqual(ref, policy.officeTimetableRule.ruleRef)) &&
-          bundle.noticePolicies.some(
-            (n) =>
-              n.policyId === policy.noticePolicyId &&
-              n.purpose === 'DECISION_SERVICE' &&
-              n.recipientSources?.includes('REPORTER'),
-          ),
-        'OFFICE_TIMETABLE_RULE_REQUIRED',
-      );
-    if (policy.selectionWithdrawalRule) {
-      const rule = policy.selectionWithdrawalRule;
-      const deadline = bundle.deadlinePolicies.find((p) => p.policyId === rule.deadlinePolicyId);
-      requireVerified(
-        policy.decisionKind === 'ELIGIBILITY' &&
-          ['INDIVIDUAL', 'PANEL'].includes(policy.method) &&
-          containsScope(policy.scope, {
-            meetId: manifest.scope.meetId,
-            coverage: 'ROUNDS',
-            eventIds: [rule.eventId],
-            roundIds: [rule.roundId],
-            cellIds: [],
-            attemptIds: [],
-          }) &&
-          policy.permittedEffectKinds.includes('MANUAL_OUTCOME_ONLY') &&
-          isAdoptedRuleRef(manifest, rule.ruleRef) &&
-          policy.ruleRefs.some((r) => isDeepStrictEqual(r, rule.ruleRef)) &&
-          deadline?.trigger === 'FIXED_TIME' &&
-          deadline.ruleRefs.every((r) => isAdoptedRuleRef(manifest, r)) &&
-          bundle.publicationPolicies.some((p) => p.purpose === 'FINAL_RESULTS' && p.archivedSelection) &&
-          bundle.noticePolicies.some(
-            (p) =>
-              p.policyId === policy.noticePolicyId &&
-              p.purpose === 'DECISION_SERVICE' &&
-              p.recipientSources?.includes('REPORTER'),
-          ),
-        'SELECTION_WITHDRAWAL_RULE_REQUIRED',
-      );
-    }
-    if (policy.entryCategoryRule)
-      requireVerified(
-        policy.decisionKind === 'ELIGIBILITY' &&
-          ['INDIVIDUAL', 'PANEL'].includes(policy.method) &&
-          policy.permittedEffectKinds.includes('MANUAL_OUTCOME_ONLY') &&
-          isAdoptedRuleRef(manifest, policy.entryCategoryRule) &&
-          policy.ruleRefs.some((r) => isDeepStrictEqual(r, policy.entryCategoryRule)) &&
-          bundle.noticePolicies.some(
-            (n) =>
-              n.policyId === policy.noticePolicyId && n.purpose === 'DECISION_SERVICE' && n.recipientSources?.length,
-          ),
-        'ENTRY_CATEGORY_AUTHORITY_REQUIRED',
-      );
-    if (policy.officeRosterRule) {
-      const rule = policy.officeRosterRule;
-      const deadline = bundle.deadlinePolicies.find((p) => p.policyId === rule.deadlinePolicyId);
-      requireVerified(
-        policy.decisionKind === 'ELIGIBILITY' &&
-          ['INDIVIDUAL', 'PANEL'].includes(policy.method) &&
-          policy.permittedEffectKinds.includes('MANUAL_OUTCOME_ONLY') &&
-          isAdoptedRuleRef(manifest, rule.ruleRef) &&
-          policy.ruleRefs.some((r) => isDeepStrictEqual(r, rule.ruleRef)) &&
-          deadline?.trigger === 'FIXED_TIME' &&
-          deadline.ruleRefs.every((r) => isAdoptedRuleRef(manifest, r)) &&
-          bundle.noticePolicies.some(
-            (n) =>
-              n.policyId === policy.noticePolicyId && n.purpose === 'DECISION_SERVICE' && n.recipientSources?.length,
-          ),
-        'ROSTER_RULING_AUTHORITY_REQUIRED',
-      );
-    }
-    if (policy.officeHallReturnRule)
-      requireVerified(
-        policy.decisionKind === 'SCHEDULE_VARIATION' &&
-          ['INDIVIDUAL', 'PANEL'].includes(policy.method) &&
-          policy.permittedEffectKinds.includes('MANUAL_OUTCOME_ONLY') &&
-          isAdoptedRuleRef(manifest, policy.officeHallReturnRule.ruleRef) &&
-          policy.ruleRefs.some((ref) => isDeepStrictEqual(ref, policy.officeHallReturnRule.ruleRef)),
-        'OFFICE_HALL_RETURN_RULE_REQUIRED',
-      );
-    if (policy.officePostponementRule)
-      requireVerified(
-        policy.decisionKind === 'SCHEDULE_VARIATION' &&
-          ['INDIVIDUAL', 'PANEL'].includes(policy.method) &&
-          policy.requiredConsultationRoles.length &&
-          policy.permittedEffectKinds.includes('MANUAL_OUTCOME_ONLY') &&
-          isAdoptedRuleRef(manifest, policy.officePostponementRule) &&
-          policy.ruleRefs.some((ref) => isDeepStrictEqual(ref, policy.officePostponementRule)) &&
-          bundle.noticePolicies.some(
-            (n) =>
-              n.policyId === policy.noticePolicyId &&
-              n.purpose === 'DECISION_SERVICE' &&
-              n.recipientSources?.includes('REPORTER'),
-          ),
-        'OFFICE_POSTPONEMENT_RULE_REQUIRED',
-      );
-    if (policy.officeCopyDeliveryRule)
-      requireVerified(
-        policy.permittedEffectKinds.includes('MANUAL_OUTCOME_ONLY') &&
-          isAdoptedRuleRef(manifest, policy.officeCopyDeliveryRule) &&
-          policy.ruleRefs.some((ref) => isDeepStrictEqual(ref, policy.officeCopyDeliveryRule)) &&
-          bundle.noticePolicies.some(
-            (notice) =>
-              notice.policyId === policy.noticePolicyId &&
-              notice.purpose === 'DECISION_SERVICE' &&
-              notice.recipientSources?.length,
-          ),
-        'OFFICE_COPY_DELIVERY_NOT_AUTHORIZED',
-      );
+    for (const { field, code, valid } of authorityRules)
+      if (policy[field]) requireVerified(valid(policy, policy[field], { manifest, bundle }), code);
     requireVerified(bundle.noticePolicies.some((item) => item.policyId === policy.noticePolicyId));
     requireVerified(
       bundle.appealPolicies.some(
@@ -270,9 +278,13 @@ function checkClosure(manifest, policies, bundle) {
       ),
     );
   }
+}
+
+function checkAppealPolicies(manifest, policies, bundle, deadlines) {
   for (const procedure of [...bundle.appealPolicies, ...bundle.noticePolicies]) {
     requireVerified(procedure.deadlinePolicyId === null || deadlines.has(procedure.deadlinePolicyId));
   }
+  const fees = bundle.feePolicies ?? [];
   for (const appeal of bundle.appealPolicies) {
     requireVerified(containsScope(bundle.scope, appeal.scope));
     requireVerified(appeal.ordinaryAppealAllowed === (appeal.meritsAuthorityPolicyId !== null));
@@ -285,8 +297,7 @@ function checkClosure(manifest, policies, bundle) {
           merits?.decisionKind === 'APPEAL' &&
           merits.method === 'PANEL' &&
           merits.permittedEffectKinds.includes('SET_APPEAL_DISPOSITION') &&
-          isAdoptedRuleRef(manifest, rule.ruleRef) &&
-          merits.ruleRefs.some((ref) => isDeepStrictEqual(ref, rule.ruleRef)) &&
+          citesAdoptedRule(manifest, merits, rule.ruleRef) &&
           rehearing?.method === 'PANEL' &&
           rehearing.permittedEffectKinds.includes('MANUAL_OUTCOME_ONLY') &&
           containsScope(rehearing.scope, appeal.scope),
@@ -337,6 +348,15 @@ function checkClosure(manifest, policies, bundle) {
           )),
     );
   }
+}
+
+function checkClosure(manifest, policies, bundle) {
+  checkCitedRules(checkAdoptedDocuments(manifest, policies, bundle), policies, bundle);
+  checkPublicationPolicies(manifest, bundle);
+  const deadlines = new Set(bundle.deadlinePolicies.map((item) => item.policyId));
+  checkFeeAndReportPolicies(bundle, deadlines);
+  checkAuthorityPolicies(manifest, policies, bundle);
+  checkAppealPolicies(manifest, policies, bundle, deadlines);
 }
 
 export function verifyManifest(db, blobs, workspace, principal, manifest, approval, now, previous) {

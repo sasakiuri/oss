@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: MIT
 import { createHash, createPublicKey } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { isDeepStrictEqual } from 'node:util';
 
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import {
   authorityPayloadDigest as digest,
   candidateMatchesPublication,
-  isAdoptedRuleRef,
+  citesAdoptedRule,
   resultIssueFormats,
 } from '../../procedure-validation.mjs';
 import { readNativePublicationHead } from '../../publication-source.mjs';
@@ -245,9 +244,7 @@ export function readSelectionTerms(db, r, cut, rules) {
     if (!policy.archivedSelection) return null;
     terms = validateRecord('ArchivedSelectionTerms', policy.archivedSelection);
     const openingRules = terms.openingScoreRules ?? [];
-    const adopted = (ref) =>
-      policy.ruleRefs.some((item) => isDeepStrictEqual(item, ref)) &&
-      isAdoptedRuleRef({ documents: dep.documents }, ref);
+    const adopted = (ref) => citesAdoptedRule({ documents: dep.documents }, policy, ref);
     check(
       adopted(terms.ruleRef) &&
         new Set(openingRules.map((rule) => rule.roundId)).size === openingRules.length &&

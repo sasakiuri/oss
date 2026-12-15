@@ -2,7 +2,7 @@
 // @ts-check
 import { isDeepStrictEqual } from 'node:util';
 
-import { authorityPayloadDigest as digest, isAdoptedRuleRef } from '../../procedure-validation.mjs';
+import { authorityPayloadDigest as digest, citesAdoptedRule } from '../../procedure-validation.mjs';
 import { ApiError } from '../../wire.mjs';
 import { citedAtFreeze } from '../cases/case-entries.mjs';
 import { filedReceipt } from '../cases/case-receipts.mjs';
@@ -20,9 +20,8 @@ export function checkOfficeCopyDelivery(proposal, policy, manifest, now, db, wor
       effect.target.targetId !== proposal.caseId ||
       !isDeepStrictEqual(effect.target, proposal.affectedTargets[0]) ||
       !isDeepStrictEqual(policy.officeCopyDeliveryRule, change.ruleRef) ||
-      !isAdoptedRuleRef(manifest, change.ruleRef) ||
-      !proposal.ruleRefs.some((rule) => isDeepStrictEqual(rule, change.ruleRef)) ||
-      !policy.ruleRefs.some((rule) => isDeepStrictEqual(rule, change.ruleRef))
+      !citesAdoptedRule(manifest, policy, change.ruleRef) ||
+      !proposal.ruleRefs.some((rule) => isDeepStrictEqual(rule, change.ruleRef))
     )
       throw new ApiError(409, 'OFFICE_COPY_DELIVERY_NOT_AUTHORIZED');
     if (
