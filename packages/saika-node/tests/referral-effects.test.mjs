@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 
-import { officialGrantTerms } from '../src/auth.mjs';
+import { grantTerms } from '../src/auth.mjs';
 import { authorityPayloadDigest as digest } from '../src/procedure-validation.mjs';
+import { officialGrantTerms } from '../src/roles.mjs';
 
 import { fixtureTime, setup, sample } from './support/deliberation.mjs';
 
@@ -180,7 +181,7 @@ test('a referral owner binding belongs to the individually enrolled case grant',
   assert.equal(officialGrantTerms(grant).referralOwner, undefined);
   assert.deepEqual(officialGrantTerms({ ...grant, referralOwner }).referralOwner, referralOwner);
   assert.throws(() => officialGrantTerms({ ...grant, referralOwner: { epoch: referralOwner.epoch } }));
-  assert.deepEqual(officialGrantTerms({ ...grant, permission: 'authority-registrar', referralOwner }), {});
+  assert.deepEqual(grantTerms({ ...grant, permission: 'authority-registrar', referralOwner }), {});
 });
 
 test('a failed receipt insertion rolls back the local referral and case update together', (t) => {
