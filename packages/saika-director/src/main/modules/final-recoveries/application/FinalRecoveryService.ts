@@ -15,6 +15,7 @@ import {
   finalRecoveryStatus,
   type FinalRecoveryStatus,
 } from '../domain/FinalRecoveryCase';
+import { is25mFinalProfile } from '../domain/FinalRecoveryDecisions';
 import type { IFinalRecoveryRepository } from '../domain/IFinalRecoveryRepository';
 import type { IFinalRecoverySubjectSource } from '../domain/IFinalRecoverySubjectSource';
 import { getIssfFinalRecoveryGuidance } from '../domain/IssfFinalRecoveryPolicy';
@@ -174,11 +175,7 @@ function is25mMalfunction(
   profile: CreateFinalRecoveryCasePayload['procedureProfile'],
   incidentType: CreateFinalRecoveryCasePayload['incidentType'],
 ): boolean {
-  return incidentType === 'MALFUNCTION' && is25mProfile(profile);
-}
-
-function is25mProfile(profile: FinalRecoveryCase['procedureProfile']): boolean {
-  return profile === 'PISTOL_25M_RAPID_FIRE' || profile === 'PISTOL_25M_WOMEN';
+  return incidentType === 'MALFUNCTION' && is25mFinalProfile(profile);
 }
 
 function assertPolicySelection(value: FinalRecoveryCase, input: AppendFinalRecoveryEntryPayload): void {
