@@ -3,11 +3,12 @@ THIRD-PARTY SOFTWARE NOTICES
 This file is generated from the installed production dependency closure of
 @sasakiuri/saika-vista. Do not edit it manually.
 
-Package/version entries: 23
+Package/version entries: 24
 
 The following npm packages may be included in this product:
 
  - @sasakiuri/saika-ipc@0.2.0
+ - @sasakiuri/saika-platform@0.1.0
  - @sasakiuri/saika-protocol@0.2.3
  - @sasakiuri/saika-updater@0.2.3
 
