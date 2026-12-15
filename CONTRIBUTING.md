@@ -261,9 +261,11 @@ Common additions touch a fixed set of places:
   operation with another permission, a read that needs sign-in or a command
   open while signed out. Review the change in `operator-access-rules.txt` and
   refresh it by running `DirectorOperatorAccess.test.ts` with `vitest -u`.
-  Register its handlers with `ipcRouter.register` in the owning module. The
-  preload bridge and `ElectronAPI` follow. A Lane contract is added to
-  `laneBridgeContracts` the same way, without an access rule.
+  Register its handlers with `ipcRouter.register` in the owning module and add
+  its service to `src/renderer/services/index.ts`; `createContainer.test.ts` and
+  `serviceCatalog.test.ts` fail when either is missing. The preload bridge and
+  `ElectronAPI` follow. A Lane contract is added to `laneBridgeContracts` the
+  same way, without an access rule.
 - **Director migration**: add the next numbered file under
   `src/main/infrastructure/database/migrations/` and register it in `index.ts`. It
   may import only `./Migration`, Node.js built-ins by their `node:` specifier, `zod`,
