@@ -10,13 +10,14 @@ import { hallReleaseOrder } from './records/procedures/office-hall-return.mjs';
 import { readCommand, validateRecord } from './wire.mjs';
 
 export async function scheduleDesk(action, options) {
-  const required = {
+  const forms = {
     attach: ['command', 'file'],
     file: ['command'],
     show: ['proposal'],
     collection: ['run'],
     'hall-return': ['decision', 'effect'],
-  }[action];
+  };
+  const required = Object.hasOwn(forms, action) ? forms[action] : undefined;
   if (
     !required ||
     !options.enrollment ||
