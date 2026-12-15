@@ -41,7 +41,7 @@ describe('retained EST backup sources', () => {
   afterEach(() => db.close());
   it('retains the exact UTF-8 source and all parsed records without requiring competition results', async () => {
     const h = setup();
-    const receipt = await h.imports.importRecords(undefined, eventId);
+    const receipt = await h.imports.importRecords(eventId);
     if (receipt.status !== 'IMPORTED' || !receipt.sourceId) throw new Error('Missing retained source');
     const reopened = new EstBackupSourceService(new SqliteEstBackupSourceRepository(db), () => true);
     expect(reopened.get(receipt.sourceId)).toMatchObject({
@@ -60,9 +60,9 @@ describe('retained EST backup sources', () => {
   });
   it('rejects missing events, changed original bytes and corrupt evidence on read', async () => {
     const h = setup();
-    await expect(h.imports.importRecords(undefined, otherEvent)).rejects.toThrow('existing event');
+    await expect(h.imports.importRecords(otherEvent)).rejects.toThrow('existing event');
     expect(h.sources.list(eventId)).toEqual([]);
-    const receipt = await h.imports.importRecords();
+    const receipt = await h.imports.importRecords(eventId);
     if (receipt.status !== 'IMPORTED') throw new Error('Missing source');
     expect(() => h.sources.retain(eventId, h.file.content + '\n', receipt)).toThrow('integrity');
     const source = h.sources.retain(eventId, h.file.content, receipt);
@@ -79,7 +79,7 @@ describe('retained EST backup sources', () => {
   });
   it('binds comparisons to this event and unchanged parsed records, while manual comparisons remain available', async () => {
     const h = setup();
-    const receipt = await h.imports.importRecords(undefined, eventId);
+    const receipt = await h.imports.importRecords(eventId);
     if (receipt.status !== 'IMPORTED' || !receipt.sourceId) throw new Error('Missing retained source');
     const append = vi.fn();
     const service = new EstBackupVerificationService(

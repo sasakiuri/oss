@@ -7,8 +7,27 @@ import {
   EstBackupRecordParserRegistry,
   type IEstBackupRecordFileGateway,
 } from '@/main/modules/est-backup-verification';
+import type { IEstBackupSourceRetention } from '@/main/modules/est-backup-sources';
 
 const SHA256 = 'a'.repeat(64);
+const EVENT_ID = '11111111-1111-4111-8111-111111111111';
+const SOURCE_ID = '22222222-2222-4222-8222-222222222222';
+
+/** Retains every receipt under one source ID, as the source service would after its checks. */
+function echoRetention() {
+  return {
+    retain: vi.fn<IEstBackupSourceRetention['retain']>((eventId, content, receipt) => ({
+      ...receipt,
+      id: SOURCE_ID,
+      eventId,
+      content,
+      sourceReference: `EST_SOURCE:${SOURCE_ID}; ${receipt.sourceReference}`,
+      recordsSha256: 'b'.repeat(64),
+      recordCount: receipt.records.length,
+      importedAt: '2026-09-01T00:00:00.000Z',
+    })),
+  };
+}
 
 describe('EstBackupRecordImportService', () => {
   it('uses an explicitly selected parser and retains its mapping with the original file hash', async () => {
@@ -20,10 +39,11 @@ describe('EstBackupRecordImportService', () => {
         sha256: SHA256,
       })),
     };
+    const retention = echoRetention();
     const service = new EstBackupRecordImportService(
       files,
       new EstBackupRecordParserRegistry([new CanonicalJsonEstBackupRecordParser()]),
-      { retain: vi.fn() },
+      retention,
     );
     const parser = new ColumnMappedEstBackupRecordParser({
       delimiter: ';',
@@ -32,14 +52,18 @@ describe('EstBackupRecordImportService', () => {
       totalScoreColumn: 'Total',
       rankColumn: null,
     });
-    const result = await service.importRecords(parser);
-    expect(result).toMatchObject({
+    const result = await service.importRecords(EVENT_ID, parser);
+    expect(retention.retain.mock.calls[0]?.[2]).toMatchObject({
       status: 'IMPORTED',
       records: [{ key: '001', rank: null, totalScore: 630.1 }],
       sourceReference: `MAPPED_DELIMITED_V1; 19 bytes; SHA-256 ${SHA256}; ${parser.sourceDescription}`,
     });
+    expect(result).toMatchObject({
+      sourceId: SOURCE_ID,
+      sourceReference: `EST_SOURCE:${SOURCE_ID}; MAPPED_DELIMITED_V1; 19 bytes; SHA-256 ${SHA256}; ${parser.sourceDescription}`,
+    });
     expect(files.chooseSource).toHaveBeenCalledWith(['.csv', '.tsv', '.txt']);
-    await expect(service.importRecords()).rejects.toThrow('Unsupported EST backup file type');
+    await expect(service.importRecords(EVENT_ID)).rejects.toThrow('Unsupported EST backup file type');
   });
   it('retains the database snapshot separately from each participant’s series and detects the missing tail', () => {
     const row = (fields: Record<string, number>) =>
@@ -65,14 +89,17 @@ describe('EstBackupRecordImportService', () => {
     const service = new EstBackupRecordImportService(
       { chooseSource: vi.fn() },
       new EstBackupRecordParserRegistry([new CanonicalJsonEstBackupRecordParser()]),
-      { retain: vi.fn() },
+      echoRetention(),
     );
-    const receipt = service.captureSource({
-      fileName: 'archive.xml',
-      content,
-      sizeBytes: Buffer.byteLength(content),
-      sha256: SHA256,
-    });
+    const receipt = service.captureSource(
+      {
+        fileName: 'archive.xml',
+        content,
+        sizeBytes: Buffer.byteLength(content),
+        sha256: SHA256,
+      },
+      EVENT_ID,
+    );
     expect(receipt).toMatchObject({
       records: [],
       journal: {
@@ -104,10 +131,10 @@ describe('EstBackupRecordImportService', () => {
     const service = new EstBackupRecordImportService(
       files,
       new EstBackupRecordParserRegistry([new CanonicalJsonEstBackupRecordParser()]),
-      { retain: vi.fn() },
+      echoRetention(),
     );
 
-    await expect(service.importRecords()).resolves.toEqual({ status: 'CANCELLED' });
+    await expect(service.importRecords(EVENT_ID)).resolves.toEqual({ status: 'CANCELLED' });
   });
 
   it('returns normalized records with raw-file provenance', async () => {
@@ -119,21 +146,33 @@ describe('EstBackupRecordImportService', () => {
         sha256: SHA256,
       })),
     };
+    const retention = echoRetention();
     const service = new EstBackupRecordImportService(
       files,
       new EstBackupRecordParserRegistry([new CanonicalJsonEstBackupRecordParser()]),
-      { retain: vi.fn() },
+      retention,
     );
 
-    await expect(service.importRecords()).resolves.toEqual({
+    const result = await service.importRecords(EVENT_ID);
+    expect(retention.retain).toHaveBeenCalledWith(
+      EVENT_ID,
+      '[{"key":" 101 ","rank":1,"totalScore":630.1}]',
+      {
+        status: 'IMPORTED',
+        fileName: 'range-a-independent.json',
+        sizeBytes: 49,
+        sha256: SHA256,
+        format: 'JSON',
+        sourceName: 'range-a-independent.json',
+        sourceReference: `JSON; 49 bytes; SHA-256 ${SHA256}`,
+        records: [{ key: '101', rank: 1, totalScore: 630.1 }],
+      },
+      undefined,
+    );
+    expect(result).toMatchObject({
       status: 'IMPORTED',
-      fileName: 'range-a-independent.json',
-      sizeBytes: 49,
-      sha256: SHA256,
-      format: 'JSON',
-      sourceName: 'range-a-independent.json',
-      sourceReference: `JSON; 49 bytes; SHA-256 ${SHA256}`,
-      records: [{ key: '101', rank: 1, totalScore: 630.1 }],
+      sourceId: SOURCE_ID,
+      sourceReference: `EST_SOURCE:${SOURCE_ID}; JSON; 49 bytes; SHA-256 ${SHA256}`,
     });
   });
 });
