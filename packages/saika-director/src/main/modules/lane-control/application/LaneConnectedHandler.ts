@@ -6,7 +6,7 @@ import { Channel } from '../domain/Channel';
 import type { ILaneControlRepository } from '../domain/ILaneControlRepository';
 import { LaneControl } from '../domain/LaneControl';
 
-import { emitLaneControlUpdated } from './commands/helpers/emitLaneControlUpdated';
+import { emitLaneControlUpdated } from './emitLaneControlUpdated';
 
 const DEFAULT_QUALIFICATION_CONFIG = buildRoundConfig(BR60S);
 

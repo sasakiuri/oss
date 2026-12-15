@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { TypedEventBus, type IEventBus } from '@/main/shared-infra/events/TypedEventBus';
-import type { LanePhaseChanged } from '@/main/modules/lane-control';
+import type { LaneTimerTick } from '@/main/modules/lane-control';
 import type { LaneConnected, ShotReceived } from '@/main/modules/mqtt';
 
 describe('EventBusIntegration', () => {
@@ -59,12 +59,12 @@ describe('EventBusIntegration', () => {
       const handler2 = vi.fn();
       const handler3 = vi.fn();
 
-      eventBus.on('LanePhaseChanged', handler1);
-      eventBus.on('LanePhaseChanged', handler2);
-      eventBus.on('LanePhaseChanged', handler3);
+      eventBus.on('LaneTimerTick', handler1);
+      eventBus.on('LaneTimerTick', handler2);
+      eventBus.on('LaneTimerTick', handler3);
 
-      const event: LanePhaseChanged = {
-        type: 'LanePhaseChanged',
+      const event: LaneTimerTick = {
+        type: 'LaneTimerTick',
         timestamp: Date.now(),
         laneId: 'lane-1',
         phase: 'ACTIVE',
@@ -126,11 +126,11 @@ describe('EventBusIntegration', () => {
       const handler1 = vi.fn();
       const handler2 = vi.fn();
 
-      const unsubscribe1 = eventBus.on('LanePhaseChanged', handler1);
-      eventBus.on('LanePhaseChanged', handler2);
+      const unsubscribe1 = eventBus.on('LaneTimerTick', handler1);
+      eventBus.on('LaneTimerTick', handler2);
 
-      const event: LanePhaseChanged = {
-        type: 'LanePhaseChanged',
+      const event: LaneTimerTick = {
+        type: 'LaneTimerTick',
         timestamp: Date.now(),
         laneId: 'lane-1',
         phase: 'ACTIVE',
@@ -172,7 +172,7 @@ describe('EventBusIntegration', () => {
       const phaseHandler = vi.fn();
 
       eventBus.on('LaneConnected', connectionHandler);
-      eventBus.on('LanePhaseChanged', phaseHandler);
+      eventBus.on('LaneTimerTick', phaseHandler);
 
       const event: LaneConnected = {
         type: 'LaneConnected',
@@ -192,8 +192,8 @@ describe('EventBusIntegration', () => {
       eventBus.on('LaneConnected', handler);
 
       // Emit an event type with no handlers registered
-      const event: LanePhaseChanged = {
-        type: 'LanePhaseChanged',
+      const event: LaneTimerTick = {
+        type: 'LaneTimerTick',
         timestamp: Date.now(),
         laneId: 'lane-1',
         phase: 'ACTIVE',

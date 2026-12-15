@@ -43,7 +43,6 @@ import { resultsModule } from '@/main/modules/results';
 import { resultsBooksModule } from '@/main/modules/results-books';
 import { scoreCorrectionsModule } from '@/main/modules/score-corrections';
 import { scoringDecisionsModule } from '@/main/modules/scoring-decisions';
-import { shootoffModule } from '@/main/modules/shootoff';
 import { squaddingModule } from '@/main/modules/squadding';
 import { startListsModule } from '@/main/modules/start-lists';
 import { targetExaminationsModule } from '@/main/modules/target-examinations';
@@ -65,7 +64,6 @@ export const directorModules = [
   laneControlModule,
   scoringDecisionsModule,
   resultsModule,
-  shootoffModule,
   boardModule,
   competitionAnnouncementsModule,
   targetExaminationsModule,

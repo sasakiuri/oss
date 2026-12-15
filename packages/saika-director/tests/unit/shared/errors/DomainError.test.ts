@@ -16,12 +16,12 @@ describe('DomainError', () => {
     });
 
     it('supports messageOverride', () => {
-      const error = new DomainError(ErrorCatalog.LANE.NOT_FOUND, {
-        messageOverride: 'Lane abc not found',
+      const error = new DomainError(ErrorCatalog.COMPETITION.INVALID_PHASE_TRANSITION, {
+        messageOverride: 'Cannot start from FINISHED',
       });
 
-      expect(error.code).toBe('LANE_000');
-      expect(error.message).toBe('Lane abc not found');
+      expect(error.code).toBe('COMP_002');
+      expect(error.message).toBe('Cannot start from FINISHED');
     });
 
     it('supports cause chaining', () => {
@@ -32,7 +32,7 @@ describe('DomainError', () => {
     });
 
     it('supports metadata', () => {
-      const error = new DomainError(ErrorCatalog.SHOT.INDEX_OUT_OF_RANGE, {
+      const error = new DomainError(ErrorCatalog.SHOT.CANNOT_EDIT_IN_PHASE, {
         metadata: { index: 5, max: 3 },
       });
 
@@ -80,11 +80,6 @@ describe('DomainError', () => {
     it('preserves COMP_002 code for INVALID_PHASE_TRANSITION', () => {
       const error = DomainError.from(ErrorCatalog.COMPETITION.INVALID_PHASE_TRANSITION);
       expect(error.code).toBe('COMP_002');
-    });
-
-    it('preserves SHOOTOFF_001 code for INSUFFICIENT_PARTICIPANTS', () => {
-      const error = DomainError.from(ErrorCatalog.SHOOTOFF.INSUFFICIENT_PARTICIPANTS);
-      expect(error.code).toBe('SHOOTOFF_001');
     });
   });
 });

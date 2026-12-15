@@ -49,7 +49,6 @@ describe('LaneTimerService', () => {
       expect(lane.tickTimer).not.toHaveBeenCalled();
       vi.advanceTimersByTime(1000);
       expect(lane.tickTimer).toHaveBeenCalledExactlyOnceWith(1);
-      service.stopTimer('lane-1');
     });
 
     it('starts the global tick when startTimer is called', () => {
