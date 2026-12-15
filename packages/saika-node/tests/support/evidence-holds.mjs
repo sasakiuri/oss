@@ -370,6 +370,30 @@ export async function verifyEvidenceHolds({
   };
 }
 
+/**
+ * Runs verifyEvidenceHolds on a node started with support/node-harness.mjs: places and releases holds on the case
+ * `caseId` and its verified upload `uploadId` under the meet's appointed officials (`meetingContext`).
+ * @param {any} node The value returned by startTestNode.
+ */
+export function holdCaseEvidence(node, { caseId, uploadId, refs, meetingContext }) {
+  const { dir, config, call, command, send, grant, saveGrants, approve } = node;
+  return verifyEvidenceHolds({
+    custodianProfile: node.enrollment('custodian'),
+    call,
+    command,
+    send,
+    grant,
+    saveGrants,
+    refs,
+    caseId,
+    database: join(dir, config.database),
+    quotaBytes: config.blobQuotaBytes,
+    uploadId,
+    approve,
+    ...meetingContext,
+  });
+}
+
 export async function verifyHeldArchiveIntegrity(snapshot, root, workspaceId, uploadId) {
   const damaged = join(root, 'damaged-ledger.sqlite3');
   const target = join(root, 'incomplete-archive');

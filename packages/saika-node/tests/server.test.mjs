@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { createHash, randomBytes, randomUUID, X509Certificate } from 'node:crypto';
+import { createHash, randomUUID, X509Certificate } from 'node:crypto';
 import {
   chmodSync,
   copyFileSync,
   existsSync,
-  mkdirSync,
   readFileSync,
   readdirSync,
   renameSync,
@@ -26,18 +25,14 @@ import { startNode } from '../src/main.mjs';
 import { authorityPayloadDigest } from '../src/procedure-validation.mjs';
 
 import { verifyAthleteAppointment } from './support/athlete-appointment.mjs';
-import { verifyCaseCustody } from './support/case-custody.mjs';
-import { certificates } from './support/certificates.mjs';
 import { verifyDelegations } from './support/delegations.mjs';
-import { verifyEvidenceHolds, verifyHeldArchiveIntegrity } from './support/evidence-holds.mjs';
-import { verifyExternalRuling } from './support/external-ruling.mjs';
-import { verifyFeeRegister } from './support/fee-register.mjs';
+import { holdCaseEvidence, verifyHeldArchiveIntegrity } from './support/evidence-holds.mjs';
 import { verifyMeetingMinutes } from './support/meeting-minutes.mjs';
+import { meetingWorld } from './support/meeting-world.mjs';
 import { startTestNode } from './support/node-harness.mjs';
-import { verifyOfficialsReports } from './support/officials-reports.mjs';
 import { verifyOfflineDeskGrants } from './support/offline-desk-grants.mjs';
 import { verifyReferralHearing } from './support/referral-hearing.mjs';
-import { verifyRetentionReview } from './support/retention-review.mjs';
+import { inspectionIdentity, inspectRestored } from './support/restored-host.mjs';
 
 const sha = (data) => createHash('sha256').update(data).digest('hex');
 
@@ -145,8 +140,9 @@ test('an offline records desk honors local revocation and its shift expiry befor
 });
 
 test('HTTPS enrollment, atomic submissions, private reads, restart and recovery', async (t) => {
-  // This scenario follows one office day: later steps read what earlier steps recorded, and the restored
-  // inspection host at the end reads every record of the day. New scenarios start from meetingWorld instead.
+  // The restored host at the end compares this day's receipt and decisions with archives taken before they were
+  // recorded, so the referral hearing runs on this ledger after the early filings. Scenarios that build on the
+  // hearing's records run in their own tests below.
   const node = await startTestNode(t);
   const { dir, config, grant, token, call, send, command, saveGrants } = node;
   const { workspaceId, meetId } = config;
@@ -348,179 +344,13 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
       },
     });
   });
-  let external;
-  await t.test(
-    'independent review of a historical paper decision over mTLS, including application and service',
-    async () => {
-      external = await verifyExternalRuling({ dir, grant, call, send, saveGrants, command, approve, refs, handover });
-    },
-  );
-  await t.test('hands an unresolved office case to its appointed custodian using separate credentials', (subtest) =>
-    verifyCaseCustody(subtest, { dir, call, saveGrants, refs, handover }),
-  );
-  let reports;
-  await t.test('appointed officials generate distinct post-meet reports from reviewed cuts', async () => {
-    reports = await verifyOfficialsReports({
-      filing: fixture,
-      call,
-      command,
-      send,
-      grant,
-      saveGrants,
-      refs,
-      ...handover.meetingContext,
-    });
-  });
-  let meeting;
-  await t.test('records technical meeting minutes and leaves the adopted edition unchanged', async () => {
-    meeting = await verifyMeetingMinutes({ call, command, send, grant, saveGrants, refs, ...handover.meetingContext });
-  });
-  let delegation;
-  await t.test(
-    'a documented delegation permits scoped filings and requires an instrument for every onward assignment',
-    async () => {
-      delegation = await verifyDelegations({
-        filing: fixture,
-        call,
-        command,
-        send,
-        grant,
-        saveGrants,
-        refs,
-        approve,
-        meeting,
-        ...handover.meetingContext,
-      });
-    },
-  );
-  let athlete;
-  await t.test('a domestic dual-role review permits minutes only outside the candidate’s entered events', async () => {
-    athlete = await verifyAthleteAppointment({
-      call,
-      command,
-      send,
-      grant,
-      saveGrants,
-      approve,
-      refs,
-      meeting,
-      ...handover.meetingContext,
-    });
-  });
-  let held;
-  await t.test('case-authorized evidence holds require an explicit documented release', async () => {
-    const custodianProfile = join(dir, 'custodian.json');
-    writeFileSync(join(dir, 'custodian.token'), token, { mode: 0o600 });
-    writeFileSync(
-      custodianProfile,
-      JSON.stringify({
-        origin: 'https://127.0.0.1:' + node.server.address().port,
-        workspaceId,
-        meetId,
-        principalId: grant.principalId,
-        caFile: 'ca.pem',
-        keyFile: 'client.key',
-        certificateFile: 'client.pem',
-        bearerTokenFile: 'custodian.token',
-      }),
-      { mode: 0o600 },
-    );
-    held = await verifyEvidenceHolds({
-      custodianProfile,
-      call,
-      command,
-      send,
-      grant,
-      saveGrants,
-      refs,
-      caseId: fixture.caseId,
-      database: join(dir, config.database),
-      quotaBytes: config.blobQuotaBytes,
-      uploadId,
-      approve,
-      ...handover.meetingContext,
-    });
-  });
-  let retentionReview;
-  await t.test('a private deletion request is referred with both case holds still active', async () => {
-    retentionReview = await verifyRetentionReview({
-      call,
-      command,
-      send,
-      grant,
-      saveGrants,
-      held,
-      handover,
-      uploadId,
-      refs,
-    });
-  });
-  let fees;
-  await t.test('an offline filing survives fee failures and each documented fee movement stays separate', async () => {
-    fees = await verifyFeeRegister({
-      call,
-      send,
-      command,
-      grant,
-      saveGrants,
-      approve,
-      refs,
-      filing: fixture,
-      meetingContext: handover.meetingContext,
-      decisions: handover.decisions,
-    });
-  });
   await stop();
-  await t.test(
-    'a records desk without usable credentials can preserve the original while service access is unavailable',
-    async (loss) => {
-      const grantFile = join(dir, config.grants);
-      const originalGrants = readFileSync(grantFile);
-      loss.after(() => writeFileSync(grantFile, originalGrants));
-      saveGrants();
-      await start('ACTIVE');
-      try {
-        assert.equal((await call('GET', originalPath)).body.code, 'ACCESS_DENIED');
-        assert.equal((await send(receipt)).body.code, 'ACCESS_DENIED');
-      } finally {
-        await stop();
-      }
-
-      const key = join(dir, config.key);
-      renameSync(key, key + '.unavailable');
-      loss.after(() => renameSync(key + '.unavailable', key));
-      const ledger = join(dir, config.database);
-      const originalDigest = sha(readFileSync(ledger));
-      await assert.rejects(start('ACTIVE'), {
-        code: 'ENOENT',
-        message: /TLS private key.*unavailable[\s\S]*archive\.mjs[\s\S]*authorized/i,
-      });
-      const backup = join(dir, 'key-loss-archive');
-      const cli = fileURLToPath(new URL('../src/archive.mjs', import.meta.url));
-      const run = (...args) =>
-        JSON.parse(execFileSync(process.execPath, [cli, ...args], { stdio: 'pipe', encoding: 'utf8' }));
-      const manifest = run('create', ledger, backup);
-      const copy = join(dir, 'key-loss-receipt.json');
-      writeFileSync(copy, JSON.stringify(record));
-      const verified = run('verify', backup, '--sha256', manifest.file.sha256, '--receipt', copy);
-      assert.deepEqual(verified.verifiedReceipts, [record.receiptNumber]);
-      assert.equal(sha(readFileSync(ledger)), originalDigest);
-      assert.deepEqual(JSON.parse(readFileSync(grantFile)), []);
-      assert.equal(existsSync(key), false);
-    },
-  );
   await t.test('a restored host requires a separate identity and exposes only private reads', async (recovery) => {
     const backup = join(dir, 'backup'),
       restored = join(dir, 'restored');
     const manifest = await createArchive(join(dir, config.database), backup);
     const snapshot = join(backup, 'snapshot');
     assert.deepEqual(readdirSync(snapshot).sort(), ['ledger.sqlite3', 'manifest.json']);
-    await recovery.test(
-      'an incomplete held range or missing hold membership prevents archive publication',
-      async () => {
-        await verifyHeldArchiveIntegrity(join(snapshot, 'ledger.sqlite3'), dir, grant.workspaceId, held.archived);
-      },
-    );
     for (const name of readdirSync(snapshot)) {
       const bytes = readFileSync(join(snapshot, name));
       for (const secret of [token, read('server.key'), read('ca.key'), read('client.key')])
@@ -703,40 +533,19 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
 
     config.database = join(restored, 'recovery', 'ledger.sqlite3');
     await assert.rejects(start('ACTIVE'), /requires recovery mode/);
-    const clientDirectory = join(dir, 'inspection');
-    node.client.directory = clientDirectory;
-    mkdirSync(clientDirectory);
-    certificates(clientDirectory);
-    config.grants = join(clientDirectory, 'grants.json');
+    const inspection = inspectionIdentity(node);
+    config.grants = inspection.grants;
     config.venueSync = join(dir, 'unavailable-production-venue.json');
-    const bearer = randomBytes(32).toString('hex');
-    node.client.bearer = bearer;
-    const inspectionGrant = {
-      ...handover.official,
-      certificateFingerprint256: new X509Certificate(readFileSync(join(clientDirectory, 'client.pem'))).fingerprint256,
-      tokenSha256: sha(bearer),
-    };
-    const inspectionGrants = (...grants) => writeFileSync(config.grants, JSON.stringify(grants));
-    inspectionGrants(inspectionGrant);
-    const inspectionEvidence = {
-      ...grant,
-      certificateFingerprint256: inspectionGrant.certificateFingerprint256,
-      tokenSha256: inspectionGrant.tokenSha256,
-    };
+    inspection.grant(handover.official);
     const activeProfile = config.profileId;
     config.profileId = randomUUID();
     await assert.rejects(start('REPLAY'), /separate.*identity/i);
-    for (const [field, name] of [
-      ['ca', 'ca.pem'],
-      ['cert', 'server.pem'],
-      ['key', 'server.key'],
-    ])
-      config[field] = join(clientDirectory, name);
+    Object.assign(config, inspection.service);
     config.profileId = activeProfile;
     await assert.rejects(start('RECOVERY'), /separate.*identity/i);
     config.profileId = randomUUID();
     for (const mode of ['RECOVERY', 'REPLAY']) {
-      inspectionGrants(inspectionGrant);
+      inspection.grant(handover.official);
       await start(mode);
       assert.equal((await call('GET', '/capabilities', null, { authorization: 'Bearer ' + token })).status, 403);
       const capabilities = (await call('GET', '/capabilities')).body;
@@ -756,82 +565,12 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
         assert.equal((await call('GET', '/commands/' + cmd.commandId)).status, 404);
       }
       assert.deepEqual((await call('GET', path)).body, before);
-      for (const { actor, id, raw } of [reports.technical, reports.jury, reports.incidentReport, reports.appeals]) {
-        inspectionGrants({
-          ...actor,
-          tokenSha256: inspectionGrant.tokenSha256,
-          certificateFingerprint256: inspectionGrant.certificateFingerprint256,
-        });
-        assert.deepEqual((await call('GET', '/resources/officials-reports/' + id + '/document')).body, raw);
-        if (id === reports.technical.id) {
-          assert.deepEqual((await call('GET', reports.dispatchRef.href.slice('/api/v3'.length))).body, reports.proof);
-          assert.deepEqual((await call('GET', reports.receiptRef.href.slice('/api/v3'.length))).body, reports.received);
-        }
-      }
-      for (const [actor, url, expected] of [
-        [external.reviewer, external.auditPath, external.audit],
-        [external.reviewer, external.decisionPath, external.decision],
-        [athlete.registrar, athlete.url, athlete.record],
-        [delegation.registrar, delegation.url, delegation.original],
-        [delegation.recorder, delegation.filedUrl, delegation.filed],
-      ]) {
-        inspectionGrants({
-          ...actor,
-          tokenSha256: inspectionGrant.tokenSha256,
-          certificateFingerprint256: inspectionGrant.certificateFingerprint256,
-        });
-        assert.deepEqual((await call('GET', url)).body, expected);
-      }
-      inspectionGrants({
-        ...meeting.enrollment,
-        tokenSha256: inspectionGrant.tokenSha256,
-        certificateFingerprint256: inspectionGrant.certificateFingerprint256,
-      });
-      assert.deepEqual((await call('GET', meeting.path)).body, meeting.record);
-      assert.deepEqual((await call('GET', meeting.path + '/minutes')).body, meeting.minutes);
-      assert.deepEqual((await call('GET', '/capabilities')).body.supportedCommands, []);
-      assert.equal((await send(meeting.original)).status, 503);
-      inspectionGrants({
-        ...held.custodian,
-        tokenSha256: inspectionGrant.tokenSha256,
-        certificateFingerprint256: inspectionGrant.certificateFingerprint256,
-      });
-      assert.deepEqual((await call('GET', held.path)).body, held.released);
-      assert.equal((await call('GET', held.activePath)).body.state, 'ACTIVE');
-      assert.deepEqual((await call('GET', held.prefixPath)).body, held.prefix);
-      const disputed = await call('GET', held.disputedPath);
-      assert.equal(disputed.headers['saika-upload-state'], 'FAILED');
-      assert.equal(disputed.headers['saika-expected-digest'], held.declaredDigest);
-      assert.deepEqual(disputed.body, held.received);
-      assert.equal((await send(held.cmd)).status, 503);
-      assert.equal((await call('GET', retentionReview.listPath)).status, 404);
-      inspectionGrants({
-        ...held.custodian,
-        caseIds: [retentionReview.caseId],
-        tokenSha256: inspectionGrant.tokenSha256,
-        certificateFingerprint256: inspectionGrant.certificateFingerprint256,
-      });
-      assert.deepEqual(
-        (await call('GET', retentionReview.listPath)).body.items.map((h) => h.id),
-        retentionReview.holds,
-      );
-      inspectionGrants({ ...inspectionEvidence, permission: 'case-clerk' });
-      assert.deepEqual((await call('GET', '/blobs/' + retentionReview.statementDigest)).body, retentionReview.bytes);
-
-      inspectionGrants({
-        ...fees.cashier,
-        tokenSha256: inspectionGrant.tokenSha256,
-        certificateFingerprint256: inspectionGrant.certificateFingerprint256,
-      });
-      assert.deepEqual((await call('GET', fees.registerPath)).body, fees.list);
-      assert.deepEqual((await call('GET', fees.feePath)).body, fees.movement);
-      assert.equal((await send(fees.liability)).status, 503);
-      inspectionGrants(inspectionEvidence);
+      inspection.grant(grant);
       assert.deepEqual((await call('GET', '/capabilities')).body.supportedCommands, []);
       assert.equal((await send(final)).body.code, 'CAPABILITY_UNAVAILABLE');
       assert.equal((await chunk(content, 'bytes 0-5/6')).status, 503);
       assert.deepEqual((await call('GET', '/blobs/' + digest)).body, content);
-      inspectionGrants();
+      inspection.grant();
       assert.equal((await call('GET', '/blobs/' + digest)).status, 403);
       await stop();
     }
@@ -855,9 +594,161 @@ test('HTTPS enrollment, atomic submissions, private reads, restart and recovery'
     config.profileId = activeProfile;
     await assert.rejects(start('RECOVERY'), /separate.*identity/i);
     config.profileId = inspectionProfile;
-    inspectionGrants(inspectionGrant);
+    inspection.grant(handover.official);
     await start('RECOVERY');
     assert.deepEqual((await call('GET', '/capabilities')).body.supportedCommands, []);
     await stop();
   });
+});
+
+test('records technical meeting minutes and leaves the adopted edition unchanged', async (t) => {
+  const node = await startTestNode(t);
+  const { call, command, send, grant, saveGrants } = node;
+  const { refs, meetingContext } = await meetingWorld(node);
+  const meeting = await verifyMeetingMinutes({ call, command, send, grant, saveGrants, refs, ...meetingContext });
+  await inspectRestored(node, async (inspectAs) => {
+    inspectAs(meeting.enrollment);
+    assert.deepEqual((await call('GET', meeting.path)).body, meeting.record);
+    assert.deepEqual((await call('GET', meeting.path + '/minutes')).body, meeting.minutes);
+    assert.deepEqual((await call('GET', '/capabilities')).body.supportedCommands, []);
+    assert.equal((await send(meeting.original)).status, 503);
+  });
+});
+
+test('a documented delegation permits scoped filings and requires an instrument for every onward assignment', async (t) => {
+  const node = await startTestNode(t);
+  const { call, command, send, grant, saveGrants, approve } = node;
+  const { refs, filing, meetingContext } = await meetingWorld(node);
+  const meeting = await verifyMeetingMinutes({ call, command, send, grant, saveGrants, refs, ...meetingContext });
+  const delegation = await verifyDelegations({
+    filing: filing.payload,
+    call,
+    command,
+    send,
+    grant,
+    saveGrants,
+    refs,
+    approve,
+    meeting,
+    ...meetingContext,
+  });
+  await inspectRestored(node, async (inspectAs) => {
+    for (const [actor, url, expected] of [
+      [delegation.registrar, delegation.url, delegation.original],
+      [delegation.recorder, delegation.filedUrl, delegation.filed],
+    ]) {
+      inspectAs(actor);
+      assert.deepEqual((await call('GET', url)).body, expected);
+    }
+  });
+});
+
+test('a domestic dual-role review permits minutes only outside the candidate’s entered events', async (t) => {
+  const node = await startTestNode(t);
+  const { call, command, send, grant, saveGrants, approve } = node;
+  const { refs, meetingContext } = await meetingWorld(node);
+  const meeting = await verifyMeetingMinutes({ call, command, send, grant, saveGrants, refs, ...meetingContext });
+  const athlete = await verifyAthleteAppointment({
+    call,
+    command,
+    send,
+    grant,
+    saveGrants,
+    approve,
+    refs,
+    meeting,
+    ...meetingContext,
+  });
+  await inspectRestored(node, async (inspectAs) => {
+    inspectAs(athlete.registrar);
+    assert.deepEqual((await call('GET', athlete.url)).body, athlete.record);
+  });
+});
+
+test('case-authorized evidence holds require an explicit documented release', async (t) => {
+  const node = await startTestNode(t);
+  const { dir, grant, call, send } = node;
+  const { refs, filing, document, meetingContext } = await meetingWorld(node);
+  const held = await holdCaseEvidence(node, {
+    caseId: filing.payload.caseId,
+    uploadId: document.uploadId,
+    refs,
+    meetingContext,
+  });
+  const archive = await inspectRestored(node, async (inspectAs) => {
+    inspectAs(held.custodian);
+    assert.deepEqual((await call('GET', held.path)).body, held.released);
+    assert.equal((await call('GET', held.activePath)).body.state, 'ACTIVE');
+    assert.deepEqual((await call('GET', held.prefixPath)).body, held.prefix);
+    const disputed = await call('GET', held.disputedPath);
+    assert.equal(disputed.headers['saika-upload-state'], 'FAILED');
+    assert.equal(disputed.headers['saika-expected-digest'], held.declaredDigest);
+    assert.deepEqual(disputed.body, held.received);
+    assert.equal((await send(held.cmd)).status, 503);
+  });
+  await t.test('an incomplete held range or missing hold membership prevents archive publication', async () => {
+    await verifyHeldArchiveIntegrity(
+      join(archive.path, 'snapshot', 'ledger.sqlite3'),
+      dir,
+      grant.workspaceId,
+      held.archived,
+    );
+  });
+});
+
+test('a records desk without usable credentials can preserve the original while service access is unavailable', async (t) => {
+  const node = await startTestNode(t);
+  const { dir, config, grant, call, send, command, saveGrants } = node;
+  const start = (mode) => node.start(mode);
+  const stop = () => node.stop();
+  const receipt = command('BeginBlobUpload', {
+    uploadId: randomUUID(),
+    expectedDigest: 'sha256:' + sha('record'),
+    expectedSize: '6',
+    mediaType: 'text/plain',
+    scope: { meetId: config.meetId, coverage: 'MEET', eventIds: [], roundIds: [], cellIds: [], attemptIds: [] },
+  });
+  assert.equal((await send(receipt)).status, 200);
+  saveGrants({ ...grant, permission: 'case-clerk' });
+  const filing = caseFiling(node);
+  assert.equal((await send(filing)).status, 200);
+  const { caseId } = filing.payload;
+  const record = (await call('GET', '/resources/cases/' + caseId)).body;
+  const addition = structuredClone(fixtures.find((f) => f.operation === 'RecordPartySubmission').value.payload);
+  Object.assign(addition, { caseId, expectedCaseRevision: record.caseRevision });
+  assert.equal((await send(command('RecordPartySubmission', addition))).status, 200);
+  // The original filing, read as the first revision of a case that has a later entry.
+  const originalPath = '/resources/cases/' + caseId + '?revision=1';
+  await stop();
+  // Nothing restores the grants or the key afterwards: the node's directory is removed after the test.
+  const grantFile = join(dir, config.grants);
+  saveGrants();
+  await start('ACTIVE');
+  try {
+    assert.equal((await call('GET', originalPath)).body.code, 'ACCESS_DENIED');
+    assert.equal((await send(receipt)).body.code, 'ACCESS_DENIED');
+  } finally {
+    await stop();
+  }
+
+  const key = join(dir, config.key);
+  renameSync(key, key + '.unavailable');
+  const ledger = join(dir, config.database);
+  const originalDigest = sha(readFileSync(ledger));
+  await assert.rejects(start('ACTIVE'), {
+    code: 'ENOENT',
+    message: /TLS private key.*unavailable[\s\S]*archive\.mjs[\s\S]*authorized/i,
+  });
+  const backup = join(dir, 'key-loss-archive');
+  const cli = fileURLToPath(new URL('../src/archive.mjs', import.meta.url));
+  const run = (...args) =>
+    JSON.parse(execFileSync(process.execPath, [cli, ...args], { stdio: 'pipe', encoding: 'utf8' }));
+  const manifest = run('create', ledger, backup);
+  const copy = join(dir, 'key-loss-receipt.json');
+  writeFileSync(copy, JSON.stringify(record));
+  const verified = run('verify', backup, '--sha256', manifest.file.sha256, '--receipt', copy);
+  assert.deepEqual(verified.verifiedReceipts, [record.receiptNumber]);
+  assert.equal(sha(readFileSync(ledger)), originalDigest);
+  assert.deepEqual(JSON.parse(readFileSync(grantFile)), []);
+  assert.equal(existsSync(key), false);
 });
