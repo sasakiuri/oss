@@ -42,7 +42,7 @@ export class ReserveLaneTransferCommands {
     )
       throw new Error('Apply and retain the Lane safety STOP during transfer');
     const transfer = ReserveLaneTransferActionSchema.parse(input.transfer);
-    const command = this.commands.commandBase({ transfer });
+    const command = this.commands.command('reserve-lane-transfer', { transfer });
     const result = await this.commands.publishCompetitionLaneCommand(
       input.competitionId,
       input.laneId,
