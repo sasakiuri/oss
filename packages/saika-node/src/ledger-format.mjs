@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { certificatePublicKeySha256 } from '@sasakiuri/saika-protocol/v3-node/tls-identity';
 
+import { hasTable } from './ledger-transaction.mjs';
 import { recordWriterRuntime } from './sqlite-runtime.mjs';
 
 const applicationId = 0x53414b4e; // "SAKN", Saika Node
@@ -94,7 +95,7 @@ function inspectInstallation(db, { workspaceId, meetId, mode }) {
   if (owner.workspaceId !== workspaceId || owner.meetId !== meetId) {
     throw new Error('Database belongs to a different workspace or meet.');
   }
-  if (mode === 'ACTIVE' && db.prepare("SELECT 1 FROM sqlite_schema WHERE name='saika_recovery_hold'").get()) {
+  if (mode === 'ACTIVE' && hasTable(db, 'saika_recovery_hold')) {
     throw new Error('A restored archive requires recovery mode.');
   }
 }
@@ -110,10 +111,9 @@ export function bindServiceIdentity(db, { mode, profileId, recoverySourceIdentit
     db.prepare('INSERT OR IGNORE INTO saika_active_service_identities VALUES(?,?)').run(profileId, keyDigest);
     return;
   }
-  const hasTable = db
-    .prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='saika_active_service_identities'")
-    .get();
-  const hasHistory = hasTable && db.prepare('SELECT 1 FROM saika_active_service_identities LIMIT 1').get();
+  const hasHistory =
+    hasTable(db, 'saika_active_service_identities') &&
+    db.prepare('SELECT 1 FROM saika_active_service_identities LIMIT 1').get();
   if (hasHistory) {
     if (
       !db
@@ -199,7 +199,7 @@ function inspectWriterIdentity(db, { nodeId, ownerEpoch }, readOnly) {
     db.exec(`CREATE TABLE IF NOT EXISTS procedure_owner (
     singleton INTEGER PRIMARY KEY CHECK(singleton=1), node TEXT NOT NULL, epoch TEXT NOT NULL
   ) STRICT;`);
-  const exists = db.prepare("SELECT 1 FROM sqlite_schema WHERE name='procedure_owner'").get();
+  const exists = hasTable(db, 'procedure_owner');
   const owner = exists && db.prepare('SELECT node, epoch FROM procedure_owner WHERE singleton=1').get();
   if (!owner && !readOnly) db.prepare('INSERT INTO procedure_owner VALUES(1,?,?)').run(nodeId, ownerEpoch);
   else if (!owner || owner.node !== nodeId || owner.epoch !== ownerEpoch)

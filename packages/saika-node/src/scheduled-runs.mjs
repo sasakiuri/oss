@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { readCollectionPlan, readFiledCollection } from './archive-collection.mjs';
 import { readArchivedIssuedDecision } from './archive-issued-decision.mjs';
 import { requireAppointment } from './authority-registry.mjs';
+import { hasTable } from './ledger-transaction.mjs';
 import { authorityPayloadDigest as digest, containsScope, receiptScopeKey } from './procedure-validation.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 
@@ -33,8 +34,7 @@ export class ScheduledRuns {
   constructor(db, config, readOnly) {
     this.db = db;
     this.config = config;
-    this.hasPostponements =
-      !readOnly || !!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='scheduled_run_postponements'").get();
+    this.hasPostponements = !readOnly || hasTable(db, 'scheduled_run_postponements');
     if (!readOnly) {
       db.exec(`CREATE TABLE IF NOT EXISTS scheduled_runs (
         workspace TEXT NOT NULL, meet TEXT NOT NULL, id TEXT NOT NULL, owner TEXT NOT NULL, epoch TEXT NOT NULL,
@@ -99,7 +99,7 @@ export class ScheduledRuns {
       }
     }
     this.available =
-      !!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='scheduled_runs'").get() &&
+      hasTable(db, 'scheduled_runs') &&
       !!db
         .prepare('SELECT 1 FROM scheduled_runs WHERE workspace=? AND meet=? LIMIT 1')
         .get(config.workspaceId, config.meetId);
@@ -141,8 +141,7 @@ export class ScheduledRuns {
 
   collection(actor, id) {
     const run = this.read(actor, id);
-    if (!this.db.prepare("SELECT 1 FROM sqlite_schema WHERE name='scheduled_run_collections'").get())
-      throw new ApiError(404, 'NOT_FOUND');
+    if (!hasTable(this.db, 'scheduled_run_collections')) throw new ApiError(404, 'NOT_FOUND');
     const filing = this.db
       .prepare(
         `SELECT p.case_id AS caseId,p.digest AS planDigest,p.revision,c.rowid AS afterOrder

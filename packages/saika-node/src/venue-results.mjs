@@ -6,6 +6,7 @@ import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { requireAppointment } from './authority-registry.mjs';
 import { verifyEntryReport } from './entry-decision-application.mjs';
+import { hasTable, readSnapshot, writeTransaction } from './ledger-transaction.mjs';
 import { maxOfficialResultBytes, readOfficialResult, registeredExport } from './official-result-export.mjs';
 import { authorityPayloadDigest as digest, containsScope, receiptScopeKey } from './procedure-validation.mjs';
 import { readAttemptTimetable } from './venue-attempt-timetable.mjs';
@@ -143,7 +144,7 @@ export class VenueResults {
         for (const mutation of ['UPDATE', 'DELETE'])
           db.exec(`CREATE TRIGGER IF NOT EXISTS preserve_${table}_${mutation} BEFORE ${mutation} ON ${table}
         BEGIN SELECT RAISE(ABORT,'Immutable venue result'); END;`);
-    this.hasAttempts = !!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='venue_result_attempts'").get();
+    this.hasAttempts = hasTable(db, 'venue_result_attempts');
     if (this.hasAttempts) {
       const latest = db.prepare(
         'SELECT revision,digest FROM venue_attempt_timetables WHERE workspace=? AND scope=? ORDER BY seq DESC LIMIT 1',
@@ -182,8 +183,8 @@ export class VenueResults {
       }
     }
     if (config.mode === 'ACTIVE' && config.venueRecordKeys)
-      this.#transaction('BEGIN IMMEDIATE', () => config.venueRecordKeys.bind(db));
-    this.available = !!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='venue_result_submissions'").get();
+      writeTransaction(this.db, () => config.venueRecordKeys.bind(db));
+    this.available = hasTable(db, 'venue_result_submissions');
     if (this.available) {
       const previousScope = db.prepare(
         "SELECT 1 FROM venue_result_submissions WHERE workspace=? AND scope=? AND json_extract(record,'$.scopeDigest')<>? LIMIT 1",
@@ -556,21 +557,8 @@ export class VenueResults {
     return { origin, entries, externalResult };
   }
 
-  #transaction(begin, operation) {
-    if (this.db.isTransaction) return operation();
-    this.db.exec(begin);
-    try {
-      const result = operation();
-      this.db.exec('COMMIT');
-      return result;
-    } catch (error) {
-      if (this.db.isTransaction) this.db.exec('ROLLBACK');
-      throw error;
-    }
-  }
-
   record(actor, cmd, raw) {
-    return this.#transaction('BEGIN IMMEDIATE', () => this.#record(actor, cmd, raw));
+    return writeTransaction(this.db, () => this.#record(actor, cmd, raw));
   }
 
   #record(actor, cmd, raw) {
@@ -756,10 +744,7 @@ export class VenueResults {
       )
       .get(actor.workspaceId, submissionId, entryId, receipt.venueId);
     // Earlier archives can contain filed text before structured qualification results were introduced.
-    if (
-      result &&
-      this.db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='venue_qualification_results'").get()
-    ) {
+    if (result && hasTable(this.db, 'venue_qualification_results')) {
       const qualified = this.db
         .prepare('SELECT record FROM venue_qualification_results WHERE workspace=? AND version=?')
         .get(actor.workspaceId, result.resultRevisionId);
@@ -799,7 +784,7 @@ export class VenueResults {
     for (const key of params.keys()) {
       requireValue(['from', 'snapshot'].includes(key) && params.getAll(key).length === 1, 'INVALID_VENUE_PAGE', 400);
     }
-    return this.#transaction('BEGIN', () => this.#page(actor, scopeId, params));
+    return readSnapshot(this.db, () => this.#page(actor, scopeId, params));
   }
 
   #page(actor, scopeId, params) {

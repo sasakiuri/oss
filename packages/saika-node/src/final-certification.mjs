@@ -6,6 +6,7 @@ import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { resultGrantDigest } from './auth.mjs';
 import { approvedAction, requireAppointment } from './authority-registry.mjs';
+import { hasTable } from './ledger-transaction.mjs';
 import {
   authorityPayloadDigest as digest,
   containsScope,
@@ -77,8 +78,8 @@ export class FinalCertification {
           db.exec(`CREATE TRIGGER IF NOT EXISTS immutable_${table}_${op} BEFORE ${op} ON ${table}
           BEGIN SELECT RAISE(ABORT,'Immutable publication history'); END;`);
     }
-    this.postingsAvailable = !!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='publication_postings'").get();
-    this.available = !!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='final_certifications'").get();
+    this.postingsAvailable = hasTable(db, 'publication_postings');
+    this.available = hasTable(db, 'final_certifications');
   }
 
   checkGrant(actor, grants) {

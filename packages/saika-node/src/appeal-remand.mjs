@@ -2,6 +2,7 @@
 // @ts-check
 import { isDeepStrictEqual } from 'node:util';
 
+import { hasTable } from './ledger-transaction.mjs';
 import { containsScope } from './procedure-validation.mjs';
 import { ApiError } from './wire.mjs';
 
@@ -10,7 +11,7 @@ function requireRecord(value, code) {
 }
 
 export function filedRemand(db, workspace, caseId) {
-  if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='procedure_records'").get()) return null;
+  if (!hasTable(db, 'procedure_records')) return null;
   const row = db
     .prepare("SELECT record FROM procedure_records WHERE workspace=? AND kind='appeal-remands' AND id=?")
     .get(workspace, caseId);

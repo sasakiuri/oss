@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { Worker } from 'node:worker_threads';
 
 import { candidateSources } from './candidate-sources.mjs';
+import { hasTable, writeTransaction } from './ledger-transaction.mjs';
 import { preliminaryStandings } from './preliminary-standings.mjs';
 import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
 import { qualificationPolicy, qualificationStandings } from './qualification-standings.mjs';
@@ -32,19 +33,6 @@ export function rendererFor(cut) {
   return { digest: informationRenderer, document: venueBulletin };
 }
 const mediaType = 'text/html; charset=utf-8';
-
-function transaction(db, action) {
-  if (db.isTransaction) return action();
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    const value = action();
-    db.exec('COMMIT');
-    return value;
-  } catch (error) {
-    if (db.isTransaction) db.exec('ROLLBACK');
-    throw error;
-  }
-}
 
 export function* candidateChunks(db, job) {
   const read = db.prepare('SELECT bytes FROM candidate_artifact_chunks WHERE job=? AND ordinal=?');
@@ -98,7 +86,7 @@ export class ResultCandidates {
           BEGIN SELECT RAISE(ABORT,'Sealed candidate document'); END;`);
       }
     }
-    this.available = !!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='candidate_reservations'").get();
+    this.available = hasTable(db, 'candidate_reservations');
   }
 
   assigned(actor) {
@@ -117,7 +105,7 @@ export class ResultCandidates {
 
   currentInput(actor, scopeId, purpose, coverageId) {
     if (this.store.config.mode !== 'ACTIVE') throw new ApiError(503, 'CAPABILITY_UNAVAILABLE');
-    return transaction(this.db, () => {
+    return writeTransaction(this.db, () => {
       const plan = this.store.venueResults.plans.get(scopeId);
       if (!plan || !this.store.venueResults.assigned(actor, scopeId)) throw new ApiError(404, 'NOT_FOUND');
       this.store.archivedInputs.assertResolved(actor.workspaceId, scopeId);
@@ -131,6 +119,7 @@ export class ResultCandidates {
         coverageId,
         pendingProtests,
       );
+      /** @type {typeof sources & { venueCutDigest: string, caseReview: typeof caseReview, qualification?: ReturnType<typeof qualificationPolicy>, publicationOwner?: { nodeId: string, ownerEpoch: string, profileId: string } }} */
       const input = { ...sources, venueCutDigest, caseReview };
       if (['FINAL_RESULTS', 'PRELIMINARY_RESULTS'].includes(purpose) && sources.procedure)
         input.qualification = qualificationPolicy(this.store, actor.workspaceId, plan);
@@ -384,7 +373,7 @@ export class ResultCandidates {
             if (this.closed) break;
             if (this.db.prepare('SELECT state FROM candidate_job_status WHERE job=?').get(r.job).state === 'CANCELLED')
               continue;
-            transaction(this.db, () => {
+            writeTransaction(this.db, () => {
               this.db.prepare('DELETE FROM candidate_artifact_chunks WHERE job=?').run(r.job);
               this.db
                 .prepare("UPDATE candidate_job_status SET state='FAILED',revision=revision+1,problem=? WHERE job=?")
@@ -409,7 +398,7 @@ export class ResultCandidates {
     const { digest: renderer } = rendererFor(cut);
     if (r.renderer !== renderer) throw new ApiError(409, 'RESERVED_RENDERER_UNAVAILABLE');
     requireReportSpace(this.db);
-    transaction(this.db, () => {
+    writeTransaction(this.db, () => {
       this.db.prepare('DELETE FROM candidate_artifact_chunks WHERE job=?').run(r.job);
       this.db
         .prepare("UPDATE candidate_job_status SET state='RUNNING',attempt=attempt+1,revision=revision+1 WHERE job=?")
@@ -496,7 +485,7 @@ export class ResultCandidates {
       procedurePolicyDigest: cut.procedure.policyDigest,
     };
     const candidate = validateRecord('ResultCandidate', { ...fields, candidateDigest: digest(fields) });
-    transaction(this.db, () => {
+    writeTransaction(this.db, () => {
       const record = JSON.stringify(candidate);
       requireReportSpace(this.db, Buffer.byteLength(record));
       this.db.prepare('INSERT INTO result_candidates VALUES(?,?)').run(r.job, record);

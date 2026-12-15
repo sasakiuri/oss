@@ -6,12 +6,13 @@ import { parseArgs } from 'node:util';
 import { runCli } from '../cli.mjs';
 import { checkLedgerFile, inspectLedger, openLedgerReader } from '../ledger-format.mjs';
 import { localLedgerPath } from '../ledger-location.mjs';
+import { hasTable } from '../ledger-transaction.mjs';
 import { validateRecord } from '../wire.mjs';
 
 import { pendingAtPosition, readVenueStreams } from './ranges.mjs';
 
 function registerDeliveryStatus(db, streams, confirmations) {
-  if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='venue_transport_status'").get()) return {};
+  if (!hasTable(db, 'venue_transport_status')) return {};
   const local = streams.find((s) => s.active && s.isLocal);
   if (!local) return {};
   const record = db
@@ -65,7 +66,7 @@ export function venueStatus(filename, { peer, after = '0', limit = '50' } = {}) 
     db.exec('BEGIN');
     const { workspaceId, meetId } = inspectLedger(db);
     if (config.workspaceId !== workspaceId || config.meetId !== meetId) throw new Error('Ledger identity mismatch');
-    if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='venue_identities'").get())
+    if (!hasTable(db, 'venue_identities'))
       return { workspaceId, meetId, streams: [], receipts: [], holds: [], records: [] };
     const streams = readVenueStreams(db);
     const receipts = db
@@ -73,9 +74,7 @@ export function venueStatus(filename, { peer, after = '0', limit = '50' } = {}) 
         'SELECT sender,source_epoch AS senderEpoch,receiver,receiver_epoch AS receiverEpoch,CAST(through_seq AS TEXT) AS persistedThrough FROM venue_receipts ORDER BY sender,receiver',
       )
       .all();
-    const recoveredPrefixes = db
-      .prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='venue_recovery_prefixes'")
-      .get()
+    const recoveredPrefixes = hasTable(db, 'venue_recovery_prefixes')
       ? db
           .prepare(
             'SELECT sender,source_epoch AS senderEpoch,receiver,receiver_epoch AS receiverEpoch,CAST(through_seq AS TEXT) AS persistedThrough FROM venue_recovery_prefixes ORDER BY sender,receiver',
@@ -96,7 +95,7 @@ export function venueStatus(filename, { peer, after = '0', limit = '50' } = {}) 
           .all(peer, BigInt(after), Number(limit))
           .map(({ n, record }) => ({ seq: n, ...JSON.parse(record) }))
       : [];
-    const identityConflicts = db.prepare("SELECT 1 FROM sqlite_schema WHERE name='venue_identity_conflicts'").get()
+    const identityConflicts = hasTable(db, 'venue_identity_conflicts')
       ? db
           .prepare(
             `SELECT c.node AS nodeId,c.epoch,c.recorded_at AS recordedAt,i.active
@@ -104,7 +103,7 @@ export function venueStatus(filename, { peer, after = '0', limit = '50' } = {}) 
           )
           .all()
       : [];
-    const notices = db.prepare("SELECT 1 FROM sqlite_schema WHERE name='venue_notice_heads'").get()
+    const notices = hasTable(db, 'venue_notice_heads')
       ? db
           .prepare(
             `SELECT h.sender AS node,h.epoch,CAST(h.seq AS TEXT) AS seq,h.digest,h.record

@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 
 import { approvedAction, historicalMandate } from './authority-registry.mjs';
+import { hasTable, readSnapshot } from './ledger-transaction.mjs';
 import {
   authorityPayloadDigest as digest,
   containsScope,
@@ -50,7 +51,7 @@ export class ReceiptCoverage {
     if (config.mode === 'ACTIVE') {
       // Install the append-only local sequence before accepting a new receipt. Older originals receive
       // one stable position at migration; a retransmission never inserts another case_receipts row.
-      if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='local_receipt_sequence'").get())
+      if (!hasTable(db, 'local_receipt_sequence'))
         db.exec(`
         CREATE TABLE local_receipt_sequence(seq INTEGER PRIMARY KEY,workspace TEXT NOT NULL,case_id TEXT NOT NULL,
           UNIQUE(workspace,case_id),FOREIGN KEY(workspace,case_id) REFERENCES case_receipts(workspace,case_id)) STRICT;
@@ -77,7 +78,7 @@ export class ReceiptCoverage {
       for (const row of missing.iterate())
         index.run(row.workspace, receiptScopeKey(JSON.parse(row.record).scope), row.id);
     }
-    this.available = !!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='receipt_coverages'").get();
+    this.available = hasTable(db, 'receipt_coverages');
   }
 
   #localCutState(workspace, scope, signedThrough, observedThrough) {
@@ -415,17 +416,10 @@ export class ReceiptCoverage {
     );
     check(this.config.mode === 'ACTIVE', 'RECEIPT_COVERAGE_UNAVAILABLE', 503);
     // An enclosing candidate transaction can recheck this dependency against its own snapshot.
-    if (!this.db.isTransaction) {
-      this.db.exec('BEGIN');
-      try {
-        const result = this.candidateInput(actor, scopeId, expectedId);
-        this.db.exec('COMMIT');
-        return result;
-      } catch (error) {
-        this.db.exec('ROLLBACK');
-        throw error;
-      }
-    }
+    return readSnapshot(this.db, () => this.#candidateInput(actor, scopeId, expectedId));
+  }
+
+  #candidateInput(actor, scopeId, expectedId) {
     const history = this.paperHistory(actor.workspaceId, actor.scopeDigest);
     if (!history.latest) return { scopeId, coverageId: null, blockers: ['NO_CONFIRMATION'], dependency: null };
     const review = this.#reviewRecord(actor.workspaceId, history.latest, history);

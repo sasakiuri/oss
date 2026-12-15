@@ -30,6 +30,7 @@ import { entryOrder, recordEntryApplication } from './entry-decision-application
 import { externalDecisionAuthority } from './external-decision.mjs';
 import { advancementState, filedAdvancement } from './filed-advancement.mjs';
 import { checkSelectionWithdrawal } from './filed-selection-withdrawal.mjs';
+import { hasTable, writeTransaction } from './ledger-transaction.mjs';
 import { verifyCorrectedCopy } from './notice-copy-correction.mjs';
 import {
   checkOfficeCopyDelivery,
@@ -197,7 +198,7 @@ export class DeliberationStore {
       CREATE TRIGGER IF NOT EXISTS preserve_case_change_update BEFORE UPDATE ON procedure_case_changes BEGIN SELECT RAISE(ABORT,'Immutable case revision'); END;
       CREATE TRIGGER IF NOT EXISTS preserve_case_change_delete BEFORE DELETE ON procedure_case_changes BEGIN SELECT RAISE(ABORT,'Immutable case revision'); END;
     `);
-    this.available = !!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='procedure_records' AND type='table'").get();
+    this.available = hasTable(db, 'procedure_records');
   }
   #row(w, kind, id, revision = null) {
     requireValue(this.available, 'NOT_FOUND', 404);
@@ -951,16 +952,7 @@ export class DeliberationStore {
   }
   apply(w, actor, cmd, bytes = Buffer.from(JSON.stringify(cmd))) {
     requireValue(!this.readOnly, 'READ_ONLY_MODE', 403);
-    if (this.db.isTransaction) return this.#command(w, actor, cmd, bytes);
-    this.db.exec('BEGIN IMMEDIATE');
-    try {
-      const result = this.#command(w, actor, cmd, bytes);
-      this.db.exec('COMMIT');
-      return result;
-    } catch (e) {
-      if (this.db.isTransaction) this.db.exec('ROLLBACK');
-      throw e;
-    }
+    return writeTransaction(this.db, () => this.#command(w, actor, cmd, bytes));
   }
   #noticeContext(w, actor, caseId, decisionId) {
     const { current } = this.#receipt(w, actor, caseId);
@@ -1067,7 +1059,7 @@ export class DeliberationStore {
       decision.recordOrigin === 'VERIFIED_EXTERNAL_FACT'
         ? this.#row(w, 'external-verifications', decision.authority.externalVerificationId).value.review.decisionThrough
         : decision.issuedAt.occurredAt;
-    if (this.db.prepare("SELECT 1 FROM sqlite_schema WHERE name='publication_postings'").get()) {
+    if (hasTable(this.db, 'publication_postings')) {
       requireValue(
         !this.db.prepare('SELECT 1 FROM publication_postings WHERE workspace=? AND id=?').get(w, notice.noticeId),
         'NOTICE_ID_CONFLICT',
