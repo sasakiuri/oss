@@ -16,8 +16,7 @@ import { qualificationPolicy } from '../../qualification-standings.mjs';
 import { readBundle } from '../../rule-manifest.mjs';
 import { RecordIntegrityError, validateRecord } from '../../wire.mjs';
 import { BlobStore } from '../evidence/blob-store.mjs';
-import { readQualificationRows, reportLines } from '../results/qualification-table.mjs';
-import { candidateChunks, rendererFor } from '../results/result-candidates.mjs';
+import { candidateChunks, readQualificationRows, rendererFor, reportLines } from '../results/result-renderers.mjs';
 import { verifyVenueEdition } from '../results/venue-record-signatures.mjs';
 
 import { compareArchivedRules } from './archive-rule-comparison.mjs';

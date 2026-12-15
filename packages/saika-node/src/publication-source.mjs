@@ -9,7 +9,7 @@ import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { runCli } from './app/cli.mjs';
 import { openLedgerReader } from './ledger/ledger-format.mjs';
 import { localLedgerPath } from './ledger/ledger-location.mjs';
-import { candidateChunks } from './records/results/result-candidates.mjs';
+import { candidateChunks } from './records/results/result-renderers.mjs';
 import { ApiError, validateRecord } from './wire.mjs';
 
 function fileIdentity(database) {
