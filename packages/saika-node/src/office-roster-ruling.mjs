@@ -7,6 +7,7 @@ import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { readArchivedIssuedDecision } from './archive-issued-decision.mjs';
 import { BlobStore } from './blob-store.mjs';
 import { citedAtFreeze } from './case-entries.mjs';
+import { filedReceipt } from './case-receipts.mjs';
 import { hasTable } from './ledger-transaction.mjs';
 import { containsScope } from './procedure-validation.mjs';
 import { resolveIssuedProcedure } from './rule-manifest.mjs';
@@ -219,9 +220,7 @@ export function readArchivedRosterRegister(db, identity, { eventId, teamId }) {
       throw sourceMismatch();
     const { policy, bundle } = resolveIssuedProcedure(db, workspaceId, meetId, decision);
     const deadline = bundle.deadlinePolicies.find((p) => p.policyId === policy.officeRosterRule?.deadlinePolicyId);
-    const receipt = db
-      .prepare('SELECT owner,record FROM case_receipts WHERE workspace=? AND meet_id=? AND case_id=?')
-      .get(workspaceId, meetId, edition.caseId);
+    const receipt = filedReceipt(db, workspaceId, edition.caseId, { meetId });
     if (!receipt || !deadline || !policy.officeRosterRule) throw sourceMismatch();
     const original = JSON.parse(receipt.record);
     const { enteredAt, receiptNumber } = original;

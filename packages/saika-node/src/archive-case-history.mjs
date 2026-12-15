@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { readClerkAttribution } from '@sasakiuri/saika-protocol/v3/clerk-attribution';
 
+import { filedReceipt } from './case-receipts.mjs';
 import { hasTable } from './ledger-transaction.mjs';
 import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
 import { validateRecord } from './wire.mjs';
@@ -17,9 +18,7 @@ export function readArchivedCase(db, { workspaceId, meetId }, caseId) {
     validateRecord('Id', writer.ownerEpoch);
   }
   const revisions = [];
-  const receipt = db
-    .prepare('SELECT receipt_digest,record FROM case_receipts WHERE workspace=? AND meet_id=? AND case_id=?')
-    .get(workspaceId, meetId, caseId);
+  const receipt = filedReceipt(db, workspaceId, caseId, { meetId });
   if (receipt) {
     const original = readClerkAttribution(JSON.parse(receipt.record), 'enteredBy');
     if (original.caseId !== caseId || original.scope.meetId !== meetId || original.caseRevision !== '1')

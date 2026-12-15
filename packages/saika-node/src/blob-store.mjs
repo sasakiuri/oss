@@ -9,6 +9,18 @@ import { containsScope } from './procedure-validation.mjs';
 const maximumChunkBytes = 1024 * 1024;
 const maximumBlobBytes = 512 * maximumChunkBytes;
 
+/**
+ * Returns a check whether an owner filed a verified original with the digest and media type.
+ * @param {import('node:sqlite').DatabaseSync} db
+ * @returns {(workspace: string, owner: string, digest: string, mediaType: string) => boolean}
+ */
+export function verifiedOriginals(db) {
+  const typed = db.prepare(
+    "SELECT 1 FROM blob_uploads WHERE workspace=? AND owner=? AND expected_digest=? AND media_type=? AND state='VERIFIED' LIMIT 1",
+  );
+  return (workspace, owner, digest, mediaType) => Boolean(typed.get(workspace, owner, digest, mediaType));
+}
+
 function failure(status, code, commitState = false) {
   return Object.assign(new Error(code), { status, code, commitState });
 }

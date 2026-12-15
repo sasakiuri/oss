@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 
+import { filedReceipt } from '../case-receipts.mjs';
 import { hasTable } from '../ledger-transaction.mjs';
 import { validateRecord } from '../wire.mjs';
 
@@ -168,9 +169,7 @@ export class VenueStore {
   // A filed receipt or case entry changes the case register that venues replicate.
   replicateReceipt(caseId) {
     if (!this.sending) return;
-    const row = this.db
-      .prepare('SELECT record FROM case_receipts WHERE workspace=? AND case_id=?')
-      .get(this.config.workspaceId, caseId);
+    const row = filedReceipt(this.db, this.config.workspaceId, caseId);
     this.enqueue(JSON.parse(row.record));
   }
 

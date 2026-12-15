@@ -2,6 +2,7 @@
 // @ts-check
 import { isDeepStrictEqual } from 'node:util';
 
+import { currentAuthorityRecord } from './authority-records.mjs';
 import { effectiveAppointment } from './delegations.mjs';
 import { checkFeeResolutions, chooseFeePolicy } from './fee-policy-conflict.mjs';
 import {
@@ -484,12 +485,9 @@ export function resolvePublicationBasis(db, workspace, scope, basis, purpose) {
   const calculationDigests = new Set();
   const procedurePins = [];
   let publicationPolicy;
-  const current = db.prepare(`SELECT record FROM authority_registry
-    WHERE workspace=? AND meet=? AND kind='rules' AND id=? ORDER BY version DESC LIMIT 1`);
   requireVerified(rules.length, 'PUBLICATION_RULE_NOT_CURRENT');
   for (const rule of rules) {
-    const row = current.get(workspace, scope.meetId, rule.id);
-    const manifest = row && JSON.parse(row.record);
+    const manifest = currentAuthorityRecord(db, workspace, scope.meetId, 'rules', rule.id);
     requireVerified(
       manifest &&
         manifest.activation === 'VERIFIED_FOR_EVENT' &&

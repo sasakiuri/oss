@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto';
 
 import { requireAppointment } from './authority-registry.mjs';
+import { meetReceipts } from './case-receipts.mjs';
 import { hasTable, readSnapshot } from './ledger-transaction.mjs';
 import { authorityPayloadDigest, containsScope } from './procedure-validation.mjs';
 import { requireReportSpace } from './report-capacity.mjs';
@@ -128,9 +129,7 @@ export class OfficialsReports {
     scope ??= policy.scope;
     this.mandate(actor, scope, policy.authorRole ?? roleFor[policy.reportKind], 'GenerateOfficialsReport');
     const cases = [];
-    for (const { record } of this.db
-      .prepare('SELECT record FROM case_receipts WHERE workspace=? AND meet_id=? ORDER BY case_id')
-      .iterate(workspaceId, meetId)) {
+    for (const { record } of meetReceipts(this.db, workspaceId, meetId)) {
       const receipt = JSON.parse(record);
       if (policy.caseKinds.includes(receipt.caseKind) && containsScope(scope, receipt.scope))
         cases.push(this.caseSummary(workspaceId, this.entries.project(workspaceId, receipt), policy.reportKind));

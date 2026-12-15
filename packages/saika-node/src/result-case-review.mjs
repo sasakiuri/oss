@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto';
 
 import { applicationConfirmed, hasDecisionClosure } from './case-disposition.mjs';
+import { meetReceipts } from './case-receipts.mjs';
 import { authorityPayloadDigest as digest, scopesOverlap } from './procedure-validation.mjs';
 import { ApiError } from './wire.mjs';
 
@@ -14,8 +15,7 @@ export function reviewCases({ db, entries, venueResults }, workspace, scope, pen
     applicationPending = 0;
   const status = db.prepare(`SELECT record FROM procedure_records WHERE workspace=? AND case_id=? AND kind=? AND id=?
     ORDER BY version DESC LIMIT 1`);
-  const receipts = db.prepare('SELECT record FROM case_receipts WHERE workspace=? AND meet_id=? ORDER BY case_id');
-  for (const { record } of receipts.iterate(workspace, scope.meetId)) {
+  for (const { record } of meetReceipts(db, workspace, scope.meetId)) {
     const receipt = JSON.parse(record);
     if (!scopesOverlap(scope, receipt.scope)) continue;
     const filing = entries.project(workspace, receipt);

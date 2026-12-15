@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 
 import { approvedAction, historicalMandate } from './authority-registry.mjs';
+import { filedReceipt } from './case-receipts.mjs';
 import { hasTable, readSnapshot } from './ledger-transaction.mjs';
 import {
   authorityPayloadDigest as digest,
@@ -223,7 +224,6 @@ export class ReceiptCoverage {
     );
     const hashes = new Set(approval.evidenceRefs.map((r) => r.digest));
     const history = this.paperHistory(actor.workspaceId, key);
-    const findPaper = this.db.prepare('SELECT record FROM case_receipts WHERE workspace=? AND meet_id=? AND case_id=?');
     for (const desk of inputs.desks) {
       const cut = cuts.get(desk.deskId);
       if (!cut) {
@@ -270,7 +270,7 @@ export class ReceiptCoverage {
           }
           check(!cases.has(item.caseId), 'DUPLICATE_PAPER_RECEIPT');
           cases.add(item.caseId);
-          const row = findPaper.get(actor.workspaceId, actor.meetId, item.caseId);
+          const row = filedReceipt(this.db, actor.workspaceId, item.caseId, { meetId: actor.meetId });
           const filing = row && JSON.parse(row.record);
           check(
             filing &&
