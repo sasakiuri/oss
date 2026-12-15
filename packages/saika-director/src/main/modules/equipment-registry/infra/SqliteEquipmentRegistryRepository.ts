@@ -1,12 +1,10 @@
 import type Database from 'better-sqlite3';
 
-import {
-  equipmentRegistryEntrySchema,
-  type EquipmentAthlete,
-  type EquipmentRegistryEntry,
-} from '@/shared/ipc/contracts';
+import type { EquipmentAthlete, EquipmentRegistryEntry } from '@/shared/ipc/contracts';
 
 import type { IEquipmentRegistryRepository } from '../application/EquipmentRegistryService';
+
+import { fromStoredEquipmentEntry, storedEquipmentEntrySchema, toStoredEquipmentEntry } from './storedEquipmentEntry';
 
 export class SqliteEquipmentRegistryRepository implements IEquipmentRegistryRepository {
   constructor(private readonly database: Database.Database) {}
@@ -14,10 +12,10 @@ export class SqliteEquipmentRegistryRepository implements IEquipmentRegistryRepo
     const rows = this.database
       .prepare('SELECT payload_json FROM equipment_registry_entries WHERE championship_id = ? ORDER BY sequence')
       .all(championshipId) as { payload_json: string }[];
-    return rows.map((row) => equipmentRegistryEntrySchema.parse(JSON.parse(row.payload_json)));
+    return rows.map((row) => fromStoredEquipmentEntry(storedEquipmentEntrySchema.parse(JSON.parse(row.payload_json))));
   }
   append(entry: EquipmentRegistryEntry, expectedRevision: number): void {
-    const validated = equipmentRegistryEntrySchema.parse(entry);
+    const validated = storedEquipmentEntrySchema.parse(toStoredEquipmentEntry(entry));
     this.database.transaction(() => {
       const { count } = this.database
         .prepare('SELECT COUNT(*) AS count FROM equipment_registry_entries WHERE championship_id = ?')
