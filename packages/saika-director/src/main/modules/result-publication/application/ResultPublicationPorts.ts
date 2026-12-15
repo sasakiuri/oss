@@ -1,5 +1,5 @@
 import type { PublicationRow } from '@/shared/ipc/contracts/resultPublication.contract';
-import type { ResultScope } from '@/shared/ipc/contracts';
+import type { ResultScope, ResultVerificationStatusDto } from '@/shared/ipc/contracts';
 
 export interface ResultPublicationReadiness {
   readonly supported: boolean;
@@ -14,6 +14,16 @@ export interface ResultPublicationReadiness {
 
 export interface IResultPublicationReadiness {
   getCurrent(eventId: string, resultScope: ResultScope): Promise<ResultPublicationReadiness>;
+}
+
+/** The current result list as verified, and the publication readiness derived from that one verification. */
+export interface ResultListState {
+  readonly verification: ResultVerificationStatusDto;
+  readonly readiness: ResultPublicationReadiness;
+}
+
+export interface IResultListStateReader {
+  read(eventId: string, resultScope: ResultScope): Promise<ResultListState>;
 }
 
 type PublicationIssue = string | { readonly message: string; readonly blocksPreliminary: true };

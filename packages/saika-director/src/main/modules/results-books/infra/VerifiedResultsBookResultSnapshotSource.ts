@@ -1,5 +1,5 @@
-import type { IResultPublicationReadiness } from '@/main/modules/result-publication';
-import type { ResultVerificationStatusDto, ResultScope } from '@/shared/ipc/contracts';
+import type { IResultListStateReader } from '@/main/modules/result-publication';
+import type { ResultScope } from '@/shared/ipc/contracts';
 
 import type {
   IResultsBookOfficialRevisionSource,
@@ -7,34 +7,24 @@ import type {
   ResultsBookResultSnapshot,
 } from '../domain/ResultsBookModels';
 
-interface ResultVerificationStatusReader {
-  getStatus(eventId: string, resultScope: ResultScope): Promise<ResultVerificationStatusDto>;
-}
-
 /**
  * Adapts the live, decision-aware result projection to Results Book data and
  * records the immutable revision that was actually published as Official.
  */
 export class VerifiedResultsBookResultSnapshotSource implements IResultsBookResultSnapshotSource {
   constructor(
-    private readonly verification: ResultVerificationStatusReader,
+    private readonly states: IResultListStateReader,
     private readonly officialRevisions: IResultsBookOfficialRevisionSource,
-    private readonly readiness: IResultPublicationReadiness,
   ) {}
 
   async load(eventId: string, resultScope: ResultScope): Promise<ResultsBookResultSnapshot> {
-    const [status, readiness] = await Promise.all([
-      this.verification.getStatus(eventId, resultScope),
-      this.readiness.getCurrent(eventId, resultScope),
-    ]);
+    // The readiness derives from this verification, so both describe one revision of the list.
+    const { verification: status, readiness } = await this.states.read(eventId, resultScope);
     if (status.eventId !== eventId || status.resultScope !== resultScope) {
       throw new Error('Result verification returned another event or result scope');
     }
     const official = this.officialRevisions.findOfficial(eventId, resultScope);
     const publicationIssues = [...readiness.verificationIssues];
-    if (readiness.snapshotRevision !== status.snapshotRevision || readiness.resultCount !== status.results.length) {
-      publicationIssues.push('The result list changed while Results Book source data was being read');
-    }
     if (official && official.approvalId !== readiness.approvalId) {
       publicationIssues.push('The current RTS approval no longer matches the Official result workflow');
     }
