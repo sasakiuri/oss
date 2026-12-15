@@ -6,7 +6,7 @@ import { hasTable } from '../../ledger/ledger-transaction.mjs';
 import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs';
 import { resolveIssuedProcedure } from '../../rule-manifest.mjs';
 import { requireValue, resourceRef, validateRecord } from '../../wire.mjs';
-import { appliedReceipt, procedureRecord } from '../cases/procedure-records.mjs';
+import { appliedReceipt, procedureRecord, recordedReceipt } from '../cases/procedure-records.mjs';
 import { scheduledChanges } from '../office/scheduled-runs.mjs';
 
 import { checkCaseEffect } from './appeal-jurisdiction.mjs';
@@ -243,11 +243,7 @@ function applyLocalProcedure(
     requireValue(isDeepStrictEqual(request, receipt), 'APPLICATION_RECEIPT_MISMATCH');
     if (entry) {
       requireValue(!finality || current.admissibility === effect.payload.status, 'APPLICATION_HEAD_STALE');
-      requireValue(
-        isDeepStrictEqual(get('application-receipts', entry.receiptId), receipt),
-        'APPLICATION_RECEIPT_CONFLICT',
-      );
-      return resourceRef('application-receipts', entry.receiptId);
+      return recordedReceipt(get, entry.receiptId, receipt);
     }
     requireValue(
       (!finality || current.admissibility === 'UNDECIDED') &&

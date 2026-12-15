@@ -9,7 +9,7 @@ import { openLedgerReader } from './ledger/ledger-format.mjs';
 import { hasTable } from './ledger/ledger-transaction.mjs';
 import { createLedgerSection } from './ledger/schema.mjs';
 import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
-import { appliedReceipt } from './records/cases/procedure-records.mjs';
+import { appliedReceipt, recordedReceipt } from './records/cases/procedure-records.mjs';
 import { recordConfirmedApplication } from './records/procedures/procedure-case.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 
@@ -298,10 +298,7 @@ class ExhibitionClocks {
       });
     check(isDeepStrictEqual(expected, receipt), 'APPLICATION_RECEIPT_MISMATCH');
     const previous = rows.find((x) => x.effect === effect.effectId);
-    if (previous) {
-      check(isDeepStrictEqual(get('application-receipts', previous.receipt), receipt), 'APPLICATION_RECEIPT_CONFLICT');
-      return resourceRef('application-receipts', previous.receipt);
-    }
+    if (previous) return recordedReceipt(get, previous.receipt, receipt);
     check(this.owns({ ...proposal, affectedTargets: [t], effects: [effect] }), 'TARGET_REVISION_STALE');
     const papers = outbox.exhibitionClockPapers[effect.effectId];
     const accounting = this.accounting(effect, papers);
