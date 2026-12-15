@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 // Registers a Director database as the meet's publication source (README, "Check a distributed publication").
 import { parseArgs } from 'node:util';
 
