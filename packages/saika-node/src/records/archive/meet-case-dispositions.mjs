@@ -4,14 +4,14 @@ import { createHash } from 'node:crypto';
 import { canonicalWireValue, parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { containsScope } from '../../procedure-validation.mjs';
-import { validateRecord } from '../../wire.mjs';
+import { RecordIntegrityError, validateRecord } from '../../wire.mjs';
 import { CaseEntries } from '../cases/case-entries.mjs';
 import { meetReceipts } from '../cases/case-receipts.mjs';
 import { BlobStore, wireDocumentBytes } from '../evidence/blob-store.mjs';
 
 export function meetCaseDispositions(db, workspaceId, meetId, ids) {
   const remaining = new Set(ids.map((id) => validateRecord('Id', id)));
-  if (remaining.size !== ids.length) throw new Error('Duplicate unresolved disposition ID.');
+  if (remaining.size !== ids.length) throw new RecordIntegrityError('Duplicate unresolved disposition ID.');
   const entries = new CaseEntries(db, { readOnly: true });
   const blobs = new BlobStore(db, { readOnly: true });
   const result = [];
@@ -26,12 +26,12 @@ export function meetCaseDispositions(db, workspaceId, meetId, ids) {
     const row = lookup.get(workspaceId, id);
     if (!row) continue; // A referral ID identifies a handover recorded directly in the case.
     const scope = JSON.parse(row.scope);
-    if (scope.meetId !== meetId) throw new Error('Disposition paper belongs to a different meet.');
+    if (scope.meetId !== meetId) throw new RecordIntegrityError('Disposition paper belongs to a different meet.');
     const bytes = wireDocumentBytes(blobs.content(workspaceId, row.owner, row.expected_digest, scope));
-    if (!bytes) throw new Error('Disposition paper exceeds the wire size limit.');
+    if (!bytes) throw new RecordIntegrityError('Disposition paper exceeds the wire size limit.');
     const paper = validateRecord('FiledMeetDisposition', parseWireJson(bytes));
     if (paper.workspaceId !== workspaceId || paper.meetId !== meetId || external.has(paper.caseId))
-      throw new Error('Conflicting case disposition or meet.');
+      throw new RecordIntegrityError('Conflicting case disposition or meet.');
     external.set(paper.caseId, { id, paper, scope, digest: row.expected_digest });
   }
   for (const { record } of meetReceipts(db, workspaceId, meetId)) {
@@ -43,7 +43,7 @@ export function meetCaseDispositions(db, workspaceId, meetId, ids) {
     const registered = lifecycle === 'CLOSED' && closureRecord?.handover;
     if (registered) {
       if (source || !remaining.delete(registered.referralId))
-        throw new Error('The recorded case handover disposition is required: ' + caseId);
+        throw new RecordIntegrityError('The recorded case handover disposition is required: ' + caseId);
       result.push({
         caseId,
         caseRevision,
@@ -56,14 +56,14 @@ export function meetCaseDispositions(db, workspaceId, meetId, ids) {
         handover: registered,
       });
     } else {
-      if (!source) throw new Error('An unresolved case disposition required: ' + caseId);
+      if (!source) throw new RecordIntegrityError('An unresolved case disposition required: ' + caseId);
       const { id, paper, scope, digest } = source;
       if (
         paper.caseRevision !== caseRevision ||
         paper.caseDigest !== caseDigest ||
         !containsScope(scope, caseRecord.scope)
       )
-        throw new Error('Disposition does not match the current case revision and scope.');
+        throw new RecordIntegrityError('Disposition does not match the current case revision and scope.');
       for (const ref of [
         ...paper.authorityEvidence,
         ...paper.notificationEvidence,
@@ -74,16 +74,16 @@ export function meetCaseDispositions(db, workspaceId, meetId, ids) {
             .iterate(workspaceId, ref.digest)
             .some((r) => containsScope(JSON.parse(r.scope), caseRecord.scope))
         )
-          throw new Error('Disposition evidence is missing from the case scope.');
+          throw new RecordIntegrityError('Disposition evidence is missing from the case scope.');
       if (paper.disposition === 'TRANSFERRED' && (!paper.acceptanceEvidence?.length || !paper.nextAction?.trim()))
-        throw new Error('Transferred case disposition requires acceptance evidence and a next action.');
+        throw new RecordIntegrityError('Transferred case disposition requires acceptance evidence and a next action.');
       if (paper.disposition === 'ABANDONED' && (paper.acceptanceEvidence || paper.nextAction))
-        throw new Error('Abandoned case disposition cannot record a transfer.');
+        throw new RecordIntegrityError('Abandoned case disposition cannot record a transfer.');
       remaining.delete(id);
       result.push({ ...paper, dispositionId: id, documentDigest: digest });
     }
   }
-  if (remaining.size) throw new Error('Unexpected case disposition ID.');
+  if (remaining.size) throw new RecordIntegrityError('Unexpected case disposition ID.');
   return result;
 }
 

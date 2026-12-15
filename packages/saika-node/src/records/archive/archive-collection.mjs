@@ -3,7 +3,7 @@ import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { hasTable } from '../../ledger/ledger-transaction.mjs';
 import { authorityPayloadDigest } from '../../procedure-validation.mjs';
-import { validateRecord } from '../../wire.mjs';
+import { isMalformedWireDocument, RecordIntegrityError, validateRecord } from '../../wire.mjs';
 import { BlobStore, wireDocumentBytes } from '../evidence/blob-store.mjs';
 
 import { archiveRecoveryRequest } from './archive-sequence-ranges.mjs';
@@ -20,13 +20,13 @@ export function readCollectionPlan(db, { workspaceId, meetId }, { caseId, planDi
       WHERE r.workspace=? AND r.meet_id=? AND r.case_id=?`,
     )
     .get(workspaceId, meetId, caseId);
-  if (!receipt) throw new Error('Collection plan filing or its recorded order unavailable');
+  if (!receipt) throw new RecordIntegrityError('Collection plan filing or its recorded order unavailable');
   const original = JSON.parse(receipt.record);
   if (!original.evidenceRefs.some((ref) => ref.kind === 'DOCUMENT' && ref.digest === planDigest))
-    throw new Error('The selected plan is not part of the original filing');
+    throw new RecordIntegrityError('The selected plan is not part of the original filing');
   const blobs = new BlobStore(db, { readOnly: true });
   const bytes = wireDocumentBytes(blobs.content(workspaceId, receipt.owner, planDigest, original.scope, planType));
-  if (!bytes) throw new Error('Filed collection plan exceeds the wire record size limit');
+  if (!bytes) throw new RecordIntegrityError('Filed collection plan exceeds the wire record size limit');
   const plan = parseWireJson(bytes);
   validateRecord('Id', plan.planId);
   validateRecord('Id', plan.scopeId);
@@ -36,11 +36,14 @@ export function readCollectionPlan(db, { workspaceId, meetId }, { caseId, planDi
     !Array.isArray(plan.segments) ||
     !plan.segments.length
   )
-    throw new Error('The filed collection plan does not identify this workspace, meet, and its expected sources');
+    throw new RecordIntegrityError(
+      'The filed collection plan does not identify this workspace, meet, and its expected sources',
+    );
   const segments = new Map();
   for (const item of plan.segments) {
     const segment = validateRecord('Segment', item);
-    if (segments.has(segment.segmentId)) throw new Error('Duplicate segment in the filed collection plan');
+    if (segments.has(segment.segmentId))
+      throw new RecordIntegrityError('Duplicate segment in the filed collection plan');
     segments.set(segment.segmentId, { segment, firstObserved: null });
   }
   return { plan, segments, scope: original.scope, filingOrder: receipt.filing_order };
@@ -112,13 +115,7 @@ export function readFiledCollection(db, identity, filing, afterOrder) {
         if (envelope.workspaceId === workspaceId && authorityPayloadDigest(envelope) === eventDigest) record = envelope;
       }
     } catch (error) {
-      if (!(
-        error instanceof SyntaxError ||
-        error instanceof RangeError ||
-        error instanceof TypeError ||
-        error.code === 'INVALID_RECORD'
-      ))
-        throw error;
+      if (!isMalformedWireDocument(error)) throw error;
     }
     if (!record) {
       invalidRecords++;
