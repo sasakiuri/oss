@@ -307,6 +307,18 @@ preferences remain distinct from saved defaults.
 JSON writes finish before compatibility values are updated; the two stores do not
 share a transaction. `SettingsDocument` performs no I/O or identity allocation.
 
+## Director Results
+
+Director reads an event's current result list once per request through
+`ResultListStateReader`: the RTS verification, the publication readiness derived
+from it, and the operational holds. Result boards, Results Book sources and the
+publication and declaration status are built from that one read, so their rows and
+labels describe the same revision. Only a Qualification result list is published;
+a Final is declared. `resultKindOf` decides from a competition type whether it files
+Qualification or Final results and whether its subjects are Mixed Team pairs.
+Qualification results and Vista's live ranking rank ties with one rule,
+`rankWithTies`.
+
 ## Vista Display Data
 
 Lane and Director expose optional, read-only display sources. Portable contracts
@@ -318,6 +330,13 @@ Lane supplies session histories; Director supplies assignments, standings, and
 result snapshots. Vista uses the source's scores, rankings, publication state,
 and target definitions. Sources provide complete snapshots so Vista can recover
 missed updates after reconnecting.
+
+Director's `DirectorVistaSource` answers the catalog and snapshot reads.
+`VistaSourceRecorder` saves each competition from the MQTT control snapshots,
+reading the saved subjects once per update, and archives a run before an
+acknowledged reset. `VistaSnapshotAssembler` builds a subject's snapshot from the
+result board and the official result projections with `VistaSnapshotProjector`.
+Completed reserve transfers are read from the reserve transfer module.
 
 Each display PC saves its screen configuration and snapshots. One operator PC
 manages the local and paired displays. Settings, data synchronization, and rendering
