@@ -7,7 +7,7 @@ import {
   createQualificationRecoveryExecutionRecord,
   createQualificationRecoveryExecutionStart,
   type QualificationRecoveryExecutionEvent,
-  type QualificationRecoveryExecutionEventPayload,
+  type QualificationRecoveryExecutionEventBody,
   type QualificationRecoveryExecutionEventType,
   type QualificationRecoveryExecutionPhase,
   type QualificationRecoveryExecutionRecord,
@@ -187,8 +187,7 @@ function toEvent(row: EventRow): QualificationRecoveryExecutionEvent {
     id: row.id,
     eventKey: row.event_key,
     runId: row.run_id,
-    type: row.event_type,
-    payload: JSON.parse(row.payload_json) as QualificationRecoveryExecutionEventPayload,
+    ...({ type: row.event_type, payload: JSON.parse(row.payload_json) } as QualificationRecoveryExecutionEventBody),
     occurredAt: new Date(row.occurred_at),
     recordedAt: new Date(row.recorded_at),
   });

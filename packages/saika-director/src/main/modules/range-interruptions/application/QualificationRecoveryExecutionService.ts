@@ -13,6 +13,7 @@ import {
   createQualificationRecoveryExecutionStart,
   type QualificationRecoveryAdjudicationRequest,
   type QualificationRecoveryExecutionEvent,
+  type QualificationRecoveryExecutionEventBody,
   type QualificationRecoveryExecutionPhase,
   type QualificationRecoveryExecutionRecord,
   type QualificationRecoveryExecutionStart,
@@ -103,15 +104,19 @@ export class QualificationRecoveryExecutionService {
 
     try {
       const command = await this.transport.start(toTransportStart(start));
-      this.appendEvent(start.runId, 'START_RESULT', `start-result:${command.commandId}`, { command }, this.now());
+      this.appendEvent(
+        start.runId,
+        { type: 'START_RESULT', payload: { command } },
+        `start-result:${command.commandId}`,
+        this.now(),
+      );
       return this.requireExecution(start.runId);
     } catch (error) {
       const occurredAt = this.now();
       this.appendEvent(
         start.runId,
-        'START_ERROR',
+        { type: 'START_ERROR', payload: { error: errorMessage(error) } },
         `start-error:${crypto.randomUUID()}`,
-        { error: errorMessage(error) },
         occurredAt,
       );
       throw error;
@@ -136,7 +141,12 @@ export class QualificationRecoveryExecutionService {
     if (!reason) throw new Error('Qualification recovery cancellation reason is required');
     const requestId = crypto.randomUUID();
     const requestedAt = this.now();
-    this.appendEvent(current.runId, 'CANCEL_REQUESTED', `cancel-requested:${requestId}`, { reason }, requestedAt);
+    this.appendEvent(
+      current.runId,
+      { type: 'CANCEL_REQUESTED', payload: { reason } },
+      `cancel-requested:${requestId}`,
+      requestedAt,
+    );
     try {
       const command = await this.transport.cancel({
         competitionId: current.competitionId,
@@ -144,15 +154,19 @@ export class QualificationRecoveryExecutionService {
         runId: current.runId,
         reason,
       });
-      this.appendEvent(current.runId, 'CANCEL_RESULT', `cancel-result:${command.commandId}`, { command }, this.now());
+      this.appendEvent(
+        current.runId,
+        { type: 'CANCEL_RESULT', payload: { command } },
+        `cancel-result:${command.commandId}`,
+        this.now(),
+      );
       return this.requireExecution(current.runId);
     } catch (error) {
       const occurredAt = this.now();
       this.appendEvent(
         current.runId,
-        'CANCEL_ERROR',
+        { type: 'CANCEL_ERROR', payload: { error: errorMessage(error) } },
         `cancel-error:${requestId}`,
-        { error: errorMessage(error) },
         occurredAt,
       );
       throw error;
@@ -172,10 +186,13 @@ export class QualificationRecoveryExecutionService {
       throw new Error('Extra sighting shots can never be adjudicated into the MATCH score');
     }
 
-    const requested = current.events.find((event) => event.type === 'ADJUDICATION_REQUESTED');
+    const requested = current.events.find(
+      (event): event is Extract<QualificationRecoveryExecutionEvent, { type: 'ADJUDICATION_REQUESTED' }> =>
+        event.type === 'ADJUDICATION_REQUESTED',
+    );
     let adjudication: QualificationRecoveryAdjudicationRequest;
     if (requested) {
-      adjudication = (requested.payload as { adjudication: QualificationRecoveryAdjudicationRequest }).adjudication;
+      adjudication = requested.payload.adjudication;
       if (adjudication.appliedBy !== appliedBy || adjudication.statement !== statement) {
         throw new Error(`Qualification recovery run ${input.runId} is bound to a different adjudication request`);
       }
@@ -197,9 +214,8 @@ export class QualificationRecoveryExecutionService {
       };
       this.appendEvent(
         current.runId,
-        'ADJUDICATION_REQUESTED',
+        { type: 'ADJUDICATION_REQUESTED', payload: { adjudication } },
         `adjudication-requested:${current.runId}`,
-        { adjudication },
         new Date(adjudication.appliedAt),
       );
       current = this.requireExecution(current.runId);
@@ -216,18 +232,16 @@ export class QualificationRecoveryExecutionService {
       });
       this.appendEvent(
         current.runId,
-        'ADJUDICATION_RESULT',
+        { type: 'ADJUDICATION_RESULT', payload: { command } },
         `adjudication-result:${command.commandId}`,
-        { command },
         this.now(),
       );
       return this.requireExecution(current.runId);
     } catch (error) {
       this.appendEvent(
         current.runId,
-        'ADJUDICATION_ERROR',
+        { type: 'ADJUDICATION_ERROR', payload: { error: errorMessage(error) } },
         `adjudication-error:${crypto.randomUUID()}`,
-        { error: errorMessage(error) },
         this.now(),
       );
       throw error;
@@ -240,9 +254,8 @@ export class QualificationRecoveryExecutionService {
     const reason = stateBindingError(current, state);
     this.appendEvent(
       current.runId,
-      reason ? 'LANE_STATE_REJECTED' : 'LANE_STATE',
+      reason ? { type: 'LANE_STATE_REJECTED', payload: { state, reason } } : { type: 'LANE_STATE', payload: { state } },
       `lane-state:${state.runId}:${state.publishedAt}`,
-      reason ? { state, reason } : { state },
       new Date(state.publishedAt),
     );
     return !reason;
@@ -254,9 +267,8 @@ export class QualificationRecoveryExecutionService {
     const reason = shotBindingError(current, shot);
     this.appendEvent(
       current.runId,
-      reason ? 'SHOT_REJECTED' : 'SHOT',
+      reason ? { type: 'SHOT_REJECTED', payload: { shot, reason } } : { type: 'SHOT', payload: { shot } },
       `shot:${shot.shotId}`,
-      reason ? { shot, reason } : { shot },
       new Date(shot.publishedAt),
     );
     return !reason;
@@ -268,18 +280,16 @@ export class QualificationRecoveryExecutionService {
 
   private appendEvent(
     runId: string,
-    type: QualificationRecoveryExecutionEvent['type'],
+    body: QualificationRecoveryExecutionEventBody,
     eventKey: string,
-    payload: QualificationRecoveryExecutionEvent['payload'],
     occurredAt: Date,
   ): void {
     this.executionRepository.appendEvent(
       createQualificationRecoveryExecutionEvent({
+        ...body,
         id: crypto.randomUUID(),
         eventKey,
         runId,
-        type,
-        payload,
         occurredAt,
         recordedAt: this.now(),
       }),
