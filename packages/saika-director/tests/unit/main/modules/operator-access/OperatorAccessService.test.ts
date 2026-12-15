@@ -119,6 +119,32 @@ describe('Operator access', { timeout: 30_000 }, () => {
     expect(store.entries.at(-1)).toMatchObject({ operation: 'mqtt.startMatch', outcome: 'DENIED' });
     await expect(service.invoke({ ...request, operation: 'clearSafetyStop' }, next)).rejects.toThrow('Sign in');
   });
+  it.each([
+    ['resultsBooks', 'getWorkspace'],
+    ['resultsBooks', 'reviewAward'],
+    ['resultPublication', 'getNoticeRegister'],
+  ])('requires an officiating operator for the %s.%s read and audits it', async (namespace, operation) => {
+    const { service, store } = await setup();
+    const read = { ...request, namespace, operation, kind: 'query' as const };
+    const next = vi.fn(async () => 'read');
+    await expect(service.invoke(read, next)).rejects.toThrow('Sign in');
+    expect(store.entries.at(-1)).toMatchObject({ operation: `${namespace}.${operation}`, outcome: 'DENIED' });
+    await service.saveAccount(1, { ...administrator, name: 'Clerk', permissions: ['OFFICIATE'] });
+    await service.signIn(2, 'Clerk', administrator.password);
+    expect(await service.invoke(read, next)).toBe('read');
+    expect(store.entries.at(-1)).toMatchObject({ actorName: 'Clerk', outcome: 'RETURNED' });
+    expect(next).toHaveBeenCalledOnce();
+  });
+  it('lets operator access authorize its own operations while signed out', async () => {
+    const { service, store } = await setup();
+    const audited = store.entries.length;
+    const next = vi.fn(async () => 'status');
+    for (const kind of ['query', 'command'] as const)
+      expect(await service.invoke({ ...request, namespace: 'operatorAccess', operation: 'signIn', kind }, next)).toBe(
+        'status',
+      );
+    expect(store.entries).toHaveLength(audited);
+  });
   it('keeps publication status readable and requires an officiating account for signature and correction records', async () => {
     const { service } = await setup();
     const publicStatus = {
