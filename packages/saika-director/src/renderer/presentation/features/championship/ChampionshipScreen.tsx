@@ -29,7 +29,6 @@ import { AthleteSanctionsPanel } from '../athlete-sanctions';
 import { useChampionshipStore } from '../../stores/domain/championship.store';
 import { useChampionshipActions } from '../../hooks/useChampionshipActions';
 import type { ChampionshipDto, EventDto } from '@/shared/ipc/contracts';
-import { unwrap } from '@/renderer/services/serviceError';
 
 type View = 'list' | 'create' | 'edit' | 'detail' | 'receipts' | 'ballots';
 type EventTab =
@@ -115,7 +114,8 @@ export function ChampionshipScreen() {
           eventId={rosterImportEventId}
           onClose={() => setRosterImportEventId(null)}
           onReload={async () => {
-            unwrap(await loadParticipants(rosterImportEventId));
+            const result = await loadParticipants(rosterImportEventId);
+            if (!result.success) throw new Error(result.error.message);
           }}
         />
       )}
