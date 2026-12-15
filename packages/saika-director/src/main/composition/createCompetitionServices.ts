@@ -17,6 +17,7 @@ import { SqliteProtestRepository } from '@/main/modules/protests/infra/SqlitePro
 import { SqliteMalfunctionScoreSheetRepository } from '@/main/modules/qualification-malfunctions/infra/SqliteMalfunctionScoreSheetRepository';
 import { SqliteQualificationMalfunctionRepository } from '@/main/modules/qualification-malfunctions/infra/SqliteQualificationMalfunctionRepository';
 import { SqliteResultsBookRepository } from '@/main/modules/results-books/infra/SqliteResultsBookRepository';
+import { SqliteEventEvidenceOriginals } from '@/main/modules/evidence-files/infra/SqliteEventEvidenceOriginals';
 import { SqliteResultCompetitionScope } from '@/main/modules/results/infra/SqliteResultCompetitionScope';
 import { SqliteRangeIncidentReportRepository } from '@/main/modules/incident-reports/infra/SqliteRangeIncidentReportRepository';
 import { SqliteIrregularShotCaseRepository } from '@/main/modules/irregular-shot-cases/infra/SqliteIrregularShotCaseRepository';
@@ -72,6 +73,7 @@ export function createCompetitionServices({ database, competitionTypeRegistry }:
   const protestRepository = new SqliteProtestRepository(database);
   const resultCompetitionScope = new SqliteResultCompetitionScope(database);
   const resultsBookRepository = new SqliteResultsBookRepository(database);
+  const eventEvidenceOriginals = new SqliteEventEvidenceOriginals(database);
   const reserveTransferRepository = new SqliteReserveTransferRepository(database);
   const reserveTransferDataGuard = new ReserveTransferDataGuard(reserveTransferRepository);
   const competitionDataGuard = new CompositeCompetitionDataGuard([
@@ -102,6 +104,7 @@ export function createCompetitionServices({ database, competitionTypeRegistry }:
     protestRepository,
     resultCompetitionScope,
     resultsBookRepository,
+    eventEvidenceOriginals,
     laneControlRepository,
     resultRepository,
     finalResultRepository,

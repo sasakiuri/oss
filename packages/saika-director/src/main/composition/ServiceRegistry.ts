@@ -28,7 +28,7 @@ import type {
 } from '@/main/modules/est-backup-verification';
 import type { EstInspectionStartService } from '@/main/modules/est-championship-inspections';
 import type { IOfficialSigningPolicy } from '@/main/modules/official-signing';
-import type { EvidenceFileService } from '@/main/modules/evidence-files';
+import type { EvidenceFileService, IEventEvidenceOriginals } from '@/main/modules/evidence-files';
 import type { MqttRuntimeOptions } from '@/main/modules/mqtt';
 import type { RelayAthleteLifecycleMode } from '@/main/modules/relay-athlete-lifecycle';
 import type { IFinalControlRepository } from '@/main/modules/final-control';
@@ -150,6 +150,7 @@ export interface ServiceRegistry {
   readonly eventRepository: IEventRepository;
   readonly eventSummaryReader: IEventSummaryReader;
   readonly eventDefinitionReader: IEventDefinitionReader;
+  readonly eventEvidenceOriginals: IEventEvidenceOriginals;
   readonly finalOperationRepository: IFinalOperationRepository;
   readonly finalControlRepository: IFinalControlRepository;
   readonly mixedTeamFinalControlRepository: IMixedTeamFinalControlRepository;

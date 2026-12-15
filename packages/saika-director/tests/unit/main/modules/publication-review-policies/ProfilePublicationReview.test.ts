@@ -3,7 +3,9 @@ import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { Event } from '@/main/modules/championship';
-import { SqliteProfilePublicationReview } from '@/main/modules/publication-review-policies/infra/SqliteProfilePublicationReview';
+import { SqliteEventEvidenceOriginals } from '@/main/modules/evidence-files/infra/SqliteEventEvidenceOriginals';
+import { ProfilePublicationReview } from '@/main/modules/publication-review-policies/application/ProfilePublicationReview';
+import { SqliteProfileReviewCaseClosures } from '@/main/modules/publication-review-policies/infra/SqliteProfileReviewCaseClosures';
 
 import { migratedDatabase } from '../../../../helpers/database';
 
@@ -20,7 +22,7 @@ const event = {
 } as unknown as Event;
 const sha256 = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 
-describe('SqliteProfilePublicationReview', () => {
+describe('ProfilePublicationReview', () => {
   let db: Database.Database;
   let caseId: string;
 
@@ -94,7 +96,12 @@ describe('SqliteProfilePublicationReview', () => {
     );
   }
 
-  const review = () => new SqliteProfilePublicationReview(db, VERSION);
+  const review = () =>
+    new ProfilePublicationReview(
+      new SqliteEventEvidenceOriginals(db),
+      new SqliteProfileReviewCaseClosures(db),
+      VERSION,
+    );
 
   it('accepts a closed review whose file and cited original match their custody records', () => {
     const original = Buffer.from('signed decision');
