@@ -434,4 +434,19 @@ test("the CLI enforces the threshold and missing reports for a committed workspa
   result = run();
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stdout, /100.00%/u);
+  writeFileSync(
+    resolve(f.directory, "package.json"),
+    JSON.stringify({
+      name: "@coverage/example",
+      type: "module",
+      scripts: {
+        "test:coverage":
+          "node --test --experimental-test-coverage --test-coverage-lines=90",
+      },
+    }),
+  );
+  f.save({});
+  result = run();
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /measured without Vitest/u);
 });
