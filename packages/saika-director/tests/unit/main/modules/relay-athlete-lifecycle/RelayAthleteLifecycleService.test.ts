@@ -48,15 +48,6 @@ class MemoryRepository implements IRelayAthleteLifecycleRepository {
     this.entries.push(entry);
   }
 
-  findByScope(scope: RelayAthleteLifecycleScope): RelayAthleteLifecycleEntry[] {
-    return this.entries.filter(
-      (entry) =>
-        entry.competitionId === scope.competitionId &&
-        entry.relayNumber === scope.relayNumber &&
-        entry.phase === scope.phase,
-    );
-  }
-
   findByRelay(scope: Omit<RelayAthleteLifecycleScope, 'phase'>): RelayAthleteLifecycleEntry[] {
     return this.entries.filter(
       (entry) => entry.competitionId === scope.competitionId && entry.relayNumber === scope.relayNumber,

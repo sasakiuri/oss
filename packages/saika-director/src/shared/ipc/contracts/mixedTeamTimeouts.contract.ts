@@ -51,5 +51,4 @@ export const mixedTeamTimeoutsContract = defineContract('mixedTeamTimeouts', {
   list: query(z.object({ competitionId: z.string().uuid() }), queryResponseSchema(z.array(session))),
   start: command(start, commandDataResponseSchema(session)),
   close: command(append, commandDataResponseSchema(session)),
-  voidTimeout: command(append, commandDataResponseSchema(session)),
 });

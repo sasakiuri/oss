@@ -162,7 +162,6 @@ export type AppendTargetExaminationEntryPayload = z.infer<typeof AppendTargetExa
 export const targetExaminationsContract = defineContract('targetExaminations', {
   listAll: query(queryResponseSchema(z.array(TargetExaminationCaseDtoSchema))),
   listByScope: query(caseScopeInputSchema, queryResponseSchema(z.array(TargetExaminationCaseDtoSchema))),
-  getById: query(z.object({ caseId: uuidSchema }), queryResponseSchema(TargetExaminationCaseDtoSchema)),
   create: command(CreateTargetExaminationCaseInputSchema, commandDataResponseSchema(TargetExaminationCaseDtoSchema)),
   linkScope: command(linkCaseScopeInputSchema, commandDataResponseSchema(TargetExaminationCaseDtoSchema)),
   addEvidence: command(

@@ -80,13 +80,6 @@ const recordBatch = z.object({
   officialName: z.string().trim().min(1).max(200),
   recordedAt: z.string().datetime().optional(),
 });
-const voidDecision = z.object({
-  id: z.string().uuid().optional(),
-  decisionId: z.string().uuid(),
-  reason: z.string().trim().min(1).max(2000),
-  officialName: z.string().trim().min(1).max(200),
-  recordedAt: z.string().datetime().optional(),
-});
 
 export type MixedTeamFinalMemberDto = z.infer<typeof member>;
 export type MixedTeamFinalSnapshotDto = z.infer<typeof team>;
@@ -95,12 +88,10 @@ export type MixedTeamFinalDecisionDto = z.infer<typeof decision>;
 export type AssessMixedTeamFinalPayload = z.infer<typeof input>;
 export type RecordMixedTeamFinalDecisionPayload = z.infer<typeof recordDecision>;
 export type RecordMixedTeamFinalCommandBatchPayload = z.infer<typeof recordBatch>;
-export type VoidMixedTeamFinalDecisionPayload = z.infer<typeof voidDecision>;
 
 export const mixedTeamFinalControlContract = defineContract('mixedTeamFinalControl', {
   list: query(z.object({ competitionId: z.string().uuid() }), queryResponseSchema(z.array(decision))),
   assess: query(input, queryResponseSchema(assessment)),
   recordDecision: command(recordDecision, commandDataResponseSchema(decision)),
   recordCommandBatch: command(recordBatch, commandDataResponseSchema(decision)),
-  voidDecision: command(voidDecision, commandDataResponseSchema(decision)),
 });

@@ -81,7 +81,6 @@ export type RelayReadinessAssessmentDto = z.infer<typeof assessmentSchema>;
 export const relayReadinessContract = defineContract('relayReadiness', {
   getStartSettings: query(z.object({ competitionId: z.string().min(1) }), queryResponseSchema(startSettingsSchema)),
   setStartSettings: command(startSettingsSchema, commandDataResponseSchema(startSettingsSchema)),
-  list: query(scopeSchema, queryResponseSchema(z.array(entrySchema))),
   record: command(recordSchema, commandDataResponseSchema(entrySchema)),
   assess: query(
     assessmentScopeSchema.extend({ laneIds: z.array(z.string().min(1)) }),

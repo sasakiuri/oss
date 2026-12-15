@@ -17,10 +17,6 @@ export class ProductionOperationService {
     private readonly policy: IProductionOperationPolicy = new IssfProductionOperationPolicy(),
   ) {}
 
-  async list(competitionId: string): Promise<ProductionOperationEntryDto[]> {
-    return this.repository.findByCompetition(competitionId);
-  }
-
   async assess(input: ProductionOperationScopePayload): Promise<ProductionOperationAssessmentDto> {
     return this.policy.assess({ ...input, entries: this.repository.findByCompetition(input.competitionId) });
   }

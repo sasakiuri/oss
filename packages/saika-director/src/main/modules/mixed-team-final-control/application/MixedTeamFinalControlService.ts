@@ -5,7 +5,6 @@ import type {
   MixedTeamFinalDecisionDto,
   RecordMixedTeamFinalCommandBatchPayload,
   RecordMixedTeamFinalDecisionPayload,
-  VoidMixedTeamFinalDecisionPayload,
 } from '@/shared/ipc/contracts';
 import type { IMixedTeamFinalControlRepository } from '../domain/IMixedTeamFinalControlRepository';
 import { MixedTeamFinalCheckpointPolicy } from '../domain/MixedTeamFinalCheckpointPolicy';
@@ -97,23 +96,6 @@ export class MixedTeamFinalControlService {
       entryType: 'COMMAND_BATCH',
       commandResults: input.laneResults,
       statement: input.statement.trim(),
-      officialName: input.officialName.trim(),
-      recordedAt: input.recordedAt ?? new Date().toISOString(),
-    });
-    return this.requireDecision(decision.id);
-  }
-  voidDecision(input: VoidMixedTeamFinalDecisionPayload): MixedTeamFinalDecisionDto {
-    const decision = this.requireDecision(input.decisionId);
-    if (decision.voided) return decision;
-    if (Object.values(decision.latestLaneStatuses).includes('DONE')) {
-      throw new Error('A team decision cannot be voided after either Lane has completed retirement');
-    }
-    this.repository.appendEntry({
-      id: input.id ?? crypto.randomUUID(),
-      decisionId: decision.id,
-      entryType: 'VOID',
-      commandResults: null,
-      statement: input.reason.trim(),
       officialName: input.officialName.trim(),
       recordedAt: input.recordedAt ?? new Date().toISOString(),
     });

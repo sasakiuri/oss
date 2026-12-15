@@ -74,7 +74,6 @@ export type RelayAthleteLifecycleEntryDto = z.infer<typeof entrySchema>;
 export type RelayAthleteLifecycleAssessmentDto = z.infer<typeof assessmentSchema>;
 
 export const relayAthleteLifecycleContract = defineContract('relayAthleteLifecycle', {
-  list: query(scopeSchema, queryResponseSchema(z.array(entrySchema))),
   record: command(recordSchema, commandDataResponseSchema(entrySchema)),
   assess: query(scopeSchema.extend({ athletes: z.array(athleteSchema) }), queryResponseSchema(assessmentSchema)),
 });

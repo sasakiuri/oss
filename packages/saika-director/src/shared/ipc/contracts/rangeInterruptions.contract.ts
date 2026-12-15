@@ -516,7 +516,6 @@ export type RecordQualificationTimedTargetRecoveryDecisionPayload = z.infer<
 export const rangeInterruptionsContract = defineContract('rangeInterruptions', {
   listAll: query(queryResponseSchema(z.array(RangeInterruptionCaseDtoSchema))),
   listByScope: query(caseScopeInputSchema, queryResponseSchema(z.array(RangeInterruptionCaseDtoSchema))),
-  getById: query(z.object({ caseId: uuidSchema }), queryResponseSchema(RangeInterruptionCaseDtoSchema)),
   create: command(CreateRangeInterruptionCaseInputSchema, commandDataResponseSchema(RangeInterruptionCaseDtoSchema)),
   linkScope: command(linkCaseScopeInputSchema, commandDataResponseSchema(RangeInterruptionCaseDtoSchema)),
   appendEntry: command(

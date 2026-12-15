@@ -8,6 +8,5 @@ export interface RelayAthleteLifecycleScope {
 
 export interface IRelayAthleteLifecycleRepository {
   append(entry: RelayAthleteLifecycleEntry): void;
-  findByScope(scope: RelayAthleteLifecycleScope): RelayAthleteLifecycleEntry[];
   findByRelay(scope: Omit<RelayAthleteLifecycleScope, 'phase'>): RelayAthleteLifecycleEntry[];
 }

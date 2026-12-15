@@ -47,7 +47,6 @@ export const rangeInterruptionsModule = defineModule({
     ipcRouter.register(rangeInterruptionsContract, {
       listAll: () => service.listAll(),
       listByScope: (scope) => service.listByScope(scope),
-      getById: ({ caseId }) => service.getById(caseId),
       create: (input) => service.create(input),
       linkScope: (input) => service.linkScope(input),
       appendEntry: (input) => service.appendEntry(input),

@@ -49,10 +49,7 @@ const mockMethods = {
     getBrokerConfig: vi.fn(),
     setBrokerConfig: vi.fn(),
     getBrokerStatus: vi.fn(),
-    startBroker: vi.fn(),
-    stopBroker: vi.fn(),
     connect: vi.fn(),
-    disconnect: vi.fn(),
   },
   results: {
     confirm: vi.fn(),

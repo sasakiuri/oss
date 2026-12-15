@@ -40,19 +40,6 @@ export class SqliteRelayReadinessRepository implements IRelayReadinessRepository
       .run({ ...entry, recordedAt: entry.recordedAt.toISOString() });
   }
 
-  findByScope(scope: RelayReadinessScope): RelayReadinessEntry[] {
-    const rows = this.db
-      .prepare(
-        `SELECT * FROM relay_readiness_entries
-       WHERE competition_id = @competitionId
-         AND relay_number = @relayNumber
-         AND phase = @phase
-       ORDER BY recorded_at, rowid`,
-      )
-      .all(scope) as Row[];
-    return rows.map(toEntry);
-  }
-
   findByRelay(scope: Omit<RelayReadinessScope, 'phase'>): RelayReadinessEntry[] {
     const rows = this.db
       .prepare(

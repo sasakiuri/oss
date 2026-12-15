@@ -275,7 +275,5 @@ export const estBackupVerificationContract = defineContract('estBackupVerificati
   previewChecks: query(checkRequest, queryResponseSchema(checkPreview)),
   applyChecks: command(applyChecks, commandDataResponseSchema(checkReceipt)),
   list: query(z.object({ eventId: z.string().uuid() }), queryResponseSchema(z.array(run))),
-  importRecords: command(commandDataResponseSchema(importReceipt)),
-  importDelimitedRecords: command(columnMapping, commandDataResponseSchema(importReceipt)),
   verify: command(create, commandDataResponseSchema(run)),
 });
