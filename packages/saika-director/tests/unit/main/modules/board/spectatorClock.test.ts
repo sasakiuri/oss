@@ -31,7 +31,6 @@ const NODE_SPECTATOR_CLOCK_SCHEMA = `
     LEFT JOIN spectator_clock_reports f ON f.kind='CONFIRMED_FINISH' WHERE r.single=1;`;
 
 let directory: string;
-let argv: string[];
 
 function writeNodeProfile(profile: Record<string, unknown> = {}, owner = NODE_ID): string {
   const db = new Database(join(directory, 'solo.sqlite'));
@@ -67,11 +66,12 @@ function writeNodeProfile(profile: Record<string, unknown> = {}, owner = NODE_ID
   return file;
 }
 
-function registerBoard() {
+function registerBoard(spectatorClockProfile?: string) {
   const windowManager = { createBoardWindow: vi.fn(async () => 'board-window') };
   let handlers!: InferHandlers<typeof boardContract>;
   boardModule.register({
     queryBus: new QueryBus(),
+    runtimeOptions: { spectatorClockProfile } as never,
     windowManager: windowManager as never,
     ipcRouter: {
       register: vi.fn((_contract, registeredHandlers) => {
@@ -84,18 +84,15 @@ function registerBoard() {
 
 beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), 'saika-spectator-clock-'));
-  argv = [...process.argv];
 });
 
 afterEach(() => {
-  process.argv.splice(0, process.argv.length, ...argv);
   rmSync(directory, { recursive: true, force: true });
 });
 
 describe('Node spectator clock', () => {
   it('reads the registered run from the Node profile once the ranking board opens', async () => {
-    process.argv.push(`--spectator-clock=${writeNodeProfile()}`);
-    const { handlers, windowManager } = registerBoard();
+    const { handlers, windowManager } = registerBoard(writeNodeProfile());
 
     expect(() => handlers.getSpectatorClock()).toThrow(new Error('No Node spectator clock is configured.'));
     await handlers.openRankingBoard();
@@ -122,12 +119,10 @@ describe('Node spectator clock', () => {
   });
 
   it('refuses a profile that is not a solo Node profile and a run another Node owns', async () => {
-    process.argv.push(`--spectator-clock=${writeNodeProfile({ profile: 'office' })}`);
-    await expect(registerBoard().handlers.openRankingBoard()).rejects.toThrow();
+    await expect(registerBoard(writeNodeProfile({ profile: 'office' })).handlers.openRankingBoard()).rejects.toThrow();
 
     rmSync(join(directory, 'solo.sqlite'));
-    process.argv.splice(0, process.argv.length, ...argv, `--spectator-clock=${writeNodeProfile({}, RUN_ID)}`);
-    const { handlers } = registerBoard();
+    const { handlers } = registerBoard(writeNodeProfile({}, RUN_ID));
     await handlers.openRankingBoard();
     expect(() => handlers.getSpectatorClock()).toThrow();
   });
