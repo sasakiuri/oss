@@ -1,6 +1,11 @@
 import { withoutReversed } from '@/main/domain/withoutReversed';
 import type { ResultScope } from '@/shared/ipc/contracts';
-import type { ChampionshipOfficialEntry, EligibleRecordResult, RecordClaim } from './ResultsBookModels';
+import type {
+  ChampionshipOfficialEntry,
+  EligibleRecordResult,
+  RecordClaim,
+  ResultsBookVersion,
+} from './ResultsBookModels';
 import {
   CHAMPIONSHIP_OFFICIAL_ROLES,
   RECORD_CODES,
@@ -47,6 +52,22 @@ export function requiredResultsBookSigners(
   officials: readonly ActiveChampionshipOfficial[],
 ): readonly ActiveChampionshipOfficial[] {
   return officials.filter((official) => isResultsBookCertifier(official.role));
+}
+
+/** True when the edition's signers are exactly the active certifier appointments, with the same linked accounts. */
+export function signerAppointmentsCurrent(
+  book: Pick<ResultsBookVersion, 'requiredSigners'>,
+  certifiers: readonly ChampionshipOfficialEntry[],
+): boolean {
+  return (
+    certifiers.length === book.requiredSigners.length &&
+    book.requiredSigners.every((signer) =>
+      certifiers.some(
+        (entry) =>
+          entry.id === signer.appointmentId && (entry.officialActorId ?? null) === (signer.officialActorId ?? null),
+      ),
+    )
+  );
 }
 
 export function recordClaimStatus(entries: readonly RecordClaimEntryLike[]): RecordClaimStatus {

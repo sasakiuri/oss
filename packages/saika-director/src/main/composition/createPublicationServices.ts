@@ -31,7 +31,7 @@ import { RulePackResultPublicationPolicyResolver } from '@/main/modules/result-p
 import { VerifiedResultPublicationReadiness } from '@/main/modules/result-publication/infra/VerifiedResultPublicationReadiness';
 import { ResultVerificationService, ResultVerificationSourceRegistry } from '@/main/modules/result-verification';
 import { QualificationResultVerificationSource } from '@/main/modules/result-verification/infra/QualificationResultVerificationSource';
-import { ResultsBookService } from '@/main/modules/results-books';
+import { ResultsBookService, ResultsBookWorkspace } from '@/main/modules/results-books';
 import { ElectronResultsBookDocumentExporter } from '@/main/modules/results-books/infra/ElectronResultsBookDocumentExporter';
 import { QualificationTeamRecordCandidateSource } from '@/main/modules/results-books/infra/QualificationTeamRecordCandidateSource';
 import { ResultWorkflowOfficialRevisionSource } from '@/main/modules/results-books/infra/ResultWorkflowOfficialRevisionSource';
@@ -204,16 +204,18 @@ export function createPublicationServices({
     resultListStates,
     new ResultWorkflowOfficialRevisionSource(resultPublicationRepository, finalResultDeclarationRepository),
   );
+  const resultsBookSource = new SqliteResultsBookSource(database, resultsBookResultSnapshots, [
+    new QualificationTeamRecordCandidateSource(database, teamResultsService, resultsBookResultSnapshots),
+  ]);
   const resultsBookService = new ResultsBookService(
     resultsBookRepository,
-    new SqliteResultsBookSource(database, resultsBookResultSnapshots, [
-      new QualificationTeamRecordCandidateSource(database, teamResultsService, resultsBookResultSnapshots),
-    ]),
+    resultsBookSource,
     archiveFileGateway,
     new ElectronResultsBookDocumentExporter(),
     officialSigningPolicy,
     bookPublicationChanged,
   );
+  const resultsBookWorkspace = new ResultsBookWorkspace(resultsBookRepository, resultsBookSource);
   const finalResultDeclarationService = new FinalResultDeclarationService(
     finalResultDeclarationRepository,
     resultListStates,
@@ -244,6 +246,7 @@ export function createPublicationServices({
     backupCaptureReadinessService,
     competitionStartReadiness,
     resultsBookService,
+    resultsBookWorkspace,
     finalResultDeclarationService,
     resultPublicationService,
     resultBoardSnapshotService,
