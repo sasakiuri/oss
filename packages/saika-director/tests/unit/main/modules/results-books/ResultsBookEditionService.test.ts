@@ -3,7 +3,7 @@ import type Database from 'better-sqlite3';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { OfficialSigningPolicy } from '@/main/modules/official-signing';
-import { SqliteResultsBookSource } from '@/main/modules/results-books/infra/SqliteResultsBookSource';
+import { ResultsBookSource } from '@/main/modules/results-books';
 
 import { allMigrations } from '@/main/infrastructure/database/migrations';
 import { MigrationRunner } from '@/main/infrastructure/database/migrations/MigrationRunner';
@@ -30,7 +30,7 @@ describe('ResultsBookEditionService', () => {
 
   it('preserves the reservation of an edition whose source could not be collected', async () => {
     const { service } = setup();
-    const build = vi.spyOn(SqliteResultsBookSource.prototype, 'build').mockImplementationOnce(() => {
+    const build = vi.spyOn(ResultsBookSource.prototype, 'build').mockImplementationOnce(() => {
       throw new Error('Source unavailable');
     });
     try {

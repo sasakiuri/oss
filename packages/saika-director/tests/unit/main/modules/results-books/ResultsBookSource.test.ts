@@ -3,8 +3,10 @@ import type Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { IResultsBookResultSnapshotSource, ResultsBookProjectedResult } from '@/main/modules/results-books';
-import { SqliteResultsBookSource } from '@/main/modules/results-books/infra/SqliteResultsBookSource';
+import { SqliteChampionshipRecordReader } from '@/main/modules/championship/infra/SqliteChampionshipRecordReader';
+import { ResultsBookSource } from '@/main/modules/results-books';
 import { SqliteEventResultRows } from '@/main/modules/results/infra/SqliteEventResultRows';
+import { SqliteStartListScheduleReader } from '@/main/modules/start-lists/infra/SqliteStartListScheduleReader';
 import type { ResultScope } from '@/shared/ipc/contracts';
 
 import { migratedDatabase, seedChampionship, seedEvent, seedParticipant } from '../../../../helpers/database';
@@ -69,6 +71,15 @@ const snapshots: IResultsBookResultSnapshotSource = {
     };
   },
 };
+
+function resultsBookSource(db: Database.Database) {
+  return new ResultsBookSource(
+    new SqliteChampionshipRecordReader(db),
+    new SqliteStartListScheduleReader(db),
+    new SqliteEventResultRows(db),
+    snapshots,
+  );
+}
 
 describe('Results Book source', () => {
   let database: Database.Database | undefined;
@@ -144,8 +155,7 @@ describe('Results Book source', () => {
   }
 
   it('composes the book from the events in order, their result scopes, entries and start lists', () => {
-    const db = championshipDatabase();
-    const source = new SqliteResultsBookSource(db, new SqliteEventResultRows(db), snapshots);
+    const source = resultsBookSource(championshipDatabase());
 
     const built = source.build(CHAMPIONSHIP_ID, [], []);
 
@@ -318,8 +328,7 @@ describe('Results Book source', () => {
   });
 
   it('offers the ranked, unclassified results of every scope with filed results as record candidates', () => {
-    const db = championshipDatabase();
-    const source = new SqliteResultsBookSource(db, new SqliteEventResultRows(db), snapshots);
+    const source = resultsBookSource(championshipDatabase());
 
     expect(source.eligibleRecordResults(CHAMPIONSHIP_ID)).toEqual([
       {

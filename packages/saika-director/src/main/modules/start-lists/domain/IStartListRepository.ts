@@ -56,3 +56,9 @@ export interface IStartListRepository {
   /** Runs the operation in one database transaction. */
   transaction<T>(operation: () => T): T;
 }
+
+/** The scheduled start of an event's Start Lists, as other workflows show it. */
+export interface IStartListScheduleReader {
+  /** The scheduled start of the event's newest version of any list kind; equal numbers take the later version. */
+  latestScheduledStart(eventId: string): string | undefined;
+}

@@ -2,6 +2,7 @@
 import { classificationSuppressesScore, RESULT_LIST_CLASSIFICATION_CODES } from '@/shared/utils/resultClassification';
 import type { VistaParticipant, VistaSnapshot } from '@sasakiuri/saika-protocol/Vista';
 
+import type { ParticipantRecord } from '@/main/modules/championship';
 import type { CompetitionShotObservation } from '@/main/modules/mqtt';
 import { assembleRankingEvidence, rankWithTies, type EventResultLink } from '@/main/modules/results';
 import type { CompetitionTypeRegistry, QualificationRankingInput } from '@/shared/competitionTypes';
@@ -16,15 +17,14 @@ import {
   type SavedSource,
   type VistaOperations,
 } from './VistaSourceModel';
-import type { VistaParticipantRecord } from './VistaSourceStore';
 
-/** The data a projection reads; the coordinator answers from the store, journal and operation history. */
+/** The data a projection reads; the source history answers from the shot journal and other modules' records. */
 export interface VistaProjectionReaders {
   readonly registry: CompetitionTypeRegistry;
   readonly now: () => number;
   observations(source: SavedSource): CompetitionShotObservation[];
   operations(competitionId: string): VistaOperations;
-  participant(id: string): VistaParticipantRecord | null;
+  participant(id: string): ParticipantRecord | null;
   resultLinks(source: SavedSource): EventResultLink[];
 }
 
@@ -293,7 +293,7 @@ export class VistaSnapshotProjector {
           id: athlete?.id || `${lane.laneId}:${state.sessionId}`,
           laneId: lane.laneId,
           laneName: lane.laneAlias || (lane.firingPointNumber ? `Lane ${lane.firingPointNumber}` : lane.laneId),
-          name: participant?.player_name ?? athlete?.name ?? null,
+          name: participant?.playerName ?? athlete?.name ?? null,
           affiliation: participant?.affiliation ?? athlete?.teamName ?? null,
           assignmentRevision: vistaDigest({
             laneId: lane.laneId,
@@ -305,8 +305,8 @@ export class VistaSnapshotProjector {
           }),
           dataState,
           status:
-            participant?.entry_status && participant.entry_status !== 'COMPETING'
-              ? participant.entry_status
+            participant?.entryStatus && participant.entryStatus !== 'COMPETING'
+              ? participant.entryStatus
               : decision
                 ? `${decision.commandCompleted ? 'Eliminated' : 'Elimination pending'} · rank ${decision.rank} · after shot ${decision.afterShot}`
                 : inShootOff

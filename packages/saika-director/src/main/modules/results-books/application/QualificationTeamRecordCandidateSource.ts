@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { createHash } from 'node:crypto';
 
-import type Database from 'better-sqlite3';
+import type { EventRecord, IChampionshipRecordReader } from '@/main/modules/championship';
 
 import type {
   EligibleRecordResult,
@@ -13,27 +13,19 @@ import type {
 } from '../domain/ResultsBookModels';
 import { sha256Json } from '@/main/domain/sha256Json';
 
-interface EventRow {
-  readonly id: string;
-  readonly name: string;
-}
-
 /** Adds derived Team candidates without extending the individual result projection. */
 export class QualificationTeamRecordCandidateSource implements IResultsBookRecordCandidateSource {
   constructor(
-    private readonly db: Database.Database,
+    private readonly championships: Pick<IChampionshipRecordReader, 'events'>,
     private readonly teams: IResultsBookQualificationTeamSource,
     private readonly snapshots: IResultsBookResultSnapshotSource,
   ) {}
 
   eligibleRecordResults(championshipId: string): readonly EligibleRecordResult[] {
-    const events = this.db
-      .prepare('SELECT id, name FROM events WHERE championship_id = ? ORDER BY sort_order, id')
-      .all(championshipId) as EventRow[];
-    return events.flatMap((event) => this.forEvent(event));
+    return this.championships.events(championshipId).flatMap((event) => this.forEvent(event));
   }
 
-  private forEvent(event: EventRow): EligibleRecordResult[] {
+  private forEvent(event: EventRecord): EligibleRecordResult[] {
     try {
       // The snapshot and the teams are read synchronously, so both describe the same Official list.
       const snapshot = this.snapshots.load(event.id, 'QUALIFICATION');
@@ -95,7 +87,7 @@ function isEligibleTeam(
 }
 
 function toCandidate(
-  event: EventRow,
+  event: Pick<EventRecord, 'id' | 'name'>,
   officialResultRevision: string,
   team: ResultsBookQualificationTeamResult & { totalScore: number },
 ): EligibleRecordResult {

@@ -1,6 +1,8 @@
+// SPDX-License-Identifier: MIT
+import type { EventRecord, IChampionshipRecordReader } from '@/main/modules/championship';
 import type { EventResultSubject, IEventResultRows } from '@/main/modules/results';
+import type { IStartListScheduleReader } from '@/main/modules/start-lists';
 import type { ResultScope } from '@/shared/ipc/contracts';
-import type Database from 'better-sqlite3';
 
 import type {
   ChampionshipOfficialEntry,
@@ -19,32 +21,15 @@ import {
 } from '../domain/composeResultsBook';
 import { recordCandidateKey, sameRecordCandidate } from '../domain/ResultsBookPolicy';
 
-interface EventRow {
-  id: string;
-  name: string;
-  event_type: string;
-  round: string;
-  sort_order: number;
-  rule_pack_id: string | null;
-  rule_pack_fingerprint_sha256: string | null;
-}
-
-interface ParticipantRow {
-  id: string;
-  event_id: string;
-  player_name: string;
-  family_name: string | null;
-  start_number: string | null;
-  issf_id: string | null;
-  nation_code: string | null;
-  gender: string;
-  entry_status: string;
-}
-
-/** SQLite metadata adapter; score and rank data arrive through a replaceable projection port. */
-export class SqliteResultsBookSource implements IResultsBookSource {
+/**
+ * Collects a championship's Results Book from the modules that own its records: the championship, its events and
+ * entries, the Start List schedule and the result rows. Score and rank data arrive through a replaceable projection
+ * port.
+ */
+export class ResultsBookSource implements IResultsBookSource {
   constructor(
-    private readonly db: Database.Database,
+    private readonly championships: Pick<IChampionshipRecordReader, 'championship' | 'events' | 'participantEntries'>,
+    private readonly startLists: IStartListScheduleReader,
     private readonly resultRows: Pick<IEventResultRows, 'scopes' | 'subjects'>,
     private readonly snapshots: IResultsBookResultSnapshotSource,
     private readonly additionalRecordCandidates: readonly IResultsBookRecordCandidateSource[] = [],
@@ -55,28 +40,15 @@ export class SqliteResultsBookSource implements IResultsBookSource {
     officials: readonly ChampionshipOfficialEntry[],
     claims: readonly RecordClaim[],
   ): ResultsBookBuildResult {
-    const championship = this.db
-      .prepare('SELECT id, name, date, venue FROM championships WHERE id = ?')
-      .get(championshipId) as Record<string, unknown> | undefined;
+    const championship = this.championships.championship(championshipId);
     if (!championship) throw new Error(`Championship ${championshipId} not found`);
-    const events = this.events(championshipId);
-    const participants = this.db
-      .prepare(
-        `SELECT p.* FROM participants p JOIN events e ON e.id = p.event_id
-         WHERE e.championship_id = ? ORDER BY e.sort_order, p.sort_order, p.id`,
-      )
-      .all(championshipId) as ParticipantRow[];
+    const events = this.championships.events(championshipId);
+    const participants = this.championships.participantEntries(championshipId);
     const schedule = this.schedule(events);
     const projections = events.map((event) => this.eventProjection(event));
     return composeResultsBook({
       championship,
-      participants: participants.map((participant) => ({
-        playerName: participant.player_name,
-        familyName: participant.family_name,
-        startNumber: participant.start_number,
-        issfId: participant.issf_id,
-        nationCode: participant.nation_code,
-      })),
+      participants,
       schedule,
       projections,
       officials,
@@ -86,7 +58,7 @@ export class SqliteResultsBookSource implements IResultsBookSource {
   }
 
   eligibleRecordResults(championshipId: string): readonly EligibleRecordResult[] {
-    const events = this.events(championshipId);
+    const events = this.championships.events(championshipId);
     const inputs = events.flatMap((event) =>
       this.resultRows.scopes(event.id).map((resultScope) => ({ event, resultScope })),
     );
@@ -133,32 +105,16 @@ export class SqliteResultsBookSource implements IResultsBookSource {
     return uniqueRecordCandidates([...projected, ...additional]);
   }
 
-  private events(championshipId: string): EventRow[] {
-    return this.db
-      .prepare(
-        'SELECT id, name, event_type, round, sort_order, rule_pack_id, rule_pack_fingerprint_sha256 FROM events WHERE championship_id = ? ORDER BY sort_order, id',
-      )
-      .all(championshipId) as EventRow[];
+  private schedule(events: readonly EventRecord[]) {
+    return events.map((event) => ({
+      eventId: event.id,
+      eventName: event.name,
+      eventType: event.eventType,
+      scheduledStartAt: this.startLists.latestScheduledStart(event.id) ?? null,
+    }));
   }
 
-  private schedule(events: readonly EventRow[]) {
-    return events.map((event) => {
-      const row = this.db
-        .prepare(
-          `SELECT scheduled_start_at FROM start_list_versions WHERE event_id = ?
-           ORDER BY version_number DESC, rowid DESC LIMIT 1`,
-        )
-        .get(event.id) as { scheduled_start_at: string } | undefined;
-      return {
-        eventId: event.id,
-        eventName: event.name,
-        eventType: event.event_type,
-        scheduledStartAt: row?.scheduled_start_at ?? null,
-      };
-    });
-  }
-
-  private eventProjection(event: EventRow): ResultsBookEventProjection {
+  private eventProjection(event: EventRecord): ResultsBookEventProjection {
     const scope = this.eventResultScope(event);
     try {
       const snapshot = this.snapshots.load(event.id, scope);
@@ -166,10 +122,10 @@ export class SqliteResultsBookSource implements IResultsBookSource {
       return {
         eventId: event.id,
         eventName: event.name,
-        eventType: event.event_type,
+        eventType: event.eventType,
         scope,
-        rulePackId: event.rule_pack_id,
-        rulePackFingerprint: event.rule_pack_fingerprint_sha256,
+        rulePackId: event.rulePackId,
+        rulePackFingerprint: event.rulePackFingerprint,
         snapshotRevision: snapshot.snapshotRevision,
         officialPublicationRevision: snapshot.officialPublicationRevision,
         publicationCurrent:
@@ -186,7 +142,7 @@ export class SqliteResultsBookSource implements IResultsBookSource {
       return {
         eventId: event.id,
         eventName: event.name,
-        eventType: event.event_type,
+        eventType: event.eventType,
         scope,
         snapshotRevision: null,
         officialPublicationRevision: null,
@@ -197,7 +153,7 @@ export class SqliteResultsBookSource implements IResultsBookSource {
     }
   }
 
-  private eventResultScope(event: EventRow): ResultScope {
+  private eventResultScope(event: EventRecord): ResultScope {
     return event.round.toUpperCase().includes('FINAL') || this.resultRows.scopes(event.id).includes('FINAL')
       ? 'FINAL'
       : 'QUALIFICATION';

@@ -4,6 +4,7 @@ import type { InferHandlers } from '@sasakiuri/saika-ipc';
 import { vi } from 'vitest';
 
 import { SqliteParticipantRosterRequests } from '@/main/modules/adjudication-cases/infra/SqliteParticipantRosterRequests';
+import { SqliteChampionshipRecordReader } from '@/main/modules/championship/infra/SqliteChampionshipRecordReader';
 import type { ArchiveFileGateway } from '@/main/modules/operational-archives';
 import type { IOfficialSigningPolicy } from '@/main/modules/official-signing';
 import type { OperatorAccessService } from '@/main/modules/operator-access';
@@ -14,6 +15,7 @@ import {
   RecordClaimService,
   ResultsBookDistributionRegister,
   ResultsBookEditionService,
+  ResultsBookSource,
   ResultsBookWorkspace,
   resultsBooksModule,
 } from '@/main/modules/results-books';
@@ -23,9 +25,9 @@ import { SqliteChampionshipOfficialLedger } from '@/main/modules/results-books/i
 import { SqliteRecordClaimRepository } from '@/main/modules/results-books/infra/SqliteRecordClaimRepository';
 import { SqliteResultsBookDistributionRepository } from '@/main/modules/results-books/infra/SqliteResultsBookDistributionRepository';
 import { SqliteResultsBookEditionRepository } from '@/main/modules/results-books/infra/SqliteResultsBookEditionRepository';
-import { SqliteResultsBookSource } from '@/main/modules/results-books/infra/SqliteResultsBookSource';
 import { SqliteEventResultRows } from '@/main/modules/results/infra/SqliteEventResultRows';
 import { SqliteAppliedScoreCorrections } from '@/main/modules/score-corrections/infra/SqliteAppliedScoreCorrections';
+import { SqliteStartListScheduleReader } from '@/main/modules/start-lists/infra/SqliteStartListScheduleReader';
 import type { IpcRouter } from '@/main/shared-infra/ipc/IpcRouter';
 import type { resultsBooksContract } from '@/shared/ipc/contracts';
 import { migratedDatabase } from '../../../../helpers/database';
@@ -157,8 +159,9 @@ export function resultsBookFixture(
       sha256: 'a'.repeat(64),
     })),
   };
-  const source = new SqliteResultsBookSource(
-    database,
+  const source = new ResultsBookSource(
+    new SqliteChampionshipRecordReader(database),
+    new SqliteStartListScheduleReader(database),
     new SqliteEventResultRows(database),
     snapshots,
     additionalRecordCandidates,
