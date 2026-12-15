@@ -118,3 +118,17 @@ export function totalShotsBeforeStage(config: RoundConfig, stageIndex: number): 
   }
   return total;
 }
+
+/** The number of match shots fired when each match series of the definition ends, in firing order. */
+export function matchSeriesEndShots(def: CompetitionTypeDefinition): number[] {
+  const ends: number[] = [];
+  let shots = 0;
+  for (const stage of def.config.stages) {
+    if (stage.type !== 'match') continue;
+    for (const series of stage.series) {
+      shots += series.shots;
+      ends.push(shots);
+    }
+  }
+  return ends;
+}

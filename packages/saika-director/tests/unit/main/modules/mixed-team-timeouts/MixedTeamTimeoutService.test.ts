@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { CompetitionTypeRegistry } from '@/shared/competitionTypes/CompetitionTypeRegistry';
+import { registerBuiltinCompetitionTypes } from '@/shared/competitionTypes/registerBuiltinCompetitionTypes';
+import { matchSeriesEndShots } from '@/main/domain/roundConfig';
 import { MixedTeamTimeoutService } from '@/main/modules/mixed-team-timeouts';
 import type {
   IMixedTeamTimeoutRepository,
@@ -25,11 +28,14 @@ class MemoryRepository implements IMixedTeamTimeoutRepository {
 
 const competitionId = '11111111-1111-4111-8111-111111111111';
 const now = new Date('2026-09-01T00:00:00.000Z');
+const competitionTypes = new CompetitionTypeRegistry();
+registerBuiltinCompetitionTypes(competitionTypes);
+const mixedTeamFinal = { competitionTypeOf: async () => 'ARMIX_FINAL' };
 
 describe('MixedTeamTimeoutService', () => {
   it('limits the requesting team to one 30-second timeout but preserves courtesy teams rights', async () => {
     const repository = new MemoryRepository();
-    const service = new MixedTeamTimeoutService(repository, () => now);
+    const service = new MixedTeamTimeoutService(repository, competitionTypes, mixedTeamFinal, () => now);
     const first = await service.start({
       competitionId,
       requestingTeamId: 'USA-A',
@@ -69,7 +75,7 @@ describe('MixedTeamTimeoutService', () => {
   });
 
   it('rejects requests that are not at a completed round boundary', async () => {
-    const service = new MixedTeamTimeoutService(new MemoryRepository(), () => now);
+    const service = new MixedTeamTimeoutService(new MemoryRepository(), competitionTypes, mixedTeamFinal, () => now);
     await expect(
       service.start({
         competitionId,
@@ -87,7 +93,7 @@ describe('MixedTeamTimeoutService', () => {
   it('starts a timeout only after shots 5, 10, 15 and each of shots 16 to 24', async () => {
     const accepted: number[] = [];
     for (let afterShot = 1; afterShot <= 24; afterShot += 1) {
-      const service = new MixedTeamTimeoutService(new MemoryRepository(), () => now);
+      const service = new MixedTeamTimeoutService(new MemoryRepository(), competitionTypes, mixedTeamFinal, () => now);
       const started = await service
         .start({
           competitionId,
@@ -107,5 +113,34 @@ describe('MixedTeamTimeoutService', () => {
     }
 
     expect(accepted).toEqual([5, 10, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]);
+  });
+
+  it('reads the same round ends from every built-in Mixed Team Final definition', () => {
+    const finals = competitionTypes
+      .getAll()
+      .filter((definition) => definition.teamFormat === 'MIXED_PAIR' && definition.config.name === 'Final');
+
+    expect(finals.map((definition) => definition.id)).toEqual(['ARMIX_FINAL', 'APMIX_FINAL']);
+    for (const definition of finals) {
+      expect(matchSeriesEndShots(definition)).toEqual([5, 10, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]);
+    }
+  });
+
+  it('refuses a timeout for a competition MQTT does not know', async () => {
+    const service = new MixedTeamTimeoutService(new MemoryRepository(), competitionTypes, {
+      competitionTypeOf: async () => null,
+    });
+    await expect(
+      service.start({
+        competitionId,
+        requestingTeamId: 'USA-A',
+        courtesyTeamIds: [],
+        requestedByRole: 'COACH',
+        requestedByName: 'Coach',
+        afterShot: 15,
+        officialName: 'Jury',
+        statement: 'Timeout',
+      }),
+    ).rejects.toThrow(`MQTT competition not found: ${competitionId}`);
   });
 });
