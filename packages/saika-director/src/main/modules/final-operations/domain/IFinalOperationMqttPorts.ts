@@ -1,4 +1,5 @@
 import { defineCommand } from '@/main/shared-infra/cqrs/CommandBus';
+import { defineQuery } from '@/main/shared-infra/cqrs/QueryBus';
 import type { FinalOperationScriptStepDto } from '@/shared/ipc/contracts';
 
 /** The RESULTS ARE FINAL declaration a confirmed declaration step asks the result workflow to record. */
@@ -32,9 +33,16 @@ export interface FinalScriptStepOutcome {
   readonly statement: string;
 }
 
-export interface IFinalScriptStepTransport {
-  execute(input: FinalScriptStepTransportInput): Promise<FinalScriptStepOutcome>;
+/** The live MQTT competition a Final run belongs to and carries its steps out on. */
+export interface IFinalOperationMqttPorts {
+  /** The competition type of the MQTT competition, or null when MQTT does not know the competition. */
+  competitionTypeOf(competitionId: string): Promise<string | null>;
+  executeStep(input: FinalScriptStepTransportInput): Promise<FinalScriptStepOutcome>;
 }
+
+export const FinalCompetitionTypeToken = defineQuery<{ readonly competitionId: string }, string | null>(
+  'mqtt.finalCompetitionType',
+);
 
 export const ExecuteFinalScriptStepToken = defineCommand<FinalScriptStepTransportInput, FinalScriptStepOutcome>(
   'mqtt.executeFinalScriptStep',

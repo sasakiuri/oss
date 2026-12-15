@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { RetireFinalistTransportToken } from '@/main/modules/final-control';
-import { ExecuteFinalScriptStepToken } from '@/main/modules/final-operations';
+import { ExecuteFinalScriptStepToken, FinalCompetitionTypeToken } from '@/main/modules/final-operations';
 import { FinalFiringContextToken, FinalFiringTransportToken } from '@/main/modules/final-recovery-firing';
 import {
   ApplyQualificationRecoverySettlementTransportToken,
@@ -31,6 +31,7 @@ interface Dependencies extends Omit<FinalScriptStepPortDependencies, 'mqttServic
     Pick<
       DirectorMqttService,
       | 'getFinalFiringContext'
+      | 'getCompetition'
       | 'executeFinalFiring'
       | 'retireFinalist'
       | 'transferReserveLane'
@@ -66,6 +67,10 @@ export function registerMqttTransportCommands({
     commandBus.register(token, (input) => runControl(() => handler(input)));
 
   queryBus.register(FinalFiringContextToken, async (input) => mqttService.getFinalFiringContext(input));
+  queryBus.register(
+    FinalCompetitionTypeToken,
+    async ({ competitionId }) => mqttService.getCompetition(competitionId)?.competitionTypeId ?? null,
+  );
   registerControl(FinalFiringTransportToken, (input) => mqttService.executeFinalFiring(input));
   registerControl(ExecuteFinalScriptStepToken, (input) =>
     executeFinalScriptStep(

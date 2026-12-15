@@ -156,7 +156,6 @@ export function useFinalOperationRun({
       const created = unwrap(
         await finalOperationsService.create({
           competitionId,
-          competitionTypeId,
           ...(eventId ? { eventId } : {}),
           scheduledStartAt: new Date(scheduledStart).toISOString(),
           officialName: officialName.trim(),
