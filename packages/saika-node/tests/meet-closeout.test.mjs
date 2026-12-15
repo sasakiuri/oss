@@ -57,7 +57,8 @@ test('a closeout cut compares ledger rows with the signed statement by value, no
   assert.equal(closeoutCutMatches(live, changedHolds), false);
 });
 
-test('a closeout whose signed cut matches the ledger records the meet closure', (t) => {
+/** A records office whose custodian is approved to close the meet with `unresolvedDispositionIds`. */
+function closeoutOffice(t, unresolvedDispositionIds = []) {
   const office = procedureOffice(t);
   const { workspaceId, meetId } = office.config;
   const custodian = office.appoint({ role: 'TECHNICAL_DELEGATE', eligibleFunctions: ['CloseMeet'] });
@@ -79,7 +80,7 @@ test('a closeout whose signed cut matches the ledger records the meet closure', 
     meetId,
     authorityEvidenceId,
     closeoutManifestDigest: 'sha256:' + '1'.repeat(64),
-    unresolvedDispositionIds: [],
+    unresolvedDispositionIds,
   };
   actor.authorityApprovals.push({
     workspaceId,
@@ -97,6 +98,12 @@ test('a closeout whose signed cut matches the ledger records the meet closure', 
     fieldRegisterDigest: fieldRegister,
   });
   const cmd = office.command('CloseMeet', payload, meetId);
+  return { office, actor, fieldRegister, cmd };
+}
+
+test('a closeout whose signed cut matches the ledger records the meet closure', (t) => {
+  const { office, actor, fieldRegister, cmd } = closeoutOffice(t);
+  const { meetId } = office.config;
   const { meetCloseout } = office.store;
   // The verified statement carries the cut the custodian signed: here, the ledger's own.
   const statement = archivedOfficeInventory(office.store.db, actor, fieldRegister, []);
@@ -108,4 +115,38 @@ test('a closeout whose signed cut matches the ledger records the meet closure', 
     href: `/api/v3/resources/meet-closures/${meetId}`,
   });
   assert.equal(meetCloseout.get(actor, meetId).state, 'CLOSED');
+});
+
+test('a closeout the ledger no longer supports is refused as a changed cut; a storage fault keeps its status', (t) => {
+  const duplicate = randomUUID();
+  const changed = closeoutOffice(t, [duplicate, duplicate]);
+  const statement = archivedOfficeInventory(changed.office.store.db, changed.actor, changed.fieldRegister, []);
+  const { meetCloseout } = changed.office.store;
+  const prepare = (/** @type {any} */ cmd) => ({
+    bytes: Buffer.from('{}'),
+    statement,
+    approval: meetCloseout.authorize(changed.actor, cmd),
+  });
+  // The reader refuses the repeated disposition ID: the records no longer support the signed cut.
+  assert.throws(() => meetCloseout.record(changed.actor, changed.cmd, prepare(changed.cmd)), {
+    status: 409,
+    code: 'MEET_CLOSEOUT_CUT_CHANGED',
+  });
+  const faulty = closeoutOffice(t);
+  const db = faulty.office.store.db;
+  const signed = archivedOfficeInventory(db, faulty.actor, faulty.fieldRegister, []);
+  db.prepare(
+    'DELETE FROM blob_chunks WHERE upload_id=(SELECT upload_id FROM blob_uploads WHERE expected_digest=?)',
+  ).run(faulty.fieldRegister);
+  const approval = faulty.office.store.meetCloseout.authorize(faulty.actor, faulty.cmd);
+  assert.throws(
+    () =>
+      faulty.office.store.meetCloseout.record(faulty.actor, faulty.cmd, {
+        bytes: Buffer.from('{}'),
+        statement: signed,
+        approval,
+      }),
+    { status: 503, code: 'STORAGE_FAULT' },
+  );
+  assert.throws(() => faulty.office.store.meetCloseout.get(faulty.actor, faulty.office.config.meetId), { status: 404 });
 });
