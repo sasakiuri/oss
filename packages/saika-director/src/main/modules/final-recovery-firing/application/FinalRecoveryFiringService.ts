@@ -1,3 +1,4 @@
+import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
 import { canonicalJson } from '@sasakiuri/saika-rules';
 
 import {
@@ -10,7 +11,7 @@ import type { FinalFiringTransportInput, IFinalFiringAuthorizationSource } from 
 
 /** Owns acquisition history only; Jury decisions, ordinary shots and result settlement stay independent. */
 export class FinalRecoveryFiringService {
-  private tail: Promise<void> = Promise.resolve();
+  private readonly queue = new SerialQueue();
   constructor(
     private readonly repository: IFinalFiringRepository,
     private readonly source: IFinalFiringAuthorizationSource,
@@ -64,11 +65,6 @@ export class FinalRecoveryFiringService {
     return this.require(saved.intent.id);
   }
   private serialize<T>(operation: () => Promise<T>): Promise<T> {
-    const result = this.tail.then(operation);
-    this.tail = result.then(
-      () => undefined,
-      () => undefined,
-    );
-    return result;
+    return this.queue.run(operation);
   }
 }
