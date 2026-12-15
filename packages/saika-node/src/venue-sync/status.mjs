@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
+import { runCli } from '../cli.mjs';
 import { checkLedgerFile, inspectLedger, openLedgerReader } from '../ledger-format.mjs';
 import { localLedgerPath } from '../ledger-location.mjs';
 import { validateRecord } from '../wire.mjs';
@@ -146,7 +146,7 @@ export function venueStatus(filename, { peer, after = '0', limit = '50' } = {}) 
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+runCli(import.meta.url, async () => {
   const { values } = parseArgs({
     options: {
       config: { type: 'string' },
@@ -219,4 +219,4 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   } else {
     console.log(JSON.stringify(result, null, 2));
   }
-}
+});

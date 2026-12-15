@@ -2,14 +2,13 @@
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import { open, stat } from 'node:fs/promises';
-import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { SaxesParser } from 'saxes';
 
+import { runCli } from './cli.mjs';
 import { readLocalRecord } from './office-client.mjs';
 import { ApiError, validateRecord } from './wire.mjs';
 
@@ -137,41 +136,36 @@ async function inspectFile(file, profile) {
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try {
-    const { values } = parseArgs({
-      options: { profile: { type: 'string' }, file: { type: 'string' }, watch: { type: 'boolean' } },
-    });
-    if (!values.profile || !values.file)
-      throw new Error('Specify --profile FILE and --file RESULT.xml, with optional --watch.');
-    const profile = registeredExport(parseWireJson(await readLocalRecord(values.profile)));
-    let last, lastComplete;
-    do {
-      let result = await inspectFile(values.file, profile);
-      if (result.state === 'READY') {
-        if (
-          lastComplete &&
-          (BigInt(result.version) < BigInt(lastComplete.version) ||
-            (result.version === lastComplete.version && result.documentDigest !== lastComplete.documentDigest))
-        ) {
-          result = { state: 'WAITING', code: 'EXTERNAL_RESULT_VERSION_STALE' };
-        } else {
-          lastComplete = { version: result.version, documentDigest: result.documentDigest };
-        }
+runCli(import.meta.url, async () => {
+  const { values } = parseArgs({
+    options: { profile: { type: 'string' }, file: { type: 'string' }, watch: { type: 'boolean' } },
+  });
+  if (!values.profile || !values.file)
+    throw new Error('Specify --profile FILE and --file RESULT.xml, with optional --watch.');
+  const profile = registeredExport(parseWireJson(await readLocalRecord(values.profile)));
+  let last, lastComplete;
+  do {
+    let result = await inspectFile(values.file, profile);
+    if (result.state === 'READY') {
+      if (
+        lastComplete &&
+        (BigInt(result.version) < BigInt(lastComplete.version) ||
+          (result.version === lastComplete.version && result.documentDigest !== lastComplete.documentDigest))
+      ) {
+        result = { state: 'WAITING', code: 'EXTERNAL_RESULT_VERSION_STALE' };
+      } else {
+        lastComplete = { version: result.version, documentDigest: result.documentDigest };
       }
-      if (result.state === 'WAITING' && lastComplete) result.lastComplete = lastComplete;
-      const line = JSON.stringify(result);
-      if (line !== last)
-        await new Promise((ok, bad) => process.stdout.write(line + '\n', (error) => (error ? bad(error) : ok())));
-      last = line;
-      if (!values.watch) {
-        if (result.state !== 'READY') process.exitCode = 2;
-        break;
-      }
-      await delay(1000);
-    } while (true);
-  } catch (error) {
-    console.error(error.message);
-    process.exitCode = 1;
-  }
-}
+    }
+    if (result.state === 'WAITING' && lastComplete) result.lastComplete = lastComplete;
+    const line = JSON.stringify(result);
+    if (line !== last)
+      await new Promise((ok, bad) => process.stdout.write(line + '\n', (error) => (error ? bad(error) : ok())));
+    last = line;
+    if (!values.watch) {
+      if (result.state !== 'READY') process.exitCode = 2;
+      break;
+    }
+    await delay(1000);
+  } while (true);
+});

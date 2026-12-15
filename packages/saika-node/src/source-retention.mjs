@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
 // @ts-check
-import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
+import { runCli } from './cli.mjs';
 import { inspectLedger, openLedgerReader } from './ledger-format.mjs';
 import { localLedgerPath } from './ledger-location.mjs';
 import { validateRecord } from './wire.mjs';
@@ -68,7 +67,7 @@ export function reviewSourceRetention(db, digest, retainUntil) {
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+runCli(import.meta.url, async () => {
   let db;
   try {
     const { positionals, values } = parseArgs({
@@ -89,10 +88,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       previous = current;
       await delay(500);
     }
-  } catch (error) {
-    console.error(error.message);
-    process.exitCode = 1;
   } finally {
     db?.close();
   }
-}
+});

@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: MIT
-import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
+import { runCli } from './cli.mjs';
 import { checkEnrollment, openOfficeClient, readLocalRecord } from './office-client.mjs';
 import { readOfficeCandidate } from './result-candidate-desk.mjs';
 import { validateRecord } from './wire.mjs';
@@ -85,26 +84,21 @@ export async function* publicationChecks({ reader, publication, notice, includeE
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try {
-    const { values } = parseArgs({
-      options: {
-        reader: { type: 'string' },
-        publication: { type: 'string' },
-        notice: { type: 'string' },
-        watch: { type: 'boolean' },
-      },
-    });
-    for await (const result of publicationChecks(values)) {
-      console.log(JSON.stringify(result));
-      if (!values.watch) {
-        if (result.verification === 'UNCONFIRMED') process.exitCode = 1;
-        break;
-      }
-      await delay(5000);
+runCli(import.meta.url, async () => {
+  const { values } = parseArgs({
+    options: {
+      reader: { type: 'string' },
+      publication: { type: 'string' },
+      notice: { type: 'string' },
+      watch: { type: 'boolean' },
+    },
+  });
+  for await (const result of publicationChecks(values)) {
+    console.log(JSON.stringify(result));
+    if (!values.watch) {
+      if (result.verification === 'UNCONFIRMED') process.exitCode = 1;
+      break;
     }
-  } catch (error) {
-    console.error(error.message);
-    process.exitCode = 1;
+    await delay(5000);
   }
-}
+});
