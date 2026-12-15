@@ -4,6 +4,7 @@ import {
   type FinalRecoveryEntry,
   type FinalRecoveryRemedy,
 } from './FinalRecoveryCase';
+import { finalRecoveryDecisions, is25mFinalProfile, isP25FinalEstReplacement } from './FinalRecoveryDecisions';
 
 export interface FinalRecoveryAllowanceSubject {
   readonly kind: 'ATHLETE' | 'TEAM';
@@ -31,14 +32,13 @@ export class IssfFinalRecoveryAuthorizationPolicy implements IFinalRecoveryAutho
   assertAuthorized({ recovery, entries, history, remedy, shotCount }: FinalRecoveryAuthorizationContext): void {
     if (recovery.procedureProfile === 'GENERAL') return;
     if (
-      recovery.incidentType === 'EST_FAILURE' &&
-      recovery.procedureProfile === 'PISTOL_25M_WOMEN' &&
+      isP25FinalEstReplacement(recovery) &&
       remedy === 'COMPLETE_SERIES' &&
       shotCount !== undefined &&
       shotCount !== 1
     )
       throw new Error('P25 Final EST replacement authorizes one missing shot under 6.17.1.8(b)');
-    const ruling = [...entries].reverse().find((entry) => entry.type === 'JURY_RULING')?.classification;
+    const ruling = finalRecoveryDecisions(entries).ruling?.classification;
     if (recovery.incidentType === 'INCORRECT_COMMAND' && remedy !== 'OTHER' && remedy !== 'CONTINUE') {
       if (ruling !== 'COMMAND_CONFIRMED')
         throw new Error('Confirm the incorrect command before authorizing its correction');
@@ -68,8 +68,7 @@ export class IssfFinalRecoveryAuthorizationPolicy implements IFinalRecoveryAutho
         `A confirmed ${expectedKind.toLowerCase()} identity is required before authorizing malfunction recovery`,
       );
     }
-    const is25m =
-      recovery.procedureProfile === 'PISTOL_25M_RAPID_FIRE' || recovery.procedureProfile === 'PISTOL_25M_WOMEN';
+    const is25m = is25mFinalProfile(recovery.procedureProfile);
     for (const candidate of history) {
       if (
         candidate.recovery.id === recovery.id ||
