@@ -6,7 +6,11 @@ import { CompetitionMembershipCommands } from '@/main/modules/mqtt/application/C
 import { CompetitionTimerCommands } from '@/main/modules/mqtt/application/CompetitionTimerCommands';
 import { createDirectorCommandPort } from '@/main/modules/mqtt/application/DirectorCommandPort';
 import { DirectorMqttService } from '@/main/modules/mqtt/application/DirectorMqttService';
-import type { CommandExecutionResult, DirectorLaneSnapshot } from '@/main/modules/mqtt/application/DirectorMqttTypes';
+import {
+  EMPTY_COMPETITION_LANE_DATA,
+  type CommandExecutionResult,
+  type DirectorLaneSnapshot,
+} from '@/main/modules/mqtt/application/DirectorMqttTypes';
 import { FinalCompetitionCommands } from '@/main/modules/mqtt/application/FinalCompetitionCommands';
 import type { PublishCommandOptions } from '@/main/modules/mqtt/application/MqttCommandDispatcher';
 import { QualificationRecoveryCommands } from '@/main/modules/mqtt/application/QualificationRecoveryCommands';
@@ -61,12 +65,12 @@ function lane(patch: Partial<DirectorLaneSnapshot> = {}): DirectorLaneSnapshot {
     laneAlias: 'Lane 1',
     hardware: null,
     safetyState: null,
-    competitionState: null,
-    assignment: null,
-    score: null,
+    rangeOfficerRequest: null,
+    qualificationMalfunctionSignal: null,
+    estComplaintSignal: null,
     lastRawShot: null,
-    lastCompetitionShot: null,
     lastSeenAt: NOW,
+    ...EMPTY_COMPETITION_LANE_DATA,
     ...patch,
   };
 }
