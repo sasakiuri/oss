@@ -19,6 +19,21 @@ function scopeFor(meetId) {
   return { meetId, coverage: 'MEET', eventIds: [], roundIds: [], cellIds: [], attemptIds: [] };
 }
 
+// The live inventory holds ledger rows, which have a null prototype; the signed statement holds parsed JSON.
+export function closeoutCutMatches(live, statement) {
+  // Reopening the service can change the connection status while retaining the same persisted positions.
+  const signedExchange = { ...statement.exchange },
+    currentExchange = { ...live.exchange };
+  delete signedExchange.transportState;
+  delete currentExchange.transportState;
+  return (
+    isDeepStrictEqual(currentExchange, signedExchange, { skipPrototype: true }) &&
+    ['cases', 'uploads', 'activeEvidenceHolds', 'fieldResources', 'meetCloseout'].every((k) =>
+      isDeepStrictEqual(live[k], statement[k], { skipPrototype: true }),
+    )
+  );
+}
+
 export class MeetCloseout {
   constructor(db, config) {
     this.db = db;
@@ -158,18 +173,7 @@ export class MeetCloseout {
       if (error.code?.startsWith('ERR_SQLITE')) throw error;
       throw new ApiError(409, 'MEET_CLOSEOUT_CUT_CHANGED');
     }
-    // Reopening the service can change the connection status while retaining the same persisted positions.
-    const signedExchange = { ...statement.exchange },
-      currentExchange = { ...live.exchange };
-    delete signedExchange.transportState;
-    delete currentExchange.transportState;
-    if (
-      !isDeepStrictEqual(currentExchange, signedExchange, true) ||
-      !['cases', 'uploads', 'activeEvidenceHolds', 'fieldResources', 'meetCloseout'].every((k) =>
-        isDeepStrictEqual(live[k], statement[k], true),
-      )
-    )
-      throw new ApiError(409, 'MEET_CLOSEOUT_CUT_CHANGED');
+    if (!closeoutCutMatches(live, statement)) throw new ApiError(409, 'MEET_CLOSEOUT_CUT_CHANGED');
     if (
       live.fieldResources.runsNotEnded.length ||
       live.fieldResources.claimsRequiringReview.length ||
