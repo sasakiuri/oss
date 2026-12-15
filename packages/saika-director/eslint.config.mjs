@@ -18,7 +18,19 @@ const moduleBarrels = {
   message: 'Import from module barrel export instead (e.g., @/main/modules/championship).',
 };
 
+const moduleInternals = {
+  group: ['@/main/modules/*/*', '@/main/modules/*/**'],
+  message:
+    'Import from module barrel export instead (e.g., @/main/modules/championship). Internal module files should not be accessed directly from outside the module.',
+};
+
 const infraComposers = ['src/main/composition/**/*.ts', 'src/main/main.ts'];
+const featureCore = ['src/main/modules/*/application/**/*.ts', 'src/main/modules/*/domain/**/*.ts'];
+const storageMessage = 'Feature application and domain code reaches files and databases through ports in infra/.';
+const storageModules = ['better-sqlite3', 'fs', 'node:fs', 'fs/promises', 'node:fs/promises'].map((name) => ({
+  name,
+  message: storageMessage,
+}));
 const rendererFromMain = {
   group: ['@/renderer/*', '@/renderer/**'],
   message: 'Main process must not import from renderer.',
@@ -55,7 +67,8 @@ export default [
   },
 
   // Main-process modules use public module exports and cannot import renderer code. Module barrels export no
-  // infra/ adapters: the composition root and the startup entry import those by path.
+  // infra/ adapters: the composition root and the startup entry import those by path. Feature application and
+  // domain code also leaves files and SQLite to infra/ adapters.
   {
     files: ['src/main/**/*.{ts,tsx}'],
     ignores: [...infraComposers],
@@ -63,14 +76,19 @@ export default [
       'no-restricted-imports': [
         'error',
         {
-          patterns: [
-            rendererFromMain,
-            {
-              group: ['@/main/modules/*/*', '@/main/modules/*/**'],
-              message:
-                'Import from module barrel export instead (e.g., @/main/modules/championship). Internal module files should not be accessed directly from outside the module.',
-            },
-          ],
+          patterns: [rendererFromMain, moduleInternals],
+        },
+      ],
+    },
+  },
+  {
+    files: featureCore,
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: storageModules,
+          patterns: [rendererFromMain, moduleInternals],
         },
       ],
     },

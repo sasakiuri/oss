@@ -5,8 +5,8 @@ import { boardContract } from '@/shared/ipc/contracts';
 
 import { GetEventByIdToken } from '@/main/modules/championship';
 
-import { registeredSpectatorClock } from './application/registeredSpectatorClock';
 import { buildLiveRanking } from './application/buildLiveRanking';
+import { NodeSpectatorClockReader } from './infra/NodeSpectatorClockReader';
 
 export const boardModule = defineModule({
   name: 'board',
@@ -15,7 +15,8 @@ export const boardModule = defineModule({
     const { queryBus, ipcRouter, windowManager } = ctx;
 
     const { spectatorClockProfile } = ctx.runtimeOptions;
-    let spectatorClock: ReturnType<typeof registeredSpectatorClock> | undefined;
+    // Opened with the first ranking board, so a bad profile fails that board and not startup.
+    let spectatorClock: NodeSpectatorClockReader | undefined;
 
     // === IPC Registration ===
     ipcRouter.register(boardContract, {
@@ -30,7 +31,7 @@ export const boardModule = defineModule({
         }),
       openRankingBoard: async () => {
         if (spectatorClockProfile !== undefined && !spectatorClock) {
-          spectatorClock = registeredSpectatorClock(spectatorClockProfile);
+          spectatorClock = NodeSpectatorClockReader.open(spectatorClockProfile);
         }
         return windowManager.createBoardWindow({
           type: 'ranking-board',
