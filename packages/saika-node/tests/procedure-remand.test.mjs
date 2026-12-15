@@ -440,7 +440,7 @@ test('the merits panel remits only on a frozen remand order and reserves the reh
   );
 });
 
-test('the remand owner applies the order, the served appeal stays decided and the rehearing excludes its makers', (t) => {
+test('the remand owner applies the order, the served appeal closes and the rehearing excludes its makers', (t) => {
   const world = remandOffice(t);
   const { office, appealId, members, others, judge, rehearingId } = world;
   const admitted = handOff(world);
@@ -482,16 +482,17 @@ test('the remand owner applies the order, the served appeal stays decided and th
   office.serve(owner, members[0], decision);
   assert.equal(office.read(owner, 'decision-status', decision.decisionId).noticeState, 'RECIPIENTS_CONFIRMED');
 
-  // Current behavior (audit-NP B1, owner decision #13 changes it): the applied and served remand is not offered
-  // closure, and closing the appeal case is refused by the appeal gate before the closure checks.
+  // The served and applied remand closes the appeal case at the revision its application recorded.
   const desk = office.desk(owner, appealId).deskActions;
   assert.equal(desk.decisionEffectStatus, 'APPLIED');
   assert.equal(desk.noticeState, 'RECIPIENTS_CONFIRMED');
-  assert.equal(desk.canCloseResolved, undefined);
-  assert.deepEqual(office.refusal(owner, 'CloseProcedureCase', office.closePayload(owner, appealId), appealId), {
-    status: 409,
-    code: 'APPEAL_ADMISSIBILITY_REVIEW_REQUIRED',
-  });
+  assert.equal(desk.canCloseResolved, true);
+  assert.equal(desk.applicationBarrierId, decision.decisionId);
+  office.submit(owner, 'CloseProcedureCase', office.closePayload(owner, appealId), appealId);
+  const closed = office.caseOf(appealId);
+  assert.equal(closed.lifecycle, 'CLOSED');
+  assert.equal(closed.closureRecord.closure, 'RESOLVED');
+  assert.deepEqual(closed.closureRecord.applicationReceiptIds, [applied.id]);
 
   // The released order admits the rehearing filing, routed only to the reserved rehearing policy.
   office.submit(

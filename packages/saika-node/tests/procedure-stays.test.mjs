@@ -148,7 +148,7 @@ test('a stay order is checked against its appeal, source revision and adopted st
   });
 });
 
-test('a lifted stay releases the outcome, and both orders remain decided after service', (t) => {
+test('a lifted stay releases the outcome, and each order closes its case after service', (t) => {
   const world = stayOffice(t);
   const { office, judge, original, originalId, appealId } = world;
   const [first, second] = original.proposal.effects;
@@ -189,19 +189,25 @@ test('a lifted stay releases the outcome, and both orders remain decided after s
   assert.equal(source.statusRevision, '3');
   assert.deepEqual(source.stayedEffectIds, [second.effectId]);
 
-  // Each order is served on its own case. Neither case is offered closure, and closing one is refused.
+  // Each order is served on its own case, which then closes like other decided cases.
   for (const [caseId, decision] of [
     [stay.caseId, order],
     [lift.caseId, release],
   ]) {
-    office.serve(lift.official, judge, decision);
-    const desk = office.desk(lift.official, caseId).deskActions;
-    assert.equal(desk.decisionEffectStatus, 'APPLIED');
-    assert.equal(desk.noticeState, 'RECIPIENTS_CONFIRMED');
-    assert.equal(desk.canCloseResolved, undefined);
     assert.deepEqual(
       office.refusal(lift.official, 'CloseProcedureCase', office.closePayload(lift.official, caseId), caseId),
       { status: 409, code: 'CLOSURE_OBLIGATIONS_PENDING' },
     );
+    office.serve(lift.official, judge, decision);
+    const desk = office.desk(lift.official, caseId).deskActions;
+    assert.equal(desk.decisionEffectStatus, 'APPLIED');
+    assert.equal(desk.noticeState, 'RECIPIENTS_CONFIRMED');
+    assert.equal(desk.canCloseResolved, true);
+    office.submit(lift.official, 'CloseProcedureCase', office.closePayload(lift.official, caseId), caseId);
+    assert.equal(office.caseOf(caseId).closureRecord.closure, 'RESOLVED');
   }
+  // The original decision keeps the remaining stay.
+  assert.deepEqual(office.read(lift.official, 'decision-status', original.decisionId).stayedEffectIds, [
+    second.effectId,
+  ]);
 });

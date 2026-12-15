@@ -113,6 +113,7 @@ export function canCloseDecidedCase({ current, decision, status, outbox, bundle,
     return false;
   const { proposal } = decision;
   const issuedRevision = BigInt(proposal.expectedCaseRevision) + 1n;
+  const entry = decisionEffect(proposal);
   if (decisionClosure(decision) === 'INADMISSIBLE') {
     const [effect] = proposal.effects;
     return (
@@ -131,8 +132,8 @@ export function canCloseDecidedCase({ current, decision, status, outbox, bundle,
   }
   return (
     current.admissibility === 'ADMISSIBLE' &&
-    current.caseRevision === String(issuedRevision) &&
-    !!decisionEffect(proposal).closable({ current, decision, outbox, venueResults })
+    current.caseRevision === String(issuedRevision + (entry.appliedRevisions ?? 0n)) &&
+    !!entry.closable({ current, decision, outbox, venueResults })
   );
 }
 
