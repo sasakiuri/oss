@@ -4,7 +4,7 @@ import { ISSF_2026_RULE_PACKS, JRSF_2026_RULE_PACKS, RulePackRegistry } from '@s
 import { app } from 'electron';
 import { UpdaterService } from '@sasakiuri/saika-updater/main';
 import { registerUpdater } from '@/main/infrastructure/updater/registerUpdater';
-import { eventsContract } from '@/shared/ipc/contracts';
+import { rendererEventSender } from '@/main/shared-infra/ipc/rendererEvents';
 
 import { AppConfigService } from '@/main/infrastructure/config/AppConfigService';
 import { DatabaseManager } from '@/main/infrastructure/database/DatabaseManager';
@@ -167,6 +167,7 @@ export function createApp(
 
   // Window Manager
   const windowManager = new WindowManager(preloadPath, join(dirname(preloadPath), '../renderer'));
+  const sendRendererEvent = rendererEventSender(windowManager);
 
   // CQRS
   const commandBus = new CommandBus();
@@ -230,7 +231,7 @@ export function createApp(
     resultPublicationPolicyResolver,
   } = createPublicationServices({
     bookPublicationChanged: (championshipId, bookId) =>
-      windowManager.broadcast(eventsContract.channels.resultsBookPublicationChanged, { championshipId, bookId }),
+      sendRendererEvent('resultsBookPublicationChanged', { championshipId, bookId }),
     resultVerificationRepository,
     queryBus,
     qualificationResultsReader,
@@ -264,7 +265,7 @@ export function createApp(
     autoInstallOnAppQuit: false,
     beforeInstall: updateLifecycle.beforeInstall,
     onStateChange: (state) => {
-      windowManager.broadcast(eventsContract.channels.appUpdateStateChanged, state);
+      sendRendererEvent('appUpdateStateChanged', state);
       if (state.status === 'error') updateLifecycle.onInstallError(state.errorMessage ?? 'Unknown update error');
     },
     log: (level, message, details) => logger[level](message, details),

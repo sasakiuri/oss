@@ -6,7 +6,7 @@ import { GetAllLaneControlsHandler } from './application/queries/GetAllLaneContr
 import { GetAllLanesHandler } from './application/queries/GetAllLanesHandler';
 
 // IPC Contracts
-import { laneControlContract, eventsContract } from '@/shared/ipc/contracts';
+import { laneControlContract } from '@/shared/ipc/contracts';
 
 // Event listeners and forwarding
 import { LaneConnectedHandler } from './application/LaneConnectedHandler';
@@ -49,7 +49,7 @@ export const laneControlModule = defineModule({
         },
         {
           eventType: 'LaneTimerTick',
-          channel: eventsContract.channels.laneTimerTick,
+          event: 'laneTimerTick',
           extractPayload: (e) => ({
             laneId: e.laneId,
             remainingTime: e.remainingTime,
@@ -58,7 +58,7 @@ export const laneControlModule = defineModule({
         },
         {
           eventType: 'LaneTimerExpired',
-          channel: eventsContract.channels.laneTimerExpired,
+          event: 'laneTimerExpired',
           extractPayload: (e) => ({
             laneId: e.laneId,
             phase: e.phase,
