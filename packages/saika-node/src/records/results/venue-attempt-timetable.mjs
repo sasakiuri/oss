@@ -6,6 +6,7 @@ import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { containsScope } from '../../procedure-validation.mjs';
 import { validateRecord } from '../../wire.mjs';
 import { filedReceipt } from '../cases/case-receipts.mjs';
+import { wireDocumentBytes } from '../evidence/blob-store.mjs';
 import { reviewFiledTimetable } from '../procedures/filed-timetable.mjs';
 
 export function readAttemptTimetable(db, blobs, config, register) {
@@ -19,9 +20,10 @@ export function readAttemptTimetable(db, blobs, config, register) {
     !receipt.evidenceRefs.some((ref) => ref.kind === 'DOCUMENT' && ref.digest === documentDigest)
   )
     throw new Error('The attempt timetable needs its original schedule filing and scope.');
-  const exhibit = blobs.content(workspaceId, filed.owner, documentDigest, receipt.scope, 'application/json');
-  if (exhibit.size > 262144) throw new Error('The attempt timetable exceeds the wire document limit.');
-  const bytes = Buffer.concat([...exhibit.chunks]);
+  const bytes = wireDocumentBytes(
+    blobs.content(workspaceId, filed.owner, documentDigest, receipt.scope, 'application/json'),
+  );
+  if (!bytes) throw new Error('The attempt timetable exceeds the wire document limit.');
   if ('sha256:' + createHash('sha256').update(bytes).digest('hex') !== documentDigest)
     throw new Error('The stored attempt timetable differs from the filed document.');
   const timetable = parseWireJson(bytes);

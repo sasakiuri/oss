@@ -8,6 +8,7 @@ import { containsScope } from '../../procedure-validation.mjs';
 import { ApiError, validateRecord } from '../../wire.mjs';
 import { citedAtFreeze } from '../cases/case-entries.mjs';
 import { filedReceipt } from '../cases/case-receipts.mjs';
+import { wireDocumentBytes } from '../evidence/blob-store.mjs';
 
 function mismatch() {
   return new ApiError(409, 'ENTRY_CATEGORY_SOURCE_MISMATCH');
@@ -50,11 +51,11 @@ export function readEntryCategoryCorrection(db, blobs, workspace, proposal, poli
       !citedAtFreeze(db, workspace, current, proposal, hash)
     )
       throw mismatch();
-    const content = blobs.content(workspace, source.owner, hash, current.scope);
-    if (content.size > 256 * 1024) throw new ApiError(409, 'ENTRY_CATEGORY_DOCUMENT_REQUIRES_MANUAL_REVIEW');
+    const bytes = wireDocumentBytes(blobs.content(workspace, source.owner, hash, current.scope));
+    if (!bytes) throw new ApiError(409, 'ENTRY_CATEGORY_DOCUMENT_REQUIRES_MANUAL_REVIEW');
     let edition;
     try {
-      edition = validateRecord('FiledEntryCategory', parseWireJson(Buffer.concat([...content.chunks])));
+      edition = validateRecord('FiledEntryCategory', parseWireJson(bytes));
     } catch {
       throw mismatch();
     }

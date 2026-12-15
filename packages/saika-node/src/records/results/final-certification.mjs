@@ -16,6 +16,7 @@ import {
 import { publicationStatusResponse } from '../../publication-source.mjs';
 import { ApiError, resourceRef, validateRecord } from '../../wire.mjs';
 import { currentAuthorityRecord } from '../authority/authority-records.mjs';
+import { wireDocumentBytes } from '../evidence/blob-store.mjs';
 
 import { postingForCertification, recordPublicationPosting } from './publication-posting.mjs';
 import { checkResultCases, reviewCases } from './result-case-review.mjs';
@@ -280,9 +281,10 @@ export class FinalCertification {
         pin.evidenceRefs.some((ref) => ref.digest === upload.digest),
       'CERTIFICATION_EVIDENCE_REQUIRED',
     );
-    const file = this.#inputs.blobs.content(workspaceId, principalId, upload.digest, scope, mediaType);
-    check(file.size <= 262144, 'CERTIFICATION_EVIDENCE_INVALID');
-    const bytes = Buffer.concat([...file.chunks]);
+    const bytes = wireDocumentBytes(
+      this.#inputs.blobs.content(workspaceId, principalId, upload.digest, scope, mediaType),
+    );
+    check(bytes, 'CERTIFICATION_EVIDENCE_INVALID');
     check('sha256:' + createHash('sha256').update(bytes).digest('hex') === upload.digest, 'STORAGE_FAULT', 503);
     let statement;
     try {

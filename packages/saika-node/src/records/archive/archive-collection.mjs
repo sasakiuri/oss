@@ -4,17 +4,12 @@ import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { hasTable } from '../../ledger/ledger-transaction.mjs';
 import { authorityPayloadDigest } from '../../procedure-validation.mjs';
 import { validateRecord } from '../../wire.mjs';
-import { BlobStore } from '../evidence/blob-store.mjs';
+import { BlobStore, wireDocumentBytes } from '../evidence/blob-store.mjs';
 
 import { archiveRecoveryRequest } from './archive-sequence-ranges.mjs';
 
 const planType = 'application/vnd.saika.collection-plan+json';
 const recordType = 'application/vnd.saika.capture-record+json';
-
-function documentBytes(blobs, workspaceId, owner, digest, scope, type) {
-  const file = blobs.content(workspaceId, owner, digest, scope, type);
-  return file.size <= 262144 ? Buffer.concat([...file.chunks]) : null;
-}
 
 /** Resolves the immutable filing and validates its original collection plan. */
 export function readCollectionPlan(db, { workspaceId, meetId }, { caseId, planDigest }) {
@@ -30,7 +25,7 @@ export function readCollectionPlan(db, { workspaceId, meetId }, { caseId, planDi
   if (!original.evidenceRefs.some((ref) => ref.kind === 'DOCUMENT' && ref.digest === planDigest))
     throw new Error('The selected plan is not part of the original filing');
   const blobs = new BlobStore(db, { readOnly: true });
-  const bytes = documentBytes(blobs, workspaceId, receipt.owner, planDigest, original.scope, planType);
+  const bytes = wireDocumentBytes(blobs.content(workspaceId, receipt.owner, planDigest, original.scope, planType));
   if (!bytes) throw new Error('Filed collection plan exceeds the wire record size limit');
   const plan = parseWireJson(bytes);
   validateRecord('Id', plan.planId);
@@ -105,7 +100,7 @@ export function readFiledCollection(db, identity, filing, afterOrder) {
     const { recordDigest } = row;
     let bytes;
     try {
-      bytes = documentBytes(blobs, workspaceId, row.owner, recordDigest, scope, recordType);
+      bytes = wireDocumentBytes(blobs.content(workspaceId, row.owner, recordDigest, scope, recordType));
     } catch (error) {
       if (error.code === 'NOT_FOUND') continue;
       throw error;

@@ -5,7 +5,7 @@ import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { hasTable } from '../../ledger/ledger-transaction.mjs';
 import { validateRecord } from '../../wire.mjs';
 import { filedReceipt } from '../cases/case-receipts.mjs';
-import { BlobStore, verifiedOriginals } from '../evidence/blob-store.mjs';
+import { BlobStore, verifiedOriginals, wireDocumentBytes } from '../evidence/blob-store.mjs';
 
 const mediaType = 'application/vnd.saika.assessment-paper+json';
 
@@ -35,9 +35,9 @@ export function readAssessmentPapers(db, { workspaceId, meetId }, { caseId, subj
     const documents = new Set(refs.filter((ref) => ref.kind === 'DOCUMENT').map((ref) => ref.digest));
     for (const digest of documents) {
       if (!verified(workspaceId, owner, digest, mediaType)) continue;
-      const file = blobs.content(workspaceId, owner, digest, original.scope, mediaType);
-      if (file.size > 256 * 1024) throw new Error('Filed assessment exceeds the wire record size limit');
-      const paper = validateRecord('FiledAssessmentPaper', parseWireJson(Buffer.concat([...file.chunks])));
+      const bytes = wireDocumentBytes(blobs.content(workspaceId, owner, digest, original.scope, mediaType));
+      if (!bytes) throw new Error('Filed assessment exceeds the wire record size limit');
+      const paper = validateRecord('FiledAssessmentPaper', parseWireJson(bytes));
       if (paper.subjectDigest !== subjectDigest) continue;
       if (paper.sourceDigest === digest || !documents.has(paper.sourceDigest))
         throw new Error('Assessment requires its original evidence in the same filing');

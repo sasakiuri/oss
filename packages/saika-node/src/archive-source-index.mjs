@@ -5,6 +5,7 @@ import { setImmediate } from 'node:timers/promises';
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { authorityPayloadDigest } from './procedure-validation.mjs';
+import { wireDocumentBytes } from './records/evidence/blob-store.mjs';
 import { ApiError, validateRecord } from './wire.mjs';
 
 const mediaType = 'application/vnd.saika.archived-record-index+json';
@@ -27,8 +28,8 @@ function filedSourceIndex(blobs, workspace, owner, scope, refs = []) {
 
 function readIndex(venues, source, workspaceId, venueId, scope, originalDigest) {
   const { file, indexDigest } = source;
-  if (file.size > 262144) throw new ApiError(422, 'ARCHIVE_SOURCE_INDEX_TOO_LARGE');
-  const bytes = Buffer.concat([...file.chunks]);
+  const bytes = wireDocumentBytes(file);
+  if (!bytes) throw new ApiError(422, 'ARCHIVE_SOURCE_INDEX_TOO_LARGE');
   if ('sha256:' + createHash('sha256').update(bytes).digest('hex') !== indexDigest)
     throw new ApiError(503, 'STORAGE_FAULT');
   const index = validateRecord('ArchivedSourceIndex', parseWireJson(bytes));

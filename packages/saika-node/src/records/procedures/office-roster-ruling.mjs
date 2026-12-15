@@ -12,7 +12,7 @@ import { readArchivedIssuedDecision } from '../archive/archive-issued-decision.m
 import { citedAtFreeze } from '../cases/case-entries.mjs';
 import { filedReceipt } from '../cases/case-receipts.mjs';
 import { isApplied, isServed, isUnstayed } from '../cases/procedure-records.mjs';
-import { BlobStore } from '../evidence/blob-store.mjs';
+import { BlobStore, wireDocumentBytes } from '../evidence/blob-store.mjs';
 
 import { fixedFilingTime } from './utc-instant.mjs';
 
@@ -22,10 +22,11 @@ function sourceMismatch() {
 
 function readRosterDocument(change, content) {
   // Director exports one registration amendment as a local JSON document.
-  if (content.size > 256 * 1024) throw new ApiError(409, 'ROSTER_DOCUMENT_REQUIRES_MANUAL_REVIEW');
+  const bytes = wireDocumentBytes(content);
+  if (!bytes) throw new ApiError(409, 'ROSTER_DOCUMENT_REQUIRES_MANUAL_REVIEW');
   let document;
   try {
-    document = parseWireJson(Buffer.concat([...content.chunks]));
+    document = parseWireJson(bytes);
   } catch {
     throw sourceMismatch();
   }
