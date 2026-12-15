@@ -21,5 +21,6 @@ export interface IFinalFiringRepository {
   create(record: FinalFiringRecord): void;
   find(id: string): FinalFiringRecord | null;
   list(caseId: string): FinalFiringRecord[];
+  /** Stores the run's next Lane evidence; the caller decides with addsFiringEvidence whether it adds anything. */
   appendEvidence(id: string, evidence: MalfunctionFiringEvidencePayload): void;
 }

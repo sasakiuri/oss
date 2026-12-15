@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FinalRecoveryCase, FinalRecoveryEntry, type IFinalRecoveryRepository } from '@/main/modules/final-recoveries';
 import { AuthorizedFinalFiringSource } from '@/main/modules/final-recovery-firing/application/AuthorizedFinalFiringSource';
 import { FinalRecoveryFiringService } from '@/main/modules/final-recovery-firing/application/FinalRecoveryFiringService';
+import { addsFiringEvidence } from '@/main/modules/final-recovery-firing/domain/FinalFiringEvidence';
 import type { FinalFiringIntent } from '@/main/modules/final-recovery-firing/domain/IFinalFiringRepository';
 import type { IFinalFiringAuthorizationSource } from '@/main/modules/final-recovery-firing/domain/IFinalFiringTransport';
 import { SqliteFinalFiringRepository } from '@/main/modules/final-recovery-firing/infra/SqliteFinalFiringRepository';
@@ -186,5 +187,27 @@ describe('Final recovery firing', () => {
       FinalRecoveryEntry.create({ caseId: value.id, type: 'VOID', statement: 'Wrong case', officialName: 'Jury' }),
     );
     expect(() => source.assertAuthorized(intent)).toThrow(/current Jury/);
+  });
+
+  it('adds Lane evidence only when it extends the run without rewriting it', () => {
+    const shot = (shotId: string) =>
+      ({
+        shotId,
+        firedAt: '2026-09-07T00:00:20Z',
+        scoreX10: 100,
+        eligible: true,
+      }) as unknown as MalfunctionFiringEvidencePayload['shots'][number];
+    const running = { ...evidence('RUNNING'), shots: [shot('a')] };
+
+    expect(addsFiringEvidence(null, evidence('RUNNING'))).toBe(true);
+    expect(addsFiringEvidence(running, { ...running, shots: [shot('a')] })).toBe(false);
+    expect(addsFiringEvidence(running, { ...running, shots: [shot('a'), shot('b')] })).toBe(true);
+    expect(addsFiringEvidence(running, { ...evidence('COMPLETED'), shots: [shot('a')] })).toBe(true);
+    expect(() => addsFiringEvidence(running, { ...running, shots: [shot('b')] })).toThrow(
+      'Lane evidence cannot remove or rewrite captured recovery shots',
+    );
+    expect(() => addsFiringEvidence(evidence('COMPLETED'), evidence('RUNNING'))).toThrow(
+      'Lane evidence cannot reopen or change a terminal firing status',
+    );
   });
 });
