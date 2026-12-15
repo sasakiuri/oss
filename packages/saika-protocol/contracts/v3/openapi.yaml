@@ -291,6 +291,78 @@ paths:
         '422': *id009
         '429': *id010
         '503': *id011
+  /resources/cases/{id}/recording-clock:
+    get:
+      operationId: getCaseRecordingClock
+      summary: Read the filing clerk's recorded receipt clock, or compare it with a later receipt
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      - name: until
+        in: query
+        required: false
+        description: A later receipt by the same clerk. Supply together with maxDriftMs, or omit both.
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      - name: maxDriftMs
+        in: query
+        required: false
+        description: The allowed clock drift in milliseconds between the two receipts. Supply together with until.
+        schema:
+          $ref: ./wire.schema.json#/$defs/Counter
+      responses:
+        '200':
+          description: The receipt's recording clock, or the assessed interval when until and maxDriftMs are supplied.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: ./wire.schema.json#/$defs/ReceiptRecordingClock
+                - $ref: ./wire.schema.json#/$defs/ReceiptClockInterval
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /resources/cases/{id}/roster-ruling:
+    get:
+      operationId: getCaseRosterRuling
+      summary: Read the served office ruling on the team roster filed with this eligibility receipt
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: The filing clerk's receipt of the ruling on the filed roster, or null while no ruling is filed.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - type: 'null'
+                - $ref: ./wire.schema.json#/$defs/FiledRosterRulingReceipt
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
   /resources/panels/{id}:
     get:
       operationId: getResourcesPanelsByid
@@ -1704,6 +1776,53 @@ paths:
             application/json:
               schema:
                 $ref: ./wire.schema.json#/$defs/LedgerOutcome
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '410': *id006
+        '412': *id007
+        '413': *id008
+        '422': *id009
+        '429': *id010
+        '503': *id011
+  /resources/ledger-outcomes/{id}/recovery-request:
+    get:
+      operationId: getCaptureSealRecoveryRequest
+      summary: Read the retransmission request for a sealed capture segment
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The seal ID of the submitter's capture seal.
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
+      responses:
+        '200':
+          description: The sequence ranges of the sealed segment that this office has not yet received from the registered source.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sealId, segmentId, streamId, sourceInstanceId, sourceGeneration, state, missingRanges]
+                additionalProperties: false
+                properties:
+                  sealId: { $ref: './wire.schema.json#/$defs/Id' }
+                  segmentId: { $ref: './wire.schema.json#/$defs/Id' }
+                  streamId: { $ref: './wire.schema.json#/$defs/Id' }
+                  sourceInstanceId: { $ref: './wire.schema.json#/$defs/Id' }
+                  sourceGeneration: { $ref: './wire.schema.json#/$defs/Id' }
+                  state: { enum: [COMPLETE, RETRANSMISSION_REQUESTED, REVIEW_REQUIRED] }
+                  missingRanges:
+                    type: array
+                    items:
+                      type: object
+                      required: [firstSeq, finalSeq]
+                      additionalProperties: false
+                      properties:
+                        firstSeq: { $ref: './wire.schema.json#/$defs/PositiveCounter' }
+                        finalSeq: { $ref: './wire.schema.json#/$defs/PositiveCounter' }
         '400': *id001
         '401': *id002
         '403': *id003
