@@ -83,4 +83,29 @@ describe('MixedTeamTimeoutService', () => {
       }),
     ).rejects.toThrow('completed Final round');
   });
+
+  it('starts a timeout only after shots 5, 10, 15 and each of shots 16 to 24', async () => {
+    const accepted: number[] = [];
+    for (let afterShot = 1; afterShot <= 24; afterShot += 1) {
+      const service = new MixedTeamTimeoutService(new MemoryRepository(), () => now);
+      const started = await service
+        .start({
+          competitionId,
+          requestingTeamId: 'USA-A',
+          courtesyTeamIds: [],
+          requestedByRole: 'COACH',
+          requestedByName: 'Coach',
+          afterShot,
+          officialName: 'Jury',
+          statement: 'Timeout',
+        })
+        .then(
+          () => true,
+          () => false,
+        );
+      if (started) accepted.push(afterShot);
+    }
+
+    expect(accepted).toEqual([5, 10, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]);
+  });
 });
