@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: MIT
+import type { RulePackRegistry } from '@sasakiuri/saika-rules';
 import { BackupCaptureReadinessService } from '@/main/modules/backup-capture-readiness';
 import { SqliteBackupCaptureReadinessSettingsRepository } from '@/main/modules/backup-capture-readiness/infra/SqliteBackupCaptureReadinessSettingsRepository';
 import { EstBackupResultCheckService } from '@/main/modules/est-backup-verification';
-import { SqliteEstBackupVerificationRepository } from '@/main/modules/est-backup-verification/infra/SqliteEstBackupVerificationRepository';
 import { EstInspectionStartService } from '@/main/modules/est-championship-inspections';
 import { SqliteEstChampionshipInspectionRepository } from '@/main/modules/est-championship-inspections/infra/SqliteEstChampionshipInspectionRepository';
 import { SqliteEstInspectionStartSettingsRepository } from '@/main/modules/est-championship-inspections/infra/SqliteEstInspectionStartSettingsRepository';
 import { FinalRecoveryPublicationBlocker } from '@/main/modules/final-recoveries';
-import { SqliteFinalRecoveryRepository } from '@/main/modules/final-recoveries/infra/SqliteFinalRecoveryRepository';
 import { IncidentReportPublicationBlocker } from '@/main/modules/incident-reports';
 import { IrregularShotPublicationBlocker } from '@/main/modules/irregular-shot-cases';
 import { ObservationReviewPublicationBlocker } from '@/main/modules/observation-reviews';
@@ -15,11 +14,8 @@ import { EquipmentControlPublicationBlocker } from '@/main/modules/post-competit
 import { SqlitePostCompetitionEquipmentCheckRepository } from '@/main/modules/post-competition-equipment-control/infra/SqlitePostCompetitionEquipmentCheckRepository';
 import { StoredEquipmentControlPublicationSource } from '@/main/modules/post-competition-equipment-control/infra/StoredEquipmentControlPublicationSource';
 import { ProtestPublicationBlocker } from '@/main/modules/protests';
-import { SqliteProtestRepository } from '@/main/modules/protests/infra/SqliteProtestRepository';
-import { SqliteResultCompetitionScope } from '@/main/modules/results/infra/SqliteResultCompetitionScope';
 import { PolicyBoundVerificationSource } from '@/main/modules/publication-review-policies';
 import { QualificationMalfunctionPublicationBlocker } from '@/main/modules/qualification-malfunctions';
-import { SqliteQualificationMalfunctionRepository } from '@/main/modules/qualification-malfunctions/infra/SqliteQualificationMalfunctionRepository';
 import { RelayReadinessService } from '@/main/modules/relay-readiness';
 import { SqliteRelayReadinessRepository } from '@/main/modules/relay-readiness/infra/SqliteRelayReadinessRepository';
 import { SqliteRelayStartSettingsRepository } from '@/main/modules/relay-readiness/infra/SqliteRelayStartSettingsRepository';
@@ -36,40 +32,45 @@ import { ResultsBookService } from '@/main/modules/results-books';
 import { ElectronResultsBookDocumentExporter } from '@/main/modules/results-books/infra/ElectronResultsBookDocumentExporter';
 import { QualificationTeamRecordCandidateSource } from '@/main/modules/results-books/infra/QualificationTeamRecordCandidateSource';
 import { ResultWorkflowOfficialRevisionSource } from '@/main/modules/results-books/infra/ResultWorkflowOfficialRevisionSource';
-import { SqliteResultsBookRepository } from '@/main/modules/results-books/infra/SqliteResultsBookRepository';
 import { SqliteResultsBookSource } from '@/main/modules/results-books/infra/SqliteResultsBookSource';
 import { VerifiedResultsBookResultSnapshotSource } from '@/main/modules/results-books/infra/VerifiedResultsBookResultSnapshotSource';
-import type { ServiceRegistry } from '@/main/shared-infra/module/ModuleDefinition';
+import type { ServiceRegistry } from '@/main/composition/ServiceRegistry';
 import { CompetitionStartReadiness } from '@/main/shared-infra/operations/CompetitionStartReadiness';
 import type { BackupServices } from './createBackupServices';
 import type { CompetitionServices } from './createCompetitionServices';
 import type { EvidenceServices } from './createEvidenceServices';
+import type { ScoringServices } from './createScoringServices';
 import type { OperatorServices } from './createOperatorServices';
 
 type PublicationServicesDependencies = {
   bookPublicationChanged: (championshipId: string, bookId: string) => void;
-} & Pick<
-  ServiceRegistry,
-  | 'resultVerificationRepository'
-  | 'queryBus'
-  | 'qualificationResultsReader'
-  | 'competitionTypeRegistry'
-  | 'estBackupVerificationService'
-  | 'database'
-  | 'estBackupCaptureService'
-  | 'observationReviewService'
-  | 'irregularShotCaseRepository'
-  | 'rangeIncidentReportRepository'
-  | 'scoringDecisionRepository'
-  | 'resultPublicationRepository'
-  | 'teamResultsService'
-  | 'rulePackRegistry'
-> &
-  Pick<BackupServices, 'finalVerificationSource'> &
-  Pick<OperatorServices, 'publicationReviewPolicies' | 'officialSigningPolicy' | 'policyEvents'> &
+  rulePackRegistry: RulePackRegistry;
+} & Pick<ServiceRegistry, 'queryBus' | 'competitionTypeRegistry' | 'database'> &
+  Pick<ScoringServices, 'qualificationResultsReader' | 'observationReviewService' | 'teamResultsService'> &
+  Pick<
+    BackupServices,
+    | 'finalVerificationSource'
+    | 'estBackupVerificationService'
+    | 'estBackupCaptureService'
+    | 'estBackupVerificationRepository'
+  > &
+  Pick<OperatorServices, 'publicationReviewPolicyService' | 'officialSigningPolicy'> &
   Pick<
     CompetitionServices,
-    'athleteSanctionRepository' | 'athleteEntryReferenceSource' | 'finalResultDeclarationRepository'
+    | 'resultVerificationRepository'
+    | 'irregularShotCaseRepository'
+    | 'rangeIncidentReportRepository'
+    | 'scoringDecisionRepository'
+    | 'resultPublicationRepository'
+    | 'athleteSanctionRepository'
+    | 'athleteEntryReferenceSource'
+    | 'finalResultDeclarationRepository'
+    | 'eventRepository'
+    | 'resultCompetitionScope'
+    | 'protestRepository'
+    | 'qualificationMalfunctionRepository'
+    | 'finalRecoveryRepository'
+    | 'resultsBookRepository'
   > &
   Pick<EvidenceServices, 'archiveFileGateway'>;
 
@@ -82,11 +83,12 @@ export function createPublicationServices({
   competitionTypeRegistry,
   estBackupVerificationService,
   finalVerificationSource,
-  publicationReviewPolicies,
+  publicationReviewPolicyService: publicationReviewPolicies,
   officialSigningPolicy,
   database,
   estBackupCaptureService,
-  policyEvents,
+  estBackupVerificationRepository,
+  eventRepository: policyEvents,
   observationReviewService,
   athleteSanctionRepository,
   athleteEntryReferenceSource,
@@ -98,8 +100,12 @@ export function createPublicationServices({
   teamResultsService,
   archiveFileGateway,
   rulePackRegistry,
+  resultCompetitionScope,
+  protestRepository,
+  qualificationMalfunctionRepository,
+  finalRecoveryRepository,
+  resultsBookRepository,
 }: PublicationServicesDependencies) {
-  const resultCompetitionScope = new SqliteResultCompetitionScope(database);
   const resultVerificationService = new ResultVerificationService(
     resultVerificationRepository,
     new ResultVerificationSourceRegistry(
@@ -121,7 +127,7 @@ export function createPublicationServices({
     officialSigningPolicy,
   );
   const estBackupResultCheckService = new EstBackupResultCheckService(
-    new SqliteEstBackupVerificationRepository(database),
+    estBackupVerificationRepository,
     resultVerificationService,
   );
   const relayReadinessService = new RelayReadinessService(
@@ -132,7 +138,7 @@ export function createPublicationServices({
     new SqliteEstInspectionStartSettingsRepository(database),
     new SqliteEstChampionshipInspectionRepository(database),
   );
-  const backupCaptureReadiness = new BackupCaptureReadinessService(
+  const backupCaptureReadinessService = new BackupCaptureReadinessService(
     new SqliteBackupCaptureReadinessSettingsRepository(database),
     (eventId) => estBackupCaptureService.status(eventId),
     (eventId) => policyEvents.findById(eventId) !== null,
@@ -140,7 +146,7 @@ export function createPublicationServices({
   const competitionStartReadiness = new CompetitionStartReadiness([
     relayReadinessService,
     estInspectionStartService,
-    backupCaptureReadiness,
+    backupCaptureReadinessService,
   ]);
   const verifiedResultPublicationReadiness = new VerifiedResultPublicationReadiness(
     resultVerificationService,
@@ -163,7 +169,7 @@ export function createPublicationServices({
         publicationReviewPolicies.get(eventId, scope).effectiveSettings.requireEquipmentChecksComplete,
     ),
     new OptionalResultPublicationBlocker(
-      new ProtestPublicationBlocker(new SqliteProtestRepository(database), (eventId, resultScope) =>
+      new ProtestPublicationBlocker(protestRepository, (eventId, resultScope) =>
         resultCompetitionScope.competitionIds(eventId, resultScope),
       ),
       (eventId, scope) => publicationReviewPolicies.get(eventId, scope).effectiveSettings.requireProtestCasesComplete,
@@ -173,13 +179,13 @@ export function createPublicationServices({
       rangeIncidentReportRepository,
       scoringDecisionRepository,
     ),
-    new QualificationMalfunctionPublicationBlocker(new SqliteQualificationMalfunctionRepository(database)),
+    new QualificationMalfunctionPublicationBlocker(qualificationMalfunctionRepository),
     new OptionalResultPublicationBlocker(
       new IncidentReportPublicationBlocker(rangeIncidentReportRepository, scoringDecisionRepository),
       (eventId, scope) => publicationReviewPolicies.get(eventId, scope).effectiveSettings.requireIncidentReports,
     ),
     new OptionalResultPublicationBlocker(
-      new FinalRecoveryPublicationBlocker(new SqliteFinalRecoveryRepository(database), (eventId) =>
+      new FinalRecoveryPublicationBlocker(finalRecoveryRepository, (eventId) =>
         resultCompetitionScope.competitionIds(eventId, 'FINAL'),
       ),
       (eventId, scope) =>
@@ -192,7 +198,7 @@ export function createPublicationServices({
     resultPublicationReadiness,
   );
   const resultsBookService = new ResultsBookService(
-    new SqliteResultsBookRepository(database),
+    resultsBookRepository,
     new SqliteResultsBookSource(database, resultsBookResultSnapshots, [
       new QualificationTeamRecordCandidateSource(database, teamResultsService, resultsBookResultSnapshots),
     ]),
@@ -219,7 +225,7 @@ export function createPublicationServices({
     estBackupResultCheckService,
     relayReadinessService,
     estInspectionStartService,
-    backupCaptureReadiness,
+    backupCaptureReadinessService,
     competitionStartReadiness,
     resultPublicationReadiness,
     resultsBookService,

@@ -2,7 +2,7 @@
 import { DatabaseManager } from '@/main/infrastructure/database/DatabaseManager';
 import { DomainEventForwarder } from '@/main/shared-infra/ipc/DomainEventForwarder';
 import { AppLifecycle } from '@/main/shared-infra/lifecycle/AppLifecycle';
-import type { ServiceRegistry } from '@/main/shared-infra/module/ModuleDefinition';
+import type { ServiceRegistry } from '@/main/composition/ServiceRegistry';
 import type { ModuleLoadResult } from '@/main/shared-infra/module/ModuleLoader';
 import type { CompetitionServices } from './createCompetitionServices';
 

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { describe, expect, it, vi } from 'vitest';
 
-import type { ModuleDefinition, ServiceRegistry } from '@/main/shared-infra/module/ModuleDefinition';
+import type { ServiceRegistry } from '@/main/composition/ServiceRegistry';
+import type { ModuleDefinition } from '@/main/shared-infra/module/ModuleDefinition';
 import { ModuleLoader } from '@/main/shared-infra/module/ModuleLoader';
 
 vi.mock('@/shared/logging', () => ({ Logger: { create: () => ({ info: vi.fn() }) } }));

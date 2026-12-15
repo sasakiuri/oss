@@ -9,7 +9,6 @@ import { rendererEventSender } from '@/main/shared-infra/ipc/rendererEvents';
 import { AppConfigService } from '@/main/infrastructure/config/AppConfigService';
 import { DatabaseManager } from '@/main/infrastructure/database/DatabaseManager';
 import { WindowManager } from '@/main/infrastructure/window/WindowManager';
-import { SqliteEventRepository } from '@/main/modules/championship/infra/SqliteEventRepository';
 import { FinalOperationService } from '@/main/modules/final-operations';
 import { SqliteFinalOperationRepository } from '@/main/modules/final-operations/infra/SqliteFinalOperationRepository';
 import { LaneTimerService } from '@/main/modules/lane-control/infra/LaneTimerService';
@@ -23,7 +22,7 @@ import { TypedEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { DomainEventForwarder } from '@/main/shared-infra/ipc/DomainEventForwarder';
 import { IpcRouter } from '@/main/shared-infra/ipc/IpcRouter';
 import { AppLifecycle } from '@/main/shared-infra/lifecycle/AppLifecycle';
-import type { ServiceRegistry } from '@/main/shared-infra/module/ModuleDefinition';
+import type { ServiceRegistry } from '@/main/composition/ServiceRegistry';
 import { ModuleLoader } from '@/main/shared-infra/module/ModuleLoader';
 import { CompetitionTypeRegistry } from '@/shared/competitionTypes/CompetitionTypeRegistry';
 import { registerBuiltinCompetitionTypes } from '@/shared/competitionTypes/registerBuiltinCompetitionTypes';
@@ -95,76 +94,7 @@ export function createApp(
   const dbPath = directorDatabasePath(userDataPath);
   const databaseManager = new DatabaseManager(dbPath);
   const database = databaseManager.getDatabase();
-
-  // Repositories
   const appConfigService = new AppConfigService(database);
-  const {
-    laneControlRepository,
-    resultRepository,
-    finalResultRepository,
-    mixedTeamFinalResultRepository,
-    participantRepository,
-    firingPointAssignmentRepository,
-    eventSummaryReader,
-    scoringDecisionRepository,
-    competitionShotJournal,
-    firingWindowJournal,
-    shotObservationEvidenceJournal,
-    resultVerificationRepository,
-    rangeIncidentReportRepository,
-    targetExaminationRepository,
-    targetExaminationService,
-    rangeInterruptionRepository,
-    finalControlRepository,
-    mixedTeamFinalControlRepository,
-    finalRecoveryRepository,
-    reserveTransferRepository,
-    reserveTransferDataGuard,
-    competitionDataGuard,
-    finalPlacementReviewRepository,
-    resultPublicationRepository,
-    finalResultDeclarationRepository,
-    irregularShotCaseRepository,
-    athleteSanctionRepository,
-    athleteEntryReferenceSource,
-    athleteSanctionService,
-    sanctionResultClassificationSource,
-    participantEligibilityReader,
-  } = createCompetitionServices({ database });
-
-  const {
-    operatorAccessStore,
-    operatorAccessService,
-    officialSigningPolicy,
-    policyEvents,
-    publicationReviewPolicies,
-    sanctionAuthorizationResolver,
-    scoringDecisionAdmissionPolicy,
-  } = createOperatorServices({
-    database,
-    appVersion,
-    competitionTypeRegistry,
-    appConfigService,
-    resultPublicationRepository,
-    finalResultDeclarationRepository,
-  });
-
-  const { evidenceFileService, archiveFileGateway, operationalArchiveService } = createEvidenceServices({
-    userDataPath,
-    database,
-    targetExaminationRepository,
-    appVersion,
-    dbPath,
-  });
-
-  const rulePackRegistry = new RulePackRegistry([...ISSF_2026_RULE_PACKS, ...JRSF_2026_RULE_PACKS]);
-  const finalOperationRepository = new SqliteFinalOperationRepository(database);
-  const eventRepository = new SqliteEventRepository(database, competitionTypeRegistry);
-  const finalOperationService = new FinalOperationService(
-    finalOperationRepository,
-    competitionTypeRegistry,
-    rulePackRegistry,
-  );
 
   // Window Manager
   const windowManager = new WindowManager(preloadPath, join(dirname(preloadPath), '../renderer'));
@@ -176,90 +106,37 @@ export function createApp(
   const queryBus = new QueryBus();
   queryBus.use(new QueryLoggingMiddleware());
 
-  const {
-    malfunctionScoreApplicationService,
-    scoreCorrectionService,
-    observationReviewService,
-    qualificationResultsReader,
-    finalResultsReader,
-    scoringDecisionTargetResolver,
-    teamResultsService,
-    teamRosterRequests,
-  } = createScoringServices({
-    competitionShotJournal,
-    database,
-    resultRepository,
-    competitionTypeRegistry,
-    finalResultRepository,
-    targetExaminationRepository,
-    shotObservationEvidenceJournal,
-    firingWindowJournal,
-    queryBus,
-    scoringDecisionRepository,
-    sanctionResultClassificationSource,
-    finalPlacementReviewRepository,
-    participantRepository,
-  });
+  // Each factory builds its services once; later factories and the registry take them from its result.
+  const competition = createCompetitionServices({ database, competitionTypeRegistry });
+  const operator = createOperatorServices({ ...competition, database, appVersion, appConfigService });
+  const evidence = createEvidenceServices({ ...competition, userDataPath, database, appVersion, dbPath });
 
-  const {
-    estBackupSourceService,
-    estBackupRecordImportService,
-    estBackupCapturePlans,
-    estBackupCaptureService,
-    finalVerificationSource,
-    estBackupVerificationService,
-  } = createBackupServices({
-    database,
-    policyEvents,
-    queryBus,
-    finalResultsReader,
-    mixedTeamFinalResultRepository,
+  const rulePackRegistry = new RulePackRegistry([...ISSF_2026_RULE_PACKS, ...JRSF_2026_RULE_PACKS]);
+  const finalOperationRepository = new SqliteFinalOperationRepository(database);
+  const finalOperationService = new FinalOperationService(
+    finalOperationRepository,
     competitionTypeRegistry,
-    participantRepository,
-    qualificationResultsReader,
-    teamResultsService,
-  });
+    rulePackRegistry,
+  );
 
-  const {
-    resultVerificationService,
-    estBackupResultCheckService,
-    relayReadinessService,
-    estInspectionStartService,
-    backupCaptureReadiness,
-    competitionStartReadiness,
-    resultPublicationReadiness,
-    resultsBookService,
-    finalResultDeclarationService,
-    resultPublicationPolicyResolver,
-  } = createPublicationServices({
+  const scoring = createScoringServices({ ...competition, database, competitionTypeRegistry, queryBus });
+  const backup = createBackupServices({ ...competition, ...scoring, database, queryBus, competitionTypeRegistry });
+  const publication = createPublicationServices({
+    ...competition,
+    ...operator,
+    ...evidence,
+    ...scoring,
+    ...backup,
     bookPublicationChanged: (championshipId, bookId) =>
       sendRendererEvent('resultsBookPublicationChanged', { championshipId, bookId }),
-    resultVerificationRepository,
-    queryBus,
-    qualificationResultsReader,
-    competitionTypeRegistry,
-    estBackupVerificationService,
-    finalVerificationSource,
-    publicationReviewPolicies,
-    officialSigningPolicy,
     database,
-    estBackupCaptureService,
-    policyEvents,
-    observationReviewService,
-    athleteSanctionRepository,
-    athleteEntryReferenceSource,
-    irregularShotCaseRepository,
-    rangeIncidentReportRepository,
-    scoringDecisionRepository,
-    resultPublicationRepository,
-    finalResultDeclarationRepository,
-    teamResultsService,
-    archiveFileGateway,
+    queryBus,
+    competitionTypeRegistry,
     rulePackRegistry,
   });
 
   // IPC Router
-  const ipcRouter = new IpcRouter(operatorAccessService);
+  const ipcRouter = new IpcRouter(operator.operatorAccessService);
   const updater = new UpdaterService({
     isPackaged: app.isPackaged,
     currentVersion: appVersion,
@@ -275,87 +152,30 @@ export function createApp(
   registerUpdater(ipcRouter, updater, windowManager);
 
   // Timer Service
-  const laneTimerService = new LaneTimerService(laneControlRepository, eventBus);
+  const laneTimerService = new LaneTimerService(competition.laneControlRepository, eventBus);
 
-  // === Build ServiceRegistry ===
-  const registry: ServiceRegistry = {
-    observationReviewService,
-    operationalSettingTargets: createOperationalSettingTargets({
-      appConfigService,
-      operatorAccessStore,
-      operatorAccessService,
-      backupCaptureReadiness,
-    }),
-    estInspectionStartService,
-    relayReadinessService,
-    competitionStartReadiness,
+  // The factory results also hold adapters only other factories use; modules receive only their declared deps.
+  const registry = {
+    ...competition,
+    ...operator,
+    ...evidence,
+    ...scoring,
+    ...backup,
+    ...publication,
     database,
     eventBus,
     commandBus,
     queryBus,
     ipcRouter,
     windowManager,
-    laneControlRepository,
     laneTimerService,
     appConfigService,
     competitionTypeRegistry,
-    rulePackRegistry,
     finalOperationService,
-    resultRepository,
-    finalResultRepository,
-    mixedTeamFinalResultRepository,
-    teamResultsService,
-    teamRosterRequests,
-    estBackupRecordImportService,
-    estBackupCaptureService,
-    estBackupSourceService,
-    estBackupResultCheckService,
-    estBackupVerificationService,
-    scoringDecisionAdmissionPolicy,
-    scoringDecisionRepository,
-    scoringDecisionTargetResolver,
-    competitionShotJournal,
-    firingWindowJournal,
-    shotObservationEvidenceJournal,
-    qualificationResultsReader,
-    finalResultsReader,
-    resultVerificationRepository,
-    resultVerificationService,
-    rangeIncidentReportRepository,
-    targetExaminationRepository,
-    targetExaminationService,
-    evidenceFileService,
-    malfunctionScoreApplicationService,
-    scoreCorrectionService,
-    rangeInterruptionRepository,
-    participantRepository,
-    firingPointAssignmentRepository,
-    eventRepository,
-    eventSummaryReader,
     finalOperationRepository,
-    finalControlRepository,
-    mixedTeamFinalControlRepository,
-    finalRecoveryRepository,
-    reserveTransferRepository,
-    reserveTransferDataGuard,
-    competitionDataGuard,
-    finalPlacementReviewRepository,
-    officialSigningPolicy,
-    resultPublicationRepository,
-    resultPublicationReadiness,
-    resultPublicationPolicyResolver,
-    finalResultDeclarationService,
-    irregularShotCaseRepository,
-    operationalArchiveService,
-    resultsBookService,
-    athleteSanctionService,
-    participantEligibilityReader,
-    sanctionAuthorizationResolver,
-    operatorAccessService,
-    publicationReviewPolicyService: publicationReviewPolicies,
-    backupCaptureReadinessService: backupCaptureReadiness,
-    backupCaptureSources: { plans: estBackupCapturePlans, events: policyEvents },
-  };
+    operationalSettingTargets: createOperationalSettingTargets({ ...operator, ...publication, appConfigService }),
+    backupCaptureSources: { plans: backup.estBackupCapturePlans, events: competition.eventRepository },
+  } satisfies ServiceRegistry;
 
   // === Module Registration via ModuleLoader ===
   const moduleLoader = new ModuleLoader();
@@ -364,7 +184,7 @@ export function createApp(
   const { lifecycle, domainEventForwarder } = createAppRuntime({
     eventBus,
     windowManager,
-    laneControlRepository,
+    laneControlRepository: competition.laneControlRepository,
     laneTimerService,
     databaseManager,
     lifecycleEntries,

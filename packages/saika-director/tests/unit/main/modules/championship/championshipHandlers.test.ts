@@ -28,6 +28,9 @@ import type {
 } from '@/shared/ipc/contracts';
 
 import { migratedDatabase } from '../../../../helpers/database';
+import { SqliteEventRepository } from '@/main/modules/championship/infra/SqliteEventRepository';
+import { SqliteFiringPointAssignmentRepository } from '@/main/modules/championship/infra/SqliteFiringPointAssignmentRepository';
+import { SqliteParticipantRepository } from '@/main/modules/championship/infra/SqliteParticipantRepository';
 
 interface Handlers {
   create(input: CreateChampionshipPayload): Promise<string>;
@@ -69,7 +72,15 @@ describe('championship module handlers on a migrated database', () => {
         if (token.name === GetEventByIdToken.name) getEventById = handler;
       },
     } as unknown as QueryBus;
-    championshipModule.register({ database, queryBus, ipcRouter, competitionTypeRegistry: registry });
+    championshipModule.register({
+      database,
+      queryBus,
+      ipcRouter,
+      competitionTypeRegistry: registry,
+      eventRepository: new SqliteEventRepository(database, registry),
+      participantRepository: new SqliteParticipantRepository(database),
+      firingPointAssignmentRepository: new SqliteFiringPointAssignmentRepository(database),
+    });
   });
 
   afterEach(() => database.close());
