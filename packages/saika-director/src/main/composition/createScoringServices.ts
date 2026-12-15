@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { MalfunctionScoreApplicationService } from '@/main/modules/malfunction-score-applications';
 import { MalfunctionQualificationScoreOverlaySource } from '@/main/modules/malfunction-score-applications/infra/MalfunctionQualificationScoreOverlaySource';
+import { QualificationMalfunctionScoreLedger } from '@/main/modules/qualification-malfunctions';
 import { ResultMalfunctionScoreTargetSource } from '@/main/modules/malfunction-score-applications/infra/ResultMalfunctionScoreTargetSource';
 import { SqliteMalfunctionScoreApplicationRepository } from '@/main/modules/malfunction-score-applications/infra/SqliteMalfunctionScoreApplicationRepository';
 import {
@@ -74,7 +75,7 @@ export function createScoringServices({
   const scoreCorrections = new SqliteScoreCorrectionRepository(database);
   const malfunctionScoreApplicationRepository = new SqliteMalfunctionScoreApplicationRepository(database);
   const malfunctionScoreApplicationService = new MalfunctionScoreApplicationService(
-    malfunctionScoreCases,
+    new QualificationMalfunctionScoreLedger(malfunctionScoreCases),
     malfunctionScoreSheetRepository,
     malfunctionScoreApplicationRepository,
     new ResultMalfunctionScoreTargetSource(resultRepository, events, competitionTypeRegistry),

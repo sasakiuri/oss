@@ -21,6 +21,7 @@ import { SqliteCompetitionEvidenceSource } from '@/main/modules/operational-arch
 import {
   QualificationMalfunctionCase,
   QualificationMalfunctionEntry,
+  QualificationMalfunctionScoreLedger,
   qualificationMalfunctionStatus,
   type MalfunctionScoreSheetInput,
 } from '@/main/modules/qualification-malfunctions';
@@ -184,7 +185,13 @@ function setup(pack: RulePack = ISSF_2026_RFPM, nonAllowable = false) {
   results.save(source);
   const applications = new SqliteMalfunctionScoreApplicationRepository(db);
   const targets = new ResultMalfunctionScoreTargetSource(results, new SqliteEventRepository(db, registry), registry);
-  const service = new MalfunctionScoreApplicationService(cases, sheets, applications, targets, now);
+  const service = new MalfunctionScoreApplicationService(
+    new QualificationMalfunctionScoreLedger(cases),
+    sheets,
+    applications,
+    targets,
+    now,
+  );
   const decisions = new SqliteScoringDecisionRepository(db);
   const reader = new QualificationResultsReader(
     { execute: vi.fn(async () => ({ eventType: definition.id })) } as unknown as QueryBus,
@@ -246,7 +253,7 @@ describe('Malfunction score application', () => {
       expect(projected.scoreAdjustment).toBe(19 - f.sheet.calculation.totalX10 / 10);
       expect(projected.projectionIssues).toEqual([]);
       const restarted = new MalfunctionScoreApplicationService(
-        f.cases,
+        new QualificationMalfunctionScoreLedger(f.cases),
         f.sheets,
         new SqliteMalfunctionScoreApplicationRepository(db),
         f.targets,
@@ -402,6 +409,11 @@ describe('Malfunction score application', () => {
       statement: 'Void case',
     });
     expect(f.status()).toBe('VOID');
+    expect(
+      db
+        .prepare('SELECT entry_type FROM qualification_malfunction_entries WHERE case_id = ? ORDER BY rowid DESC')
+        .get(f.value.id),
+    ).toEqual({ entry_type: 'NOTE' });
     expect(() => f.service.preview(f.request)).toThrow('unsettled scoring');
   });
 });
