@@ -299,6 +299,70 @@ function applyLocalProcedure(
   return [entry.receiptId];
 }
 
+/** Requires a receipt to cite the filed paper `digest` among the given evidence kinds. */
+function citesPaper(receipt, digest, kinds, code) {
+  requireValue(
+    receipt.evidenceRefs.some((ref) => kinds.includes(ref.kind) && ref.digest === digest),
+    code,
+  );
+}
+
+/**
+ * The paper extensions of a manual outcome, checked when its owner records an APPLIED reconciliation: what the
+ * receipt must show (`applied`) and, for extensions served on the parties, the code refusing an application before
+ * every required recipient has received the decision (`noticeCode`). Drafting admits at most one served extension
+ * on an effect, since each one's draft check refuses the others; a hall return can accompany it and is checked
+ * first.
+ * @type {{ key: string, applied?: (paper: any, context: any) => void, noticeCode?: string }[]}
+ */
+const manualPapers = [
+  {
+    key: 'officeHallReturn',
+    applied: (paper, { cmd, decision, effect, policy, receipt, verifyEvidence }) =>
+      checkOfficeHallRelease(cmd.workspaceId, decision, effect, policy.officeHallReturnRule, receipt, verifyEvidence),
+  },
+  {
+    key: 'selectionWithdrawal',
+    applied: (paper, { receipt }) =>
+      citesPaper(receipt, paper.revisedListDigest, ['DOCUMENT'], 'SELECTION_WITHDRAWAL_REVISED_LIST_REQUIRED'),
+    noticeCode: 'SELECTION_WITHDRAWAL_NOTICE_REQUIRED',
+  },
+  {
+    key: 'entryCategoryCorrection',
+    applied: (paper, { receipt }) =>
+      citesPaper(receipt, paper.revisedDigest, ['DOCUMENT'], 'ENTRY_CATEGORY_REVISED_PAPER_REQUIRED'),
+    noticeCode: 'ENTRY_CATEGORY_NOTICE_REQUIRED',
+  },
+  {
+    key: 'officeCopyDelivery',
+    applied(change, { cmd, db, decision, observed }) {
+      if (change.correction)
+        requireValue(
+          officeCopyInspectionTime(db, cmd.workspaceId, decision) <= observed,
+          'OFFICE_COPY_CORRECTION_REQUIRED',
+        );
+      requireValue(
+        Date.parse(change.validFrom) <= observed && observed < Date.parse(change.validUntil),
+        'OFFICE_COPY_DELIVERY_OUTSIDE_PERIOD',
+      );
+    },
+    noticeCode: 'OFFICE_COPY_DELIVERY_NOTICE_REQUIRED',
+  },
+  { key: 'officeRosterChange', noticeCode: 'ROSTER_RULING_NOTICE_REQUIRED' },
+  { key: 'officeTimetableReview', noticeCode: 'OFFICE_TIMETABLE_NOTICE_REQUIRED' },
+  {
+    key: 'officePostponement',
+    applied: (paper, { receipt }) =>
+      citesPaper(
+        receipt,
+        paper.revisedTimetableDigest,
+        ['DOCUMENT', 'SIGNED_MINUTES'],
+        'OFFICE_POSTPONEMENT_PAPER_REQUIRED',
+      ),
+    noticeCode: 'OFFICE_TIMETABLE_NOTICE_REQUIRED',
+  },
+];
+
 function manualOutcome(
   { db, cmd, actor, decision, current, policy, status, outbox, get, save, verifyEvidence, recordActor, now },
   { issuedRevision, issuedDigest },
@@ -359,74 +423,27 @@ function manualOutcome(
       'MANUAL_RECONCILIATION_PROOF_REQUIRED',
       422,
     );
-    const appliedEffect = manualEffect;
-    if (appliedEffect.payload.officeHallReturn)
-      checkOfficeHallRelease(
-        cmd.workspaceId,
+    const observed = Date.parse(attestation.observedAt);
+    const papers = manualPapers.filter(({ key }) => manualEffect.payload[key]);
+    for (const { key, applied } of papers)
+      applied?.(manualEffect.payload[key], {
+        cmd,
+        db,
         decision,
-        appliedEffect,
-        policy.officeHallReturnRule,
+        effect: manualEffect,
+        policy,
         receipt,
+        observed,
         verifyEvidence,
-      );
-    const {
-      officeCopyDelivery: change,
-      officeTimetableReview,
-      officePostponement,
-      officeRosterChange,
-      entryCategoryCorrection,
-      selectionWithdrawal,
-    } = appliedEffect.payload;
-    if (change) {
-      const observed = Date.parse(attestation.observedAt);
-      if (change.correction)
-        requireValue(
-          officeCopyInspectionTime(db, cmd.workspaceId, decision) <= observed,
-          'OFFICE_COPY_CORRECTION_REQUIRED',
-        );
-      requireValue(
-        Date.parse(change.validFrom) <= observed && observed < Date.parse(change.validUntil),
-        'OFFICE_COPY_DELIVERY_OUTSIDE_PERIOD',
-      );
-    }
-    if (officePostponement)
-      requireValue(
-        receipt.evidenceRefs.some(
-          (ref) =>
-            ['DOCUMENT', 'SIGNED_MINUTES'].includes(ref.kind) &&
-            ref.digest === officePostponement.revisedTimetableDigest,
-        ),
-        'OFFICE_POSTPONEMENT_PAPER_REQUIRED',
-      );
-    if (entryCategoryCorrection)
-      requireValue(
-        receipt.evidenceRefs.some(
-          (ref) => ref.kind === 'DOCUMENT' && ref.digest === entryCategoryCorrection.revisedDigest,
-        ),
-        'ENTRY_CATEGORY_REVISED_PAPER_REQUIRED',
-      );
-    if (selectionWithdrawal)
-      requireValue(
-        receipt.evidenceRefs.some(
-          (ref) => ref.kind === 'DOCUMENT' && ref.digest === selectionWithdrawal.revisedListDigest,
-        ),
-        'SELECTION_WITHDRAWAL_REVISED_LIST_REQUIRED',
-      );
-    if (
-      change ||
-      officeTimetableReview ||
-      officePostponement ||
-      officeRosterChange ||
-      entryCategoryCorrection ||
-      selectionWithdrawal
-    ) {
-      const observed = Date.parse(attestation.observedAt);
+      });
+    const notice = papers.find((paper) => paper.noticeCode);
+    if (notice) {
       const pin = get('decision-notice-policy', decisionId);
       const served = new Set(
         status.noticeIds.flatMap((id) => {
-          const notice = get('notices', id);
-          return notice.service?.event === 'RECEIVED' && Date.parse(notice.fact.occurredAt) <= observed
-            ? notice.recipientRefs
+          const sent = get('notices', id);
+          return sent.service?.event === 'RECEIVED' && Date.parse(sent.fact.occurredAt) <= observed
+            ? sent.recipientRefs
             : [];
         }),
       );
@@ -434,15 +451,7 @@ function manualOutcome(
         status.noticeState === 'RECIPIENTS_CONFIRMED' &&
           pin.recipientsKnown &&
           pin.requiredRecipients.every((id) => served.has(id)),
-        selectionWithdrawal
-          ? 'SELECTION_WITHDRAWAL_NOTICE_REQUIRED'
-          : entryCategoryCorrection
-            ? 'ENTRY_CATEGORY_NOTICE_REQUIRED'
-            : change
-              ? 'OFFICE_COPY_DELIVERY_NOTICE_REQUIRED'
-              : officeRosterChange
-                ? 'ROSTER_RULING_NOTICE_REQUIRED'
-                : 'OFFICE_TIMETABLE_NOTICE_REQUIRED',
+        notice.noticeCode,
       );
     }
   } else
