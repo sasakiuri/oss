@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 

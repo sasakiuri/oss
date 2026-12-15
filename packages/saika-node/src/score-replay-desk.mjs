@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { randomUUID } from 'node:crypto';
 import { join, resolve } from 'node:path';
 import { emitKeypressEvents } from 'node:readline';

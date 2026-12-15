@@ -17,6 +17,7 @@
     "test:coverage": "node --test --experimental-test-coverage --test-coverage-include='src/**' --test-coverage-lines=71 --test-coverage-branches=81 --test-coverage-functions=78 tests/*.test.mjs",
     "lint": "eslint . --max-warnings 0 && prettier --check src tests scripts",
     "fix": "eslint --fix . && prettier --write src tests scripts",
+    "typecheck": "tsc -p tsconfig.json",
     "archive": "node src/archive.mjs",
     "venue:status": "node src/venue-sync/status.mjs"
   },
@@ -31,8 +32,10 @@
   "devDependencies": {
     "@sasakiuri/eslint-config": "*",
     "@sasakiuri/prettier-config": "*",
+    "@sasakiuri/typescript-config": "*",
     "eslint": "^9",
-    "prettier": "^3.6.2"
+    "prettier": "^3.6.2",
+    "typescript": "5.7.3"
   },
   "prettier": "@sasakiuri/prettier-config"
 }

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 // Golden record of what each permission can do over HTTP under a grant that satisfies all its terms:
 // the commands it is offered, whether its capabilities name the person, the resource kinds it can list
 // and how each answers a filter on its assigned (filed) case. Kinds that answer 404 NOT_FOUND are not

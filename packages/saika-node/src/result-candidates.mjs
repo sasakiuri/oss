@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { createHash, randomUUID } from 'node:crypto';
 import { on } from 'node:events';
 import { readFileSync } from 'node:fs';

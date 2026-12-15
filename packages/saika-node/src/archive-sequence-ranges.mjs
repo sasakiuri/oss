@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 
 /** Reconcile the closed interval without enumerating potentially absent 64-bit sequence numbers. */
 export function archiveRecoveryRequest(seal, sourceInstanceId, observed) {

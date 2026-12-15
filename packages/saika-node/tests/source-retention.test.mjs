@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import assert from 'node:assert/strict';
 import { createHash, randomUUID as id } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';

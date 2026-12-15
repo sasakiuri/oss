@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 
@@ -11,7 +12,15 @@ import addFormats from 'ajv-formats';
 
 import { procedureInvariants } from './procedure-validation.mjs';
 
+/** @typedef {import('@sasakiuri/saika-protocol/v3').WireRecords} WireRecords */
+
+/** An error with the HTTP status and v3 problem code returned to the client. */
 export class ApiError extends Error {
+  /**
+   * @param {number} status
+   * @param {string} code
+   * @param {string} [message]
+   */
   constructor(status, code, message = code) {
     super(message);
     this.status = status;
@@ -99,6 +108,13 @@ const contract = structuredClone(schema);
 for (const kind of Object.keys(invariants)) contract.$defs[kind].saikaInvariant = kind;
 compiler.addSchema(contract);
 
+/**
+ * Validates a value against one v3 wire definition, including its semantic invariant, and returns it.
+ * @template {keyof WireRecords} K
+ * @param {K} kind
+ * @param {any} value
+ * @returns {WireRecords[K]}
+ */
 export function validateRecord(kind, value) {
   if (!Object.hasOwn(contract.$defs, kind)) throw new Error('Unknown wire type');
   if (!compiler.getSchema(`${schema.$id}#/$defs/${kind}`)(value))
@@ -106,7 +122,13 @@ export function validateRecord(kind, value) {
   return value;
 }
 
+/**
+ * Parses a command envelope as strict wire JSON and validates it against its operation's command type.
+ * @param {Uint8Array} bytes
+ * @returns {import('@sasakiuri/saika-protocol/v3').Command}
+ */
 export function readCommand(bytes) {
+  /** @type {any} The envelope is checked field by field below. */
   let command;
   try {
     command = parseWireJson(bytes);
@@ -116,5 +138,6 @@ export function readCommand(bytes) {
   if (command?.schemaVersion !== '3.0') throw new ApiError(400, 'UNSUPPORTED_VERSION');
   if (typeof command.operation !== 'string' || !Object.hasOwn(operations, command.operation))
     throw new ApiError(422, 'UNKNOWN_OPERATION');
-  return validateRecord(`${command.operation}Command`, command);
+  const kind = /** @type {keyof WireRecords} */ (`${command.operation}Command`);
+  return /** @type {import('@sasakiuri/saika-protocol/v3').Command} */ (validateRecord(kind, command));
 }

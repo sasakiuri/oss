@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { utcInstantKey } from './utc-instant.mjs';
 import { validateRecord } from './wire.mjs';
 

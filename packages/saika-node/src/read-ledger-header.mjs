@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { closeSync, openSync, readSync } from 'node:fs';
 
 // Opening and closing the main file outside SQLite in its process can drop that process's POSIX locks.

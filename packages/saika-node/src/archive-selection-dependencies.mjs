@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { BlobStore } from './blob-store.mjs';

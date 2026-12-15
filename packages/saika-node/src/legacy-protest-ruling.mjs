@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 
