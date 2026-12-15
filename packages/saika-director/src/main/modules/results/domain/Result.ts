@@ -1,7 +1,6 @@
 import { ResultId } from './ResultId';
 import { EventId, ParticipantId } from '@/main/modules/championship';
 import { Logger } from '@/shared/logging';
-import type { IRankable } from './IRankable';
 import { ParseResult, type ParseError, createParseError } from './ParseResult';
 import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 import type { RankingShotEvidence, ResultFormat } from '@/shared/competitionTypes';
@@ -15,7 +14,7 @@ export type ResultStatus = 'published' | 'confirmed';
  * the backward-compatible default is six series and 60 shots.
  * New persisted results retain the exact series and shot counts supplied by the format.
  */
-export class Result implements IRankable<Result> {
+export class Result {
   private _shotsCache: readonly number[] | null = null;
   private readonly shotsJson: string | null;
 
@@ -262,68 +261,6 @@ export class Result implements IRankable<Result> {
       freezeRankingShots(rankingShots),
       shotsJson,
     );
-  }
-
-  /**
-   * Returns a new Result with confirmed status.
-   */
-  confirm(): Result {
-    return new Result(
-      this.id,
-      this.eventId,
-      this.participantId,
-      this.playerName,
-      this.affiliation,
-      this.totalScore,
-      this.seriesScores,
-      this.shots,
-      this.relayNumber,
-      this.confirmedAt,
-      'confirmed',
-      this.sourceCompetitionId,
-      this.familyName,
-      this.sourceLaneId,
-      this.rankingShots,
-    );
-  }
-
-  /**
-   * Compares results for ranking.
-   * @param other Result to compare.
-   * @returns Negative when this ranks higher, zero for a tie, positive when other ranks higher.
-   *
-   * Compares total, then series in reverse order, then shots in reverse order.
-   *
-   * Arrays are padded by create(), so comparison uses their actual lengths.
-   */
-  compareTo(other: Result): number {
-    // 1. Compare totals descending.
-    if (this.totalScore !== other.totalScore) {
-      return other.totalScore - this.totalScore;
-    }
-
-    // 2. Compare series in reverse order, descending.
-    for (let i = this.seriesScores.length - 1; i >= 0; i--) {
-      const thisScore = this.seriesScores[i] ?? 0;
-      const otherScore = other.seriesScores[i] ?? 0;
-      if (thisScore !== otherScore) {
-        return otherScore - thisScore;
-      }
-    }
-
-    // 3. Compare shots in reverse order, descending.
-    const thisShots = this.shots;
-    const otherShots = other.shots;
-    for (let i = thisShots.length - 1; i >= 0; i--) {
-      const thisShot = thisShots[i] ?? 0;
-      const otherShot = otherShots[i] ?? 0;
-      if (thisShot !== otherShot) {
-        return otherShot - thisShot;
-      }
-    }
-
-    // Exact tie.
-    return 0;
   }
 }
 
