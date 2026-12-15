@@ -18,7 +18,4 @@ export * from './domain/RangeInterruptionEntry';
 export * from './domain/RangeInterruptionScopeLink';
 export * from './domain/TargetRecoveryAssessment';
 export * from './domain/RangeInterruptionCommandBatch';
-export * from './infra/SqliteRangeInterruptionRepository';
-export * from './infra/SqliteQualificationRecoveryExecutionRepository';
-export * from './infra/SqliteQualificationRecoverySettlementRepository';
 export * from './rangeInterruptions.module';

@@ -1,7 +1,8 @@
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { SqliteStartListRepository, StartListService } from '@/main/modules/start-lists';
+import { StartListService } from '@/main/modules/start-lists';
+import { SqliteStartListRepository } from '@/main/modules/start-lists/infra/SqliteStartListRepository';
 
 import { championshipSources } from '../../../../helpers/championshipSources';
 import { migratedDatabase } from '../../../../helpers/database';

@@ -1,10 +1,8 @@
 import type Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import {
-  EstChampionshipInspectionService,
-  SqliteEstChampionshipInspectionRepository,
-} from '@/main/modules/est-championship-inspections';
+import { EstChampionshipInspectionService } from '@/main/modules/est-championship-inspections';
+import { SqliteEstChampionshipInspectionRepository } from '@/main/modules/est-championship-inspections/infra/SqliteEstChampionshipInspectionRepository';
 
 import { migratedDatabase } from '../../../../helpers/database';
 

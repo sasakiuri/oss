@@ -1,20 +1,16 @@
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import {
-  AthleteIdentity,
-  AthleteIdentityLinkEntry,
-  SanctionDecision,
-  SqliteAthleteEntryReferenceSource,
-  SqliteAthleteSanctionRepository,
-} from '@/main/modules/athlete-sanctions';
+import { AthleteIdentity, AthleteIdentityLinkEntry, SanctionDecision } from '@/main/modules/athlete-sanctions';
+import { SqliteAthleteEntryReferenceSource } from '@/main/modules/athlete-sanctions/infra/SqliteAthleteEntryReferenceSource';
+import { SqliteAthleteSanctionRepository } from '@/main/modules/athlete-sanctions/infra/SqliteAthleteSanctionRepository';
 import {
   createEquipmentControlEntry,
   EquipmentControlPublicationBlocker,
   PostCompetitionEquipmentCheck,
-  SqlitePostCompetitionEquipmentCheckRepository,
-  StoredEquipmentControlPublicationSource,
 } from '@/main/modules/post-competition-equipment-control';
+import { SqlitePostCompetitionEquipmentCheckRepository } from '@/main/modules/post-competition-equipment-control/infra/SqlitePostCompetitionEquipmentCheckRepository';
+import { StoredEquipmentControlPublicationSource } from '@/main/modules/post-competition-equipment-control/infra/StoredEquipmentControlPublicationSource';
 import { GuardedResultPublicationReadiness } from '@/main/modules/result-publication/application/GuardedResultPublicationReadiness';
 import { OptionalResultPublicationBlocker } from '@/main/modules/result-publication/application/OptionalResultPublicationBlocker';
 import { ResultPublicationService } from '@/main/modules/result-publication/application/ResultPublicationService';

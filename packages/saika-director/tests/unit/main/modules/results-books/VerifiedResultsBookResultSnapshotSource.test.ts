@@ -7,10 +7,8 @@ import {
   type IResultPublicationRepository,
 } from '@/main/modules/result-publication';
 import { createOfficialPublishedEntry } from '@/main/modules/result-publication/domain/ResultPublicationEntry';
-import {
-  ResultWorkflowOfficialRevisionSource,
-  VerifiedResultsBookResultSnapshotSource,
-} from '@/main/modules/results-books';
+import { ResultWorkflowOfficialRevisionSource } from '@/main/modules/results-books/infra/ResultWorkflowOfficialRevisionSource';
+import { VerifiedResultsBookResultSnapshotSource } from '@/main/modules/results-books/infra/VerifiedResultsBookResultSnapshotSource';
 import type { ResultVerificationStatusDto } from '@/shared/ipc/contracts';
 
 const EVENT_ID = '11111111-1111-4111-8111-111111111111';

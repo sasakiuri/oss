@@ -1,22 +1,24 @@
 // SPDX-License-Identifier: MIT
-import {
-  ElectronEstBackupFeedSelector,
-  EstBackupCaptureService,
-  EstBackupParserReferences,
-  SqliteEstBackupCapturePlanRepository,
-} from '@/main/modules/est-backup-capture';
-import { EstBackupSourceService, SqliteEstBackupSourceRepository } from '@/main/modules/est-backup-sources';
+import { EstBackupCaptureService, EstBackupParserReferences } from '@/main/modules/est-backup-capture';
+import { ElectronEstBackupFeedSelector } from '@/main/modules/est-backup-capture/infra/ElectronEstBackupFeedSelector';
+import { SqliteEstBackupCapturePlanRepository } from '@/main/modules/est-backup-capture/infra/SqliteEstBackupCapturePlanRepository';
+import { EstBackupSourceService } from '@/main/modules/est-backup-sources';
+import { SqliteEstBackupSourceRepository } from '@/main/modules/est-backup-sources/infra/SqliteEstBackupSourceRepository';
 import {
   CanonicalCsvEstBackupRecordParser,
   CanonicalJsonEstBackupRecordParser,
-  ElectronEstBackupRecordFileGateway,
   EstBackupRecordImportService,
   EstBackupRecordParserRegistry,
   EstBackupVerificationService,
-  FinalEstBackupSubjectSource,
-  SqliteEstBackupVerificationRepository,
 } from '@/main/modules/est-backup-verification';
-import { FinalResultVerificationSource } from '@/main/modules/result-verification';
+import {
+  chooseEstBackupSourcePath,
+  ElectronEstBackupRecordFileGateway,
+} from '@/main/modules/est-backup-verification/infra/ElectronEstBackupRecordFileGateway';
+import { readEstBackupRecordFile } from '@/main/modules/est-backup-verification/infra/readEstBackupRecordFile';
+import { FinalEstBackupSubjectSource } from '@/main/modules/est-backup-verification/infra/FinalEstBackupSubjectSource';
+import { SqliteEstBackupVerificationRepository } from '@/main/modules/est-backup-verification/infra/SqliteEstBackupVerificationRepository';
+import { FinalResultVerificationSource } from '@/main/modules/result-verification/infra/FinalResultVerificationSource';
 import type { ServiceRegistry } from '@/main/shared-infra/module/ModuleDefinition';
 
 import type { CompetitionServices } from './createCompetitionServices';
@@ -60,7 +62,10 @@ export function createBackupServices({
     estBackupRecordParsers,
     estBackupSourceService,
   );
-  const estBackupFeedSelector = new ElectronEstBackupFeedSelector();
+  const estBackupFeedSelector = new ElectronEstBackupFeedSelector({
+    choosePath: chooseEstBackupSourcePath,
+    read: readEstBackupRecordFile,
+  });
   const estBackupParserReferences = new EstBackupParserReferences();
   const estBackupCapturePlans = new SqliteEstBackupCapturePlanRepository(database);
   const estBackupCaptureService = new EstBackupCaptureService(

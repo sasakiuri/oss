@@ -2,6 +2,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { expect, it } from 'vitest';
 import { SqliteTeamRosterRequests } from '@/main/modules/adjudication-cases/infra/SqliteTeamRosterRequests';
+import { SqliteParticipantRepository } from '@/main/modules/championship/infra/SqliteParticipantRepository';
+import { SqliteFiledTeamEntries } from '@/main/modules/team-results/infra/SqliteFiledTeamEntries';
 import { AdjudicationCaseService } from '@/main/modules/adjudication-cases/application/AdjudicationCaseService';
 import { SqliteAdjudicationCaseRepository } from '@/main/modules/adjudication-cases/infra/SqliteAdjudicationCaseRepository';
 import { migratedDatabase, seedChampionship, seedEvent, seedParticipant } from '../../../../../helpers/database';
@@ -23,7 +25,7 @@ it('files the reviewed version in one case, retaining its evidence when the rost
     });
     for (const id of ['filed', 'pending', 'replacement'])
       seedParticipant(db, { id, event_id: eventId, player_name: id, team_id: id === 'replacement' ? null : teamId });
-    const repo = new SqliteTeamRosterRequests(db);
+    const repo = new SqliteTeamRosterRequests(db, new SqliteParticipantRepository(db), new SqliteFiledTeamEntries(db));
     expect(() => repo.preview(target)).toThrow('filed team roster');
     db.prepare(
       "INSERT INTO results(id,event_id,participant_id,player_name,relay_number,total_score,shots_detail) VALUES('source',?,'filed','Filed',1,10,'[10]')",

@@ -5,15 +5,15 @@ import { OfficialSigningPolicy } from '@/main/modules/official-signing';
 import {
   PolicyBoundVerificationSource,
   PublicationReviewPolicyService,
-  SqlitePublicationReviewPolicyRepository,
 } from '@/main/modules/publication-review-policies';
+import { SqlitePublicationReviewPolicyRepository } from '@/main/modules/publication-review-policies/infra/SqlitePublicationReviewPolicyRepository';
 import { OptionalResultPublicationBlocker } from '@/main/modules/result-publication';
 import {
   ResultVerificationService,
   ResultVerificationSourceRegistry,
-  SqliteResultVerificationRepository,
   type ResultVerificationSourceSnapshot,
 } from '@/main/modules/result-verification';
+import { SqliteResultVerificationRepository } from '@/main/modules/result-verification/infra/SqliteResultVerificationRepository';
 import type { ResultPublicationReviewSettingsDto } from '@/shared/ipc/contracts';
 
 import { migratedDatabase } from '../../../../helpers/database';

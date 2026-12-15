@@ -25,7 +25,3 @@ export {
   type SanctionClassificationCode,
   type SanctionScope,
 } from './domain/SanctionDecision';
-export { AthleteSanctionResultClassificationSource } from './infra/AthleteSanctionResultClassificationSource';
-export { AthleteSanctionParticipantEligibilityReader } from './infra/AthleteSanctionParticipantEligibilityReader';
-export { SqliteAthleteEntryReferenceSource } from './infra/SqliteAthleteEntryReferenceSource';
-export { SqliteAthleteSanctionRepository } from './infra/SqliteAthleteSanctionRepository';

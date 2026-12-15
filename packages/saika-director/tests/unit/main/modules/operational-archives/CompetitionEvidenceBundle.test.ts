@@ -3,13 +3,13 @@ import { createHash } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { EstBackupSourceService, SqliteEstBackupSourceRepository } from '@/main/modules/est-backup-sources';
+import { EstBackupSourceService } from '@/main/modules/est-backup-sources';
+import { SqliteEstBackupSourceRepository } from '@/main/modules/est-backup-sources/infra/SqliteEstBackupSourceRepository';
 import { localeOrderedJson } from '@/main/domain/localeOrderedJson';
-import { CompetitionEvidenceBundleBuilder, SqliteCompetitionEvidenceSource } from '@/main/modules/operational-archives';
-import {
-  PublicationReviewPolicyService,
-  SqlitePublicationReviewPolicyRepository,
-} from '@/main/modules/publication-review-policies';
+import { CompetitionEvidenceBundleBuilder } from '@/main/modules/operational-archives';
+import { SqliteCompetitionEvidenceSource } from '@/main/modules/operational-archives/infra/SqliteCompetitionEvidenceSource';
+import { PublicationReviewPolicyService } from '@/main/modules/publication-review-policies';
+import { SqlitePublicationReviewPolicyRepository } from '@/main/modules/publication-review-policies/infra/SqlitePublicationReviewPolicyRepository';
 
 import { migratedDatabase, seedChampionship, seedEvent, seedParticipant } from '../../../../helpers/database';
 

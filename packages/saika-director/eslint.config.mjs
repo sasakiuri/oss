@@ -18,6 +18,16 @@ const moduleBarrels = {
   message: 'Import from module barrel export instead (e.g., @/main/modules/championship).',
 };
 
+const infraComposers = [
+  'src/main/composition/**/*.ts',
+  'src/main/main.ts',
+  'src/main/shared-infra/module/ModuleDefinition.ts',
+];
+const rendererFromMain = {
+  group: ['@/renderer/*', '@/renderer/**'],
+  message: 'Main process must not import from renderer.',
+};
+
 export default [
   ...eslintConfig,
   vitest,
@@ -48,22 +58,39 @@ export default [
     },
   },
 
-  // Main-process modules use public module exports and cannot import renderer code.
+  // Main-process modules use public module exports and cannot import renderer code. Module barrels export no
+  // infra/ adapters: the composition root, the startup entry and the service registry import those by path.
   {
     files: ['src/main/**/*.{ts,tsx}'],
+    ignores: [...infraComposers],
     rules: {
       'no-restricted-imports': [
         'error',
         {
           patterns: [
-            {
-              group: ['@/renderer/*', '@/renderer/**'],
-              message: 'Main process must not import from renderer.',
-            },
+            rendererFromMain,
             {
               group: ['@/main/modules/*/*', '@/main/modules/*/**'],
               message:
                 'Import from module barrel export instead (e.g., @/main/modules/championship). Internal module files should not be accessed directly from outside the module.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: infraComposers,
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            rendererFromMain,
+            {
+              regex: '^@/main/modules/[^/]+/(?!infra/)',
+              message:
+                'Import from module barrel export instead (e.g., @/main/modules/championship); only infra/ adapters are imported by path.',
             },
           ],
         },

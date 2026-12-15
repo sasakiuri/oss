@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ISSF_2026_AR60, RulePackRegistry } from '@sasakiuri/saika-rules';
 
-import { RulePackResultPublicationPolicyResolver } from '@/main/modules/result-publication';
+import { RulePackResultPublicationPolicyResolver } from '@/main/modules/result-publication/infra/RulePackResultPublicationPolicyResolver';
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 import { CompetitionTypeRegistry, competitionTypeFromRulePack } from '@/shared/competitionTypes';
 import { BR60S } from '@/shared/competitionTypes/definitions/BR60S';

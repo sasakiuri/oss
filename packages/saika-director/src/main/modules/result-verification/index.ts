@@ -1,5 +1,4 @@
 export { resultVerificationModule } from './resultVerification.module';
-export { SqliteResultVerificationRepository } from './infra/SqliteResultVerificationRepository';
 export { ResultVerificationService } from './application/ResultVerificationService';
 export {
   ResultVerificationSourceRegistry,
@@ -15,5 +14,3 @@ export {
   type TeamResultVerificationReadinessRequest,
 } from './application/ITeamResultVerificationReadiness';
 export type { IResultVerificationRepository } from './domain/IResultVerificationRepository';
-export { QualificationResultVerificationSource } from './infra/QualificationResultVerificationSource';
-export { FinalResultVerificationSource } from './infra/FinalResultVerificationSource';

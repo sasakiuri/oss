@@ -9,18 +9,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { migration066EvidenceFiles } from '@/main/infrastructure/database/migrations/066_evidence_files';
 import { migration089EvidenceFileContents } from '@/main/infrastructure/database/migrations/089_evidence_file_contents';
+import { EvidenceFileService } from '@/main/modules/evidence-files';
+import { EvidenceFileArchiveSource } from '@/main/modules/evidence-files/infra/EvidenceFileArchiveSource';
+import { SqliteEvidenceFileRepository } from '@/main/modules/evidence-files/infra/SqliteEvidenceFileRepository';
+import { SqliteEvidenceFileStore } from '@/main/modules/evidence-files/infra/SqliteEvidenceFileStore';
+import { applyPendingDatabaseRestoreSync } from '@/main/modules/operational-archives/infra/PendingDatabaseRestoreCoordinator';
 import {
-  EvidenceFileArchiveSource,
-  EvidenceFileService,
-  SqliteEvidenceFileRepository,
-  SqliteEvidenceFileStore,
-} from '@/main/modules/evidence-files';
-import {
-  applyPendingDatabaseRestoreSync,
   PENDING_RESTORE_DATABASE,
   PENDING_RESTORE_MARKER,
   SqliteDatabaseBackupGateway,
-} from '@/main/modules/operational-archives';
+} from '@/main/modules/operational-archives/infra/SqliteDatabaseBackupGateway';
 
 describe('Database backups retain evidence originals', { timeout: 30_000 }, () => {
   let directory: string;

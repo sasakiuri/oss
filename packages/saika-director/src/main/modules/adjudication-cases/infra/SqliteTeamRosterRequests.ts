@@ -3,8 +3,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { createHash } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import { sha256Json } from '@/main/domain/sha256Json';
-import { SqliteParticipantRepository } from '@/main/modules/championship';
-import { SqliteFiledTeamEntries, teamEntryDetailsDiffer } from '@/main/modules/team-results';
+import type { IParticipantRepository } from '@/main/modules/championship';
+import { teamEntryDetailsDiffer, type IFiledTeamEntrySource } from '@/main/modules/team-results';
 import type {
   FiledRosterRequest,
   FiledRosterRuling,
@@ -15,8 +15,13 @@ import type {
 import { AdjudicationCase } from '../domain/AdjudicationCase';
 import { SqliteAdjudicationCaseRepository } from './SqliteAdjudicationCaseRepository';
 
+/** Roster change requests of team events; it reads entries and filed rosters on the same database. */
 export class SqliteTeamRosterRequests {
-  constructor(private readonly db: Database.Database) {}
+  constructor(
+    private readonly db: Database.Database,
+    private readonly participants: Pick<IParticipantRepository, 'findByEventId'>,
+    private readonly filedTeamEntries: Pick<IFiledTeamEntrySource, 'compositions'>,
+  ) {}
 
   preview(target: TeamRosterTarget) {
     return this.db.transaction(() => this.readPreview(target))();
@@ -162,7 +167,7 @@ export class SqliteTeamRosterRequests {
         },
       };
     }
-    const scored = new SqliteFiledTeamEntries(this.db).compositions(eventId).find((v) => v.teamId === teamId);
+    const scored = this.filedTeamEntries.compositions(eventId).find((v) => v.teamId === teamId);
     return scored && { ...scored, workspaceId: null, approval: undefined };
   }
 
@@ -173,7 +178,7 @@ export class SqliteTeamRosterRequests {
       members.sort((a, b) => a.participantId.localeCompare(b.participantId));
     const filed = sortMembers(version.members);
     const proposed = sortMembers(
-      new SqliteParticipantRepository(this.db)
+      this.participants
         .findByEventId(eventId)
         .filter((p) => p.officialEntry.teamId === teamId)
         .map((p) => ({

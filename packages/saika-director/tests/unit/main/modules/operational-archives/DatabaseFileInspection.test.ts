@@ -11,12 +11,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { applyPendingDatabaseRestoreSync } from '@/main/modules/operational-archives/infra/PendingDatabaseRestoreCoordinator';
 import {
-  applyPendingDatabaseRestoreSync,
   PENDING_RESTORE_DATABASE,
   PENDING_RESTORE_MARKER,
   SqliteDatabaseBackupGateway,
-} from '@/main/modules/operational-archives';
+} from '@/main/modules/operational-archives/infra/SqliteDatabaseBackupGateway';
 
 let directory: string;
 const databases: Database.Database[] = [];

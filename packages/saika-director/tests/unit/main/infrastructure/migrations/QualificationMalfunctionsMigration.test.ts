@@ -3,11 +3,8 @@ import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ISSF_2026_RFPM, assessQualificationMalfunctionClaim } from '@sasakiuri/saika-rules';
 
-import {
-  QualificationMalfunctionCase,
-  QualificationMalfunctionEntry,
-  SqliteQualificationMalfunctionRepository,
-} from '@/main/modules/qualification-malfunctions';
+import { QualificationMalfunctionCase, QualificationMalfunctionEntry } from '@/main/modules/qualification-malfunctions';
+import { SqliteQualificationMalfunctionRepository } from '@/main/modules/qualification-malfunctions/infra/SqliteQualificationMalfunctionRepository';
 
 import { migratedDatabase } from '../../../../helpers/database';
 

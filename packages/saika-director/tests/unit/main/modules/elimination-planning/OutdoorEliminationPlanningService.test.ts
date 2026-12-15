@@ -2,11 +2,9 @@
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import {
-  OutdoorEliminationPlanningService,
-  SqliteEliminationPlanningSource,
-  SqliteOutdoorEliminationPlanRepository,
-} from '@/main/modules/elimination-planning';
+import { OutdoorEliminationPlanningService } from '@/main/modules/elimination-planning';
+import { SqliteEliminationPlanningSource } from '@/main/modules/elimination-planning/infra/SqliteEliminationPlanningSource';
+import { SqliteOutdoorEliminationPlanRepository } from '@/main/modules/elimination-planning/infra/SqliteOutdoorEliminationPlanRepository';
 import { CompetitionTypeRegistry, competitionTypeFromRulePack } from '@/shared/competitionTypes';
 import { ISSF_2026_R3P60_ELIMINATION } from '@sasakiuri/saika-rules';
 

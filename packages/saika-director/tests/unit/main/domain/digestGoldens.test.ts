@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sha256Json } from '@/main/domain/sha256Json';
 import { BackupCaptureReadinessService } from '@/main/modules/backup-capture-readiness/application/BackupCaptureReadinessService';
 import { EventId, Participant, ParticipantId } from '@/main/modules/championship';
-import { SqliteEliminationPlanningSource } from '@/main/modules/elimination-planning';
+import { SqliteEliminationPlanningSource } from '@/main/modules/elimination-planning/infra/SqliteEliminationPlanningSource';
 import { backupRecordsDigest } from '@/main/modules/est-backup-sources';
 import {
   EstBackupResultCheckService,
@@ -36,13 +36,13 @@ import {
 import { MalfunctionScoreSheetService } from '@/main/modules/qualification-malfunctions/application/MalfunctionScoreSheetService';
 import type { MalfunctionScoreEvidence } from '@/main/modules/qualification-malfunctions/domain/MalfunctionScoreSheet';
 import {
-  FinalResultVerificationSource,
   ResultVerificationService,
   type IResultVerificationRepository,
   type IResultVerificationSource,
   type ResultVerificationSourceSnapshot,
   type VerifiableResult,
 } from '@/main/modules/result-verification';
+import { FinalResultVerificationSource } from '@/main/modules/result-verification/infra/FinalResultVerificationSource';
 import { FinalResultsReader } from '@/main/modules/results/application/FinalResultsReader';
 import { qualificationScoreSourceDigest } from '@/main/modules/results/application/QualificationScoreOverlaySource';
 import { QualificationResultsReader } from '@/main/modules/results/application/QualificationResultsReader';
@@ -56,15 +56,14 @@ import type { IFinalResultRepository } from '@/main/modules/results/domain/IFina
 import type { IResultRepository } from '@/main/modules/results/domain/IResultRepository';
 import { Result } from '@/main/modules/results/domain/Result';
 import { ResultId } from '@/main/modules/results/domain/ResultId';
-import {
-  QualificationTeamRecordCandidateSource,
-  SqliteResultsBookSource,
-  type IResultsBookResultSnapshotSource,
-} from '@/main/modules/results-books';
+import { type IResultsBookResultSnapshotSource } from '@/main/modules/results-books';
+import { QualificationTeamRecordCandidateSource } from '@/main/modules/results-books/infra/QualificationTeamRecordCandidateSource';
+import { SqliteResultsBookSource } from '@/main/modules/results-books/infra/SqliteResultsBookSource';
 import type { IScoringDecisionRepository } from '@/main/modules/scoring-decisions';
 import { SquaddingService } from '@/main/modules/squadding/application/SquaddingService';
 import { SqliteSquaddingRepository } from '@/main/modules/squadding/infra/SqliteSquaddingRepository';
-import { SqliteStartListRepository, StartListService } from '@/main/modules/start-lists';
+import { StartListService } from '@/main/modules/start-lists';
+import { SqliteStartListRepository } from '@/main/modules/start-lists/infra/SqliteStartListRepository';
 import type { MixedTeamFinalResultRecord } from '@/main/modules/team-results';
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 import { CompetitionTypeRegistry, competitionTypeFromRulePack } from '@/shared/competitionTypes';

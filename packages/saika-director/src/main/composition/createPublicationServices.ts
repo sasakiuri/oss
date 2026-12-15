@@ -1,59 +1,44 @@
 // SPDX-License-Identifier: MIT
-import {
-  BackupCaptureReadinessService,
-  SqliteBackupCaptureReadinessSettingsRepository,
-} from '@/main/modules/backup-capture-readiness';
-import {
-  EstBackupResultCheckService,
-  SqliteEstBackupVerificationRepository,
-} from '@/main/modules/est-backup-verification';
-import {
-  EstInspectionStartService,
-  SqliteEstChampionshipInspectionRepository,
-  SqliteEstInspectionStartSettingsRepository,
-} from '@/main/modules/est-championship-inspections';
-import { FinalRecoveryPublicationBlocker, SqliteFinalRecoveryRepository } from '@/main/modules/final-recoveries';
+import { BackupCaptureReadinessService } from '@/main/modules/backup-capture-readiness';
+import { SqliteBackupCaptureReadinessSettingsRepository } from '@/main/modules/backup-capture-readiness/infra/SqliteBackupCaptureReadinessSettingsRepository';
+import { EstBackupResultCheckService } from '@/main/modules/est-backup-verification';
+import { SqliteEstBackupVerificationRepository } from '@/main/modules/est-backup-verification/infra/SqliteEstBackupVerificationRepository';
+import { EstInspectionStartService } from '@/main/modules/est-championship-inspections';
+import { SqliteEstChampionshipInspectionRepository } from '@/main/modules/est-championship-inspections/infra/SqliteEstChampionshipInspectionRepository';
+import { SqliteEstInspectionStartSettingsRepository } from '@/main/modules/est-championship-inspections/infra/SqliteEstInspectionStartSettingsRepository';
+import { FinalRecoveryPublicationBlocker } from '@/main/modules/final-recoveries';
+import { SqliteFinalRecoveryRepository } from '@/main/modules/final-recoveries/infra/SqliteFinalRecoveryRepository';
 import { IncidentReportPublicationBlocker } from '@/main/modules/incident-reports';
 import { IrregularShotPublicationBlocker } from '@/main/modules/irregular-shot-cases';
 import { ObservationReviewPublicationBlocker } from '@/main/modules/observation-reviews';
-import {
-  EquipmentControlPublicationBlocker,
-  SqlitePostCompetitionEquipmentCheckRepository,
-  StoredEquipmentControlPublicationSource,
-} from '@/main/modules/post-competition-equipment-control';
-import { ProtestPublicationBlocker, SqliteProtestRepository } from '@/main/modules/protests';
-import { SqliteResultCompetitionScope } from '@/main/modules/results';
+import { EquipmentControlPublicationBlocker } from '@/main/modules/post-competition-equipment-control';
+import { SqlitePostCompetitionEquipmentCheckRepository } from '@/main/modules/post-competition-equipment-control/infra/SqlitePostCompetitionEquipmentCheckRepository';
+import { StoredEquipmentControlPublicationSource } from '@/main/modules/post-competition-equipment-control/infra/StoredEquipmentControlPublicationSource';
+import { ProtestPublicationBlocker } from '@/main/modules/protests';
+import { SqliteProtestRepository } from '@/main/modules/protests/infra/SqliteProtestRepository';
+import { SqliteResultCompetitionScope } from '@/main/modules/results/infra/SqliteResultCompetitionScope';
 import { PolicyBoundVerificationSource } from '@/main/modules/publication-review-policies';
-import {
-  QualificationMalfunctionPublicationBlocker,
-  SqliteQualificationMalfunctionRepository,
-} from '@/main/modules/qualification-malfunctions';
-import {
-  RelayReadinessService,
-  SqliteRelayReadinessRepository,
-  SqliteRelayStartSettingsRepository,
-} from '@/main/modules/relay-readiness';
+import { QualificationMalfunctionPublicationBlocker } from '@/main/modules/qualification-malfunctions';
+import { SqliteQualificationMalfunctionRepository } from '@/main/modules/qualification-malfunctions/infra/SqliteQualificationMalfunctionRepository';
+import { RelayReadinessService } from '@/main/modules/relay-readiness';
+import { SqliteRelayReadinessRepository } from '@/main/modules/relay-readiness/infra/SqliteRelayReadinessRepository';
+import { SqliteRelayStartSettingsRepository } from '@/main/modules/relay-readiness/infra/SqliteRelayStartSettingsRepository';
 import {
   FinalResultDeclarationService,
   GuardedResultPublicationReadiness,
   OptionalResultPublicationBlocker,
-  RulePackResultPublicationPolicyResolver,
-  VerifiedResultPublicationReadiness,
 } from '@/main/modules/result-publication';
-import {
-  QualificationResultVerificationSource,
-  ResultVerificationService,
-  ResultVerificationSourceRegistry,
-} from '@/main/modules/result-verification';
-import {
-  ElectronResultsBookDocumentExporter,
-  QualificationTeamRecordCandidateSource,
-  ResultsBookService,
-  ResultWorkflowOfficialRevisionSource,
-  SqliteResultsBookRepository,
-  SqliteResultsBookSource,
-  VerifiedResultsBookResultSnapshotSource,
-} from '@/main/modules/results-books';
+import { RulePackResultPublicationPolicyResolver } from '@/main/modules/result-publication/infra/RulePackResultPublicationPolicyResolver';
+import { VerifiedResultPublicationReadiness } from '@/main/modules/result-publication/infra/VerifiedResultPublicationReadiness';
+import { ResultVerificationService, ResultVerificationSourceRegistry } from '@/main/modules/result-verification';
+import { QualificationResultVerificationSource } from '@/main/modules/result-verification/infra/QualificationResultVerificationSource';
+import { ResultsBookService } from '@/main/modules/results-books';
+import { ElectronResultsBookDocumentExporter } from '@/main/modules/results-books/infra/ElectronResultsBookDocumentExporter';
+import { QualificationTeamRecordCandidateSource } from '@/main/modules/results-books/infra/QualificationTeamRecordCandidateSource';
+import { ResultWorkflowOfficialRevisionSource } from '@/main/modules/results-books/infra/ResultWorkflowOfficialRevisionSource';
+import { SqliteResultsBookRepository } from '@/main/modules/results-books/infra/SqliteResultsBookRepository';
+import { SqliteResultsBookSource } from '@/main/modules/results-books/infra/SqliteResultsBookSource';
+import { VerifiedResultsBookResultSnapshotSource } from '@/main/modules/results-books/infra/VerifiedResultsBookResultSnapshotSource';
 import type { ServiceRegistry } from '@/main/shared-infra/module/ModuleDefinition';
 import { CompetitionStartReadiness } from '@/main/shared-infra/operations/CompetitionStartReadiness';
 import type { BackupServices } from './createBackupServices';

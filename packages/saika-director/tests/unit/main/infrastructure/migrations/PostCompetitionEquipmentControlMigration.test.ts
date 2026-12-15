@@ -1,11 +1,9 @@
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import {
-  PostCompetitionEquipmentControlService,
-  SqliteEquipmentControlSubjectSource,
-  SqlitePostCompetitionEquipmentCheckRepository,
-} from '@/main/modules/post-competition-equipment-control';
+import { PostCompetitionEquipmentControlService } from '@/main/modules/post-competition-equipment-control';
+import { SqliteEquipmentControlSubjectSource } from '@/main/modules/post-competition-equipment-control/infra/SqliteEquipmentControlSubjectSource';
+import { SqlitePostCompetitionEquipmentCheckRepository } from '@/main/modules/post-competition-equipment-control/infra/SqlitePostCompetitionEquipmentCheckRepository';
 
 import { migratedDatabase } from '../../../../helpers/database';
 

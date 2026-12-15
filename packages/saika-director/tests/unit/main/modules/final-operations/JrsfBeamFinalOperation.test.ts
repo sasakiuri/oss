@@ -4,7 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { identifyRulePack, ISSF_2026_RULE_PACKS, JRSF_2026_RULE_PACKS, RulePackRegistry } from '@sasakiuri/saika-rules';
 import { describe, expect, it } from 'vitest';
 
-import { FinalOperationService, SqliteFinalOperationRepository } from '@/main/modules/final-operations';
+import { FinalOperationService } from '@/main/modules/final-operations';
+import { SqliteFinalOperationRepository } from '@/main/modules/final-operations/infra/SqliteFinalOperationRepository';
 import { getLaneCompetitionDefinition } from '@/renderer/presentation/features/competition-control/supportedCompetitionTypes';
 import { CompetitionTypeRegistry } from '@/shared/competitionTypes/CompetitionTypeRegistry';
 import { registerBuiltinCompetitionTypes } from '@/shared/competitionTypes/registerBuiltinCompetitionTypes';

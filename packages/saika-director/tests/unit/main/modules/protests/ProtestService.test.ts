@@ -1,7 +1,8 @@
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { ProtestService, SqliteProtestRepository } from '@/main/modules/protests';
+import { ProtestService } from '@/main/modules/protests';
+import { SqliteProtestRepository } from '@/main/modules/protests/infra/SqliteProtestRepository';
 import type { CreateProtestPayload } from '@/shared/ipc/contracts';
 
 import { migratedDatabase } from '../../../../helpers/database';

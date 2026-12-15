@@ -2,7 +2,8 @@
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { AdjudicationCaseService, SqliteAdjudicationCaseRepository } from '@/main/modules/adjudication-cases';
+import { AdjudicationCaseService } from '@/main/modules/adjudication-cases';
+import { SqliteAdjudicationCaseRepository } from '@/main/modules/adjudication-cases/infra/SqliteAdjudicationCaseRepository';
 
 import { migratedDatabase } from '../../../../../helpers/database';
 

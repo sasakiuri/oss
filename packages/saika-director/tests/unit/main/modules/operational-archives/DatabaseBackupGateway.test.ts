@@ -5,12 +5,12 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { applyPendingDatabaseRestoreSync } from '@/main/modules/operational-archives/infra/PendingDatabaseRestoreCoordinator';
 import {
-  applyPendingDatabaseRestoreSync,
   PENDING_RESTORE_DATABASE,
   PENDING_RESTORE_MARKER,
   SqliteDatabaseBackupGateway,
-} from '@/main/modules/operational-archives';
+} from '@/main/modules/operational-archives/infra/SqliteDatabaseBackupGateway';
 
 describe('SqliteDatabaseBackupGateway', () => {
   let directory: string | undefined;
