@@ -2,6 +2,7 @@ import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { SquaddingService } from '@/main/modules/squadding/application/SquaddingService';
+import { IssfSquaddingPolicy } from '@/main/modules/squadding/domain/SquaddingPolicy';
 import type {
   ISquaddingRepository,
   SquaddingDrawEntryRecord,
@@ -37,6 +38,29 @@ describe('SquaddingService', () => {
   });
 
   afterEach(() => database.close());
+
+  it('records the draw and its ledger entries at the service clock time', () => {
+    let now = new Date('2026-09-03T06:00:00.000Z');
+    const service = new SquaddingService(
+      repository,
+      championshipSources(database),
+      registry,
+      new IssfSquaddingPolicy(),
+      {
+        now: () => now,
+      },
+    );
+    const draw = service.createDraw(createInput());
+    now = new Date('2026-09-03T06:20:00.000Z');
+    const approved = service.approve({
+      drawId: draw.id,
+      officialName: 'Technical Delegate',
+      statement: 'Range constraints reviewed',
+    });
+
+    expect(draw.createdAt).toBe('2026-09-03T06:00:00.000Z');
+    expect(approved.approval?.recordedAt).toBe('2026-09-03T06:20:00.000Z');
+  });
 
   it('keeps draw, Technical Delegate approval, and explicit assignment application separate', () => {
     const service = new SquaddingService(repository, championshipSources(database), registry);

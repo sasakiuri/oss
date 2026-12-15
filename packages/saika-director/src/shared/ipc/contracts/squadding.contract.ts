@@ -50,13 +50,11 @@ const createDraw = z.object({
   firingPointCount: z.number().int().min(1).max(999),
   statusSectionPolicy: z.enum(['OFF', 'END_OF_RELAY']).default('OFF'),
   createdBy: z.string().trim().min(1).max(200),
-  createdAt: z.string().datetime().optional(),
 });
 const entryInput = z.object({
   drawId: uuidSchema,
   officialName: z.string().trim().min(1).max(200),
   statement: z.string().trim().min(1).max(2000),
-  recordedAt: z.string().datetime().optional(),
 });
 
 export type SquaddingAssignmentDto = z.infer<typeof assignment>;

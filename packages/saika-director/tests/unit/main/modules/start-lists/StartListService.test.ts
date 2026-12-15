@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { StartListService } from '@/main/modules/start-lists';
 import { SqliteStartListRepository } from '@/main/modules/start-lists/infra/SqliteStartListRepository';
+import { allowAllParticipantEligibility } from '@/main/shared-infra/operations/ParticipantEligibility';
 
 import { championshipSources } from '../../../../helpers/championshipSources';
 import { migratedDatabase } from '../../../../helpers/database';
@@ -15,12 +16,19 @@ const athleteB = '44444444-4444-4444-8444-444444444444';
 describe('StartListService', () => {
   let database: Database.Database;
   let service: StartListService;
+  let now: Date;
 
   beforeEach(() => {
     database = migratedDatabase();
     database.pragma('foreign_keys = ON');
     seedEvent(database);
-    service = new StartListService(new SqliteStartListRepository(database), championshipSources(database));
+    now = new Date('2026-09-03T06:00:00.000Z');
+    service = new StartListService(
+      new SqliteStartListRepository(database),
+      championshipSources(database),
+      allowAllParticipantEligibility,
+      { now: () => now },
+    );
   });
 
   afterEach(() => database.close());
@@ -34,7 +42,6 @@ describe('StartListService', () => {
       scheduledStartAt: '2026-09-05T01:00:00.000Z',
       publicationDueAt: '2026-09-03T07:00:00.000Z',
       createdBy: 'RTS A',
-      createdAt: '2026-09-03T06:00:00.000Z',
     });
     expect(first.versionNumber).toBe(1);
     expect(first.rows.map((row) => [row.relayNumber, row.firingPointNumber, row.startNumber])).toEqual([
@@ -43,22 +50,24 @@ describe('StartListService', () => {
     ]);
     expect(first.status).toBe('DRAFT');
 
+    now = new Date('2026-09-03T06:15:00.000Z');
     first = service.approveContent({
       versionId: first.id,
       officialName: 'TD A',
       officialRole: 'TECHNICAL_DELEGATE',
       statement: 'Names, Bibs, relay, and firing points checked.',
-      recordedAt: '2026-09-03T06:15:00.000Z',
     });
+    now = new Date('2026-09-03T06:30:00.000Z');
     first = service.distribute({
       versionId: first.id,
       officialName: 'RTS A',
       officialRole: 'RTS_OFFICER',
       statement: 'Printed copies distributed to teams and range staff.',
       channels: ['PRINT'],
-      recordedAt: '2026-09-03T06:30:00.000Z',
     });
     expect(first.status).toBe('DISTRIBUTED');
+    expect(first.createdAt).toBe('2026-09-03T06:00:00.000Z');
+    expect(first.distributions.map((entry) => entry.recordedAt)).toEqual(['2026-09-03T06:30:00.000Z']);
     expect(first.deadlineStatus).toBe('ON_TIME');
     expect(first.isCurrent).toBe(true);
 
@@ -74,6 +83,7 @@ describe('StartListService', () => {
       }),
     ).toThrow('create a new Start List version');
 
+    now = new Date('2026-09-03T07:10:00.000Z');
     let second = service.createVersion({
       eventId,
       listKind: 'QUALIFICATION',
@@ -90,13 +100,13 @@ describe('StartListService', () => {
       officialRole: 'TECHNICAL_DELEGATE',
       statement: 'Revised list checked.',
     });
+    now = new Date('2026-09-03T07:30:00.000Z');
     second = service.distribute({
       versionId: second.id,
       officialName: 'RTS A',
       officialRole: 'RTS_OFFICER',
       statement: 'Revised copies distributed.',
       channels: ['PRINT'],
-      recordedAt: '2026-09-03T07:30:00.000Z',
     });
     const versions = service.list(eventId);
     expect(second.deadlineStatus).toBe('LATE');
