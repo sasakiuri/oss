@@ -23,7 +23,7 @@ export class FinalPlacementReviewService {
   ) {}
 
   async getStatus(eventId: string): Promise<FinalPlacementReviewStatusDto> {
-    const snapshot = await this.results.getSnapshot(eventId);
+    const snapshot = this.results.getSnapshot(eventId);
     const history = this.repository.findByEventId(eventId);
     const activeReview = getCurrentFinalPlacementReview(history);
     const activeReviewId = activeReview?.id ?? null;
@@ -54,7 +54,7 @@ export class FinalPlacementReviewService {
   }
 
   async record(input: RecordFinalPlacementReviewPayload): Promise<FinalPlacementReviewEntryDto> {
-    const snapshot = await this.results.getSnapshot(input.eventId);
+    const snapshot = this.results.getSnapshot(input.eventId);
     if (snapshot.scoringRevision !== input.scoringRevision) {
       throw new Error('Final scoring changed after this placement form was opened; reload before recording');
     }

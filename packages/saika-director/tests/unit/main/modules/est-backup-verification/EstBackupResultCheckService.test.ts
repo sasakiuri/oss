@@ -63,7 +63,7 @@ function setup(
   const source = new ResultVerificationSourceRegistry([
     {
       resultScope: scope,
-      load: async () => ({
+      load: () => ({
         eventId,
         resultScope: scope,
         configuredIndividualChecks: 10,
@@ -200,8 +200,8 @@ describe('EST backup to individual result checks', () => {
     const service = new EstBackupVerificationService(
       f.runs,
       { findByEventId: () => [athlete] },
-      { getByEvent: async () => [result], getByRelay: async () => [result] },
-      { getQualification: async () => [] },
+      { getByEvent: () => [result], getByRelay: () => [result] },
+      { getQualification: () => [] },
       { load: vi.fn() },
       { get: vi.fn() },
     );

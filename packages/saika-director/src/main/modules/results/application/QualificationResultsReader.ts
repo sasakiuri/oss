@@ -37,8 +37,8 @@ import {
 import { sha256Json } from '@/main/domain/sha256Json';
 
 export interface IQualificationResultsReader {
-  getByEvent(eventId: string): Promise<RankedResultDto[]>;
-  getByRelay(eventId: string, relayNumber: number): Promise<RankedResultDto[]>;
+  getByEvent(eventId: string): RankedResultDto[];
+  getByRelay(eventId: string, relayNumber: number): RankedResultDto[];
 }
 
 /** Public read port for consumers that need the official qualification projection. */
@@ -61,24 +61,24 @@ export class QualificationResultsReader implements IQualificationResultsReader, 
     return this.projectAndRank(this.results.findByEventId(eventId), eventId);
   }
 
-  async getByEvent(eventId: string): Promise<RankedResultDto[]> {
-    return (await this.getProjectionsByEvent(eventId)).map((value) => value.result);
+  getByEvent(eventId: string): RankedResultDto[] {
+    return this.getProjectionsByEvent(eventId).map((value) => value.result);
   }
 
-  async getByRelay(eventId: string, relayNumber: number): Promise<RankedResultDto[]> {
-    return (await this.projectAndRank(this.results.findByEventIdAndRelay(eventId, relayNumber), eventId)).map(
+  getByRelay(eventId: string, relayNumber: number): RankedResultDto[] {
+    return this.projectAndRank(this.results.findByEventIdAndRelay(eventId, relayNumber), eventId).map(
       (value) => value.result,
     );
   }
 
-  async getDisplayByEvent(eventId: string): Promise<ResultDisplayProjection[]> {
-    return (await this.getProjectionsByEvent(eventId)).map((value) => value.display);
+  getDisplayByEvent(eventId: string): ResultDisplayProjection[] {
+    return this.getProjectionsByEvent(eventId).map((value) => value.display);
   }
 
-  private async projectAndRank(
+  private projectAndRank(
     sourceResults: Result[],
     eventId: string,
-  ): Promise<{ result: RankedResultDto; display: ResultDisplayProjection }[]> {
+  ): { result: RankedResultDto; display: ResultDisplayProjection }[] {
     const definition = this.events.get(eventId);
     const strategy = this.competitionTypes.getStrategyFor(definition);
     const participantsById = new Map(

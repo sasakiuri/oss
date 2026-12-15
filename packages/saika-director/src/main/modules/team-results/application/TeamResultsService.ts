@@ -20,9 +20,9 @@ export class TeamResultsService {
     private readonly policy: ITeamResultPolicy = new IssfTeamResultPolicy(),
   ) {}
 
-  async getQualification(eventId: string, format: TeamResultFormatDto): Promise<TeamResultDto[]> {
-    const tieBreakPolicy = await this.tieBreakPolicies.resolve(eventId);
-    const projections = await this.qualificationResults.getProjectionsByEvent(eventId);
+  getQualification(eventId: string, format: TeamResultFormatDto): TeamResultDto[] {
+    const tieBreakPolicy = this.tieBreakPolicies.resolve(eventId);
+    const projections = this.qualificationResults.getProjectionsByEvent(eventId);
     const officialByParticipant = new Map(projections.map((entry) => [entry.result.participantId, entry]));
     const filedEntries = this.filedEntries.findByEventId(eventId);
     const rosters = teamResultRosters(

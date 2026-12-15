@@ -42,7 +42,7 @@ function harness(mixed = false) {
     issues: [],
   };
   const source = new FinalEstBackupSubjectSource(
-    { resultScope: 'FINAL', load: async () => snapshot },
+    { resultScope: 'FINAL', load: () => snapshot },
     { findByEventId: () => [] },
   );
   return { source, results };

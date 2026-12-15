@@ -7,9 +7,9 @@ import {
 } from '@/main/modules/result-publication';
 
 describe('GuardedResultPublicationReadiness', () => {
-  it('composes independent blockers without changing the underlying readiness source', async () => {
+  it('composes independent blockers without changing the underlying readiness source', () => {
     const source: IResultPublicationReadiness = {
-      getCurrent: vi.fn().mockResolvedValue({
+      getCurrent: vi.fn().mockReturnValue({
         supported: true,
         rows: [],
         resultCount: 8,
@@ -23,10 +23,10 @@ describe('GuardedResultPublicationReadiness', () => {
       getIssues: vi.fn().mockReturnValue(['Open irregular shot case', 'Duplicate issue']),
     };
     const secondBlocker: IResultPublicationBlocker = {
-      getIssues: vi.fn().mockResolvedValue(['Duplicate issue', 'Backup evidence unavailable']),
+      getIssues: vi.fn().mockReturnValue(['Duplicate issue', 'Backup evidence unavailable']),
     };
 
-    const readiness = await new GuardedResultPublicationReadiness(source, [firstBlocker, secondBlocker]).getCurrent(
+    const readiness = new GuardedResultPublicationReadiness(source, [firstBlocker, secondBlocker]).getCurrent(
       'event-1',
       'FINAL',
     );

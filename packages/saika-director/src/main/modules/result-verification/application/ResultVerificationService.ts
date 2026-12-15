@@ -25,8 +25,8 @@ export class ResultVerificationService {
     private readonly signing: IOfficialSigningPolicy,
   ) {}
 
-  async getStatus(eventId: string, resultScope: ResultScope = 'QUALIFICATION'): Promise<ResultVerificationStatusDto> {
-    const snapshot = await this.sources.resolve(resultScope).load(eventId);
+  getStatus(eventId: string, resultScope: ResultScope = 'QUALIFICATION'): ResultVerificationStatusDto {
+    const snapshot = this.sources.resolve(resultScope).load(eventId);
     if (snapshot.eventId !== eventId || snapshot.resultScope !== resultScope) {
       throw new Error('Result verification source returned another event or result scope');
     }
@@ -105,7 +105,7 @@ export class ResultVerificationService {
   }
 
   async addCheck(input: AddVerificationCheckPayload): Promise<ResultVerificationCheckDto> {
-    const status = await this.getStatus(input.eventId, input.resultScope);
+    const status = this.getStatus(input.eventId, input.resultScope);
     const result = status.results.find((item) => item.resultId === input.resultId);
     if (!result) throw new Error(`Result ${input.resultId} is not part of event ${input.eventId}`);
     if (result.revision !== input.resultRevision) {
@@ -146,7 +146,7 @@ export class ResultVerificationService {
 
   async approve(input: ApproveResultListPayload): Promise<ResultListApprovalDto> {
     const signingEvidence = this.signing.authorize({ ...input, requiredRole: 'RTS_JURY' });
-    const status = await this.getStatus(input.eventId, input.resultScope);
+    const status = this.getStatus(input.eventId, input.resultScope);
     if (status.snapshotRevision !== input.snapshotRevision) {
       throw new Error('The result list changed after this approval form was opened; reload before approving');
     }

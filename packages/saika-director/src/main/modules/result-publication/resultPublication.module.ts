@@ -28,14 +28,12 @@ export const resultPublicationModule = defineModule({
     const notices = new ResultNoticeRegister(database);
     ipcRouter.register(resultPublicationContract, {
       getNoticeRegister: async (input) => notices.read(input),
-      prepareNotice: async (input) =>
-        notices.prepare(input, await boards.getSnapshot(input.eventId, input.resultScope)),
+      prepareNotice: async (input) => notices.prepare(input, boards.getSnapshot(input.eventId, input.resultScope)),
       recordNotice: async (input) => notices.record(input, operatorAccessService.currentActor()),
-      getBoardSnapshot: ({ eventId, resultScope }) => boards.getSnapshot(eventId, resultScope),
+      getBoardSnapshot: async ({ eventId, resultScope }) => boards.getSnapshot(eventId, resultScope),
       getReviewSettings: async () => readPublicationReviewSettings(appConfigService),
       setReviewSettings: async (input) => writePublicationReviewSettings(appConfigService, input),
-      getStatus: async (input) =>
-        toResultPublicationStatusDto(await service.getStatus(input.eventId, input.resultScope)),
+      getStatus: async (input) => toResultPublicationStatusDto(service.getStatus(input.eventId, input.resultScope)),
       publishPreliminary: async (input) =>
         toResultPublicationStatusDto(
           await service.publishPreliminary(input, operatorAccessService.currentActor()?.id ?? null),
@@ -47,7 +45,7 @@ export const resultPublicationModule = defineModule({
         toResultPublicationStatusDto(
           await service.publishOfficial(input, operatorAccessService.currentActor()?.id ?? null),
         ),
-      getFinalDeclarationStatus: ({ eventId }) => finalResultDeclarationService.getStatus(eventId),
+      getFinalDeclarationStatus: async ({ eventId }) => finalResultDeclarationService.getStatus(eventId),
       declareFinal: (input) => finalResultDeclarationService.declare(input),
     });
   },

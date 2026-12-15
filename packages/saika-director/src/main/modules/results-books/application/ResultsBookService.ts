@@ -70,7 +70,7 @@ export class ResultsBookService {
     const certifiers = officials.filter((entry) => isResultsBookCertifier(entry.role));
     const claims = this.repository.findRecordClaims(championshipId);
     const claimEntries = this.repository.findRecordClaimEntries(claims.map((claim) => claim.id));
-    const eligibleRecordResults = await this.source.eligibleRecordResults(championshipId);
+    const eligibleRecordResults = this.source.eligibleRecordResults(championshipId);
     const currentClaims = currentRecordClaimIds(claims, eligibleRecordResults);
     const books = this.repository.findBookSummaries(championshipId);
     return {
@@ -160,9 +160,9 @@ export class ResultsBookService {
     claimedBy: string;
     achievedAt: string;
   }): Promise<ResultsBookWorkspaceDto> {
-    const source = (await this.source.eligibleRecordResults(input.championshipId)).find(
-      (result) => result.resultId === input.resultId && result.resultScope === input.resultScope,
-    );
+    const source = this.source
+      .eligibleRecordResults(input.championshipId)
+      .find((result) => result.resultId === input.resultId && result.resultScope === input.resultScope);
     if (!source) throw new Error('The selected result is not an officially published result for this championship');
     if (source.entryStatus !== 'COMPETING') {
       throw new Error(`${source.entryStatus} entries cannot establish ISSF records`);
@@ -256,7 +256,7 @@ export class ResultsBookService {
     const officialEntries = this.repository.findOfficialEntries(championshipId);
     const officials = activeChampionshipOfficials(officialEntries);
     const { verified: claims, unresolved } = this.classifyBookClaims(championshipId);
-    const built = await this.source.build(championshipId, officialEntries, claims);
+    const built = this.source.build(championshipId, officialEntries, claims);
     const requiredSigners = requiredResultsBookSigners(
       officials.map((entry) => ({
         appointmentId: entry.id,
@@ -407,7 +407,7 @@ export class ResultsBookService {
     if (claims.unresolved.length > 0) {
       throw new Error('Resolve all open record claims before certifying the Results Book');
     }
-    const current = await this.source.build(
+    const current = this.source.build(
       input.championshipId,
       this.repository.findOfficialEntries(input.championshipId),
       claims.verified,

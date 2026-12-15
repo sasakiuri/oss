@@ -10,7 +10,7 @@ import type {
 } from '../application/ResultPublicationPorts';
 
 export interface ResultVerificationStatusReader {
-  getStatus(eventId: string, resultScope: ResultScope): Promise<ResultVerificationStatusDto>;
+  getStatus(eventId: string, resultScope: ResultScope): ResultVerificationStatusDto;
 }
 
 /** Scope-neutral adapter from RTS verification to the publication port. */
@@ -20,13 +20,13 @@ export class VerifiedResultPublicationReadiness implements IResultPublicationRea
     private readonly profileIssue: (eventId: string, scope: ResultScope) => string | null,
   ) {}
 
-  async getCurrent(eventId: string, resultScope: ResultScope): Promise<ResultPublicationReadiness> {
-    return (await this.read(eventId, resultScope)).readiness;
+  getCurrent(eventId: string, resultScope: ResultScope): ResultPublicationReadiness {
+    return this.read(eventId, resultScope).readiness;
   }
 
   /** Reads the verification once and derives the readiness, before operational holds, from it. */
-  async read(eventId: string, resultScope: ResultScope): Promise<ResultListState> {
-    const status = await this.verification.getStatus(eventId, resultScope);
+  read(eventId: string, resultScope: ResultScope): ResultListState {
+    const status = this.verification.getStatus(eventId, resultScope);
     if (status.resultScope !== resultScope) throw new Error('Verification status returned another result scope');
     return { verification: status, readiness: this.fromStatus(eventId, resultScope, status) };
   }

@@ -12,7 +12,7 @@ import { sha256Json } from '@/main/domain/sha256Json';
 
 /** The bridge can record checks, but has no score mutation or result-list approval capability. */
 export interface IBackupResultCheckTarget {
-  getStatus(eventId: string, scope: ResultScope): Promise<ResultVerificationStatusDto>;
+  getStatus(eventId: string, scope: ResultScope): ResultVerificationStatusDto;
   addCheck(input: AddVerificationCheckPayload): Promise<ResultVerificationCheckDto>;
 }
 
@@ -99,7 +99,7 @@ export class EstBackupResultCheckService {
     )
       throw new Error('Comparison identities are ambiguous; compare the source again');
     const scope = run.resultScope ?? 'QUALIFICATION';
-    const status = await this.target.getStatus(eventId, scope);
+    const status = this.target.getStatus(eventId, scope);
     if (status.eventId !== eventId || status.resultScope !== scope) throw new Error('Wrong result scope');
     const items: EstBackupCheckPreviewDto['items'] = official.map((item) => {
       const binding = item.resultBinding;

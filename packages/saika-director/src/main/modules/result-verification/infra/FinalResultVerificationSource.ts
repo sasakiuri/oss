@@ -21,10 +21,10 @@ export class FinalResultVerificationSource implements IResultVerificationSource 
     private readonly mixedTeamResults: Pick<IMixedTeamFinalResultRepository, 'findByEvent'>,
   ) {}
 
-  async load(eventId: string): Promise<ResultVerificationSourceSnapshot> {
+  load(eventId: string): ResultVerificationSourceSnapshot {
     const definition = this.events.get(eventId);
     const policy = definition.resultVerification ?? { topIndividualResults: 0, topTeamResults: 0 };
-    const individualSnapshot = await this.individualResults.getSnapshot(eventId);
+    const individualSnapshot = this.individualResults.getSnapshot(eventId);
     const mixedResults = this.mixedTeamResults.findByEvent(eventId);
     if (individualSnapshot.results.length > 0 && mixedResults.length > 0) {
       throw new Error('An event cannot publish both individual and Mixed Team Final result sets');

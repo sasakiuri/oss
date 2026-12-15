@@ -209,7 +209,7 @@ describe('Director Vista source', () => {
     expect(corrected.participants[0]!.total).toBe(eventCode === 'BP60' ? 599 : 239);
 
     vista.db.prepare('DELETE FROM participants WHERE id = ?').run(participantId);
-    await expect(fixture.reader.getByEvent(eventId)).resolves.toHaveLength(count - 1);
+    expect(fixture.reader.getByEvent(eventId)).toHaveLength(count - 1);
 
     const retained = await vista.source.snapshot(`${competitionId}:relay`);
     expect(retained.participants).toEqual(
@@ -230,7 +230,7 @@ describe('Director Vista source', () => {
       { getSnapshot: vista.board },
       identity,
       () => vista.checkedAt,
-      async () => [],
+      () => [],
     );
     expect(await vista.source.snapshot(`${competitionId}:relay`)).toEqual(retained);
   });
@@ -348,25 +348,22 @@ describe('Director Vista source', () => {
     },
   );
 
-  it('retries a Jury correction across the board and detailed result boundary before persistence', async () => {
+  it('persists a Jury correction with the board and detailed results read in the same pass', async () => {
     const fixture = vista.officialSource();
     const before = await vista.source.snapshot(`${competitionId}:relay`);
-    fixture.readProjection.mockImplementationOnce(async () => {
-      const previous = await fixture.reader.getDisplayByEvent(eventId);
-      fixture.apply([
-        {
-          operation: 'REPLACE',
-          shotIndex: 0,
-          scoreX10: 90,
-          decimalScore: 9.4,
-          innerTen: false,
-          sourceShotId: fixture.observations[0]![0]!.shotId,
-          evidenceReference: 'New Jury decision during acquisition',
-        },
-      ]);
-      return previous;
-    });
+    fixture.apply([
+      {
+        operation: 'REPLACE',
+        shotIndex: 0,
+        scoreX10: 90,
+        decimalScore: 9.4,
+        innerTen: false,
+        sourceShotId: fixture.observations[0]![0]!.shotId,
+        evidenceReference: 'New Jury decision during acquisition',
+      },
+    ]);
     const corrected = await vista.source.snapshot(`${competitionId}:relay`);
+    expect(fixture.readProjection).toHaveBeenCalledTimes(2);
     expect(corrected.participants[0]!.total).toBe(599);
     expect(corrected.participants[0]!.shots[0]).toMatchObject({ score: 9, corrected: true });
     expect(corrected.ranking!.rows[0]!.total).toBe(599);
@@ -414,8 +411,8 @@ describe('Director Vista source', () => {
 
   it('keeps a result without source identity unknown instead of certifying zero shots', async () => {
     const fixture = vista.officialSource();
-    fixture.readProjection.mockImplementation(async () =>
-      (await fixture.reader.getDisplayByEvent(eventId)).map((result) => ({
+    fixture.readProjection.mockImplementation(() =>
+      fixture.reader.getDisplayByEvent(eventId).map((result) => ({
         ...result,
         shots: result.shots.map((entry) => ({ ...entry, sourceShotId: null, sourceShotIndex: null, corrected: false })),
       })),
@@ -440,7 +437,7 @@ describe('Director Vista source', () => {
     snapshot.lanes[0]!.score!.stages[0]!.series[0]!.seriesIndex = 1;
     const received = { ...shot(), seriesIndex: 1, shotNumberInSeries: 2 };
     vista.journal.append(received);
-    vista.board.mockResolvedValue({
+    vista.board.mockReturnValue({
       eventId,
       resultScope: 'QUALIFICATION',
       snapshotRevision: 'corrected',
@@ -471,7 +468,7 @@ describe('Director Vista source', () => {
       { getSnapshot: vista.board },
       identity,
       () => vista.checkedAt,
-      async () => [
+      () => [
         {
           resultId: 'result',
           participantId,
@@ -510,7 +507,7 @@ describe('Director Vista source', () => {
     fire(snapshot);
     snapshot.competitions[0]!.phase = 'MATCH_COMPLETE';
     snapshot.competitions[0]!.finishedAt = publishedAt;
-    vista.board.mockResolvedValue({
+    vista.board.mockReturnValue({
       eventId,
       resultScope: 'QUALIFICATION',
       snapshotRevision: 'replacement',
@@ -583,7 +580,7 @@ describe('Director Vista source', () => {
             other.laneId,
           );
       }
-      vista.board.mockResolvedValue({
+      vista.board.mockReturnValue({
         eventId,
         resultScope: 'QUALIFICATION',
         snapshotRevision: 'original',
@@ -614,7 +611,7 @@ describe('Director Vista source', () => {
           entryStatus: 'COMPETING' as const,
           classificationCode: null,
         });
-        vista.board.mockResolvedValue(firstBoard);
+        vista.board.mockReturnValue(firstBoard);
       }
       vista.source.observe(snapshot);
       const published = await vista.source.snapshot(`${competitionId}:relay`);
@@ -651,7 +648,7 @@ describe('Director Vista source', () => {
       expect(nextRun?.ranking?.kind).toBe(change === 'reset' ? 'live' : undefined);
       expect(nextRun?.participants[0]?.total).toBe(change === 'reset' ? 10.4 : undefined);
       const laterBoard = await vista.board(eventId, 'QUALIFICATION');
-      vista.board.mockResolvedValue({
+      vista.board.mockReturnValue({
         ...laterBoard,
         snapshotRevision: 'later',
         results: laterBoard.results.map((row) => (row.resultId === 'result' ? { ...row, totalScore: 600 } : row)),
@@ -665,7 +662,7 @@ describe('Director Vista source', () => {
     },
   );
 
-  it('retries changing result boundaries and preserves authoritative totals, ranks and publication as one unit', async () => {
+  it('preserves authoritative totals, ranks and publication as one unit', async () => {
     seedChampionship(vista.db, { id: championshipId, name: 'Championship', date: '2026-09-11', venue: 'Range' });
     seedEvent(vista.db, {
       id: eventId,
@@ -699,10 +696,10 @@ describe('Director Vista source', () => {
     snapshot.lanes[0]!.competitionState!.finalSnapshotCommandId = finalCommand;
     snapshot.lanes[0]!.score!.finalSnapshotCommandId = finalCommand;
     vista.source.observe(snapshot);
+    vista.db.prepare("UPDATE participants SET affiliation = 'New club' WHERE id = ?").run(participantId);
     let reads = 0;
-    vista.board.mockImplementation(async () => {
-      if (reads++ === 0)
-        vista.db.prepare("UPDATE participants SET affiliation = 'New club' WHERE id = ?").run(participantId);
+    vista.board.mockImplementation(() => {
+      reads++;
       return {
         eventId,
         resultScope: 'QUALIFICATION',
@@ -725,7 +722,7 @@ describe('Director Vista source', () => {
       };
     });
     const result = await vista.source.snapshot(`${competitionId}:event`);
-    expect(reads).toBe(2);
+    expect(reads).toBe(1);
     expect(result.ranking).toMatchObject({
       kind: 'competition',
       state: 'OFFICIAL',
@@ -733,7 +730,7 @@ describe('Director Vista source', () => {
       rows: [{ id: participantId, rank: 7, total: 8.4 }],
     });
     expect(result.participants[0]).toMatchObject({ total: 8.4, affiliation: 'New club' });
-    vista.board.mockResolvedValue({ ...(await vista.board(eventId, 'QUALIFICATION')), state: 'REVIEW_REQUIRED' });
+    vista.board.mockReturnValue({ ...vista.board(eventId, 'QUALIFICATION'), state: 'REVIEW_REQUIRED' });
     const changed = await vista.source.snapshot(`${competitionId}:event`);
     expect(changed.revision).toBeGreaterThan(result.revision);
     expect(changed.ranking!.state).toBe('REVIEW_REQUIRED');

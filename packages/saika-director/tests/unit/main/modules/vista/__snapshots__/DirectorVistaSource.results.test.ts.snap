@@ -381,6 +381,34 @@ exports[`Director Vista source > orders finished Final relay rows by the officia
 ]
 `;
 
+exports[`Director Vista source > persists a Jury correction with the board and detailed results read in the same pass 1`] = `
+[
+  {
+    "snapshot": "aec43e9d8e43314cadc874e294340506809007f3670a637ce30aeba8586755f3",
+  },
+  {
+    "snapshot": "8183ff9f0b1195f27dc5a45f93bc790f39ae3ab7fb3b36341f4acb105a29b14b",
+  },
+  {
+    "rows": "3a258ab22461e6591d9d5dd0da05cba189007aef56c62b65ce18642a1d4a4687",
+  },
+]
+`;
+
+exports[`Director Vista source > preserves authoritative totals, ranks and publication as one unit 1`] = `
+[
+  {
+    "snapshot": "a8c3736d8f8c65915cf3169940d7dea3441fd3f02632fb03d3dc2fdb72927615",
+  },
+  {
+    "snapshot": "303dc6147948200249ed24e5e30352f03f79a1e519a2844c6c01bf4e216e774d",
+  },
+  {
+    "rows": "0a00d83d84b98f496564e817a7196a519cfe3d8e998cc42bc0579aae2c4cdd45",
+  },
+]
+`;
+
 exports[`Director Vista source > preserves corrected archived scores as unverified after a partial replacement 1`] = `
 [
   {
@@ -566,34 +594,6 @@ exports[`Director Vista source > retains corrected BR60S_FINAL results when one 
   },
   {
     "rows": "4a4512d718e090a4b7b5c64997cdf9a922d11833bc25259720098ef3f71d689a",
-  },
-]
-`;
-
-exports[`Director Vista source > retries a Jury correction across the board and detailed result boundary before persistence 1`] = `
-[
-  {
-    "snapshot": "aec43e9d8e43314cadc874e294340506809007f3670a637ce30aeba8586755f3",
-  },
-  {
-    "snapshot": "8183ff9f0b1195f27dc5a45f93bc790f39ae3ab7fb3b36341f4acb105a29b14b",
-  },
-  {
-    "rows": "3a258ab22461e6591d9d5dd0da05cba189007aef56c62b65ce18642a1d4a4687",
-  },
-]
-`;
-
-exports[`Director Vista source > retries changing result boundaries and preserves authoritative totals, ranks and publication as one unit 1`] = `
-[
-  {
-    "snapshot": "a8c3736d8f8c65915cf3169940d7dea3441fd3f02632fb03d3dc2fdb72927615",
-  },
-  {
-    "snapshot": "303dc6147948200249ed24e5e30352f03f79a1e519a2844c6c01bf4e216e774d",
-  },
-  {
-    "rows": "0a00d83d84b98f496564e817a7196a519cfe3d8e998cc42bc0579aae2c4cdd45",
   },
 ]
 `;

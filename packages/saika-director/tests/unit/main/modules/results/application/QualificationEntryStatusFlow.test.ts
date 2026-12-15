@@ -235,6 +235,6 @@ describe('Qualification entry status projection', () => {
   it('rejects a saved result whose entry no longer belongs to the event', async () => {
     const f = setup();
     f.participants.splice(0, 1);
-    await expect(f.reader.getByEvent(f.eventId)).rejects.toThrow('not found in event');
+    expect(() => f.reader.getByEvent(f.eventId)).toThrow('not found in event');
   });
 });

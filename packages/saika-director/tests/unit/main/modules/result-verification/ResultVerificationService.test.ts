@@ -93,8 +93,8 @@ function harness(
     findApprovalEntriesByEvent: vi.fn(() => [...approvals]),
   };
   const reader: IQualificationResultsReader = {
-    getByEvent: vi.fn(async () => results),
-    getByRelay: vi.fn(async () => results),
+    getByEvent: vi.fn(() => results),
+    getByRelay: vi.fn(() => results),
   };
   const events = eventsOf({
     config: { name: 'Qualification' },
@@ -400,7 +400,7 @@ describe('ResultVerificationService', () => {
 
   it('accepts a current independent team-memory run through the readiness port', async () => {
     const teamVerification: ITeamResultVerificationReadiness = {
-      assess: vi.fn(async () => ({
+      assess: vi.fn(() => ({
         supported: true,
         configuredChecks: 3,
         requiredChecks: 2,
@@ -446,7 +446,7 @@ describe('ResultVerificationService', () => {
     let revision = 'd'.repeat(64);
     let currentVerificationId: string | null = TEAM_RUN_ID;
     const teamVerification: ITeamResultVerificationReadiness = {
-      assess: vi.fn(async () => ({
+      assess: vi.fn(() => ({
         supported: true,
         configuredChecks: 3,
         requiredChecks: 2,

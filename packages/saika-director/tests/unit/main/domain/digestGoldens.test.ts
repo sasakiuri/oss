@@ -247,7 +247,7 @@ function verificationSnapshot(): ResultVerificationSourceSnapshot {
 }
 
 function fixedVerificationSource(snapshot = verificationSnapshot()): IResultVerificationSource {
-  return { resultScope: snapshot.resultScope, load: async () => snapshot };
+  return { resultScope: snapshot.resultScope, load: () => snapshot };
 }
 
 function mixedTeamResult(rank: number): MixedTeamFinalResultRecord {
@@ -481,8 +481,8 @@ describe('result verification', () => {
     const source = new FinalResultVerificationSource(
       eventsOf(competitionTypes.get(ISSF_2026_ARMIX_FINAL.eventCode)),
       {
-        getByEvent: async () => [],
-        getSnapshot: async () => ({
+        getByEvent: () => [],
+        getSnapshot: () => ({
           eventId: EVENT_ID,
           scoringRevision: 'a'.repeat(64),
           currentPlacementReviewId: null,
@@ -680,8 +680,8 @@ describe('EST backup verification', () => {
     const service = new EstBackupVerificationService(
       repository,
       { findByEventId: () => [] },
-      { getByEvent: async () => [], getByRelay: async () => [] },
-      { getQualification: async () => [] },
+      { getByEvent: () => [], getByRelay: () => [] },
+      { getQualification: () => [] },
       {
         load: async () => [
           {
@@ -722,7 +722,7 @@ describe('EST backup verification', () => {
 describe('results books', () => {
   const officialRevision = 'a'.repeat(64);
   const snapshots: IResultsBookResultSnapshotSource = {
-    load: async (eventId, resultScope) => ({
+    load: (eventId, resultScope) => ({
       eventId,
       resultScope,
       snapshotRevision: officialRevision,
@@ -758,7 +758,7 @@ describe('results books', () => {
     const source = new QualificationTeamRecordCandidateSource(
       rangeDatabase(),
       {
-        getQualification: async () => [
+        getQualification: () => [
           {
             rank: 1,
             teamId: 'JPN-WOMEN-A',

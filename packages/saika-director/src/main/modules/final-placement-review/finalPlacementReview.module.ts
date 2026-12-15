@@ -16,7 +16,7 @@ export const finalPlacementReviewModule = defineModule({
     );
     ipcRouter.register(finalPlacementReviewContract, {
       getPlacingReturns: async ({ eventId }) => returns.list(eventId),
-      filePlacingReturn: async (input) => returns.file(input, await finalResultsReader.getSnapshot(input.eventId)),
+      filePlacingReturn: async (input) => returns.file(input, finalResultsReader.getSnapshot(input.eventId)),
       getStatus: ({ eventId }) => service.getStatus(eventId),
       record: (input) => service.record(input),
       revoke: (input) => service.revoke(input),

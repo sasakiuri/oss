@@ -11,7 +11,7 @@ export class FinalEstBackupSubjectSource implements IEstBackupSubjectSource {
   ) {}
 
   async load(input: Parameters<IEstBackupSubjectSource['load']>[0]) {
-    const snapshot = await this.results.load(input.eventId);
+    const snapshot = this.results.load(input.eventId);
     if (snapshot.eventId !== input.eventId || snapshot.resultScope !== 'FINAL')
       throw new Error('Wrong Final result scope');
     if (snapshot.issues.length) throw new Error(snapshot.issues.join('; '));

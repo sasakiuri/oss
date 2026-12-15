@@ -17,9 +17,9 @@ export class VerifiedResultsBookResultSnapshotSource implements IResultsBookResu
     private readonly officialRevisions: IResultsBookOfficialRevisionSource,
   ) {}
 
-  async load(eventId: string, resultScope: ResultScope): Promise<ResultsBookResultSnapshot> {
+  load(eventId: string, resultScope: ResultScope): ResultsBookResultSnapshot {
     // The readiness derives from this verification, so both describe one revision of the list.
-    const { verification: status, readiness } = await this.states.read(eventId, resultScope);
+    const { verification: status, readiness } = this.states.read(eventId, resultScope);
     if (status.eventId !== eventId || status.resultScope !== resultScope) {
       throw new Error('Result verification returned another event or result scope');
     }
