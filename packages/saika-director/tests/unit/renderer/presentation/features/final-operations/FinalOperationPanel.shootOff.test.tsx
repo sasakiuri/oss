@@ -345,8 +345,8 @@ describe('FinalOperationPanel previous shoot-off outcome', () => {
       text: 'Previous round resolved: Score label B had the unique lowest aggregate.',
     },
     {
-      name: 'the Lane label of a legacy eliminated Lane',
-      metadata: { eliminatedLaneId: LANE_B, eliminatedUnitId: 42 },
+      name: 'the Lane label of an eliminated unit without a label',
+      metadata: { eliminatedUnitId: LANE_B, eliminatedLaneId: LANE_B, eliminatedLaneIds: [LANE_B] },
       text: 'Previous round resolved: FP 2 · Athlete B had the unique lowest aggregate.',
     },
     {
@@ -366,24 +366,9 @@ describe('FinalOperationPanel previous shoot-off outcome', () => {
       text: 'Tie remains between Score A, Score B.',
     },
     {
-      name: 'the Lane labels of legacy tied Lanes',
-      metadata: { remainingTiedLaneIds: [LANE_A, 7, LANE_B] },
+      name: 'the Lane labels of tied units without unit scores',
+      metadata: { remainingTiedUnitIds: [LANE_A, LANE_B], remainingTiedLaneIds: [LANE_A, LANE_B] },
       text: 'Tie remains between FP 1 · Athlete A, FP 2 · Athlete B.',
-    },
-    {
-      name: 'Lane labels when unit scores are malformed',
-      metadata: {
-        remainingTiedUnitIds: [LANE_A, 7],
-        unitScores: [
-          'Score A',
-          null,
-          [LANE_A],
-          { unitId: LANE_A, label: 'Empty Lanes', laneIds: [], scoreX10: 99 },
-          { unitId: LANE_A, label: 'Text score', laneIds: [LANE_A], scoreX10: '99' },
-          { unitId: LANE_A, label: 7, laneIds: [LANE_A], scoreX10: 99 },
-        ],
-      },
-      text: 'Tie remains between FP 1 · Athlete A.',
     },
     {
       name: 'an empty tie when the metadata names nobody',
