@@ -6,7 +6,8 @@ import { GetEventByIdToken, GetFiringPointAssignmentsByRelayToken } from './appl
 import { SqliteChampionshipRepository } from './infra/SqliteChampionshipRepository';
 import { SqliteEventResultPresence } from './infra/SqliteEventResultPresence';
 
-import { ParticipantRosterImport } from './infra/ParticipantRosterImport';
+import { ParticipantRosterImportService } from './application/ParticipantRosterImportService';
+import { SqliteParticipantRosterRepository } from './infra/SqliteParticipantRosterRepository';
 
 export const championshipModule = defineModule({
   name: 'championship',
@@ -30,7 +31,7 @@ export const championshipModule = defineModule({
       firingPointAssignmentRepository,
     } = ctx;
 
-    const roster = new ParticipantRosterImport(database);
+    const roster = new ParticipantRosterImportService(new SqliteParticipantRosterRepository(database));
     const service = new ChampionshipService({
       championships: new SqliteChampionshipRepository(database),
       events: eventRepository,
