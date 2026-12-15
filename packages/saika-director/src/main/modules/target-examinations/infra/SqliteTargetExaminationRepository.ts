@@ -5,7 +5,7 @@ import type { ITargetExaminationRepository, TargetExaminationScope } from '../do
 import { TargetExaminationCase, type TargetExaminationIssueKind } from '../domain/TargetExaminationCase';
 import { TargetExaminationEntry, type TargetExaminationEntryType } from '../domain/TargetExaminationEntry';
 import { TargetExaminationEvidence, type TargetExaminationEvidenceType } from '../domain/TargetExaminationEvidence';
-import { TargetExaminationScopeLink, type TargetExaminationScopeType } from '../domain/TargetExaminationScopeLink';
+import { CaseScopeLink, type CaseScopeType } from '@/main/domain/caseScope';
 
 interface CaseRow {
   id: string;
@@ -26,7 +26,7 @@ interface CaseRow {
 interface ScopeRow {
   id: string;
   case_id: string;
-  scope_type: TargetExaminationScopeType;
+  scope_type: CaseScopeType;
   scope_id: string;
   linked_by: string;
   note: string | null;
@@ -58,7 +58,7 @@ interface EntryRow {
 export class SqliteTargetExaminationRepository implements ITargetExaminationRepository {
   constructor(private readonly db: Database.Database) {}
 
-  appendCase(examination: TargetExaminationCase, scopes: readonly TargetExaminationScopeLink[]): void {
+  appendCase(examination: TargetExaminationCase, scopes: readonly CaseScopeLink[]): void {
     if (scopes.length === 0) throw new Error('A target examination must have at least one scope');
     if (scopes.some((scope) => scope.caseId !== examination.id)) {
       throw new Error('Every target examination scope must reference the new case');
@@ -111,11 +111,11 @@ export class SqliteTargetExaminationRepository implements ITargetExaminationRepo
     return rows.map(toCase);
   }
 
-  appendScope(scope: TargetExaminationScopeLink): void {
+  appendScope(scope: CaseScopeLink): void {
     this.insertScope(scope);
   }
 
-  findScopesByCaseIds(caseIds: readonly string[]): Map<string, TargetExaminationScopeLink[]> {
+  findScopesByCaseIds(caseIds: readonly string[]): Map<string, CaseScopeLink[]> {
     return selectGroupedBy(
       this.db,
       caseIds,
@@ -186,7 +186,7 @@ export class SqliteTargetExaminationRepository implements ITargetExaminationRepo
     );
   }
 
-  private insertScope(scope: TargetExaminationScopeLink): void {
+  private insertScope(scope: CaseScopeLink): void {
     this.db
       .prepare(
         `INSERT INTO target_examination_scope_links (
@@ -217,8 +217,8 @@ function toCase(row: CaseRow): TargetExaminationCase {
   });
 }
 
-function toScope(row: ScopeRow): TargetExaminationScopeLink {
-  return TargetExaminationScopeLink.reconstruct({
+function toScope(row: ScopeRow): CaseScopeLink {
+  return CaseScopeLink.reconstruct({
     id: row.id,
     caseId: row.case_id,
     scopeType: row.scope_type,

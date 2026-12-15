@@ -20,7 +20,7 @@ import {
   type TargetExaminationState,
 } from '../domain/TargetExaminationEntry';
 import { TargetExaminationEvidence } from '../domain/TargetExaminationEvidence';
-import { TargetExaminationScopeLink } from '../domain/TargetExaminationScopeLink';
+import { assertUniqueCaseScopes, CaseScopeLink } from '@/main/domain/caseScope';
 
 /** Coordinates the independent, append-only EST examination and evidence-hold ledger. */
 export class TargetExaminationService {
@@ -43,13 +43,13 @@ export class TargetExaminationService {
   }
 
   create(input: CreateTargetExaminationCasePayload): TargetExaminationCaseDto {
-    validateUniqueScopes(input.scopes);
+    assertUniqueCaseScopes(input.scopes, 'Target examination scopes must be unique');
     const examination = TargetExaminationCase.create({
       ...input,
       occurredAt: new Date(input.occurredAt),
     });
     const scopes = input.scopes.map((scope) =>
-      TargetExaminationScopeLink.create({
+      CaseScopeLink.create({
         caseId: examination.id,
         ...scope,
         linkedBy: input.openedBy,
@@ -66,7 +66,7 @@ export class TargetExaminationService {
     if (existing.some((scope) => scope.scopeType === input.scope.scopeType && scope.scopeId === input.scope.scopeId)) {
       throw new Error('This scope is already linked to the target examination');
     }
-    const scope = TargetExaminationScopeLink.create({
+    const scope = CaseScopeLink.create({
       caseId: input.caseId,
       ...input.scope,
       linkedBy: input.linkedBy,
@@ -139,11 +139,6 @@ export class TargetExaminationService {
   }
 }
 
-function validateUniqueScopes(scopes: readonly CaseScopePayload[]): void {
-  const keys = scopes.map((scope) => `${scope.scopeType}:${scope.scopeId}`);
-  if (new Set(keys).size !== keys.length) throw new Error('Target examination scopes must be unique');
-}
-
 function validateTransition(type: AppendTargetExaminationEntryPayload['type'], state: TargetExaminationState): void {
   switch (type) {
     case 'HOLD_RELEASED':
@@ -167,7 +162,7 @@ function validateTransition(type: AppendTargetExaminationEntryPayload['type'], s
 
 function toDto(
   examination: TargetExaminationCase,
-  scopes: readonly TargetExaminationScopeLink[],
+  scopes: readonly CaseScopeLink[],
   evidence: readonly TargetExaminationEvidence[],
   entries: readonly TargetExaminationEntry[],
   workflowPolicy: ITargetExaminationWorkflowPolicy,
@@ -196,7 +191,7 @@ function toDto(
   };
 }
 
-function toScopeDto(scope: TargetExaminationScopeLink): CaseScopeDto {
+function toScopeDto(scope: CaseScopeLink): CaseScopeDto {
   return {
     id: scope.id,
     caseId: scope.caseId,

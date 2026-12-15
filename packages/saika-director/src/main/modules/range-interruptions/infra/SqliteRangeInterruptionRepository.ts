@@ -17,7 +17,7 @@ import {
   type RangeInterruptionPhase,
 } from '../domain/RangeInterruptionCase';
 import { RangeInterruptionEntry, type RangeInterruptionEntryType } from '../domain/RangeInterruptionEntry';
-import { RangeInterruptionScopeLink, type RangeInterruptionScopeType } from '../domain/RangeInterruptionScopeLink';
+import { CaseScopeLink, type CaseScopeType } from '@/main/domain/caseScope';
 import { TargetRecoveryAssessment } from '../domain/TargetRecoveryAssessment';
 import {
   RangeInterruptionCommandBatch,
@@ -44,7 +44,7 @@ interface CaseRow {
 interface ScopeRow {
   id: string;
   case_id: string;
-  scope_type: RangeInterruptionScopeType;
+  scope_type: CaseScopeType;
   scope_id: string;
   linked_by: string;
   note: string | null;
@@ -110,7 +110,7 @@ interface QualificationTimedTargetRecoveryDecisionRow {
 export class SqliteRangeInterruptionRepository implements IRangeInterruptionRepository {
   constructor(private readonly db: Database.Database) {}
 
-  appendCase(interruption: RangeInterruptionCase, scopes: readonly RangeInterruptionScopeLink[]): void {
+  appendCase(interruption: RangeInterruptionCase, scopes: readonly CaseScopeLink[]): void {
     if (scopes.length === 0) throw new Error('A range interruption must have at least one scope');
     if (scopes.some((scope) => scope.caseId !== interruption.id)) {
       throw new Error('Every range interruption scope must reference the new case');
@@ -166,11 +166,11 @@ export class SqliteRangeInterruptionRepository implements IRangeInterruptionRepo
     return rows.map(toCase);
   }
 
-  appendScope(scope: RangeInterruptionScopeLink): void {
+  appendScope(scope: CaseScopeLink): void {
     this.insertScope(scope);
   }
 
-  findScopesByCaseIds(caseIds: readonly string[]): Map<string, RangeInterruptionScopeLink[]> {
+  findScopesByCaseIds(caseIds: readonly string[]): Map<string, CaseScopeLink[]> {
     return selectGroupedBy(
       this.db,
       caseIds,
@@ -336,7 +336,7 @@ export class SqliteRangeInterruptionRepository implements IRangeInterruptionRepo
     );
   }
 
-  private insertScope(scope: RangeInterruptionScopeLink): void {
+  private insertScope(scope: CaseScopeLink): void {
     this.db
       .prepare(
         `INSERT INTO range_interruption_scope_links (
@@ -376,8 +376,8 @@ function parseQualificationTimedTargetContext(json: string): QualificationTimedT
   );
 }
 
-function toScope(row: ScopeRow): RangeInterruptionScopeLink {
-  return RangeInterruptionScopeLink.reconstruct({
+function toScope(row: ScopeRow): CaseScopeLink {
+  return CaseScopeLink.reconstruct({
     id: row.id,
     caseId: row.case_id,
     scopeType: row.scope_type,

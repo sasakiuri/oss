@@ -9,7 +9,7 @@ import type {
 } from '@/main/modules/range-interruptions/domain/IRangeInterruptionRepository';
 import type { RangeInterruptionCase } from '@/main/modules/range-interruptions/domain/RangeInterruptionCase';
 import type { RangeInterruptionEntry } from '@/main/modules/range-interruptions/domain/RangeInterruptionEntry';
-import type { RangeInterruptionScopeLink } from '@/main/modules/range-interruptions/domain/RangeInterruptionScopeLink';
+import type { CaseScopeLink } from '@/main/domain/caseScope';
 import type { TargetRecoveryAssessment } from '@/main/modules/range-interruptions/domain/TargetRecoveryAssessment';
 import type { RangeInterruptionCommandBatch } from '@/main/modules/range-interruptions/domain/RangeInterruptionCommandBatch';
 import type { QualificationTimedTargetRecoveryDecision } from '@/main/modules/range-interruptions/domain/QualificationTimedTargetRecoveryDecision';
@@ -22,7 +22,7 @@ const LANE_ID = '33333333-3333-4333-8333-333333333333';
 
 function harness(competitionTypes = new CompetitionTypeRegistry()) {
   const cases: RangeInterruptionCase[] = [];
-  const scopes: RangeInterruptionScopeLink[] = [];
+  const scopes: CaseScopeLink[] = [];
   const entries: RangeInterruptionEntry[] = [];
   const targetRecoveryAssessments: TargetRecoveryAssessment[] = [];
   const commandBatches: RangeInterruptionCommandBatch[] = [];
