@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { authoritativeTimer, timerDeadlineMs, timerKey } from '@/main/domain/competitionTimer';
 import type { ActiveCompetitionTimer, CompetitionStatePayload } from '@sasakiuri/saika-protocol/CompetitionState';
 
 import type { DirectorMqttState } from './DirectorMqttState';
@@ -41,21 +42,14 @@ export class CompetitionExpiryScheduler {
     // A replacement timer can be applied by only part of the Lane group. Until
     // the retry is confirmed, broadcasting the old expiry would prematurely
     // stop every Lane that already accepted an extension or restart.
-    if (
-      !state.activeTimer ||
-      (state.phase !== 'SIGHTING' && state.phase !== 'MATCH') ||
-      state.pendingTimer?.action === 'timer-started'
-    ) {
-      return;
-    }
+    const activeTimer = authoritativeTimer(state);
+    if (!activeTimer) return;
 
-    const activeTimer = state.activeTimer;
-    const timerKey = this.activeTimerKey(activeTimer);
-    const expiredAtMs = Date.parse(activeTimer.timerStartAt) + activeTimer.timerDurationSeconds * 1_000;
-    const delayMs = Math.max(minimumDelayMs, expiredAtMs - Date.now(), 0);
+    const expectedTimerKey = timerKey(activeTimer);
+    const delayMs = Math.max(minimumDelayMs, timerDeadlineMs(activeTimer) - Date.now(), 0);
     const timer = setTimeout(() => {
       if (this.expiryTimers.get(competitionId) === timer) this.expiryTimers.delete(competitionId);
-      void this.publishExpiredTimer(competitionId, timerKey).catch((error: unknown) =>
+      void this.publishExpiredTimer(competitionId, expectedTimerKey).catch((error: unknown) =>
         this.dependencies.onError(error),
       );
     }, delayMs);
@@ -77,18 +71,10 @@ export class CompetitionExpiryScheduler {
     if (generation !== this.generation) return;
     if (this.expiredTimerPublications.has(competitionId)) return;
     const state = this.dependencies.state.getCompetition(competitionId);
-    const activeTimer = state?.activeTimer;
-    if (
-      !state ||
-      !activeTimer ||
-      state.pendingTimer?.action === 'timer-started' ||
-      (state.phase !== 'SIGHTING' && state.phase !== 'MATCH') ||
-      this.activeTimerKey(activeTimer) !== expectedTimerKey
-    ) {
-      return;
-    }
+    const activeTimer = state ? authoritativeTimer(state) : null;
+    if (!state || !activeTimer || timerKey(activeTimer) !== expectedTimerKey) return;
 
-    const expiredAtMs = Date.parse(activeTimer.timerStartAt) + activeTimer.timerDurationSeconds * 1_000;
+    const expiredAtMs = timerDeadlineMs(activeTimer);
     if (expiredAtMs > Date.now()) {
       this.restore(state);
       return;
@@ -107,7 +93,7 @@ export class CompetitionExpiryScheduler {
         generation === this.generation &&
         result.success &&
         currentState?.activeTimer &&
-        this.activeTimerKey(currentState.activeTimer) === expectedTimerKey
+        timerKey(currentState.activeTimer) === expectedTimerKey
       ) {
         await this.dependencies.clearActiveTimer(currentState);
       }
@@ -118,7 +104,7 @@ export class CompetitionExpiryScheduler {
         generation === this.generation &&
         this.dependencies.isConnected() &&
         retryState?.activeTimer &&
-        this.activeTimerKey(retryState.activeTimer) === expectedTimerKey
+        timerKey(retryState.activeTimer) === expectedTimerKey
       ) {
         // The ACK batch or the retained state update may fail after the local
         // expiry timer has fired. Keep retrying with a small backoff until the
@@ -134,21 +120,10 @@ export class CompetitionExpiryScheduler {
     const state = this.dependencies.state.getCompetition(competitionId);
     const activeTimer = state?.activeTimer;
     if (!state || !activeTimer) return;
-    const expiredAtMs = Date.parse(activeTimer.timerStartAt) + activeTimer.timerDurationSeconds * 1_000;
-    if (expiredAtMs > Date.now()) return;
-    void this.publishExpiredTimer(competitionId, this.activeTimerKey(activeTimer)).catch((error: unknown) =>
+    if (timerDeadlineMs(activeTimer) > Date.now()) return;
+    void this.publishExpiredTimer(competitionId, timerKey(activeTimer)).catch((error: unknown) =>
       this.dependencies.onError(error),
     );
-  }
-
-  private activeTimerKey(timer: ActiveCompetitionTimer): string {
-    return [
-      timer.timerScope,
-      timer.timerStartAt,
-      timer.timerDurationSeconds,
-      timer.stageIndex,
-      timer.seriesIndex ?? '',
-    ].join(':');
   }
 
   clear(competitionId: string): void {
