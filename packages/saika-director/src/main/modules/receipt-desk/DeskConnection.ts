@@ -73,11 +73,18 @@ const problemMessages: Readonly<Record<string, (status: number) => string>> = {
   '412 PROFILE_CHANGED': () => 'The records desk profile changed. Reconnect and review the filing again.',
 };
 export class NodeProblem extends Error {
+  /**
+   * Whether the message is the problem's own instruction, such as checking a possibly saved record after a
+   * storage fault. A call site may replace only an uninstructed message with its own wording of the refusal.
+   */
+  readonly instructed: boolean;
   constructor(
     readonly status: number,
     readonly code: string,
   ) {
-    super((problemMessages[status + ' ' + code] ?? declined)(status));
+    const message = problemMessages[status + ' ' + code];
+    super((message ?? declined)(status));
+    this.instructed = message !== undefined;
   }
 }
 

@@ -345,9 +345,10 @@ describe('BallotDeskClient case procedures', () => {
     await expect(client.recordProcedure(request())).rejects.toThrow(
       'The Node declined the case operation (CASE_REVISION_MISMATCH).',
     );
+    // An uncertain outcome is not a refusal: the operator checks the saved record.
     desk.node.serve(() => problem(503, 'STORAGE_FAULT'));
     await expect(client.recordProcedure(request())).rejects.toThrow(
-      'The Node declined the case operation (STORAGE_FAULT).',
+      'Ledger storage is unavailable (STORAGE_FAULT). Check the saved record after storage is restored.',
     );
     desk.node.serve(() => problem(412, 'PROFILE_CHANGED'));
     await expect(client.recordProcedure(request())).rejects.toThrow(
@@ -411,7 +412,15 @@ describe('BallotDeskClient decisions and ballots', () => {
     );
     desk.node.serve(() => problem(503, 'STORAGE_FAULT'));
     await expect(client.issueIndividual(issue())).rejects.toThrow(
-      'The Node declined this decision (STORAGE_FAULT). Reload the proposal to review its current state.',
+      'Ledger storage is unavailable (STORAGE_FAULT). Check the saved record after storage is restored.',
+    );
+    desk.node.serve(() => problem(412, 'PROFILE_CHANGED'));
+    await expect(client.issueIndividual(issue())).rejects.toThrow(
+      'The records desk profile changed. Reconnect and review the filing again.',
+    );
+    desk.node.serve(() => problem(403, 'ACCESS_DENIED'));
+    await expect(client.issueIndividual(issue())).rejects.toThrow(
+      'Check the enrollment for this certificate and account before retrying.',
     );
     desk.node.serve(() => ({ json: ack('IssueDecision', caseId, ref('decisions', 'DecisionRecord', otherId)) }));
     await expect(client.issueIndividual(issue())).rejects.toThrow(
