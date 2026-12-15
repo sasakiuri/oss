@@ -1,0 +1,239 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Director Vista source > detects missing/reordered upstream history instead of certifying a fabricated target 1`] = `
+[
+  {
+    "snapshot": "f95d359506c63b0aaefc007889c34ca593f411217c45f2ce36da8aba789952f6",
+  },
+  {
+    "snapshot": "9c3d7b6a5ee1e8783b300f0eb3085a71ad41c1ad33a047987d47d0c67fccb290",
+  },
+  {
+    "snapshot": "9c3d7b6a5ee1e8783b300f0eb3085a71ad41c1ad33a047987d47d0c67fccb290",
+  },
+  {
+    "rows": "063aed0d8ef4ac1861319fea20199025da9f0cfc8702915f7bac7c05134eca19",
+  },
+]
+`;
+
+exports[`Director Vista source > exports the eight exact standard definitions and rejects missing rule identities and custom rules 1`] = `
+[
+  {
+    "rows": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  },
+]
+`;
+
+exports[`Director Vista source > pins the exact catalog and snapshot JSON, digests included, for a competition with fixed IDs 1`] = `
+{
+  "catalog": {
+    "identity": {
+      "bootId": "boot",
+      "kind": "director",
+      "name": "Director",
+      "protocolVersion": 1,
+      "sourceId": "director-test",
+    },
+    "subjects": [
+      {
+        "availability": "available",
+        "competition": null,
+        "eventCode": "BR60S",
+        "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa:relay",
+        "label": "10m Beam Rifle 60 Shots Standing · Qualification · aaaaaaaa · Current competition",
+        "reason": null,
+        "relay": null,
+      },
+    ],
+  },
+  "snapshot": {
+    "capturedAt": 1789084801000,
+    "clock": {
+      "generation": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa:2026-09-11T00:00:01.000Z:1:null",
+      "label": "Stage",
+      "remainingMs": 2700000,
+      "revision": 1789084801000,
+      "sampledAt": 1789084801000,
+      "state": "running",
+    },
+    "definition": {
+      "eventCode": "BR60S",
+      "fingerprint": "ef31e0dee058b2335272b0da53fb0abc9b2f7ffc2dc11dae6067554f7c6461de",
+      "id": "saika-standard:BR60S",
+      "name": "10m Beam Rifle 60 Shots Standing",
+      "scoring": "DECIMAL",
+      "stages": [
+        {
+          "name": "Preparation",
+          "scored": false,
+          "seriesShots": [],
+        },
+        {
+          "name": "Match",
+          "scored": true,
+          "seriesShots": [
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+          ],
+        },
+      ],
+      "target": {
+        "blackDiameter": 31,
+        "origin": "center",
+        "outerDiameter": 46,
+        "profileId": "JRSF_BEAM_RIFLE_10M",
+        "rings": [
+          {
+            "diameter": 1,
+            "score": 10,
+          },
+          {
+            "diameter": 6,
+            "score": 9,
+          },
+          {
+            "diameter": 11,
+            "score": 8,
+          },
+          {
+            "diameter": 16,
+            "score": 7,
+          },
+          {
+            "diameter": 21,
+            "score": 6,
+          },
+          {
+            "diameter": 26,
+            "score": 5,
+          },
+          {
+            "diameter": 31,
+            "score": 4,
+          },
+          {
+            "diameter": 36,
+            "score": 3,
+          },
+          {
+            "diameter": 41,
+            "score": 2,
+          },
+          {
+            "diameter": 46,
+            "score": 1,
+          },
+        ],
+        "shotDiameter": 6,
+        "unit": "mm",
+        "xDirection": "right",
+        "yDirection": "up",
+      },
+    },
+    "finished": false,
+    "generation": "102f831d32ae9f8cac9d70bb4bc93b35ead65ece1f48aa5e46fd1d50ef810357",
+    "label": "10m Beam Rifle 60 Shots Standing · Qualification · aaaaaaaa · Current competition",
+    "participants": [
+      {
+        "affiliation": null,
+        "assignmentRevision": "9f9e722872f7c10f2f9f8547cf05085ce41b602f7dae1ad18c19ba43603171f0",
+        "clock": {
+          "generation": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa:2026-09-11T00:00:01.000Z:1:null",
+          "label": "Stage",
+          "remainingMs": 2700000,
+          "revision": 1789084801000,
+          "sampledAt": 1789084801000,
+          "state": "running",
+        },
+        "currentSeries": 0,
+        "currentStage": 1,
+        "dataState": "live",
+        "historyComplete": true,
+        "id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        "laneId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "laneName": "Lane 1",
+        "mode": "match",
+        "name": "Athlete",
+        "series": [
+          {
+            "index": 0,
+            "stage": 1,
+            "total": 10.4,
+          },
+        ],
+        "shotCount": 1,
+        "shots": [
+          {
+            "corrected": false,
+            "id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+            "mode": "match",
+            "recorded": true,
+            "score": 10.4,
+            "sequence": 1,
+            "series": 0,
+            "stage": 1,
+            "x": 1.5,
+            "y": -2,
+          },
+        ],
+        "status": "MATCH",
+        "total": 10.4,
+      },
+    ],
+    "phase": "MATCH",
+    "protocolVersion": 1,
+    "ranking": {
+      "kind": "live",
+      "revision": "1c92853bc989590384d47c1609d83b5c07691100d10c248e0a80ecdf48de5e1c",
+      "rows": [
+        {
+          "affiliation": null,
+          "classification": null,
+          "id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+          "name": "Athlete",
+          "rank": 1,
+          "total": 10.4,
+        },
+      ],
+      "scope": "10m Beam Rifle 60 Shots Standing · Qualification · aaaaaaaa · current competition only",
+      "state": "DRAFT",
+    },
+    "revision": 1,
+    "sourceId": "director-test",
+    "subjectId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa:relay",
+  },
+}
+`;
+
+exports[`Director Vista source > pins the exact catalog and snapshot JSON, digests included, for a competition with fixed IDs 2`] = `
+[
+  {
+    "catalog": "1b25452434136dcdf80cb26101b205d1a5973066587a8d3c00c7277353fc6107",
+  },
+  {
+    "snapshot": "21eb01d3823dd4528cad046e9c4980f77d1d674028da08405baa4bf148f1b460",
+  },
+  {
+    "rows": "485f407e61e333fe5f52bb475924e48d64567a4a8c25341e1a0c104844fb910d",
+  },
+]
+`;
+
+exports[`Director Vista source > provides complete deduplicated history and stable semantic revisions with anchored clocks 1`] = `
+[
+  {
+    "snapshot": "21eb01d3823dd4528cad046e9c4980f77d1d674028da08405baa4bf148f1b460",
+  },
+  {
+    "snapshot": "8d9e954af3a9a80c9862402e44a8382882739df982cc5c56da886a4f84288e99",
+  },
+  {
+    "rows": "485f407e61e333fe5f52bb475924e48d64567a4a8c25341e1a0c104844fb910d",
+  },
+]
+`;
