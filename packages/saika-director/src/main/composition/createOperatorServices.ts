@@ -14,7 +14,7 @@ import {
 import { SqliteEventRepository } from '@/main/modules/championship';
 import { OfficialSigningPolicy } from '@/main/modules/official-signing';
 import {
-  directorOperatorPermission,
+  directorOperatorAccess,
   OperatorAccessService,
   SessionSanctionAuthorizationResolver,
   SqliteOperatorAccessStore,
@@ -49,7 +49,7 @@ export function createOperatorServices({
   finalResultDeclarationRepository,
 }: OperatorServicesDependencies) {
   const operatorAccessStore = new SqliteOperatorAccessStore(database);
-  const operatorAccessService = new OperatorAccessService(operatorAccessStore, directorOperatorPermission);
+  const operatorAccessService = new OperatorAccessService(operatorAccessStore, directorOperatorAccess);
   const officialSigningPolicy = new OfficialSigningPolicy({
     currentActor: () => {
       const actor = operatorAccessService.currentActor();

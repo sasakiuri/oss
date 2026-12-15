@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { join } from 'node:path';
 import { app } from 'electron';
-import { ipcInvokeEvent } from '@/main/shared-infra/ipc/IpcRouter';
+import { mainWindowSender } from '@/main/shared-infra/ipc/IpcRouter';
 import { defineModule } from '@/main/shared-infra/module/ModuleDefinition';
 import { receiptDeskContract, type DeskContext } from '@/shared/ipc/contracts/receiptDesk.contract';
 import { ballotDeskContract, type BallotContext } from '@/shared/ipc/contracts/ballotDesk.contract';
@@ -13,13 +13,12 @@ export const receiptDeskModule = defineModule({
   name: 'receipt-desk',
   deps: ['ipcRouter', 'operatorAccessService', 'windowManager', 'database'],
   register({ ipcRouter, operatorAccessService, windowManager, database }) {
+    // The operator access table requires a signed-in officiating operator before a desk handler runs; the desk
+    // connects with that operator's enrollment and refuses to continue when the window's session changes.
     const access = (event: unknown) => {
-      const { sender, senderFrame } = ipcInvokeEvent(event);
-      if (windowManager.findWindowIdByWebContents(sender) !== 'main' || senderFrame !== sender.mainFrame)
-        throw new Error('Use the Director main window for receipt desk access.');
+      const sender = mainWindowSender(windowManager, event, 'Use the Director main window for receipt desk access.');
       const { actor, expiresAt } = operatorAccessService.status(sender.id);
-      if (!actor || !expiresAt || !actor.permissions.some((p) => p === 'OFFICIATE' || p === 'ADMIN'))
-        throw new Error('Sign in with the official account enrolled for this receipt desk.');
+      if (!actor || !expiresAt) throw new Error('Records desk account changed. Reconnect.');
       return { actorId: actor.id, expiresAt };
     };
     async function withActor<T, C>(

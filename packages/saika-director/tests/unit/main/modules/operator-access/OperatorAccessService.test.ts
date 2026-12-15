@@ -6,13 +6,14 @@ import {
   type IOperatorAccessStore,
   type StoredOperatorAccount,
 } from '@/main/modules/operator-access/application/OperatorAccessService';
-import { directorOperatorPermission } from '@/main/modules/operator-access/application/DirectorOperatorPermissions';
+import { directorOperatorAccess } from '@/main/modules/operator-access/application/DirectorOperatorAccess';
 import { SessionSanctionAuthorizationResolver } from '@/main/modules/operator-access/application/SessionSanctionAuthorizationResolver';
 import { SqliteOperatorAccessStore } from '@/main/modules/operator-access/infra/SqliteOperatorAccessStore';
 import { ManualAttestationSanctionAuthorizationResolver } from '@/main/modules/athlete-sanctions';
 import type { OperatorAuditEntry } from '@/shared/ipc/contracts';
 
 import { migratedDatabase } from '../../../../helpers/database';
+import { directorProcedures } from '../../../../helpers/directorProcedures';
 
 class MemoryStore implements IOperatorAccessStore {
   required = false;
@@ -51,7 +52,7 @@ const request = { namespace: 'mqtt', operation: 'startMatch', kind: 'command' as
 async function setup() {
   const store = new MemoryStore();
   let time = Date.parse('2026-09-08T12:00:00Z');
-  const service = new OperatorAccessService(store, directorOperatorPermission, () => time, testHashCost);
+  const service = new OperatorAccessService(store, directorOperatorAccess, () => time, testHashCost);
   await service.saveAccount(1, administrator);
   service.setEnabled(1, true);
   return {
@@ -90,7 +91,7 @@ describe('Operator access', { timeout: 30_000 }, () => {
   });
   it('defaults to manual operation and hashes passwords without returning credentials', async () => {
     const store = new MemoryStore();
-    const service = new OperatorAccessService(store, directorOperatorPermission);
+    const service = new OperatorAccessService(store, directorOperatorAccess);
     expect(await service.invoke(request, async () => 'allowed')).toBe('allowed');
     const result = await service.saveAccount(1, administrator);
     expect(result).toMatchObject({ enabled: false, setupRequired: false, actor: { name: administrator.name } });
@@ -119,21 +120,48 @@ describe('Operator access', { timeout: 30_000 }, () => {
     expect(store.entries.at(-1)).toMatchObject({ operation: 'mqtt.startMatch', outcome: 'DENIED' });
     await expect(service.invoke({ ...request, operation: 'clearSafetyStop' }, next)).rejects.toThrow('Sign in');
   });
-  it.each([
-    ['resultsBooks', 'getWorkspace'],
-    ['resultsBooks', 'reviewAward'],
-    ['resultPublication', 'getNoticeRegister'],
-  ])('requires an officiating operator for the %s.%s read and audits it', async (namespace, operation) => {
+  const signedInQueries = directorProcedures().flatMap(({ namespace, operation, kind }) => {
+    const rule = directorOperatorAccess({ namespace, operation, kind });
+    return kind === 'query' && rule.signIn !== 'NONE' ? [{ namespace, operation, rule }] : [];
+  });
+  it('names the reads that need sign-in', () => {
+    expect(signedInQueries.map(({ namespace, operation }) => `${namespace}.${operation}`)).toEqual(
+      expect.arrayContaining([
+        'resultsBooks.getWorkspace',
+        'resultsBooks.reviewAward',
+        'resultPublication.getNoticeRegister',
+      ]),
+    );
+  });
+  it.each(signedInQueries)(
+    'requires a signed-in operator for the $namespace.$operation read and audits it',
+    async ({ namespace, operation, rule }) => {
+      const { service, store } = await setup();
+      const read = { ...request, namespace, operation, kind: 'query' as const };
+      const next = vi.fn(async () => 'read');
+      await expect(service.invoke(read, next)).rejects.toThrow('Sign in');
+      expect(store.entries.at(-1)).toMatchObject({ operation: `${namespace}.${operation}`, outcome: 'DENIED' });
+      await service.saveAccount(1, { ...administrator, name: 'Clerk', permissions: [rule.permission] });
+      await service.signIn(2, 'Clerk', administrator.password);
+      expect(await service.invoke(read, next)).toBe('read');
+      expect(store.entries.at(-1)).toMatchObject({ actorName: 'Clerk', outcome: 'RETURNED' });
+      expect(next).toHaveBeenCalledOnce();
+    },
+  );
+  it('requires a signed-in desk official also while operator sign-in is not required', async () => {
     const { service, store } = await setup();
-    const read = { ...request, namespace, operation, kind: 'query' as const };
-    const next = vi.fn(async () => 'read');
-    await expect(service.invoke(read, next)).rejects.toThrow('Sign in');
-    expect(store.entries.at(-1)).toMatchObject({ operation: `${namespace}.${operation}`, outcome: 'DENIED' });
-    await service.saveAccount(1, { ...administrator, name: 'Clerk', permissions: ['OFFICIATE'] });
-    await service.signIn(2, 'Clerk', administrator.password);
-    expect(await service.invoke(read, next)).toBe('read');
-    expect(store.entries.at(-1)).toMatchObject({ actorName: 'Clerk', outcome: 'RETURNED' });
-    expect(next).toHaveBeenCalledOnce();
+    service.setEnabled(1, false);
+    const desk = { ...request, namespace: 'receiptDesk', operation: 'list', kind: 'query' as const };
+    const next = vi.fn(async () => 'cases');
+    await expect(service.invoke(desk, next)).rejects.toThrow('Sign in');
+    await service.saveAccount(1, { ...administrator, name: 'Range official', permissions: ['OPERATE'] });
+    await service.signIn(2, 'Range official', administrator.password);
+    await expect(service.invoke(desk, next)).rejects.toThrow('Sign in');
+    expect(next).not.toHaveBeenCalled();
+    await service.saveAccount(1, { ...administrator, name: 'Desk official', permissions: ['OFFICIATE'] });
+    await service.signIn(2, 'Desk official', administrator.password);
+    expect(await service.invoke(desk, next)).toBe('cases');
+    expect(store.entries.at(-1)).toMatchObject({ actorName: 'Desk official', operation: 'receiptDesk.list' });
   });
   it('lets operator access authorize its own operations while signed out', async () => {
     const { service, store } = await setup();
@@ -177,16 +205,22 @@ describe('Operator access', { timeout: 30_000 }, () => {
     await expect(
       service.invoke({ ...request, namespace: 'equipmentRegistry', senderId: 3 }, async () => true),
     ).rejects.toThrow('Sign in');
-    expect(directorOperatorPermission({ ...request, namespace: 'finalControl', operation: 'recordDecision' })).toBe(
-      'OFFICIATE',
-    );
-    expect(directorOperatorPermission({ ...request, namespace: 'futureModule' })).toBe('ADMIN');
-    expect(directorOperatorPermission({ ...request, namespace: 'resultsBooks', operation: 'appointOfficial' })).toBe(
-      'ADMIN',
-    );
-    expect(directorOperatorPermission({ ...request, namespace: 'resultsBooks', operation: 'signBook' })).toBe(
-      'OFFICIATE',
-    );
+    expect(directorOperatorAccess({ ...request, namespace: 'finalControl', operation: 'recordDecision' })).toEqual({
+      signIn: 'WHEN_REQUIRED',
+      permission: 'OFFICIATE',
+    });
+    expect(directorOperatorAccess({ ...request, namespace: 'futureModule' })).toEqual({
+      signIn: 'WHEN_REQUIRED',
+      permission: 'ADMIN',
+    });
+    expect(directorOperatorAccess({ ...request, namespace: 'resultsBooks', operation: 'appointOfficial' })).toEqual({
+      signIn: 'WHEN_REQUIRED',
+      permission: 'ADMIN',
+    });
+    expect(directorOperatorAccess({ ...request, namespace: 'resultsBooks', operation: 'signBook' })).toEqual({
+      signIn: 'WHEN_REQUIRED',
+      permission: 'OFFICIATE',
+    });
   });
   it('revokes sessions after account changes, expires inactive sessions and protects the last administrator', async () => {
     const { service, advance } = await setup();
@@ -207,7 +241,7 @@ describe('Operator access', { timeout: 30_000 }, () => {
       await expect(service.signIn(2, administrator.name, 'incorrect')).rejects.toThrow('Invalid');
     await expect(service.signIn(2, administrator.name, administrator.password)).rejects.toThrow('wait one minute');
     const store = new MemoryStore();
-    const fresh = new OperatorAccessService(store, directorOperatorPermission, Date.now, testHashCost);
+    const fresh = new OperatorAccessService(store, directorOperatorAccess, Date.now, testHashCost);
     const outcomes = await Promise.allSettled([
       fresh.saveAccount(1, administrator),
       fresh.saveAccount(2, { ...administrator, name: 'Second' }),
@@ -257,13 +291,13 @@ describe('Operator access', { timeout: 30_000 }, () => {
     const database = migratedDatabase();
     try {
       const store = new SqliteOperatorAccessStore(database);
-      const service = new OperatorAccessService(store, directorOperatorPermission, Date.now, testHashCost);
+      const service = new OperatorAccessService(store, directorOperatorAccess, Date.now, testHashCost);
       await service.saveAccount(1, administrator);
       service.setEnabled(1, true);
       await service.invoke({ ...request, senderId: 1 }, async () => undefined);
       const restarted = new OperatorAccessService(
         new SqliteOperatorAccessStore(database),
-        directorOperatorPermission,
+        directorOperatorAccess,
         Date.now,
         testHashCost,
       );
