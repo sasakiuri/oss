@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MIT
 import { createHash } from 'node:crypto';
+
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+
 import { authorityPayloadDigest } from './procedure-validation.mjs';
-import { candidateChunks, rendererFor } from './result-candidates.mjs';
 import { readQualificationRows, reportLines } from './qualification-table.mjs';
+import { candidateChunks, rendererFor } from './result-candidates.mjs';
 import { validateRecord } from './wire.mjs';
 
 export function compareArchivedRules(db, reservation, cut, artifact, policyBytes) {

@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
+
 import { candidateSources } from '../src/candidate-sources.mjs';
 import { NodeStore } from '../src/node-store.mjs';
 import { authorityPayloadDigest as digest, receiptScopeKey } from '../src/procedure-validation.mjs';

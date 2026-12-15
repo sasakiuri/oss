@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import test from 'node:test';
+
 import { authorityPayloadDigest as digest } from '../src/procedure-validation.mjs';
+
 import { fixtureTime, setup } from './support/deliberation.mjs';
 
 test('an independent officer verifies the original paper ruling and its historical mandates without creating ballots', (t) => {

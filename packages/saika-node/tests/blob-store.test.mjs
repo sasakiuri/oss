@@ -5,8 +5,9 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { problem } from '../src/wire.mjs';
+
 import { BlobStore } from '../src/blob-store.mjs';
+import { problem } from '../src/wire.mjs';
 
 const workspace = randomUUID();
 const owner = randomUUID();

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { randomBytes, randomUUID } from 'node:crypto';
 
+import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
+
 import {
   batchCapabilityDigest,
   batchEnabled,
@@ -12,7 +14,6 @@ import {
   streamId,
   windowLimit,
 } from './wire.mjs';
-import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 
 const handshakeMs = 30_000;
 const retryMs = 2_000;

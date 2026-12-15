@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
+
 import { resultGrantDigest } from '../src/auth.mjs';
 import { FinalCertification } from '../src/final-certification.mjs';
 import { authorityPayloadDigest } from '../src/procedure-validation.mjs';

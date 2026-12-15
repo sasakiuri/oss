@@ -2,8 +2,8 @@
 import { createHash, createPublicKey, randomUUID, verify } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+
 import { canonicalWireValue } from '@sasakiuri/saika-protocol/v3/json';
-import { ApiError, validateRecord } from './wire.mjs';
 
 import {
   activeEdition,
@@ -11,6 +11,7 @@ import {
   openSpectatorEdition,
   reviewEdition,
 } from './spectator-rule-editions.mjs';
+import { ApiError, validateRecord } from './wire.mjs';
 
 export const spectatorClockFormat = 'saika.spectator-clock.v1';
 

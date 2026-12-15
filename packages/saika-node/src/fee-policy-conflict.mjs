@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { isDeepStrictEqual } from 'node:util';
+
 import { historicalMandate } from './delegations.mjs';
 import { authorityPayloadDigest as digest, containsScope, isAdoptedRuleRef } from './procedure-validation.mjs';
 import { ApiError } from './wire.mjs';

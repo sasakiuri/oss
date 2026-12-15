@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+
 import { inspectLedger } from './ledger-format.mjs';
 import { localLedgerPath } from './ledger-location.mjs';
 import { validateRecord } from './wire.mjs';

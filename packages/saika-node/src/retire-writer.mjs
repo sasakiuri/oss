@@ -2,8 +2,9 @@
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { retireOfficeWriter } from './writer-lease.mjs';
+
 import { validateRecord } from './wire.mjs';
+import { retireOfficeWriter } from './writer-lease.mjs';
 
 try {
   const { values } = parseArgs({ options: { config: { type: 'string' }, reason: { type: 'string' } } });

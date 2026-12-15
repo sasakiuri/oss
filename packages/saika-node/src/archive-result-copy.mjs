@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
-import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
-import { readLocalRecord } from './office-client.mjs';
 import { createHash } from 'node:crypto';
 import { closeSync, constants, fstatSync, openSync, readSync } from 'node:fs';
+
+import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+
+import { readLocalRecord } from './office-client.mjs';
 import { readQualificationRows, reportLines } from './qualification-table.mjs';
 import { validateRecord } from './wire.mjs';
 

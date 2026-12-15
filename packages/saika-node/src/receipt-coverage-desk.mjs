@@ -2,7 +2,9 @@
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+
 import { checkEnrollment, openOfficeClient, readLocalRecord } from './office-client.mjs';
 import { authorityPayloadDigest, receiptScopeKey } from './procedure-validation.mjs';
 import { readCommand, validateRecord } from './wire.mjs';

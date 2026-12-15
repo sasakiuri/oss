@@ -11,24 +11,26 @@ import {
 } from 'node:crypto';
 import { EventEmitter, once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import net from 'node:net';
 import { request } from 'node:https';
+import net from 'node:net';
 import { join } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
 import signatureVector from '@sasakiuri/saika-protocol/v3/contracts/venue-signature-vector.json' with { type: 'json' };
+import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
+
 import { compareVenueOrigin, createArchive, restoreArchive, verifyArchive } from '../src/archive.mjs';
-import { receiptScopeKey } from '../src/procedure-validation.mjs';
+import { startNode } from '../src/main.mjs';
 import { NodeStore } from '../src/node-store.mjs';
+import { receiptScopeKey } from '../src/procedure-validation.mjs';
 import { operateWitness } from '../src/venue-authority-witness.mjs';
 import { VenueExchange } from '../src/venue-sync/exchange.mjs';
 import { startVenueSync } from '../src/venue-sync/service.mjs';
-import { startNode } from '../src/main.mjs';
 import { venueStatus } from '../src/venue-sync/status.mjs';
 import { decodeFrame, encodeFrame, readVenueConfig, streamId } from '../src/venue-sync/wire.mjs';
-import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 
 function directory() {
   const root = process.env.SAIKA_TEST_WORKDIR ?? fileURLToPath(new URL('../../../.local/', import.meta.url));

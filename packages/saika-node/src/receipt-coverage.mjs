@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
+
 import { approvedAction, historicalMandate } from './authority-registry.mjs';
 import {
   authorityPayloadDigest as digest,

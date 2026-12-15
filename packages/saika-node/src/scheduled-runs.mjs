@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { isDeepStrictEqual } from 'node:util';
+
 import { readCollectionPlan, readFiledCollection } from './archive-collection.mjs';
 import { readArchivedIssuedDecision } from './archive-issued-decision.mjs';
 import { requireAppointment } from './authority-registry.mjs';

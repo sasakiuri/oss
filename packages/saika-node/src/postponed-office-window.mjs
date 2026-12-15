@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: MIT
 import { DatabaseSync } from 'node:sqlite';
+
 import { readArchivedIssuedDecision } from './archive-issued-decision.mjs';
 import { requireAppointment } from './authority-registry.mjs';
 import { checkLedgerFile, inspectLedger } from './ledger-format.mjs';
 import { localLedgerPath } from './ledger-location.mjs';
 import { authorityPayloadDigest } from './procedure-validation.mjs';
 import { resolveAdoptedPolicy } from './rule-manifest.mjs';
-import { ApiError, validateRecord } from './wire.mjs';
 import { scheduledChanges } from './scheduled-runs.mjs';
+import { ApiError, validateRecord } from './wire.mjs';
 
 export function checkPostponedOfficeWindow(config, grant, selection, window, now) {
   const decisionId = validateRecord('Id', selection.decisionId);

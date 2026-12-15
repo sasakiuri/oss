@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+
 import { identify } from '../src/auth.mjs';
 import { enroll } from '../src/enrollment.mjs';
 

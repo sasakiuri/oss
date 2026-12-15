@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
+
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+
 import { assessSelection, readIssuedPublication, readSelectionTerms } from './archive-publication.mjs';
-import { readFiledSelectionPapers } from './archive-selection-dependencies.mjs';
 import { compareRankingPapers } from './archive-ranking-papers.mjs';
+import { readFiledSelectionPapers } from './archive-selection-dependencies.mjs';
 import { draftRankedSelection, reviewFiledSelection } from './archived-selection.mjs';
 import { latestRoundWithdrawal } from './filed-selection-withdrawal.mjs';
 import { readNativePublicationHead } from './publication-source.mjs';

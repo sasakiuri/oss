@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
 import test from 'node:test';
+
 import { compareFiledReadings } from '../src/archive-reading-comparison.mjs';
 
 const device = { method: 'DEVICE_REPORTED', profileDigest: 'p', unit: 'TENTH_POINTS', value: '101' };

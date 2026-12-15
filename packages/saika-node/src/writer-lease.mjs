@@ -2,6 +2,7 @@
 import { lstatSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+
 import { checkLedgerFile, inspectLedger } from './ledger-format.mjs';
 import { localLedgerPath } from './ledger-location.mjs';
 

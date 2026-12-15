@@ -5,6 +5,7 @@ import { createHash, sign, X509Certificate } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
+
 import { stageOfficeUpdate } from '../src/office-update.mjs';
 
 test('only an update with a valid signature from the pinned office signer reaches the new staging directory', async (t) => {

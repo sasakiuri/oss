@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { connect } from 'mqtt';
+
 import { VenueDataDispatch } from './dispatch.mjs';
 import { VenueExchange } from './exchange.mjs';
 import { topic } from './wire.mjs';

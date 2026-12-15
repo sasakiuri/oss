@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
 import test from 'node:test';
+
 import { assessReceiptInterval, compareReceiptClocks } from '../src/receipt-clock.mjs';
 
 const from = {

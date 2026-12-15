@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
-import { createHash, randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
+import { createHash, randomUUID } from 'node:crypto';
 import { copyFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { createArchive, verifyArchive } from '../../src/archive.mjs';
 import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+
+import { createArchive, verifyArchive } from '../../src/archive.mjs';
 import { BlobStore } from '../../src/blob-store.mjs';
-import { receiptEvidence } from '../../src/receipt-evidence.mjs';
 import { authorityPayloadDigest } from '../../src/procedure-validation.mjs';
+import { receiptEvidence } from '../../src/receipt-evidence.mjs';
 
 export async function verifyEvidenceHolds({
   call,

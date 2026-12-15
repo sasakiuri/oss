@@ -3,9 +3,12 @@ import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID, X509Certificate } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { authorityPayloadDigest as digest } from '../../src/procedure-validation.mjs';
-import { issueCertificate } from './certificates.mjs';
+
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
+
+import { authorityPayloadDigest as digest } from '../../src/procedure-validation.mjs';
+
+import { issueCertificate } from './certificates.mjs';
 
 export async function verifyExternalRuling({ dir, grant, call, send, saveGrants, command, approve, refs, handover }) {
   const { register, registrar, appointment, routingPolicy } = handover.meetingContext;

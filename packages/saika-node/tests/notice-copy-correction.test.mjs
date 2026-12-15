@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
 import test from 'node:test';
+
 import { verifyCorrectedCopy } from '../src/notice-copy-correction.mjs';
 import { authorityPayloadDigest as digest } from '../src/procedure-validation.mjs';
 

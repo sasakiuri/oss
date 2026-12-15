@@ -6,8 +6,10 @@ import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { SaxesParser } from 'saxes';
+
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+import { SaxesParser } from 'saxes';
+
 import { readLocalRecord } from './office-client.mjs';
 import { ApiError, validateRecord } from './wire.mjs';
 

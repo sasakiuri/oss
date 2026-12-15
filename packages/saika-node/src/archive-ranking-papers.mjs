@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
+
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
+
 import { affectedSelectionPapers } from './archive-selection-dependencies.mjs';
 import { validateRecord } from './wire.mjs';
 

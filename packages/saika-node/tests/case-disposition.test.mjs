@@ -2,10 +2,12 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import test from 'node:test';
-import { sample, setup } from './support/deliberation.mjs';
+
 import { canCloseDecidedCase, checkCaseWithdrawal } from '../src/case-disposition.mjs';
-import { VenueStore } from '../src/venue-sync/store.mjs';
 import { meetCaseDispositions } from '../src/meet-case-dispositions.mjs';
+import { VenueStore } from '../src/venue-sync/store.mjs';
+
+import { sample, setup } from './support/deliberation.mjs';
 
 function external(t) {
   const env = setup(

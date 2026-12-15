@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { isDeepStrictEqual } from 'node:util';
+
 import { checkDomesticAthleteReview } from './athlete-appointment.mjs';
 import { delegationRecord, effectiveAppointment } from './delegations.mjs';
 import { authorityPayloadDigest, containsScope } from './procedure-validation.mjs';

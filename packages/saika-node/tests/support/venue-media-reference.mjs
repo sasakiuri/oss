@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { gzipSync } from 'node:zlib';
+
 import { openOfficeClient } from '../../src/office-client.mjs';
 import { receiptEvidence } from '../../src/receipt-evidence.mjs';
 

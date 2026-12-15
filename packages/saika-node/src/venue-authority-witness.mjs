@@ -4,8 +4,9 @@ import { closeSync, openSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
-import { encodedKey, fenceStatement, verificationKey } from './venue-authority-fence.mjs';
+
 import { localLedgerPath } from './ledger-location.mjs';
+import { encodedKey, fenceStatement, verificationKey } from './venue-authority-fence.mjs';
 import { validateRecord } from './wire.mjs';
 
 export function operateWitness(action, filename, input) {

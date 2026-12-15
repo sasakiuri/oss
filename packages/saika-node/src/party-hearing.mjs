@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { isDeepStrictEqual } from 'node:util';
+
 import { casePartySources } from './case-entries.mjs';
 import { utcInstantKey } from './utc-instant.mjs';
 import { ApiError } from './wire.mjs';

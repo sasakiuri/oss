@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
 import test from 'node:test';
+
 import { VenueDataDispatch } from '../src/venue-sync/dispatch.mjs';
 
 test('office notices and replay each get service while both queues remain ready', () => {

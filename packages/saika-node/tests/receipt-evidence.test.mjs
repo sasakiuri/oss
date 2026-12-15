@@ -8,15 +8,18 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
-import { serverIdentityOptions } from '@sasakiuri/saika-protocol/v3-node/tls-identity';
 import { canonicalizeWireJson } from '@sasakiuri/saika-protocol/v3/json';
+import { serverIdentityOptions } from '@sasakiuri/saika-protocol/v3-node/tls-identity';
+
 import { NodeStore } from '../src/node-store.mjs';
 import { receiptEvidence } from '../src/receipt-evidence.mjs';
 import { createNodeServer } from '../src/server.mjs';
+
+import { certificates } from './support/certificates.mjs';
 import { renewDuringUpload } from './support/office-credential-renewal.mjs';
 import { fileVenueMedia } from './support/venue-media-reference.mjs';
-import { certificates } from './support/certificates.mjs';
 
 const digest = (bytes) => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
 

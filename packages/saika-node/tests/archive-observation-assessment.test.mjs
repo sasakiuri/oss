@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
+
 import { observationDisposition, verifyArchiveEdition } from '../src/archive-observation-assessment.mjs';
 
 const clock = { clockModelId: randomUUID(), clockEpoch: randomUUID() };

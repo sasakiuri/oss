@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
+
 import { enrollSharedSimulator, openSimulatorClaims, operateSimulatorRegistry } from '../src/simulator-registry.mjs';
 
 function pair(t) {

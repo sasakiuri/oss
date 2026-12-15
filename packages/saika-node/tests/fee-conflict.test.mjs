@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
+
 import { chooseFeePolicy } from '../src/fee-policy-conflict.mjs';
 import { authorityPayloadDigest as digest } from '../src/procedure-validation.mjs';
 

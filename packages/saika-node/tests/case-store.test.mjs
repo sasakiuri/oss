@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
-import { canonicalizeWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
+
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
+import { canonicalizeWireJson } from '@sasakiuri/saika-protocol/v3/json';
+
 import { CaseStore } from '../src/case-store.mjs';
 import { ReceiptCoverage } from '../src/receipt-coverage.mjs';
 import { readCommand } from '../src/wire.mjs';

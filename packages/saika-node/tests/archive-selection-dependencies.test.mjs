@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
 import test from 'node:test';
+
 import { affectedSelectionPapers } from '../src/archive-selection-dependencies.mjs';
 
 const paper = (selectionId, sources = {}) => ({

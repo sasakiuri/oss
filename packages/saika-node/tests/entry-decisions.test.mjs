@@ -2,9 +2,11 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID as id } from 'node:crypto';
 import test from 'node:test';
-import { VenueResults } from '../src/venue-results.mjs';
+
 import { authorityPayloadDigest as digest, receiptScopeKey } from '../src/procedure-validation.mjs';
 import { checkResultCases, reviewCases } from '../src/result-case-review.mjs';
+import { VenueResults } from '../src/venue-results.mjs';
+
 import { setup } from './support/deliberation.mjs';
 
 for (const missing of [false, true])

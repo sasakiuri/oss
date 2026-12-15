@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import test from 'node:test';
+
 import { canonicalizeWireJson } from '@sasakiuri/saika-protocol/v3/json';
+
 import { checkOfficeHallRelease, hallReleaseOrder } from '../src/office-hall-return.mjs';
 
 test('a hall release requires the booked room, issued order, enrolled custodian and an observed handback', () => {

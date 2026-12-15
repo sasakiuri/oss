@@ -4,6 +4,7 @@ import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promi
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+
 import { vendorOfficeProtocol } from '../scripts/office-sdk.mjs';
 import { officeModules, officeProtocol } from '../src/office-protocol.mjs';
 

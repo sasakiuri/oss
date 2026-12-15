@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { randomUUID, X509Certificate } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+
 import { enroll } from '../../src/enrollment.mjs';
+
 import { issueCertificate } from './certificates.mjs';
 
 export async function verifyCaseCustody(t, { dir, call, saveGrants, refs, handover }) {
