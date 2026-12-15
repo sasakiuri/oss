@@ -91,10 +91,11 @@ export class MixedTeamFinalControlService {
   }
   /**
    * Stops every member Lane that has not acknowledged the retirement yet and records their answers as one attempt.
-   * Throws after recording when a member Lane still needs a retry.
+   * Throws after recording when a member Lane still needs a retry. A voided decision commands nothing.
    */
   async retire(input: RetireMixedTeamFinalDecisionPayload): Promise<MixedTeamFinalDecisionDto> {
     const decision = this.requireDecision(input.decisionId);
+    if (decision.voided) throw new Error('Cannot append Lane results to a voided team decision');
     const incompleteLaneIds = decision.memberLaneIds.filter((laneId) => decision.latestLaneStatuses[laneId] !== 'DONE');
     const commands = await Promise.allSettled(
       incompleteLaneIds.map((laneId) =>

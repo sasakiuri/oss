@@ -95,9 +95,14 @@ export class FinalControlService {
     return this.requireDecision(decision.id);
   }
 
-  /** Stops the decided Lane at the decided rank and shot, then records the Lane's answer as a command result. */
+  /**
+   * Stops the decided Lane at the decided rank and shot, then records the Lane's answer as a command result. A
+   * decision whose Lane already acknowledged is returned unchanged; a voided decision commands nothing.
+   */
   async retire(input: RetireFinalControlDecisionPayload): Promise<FinalControlDecisionDto> {
     const decision = this.requireDecision(input.decisionId);
+    if (decision.voided) throw new Error('Cannot append a command result to a voided Final decision');
+    if (decision.commandCompleted) return decision;
     const command = await this.transport.retire({
       competitionId: decision.competitionId,
       laneId: decision.selectedLaneId,

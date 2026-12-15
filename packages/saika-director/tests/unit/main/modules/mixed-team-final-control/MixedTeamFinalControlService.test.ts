@@ -188,6 +188,24 @@ describe('MixedTeamFinalControlService', () => {
     ]);
   });
 
+  it('commands no member Lane of a voided decision', async () => {
+    const decision = decide();
+    repository.appendEntry({
+      id: crypto.randomUUID(),
+      decisionId: decision.id,
+      entryType: 'VOID',
+      commandResults: null,
+      statement: 'Recorded in error',
+      officialName: 'Jury A',
+      recordedAt: '2026-08-31T01:00:00.000Z',
+    });
+
+    await expect(service.retire({ decisionId: decision.id, officialName: 'CRO A' })).rejects.toThrow(
+      'Cannot append Lane results to a voided team decision',
+    );
+    expect(retire).not.toHaveBeenCalled();
+  });
+
   it('refuses Lane results of another team and of a voided decision', () => {
     const decision = decide();
     expect(() =>

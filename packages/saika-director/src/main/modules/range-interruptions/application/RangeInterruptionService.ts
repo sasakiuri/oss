@@ -41,6 +41,7 @@ import {
 import { recommendRangeInterruption } from '../domain/RangeInterruptionRecommendationPolicy';
 import { RangeInterruptionScopeLink } from '../domain/RangeInterruptionScopeLink';
 import { TargetRecoveryAssessment } from '../domain/TargetRecoveryAssessment';
+import { assertCompetitionLinked } from './qualificationRecoveryPreconditions';
 import { toRangeInterruptionCaseDto } from './RangeInterruptionDto';
 
 /** A Lane STOP, timer resume or MATCH resume that the Lane acknowledged. */
@@ -151,12 +152,7 @@ export class RangeInterruptionService {
     const { interruption, state } = this.requireChangeableCase(input.caseId, {
       allowClosed: input.type === 'REOPENED' || input.type === 'VOID',
     });
-    if (
-      interruption.qualificationTimedTargetContext &&
-      (input.type === 'TIME_GRANTED' || input.type === 'RESUME_APPLIED' || input.type === 'MATCH_RESUMED')
-    ) {
-      throw new Error('Qualification timed-target recovery must use its separate decision and execution workflow');
-    }
+    assertLaneCommandEntryAllowed(interruption, input.type);
     if (interruption.qualificationTimedTargetContext && input.type === 'CLOSED') {
       assertQualificationRecoveryCarriedOut(
         this.repository.findQualificationTimedTargetRecoveryDecisionsByCaseIds([input.caseId]).get(input.caseId) ?? [],
@@ -179,6 +175,24 @@ export class RangeInterruptionService {
     });
     this.repository.appendEntry(entry);
     return this.getById(input.caseId);
+  }
+
+  /**
+   * Throws unless the ledger would record the applied entry of this Lane or range command now: the interruption is
+   * linked to the competition, open to changes and in the status the operation follows. A Lane command also obeys
+   * the entry rules of the Qualification timed-target workflow.
+   */
+  assertCommandAllowed(input: {
+    readonly caseId: string;
+    readonly competitionId: string;
+    readonly operation: RangeCommandOperation;
+    readonly scope: 'LANE' | 'RANGE';
+  }): void {
+    const { interruption, state } = this.requireChangeableCase(input.caseId);
+    assertCompetitionLinked(this.repository, input.caseId, input.competitionId);
+    const type = transitionForOperation(input.operation);
+    if (input.scope === 'LANE') assertLaneCommandEntryAllowed(interruption, type);
+    validateTransition(type, state);
   }
 
   async recordTargetRecovery(input: RecordTargetRecoveryAssessmentPayload): Promise<RangeInterruptionCaseDto> {
@@ -403,6 +417,16 @@ function validateTransition(type: RangeInterruptionEntryType, state: RangeInterr
     case 'NOTE':
     case 'VOID':
       break;
+  }
+}
+
+/** A Qualification timed-target interruption grants and resumes through its own decision and execution workflow. */
+function assertLaneCommandEntryAllowed(interruption: RangeInterruptionCase, type: RangeInterruptionEntryType): void {
+  if (
+    interruption.qualificationTimedTargetContext &&
+    (type === 'TIME_GRANTED' || type === 'RESUME_APPLIED' || type === 'MATCH_RESUMED')
+  ) {
+    throw new Error('Qualification timed-target recovery must use its separate decision and execution workflow');
   }
 }
 
