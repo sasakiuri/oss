@@ -34,12 +34,15 @@ import { QualificationResultVerificationSource } from '@/main/modules/result-ver
 import {
   ChampionshipOfficials,
   RecordClaimService,
+  ResultsBookDistributionRegister,
   ResultsBookService,
   ResultsBookWorkspace,
 } from '@/main/modules/results-books';
 import { ElectronResultsBookDocumentExporter } from '@/main/modules/results-books/infra/ElectronResultsBookDocumentExporter';
 import { QualificationTeamRecordCandidateSource } from '@/main/modules/results-books/infra/QualificationTeamRecordCandidateSource';
+import { SqliteBookAwardReviewRecords } from '@/main/modules/results-books/infra/SqliteBookAwardReviewRecords';
 import { SqliteRecordClaimRepository } from '@/main/modules/results-books/infra/SqliteRecordClaimRepository';
+import { SqliteResultsBookDistributionRepository } from '@/main/modules/results-books/infra/SqliteResultsBookDistributionRepository';
 import { ResultWorkflowOfficialRevisionSource } from '@/main/modules/results-books/infra/ResultWorkflowOfficialRevisionSource';
 import { SqliteResultsBookSource } from '@/main/modules/results-books/infra/SqliteResultsBookSource';
 import { VerifiedResultsBookResultSnapshotSource } from '@/main/modules/results-books/infra/VerifiedResultsBookResultSnapshotSource';
@@ -231,6 +234,13 @@ export function createPublicationServices({
     officialSigningPolicy,
     bookPublicationChanged,
   );
+  const resultsBookDistributionRegister = new ResultsBookDistributionRegister(
+    new SqliteResultsBookDistributionRepository(database),
+    new SqliteBookAwardReviewRecords(database),
+    resultsBookRepository,
+    officialSigningPolicy,
+    bookPublicationChanged,
+  );
   const resultsBookWorkspace = new ResultsBookWorkspace(
     championshipOfficials,
     recordClaimService,
@@ -269,6 +279,7 @@ export function createPublicationServices({
     championshipOfficials,
     recordClaimService,
     resultsBookService,
+    resultsBookDistributionRegister,
     resultsBookWorkspace,
     finalResultDeclarationService,
     resultPublicationService,

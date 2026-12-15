@@ -1,6 +1,7 @@
 export { resultsBooksModule } from './resultsBooks.module';
 export { ChampionshipOfficials } from './application/ChampionshipOfficials';
 export { RecordClaimService } from './application/RecordClaimService';
+export { ResultsBookDistributionRegister } from './application/ResultsBookDistributionRegister';
 export { ResultsBookService } from './application/ResultsBookService';
 export { ResultsBookWorkspace } from './application/ResultsBookWorkspace';
 export * from './domain/IChampionshipOfficialLedger';

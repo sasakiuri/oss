@@ -77,6 +77,7 @@ import type {
 import type {
   ChampionshipOfficials,
   RecordClaimService,
+  ResultsBookDistributionRegister,
   ResultsBookService,
   ResultsBookWorkspace,
 } from '@/main/modules/results-books';
@@ -180,6 +181,7 @@ export interface ServiceRegistry {
   readonly championshipOfficials: ChampionshipOfficials;
   readonly recordClaimService: RecordClaimService;
   readonly resultsBookService: ResultsBookService;
+  readonly resultsBookDistributionRegister: ResultsBookDistributionRegister;
   readonly resultsBookWorkspace: ResultsBookWorkspace;
   readonly athleteSanctionService: AthleteSanctionService;
   readonly participantEligibilityReader: IParticipantEligibilityReader;
