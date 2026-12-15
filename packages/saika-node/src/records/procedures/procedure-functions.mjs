@@ -32,7 +32,9 @@ export const procedureFunctions = Object.freeze({
   ReferToExternalAuthority: { methods: anyMethod, appeal: () => false, reads: 'case' },
   CloseProcedureCase: {
     methods: anyMethod,
-    appeal: ({ finalityReview, current }) => finalityReview && current.admissibility === 'INADMISSIBLE',
+    // An appeal closes on its finality ruling, or on the merits panel's ruling once that is decided.
+    appeal: ({ finalityReview, appealMerits, current }) =>
+      (finalityReview && current.admissibility === 'INADMISSIBLE') || (appealMerits && current.lifecycle === 'DECIDED'),
     reads: 'case',
   },
   RecordConflictDeclaration: { methods: anyMethod, appeal: true, reads: 'records' },

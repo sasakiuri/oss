@@ -1420,9 +1420,10 @@ route the admitted appeal to its designated merits panel. The panel can
 issue `SET_APPEAL_DISPOSITION` with `REMIT`, identifying the original decision,
 a new hearing case ID, the narrower or equal scope, the unresolved issues
 and the supporting exhibit. An official with the local `appealDispositionOwner`
-binding records application. Once service and application are confirmed,
-file the new case with `remandDecisionId`, the designated case ID and the
-ordered scope. The newly appointed panel freezes its evidence and votes
+binding records application, which advances the appeal case one revision. Once
+service and application are confirmed, the merits panel's officials can close the
+appeal case as resolved, and the clerk files the new case with `remandDecisionId`,
+the designated case ID and the ordered scope. The newly appointed panel freezes its evidence and votes
 under its own hearing record. The earlier rulings, ballots, receipts and
 notices retain their original references.
 
@@ -1464,7 +1465,9 @@ lists the suspended acts. Other manual acts can still be recorded. A release
 requires its own decision with `status: "LIFT"`, the earlier order's decision
 ID in `stayOrderId`, and the specific acts being released. An act covered by
 another order stays suspended. Confirm the original decision's application
-when each act has its own receipt and all stays have been released.
+when each act has its own receipt and all stays have been released. Each stay or
+release order closes its own case like other decided cases, after its application
+is confirmed and the order is served.
 
 A temporary collection point for a paper document copy uses one manual effect.
 The adopted authority policy must name the enabling clause in
@@ -1535,8 +1538,9 @@ their receipts remain available in the ledger.
 After service, open the case in Director and choose **Close resolved case**.
 Review the decision and service references, enter the reason and confirm.
 Closure requires a current appointment, confirmed receipt by every required
-recipient, the same case revision used for reconciliation, and no outstanding
-appeal or applicable deadline review. The closure record preserves the decision
+recipient, the same case revision used for reconciliation (for a remand, the
+revision its application recorded), and no outstanding appeal or applicable
+deadline review. The closure record preserves the decision
 and status revisions, application receipts, service records, reason and official.
 
 The Director ballot desk reads the authenticated official’s `personId` from
