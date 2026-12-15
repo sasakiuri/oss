@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { UpdaterService } from '@sasakiuri/saika-updater/main';
+import { InstallLifecycle, UpdaterService } from '@sasakiuri/saika-updater/main';
 import { app, dialog, type BrowserWindow } from 'electron';
 
 import { VISTA_CHANNEL } from '../shared/ipcChannels';
@@ -8,13 +8,12 @@ import { VISTA_CHANNEL } from '../shared/ipcChannels';
 export interface ShutdownState {
   /** Vista is stopping for good, so a quit is no longer intercepted to stop the application first. */
   quitting: boolean;
-  /** Vista is stopping to install an update, so operator commands and normal quit are refused. */
-  preparingUpdate: boolean;
 }
 
 /**
  * The update service. Installing asks the operator, stops the application and releases the
  * single-instance lock first. An installer error after that restarts the current version once.
+ * While `install.preparing`, operator commands and normal quit are refused.
  */
 export function createUpdater({
   shutdown,
@@ -26,10 +25,18 @@ export function createUpdater({
   operator: () => BrowserWindow | null;
   /** Stops the running application. */
   stop: () => Promise<void>;
-}): UpdaterService {
-  let recoveringUpdate = false;
-  let updateShutdown: Promise<void> | null = null;
-  return new UpdaterService({
+}): { updater: UpdaterService; install: InstallLifecycle } {
+  const install = new InstallLifecycle({
+    stop,
+    reportFailure: (message) => {
+      dialog.showErrorBox(
+        'Vista update could not be installed',
+        `${message}\nVista will restart with the current version.`,
+      );
+      shutdown.quitting = true;
+    },
+  });
+  const updater = new UpdaterService({
     isPackaged: app.isPackaged,
     currentVersion: app.getVersion(),
     metadataNamespace: 'vista',
@@ -37,22 +44,7 @@ export function createUpdater({
     onStateChange: (state) => {
       const window = operator();
       if (window && !window.isDestroyed()) window.webContents.send(VISTA_CHANNEL.updatesChanged, state);
-      if (state.status === 'error' && shutdown.preparingUpdate && !recoveringUpdate) {
-        recoveringUpdate = true;
-        setImmediate(() => {
-          void (updateShutdown ?? Promise.resolve())
-            .catch(() => undefined)
-            .then(() => {
-              dialog.showErrorBox(
-                'Vista update could not be installed',
-                `${state.errorMessage ?? 'Installation failed.'}\nVista will restart with the current version.`,
-              );
-              shutdown.quitting = true;
-              app.relaunch();
-              app.quit();
-            });
-        });
-      }
+      if (state.status === 'error') install.recover(state.errorMessage ?? 'Installation failed.');
     },
     beforeInstall: async () => {
       const window = operator();
@@ -69,11 +61,9 @@ export function createUpdater({
       });
       if (confirmation.response !== 0) throw new Error('Update installation was cancelled.');
       if (shutdown.quitting) throw new Error('Vista is already shutting down.');
-      shutdown.preparingUpdate = true;
-      updateShutdown = stop();
-      await updateShutdown;
-      app.releaseSingleInstanceLock();
+      await install.prepare();
       shutdown.quitting = true;
     },
   });
+  return { updater, install };
 }

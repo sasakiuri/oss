@@ -24,7 +24,7 @@ const dataDirectory = app.commandLine.getSwitchValue('vista-data-dir');
 if (dataDirectory) app.setPath('userData', dataDirectory);
 let application: VistaApplication | null = null;
 let operator: BrowserWindow | null = null;
-const shutdown: ShutdownState = { quitting: false, preparingUpdate: false };
+const shutdown: ShutdownState = { quitting: false };
 const loadRenderer = rendererLoader(join(directory, '../renderer/index.html'), () => shutdown.quitting);
 const outputs = new OutputWindows({
   icon: appIcon,
@@ -32,7 +32,11 @@ const outputs = new OutputWindows({
   load: loadRenderer,
   closed: notifyOperator,
 });
-const updater = createUpdater({ shutdown, operator: () => operator, stop: () => requireApplication().stop() });
+const { updater, install } = createUpdater({
+  shutdown,
+  operator: () => operator,
+  stop: () => requireApplication().stop(),
+});
 
 function createOperator(): void {
   if (operator) {
@@ -83,7 +87,7 @@ else {
   app.on('before-quit', (event) => {
     if (shutdown.quitting || !application) return;
     event.preventDefault();
-    if (shutdown.preparingUpdate) return;
+    if (install.preparing) return;
     shutdown.quitting = true;
     void application.stop().finally(() => app.quit());
   });
@@ -93,7 +97,7 @@ else {
       registerIpcHandlers({
         application: requireApplication,
         operator: () => operator?.webContents,
-        updating: () => shutdown.preparingUpdate,
+        updating: () => install.preparing,
         updater,
         outputs,
       });

@@ -2,6 +2,7 @@ import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 
 import { openPublicationWindow } from '@sasakiuri/saika-platform/publication-window';
+import { InstallLifecycle } from '@sasakiuri/saika-updater/main';
 import { app, BrowserWindow, dialog } from 'electron';
 
 // Logger configuration must be done before any Logger.create() calls
@@ -63,17 +64,26 @@ if (!hasSingleInstanceLock) {
       recoveryPath: restoreResult.recoveryPath,
     });
   }
-  const services = createApp(preloadPath, {
-    beforeInstall: prepareUpdateInstall,
-    onInstallError: recoverUpdateInstall,
-  });
   let mainWindow: BrowserWindow | null = null;
   let lifecycleStarted = false;
   let isQuitting = false;
   let shutdownComplete = false;
   let shutdownPromise: Promise<void> | null = null;
-  let preparingUpdate = false;
-  let updateRecoveryStarted = false;
+  const install = new InstallLifecycle({
+    stop: shutdown,
+    logStopFailure: (error) => crashLogger.logError('Update shutdown failed', error),
+    reportFailure: (message) => {
+      shutdownComplete = true;
+      dialog.showErrorBox(
+        'Update installation failed',
+        `The update could not be installed. Saika Director will restart the current version to restore competition services.\n\n${message}`,
+      );
+    },
+  });
+  const services = createApp(preloadPath, {
+    beforeInstall: () => install.prepare(),
+    onInstallError: (message) => install.recover(message),
+  });
 
   function createWindow(): void {
     mainWindow = new BrowserWindow({
@@ -143,37 +153,13 @@ if (!hasSingleInstanceLock) {
     return shutdownPromise;
   }
 
-  async function prepareUpdateInstall(): Promise<void> {
-    preparingUpdate = true;
-    await shutdown();
-    app.releaseSingleInstanceLock();
-  }
-
-  function recoverUpdateInstall(message: string): void {
-    if (!preparingUpdate || updateRecoveryStarted) return;
-    updateRecoveryStarted = true;
-    void shutdown()
-      .catch((error) => {
-        crashLogger.logError('Update shutdown failed', error);
-      })
-      .then(() => {
-        shutdownComplete = true;
-        dialog.showErrorBox(
-          'Update installation failed',
-          `The update could not be installed. Saika Director will restart the current version to restore competition services.\n\n${message}`,
-        );
-        app.relaunch();
-        app.quit();
-      });
-  }
-
   app.on('before-quit', (event) => {
     isQuitting = true;
     if (shutdownComplete) return;
     event.preventDefault();
     void shutdown().then(() => {
       // The installer owns quitting after its requested cleanup has finished.
-      if (!preparingUpdate) app.quit();
+      if (!install.preparing) app.quit();
     });
   });
 
