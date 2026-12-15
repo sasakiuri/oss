@@ -1,0 +1,143 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Director Vista source > freezes Final operations at reset (snapshot=false, prior operations=false) 1`] = `
+[
+  {
+    "snapshot": "12eec463cb6b93d9ffba5722ca9f712efdfe45912024ab3b33ae69207f918a9d",
+  },
+  {
+    "snapshot": "45c4fdd93f27e8cb5ecd5d91047374c3c56ca1e98849c45722e0543e37eecdd8",
+  },
+  {
+    "snapshot": "12eec463cb6b93d9ffba5722ca9f712efdfe45912024ab3b33ae69207f918a9d",
+  },
+  {
+    "snapshot": "0d4f8098e91b6c2ccaaedf9355d7e6c048b07ec1b80771be2eb6e1203aecf6c9",
+  },
+  {
+    "rows": "49ea85b38428399a4975fe25fb0e69f4e036ea70fc23877231dd030f8511576c",
+  },
+]
+`;
+
+exports[`Director Vista source > freezes Final operations at reset (snapshot=false, prior operations=true) 1`] = `
+[
+  {
+    "snapshot": "444b9613763f510ff32cb8d8a0d9bffe5df8e3505f9fa93db81f4ccbdf44ebe2",
+  },
+  {
+    "snapshot": "1936378003d3dde1ddd47c8d09807ba1e4f36ceeed1faa88903400b851aae350",
+  },
+  {
+    "snapshot": "444b9613763f510ff32cb8d8a0d9bffe5df8e3505f9fa93db81f4ccbdf44ebe2",
+  },
+  {
+    "snapshot": "f670ad6d1c527ddacaeb1605c77d1bc02f2f0d2fcd8f581414652f7f3d8a3083",
+  },
+  {
+    "rows": "975c54450f4b551f3e4475c580f365020d2e752ccd54d238a222768a4bbbaa99",
+  },
+]
+`;
+
+exports[`Director Vista source > freezes Final operations at reset (snapshot=true, prior operations=false) 1`] = `
+[
+  {
+    "snapshot": "46ce13568282356b1b8e886b633a1a160dd65639160435e3d03b1829edeec8f8",
+  },
+  {
+    "snapshot": "afe03a94a80f1782e2183fa0668d74a949516b1afb65d9d82683efd1dc2923a9",
+  },
+  {
+    "snapshot": "45c4fdd93f27e8cb5ecd5d91047374c3c56ca1e98849c45722e0543e37eecdd8",
+  },
+  {
+    "snapshot": "afe03a94a80f1782e2183fa0668d74a949516b1afb65d9d82683efd1dc2923a9",
+  },
+  {
+    "snapshot": "0d4f8098e91b6c2ccaaedf9355d7e6c048b07ec1b80771be2eb6e1203aecf6c9",
+  },
+  {
+    "rows": "40c950b870629eb180964b2a67cea7ec08c0b1be41cd9ece9be7276ab3ce151f",
+  },
+]
+`;
+
+exports[`Director Vista source > freezes Final operations at reset (snapshot=true, prior operations=true) 1`] = `
+[
+  {
+    "snapshot": "052216bbd11685a5839eb2244bb1593c18d5d46813700ae73d701ac0e36c257f",
+  },
+  {
+    "snapshot": "dec5b6268a3f81b0f199f2972333a8ebc976a203bd4cc9883381937f28a05470",
+  },
+  {
+    "snapshot": "1936378003d3dde1ddd47c8d09807ba1e4f36ceeed1faa88903400b851aae350",
+  },
+  {
+    "snapshot": "dec5b6268a3f81b0f199f2972333a8ebc976a203bd4cc9883381937f28a05470",
+  },
+  {
+    "snapshot": "f670ad6d1c527ddacaeb1605c77d1bc02f2f0d2fcd8f581414652f7f3d8a3083",
+  },
+  {
+    "rows": "18ab6013dc6728e8d80872da4cfaba73964e157a9dc75474a10eb6ffa90319b8",
+  },
+]
+`;
+
+exports[`Director Vista source > keeps an unconfirmed Final elimination pending until DONE 1`] = `
+[
+  {
+    "snapshot": "a64d465c437176d14ba73831d4e5061a03effe7623ab9cf3652b8e40bf6419c6",
+  },
+  {
+    "snapshot": "881972dff6f88b4ae8841dd6961cd266305b32183f615784540aa2f2ee0ee6d8",
+  },
+  {
+    "rows": "c3547b31e605bab96eb3e549f3cc800f912e5cdf0a1c5ee6716b555b9d7e51f5",
+  },
+]
+`;
+
+exports[`Director Vista source > keeps an unconfirmed Final elimination pending until VOID 1`] = `
+[
+  {
+    "snapshot": "a64d465c437176d14ba73831d4e5061a03effe7623ab9cf3652b8e40bf6419c6",
+  },
+  {
+    "snapshot": "158ef097b75f69b19e1ed4156a5a7badb2fdc302ceebca3fd5fafb73774ed6a3",
+  },
+  {
+    "rows": "9a077c40b406ed15a737a5936c8fbffc0feaee6253944c8cb20db944c757f1ee",
+  },
+]
+`;
+
+exports[`Director Vista source > persists MQTT Final provenance and excludes another Final from the selected source 1`] = `
+[
+  {
+    "snapshot": "57bf406d8e7c2a41ede86c546f4adc22601cd267e7a599b5d4396d0fcd375c1d",
+  },
+  {
+    "snapshot": "dda718acf1d81a7c63e91694ddd66e0cd6d92d6da4c7e38dc59292ed1bde5bb8",
+  },
+  {
+    "snapshot": "37027d6650793ba3b6d8db447a956b2c2b1cf34eeefd997a3d23aa59bac11ce9",
+  },
+  {
+    "rows": "d96f032b1076b2cade1aa936acec1807a433a689ae24c9b27db192c15d766cbe",
+  },
+]
+`;
+
+exports[`Director Vista source > uses the active shoot-off round as the zero-based current series 1`] = `
+[
+  {
+    "snapshot": "01b3f2fe671352779386daf452c2e27d6a27df151e684da8c7bd6d1780efadf9",
+  },
+  {
+    "rows": "0cfbb35ce821222f8c61cd35da119b64e921a04db61d430a66ebd48ad6e9a829",
+  },
+]
+`;

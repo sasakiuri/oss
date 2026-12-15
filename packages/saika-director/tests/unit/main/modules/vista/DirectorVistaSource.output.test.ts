@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: MIT
+import { randomUUID } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+import { directorVistaDefinition } from '@/main/modules/vista/application/directorVistaDefinition';
+import { CompetitionTypeRegistry } from '@/shared/competitionTypes';
+import { BR60S } from '@/shared/competitionTypes/definitions/BR60S';
+import { VISTA_EVENT_CODES } from '@sasakiuri/saika-protocol/Vista';
+
+import {
+  useDirectorVistaFixture,
+  competitionId,
+  control,
+  fire,
+  laneId,
+  participantId,
+  sessionId,
+  shot,
+} from '../../../../helpers/vista/directorVistaFixture';
+
+// Director Vista source: definitions, exact output and history integrity.
+describe('Director Vista source', () => {
+  const vista = useDirectorVistaFixture();
+
+  it('exports the eight exact standard definitions and rejects missing rule identities and custom rules', () => {
+    const codes = ['BR60S', 'BP60', 'BR60S_FINAL', 'BP60_FINAL', 'AR60', 'AP60', 'AR60_FINAL', 'AP60_FINAL'];
+    expect([...VISTA_EVENT_CODES].sort()).toEqual([...codes].sort());
+    for (const code of codes) {
+      const snapshot = control(vista.registry, code);
+      const definition = directorVistaDefinition(snapshot.competitions[0]!, vista.registry);
+      expect(definition.eventCode).toBe(code);
+      expect(definition.stages[0]!.seriesShots).toEqual([]);
+    }
+    const air = control(vista.registry, 'AR60').competitions[0]!;
+    delete air.definitionBinding;
+    expect(() => directorVistaDefinition(air, vista.registry)).toThrow(/identity/);
+    const custom = new CompetitionTypeRegistry();
+    custom.register({ ...BR60S, name: 'Custom' });
+    expect(() => directorVistaDefinition(control(vista.registry).competitions[0]!, custom)).toThrow(/Custom/);
+  });
+
+  it('pins the exact catalog and snapshot JSON, digests included, for a competition with fixed IDs', async () => {
+    const ids = [
+      [competitionId, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'],
+      [laneId, 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'],
+      [sessionId, 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'],
+      [participantId, 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'],
+    ] as const;
+    const withFixedIds = <T>(value: T): T =>
+      JSON.parse(ids.reduce((json, [from, to]) => json.replaceAll(from, to), JSON.stringify(value))) as T;
+    const [fixedCompetitionId, fixedLaneId, fixedSessionId] = ids.map(([, to]) => to);
+    vista.source.observe(withFixedIds(control(vista.registry)));
+    vista.journal.append({
+      ...shot(),
+      id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+      shotId: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
+      competitionId: fixedCompetitionId!,
+      laneId: fixedLaneId!,
+      sessionId: fixedSessionId!,
+    });
+    const fired = control(vista.registry);
+    fire(fired);
+    vista.source.observe(withFixedIds(fired));
+
+    expect({
+      catalog: vista.source.catalog(),
+      snapshot: await vista.source.snapshot(`${fixedCompetitionId}:relay`),
+    }).toMatchSnapshot();
+  });
+
+  it('provides complete deduplicated history and stable semantic revisions with anchored clocks', async () => {
+    const snapshot = control(vista.registry);
+    vista.source.observe(snapshot);
+    const observation = shot();
+    vista.journal.append(observation);
+    vista.journal.append({ ...observation, id: randomUUID(), isReplay: true });
+    fire(snapshot);
+    vista.source.observe(snapshot);
+    const first = await vista.source.snapshot(`${competitionId}:relay`);
+    expect(first.participants[0]).toMatchObject({
+      id: participantId,
+      total: 10.4,
+      shotCount: 1,
+      historyComplete: true,
+    });
+    expect(first.participants[0]!.shots).toHaveLength(1);
+    expect(first.ranking).toMatchObject({ kind: 'live', state: 'DRAFT', rows: [{ rank: 1, total: 10.4 }] });
+    vista.checkedAt += 10_000;
+    const second = await vista.source.snapshot(`${competitionId}:relay`);
+    expect(second.revision).toBe(first.revision);
+    expect(second.capturedAt).toBeGreaterThan(first.capturedAt);
+    expect(second.clock).toEqual(first.clock);
+  });
+
+  it('detects missing/reordered upstream history instead of certifying a fabricated target', async () => {
+    const snapshot = control(vista.registry);
+    vista.source.observe(snapshot);
+    fire(snapshot);
+    vista.source.observe(snapshot);
+    const incomplete = await vista.source.snapshot(`${competitionId}:relay`);
+    expect(incomplete.participants[0]!.historyComplete).toBe(false);
+    expect(incomplete.participants[0]!.shots).toEqual([]);
+    vista.journal.append(shot());
+    const repaired = await vista.source.snapshot(`${competitionId}:relay`);
+    expect(repaired.participants[0]!.historyComplete).toBe(true);
+    expect(repaired.revision).toBeGreaterThan(incomplete.revision);
+    vista.source.observe(control(vista.registry));
+    expect((await vista.source.snapshot(`${competitionId}:relay`)).participants[0]!.shotCount).toBe(1);
+  });
+});

@@ -1,0 +1,167 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Director Vista source > does not substitute relay standings when event results have not been acquired 1`] = `
+[
+  {
+    "snapshot": "f69f39404ba5a91d6c0a771605007ce6379146ee708ff8337547effb899442cc",
+  },
+  {
+    "snapshotError": "Event results have not been acquired for this competition",
+  },
+  {
+    "snapshotError": "Select a current competition or event-results Vista subject",
+  },
+  {
+    "rows": "7c98b13331acdf5f35cfca2234523718fee2dd5fda207f5e5767af1b841dbb27",
+  },
+]
+`;
+
+exports[`Director Vista source > excludes classified athletes from live BR60S places 1`] = `
+[
+  {
+    "snapshot": "99de80b243fc24d6e136527d0a9d21671bcc2b0bb27d9e718c418b1901b5e9f2",
+  },
+  {
+    "rows": "67aaba052fa9995515e0573d6c4e83eab6bf8bf895e8066499979bf6c676056f",
+  },
+]
+`;
+
+exports[`Director Vista source > excludes classified athletes from live BR60S_FINAL places 1`] = `
+[
+  {
+    "snapshot": "355d9c16644b248ccea9b05d901d6f3172af8998640f25e54f016a55a97c1280",
+  },
+  {
+    "rows": "1f9bb069329854e5a34b943ad4496881ebb612f7879b6ee11a605506f569b847",
+  },
+]
+`;
+
+exports[`Director Vista source > keeps explicit relay and event scopes through finish, corrections, restart and result replacement 1`] = `
+[
+  {
+    "catalog": "407f71c92be0eda9701b3a183cddfa6a756c05dd2a70aad279609680904ed591",
+  },
+  {
+    "snapshot": "cf26a49634158881096dc26b9a4dba94d913d87c70f34c7f1866be2b0f5e43f7",
+  },
+  {
+    "snapshot": "d54468466d81cb5b46f39b21f3055e6745922324b40e71a6ae97095ad5c020e0",
+  },
+  {
+    "snapshot": "b56a048c34410b0e09837be161492b76f463c4fc93c3229c88014777afc31a7d",
+  },
+  {
+    "snapshot": "04952fcc27e407e57093f9a5e52cee98ed7111e5fd833295653202d5281d5514",
+  },
+  {
+    "snapshot": "6cca49687f4cb6df6f56b59d74462432fa46595479630662dc4fb7c50d0d6f03",
+  },
+  {
+    "snapshot": "a499ee24a6f8759ed0f3aec39d4219465a3fa9292db6214121aa50063cdfe03b",
+  },
+  {
+    "snapshot": "6cca49687f4cb6df6f56b59d74462432fa46595479630662dc4fb7c50d0d6f03",
+  },
+  {
+    "snapshot": "a499ee24a6f8759ed0f3aec39d4219465a3fa9292db6214121aa50063cdfe03b",
+  },
+  {
+    "snapshot": "c832ba12e5fbbc4f2abeea16cfab1cbea7f45cc959bdfcb08d92a676a5f4a58b",
+  },
+  {
+    "snapshot": "e4213da48a2ac7d260ec9aa29f4a1be863e45265d278cd9bca072bdd8689e4b7",
+  },
+  {
+    "snapshot": "c832ba12e5fbbc4f2abeea16cfab1cbea7f45cc959bdfcb08d92a676a5f4a58b",
+  },
+  {
+    "rows": "0f0c1c36faaefb863310e40d472e87afe9b2e770075e765ebb96259ead922781",
+  },
+]
+`;
+
+exports[`Director Vista source > migrates a legacy published without losing corrected scores or reusing event places for the relay 1`] = `
+[
+  {
+    "snapshot": "f7459a43372383709474bdb32da1980acf971de8e09d8cc2f9b64f2c2ba786f4",
+  },
+  {
+    "catalog": "407f71c92be0eda9701b3a183cddfa6a756c05dd2a70aad279609680904ed591",
+  },
+  {
+    "snapshot": "75232a895c0fbc6992371977fb68bc6c71ef2ef24c2523dd717cdc6d5fcf2174",
+  },
+  {
+    "snapshot": "e0b9173f1e93b86c0aff17b9e23c65518ff17b73a2468a291b79db43c8896d94",
+  },
+  {
+    "snapshot": "75232a895c0fbc6992371977fb68bc6c71ef2ef24c2523dd717cdc6d5fcf2174",
+  },
+  {
+    "snapshot": "e0b9173f1e93b86c0aff17b9e23c65518ff17b73a2468a291b79db43c8896d94",
+  },
+  {
+    "rows": "b6f50ed35f440822abd1f27191e3fcc88a731ad8c07a9e05594c43283e284e6e",
+  },
+]
+`;
+
+exports[`Director Vista source > migrates a legacy reset archive without losing corrected scores or reusing event places for the relay 1`] = `
+[
+  {
+    "snapshot": "f7459a43372383709474bdb32da1980acf971de8e09d8cc2f9b64f2c2ba786f4",
+  },
+  {
+    "catalog": "407f71c92be0eda9701b3a183cddfa6a756c05dd2a70aad279609680904ed591",
+  },
+  {
+    "snapshot": "75232a895c0fbc6992371977fb68bc6c71ef2ef24c2523dd717cdc6d5fcf2174",
+  },
+  {
+    "snapshot": "e0b9173f1e93b86c0aff17b9e23c65518ff17b73a2468a291b79db43c8896d94",
+  },
+  {
+    "snapshot": "75232a895c0fbc6992371977fb68bc6c71ef2ef24c2523dd717cdc6d5fcf2174",
+  },
+  {
+    "snapshot": "e0b9173f1e93b86c0aff17b9e23c65518ff17b73a2468a291b79db43c8896d94",
+  },
+  {
+    "rows": "debabb7f0af120a0c200f24492b45e285ebe2450536b59101f83c9ed7a129cef",
+  },
+]
+`;
+
+exports[`Director Vista source > migrates legacy live standings without presenting them as event results 1`] = `
+[
+  {
+    "snapshot": "f95d359506c63b0aaefc007889c34ca593f411217c45f2ce36da8aba789952f6",
+  },
+  {
+    "snapshot": "4ec900605f7cdc8ec7ece6bac7a63f5b6d316870c10d9b37f1ccaaef322084f0",
+  },
+  {
+    "snapshotError": "Event results have not been acquired for this competition",
+  },
+  {
+    "rows": "2af003420d1f1a74e985850d35d3cf8eb23af09756bcbda1c8d09882fe135642",
+  },
+]
+`;
+
+exports[`Director Vista source > uses complete source inner-ten evidence to resolve full-ring live ties 1`] = `
+[
+  {
+    "snapshot": "f7cbcd28722eafe2517e5e97c0833a0e751f21d7809b4ae45a87649eb40224a4",
+  },
+  {
+    "snapshot": "16b63f3c4104f4a47fed393d4c45d12d88f366bd5e30c59f645ffe63d02df93d",
+  },
+  {
+    "rows": "dc1dadcb0e5521b7079d62ba0a91e7dc6a398ed20aaf59c045e6d7ca644c300d",
+  },
+]
+`;

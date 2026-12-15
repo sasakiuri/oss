@@ -1,0 +1,234 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Director Vista source > does not create reset incarnations for older competitions sharing the same physical Lane 1`] = `
+[
+  {
+    "catalog": "359a346b2541f4d6fb8662918a9145511dd071bdb8d0db9b67b2cacd0fc06fcf",
+  },
+  {
+    "catalog": "d39afd8fbde833b38a6365029e2bf8b79ee184cf2d14f7b263e951ff0eac3834",
+  },
+  {
+    "rows": "6bfc8c153f06eea79aa79bac244ecf46a277b5478de24c6bc64ef28bbbfadbf7",
+  },
+]
+`;
+
+exports[`Director Vista source > freezes previous reserve continuity at reset (snapshot=false) 1`] = `
+[
+  {
+    "snapshot": "4bac5e7ab52f77048517de465ef2caf86780e91d18cf4c947e5917a6ee257b02",
+  },
+  {
+    "snapshot": "fb28c5c4bad60e273c22b736bbca6deaa9d0df9a3d3093900d346af1007e0032",
+  },
+  {
+    "snapshot": "4bac5e7ab52f77048517de465ef2caf86780e91d18cf4c947e5917a6ee257b02",
+  },
+  {
+    "snapshot": "f23d622ca77cb5b791f776b3ce33677c82c7a2c9c2065e520dc4ef4de07b47a6",
+  },
+  {
+    "rows": "7d68f5f2f2260c9dec05934a6bf431e6ce18dae3100186c17ee234bb666528cb",
+  },
+]
+`;
+
+exports[`Director Vista source > freezes previous reserve continuity at reset (snapshot=true) 1`] = `
+[
+  {
+    "snapshot": "dc81111b524c6c392a983e9598bf942b4a28905c85833dbe6ab7d23d9b979e99",
+  },
+  {
+    "snapshot": "e938c73d9ee1e92570f879a6e9a668ec1c601a085b481ee677a0792ccf903785",
+  },
+  {
+    "snapshot": "fb28c5c4bad60e273c22b736bbca6deaa9d0df9a3d3093900d346af1007e0032",
+  },
+  {
+    "snapshot": "e938c73d9ee1e92570f879a6e9a668ec1c601a085b481ee677a0792ccf903785",
+  },
+  {
+    "snapshot": "f23d622ca77cb5b791f776b3ce33677c82c7a2c9c2065e520dc4ef4de07b47a6",
+  },
+  {
+    "rows": "6f7c5d3df0e6ab56246bfbf7cb71d691b6a06902e989d11491eeb2c4d291c351",
+  },
+]
+`;
+
+exports[`Director Vista source > isolates an acknowledged same-session reset, later shots and delayed pre-reset replays 1`] = `
+[
+  {
+    "snapshot": "204c38d87f31b8de49fcad0f8cd8b63e2eb887a5bb58efc5819c5e661532dd11",
+  },
+  {
+    "catalog": "400c762af4d0bcaa6344c9c9754fc1bff86955e1c5fb95091ee7e1183e6d7b57",
+  },
+  {
+    "snapshot": "e0066c69f6167f5ec4335843a5ad90103d9a6cb661a94f6a0bfdc0d419d46cc3",
+  },
+  {
+    "snapshot": "2b42757c709465d78f6e940c918bf880ebaab63a739b179f596bacbba3807673",
+  },
+  {
+    "snapshot": "cd30a36244ff32a810181c88edb97599d5e151bf6c484d13e5c8211e941e52a0",
+  },
+  {
+    "snapshot": "2b42757c709465d78f6e940c918bf880ebaab63a739b179f596bacbba3807673",
+  },
+  {
+    "snapshot": "cd30a36244ff32a810181c88edb97599d5e151bf6c484d13e5c8211e941e52a0",
+  },
+  {
+    "snapshot": "d18a0d418ef32b245b8cbdf77c912ea7c21c3127df62a4060ab3d93e50a48cc7",
+  },
+  {
+    "rows": "d7e90773200e25a62c0dbc706c83d4373ba3af28c2c776769ccbe614262ed6d6",
+  },
+]
+`;
+
+exports[`Director Vista source > keeps the competition generation when Lanes arrive after display selection 1`] = `
+[
+  {
+    "snapshot": "f4773e780c392fc64239c042f2af3834f15938ad8a4af76f32836b93292dd736",
+  },
+  {
+    "snapshot": "5a51a6a4fc8c65d1ecbfb48973161d96039ed2673307fcb95ecd01724f1536b0",
+  },
+  {
+    "rows": "94397d37f0aac16e56ee4c6d60d249c55d2314a5aba49347d3d9e5b59cb155ac",
+  },
+]
+`;
+
+exports[`Director Vista source > offers an acknowledged reset as a new selectable incarnation without overwriting the prior subject 1`] = `
+[
+  {
+    "snapshot": "4ab75bccde2aad129b74b31d2697ab8878547cefc61eebc69333c057d359b34b",
+  },
+  {
+    "catalog": "df39ab3ea8836ee2c6520a08f55bfee23d0bbd6f324ed1882a3068cfe082f8e9",
+  },
+  {
+    "catalog": "34d1117bebacc2e416b34596beccda3c880f46412c546063f76684a8036fb6d4",
+  },
+  {
+    "snapshot": "1eb365614b4c48319c5391a870f883fae63870357705718a98208c090721be92",
+  },
+  {
+    "rows": "c7cb9499266ad2dd8601b51bb1b5cec9a8f8432aa9820431009a84595e52995c",
+  },
+]
+`;
+
+exports[`Director Vista source > preserves sighting history across the real preparation to match session rotation 1`] = `
+[
+  {
+    "snapshot": "ce6f583d633b152bf3896b2d90fef1b4f464c89077a76b2a1eca3d0e78bc24ba",
+  },
+  {
+    "snapshot": "620b2463075687f182203f4ab55f902f818debfc70e86cb2b93552f6a87bbf0f",
+  },
+  {
+    "rows": "ee7d742eaae24216db654f2c72b6d3ea3f70dcff549dbad4e1999401b0db8373",
+  },
+]
+`;
+
+exports[`Director Vista source > reconciles a match shot with later persisted Lane progress before the series completes 1`] = `
+[
+  {
+    "snapshot": "d9f89f8d83da49c6e25d424e68edb3caea34c6b7199bde80e51e6f25932fdefb",
+  },
+  {
+    "snapshot": "986706e063d23889bf6ad0c7a65189516afe89a73545cfa4cd8e3be223da1a7c",
+  },
+  {
+    "rows": "4659f9bc966efb833a94a49e52746078e571514662f5ef89cd527bf247106943",
+  },
+]
+`;
+
+exports[`Director Vista source > reconciles a sighting shot with later persisted Lane progress before the series completes 1`] = `
+[
+  {
+    "snapshot": "9a705d009d025e8c8892edc7df9e3870abbf1370e6d22a68e1ba5bb4bdba3106",
+  },
+  {
+    "snapshot": "69c18b2da93bc5f2ba78ade31caf666a483cf90d10a230e9ff95ba994abf207b",
+  },
+  {
+    "rows": "2b742e2b202b87ccc174d1332763a68cfe341d4fd0d78a85fbecb01dca5f7302",
+  },
+]
+`;
+
+exports[`Director Vista source > rejects an older competition snapshot before archiving a reset and preserves later shots 1`] = `
+[
+  {
+    "catalog": "1b25452434136dcdf80cb26101b205d1a5973066587a8d3c00c7277353fc6107",
+  },
+  {
+    "snapshot": "b73accecf26d421ddb95d7648ed95ec870cae8a2c0197b40a1686612f34351c0",
+  },
+  {
+    "rows": "6a8ed9104a11f2b9fd1590ae959b6cb7c22762f3944e0b78968b28246dd57ed4",
+  },
+]
+`;
+
+exports[`Director Vista source > removes departed members and accepts their later rejoin without restoring the old assignment 1`] = `
+[
+  {
+    "snapshot": "4ab75bccde2aad129b74b31d2697ab8878547cefc61eebc69333c057d359b34b",
+  },
+  {
+    "snapshot": "1f929f5903c92e3577e2542fef2e8d48e89921706bd0be2a32718a8eb45744c3",
+  },
+  {
+    "snapshot": "1f929f5903c92e3577e2542fef2e8d48e89921706bd0be2a32718a8eb45744c3",
+  },
+  {
+    "catalog": "1b25452434136dcdf80cb26101b205d1a5973066587a8d3c00c7277353fc6107",
+  },
+  {
+    "snapshot": "511c7cbd172d796dc02d8c877e6026f5a73083d869b0e93b7acf065d4290daf8",
+  },
+  {
+    "rows": "306dd72d959788ff5578337e7796da019d40aee2319c06cebb197187e4157ba8",
+  },
+]
+`;
+
+exports[`Director Vista source > reports legacy reset archives without operation evidence (snapshot=false) 1`] = `
+[
+  {
+    "catalog": "29a0999b85d4ab42f3ebba0a2ec609186d28172407e4d37e1c3a6bba6af16106",
+  },
+  {
+    "snapshotError": "This saved archive lacks operation history at its reset boundary",
+  },
+  {
+    "rows": "5aa3ad52a64cf38ac24bba9ccf5cea1e74e146462054c7b04b24bf7c9feb80fd",
+  },
+]
+`;
+
+exports[`Director Vista source > reports legacy reset archives without operation evidence (snapshot=true) 1`] = `
+[
+  {
+    "snapshot": "4ab75bccde2aad129b74b31d2697ab8878547cefc61eebc69333c057d359b34b",
+  },
+  {
+    "catalog": "857523550f94b4ae3c2d7b404496768e6e13c769ee9397d2b1b308c2f4b59da3",
+  },
+  {
+    "snapshotError": "This saved archive lacks operation history at its reset boundary",
+  },
+  {
+    "rows": "4267115c80b669a3f3742d5f50a81bb62b6d2909e4cfd862b222432f1bc761f8",
+  },
+]
+`;

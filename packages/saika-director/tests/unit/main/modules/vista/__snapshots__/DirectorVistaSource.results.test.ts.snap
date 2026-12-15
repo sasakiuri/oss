@@ -1,0 +1,662 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Director Vista source > applies official corrections to the original shot and series slots when history has gaps 1`] = `
+[
+  {
+    "snapshot": "e7cf945c6703cdfb75579996cc0354a2800abbbbb541d19ecc8230a7e98687eb",
+  },
+  {
+    "rows": "20a51682739b86125be8ad0bb7f7166edcb88fc92aff4007e7d37570d7f4725b",
+  },
+]
+`;
+
+exports[`Director Vista source > applies the DNF public score and rank policy in both saved event and relay views 1`] = `
+[
+  {
+    "snapshot": "9186dcb30d7d19d8e135f157e37ed7e4a843d330d0bc11219205d16066e3d5fb",
+  },
+  {
+    "snapshot": "72258bb8d077873c27349930dfbe49dae458d4d45d22e79d034900a09db572a0",
+  },
+  {
+    "snapshot": "ad17b8113805127081849b5d9232dcc3797a6b830db2aa8bec14143091b54fa7",
+  },
+  {
+    "snapshot": "72258bb8d077873c27349930dfbe49dae458d4d45d22e79d034900a09db572a0",
+  },
+  {
+    "snapshot": "50f1b0a18d99b377457ffedda6d1970a7a917abea1248b969508f7778d279ad9",
+  },
+  {
+    "rows": "63ba1c97369281b5d1667eadebda2be57a243556ca9d4d6213bab427d5d37296",
+  },
+]
+`;
+
+exports[`Director Vista source > applies the DNS public score and rank policy in both saved event and relay views 1`] = `
+[
+  {
+    "snapshot": "9186dcb30d7d19d8e135f157e37ed7e4a843d330d0bc11219205d16066e3d5fb",
+  },
+  {
+    "snapshot": "1d0e4a38337d62a49892f16c792de084dd822ad2a767105cd144eff4b18d8e3d",
+  },
+  {
+    "snapshot": "98393452cea0ef417cb66cee67166a22b7d79ac4e89563817b5ae6056621a8d1",
+  },
+  {
+    "snapshot": "1d0e4a38337d62a49892f16c792de084dd822ad2a767105cd144eff4b18d8e3d",
+  },
+  {
+    "snapshot": "0f864f9276f4dd34a61451e5effba47e374ab746104052153d66d7af8d3f760c",
+  },
+  {
+    "rows": "9f47bae52405ca90a29027b776c8cc2392580ef8bd07d72883a0de2b654ce2ff",
+  },
+]
+`;
+
+exports[`Director Vista source > applies the DQB public score and rank policy in both saved event and relay views 1`] = `
+[
+  {
+    "snapshot": "9186dcb30d7d19d8e135f157e37ed7e4a843d330d0bc11219205d16066e3d5fb",
+  },
+  {
+    "snapshot": "e1f72d5426e8f5b8c582fffc9a7ac0a4bdc24aee02ad964d38644c81a9a064e9",
+  },
+  {
+    "snapshot": "4fef10deae248eb08629213e97d3efd0bb05b8982baac8d48e7d9577db94885d",
+  },
+  {
+    "snapshot": "e1f72d5426e8f5b8c582fffc9a7ac0a4bdc24aee02ad964d38644c81a9a064e9",
+  },
+  {
+    "snapshot": "b0328198f9e93e34ba21c4d8f1b7db9e03a0c8c7718cf68c013edf8ac80f7e7c",
+  },
+  {
+    "rows": "ed1cfea7c9926008b046eb5c8f596eb472ac1cd6bff90f6b213dd2ab3f7603db",
+  },
+]
+`;
+
+exports[`Director Vista source > applies the DSQ public score and rank policy in both saved event and relay views 1`] = `
+[
+  {
+    "snapshot": "9186dcb30d7d19d8e135f157e37ed7e4a843d330d0bc11219205d16066e3d5fb",
+  },
+  {
+    "snapshot": "ecd2c9608dc36c83fdeaec18f2ebc86b66b562717337b6a1e7909b64f25381c1",
+  },
+  {
+    "snapshot": "6a509a97e5311dc66ed779854cd895fce7e6e447719eb484749519810dd2eae4",
+  },
+  {
+    "snapshot": "ecd2c9608dc36c83fdeaec18f2ebc86b66b562717337b6a1e7909b64f25381c1",
+  },
+  {
+    "snapshot": "b01c9bf88147035c4a3170930352477952ec4b0a6c20d4d303d018024a716ebc",
+  },
+  {
+    "rows": "775b59db0fa732d6ab38b3082c9bdb22599b9231f797ac5a2f593f5965605344",
+  },
+]
+`;
+
+exports[`Director Vista source > applies the MQS public score and rank policy in both saved event and relay views 1`] = `
+[
+  {
+    "snapshot": "9186dcb30d7d19d8e135f157e37ed7e4a843d330d0bc11219205d16066e3d5fb",
+  },
+  {
+    "snapshot": "05b14c7662d4e8f602fe644e07fbbd5a8406fd3e7f7a0d481ea5ea35c5dd18b4",
+  },
+  {
+    "snapshot": "85eed3bf23815d08be61475a65ab3142a35d628e7ee238fc08648f6a489e834d",
+  },
+  {
+    "snapshot": "05b14c7662d4e8f602fe644e07fbbd5a8406fd3e7f7a0d481ea5ea35c5dd18b4",
+  },
+  {
+    "snapshot": "05e3efa2e9dc8aae9f16733c6b40baee1267640c3d083df88a78884e355ca48f",
+  },
+  {
+    "rows": "1b0fb2fc365bcbc539332a2f376211d9f2b986e205bdd05e59daf16a379c4991",
+  },
+]
+`;
+
+exports[`Director Vista source > applies the OOC public score and rank policy in both saved event and relay views 1`] = `
+[
+  {
+    "snapshot": "9186dcb30d7d19d8e135f157e37ed7e4a843d330d0bc11219205d16066e3d5fb",
+  },
+  {
+    "snapshot": "7ce49e45d97721a1bfc851eeef44727f1d0175fe27c4ba994a9ba3f0df7802a6",
+  },
+  {
+    "snapshot": "49fdadb126fabfdec2459f92455cc5f4fce50f68f9e2c4caa45dbe7caae30078",
+  },
+  {
+    "snapshot": "7ce49e45d97721a1bfc851eeef44727f1d0175fe27c4ba994a9ba3f0df7802a6",
+  },
+  {
+    "snapshot": "6d8ef46532e4f3a3c8b5efce4afc4c411e8494153b38b01a6902dc66f6db3195",
+  },
+  {
+    "rows": "1cfbb1f1875918cc44e5d9b79d301a4be677369c537c010d0fed5542fbd7eef4",
+  },
+]
+`;
+
+exports[`Director Vista source > applies the RPO public score and rank policy in both saved event and relay views 1`] = `
+[
+  {
+    "snapshot": "9186dcb30d7d19d8e135f157e37ed7e4a843d330d0bc11219205d16066e3d5fb",
+  },
+  {
+    "snapshot": "7ee60d722cbfb172684a753de1d2c2ef0d7c375e2327cde43a31d294a347f37e",
+  },
+  {
+    "snapshot": "9fcf68de74af504b108272d92360f4a544cce2bac150ba0b9ed552dd18171c20",
+  },
+  {
+    "snapshot": "7ee60d722cbfb172684a753de1d2c2ef0d7c375e2327cde43a31d294a347f37e",
+  },
+  {
+    "snapshot": "efbadb3d2503b4221e7f16fe1866bb1fc237d710a01096a5c4cb85fd0387203d",
+  },
+  {
+    "rows": "b1bd3b1ecd30e34b40270c2d706465326ccc5c093cb9390a8e041f6a88a3cb0a",
+  },
+]
+`;
+
+exports[`Director Vista source > counts an inserted shot without counting a padded unused result slot as a real zero 1`] = `
+[
+  {
+    "snapshot": "ed0be27e7a27a918450e2836340320cfe50ef9a74aee2612bc28ec59ef5b1930",
+  },
+  {
+    "snapshot": "1e0d4189ca97df941ed901f932200515d5b28449a159c381d3c0e34af70eca01",
+  },
+  {
+    "snapshot": "fc5ce8ee64d28338826606a4b7ea8c0a51e840a78a629074be4731fe9d6282c5",
+  },
+  {
+    "rows": "bb98905c0c921dff8189b89cc4eeb02c89e1ae738e241bff6dc5159d2959076e",
+  },
+]
+`;
+
+exports[`Director Vista source > excludes 'AD_DSQ' from 'BP60' relay places until revoked 1`] = `
+[
+  {
+    "snapshot": "18933f52aff5da70ae4bb3d1ed16e9195a388f04a811f073fbc6f6dc7897eac6",
+  },
+  {
+    "snapshot": "b36d83077c74dadd6e8cf81f19ddd880212d75b14245ff3e95b63e444fc6ee82",
+  },
+  {
+    "snapshot": "83dbf70a3e1b33ae881e569d81ea290893c92d6fb66e08bccf3b4d5cf7d48a9f",
+  },
+  {
+    "snapshot": "044e3a97bd228ec00a7a849d1e222090c3990ba9c3f1aa06b3e67ad66f6de3ac",
+  },
+  {
+    "snapshot": "b52cde1b4758ae01565af4fbe97a99bd3bd9640c79d5020b1b7fddb3f31fad96",
+  },
+  {
+    "snapshot": "6a3e9a61f81a67b3f5da893516bf2a5c166b0b3ccec6ad4037b69c3a46e7966b",
+  },
+  {
+    "rows": "fc4ca6c46d40d398eab11fb7bde619c81794d2689128c832b35ef107b86ce8ef",
+  },
+]
+`;
+
+exports[`Director Vista source > excludes 'AD_DSQ' from 'BR60S_FINAL' relay places until revoked 1`] = `
+[
+  {
+    "snapshot": "5113407fdf05b147cecf66d70b8460860160ff90964f4482f5cd6243fbb300ab",
+  },
+  {
+    "snapshot": "8305b7492860b7b01772ffc4dfd768600994b708948327ebbd1574acc7ab0bb3",
+  },
+  {
+    "snapshot": "852f3676972c9673962a61ef9140e0bc46108599bea41eded10f48c0710792c7",
+  },
+  {
+    "snapshot": "57f761a335232e8ab1a01f3cfaf564e34d75969af2a58ee6e99cc516a63ba67d",
+  },
+  {
+    "snapshot": "22f94af723006b2802f7b2955641ad35ac71accbdf0c32bf8aefc04fea0797da",
+  },
+  {
+    "snapshot": "0ff696004ebd2815663e610ffd7b7ba6bc786169f042592d4367d1a3bfacf614",
+  },
+  {
+    "rows": "c63522a922b33e12e121b70d32ecf98ee03316b221e694b7cdee5f4082a1112e",
+  },
+]
+`;
+
+exports[`Director Vista source > excludes 'DQB' from 'BP60' relay places until revoked 1`] = `
+[
+  {
+    "snapshot": "18933f52aff5da70ae4bb3d1ed16e9195a388f04a811f073fbc6f6dc7897eac6",
+  },
+  {
+    "snapshot": "b36d83077c74dadd6e8cf81f19ddd880212d75b14245ff3e95b63e444fc6ee82",
+  },
+  {
+    "snapshot": "b751b77e4d30c76403748cd4d6619d0fd52bddd5108aeda61bc7ff2f6f2df8b7",
+  },
+  {
+    "snapshot": "89924e96994a280a9da459dbb4e813386d33415c08f471e038798845315966d2",
+  },
+  {
+    "snapshot": "b52cde1b4758ae01565af4fbe97a99bd3bd9640c79d5020b1b7fddb3f31fad96",
+  },
+  {
+    "snapshot": "6a3e9a61f81a67b3f5da893516bf2a5c166b0b3ccec6ad4037b69c3a46e7966b",
+  },
+  {
+    "rows": "fc4ca6c46d40d398eab11fb7bde619c81794d2689128c832b35ef107b86ce8ef",
+  },
+]
+`;
+
+exports[`Director Vista source > excludes 'DQB' from 'BR60S_FINAL' relay places until revoked 1`] = `
+[
+  {
+    "snapshot": "5113407fdf05b147cecf66d70b8460860160ff90964f4482f5cd6243fbb300ab",
+  },
+  {
+    "snapshot": "8305b7492860b7b01772ffc4dfd768600994b708948327ebbd1574acc7ab0bb3",
+  },
+  {
+    "snapshot": "0a03055075237f8b7e7dd08c2922bccec9f86587b378e073c5177099a32aefe1",
+  },
+  {
+    "snapshot": "32b5026eb58bfa0ec8e824ecd5847aabd747b8280d1c0a2a08e8232afd0a1619",
+  },
+  {
+    "snapshot": "22f94af723006b2802f7b2955641ad35ac71accbdf0c32bf8aefc04fea0797da",
+  },
+  {
+    "snapshot": "0ff696004ebd2815663e610ffd7b7ba6bc786169f042592d4367d1a3bfacf614",
+  },
+  {
+    "rows": "c63522a922b33e12e121b70d32ecf98ee03316b221e694b7cdee5f4082a1112e",
+  },
+]
+`;
+
+exports[`Director Vista source > excludes 'DSQ' from 'BP60' relay places until revoked 1`] = `
+[
+  {
+    "snapshot": "18933f52aff5da70ae4bb3d1ed16e9195a388f04a811f073fbc6f6dc7897eac6",
+  },
+  {
+    "snapshot": "b36d83077c74dadd6e8cf81f19ddd880212d75b14245ff3e95b63e444fc6ee82",
+  },
+  {
+    "snapshot": "e0e683b752d63741c20bce40abce98c567f5e718ffce5023ec0c841272453df9",
+  },
+  {
+    "snapshot": "5139a594ac3c840f4c06454af1c42a1155839324d4ec16f05719b3d2c978b90e",
+  },
+  {
+    "snapshot": "b52cde1b4758ae01565af4fbe97a99bd3bd9640c79d5020b1b7fddb3f31fad96",
+  },
+  {
+    "snapshot": "6a3e9a61f81a67b3f5da893516bf2a5c166b0b3ccec6ad4037b69c3a46e7966b",
+  },
+  {
+    "rows": "fc4ca6c46d40d398eab11fb7bde619c81794d2689128c832b35ef107b86ce8ef",
+  },
+]
+`;
+
+exports[`Director Vista source > excludes 'DSQ' from 'BR60S_FINAL' relay places until revoked 1`] = `
+[
+  {
+    "snapshot": "5113407fdf05b147cecf66d70b8460860160ff90964f4482f5cd6243fbb300ab",
+  },
+  {
+    "snapshot": "8305b7492860b7b01772ffc4dfd768600994b708948327ebbd1574acc7ab0bb3",
+  },
+  {
+    "snapshot": "59bfbf1dec712e73ee23378468100f538ad6e49da3499e3208489ce0b775101d",
+  },
+  {
+    "snapshot": "02cc69a95ccf22d8183dd640223ae0b9f1d321a7694273293f0720c276fc146d",
+  },
+  {
+    "snapshot": "22f94af723006b2802f7b2955641ad35ac71accbdf0c32bf8aefc04fea0797da",
+  },
+  {
+    "snapshot": "0ff696004ebd2815663e610ffd7b7ba6bc786169f042592d4367d1a3bfacf614",
+  },
+  {
+    "rows": "c63522a922b33e12e121b70d32ecf98ee03316b221e694b7cdee5f4082a1112e",
+  },
+]
+`;
+
+exports[`Director Vista source > keeps a result without source identity unknown instead of certifying zero shots 1`] = `
+[
+  {
+    "snapshot": "6d642da5d712e5cff0ac406225edae24006178c7937ff3514ad52ac7d13b2a00",
+  },
+  {
+    "rows": "53211789c23b4226af7687a6e130fff296443dcb1b42d166ef6ed7124cb48209",
+  },
+]
+`;
+
+exports[`Director Vista source > keeps qualification scores separate when the same athlete has a result from another competition 1`] = `
+[
+  {
+    "snapshot": "951aff65140b19a46418d11efeeff467e4b19aee64a8faabf0f00f3b74a43c8f",
+  },
+  {
+    "rows": "bbd6e6d623226f37d1ddf1140d5a725f4f0cfe69100af164af99c3efae6f26d3",
+  },
+]
+`;
+
+exports[`Director Vista source > orders finished Final relay rows by the official placements after a tie is resolved 1`] = `
+[
+  {
+    "snapshot": "8bb60037894675676c5af334f5e75b363379290b83c7c6fa455491c7fa3e4293",
+  },
+  {
+    "snapshot": "bd0724637257038c3982f597456d5e97fa6dd9ec639261f78dfa53074ebc0cbe",
+  },
+  {
+    "rows": "f8bc4a89fc15b888298697a48b55e0efe296cc52bc2de2982cedd16380ccf54e",
+  },
+]
+`;
+
+exports[`Director Vista source > preserves corrected archived scores as unverified after a partial replacement 1`] = `
+[
+  {
+    "snapshot": "34c897c0d8b579f9b0d453e1d6fcdc1e631a89f7a0673bc0bc52879c5010121f",
+  },
+  {
+    "snapshot": "92baf9d75fc9c1504d34737c5403bd4e302e96999974a2c29925de7da8e67391",
+  },
+  {
+    "snapshot": "92baf9d75fc9c1504d34737c5403bd4e302e96999974a2c29925de7da8e67391",
+  },
+  {
+    "rows": "cf8c55c5e68aee3282f3c06d4e9914ab85df32f24276418a0d28e6f213401860",
+  },
+]
+`;
+
+exports[`Director Vista source > preserves corrected archived scores as unverified after a replacement 1`] = `
+[
+  {
+    "snapshot": "d6311cbe079af4efb1d4a741afcde8ce1bae52eb8b1d2af49dd6653d186ebf94",
+  },
+  {
+    "snapshot": "975fea507bd6225d235f755eac18c7d447b6f4a681dbc753ecbc7038032c51c2",
+  },
+  {
+    "snapshot": "975fea507bd6225d235f755eac18c7d447b6f4a681dbc753ecbc7038032c51c2",
+  },
+  {
+    "rows": "03ed9102106770e746973d8fbf34b704d7247539c53161daba3f71ccb944fc90",
+  },
+]
+`;
+
+exports[`Director Vista source > preserves corrected archived scores as unverified after a reset 1`] = `
+[
+  {
+    "snapshot": "d6311cbe079af4efb1d4a741afcde8ce1bae52eb8b1d2af49dd6653d186ebf94",
+  },
+  {
+    "catalog": "c8bd11cf89d93b0fa93db0b805a4806ceade27452540ef3af0dc101c73ea82dd",
+  },
+  {
+    "snapshot": "f253c7a2f35bc8ffca2344390464483f7194e86f0d226b7167a7d1e5e89fcd2a",
+  },
+  {
+    "snapshot": "975fea507bd6225d235f755eac18c7d447b6f4a681dbc753ecbc7038032c51c2",
+  },
+  {
+    "snapshot": "975fea507bd6225d235f755eac18c7d447b6f4a681dbc753ecbc7038032c51c2",
+  },
+  {
+    "rows": "37c983914dd573b7e202eaa5869d77ef6d6e0b39b30d290783a9fe67f5ca9ac8",
+  },
+]
+`;
+
+exports[`Director Vista source > preserves original BP60 shot identity across insertions and unknown replacements 1`] = `
+[
+  {
+    "snapshot": "aec43e9d8e43314cadc874e294340506809007f3670a637ce30aeba8586755f3",
+  },
+  {
+    "snapshot": "71bd1d490a24b30b97c05f0b00eb386abe3ee0d5dc659d66124bf378cf7d9280",
+  },
+  {
+    "snapshot": "71bd1d490a24b30b97c05f0b00eb386abe3ee0d5dc659d66124bf378cf7d9280",
+  },
+  {
+    "snapshot": "2a98b240efd2c1205d7b98819962ea6502870a233bc92d2455119a737d923268",
+  },
+  {
+    "rows": "62cadcedc3d7ca23936b45e4153e015c6b64d1ec8a99a5d177ab12b3115d5866",
+  },
+]
+`;
+
+exports[`Director Vista source > preserves original BR60S_FINAL shot identity across insertions and unknown replacements 1`] = `
+[
+  {
+    "snapshot": "40f7cc33037d84d1ad48edc61fb02d6d579fd0955d2967f1b4433773f3803eed",
+  },
+  {
+    "snapshot": "cd9f0c8bc72528068f836caede15c77a89cecdde66081dcc8809c4fe9f85b819",
+  },
+  {
+    "snapshot": "cd9f0c8bc72528068f836caede15c77a89cecdde66081dcc8809c4fe9f85b819",
+  },
+  {
+    "snapshot": "3454e1a50dfdacf161d7cff47f337aa6860b605835d82399a12c0a3f7f1a02f1",
+  },
+  {
+    "rows": "8bbdab41d2b8f53ab234b147f94de6cdaf39827212dc39d58dec6f76cb8f1a49",
+  },
+]
+`;
+
+exports[`Director Vista source > retains corrected BP60 results when one of 1 participants is deleted 1`] = `
+[
+  {
+    "snapshot": "8c8fc323bf0e82d1d8830e3a9a584e213c622a069480df6bf9eacf936423b21b",
+  },
+  {
+    "snapshot": "c3a8e33ee7299c38c0f3e61af8dc2df59bbf34227762523e2d9309ca366eebdc",
+  },
+  {
+    "snapshot": "0c9522515189f366bafe9db10df1b9651d9ec61010a2dc5317590c7d320769a5",
+  },
+  {
+    "snapshot": "165882155b05a76284908353ae45d33daf8ee4ec5c8d89e50d43bb3a1c150d5d",
+  },
+  {
+    "snapshot": "0c9522515189f366bafe9db10df1b9651d9ec61010a2dc5317590c7d320769a5",
+  },
+  {
+    "rows": "89dc20077b77ff5a427612f017cec3b6c6644e6c4bdbe8c8bd9087acb8877c3b",
+  },
+]
+`;
+
+exports[`Director Vista source > retains corrected BP60 results when one of 2 participants is deleted 1`] = `
+[
+  {
+    "snapshot": "f4cff5b38114df7dd2f9dddbe8c5c51e33b33e9efd238edb6f1b17dd68c6d77f",
+  },
+  {
+    "snapshot": "67a8702689cee3ceddfc98c5a6309111ae88c37b6f0cdefc058d22f75072ce8f",
+  },
+  {
+    "snapshot": "d8458102b63daa833a98af2f4ccda349133b01e9b8a86d7bf09fa7a52af43c49",
+  },
+  {
+    "snapshot": "c30e7ff98ae91bb9386601935b6f4f06b548cac117f3a4295f40023f9cebc4d1",
+  },
+  {
+    "snapshot": "d8458102b63daa833a98af2f4ccda349133b01e9b8a86d7bf09fa7a52af43c49",
+  },
+  {
+    "rows": "caafd232dab97514deca5f03ab0d0f156a8fcdbce647332c28b6e21eac988a24",
+  },
+]
+`;
+
+exports[`Director Vista source > retains corrected BR60S_FINAL results when one of 1 participants is deleted 1`] = `
+[
+  {
+    "snapshot": "319adcdb51232d830a2e458a4bde0057afcacef15ae08addddb26d352d23b495",
+  },
+  {
+    "snapshot": "07fdaa9ea7679fc53597b4bdfe1bb734fa1efa4cc71cb850381bfdadef3fc4eb",
+  },
+  {
+    "snapshot": "2f4e16aa8334fe4bda977d8448abe8556dfe168ac49de4173b7308c1ad819c3a",
+  },
+  {
+    "snapshot": "4b3518bc16c73dc8d1c85f40cea5ad2006a3df06d29fbde1c5650fdb88b40c83",
+  },
+  {
+    "snapshot": "2f4e16aa8334fe4bda977d8448abe8556dfe168ac49de4173b7308c1ad819c3a",
+  },
+  {
+    "rows": "1012a839ac086b069bd067ae70ba5530c73e8fa640a7fa0507c8ffe3eb59b358",
+  },
+]
+`;
+
+exports[`Director Vista source > retains corrected BR60S_FINAL results when one of 2 participants is deleted 1`] = `
+[
+  {
+    "snapshot": "2f5d521e899883247cc4afb4f28e2ef6b79aef20d3e745867b1a7d8f8d1235d1",
+  },
+  {
+    "snapshot": "333d1c30d76a85cb17679a9d9fb6fcf385fd00663f19625eeb539b57a0d66725",
+  },
+  {
+    "snapshot": "49b08bcf77989b196a8258fe745f13e23d59bbe695c4d44d2669dbf128b4b157",
+  },
+  {
+    "snapshot": "f4d9b23073c324b062020bac337fbae5226254f8752d957abe199714a94cfdf7",
+  },
+  {
+    "snapshot": "49b08bcf77989b196a8258fe745f13e23d59bbe695c4d44d2669dbf128b4b157",
+  },
+  {
+    "rows": "4a4512d718e090a4b7b5c64997cdf9a922d11833bc25259720098ef3f71d689a",
+  },
+]
+`;
+
+exports[`Director Vista source > retries a Jury correction across the board and detailed result boundary before persistence 1`] = `
+[
+  {
+    "snapshot": "aec43e9d8e43314cadc874e294340506809007f3670a637ce30aeba8586755f3",
+  },
+  {
+    "snapshot": "8183ff9f0b1195f27dc5a45f93bc790f39ae3ab7fb3b36341f4acb105a29b14b",
+  },
+  {
+    "rows": "3a258ab22461e6591d9d5dd0da05cba189007aef56c62b65ce18642a1d4a4687",
+  },
+]
+`;
+
+exports[`Director Vista source > retries changing result boundaries and preserves authoritative totals, ranks and publication as one unit 1`] = `
+[
+  {
+    "snapshot": "a8c3736d8f8c65915cf3169940d7dea3441fd3f02632fb03d3dc2fdb72927615",
+  },
+  {
+    "snapshot": "303dc6147948200249ed24e5e30352f03f79a1e519a2844c6c01bf4e216e774d",
+  },
+  {
+    "rows": "0a00d83d84b98f496564e817a7196a519cfe3d8e998cc42bc0579aae2c4cdd45",
+  },
+]
+`;
+
+exports[`Director Vista source > revises legacy archive public scores without changing the selected generation 1`] = `
+[
+  {
+    "snapshot": "642d330a296f50f1999b9a7f1a78b7998388038486f0118edba8b79054d5b20d",
+  },
+  {
+    "snapshot": "520e4fb021528cc8f07cf543d4c6650005f1fcf0a1d549628437c7388173c222",
+  },
+  {
+    "snapshot": "520e4fb021528cc8f07cf543d4c6650005f1fcf0a1d549628437c7388173c222",
+  },
+  {
+    "snapshot": "520e4fb021528cc8f07cf543d4c6650005f1fcf0a1d549628437c7388173c222",
+  },
+  {
+    "rows": "8c9d71c1679851649555366b1f081d56420c63071193ac556a4305784bc67236",
+  },
+]
+`;
+
+exports[`Director Vista source > revises legacy live public scores without changing the selected generation 1`] = `
+[
+  {
+    "snapshot": "642d330a296f50f1999b9a7f1a78b7998388038486f0118edba8b79054d5b20d",
+  },
+  {
+    "snapshot": "5bffc0f0b03bcfc3480f2722c15b0141d1f41978f3886d905af6d12d5f79bcdc",
+  },
+  {
+    "snapshot": "5bffc0f0b03bcfc3480f2722c15b0141d1f41978f3886d905af6d12d5f79bcdc",
+  },
+  {
+    "snapshot": "4aceed15af702260eac8d4e69a0cfa7c49d44cf77f935ad76d2c980c2d9e1d95",
+  },
+  {
+    "rows": "f0191bd006ae6d58b17b4db4c8e41ef8c864ce5fb5436c43a4cae63032775a5e",
+  },
+]
+`;
+
+exports[`Director Vista source > uses and withdraws Jury inner-ten corrections for relay places through the official reader 1`] = `
+[
+  {
+    "snapshot": "18933f52aff5da70ae4bb3d1ed16e9195a388f04a811f073fbc6f6dc7897eac6",
+  },
+  {
+    "snapshot": "45eab9c4229e38b9be7b6d285760f5c78e34ac43a3e5a0c8b4cd34e70e1bc2bb",
+  },
+  {
+    "snapshot": "748959785c4413ef000c07fce1c930fdd8597da37230d3dc4c136ce51e1f73d0",
+  },
+  {
+    "snapshot": "c3da25c78d48c37d9246ebb11876613489d77f22b6da974638148a7924416971",
+  },
+  {
+    "snapshot": "51a6e42acfb62bee222b4dcb1439d4547e3c6f1985b7faa56332757928e28848",
+  },
+  {
+    "rows": "ce8a57fbab981e1eedd9bd2771dec72607351d3dd51a1ff0d0c23359af09206c",
+  },
+]
+`;

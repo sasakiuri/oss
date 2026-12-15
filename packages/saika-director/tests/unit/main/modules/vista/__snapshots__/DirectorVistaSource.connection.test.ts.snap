@@ -1,0 +1,261 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Director Vista source > certifies a saved finish only after matching final state and score boundaries 1`] = `
+[
+  {
+    "snapshot": "d3a070dcc1f65993f2a61938f0ded75e1dc1fd8bdb4359ff04915435b3a4aaa7",
+  },
+  {
+    "snapshot": "21452efb8fadb5384d48d713fb0d137543634e5528f6f26dcb9618f3e5533ccf",
+  },
+  {
+    "snapshot": "21452efb8fadb5384d48d713fb0d137543634e5528f6f26dcb9618f3e5533ccf",
+  },
+  {
+    "rows": "86d5a855aaec0ca7d8a231a8330f6a59f6509264ee46dfd3eb84ab03ec7862d4",
+  },
+]
+`;
+
+exports[`Director Vista source > does not continue a finished Lane interruption clock from NONE evidence 1`] = `
+[
+  {
+    "snapshot": "25969c47c96d6ae7ca25ad61e06aa63ea11f3591fd39e74f8c4d4cfc2cf79d0c",
+  },
+  {
+    "snapshot": "b8b1ae16dfb6dda526e9a71d47b3bd49574fa5814be47d421994029290a131ff",
+  },
+  {
+    "rows": "c31322ccaf431a07ef051eddcc9b347066533a1b38daa9c480cfc81a31daf69e",
+  },
+]
+`;
+
+exports[`Director Vista source > does not continue a finished Lane interruption clock from PAUSED evidence 1`] = `
+[
+  {
+    "snapshot": "ff6d632840fc7735862f73f8aebcddcfc7ccfb4354e477f4d10c5031fabf32c9",
+  },
+  {
+    "snapshot": "b290761041d59ef74e06f7b7add9d55ff16e6756b3599a78978d05f26530bddb",
+  },
+  {
+    "rows": "a98a744890f077da489ae3c098bc0a446aaf472361be7e57d0f5178353938fea",
+  },
+]
+`;
+
+exports[`Director Vista source > does not continue a finished Lane interruption clock from RUNNING_MATCH evidence 1`] = `
+[
+  {
+    "snapshot": "ec3885d180cc55c5959173e4bdd13106c52c12fd5d1ebba74ece8434980eb241",
+  },
+  {
+    "snapshot": "b8b1ae16dfb6dda526e9a71d47b3bd49574fa5814be47d421994029290a131ff",
+  },
+  {
+    "rows": "f01ceb80ccf8c5e79635a5edaaeaf930a6edd6d6060210e919abdec929c37a88",
+  },
+]
+`;
+
+exports[`Director Vista source > holds the authorized RUNNING_MATCH timer until its scheduled resume 1`] = `
+[
+  {
+    "snapshot": "6505e0549655f6718cba275d0141d0296795f5c2514a6499e20744f51b73c702",
+  },
+  {
+    "snapshot": "82a869c7f1bfaeed19f7043cfae8fd6abbd3e6a8f91c2c7edbf2e933d06d14e6",
+  },
+  {
+    "snapshot": "f1e429599f5523498c82b48b880f4d6028320339b1474c7f1f669160b2045ede",
+  },
+  {
+    "snapshot": "158e9dad8cd78f265b24313695f5deb315804616de29e52de7906837155d530e",
+  },
+  {
+    "rows": "c122b541d3c3350e11cf06540ae705481e59383958eddc7c1a8ca86c597e82e9",
+  },
+]
+`;
+
+exports[`Director Vista source > holds the authorized SIGHTING timer until its scheduled resume 1`] = `
+[
+  {
+    "snapshot": "be0ebe26fbcfa9dbebf58cd3cd0ecbb7462753c55d356a171769ed83edcf8f18",
+  },
+  {
+    "snapshot": "00b8c61d24e13d675f67e4d62c646e55602a539bd596361461b35f51f16da52c",
+  },
+  {
+    "snapshot": "975a899e93110e56f79fed43b404dea6097fae897c027cb8c9fefcaf4e99508e",
+  },
+  {
+    "snapshot": "b6a57394580569f9494e775cad18e69c947b054e755da1c41f12712e0b1852d4",
+  },
+  {
+    "rows": "337d3dcdf912a58048088906ed4f7321a89256dda79eaf9ada7b94c989661f6a",
+  },
+]
+`;
+
+exports[`Director Vista source > keeps the selected competition after Lane reuse and source restart 1`] = `
+[
+  {
+    "snapshot": "21eb01d3823dd4528cad046e9c4980f77d1d674028da08405baa4bf148f1b460",
+  },
+  {
+    "snapshot": "f991c6816ccd0e60f692f949dcd03376411546c72a5820fc39e090bf41c5478a",
+  },
+  {
+    "catalog": "1f56eb5b640ddae372007297ac9243b317fec2dfe363f07b845765c2f6ecec94",
+  },
+  {
+    "rows": "6b50974694a2d5a74cda09d27bc7b4dee1c850137edea31d88d94743a8df2924",
+  },
+]
+`;
+
+exports[`Director Vista source > keeps unaffected participant clocks running during another Lane interruption 1`] = `
+[
+  {
+    "snapshot": "fcdbead9f413c0bc278206deacbd416dd66a5a33f4233fd88d0dad4da10c3bba",
+  },
+  {
+    "rows": "9d797bbaeab416ced99146441bc4860c70997bc32efd6ec627a37b6f68d158f6",
+  },
+]
+`;
+
+exports[`Director Vista source > keeps unaffected participant clocks running during another Lane safety-stop 1`] = `
+[
+  {
+    "snapshot": "92a41be2b3cca13c44358ac6fb37a428269d2bdfee4ab43ecf4f4c4fbd9ac1fa",
+  },
+  {
+    "rows": "22102a8fa3c967ccf6849f72f3b979134f34cf44699cca40dc6e02503f72dcb4",
+  },
+]
+`;
+
+exports[`Director Vista source > keeps unaffected participant clocks running during another Lane safety-stop-without-clock 1`] = `
+[
+  {
+    "snapshot": "a4e590dbbca4a825a596aae0a7de528453a614754fd5ce0ec823cb58c55c383e",
+  },
+  {
+    "rows": "a169ae05f0d64ae082adbc51d6b679d149a3355e6ab83d26da454411d6520c03",
+  },
+]
+`;
+
+exports[`Director Vista source > requires a fresh upstream observation before restoring unfinished sources as live 1`] = `
+[
+  {
+    "snapshot": "21eb01d3823dd4528cad046e9c4980f77d1d674028da08405baa4bf148f1b460",
+  },
+  {
+    "snapshot": "f991c6816ccd0e60f692f949dcd03376411546c72a5820fc39e090bf41c5478a",
+  },
+  {
+    "snapshot": "b4937450c941a3a3ce707784eeaea9ec7ef2240630d593302140e303a0406f78",
+  },
+  {
+    "rows": "58f2f3fa92d982f262bcd400809c7f777023125f9e2ed88ac3a514bbbd869afd",
+  },
+]
+`;
+
+exports[`Director Vista source > requires each Lane state and score to be reconfirmed after reconnect 1`] = `
+[
+  {
+    "snapshot": "ff546123561fe92b133e496a1392f6c0c37074b730ba19125838cccbcfd45044",
+  },
+  {
+    "snapshot": "d7198888a6306c6d05892f04feed0ed428da26319fd6a41505955b75a5854eed",
+  },
+  {
+    "snapshot": "e1a5a6b1caf56723f9f12db15282ee2a1d3eae79cb24ae83366ecd052e4472dc",
+  },
+  {
+    "snapshot": "e1a5a6b1caf56723f9f12db15282ee2a1d3eae79cb24ae83366ecd052e4472dc",
+  },
+  {
+    "snapshot": "1c493a57bb077f004b7161069b4c10b265ce73960e62fd1741d78bf3f4473194",
+  },
+  {
+    "rows": "21b8f027360515cba5982ab9b5122398f18fac74eec4a5866c47a93c969851f6",
+  },
+]
+`;
+
+exports[`Director Vista source > requires each Lane state and score to be reconfirmed after restart 1`] = `
+[
+  {
+    "snapshot": "ff546123561fe92b133e496a1392f6c0c37074b730ba19125838cccbcfd45044",
+  },
+  {
+    "snapshot": "d7198888a6306c6d05892f04feed0ed428da26319fd6a41505955b75a5854eed",
+  },
+  {
+    "snapshot": "e1a5a6b1caf56723f9f12db15282ee2a1d3eae79cb24ae83366ecd052e4472dc",
+  },
+  {
+    "snapshot": "e1a5a6b1caf56723f9f12db15282ee2a1d3eae79cb24ae83366ecd052e4472dc",
+  },
+  {
+    "snapshot": "1c493a57bb077f004b7161069b4c10b265ce73960e62fd1741d78bf3f4473194",
+  },
+  {
+    "rows": "21b8f027360515cba5982ab9b5122398f18fac74eec4a5866c47a93c969851f6",
+  },
+]
+`;
+
+exports[`Director Vista source > retains the latest CLEAR safety clock after delayed Lane state 1`] = `
+[
+  {
+    "snapshot": "f95d359506c63b0aaefc007889c34ca593f411217c45f2ce36da8aba789952f6",
+  },
+  {
+    "snapshot": "f95d359506c63b0aaefc007889c34ca593f411217c45f2ce36da8aba789952f6",
+  },
+  {
+    "rows": "54baa76c08926d2dd13e77d0ebeaa08b1adc96d0dac215b66c2544a027d19182",
+  },
+]
+`;
+
+exports[`Director Vista source > retains the latest STOPPED safety clock after delayed Lane state 1`] = `
+[
+  {
+    "snapshot": "51a71eb2b13204c27b044bb2d34773d978580ee6be950cc37d1544cc1b4a6a86",
+  },
+  {
+    "snapshot": "51a71eb2b13204c27b044bb2d34773d978580ee6be950cc37d1544cc1b4a6a86",
+  },
+  {
+    "rows": "31d4d023cb2bac162715cb5f2e696c341c9e4802ecc8cdf635b7ed2a3f7eb3ee",
+  },
+]
+`;
+
+exports[`Director Vista source > waits for the scheduled start and advances the same timer without another MQTT observation 1`] = `
+[
+  {
+    "snapshot": "1637c435e5eec38f93653046050bc0b491a425561a91b5bf82d5c4596f41c926",
+  },
+  {
+    "snapshot": "ac33a1d8447afe27175ba3a316a9b85ad28668d9330ce76b2437c9812c34c4dc",
+  },
+  {
+    "snapshot": "b252f413633f50feee793ff47b2654ee4cf682d1b4163ce024340a51112f1e34",
+  },
+  {
+    "snapshot": "9cc34530e5c101e9d14f357790ac7d41db4fc56d58ca6c2eebaa021b7cb8ca9b",
+  },
+  {
+    "rows": "b6d01ba7322d1b804dd6209345b7689d802dacbe0079152d2ee9bd213bb1a71f",
+  },
+]
+`;
