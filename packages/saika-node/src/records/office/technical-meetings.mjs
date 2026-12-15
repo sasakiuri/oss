@@ -6,23 +6,9 @@ import { authorityPayloadDigest } from '../../procedure-validation.mjs';
 import { ApiError, resourceRef, validateRecord } from '../../wire.mjs';
 
 export class TechnicalMeetings {
-  constructor(db, { blobs, readOnly = false }) {
+  constructor(db, { blobs }) {
     this.db = db;
     this.blobs = blobs;
-    if (!readOnly)
-      db.exec(`
-      CREATE TABLE IF NOT EXISTS technical_meetings (
-        workspace TEXT NOT NULL, meet TEXT NOT NULL, id TEXT NOT NULL,
-        principal TEXT NOT NULL, person TEXT NOT NULL, payload_digest TEXT NOT NULL,
-        record TEXT NOT NULL CHECK(json_valid(record)), source_command BLOB NOT NULL,
-        PRIMARY KEY(workspace,id)
-      ) STRICT;
-      CREATE INDEX IF NOT EXISTS meetings_by_recorder ON technical_meetings(workspace,meet,principal,person,id);
-      CREATE INDEX IF NOT EXISTS meetings_by_minutes ON technical_meetings(workspace,meet,json_extract(record,'$.minutesDigest'));
-      CREATE TRIGGER IF NOT EXISTS preserve_meeting_update BEFORE UPDATE ON technical_meetings
-        BEGIN SELECT RAISE(ABORT,'Immutable technical meeting'); END;
-      CREATE TRIGGER IF NOT EXISTS preserve_meeting_delete BEFORE DELETE ON technical_meetings
-        BEGIN SELECT RAISE(ABORT,'Immutable technical meeting'); END;`);
     this.available = hasTable(db, 'technical_meetings');
   }
 

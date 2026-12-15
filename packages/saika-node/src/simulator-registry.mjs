@@ -9,6 +9,7 @@ import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-dig
 
 import { runCli } from './app/cli.mjs';
 import { localLedgerPath } from './ledger/ledger-location.mjs';
+import { createLedgerSection } from './ledger/schema.mjs';
 import { encodedKey, verificationKey } from './venue-sync/venue-authority-fence.mjs';
 import { ApiError, readCommand, validateRecord } from './wire.mjs';
 
@@ -285,10 +286,7 @@ export function openSimulatorClaims(db, config, dir) {
     'SIMULATOR_ENROLLMENT_MISMATCH',
   );
   const key = signingKey(dir, source.captureKey);
-  db.exec(`CREATE TABLE IF NOT EXISTS simulator_claim_events (
-      command TEXT PRIMARY KEY, head TEXT NOT NULL, previous TEXT NOT NULL, packet TEXT NOT NULL
-    ) STRICT;
-    CREATE TABLE IF NOT EXISTS simulator_claim_receipts (delivery TEXT PRIMARY KEY, response TEXT NOT NULL) STRICT;`);
+  createLedgerSection(db, 'simulator-claims');
   const current = () =>
     JSON.parse(db.prepare('SELECT head FROM simulator_claim_events ORDER BY rowid DESC LIMIT 1').get()?.head ?? 'null');
   function apply(delivery, packet) {

@@ -7,6 +7,7 @@ import { resolve } from 'node:path';
 import { canonicalWireValue } from '@sasakiuri/saika-protocol/v3/json';
 
 import { hasTable } from '../../ledger/ledger-transaction.mjs';
+import { createLedgerSection } from '../../ledger/schema.mjs';
 import { ApiError, validateRecord } from '../../wire.mjs';
 
 import {
@@ -32,10 +33,7 @@ function fingerprint(key) {
 
 // The clock has one observed period. Its stable ID also identifies that period in subsequent meet records.
 function registerPeriod(db, settings) {
-  db.exec(`CREATE TABLE IF NOT EXISTS spectator_clock_period (
-    single INTEGER PRIMARY KEY REFERENCES spectator_clock_registration(single),
-    step TEXT UNIQUE, explicit_step INTEGER NOT NULL, predecessor TEXT CHECK(json_valid(predecessor))
-  ) STRICT`);
+  createLedgerSection(db, 'spectator-period');
   const explicit = settings.stepId !== undefined;
   const requested = explicit ? validateRecord('Id', settings.stepId) : null;
   let predecessor = null;
@@ -147,18 +145,7 @@ export function openSpectatorClock(db, config, base) {
   let period, edition;
   db.exec('BEGIN IMMEDIATE');
   try {
-    db.exec(`CREATE TABLE IF NOT EXISTS spectator_clock_registration (
-      single INTEGER PRIMARY KEY CHECK(single=1), workspace TEXT NOT NULL, meet TEXT NOT NULL, owner TEXT NOT NULL,
-      run TEXT NOT NULL, duration INTEGER NOT NULL, observer TEXT NOT NULL, official TEXT NOT NULL
-    ) STRICT;
-    CREATE TABLE IF NOT EXISTS spectator_clock_reports (
-      kind TEXT PRIMARY KEY CHECK(kind IN ('OBSERVED_START','CONFIRMED_FINISH')), instant TEXT NOT NULL,
-      digest TEXT UNIQUE NOT NULL, original BLOB NOT NULL
-    ) STRICT;
-    CREATE VIEW IF NOT EXISTS spectator_clock_reading AS SELECT r.run AS runId,r.workspace AS workspaceId,
-      r.meet AS meetId,r.owner AS ownerNodeId,r.duration AS durationSeconds,o.instant AS startedAt,f.instant AS finishedAt
-      FROM spectator_clock_registration r LEFT JOIN spectator_clock_reports o ON o.kind='OBSERVED_START'
-      LEFT JOIN spectator_clock_reports f ON f.kind='CONFIRMED_FINISH' WHERE r.single=1;`);
+    createLedgerSection(db, 'spectator-clock');
     const pins = [config.workspaceId, config.meetId, config.nodeId, run, duration, observerPin, officialPin];
     db.prepare('INSERT INTO spectator_clock_registration VALUES(1,?,?,?,?,?,?,?) ON CONFLICT(single) DO NOTHING').run(
       ...pins,

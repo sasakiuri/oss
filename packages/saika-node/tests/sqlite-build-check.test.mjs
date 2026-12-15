@@ -64,7 +64,7 @@ test('qualifies only the persisted writer build with matching source, compile op
   writeFileSync(evidFile, 'Changed test report');
   assert.throws(() => checkWriterBuild(database, manifest, trusted), /checksum/);
   const old = new DatabaseSync(database);
-  old.exec('DROP TABLE saika_writer_builds');
+  old.exec('DROP TABLE saika_writer_builds; PRAGMA user_version=1');
   old.close();
   new NodeStore({ ...config, mode: 'RECOVERY' }).close();
   assert.throws(() => checkWriterBuild(database), /No SQLite build was recorded/);

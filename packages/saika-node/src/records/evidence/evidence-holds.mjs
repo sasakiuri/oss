@@ -12,29 +12,6 @@ export class EvidenceHolds {
   constructor(db, readOnly) {
     this.db = db;
     this.readOnly = readOnly;
-    if (!readOnly)
-      db.exec(`
-      CREATE TABLE IF NOT EXISTS evidence_holds (
-        workspace TEXT NOT NULL, meet TEXT NOT NULL, id TEXT NOT NULL, case_id TEXT NOT NULL,
-        revision INTEGER NOT NULL CHECK(revision IN (1,2)), payload_digest TEXT NOT NULL,
-        record TEXT NOT NULL CHECK(json_valid(record)), source_command BLOB NOT NULL,
-        approval TEXT CHECK(approval IS NULL OR json_valid(approval)),
-        PRIMARY KEY(workspace,id,revision)
-      ) STRICT;
-      CREATE INDEX IF NOT EXISTS holds_by_case ON evidence_holds(workspace,meet,case_id,id);
-      CREATE TRIGGER IF NOT EXISTS preserve_hold_update BEFORE UPDATE ON evidence_holds
-        BEGIN SELECT RAISE(ABORT,'Immutable evidence hold'); END;
-      CREATE TRIGGER IF NOT EXISTS preserve_hold_delete BEFORE DELETE ON evidence_holds
-        BEGIN SELECT RAISE(ABORT,'Immutable evidence hold'); END;
-      CREATE TABLE IF NOT EXISTS evidence_hold_items (
-        workspace TEXT NOT NULL, hold_id TEXT NOT NULL, upload_id TEXT NOT NULL,
-        PRIMARY KEY(workspace,hold_id,upload_id)
-      ) STRICT;
-      CREATE INDEX IF NOT EXISTS holds_by_upload ON evidence_hold_items(workspace,upload_id,hold_id);
-      CREATE VIEW IF NOT EXISTS active_evidence_hold_items AS
-        SELECT i.workspace,i.upload_id,i.hold_id FROM evidence_hold_items i
-        WHERE NOT EXISTS (SELECT 1 FROM evidence_holds r WHERE r.workspace=i.workspace AND r.id=i.hold_id AND r.revision=2);
-    `);
     this.available = hasTable(db, 'evidence_holds');
   }
 

@@ -5,15 +5,14 @@ import { createHash, randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
+import { migrateLedger } from '../src/ledger/schema.mjs';
 import { BlobStore } from '../src/records/evidence/blob-store.mjs';
 import { readEntryCategoryCorrection } from '../src/records/procedures/entry-category-correction.mjs';
 
 test('a registration correction compares the two admitted editions of the same event entry', (t) => {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
-  db.exec(
-    'CREATE TABLE case_receipts(workspace TEXT,case_id TEXT,meet_id TEXT,owner TEXT,receipt_digest TEXT,record TEXT)',
-  );
+  migrateLedger(db);
   const blobs = new BlobStore(db);
   const workspace = randomUUID(),
     owner = randomUUID(),
@@ -50,11 +49,16 @@ test('a registration correction compares the two admitted editions of the same e
     stale = file({ ...original, category: 'MQS', revision: '5' }),
     other = file({ ...original, entryId: randomUUID(), category: 'RPO', revision: '8' });
   const evidenceRefs = [before, after, same, stale, other];
-  db.prepare('INSERT INTO case_receipts(workspace,case_id,owner,record) VALUES(?,?,?,?)').run(
+  const receipt = JSON.stringify({ caseId, scope, caseKind: 'ELIGIBILITY', evidenceRefs });
+  db.prepare(
+    'INSERT INTO case_receipts(workspace,case_id,meet_id,owner,receipt_digest,record) VALUES(?,?,?,?,?,?)',
+  ).run(
     workspace,
     caseId,
+    scope.meetId,
     owner,
-    JSON.stringify({ caseId, scope, caseKind: 'ELIGIBILITY', evidenceRefs }),
+    'sha256:' + createHash('sha256').update(receipt).digest('hex'),
+    receipt,
   );
   const entryCategoryRule = { documentId: randomUUID(), clause: 'Registration and review' };
   function review(revised) {

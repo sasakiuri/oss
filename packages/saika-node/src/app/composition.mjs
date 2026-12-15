@@ -21,10 +21,11 @@ import { VenueResults } from '../records/results/venue-results.mjs';
 import { VenueStore } from '../venue-sync/store.mjs';
 
 /**
- * Builds the Node's stores on an open ledger. Each store is constructed as `new Store(db, { ...collaborators,
- * readOnly })` with the stores it uses, which are built before it; the self-hashed ArchivedResultInputs keeps its
- * positional signature. Constructors declare their tables, so this runs inside openLedger's initialization
- * transaction. tests/ledger-schema.test.mjs pins the resulting schema.
+ * Builds the Node's stores on an open ledger. Each store is constructed as `new Store(db, { ...collaborators })`
+ * with the stores it uses, which are built before it, and `readOnly` where it refuses writes; the self-hashed
+ * ArchivedResultInputs keeps its positional signature. The ledger schema (ledger/schema.mjs) exists before the
+ * stores are built; construction runs inside openLedger's initialization transaction, together with the sections
+ * that configured features create.
  * @param {import('node:sqlite').DatabaseSync} db
  * @param {any} config The service configuration.
  * @param {boolean} readOnly
@@ -51,7 +52,6 @@ export function composeStores(db, config, readOnly, { commitDelivery }) {
     archivedInputs,
     blobs,
     entries,
-    readOnly,
   });
   const certification = new FinalCertification(db, {
     config,
@@ -60,15 +60,14 @@ export function composeStores(db, config, readOnly, { commitDelivery }) {
     coverage,
     blobs,
     entries,
-    readOnly,
   });
   const fees = new FeeRegister(db, { blobs, readOnly });
-  const meetings = new TechnicalMeetings(db, { blobs, readOnly });
+  const meetings = new TechnicalMeetings(db, { blobs });
   const scheduledRuns = new ScheduledRuns(db, { config, readOnly });
-  const collectionSeals = new ArchivedCollectionSeals(db, { venueResults, readOnly });
-  const scheduleProposals = new ScheduleProposals(db, { blobs, readOnly });
+  const collectionSeals = new ArchivedCollectionSeals(db, { venueResults });
+  const scheduleProposals = new ScheduleProposals(db, { blobs });
   const authority = new AuthorityRegistry(db, { readOnly, blobs });
-  const reports = new OfficialsReports(db, { entries, blobs, readOnly });
+  const reports = new OfficialsReports(db, { entries, blobs });
   const deliberations = new DeliberationStore(db, {
     venueResults,
     exhibitionClocks: openExhibitionClocks(db, config, readOnly),

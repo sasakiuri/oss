@@ -6,21 +6,9 @@ import { authorityPayloadDigest, containsScope } from '../../procedure-validatio
 import { ApiError, resourceRef, validateRecord } from '../../wire.mjs';
 
 export class ScheduleProposals {
-  constructor(db, { blobs, readOnly = false }) {
+  constructor(db, { blobs }) {
     this.db = db;
     this.blobs = blobs;
-    if (!readOnly)
-      db.exec(`
-      CREATE TABLE IF NOT EXISTS schedule_proposal_filings(
-        workspace TEXT NOT NULL,meet TEXT NOT NULL,id TEXT NOT NULL,principal TEXT NOT NULL,person TEXT NOT NULL,
-        digest TEXT NOT NULL,record TEXT NOT NULL CHECK(json_valid(record)),source_command BLOB NOT NULL,
-        PRIMARY KEY(workspace,id)
-      ) STRICT;
-      CREATE INDEX IF NOT EXISTS schedule_proposals_by_organizer ON schedule_proposal_filings(workspace,meet,principal,person,id);
-      CREATE TRIGGER IF NOT EXISTS preserve_schedule_filing_update BEFORE UPDATE ON schedule_proposal_filings
-        BEGIN SELECT RAISE(ABORT,'Immutable schedule filing'); END;
-      CREATE TRIGGER IF NOT EXISTS preserve_schedule_filing_delete BEFORE DELETE ON schedule_proposal_filings
-        BEGIN SELECT RAISE(ABORT,'Immutable schedule filing'); END;`);
     this.available = hasTable(db, 'schedule_proposal_filings');
   }
 

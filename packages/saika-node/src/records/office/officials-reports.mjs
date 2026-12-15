@@ -17,25 +17,8 @@ function linked(condition) {
 }
 
 export class OfficialsReports {
-  constructor(db, { entries, blobs, readOnly = false }) {
+  constructor(db, { entries, blobs }) {
     Object.assign(this, { db, entries, blobs });
-    if (!readOnly)
-      db.exec(`
-      CREATE TABLE IF NOT EXISTS officials_reports (
-        workspace TEXT NOT NULL, meet TEXT NOT NULL, id TEXT NOT NULL, principal TEXT NOT NULL,
-        person TEXT NOT NULL, appointment TEXT NOT NULL, generation TEXT NOT NULL, payload_digest TEXT NOT NULL, artifact_digest TEXT NOT NULL,
-        document BLOB NOT NULL, job TEXT NOT NULL, PRIMARY KEY(workspace,id)
-      ) STRICT;
-      CREATE INDEX IF NOT EXISTS reports_by_author ON officials_reports(workspace,meet,principal,person,appointment,generation,id);
-      CREATE TABLE IF NOT EXISTS report_dispatches (
-        workspace TEXT NOT NULL, id TEXT NOT NULL, report TEXT NOT NULL, payload_digest TEXT NOT NULL, record TEXT NOT NULL,
-        PRIMARY KEY(workspace,id), UNIQUE(workspace,report,payload_digest),
-        FOREIGN KEY(workspace,report) REFERENCES officials_reports(workspace,id)
-      ) STRICT;
-      CREATE TRIGGER IF NOT EXISTS preserve_officials_report_update BEFORE UPDATE ON officials_reports BEGIN SELECT RAISE(ABORT,'Immutable report'); END;
-      CREATE TRIGGER IF NOT EXISTS preserve_officials_report_delete BEFORE DELETE ON officials_reports BEGIN SELECT RAISE(ABORT,'Immutable report'); END;
-      CREATE TRIGGER IF NOT EXISTS preserve_report_dispatch_update BEFORE UPDATE ON report_dispatches BEGIN SELECT RAISE(ABORT,'Immutable dispatch'); END;
-      CREATE TRIGGER IF NOT EXISTS preserve_report_dispatch_delete BEFORE DELETE ON report_dispatches BEGIN SELECT RAISE(ABORT,'Immutable dispatch'); END;`);
     this.available = hasTable(db, 'officials_reports');
   }
 

@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { hasTable } from '../../ledger/ledger-transaction.mjs';
+import { createLedgerSection } from '../../ledger/schema.mjs';
 import { ApiError, validateRecord } from '../../wire.mjs';
 
 const sha = (bytes) => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
@@ -48,15 +49,7 @@ export function openSpectatorEdition(db, settings, base) {
   validateRecord('Digest', declaration.digest);
   if (!registered(db) && db.prepare('SELECT 1 FROM spectator_clock_reports LIMIT 1').get())
     throw new Error('An in-progress or completed clock cannot adopt a rule edition retroactively.');
-  db.exec(`CREATE TABLE IF NOT EXISTS spectator_adopted_edition (
-    singleton INTEGER PRIMARY KEY CHECK(singleton=1), metadata TEXT NOT NULL, original BLOB NOT NULL
-  ) STRICT;
-  CREATE TABLE IF NOT EXISTS spectator_future_editions (
-    digest TEXT PRIMARY KEY, metadata TEXT NOT NULL, original BLOB NOT NULL
-  ) STRICT;
-  CREATE TABLE IF NOT EXISTS spectator_edition_reviews (
-    digest TEXT PRIMARY KEY REFERENCES spectator_future_editions(digest),review TEXT NOT NULL,report_digest TEXT NOT NULL,original BLOB NOT NULL
-  ) STRICT`);
+  createLedgerSection(db, 'spectator-editions');
   let active = activeEdition(db);
   if (!active) {
     const bytes = readFileSync(resolve(base, declaration.file));

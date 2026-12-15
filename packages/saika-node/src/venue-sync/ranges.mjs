@@ -11,26 +11,6 @@ function hasRanges(db) {
   return hasTable(db, 'venue_ranges');
 }
 
-export function installVenueRanges(db) {
-  if (hasRanges(db)) return;
-  db.exec(`SAVEPOINT install_venue_ranges;
-    CREATE TABLE venue_ranges (
-      sender TEXT NOT NULL, epoch TEXT NOT NULL, first_seq INTEGER NOT NULL CHECK(first_seq>0),
-      last_seq INTEGER NOT NULL CHECK(last_seq>=first_seq), PRIMARY KEY(sender,epoch,first_seq)
-    ) STRICT;
-    INSERT INTO venue_ranges ${retainedRanges};
-    CREATE INDEX venue_range_ends ON venue_ranges(sender,epoch,last_seq);
-    CREATE TRIGGER extend_venue_ranges AFTER INSERT ON venue_events BEGIN
-      INSERT INTO venue_ranges(sender,epoch,first_seq,last_seq) VALUES(
-        NEW.sender,NEW.epoch,
-        COALESCE((SELECT first_seq FROM venue_ranges WHERE sender=NEW.sender AND epoch=NEW.epoch AND last_seq=NEW.seq-1),NEW.seq),
-        COALESCE((SELECT last_seq FROM venue_ranges WHERE sender=NEW.sender AND epoch=NEW.epoch AND first_seq=NEW.seq+1),NEW.seq)
-      ) ON CONFLICT(sender,epoch,first_seq) DO UPDATE SET last_seq=excluded.last_seq;
-      DELETE FROM venue_ranges WHERE sender=NEW.sender AND epoch=NEW.epoch AND first_seq=NEW.seq+1;
-    END;
-    RELEASE install_venue_ranges`);
-}
-
 export function pendingAtPosition(contiguous, highest, confirmed, cutoff = highest) {
   if (contiguous !== highest || confirmed > highest) return null;
   return String(cutoff > confirmed ? cutoff - confirmed : 0n);

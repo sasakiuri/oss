@@ -68,35 +68,6 @@ export class BlobStore {
     this.clock = clock;
     this.readOnly = readOnly;
     this.holds = new EvidenceHolds(db, readOnly);
-    if (readOnly) return;
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS blob_uploads (
-        workspace TEXT NOT NULL,
-        upload_id TEXT NOT NULL,
-        owner TEXT NOT NULL,
-        scope TEXT NOT NULL,
-        media_type TEXT NOT NULL,
-        expected_digest TEXT NOT NULL,
-        expected_size INTEGER NOT NULL CHECK(expected_size BETWEEN 0 AND 536870912),
-        accepted_offset INTEGER NOT NULL DEFAULT 0 CHECK(accepted_offset BETWEEN 0 AND expected_size),
-        expires_at TEXT NOT NULL,
-        expires_ms INTEGER NOT NULL,
-        state TEXT NOT NULL DEFAULT 'OPEN' CHECK(state IN ('OPEN','VERIFIED','FAILED','CANCELLED')),
-        PRIMARY KEY(workspace, upload_id)
-      ) STRICT;
-      CREATE INDEX IF NOT EXISTS blob_owner ON blob_uploads(workspace, owner, upload_id);
-      CREATE INDEX IF NOT EXISTS verified_blob_digest ON blob_uploads(workspace, owner, expected_digest)
-        WHERE state = 'VERIFIED';
-      CREATE INDEX IF NOT EXISTS expiring_blob ON blob_uploads(expires_ms) WHERE state = 'OPEN';
-      CREATE TABLE IF NOT EXISTS blob_chunks (
-        workspace TEXT NOT NULL,
-        upload_id TEXT NOT NULL,
-        start_byte INTEGER NOT NULL CHECK(start_byte >= 0),
-        bytes BLOB NOT NULL CHECK(length(bytes) BETWEEN 1 AND 1048576),
-        PRIMARY KEY(workspace, upload_id, start_byte),
-        FOREIGN KEY(workspace, upload_id) REFERENCES blob_uploads(workspace, upload_id)
-      ) STRICT;
-    `);
   }
 
   #write(operation) {

@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { hasTable } from '../../ledger/ledger-transaction.mjs';
+import { createLedgerSection } from '../../ledger/schema.mjs';
 import { ApiError, validateRecord } from '../../wire.mjs';
 import { archiveRecoveryRequest } from '../archive/archive-sequence-ranges.mjs';
 
@@ -10,13 +11,7 @@ const sourceKeys = ['sourceInstanceId', 'sourceGeneration', 'streamId'];
 const maxPosition = 9223372036854775807n;
 
 export function openSourceChanges(db) {
-  db.exec(`CREATE TABLE IF NOT EXISTS solo_source_changes (
-    change_id TEXT PRIMARY KEY, previous TEXT NOT NULL UNIQUE, final_seq TEXT NOT NULL,
-    next_segment TEXT UNIQUE NOT NULL, next_binding TEXT UNIQUE NOT NULL,
-    instance TEXT NOT NULL, generation TEXT NOT NULL, stream TEXT NOT NULL, offset INTEGER NOT NULL,
-    device TEXT NOT NULL CHECK(json_valid(device)), digest TEXT NOT NULL, original BLOB NOT NULL,
-    UNIQUE(instance,generation,stream)
-  ) STRICT`);
+  createLedgerSection(db, 'personal-source-changes');
 }
 
 function binding(profile, row) {

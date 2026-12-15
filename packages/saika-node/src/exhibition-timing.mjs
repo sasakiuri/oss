@@ -7,6 +7,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { runCli } from './app/cli.mjs';
 import { openLedgerReader } from './ledger/ledger-format.mjs';
 import { hasTable } from './ledger/ledger-transaction.mjs';
+import { createLedgerSection } from './ledger/schema.mjs';
 import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 
@@ -88,11 +89,7 @@ export function openExhibitionClocks(db, config, readOnly) {
     'EXHIBITION_ROSTER_CONFLICT',
   );
   if (!exists) {
-    db.exec(`CREATE TABLE exhibition_clock_sheet(single INTEGER PRIMARY KEY CHECK(single=1), workspace TEXT NOT NULL,
-      meet TEXT NOT NULL, owner TEXT NOT NULL, epoch TEXT NOT NULL, config TEXT NOT NULL) STRICT;
-    CREATE TABLE exhibition_attempt_clocks(attempt TEXT PRIMARY KEY, person TEXT NOT NULL UNIQUE, revision INTEGER NOT NULL) STRICT;
-    CREATE TABLE exhibition_clock_credits(effect TEXT PRIMARY KEY, receipt TEXT UNIQUE NOT NULL, decision TEXT NOT NULL,
-      attempt TEXT NOT NULL REFERENCES exhibition_attempt_clocks(attempt), application TEXT NOT NULL, accounting TEXT NOT NULL) STRICT;`);
+    createLedgerSection(db, 'exhibition-clock');
     db.prepare('INSERT INTO exhibition_clock_sheet VALUES(1,?,?,?,?,?)').run(
       config.workspaceId,
       config.meetId,

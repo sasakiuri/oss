@@ -6,12 +6,14 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
 import { resultGrantDigest } from '../src/app/auth.mjs';
+import { migrateLedger } from '../src/ledger/schema.mjs';
 import { authorityPayloadDigest } from '../src/procedure-validation.mjs';
 import { FinalCertification } from '../src/records/results/final-certification.mjs';
 
 test('final approval counts current grant generations and different people and accounts under the adopted profile', (t) => {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
+  migrateLedger(db);
   const service = new FinalCertification(db, /** @type {any} */ ({})),
     workspaceId = randomUUID(),
     scopeId = randomUUID(),

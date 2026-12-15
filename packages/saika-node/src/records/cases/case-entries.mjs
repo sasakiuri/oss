@@ -61,25 +61,6 @@ export class CaseEntries {
     this.cases = cases;
     this.blobs = blobs;
     this.readOnly = readOnly;
-    if (!readOnly) {
-      db.exec(`
-        CREATE TABLE IF NOT EXISTS case_entries (
-          workspace TEXT NOT NULL, case_id TEXT NOT NULL, entry_id TEXT NOT NULL,
-          revision INTEGER NOT NULL CHECK(revision >= 2), case_digest TEXT NOT NULL,
-          operation TEXT NOT NULL CHECK(operation IN ('RecordPartySubmission','RecordExternalDecisionEvidence')),
-          facts_digest TEXT NOT NULL, record_digest TEXT NOT NULL, record_bytes BLOB NOT NULL, source_command BLOB NOT NULL,
-          PRIMARY KEY(workspace,entry_id),
-          UNIQUE(workspace,case_id,revision),
-          UNIQUE(workspace,case_id,operation,facts_digest),
-          FOREIGN KEY(workspace,case_id) REFERENCES case_receipts(workspace,case_id)
-        ) STRICT;
-        CREATE INDEX IF NOT EXISTS case_entry_content ON case_entries(workspace,record_digest);
-        CREATE TRIGGER IF NOT EXISTS preserve_case_entry_update BEFORE UPDATE ON case_entries
-          BEGIN SELECT RAISE(ABORT,'Immutable case entry'); END;
-        CREATE TRIGGER IF NOT EXISTS preserve_case_entry_delete BEFORE DELETE ON case_entries
-          BEGIN SELECT RAISE(ABORT,'Immutable case entry'); END;
-      `);
-    }
     this.available = hasTable(db, 'case_entries');
   }
 

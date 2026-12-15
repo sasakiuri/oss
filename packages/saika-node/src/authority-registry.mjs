@@ -215,21 +215,6 @@ export class AuthorityRegistry {
     this.blobs = blobs;
     this.readOnly = readOnly;
     this.clock = clock;
-    if (!readOnly) {
-      db.exec(`CREATE TABLE IF NOT EXISTS authority_registry (
-        workspace TEXT NOT NULL, meet TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL,
-        version INTEGER NOT NULL CHECK(version >= 0), authority TEXT NOT NULL, principal TEXT NOT NULL,
-        operation TEXT NOT NULL, payload_digest TEXT NOT NULL, recorded_at TEXT NOT NULL,
-        approval TEXT NOT NULL CHECK(json_valid(approval)), record TEXT NOT NULL CHECK(json_valid(record)), source_command BLOB NOT NULL,
-        PRIMARY KEY(workspace,kind,id,version), UNIQUE(workspace,kind,id,payload_digest)
-      ) STRICT;
-      CREATE INDEX IF NOT EXISTS authority_registry_reader ON authority_registry(workspace,meet,principal,kind,id);
-      CREATE INDEX IF NOT EXISTS authority_delegated_appointment ON authority_registry(workspace,meet,json_extract(record,'$.delegateAppointmentId')) WHERE kind='delegations';
-      CREATE TRIGGER IF NOT EXISTS preserve_registry_update BEFORE UPDATE ON authority_registry
-        BEGIN SELECT RAISE(ABORT,'Immutable authority record'); END;
-      CREATE TRIGGER IF NOT EXISTS preserve_registry_delete BEFORE DELETE ON authority_registry
-        BEGIN SELECT RAISE(ABORT,'Immutable authority record'); END;`);
-    }
     this.available = hasTable(db, 'authority_registry');
   }
 

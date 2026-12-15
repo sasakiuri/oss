@@ -25,38 +25,12 @@ export class CaseStore {
 
   constructor(db, { readOnly = false } = {}) {
     this.db = db;
+    // A version 1 ledger opened read-only may predate the recording clock.
     this.hasClockColumn = Boolean(
       db.prepare("SELECT 1 FROM pragma_table_info('case_receipts') WHERE name='recording_clock'").get(),
     );
     if (readOnly) return;
     this.clockEpoch = randomUUID();
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS case_receipts (
-        workspace TEXT NOT NULL, case_id TEXT NOT NULL, meet_id TEXT NOT NULL, owner TEXT NOT NULL,
-        receipt_digest TEXT NOT NULL, record TEXT NOT NULL CHECK (json_valid(record)), source_command BLOB,
-        PRIMARY KEY (workspace, case_id)
-      ) STRICT;
-      CREATE INDEX IF NOT EXISTS cases_by_clerk ON case_receipts(workspace, meet_id, owner, case_id);
-      CREATE TRIGGER IF NOT EXISTS preserve_case_receipt_update BEFORE UPDATE ON case_receipts
-        BEGIN SELECT RAISE(ABORT, 'Immutable case receipt'); END;
-      CREATE TRIGGER IF NOT EXISTS preserve_case_receipt_delete BEFORE DELETE ON case_receipts
-        BEGIN SELECT RAISE(ABORT, 'Immutable case receipt'); END;
-      CREATE TABLE IF NOT EXISTS case_receipt_conflicts (
-        workspace TEXT NOT NULL, case_id TEXT NOT NULL, receipt_digest TEXT NOT NULL,
-        first_seen_at TEXT NOT NULL, incoming_receipt TEXT NOT NULL CHECK (json_valid(incoming_receipt)), source_command BLOB,
-        PRIMARY KEY (workspace, case_id, receipt_digest),
-        FOREIGN KEY (workspace, case_id) REFERENCES case_receipts (workspace, case_id)
-      ) STRICT;
-      CREATE TRIGGER IF NOT EXISTS preserve_case_conflict_update BEFORE UPDATE ON case_receipt_conflicts
-        BEGIN SELECT RAISE(ABORT, 'Immutable case receipt conflict'); END;
-      CREATE TRIGGER IF NOT EXISTS preserve_case_conflict_delete BEFORE DELETE ON case_receipt_conflicts
-        BEGIN SELECT RAISE(ABORT, 'Immutable case receipt conflict'); END;
-    `);
-    if (!this.hasClockColumn)
-      db.exec(
-        'ALTER TABLE case_receipts ADD COLUMN recording_clock TEXT CHECK(recording_clock IS NULL OR json_valid(recording_clock))',
-      );
-    this.hasClockColumn = true;
   }
 
   receive(workspace, principal, payload, sourceCommandBytes = null) {
