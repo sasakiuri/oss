@@ -10,13 +10,10 @@ import {
 import {
   ChampionshipSanctionScoringDecisionAdmissionPolicy,
   ManualAttestationSanctionAuthorizationResolver,
-} from '@/main/modules/athlete-sanctions';
-import { OfficialSigningPolicy } from '@/main/modules/official-signing';
-import {
-  directorOperatorAccess,
-  OperatorAccessService,
   SessionSanctionAuthorizationResolver,
-} from '@/main/modules/operator-access';
+} from '@/main/modules/athlete-sanctions';
+import { OfficialSigningPolicy, type SigningIdentitySource } from '@/main/modules/official-signing';
+import { directorOperatorAccess, OperatorAccessService } from '@/main/modules/operator-access';
 import { SqliteOperatorAccessStore } from '@/main/modules/operator-access/infra/SqliteOperatorAccessStore';
 import { PublicationReviewPolicyService } from '@/main/modules/publication-review-policies';
 import { SqliteProfilePublicationReview } from '@/main/modules/publication-review-policies/infra/SqliteProfilePublicationReview';
@@ -44,14 +41,15 @@ export function createOperatorServices({
 }: OperatorServicesDependencies) {
   const operatorAccessStore = new SqliteOperatorAccessStore(database);
   const operatorAccessService = new OperatorAccessService(operatorAccessStore, directorOperatorAccess);
-  const officialSigningPolicy = new OfficialSigningPolicy({
+  const signingIdentities: SigningIdentitySource = {
     currentActor: () => {
       const actor = operatorAccessService.currentActor();
       return actor ? { id: actor.id, name: actor.name, roles: actor.officialRoles } : null;
     },
     authenticationRequired: () => operatorAccessStore.enabled(),
     findActiveAccount: (id) => operatorAccessService.signingAccounts().find((actor) => actor.id === id) ?? null,
-  });
+  };
+  const officialSigningPolicy = new OfficialSigningPolicy(signingIdentities);
   // A display name or a newly registered discipline does not extend existing publication coverage.
   const establishedEventCodes = new Set([
     'BR60S',
@@ -101,8 +99,7 @@ export function createOperatorServices({
     },
   );
   const sanctionAuthorizationResolver = new SessionSanctionAuthorizationResolver(
-    () => operatorAccessService.currentActor(),
-    () => operatorAccessStore.enabled(),
+    signingIdentities,
     new ManualAttestationSanctionAuthorizationResolver(),
   );
   const scoringDecisionAdmissionPolicy = new ChampionshipSanctionScoringDecisionAdmissionPolicy();
