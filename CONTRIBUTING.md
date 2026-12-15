@@ -257,6 +257,16 @@ Common additions touch a fixed set of places:
   its schema to `createCommandSchemas()`, in `saika-protocol`. Add the entry to the
   golden tests (`tests/topics.test.ts`, `tests/commands.test.ts`). On Lane, add the
   action's policy to the handler table for its topic scope.
+- **Director MQTT command**: after the protocol row, add a method to the workflow
+  class in `mqtt/application/` that builds the payload with
+  `DirectorCommandPort.command(action, fields)` and takes one input object. Declare
+  it in `DirectorMqttService` with the queue it runs in, give it an IPC procedure
+  whose input picks the command's fields from the protocol schema, and delegate to
+  it in a `create*ControlHandlers` factory, whose `controlled` block applies the
+  control lock. Definition checks go in `CompetitionDefinitionPreconditions`; a
+  command other modules send goes through `registerMqttTransportCommands` with
+  `registerControl`. Add its payload to `mqttCommandPayloads.test.ts` and review
+  `mqtt-command-payloads.txt`.
 - **Director IPC contract**: export the contract from `src/shared/ipc/contracts`,
   building its schemas from the shared ones there (`primitives.schema.ts`,
   `wire.schema.ts` for v3 records, `caseEntry.schema.ts`, `caseScope.schema.ts`

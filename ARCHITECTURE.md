@@ -76,7 +76,10 @@ with `defineModule`, which derives the services `register` receives from the
 composition and passed through `ServiceRegistry`; a module does not construct
 another module's `infra/`. Module `index.ts` files export no `infra/`
 classes; composition imports them by path, and dependency-cruiser rejects a
-module's import of another module's `infra/`. `createAppRuntime` starts and stops modules and event
+module's import of another module's `infra/`. Composition also reads the environment
+variables and command-line flags once into the `runtimeOptions` entry; modules do not
+read `process.env` or `process.argv`. ESLint keeps `better-sqlite3` and `fs` out of
+feature `application/` and `domain/` code. `createAppRuntime` starts and stops modules and event
 forwarding. Modules stop before infrastructure; pending Lane repository writes
 finish before SQLite closes. Module registration is not transactional, so a
 registration failure can leave partial side effects.
@@ -165,28 +168,37 @@ competition finishes. Its portable modules
 depend on Zod and local contracts. Competition policies remain in the
 applications and `saika-rules`.
 
-| Director component              | Responsibility                                                            |
-| ------------------------------- | ------------------------------------------------------------------------- |
-| `mqtt.module.ts`                | Adapter construction, IPC registration, lifecycle                         |
-| `DirectorMqttService`           | Queues, broker session wiring, control snapshot                           |
-| `CompetitionStateRegistry`      | Retained competition state, active competition, command preconditions     |
-| `Competition*Commands`          | Membership, sighting and MATCH timers, finish and cleanup                 |
-| `*Commands` workflow classes    | Final, timed-target, recovery, interruption, transfer and safety commands |
-| `DirectorMqttConnection`        | Transport listeners, subscriptions, reconnects                            |
-| `DirectorLaneReadiness`         | Lane capabilities and expiring clock assessments                          |
-| `LaneHardwareMonitor`           | Heartbeat expiry                                                          |
-| `CompetitionExpiryScheduler`    | Timer deadlines and expiry retries                                        |
-| `DirectorMqttReceiver`          | Payload validation and delivery routing by topic kind                     |
-| `DirectorMqttState`             | Lane state, shot history, final-snapshot waits                            |
-| `MqttCommandDispatcher`         | Publishing, acknowledgements, deadlines                                   |
-| `MqttObservationRecorder`       | Shot, evidence and firing-window journals; domain events                  |
-| `BrokerRuntime`                 | Embedded broker; switching between embedded and external                  |
-| `EmbeddedMqttAccessPolicy`      | Lets a Lane publish only the topic kinds it sends, under its own Lane ID  |
-| `registerMqttTransportCommands` | MQTT commands other modules send through the command bus                  |
+| Director component                   | Responsibility                                                            |
+| ------------------------------------ | ------------------------------------------------------------------------- |
+| `mqtt.module.ts`                     | Adapter construction, IPC registration, lifecycle                         |
+| `DirectorMqttService`                | Control operations and their queues, broker session wiring, snapshot      |
+| `CompetitionStateRegistry`           | Retained competition state, active competition, command preconditions     |
+| `Competition*Commands`               | Membership, sighting and MATCH timers, finish and cleanup                 |
+| `*Commands` workflow classes         | Final, timed-target, recovery, interruption, transfer and safety commands |
+| `DirectorMqttConnection`             | Transport listeners, subscriptions, reconnects                            |
+| `DirectorLaneReadiness`              | Lane capabilities and expiring clock assessments                          |
+| `LaneHardwareMonitor`                | Heartbeat expiry                                                          |
+| `CompetitionExpiryScheduler`         | Timer deadlines and expiry retries                                        |
+| `DirectorMqttReceiver`               | Payload validation and delivery routing by topic kind                     |
+| `DirectorMqttState`                  | Lane state, shot history, final-snapshot waits                            |
+| `MqttCommandDispatcher`              | Publishing, acknowledgements, deadlines                                   |
+| `MqttObservationRecorder`            | Shot, evidence and firing-window journals; domain events                  |
+| `BrokerRuntime`                      | Embedded broker; switching between embedded and external                  |
+| `EmbeddedMqttAccessPolicy`           | Lets a Lane publish only the topic kinds it sends, under its own Lane ID  |
+| `registerMqttTransportCommands`      | MQTT commands other modules send through the command bus                  |
+| `create*ControlHandlers`             | IPC handlers: control lock, input mapping, safety audit journal           |
+| `createFinalScriptStepPort`          | Runs a confirmed Final script step as a sequence of MQTT controls         |
+| `CompetitionDefinitionPreconditions` | Definition checks shared by IPC, Final script and command bus             |
+| `DirectorCommandPort`                | Command identity, validation by the action's schema, topic scope          |
 
 `KeyedOperationQueue` orders operations that share a competition or membership.
-`RuntimeOperationGate` excludes broker changes while controls are running.
-Recovery and interruption workflows share the competition queue. Safety STOP
+`RuntimeOperationGate` excludes broker changes while controls are running. Every
+MQTT command, from IPC or the command bus, is one control: handler factories apply
+`controlled` and command-bus registrations `registerControl` where they register.
+Code already running inside a control joins it instead of queueing again, and a
+broker change cannot start inside a control.
+Recovery and interruption workflows and the retained Final cue share the competition
+queue. Safety STOP
 and clearance use a separate safety queue, allowing STOP while a competition
 command awaits acknowledgement. Queued operations read state when execution
 begins, and batch commands retain individual Lane failures.
