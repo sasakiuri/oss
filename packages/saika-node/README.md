@@ -2277,3 +2277,27 @@ An ACTIVE Node can replicate case register revisions to enrolled venues in the s
 meet over MQTT 5 with mutual TLS. Configure the source and receiver identities,
 approved directions, broker ACLs and signing keys, then inspect the durable positions
 with `venue:status`. See the [venue exchange setup and wire profile](./venue-exchange.md).
+
+## Development
+
+Run the package scripts from the repository root, for example
+`npm test --workspace=@sasakiuri/saika-node`, so the pinned Node.js 24 is used.
+
+### Self-hashed source files
+
+Seven modules are identified by the SHA-256 of their own source bytes. Formatting, import
+order, comments and type-check directives all change those bytes.
+
+- `src/venue-bulletin.mjs`, `src/qualification-standings.mjs` and
+  `src/preliminary-standings.mjs` are the renderers of result documents. Reservations and
+  issued editions store their digest, and rendering, certification and
+  `archive.mjs verify --publication` compare it. Do not change a single byte. Keep the
+  paths of the modules they import (`./wire.mjs`, `./procedure-validation.mjs`,
+  `./qualification-standings.mjs`) and the names they import from them.
+- `src/archived-result-inputs.mjs`, `src/archive-map-worker.mjs` and
+  `src/archive-scope-review.mjs` form the decoder digest, and
+  `src/archive-observation-assessment.mjs` the assessment engine digest. New records
+  carry these digests as provenance only. Leave them unchanged unless a change needs it,
+  and then state in the commit that new records carry a new digest.
+
+`tests/self-hashed-sources.test.mjs` pins all seven, and Prettier skips them.
