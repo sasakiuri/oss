@@ -322,7 +322,7 @@ test('older retained markers are indexed by epoch and gap fills roll back with t
     return [stream.persistedThrough, stream.highestStoredSeq];
   }
   // Recreate the previous schema in this separate receiver database before adding its retained records.
-  f.stores[1].db.exec('DROP TRIGGER extend_venue_ranges; DROP TABLE venue_ranges');
+  f.stores[1].db.exec('DROP TRIGGER extend_venue_ranges; DROP TABLE venue_ranges; PRAGMA user_version=1');
   for (const seq of [1, 4, 5, 7]) retain(f.A, seq);
   retain(f.B, 2);
   assert.deepEqual(progress(), ['1', '7']);
@@ -731,7 +731,7 @@ test('a stopped records office retains its last local position and the receipts 
     JSON.stringify({ workspaceId: f.workspaceId, meetId: f.meetId, database: f.configs[0].database }),
   );
   const status = () => venueStatus(file);
-  f.stores[0].db.exec('ALTER TABLE venue_transport_status DROP COLUMN last_shutdown');
+  f.stores[0].db.exec('ALTER TABLE venue_transport_status DROP COLUMN last_shutdown; PRAGMA user_version=1');
   assert.equal(status().lastShutdown, undefined);
   f.reopen(); // Open a ledger from before shutdown records were supported.
   assert.equal(status().lastShutdown, undefined);

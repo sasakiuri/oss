@@ -39,12 +39,6 @@ export class MeetCloseout {
   constructor(db, { config }) {
     this.db = db;
     this.files = config.meetCloseout;
-    if (config.mode === 'ACTIVE')
-      db.exec(`
-      CREATE TABLE IF NOT EXISTS meet_closures(workspace TEXT NOT NULL,meet TEXT NOT NULL,record TEXT NOT NULL CHECK(json_valid(record)),
-        manifest BLOB NOT NULL,approval TEXT NOT NULL CHECK(json_valid(approval)),PRIMARY KEY(workspace,meet)) STRICT;
-      CREATE TRIGGER IF NOT EXISTS preserve_meet_closure_update BEFORE UPDATE ON meet_closures BEGIN SELECT RAISE(ABORT,'Immutable meet closure'); END;
-      CREATE TRIGGER IF NOT EXISTS preserve_meet_closure_delete BEFORE DELETE ON meet_closures BEGIN SELECT RAISE(ABORT,'Immutable meet closure'); END;`);
     this.available = hasTable(db, 'meet_closures');
   }
 

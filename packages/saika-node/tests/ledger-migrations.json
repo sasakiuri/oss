@@ -1,0 +1,14 @@
+[
+  {
+    "version": 1,
+    "name": "ledger identity",
+    "file": "001-ledger-identity.mjs",
+    "sha256": "e6fe094bb2d0ab6377060ac2bbec6faac3557f8735db5818ae61fb04d0f132aa"
+  },
+  {
+    "version": 2,
+    "name": "module tables",
+    "file": "002-module-tables.mjs",
+    "sha256": "391d61b7fb0849948bd4e3931b5255cfcf9fdef6afe67071d51a12127c55c23e"
+  }
+]

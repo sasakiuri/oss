@@ -3,6 +3,7 @@
 import { createPublicKey, generateKeyPairSync, randomUUID, sign, verify } from 'node:crypto';
 import { readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 
+import { createLedgerSection } from '../ledger/schema.mjs';
 import { validateRecord } from '../wire.mjs';
 
 export function encodedKey(key) {
@@ -37,7 +38,7 @@ function publish(path, record) {
 export function openVenueAuthorityFence(db, config, local) {
   const { database, workspaceId, meetId } = config;
   const configured = config.venueAuthorityWitnessPublicKey;
-  db.exec('CREATE TABLE IF NOT EXISTS venue_authority_witness (node TEXT PRIMARY KEY, spki TEXT NOT NULL) STRICT');
+  createLedgerSection(db, 'venue-authority-witness');
   if (configured !== undefined) {
     verificationKey(configured);
     db.prepare('INSERT INTO venue_authority_witness VALUES(?,?) ON CONFLICT(node) DO NOTHING').run(

@@ -9,9 +9,10 @@ import test from 'node:test';
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
 
 import { NodeStore } from '../src/app/node-store.mjs';
+import { migrateLedger } from '../src/ledger/schema.mjs';
 import { authorityPayloadDigest as digest, receiptScopeKey } from '../src/procedure-validation.mjs';
 import { CaseStore } from '../src/records/cases/case-store.mjs';
-import { ReceiptCoverage, coverageReviewPage } from '../src/records/office/receipt-coverage.mjs';
+import { coverageReviewPage } from '../src/records/office/receipt-coverage.mjs';
 
 import { workDirectory } from './support/work-dir.mjs';
 
@@ -214,7 +215,7 @@ test('checks registered receipt desks, preserves unknown channels and invalidate
   store.close();
   // Simulate the previous format, which stored these exact confirmations without the scope index.
   const previous = new DatabaseSync(config.database);
-  previous.exec('DROP TABLE receipt_coverage_scopes');
+  previous.exec('DROP TABLE receipt_coverage_scopes; PRAGMA user_version=1');
   previous.close();
   store = new NodeStore(config);
   assert.deepEqual(
@@ -314,18 +315,20 @@ test('checks registered receipt desks, preserves unknown channels and invalidate
 test('migration assigns existing original receipts stable positions before subsequent filings', (t) => {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
+  // A version 1 ledger whose receipts predate the local sequence.
+  migrateLedger(db);
+  db.exec('DROP TRIGGER append_local_receipt_seq; DROP TABLE local_receipt_sequence; PRAGMA user_version=1');
   const cases = new CaseStore(db, {});
   const cmd = structuredClone(fixtures.find((r) => r.operation === 'RecordCaseReceipt').value);
   const { workspaceId, payload } = cmd,
     meetId = payload.scope.meetId;
   const actor = { permission: 'case-clerk', workspaceId, meetId, principalId: randomUUID() };
   cases.receive(workspaceId, actor, payload);
-  const config = { workspaceId, meetId, mode: 'ACTIVE' };
-  new ReceiptCoverage(db, { blobs: null, config });
+  migrateLedger(db);
   const second = { ...payload, caseId: randomUUID() };
   cases.receive(workspaceId, actor, second);
   cases.receive(workspaceId, actor, second);
-  new ReceiptCoverage(db, { blobs: null, config });
+  migrateLedger(db);
   assert.deepEqual(
     db
       .prepare('SELECT seq,case_id FROM local_receipt_sequence ORDER BY seq')

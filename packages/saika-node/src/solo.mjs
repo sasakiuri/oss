@@ -30,6 +30,7 @@ import { NodeStore } from './app/node-store.mjs';
 import { checkLedgerFile, openLedgerReader } from './ledger/ledger-format.mjs';
 import { localLedgerPath } from './ledger/ledger-location.mjs';
 import { hasTable } from './ledger/ledger-transaction.mjs';
+import { createLedgerSection } from './ledger/schema.mjs';
 import { authorityPayloadDigest } from './procedure-validation.mjs';
 import {
   fileSourceChange,
@@ -234,19 +235,7 @@ function capture(profile, workspaceId, bytes, sample = parseOriginal(bytes)) {
 }
 
 function openCell(db, profile) {
-  db.exec(`CREATE TABLE IF NOT EXISTS solo_profile (
-    singleton INTEGER PRIMARY KEY CHECK(singleton=1), identity TEXT NOT NULL CHECK(json_valid(identity))
-  ) STRICT;
-  CREATE TABLE IF NOT EXISTS solo_capture (
-    seq INTEGER PRIMARY KEY CHECK(seq>0), event TEXT UNIQUE NOT NULL, digest TEXT NOT NULL, original BLOB NOT NULL,
-    record TEXT NOT NULL CHECK(json_valid(record))
-  ) STRICT;
-  CREATE TABLE IF NOT EXISTS solo_history (
-    seq INTEGER PRIMARY KEY REFERENCES solo_capture(seq), person TEXT NOT NULL, attempt TEXT NOT NULL, cell TEXT NOT NULL
-  ) STRICT;
-  CREATE TABLE IF NOT EXISTS solo_deliveries (
-    id TEXT PRIMARY KEY, outcome TEXT NOT NULL, event TEXT, digest TEXT NOT NULL
-  ) STRICT;`);
+  createLedgerSection(db, 'personal-cell');
   db.prepare('INSERT INTO solo_profile VALUES(1,?) ON CONFLICT(singleton) DO NOTHING').run(JSON.stringify(profile));
   if (
     authorityPayloadDigest(JSON.parse(db.prepare('SELECT identity FROM solo_profile').get().identity)) !==
@@ -359,9 +348,7 @@ function openSimulatorExchange(db, config, profile, base) {
   try {
     if (!existing && hasTable(db, 'venue_identities'))
       throw new Error('Register simulator originals on a separate ledger.');
-    db.exec(
-      'CREATE TABLE IF NOT EXISTS simulator_exchange_identity(singleton INTEGER PRIMARY KEY CHECK(singleton=1), identity TEXT NOT NULL) STRICT',
-    );
+    createLedgerSection(db, 'simulator-exchange');
     db.prepare('INSERT INTO simulator_exchange_identity VALUES(1,?) ON CONFLICT(singleton) DO NOTHING').run(identity);
     if (db.prepare('SELECT identity FROM simulator_exchange_identity').get().identity !== identity)
       throw new Error('The saved source and destination differ from the simulator exchange.');

@@ -61,11 +61,6 @@ export function sqliteRuntime(db) {
 }
 
 export function recordWriterRuntime(db) {
-  db.exec(`CREATE TABLE IF NOT EXISTS saika_writer_builds (
-    revision INTEGER PRIMARY KEY,
-    observed_at TEXT NOT NULL,
-    runtime TEXT NOT NULL
-  ) STRICT`);
   const runtime = JSON.stringify(sqliteRuntime(db));
   const previous = db.prepare('SELECT runtime FROM saika_writer_builds ORDER BY revision DESC LIMIT 1').get();
   if (previous?.runtime !== runtime)

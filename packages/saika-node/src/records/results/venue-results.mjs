@@ -98,59 +98,6 @@ export class VenueResults {
     this.blobs = blobs;
     this.config = config;
     this.plans = registers(db, blobs, config);
-    if (config.mode === 'ACTIVE')
-      db.exec(`
-      CREATE TABLE IF NOT EXISTS venue_result_submissions(
-        seq INTEGER PRIMARY KEY, workspace TEXT NOT NULL, meet TEXT NOT NULL, id TEXT NOT NULL, scope TEXT NOT NULL,
-        venue TEXT NOT NULL, epoch TEXT NOT NULL, entry_digest TEXT NOT NULL, record TEXT NOT NULL,
-        source_command BLOB NOT NULL, UNIQUE(workspace,id)) STRICT;
-      CREATE INDEX IF NOT EXISTS venue_result_heads ON venue_result_submissions(workspace,meet,scope,venue,seq);
-      CREATE INDEX IF NOT EXISTS venue_result_epochs ON venue_result_submissions(workspace,meet,scope,venue,epoch);
-      CREATE TABLE IF NOT EXISTS venue_record_keys(node TEXT NOT NULL, epoch TEXT NOT NULL, spki TEXT NOT NULL,
-        PRIMARY KEY(node,epoch)) STRICT;
-      CREATE TABLE IF NOT EXISTS venue_entry_applications(
-        workspace TEXT NOT NULL, decision TEXT NOT NULL, effect TEXT NOT NULL, revision INTEGER NOT NULL,
-        submission TEXT NOT NULL, version TEXT NOT NULL, receipt TEXT NOT NULL, instruction TEXT NOT NULL,
-        PRIMARY KEY(workspace,decision,effect,revision),
-        FOREIGN KEY(workspace,submission) REFERENCES venue_result_submissions(workspace,id)) STRICT;
-      CREATE INDEX IF NOT EXISTS venue_entry_order_history ON venue_entry_applications(
-        workspace, json_extract(instruction,'$.input.entryId'),
-        coalesce(json_extract(instruction,'$.priorDecisions[0].decisionId'),decision),
-        coalesce(json_array_length(instruction,'$.priorDecisions'),0) DESC);
-      CREATE TABLE IF NOT EXISTS venue_result_versions(workspace TEXT NOT NULL, version TEXT NOT NULL, venue TEXT NOT NULL,
-        entry TEXT NOT NULL, reported TEXT NOT NULL, PRIMARY KEY(workspace,version)) STRICT;
-      CREATE TABLE IF NOT EXISTS venue_qualification_results(workspace TEXT NOT NULL, version TEXT NOT NULL,
-        record TEXT NOT NULL, PRIMARY KEY(workspace,version),
-        FOREIGN KEY(workspace,version) REFERENCES venue_result_versions(workspace,version)) STRICT;
-      CREATE TABLE IF NOT EXISTS venue_attempt_timetables(
-        seq INTEGER PRIMARY KEY, workspace TEXT NOT NULL, scope TEXT NOT NULL, revision TEXT NOT NULL, digest TEXT NOT NULL,
-        UNIQUE(workspace,scope,revision)) STRICT;
-      CREATE TABLE IF NOT EXISTS venue_attempt_identities(
-        workspace TEXT NOT NULL, attempt TEXT NOT NULL, entry TEXT NOT NULL, person TEXT NOT NULL, event TEXT NOT NULL,
-        PRIMARY KEY(workspace,attempt)) STRICT;
-      CREATE TABLE IF NOT EXISTS venue_result_attempts(
-        workspace TEXT NOT NULL, version TEXT NOT NULL, record TEXT NOT NULL CHECK(json_valid(record)),
-        PRIMARY KEY(workspace,version), FOREIGN KEY(workspace,version) REFERENCES venue_result_versions(workspace,version)) STRICT;
-      CREATE TABLE IF NOT EXISTS venue_result_members(workspace TEXT NOT NULL, submission TEXT NOT NULL,
-        entry TEXT NOT NULL, version TEXT NOT NULL, PRIMARY KEY(workspace,submission,entry),
-        FOREIGN KEY(workspace,submission) REFERENCES venue_result_submissions(workspace,id),
-        FOREIGN KEY(workspace,version) REFERENCES venue_result_versions(workspace,version)) STRICT;
-    `);
-    if (config.mode === 'ACTIVE')
-      for (const table of [
-        'venue_attempt_timetables',
-        'venue_attempt_identities',
-        'venue_result_attempts',
-        'venue_result_submissions',
-        'venue_entry_applications',
-        'venue_record_keys',
-        'venue_result_versions',
-        'venue_result_members',
-        'venue_qualification_results',
-      ])
-        for (const mutation of ['UPDATE', 'DELETE'])
-          db.exec(`CREATE TRIGGER IF NOT EXISTS preserve_${table}_${mutation} BEFORE ${mutation} ON ${table}
-        BEGIN SELECT RAISE(ABORT,'Immutable venue result'); END;`);
     this.hasAttempts = hasTable(db, 'venue_result_attempts');
     if (this.hasAttempts) {
       const latest = db.prepare(

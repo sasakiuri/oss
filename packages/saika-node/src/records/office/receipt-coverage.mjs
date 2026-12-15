@@ -49,36 +49,6 @@ export class ReceiptCoverage {
     this.blobs = blobs;
     this.config = config;
     this.registers = registers(config);
-    if (config.mode === 'ACTIVE') {
-      // Install the append-only local sequence before accepting a new receipt. Older originals receive
-      // one stable position at migration; a retransmission never inserts another case_receipts row.
-      if (!hasTable(db, 'local_receipt_sequence'))
-        db.exec(`
-        CREATE TABLE local_receipt_sequence(seq INTEGER PRIMARY KEY,workspace TEXT NOT NULL,case_id TEXT NOT NULL,
-          UNIQUE(workspace,case_id),FOREIGN KEY(workspace,case_id) REFERENCES case_receipts(workspace,case_id)) STRICT;
-        INSERT INTO local_receipt_sequence(workspace,case_id) SELECT workspace,case_id FROM case_receipts ORDER BY rowid;
-        CREATE TRIGGER append_local_receipt_seq AFTER INSERT ON case_receipts BEGIN
-          INSERT INTO local_receipt_sequence(workspace,case_id) VALUES(NEW.workspace,NEW.case_id); END;
-        CREATE TRIGGER preserve_local_receipt_seq_update BEFORE UPDATE ON local_receipt_sequence BEGIN SELECT RAISE(ABORT,'Immutable receipt sequence'); END;
-        CREATE TRIGGER preserve_local_receipt_seq_delete BEFORE DELETE ON local_receipt_sequence BEGIN SELECT RAISE(ABORT,'Immutable receipt sequence'); END;`);
-      db.exec(`CREATE TABLE IF NOT EXISTS receipt_coverages (
-        workspace TEXT NOT NULL,meet TEXT NOT NULL,id TEXT NOT NULL,principal TEXT NOT NULL,
-        record TEXT NOT NULL,registration TEXT NOT NULL,approval TEXT NOT NULL,recorded_at TEXT NOT NULL,
-        source_command BLOB NOT NULL, PRIMARY KEY(workspace,id)) STRICT;
-        CREATE INDEX IF NOT EXISTS receipt_coverage_reader ON receipt_coverages(workspace,meet,principal,id);
-        CREATE TRIGGER IF NOT EXISTS preserve_coverage_update BEFORE UPDATE ON receipt_coverages BEGIN SELECT RAISE(ABORT,'Immutable receipt coverage'); END;
-        CREATE TRIGGER IF NOT EXISTS preserve_coverage_delete BEFORE DELETE ON receipt_coverages BEGIN SELECT RAISE(ABORT,'Immutable receipt coverage'); END;`);
-      db.exec(`CREATE TABLE IF NOT EXISTS receipt_coverage_scopes (
-          seq INTEGER PRIMARY KEY, workspace TEXT NOT NULL, scope TEXT NOT NULL, id TEXT NOT NULL,
-          UNIQUE(workspace,id), FOREIGN KEY(workspace,id) REFERENCES receipt_coverages(workspace,id)) STRICT;
-          CREATE INDEX IF NOT EXISTS receipt_coverage_scope_order ON receipt_coverage_scopes(workspace,scope,seq);`);
-      const index = db.prepare('INSERT INTO receipt_coverage_scopes(workspace,scope,id) VALUES(?,?,?)');
-      const missing = db.prepare(`SELECT c.workspace,c.id,c.record FROM receipt_coverages c
-        WHERE NOT EXISTS (SELECT 1 FROM receipt_coverage_scopes s WHERE s.workspace=c.workspace AND s.id=c.id)
-        ORDER BY c.rowid`);
-      for (const row of missing.iterate())
-        index.run(row.workspace, receiptScopeKey(JSON.parse(row.record).scope), row.id);
-    }
     this.available = hasTable(db, 'receipt_coverages');
   }
 

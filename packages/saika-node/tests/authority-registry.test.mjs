@@ -7,6 +7,7 @@ import test from 'node:test';
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
 
 import { AuthorityRegistry } from '../src/authority-registry.mjs';
+import { migrateLedger } from '../src/ledger/schema.mjs';
 import { authorityPayloadDigest } from '../src/procedure-validation.mjs';
 import { BlobStore } from '../src/records/evidence/blob-store.mjs';
 import { resolvePublicationBasis } from '../src/rule-manifest.mjs';
@@ -20,6 +21,7 @@ function sample(operation) {
 function setup(t) {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
+  migrateLedger(db);
   const workspace = randomUUID(),
     meet = randomUUID(),
     authorityId = randomUUID();
