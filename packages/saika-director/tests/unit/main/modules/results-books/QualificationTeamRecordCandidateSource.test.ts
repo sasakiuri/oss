@@ -138,6 +138,40 @@ describe('QualificationTeamRecordCandidateSource', () => {
     expect(source.eligibleRecordResults(CHAMPIONSHIP_ID)).toEqual([]);
   });
 
+  it('lists the candidates of the championship events by sort order, then ID', async () => {
+    const { source } = setup();
+    const event = (id: string, name: string, sortOrder: number) =>
+      seedEvent(database!, {
+        id,
+        championship_id: CHAMPIONSHIP_ID,
+        name,
+        event_type: 'AR60',
+        round: 'Qualification',
+        sort_order: sortOrder,
+      });
+    event('22222222-2222-4222-8222-222222222223', 'Later ID, same order', 1);
+    event('22222222-2222-4222-8222-222222222220', 'Earlier ID, same order', 1);
+    event('22222222-2222-4222-8222-222222222221', 'First in order', 0);
+    seedChampionship(database!, { id: 'other', name: 'Other', date: '2026-09-01', venue: 'Range' });
+    seedEvent(database!, {
+      id: 'other-event',
+      championship_id: 'other',
+      name: 'Other championship',
+      event_type: 'AR60',
+      round: 'Qualification',
+      sort_order: 0,
+    });
+
+    expect(source.eligibleRecordResults(CHAMPIONSHIP_ID).map(({ eventId, eventName }) => [eventId, eventName])).toEqual(
+      [
+        ['22222222-2222-4222-8222-222222222221', 'First in order'],
+        ['22222222-2222-4222-8222-222222222220', 'Earlier ID, same order'],
+        [EVENT_ID, '10m Air Rifle Women'],
+        ['22222222-2222-4222-8222-222222222223', 'Later ID, same order'],
+      ],
+    );
+  });
+
   it('requires three distinct athlete identities in a Team candidate', async () => {
     const { source, team } = setup();
     team.members[2]!.participantId = team.members[0]!.participantId;
