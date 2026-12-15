@@ -81,7 +81,18 @@ export function verifyEntryReport({ order, edition, row, previous, venues }) {
 }
 
 // Both the accepted edition and its receipt are recorded in the caller's transaction.
-export function recordEntryApplication({ edition, row, decision, status, outbox, venues, read, save }) {
+export function recordEntryApplication({
+  edition,
+  row,
+  decision,
+  status,
+  outbox,
+  venues,
+  read,
+  save,
+  saveNext,
+  saveStatus,
+}) {
   const receipt = row.decisionApplication;
   const { decisionId } = decision;
   const order = entryOrder(decision, outbox, receipt.effectId);
@@ -104,14 +115,8 @@ export function recordEntryApplication({ edition, row, decision, status, outbox,
     .filter((i) => entryReceipts[i.effectId]?.status !== 'APPLIED')
     .map((i) => i.entryId);
   const state = pending.length < outbox.entryInputs.length ? 'PARTIALLY_APPLIED' : 'PENDING';
-  save('decision-outbox', decisionId, null, { ...outbox, entryReceipts, applicationState: state });
-  const next = String(BigInt(status.statusRevision) + 1n);
-  save('decision-status', decisionId, next, {
-    ...status,
-    statusRevision: next,
-    effectStatus: state,
-    pendingTargetIds: pending,
-  });
+  saveNext('decision-outbox', decisionId, { ...outbox, entryReceipts, applicationState: state });
+  saveStatus(status, { effectStatus: state, pendingTargetIds: pending });
 }
 
 export function confirmEntryApplications({
@@ -121,9 +126,9 @@ export function confirmEntryApplications({
   status,
   outbox,
   venueResults,
-  save,
+  saveNext,
+  saveStatus,
   recordActor,
-  db,
 }) {
   const { decisionId, proposal } = decision;
   check(cmd.operation === 'ConfirmDecisionApplication', 'VENUE_SUBMISSION_REQUIRED');
@@ -148,16 +153,6 @@ export function confirmEntryApplications({
     'APPLICATION_STATUS_STALE',
   );
   recordActor();
-  const head = db
-    .prepare(
-      "SELECT CAST(MAX(version) AS TEXT) AS n FROM procedure_records WHERE workspace=? AND kind='decision-outbox' AND id=?",
-    )
-    .get(cmd.workspaceId, decisionId);
-  save('decision-outbox', decisionId, BigInt(head.n) + 1n, {
-    ...outbox,
-    applicationState: 'APPLIED',
-    applicationReceiptIds: ids,
-  });
-  const next = String(BigInt(status.statusRevision) + 1n);
-  return save('decision-status', decisionId, next, { ...status, statusRevision: next, effectStatus: 'APPLIED' });
+  saveNext('decision-outbox', decisionId, { ...outbox, applicationState: 'APPLIED', applicationReceiptIds: ids });
+  return saveStatus(status, { effectStatus: 'APPLIED' });
 }

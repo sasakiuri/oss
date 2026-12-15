@@ -20,6 +20,8 @@ export function applyReconsideration({
   outbox,
   get,
   save,
+  saveNext,
+  saveStatus,
   reopen,
   verifyEvidence,
   recordActor,
@@ -94,7 +96,7 @@ export function applyReconsideration({
     for (const ref of receipt.evidenceRefs) verifyEvidence(ref);
     recordActor();
     reopen(basis);
-    save('decision-outbox', decisionId, 'next', { ...outbox, reconsiderationReceiptId: cmd.commandId });
+    saveNext('decision-outbox', decisionId, { ...outbox, reconsiderationReceiptId: cmd.commandId });
     return save('application-receipts', cmd.commandId, 1, receipt);
   }
   const receiptId = outbox.reconsiderationReceiptId;
@@ -115,15 +117,10 @@ export function applyReconsideration({
     'APPLICATION_STATUS_STALE',
   );
   recordActor();
-  save('decision-outbox', decisionId, 'next', {
+  saveNext('decision-outbox', decisionId, {
     ...outbox,
     applicationState: 'APPLIED',
     applicationReceiptIds: [receiptId],
   });
-  return save('decision-status', decisionId, BigInt(status.statusRevision) + 1n, {
-    ...status,
-    statusRevision: String(BigInt(status.statusRevision) + 1n),
-    effectStatus: 'APPLIED',
-    pendingTargetIds: [],
-  });
+  return saveStatus(status, { effectStatus: 'APPLIED', pendingTargetIds: [] });
 }
