@@ -30,10 +30,12 @@ export type CommandFields<Action extends MqttCommandAction> = Omit<z.input<Comma
  * only with the payload of that action.
  */
 export interface DirectorCommandPort {
-  /** Adds a new command identity to the fields and validates them with the action's schema. */
+  /**
+   * Adds a new command identity to the fields and validates the payload with the action's schema. The
+   * payload is sent as built, so the fields come in schema order and already normalized (trimmed texts):
+   * the bytes Lane receives are exactly what the schema accepts.
+   */
   command<Action extends MqttCommandAction>(action: Action, fields: CommandFields<Action>): MqttCommand<Action>;
-  /** The command identity and fields as built, without validation; prefer `command`. */
-  commandBase(fields: Record<string, unknown>): PublishCommandOptions['payload'];
   /** Sends a Lane command and waits for that Lane's acknowledgement. */
   publishLaneCommand<Action extends MqttCommandActionOf<'lane'>>(
     laneId: string,
@@ -71,11 +73,11 @@ export function createDirectorCommandPort(
     ...fields,
   });
   return {
-    command: (action, fields) =>
-      MQTT_COMMAND_SCHEMAS[MQTT_COMMAND_ACTIONS[action].schema].parse(commandBase(fields)) as MqttCommand<
-        typeof action
-      >,
-    commandBase,
+    command: <Action extends MqttCommandAction>(action: Action, fields: CommandFields<Action>) => {
+      const payload = commandBase(fields);
+      MQTT_COMMAND_SCHEMAS[MQTT_COMMAND_ACTIONS[action].schema].parse(payload);
+      return payload as MqttCommand<Action>;
+    },
     publishLaneCommand: (laneId, action, payload, onPublished) =>
       publishCommand({
         action,

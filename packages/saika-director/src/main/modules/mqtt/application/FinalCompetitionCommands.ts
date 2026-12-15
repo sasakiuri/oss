@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { FinalFiringContext, FinalFiringTransportInput } from '@/main/modules/final-recovery-firing';
-import { CancelMalfunctionFiringCommandSchema, type MqttCommandActionOf } from '@sasakiuri/saika-protocol/commands';
+import type { MqttCommandActionOf } from '@sasakiuri/saika-protocol/commands';
 import { MalfunctionFiringEvidenceSchema } from '@sasakiuri/saika-protocol/MalfunctionFiring';
 
 import { roundTypeOf, type CompetitionStateRegistry } from './CompetitionStateRegistry';
@@ -114,16 +114,12 @@ export class FinalCompetitionCommands {
       runId,
       iteration,
       timerStartAt: new Date(earliestStartMs).toISOString(),
-      ...(timing.type === 'GENERIC'
-        ? { timerDurationSeconds: timing.durationSeconds }
-        : {
-            timedTarget: {
-              programId: timing.programId,
-              participantExecution: timing.participantExecution,
-            },
-          }),
+      ...(timing.type === 'GENERIC' ? { timerDurationSeconds: timing.durationSeconds } : {}),
       shotsPerLane,
       targetLaneIds,
+      ...(timing.type === 'TIMED_TARGET'
+        ? { timedTarget: { programId: timing.programId, participantExecution: timing.participantExecution } }
+        : {}),
     });
     return this.commands.publishCompetitionCommand(competitionId, 'start-shoot-off', command, targetLaneIds);
   }
@@ -185,28 +181,24 @@ export class FinalCompetitionCommands {
     }
     const send = <Action extends MalfunctionFiringAction>(action: Action, command: MqttCommand<Action>) =>
       this.commands.publishCompetitionLaneCommand(competitionId, input.laneId, action, command);
-    let result: CommandExecutionResult;
-    if (input.operation === 'START') {
-      result = await send(
-        'start-malfunction-firing',
-        this.commands.command('start-malfunction-firing', { request: input.request }),
-      );
-    } else if (input.operation === 'READ') {
-      result = await send(
-        'read-malfunction-firing',
-        this.commands.command('read-malfunction-firing', { runId: input.request.runId }),
-      );
-    } else {
-      // Sent as built and only validated: the released payload lists runId before request, and parsing
-      // would emit them in schema order.
-      const cancel = this.commands.commandBase({
-        runId: input.request.runId,
-        request: input.request,
-        ...(input.reason ? { reason: input.reason } : {}),
-      });
-      CancelMalfunctionFiringCommandSchema.parse(cancel);
-      result = await send('cancel-malfunction-firing', cancel as MqttCommand<'cancel-malfunction-firing'>);
-    }
+    const { runId } = input.request;
+    const result =
+      input.operation === 'START'
+        ? await send(
+            'start-malfunction-firing',
+            this.commands.command('start-malfunction-firing', { request: input.request }),
+          )
+        : input.operation === 'READ'
+          ? await send('read-malfunction-firing', this.commands.command('read-malfunction-firing', { runId }))
+          : await send(
+              'cancel-malfunction-firing',
+              // The released cancellation lists runId before the request.
+              this.commands.command('cancel-malfunction-firing', {
+                runId,
+                request: input.request,
+                reason: input.reason ?? '',
+              }),
+            );
     const response = result.lanes.find((lane) => lane.laneId === input.laneId);
     if (!result.success || response?.status !== 'done')
       throw new Error(response?.error?.message ?? 'Final firing was not acknowledged; read or retry the same run');
