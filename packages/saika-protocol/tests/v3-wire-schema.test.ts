@@ -60,4 +60,55 @@ describe('v3 wire schema', () => {
     const headers = api.paths['/commands']!.post.parameters.filter((parameter) => parameter.in === 'header');
     expect(headers.map((header) => header.name)).toEqual(['If-Saika-Profile', 'If-Saika-Principal', 'If-Saika-Person']);
   });
+
+  it('declares the sealed segment fields of a run collection report', () => {
+    const api = yaml.load(readFileSync(new URL('../contracts/v3/openapi.yaml', import.meta.url), 'utf8')) as {
+      paths: Record<string, { get: { responses: { '200': { content: { 'application/json': { schema: object } } } } } }>;
+    };
+    const response = (path: string) =>
+      JSON.parse(
+        JSON.stringify(api.paths[path]!.get.responses['200'].content['application/json'].schema).replaceAll(
+          './wire.schema.json#',
+          schema.$id + '#',
+        ),
+      );
+    const id = '00000000-0000-4000-8000-000000000001';
+    const recoveryRequest = {
+      sealId: id,
+      segmentId: id,
+      streamId: id,
+      sourceInstanceId: id,
+      sourceGeneration: id,
+      state: 'RETRANSMISSION_REQUESTED',
+      missingRanges: [{ firstSeq: '2', finalSeq: '3' }],
+    };
+    expect(ajv.compile(response('/resources/ledger-outcomes/{id}/recovery-request'))(recoveryRequest)).toBe(true);
+    const segment = {
+      segmentId: id,
+      attemptId: id,
+      bindingId: id,
+      sourceInstanceId: id,
+      sourceGeneration: id,
+      streamId: id,
+      firstSeq: '1',
+      requirement: 'REQUIRED',
+      closureBasisAllowed: ['DEVICE_SEAL'],
+    };
+    const report = {
+      runId: id,
+      runState: 'PLANNED',
+      revision: '1',
+      caseId: id,
+      planId: id,
+      planDigest: 'sha256:' + 'a'.repeat(64),
+      sources: [{ segment, firstObserved: null, recoveryRequest }],
+      missingRequiredSegmentIds: [],
+      invalidRecords: 0,
+      unresolvedSealedSegmentIds: [id],
+      state: 'SEALED_SOURCE_RECONCILIATION_REQUIRED',
+    };
+    const collection = ajv.compile(response('/resources/runs/{id}/collection'));
+    expect(collection(report)).toBe(true);
+    expect(collection({ ...report, state: 'REQUIRED_SOURCES_RECONCILED' })).toBe(true);
+  });
 });
