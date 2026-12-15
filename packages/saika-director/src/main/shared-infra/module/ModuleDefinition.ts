@@ -33,7 +33,8 @@ import type { IFinalPlacementReviewRepository } from '@/main/modules/final-place
 import type { IFinalRecoveryRepository } from '@/main/modules/final-recoveries';
 import type { IRangeIncidentReportRepository } from '@/main/modules/incident-reports';
 import type { IIrregularShotCaseRepository } from '@/main/modules/irregular-shot-cases';
-import type { ILaneControlRepository, LaneTimerService } from '@/main/modules/lane-control';
+import type { ILaneControlRepository } from '@/main/modules/lane-control';
+import type { LaneTimerService } from '@/main/modules/lane-control/infra/LaneTimerService';
 import type { MalfunctionScoreApplicationService } from '@/main/modules/malfunction-score-applications';
 import type {
   ICompetitionShotJournal,
@@ -71,6 +72,7 @@ import type {
 } from '@/main/modules/scoring-decisions';
 import type { ITargetExaminationRepository, TargetExaminationService } from '@/main/modules/target-examinations';
 import type { IMixedTeamFinalResultRepository, TeamResultsService } from '@/main/modules/team-results';
+import type { SqliteTeamRosterRequests } from '@/main/modules/adjudication-cases/infra/SqliteTeamRosterRequests';
 import type { CommandBus } from '@/main/shared-infra/cqrs/CommandBus';
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 import type { TypedEventBus } from '@/main/shared-infra/events/TypedEventBus';
@@ -112,6 +114,7 @@ export interface ServiceRegistry {
   readonly finalResultRepository: IFinalResultRepository;
   readonly mixedTeamFinalResultRepository: IMixedTeamFinalResultRepository;
   readonly teamResultsService: TeamResultsService;
+  readonly teamRosterRequests: SqliteTeamRosterRequests;
   readonly estBackupRecordImportService: EstBackupRecordImportService;
   readonly estBackupSourceService: EstBackupSourceService;
   readonly estBackupResultCheckService: EstBackupResultCheckService;

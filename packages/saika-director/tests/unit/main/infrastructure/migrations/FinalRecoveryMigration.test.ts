@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { migration037AdjudicationCases } from '@/main/infrastructure/database/migrations/037_adjudication_cases';
 import { migration038FinalRecoveries } from '@/main/infrastructure/database/migrations/038_final_recoveries';
-import { FinalRecoveryService, SqliteFinalRecoveryRepository } from '@/main/modules/final-recoveries';
+import { FinalRecoveryService } from '@/main/modules/final-recoveries';
+import { SqliteFinalRecoveryRepository } from '@/main/modules/final-recoveries/infra/SqliteFinalRecoveryRepository';
 
 const caseId = '11111111-1111-4111-8111-111111111111';
 const linkId = '22222222-2222-4222-8222-222222222222';

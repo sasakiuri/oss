@@ -3,12 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { FinalRecoveryCase, FinalRecoveryEntry, type IFinalRecoveryRepository } from '@/main/modules/final-recoveries';
 import type { FinalFiringRecord, IFinalFiringRepository } from '@/main/modules/final-recovery-firing';
 import type { ScoreCorrectionBasis } from '@/main/modules/results';
-import {
-  CompositeScoreCorrectionCaseSource,
-  FinalFiringScoreCorrectionCaseSource,
-  ScoreCorrectionService,
-  SqliteScoreCorrectionRepository,
-} from '@/main/modules/score-corrections';
+import { ScoreCorrectionService } from '@/main/modules/score-corrections';
+import { CompositeScoreCorrectionCaseSource } from '@/main/modules/score-corrections/infra/CompositeScoreCorrectionCaseSource';
+import { FinalFiringScoreCorrectionCaseSource } from '@/main/modules/score-corrections/infra/FinalFiringScoreCorrectionCaseSource';
+import { SqliteScoreCorrectionRepository } from '@/main/modules/score-corrections/infra/SqliteScoreCorrectionRepository';
 import type { ScoreCorrectionRequest } from '@/main/modules/score-corrections/domain/ScoreCorrection';
 
 import { migratedDatabase } from '../../../../helpers/database';

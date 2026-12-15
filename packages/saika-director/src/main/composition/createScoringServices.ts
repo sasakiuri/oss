@@ -1,42 +1,33 @@
 // SPDX-License-Identifier: MIT
-import { SqliteEventRepository } from '@/main/modules/championship';
-import { SqliteFinalRecoveryRepository } from '@/main/modules/final-recoveries';
-import { SqliteFinalFiringRepository } from '@/main/modules/final-recovery-firing';
-import {
-  MalfunctionQualificationScoreOverlaySource,
-  MalfunctionScoreApplicationService,
-  ResultMalfunctionScoreTargetSource,
-  SqliteMalfunctionScoreApplicationRepository,
-} from '@/main/modules/malfunction-score-applications';
+import { SqliteEventRepository } from '@/main/modules/championship/infra/SqliteEventRepository';
+import { SqliteFinalRecoveryRepository } from '@/main/modules/final-recoveries/infra/SqliteFinalRecoveryRepository';
+import { SqliteFinalFiringRepository } from '@/main/modules/final-recovery-firing/infra/SqliteFinalFiringRepository';
+import { MalfunctionScoreApplicationService } from '@/main/modules/malfunction-score-applications';
+import { MalfunctionQualificationScoreOverlaySource } from '@/main/modules/malfunction-score-applications/infra/MalfunctionQualificationScoreOverlaySource';
+import { ResultMalfunctionScoreTargetSource } from '@/main/modules/malfunction-score-applications/infra/ResultMalfunctionScoreTargetSource';
+import { SqliteMalfunctionScoreApplicationRepository } from '@/main/modules/malfunction-score-applications/infra/SqliteMalfunctionScoreApplicationRepository';
 import {
   AppliedReviewCorrections,
   ObservationReviewService,
-  SqliteObservationReviewRepository,
   StoredReviewSubjects,
 } from '@/main/modules/observation-reviews';
+import { SqliteObservationReviewRepository } from '@/main/modules/observation-reviews/infra/SqliteObservationReviewRepository';
+import { SqliteMalfunctionScoreSheetRepository } from '@/main/modules/qualification-malfunctions/infra/SqliteMalfunctionScoreSheetRepository';
+import { SqliteQualificationMalfunctionRepository } from '@/main/modules/qualification-malfunctions/infra/SqliteQualificationMalfunctionRepository';
+import { FinalResultsReader, QualificationResultsReader, ScoringDecisionTargetResolver } from '@/main/modules/results';
+import { SqliteResultCompetitionScope } from '@/main/modules/results/infra/SqliteResultCompetitionScope';
+import { ScoreCorrectionService } from '@/main/modules/score-corrections';
+import { CompositeScoreCorrectionCaseSource } from '@/main/modules/score-corrections/infra/CompositeScoreCorrectionCaseSource';
 import {
-  SqliteMalfunctionScoreSheetRepository,
-  SqliteQualificationMalfunctionRepository,
-} from '@/main/modules/qualification-malfunctions';
-import {
-  FinalResultsReader,
-  QualificationResultsReader,
-  ScoringDecisionTargetResolver,
-  SqliteResultCompetitionScope,
-} from '@/main/modules/results';
-import {
-  CompositeScoreCorrectionCaseSource,
   ExaminationScoreCorrectionCaseSource,
-  FinalFiringScoreCorrectionCaseSource,
-  ScoreCorrectionService,
-  SqliteScoreCorrectionRepository,
   StoredScoreCorrectionTargetSource,
-} from '@/main/modules/score-corrections';
-import {
-  CompetitionTypeTeamTieBreakPolicyResolver,
-  SqliteFiledTeamEntries,
-  TeamResultsService,
-} from '@/main/modules/team-results';
+} from '@/main/modules/score-corrections/infra/StoredScoreCorrectionSources';
+import { FinalFiringScoreCorrectionCaseSource } from '@/main/modules/score-corrections/infra/FinalFiringScoreCorrectionCaseSource';
+import { SqliteScoreCorrectionRepository } from '@/main/modules/score-corrections/infra/SqliteScoreCorrectionRepository';
+import { TeamResultsService } from '@/main/modules/team-results';
+import { CompetitionTypeTeamTieBreakPolicyResolver } from '@/main/modules/team-results/infra/CompetitionTypeTeamTieBreakPolicyResolver';
+import { SqliteFiledTeamEntries } from '@/main/modules/team-results/infra/SqliteFiledTeamEntries';
+import { SqliteTeamRosterRequests } from '@/main/modules/adjudication-cases/infra/SqliteTeamRosterRequests';
 import type { ServiceRegistry } from '@/main/shared-infra/module/ModuleDefinition';
 
 import type { CompetitionServices } from './createCompetitionServices';
@@ -145,9 +136,10 @@ export function createScoringServices({
     finalResultRepository,
     competitionTypeRegistry,
   );
+  const filedTeamEntries = new SqliteFiledTeamEntries(database);
   const teamResultsService = new TeamResultsService(
     participantRepository,
-    new SqliteFiledTeamEntries(database),
+    filedTeamEntries,
     qualificationResultsReader,
     new CompetitionTypeTeamTieBreakPolicyResolver(queryBus, competitionTypeRegistry),
   );
@@ -160,5 +152,6 @@ export function createScoringServices({
     finalResultsReader,
     scoringDecisionTargetResolver,
     teamResultsService,
+    teamRosterRequests: new SqliteTeamRosterRequests(database, participantRepository, filedTeamEntries),
   };
 }

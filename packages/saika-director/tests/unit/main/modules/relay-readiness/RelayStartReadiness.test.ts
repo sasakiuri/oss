@@ -1,11 +1,9 @@
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import {
-  RelayReadinessService,
-  SqliteRelayReadinessRepository,
-  SqliteRelayStartSettingsRepository,
-} from '@/main/modules/relay-readiness';
+import { RelayReadinessService } from '@/main/modules/relay-readiness';
+import { SqliteRelayReadinessRepository } from '@/main/modules/relay-readiness/infra/SqliteRelayReadinessRepository';
+import { SqliteRelayStartSettingsRepository } from '@/main/modules/relay-readiness/infra/SqliteRelayStartSettingsRepository';
 import { CompetitionStartReadiness } from '@/main/shared-infra/operations/CompetitionStartReadiness';
 
 import { migratedDatabase } from '../../../../helpers/database';

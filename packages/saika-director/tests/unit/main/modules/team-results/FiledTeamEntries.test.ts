@@ -2,7 +2,7 @@
 import { expect, it } from 'vitest';
 import { allMigrations } from '@/main/infrastructure/database/migrations';
 import { MigrationRunner } from '@/main/infrastructure/database/migrations/MigrationRunner';
-import { SqliteFiledTeamEntries } from '@/main/modules/team-results';
+import { SqliteFiledTeamEntries } from '@/main/modules/team-results/infra/SqliteFiledTeamEntries';
 import { migratedDatabase, seedChampionship, seedEvent, seedParticipant } from '../../../../helpers/database';
 
 it('distinguishes the upgraded roster from first filing and keeps even an individual entry unassigned on re-filing', () => {

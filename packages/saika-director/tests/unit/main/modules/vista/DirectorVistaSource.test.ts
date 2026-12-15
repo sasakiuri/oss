@@ -6,29 +6,34 @@ import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { migration088VistaRankingScopes } from '@/main/infrastructure/database/migrations/088_vista_ranking_scopes';
-import { EventId, ParticipantId, SqliteParticipantRepository, GetEventByIdToken } from '@/main/modules/championship';
-import { SqliteFinalControlRepository, type IFinalControlRepository } from '@/main/modules/final-control';
-import { SqliteFinalOperationRepository } from '@/main/modules/final-operations';
-import { SqliteFinalPlacementReviewRepository } from '@/main/modules/final-placement-review';
-import { SqliteCompetitionShotJournal, type CompetitionShotObservation } from '@/main/modules/mqtt';
-import { ReserveLaneTransferService, SqliteReserveTransferRepository } from '@/main/modules/reserve-lane-transfers';
+import { EventId, ParticipantId, GetEventByIdToken } from '@/main/modules/championship';
+import { SqliteParticipantRepository } from '@/main/modules/championship/infra/SqliteParticipantRepository';
+import { type IFinalControlRepository } from '@/main/modules/final-control';
+import { SqliteFinalControlRepository } from '@/main/modules/final-control/infra/SqliteFinalControlRepository';
+import { SqliteFinalOperationRepository } from '@/main/modules/final-operations/infra/SqliteFinalOperationRepository';
+import { SqliteFinalPlacementReviewRepository } from '@/main/modules/final-placement-review/infra/SqliteFinalPlacementReviewRepository';
+import { type CompetitionShotObservation } from '@/main/modules/mqtt';
+import { SqliteCompetitionShotJournal } from '@/main/modules/mqtt/infra/SqliteCompetitionShotJournal';
+import { ReserveLaneTransferService } from '@/main/modules/reserve-lane-transfers';
+import { SqliteReserveTransferRepository } from '@/main/modules/reserve-lane-transfers/infra/SqliteReserveTransferRepository';
 import { ResultBoardSnapshotService } from '@/main/modules/result-publication';
 import {
-  SqliteFinalResultRepository,
   Result,
   ResultId,
-  SqliteResultRepository,
   QualificationResultsReader,
   FinalResultsReader,
   qualificationCorrectionBasis,
   finalCorrectionBasis,
 } from '@/main/modules/results';
+import { SqliteFinalResultRepository } from '@/main/modules/results/infra/SqliteFinalResultRepository';
+import { SqliteResultRepository } from '@/main/modules/results/infra/SqliteResultRepository';
 import { PublishMqttFinalResultsHandler } from '@/main/modules/results/application/commands/PublishMqttFinalResultsHandler';
 import { FinalResult } from '@/main/modules/results/domain/FinalResult';
 import { FinalResultId } from '@/main/modules/results/domain/FinalResultId';
-import { ScoreCorrectionService, SqliteScoreCorrectionRepository } from '@/main/modules/score-corrections';
+import { ScoreCorrectionService } from '@/main/modules/score-corrections';
+import { SqliteScoreCorrectionRepository } from '@/main/modules/score-corrections/infra/SqliteScoreCorrectionRepository';
 import type { ScoreCorrectionChange } from '@/main/modules/score-corrections/domain/ScoreCorrection';
-import { SqliteScoringDecisionRepository } from '@/main/modules/scoring-decisions';
+import { SqliteScoringDecisionRepository } from '@/main/modules/scoring-decisions/infra/SqliteScoringDecisionRepository';
 import { ScoringDecision } from '@/main/modules/scoring-decisions/domain/ScoringDecision';
 import { directorVistaDefinition, vistaDigest } from '@/main/modules/vista/application/directorVistaDefinition';
 import { DirectorVistaSource } from '@/main/modules/vista/application/DirectorVistaSource';

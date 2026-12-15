@@ -3,7 +3,8 @@ import { createHash } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { EstBackupSourceService, SqliteEstBackupSourceRepository } from '@/main/modules/est-backup-sources';
+import { EstBackupSourceService } from '@/main/modules/est-backup-sources';
+import { SqliteEstBackupSourceRepository } from '@/main/modules/est-backup-sources/infra/SqliteEstBackupSourceRepository';
 import {
   CanonicalCsvEstBackupRecordParser,
   EstBackupRecordImportService,

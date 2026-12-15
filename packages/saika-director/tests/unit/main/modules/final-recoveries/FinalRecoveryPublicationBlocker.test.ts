@@ -5,10 +5,10 @@ import {
   FinalRecoveryCase,
   FinalRecoveryEntry,
   FinalRecoveryPublicationBlocker,
-  SqliteFinalRecoveryRepository,
 } from '@/main/modules/final-recoveries';
+import { SqliteFinalRecoveryRepository } from '@/main/modules/final-recoveries/infra/SqliteFinalRecoveryRepository';
 
-import { SqliteResultCompetitionScope } from '@/main/modules/results';
+import { SqliteResultCompetitionScope } from '@/main/modules/results/infra/SqliteResultCompetitionScope';
 
 import { migratedDatabase } from '../../../../helpers/database';
 

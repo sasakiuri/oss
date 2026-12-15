@@ -45,7 +45,7 @@ process.on('unhandledRejection', (reason: unknown) => {
 });
 
 import { createApp, directorDatabasePath } from './composition/createContainer';
-import { applyPendingDatabaseRestoreSync } from './modules/operational-archives';
+import { applyPendingDatabaseRestoreSync } from './modules/operational-archives/infra/PendingDatabaseRestoreCoordinator';
 
 const appDir = dirname(fileURLToPath(import.meta.url));
 const preloadPath = join(appDir, '../preload/preload.mjs');

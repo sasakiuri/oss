@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ObservedEstComplaintSignalSource } from '@/main/modules/est-complaints';
+import { ObservedEstComplaintSignalSource } from '@/main/modules/est-complaints/infra/ObservedEstComplaintSignalSource';
 import type { MqttControlSnapshotDto } from '@/shared/ipc/contracts';
 
 const competitionId = '11111111-1111-4111-8111-111111111111';

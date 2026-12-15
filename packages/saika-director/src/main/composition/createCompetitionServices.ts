@@ -1,46 +1,35 @@
 // SPDX-License-Identifier: MIT
-import {
-  AthleteSanctionParticipantEligibilityReader,
-  AthleteSanctionResultClassificationSource,
-  AthleteSanctionService,
-  SqliteAthleteEntryReferenceSource,
-  SqliteAthleteSanctionRepository,
-} from '@/main/modules/athlete-sanctions';
-import {
-  SqliteEventSummaryReader,
-  SqliteFiringPointAssignmentRepository,
-  SqliteParticipantRepository,
-} from '@/main/modules/championship';
-import { SqliteFinalControlRepository } from '@/main/modules/final-control';
-import { SqliteFinalPlacementReviewRepository } from '@/main/modules/final-placement-review';
-import { SqliteFinalRecoveryRepository } from '@/main/modules/final-recoveries';
-import { SqliteRangeIncidentReportRepository } from '@/main/modules/incident-reports';
-import { SqliteIrregularShotCaseRepository } from '@/main/modules/irregular-shot-cases';
-import { SqliteLaneControlRepository } from '@/main/modules/lane-control';
-import { SqliteMixedTeamFinalControlRepository } from '@/main/modules/mixed-team-final-control';
-import {
-  SqliteCompetitionShotJournal,
-  SqliteFiringWindowJournal,
-  SqliteShotObservationEvidenceJournal,
-} from '@/main/modules/mqtt';
-import {
-  InterruptionCompetitionDataGuard,
-  SqliteRangeInterruptionRepository,
-} from '@/main/modules/range-interruptions';
-import { ReserveTransferDataGuard, SqliteReserveTransferRepository } from '@/main/modules/reserve-lane-transfers';
-import {
-  SqliteFinalResultDeclarationRepository,
-  SqliteResultPublicationRepository,
-} from '@/main/modules/result-publication';
-import { SqliteResultVerificationRepository } from '@/main/modules/result-verification';
-import { SqliteFinalResultRepository, SqliteResultRepository } from '@/main/modules/results';
-import { SqliteScoringDecisionRepository } from '@/main/modules/scoring-decisions';
-import {
-  EvidenceHoldCompetitionDataGuard,
-  SqliteTargetExaminationRepository,
-  TargetExaminationService,
-} from '@/main/modules/target-examinations';
-import { SqliteMixedTeamFinalResultRepository } from '@/main/modules/team-results';
+import { AthleteSanctionService } from '@/main/modules/athlete-sanctions';
+import { AthleteSanctionParticipantEligibilityReader } from '@/main/modules/athlete-sanctions/infra/AthleteSanctionParticipantEligibilityReader';
+import { AthleteSanctionResultClassificationSource } from '@/main/modules/athlete-sanctions/infra/AthleteSanctionResultClassificationSource';
+import { SqliteAthleteEntryReferenceSource } from '@/main/modules/athlete-sanctions/infra/SqliteAthleteEntryReferenceSource';
+import { SqliteAthleteSanctionRepository } from '@/main/modules/athlete-sanctions/infra/SqliteAthleteSanctionRepository';
+import { SqliteEventSummaryReader } from '@/main/modules/championship/infra/SqliteEventSummaryReader';
+import { SqliteFiringPointAssignmentRepository } from '@/main/modules/championship/infra/SqliteFiringPointAssignmentRepository';
+import { SqliteParticipantRepository } from '@/main/modules/championship/infra/SqliteParticipantRepository';
+import { SqliteFinalControlRepository } from '@/main/modules/final-control/infra/SqliteFinalControlRepository';
+import { SqliteFinalPlacementReviewRepository } from '@/main/modules/final-placement-review/infra/SqliteFinalPlacementReviewRepository';
+import { SqliteFinalRecoveryRepository } from '@/main/modules/final-recoveries/infra/SqliteFinalRecoveryRepository';
+import { SqliteRangeIncidentReportRepository } from '@/main/modules/incident-reports/infra/SqliteRangeIncidentReportRepository';
+import { SqliteIrregularShotCaseRepository } from '@/main/modules/irregular-shot-cases/infra/SqliteIrregularShotCaseRepository';
+import { SqliteLaneControlRepository } from '@/main/modules/lane-control/infra/SqliteLaneControlRepository';
+import { SqliteMixedTeamFinalControlRepository } from '@/main/modules/mixed-team-final-control/infra/SqliteMixedTeamFinalControlRepository';
+import { SqliteCompetitionShotJournal } from '@/main/modules/mqtt/infra/SqliteCompetitionShotJournal';
+import { SqliteFiringWindowJournal } from '@/main/modules/mqtt/infra/SqliteFiringWindowJournal';
+import { SqliteShotObservationEvidenceJournal } from '@/main/modules/mqtt/infra/SqliteShotObservationEvidenceJournal';
+import { InterruptionCompetitionDataGuard } from '@/main/modules/range-interruptions';
+import { SqliteRangeInterruptionRepository } from '@/main/modules/range-interruptions/infra/SqliteRangeInterruptionRepository';
+import { ReserveTransferDataGuard } from '@/main/modules/reserve-lane-transfers';
+import { SqliteReserveTransferRepository } from '@/main/modules/reserve-lane-transfers/infra/SqliteReserveTransferRepository';
+import { SqliteFinalResultDeclarationRepository } from '@/main/modules/result-publication/infra/SqliteFinalResultDeclarationRepository';
+import { SqliteResultPublicationRepository } from '@/main/modules/result-publication/infra/SqliteResultPublicationRepository';
+import { SqliteResultVerificationRepository } from '@/main/modules/result-verification/infra/SqliteResultVerificationRepository';
+import { SqliteFinalResultRepository } from '@/main/modules/results/infra/SqliteFinalResultRepository';
+import { SqliteResultRepository } from '@/main/modules/results/infra/SqliteResultRepository';
+import { SqliteScoringDecisionRepository } from '@/main/modules/scoring-decisions/infra/SqliteScoringDecisionRepository';
+import { EvidenceHoldCompetitionDataGuard, TargetExaminationService } from '@/main/modules/target-examinations';
+import { SqliteTargetExaminationRepository } from '@/main/modules/target-examinations/infra/SqliteTargetExaminationRepository';
+import { SqliteMixedTeamFinalResultRepository } from '@/main/modules/team-results/infra/SqliteMixedTeamFinalResultRepository';
 import type { ServiceRegistry } from '@/main/shared-infra/module/ModuleDefinition';
 import { CompositeCompetitionDataGuard } from '@/main/shared-infra/operations/CompositeCompetitionDataGuard';
 

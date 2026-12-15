@@ -2,11 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { EventId, Participant, ParticipantId, type ParticipantEntryStatus } from '@/main/modules/championship';
 import { ResultBoardSnapshotService } from '@/main/modules/result-publication';
-import {
-  QualificationResultVerificationSource,
-  ResultVerificationService,
-  ResultVerificationSourceRegistry,
-} from '@/main/modules/result-verification';
+import { ResultVerificationService, ResultVerificationSourceRegistry } from '@/main/modules/result-verification';
+import { QualificationResultVerificationSource } from '@/main/modules/result-verification/infra/QualificationResultVerificationSource';
 import type { ResultListApprovalEntry } from '@/main/modules/result-verification/domain/ResultListApprovalEntry';
 import type { ResultVerificationCheck } from '@/main/modules/result-verification/domain/ResultVerificationCheck';
 import { QualificationResultsReader, type ResultClassificationOverlay } from '@/main/modules/results';

@@ -1,13 +1,14 @@
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { ProtestCase, ProtestEntry, ProtestPublicationBlocker, SqliteProtestRepository } from '@/main/modules/protests';
+import { ProtestCase, ProtestEntry, ProtestPublicationBlocker } from '@/main/modules/protests';
+import { SqliteProtestRepository } from '@/main/modules/protests/infra/SqliteProtestRepository';
 import { GuardedResultPublicationReadiness } from '@/main/modules/result-publication/application/GuardedResultPublicationReadiness';
 import { OptionalResultPublicationBlocker } from '@/main/modules/result-publication/application/OptionalResultPublicationBlocker';
 import { ResultPublicationService } from '@/main/modules/result-publication/application/ResultPublicationService';
 import { SqliteResultPublicationRepository } from '@/main/modules/result-publication/infra/SqliteResultPublicationRepository';
 
-import { SqliteResultCompetitionScope } from '@/main/modules/results';
+import { SqliteResultCompetitionScope } from '@/main/modules/results/infra/SqliteResultCompetitionScope';
 
 import { migratedDatabase } from '../../../../helpers/database';
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { FinalEstBackupSubjectSource } from '@/main/modules/est-backup-verification';
+import { FinalEstBackupSubjectSource } from '@/main/modules/est-backup-verification/infra/FinalEstBackupSubjectSource';
 import type { ResultVerificationSourceSnapshot, VerifiableResult } from '@/main/modules/result-verification';
 
 function harness(mixed = false) {

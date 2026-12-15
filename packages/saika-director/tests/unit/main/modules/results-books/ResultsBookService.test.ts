@@ -8,9 +8,9 @@ import {
   type IResultsBookRecordCandidateSource,
   type IResultsBookResultSnapshotSource,
   ResultsBookService,
-  SqliteResultsBookRepository,
-  SqliteResultsBookSource,
 } from '@/main/modules/results-books';
+import { SqliteResultsBookRepository } from '@/main/modules/results-books/infra/SqliteResultsBookRepository';
+import { SqliteResultsBookSource } from '@/main/modules/results-books/infra/SqliteResultsBookSource';
 
 import type { ResultsBookExportResult } from '@/main/modules/results-books/application/IResultsBookDocumentExporter';
 import { allMigrations } from '@/main/infrastructure/database/migrations';

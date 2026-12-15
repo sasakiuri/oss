@@ -9,31 +9,27 @@ import {
 import type Database from 'better-sqlite3';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  EventId,
-  ParticipantId,
-  SqliteEventRepository,
-  SqliteParticipantRepository,
-} from '@/main/modules/championship';
-import {
-  MalfunctionScoreApplicationService,
-  SqliteMalfunctionScoreApplicationRepository,
-  ResultMalfunctionScoreTargetSource,
-  MalfunctionQualificationScoreOverlaySource,
-} from '@/main/modules/malfunction-score-applications';
+import { EventId, ParticipantId } from '@/main/modules/championship';
+import { SqliteEventRepository } from '@/main/modules/championship/infra/SqliteEventRepository';
+import { SqliteParticipantRepository } from '@/main/modules/championship/infra/SqliteParticipantRepository';
+import { MalfunctionScoreApplicationService } from '@/main/modules/malfunction-score-applications';
+import { SqliteMalfunctionScoreApplicationRepository } from '@/main/modules/malfunction-score-applications/infra/SqliteMalfunctionScoreApplicationRepository';
+import { ResultMalfunctionScoreTargetSource } from '@/main/modules/malfunction-score-applications/infra/ResultMalfunctionScoreTargetSource';
+import { MalfunctionQualificationScoreOverlaySource } from '@/main/modules/malfunction-score-applications/infra/MalfunctionQualificationScoreOverlaySource';
 import type { MalfunctionScoreApplicationRequest } from '@/main/modules/malfunction-score-applications/domain/MalfunctionScoreApplication';
-import { SqliteCompetitionEvidenceSource } from '@/main/modules/operational-archives';
+import { SqliteCompetitionEvidenceSource } from '@/main/modules/operational-archives/infra/SqliteCompetitionEvidenceSource';
 import {
   QualificationMalfunctionCase,
   QualificationMalfunctionEntry,
-  SqliteQualificationMalfunctionRepository,
-  SqliteMalfunctionScoreSheetRepository,
   qualificationMalfunctionStatus,
   type MalfunctionScoreSheetInput,
 } from '@/main/modules/qualification-malfunctions';
+import { SqliteQualificationMalfunctionRepository } from '@/main/modules/qualification-malfunctions/infra/SqliteQualificationMalfunctionRepository';
+import { SqliteMalfunctionScoreSheetRepository } from '@/main/modules/qualification-malfunctions/infra/SqliteMalfunctionScoreSheetRepository';
 import { MalfunctionScoreSheetService } from '@/main/modules/qualification-malfunctions/application/MalfunctionScoreSheetService';
-import { Result, ResultId, SqliteResultRepository, QualificationResultsReader } from '@/main/modules/results';
-import { SqliteScoringDecisionRepository } from '@/main/modules/scoring-decisions';
+import { Result, ResultId, QualificationResultsReader } from '@/main/modules/results';
+import { SqliteResultRepository } from '@/main/modules/results/infra/SqliteResultRepository';
+import { SqliteScoringDecisionRepository } from '@/main/modules/scoring-decisions/infra/SqliteScoringDecisionRepository';
 import { ScoringDecision } from '@/main/modules/scoring-decisions/domain/ScoringDecision';
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 import { CompetitionTypeRegistry, competitionTypeFromRulePack, IssfStandardStrategy } from '@/shared/competitionTypes';

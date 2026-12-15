@@ -18,4 +18,3 @@ export type {
   IFinalOperationRepository,
 } from './domain/IFinalOperationRepository';
 export { finalOperationsModule } from './finalOperations.module';
-export { SqliteFinalOperationRepository } from './infra/SqliteFinalOperationRepository';

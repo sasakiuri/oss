@@ -11,7 +11,7 @@ import { DatabaseManager } from '@/main/infrastructure/database/DatabaseManager'
 import { allMigrations } from '@/main/infrastructure/database/migrations';
 import { migration089EvidenceFileContents } from '@/main/infrastructure/database/migrations/089_evidence_file_contents';
 import { MigrationRunner } from '@/main/infrastructure/database/migrations/MigrationRunner';
-import { SqliteEvidenceFileStore } from '@/main/modules/evidence-files';
+import { SqliteEvidenceFileStore } from '@/main/modules/evidence-files/infra/SqliteEvidenceFileStore';
 
 import { latestMigrationVersion } from '../../../../helpers/database';
 

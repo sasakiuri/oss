@@ -2,13 +2,11 @@
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import {
-  AthleteSanctionParticipantEligibilityReader,
-  AthleteSanctionResultClassificationSource,
-  AthleteSanctionService,
-  SqliteAthleteEntryReferenceSource,
-  SqliteAthleteSanctionRepository,
-} from '@/main/modules/athlete-sanctions';
+import { AthleteSanctionService } from '@/main/modules/athlete-sanctions';
+import { AthleteSanctionParticipantEligibilityReader } from '@/main/modules/athlete-sanctions/infra/AthleteSanctionParticipantEligibilityReader';
+import { AthleteSanctionResultClassificationSource } from '@/main/modules/athlete-sanctions/infra/AthleteSanctionResultClassificationSource';
+import { SqliteAthleteEntryReferenceSource } from '@/main/modules/athlete-sanctions/infra/SqliteAthleteEntryReferenceSource';
+import { SqliteAthleteSanctionRepository } from '@/main/modules/athlete-sanctions/infra/SqliteAthleteSanctionRepository';
 
 import { allMigrations } from '@/main/infrastructure/database/migrations';
 import { MigrationRunner } from '@/main/infrastructure/database/migrations/MigrationRunner';

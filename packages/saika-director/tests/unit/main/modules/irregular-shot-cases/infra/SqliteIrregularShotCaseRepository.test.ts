@@ -2,12 +2,8 @@
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import {
-  IrregularShotCase,
-  IrregularShotCaseEntry,
-  IrregularShotEvidence,
-  SqliteIrregularShotCaseRepository,
-} from '@/main/modules/irregular-shot-cases';
+import { IrregularShotCase, IrregularShotCaseEntry, IrregularShotEvidence } from '@/main/modules/irregular-shot-cases';
+import { SqliteIrregularShotCaseRepository } from '@/main/modules/irregular-shot-cases/infra/SqliteIrregularShotCaseRepository';
 import type { CompetitionShotObservation } from '@/main/modules/mqtt';
 
 import { migratedDatabase, seedChampionship, seedEvent } from '../../../../../helpers/database';

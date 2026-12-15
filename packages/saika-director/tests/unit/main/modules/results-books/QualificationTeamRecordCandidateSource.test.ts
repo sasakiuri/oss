@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   type IResultsBookQualificationTeamSource,
   type IResultsBookResultSnapshotSource,
-  QualificationTeamRecordCandidateSource,
 } from '@/main/modules/results-books';
+import { QualificationTeamRecordCandidateSource } from '@/main/modules/results-books/infra/QualificationTeamRecordCandidateSource';
 
 import { migratedDatabase, seedChampionship, seedEvent } from '../../../../helpers/database';
 
