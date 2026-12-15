@@ -2305,7 +2305,10 @@ Run the package scripts from the repository root, for example
   `tests/support/node-harness.mjs`, which also provides the HTTPS client and office
   client enrollments. `meetingWorld` (`tests/support/meeting-world.mjs`) adds an
   appointed official, a routing policy, a procedure bundle and a confirmed rule
-  edition. Work directories are created under the repository's `.local/`, or under
+  edition. Procedure scenarios use `procedureOffice` (`tests/support/procedure-office.mjs`):
+  a `NodeStore` in the test process with principals built from grant terms, helpers to
+  adopt policies, file cases and run a decision from routing to closure, and refusals
+  reported as the HTTP status and problem code. Work directories are created under the repository's `.local/`, or under
   `SAIKA_TEST_WORKDIR` when it is set.
 
 ### Source layout
@@ -2333,6 +2336,34 @@ records through `app/`. Procedures read archived records only through
 readers do not import procedures. `.dependency-cruiser-known-violations.json` lists
 the dependencies that predate these rules; new code does not add to it. When a
 module moves, update the imports that name it instead of leaving a re-exporting file.
+
+### Procedure modules
+
+`src/records/procedures/deliberation.mjs` is the procedure store the roles registry
+calls for every procedure-official command and read. The other modules of that folder
+receive the store and use its ledger, collaborators, owner identity and clock:
+
+- `procedure-operations.mjs` has one entry per command: when it runs (after the shared
+  case checks for routing, disposition or a hearing), how a payload without a case ID
+  finds its case, and its handler. The roles registry lists the procedure official's
+  commands from it.
+- `procedure-functions.mjs` states for each procedure function the policy methods,
+  the appeal reviews and the reads it allows; `procedure-mandates.mjs` checks an
+  official's appointments against it and `procedure-context.mjs` builds the checked
+  context of a command or read.
+- `decision-effects.mjs` has one entry per decision effect for issuance (whether the
+  targets are still current), the outbox, application and closure. Drafting checks
+  the kinds in `proposals.mjs` in a fixed order, which decides the refusal a proposal
+  receives.
+- `src/records/cases/procedure-records.mjs` owns the procedure tables: record heads and
+  versions, the next version, the decision status, procedure commands and the case
+  revisions procedures add.
+
+To add a procedure command, add its protocol declaration, an entry in
+`procedure-operations.mjs` and, for a new procedure function, its rules in
+`procedure-functions.mjs`. To apply a new effect kind, add its entry to
+`decision-effects.mjs`, its owner binding to `records/authority/effect-owners.mjs`
+and its draft check to `proposals.mjs`.
 
 ### Ledger schema
 
