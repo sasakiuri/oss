@@ -23,7 +23,15 @@ export interface IOperatorAccessStore {
   appendAudit(entry: OperatorAuditEntry): void;
   audit(): OperatorAuditEntry[];
 }
-export type OperatorPermissionResolver = (invocation: IpcInvocation) => OperatorPermission;
+/** What a procedure requires from the calling window's operator session. */
+export type OperatorAccessRule =
+  /** Anyone may call it; the call is not audited. */
+  | { readonly signIn: 'NONE' }
+  /** While operator sign-in is required, the caller must be signed in with the permission or ADMIN. */
+  | { readonly signIn: 'WHEN_REQUIRED'; readonly permission: OperatorPermission }
+  /** The caller must be signed in with the permission or ADMIN, also while sign-in is not required. */
+  | { readonly signIn: 'ALWAYS'; readonly permission: OperatorPermission };
+export type OperatorAccessPolicy = (invocation: IpcInvocation) => OperatorAccessRule;
 const sessionDurationMs = 30 * 60 * 1000;
 // OWASP Password Storage Cheat Sheet: scrypt N >= 2^17, r = 8, p = 1.
 // https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#scrypt
@@ -35,7 +43,7 @@ export class OperatorAccessService implements IpcInvocationMiddleware {
   private readonly context = new AsyncLocalStorage<OperatorAccount | null>();
   constructor(
     private readonly store: IOperatorAccessStore,
-    private readonly permission: OperatorPermissionResolver,
+    private readonly access: OperatorAccessPolicy,
     private readonly now: () => number = Date.now,
     /** scrypt N; stored hashes verify only with the cost that created them. */
     private readonly hashCost = passwordHashCost,
@@ -141,21 +149,13 @@ export class OperatorAccessService implements IpcInvocationMiddleware {
     return this.status(senderId);
   }
   async invoke<T>(invocation: IpcInvocation, next: () => Promise<T>): Promise<T> {
-    const officeQuery =
-      (invocation.namespace === 'resultsBooks' && ['getWorkspace', 'reviewAward'].includes(invocation.operation)) ||
-      (invocation.namespace === 'resultPublication' && invocation.operation === 'getNoticeRegister');
-    // Public displays keep reading; the safety-stop path must remain available even when signed out.
-    if (
-      invocation.namespace === 'operatorAccess' ||
-      (invocation.kind === 'query' && !officeQuery) ||
-      (invocation.namespace === 'mqtt' && invocation.operation === 'activateSafetyStop')
-    )
-      return next();
+    const rule = this.access(invocation);
+    if (rule.signIn === 'NONE') return next();
     const actor = this.actor(invocation.senderId);
     const operation = `${invocation.namespace}.${invocation.operation}`;
     if (
-      this.store.enabled() &&
-      (!actor || (!actor.permissions.includes('ADMIN') && !actor.permissions.includes(this.permission(invocation))))
+      (rule.signIn === 'ALWAYS' || this.store.enabled()) &&
+      (!actor || (!actor.permissions.includes('ADMIN') && !actor.permissions.includes(rule.permission)))
     ) {
       this.audit(actor, operation, 'DENIED');
       throw new Error('Sign in with an operator account authorized for this operation');

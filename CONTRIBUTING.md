@@ -291,12 +291,14 @@ Common additions touch a fixed set of places:
   golden tests (`tests/topics.test.ts`, `tests/commands.test.ts`). On Lane, add the
   action's policy to the handler table for its topic scope.
 - **Director IPC contract**: export the contract from `src/shared/ipc/contracts`,
-  add it to `directorBridgeContracts`, and give its namespace a permission in
-  `DirectorOperatorPermissions.ts` and in the expected table of
-  `DirectorOperatorPermissions.test.ts`. Register its handlers with
-  `ipcRouter.register` in the owning module. The preload bridge and `ElectronAPI`
-  follow. A Lane contract is added to `laneBridgeContracts` the same way, without
-  a permission entry.
+  add it to `directorBridgeContracts`, and give its namespace an access rule in
+  `DirectorOperatorAccess.ts`: the permission, and by procedure name any
+  operation with another permission, a read that needs sign-in or a command
+  open while signed out. Review the change in `operator-access-rules.txt` and
+  refresh it by running `DirectorOperatorAccess.test.ts` with `vitest -u`.
+  Register its handlers with `ipcRouter.register` in the owning module. The
+  preload bridge and `ElectronAPI` follow. A Lane contract is added to
+  `laneBridgeContracts` the same way, without an access rule.
 - **Director migration**: add the next numbered file under
   `src/main/infrastructure/database/migrations/` and register it in `index.ts`. It
   may import only `./Migration`, Node.js built-ins by their `node:` specifier, `zod`,
