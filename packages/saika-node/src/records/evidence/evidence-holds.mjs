@@ -9,9 +9,10 @@ import { filedReceipt } from '../cases/case-receipts.mjs';
 const assigned = 'workspace=? AND meet=? AND case_id IN (SELECT value FROM json_each(?))';
 
 export class EvidenceHolds {
-  constructor(db, readOnly) {
+  constructor(db, readOnly, clock = () => Date.now()) {
     this.db = db;
     this.readOnly = readOnly;
+    this.clock = clock;
     this.available = hasTable(db, 'evidence_holds');
   }
 
@@ -80,7 +81,7 @@ export class EvidenceHolds {
       .get(workspaceId, meetId, caseId);
     if (!row) throw new ApiError(404, 'NOT_FOUND');
     const scope = JSON.parse(row.scope);
-    const now = Date.now();
+    const now = this.clock();
     const timestamp = new Date(now).toISOString();
     requireAppointment(this.db, actor, scope, operation, now, 'CUSTODIAN_MANDATE_REQUIRED');
     let approval = null;

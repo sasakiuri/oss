@@ -23,8 +23,9 @@ export class CaseStore {
   #insertReceipt;
   #readOwnedReceipt;
 
-  constructor(db, { readOnly = false } = {}) {
+  constructor(db, { readOnly = false, clock = () => Date.now() } = {}) {
     this.db = db;
+    this.clock = clock;
     // A version 1 ledger opened read-only may predate the recording clock.
     this.hasClockColumn = Boolean(
       db.prepare("SELECT 1 FROM pragma_table_info('case_receipts') WHERE name='recording_clock'").get(),
@@ -50,13 +51,20 @@ export class CaseStore {
           (workspace, case_id, receipt_digest, first_seen_at, incoming_receipt, source_command)
           VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (workspace, case_id, receipt_digest) DO NOTHING`,
         )
-        .run(workspace, caseId, receiptDigest, new Date().toISOString(), JSON.stringify(payload), sourceCommandBytes);
+        .run(
+          workspace,
+          caseId,
+          receiptDigest,
+          new Date(this.clock()).toISOString(),
+          JSON.stringify(payload),
+          sourceCommandBytes,
+        );
       throw new ApiError(409, 'CASE_RECEIPT_CONFLICT', undefined, { commitState: true });
     }
 
     checkRemandReceipt(this.db, workspace, payload);
     const beforeNs = String(process.hrtime.bigint());
-    const enteredAt = new Date().toISOString();
+    const enteredAt = new Date(this.clock()).toISOString();
     const sample = { clockEpoch: this.clockEpoch, beforeNs, afterNs: String(process.hrtime.bigint()) };
     const receiptNumber = randomUUID();
     const attribution = { enteredByPrincipalId: principalId, enteredByPersonId: principal.personId ?? null };

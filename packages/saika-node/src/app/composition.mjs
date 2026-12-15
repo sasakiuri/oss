@@ -29,22 +29,24 @@ import { VenueStore } from '../venue-sync/store.mjs';
  * @param {import('node:sqlite').DatabaseSync} db
  * @param {any} config The service configuration.
  * @param {boolean} readOnly
- * @param {{ commitDelivery: () => void }} receipts Commits a verified venue delivery together with the queued
- *   receipts.
+ * @param {{ commitDelivery: () => void, clock?: () => number }} options `commitDelivery` commits a verified venue
+ *   delivery together with the queued receipts; `clock` is the time every case, register and procedure store
+ *   records (default: Date.now).
  */
-export function composeStores(db, config, readOnly, { commitDelivery }) {
-  const meetCloseout = new MeetCloseout(db, { config });
-  const cases = new CaseStore(db, { readOnly });
+export function composeStores(db, config, readOnly, { commitDelivery, clock = () => Date.now() }) {
+  const meetCloseout = new MeetCloseout(db, { config, clock });
+  const cases = new CaseStore(db, { readOnly, clock });
   const blobs = new BlobStore(db, {
     readOnly,
+    clock,
     quotaBytes: config.blobQuotaBytes,
     ownerQuotaBytes: config.blobOwnerQuotaBytes,
   });
   const venueResults = new VenueResults(db, { blobs, config });
   const archivedInputs = new ArchivedResultInputs(db, venueResults, readOnly, config.archiveQuarantineLimits);
-  const coverage = new ReceiptCoverage(db, { blobs, config });
+  const coverage = new ReceiptCoverage(db, { blobs, config, clock });
   // Result candidates and certification review the filed cases.
-  const entries = new CaseEntries(db, { readOnly, cases, blobs });
+  const entries = new CaseEntries(db, { readOnly, cases, blobs, clock });
   const candidates = new ResultCandidates(db, {
     config,
     venueResults,
@@ -61,13 +63,13 @@ export function composeStores(db, config, readOnly, { commitDelivery }) {
     blobs,
     entries,
   });
-  const fees = new FeeRegister(db, { blobs, readOnly });
-  const meetings = new TechnicalMeetings(db, { blobs });
-  const scheduledRuns = new ScheduledRuns(db, { config, readOnly });
+  const fees = new FeeRegister(db, { blobs, readOnly, clock });
+  const meetings = new TechnicalMeetings(db, { blobs, clock });
+  const scheduledRuns = new ScheduledRuns(db, { config, readOnly, clock });
   const collectionSeals = new ArchivedCollectionSeals(db, { venueResults });
-  const scheduleProposals = new ScheduleProposals(db, { blobs });
+  const scheduleProposals = new ScheduleProposals(db, { blobs, clock });
   const authority = new AuthorityRegistry(db, { readOnly, blobs });
-  const reports = new OfficialsReports(db, { entries, blobs });
+  const reports = new OfficialsReports(db, { entries, blobs, clock });
   const deliberations = new DeliberationStore(db, {
     venueResults,
     exhibitionClocks: openExhibitionClocks(db, config, readOnly),
@@ -78,6 +80,7 @@ export function composeStores(db, config, readOnly, { commitDelivery }) {
     resolvePolicy: (workspace, meet, policyId) => authority.resolvePolicy(workspace, meet, policyId),
     ownerNodeId: config.nodeId,
     ownerEpoch: config.ownerEpoch,
+    clock,
   });
   const venue =
     !readOnly && config.venueSync ? new VenueStore(db, { config: config.venueSync, commitDelivery }) : undefined;

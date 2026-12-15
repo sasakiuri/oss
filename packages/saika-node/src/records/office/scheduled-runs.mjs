@@ -37,9 +37,10 @@ export function scheduledChanges(proposal) {
 }
 
 export class ScheduledRuns {
-  constructor(db, { config, readOnly = false }) {
+  constructor(db, { config, readOnly = false, clock = () => Date.now() }) {
     this.db = db;
     this.config = config;
+    this.clock = clock;
     this.hasPostponements = !readOnly || hasTable(db, 'scheduled_run_postponements');
     if (!readOnly) {
       for (const { scope, run, collectionPlan } of config.scheduledRuns ?? []) {
@@ -193,7 +194,7 @@ export class ScheduledRuns {
       actor,
       JSON.parse(row.scope),
       'ChangeRunLifecycle',
-      Date.now(),
+      this.clock(),
       'LIFECYCLE_AUTHORITY_REQUIRED',
     );
     if (actor.permission !== 'schedule-organizer' || mandate.role !== 'ORGANIZER')
@@ -277,7 +278,7 @@ export class ScheduledRuns {
       status: 'APPLIED',
       evidenceRefs: [],
     });
-    const now = new Date().toISOString(),
+    const now = new Date(this.clock()).toISOString(),
       caseId = decision.proposal.caseId;
     const recorded = { actor: actor.personId, at: now };
     recordProcedureCommand(this.db, actor.workspaceId, caseId, {

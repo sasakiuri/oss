@@ -17,13 +17,13 @@ function linked(condition) {
 }
 
 export class OfficialsReports {
-  constructor(db, { entries, blobs }) {
-    Object.assign(this, { db, entries, blobs });
+  constructor(db, { entries, blobs, clock = () => Date.now() }) {
+    Object.assign(this, { db, entries, blobs, clock });
     this.available = hasTable(db, 'officials_reports');
   }
 
   mandate(actor, scope, role, operation) {
-    const mandate = requireAppointment(this.db, actor, scope, operation, Date.now(), 'REPORT_MANDATE_REQUIRED');
+    const mandate = requireAppointment(this.db, actor, scope, operation, this.clock(), 'REPORT_MANDATE_REQUIRED');
     if (mandate.role !== role) throw new ApiError(403, 'REPORT_MANDATE_REQUIRED');
   }
 
@@ -164,7 +164,7 @@ export class OfficialsReports {
     const artifact = validateRecord('OfficialsReportDocument', {
       reportId,
       author,
-      generatedAt: new Date().toISOString(),
+      generatedAt: new Date(this.clock()).toISOString(),
       ...input,
     });
     const document = Buffer.from(JSON.stringify(artifact) + '\n');
@@ -235,7 +235,7 @@ export class OfficialsReports {
       recordedByPersonId: actor.personId,
       appointmentId: actor.appointmentId,
       appointmentGeneration: actor.appointmentGeneration,
-      recordedAt: new Date().toISOString(),
+      recordedAt: new Date(this.clock()).toISOString(),
     });
     this.db
       .prepare('INSERT INTO report_dispatches VALUES (?,?,?,?,?)')

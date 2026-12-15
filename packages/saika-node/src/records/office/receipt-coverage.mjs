@@ -44,10 +44,11 @@ function registers(config) {
 }
 
 export class ReceiptCoverage {
-  constructor(db, { blobs, config }) {
+  constructor(db, { blobs, config, clock = () => Date.now() }) {
     this.db = db;
     this.blobs = blobs;
     this.config = config;
+    this.clock = clock;
     this.registers = registers(config);
     this.available = hasTable(db, 'receipt_coverages');
   }
@@ -154,7 +155,7 @@ export class ReceiptCoverage {
     check(scope.meetId === actor.meetId, 'SCOPE_DENIED', 403);
     check(coverageDigest === digest(facts), 'COVERAGE_DIGEST_MISMATCH', 422);
     const ref = resourceRef('case-coverages', coverageId);
-    const now = Date.now(),
+    const now = this.clock(),
       approval = approvedAction(actor.workspaceId, actor, cmd.operation, digest(cmd.payload), now);
     const prior = this.row(actor, coverageId);
     if (prior) {

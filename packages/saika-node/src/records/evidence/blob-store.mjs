@@ -67,7 +67,7 @@ export class BlobStore {
     this.ownerQuotaBytes = ownerQuotaBytes;
     this.clock = clock;
     this.readOnly = readOnly;
-    this.holds = new EvidenceHolds(db, readOnly);
+    this.holds = new EvidenceHolds(db, readOnly, clock);
   }
 
   #write(operation) {
