@@ -404,7 +404,7 @@ export function replayRequest(db, bytes, session) {
 runCli(import.meta.url, async () => {
   const [action, dir, file] = process.argv.slice(2);
   if (!['import', 'submit', 'view', 'serve'].includes(action) || !dir)
-    throw new Error('Use import DIRECTORY ARCHIVE, submit DIRECTORY FILE or view DIRECTORY.');
+    throw new Error('Use import DIRECTORY ARCHIVE, submit DIRECTORY FILE, view DIRECTORY or serve DIRECTORY.');
   if (action === 'import') mkdirSync(dir, { mode: 0o700 });
   const session = { dir, bootId: randomUUID() };
   const path = localLedgerPath(join(dir, 'score-replay.sqlite'));
