@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: MIT
+// An official's appointments in a case's scope and the mandate they give for a procedure function.
+import { containsScope } from '../../procedure-validation.mjs';
+import { effectiveAppointment } from '../authority/delegations.mjs';
+
+import { readingFunctions } from './procedure-functions.mjs';
+
+const caseReaders = readingFunctions('case');
+const recordReaders = readingFunctions('records');
+
+export function officialAppointments(store, w, scope, id, generation = null) {
+  const rows = store.db
+    .prepare(
+      `SELECT record, EXISTS(SELECT 1 FROM authority_registry d WHERE d.workspace=a.workspace AND d.meet=a.meet
+      AND d.kind='delegations' AND json_extract(d.record,'$.delegateAppointmentId')=a.id) AS delegated
+      FROM authority_registry a WHERE workspace=? AND meet=? AND kind='appointments'
+    AND (? IS NULL OR id=?) AND version=COALESCE(?, (SELECT MAX(version) FROM authority_registry b WHERE b.workspace=a.workspace AND b.kind=a.kind AND b.id=a.id))`,
+    )
+    .all(w, scope.meetId, id ?? null, id ?? null, generation);
+  return rows.map(({ record, delegated }) => {
+    const a = JSON.parse(record);
+    return delegated && generation === null ? effectiveAppointment(store.db, w, a, scope, store.clock()) : a;
+  });
+}
+
+export function activeAppointment(store, record, scope) {
+  const now = store.clock();
+  return (
+    record &&
+    Date.parse(record.validFrom) <= now &&
+    now < Date.parse(record.validUntil) &&
+    (!record.endedAt || now < Date.parse(record.endedAt)) &&
+    containsScope(record.scope, scope)
+  );
+}
+
+export function mandated(store, w, person, scope, policy, operation) {
+  const valid = officialAppointments(store, w, scope).filter(
+    (a) => a.personId === person && activeAppointment(store, a, scope),
+  );
+  const caseRead = operation === 'ReadCase';
+  return valid.some((a) => {
+    if (
+      (caseRead || !operation || operation === 'RecordConsultation') &&
+      policy.requiredConsultationRoles.includes(a.role) &&
+      a.eligibleFunctions.includes('RecordConsultation')
+    )
+      return true;
+    if (!policy.authorityRoles.includes(a.role) || operation === 'RecordConsultation') return false;
+    if (caseRead && a.eligibleFunctions.some((f) => caseReaders.includes(f))) return true;
+    return operation && !caseRead
+      ? a.eligibleFunctions.includes(operation)
+      : a.eligibleFunctions.some((f) => recordReaders.includes(f));
+  });
+}
+
+export function individualMandates(store, w, actor, { current, policy }) {
+  if (
+    policy.minimumDistinctMembers !== 1 ||
+    policy.quorumRequired !== 1 ||
+    policy.approvalMethod === 'DOCUMENTED_EXTERNAL'
+  )
+    return [];
+  return officialAppointments(store, w, current.scope).filter(
+    (app) =>
+      app.personId === actor.personId &&
+      activeAppointment(store, app, current.scope) &&
+      app.eligibleFunctions.includes('IssueDecision') &&
+      policy.authorityRoles.includes(app.role) &&
+      policy.requiredSeats.every((seat) => seat.count === 1 && seat.role === app.role),
+  );
+}

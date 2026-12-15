@@ -4,15 +4,29 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { hasTable } from '../../ledger/ledger-transaction.mjs';
 import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs';
+import { resolveIssuedProcedure } from '../../rule-manifest.mjs';
 import { ApiError, resourceRef, validateRecord } from '../../wire.mjs';
 import { procedureRecord } from '../cases/procedure-records.mjs';
 import { scheduledChanges } from '../office/scheduled-runs.mjs';
 
+import { checkCaseEffect } from './appeal-jurisdiction.mjs';
 import { confirmEntryApplications } from './entry-decision-application.mjs';
 import { withdrawalBasisCurrent } from './filed-selection-withdrawal.mjs';
-import { officeCopyInspectionTime } from './office-copy-delivery.mjs';
+import { officeCopyInspectionTime, verifyOfficeCopyInspection } from './office-copy-delivery.mjs';
 import { checkOfficeHallRelease } from './office-hall-return.mjs';
 import { recordRosterDisposition } from './office-roster-ruling.mjs';
+import { paperStaySource, reconcilePaperStay, stayedEffects } from './paper-effect-stays.mjs';
+import {
+  changeCase,
+  recordCommand,
+  requireRecord,
+  saveNextRecord,
+  saveRecord,
+  saveStatusRecord,
+  unresolvedConflict,
+} from './procedure-case.mjs';
+import { procedureContext } from './procedure-context.mjs';
+import { applyReconsideration, reconsiderationSource } from './reconsideration.mjs';
 
 function requireValue(value, code, status = 409) {
   if (!value) throw new ApiError(status, code);
@@ -473,4 +487,143 @@ function manualOutcome(
   for (const ref of receipt.evidenceRefs) verifyEvidence(ref);
   recordActor();
   return save('application-receipts', cmd.commandId, 1, receipt);
+}
+
+export function applyDecision(store, w, actor, cmd, bytes) {
+  const rid = cmd.payload.decisionId ?? cmd.payload.receipt.decisionId;
+  const { caseId, value: decision } = requireRecord(store, w, 'decisions', rid);
+  requireValue(cmd.targetId === caseId || cmd.targetId === rid, 'COMMAND_TARGET_MISMATCH', 422);
+  const ctx = procedureContext(store, w, actor, caseId, cmd.operation);
+  const { current, manifest } = ctx;
+  let { policy, bundle } = ctx;
+  checkCaseEffect(store, w, ctx, decision.proposal);
+  requireValue(!unresolvedConflict(store, w, caseId, actor.personId), 'CONFLICT_REVIEW_REQUIRED');
+  const get = (kind, id) => {
+    const row = requireRecord(store, w, kind, id);
+    requireValue(row.caseId === caseId, 'NOT_FOUND', 404);
+    return row.value;
+  };
+  const currentManifestDigest = digest(manifest);
+  if (decision.recordOrigin === 'VERIFIED_EXTERNAL_FACT') {
+    const audit = get('external-verifications', decision.authority.externalVerificationId);
+    requireValue(
+      audit.decisionId === rid &&
+        audit.proposalDigest === decision.proposal.proposalDigest &&
+        audit.verifiedByPersonId === decision.recordedByPersonId &&
+        audit.reviewingPolicyId === policy.policyId &&
+        audit.reviewingPolicyRevision === policy.policyRevision &&
+        audit.reviewingManifestDigest === currentManifestDigest,
+      'EXTERNAL_AUTHORITY_STALE',
+    );
+    requireValue(
+      decision.proposal.effects.every((e) => policy.permittedEffectKinds.includes(e.kind)),
+      'EFFECT_UNAVAILABLE',
+    );
+    if (
+      decision.proposal.ruleManifestDigest !== currentManifestDigest ||
+      decision.authority.policyId !== policy.policyId
+    )
+      ({ policy, bundle } = resolveIssuedProcedure(store.db, w, actor.meetId, decision));
+  } else requireValue(decision.proposal.ruleManifestDigest === currentManifestDigest, 'ROUTING_STALE');
+  requireValue(
+    bundle.appealPolicies.find((p) => p.policyId === decision.proposal.appealPolicyId)?.automaticStay === 'NONE',
+    'AUTOMATIC_STAY_REVIEW_REQUIRED',
+  );
+  const now = new Date(store.clock()).toISOString();
+  if (cmd.payload.receipt?.officeCopyInspection)
+    verifyOfficeCopyInspection(store.db, store.blobs, w, actor, decision, cmd.payload.receipt, now);
+  if (decision.proposal.effects[0].kind === 'SET_STAY') {
+    const outbox = requireRecord(store, w, 'decision-outbox', rid);
+    const { source, original, sourceStatus, sourceOutbox, orders } = paperStaySource(
+      store,
+      w,
+      actor,
+      current,
+      decision.proposal,
+      Boolean(outbox.value.stayReceiptId),
+    );
+    return reconcilePaperStay({
+      cmd,
+      actor,
+      decision,
+      current,
+      sourceStatus,
+      orders,
+      status: get('decision-status', rid),
+      outbox: outbox.value,
+      get,
+      recordActor: () => recordCommand(store, w, caseId, actor, cmd.commandId, bytes),
+      verifyEvidence: (ref) => store.blobs.content(w, actor.principalId, ref.digest, current.scope),
+      save: (kind, id, rev, value) => saveRecord(store, w, caseId, kind, id, rev, value, actor),
+      saveNext: (kind, id, value) => saveNextRecord(store, w, caseId, kind, id, value, actor),
+      saveStatus: (value, changes) => saveStatusRecord(store, w, caseId, value, changes, actor),
+      changeSource: (active) => {
+        saveNextRecord(
+          store,
+          w,
+          source.caseId,
+          'decision-outbox',
+          original.decisionId,
+          { ...sourceOutbox.value, paperStayOrders: active },
+          actor,
+        );
+        saveStatusRecord(store, w, source.caseId, sourceStatus, { stayedEffectIds: stayedEffects(active) }, actor);
+      },
+    });
+  }
+  if (decision.proposal.effects[0].kind === 'AUTHORIZE_RECONSIDERATION') {
+    const { source, original, previousStatus } = reconsiderationSource(store, w, actor, current, decision.proposal, {
+      applied: true,
+    });
+    requireValue(!unresolvedConflict(store, w, source.caseId, actor.personId), 'CONFLICT_REVIEW_REQUIRED');
+    const outbox = requireRecord(store, w, 'decision-outbox', rid);
+    return applyReconsideration({
+      cmd,
+      actor,
+      decision,
+      current,
+      source,
+      original,
+      status: get('decision-status', rid),
+      outbox: outbox.value,
+      get,
+      save: (kind, id, rev, value) => saveRecord(store, w, caseId, kind, id, rev, value, actor),
+      saveNext: (kind, id, value) => saveNextRecord(store, w, caseId, kind, id, value, actor),
+      saveStatus: (value, changes) => saveStatusRecord(store, w, caseId, value, changes, actor),
+      recordActor: () => recordCommand(store, w, caseId, actor, cmd.commandId, bytes),
+      verifyEvidence: (ref) => store.blobs.content(w, actor.principalId, ref.digest, current.scope),
+      reopen: (basis) => {
+        saveStatusRecord(store, w, source.caseId, previousStatus, { reviewStatus: 'REVIEW_REQUIRED' }, actor);
+        changeCase(
+          store,
+          w,
+          source,
+          { lifecycle: 'ROUTED', closureRecord: undefined, reconsideration: basis },
+          { authorizationDecisionId: rid, receiptId: cmd.commandId, basis },
+        );
+      },
+    });
+  }
+  return applyDecisionEffects({
+    exhibitionClocks: store.exhibitionClocks,
+    venueResults: store.venueResults,
+    db: store.db,
+    cmd,
+    actor,
+    decision,
+    current,
+    policy,
+    status: get('decision-status', rid),
+    outbox: get('decision-outbox', rid),
+    ownerNodeId: store.ownerNodeId,
+    ownerEpoch: store.ownerEpoch,
+    get,
+    now,
+    save: (kind, id, version, body) => saveRecord(store, w, caseId, kind, id, version, body, actor),
+    saveNext: (kind, id, body) => saveNextRecord(store, w, caseId, kind, id, body, actor),
+    saveStatus: (value, changes) => saveStatusRecord(store, w, caseId, value, changes, actor),
+    change: (event, patch = {}) => changeCase(store, w, current, patch, event),
+    verifyEvidence: (ref) => store.blobs.content(w, actor.principalId, ref.digest, decision.proposal.scope),
+    recordActor: () => recordCommand(store, w, caseId, actor, cmd.commandId, bytes, now),
+  });
 }

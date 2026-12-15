@@ -1,0 +1,161 @@
+// SPDX-License-Identifier: MIT
+// The case side of the procedure store (deliberation.mjs): an official's assigned case, its procedure records and
+// the writes a procedure command makes. Each function takes the DeliberationStore as `store` and uses its ledger
+// (`db`), case entries, clock and case revision hook.
+import { isDeepStrictEqual } from 'node:util';
+
+import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs';
+import { ApiError } from '../../wire.mjs';
+import { filedReceipt } from '../cases/case-receipts.mjs';
+import {
+  appendCaseChange,
+  procedureRecord,
+  recordProcedureCommand,
+  saveDecisionStatus,
+  saveNextProcedureRecord,
+  saveProcedureRecord,
+} from '../cases/procedure-records.mjs';
+
+export function requireValue(condition, code, status = 409) {
+  if (!condition) throw new ApiError(status, code);
+}
+export function distinct(ids) {
+  return new Set(ids).size === ids.length;
+}
+export function sameIds(a, b) {
+  return distinct(a) && distinct(b) && isDeepStrictEqual([...a].sort(), [...b].sort());
+}
+export function hashRecord(record, field) {
+  const { [field]: _ignored, ...body } = record;
+  return digest(body);
+}
+export function hasDecisionBasis(proposal) {
+  return Boolean(
+    proposal.findings.trim() &&
+    proposal.reasoning.trim() &&
+    proposal.ruleRefs.length > 0 &&
+    proposal.ruleRefs.every((ref) => ref.edition.trim() && ref.clause.trim()),
+  );
+}
+export function requiresExternalClassification(current, proposal) {
+  return (
+    current.caseKind === 'CLASSIFICATION_REFERRAL' && proposal.effects.some((effect) => effect.kind !== 'REFERRAL_ONLY')
+  );
+}
+
+export function requireRecord(store, w, kind, id, revision = null) {
+  requireValue(store.available, 'NOT_FOUND', 404);
+  const row = procedureRecord(store.db, w, kind, id, revision);
+  requireValue(row, 'NOT_FOUND', 404);
+  return row;
+}
+
+export function assignedCase(store, w, actor, id) {
+  requireValue(
+    actor.permission === 'procedure-official' &&
+      actor.workspaceId === w &&
+      actor.personId &&
+      actor.caseIds?.includes(id),
+    'NOT_FOUND',
+    404,
+  );
+  const row = filedReceipt(store.db, w, id, { meetId: actor.meetId });
+  requireValue(row, 'NOT_FOUND', 404);
+  return { owner: row.owner, current: store.entries.project(w, JSON.parse(row.record)) };
+}
+
+export function currentRouting(store, w, caseId) {
+  return requireRecord(store, w, 'routing', caseId).value;
+}
+
+export function changeCase(store, w, current, patch, event) {
+  const record = appendCaseChange(store.db, w, current, patch, event);
+  store.onCaseRevision?.({
+    caseId: current.caseId,
+    receiptNumber: current.receiptNumber,
+    caseRevision: record.caseRevision,
+    caseDigest: record.caseDigest,
+  });
+}
+
+export function saveRecord(store, w, caseId, kind, id, version, body, actor, previousCaseId = caseId) {
+  return saveProcedureRecord(store.db, w, {
+    caseId,
+    kind,
+    id,
+    version,
+    record: body,
+    actor: actor.personId,
+    at: new Date(store.clock()).toISOString(),
+    previousCaseId,
+  });
+}
+
+export function saveNextRecord(store, w, caseId, kind, id, body, actor) {
+  return saveNextProcedureRecord(store.db, w, {
+    caseId,
+    kind,
+    id,
+    record: body,
+    actor: actor.personId,
+    at: new Date(store.clock()).toISOString(),
+  });
+}
+
+export function saveStatusRecord(store, w, caseId, status, changes, actor) {
+  return saveDecisionStatus(store.db, w, {
+    caseId,
+    status,
+    changes,
+    actor: actor.personId,
+    at: new Date(store.clock()).toISOString(),
+  });
+}
+
+export function unresolvedConflict(store, w, caseId, personId) {
+  return !!store.db
+    .prepare(
+      `SELECT 1 FROM procedure_records d WHERE d.workspace=? AND d.case_id=? AND d.kind='conflicts'
+    AND json_extract(d.record,'$.personId')=? AND NOT EXISTS (
+      SELECT 1 FROM procedure_records r WHERE r.workspace=d.workspace AND r.case_id=d.case_id AND r.kind='conflict-resolutions'
+      AND r.id=d.id AND json_extract(r.record,'$.outcome')='NOT_RECUSED') LIMIT 1`,
+    )
+    .get(w, caseId, personId);
+}
+
+export function meritsReady(store, w, current) {
+  if (!current.reconsideration) return !current.decisionHeadId;
+  const { authorizationDecisionId, previousDecisionId } = current.reconsideration;
+  const permit = requireRecord(store, w, 'decision-status', authorizationDecisionId).value;
+  return (
+    current.lifecycle === 'ROUTED' &&
+    current.decisionHeadId === previousDecisionId &&
+    !hasOpenAppeal(store, w, current.scope.meetId, previousDecisionId) &&
+    permit.effectStatus === 'APPLIED' &&
+    permit.currentHeadId === authorizationDecisionId &&
+    permit.reviewStatus === 'CURRENT' &&
+    !permit.stayedEffectIds.length
+  );
+}
+
+export function recordCommand(store, w, id, actor, commandId, bytes, at = new Date(store.clock()).toISOString()) {
+  recordProcedureCommand(store.db, w, id, {
+    commandId,
+    personId: actor.personId,
+    principalId: actor.principalId,
+    at,
+    bytes,
+  });
+}
+
+export function hasOpenAppeal(store, w, meetId, decisionId) {
+  return !!store.db
+    .prepare(
+      `
+        SELECT 1 FROM case_receipts r WHERE workspace=? AND meet_id=? AND json_extract(record,'$.appealedDecisionId')=?
+        AND COALESCE((SELECT json_extract(c.record,'$.closureRecord.closure') FROM procedure_case_changes c
+          WHERE c.workspace=r.workspace AND c.case_id=r.case_id ORDER BY c.revision DESC LIMIT 1),'OPEN')
+            NOT IN ('RESOLVED','INADMISSIBLE','WITHDRAWAL_ACCEPTED') LIMIT 1`,
+    )
+    .get(w, meetId, decisionId);
+}

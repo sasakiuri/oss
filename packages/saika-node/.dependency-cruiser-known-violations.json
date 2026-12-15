@@ -56,7 +56,7 @@
   },
   {
     "type": "dependency",
-    "from": "src/records/procedures/deliberation.mjs",
+    "from": "src/records/procedures/proposals.mjs",
     "to": "src/records/archive/archive-interval-accounting.mjs",
     "unresolvedTo": "../archive/archive-interval-accounting.mjs",
     "dependencyTypes": ["local", "import"],

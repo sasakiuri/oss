@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: MIT
+// Conflict declarations of appointed officials and their resolution.
+import { containsScope } from '../../procedure-validation.mjs';
+import { resourceRef } from '../../wire.mjs';
+
+import { changeCase, requireValue } from './procedure-case.mjs';
+import { activeAppointment, officialAppointments } from './procedure-mandates.mjs';
+
+/** RecordConflictDeclaration and ResolveConflictDeclaration. */
+export function conflictDeclaration(store, c) {
+  const { w, actor, x, op, commandId, id, ctx, save, get } = c;
+  const { current, policy } = ctx;
+  for (const ref of x.evidenceRefs) store.blobs.content(w, actor.principalId, ref.digest, current.scope);
+  if (op === 'RecordConflictDeclaration') {
+    const appointment = officialAppointments(store, w, current.scope, x.appointmentId)[0];
+    requireValue(appointment && containsScope(appointment.scope, current.scope), 'APPOINTMENT_MISSING');
+    requireValue(
+      appointment.personId === actor.personId ||
+        officialAppointments(store, w, current.scope).some(
+          (a) =>
+            a.role === 'CLERK' &&
+            a.personId === actor.personId &&
+            activeAppointment(store, a, current.scope) &&
+            a.eligibleFunctions.includes(op),
+        ),
+      'DECLARATION_MANDATE_REQUIRED',
+      403,
+    );
+    save('conflicts', commandId, 1, { ...x, personId: appointment.personId, generation: appointment.generation });
+  } else {
+    const declaration = get('conflicts', x.declarationId);
+    requireValue(
+      declaration.personId !== actor.personId && x.authorityPolicyId === policy.policyId && x.evidenceRefs.length,
+      'CONFLICT_RESOLUTION_DENIED',
+    );
+    save('conflict-resolutions', x.declarationId, 1, x);
+  }
+  changeCase(store, w, current, {}, { commandId, op, ...x });
+  return resourceRef('cases', id);
+}

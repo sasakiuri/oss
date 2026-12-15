@@ -4,6 +4,10 @@ import { ApiError } from '../../wire.mjs';
 import { draftArchivedSelection } from '../archive/archive-selection.mjs';
 import { procedureRecord } from '../cases/procedure-records.mjs';
 
+import { recordCommand, requireRecord, requireValue, saveRecord, unresolvedConflict } from './procedure-case.mjs';
+import { procedureContext } from './procedure-context.mjs';
+import { activeAppointment, officialAppointments } from './procedure-mandates.mjs';
+
 export function filedAdvancement(db, actor, decision, ruling, payload, appointment, confirmedAt) {
   const { publicationId, roundId, revisedListDigest } = ruling;
   const draft = draftArchivedSelection(db, actor, publicationId, roundId);
@@ -101,4 +105,37 @@ export function advancementState(db, workspace, record, status) {
   )
     return { ...record, status: 'REVIEW_REQUIRED' };
   return record;
+}
+
+/** ConfirmAdvancement: an appointed official confirms the advancement filed under a withdrawal ruling. */
+export function confirmAdvancement(store, w, actor, cmd, bytes) {
+  const { operation: op, payload: x, commandId } = cmd;
+  requireValue(cmd.targetId === x.advancementId, 'COMMAND_TARGET_MISMATCH', 422);
+  const { caseId, value: decision } = requireRecord(store, w, 'decisions', x.authorityDecisionId);
+  const { current, policy } = procedureContext(store, w, actor, caseId, op, decision.proposal.procedurePolicyId);
+  requireValue(current.decisionHeadId === decision.decisionId, 'DECISION_NOT_CURRENT');
+  requireValue(!unresolvedConflict(store, w, caseId, actor.personId), 'CONFLICT_REVIEW_REQUIRED');
+  requireValue(policy.selectionWithdrawalRule, 'ADVANCEMENT_APPROVAL_REQUIRED');
+  const mandates = officialAppointments(store, w, current.scope).filter(
+    (a) =>
+      a?.personId === actor.personId &&
+      activeAppointment(store, a, current.scope) &&
+      policy.authorityRoles.includes(a.role) &&
+      a.eligibleFunctions.includes(op),
+  );
+  requireValue(mandates.length === 1, 'SELECTION_APPOINTMENT_REQUIRED', 403);
+  const ruling = requireRecord(store, w, 'selection-withdrawals', decision.decisionId).value;
+  const { record, previousCaseId } = filedAdvancement(
+    store.db,
+    actor,
+    decision,
+    ruling,
+    x,
+    mandates[0],
+    new Date(store.clock()).toISOString(),
+  );
+  if (previousCaseId && previousCaseId !== caseId)
+    procedureContext(store, w, actor, previousCaseId, op, undefined, true);
+  recordCommand(store, w, caseId, actor, commandId, bytes);
+  return saveRecord(store, w, caseId, 'advancements', x.advancementId, record.revision, record, actor, previousCaseId);
 }
