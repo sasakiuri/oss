@@ -29,15 +29,15 @@ export class OperationalArchiveService {
     private readonly bundleBuilder: CompetitionEvidenceBundleBuilder,
     private readonly files: ArchiveFileGateway,
     private readonly backups: DatabaseBackupGateway,
+    private readonly attachments: ICompetitionEvidenceAttachmentSource,
     private readonly now: () => Date = () => new Date(),
-    private readonly attachments?: ICompetitionEvidenceAttachmentSource,
   ) {}
 
   async exportCompetitionEvidence(championshipId: string): Promise<EvidenceBundleReceiptDto> {
     const championship = this.evidenceSource.getChampionship(championshipId);
     if (!championship) throw new Error(`Championship ${championshipId} not found`);
     const sections = this.evidenceSource.collect(championshipId);
-    const extraSections = (await this.attachments?.collect(sections)) ?? [];
+    const extraSections = await this.attachments.collect(sections);
     const bundle = this.bundleBuilder.build(championship, [...sections, ...extraSections]);
     const destination = await this.files.chooseEvidenceDestination(
       `${safeFileStem(bundle.championship.name)}-evidence-${dateStamp(this.now())}.json`,

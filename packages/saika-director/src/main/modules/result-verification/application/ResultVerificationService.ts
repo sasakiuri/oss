@@ -1,4 +1,4 @@
-import { OfficialSigningPolicy, type IOfficialSigningPolicy } from '@/main/modules/official-signing';
+import type { IOfficialSigningPolicy } from '@/main/modules/official-signing';
 
 import type {
   AddVerificationCheckPayload,
@@ -22,7 +22,7 @@ export class ResultVerificationService {
   constructor(
     private readonly repository: IResultVerificationRepository,
     private readonly sources: IResultVerificationSourceResolver,
-    private readonly signing: IOfficialSigningPolicy = new OfficialSigningPolicy(),
+    private readonly signing: IOfficialSigningPolicy,
   ) {}
 
   async getStatus(eventId: string, resultScope: ResultScope = 'QUALIFICATION'): Promise<ResultVerificationStatusDto> {

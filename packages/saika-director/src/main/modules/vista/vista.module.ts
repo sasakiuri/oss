@@ -30,6 +30,7 @@ export const vistaModule = defineModule({
     'resultPublicationRepository',
     'resultPublicationReadiness',
     'resultPublicationPolicyResolver',
+    'officialSigningPolicy',
     'finalResultDeclarationService',
     'qualificationResultsReader',
     'finalResultsReader',
@@ -76,6 +77,7 @@ export const vistaModule = defineModule({
         ctx.resultPublicationRepository,
         ctx.resultPublicationReadiness,
         ctx.resultPublicationPolicyResolver,
+        ctx.officialSigningPolicy,
       ),
       ctx.finalResultDeclarationService,
     );

@@ -1,7 +1,10 @@
+import type { ICompetitionShotJournal } from '@/main/modules/mqtt';
 import { expect, it } from 'vitest';
 import type { IFiringWindowJournal, IShotObservationEvidenceJournal } from '@/main/modules/mqtt';
 import type { ShotObservationEvidencePayload } from '@sasakiuri/saika-protocol/Shots';
 import { StoredReviewSubjects } from '@/main/modules/observation-reviews/application/StoredReviewSubjects';
+
+const noShotReceipts = { findByCompetition: () => [] } as unknown as ICompetitionShotJournal;
 
 it('keeps each unscored outcome separate from detections and excludes recorded shots', () => {
   const evidence = {
@@ -36,7 +39,7 @@ it('keeps each unscored outcome separate from detections and excludes recorded s
       },
     ],
   } as unknown as IFiringWindowJournal;
-  const source = new StoredReviewSubjects(observations, windows, () => new Map());
+  const source = new StoredReviewSubjects(observations, windows, () => new Map(), noShotReceipts);
   expect(source.list('competition').map((item) => item.id)).toEqual(['observation:e1', 'window:window']);
   const before = source.list('competition')[0]!.revision;
   evidence.detail = 'Updated evidence';
@@ -68,6 +71,7 @@ it('holds completed returns with a missing or unassigned session after a change 
           ]),
         ],
       ]),
+    noShotReceipts,
   );
   expect(source.list('completed').map((subject) => subject.id)).toEqual([
     'observation:record-2',

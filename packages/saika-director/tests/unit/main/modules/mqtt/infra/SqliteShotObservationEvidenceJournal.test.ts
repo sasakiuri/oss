@@ -1,3 +1,4 @@
+import type { ICompetitionShotJournal } from '@/main/modules/mqtt';
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -13,6 +14,8 @@ import {
 } from '@sasakiuri/saika-protocol/Shots';
 
 import { migratedDatabase } from '../../../../../helpers/database';
+
+const noShotReceipts = { findByCompetition: () => [] } as unknown as ICompetitionShotJournal;
 
 const evidence: ShotObservationEvidencePayload = {
   evidenceVersion: 1,
@@ -79,12 +82,14 @@ describe('SqliteShotObservationEvidenceJournal', () => {
           findViolationsByCompetition: () => [],
         } as unknown as IFiringWindowJournal,
         () => new Map(),
+        noShotReceipts,
       );
       const service = new ObservationReviewService(
         source,
         new SqliteObservationReviewRepository(database),
         { issue: () => null },
         () => [extra.competition!.competitionId],
+        () => new Set(),
       );
       const blocker = new ObservationReviewPublicationBlocker(service);
       expect(await blocker.getIssues('event', scope)).toHaveLength(1);

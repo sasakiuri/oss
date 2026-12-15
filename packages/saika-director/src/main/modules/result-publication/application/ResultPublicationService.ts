@@ -2,7 +2,7 @@ import { sha256Json } from '@/main/domain/sha256Json';
 import { toPublicationSummary } from './ResultPublicationDto';
 import { DomainError, ErrorCatalog } from '@/shared/errors';
 import type { ResultScope } from '@/shared/ipc/contracts';
-import { OfficialSigningPolicy, type IOfficialSigningPolicy } from '../../official-signing';
+import type { IOfficialSigningPolicy } from '../../official-signing';
 import type {
   PublicationRow,
   PublishOfficialResultsPayload,
@@ -48,8 +48,8 @@ export class ResultPublicationService {
     private readonly repository: IResultPublicationRepository,
     private readonly readiness: IResultPublicationReadiness,
     private readonly policies: IResultPublicationPolicyResolver,
+    private readonly signing: IOfficialSigningPolicy,
     private readonly clock: PublicationClock = { now: () => new Date() },
-    private readonly signing: IOfficialSigningPolicy = new OfficialSigningPolicy(),
   ) {}
 
   async getStatus(eventId: string, resultScope: ResultScope): Promise<ResultPublicationView> {

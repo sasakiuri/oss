@@ -42,7 +42,6 @@ export function createEvidenceServices({
     new CompetitionEvidenceBundleBuilder(appVersion),
     archiveFileGateway,
     new SqliteDatabaseBackupGateway(database, dbPath, userDataPath, allMigrations.at(-1)?.version ?? 0),
-    undefined,
     new EvidenceFileArchiveSource(evidenceFileRepository, evidenceFileStore),
   );
 

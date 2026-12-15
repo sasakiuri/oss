@@ -9,6 +9,8 @@ import {
   type IAdjudicationCaseRepository,
 } from '@/main/modules/adjudication-cases';
 
+const noRosterRequests = { findByCaseIds: () => new Map() };
+
 const eventId = '11111111-1111-4111-8111-111111111111';
 const artifactId = '22222222-2222-4222-8222-222222222222';
 
@@ -43,7 +45,7 @@ class MemoryRepository implements IAdjudicationCaseRepository {
 describe('AdjudicationCaseService', () => {
   it('links and unlinks independent official artifacts without mutating them', () => {
     const repository = new MemoryRepository();
-    const service = new AdjudicationCaseService(repository);
+    const service = new AdjudicationCaseService(repository, noRosterRequests);
     let value = service.create({
       scopeType: 'EVENT',
       scopeId: eventId,
@@ -77,7 +79,7 @@ describe('AdjudicationCaseService', () => {
   });
 
   it('enforces an explicit resolution and reopening lifecycle while retaining notes', () => {
-    const service = new AdjudicationCaseService(new MemoryRepository());
+    const service = new AdjudicationCaseService(new MemoryRepository(), noRosterRequests);
     let value = service.create({
       scopeType: 'EVENT',
       scopeId: eventId,

@@ -186,7 +186,7 @@ function createFixture(options?: { eventType?: string; round?: string; competiti
     shots,
     reportRepository,
     decisionRepository,
-    options?.competitionTypes,
+    options?.competitionTypes ?? new CompetitionTypeRegistry(),
   );
   return { service, repository, reportRepository, decisionRepository, decisions, observations };
 }

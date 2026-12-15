@@ -16,6 +16,7 @@ import type { ResultsBookExportResult } from '@/main/modules/results-books/appli
 import { allMigrations } from '@/main/infrastructure/database/migrations';
 import { MigrationRunner } from '@/main/infrastructure/database/migrations/MigrationRunner';
 import { migratedDatabase } from '../../../../helpers/database';
+import { manualSigning } from '../../../../helpers/officialSigning';
 
 const CHAMPIONSHIP_ID = '11111111-1111-4111-8111-111111111111';
 const EVENT_ID = '22222222-2222-4222-8222-222222222222';
@@ -145,9 +146,10 @@ describe('ResultsBookService', () => {
       repository,
       new SqliteResultsBookSource(database, snapshots, additionalRecordCandidates),
       files,
-      () => new Date('2026-09-02T07:00:00.000Z'),
       documentExporter,
-      signing,
+      signing ?? manualSigning(),
+      () => undefined,
+      () => new Date('2026-09-02T07:00:00.000Z'),
     );
     return { service, repository, written, files, snapshotState, documentExporter };
   }
