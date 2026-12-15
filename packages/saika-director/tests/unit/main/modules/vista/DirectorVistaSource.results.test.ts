@@ -230,6 +230,7 @@ describe('Director Vista source', () => {
       { getSnapshot: vista.board },
       identity,
       () => vista.checkedAt,
+      async () => [],
     );
     expect(await vista.source.snapshot(`${competitionId}:relay`)).toEqual(retained);
   });

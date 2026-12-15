@@ -299,6 +299,7 @@ export function useDirectorVistaFixture() {
       { getSnapshot: board },
       identity,
       () => checkedAt,
+      async () => [],
     );
   });
   // After hooks run in reverse order: the saved rows are recorded before the outputs are pinned.
