@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
 // @ts-check
-import { createPublicKey, generateKeyPairSync, randomUUID, sign, verify } from 'node:crypto';
+import { createPublicKey, generateKeyPairSync, randomUUID } from 'node:crypto';
 import { readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 
 import { createLedgerSection } from '../ledger/schema.mjs';
+import { decodeSignature, encodeSignature, verifySignature } from '../records/evidence/signed-statement.mjs';
 import { validateRecord } from '../wire.mjs';
 
 export function encodedKey(key) {
@@ -71,7 +72,7 @@ export function openVenueAuthorityFence(db, config, local) {
         const st = statSync(file);
         if (!st.isFile() || st.size > 8192) return false;
         const permit = JSON.parse(readFileSync(file, 'utf8'));
-        permitted = verify(null, challenge, witness, Buffer.from(permit.signature, 'base64'));
+        permitted = verifySignature(challenge, witness, decodeSignature(permit.signature, 'base64', 'lenient'));
       } catch (error) {
         if (error.code !== 'ENOENT' && !(error instanceof SyntaxError || error instanceof TypeError)) throw error;
       }
@@ -80,7 +81,7 @@ export function openVenueAuthorityFence(db, config, local) {
     // Called after closing the ledger and before releasing its local writer lock.
     stopped() {
       permitted = false;
-      const signature = sign(null, fenceStatement('stopped', request), privateKey).toString('base64');
+      const signature = encodeSignature(fenceStatement('stopped', request), privateKey, 'base64');
       publish(database + '.authority-stopped.json', { request, signature });
     },
   };

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 // @ts-check
-import { verify } from 'node:crypto';
 
 import { canonicalWireValue as canonical } from '@sasakiuri/saika-protocol/v3/json';
 import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 
 import { verificationKey } from '../../venue-sync/venue-authority-fence.mjs';
 import { ApiError, validateRecord } from '../../wire.mjs';
+import { decodeSignature, verifySignature } from '../evidence/signed-statement.mjs';
 
 function requireCase(value) {
   if (!value) throw new ApiError(409, 'REPLAY_CASE_MISMATCH');
@@ -48,7 +48,7 @@ export function fileCaseReview(db, paper, key, payload) {
   requireCase(
     typeof signature === 'string' &&
       report &&
-      verify(null, canonical(report), verificationKey(key), Buffer.from(signature, 'base64')),
+      verifySignature(canonical(report), verificationKey(key), decodeSignature(signature, 'base64', 'lenient')),
   );
   const { entry, notice, planId } = report;
   validateRecord('ProcedureCase', entry);

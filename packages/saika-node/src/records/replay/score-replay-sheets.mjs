@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { randomUUID, verify } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -8,6 +8,7 @@ import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-dig
 
 import { verificationKey } from '../../venue-sync/venue-authority-fence.mjs';
 import { ApiError, validateRecord } from '../../wire.mjs';
+import { decodeSignature, verifySignature } from '../evidence/signed-statement.mjs';
 
 function check(value, code) {
   if (!value) throw new ApiError(409, code);
@@ -68,7 +69,11 @@ export function fileChange(db, archive, paper, command) {
     report &&
       report.planId === paper.planId &&
       typeof signature === 'string' &&
-      verify(null, canonical(report), verificationKey(archive.reviewerKey), Buffer.from(signature, 'base64')),
+      verifySignature(
+        canonical(report),
+        verificationKey(archive.reviewerKey),
+        decodeSignature(signature, 'base64', 'lenient'),
+      ),
     'REPLAY_CHANGE_MISMATCH',
   );
   const previous = changes(db, paper);

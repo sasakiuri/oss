@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MIT
 // @ts-check
-import { X509Certificate, createHash, createPrivateKey, createPublicKey, sign, verify } from 'node:crypto';
+import { X509Certificate, createHash, createPrivateKey, createPublicKey } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 
 import { canonicalWireValue as canonical, parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 
+import { decodeSignature, encodeSignature, verifySignature } from '../records/evidence/signed-statement.mjs';
 import { validateRecord } from '../wire.mjs';
 
 const bodyTypes = {
@@ -161,7 +162,7 @@ export function encodeFrame(config, peer, kind, body) {
     body,
   };
   const channel = topic(config.workspaceId, config.self.id, peer.id, kind);
-  const signature = sign(null, signatureBytes(channel, envelope), config.privateKey).toString('base64url');
+  const signature = encodeSignature(signatureBytes(channel, envelope), config.privateKey, 'base64url');
   return { channel, bytes: canonical({ ...envelope, signature }) };
 }
 
@@ -184,11 +185,8 @@ function decodeEnvelope(config, channel, frame) {
     throw new Error('Untrusted venue route');
   validateRecord('VenueSyncEnvelope', frame);
   const { signature, ...envelope } = frame;
-  const detached = Buffer.from(signature, 'base64url');
-  if (
-    detached.toString('base64url') !== signature ||
-    !verify(null, signatureBytes(channel, envelope), peer.publicKey, detached)
-  )
+  const detached = decodeSignature(signature, 'base64url', 'exact');
+  if (!verifySignature(signatureBytes(channel, envelope), peer.publicKey, detached))
     throw new Error('Invalid venue signature');
   validateRecord(bodyTypes[frame.kind], frame.body);
   if (frame.kind === 'record' || frame.kind === 'notice') {

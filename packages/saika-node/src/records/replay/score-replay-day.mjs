@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: MIT
-import { verify } from 'node:crypto';
 import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -8,6 +7,7 @@ import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-dig
 
 import { verificationKey } from '../../venue-sync/venue-authority-fence.mjs';
 import { ApiError, validateRecord } from '../../wire.mjs';
+import { decodeSignature, verifySignature } from '../evidence/signed-statement.mjs';
 
 function requireDay(value) {
   if (!value) throw new ApiError(409, 'REPLAY_DAY_MISMATCH');
@@ -83,7 +83,11 @@ export function reviewDay(db, archive, paper, cell, command, session) {
   requireDay(
     review &&
       typeof signature === 'string' &&
-      verify(null, canonical(review), verificationKey(archive.reviewerKey), Buffer.from(signature, 'base64')),
+      verifySignature(
+        canonical(review),
+        verificationKey(archive.reviewerKey),
+        decodeSignature(signature, 'base64', 'lenient'),
+      ),
   );
   const result = checkDayReview(paper, review);
   const { payload } = command;
