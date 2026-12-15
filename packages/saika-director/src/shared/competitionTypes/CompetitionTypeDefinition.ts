@@ -54,7 +54,9 @@ export interface StageDefinition {
   readonly sightingTimedTargetProgramId?: string;
 }
 
-export type RoundType = 'Elimination' | 'Qualification' | 'Final' | 'Individual';
+/** ISSF round types. */
+export const ROUND_TYPES = ['Elimination', 'Qualification', 'Final', 'Individual'] as const;
+export type RoundType = (typeof ROUND_TYPES)[number];
 
 export interface RoundDefinition {
   readonly name: RoundType;

@@ -1,5 +1,5 @@
 import type { EventTransformer, SendRendererEvent } from '@/main/shared-infra/ipc/EventForwardingRule';
-import type { LaneControlIpcPayload } from '@/shared/types/LaneControlIpcPayload';
+import type { LaneState } from '@/shared/ipc/contracts';
 
 import type { LaneControlUpdated } from '../domain/events';
 
@@ -9,11 +9,11 @@ const MAX_SEQ = 0xffffffff;
 
 /** Sends a Lane's full state once, then only the changed fields with a per-Lane sequence number. */
 export class LaneControlUpdatedTransformer implements EventTransformer<'LaneControlUpdated'> {
-  private diffCalculator = new DiffCalculator<LaneControlIpcPayload>();
+  private diffCalculator = new DiffCalculator<LaneState>();
   private seqMap = new Map<string, number>();
 
   forward(e: LaneControlUpdated, send: SendRendererEvent): void {
-    const current = this.extractPayload(e);
+    const { type: _type, timestamp: _timestamp, laneId: _laneId, ...current } = e;
     const { isInitial, patch } = this.diffCalculator.calculateDiff(e.laneId, current);
 
     if (isInitial) {
@@ -34,34 +34,6 @@ export class LaneControlUpdatedTransformer implements EventTransformer<'LaneCont
   cleanup(): void {
     this.diffCalculator.clearAll();
     this.seqMap.clear();
-  }
-
-  private extractPayload(event: LaneControlIpcPayload): LaneControlIpcPayload {
-    return {
-      channel: event.channel,
-      playerName: event.playerName,
-      affiliation: event.affiliation,
-      participantId: event.participantId,
-      relayNumber: event.relayNumber,
-      phase: event.phase,
-      remainingTime: event.remainingTime,
-      shotNumber: event.shotNumber,
-      lastScore: event.lastScore,
-      lastShotTime: event.lastShotTime,
-      seriesScores: event.seriesScores,
-      totalScore: event.totalScore,
-      recentShots: event.recentShots,
-      matchShots: event.matchShots,
-      stageIndex: event.stageIndex,
-      seriesIndex: event.seriesIndex,
-      roundType: event.roundType,
-      unifiedPhase: event.unifiedPhase,
-      stageName: event.stageName,
-      stage1Total: event.stage1Total,
-      stage2Total: event.stage2Total,
-      eliminated: event.eliminated,
-      eliminationRank: event.eliminationRank,
-    };
   }
 
   private getNextSequenceNumber(laneId: string): number {
