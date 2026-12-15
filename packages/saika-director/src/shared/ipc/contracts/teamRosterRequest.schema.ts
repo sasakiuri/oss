@@ -79,3 +79,7 @@ export const filedRosterRuling = readsWire<v3.FiledRosterRulingReceipt>()(
   }),
 );
 export type FiledRosterRuling = z.infer<typeof filedRosterRuling>;
+
+/** Whether a ruling is the current, confirmed approval of a prospective roster change. */
+export const isCurrentProspectiveApproval = (ruling: Pick<FiledRosterRuling, 'state' | 'disposition'>) =>
+  ruling.state === 'CURRENT' && ruling.disposition === 'APPROVE_PROSPECTIVE_CHANGE';
