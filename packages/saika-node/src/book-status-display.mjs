@@ -7,8 +7,8 @@ import { WebSocketServer } from 'ws';
 
 import { runCli } from './app/cli.mjs';
 import { BookStatusView } from './client/book-status-view.mjs';
-import { readBookStatusEdition, readCertifiedAttemptRegister } from './publication-source.mjs';
 import { publicationChecks } from './publication-status.mjs';
+import { readBookStatusEdition, readCertifiedAttemptRegister } from './records/results/director-publication-source.mjs';
 import { validateRecord } from './wire.mjs';
 
 const page = new URL('../deploy/book-status.html', import.meta.url);

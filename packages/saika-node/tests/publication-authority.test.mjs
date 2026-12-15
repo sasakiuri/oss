@@ -9,7 +9,7 @@ import test from 'node:test';
 
 import { openOfficeClient } from '../src/client/office-client.mjs';
 import { startNode } from '../src/main.mjs';
-import { registerPublicationSource } from '../src/publication-source.mjs';
+import { registerPublicationSource } from '../src/records/results/director-publication-source.mjs';
 
 import { certificates } from './support/certificates.mjs';
 import { workDirectory } from './support/work-dir.mjs';

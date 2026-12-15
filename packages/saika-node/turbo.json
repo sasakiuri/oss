@@ -1,0 +1,11 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "test": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/saika-director/tests/unit/main/infrastructure/database/migrated-schema.txt"
+      ]
+    }
+  }
+}
