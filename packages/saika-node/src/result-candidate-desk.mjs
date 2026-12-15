@@ -8,7 +8,7 @@ import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { readAction, runCli } from './app/cli.mjs';
 import { checkEnrollment, openOfficeClient, readLocalRecord } from './client/office-client.mjs';
-import { measureOriginal, uploadOriginal } from './client/office-upload.mjs';
+import { attachOriginal } from './client/office-upload.mjs';
 import { authorityPayloadDigest, resultIssueFormats } from './procedure-validation.mjs';
 import { readCommand, validateRecord } from './wire.mjs';
 
@@ -126,9 +126,7 @@ export async function resultCandidateDesk(action, options) {
       statementDigest = 'sha256:' + createHash('sha256').update(bytes).digest('hex');
       refs = statement.verifierAttestations.flatMap((a) => a.evidenceRefs);
     }
-    const file = await open(options.file, constants.O_RDONLY | constants.O_NONBLOCK);
-    try {
-      const source = await measureOriginal(file);
+    return attachOriginal(client, options.file, cmd, scope, (source) => {
       const isStatement = statementDigest === source.expectedDigest;
       if (!isStatement && !refs.some((r) => r.digest === source.expectedDigest))
         throw new Error(
@@ -136,20 +134,12 @@ export async function resultCandidateDesk(action, options) {
             ? 'The original is not listed in the authority statement.'
             : 'The original is not listed in the posting evidence.',
         );
-      await uploadOriginal(
-        client,
-        file,
-        source,
-        cmd,
-        scope,
-        isStatement ? format.mediaType : 'application/octet-stream',
-        cmd.commandId + '/' + source.expectedDigest,
-        isStatement ? cmd.payload.authorityEvidenceId : undefined,
-      );
-      return action === 'attach' ? { ...source, authorityEvidenceId: cmd.payload.authorityEvidenceId } : source;
-    } finally {
-      await file.close();
-    }
+      return {
+        mediaType: isStatement ? format.mediaType : 'application/octet-stream',
+        uploadId: isStatement ? cmd.payload.authorityEvidenceId : undefined,
+        result: action === 'attach' ? { ...source, authorityEvidenceId: cmd.payload.authorityEvidenceId } : source,
+      };
+    });
   }
   if (
     caps.mode !== 'ACTIVE' ||

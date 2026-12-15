@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: MIT
-import { constants } from 'node:fs';
-import { open } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
 
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { readAction, runCli } from './app/cli.mjs';
 import { checkEnrollment, openOfficeClient, readLocalRecord } from './client/office-client.mjs';
-import { measureOriginal, uploadOriginal } from './client/office-upload.mjs';
+import { attachOriginal } from './client/office-upload.mjs';
 import { authorityPayloadDigest } from './procedure-validation.mjs';
-import { readCommand, validateRecord } from './wire.mjs';
+import { readCommand, validateRecord, wireRecordLimit } from './wire.mjs';
 
 async function compareEntry(client, submissionId, entryId) {
   const read = async (id) => {
@@ -175,18 +173,15 @@ export async function venueResultsDesk(action, options) {
       !caps.supportedCommands.includes('CompleteBlobUpload')
     )
       throw new Error('An evidence enrollment for this meet is required.');
-    const file = await open(options.file, constants.O_RDONLY | constants.O_NONBLOCK);
-    try {
-      const source = await measureOriginal(file);
+    return attachOriginal(client, options.file, cmd, scope, (source) => {
       if (action === 'attach-source-index') {
         const listed = cmd.payload.evidenceRefs.some(
           (ref) => ref.kind === 'DOCUMENT' && ref.digest === source.expectedDigest,
         );
-        if (!listed || Number(source.expectedSize) > 262144)
+        if (!listed || Number(source.expectedSize) > wireRecordLimit)
           throw new Error('List this archived record index as a document in the import command.');
         const mediaType = 'application/vnd.saika.archived-record-index+json';
-        await uploadOriginal(client, file, source, cmd, scope, mediaType, cmd.commandId + '/' + source.expectedDigest);
-        return { digest: source.expectedDigest, sizeBytes: source.expectedSize, mediaType };
+        return { mediaType, result: { digest: source.expectedDigest, sizeBytes: source.expectedSize, mediaType } };
       }
       if (action === 'attach-source') {
         const { sourceArtifactDigest, recordManifestDigest, scopeReview } = cmd.payload;
@@ -199,18 +194,14 @@ export async function venueResultsDesk(action, options) {
             : hash === scopeReview?.documentDigest
               ? 'application/json'
               : 'application/octet-stream';
-        await uploadOriginal(client, file, source, cmd, scope, mediaType, cmd.commandId + '/' + hash);
-        return { digest: hash, sizeBytes: source.expectedSize, mediaType };
+        return { mediaType, result: { digest: hash, sizeBytes: source.expectedSize, mediaType } };
       }
       const artifact = cmd.payload.manifest.artifactRefs.find(
         (a) => a.digest === source.expectedDigest && a.sizeBytes === source.expectedSize,
       );
       if (!artifact) throw new Error('The original does not match a reviewed artifact digest and size.');
-      await uploadOriginal(client, file, source, cmd, scope, artifact.mediaType, cmd.commandId + '/' + artifact.digest);
-      return artifact;
-    } finally {
-      await file.close();
-    }
+      return { mediaType: artifact.mediaType, result: artifact };
+    });
   }
   if (action === 'forward') {
     const owner = await openOfficeClient(options['owner-enrollment']);

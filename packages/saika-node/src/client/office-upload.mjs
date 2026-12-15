@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // @ts-check
 import { createHash } from 'node:crypto';
+import { constants } from 'node:fs';
+import { open } from 'node:fs/promises';
 
 import { validateRecord } from '../wire.mjs';
 
@@ -98,5 +100,28 @@ export async function uploadOriginal(
   if (session.state !== 'VERIFIED') {
     await upload('CompleteBlobUpload', {});
     if (check(await get()).state !== 'VERIFIED') throw new Error('Original verification is incomplete.');
+  }
+}
+
+/**
+ * Measures the local original `filename` and uploads it for the reviewed command `cmd` in `scope` once
+ * `classify(source)` accepts it. `classify` throws the desk's own refusal, or returns the media type, the upload ID
+ * when the command names one, and the desk's `result` (by default the measured source), which this returns.
+ * @param {any} client
+ * @param {string} filename
+ * @param {any} cmd
+ * @param {any} scope
+ * @param {(source: { expectedDigest: string, expectedSize: string }) => { mediaType: string, uploadId?: string, result?: any }} classify
+ */
+export async function attachOriginal(client, filename, cmd, scope, classify) {
+  const file = await open(filename, constants.O_RDONLY | constants.O_NONBLOCK);
+  try {
+    const source = await measureOriginal(file);
+    const { mediaType, uploadId, result = source } = classify(source);
+    const stepKey = cmd.commandId + '/' + source.expectedDigest;
+    await uploadOriginal(client, file, source, cmd, scope, mediaType, stepKey, uploadId);
+    return result;
+  } finally {
+    await file.close();
   }
 }
