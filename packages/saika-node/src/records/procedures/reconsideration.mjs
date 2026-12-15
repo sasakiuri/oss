@@ -2,8 +2,12 @@
 // @ts-check
 import { isDeepStrictEqual } from 'node:util';
 
-import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs';
+import { authorityPayloadDigest as digest, receiptScopeKey } from '../../procedure-validation.mjs';
+import { resolveIssuedProcedure } from '../../rule-manifest.mjs';
 import { ApiError, resourceRef, validateRecord } from '../../wire.mjs';
+
+import { hasDecisionClosure } from './case-disposition.mjs';
+import { assignedCase, hasOpenAppeal, requireRecord, requireValue } from './procedure-case.mjs';
 
 function check(value, code, status = 409) {
   if (!value) throw new ApiError(status, code);
@@ -123,4 +127,53 @@ export function applyReconsideration({
     applicationReceiptIds: [receiptId],
   });
   return saveStatus(status, { effectStatus: 'APPLIED', pendingTargetIds: [] });
+}
+
+export function reconsiderationSource(store, w, actor, current, proposal, { applied = false } = {}) {
+  const [effect] = proposal.effects;
+  const target = effect.target;
+  requireValue(
+    current.caseKind === 'RECONSIDERATION' &&
+      proposal.effects.length === 1 &&
+      effect.kind === 'AUTHORIZE_RECONSIDERATION' &&
+      target.targetKind === 'PROCEDURE' &&
+      target.targetId !== current.caseId &&
+      target.ownerNodeId === store.ownerNodeId &&
+      target.ownerEpoch === store.ownerEpoch,
+    'RECONSIDERATION_TARGET_MISMATCH',
+  );
+  const { current: source } = assignedCase(store, w, actor, target.targetId);
+  const previous = requireRecord(store, w, 'decisions', effect.payload.decisionId);
+  const original = previous.value;
+  requireValue(
+    previous.caseId === source.caseId &&
+      original.decisionId === source.decisionHeadId &&
+      original.recordOrigin === 'NATIVE_ISSUANCE' &&
+      original.proposal.effects.every((e) => ['MANUAL_OUTCOME_ONLY', 'SET_ENTRY_STATUS'].includes(e.kind)) &&
+      isDeepStrictEqual(source.scope, proposal.scope) &&
+      effect.payload.permittedScopeDigest === receiptScopeKey(source.scope) &&
+      !hasOpenAppeal(store, w, actor.meetId, original.decisionId),
+    'RECONSIDERATION_SOURCE_MISMATCH',
+  );
+  const { bundle, manifest } = resolveIssuedProcedure(store.db, w, actor.meetId, original);
+  const remedy = bundle.appealPolicies.find((p) => p.policyId === original.proposal.appealPolicyId);
+  requireValue(
+    remedy?.reconsiderationAuthorityPolicyId === proposal.procedurePolicyId &&
+      proposal.ruleManifestDigest === digest(manifest) &&
+      remedy.automaticStay === 'NONE',
+    'RECONSIDERATION_AUTHORITY_REQUIRED',
+  );
+  const previousStatus = requireRecord(store, w, 'decision-status', original.decisionId).value;
+  requireValue(
+    previousStatus.currentHeadId === original.decisionId &&
+      !previousStatus.stayedEffectIds.length &&
+      (applied && source.reconsideration
+        ? previousStatus.reviewStatus === 'REVIEW_REQUIRED'
+        : previousStatus.reviewStatus === 'CURRENT' &&
+          !source.reconsideration &&
+          source.caseRevision === target.expectedRevision &&
+          (source.lifecycle === 'DECIDED' || hasDecisionClosure(source))),
+    'TARGET_REVISION_STALE',
+  );
+  return { source, original, previousStatus };
 }

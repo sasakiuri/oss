@@ -10,6 +10,7 @@
 // - available: which of these operations its current assignment offers;
 // - resources: the resource kinds it can list and read.
 import { effectOwnerBindings } from '../records/authority/effect-owners.mjs';
+import { procedureOperations } from '../records/procedures/procedure-operations.mjs';
 import { ApiError, resourceRef, validateRecord } from '../wire.mjs';
 
 /**
@@ -488,31 +489,7 @@ export const roles = Object.freeze({
     terms: officialGrantTerms,
     personBound: true,
     localApprovals: true,
-    commands: Object.fromEntries(
-      [
-        'ConfirmAdvancement',
-        'RecordConflictDeclaration',
-        'ResolveConflictDeclaration',
-        'RecordConsultation',
-        'RecordDecisionNotice',
-        'RecordDecisionApplication',
-        'ConfirmDecisionApplication',
-        'RouteCase',
-        'LinkCases',
-        'ReferToExternalAuthority',
-        'CloseProcedureCase',
-        'FreezeCaseRecord',
-        'ConstitutePanel',
-        'ReplacePanelMember',
-        'DraftDecision',
-        'OpenDeliberation',
-        'RecordBallot',
-        'CloseBallot',
-        'RecordCastingVote',
-        'IssueDecision',
-        'VerifyExternalDecision',
-      ].map((operation) => [operation, deliberate]),
-    ),
+    commands: Object.fromEntries(Object.keys(procedureOperations).map((operation) => [operation, deliberate])),
     // Issuing and applying decisions needs this Node's owner identity. Recording an application also needs a
     // binding to this Node and epoch for at least one owned effect kind.
     available(app, principal, operations) {

@@ -3,8 +3,19 @@
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 
+import { requireAppointment } from '../../authority-registry.mjs';
 import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs';
 import { ApiError, resourceRef } from '../../wire.mjs';
+import { filedReceipt } from '../cases/case-receipts.mjs';
+
+import {
+  requireRecord,
+  requireValue,
+  saveNextRecord,
+  saveRecord,
+  saveStatusRecord,
+  unresolvedConflict,
+} from './procedure-case.mjs';
 
 function check(value, code) {
   if (!value) throw new ApiError(409, code);
@@ -155,4 +166,124 @@ export function confirmEntryApplications({
   recordActor();
   saveNext('decision-outbox', decisionId, { ...outbox, applicationState: 'APPLIED', applicationReceiptIds: ids });
   return saveStatus(status, { effectStatus: 'APPLIED' });
+}
+
+export function entryContext(store, actor, decisionId, entryId) {
+  const w = actor.workspaceId;
+  const { caseId, value: decision } = requireRecord(store, w, 'decisions', decisionId);
+  const outbox = requireRecord(store, w, 'decision-outbox', decision.decisionId);
+  const status = requireRecord(store, w, 'decision-status', decision.decisionId).value;
+  const source = filedReceipt(store.db, w, caseId);
+  const current = store.entries.project(w, JSON.parse(source.record));
+  const { proposal } = decision;
+  requireValue(
+    outbox.value.entryInputs?.some(
+      (input) =>
+        input.entryId === entryId &&
+        input.scopeId === actor.scopeId &&
+        input.venueId === actor.venueId &&
+        isDeepStrictEqual(input.resultOwner, actor.resultOwner),
+    ),
+    'NOT_FOUND',
+    404,
+  );
+  const { policy, bundle, manifest } = store.resolvePolicy(w, actor.meetId, proposal.procedurePolicyId);
+  requireValue(
+    decision.statusAtRecord === 'ISSUED' &&
+      decision.recordOrigin === 'NATIVE_ISSUANCE' &&
+      current.lifecycle === 'DECIDED' &&
+      current.admissibility === 'ADMISSIBLE' &&
+      current.decisionHeadId === decision.decisionId &&
+      current.caseRevision === String(BigInt(proposal.expectedCaseRevision) + 1n) &&
+      status.reviewStatus === 'CURRENT' &&
+      status.currentHeadId === decision.decisionId &&
+      !status.stayedEffectIds.length &&
+      !unresolvedConflict(store, w, caseId, actor.personId) &&
+      digest(manifest) === proposal.ruleManifestDigest &&
+      policy.permittedEffectKinds.includes('SET_ENTRY_STATUS') &&
+      bundle.appealPolicies.some((p) => p.policyId === proposal.appealPolicyId && p.automaticStay === 'NONE'),
+    'DECISION_NOT_CURRENT',
+  );
+  requireAppointment(
+    store.db,
+    actor,
+    store.venueResults.plans.get(actor.scopeId).scope,
+    'RecordDecisionApplication',
+    store.clock(),
+    'TARGET_OWNER_MANDATE_REQUIRED',
+  );
+  return { caseId, decision, outbox, status };
+}
+
+export function signedEntryOrder(store, actor, decisionId, entryId) {
+  const keys = store.venueResults.config.venueRecordKeys;
+  requireValue(
+    keys && actor.permission === 'venue-result-submitter' && store.venueResults.assigned(actor, actor.scopeId),
+    'NOT_FOUND',
+    404,
+  );
+  const { decision, outbox } = entryContext(store, actor, decisionId, entryId);
+  const input = outbox.value.entryInputs.find((i) => i.entryId === entryId);
+  const applied = outbox.value.entryReceipts[input.effectId];
+  const baseline = applied?.status === 'APPLIED' ? applied : input;
+  requireValue(
+    store.venueResults.matchesEntry(input, baseline.resultRevisionId, baseline.submissionId),
+    'TARGET_REVISION_STALE',
+  );
+  return signEntryOrder(store, actor, decision, outbox.value, input.effectId);
+}
+
+export function signEntryOrder(store, actor, decision, outbox, effectId) {
+  const priorDecisions = [];
+  let revision = decision;
+  while (revision.supersedesDecisionId) {
+    const prior = requireRecord(store, actor.workspaceId, 'decisions', revision.supersedesDecisionId).value;
+    requireValue(
+      prior.proposal.caseId === decision.proposal.caseId &&
+        BigInt(prior.decisionRevision) + 1n === BigInt(revision.decisionRevision),
+      'ENTRY_ORDER_LINEAGE_INVALID',
+    );
+    priorDecisions.push({ decisionId: prior.decisionId, proposalDigest: prior.proposal.proposalDigest });
+    revision = prior;
+  }
+  requireValue(revision.decisionRevision === '1', 'ENTRY_ORDER_LINEAGE_INVALID');
+  return store.venueResults.config.venueRecordKeys.issue({
+    ...(priorDecisions.length > 0 && { priorDecisions: priorDecisions.reverse() }),
+    workspaceId: actor.workspaceId,
+    meetId: actor.meetId,
+    ...entryOrder(decision, outbox, effectId),
+  });
+}
+
+export function recordEntryApplications(store, edition, entries, actor) {
+  for (const row of entries.values()) {
+    const receipt = row.decisionApplication;
+    if (row.issuedOrder && !receipt) throw new ApiError(422, 'APPLICATION_RECEIPT_REQUIRED');
+    if (!receipt) continue;
+    const w = edition.workspaceId;
+    if (row.issuedOrder && store.venueResults.config.venueRecordKeys?.isLocal(edition.resultOwner)) {
+      store.venueResults.applyIssuedOrder(edition, row, actor);
+      continue;
+    }
+    const { caseId, decision, outbox, status } = entryContext(store, actor, receipt.decisionId, row.entryId);
+    if (store.venueResults.config.venueRecordKeys?.requiresOwner(edition.resultOwner)) {
+      requireValue(
+        row.issuedOrder &&
+          isDeepStrictEqual(row.issuedOrder, signEntryOrder(store, actor, decision, outbox.value, receipt.effectId)),
+        'ENTRY_ORDER_MISMATCH',
+      );
+    } else requireValue(!row.issuedOrder, 'UNREGISTERED_ENTRY_ORDER');
+    recordEntryApplication({
+      edition,
+      row,
+      decision,
+      status,
+      outbox: outbox.value,
+      venues: store.venueResults,
+      read: (kind, id) => requireRecord(store, w, kind, id).value,
+      save: (kind, id, version, value) => saveRecord(store, w, caseId, kind, id, version, value, actor),
+      saveNext: (kind, id, value) => saveNextRecord(store, w, caseId, kind, id, value, actor),
+      saveStatus: (value, changes) => saveStatusRecord(store, w, caseId, value, changes, actor),
+    });
+  }
 }

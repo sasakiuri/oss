@@ -2,8 +2,11 @@
 // @ts-check
 import { isDeepStrictEqual } from 'node:util';
 
-import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs';
+import { authorityPayloadDigest as digest, containsScope } from '../../procedure-validation.mjs';
+import { resolveIssuedProcedure } from '../../rule-manifest.mjs';
 import { ApiError, resourceRef, validateRecord } from '../../wire.mjs';
+
+import { assignedCase, requireRecord, requireValue, unresolvedConflict } from './procedure-case.mjs';
 
 function check(condition, code, status = 409) {
   if (!condition) throw new ApiError(status, code);
@@ -125,4 +128,79 @@ export function reconcilePaperStay({
   recordActor();
   saveNext('decision-outbox', decisionId, { ...outbox, applicationState: 'APPLIED', applicationReceiptIds: [id] });
   return saveStatus(status, { effectStatus: 'APPLIED', pendingTargetIds: [] });
+}
+
+export function paperStaySource(store, w, actor, current, proposal, recorded = false) {
+  const [effect] = proposal.effects,
+    { target, payload } = effect;
+  requireValue(
+    current.caseKind === 'OTHER' &&
+      proposal.effects.length === 1 &&
+      effect.kind === 'SET_STAY' &&
+      proposal.affectedTargets.length === 1 &&
+      isDeepStrictEqual(proposal.affectedTargets[0], target) &&
+      target.targetKind === 'PROCEDURE' &&
+      target.targetId === payload.decisionId &&
+      target.ownerNodeId === store.ownerNodeId &&
+      target.ownerEpoch === store.ownerEpoch &&
+      payload.appealCaseId &&
+      payload.appealCaseId !== current.caseId,
+    'STAY_TARGET_MISMATCH',
+  );
+  const { caseId, value: original } = requireRecord(store, w, 'decisions', payload.decisionId);
+  const source = assignedCase(store, w, actor, caseId).current;
+  const appeal = assignedCase(store, w, actor, payload.appealCaseId).current;
+  requireValue(
+    caseId !== current.caseId &&
+      appeal.caseKind === 'APPEAL' &&
+      appeal.appealedDecisionId === original.decisionId &&
+      containsScope(appeal.scope, current.scope) &&
+      isDeepStrictEqual(source.scope, current.scope) &&
+      original.recordOrigin === 'NATIVE_ISSUANCE' &&
+      original.statusAtRecord === 'ISSUED' &&
+      original.proposal.effects.every((e) => e.kind === 'MANUAL_OUTCOME_ONLY') &&
+      payload.effectIds.every((id) => original.proposal.effects.some((e) => e.effectId === id)),
+    'STAY_TARGET_MISMATCH',
+  );
+  const { manifest, bundle } = resolveIssuedProcedure(store.db, w, actor.meetId, original);
+  const remedy = bundle.appealPolicies.find((p) => p.policyId === original.proposal.appealPolicyId);
+  requireValue(
+    remedy?.stayScopePolicyId === proposal.procedurePolicyId &&
+      proposal.ruleManifestDigest === digest(manifest) &&
+      remedy.automaticStay === 'NONE',
+    'STAY_AUTHORITY_REQUIRED',
+  );
+  const sourceStatus = requireRecord(store, w, 'decision-status', original.decisionId).value;
+  const sourceOutbox = requireRecord(store, w, 'decision-outbox', original.decisionId);
+  const orders = sourceOutbox.value.paperStayOrders ?? [];
+  if (!recorded) {
+    requireValue(
+      !unresolvedConflict(store, w, caseId, actor.personId) &&
+        !unresolvedConflict(store, w, appeal.caseId, actor.personId),
+      'CONFLICT_REVIEW_REQUIRED',
+    );
+    requireValue(
+      source.decisionHeadId === original.decisionId &&
+        sourceStatus.currentHeadId === original.decisionId &&
+        source.lifecycle === 'DECIDED' &&
+        ['CURRENT', 'UNDER_APPEAL'].includes(sourceStatus.reviewStatus) &&
+        sourceStatus.effectStatus === 'MANUAL_RECONCILIATION_REQUIRED' &&
+        sourceStatus.statusRevision === target.expectedRevision &&
+        isDeepStrictEqual(stayedEffects(orders), [...sourceStatus.stayedEffectIds].sort()),
+      'TARGET_REVISION_STALE',
+    );
+    if (payload.status === 'STAY') {
+      requireValue(appeal.lifecycle !== 'CLOSED', 'STAY_APPEAL_CLOSED');
+      const settled = store.db
+        .prepare(
+          `SELECT 1 FROM procedure_records WHERE workspace=? AND case_id=? AND kind='application-receipts'
+        AND json_extract(record,'$.decisionId')=? AND json_extract(record,'$.status')='APPLIED'
+        AND json_extract(record,'$.effectId') IN (SELECT value FROM json_each(?)) LIMIT 1`,
+        )
+        .get(w, caseId, original.decisionId, JSON.stringify(payload.effectIds));
+      requireValue(!settled, 'STAY_EFFECT_ALREADY_APPLIED');
+    }
+    applyPaperStay(orders, proposal.proposalId, payload);
+  }
+  return { source, original, sourceStatus, sourceOutbox, orders };
 }
