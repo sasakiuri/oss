@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
 
 import { AuthorityRegistry } from '../../src/authority-registry.mjs';
+import { migrateLedger } from '../../src/ledger/schema.mjs';
 import { authorityPayloadDigest as digest } from '../../src/procedure-validation.mjs';
 import { CaseEntries } from '../../src/records/cases/case-entries.mjs';
 import { CaseStore } from '../../src/records/cases/case-store.mjs';
@@ -36,6 +37,7 @@ export function setup(t, overrides = {}, noticeOptions = {}) {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
   db.exec('PRAGMA foreign_keys=ON');
+  migrateLedger(db);
   const cases = new CaseStore(db),
     blobs = new BlobStore(db),
     entries = new CaseEntries(db, { cases, blobs });

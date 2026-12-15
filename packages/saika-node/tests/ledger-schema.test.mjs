@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // The ledger schema is an external contract: archives record `schemaSha256` over the same query
 // (`archive.mjs`), and older ledgers must open unchanged. A changed snapshot means a changed ledger
-// format. Refresh it only for an intended format change, from the repository root:
+// format, which needs a new migration (src/ledger/schema.mjs). Refresh it only for an intended format
+// change, from the repository root:
 //   node --test --test-update-snapshots packages/saika-node/tests/ledger-schema.test.mjs
 // Not covered here: the spectator clock, its rule editions and the simulator exchange tables of a
 // personal ledger, which need a preceding meet or an enrolled exchange.
@@ -17,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { NodeStore } from '../src/app/node-store.mjs';
 import { createArchive, restoreArchive } from '../src/archive.mjs';
 import { bindServiceIdentity } from '../src/ledger/ledger-format.mjs';
+import { ledgerVersion } from '../src/ledger/schema.mjs';
 import { startSolo } from '../src/solo.mjs';
 import { openVenueAuthorityFence } from '../src/venue-sync/venue-authority-fence.mjs';
 
@@ -27,6 +29,15 @@ const schemaQuery = 'SELECT type,name,tbl_name,sql FROM sqlite_schema ORDER BY t
 const asText = {
   serializers: [(rows) => rows.map((r) => `${r.type} ${r.name} ON ${r.tbl_name}\n${r.sql}`).join('\n\n')],
 };
+
+function userVersion(file) {
+  const db = new DatabaseSync(file, { readOnly: true });
+  try {
+    return db.prepare('PRAGMA user_version').get().user_version;
+  } finally {
+    db.close();
+  }
+}
 
 function readSchema(file) {
   const db = new DatabaseSync(file, { readOnly: true });
@@ -168,8 +179,9 @@ test('a personal ledger keeps its recorded schema', (t) => {
   t.assert.snapshot(readSchema(join(dir, config.database)), asText);
 });
 
-test('opening an older ledger adds each later column with its current definition', async (t) => {
-  // Each entry removes what a later version added, as a ledger written before that version lacks it.
+test('opening a version 1 ledger adds each later column and table with its current definition', async (t) => {
+  // Each entry removes what a version 1 ledger written before that addition lacks. Version 1 ledgers created
+  // their tables as each store opened and gained these columns through ad hoc upgrades.
   const olderLedgers = {
     'case_receipts without recording_clock': ['ALTER TABLE case_receipts DROP COLUMN recording_clock'],
     'archived_result_inputs without decode_problem and equivalence': [
@@ -179,6 +191,13 @@ test('opening an older ledger adds each later column with its current definition
     ],
     'archived_result_inputs without equivalence': ['ALTER TABLE archived_result_inputs DROP COLUMN equivalence'],
     'venue_transport_status without last_shutdown': ['ALTER TABLE venue_transport_status DROP COLUMN last_shutdown'],
+    'venue_events without venue_ranges': ['DROP TRIGGER extend_venue_ranges', 'DROP TABLE venue_ranges'],
+    'case_receipts without local_receipt_sequence': [
+      'DROP TRIGGER append_local_receipt_seq',
+      'DROP TABLE local_receipt_sequence',
+    ],
+    'without technical meetings and writer builds': ['DROP TABLE technical_meetings', 'DROP TABLE saika_writer_builds'],
+    'with every addition': [],
   };
   for (const [name, statements] of Object.entries(olderLedgers))
     await t.test(name, (st) => {
@@ -188,11 +207,13 @@ test('opening an older ledger adds each later column with its current definition
       const db = new DatabaseSync(config.database);
       try {
         for (const statement of statements) db.exec(statement);
+        db.exec('PRAGMA user_version=1');
       } finally {
         db.close();
       }
-      assert.notDeepEqual(readSchema(config.database), current);
+      if (statements.length) assert.notDeepEqual(readSchema(config.database), current);
       new NodeStore(config).close();
       assert.deepEqual(readSchema(config.database), current);
+      assert.equal(userVersion(config.database), ledgerVersion);
     });
 });

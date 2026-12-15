@@ -33,6 +33,7 @@ import { measureOriginal } from './client/office-upload.mjs';
 import { checkLedgerFile, inspectLedger, openLedgerReader, verifyLedgerIntegrity } from './ledger/ledger-format.mjs';
 import { localLedgerPath } from './ledger/ledger-location.mjs';
 import { hasTable } from './ledger/ledger-transaction.mjs';
+import { createLedgerSection } from './ledger/schema.mjs';
 import { sqliteRuntime } from './ledger/sqlite-runtime.mjs';
 import { readAssessmentPapers } from './records/archive/archive-assessment-papers.mjs';
 import { compareArchivedCases, readArchivedCase } from './records/archive/archive-case-history.mjs';
@@ -714,9 +715,7 @@ export async function restoreArchive(
     const db = new DatabaseSync(data);
     try {
       db.exec('PRAGMA trusted_schema=OFF; PRAGMA synchronous=FULL; PRAGMA journal_mode=WAL; BEGIN IMMEDIATE');
-      db.exec(`CREATE TABLE IF NOT EXISTS saika_recovery_hold (
-        archive_sha256 TEXT NOT NULL, restored_at TEXT NOT NULL, PRIMARY KEY(archive_sha256,restored_at)
-      ) STRICT`);
+      createLedgerSection(db, 'recovery-hold');
       db.prepare('INSERT INTO saika_recovery_hold(archive_sha256,restored_at) VALUES (?,?)').run(
         original.file.sha256,
         restoredAt,

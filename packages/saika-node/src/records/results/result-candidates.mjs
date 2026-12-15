@@ -48,48 +48,11 @@ export class ResultCandidates {
   /** The collaborators that candidate inputs are read from. */
   #inputs;
 
-  constructor(db, { config, venueResults, coverage, archivedInputs, blobs, entries, readOnly = false }) {
+  constructor(db, { config, venueResults, coverage, archivedInputs, blobs, entries }) {
     this.db = db;
     this.#inputs = { db, config, venueResults, coverage, archivedInputs, blobs, entries };
     this.closed = false;
     this.running = false;
-    if (!readOnly)
-      db.exec(`
-      CREATE TABLE IF NOT EXISTS candidate_source_heads(
-        workspace TEXT NOT NULL,scope TEXT NOT NULL,purpose TEXT NOT NULL,digest TEXT NOT NULL,
-        revision INTEGER NOT NULL,PRIMARY KEY(workspace,scope,purpose)) STRICT;
-      CREATE TABLE IF NOT EXISTS result_publication_series(
-        workspace TEXT NOT NULL,scope TEXT NOT NULL,last_edition INTEGER NOT NULL,publication_revision INTEGER NOT NULL,
-        PRIMARY KEY(workspace,scope)) STRICT;
-      CREATE TABLE IF NOT EXISTS candidate_reservations(
-        job TEXT PRIMARY KEY, command TEXT NOT NULL UNIQUE,workspace TEXT NOT NULL,meet TEXT NOT NULL,
-        scope TEXT NOT NULL,scope_digest TEXT NOT NULL,principal TEXT NOT NULL,person TEXT,
-        candidate TEXT NOT NULL,publication TEXT NOT NULL,edition INTEGER NOT NULL,
-        publication_revision TEXT NOT NULL,dependency_revision TEXT NOT NULL,cut TEXT NOT NULL,
-        dependencies TEXT NOT NULL,renderer TEXT NOT NULL,source_command BLOB NOT NULL,
-        UNIQUE(workspace,candidate),UNIQUE(workspace,publication),UNIQUE(workspace,scope,edition)) STRICT;
-      CREATE TABLE IF NOT EXISTS candidate_job_status(
-        job TEXT PRIMARY KEY REFERENCES candidate_reservations(job),state TEXT NOT NULL,revision INTEGER NOT NULL,
-        attempt INTEGER NOT NULL,problem TEXT,cancellation BLOB) STRICT;
-      CREATE INDEX IF NOT EXISTS candidate_job_queue ON candidate_job_status(state,job);
-      CREATE TABLE IF NOT EXISTS candidate_artifact_chunks(
-        job TEXT NOT NULL REFERENCES candidate_reservations(job),ordinal INTEGER NOT NULL,bytes BLOB NOT NULL,
-        PRIMARY KEY(job,ordinal)) STRICT;
-      CREATE TABLE IF NOT EXISTS result_candidates(
-        job TEXT PRIMARY KEY REFERENCES candidate_reservations(job),record TEXT NOT NULL) STRICT;
-    `);
-    if (!readOnly) {
-      for (const table of ['candidate_reservations', 'result_candidates'])
-        for (const op of ['UPDATE', 'DELETE'])
-          db.exec(`CREATE TRIGGER IF NOT EXISTS preserve_${table}_${op} BEFORE ${op} ON ${table}
-            BEGIN SELECT RAISE(ABORT,'Immutable candidate record'); END;`);
-      for (const op of ['INSERT', 'UPDATE', 'DELETE']) {
-        const row = op === 'INSERT' ? 'NEW' : 'OLD';
-        db.exec(`CREATE TRIGGER IF NOT EXISTS sealed_candidate_chunks_${op} BEFORE ${op} ON candidate_artifact_chunks
-          WHEN EXISTS(SELECT 1 FROM result_candidates WHERE job=${row}.job)
-          BEGIN SELECT RAISE(ABORT,'Sealed candidate document'); END;`);
-      }
-    }
     this.available = hasTable(db, 'candidate_reservations');
   }
 

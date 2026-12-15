@@ -7,6 +7,7 @@ import test from 'node:test';
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
 import { canonicalizeWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
+import { migrateLedger } from '../src/ledger/schema.mjs';
 import { CaseEntries } from '../src/records/cases/case-entries.mjs';
 import { CaseStore } from '../src/records/cases/case-store.mjs';
 import { BlobStore } from '../src/records/evidence/blob-store.mjs';
@@ -20,6 +21,7 @@ function setup(t) {
   const db = new DatabaseSync(':memory:');
   db.exec('PRAGMA foreign_keys=ON');
   t.after(() => db.close());
+  migrateLedger(db);
   const cases = new CaseStore(db);
   const blobs = new BlobStore(db);
   const receipt = command('RecordCaseReceipt');

@@ -2,10 +2,11 @@
 import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 
 import { hasTable } from '../ledger/ledger-transaction.mjs';
+import { createLedgerSection } from '../ledger/schema.mjs';
 import { filedReceipt } from '../records/cases/case-receipts.mjs';
 import { validateRecord } from '../wire.mjs';
 
-import { installVenueRanges, pendingAtPosition } from './ranges.mjs';
+import { pendingAtPosition } from './ranges.mjs';
 import { streamId, windowLimit } from './wire.mjs';
 
 const limit = 9223372036854775807n;
@@ -32,49 +33,7 @@ export class VenueStore {
     const hasSimulatorJournal = hasTable(db, 'simulator_exchange_identity');
     if (!!config.simulator !== hasSimulatorJournal)
       throw new Error('The registered exchange does not match this journal.');
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS venue_identities (
-        node TEXT NOT NULL, epoch TEXT NOT NULL, is_local INTEGER NOT NULL, active INTEGER NOT NULL, fingerprint TEXT NOT NULL,
-        PRIMARY KEY(node,epoch)
-      ) STRICT;
-      CREATE UNIQUE INDEX IF NOT EXISTS venue_current_epoch ON venue_identities(node) WHERE active=1;
-      CREATE TABLE IF NOT EXISTS venue_identity_conflicts (
-        node TEXT NOT NULL, epoch TEXT NOT NULL, recorded_at TEXT NOT NULL, PRIMARY KEY(node,epoch)
-      ) STRICT;
-      CREATE TABLE IF NOT EXISTS venue_notice_heads (
-        sender TEXT NOT NULL, epoch TEXT NOT NULL, seq INTEGER NOT NULL CHECK(seq>0),
-        digest TEXT NOT NULL, record TEXT NOT NULL, signed_frame BLOB NOT NULL,
-        PRIMARY KEY(sender,epoch)
-      ) STRICT;
-      CREATE TABLE IF NOT EXISTS venue_events (
-        sender TEXT NOT NULL, epoch TEXT NOT NULL, seq INTEGER NOT NULL CHECK(seq>0), case_id TEXT NOT NULL,
-        revision TEXT NOT NULL, digest TEXT NOT NULL, record TEXT NOT NULL, source_frame BLOB,
-        PRIMARY KEY(sender,epoch,seq), UNIQUE(sender,epoch,case_id,revision)
-      ) STRICT;
-      CREATE TRIGGER IF NOT EXISTS preserve_venue_event_update BEFORE UPDATE ON venue_events
-        BEGIN SELECT RAISE(ABORT,'Immutable venue event'); END;
-      CREATE TRIGGER IF NOT EXISTS preserve_venue_event_delete BEFORE DELETE ON venue_events
-        BEGIN SELECT RAISE(ABORT,'Immutable venue event'); END;
-      CREATE TABLE IF NOT EXISTS venue_receipts (
-        sender TEXT NOT NULL, source_epoch TEXT NOT NULL, receiver TEXT NOT NULL, receiver_epoch TEXT NOT NULL,
-        through_seq INTEGER NOT NULL, revision INTEGER NOT NULL, receipt TEXT NOT NULL, receipt_frame BLOB NOT NULL, PRIMARY KEY(sender,source_epoch,receiver,receiver_epoch)
-      ) STRICT;
-      CREATE TABLE IF NOT EXISTS venue_recovery_prefixes (
-        sender TEXT NOT NULL, source_epoch TEXT NOT NULL, receiver TEXT NOT NULL, receiver_epoch TEXT NOT NULL,
-        through_seq INTEGER NOT NULL CHECK(through_seq>0), statement TEXT NOT NULL,
-        PRIMARY KEY(sender,source_epoch,receiver,receiver_epoch)
-      ) STRICT;
-      CREATE TABLE IF NOT EXISTS venue_holds (
-        sender TEXT NOT NULL, source_epoch TEXT NOT NULL, receiver TEXT NOT NULL, receiver_epoch TEXT NOT NULL,
-        reason TEXT NOT NULL, recorded_at TEXT NOT NULL, PRIMARY KEY(sender,source_epoch,receiver,receiver_epoch)
-      ) STRICT;
-      CREATE TABLE IF NOT EXISTS venue_transport_status (
-        node TEXT NOT NULL, epoch TEXT NOT NULL, state TEXT NOT NULL, changed_at TEXT NOT NULL,
-        destinations TEXT NOT NULL, through_at_connect INTEGER, last_shutdown TEXT, PRIMARY KEY(node,epoch)
-      ) STRICT;`);
-    if (!db.prepare("SELECT 1 FROM pragma_table_info('venue_transport_status') WHERE name='last_shutdown'").get())
-      db.exec('ALTER TABLE venue_transport_status ADD COLUMN last_shutdown TEXT');
-    installVenueRanges(db);
+    createLedgerSection(db, 'venue-exchange');
     const owner = db.prepare('SELECT node FROM venue_identities WHERE is_local=1 LIMIT 1').get();
     if (owner && owner.node !== config.self.id) throw new Error('Venue node identity does not match the ledger');
     this.register(config.self, true);

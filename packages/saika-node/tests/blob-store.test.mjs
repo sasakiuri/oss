@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
+import { migrateLedger } from '../src/ledger/schema.mjs';
 import { BlobStore } from '../src/records/evidence/blob-store.mjs';
 import { problem } from '../src/wire.mjs';
 
@@ -30,6 +31,7 @@ function upload(text) {
 function openStore(path, { clock = () => received, quotaBytes, ownerQuotaBytes, readOnly = false } = {}) {
   const db = new DatabaseSync(path, { readOnly });
   db.exec('PRAGMA foreign_keys=ON');
+  if (!readOnly) migrateLedger(db);
   return { db, store: new BlobStore(db, { clock, quotaBytes, ownerQuotaBytes, readOnly }) };
 }
 

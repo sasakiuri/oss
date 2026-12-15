@@ -36,35 +36,6 @@ export class ScheduledRuns {
     this.config = config;
     this.hasPostponements = !readOnly || hasTable(db, 'scheduled_run_postponements');
     if (!readOnly) {
-      db.exec(`CREATE TABLE IF NOT EXISTS scheduled_runs (
-        workspace TEXT NOT NULL, meet TEXT NOT NULL, id TEXT NOT NULL, owner TEXT NOT NULL, epoch TEXT NOT NULL,
-        scope TEXT NOT NULL CHECK(json_valid(scope)), planned TEXT NOT NULL CHECK(json_valid(planned)),
-        PRIMARY KEY(workspace,id)
-      ) STRICT;
-      CREATE TABLE IF NOT EXISTS scheduled_run_cancellations (
-        workspace TEXT NOT NULL, id TEXT NOT NULL, decision TEXT NOT NULL, command TEXT NOT NULL,
-        record TEXT NOT NULL CHECK(json_valid(record)), PRIMARY KEY(workspace,id),
-        FOREIGN KEY(workspace,id) REFERENCES scheduled_runs(workspace,id)
-      ) STRICT;
-      CREATE TABLE IF NOT EXISTS scheduled_run_postponements (
-        workspace TEXT NOT NULL, id TEXT NOT NULL, revision INTEGER NOT NULL,
-        decision TEXT NOT NULL, command TEXT NOT NULL, record TEXT NOT NULL CHECK(json_valid(record)),
-        PRIMARY KEY(workspace,id,revision), FOREIGN KEY(workspace,id) REFERENCES scheduled_runs(workspace,id)
-      ) STRICT;`);
-      db.exec(`CREATE TABLE IF NOT EXISTS scheduled_run_collections (
-        workspace TEXT NOT NULL, id TEXT NOT NULL, plan TEXT NOT NULL, revision TEXT NOT NULL,
-        case_id TEXT NOT NULL, digest TEXT NOT NULL, boundary_command TEXT NOT NULL REFERENCES commands(id),
-        PRIMARY KEY(workspace,id), UNIQUE(workspace,plan), FOREIGN KEY(workspace,id) REFERENCES scheduled_runs(workspace,id)
-      ) STRICT`);
-      for (const table of [
-        'scheduled_runs',
-        'scheduled_run_cancellations',
-        'scheduled_run_postponements',
-        'scheduled_run_collections',
-      ])
-        for (const op of ['UPDATE', 'DELETE'])
-          db.exec(`CREATE TRIGGER IF NOT EXISTS preserve_${table}_${op} BEFORE ${op} ON ${table}
-            BEGIN SELECT RAISE(ABORT,'Immutable schedule record'); END`);
       for (const { scope, run, collectionPlan } of config.scheduledRuns ?? []) {
         validateRecord('Scope', scope);
         validateRecord('RunRecord', run);

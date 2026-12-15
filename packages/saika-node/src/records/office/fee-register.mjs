@@ -12,19 +12,6 @@ export class FeeRegister {
     this.db = db;
     this.blobs = blobs;
     this.readOnly = readOnly;
-    if (!readOnly)
-      db.exec(`
-      CREATE TABLE IF NOT EXISTS fee_movements(
-        workspace TEXT NOT NULL, meet TEXT NOT NULL, case_id TEXT NOT NULL, id TEXT NOT NULL,
-        currency TEXT NOT NULL, kind TEXT NOT NULL, minor_units TEXT NOT NULL, payload_digest TEXT NOT NULL,
-        record TEXT NOT NULL CHECK(json_valid(record)), source_command BLOB NOT NULL,
-        PRIMARY KEY(workspace,id), FOREIGN KEY(workspace,case_id) REFERENCES case_receipts(workspace,case_id)
-      ) STRICT;
-      CREATE INDEX IF NOT EXISTS fees_by_case ON fee_movements(workspace,meet,case_id,id);
-      CREATE INDEX IF NOT EXISTS fees_by_currency ON fee_movements(workspace,case_id,currency);
-      CREATE TRIGGER IF NOT EXISTS preserve_fee_update BEFORE UPDATE ON fee_movements BEGIN SELECT RAISE(ABORT,'Immutable fee movement'); END;
-      CREATE TRIGGER IF NOT EXISTS preserve_fee_delete BEFORE DELETE ON fee_movements BEGIN SELECT RAISE(ABORT,'Immutable fee movement'); END;
-    `);
     this.available = hasTable(db, 'fee_movements');
   }
 

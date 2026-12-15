@@ -55,33 +55,9 @@ export class FinalCertification {
   /** The collaborators that certification and postings read. */
   #inputs;
 
-  constructor(db, { config, candidates, venueResults, coverage, blobs, entries, readOnly = false }) {
+  constructor(db, { config, candidates, venueResults, coverage, blobs, entries }) {
     this.db = db;
     this.#inputs = { db, config, candidates, venueResults, coverage, blobs, entries };
-    if (!readOnly) {
-      db.exec(`CREATE TABLE IF NOT EXISTS candidate_approvals(workspace TEXT NOT NULL,scope TEXT NOT NULL,
-        id TEXT NOT NULL, candidate TEXT NOT NULL, record TEXT NOT NULL, command BLOB NOT NULL,
-        PRIMARY KEY(workspace,id)) STRICT;
-        CREATE INDEX IF NOT EXISTS approvals_for_candidate ON candidate_approvals(workspace,candidate);
-        CREATE TABLE IF NOT EXISTS final_certifications(workspace TEXT NOT NULL,scope TEXT NOT NULL,id TEXT NOT NULL,
-        job TEXT NOT NULL UNIQUE REFERENCES result_candidates(job),record TEXT NOT NULL,authority TEXT NOT NULL,
-        command BLOB NOT NULL,PRIMARY KEY(workspace,id)) STRICT;
-        CREATE TABLE IF NOT EXISTS publication_postings(workspace TEXT NOT NULL,scope TEXT NOT NULL,id TEXT NOT NULL,
-        publication TEXT NOT NULL,record TEXT NOT NULL,PRIMARY KEY(workspace,id),UNIQUE(workspace,publication),
-        FOREIGN KEY(workspace,publication) REFERENCES final_certifications(workspace,id)) STRICT;
-        CREATE TABLE IF NOT EXISTS result_publication_outbox(workspace TEXT NOT NULL,scope TEXT NOT NULL,
-        revision INTEGER NOT NULL,head TEXT NOT NULL,state TEXT NOT NULL,cause TEXT NOT NULL,
-        PRIMARY KEY(workspace,scope,revision),FOREIGN KEY(workspace,head) REFERENCES final_certifications(workspace,id)) STRICT;`);
-      for (const table of [
-        'candidate_approvals',
-        'final_certifications',
-        'publication_postings',
-        'result_publication_outbox',
-      ])
-        for (const op of ['UPDATE', 'DELETE'])
-          db.exec(`CREATE TRIGGER IF NOT EXISTS immutable_${table}_${op} BEFORE ${op} ON ${table}
-          BEGIN SELECT RAISE(ABORT,'Immutable publication history'); END;`);
-    }
     this.postingsAvailable = hasTable(db, 'publication_postings');
     this.available = hasTable(db, 'final_certifications');
   }

@@ -178,32 +178,6 @@ export class DeliberationStore {
       ownerEpoch,
       clock,
     });
-    if (!readOnly)
-      db.exec(`
-      CREATE TABLE IF NOT EXISTS procedure_records (
-        workspace TEXT NOT NULL, case_id TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL, version INTEGER NOT NULL,
-        actor TEXT NOT NULL, entered_at TEXT NOT NULL, record TEXT NOT NULL CHECK(json_valid(record)),
-        PRIMARY KEY(workspace,kind,id,version), FOREIGN KEY(workspace,case_id) REFERENCES case_receipts(workspace,case_id)
-      ) STRICT;
-      CREATE TABLE IF NOT EXISTS procedure_commands (
-        workspace TEXT NOT NULL, case_id TEXT NOT NULL, command_id TEXT NOT NULL, person TEXT NOT NULL, principal TEXT NOT NULL,
-        recorded_at TEXT NOT NULL, source_command BLOB NOT NULL, PRIMARY KEY(workspace,command_id),
-        FOREIGN KEY(workspace,case_id) REFERENCES case_receipts(workspace,case_id)
-      ) STRICT;
-      CREATE TRIGGER IF NOT EXISTS preserve_procedure_command_update BEFORE UPDATE ON procedure_commands BEGIN SELECT RAISE(ABORT,'Immutable procedure command'); END;
-      CREATE TRIGGER IF NOT EXISTS preserve_procedure_command_delete BEFORE DELETE ON procedure_commands BEGIN SELECT RAISE(ABORT,'Immutable procedure command'); END;
-      CREATE UNIQUE INDEX IF NOT EXISTS office_roster_edition ON procedure_records(workspace,json_extract(record,'$.meetId'),json_extract(record,'$.eventId'),json_extract(record,'$.teamId'),json_extract(record,'$.resultingRevision'))
-        WHERE kind='office-roster-dispositions' AND json_extract(record,'$.disposition')='APPROVE_PROSPECTIVE_CHANGE';
-      CREATE INDEX IF NOT EXISTS procedure_case_index ON procedure_records(workspace,case_id,kind,id);
-      CREATE TABLE IF NOT EXISTS procedure_case_changes (
-        workspace TEXT NOT NULL, case_id TEXT NOT NULL, revision INTEGER NOT NULL, record TEXT NOT NULL CHECK(json_valid(record)),
-        PRIMARY KEY(workspace,case_id,revision), FOREIGN KEY(workspace,case_id) REFERENCES case_receipts(workspace,case_id)
-      ) STRICT;
-      CREATE TRIGGER IF NOT EXISTS preserve_procedure_update BEFORE UPDATE ON procedure_records BEGIN SELECT RAISE(ABORT,'Immutable procedure record'); END;
-      CREATE TRIGGER IF NOT EXISTS preserve_procedure_delete BEFORE DELETE ON procedure_records BEGIN SELECT RAISE(ABORT,'Immutable procedure record'); END;
-      CREATE TRIGGER IF NOT EXISTS preserve_case_change_update BEFORE UPDATE ON procedure_case_changes BEGIN SELECT RAISE(ABORT,'Immutable case revision'); END;
-      CREATE TRIGGER IF NOT EXISTS preserve_case_change_delete BEFORE DELETE ON procedure_case_changes BEGIN SELECT RAISE(ABORT,'Immutable case revision'); END;
-    `);
     this.available = hasTable(db, 'procedure_records');
   }
   #row(w, kind, id, revision = null) {

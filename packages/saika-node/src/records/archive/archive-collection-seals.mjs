@@ -15,21 +15,9 @@ const sealType = 'application/vnd.saika.capture-seal+json';
 const notFound = () => new ApiError(404, 'NOT_FOUND');
 
 export class ArchivedCollectionSeals {
-  constructor(db, { venueResults, readOnly = false }) {
+  constructor(db, { venueResults }) {
     this.db = db;
     this.venues = venueResults;
-    if (!readOnly) {
-      db.exec(`CREATE TABLE IF NOT EXISTS archived_collection_seals (
-        workspace TEXT NOT NULL, id TEXT NOT NULL, plan TEXT NOT NULL, segment TEXT NOT NULL,
-        venue TEXT NOT NULL, epoch TEXT NOT NULL, scope TEXT NOT NULL, revision INTEGER NOT NULL,
-        record TEXT NOT NULL CHECK(json_valid(record)), source_command BLOB NOT NULL,
-        PRIMARY KEY(workspace,id), UNIQUE(workspace,plan,segment,revision),
-        FOREIGN KEY(workspace,plan) REFERENCES scheduled_run_collections(workspace,plan)
-      ) STRICT`);
-      for (const operation of ['UPDATE', 'DELETE'])
-        db.exec(`CREATE TRIGGER IF NOT EXISTS preserve_archived_collection_seals_${operation}
-          BEFORE ${operation} ON archived_collection_seals BEGIN SELECT RAISE(ABORT,'Immutable archived seal'); END`);
-    }
     this.available = hasTable(db, 'archived_collection_seals');
   }
 

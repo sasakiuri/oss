@@ -8,10 +8,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { certificatePublicKeySha256 } from '@sasakiuri/saika-protocol/v3-node/tls-identity';
 
 import { hasTable } from './ledger-transaction.mjs';
+import { createLedgerSection, ledgerVersion, migrateLedger } from './schema.mjs';
 import { recordWriterRuntime } from './sqlite-runtime.mjs';
 
 const applicationId = 0x53414b4e; // "SAKN", Saika Node
-const userVersion = 1;
+const knownVersion = (version) => version >= 1 && version <= ledgerVersion;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const tables = [
   'installation',
@@ -57,12 +58,13 @@ function empty(db) {
   );
 }
 
-/** Read and validate the format and installation identity, including on immutable archive snapshots. */
+/**
+ * Read and validate the format and installation identity, including on immutable archive snapshots. Ledgers of
+ * earlier versions are readable; a writer migrates them when it opens them.
+ */
 export function inspectLedger(db) {
-  if (
-    db.prepare('PRAGMA application_id').get().application_id !== applicationId ||
-    db.prepare('PRAGMA user_version').get().user_version !== userVersion
-  ) {
+  const userVersion = Number(db.prepare('PRAGMA user_version').get().user_version);
+  if (db.prepare('PRAGMA application_id').get().application_id !== applicationId || !knownVersion(userVersion)) {
     throw new Error('Unknown Saika Node ledger format or version');
   }
   const names = new Set(
@@ -105,9 +107,7 @@ export function bindServiceIdentity(db, { mode, profileId, recoverySourceIdentit
   if (typeof profileId !== 'string' || !uuid.test(profileId)) throw new Error('Invalid service profile.');
   const keyDigest = certificatePublicKeySha256(certificate);
   if (mode === 'ACTIVE') {
-    db.exec(`CREATE TABLE IF NOT EXISTS saika_active_service_identities (
-      profile_id TEXT NOT NULL, key_sha256 TEXT NOT NULL, PRIMARY KEY(profile_id,key_sha256)
-    ) STRICT`);
+    createLedgerSection(db, 'service-identities');
     db.prepare('INSERT OR IGNORE INTO saika_active_service_identities VALUES(?,?)').run(profileId, keyDigest);
     return;
   }
@@ -137,7 +137,8 @@ export function bindServiceIdentity(db, { mode, profileId, recoverySourceIdentit
 }
 
 function checkWalInstallation(filename, config) {
-  // These main-file fields are committed before WAL is enabled and remain fixed during checkpoints.
+  // The application ID is committed before WAL is enabled. A migration's version may still be in the WAL, so the
+  // main file can show an earlier known version; the installation check below reads the committed one.
   const header = execFileSync(
     process.execPath,
     [fileURLToPath(new URL('../read-ledger-header.mjs', import.meta.url)), filename],
@@ -146,7 +147,7 @@ function checkWalInstallation(filename, config) {
   if (
     header.length !== 100 ||
     header.toString('latin1', 0, 16) !== 'SQLite format 3\0' ||
-    header.readUInt32BE(60) !== userVersion ||
+    !knownVersion(header.readUInt32BE(60)) ||
     header.readUInt32BE(68) !== applicationId
   )
     throw new Error('Unknown Saika Node ledger format or version');
@@ -195,10 +196,7 @@ export function checkLedgerFile(config) {
 function inspectWriterIdentity(db, { nodeId, ownerEpoch }, readOnly) {
   if (nodeId === undefined && ownerEpoch === undefined) return;
   if (!uuid.test(nodeId) || !uuid.test(ownerEpoch)) throw new Error('Invalid procedure owner identity');
-  if (!readOnly)
-    db.exec(`CREATE TABLE IF NOT EXISTS procedure_owner (
-    singleton INTEGER PRIMARY KEY CHECK(singleton=1), node TEXT NOT NULL, epoch TEXT NOT NULL
-  ) STRICT;`);
+  if (!readOnly) createLedgerSection(db, 'procedure-owner');
   const exists = hasTable(db, 'procedure_owner');
   const owner = exists && db.prepare('SELECT node, epoch FROM procedure_owner WHERE singleton=1').get();
   if (!owner && !readOnly) db.prepare('INSERT INTO procedure_owner VALUES(1,?,?)').run(nodeId, ownerEpoch);
@@ -206,7 +204,10 @@ function inspectWriterIdentity(db, { nodeId, ownerEpoch }, readOnly) {
     throw new Error('Procedure owner identity differs from the ledger');
 }
 
-/** Construct every module schema in the same transaction as the initial format stamp and owner row. */
+/**
+ * Opens the ledger. A writer creates or migrates the schema in the same immediate transaction as the initial
+ * format stamp, the owner row and the stores' initialization.
+ */
 export function openLedger(config, initializeModules) {
   const readOnly = config.mode !== 'ACTIVE';
   if (!readOnly && existsSync(config.database)) {
@@ -232,16 +233,11 @@ export function openLedger(config, initializeModules) {
       if (db.prepare('PRAGMA journal_mode=DELETE').get().journal_mode !== 'delete')
         throw new Error('Cannot initialize ledger journal');
     }
-    if (!readOnly) db.exec('BEGIN IMMEDIATE');
-    if (fresh) {
-      db.exec(`PRAGMA application_id=${applicationId}; PRAGMA user_version=${userVersion};
-        CREATE TABLE installation (
-          singleton INTEGER PRIMARY KEY CHECK(singleton = 1), workspace TEXT NOT NULL, meet TEXT NOT NULL
-        ) STRICT;
-        CREATE TABLE commands (
-          id TEXT PRIMARY KEY, principal TEXT NOT NULL, digest TEXT NOT NULL, result TEXT NOT NULL
-        ) STRICT;`);
-      db.prepare('INSERT INTO installation VALUES (1, ?, ?)').run(config.workspaceId, config.meetId);
+    if (!readOnly) {
+      db.exec('BEGIN IMMEDIATE');
+      if (fresh) db.exec(`PRAGMA application_id=${applicationId}`);
+      migrateLedger(db);
+      if (fresh) db.prepare('INSERT INTO installation VALUES (1, ?, ?)').run(config.workspaceId, config.meetId);
     }
     inspectWriterIdentity(db, config, readOnly);
     initializeModules(db, readOnly);

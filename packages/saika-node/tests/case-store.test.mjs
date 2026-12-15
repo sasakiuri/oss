@@ -7,8 +7,8 @@ import test from 'node:test';
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
 import { canonicalizeWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
+import { migrateLedger } from '../src/ledger/schema.mjs';
 import { CaseStore } from '../src/records/cases/case-store.mjs';
-import { ReceiptCoverage } from '../src/records/office/receipt-coverage.mjs';
 import { readCommand } from '../src/wire.mjs';
 
 const template = fixtures.find(({ operation }) => operation === 'RecordCaseReceipt').value;
@@ -16,6 +16,7 @@ const template = fixtures.find(({ operation }) => operation === 'RecordCaseRecei
 function setup(t) {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
+  migrateLedger(db);
   const store = new CaseStore(db);
   const command = structuredClone(template);
   const { payload, workspaceId } = command;
@@ -176,8 +177,7 @@ test('reads a legacy account-only receipt without changing its stored bytes or a
 });
 
 test('withholds elapsed time across a clock change observed by another clerk on the ledger', (t) => {
-  const { store, db, clerk, payload, workspaceId } = setup(t);
-  new ReceiptCoverage(db, { blobs: null, config: { mode: 'ACTIVE' } });
+  const { store, clerk, payload, workspaceId } = setup(t);
   const other = { ...clerk, principalId: randomUUID() };
   const now = Date.now();
   t.mock.timers.enable({ apis: ['Date'], now });
