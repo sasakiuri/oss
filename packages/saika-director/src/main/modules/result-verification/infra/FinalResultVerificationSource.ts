@@ -1,8 +1,7 @@
-import { GetEventByIdToken } from '@/main/modules/championship';
+import type { IEventDefinitionReader } from '@/main/modules/championship';
 import type { IFinalResultsReader } from '@/main/modules/results';
 import type { IMixedTeamFinalResultRepository, MixedTeamFinalResultRecord } from '@/main/modules/team-results';
-import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
-import { resultKindOf, type CompetitionTypeRegistry } from '@/shared/competitionTypes';
+import { resultKindOf } from '@/shared/competitionTypes';
 import type { FinalRankedResultDto } from '@/shared/ipc/contracts';
 
 import type {
@@ -17,16 +16,13 @@ export class FinalResultVerificationSource implements IResultVerificationSource 
   readonly resultScope = 'FINAL' as const;
 
   constructor(
-    private readonly queryBus: QueryBus,
+    private readonly events: Pick<IEventDefinitionReader, 'get'>,
     private readonly individualResults: IFinalResultsReader,
     private readonly mixedTeamResults: Pick<IMixedTeamFinalResultRepository, 'findByEvent'>,
-    private readonly competitionTypes: CompetitionTypeRegistry,
   ) {}
 
   async load(eventId: string): Promise<ResultVerificationSourceSnapshot> {
-    const event = await this.queryBus.execute(GetEventByIdToken, { eventId });
-    if (!event) throw new Error(`Event ${eventId} not found`);
-    const definition = this.competitionTypes.get(event.eventType);
+    const definition = this.events.get(eventId);
     const policy = definition.resultVerification ?? { topIndividualResults: 0, topTeamResults: 0 };
     const individualSnapshot = await this.individualResults.getSnapshot(eventId);
     const mixedResults = this.mixedTeamResults.findByEvent(eventId);

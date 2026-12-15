@@ -29,7 +29,7 @@ import type { ServiceRegistry } from '@/main/composition/ServiceRegistry';
 
 import type { CompetitionServices } from './createCompetitionServices';
 
-type ScoringServicesDependencies = Pick<ServiceRegistry, 'database' | 'competitionTypeRegistry' | 'queryBus'> &
+type ScoringServicesDependencies = Pick<ServiceRegistry, 'database' | 'competitionTypeRegistry'> &
   Pick<
     CompetitionServices,
     | 'resultRepository'
@@ -43,6 +43,7 @@ type ScoringServicesDependencies = Pick<ServiceRegistry, 'database' | 'competiti
     | 'sanctionResultClassificationSource'
     | 'participantRepository'
     | 'eventRepository'
+    | 'eventDefinitionReader'
     | 'qualificationMalfunctionRepository'
     | 'malfunctionScoreSheetRepository'
     | 'finalRecoveryRepository'
@@ -60,12 +61,12 @@ export function createScoringServices({
   competitionShotJournal,
   shotObservationEvidenceJournal,
   firingWindowJournal,
-  queryBus,
   scoringDecisionRepository,
   sanctionResultClassificationSource,
   finalPlacementReviewRepository,
   participantRepository,
   eventRepository: events,
+  eventDefinitionReader,
   qualificationMalfunctionRepository: malfunctionScoreCases,
   malfunctionScoreSheetRepository,
   finalRecoveryRepository,
@@ -113,7 +114,7 @@ export function createScoringServices({
     (eventId, id) => reviewCompetitionScope.pendingOutsideEvent(eventId, id),
   );
   const qualificationResultsReader = new QualificationResultsReader(
-    queryBus,
+    eventDefinitionReader,
     resultRepository,
     scoringDecisionRepository,
     competitionTypeRegistry,
@@ -123,26 +124,24 @@ export function createScoringServices({
     scoreCorrectionService,
   );
   const finalResultsReader = new FinalResultsReader(
-    queryBus,
+    eventDefinitionReader,
     finalResultRepository,
     scoringDecisionRepository,
     finalPlacementReviewRepository,
-    competitionTypeRegistry,
     sanctionResultClassificationSource,
     scoreCorrectionService,
   );
   const scoringDecisionTargetResolver = new ScoringDecisionTargetResolver(
-    queryBus,
+    eventDefinitionReader,
     resultRepository,
     finalResultRepository,
-    competitionTypeRegistry,
   );
   const filedTeamEntries = new SqliteFiledTeamEntries(database);
   const teamResultsService = new TeamResultsService(
     participantRepository,
     filedTeamEntries,
     qualificationResultsReader,
-    new CompetitionTypeTeamTieBreakPolicyResolver(queryBus, competitionTypeRegistry),
+    new CompetitionTypeTeamTieBreakPolicyResolver(eventDefinitionReader),
   );
 
   return {

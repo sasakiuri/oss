@@ -120,8 +120,8 @@ export function createApp(
     rulePackRegistry,
   );
 
-  const scoring = createScoringServices({ ...competition, database, competitionTypeRegistry, queryBus });
-  const backup = createBackupServices({ ...competition, ...scoring, database, queryBus, competitionTypeRegistry });
+  const scoring = createScoringServices({ ...competition, database, competitionTypeRegistry });
+  const backup = createBackupServices({ ...competition, ...scoring, database });
   const publication = createPublicationServices({
     ...competition,
     ...operator,
@@ -131,8 +131,6 @@ export function createApp(
     bookPublicationChanged: (championshipId, bookId) =>
       sendRendererEvent('resultsBookPublicationChanged', { championshipId, bookId }),
     database,
-    queryBus,
-    competitionTypeRegistry,
     rulePackRegistry,
   });
 

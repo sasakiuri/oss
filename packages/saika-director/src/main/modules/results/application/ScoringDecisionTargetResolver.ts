@@ -1,12 +1,7 @@
 import type { ResultScope } from '@/shared/ipc/contracts';
-import { GetEventByIdToken } from '@/main/modules/championship';
+import type { IEventDefinitionReader } from '@/main/modules/championship';
 import type { IScoringDecisionTargetResolver, ScoringDecisionTargetSnapshot } from '@/main/modules/scoring-decisions';
-import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
-import {
-  getAvailableSeriesShotCounts,
-  getMatchSeriesShotCounts,
-  type CompetitionTypeRegistry,
-} from '@/shared/competitionTypes';
+import { getAvailableSeriesShotCounts, getMatchSeriesShotCounts } from '@/shared/competitionTypes';
 
 import type { IFinalResultRepository } from '../domain/IFinalResultRepository';
 import type { IResultRepository } from '../domain/IResultRepository';
@@ -14,10 +9,9 @@ import type { IResultRepository } from '../domain/IResultRepository';
 /** Results-side adapter that keeps result model differences out of the decision ledger. */
 export class ScoringDecisionTargetResolver implements IScoringDecisionTargetResolver {
   constructor(
-    private readonly queryBus: QueryBus,
+    private readonly events: Pick<IEventDefinitionReader, 'get'>,
     private readonly qualificationResults: IResultRepository,
     private readonly finalResults: IFinalResultRepository,
-    private readonly competitionTypes: CompetitionTypeRegistry,
   ) {}
 
   async resolve(resultId: string, resultScope: ResultScope): Promise<ScoringDecisionTargetSnapshot | null> {
@@ -46,14 +40,10 @@ export class ScoringDecisionTargetResolver implements IScoringDecisionTargetReso
     };
   }
 
-  private async resolveFinal(resultId: string): Promise<ScoringDecisionTargetSnapshot | null> {
+  private resolveFinal(resultId: string): ScoringDecisionTargetSnapshot | null {
     const result = this.finalResults.findById(resultId);
     if (!result) return null;
-    const event = await this.queryBus.execute(GetEventByIdToken, {
-      eventId: result.eventId.value,
-    });
-    if (!event) throw new Error(`Event ${result.eventId.value} not found`);
-    const definition = this.competitionTypes.get(event.eventType);
+    const definition = this.events.get(result.eventId.value);
     const seriesShotCounts = getAvailableSeriesShotCounts(
       getMatchSeriesShotCounts(definition),
       result.stage1Shots.length + result.stage2Shots.length,

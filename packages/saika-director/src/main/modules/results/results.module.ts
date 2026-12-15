@@ -28,7 +28,7 @@ export const resultsModule = defineModule({
     'commandBus',
     'queryBus',
     'ipcRouter',
-    'competitionTypeRegistry',
+    'eventDefinitionReader',
     'resultRepository',
     'finalResultRepository',
     'mixedTeamFinalResultRepository',
@@ -45,7 +45,7 @@ export const resultsModule = defineModule({
       commandBus,
       queryBus,
       ipcRouter,
-      competitionTypeRegistry,
+      eventDefinitionReader,
       resultRepository,
       finalResultRepository,
       mixedTeamFinalResultRepository,
@@ -61,22 +61,22 @@ export const resultsModule = defineModule({
     // 1. Command Handlers (token-based registration)
     const publishMqttResultsHandler = new PublishMqttResultsHandler(
       queryBus,
+      eventDefinitionReader,
       resultRepository,
-      competitionTypeRegistry,
       competitionShotJournal,
       observationReviewService,
       shotObservationEvidenceJournal,
     );
     const publishMqttFinalResultsHandler = new PublishMqttFinalResultsHandler(
       queryBus,
+      eventDefinitionReader,
       finalResultRepository,
-      competitionTypeRegistry,
       finalControlRepository,
     );
     const publishMqttMixedTeamFinalResultsHandler = new PublishMqttMixedTeamFinalResultsHandler(
       queryBus,
+      eventDefinitionReader,
       mixedTeamFinalResultRepository,
-      competitionTypeRegistry,
       mixedTeamFinalControlRepository,
     );
     const confirmResultsHandler = new ConfirmResultsHandler(resultRepository);

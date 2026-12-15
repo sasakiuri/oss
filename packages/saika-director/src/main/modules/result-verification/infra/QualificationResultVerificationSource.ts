@@ -1,7 +1,6 @@
-import { GetEventByIdToken } from '@/main/modules/championship';
+import type { IEventDefinitionReader } from '@/main/modules/championship';
 import type { IQualificationResultsReader } from '@/main/modules/results';
-import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
-import { resultKindOf, type CompetitionTypeRegistry } from '@/shared/competitionTypes';
+import { resultKindOf } from '@/shared/competitionTypes';
 
 import {
   UnsupportedTeamResultVerificationReadiness,
@@ -18,16 +17,13 @@ export class QualificationResultVerificationSource implements IResultVerificatio
   readonly resultScope = 'QUALIFICATION' as const;
 
   constructor(
-    private readonly queryBus: QueryBus,
+    private readonly events: Pick<IEventDefinitionReader, 'get'>,
     private readonly results: IQualificationResultsReader,
-    private readonly competitionTypes: CompetitionTypeRegistry,
     private readonly teamVerification: ITeamResultVerificationReadiness = new UnsupportedTeamResultVerificationReadiness(),
   ) {}
 
   async load(eventId: string): Promise<ResultVerificationSourceSnapshot> {
-    const event = await this.queryBus.execute(GetEventByIdToken, { eventId });
-    if (!event) throw new Error(`Event ${eventId} not found`);
-    const definition = this.competitionTypes.get(event.eventType);
+    const definition = this.events.get(eventId);
     const policy = definition.resultVerification ?? { topIndividualResults: 0, topTeamResults: 0 };
     const results = await this.results.getByEvent(eventId);
     const mixedTeam = resultKindOf(definition).unit === 'MIXED_TEAM';

@@ -32,7 +32,6 @@ import { vistaDigest } from '@/main/modules/vista/application/directorVistaDefin
 import { DirectorVistaSource } from '@/main/modules/vista/application/DirectorVistaSource';
 import { SqliteVistaSourceStore } from '@/main/modules/vista/infra/SqliteVistaSourceStore';
 import { sha256Json } from '@/main/domain/sha256Json';
-import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 import { CompetitionTypeRegistry, getMatchSeriesShotCounts } from '@/shared/competitionTypes';
 import { BP60 } from '@/shared/competitionTypes/definitions/BP60';
 import { BP60_FINAL } from '@/shared/competitionTypes/definitions/BP60_FINAL';
@@ -44,6 +43,7 @@ import type { MqttControlSnapshotDto } from '@/shared/ipc/contracts';
 import type { ResultBoardSnapshotDto } from '@/shared/ipc/contracts';
 import { type ReserveLaneTransferBundle } from '@sasakiuri/saika-protocol/ReserveLaneTransfer';
 import { migratedDatabase, seedChampionship, seedEvent, seedParticipant } from '../database';
+import { eventsOf } from '../eventDefinitions';
 
 export const competitionId = randomUUID();
 export const laneId = randomUUID();
@@ -507,20 +507,19 @@ export function useDirectorVistaFixture() {
       },
       { list: () => [], revision: () => 'jury-v1' },
     );
-    const queryBus = { execute: async () => ({ eventType: eventCode }) } as unknown as QueryBus;
+    const events = eventsOf(registry.get(eventCode));
     const decisions = new SqliteScoringDecisionRepository(db);
     const reader = final
       ? new FinalResultsReader(
-          queryBus,
+          events,
           finalRepository,
           decisions,
           new SqliteFinalPlacementReviewRepository(db),
-          registry,
           undefined,
           corrections,
         )
       : new QualificationResultsReader(
-          queryBus,
+          events,
           resultRepository,
           decisions,
           registry,

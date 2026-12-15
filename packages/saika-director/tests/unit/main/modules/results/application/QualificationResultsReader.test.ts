@@ -13,10 +13,10 @@ import { Result } from '@/main/modules/results/domain/Result';
 import { ResultId } from '@/main/modules/results/domain/ResultId';
 import type { IScoringDecisionRepository } from '@/main/modules/scoring-decisions';
 import { ScoringDecision } from '@/main/modules/scoring-decisions/domain/ScoringDecision';
-import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 import { CompetitionTypeRegistry } from '@/shared/competitionTypes/CompetitionTypeRegistry';
 import { BR60S } from '@/shared/competitionTypes/definitions/BR60S';
 import { IssfStandardStrategy } from '@/shared/competitionTypes/strategies/IssfStandardStrategy';
+import { eventsOf } from '../../../../../helpers/eventDefinitions';
 
 describe('QualificationResultsReader', () => {
   it('accepts totals obtained by adding filed decimals and holds off-unit entries, series and grand totals', () => {
@@ -85,15 +85,6 @@ describe('QualificationResultsReader', () => {
       findByTarget: vi.fn(() => [...history]),
       findByEventId: vi.fn(() => [...history]),
     };
-    const queryBus = {
-      execute: vi.fn(async () => ({
-        id: result.eventId.value,
-        name: 'Qualification',
-        eventType: BR60S.id,
-        round: 'Qualification',
-        sortOrder: 0,
-      })),
-    } as unknown as QueryBus;
     const registry = new CompetitionTypeRegistry();
     registry.registerStrategy(new IssfStandardStrategy());
     registry.register(BR60S);
@@ -126,7 +117,7 @@ describe('QualificationResultsReader', () => {
       ],
     };
     const reader = new QualificationResultsReader(
-      queryBus,
+      eventsOf(BR60S),
       resultRepository,
       decisionRepository,
       registry,
