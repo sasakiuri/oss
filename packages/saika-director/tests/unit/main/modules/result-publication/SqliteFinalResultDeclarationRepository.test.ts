@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { FinalResultDeclaration } from '@/main/modules/result-publication';
 import { SqliteFinalResultDeclarationRepository } from '@/main/modules/result-publication/infra/SqliteFinalResultDeclarationRepository';
 
-import { ResultNoticeRegister } from '@/main/modules/result-publication/infra/ResultNoticeRegister';
+import { ResultNoticeService } from '@/main/modules/result-publication/application/ResultNoticeService';
+import { SqliteResultNoticeRepository } from '@/main/modules/result-publication/infra/SqliteResultNoticeRepository';
 
 import { migratedDatabase, seedChampionship, seedEvent } from '../../../../helpers/database';
 
@@ -52,7 +53,7 @@ describe('SqliteFinalResultDeclarationRepository', () => {
       declaredAt: new Date('2026-08-01T01:00:00.000Z'),
     });
     repository.append(declaration);
-    const register = new ResultNoticeRegister(database!);
+    const register = new ResultNoticeService(new SqliteResultNoticeRepository(database!));
     expect(
       register.notice({
         eventId: EVENT_ID,
