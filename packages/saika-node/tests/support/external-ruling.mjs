@@ -141,7 +141,7 @@ export async function verifyExternalRuling({ dir, grant, call, send, saveGrants,
   proposal.findings = 'The minute names the meet records office. The witness recalls a different destination.';
   proposal.reasoning =
     'The signed minute and the contemporaneous registry establish the destination and deciding officer. The witness could not identify another original.';
-  const { proposalDigest: ignored, ...contents } = proposal;
+  const { proposalDigest: _ignored, ...contents } = proposal;
   proposal.proposalDigest = digest(contents);
   saveGrants({ ...reviewer, permission: 'evidence-submitter' });
   const mandates = await upload(

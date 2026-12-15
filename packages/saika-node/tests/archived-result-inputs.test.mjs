@@ -245,7 +245,6 @@ test('retains the first unreadable receipt when the venue or Node quarantine fil
 
 test('an archived paper duplicate requires agreement of the current, archived and paper entries', (t) => {
   const { actor, add, digital, paper, store, submissionId, workspaceId, scopeId, setCurrent } = duplicateFixture(t);
-  const id = randomUUID;
   const job = add('PAPER', paper),
     paired = add('OFFLINE_MEDIA', digital);
   const cancel = {

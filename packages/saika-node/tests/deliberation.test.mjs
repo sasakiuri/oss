@@ -268,7 +268,7 @@ test('a recorded recusal permits a documented replacement and only a fresh rulin
   assert.deepEqual(changed.conflictReviewedPersonIds, [chair.personId]);
   const people = [chair.personId, incoming.personId];
   function confirmAttendance(cut) {
-    const { panelDigest, ...data } = {
+    const { panelDigest: _panelDigest, ...data } = {
       ...changed,
       panelRevision: '3',
       presentPersonIds: people,
@@ -382,7 +382,7 @@ test('the successor reviews the pending case after a term expires and issues onl
   assert.equal(changed.presentPersonIds.includes(incoming.personId), false);
   assert.throws(() => hearing.issue(oldSeal, oldBallots), { code: 'PANEL_REVISION_STALE' });
   const people = [chair.personId, incoming.personId];
-  const { panelDigest, ...attended } = {
+  const { panelDigest: _panelDigest, ...attended } = {
     ...changed,
     panelRevision: '3',
     conflictReviewedPersonIds: people,
@@ -535,7 +535,7 @@ function individualReview(t, overrides) {
 
 test('an incomplete proposal recorded by an earlier version stays readable and cannot be issued', (t) => {
   const { f, p, issue } = individualReview(t);
-  const { proposalDigest, ...facts } = { ...p, proposalId: id(), reasoning: '　' };
+  const { proposalDigest: _proposalDigest, ...facts } = { ...p, proposalId: id(), reasoning: '　' };
   const legacy = { ...facts, proposalDigest: digest(facts) };
   f.db
     .prepare(
@@ -754,7 +754,7 @@ test('a corrected translation keeps both versions and requires an available orig
   }
   assert.equal(f.entries.getCase(f.workspace, f.clerk, f.caseId).decisionHeadId, null);
 
-  const { translation, ...statementFields } = sampleEntry;
+  const { translation: _translation, ...statementFields } = sampleEntry;
   const statement = {
     commandId: id(),
     operation: 'RecordPartySubmission',

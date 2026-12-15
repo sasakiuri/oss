@@ -12,7 +12,7 @@ import { issuePanelRuling } from './panel-ruling.mjs';
 
 const example = (operation) => structuredClone(fixtures.find((item) => item.operation === operation).value.payload);
 function seal(record, field) {
-  const { [field]: ignored, ...fields } = record;
+  const { [field]: _ignored, ...fields } = record;
   record[field] = digest(fields);
 }
 
