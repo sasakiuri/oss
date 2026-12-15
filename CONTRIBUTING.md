@@ -271,6 +271,12 @@ Common additions touch a fixed set of places:
   checks the ledger, sends the token and records the Lane outcome, and mqtt serves
   the token in `registerMqttTransportCommands` with `registerControl`. Add its
   payload to `mqttCommandPayloads.test.ts` and review `mqtt-command-payloads.txt`.
+- **Director procedure case**: an entry lifecycle that only moves a status is a
+  table in `src/shared/*Lifecycle.ts`, read through `procedureLifecycle`: main
+  folds and guards by it and the renderer offers its entry types. Link the case
+  to its competition or event with `CaseScopeLink`; a case that holds competition
+  data adds a `CaseHoldCompetitionDataGuard` to the composite guard in
+  `createCompetitionServices`. Lane commands follow the Director MQTT command item.
 - **Director IPC contract**: export the contract from `src/shared/ipc/contracts`,
   building its schemas from the shared ones there (`primitives.schema.ts`,
   `wire.schema.ts` for v3 records, `caseEntry.schema.ts`, `caseScope.schema.ts`
