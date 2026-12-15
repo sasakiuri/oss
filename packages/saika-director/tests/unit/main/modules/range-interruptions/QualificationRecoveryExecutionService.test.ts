@@ -424,6 +424,88 @@ describe('QualificationRecoveryExecutionService', () => {
     expect(startTransport.mock.calls[1]?.[0].runId).toBe(failed.runId);
   });
 
+  it('sends one start command when the same run is started twice at once', async () => {
+    const interruption = await createDecidedInterruption(rangeService);
+    const decision = interruption.qualificationTimedTargetRecoveryDecisions[0]!;
+    let release!: () => void;
+    const acknowledged = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    startTransport.mockImplementationOnce(async (input) => {
+      await acknowledged;
+      return {
+        commandId: crypto.randomUUID(),
+        action: 'start-qualification-recovery' as const,
+        success: true,
+        lanes: [{ laneId: input.laneId, status: 'done' as const }],
+      };
+    });
+    const input = {
+      caseId: interruption.id,
+      decisionId: decision.id,
+      competitionId: COMPETITION_ID,
+      phase: 'EXTRA_SIGHTING' as const,
+    };
+
+    const first = executionService.start(input);
+    const second = executionService.start(input);
+    await vi.waitFor(() => expect(startTransport).toHaveBeenCalledTimes(1));
+    release();
+    const [firstRun, secondRun] = await Promise.all([first, second]);
+
+    expect(startTransport).toHaveBeenCalledTimes(1);
+    expect(secondRun).toMatchObject({ runId: firstRun.runId, status: 'ACCEPTED' });
+  });
+
+  it('sends one score application when the same adjudication is requested twice at once', async () => {
+    const interruption = await createDecidedInterruption(rangeService);
+    const decision = interruption.qualificationTimedTargetRecoveryDecisions[0]!;
+    const execution = await executionService.start({
+      caseId: interruption.id,
+      decisionId: decision.id,
+      competitionId: COMPETITION_ID,
+      phase: 'SERIES_RECOVERY',
+    });
+    executionService.observeState({
+      ...recoveryState(execution.runId, interruption.id, decision.id),
+      authorization: execution.authorization,
+      decisionRuleReference: decision.ruleReference,
+      status: 'COMPLETED',
+      terminalReason: 'Series completed',
+      terminalAt: '2026-09-03T01:18:00.000Z',
+      publishedAt: '2026-09-03T01:18:00.100Z',
+      shots: [],
+    });
+    now = new Date('2026-09-03T01:19:00.000Z');
+    let release!: () => void;
+    const acknowledged = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    applyTransport.mockImplementationOnce(async (input) => {
+      await acknowledged;
+      return {
+        commandId: crypto.randomUUID(),
+        action: 'apply-qualification-recovery' as const,
+        success: true,
+        lanes: [{ laneId: input.laneId, status: 'done' as const }],
+      };
+    });
+    const input = {
+      caseId: interruption.id,
+      runId: execution.runId,
+      appliedBy: 'Jury Member A',
+      statement: 'Unfired shots are misses.',
+    };
+
+    const first = executionService.adjudicate(input);
+    const second = executionService.adjudicate(input);
+    await vi.waitFor(() => expect(applyTransport).toHaveBeenCalledTimes(1));
+    release();
+    await Promise.all([first, second]);
+
+    expect(applyTransport).toHaveBeenCalledTimes(1);
+  });
+
   it('records cancellation attempts without rewriting the immutable execution', async () => {
     const interruption = await createDecidedInterruption(rangeService);
     const decision = interruption.qualificationTimedTargetRecoveryDecisions[0]!;
