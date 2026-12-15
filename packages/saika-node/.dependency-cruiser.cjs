@@ -3,7 +3,7 @@
 // relative path. Top-level modules are assigned to a layer by the lists below.
 //
 // .dependency-cruiser-known-violations.json records the dependencies that predate these rules: the result
-// grant digest in app/auth.mjs used by final certification, two response builders the routes import from
+// grant digest in app/auth.mjs used by final certification, the receipt coverage page the routes import from
 // records, the remand check in the case store, and four imports between procedures and archive readers
 // outside the named readers. Remove an entry when its dependency goes; never add one for new code.
 
@@ -15,7 +15,7 @@ const pinnedRecords =
   'archived-result-inputs|archive-map-reader|archive-map-worker|archive-scope-review|archive-source-index|' +
   'archive-observation-assessment|archive-reading-comparison|archive-ruling-papers)\\.mjs$';
 // Command-line tools that library modules also import, until their library part moves into a layer.
-const recordTools = '^src/(publication-source|exhibition-timing|office-closeout|official-result-export)\\.mjs$';
+const recordTools = '^src/(exhibition-timing|office-closeout|official-result-export)\\.mjs$';
 const appTools = '^src/enrollment\\.mjs$';
 const records = ['^src/records/', '^src/venue-sync/(?!status\\.mjs$)', pinnedRecords, recordTools];
 const archive = '^src/records/archive/|^src/(archive-[^/]+|archived-result-inputs)\\.mjs$';

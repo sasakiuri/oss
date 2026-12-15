@@ -4,7 +4,6 @@ import { isDeepStrictEqual } from 'node:util';
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { containsScope } from '../../procedure-validation.mjs';
-import { readNativePublicationHead } from '../../publication-source.mjs';
 import { resolveIssuedProcedure } from '../../rule-manifest.mjs';
 import { ApiError, RecordIntegrityError, validateRecord } from '../../wire.mjs';
 import { readArchivedIssuedDecision } from '../archive/archive-issued-decision.mjs';
@@ -14,6 +13,7 @@ import { citedAtFreeze } from '../cases/case-entries.mjs';
 import { filedReceipt } from '../cases/case-receipts.mjs';
 import { isApplied, isServed, isUnstayed, procedureRecord } from '../cases/procedure-records.mjs';
 import { BlobStore, wireDocumentBytes } from '../evidence/blob-store.mjs';
+import { readNativePublicationHead } from '../results/native-publication-reader.mjs';
 
 import { fixedFilingTime, utcInstantKey } from './utc-instant.mjs';
 

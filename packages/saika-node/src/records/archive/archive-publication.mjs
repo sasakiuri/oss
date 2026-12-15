@@ -10,11 +10,11 @@ import {
   citesAdoptedRule,
   resultIssueFormats,
 } from '../../procedure-validation.mjs';
-import { readNativePublicationHead } from '../../publication-source.mjs';
 import { qualificationPolicy } from '../../qualification-standings.mjs';
 import { readBundle } from '../../rule-manifest.mjs';
 import { RecordIntegrityError, validateRecord } from '../../wire.mjs';
 import { BlobStore } from '../evidence/blob-store.mjs';
+import { readNativePublicationHead } from '../results/native-publication-reader.mjs';
 import { candidateChunks, readQualificationRows, rendererFor, reportLines } from '../results/result-renderers.mjs';
 import { verifyVenueEdition } from '../results/venue-record-signatures.mjs';
 
