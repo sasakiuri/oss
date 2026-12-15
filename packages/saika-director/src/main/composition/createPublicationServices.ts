@@ -23,6 +23,8 @@ import {
   FinalResultDeclarationService,
   GuardedResultPublicationReadiness,
   OptionalResultPublicationBlocker,
+  ResultBoardSnapshotService,
+  ResultPublicationService,
 } from '@/main/modules/result-publication';
 import { RulePackResultPublicationPolicyResolver } from '@/main/modules/result-publication/infra/RulePackResultPublicationPolicyResolver';
 import { VerifiedResultPublicationReadiness } from '@/main/modules/result-publication/infra/VerifiedResultPublicationReadiness';
@@ -218,6 +220,17 @@ export function createPublicationServices({
     // Local/JRSF definitions can keep their existing operation until they get a Rule Pack.
     { scoreProtestWindowMs: 10 * 60 * 1000 },
   );
+  const resultPublicationService = new ResultPublicationService(
+    resultPublicationRepository,
+    resultPublicationReadiness,
+    resultPublicationPolicyResolver,
+    officialSigningPolicy,
+  );
+  const resultBoardSnapshotService = new ResultBoardSnapshotService(
+    resultVerificationService,
+    resultPublicationService,
+    finalResultDeclarationService,
+  );
 
   return {
     resultVerificationService,
@@ -226,10 +239,10 @@ export function createPublicationServices({
     estInspectionStartService,
     backupCaptureReadinessService,
     competitionStartReadiness,
-    resultPublicationReadiness,
     resultsBookService,
     finalResultDeclarationService,
-    resultPublicationPolicyResolver,
+    resultPublicationService,
+    resultBoardSnapshotService,
   };
 }
 
