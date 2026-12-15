@@ -8,7 +8,21 @@ import { readingFunctions } from './procedure-functions.mjs';
 const caseReaders = readingFunctions('case');
 const recordReaders = readingFunctions('records');
 
+/**
+ * The appointments in a meet as they apply to `scope` now (current generations, with delegations), or one
+ * appointment (`id`), optionally at a recorded `generation`. Within one call of the procedure store the meet's
+ * list is read once (`store.appointments`, see deliberation.mjs).
+ */
 export function officialAppointments(store, w, scope, id, generation = null) {
+  if (id == null && generation === null && store.appointments) {
+    const key = w + '\n' + JSON.stringify(scope);
+    if (!store.appointments.has(key)) store.appointments.set(key, readAppointments(store, w, scope));
+    return [...store.appointments.get(key)];
+  }
+  return readAppointments(store, w, scope, id, generation);
+}
+
+function readAppointments(store, w, scope, id = null, generation = null) {
   const rows = store.db
     .prepare(
       `SELECT record, EXISTS(SELECT 1 FROM authority_registry d WHERE d.workspace=a.workspace AND d.meet=a.meet
