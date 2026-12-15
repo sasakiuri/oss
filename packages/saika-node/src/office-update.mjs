@@ -7,8 +7,8 @@ import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { runCli } from './app/cli.mjs';
-import { publishDirectory } from './archive.mjs';
 import { readLocalRecord } from './client/office-client.mjs';
+import { publishDirectory } from './ledger/private-directory.mjs';
 
 function checkSigningPeriod(certificate) {
   const now = Date.now();
