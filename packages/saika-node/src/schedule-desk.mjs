@@ -1,32 +1,14 @@
 // SPDX-License-Identifier: MIT
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
-import { parseArgs } from 'node:util';
 
-import { runCli } from './app/cli.mjs';
+import { readAction, runCli } from './app/cli.mjs';
 import { checkEnrollment, openOfficeClient, readLocalRecord } from './client/office-client.mjs';
 import { measureOriginal, uploadOriginal } from './client/office-upload.mjs';
 import { hallReleaseOrder } from './records/procedures/office-hall-return.mjs';
 import { readCommand, validateRecord } from './wire.mjs';
 
 export async function scheduleDesk(action, options) {
-  const forms = {
-    attach: ['command', 'file'],
-    file: ['command'],
-    show: ['proposal'],
-    collection: ['run'],
-    'hall-return': ['decision', 'effect'],
-  };
-  const required = Object.hasOwn(forms, action) ? forms[action] : undefined;
-  if (
-    !required ||
-    !options.enrollment ||
-    required.some((key) => !options[key]) ||
-    Object.keys(options).some((key) => key !== 'enrollment' && !required.includes(key))
-  )
-    throw new Error(
-      'Use attach with --enrollment, --command and --file, file with --enrollment and --command, show with --enrollment and --proposal, collection with --enrollment and --run, or hall-return with --enrollment, --decision and --effect.',
-    );
   const client = await openOfficeClient(options.enrollment);
   const caps = await checkEnrollment(client);
   if (action === 'collection') {
@@ -117,12 +99,16 @@ export async function scheduleDesk(action, options) {
 }
 
 runCli(import.meta.url, async () => {
-  const { positionals, values } = parseArgs({
-    allowPositionals: true,
-    options: Object.fromEntries(
-      ['enrollment', 'command', 'file', 'proposal', 'run', 'decision', 'effect'].map((k) => [k, { type: 'string' }]),
-    ),
-  });
-  if (positionals.length !== 1) throw new Error('Choose attach, file, show, collection or hall-return.');
-  console.log(JSON.stringify(await scheduleDesk(positionals[0], values), null, 2));
+  const { action, values } = readAction(
+    {
+      attach: ['enrollment', 'command', 'file'],
+      file: ['enrollment', 'command'],
+      show: ['enrollment', 'proposal'],
+      collection: ['enrollment', 'run'],
+      'hall-return': ['enrollment', 'decision', 'effect'],
+    },
+    'Use attach with --enrollment, --command and --file, file with --enrollment and --command, show with --enrollment and --proposal, collection with --enrollment and --run, or hall-return with --enrollment, --decision and --effect.',
+    'Choose attach, file, show, collection or hall-return.',
+  );
+  console.log(JSON.stringify(await scheduleDesk(action, values), null, 2));
 });
