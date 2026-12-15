@@ -4,11 +4,8 @@ import type Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { EstBackupSourceService, SqliteEstBackupSourceRepository } from '@/main/modules/est-backup-sources';
-import {
-  CompetitionEvidenceBundleBuilder,
-  SqliteCompetitionEvidenceSource,
-  canonicalJson,
-} from '@/main/modules/operational-archives';
+import { localeOrderedJson } from '@/main/domain/localeOrderedJson';
+import { CompetitionEvidenceBundleBuilder, SqliteCompetitionEvidenceSource } from '@/main/modules/operational-archives';
 import {
   PublicationReviewPolicyService,
   SqlitePublicationReviewPolicyRepository,
@@ -164,7 +161,7 @@ describe('CompetitionEvidenceBundleBuilder', () => {
   });
 
   it('canonicalizes object keys recursively', () => {
-    expect(canonicalJson({ z: 1, a: { y: 2, b: 3 } })).toBe('{"a":{"b":3,"y":2},"z":1}');
+    expect(localeOrderedJson({ z: 1, a: { y: 2, b: 3 } })).toBe('{"a":{"b":3,"y":2},"z":1}');
   });
 
   it('exports only the selected championship, its events and their participants', () => {
