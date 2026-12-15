@@ -8,6 +8,7 @@ import {
 } from '@/main/modules/results';
 import { assertParticipantEligible } from '@/main/shared-infra/operations/ParticipantEligibility';
 import type { mqttContract } from '@/shared/ipc/contracts';
+import { roundTypeOf } from './CompetitionStateRegistry';
 import type { DirectorMqttService } from './DirectorMqttService';
 import type { CompetitionResultLane } from './DirectorMqttTypes';
 import { assertPhaseStartReady } from './PhaseStartGuard';
@@ -252,7 +253,7 @@ export function createCompetitionControlHandlers({
           ? async (lanes: CompetitionResultLane[]) => {
               try {
                 const publicationToken =
-                  competition.roundName !== 'Final'
+                  roundTypeOf(competition) !== 'Final'
                     ? PublishMqttResultsToken
                     : competition.competitionUnit === 'MIXED_TEAM'
                       ? PublishMqttMixedTeamFinalResultsToken

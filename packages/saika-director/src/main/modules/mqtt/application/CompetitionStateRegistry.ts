@@ -8,6 +8,8 @@ import {
 } from '@sasakiuri/saika-protocol/CompetitionState';
 import { laneRetainedCompetitionTopics, mqttTopics } from '@sasakiuri/saika-protocol/topics';
 
+import { ROUND_TYPES, type RoundType } from '@/shared/competitionTypes/CompetitionTypeDefinition';
+
 import type { IMqttTransport } from '../domain/IMqttTransport';
 
 import type { CompetitionExpiryScheduler } from './CompetitionExpiryScheduler';
@@ -40,6 +42,11 @@ interface CompetitionStateRegistryDependencies {
   readonly transport: Pick<IMqttTransport, 'publish'>;
   readonly callbacks: Pick<DirectorMqttCallbacks, 'assertPhaseStartAllowed'>;
   onStateChanged(): void;
+}
+
+/** The round a competition runs; its retained round name is the definition's round type. */
+export function roundTypeOf(state: Pick<CompetitionStatePayload, 'roundName'>): RoundType | null {
+  return ROUND_TYPES.find((roundType) => roundType === state.roundName) ?? null;
 }
 
 /**

@@ -6,7 +6,7 @@ import {
   type ReserveLaneTransferBundle,
 } from '@sasakiuri/saika-protocol/ReserveLaneTransfer';
 
-import type { CompetitionStateRegistry } from './CompetitionStateRegistry';
+import { roundTypeOf, type CompetitionStateRegistry } from './CompetitionStateRegistry';
 import type { DirectorCommandPort } from './DirectorCommandPort';
 
 export type ReserveLaneTransferContext = Pick<
@@ -33,7 +33,7 @@ export class ReserveLaneTransferCommands {
       'MATCH',
       'transfer to a reserve Lane',
     );
-    if (competition.roundName === 'Final')
+    if (roundTypeOf(competition) === 'Final')
       throw new Error('Final state transfer requires a separate recovery protocol');
     this.context.requireCompetitionLane(input.competitionId, input.laneId);
     if (
