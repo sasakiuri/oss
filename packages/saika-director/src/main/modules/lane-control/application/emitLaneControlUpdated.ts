@@ -1,5 +1,5 @@
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
-import type { LaneControl } from '../../../domain/LaneControl';
+import type { LaneControl } from '../domain/LaneControl';
 
 export function emitLaneControlUpdated(eventBus: IEventBus, lane: LaneControl): void {
   eventBus.emit({

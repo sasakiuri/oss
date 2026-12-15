@@ -50,7 +50,6 @@ export * from './results.contract';
 export * from './resultsBooks.contract';
 export * from './scoreCorrections.contract';
 export * from './scoringDecisions.contract';
-export * from './shootoff.contract';
 export * from './squadding.contract';
 export * from './startLists.contract';
 export * from './targetExaminations.contract';

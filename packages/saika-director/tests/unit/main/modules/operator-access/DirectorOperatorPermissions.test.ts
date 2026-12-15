@@ -74,15 +74,11 @@ const expected: Record<string, readonly [OperatorPermission, Record<string, Oper
   resultsBooks: ['OFFICIATE', { appointOfficial: 'ADMIN', revokeOfficial: 'ADMIN' }],
   scoreCorrections: ['OFFICIATE'],
   scoringDecisions: ['OFFICIATE'],
-  shootoff: ['OPERATE'],
   squadding: ['ADMIN'],
   startLists: ['ADMIN'],
   targetExaminations: ['OFFICIATE'],
   teamResults: ['OFFICIATE'],
-  'unified-lane-control': [
-    'OPERATE',
-    { deleteShot: 'OFFICIATE', editShot: 'OFFICIATE', eliminate: 'OFFICIATE', insertShot: 'OFFICIATE' },
-  ],
+  'unified-lane-control': ['OPERATE'],
   updater: ['ADMIN'],
   vista: ['ADMIN'],
 };

@@ -72,16 +72,6 @@ export class LaneTimerService {
     }
   }
 
-  stopTimer(laneId: string): void {
-    this.activeLanes.delete(laneId);
-    this.stopGlobalTickIfEmpty();
-  }
-
-  stopAll(): void {
-    this.activeLanes.clear();
-    this.stopGlobalTickIfEmpty();
-  }
-
   stopAllTimers(): void {
     this.activeLanes.clear();
     if (this.stopDebounceTimer) {

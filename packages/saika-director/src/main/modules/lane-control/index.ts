@@ -19,28 +19,11 @@ export type { LaneControlSnapshot } from './domain/LaneControl';
 export { SqliteLaneControlRepository } from './infra/SqliteLaneControlRepository';
 export { LaneTimerService } from './infra/LaneTimerService';
 
-// Cross-module command/query tokens
-export {
-  EliminatePlayerToken,
-  StartLaneShootoffToken,
-  AddLaneShootoffShotToken,
-  ResolveLaneShootoffToken,
-  GetLaneByIdToken,
-  GetAllLanesToken,
-} from './application/tokens';
+// Cross-module query tokens
+export { GetAllLanesToken } from './application/tokens';
 
 // Domain events consumed across module boundaries
-export type {
-  LanePhaseChanged,
-  LaneTimerTick,
-  LaneTimerExpired,
-  LaneControlUpdated,
-  ShotAdded,
-  ShotEdited,
-  ShotDeleted,
-  ShotInserted,
-  LaneMoved,
-} from './domain/events';
+export type { LaneTimerTick, LaneTimerExpired, LaneControlUpdated } from './domain/events';
 
 // Module definition
 export { laneControlModule } from './laneControl.module';

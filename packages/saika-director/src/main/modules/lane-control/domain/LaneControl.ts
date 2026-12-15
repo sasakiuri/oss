@@ -7,9 +7,6 @@ import type { LanePhase } from '@/shared/constants/competition';
 import type { RoundConfig } from '@/shared/constants/roundConfig';
 import type { StageDefinition, SeriesDefinition, TimerMode } from '@/shared/competitionTypes/CompetitionTypeDefinition';
 import * as ScoreGetters from './ScoreGetters';
-import * as ShotEditor from './ShotEditor';
-import * as ShootoffOps from './ShootoffOps';
-import * as ButtonConditions from './ButtonConditions';
 import * as TimerModeHandlers from './TimerModeHandlers';
 import { planRemainingSeriesSlots, planRemainingStageSlots } from './ShotSlotPlanner';
 
@@ -569,130 +566,11 @@ export class LaneControl {
     }).map((slot) => Shot.miss(slot.shotNumber, slot.seriesNumber));
   }
 
-  // ---------------------------------------------------------------------------
-  // ---------------------------------------------------------------------------
-
-  eliminate(rank: number): LaneControl {
-    return this.with(ShootoffOps.eliminate(this.state, rank));
-  }
-
-  startShootoff(): LaneControl {
-    return this.with(ShootoffOps.startShootoff(this.state));
-  }
-
-  addShootoffShot(score: number): LaneControl {
-    return this.with(ShootoffOps.addShootoffShot(this.state, score));
-  }
-
-  resolveShootoff(): LaneControl {
-    return this.with(ShootoffOps.resolveShootoff(this.state));
-  }
-
-  // ---------------------------------------------------------------------------
-  // Player management
-  // ---------------------------------------------------------------------------
-
   assignPlayer(player: Player, relayNumber?: number): LaneControl {
     return this.with({
       player,
       relayNumber: relayNumber ?? this.state.relayNumber,
     });
-  }
-
-  withConfig(config: RoundConfig): LaneControl {
-    if (this.state.phase !== 'IDLE') {
-      throw new DomainError(ErrorCatalog.COMPETITION.INVALID_PHASE_TRANSITION, {
-        messageOverride: 'Cannot change config after competition has started',
-      });
-    }
-    return new LaneControl({
-      ...this.state,
-      config,
-    });
-  }
-
-  clearPlayer(): LaneControl {
-    if (this.state.phase !== 'IDLE' && this.state.phase !== 'FINISHED') {
-      throw new DomainError(ErrorCatalog.COMPETITION.INVALID_PHASE_TRANSITION, {
-        messageOverride: 'Cannot clear player during active competition',
-      });
-    }
-    return new LaneControl({
-      id: this.state.id,
-      channel: this.state.channel,
-      player: null,
-      config: this.state.config,
-      phase: 'IDLE',
-      stageIndex: 0,
-      seriesIndex: 0,
-      shotSlotInSeries: 0,
-      timer: null,
-      preparationShots: [],
-      matchShots: [],
-      shootoffShots: [],
-      eliminated: false,
-      eliminationRank: null,
-      lastShotTime: null,
-      relayNumber: this.state.relayNumber,
-      lastReceivedShotNumber: null,
-      matchShotsAtSeriesStart: 0,
-    });
-  }
-
-  // ---------------------------------------------------------------------------
-  // Shot editing (delegated to ShotEditor pure functions)
-  // ---------------------------------------------------------------------------
-
-  updateShot(shotIndex: number, newScore: number, shotType: 'PREPARATION' | 'MATCH'): LaneControl {
-    return this.with(ShotEditor.updateShot(this.state, shotIndex, newScore, shotType));
-  }
-
-  removeShot(shotIndex: number, shotType: 'PREPARATION' | 'MATCH'): LaneControl {
-    return this.with(ShotEditor.removeShot(this.state, shotIndex, shotType));
-  }
-
-  insertShot(shotIndex: number, score: number, shotType: 'PREPARATION' | 'MATCH'): LaneControl {
-    return this.with(ShotEditor.insertShot(this.state, shotIndex, score, shotType));
-  }
-
-  transferDataFrom(source: LaneControl): LaneControl {
-    return new LaneControl({
-      id: this.state.id,
-      channel: this.state.channel,
-      player: source.player,
-      config: this.state.config,
-      phase: source.phase,
-      stageIndex: source.stageIndex,
-      seriesIndex: source.seriesIndex,
-      shotSlotInSeries: source.shotSlotInSeries,
-      timer: source.timer,
-      preparationShots: source.preparationShots,
-      matchShots: source.matchShots,
-      shootoffShots: source.shootoffShots,
-      eliminated: source.eliminated,
-      eliminationRank: source.eliminationRank,
-      lastShotTime: source.lastShotTime,
-      relayNumber: source.relayNumber,
-      lastReceivedShotNumber: null,
-      matchShotsAtSeriesStart: source.state.matchShotsAtSeriesStart,
-    });
-  }
-
-  // ---------------------------------------------------------------------------
-  // Button enable conditions (delegated to ButtonConditions pure functions)
-  // ---------------------------------------------------------------------------
-
-  get canStartPreparation(): boolean {
-    return ButtonConditions.canStartPreparation(this.state);
-  }
-  get canAdvanceToNextStage(): boolean {
-    return ButtonConditions.canAdvanceToNextStage(this.state);
-  }
-  get canStartMatch(): boolean {
-    return ButtonConditions.canStartMatch(this.state);
-  }
-  get canFinish(): boolean {
-    return ButtonConditions.canFinish(this.state);
   }
 
   // ---------------------------------------------------------------------------
