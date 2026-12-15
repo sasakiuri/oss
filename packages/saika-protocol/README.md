@@ -34,9 +34,8 @@ npm run lint --workspace=@sasakiuri/saika-protocol
 npm run depcruise --workspace=@sasakiuri/saika-protocol
 ```
 
-Portable schemas depend only on local contract modules and Zod. The explicit Node-only `vista-node` subpath
-provides encrypted spectator HTTP transport, replay protection for each listener and local multicast discovery;
-renderers must not import it. `Vista` defines complete versioned display snapshots, source identities, exact
+Portable schemas depend only on local contract modules and Zod. The Node-only subpaths are `vista-node` and
+`v3-node/*`; renderers must not import them. `vista-node` provides encrypted spectator HTTP transport, replay protection for each listener and local multicast discovery. `Vista` defines complete versioned display snapshots, source identities, exact
 target definitions, shooting histories and result publication state. `VISTA_CATALOG_PATH` and
 `vistaSnapshotPath()` build the source API paths, `parseVistaSourcePath()` reads them back, and
 `VISTA_PROTOCOL_VERSION` is the version every identity and snapshot carries. `VISTA_EVENT_CODES` lists the events
@@ -55,8 +54,20 @@ For message changes and compatibility checks, see the
 
 Import wire payload types from `@sasakiuri/saika-protocol/v3`. The schema, reference
 and operation registries, fixtures and OpenAPI document are available under
-`@sasakiuri/saika-protocol/v3/contracts/*`. The restricted JSON reader and canonical
-UTF-8 serializer are available from `@sasakiuri/saika-protocol/v3/json`.
+`@sasakiuri/saika-protocol/v3/contracts/*`. The runtime modules are:
+
+| Import                 | Contents                                                      |
+| ---------------------- | ------------------------------------------------------------- |
+| `v3/json`              | Restricted JSON reader and canonical UTF-8 serializer         |
+| `v3/source-time`       | Source-local time candidates and their check against instants |
+| `v3/clerk-attribution` | Projection of legacy clerk attribution fields                 |
+| `v3-node/tls-identity` | Node TLS public key pinning and certificate time checks       |
+
+saika-node loads these modules without a build step and ships them on the office media, one file per subpath
+(see its [office installation](../saika-node/README.md#prepare-an-offline-installation)). Each must therefore be
+erasable TypeScript that imports only `node:` builtins and other runtime modules by their package subpath, never by
+a relative path; `tests/v3-runtime-modules.test.ts` checks this. Add a new module as a named `./v3/*` or
+`./v3-node/*` export. `contracts/v3/wire.ts` is imported for types only.
 Use the enrolled Node's capabilities to discover implemented commands.
 
 Run `npm run api:generate -w @sasakiuri/saika-protocol` after editing the schema and

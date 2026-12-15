@@ -9,7 +9,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
-import { serverIdentityOptions } from '@sasakiuri/saika-protocol/v3/node-tls-identity';
+import { serverIdentityOptions } from '@sasakiuri/saika-protocol/v3-node/tls-identity';
 import { canonicalizeWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { NodeStore } from '../src/node-store.mjs';
 import { receiptEvidence } from '../src/receipt-evidence.mjs';
