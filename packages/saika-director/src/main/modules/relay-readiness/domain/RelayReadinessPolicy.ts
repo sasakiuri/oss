@@ -4,9 +4,9 @@ import type {
   RelayReadinessPhase,
   RelayReadinessRequirement,
 } from './RelayReadinessEntry';
-import { OPERATIONAL_MODES } from '@/shared/ipc/contracts/operationalSettings.schema';
+import type { OperationalMode } from '@/shared/ipc/contracts/operationalSettings.schema';
 
-export type RelayReadinessMode = (typeof OPERATIONAL_MODES)[number];
+export type RelayReadinessMode = OperationalMode;
 
 export interface RelayReadinessAssessmentItem {
   requirement: RelayReadinessRequirement;

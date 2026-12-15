@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: MIT
-import type {
-  DirectorOperationalSettingId,
-  OperationalMode,
-  OperationalSettingTarget,
-} from '@/main/modules/operational-profiles';
+import type { DirectorOperationalSettingId, OperationalSettingTarget } from '@/main/modules/operational-profiles';
+import type { OperationalMode } from '@/shared/ipc/contracts/operationalSettings.schema';
 
 import { ClockQualityPolicy, type ClockQualityPolicyOptions } from '../domain/ClockQualityPolicy';
 import type { TimedTargetReadinessSettings } from '../domain/TimedTargetReadinessPolicy';

@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
 import type { HardwareStatePayload } from '@sasakiuri/saika-protocol/LaneState';
 
-import type { DirectorMqttState } from './DirectorMqttState';
+import { LANE_REPORT_FRESH_MS } from '../domain/LaneReportFreshness';
 
-// Lane sends heartbeats every 60 seconds. Allow two missed reports and 30 seconds of tolerance.
-const HARDWARE_HEARTBEAT_STALE_AFTER_MS = 150_000;
+import type { DirectorMqttState } from './DirectorMqttState';
 
 /** Owns heartbeat deadlines; projections keep the original report timestamp when marked offline. */
 export class LaneHardwareMonitor {
@@ -17,7 +16,7 @@ export class LaneHardwareMonitor {
     if (state.connection.status === 'offline') return state;
 
     const ageMs = Math.max(0, Date.now() - Date.parse(state.publishedAt));
-    const remainingFreshMs = HARDWARE_HEARTBEAT_STALE_AFTER_MS - ageMs;
+    const remainingFreshMs = LANE_REPORT_FRESH_MS - ageMs;
     if (remainingFreshMs <= 0) return this.offlineHardwareState(state);
 
     const timer = setTimeout(() => {

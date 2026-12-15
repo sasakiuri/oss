@@ -3,9 +3,9 @@ import type {
   RelayAthleteLifecyclePhase,
   RelayAthleteLifecycleRequirement,
 } from './RelayAthleteLifecycleEntry';
-import { OPERATIONAL_MODES } from '@/shared/ipc/contracts/operationalSettings.schema';
+import type { OperationalMode } from '@/shared/ipc/contracts/operationalSettings.schema';
 
-export type RelayAthleteLifecycleMode = (typeof OPERATIONAL_MODES)[number];
+export type RelayAthleteLifecycleMode = OperationalMode;
 
 /** Reads `SAIKA_RELAY_ATHLETE_LIFECYCLE_MODE`: DISABLED or REQUIRED, and ADVISORY for any other value. */
 export function relayAthleteLifecycleModeFrom(value: string | undefined): RelayAthleteLifecycleMode {
