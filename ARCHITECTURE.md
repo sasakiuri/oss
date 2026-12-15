@@ -334,7 +334,9 @@ functions). The IPC module answers each command with the workspace that
 `ResultsBookWorkspace` composes. `ResultsBookSource` reads the championship, its events
 and entries, the Start List schedule and each event's result rows through readers of the
 championship, start-lists and results modules; the award review asks score-corrections
-and adjudication-cases for the corrections and roster requests it lists.
+and adjudication-cases for the corrections and roster requests it lists. Exports read a
+stored edition through `storedResultsBookEditionSchema`, which parses every stored shape
+and types the public fields and the HTML document.
 
 ## Vista Display Data
 
