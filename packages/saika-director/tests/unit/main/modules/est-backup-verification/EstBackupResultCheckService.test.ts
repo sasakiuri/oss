@@ -41,6 +41,8 @@ function setup(
   const results: VerifiableResult[] = ids.map((id, i) => ({
     resultId: id,
     participantId: mixed ? `TEAM:team-${i}` : `athlete-${i}`,
+    subjectKind: mixed ? 'MIXED_TEAM' : 'INDIVIDUAL',
+    subjectId: mixed ? `team-${i}` : `athlete-${i}`,
     playerName: `Athlete ${i}`,
     affiliation: 'Club',
     relayNumber: 1,

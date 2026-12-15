@@ -54,6 +54,8 @@ export class QualificationResultVerificationSource implements IResultVerificatio
       results: results.map((result) => ({
         resultId: result.id,
         participantId: result.participantId,
+        subjectKind: 'INDIVIDUAL',
+        subjectId: result.participantId,
         revision: result.revision,
         rank: result.rank,
         entryStatus: result.entryStatus,

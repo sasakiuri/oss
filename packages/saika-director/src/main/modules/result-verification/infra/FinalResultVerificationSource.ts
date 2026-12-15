@@ -68,6 +68,8 @@ function toIndividualResult(result: FinalRankedResultDto): VerifiableResult {
     shotScores: [...result.stage1Shots, ...result.stage2Shots],
     seriesScores: result.seriesScores,
     participantId: result.participantId,
+    subjectKind: 'INDIVIDUAL',
+    subjectId: result.participantId,
     revision: result.scoringRevision,
     rank: result.rank,
     entryStatus: null,
@@ -91,6 +93,8 @@ function toMixedTeamResult(result: MixedTeamFinalResultRecord): VerifiableResult
   return {
     resultId: result.id,
     participantId: `TEAM:${result.teamId}`,
+    subjectKind: 'MIXED_TEAM',
+    subjectId: result.teamId,
     revision: calculateMixedResultRevision(result),
     rank: result.finalRank,
     entryStatus: null,

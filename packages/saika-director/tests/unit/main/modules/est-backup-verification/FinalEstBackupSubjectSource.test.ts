@@ -7,6 +7,8 @@ function harness(mixed = false) {
   const result: VerifiableResult = {
     resultId: 'result',
     participantId: mixed ? 'TEAM:pair-1' : 'athlete',
+    subjectKind: mixed ? 'MIXED_TEAM' : 'INDIVIDUAL',
+    subjectId: mixed ? 'pair-1' : 'athlete',
     rank: 1,
     revision: 'a'.repeat(64),
     playerName: 'Finalist',
