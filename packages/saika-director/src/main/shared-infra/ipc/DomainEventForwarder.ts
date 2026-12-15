@@ -1,7 +1,8 @@
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import type { WindowManager } from '@/main/infrastructure/window/WindowManager';
 import type { AnyDomainEvent } from '@/main/shared-infra/events/EventBus';
-import type { EventForwardingRule, TransformerForwardingRule } from './EventForwardingRule';
+import type { EventForwardingRule, SendRendererEvent, TransformerForwardingRule } from './EventForwardingRule';
+import { rendererEventSender } from './rendererEvents';
 import { Logger } from '@/shared/logging';
 
 const logger = Logger.create('DomainEventForwarder');
@@ -37,29 +38,23 @@ export class DomainEventForwarder {
     }
     this.started = true;
 
-    const send = (channel: string, data: unknown) => {
-      this.windowManager.broadcast(channel, data);
-    };
-
+    const send = rendererEventSender(this.windowManager);
     for (const rule of this.rules) this.unsubscribers.push(this.subscribe(rule, send));
   }
 
   /** The bus delivers only events of the subscribed type, which is the type the rule's functions accept. */
-  private subscribe(
-    rule: EventForwardingRule | TransformerForwardingRule,
-    send: (channel: string, data: unknown) => void,
-  ): () => void {
+  private subscribe(rule: EventForwardingRule | TransformerForwardingRule, send: SendRendererEvent): () => void {
     if (isTransformerRule(rule)) {
       // Custom forwarding such as diff calculation.
       const forward = rule.transformer.forward.bind(rule.transformer) as (
         event: AnyDomainEvent,
-        send: (channel: string, data: unknown) => void,
+        send: SendRendererEvent,
       ) => void;
       return this.eventBus.on(rule.eventType, (event) => forward(event, send));
     }
     // Simple payload extraction and broadcast.
-    const extractPayload = rule.extractPayload.bind(rule) as (event: AnyDomainEvent) => unknown;
-    return this.eventBus.on(rule.eventType, (event) => send(rule.channel, extractPayload(event)));
+    const extractPayload = rule.extractPayload.bind(rule) as (event: AnyDomainEvent) => never;
+    return this.eventBus.on(rule.eventType, (event) => send(rule.event, extractPayload(event)));
   }
 
   stop(): void {

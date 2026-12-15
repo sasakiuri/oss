@@ -1,34 +1,34 @@
 // SPDX-License-Identifier: MIT
 import type { EventForwardingRule } from '@/main/shared-infra/ipc/EventForwardingRule';
-import { eventsContract } from '@/shared/ipc/contracts';
 
 import { toFiringWindowViolationDto } from './toFiringWindowViolationDto';
+import { toShotObservationEvidenceDto } from './toShotObservationEvidenceDto';
 
 /** MQTT domain events the renderer receives, with the payload each channel carries. */
 export const mqttEventForwarding: EventForwardingRule[] = [
   {
     eventType: 'LaneConnected',
-    channel: eventsContract.channels.laneConnected,
+    event: 'laneConnected',
     extractPayload: (event) => ({ channel: event.channel }),
   },
   {
     eventType: 'MqttConnectionError',
-    channel: eventsContract.channels.mqttConnectionError,
+    event: 'mqttConnectionError',
     extractPayload: (event) => ({ message: event.message }),
   },
   {
     eventType: 'MqttControlStateChanged',
-    channel: eventsContract.channels.mqttControlStateChanged,
+    event: 'mqttControlStateChanged',
     extractPayload: (event) => event.snapshot,
   },
   {
     eventType: 'FiringWindowViolationDetected',
-    channel: eventsContract.channels.firingWindowViolationDetected,
+    event: 'firingWindowViolationDetected',
     extractPayload: (event) => toFiringWindowViolationDto(event.violation),
   },
   {
     eventType: 'ShotObservationEvidenceObserved',
-    channel: eventsContract.channels.shotObservationEvidenceObserved,
-    extractPayload: (observed) => ({ ...observed.evidence, observedAt: observed.observedAt.toISOString() }),
+    event: 'shotObservationEvidenceObserved',
+    extractPayload: toShotObservationEvidenceDto,
   },
 ];

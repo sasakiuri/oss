@@ -46,7 +46,7 @@ function setup(failStartup = false, boardsClosed: Promise<void> = Promise.resolv
     eventForwardingRules: [
       {
         eventType: 'LaneTimerTick',
-        channel: eventsContract.channels.laneTimerTick,
+        event: 'laneTimerTick',
         extractPayload: (event: LaneTimerTick) => ({ laneId: event.laneId, remainingTime: event.remainingTime }),
       },
     ],

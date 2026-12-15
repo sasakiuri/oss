@@ -126,7 +126,9 @@ channel names and Director uses the namespace defaults.
 
 Lane uses `ContractEventForwarder` and Director uses `DomainEventForwarder` to
 convert domain events to IPC payloads; Director modules return their forwarding
-rules at registration. Renderer hooks subscribe and update Zustand stores.
+rules at registration. A Director rule names the renderer event by its
+`eventsContract` key, which fixes the channel and types the payload by the
+event's schema; events sent outside a module use the same typed sender. Renderer hooks subscribe and update Zustand stores.
 Subscriptions are removed when their owner stops or unmounts.
 
 Contracts can be imported by all three processes without loading Electron services

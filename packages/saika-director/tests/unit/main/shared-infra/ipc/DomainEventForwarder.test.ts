@@ -20,7 +20,7 @@ function buildTestRules(): (EventForwardingRule | TransformerForwardingRule)[] {
     // MQTT module rules
     {
       eventType: 'LaneConnected',
-      channel: eventsContract.channels.laneConnected,
+      event: 'laneConnected',
       extractPayload: (event: AnyDomainEvent) => {
         const e = event as LaneConnected;
         return { channel: e.channel };
@@ -33,7 +33,7 @@ function buildTestRules(): (EventForwardingRule | TransformerForwardingRule)[] {
     },
     {
       eventType: 'LaneTimerTick',
-      channel: eventsContract.channels.laneTimerTick,
+      event: 'laneTimerTick',
       extractPayload: (event: AnyDomainEvent) => {
         const e = event as LaneTimerTick;
         return {
@@ -45,7 +45,7 @@ function buildTestRules(): (EventForwardingRule | TransformerForwardingRule)[] {
     },
     {
       eventType: 'LaneTimerExpired',
-      channel: eventsContract.channels.laneTimerExpired,
+      event: 'laneTimerExpired',
       extractPayload: (event: AnyDomainEvent) => {
         const e = event as LaneTimerExpired;
         return {
