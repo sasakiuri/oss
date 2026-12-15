@@ -17,6 +17,7 @@ import { FeeRegister } from './fee-register.mjs';
 import { FinalCertification } from './final-certification.mjs';
 import { checkLedgerFile, openLedger } from './ledger-format.mjs';
 import { localLedgerPath } from './ledger-location.mjs';
+import { hasTable } from './ledger-transaction.mjs';
 import { MeetCloseout } from './meet-closeout.mjs';
 import { OfficialsReports } from './officials-reports.mjs';
 import { recordPublicationPosting } from './publication-posting.mjs';
@@ -147,7 +148,7 @@ export class NodeStore {
         if (!readOnly && config.venueSync)
           this.venue = new VenueStore(db, config.venueSync, () => this.#flushReceipts(true));
       });
-      if (this.db.prepare("SELECT 1 FROM sqlite_schema WHERE name='venue_identity_conflicts'").get()) {
+      if (hasTable(this.db, 'venue_identity_conflicts')) {
         this.#localIdentityConflict = this.db.prepare(
           'SELECT 1 FROM venue_identity_conflicts JOIN venue_identities USING(node,epoch) WHERE is_local=1 AND active=1 LIMIT 1',
         );

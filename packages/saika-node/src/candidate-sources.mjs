@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // @ts-check
+import { readSnapshot } from './ledger-transaction.mjs';
 import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
 import { reviewCases } from './result-case-review.mjs';
 import { resolvePublicationBasis } from './rule-manifest.mjs';
@@ -13,24 +14,18 @@ const reviewable = new Set([
 ]);
 
 export function candidateSources(store, actor, scopeId, purpose, caseCoverageId, pendingProtests) {
-  const { db, coverage, venueResults } = store;
+  const { db, venueResults } = store;
   if (
     !['candidate-preparer', 'result-reviewer', 'result-publisher'].includes(actor.permission) ||
     !venueResults.assigned(actor, scopeId)
   )
     throw new ApiError(404, 'NOT_FOUND');
   if (store.config.mode !== 'ACTIVE') throw new ApiError(503, 'VENUE_RESULTS_UNAVAILABLE');
-  if (!db.isTransaction) {
-    db.exec('BEGIN');
-    try {
-      const result = candidateSources(store, actor, scopeId, purpose, caseCoverageId, pendingProtests);
-      db.exec('COMMIT');
-      return result;
-    } catch (error) {
-      if (db.isTransaction) db.exec('ROLLBACK');
-      throw error;
-    }
-  }
+  return readSnapshot(db, () => currentSources(store, actor, scopeId, purpose, caseCoverageId, pendingProtests));
+}
+
+function currentSources(store, actor, scopeId, purpose, caseCoverageId, pendingProtests) {
+  const { db, coverage, venueResults } = store;
   const receipt = coverage.candidateInput(actor, scopeId, caseCoverageId);
   const plan = venueResults.plans.get(scopeId);
   let procedure = null,

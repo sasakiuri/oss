@@ -4,10 +4,11 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+import { hasTable } from './ledger-transaction.mjs';
 import { ApiError, validateRecord } from './wire.mjs';
 
 const sha = (bytes) => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
-const registered = (db) => !!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='spectator_adopted_edition'").get();
+const registered = (db) => hasTable(db, 'spectator_adopted_edition');
 
 function readPeriod(bytes, stageId) {
   try {

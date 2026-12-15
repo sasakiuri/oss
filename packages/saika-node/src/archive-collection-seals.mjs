@@ -6,6 +6,7 @@ import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { readCollectionPlan, readFiledCollection } from './archive-collection.mjs';
 import { requireAppointment } from './authority-registry.mjs';
+import { hasTable } from './ledger-transaction.mjs';
 import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 
@@ -28,7 +29,7 @@ export class ArchivedCollectionSeals {
         db.exec(`CREATE TRIGGER IF NOT EXISTS preserve_archived_collection_seals_${operation}
           BEFORE ${operation} ON archived_collection_seals BEGIN SELECT RAISE(ABORT,'Immutable archived seal'); END`);
     }
-    this.available = Boolean(db.prepare("SELECT 1 FROM sqlite_schema WHERE name='archived_collection_seals'").get());
+    this.available = hasTable(db, 'archived_collection_seals');
   }
 
   canRecord(actor) {

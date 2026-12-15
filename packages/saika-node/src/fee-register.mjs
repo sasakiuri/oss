@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // @ts-check
 import { approvedAction, requireAppointment } from './authority-registry.mjs';
+import { hasTable } from './ledger-transaction.mjs';
 import { authorityPayloadDigest } from './procedure-validation.mjs';
 import { resolveCaseFee } from './rule-manifest.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
@@ -23,9 +24,7 @@ export class FeeRegister {
       CREATE TRIGGER IF NOT EXISTS preserve_fee_update BEFORE UPDATE ON fee_movements BEGIN SELECT RAISE(ABORT,'Immutable fee movement'); END;
       CREATE TRIGGER IF NOT EXISTS preserve_fee_delete BEFORE DELETE ON fee_movements BEGIN SELECT RAISE(ABORT,'Immutable fee movement'); END;
     `);
-    this.available = Boolean(
-      db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='fee_movements'").get(),
-    );
+    this.available = hasTable(db, 'fee_movements');
   }
 
   #filing(actor, caseId) {

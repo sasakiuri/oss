@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { confirmEntryApplications } from './entry-decision-application.mjs';
 import { withdrawalBasisCurrent } from './filed-selection-withdrawal.mjs';
+import { hasTable } from './ledger-transaction.mjs';
 import { officeCopyInspectionTime } from './office-copy-delivery.mjs';
 import { checkOfficeHallRelease } from './office-hall-return.mjs';
 import { recordRosterDisposition } from './office-roster-ruling.mjs';
@@ -93,8 +94,7 @@ export function applyDecisionEffects(context) {
     'APPLICATION_OUTBOX_MISMATCH',
   );
   const registered =
-    db.prepare("SELECT 1 FROM sqlite_schema WHERE name='procedure_owner'").get() &&
-    db.prepare('SELECT node,epoch FROM procedure_owner WHERE singleton=1').get();
+    hasTable(db, 'procedure_owner') && db.prepare('SELECT node,epoch FROM procedure_owner WHERE singleton=1').get();
   requireValue(
     registered &&
       registered.node === ownerNodeId &&

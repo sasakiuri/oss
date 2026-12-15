@@ -4,6 +4,7 @@ import { readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 import { openLedgerReader } from './ledger-format.mjs';
+import { hasTable } from './ledger-transaction.mjs';
 import { readLocalRecord } from './office-client.mjs';
 import { readVenueStreams } from './venue-sync/ranges.mjs';
 
@@ -50,8 +51,7 @@ export async function verifyBackupMedia(database, archiveRoot, evidenceFile) {
 export function archivedCoverage(file) {
   const db = openLedgerReader(file, { immutable: true });
   try {
-    const hasTable = (name) => db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?").get(name);
-    const cases = hasTable('case_receipts')
+    const cases = hasTable(db, 'case_receipts')
       ? db
           .prepare(
             `SELECT count(*) AS count,
@@ -61,7 +61,7 @@ export function archivedCoverage(file) {
           )
           .get()
       : { count: 0, firstReceipt: null, lastReceipt: null };
-    return { cases, streams: hasTable('venue_identities') ? readVenueStreams(db) : [] };
+    return { cases, streams: hasTable(db, 'venue_identities') ? readVenueStreams(db) : [] };
   } finally {
     db.close();
   }

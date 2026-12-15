@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: MIT
 // @ts-check
+import { hasTable } from '../ledger-transaction.mjs';
+
 // Consecutive sequence numbers have the same difference from their ordered row number.
 const retainedRanges = `SELECT sender,epoch,MIN(seq) AS first_seq,MAX(seq) AS last_seq
   FROM (SELECT sender,epoch,seq,seq-ROW_NUMBER() OVER (PARTITION BY sender,epoch ORDER BY seq) AS run FROM venue_events)
   GROUP BY sender,epoch,run`;
 
 function hasRanges(db) {
-  return db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='venue_ranges'").get();
+  return hasTable(db, 'venue_ranges');
 }
 
 export function installVenueRanges(db) {

@@ -7,6 +7,7 @@ import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { runCli } from './cli.mjs';
 import { inspectLedger, openLedgerReader } from './ledger-format.mjs';
 import { localLedgerPath } from './ledger-location.mjs';
+import { hasTable } from './ledger-transaction.mjs';
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
@@ -24,7 +25,7 @@ export function checkWriterBuild(database, manifestFile, manifestSha256) {
   let observed;
   try {
     inspectLedger(db);
-    if (db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='saika_writer_builds'").get())
+    if (hasTable(db, 'saika_writer_builds'))
       observed = db.prepare('SELECT observed_at,runtime FROM saika_writer_builds ORDER BY revision DESC LIMIT 1').get();
   } finally {
     db.close();

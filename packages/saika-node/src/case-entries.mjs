@@ -6,6 +6,7 @@ import { canonicalWireValue, parseWireJson } from '@sasakiuri/saika-protocol/v3/
 import { wireDigest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 
 import { authorizeClerk } from './case-store.mjs';
+import { hasTable, writeTransaction } from './ledger-transaction.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 
 export function casePartySources(db, workspace, receipt, revision) {
@@ -78,9 +79,7 @@ export class CaseEntries {
           BEGIN SELECT RAISE(ABORT,'Immutable case entry'); END;
       `);
     }
-    this.available = Boolean(
-      db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='case_entries'").get(),
-    );
+    this.available = hasTable(db, 'case_entries');
   }
 
   getCase(workspace, principal, caseId) {
@@ -108,7 +107,7 @@ export class CaseEntries {
       )
       .get(workspace, caseId);
     const changes =
-      this.db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='procedure_case_changes'").get() &&
+      hasTable(this.db, 'procedure_case_changes') &&
       this.db
         .prepare(
           'SELECT record FROM procedure_case_changes WHERE workspace=? AND case_id=? ORDER BY revision DESC LIMIT 1',
@@ -122,18 +121,7 @@ export class CaseEntries {
 
   append(workspace, principal, command, rawBytes) {
     if (this.readOnly) throw new ApiError(403, 'READ_ONLY_MODE');
-    if (!this.db.isTransaction) {
-      this.db.exec('BEGIN IMMEDIATE');
-      try {
-        const ref = this.#append(workspace, principal, command, rawBytes);
-        this.db.exec('COMMIT');
-        return ref;
-      } catch (error) {
-        if (this.db.isTransaction) this.db.exec('ROLLBACK');
-        throw error;
-      }
-    }
-    return this.#append(workspace, principal, command, rawBytes);
+    return writeTransaction(this.db, () => this.#append(workspace, principal, command, rawBytes));
   }
 
   #append(workspace, principal, { operation, payload, commandId }, rawBytes) {

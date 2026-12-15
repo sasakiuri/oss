@@ -5,6 +5,7 @@ import { readClerkAttribution } from '@sasakiuri/saika-protocol/v3/clerk-attribu
 import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 
 import { checkRemandReceipt } from './appeal-remand.mjs';
+import { hasTable } from './ledger-transaction.mjs';
 import { assessReceiptInterval } from './receipt-clock.mjs';
 import { ApiError, validateRecord } from './wire.mjs';
 
@@ -78,9 +79,7 @@ export class CaseStore {
           VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (workspace, case_id, receipt_digest) DO NOTHING`,
         )
         .run(workspace, caseId, receiptDigest, new Date().toISOString(), JSON.stringify(payload), sourceCommandBytes);
-      const conflict = new ApiError(409, 'CASE_RECEIPT_CONFLICT');
-      conflict.commitState = true;
-      throw conflict;
+      throw new ApiError(409, 'CASE_RECEIPT_CONFLICT', undefined, { commitState: true });
     }
 
     checkRemandReceipt(this.db, workspace, payload);
@@ -131,7 +130,7 @@ export class CaseStore {
       this.hasClockColumn &&
       this.db.prepare('SELECT recording_clock FROM case_receipts WHERE workspace=? AND case_id=?').get(workspace, id)
         .recording_clock;
-    const sequenced = this.db.prepare("SELECT 1 FROM sqlite_schema WHERE name='local_receipt_sequence'").get();
+    const sequenced = hasTable(this.db, 'local_receipt_sequence');
     const sequence =
       sequenced &&
       this.db

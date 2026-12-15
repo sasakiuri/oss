@@ -4,14 +4,14 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { readClerkAttribution } from '@sasakiuri/saika-protocol/v3/clerk-attribution';
 
+import { hasTable } from './ledger-transaction.mjs';
 import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
 import { validateRecord } from './wire.mjs';
 
 export function readArchivedCase(db, { workspaceId, meetId }, caseId) {
-  const hasTable = db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?");
-  const writer =
-    hasTable.get('procedure_owner') &&
-    db.prepare('SELECT node AS nodeId,epoch AS ownerEpoch FROM procedure_owner WHERE singleton=1').get();
+  const writer = hasTable(db, 'procedure_owner')
+    ? db.prepare('SELECT node AS nodeId,epoch AS ownerEpoch FROM procedure_owner WHERE singleton=1').get()
+    : undefined;
   if (writer) {
     validateRecord('Id', writer.nodeId);
     validateRecord('Id', writer.ownerEpoch);
@@ -37,7 +37,7 @@ export function readArchivedCase(db, { workspaceId, meetId }, caseId) {
       `SELECT revision, operation AS kind,entry_id AS entryId, case_digest AS caseDigest,
         record_digest AS recordDigest,record_bytes AS contents FROM case_entries WHERE workspace=:workspace AND case_id=:caseId`,
     ];
-    if (hasTable.get('procedure_case_changes'))
+    if (hasTable(db, 'procedure_case_changes'))
       queries.push(
         `SELECT revision,'PROCEDURE' AS kind,json_extract(record,'$.decisionHeadId') AS entryId,
         json_extract(record,'$.caseDigest') AS caseDigest,NULL AS recordDigest,record AS contents

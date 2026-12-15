@@ -42,6 +42,7 @@ import { runCli } from './cli.mjs';
 import { readArchivedSelectionWithdrawal } from './filed-selection-withdrawal.mjs';
 import { checkLedgerFile, inspectLedger, openLedgerReader, verifyLedgerIntegrity } from './ledger-format.mjs';
 import { localLedgerPath } from './ledger-location.mjs';
+import { hasTable } from './ledger-transaction.mjs';
 import { readLegacyProtestRuling } from './legacy-protest-ruling.mjs';
 import { meetCaseDispositions } from './meet-case-dispositions.mjs';
 import { readLocalRecord } from './office-client.mjs';
@@ -71,13 +72,12 @@ function recordStatus(stored, independent) {
 
 function compareDecisions(db, workspaceId, decisions) {
   if (!decisions.length) return [];
-  const hasDecisions = db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='procedure_records'").get();
-  const lookup =
-    hasDecisions &&
-    db.prepare(
-      `SELECT record FROM procedure_records WHERE workspace=? AND kind='decisions' AND id=? AND case_id=?
+  const lookup = hasTable(db, 'procedure_records')
+    ? db.prepare(
+        `SELECT record FROM procedure_records WHERE workspace=? AND kind='decisions' AND id=? AND case_id=?
        AND json_extract(record,'$.decisionRevision')=? ORDER BY version DESC LIMIT 1`,
-    );
+      )
+    : undefined;
   return decisions.map((decision) => {
     validateRecord('DecisionRecord', decision);
     const {
@@ -91,12 +91,11 @@ function compareDecisions(db, workspaceId, decisions) {
 }
 
 function compareNotices(db, workspaceId, notices) {
-  const hasRecords = db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='procedure_records'").get();
-  const lookup =
-    hasRecords &&
-    db.prepare(
-      "SELECT record FROM procedure_records WHERE workspace=? AND kind='notices' AND case_id=? AND id=? AND version=1",
-    );
+  const lookup = hasTable(db, 'procedure_records')
+    ? db.prepare(
+        "SELECT record FROM procedure_records WHERE workspace=? AND kind='notices' AND case_id=? AND id=? AND version=1",
+      )
+    : undefined;
   return notices.map((notice) => {
     validateRecord('NoticeRecord', notice);
     const { caseId, decisionId, noticeId } = notice;
@@ -119,7 +118,7 @@ function compareReceipts(db, workspaceId, receipts) {
 }
 
 function checkHeldUploads(db) {
-  if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='evidence_holds'").get()) return;
+  if (!hasTable(db, 'evidence_holds')) return;
   // The recorded hold names the evidence. The expiry worker uses the indexed membership.
   const difference = db
     .prepare(

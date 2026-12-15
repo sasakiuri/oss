@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // @ts-check
 import { requireAppointment } from './authority-registry.mjs';
+import { hasTable } from './ledger-transaction.mjs';
 import { authorityPayloadDigest, containsScope } from './procedure-validation.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 
@@ -20,7 +21,7 @@ export class ScheduleProposals {
         BEGIN SELECT RAISE(ABORT,'Immutable schedule filing'); END;
       CREATE TRIGGER IF NOT EXISTS preserve_schedule_filing_delete BEFORE DELETE ON schedule_proposal_filings
         BEGIN SELECT RAISE(ABORT,'Immutable schedule filing'); END;`);
-    this.available = !!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='schedule_proposal_filings'").get();
+    this.available = hasTable(db, 'schedule_proposal_filings');
   }
 
   record(actor, { targetId, payload }, bytes) {

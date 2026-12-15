@@ -2,13 +2,10 @@
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { BlobStore } from './blob-store.mjs';
+import { hasTable } from './ledger-transaction.mjs';
 import { caseDispositionSummary, meetCaseDispositions, officeCommandFrontier } from './meet-case-dispositions.mjs';
 import { pendingAtPosition, readVenueStreams } from './venue-sync/ranges.mjs';
 import { validateRecord } from './wire.mjs';
-
-function hasTable(db, table) {
-  return !!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?").get(table);
-}
 
 function caseInventory(db, workspace, meet) {
   const projected = hasTable(db, 'procedure_case_changes');
