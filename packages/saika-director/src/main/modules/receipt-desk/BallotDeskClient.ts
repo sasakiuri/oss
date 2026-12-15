@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: MIT
-import { randomUUID } from 'node:crypto';
 import type * as v3 from '@sasakiuri/saika-protocol/v3';
 import type { CloseBallotCommand, IssueDecisionCommand, RecordBallotCommand } from '@sasakiuri/saika-protocol/v3';
 import { z } from 'zod';
@@ -272,19 +271,19 @@ export class BallotDeskClient {
       throw error;
     }
   }
-  private envelope(caseId: string) {
+  private envelope({ commandId, expiresAt, pins }: BallotRequest | BallotCloseRequest) {
     return {
       schemaVersion: '3.0' as const,
-      commandId: randomUUID(),
+      commandId,
       workspaceId: this.connection.context.workspaceId,
-      targetId: caseId,
-      expiresAt: new Date(Date.now() + 60000).toISOString(),
+      targetId: pins.caseId,
+      expiresAt,
     };
   }
-  async vote({ pins, choice, replacesBallotId }: BallotRequest) {
-    const ballotId = randomUUID();
+  async vote(request: BallotRequest) {
+    const { pins, ballotId, choice, replacesBallotId } = request;
     const ref = await this.submit({
-      ...this.envelope(pins.caseId),
+      ...this.envelope(request),
       operation: 'RecordBallot',
       payload: {
         ballot: {
@@ -303,9 +302,10 @@ export class BallotDeskClient {
       throw new Error('The Node returned a different hearing.');
     return ballotId;
   }
-  async close({ pins, outstandingReason }: BallotCloseRequest) {
+  async close(request: BallotCloseRequest) {
+    const { pins, outstandingReason } = request;
     const command = {
-      ...this.envelope(pins.caseId),
+      ...this.envelope(request),
       operation: 'CloseBallot' as const,
       payload: {
         proposalId: pins.proposalId,

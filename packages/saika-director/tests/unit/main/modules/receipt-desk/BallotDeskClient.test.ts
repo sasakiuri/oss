@@ -428,30 +428,26 @@ describe('BallotDeskClient decisions and ballots', () => {
     );
   });
 
-  it('casts a ballot on the pinned hearing', async () => {
-    desk.node.serve(({ body }) => ({
-      json: ack(
-        'RecordBallot',
-        caseId,
-        ref('deliberations', 'Deliberation', proposalId),
-        (body as { commandId: string }).commandId,
-      ),
+  const ballotId = '00000000-0000-4000-8000-000000000038';
+  const command = () => ({
+    context: { ...desk.context(), personId },
+    commandId,
+    expiresAt: new Date(Date.now() + 30_000).toISOString(),
+    pins,
+  });
+
+  it('casts a ballot on the pinned hearing with the requested command and ballot identity', async () => {
+    desk.node.serve(() => ({
+      json: ack('RecordBallot', caseId, ref('deliberations', 'Deliberation', proposalId)),
     }));
-    const ballotId = await (
-      await open()
-    ).vote({
-      context: { ...desk.context(), personId },
-      pins,
-      choice: 'YES',
-      replacesBallotId: null,
-    });
-    const sent = desk.node.requests[0]!.body as { commandId: string; expiresAt: string };
-    expect(sent).toEqual({
+    const request = { ...command(), ballotId, choice: 'YES' as const, replacesBallotId: null };
+    await expect((await open()).vote(request)).resolves.toBe(ballotId);
+    expect(desk.node.requests[0]!.body).toEqual({
       schemaVersion: '3.0',
-      commandId: expect.any(String),
+      commandId,
       workspaceId,
       targetId: caseId,
-      expiresAt: expect.any(String),
+      expiresAt: request.expiresAt,
       operation: 'RecordBallot',
       payload: {
         ballot: {
@@ -466,23 +462,13 @@ describe('BallotDeskClient decisions and ballots', () => {
         },
       },
     });
-    expect(Date.parse(sent.expiresAt) - Date.now()).toBeGreaterThan(50_000);
   });
 
   it('closes voting on the pinned ballot revision', async () => {
-    desk.node.serve(({ body }) => {
-      const { commandId: id } = body as { commandId: string };
-      return { json: ack('CloseBallot', caseId, ref('ballot-cuts', 'BallotCut', id), id) };
-    });
-    const closed = await (
-      await open()
-    ).close({
-      context: { ...desk.context(), personId },
-      pins,
-      outstandingReason: 'Absent member',
-    });
+    desk.node.serve(() => ({ json: ack('CloseBallot', caseId, ref('ballot-cuts', 'BallotCut', commandId)) }));
+    await expect((await open()).close({ ...command(), outstandingReason: 'Absent member' })).resolves.toBe(commandId);
     expect(desk.node.requests[0]!.body).toMatchObject({
-      commandId: closed,
+      commandId,
       operation: 'CloseBallot',
       payload: {
         proposalId,
@@ -496,26 +482,40 @@ describe('BallotDeskClient decisions and ballots', () => {
     });
   });
 
+  it('sends the same vote or closure request again as the same command, so the Node replays its result', async () => {
+    const client = await open();
+    const vote = { ...command(), ballotId, choice: 'NO' as const, replacesBallotId: null };
+    const close = command();
+    desk.node.serve(({ body }) => {
+      const { operation } = body as { operation: string };
+      return operation === 'RecordBallot'
+        ? { json: ack(operation, caseId, ref('deliberations', 'Deliberation', proposalId)) }
+        : { json: ack(operation, caseId, ref('ballot-cuts', 'BallotCut', commandId)) };
+    });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await client.vote(vote);
+      await client.close(close);
+    }
+    const sent = desk.node.requests.map((request) => JSON.stringify(request.body));
+    expect(sent).toHaveLength(4);
+    expect(sent[2]).toBe(sent[0]);
+    expect(sent[3]).toBe(sent[1]);
+  });
+
   it('reports a ballot conflict and an acknowledgement of another hearing or command', async () => {
     const client = await open();
-    const vote = () =>
-      client.vote({ context: { ...desk.context(), personId }, pins, choice: 'NO', replacesBallotId: null });
+    const vote = () => client.vote({ ...command(), ballotId, choice: 'NO', replacesBallotId: null });
     desk.node.serve(() => problem(409, 'BALLOT_REPLACEMENT_DENIED'));
     await expect(vote()).rejects.toThrow('The hearing changed or its voting requirements were not met.');
     desk.node.serve(() => problem(503, 'STORAGE_FAULT'));
     await expect(vote()).rejects.toThrow(
       'Ledger storage is unavailable (STORAGE_FAULT). Check the saved record after storage is restored.',
     );
-    desk.node.serve(() => ({ json: ack('RecordBallot', caseId, ref('deliberations', 'Deliberation', proposalId)) }));
-    await expect(vote()).rejects.toThrow('The acknowledgement does not match this command.');
-    desk.node.serve(({ body }) => ({
-      json: ack(
-        'RecordBallot',
-        caseId,
-        ref('deliberations', 'Deliberation', otherId),
-        (body as { commandId: string }).commandId,
-      ),
+    desk.node.serve(() => ({
+      json: ack('RecordBallot', caseId, ref('deliberations', 'Deliberation', proposalId), otherId),
     }));
+    await expect(vote()).rejects.toThrow('The acknowledgement does not match this command.');
+    desk.node.serve(() => ({ json: ack('RecordBallot', caseId, ref('deliberations', 'Deliberation', otherId)) }));
     await expect(vote()).rejects.toThrow('The Node returned a different hearing.');
   });
 });

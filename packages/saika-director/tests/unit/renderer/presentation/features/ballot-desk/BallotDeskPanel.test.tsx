@@ -179,7 +179,15 @@ it('sends a replacement only against the displayed personal vote and reads the r
   fireEvent.click(screen.getByRole('radio', { name: 'Yes' }));
   fireEvent.click(screen.getByRole('button', { name: 'Replace ballot' }));
   await screen.findByText('Your recorded vote · Yes · new');
-  expect(service.vote.mock.calls[0]![0]).toMatchObject({ context, choice: 'YES', replacesBallotId: 'old', pins });
+  expect(service.vote.mock.calls[0]![0]).toMatchObject({
+    context,
+    commandId: expect.any(String),
+    expiresAt: expect.any(String),
+    ballotId: expect.any(String),
+    choice: 'YES',
+    replacesBallotId: 'old',
+    pins,
+  });
 });
 it('requires explicit closure confirmation, a reason when required, and displays sealed IDs', async () => {
   await open({ ...viewer, canVote: false, requiresOutstandingReason: true });
@@ -198,6 +206,8 @@ it('requires explicit closure confirmation, a reason when required, and displays
   expect(screen.getByText('Sealed ballot IDs · fixed-id')).toBeInTheDocument();
   expect(service.close.mock.calls[0]![0]).toMatchObject({
     context,
+    commandId: expect.any(String),
+    expiresAt: expect.any(String),
     pins,
     outstandingReason: 'Ending documented in minutes',
   });
