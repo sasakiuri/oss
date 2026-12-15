@@ -13,7 +13,7 @@ export interface ResultPublicationReadiness {
 }
 
 export interface IResultPublicationReadiness {
-  getCurrent(eventId: string, resultScope: ResultScope): Promise<ResultPublicationReadiness>;
+  getCurrent(eventId: string, resultScope: ResultScope): ResultPublicationReadiness;
 }
 
 /** The current result list as verified, and the publication readiness derived from that one verification. */
@@ -23,16 +23,13 @@ export interface ResultListState {
 }
 
 export interface IResultListStateReader {
-  read(eventId: string, resultScope: ResultScope): Promise<ResultListState>;
+  read(eventId: string, resultScope: ResultScope): ResultListState;
 }
 
 type PublicationIssue = string | { readonly message: string; readonly blocksPreliminary: true };
 /** Independent operational holds, including evidence required before the first posting. */
 export interface IResultPublicationBlocker {
-  getIssues(
-    eventId: string,
-    resultScope: ResultScope,
-  ): readonly PublicationIssue[] | Promise<readonly PublicationIssue[]>;
+  getIssues(eventId: string, resultScope: ResultScope): readonly PublicationIssue[];
 }
 
 export interface ResultPublicationPolicy {
@@ -40,7 +37,7 @@ export interface ResultPublicationPolicy {
 }
 
 export interface IResultPublicationPolicyResolver {
-  resolve(eventId: string, resultScope: ResultScope): Promise<ResultPublicationPolicy>;
+  resolve(eventId: string, resultScope: ResultScope): ResultPublicationPolicy;
 }
 
 export interface PublicationClock {

@@ -8,7 +8,7 @@ describe('Optional publication checks', () => {
     const ledger = { getIssues: vi.fn(() => ['IR was voided']) };
     const readiness = new GuardedResultPublicationReadiness(
       {
-        getCurrent: async () => ({
+        getCurrent: () => ({
           supported: true,
           rows: [],
           resultCount: 8,

@@ -48,7 +48,7 @@ export interface ResultVerificationSourceSnapshot {
 
 export interface IResultVerificationSource {
   readonly resultScope: ResultScope;
-  load(eventId: string): Promise<ResultVerificationSourceSnapshot>;
+  load(eventId: string): ResultVerificationSourceSnapshot;
 }
 
 export interface IResultVerificationSourceResolver {

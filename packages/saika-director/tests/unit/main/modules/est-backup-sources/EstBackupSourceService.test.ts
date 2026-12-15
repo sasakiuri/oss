@@ -85,8 +85,8 @@ describe('retained EST backup sources', () => {
     const service = new EstBackupVerificationService(
       { append, findByEvent: () => [] },
       { findByEventId: () => [] },
-      { getByEvent: async () => [], getByRelay: async () => [] },
-      { getQualification: async () => [] },
+      { getByEvent: () => [], getByRelay: () => [] },
+      { getQualification: () => [] },
       { load: vi.fn() },
       h.sources,
     );

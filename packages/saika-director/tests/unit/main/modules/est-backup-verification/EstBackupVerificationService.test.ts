@@ -68,11 +68,11 @@ function harness() {
     findByEvent: vi.fn((eventId) => runs.filter((run) => run.eventId === eventId)),
   };
   const qualificationResults: IQualificationResultsReader = {
-    getByEvent: vi.fn(async () => []),
-    getByRelay: vi.fn(async () => []),
+    getByEvent: vi.fn(() => []),
+    getByRelay: vi.fn(() => []),
   };
   const teamResults = {
-    getQualification: vi.fn(async () => teams),
+    getQualification: vi.fn(() => teams),
   };
   const service = new EstBackupVerificationService(
     repository,

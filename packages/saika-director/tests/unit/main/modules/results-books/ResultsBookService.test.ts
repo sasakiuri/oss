@@ -81,7 +81,7 @@ describe('ResultsBookService', () => {
     const repository = new SqliteResultsBookRepository(database);
     const snapshotState = { revision: SNAPSHOT_REVISION, publicationIssues: [] as string[] };
     const snapshots: IResultsBookResultSnapshotSource = {
-      load: vi.fn(async (eventId, resultScope) => {
+      load: vi.fn((eventId, resultScope) => {
         if (eventId !== EVENT_ID || resultScope !== 'QUALIFICATION') {
           throw new Error('Unexpected result snapshot request');
         }
@@ -182,9 +182,9 @@ describe('ResultsBookService', () => {
 
   it('preserves the reservation of an edition whose source could not be collected', async () => {
     const { service } = setup();
-    const build = vi
-      .spyOn(SqliteResultsBookSource.prototype, 'build')
-      .mockRejectedValueOnce(new Error('Source unavailable'));
+    const build = vi.spyOn(SqliteResultsBookSource.prototype, 'build').mockImplementationOnce(() => {
+      throw new Error('Source unavailable');
+    });
     try {
       await expect(service.generateBook(CHAMPIONSHIP_ID, 'Recorder')).rejects.toThrow('Source unavailable');
       expect((await service.generateBook(CHAMPIONSHIP_ID, 'Recorder')).books).toMatchObject([{ versionNumber: 2 }]);
@@ -193,33 +193,15 @@ describe('ResultsBookService', () => {
     }
   });
 
-  it('assigns editions in request order when a later source collection finishes first', async () => {
+  it('assigns editions in request order', async () => {
     const { service } = setup();
-    const original = SqliteResultsBookSource.prototype.build;
-    let resume!: () => void;
-    const delayed = new Promise<void>((resolve) => {
-      resume = resolve;
-    });
-    const build = vi.spyOn(SqliteResultsBookSource.prototype, 'build').mockImplementationOnce(async function (
-      this: SqliteResultsBookSource,
-      ...args
-    ) {
-      await delayed;
-      return original.apply(this, args);
-    });
-    try {
-      const first = service.generateBook(CHAMPIONSHIP_ID, 'First registrar');
-      const second = await service.generateBook(CHAMPIONSHIP_ID, 'Second registrar');
-      expect(second.books).toMatchObject([{ versionNumber: 2, createdBy: 'Second registrar' }]);
-      resume();
-      expect((await first).books).toMatchObject([
-        { versionNumber: 1, createdBy: 'First registrar' },
-        { versionNumber: 2, id: second.books[0]!.id },
-      ]);
-    } finally {
-      resume();
-      build.mockRestore();
-    }
+    const first = service.generateBook(CHAMPIONSHIP_ID, 'First registrar');
+    const second = service.generateBook(CHAMPIONSHIP_ID, 'Second registrar');
+    expect((await second).books).toMatchObject([
+      { versionNumber: 1, createdBy: 'First registrar' },
+      { versionNumber: 2, createdBy: 'Second registrar' },
+    ]);
+    await first;
   });
 
   it("tracks the recipient's receipt and adoption separately from saving a certified export", async () => {
@@ -1039,7 +1021,7 @@ describe('ResultsBookService', () => {
     let scoreDeltaX10 = 0;
     const teamResultId = '77777777-7777-5777-8777-777777777777';
     const candidateSource: IResultsBookRecordCandidateSource = {
-      eligibleRecordResults: vi.fn(async () => [
+      eligibleRecordResults: vi.fn(() => [
         {
           eventId: EVENT_ID,
           eventName: '10m Air Rifle Women',
@@ -1131,7 +1113,7 @@ describe('ResultsBookService', () => {
 
   it('rejects a Team claim when its replaceable source omits member evidence', async () => {
     const candidateSource: IResultsBookRecordCandidateSource = {
-      eligibleRecordResults: vi.fn(async () => [
+      eligibleRecordResults: vi.fn(() => [
         {
           eventId: EVENT_ID,
           eventName: '10m Air Rifle Women',

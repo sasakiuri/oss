@@ -47,6 +47,4 @@ export interface IVistaSourceStore {
   eventType(eventId: string): { event_type: string } | undefined;
   /** The results the event filed in the scope's result list. */
   resultLinks(eventId: string, scope: ResultScope): VistaLinkedResult[];
-  /** Changes on the connection so far; a different value means a write happened in between. */
-  changeCount(): number;
 }

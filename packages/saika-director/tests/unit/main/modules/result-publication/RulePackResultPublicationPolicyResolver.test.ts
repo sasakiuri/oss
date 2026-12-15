@@ -14,7 +14,7 @@ describe('RulePackResultPublicationPolicyResolver', () => {
       { scoreProtestWindowMs: 1 },
     );
 
-    await expect(resolver.resolve('event-1', 'QUALIFICATION')).resolves.toEqual({
+    expect(resolver.resolve('event-1', 'QUALIFICATION')).toEqual({
       scoreProtestWindowMs: 600_000,
     });
   });
@@ -24,7 +24,7 @@ describe('RulePackResultPublicationPolicyResolver', () => {
       scoreProtestWindowMs: 300_000,
     });
 
-    await expect(resolver.resolve('event-1', 'QUALIFICATION')).resolves.toEqual({
+    expect(resolver.resolve('event-1', 'QUALIFICATION')).toEqual({
       scoreProtestWindowMs: 300_000,
     });
   });

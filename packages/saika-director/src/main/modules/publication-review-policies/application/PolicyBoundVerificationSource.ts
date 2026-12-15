@@ -11,8 +11,8 @@ export class PolicyBoundVerificationSource implements IResultVerificationSource 
   ) {
     this.resultScope = source.resultScope;
   }
-  async load(eventId: string) {
-    const snapshot = await this.source.load(eventId);
+  load(eventId: string) {
+    const snapshot = this.source.load(eventId);
     const policy = this.policyRevision(eventId, this.resultScope);
     if (policy === null) return snapshot;
     return {

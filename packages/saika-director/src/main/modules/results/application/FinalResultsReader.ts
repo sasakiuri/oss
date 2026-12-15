@@ -35,8 +35,8 @@ import {
 import { sha256Json } from '@/main/domain/sha256Json';
 
 export interface IFinalResultsReader {
-  getByEvent(eventId: string): Promise<FinalRankedResultDto[]>;
-  getSnapshot(eventId: string): Promise<FinalResultsSnapshot>;
+  getByEvent(eventId: string): FinalRankedResultDto[];
+  getSnapshot(eventId: string): FinalResultsSnapshot;
 }
 
 export interface FinalResultsSnapshot {
@@ -62,21 +62,19 @@ export class FinalResultsReader implements IFinalResultsReader, IResultDisplayRe
     private readonly corrections: IResultScoreCorrectionSource = noResultScoreCorrections,
   ) {}
 
-  async getByEvent(eventId: string): Promise<FinalRankedResultDto[]> {
-    return [...(await this.getSnapshot(eventId)).results];
+  getByEvent(eventId: string): FinalRankedResultDto[] {
+    return [...this.getSnapshot(eventId).results];
   }
 
-  async getSnapshot(eventId: string): Promise<FinalResultsSnapshot> {
-    return (await this.projectSnapshot(eventId)).snapshot;
+  getSnapshot(eventId: string): FinalResultsSnapshot {
+    return this.projectSnapshot(eventId).snapshot;
   }
 
-  async getDisplayByEvent(eventId: string): Promise<ResultDisplayProjection[]> {
-    return (await this.projectSnapshot(eventId)).display;
+  getDisplayByEvent(eventId: string): ResultDisplayProjection[] {
+    return this.projectSnapshot(eventId).display;
   }
 
-  private async projectSnapshot(
-    eventId: string,
-  ): Promise<{ snapshot: FinalResultsSnapshot; display: ResultDisplayProjection[] }> {
+  private projectSnapshot(eventId: string): { snapshot: FinalResultsSnapshot; display: ResultDisplayProjection[] } {
     const definition = this.events.get(eventId);
     const declaredSeriesShotCounts = getMatchSeriesShotCounts(definition);
     const stage1Shots = definition.resultFormat.stage1Shots ?? 0;

@@ -50,7 +50,7 @@ describe('SqliteResultPublicationRepository', () => {
     const service = new ResultPublicationService(
       repository,
       {
-        getCurrent: async () => ({
+        getCurrent: () => ({
           supported: true,
           snapshotRevision,
           rows: [],
@@ -60,7 +60,7 @@ describe('SqliteResultPublicationRepository', () => {
           verificationIssues: [],
         }),
       },
-      { resolve: async () => ({ scoreProtestWindowMs: 600_000 }) },
+      { resolve: () => ({ scoreProtestWindowMs: 600_000 }) },
       manualSigning(),
     );
     db.exec(

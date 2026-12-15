@@ -20,12 +20,12 @@ export interface TeamResultVerificationReadiness {
 
 /** Reports team comparison coverage and outstanding verification issues. */
 export interface ITeamResultVerificationReadiness {
-  assess(request: TeamResultVerificationReadinessRequest): Promise<TeamResultVerificationReadiness>;
+  assess(request: TeamResultVerificationReadinessRequest): TeamResultVerificationReadiness;
 }
 
 /** Allows unchecked teams only when no team verification checks are configured. */
 export class UnsupportedTeamResultVerificationReadiness implements ITeamResultVerificationReadiness {
-  async assess(request: TeamResultVerificationReadinessRequest): Promise<TeamResultVerificationReadiness> {
+  assess(request: TeamResultVerificationReadinessRequest): TeamResultVerificationReadiness {
     const supported = request.configuredChecks === 0 && !request.requireResults;
     return {
       supported,

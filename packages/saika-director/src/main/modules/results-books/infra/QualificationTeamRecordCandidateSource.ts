@@ -26,22 +26,20 @@ export class QualificationTeamRecordCandidateSource implements IResultsBookRecor
     private readonly snapshots: IResultsBookResultSnapshotSource,
   ) {}
 
-  async eligibleRecordResults(championshipId: string): Promise<readonly EligibleRecordResult[]> {
+  eligibleRecordResults(championshipId: string): readonly EligibleRecordResult[] {
     const events = this.db
       .prepare('SELECT id, name FROM events WHERE championship_id = ? ORDER BY sort_order, id')
       .all(championshipId) as EventRow[];
-    const candidates = await Promise.all(events.map((event) => this.forEvent(event)));
-    return candidates.flat();
+    return events.flatMap((event) => this.forEvent(event));
   }
 
-  private async forEvent(event: EventRow): Promise<EligibleRecordResult[]> {
+  private forEvent(event: EventRow): EligibleRecordResult[] {
     try {
-      const before = await this.snapshots.load(event.id, 'QUALIFICATION');
-      if (!isCurrentOfficial(before)) return [];
-      const teams = await this.teams.getQualification(event.id, 'THREE_MEMBER');
-      const after = await this.snapshots.load(event.id, 'QUALIFICATION');
-      if (!isSameCurrentOfficial(before, after)) return [];
-      return teams.filter(isEligibleTeam).map((team) => toCandidate(event, after.snapshotRevision, team));
+      // The snapshot and the teams are read synchronously, so both describe the same Official list.
+      const snapshot = this.snapshots.load(event.id, 'QUALIFICATION');
+      if (!isCurrentOfficial(snapshot)) return [];
+      const teams = this.teams.getQualification(event.id, 'THREE_MEMBER');
+      return teams.filter(isEligibleTeam).map((team) => toCandidate(event, snapshot.snapshotRevision, team));
     } catch {
       // Events without a Qualification projection or Team configuration are not candidate sources.
       return [];
@@ -51,10 +49,6 @@ export class QualificationTeamRecordCandidateSource implements IResultsBookRecor
 
 function isCurrentOfficial(snapshot: ResultsBookResultSnapshot): boolean {
   return snapshot.publicationIssues.length === 0 && snapshot.officialPublicationRevision === snapshot.snapshotRevision;
-}
-
-function isSameCurrentOfficial(before: ResultsBookResultSnapshot, after: ResultsBookResultSnapshot): boolean {
-  return isCurrentOfficial(after) && before.snapshotRevision === after.snapshotRevision;
 }
 
 function isEligibleTeam(

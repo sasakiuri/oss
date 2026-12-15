@@ -102,7 +102,7 @@ describe('Director Vista source', () => {
     });
     snapshot.competitions[0]!.phase = 'MATCH_COMPLETE';
     snapshot.competitions[0]!.finishedAt = publishedAt;
-    vista.board.mockResolvedValue({
+    vista.board.mockReturnValue({
       eventId,
       resultScope: 'FINAL',
       snapshotRevision: 'final',
@@ -127,7 +127,7 @@ describe('Director Vista source', () => {
     expect(declared.participants[0]!.total).toBe(239);
     expect(declared.ranking!.rows[0]!.rank).toBe(1);
     const reviewedBoard = await vista.board(eventId, 'FINAL');
-    vista.board.mockResolvedValue({
+    vista.board.mockReturnValue({
       ...reviewedBoard,
       snapshotRevision: 'reviewed-placement',
       results: reviewedBoard.results.map((row) => ({ ...row, rank: 2 })),
@@ -300,7 +300,7 @@ describe('Director Vista source', () => {
             { getSnapshot: vista.board },
             identity,
             () => vista.checkedAt,
-            async () => [],
+            () => [],
           );
         const archived = await vista.source.snapshot(`${competitionId}:relay`);
         expect(archived.participants[0]!.status).toBe(

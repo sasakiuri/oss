@@ -6,7 +6,7 @@ export const teamResultsModule = defineModule({
   deps: ['ipcRouter', 'teamResultsService', 'mixedTeamFinalResultRepository'],
   register({ ipcRouter, teamResultsService: service, mixedTeamFinalResultRepository }) {
     ipcRouter.register(teamResultsContract, {
-      getQualification: ({ eventId, format }) => service.getQualification(eventId, format),
+      getQualification: async ({ eventId, format }) => service.getQualification(eventId, format),
       getMixedFinal: async ({ eventId }) =>
         mixedTeamFinalResultRepository.findByEvent(eventId).map((result) => ({
           id: result.id,

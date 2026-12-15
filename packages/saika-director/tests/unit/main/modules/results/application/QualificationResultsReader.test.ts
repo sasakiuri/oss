@@ -231,7 +231,7 @@ describe('QualificationResultsReader', () => {
       },
       reader,
       {
-        resolve: async () => 'ISSF_FULL_RING',
+        resolve: () => 'ISSF_FULL_RING',
       },
     );
     const [team] = await teams.getQualification(result.eventId.value, 'THREE_MEMBER');

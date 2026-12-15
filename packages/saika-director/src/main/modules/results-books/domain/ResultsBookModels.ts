@@ -160,12 +160,12 @@ export interface ResultsBookResultSnapshot {
 
 /** Replaceable bridge to the current official result projection. */
 export interface IResultsBookResultSnapshotSource {
-  load(eventId: string, resultScope: ResultScope): Promise<ResultsBookResultSnapshot>;
+  load(eventId: string, resultScope: ResultScope): ResultsBookResultSnapshot;
 }
 
 /** Optional provider of record candidates derived outside the individual result projection. */
 export interface IResultsBookRecordCandidateSource {
-  eligibleRecordResults(championshipId: string): Promise<readonly EligibleRecordResult[]>;
+  eligibleRecordResults(championshipId: string): readonly EligibleRecordResult[];
 }
 
 export interface ResultsBookQualificationTeamResult {
@@ -191,7 +191,7 @@ export interface ResultsBookQualificationTeamResult {
 
 /** Narrow bridge to the existing official three-member Team projection. */
 export interface IResultsBookQualificationTeamSource {
-  getQualification(eventId: string, format: 'THREE_MEMBER'): Promise<readonly ResultsBookQualificationTeamResult[]>;
+  getQualification(eventId: string, format: 'THREE_MEMBER'): readonly ResultsBookQualificationTeamResult[];
 }
 
 /** Resolves the immutable workflow entry that made a result revision official. */
@@ -207,6 +207,6 @@ export interface IResultsBookSource {
     championshipId: string,
     officials: readonly ChampionshipOfficialEntry[],
     claims: readonly RecordClaim[],
-  ): Promise<ResultsBookBuildResult>;
-  eligibleRecordResults(championshipId: string): Promise<readonly EligibleRecordResult[]>;
+  ): ResultsBookBuildResult;
+  eligibleRecordResults(championshipId: string): readonly EligibleRecordResult[];
 }

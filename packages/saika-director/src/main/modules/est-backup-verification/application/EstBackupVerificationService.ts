@@ -23,7 +23,7 @@ import { sha256Json } from '@/main/domain/sha256Json';
 const ISSF_TEAM_RESULTS_TO_VERIFY = 3;
 
 export interface TeamQualificationResultsReader {
-  getQualification(eventId: string, format: TeamResultFormatDto): Promise<TeamResultDto[]>;
+  getQualification(eventId: string, format: TeamResultFormatDto): TeamResultDto[];
 }
 
 export class EstBackupVerificationService implements ITeamResultVerificationReadiness {
@@ -57,8 +57,8 @@ export class EstBackupVerificationService implements ITeamResultVerificationRead
       scope === 'FINAL'
         ? await this.finalSubjects.load(input)
         : input.resultKind === 'INDIVIDUAL'
-          ? await this.individualSubjects(input.eventId, input.keyType)
-          : await this.teamSubjects(input.eventId, input.resultKind, input.keyType);
+          ? this.individualSubjects(input.eventId, input.keyType)
+          : this.teamSubjects(input.eventId, input.resultKind, input.keyType);
     const items = compareEstBackup(official, input.records, input.detailRequirement);
     const interventionsPresent = official.some((subject) => subject.interventionCount > 0);
     const interventionReviewStatement = input.interventionReviewStatement?.trim() || null;
@@ -87,7 +87,7 @@ export class EstBackupVerificationService implements ITeamResultVerificationRead
     return run;
   }
 
-  async assess(request: TeamResultVerificationReadinessRequest): Promise<TeamResultVerificationReadiness> {
+  assess(request: TeamResultVerificationReadinessRequest): TeamResultVerificationReadiness {
     if (!Number.isInteger(request.configuredChecks) || request.configuredChecks < 0) {
       throw new Error('configuredChecks must be a non-negative integer');
     }
@@ -103,7 +103,7 @@ export class EstBackupVerificationService implements ITeamResultVerificationRead
       };
     }
 
-    const snapshot = await this.teamSnapshot(request.eventId, request.resultKind);
+    const snapshot = this.teamSnapshot(request.eventId, request.resultKind);
     const requiredTeams = snapshot.teams.slice(0, request.configuredChecks);
     const requiredChecks = requiredTeams.length;
     const comparisonRevision = snapshot.subjects.length > 0 ? calculateSubjectRevision(snapshot.subjects) : null;
@@ -172,13 +172,14 @@ export class EstBackupVerificationService implements ITeamResultVerificationRead
     };
   }
 
-  private async individualSubjects(
+  private individualSubjects(
     eventId: string,
     keyType: CreateEstBackupVerificationPayload['keyType'],
-  ): Promise<OfficialBackupSubject[]> {
+  ): OfficialBackupSubject[] {
     if (keyType === 'TEAM_ID') throw new Error('Individual backup verification cannot use TEAM_ID');
     const participants = new Map(this.participants.findByEventId(eventId).map((item) => [item.id.value, item]));
-    return (await this.qualificationResults.getByEvent(eventId))
+    return this.qualificationResults
+      .getByEvent(eventId)
       .filter((result) => result.rank > 0 && result.rank <= 10)
       .sort((a, b) => a.rank - b.rank)
       .map((result) => {
@@ -204,17 +205,17 @@ export class EstBackupVerificationService implements ITeamResultVerificationRead
       });
   }
 
-  private async teamSubjects(
+  private teamSubjects(
     eventId: string,
     resultKind: 'TEAM' | 'MIXED_TEAM',
     keyType: CreateEstBackupVerificationPayload['keyType'],
-  ): Promise<OfficialBackupSubject[]> {
+  ): OfficialBackupSubject[] {
     if (keyType !== 'TEAM_ID') throw new Error('Team backup verification must use TEAM_ID');
-    return (await this.teamSnapshot(eventId, resultKind)).subjects;
+    return this.teamSnapshot(eventId, resultKind).subjects;
   }
 
-  private async teamSnapshot(eventId: string, resultKind: TeamResultVerificationKind) {
-    const allTeams = await this.teamResults.getQualification(
+  private teamSnapshot(eventId: string, resultKind: TeamResultVerificationKind) {
+    const allTeams = this.teamResults.getQualification(
       eventId,
       resultKind === 'MIXED_TEAM' ? 'MIXED_PAIR' : 'THREE_MEMBER',
     );

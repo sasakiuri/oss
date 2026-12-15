@@ -243,7 +243,7 @@ export function useDirectorVistaFixture() {
   let journal: SqliteCompetitionShotJournal;
   let source: DirectorVistaSource;
   let checkedAt: number;
-  const board = vi.fn<(event: string, scope: 'QUALIFICATION' | 'FINAL') => Promise<ResultBoardSnapshotDto>>();
+  const board = vi.fn<(event: string, scope: 'QUALIFICATION' | 'FINAL') => ResultBoardSnapshotDto>();
   beforeEach(() => {
     vistaOutputs.length = 0;
     const catalog = DirectorVistaSource.prototype.catalog;
@@ -281,7 +281,7 @@ export function useDirectorVistaFixture() {
     journal = new SqliteCompetitionShotJournal(db);
     checkedAt = Date.parse(publishedAt);
     board.mockReset();
-    board.mockImplementation(async (_, scope) => ({
+    board.mockImplementation((_, scope) => ({
       eventId,
       resultScope: scope,
       snapshotRevision: 'draft',
@@ -299,7 +299,7 @@ export function useDirectorVistaFixture() {
       { getSnapshot: board },
       identity,
       () => checkedAt,
-      async () => [],
+      () => [],
     );
   });
   // After hooks run in reverse order: the saved rows are recorded before the outputs are pinned.
@@ -530,8 +530,8 @@ export function useDirectorVistaFixture() {
         );
     const boards = new ResultBoardSnapshotService(
       {
-        read: async (_, scope) => {
-          const results = await reader.getByEvent(eventId);
+        read: (_, scope) => {
+          const results = reader.getByEvent(eventId);
           const snapshotRevision = vistaDigest(results);
           return {
             verification: {

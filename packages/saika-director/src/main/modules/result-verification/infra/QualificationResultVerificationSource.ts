@@ -22,13 +22,13 @@ export class QualificationResultVerificationSource implements IResultVerificatio
     private readonly teamVerification: ITeamResultVerificationReadiness = new UnsupportedTeamResultVerificationReadiness(),
   ) {}
 
-  async load(eventId: string): Promise<ResultVerificationSourceSnapshot> {
+  load(eventId: string): ResultVerificationSourceSnapshot {
     const definition = this.events.get(eventId);
     const policy = definition.resultVerification ?? { topIndividualResults: 0, topTeamResults: 0 };
-    const results = await this.results.getByEvent(eventId);
+    const results = this.results.getByEvent(eventId);
     const mixedTeam = resultKindOf(definition).unit === 'MIXED_TEAM';
     const teamResultKind: TeamResultVerificationKind = mixedTeam ? 'MIXED_TEAM' : 'TEAM';
-    const teamReadiness = await this.teamVerification.assess({
+    const teamReadiness = this.teamVerification.assess({
       eventId,
       resultKind: teamResultKind,
       configuredChecks: policy.topTeamResults,

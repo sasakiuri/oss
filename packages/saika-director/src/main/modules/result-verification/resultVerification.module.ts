@@ -6,7 +6,7 @@ export const resultVerificationModule = defineModule({
   deps: ['ipcRouter', 'resultVerificationService'],
   register({ ipcRouter, resultVerificationService: service }) {
     ipcRouter.register(resultVerificationContract, {
-      getStatus: ({ eventId, resultScope }) => service.getStatus(eventId, resultScope),
+      getStatus: async ({ eventId, resultScope }) => service.getStatus(eventId, resultScope),
       addCheck: (input) => service.addCheck(input),
       approve: (input) => service.approve(input),
       revokeApproval: (input) => service.revokeApproval(input),

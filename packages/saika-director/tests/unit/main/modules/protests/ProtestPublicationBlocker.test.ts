@@ -90,7 +90,7 @@ describe('Protest publication review', () => {
     const revision = 'a'.repeat(64);
     const readiness = new GuardedResultPublicationReadiness(
       {
-        getCurrent: async () => ({
+        getCurrent: () => ({
           supported: true,
           rows: [],
           resultCount: 1,
@@ -105,7 +105,7 @@ describe('Protest publication review', () => {
     const service = new ResultPublicationService(
       new SqliteResultPublicationRepository(db),
       readiness,
-      { resolve: async () => ({ scoreProtestWindowMs: 600_000 }) },
+      { resolve: () => ({ scoreProtestWindowMs: 600_000 }) },
       manualSigning(),
       { now: () => now },
     );
