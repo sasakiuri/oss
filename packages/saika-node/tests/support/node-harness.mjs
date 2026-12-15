@@ -156,6 +156,26 @@ export async function startTestNode(t, { config: overrides = {}, mode = 'ACTIVE'
       httpsCall({ port: node.server.address().port, ...node.client }, method, path, body, headers, cert),
     /** @param {object} cmd */
     send: (cmd) => node.call('POST', '/commands', JSON.stringify(cmd), { 'content-type': 'application/json' }),
+    /**
+     * Writes an office client enrollment (src/office-client.mjs) for the harness client certificate and token,
+     * as used by the command-line desks. Save a grant for `principalId` before using it.
+     */
+    enrollment(name = 'enrollment', principalId = grant.principalId) {
+      writeFileSync(join(dir, name + '.token'), token, { mode: 0o600 });
+      const file = join(dir, name + '.json');
+      const profile = {
+        origin: 'https://127.0.0.1:' + node.server.address().port,
+        workspaceId,
+        meetId,
+        principalId,
+        caFile: 'ca.pem',
+        keyFile: 'client.key',
+        certificateFile: 'client.pem',
+        bearerTokenFile: name + '.token',
+      };
+      writeFileSync(file, JSON.stringify(profile), { mode: 0o600 });
+      return file;
+    },
     /** A v3 command envelope for this workspace with a fresh command and target ID. */
     command: (operation, payload) => ({
       schemaVersion: '3.0',
