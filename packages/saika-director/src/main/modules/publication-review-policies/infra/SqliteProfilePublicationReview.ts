@@ -31,6 +31,10 @@ const reviewDocument = z.object({
 
 type Original = { sha256: string; sizeBytes: number; content: Buffer | null };
 
+// The file's custody snapshot must name the evidence it is attached to, and match that evidence's recorded hash.
+const custodyMatches = `f.snapshot_json ->> '$.caseId' = e.case_id AND f.snapshot_json ->> '$.evidenceId' = e.id
+      AND (e.content_hash_sha256 IS NULL OR e.content_hash_sha256 = f.snapshot_json ->> '$.sha256')`;
+
 function matchesCustody(original: Original | undefined): original is Original & { content: Buffer } {
   if (!original?.content) return false;
   try {
@@ -57,7 +61,7 @@ export class SqliteProfilePublicationReview {
       FROM evidence_files f JOIN target_examination_evidence e ON f.evidence_id=e.id
       JOIN target_examination_scope_links s ON s.case_id=e.case_id AND s.scope_type='EVENT' AND s.scope_id=?
       LEFT JOIN evidence_file_contents c ON c.sha256=f.snapshot_json ->> '$.sha256'
-      WHERE f.id=?`,
+      WHERE f.id=? AND ${custodyMatches}`,
       )
       .get(event.id.value, fileId) as (Original & { caseId: string }) | undefined;
     if (!file || !matchesCustody(file))
@@ -97,7 +101,7 @@ export class SqliteProfilePublicationReview {
       SELECT f.snapshot_json ->> '$.sha256' AS sha256,f.snapshot_json ->> '$.sizeBytes' AS sizeBytes,c.content
       FROM target_examination_evidence e JOIN evidence_files f ON f.evidence_id=e.id
       LEFT JOIN evidence_file_contents c ON c.sha256=f.snapshot_json ->> '$.sha256'
-      WHERE e.case_id=? AND f.snapshot_json ->> '$.sha256'=? LIMIT 1`);
+      WHERE e.case_id=? AND f.snapshot_json ->> '$.sha256'=? AND ${custodyMatches} LIMIT 1`);
     const originals = new Set([
       report.decisionOriginalSha256,
       ...Object.values(report.findings).map((x) => x.originalSha256),
