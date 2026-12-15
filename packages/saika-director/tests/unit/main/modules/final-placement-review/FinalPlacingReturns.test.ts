@@ -2,7 +2,9 @@ import { createHash, randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { SqliteFinalPlacingReturns } from '@/main/modules/final-placement-review/infra/SqliteFinalPlacingReturns';
+import { FinalPlacingReturnService } from '@/main/modules/final-placement-review/application/FinalPlacingReturnService';
+import { SqliteFinalPlacingReturnRepository } from '@/main/modules/final-placement-review/infra/SqliteFinalPlacingReturnRepository';
+import { SqliteEventEvidenceOriginals } from '@/main/modules/evidence-files/infra/SqliteEventEvidenceOriginals';
 import type { FinalResultsSnapshot } from '@/main/modules/results';
 import type { FinalRankedResultDto } from '@/shared/ipc/contracts';
 
@@ -22,7 +24,8 @@ const results = athletes.map(() => randomUUID());
 describe('Final placing returns', () => {
   let db: Database.Database;
   let caseId: string;
-  const returns = () => new SqliteFinalPlacingReturns(db);
+  const returns = () =>
+    new FinalPlacingReturnService(new SqliteFinalPlacingReturnRepository(db), new SqliteEventEvidenceOriginals(db));
 
   beforeEach(() => {
     db = migratedDatabase();
