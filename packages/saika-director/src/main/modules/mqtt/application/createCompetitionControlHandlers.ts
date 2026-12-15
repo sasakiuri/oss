@@ -15,6 +15,7 @@ import { assertPhaseStartReady } from './PhaseStartGuard';
 import type { CommandBus } from '@/main/shared-infra/cqrs/CommandBus';
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 import type { ICompetitionDataGuard } from '@/main/shared-infra/operations/CompetitionDataGuard';
+import type { RuntimeOperationGate } from '@/main/shared-infra/operations/RuntimeOperationGate';
 import type { ICompetitionStartReadiness } from '@/main/shared-infra/operations/CompetitionStartReadiness';
 import type { IParticipantEligibilityReader } from '@/main/shared-infra/operations/ParticipantEligibility';
 import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
@@ -49,7 +50,7 @@ interface Dependencies {
     | 'advanceSeries'
     | 'finishCompetition'
   >;
-  readonly runWithControlLock: <T>(operation: () => Promise<T>) => Promise<T>;
+  readonly controlled: RuntimeOperationGate['controlled'];
   readonly competitionTypeRegistry: Pick<CompetitionTypeRegistry, 'get'>;
   readonly competitionDataGuard: ICompetitionDataGuard;
   readonly participantEligibilityReader: IParticipantEligibilityReader;
@@ -59,9 +60,8 @@ interface Dependencies {
   readonly requireCompetition: (competitionId: string) => CompetitionStatePayload;
 }
 
-type Handlers = Pick<
+type ControlHandlers = Pick<
   InferHandlers<typeof mqttContract>,
-  | 'getStartReadiness'
   | 'createCompetition'
   | 'joinCompetition'
   | 'leaveCompetition'
@@ -83,9 +83,11 @@ type Handlers = Pick<
   | 'finishCompetition'
 >;
 
+type Handlers = Pick<InferHandlers<typeof mqttContract>, 'getStartReadiness'> & ControlHandlers;
+
 export function createCompetitionControlHandlers({
   mqttService,
-  runWithControlLock,
+  controlled,
   competitionTypeRegistry,
   competitionDataGuard,
   participantEligibilityReader,
@@ -112,8 +114,8 @@ export function createCompetitionControlHandlers({
         ],
       };
     },
-    createCompetition: (input) =>
-      runWithControlLock(async () => {
+    ...controlled<ControlHandlers>({
+      createCompetition: async (input) => {
         const definition = competitionTypeRegistry.get(input.competitionTypeId);
         const metadata = getLaneCompetitionMetadata(definition);
         const matchStage = definition.config.stages.find((stage) => stage.type === 'match');
@@ -141,36 +143,30 @@ export function createCompetitionControlHandlers({
           // the renderer exits between the two IPC calls.
           laneIds: [],
         });
-      }),
-    joinCompetition: (input) =>
-      runWithControlLock(() => mqttService.joinCompetition(input.competitionId, input.laneIds)),
-    leaveCompetition: (input) =>
-      runWithControlLock(async () => {
+      },
+      joinCompetition: (input) => mqttService.joinCompetition(input.competitionId, input.laneIds),
+      leaveCompetition: async (input) => {
         for (const laneId of input.laneIds) {
           competitionDataGuard.assertAllowed({ operation: 'LEAVE_LANE', competitionId: input.competitionId, laneId });
         }
         return mqttService.leaveCompetition(input.competitionId, input.laneIds);
-      }),
-    assignAthlete: (input) =>
-      runWithControlLock(() => {
+      },
+      assignAthlete: async (input) => {
         if (input.athlete && !input.athlete.id.startsWith('manual-')) {
           assertParticipantEligible(participantEligibilityReader, input.athlete.id);
         }
         return mqttService.assignAthlete(input.competitionId, input.laneId, input.athlete);
-      }),
-    resetSession: (input) =>
-      runWithControlLock(() => {
+      },
+      resetSession: async (input) => {
         competitionDataGuard.assertAllowed({
           operation: 'RESET_LANE_SESSION',
           competitionId: input.competitionId,
           laneId: input.laneId,
         });
         return mqttService.resetSession(input.competitionId, input.laneId, input.reason);
-      }),
-    pauseLaneTimer: (input) =>
-      runWithControlLock(() => mqttService.pauseLaneTimer(input.competitionId, input.laneId, input.interruptionId)),
-    resumeLaneTimer: (input) =>
-      runWithControlLock(() =>
+      },
+      pauseLaneTimer: (input) => mqttService.pauseLaneTimer(input.competitionId, input.laneId, input.interruptionId),
+      resumeLaneTimer: (input) =>
         mqttService.resumeLaneTimer(
           input.competitionId,
           input.laneId,
@@ -178,13 +174,10 @@ export function createCompetitionControlHandlers({
           input.authorizedRemainingSeconds,
           input.unlimitedSightingShots,
         ),
-      ),
-    resumeLaneMatch: (input) =>
-      runWithControlLock(() => mqttService.resumeLaneMatch(input.competitionId, input.laneId, input.interruptionId)),
-    pauseRangeTimers: (input) =>
-      runWithControlLock(() => mqttService.pauseRangeTimers(input.competitionId, input.laneIds, input.interruptionId)),
-    resumeRangeTimers: (input) =>
-      runWithControlLock(() =>
+      resumeLaneMatch: (input) => mqttService.resumeLaneMatch(input.competitionId, input.laneId, input.interruptionId),
+      pauseRangeTimers: (input) =>
+        mqttService.pauseRangeTimers(input.competitionId, input.laneIds, input.interruptionId),
+      resumeRangeTimers: (input) =>
         mqttService.resumeRangeTimers(
           input.competitionId,
           input.laneIds,
@@ -192,11 +185,9 @@ export function createCompetitionControlHandlers({
           input.authorizedRemainingSeconds,
           input.unlimitedSightingShots,
         ),
-      ),
-    resumeRangeMatch: (input) =>
-      runWithControlLock(() => mqttService.resumeRangeMatch(input.competitionId, input.laneIds, input.interruptionId)),
-    startSighting: (input) =>
-      runWithControlLock(() => {
+      resumeRangeMatch: (input) =>
+        mqttService.resumeRangeMatch(input.competitionId, input.laneIds, input.interruptionId),
+      startSighting: async (input) => {
         const competition = requireCompetition(input.competitionId);
         if (competition.phase === 'NOT_STARTED') {
           assertPhaseStartReady(
@@ -206,10 +197,9 @@ export function createCompetitionControlHandlers({
           );
         }
         return mqttService.startSighting(input.competitionId, input.durationSeconds, input.targetLaneIds);
-      }),
-    endSighting: (input) => runWithControlLock(() => mqttService.endSighting(input.competitionId)),
-    startMatch: (input) =>
-      runWithControlLock(() => {
+      },
+      endSighting: (input) => mqttService.endSighting(input.competitionId),
+      startMatch: async (input) => {
         const competition = requireCompetition(input.competitionId);
         const definition = competitionTypeRegistry.get(competition.competitionTypeId);
         if (definition.timedTarget && input.durationSeconds !== undefined) {
@@ -222,9 +212,8 @@ export function createCompetitionControlHandlers({
           assertPhaseStartReady(definition, 'MATCH', input.acknowledgedRequirementIds);
         }
         return mqttService.startMatch(input.competitionId, input.durationSeconds);
-      }),
-    startTimedTarget: (input) =>
-      runWithControlLock(() => {
+      },
+      startTimedTarget: async (input) => {
         const competition = requireCompetition(input.competitionId);
         const definition = competitionTypeRegistry.get(competition.competitionTypeId);
         if (!definition.timedTarget) throw new Error(`Competition type ${definition.id} has no timed target program`);
@@ -245,11 +234,10 @@ export function createCompetitionControlHandlers({
           throw new Error(`Timed target program ${input.programId} is not available for ${input.purpose}`);
         }
         return mqttService.startTimedTarget(input);
-      }),
-    recordTimedTargetUnload: (input) => runWithControlLock(() => mqttService.recordTimedTargetUnload(input)),
-    cancelTimedTarget: (input) => runWithControlLock(() => mqttService.cancelTimedTarget(input)),
-    advanceSeries: (input) =>
-      runWithControlLock(() => {
+      },
+      recordTimedTargetUnload: (input) => mqttService.recordTimedTargetUnload(input),
+      cancelTimedTarget: (input) => mqttService.cancelTimedTarget(input),
+      advanceSeries: async (input) => {
         const competition = requireCompetition(input.competitionId);
         const definition = competitionTypeRegistry.get(competition.competitionTypeId);
         return mqttService.advanceSeries(
@@ -259,9 +247,8 @@ export function createCompetitionControlHandlers({
           input.resumeOnly,
           getNextSeriesTimer(definition, input.stageIndex, input.fromSeriesIndex),
         );
-      }),
-    finishCompetition: (input) =>
-      runWithControlLock(async () => {
+      },
+      finishCompetition: async (input) => {
         const competition = requireCompetition(input.competitionId);
 
         if (input.resultContext && !competition.cleanupPreparedAt) {
@@ -313,6 +300,7 @@ export function createCompetitionControlHandlers({
           });
         const result = await mqttService.finishCompetition(input.competitionId, beforeCleanup, beforeDataClear);
         return resultPublication ? { ...result, resultPublication } : result;
-      }),
+      },
+    }),
   };
 }

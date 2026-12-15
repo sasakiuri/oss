@@ -5,23 +5,23 @@ import type { DirectorMqttService } from './DirectorMqttService';
 import type { CommandBatchResult } from './DirectorMqttTypes';
 
 import type { InferHandlers } from '@sasakiuri/saika-ipc';
+import type { RuntimeOperationGate } from '@/main/shared-infra/operations/RuntimeOperationGate';
 import type { ISafetyStopAuditJournal } from '../domain/ISafetyStopAuditJournal';
 
 interface Dependencies {
   readonly mqttService: Pick<DirectorMqttService, 'activateSafetyStop' | 'getSnapshot' | 'clearSafetyStop'>;
-  readonly runWithControlLock: <T>(operation: () => Promise<T>) => Promise<T>;
+  readonly controlled: RuntimeOperationGate['controlled'];
   readonly safetyStopAuditJournal: ISafetyStopAuditJournal;
   readonly safetyStopClearancePolicy: Pick<SafetyStopClearancePolicy, 'validate'>;
 }
 
-type Handlers = Pick<
-  InferHandlers<typeof mqttContract>,
-  'getSafetyStopAudit' | 'activateSafetyStop' | 'clearSafetyStop'
->;
+type ControlHandlers = Pick<InferHandlers<typeof mqttContract>, 'activateSafetyStop' | 'clearSafetyStop'>;
+
+type Handlers = Pick<InferHandlers<typeof mqttContract>, 'getSafetyStopAudit'> & ControlHandlers;
 
 export function createSafetyControlHandlers({
   mqttService,
-  runWithControlLock,
+  controlled,
   safetyStopAuditJournal,
   safetyStopClearancePolicy,
 }: Dependencies): Handlers {
@@ -43,8 +43,8 @@ export function createSafetyControlHandlers({
           ruleReferences: [...clearance.ruleReferences],
         })),
       })),
-    activateSafetyStop: (input) =>
-      runWithControlLock(async () => {
+    ...controlled<ControlHandlers>({
+      activateSafetyStop: async (input) => {
         const occurredAt = new Date();
         const result = await mqttService.activateSafetyStop(
           input.laneIds,
@@ -66,9 +66,8 @@ export function createSafetyControlHandlers({
           laneClearances: [],
         });
         return result;
-      }),
-    clearSafetyStop: (input) =>
-      runWithControlLock(async () => {
+      },
+      clearSafetyStop: async (input) => {
         safetyStopClearancePolicy.validate(input, mqttService.getSnapshot());
         const occurredAt = new Date();
         const targetLaneIds = input.laneClearances.map((clearance) => clearance.laneId);
@@ -110,7 +109,8 @@ export function createSafetyControlHandlers({
           })),
         });
         return result;
-      }),
+      },
+    }),
   };
 }
 
