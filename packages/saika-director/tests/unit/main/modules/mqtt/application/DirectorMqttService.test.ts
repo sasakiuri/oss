@@ -594,7 +594,7 @@ describe('DirectorMqttService', () => {
     await service.connect('mqtt://localhost:1883');
     await createCompetition(service);
 
-    await service.clearCompetitionCue(COMPETITION_ID);
+    await service.clearCompetitionCue({ competitionId: COMPETITION_ID });
 
     expect(transport.publications.at(-1)).toEqual({
       topic: `saika/competition/${COMPETITION_ID}/cue`,
@@ -602,6 +602,58 @@ describe('DirectorMqttService', () => {
       options: { qos: 1, retain: true },
     });
     expect(service.getSnapshot().competitions).toHaveLength(1);
+  });
+
+  it('keeps a Final cue published while the competition finishes from outliving it', async () => {
+    const service = createService(transport);
+    await service.connect('mqtt://localhost:1883');
+    await service.createCompetition({
+      competitionId: COMPETITION_ID,
+      competitionTypeId: 'BR60S',
+      competitionTypeName: '10m Beam Rifle 60 shots standing',
+      discipline: 'BEAM_RIFLE_10M',
+      roundName: 'Final',
+      acc: 'DECIMAL',
+      shotsPerSeries: 10,
+      totalSeries: 6,
+      totalShots: 60,
+      laneIds: [],
+    });
+    const cueTopic = `saika/competition/${COMPETITION_ID}/cue`;
+    let releaseCue!: () => void;
+    const cueLanding = new Promise<void>((resolve) => {
+      releaseCue = resolve;
+    });
+    let cueInFlight = true;
+    transport.publishBarrierForTopic = (topic) => {
+      if (topic !== cueTopic || !cueInFlight) return null;
+      cueInFlight = false;
+      return cueLanding;
+    };
+
+    const publishing = service.publishCompetitionCue({
+      schemaVersion: 1,
+      competitionId: COMPETITION_ID,
+      runId: RECOVERY_RUN_ID,
+      cueId: RECOVERY_DECISION_ID,
+      confirmationEntryId: INTERRUPTION_ID,
+      branch: 'MAIN',
+      iteration: 0,
+      stepId: 'load',
+      actor: 'CRO',
+      kind: 'COMMAND',
+      text: 'LOAD',
+      ruleReference: 'ISSF 6.17.1',
+      effect: { type: 'LOAD' },
+      publishedAt: new Date().toISOString(),
+    });
+    const finishing = service.finishCompetition({ competitionId: COMPETITION_ID });
+    for (let tick = 0; tick < 5; tick += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+    releaseCue();
+    await Promise.allSettled([publishing, finishing]);
+
+    expect(transport.publications.filter((publication) => publication.topic === cueTopic).at(-1)?.payload).toBe('');
+    expect(service.getSnapshot().competitions).toEqual([]);
   });
 
   it('subscribes to director topics and aggregates hardware state', async () => {
