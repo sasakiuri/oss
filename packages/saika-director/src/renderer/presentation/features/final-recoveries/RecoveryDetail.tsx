@@ -10,7 +10,9 @@ import { laneLabelById } from '../shared/lanes/laneLabels';
 
 import type { FinalRecoveryCommands } from './finalRecoveryCommands';
 import { FinalRecoveryFiringPanel } from './FinalRecoveryFiringPanel';
-import { allowanceSubjectKind, availableEntryTypes, formatLimits } from './finalRecoveryRules';
+import { finalRecoveryEntryTypes } from '@/shared/finalRecoveryLifecycle';
+
+import { allowanceSubjectKind, formatLimits } from './finalRecoveryRules';
 
 /** The facts, guidance and history of one case, its recovery firing and the action form. It owns the action draft. */
 export function RecoveryDetail({
@@ -26,7 +28,7 @@ export function RecoveryDetail({
   onBindAllowanceSubject: FinalRecoveryCommands['bindAllowanceSubject'];
   onAppend: FinalRecoveryCommands['appendEntry'];
 }) {
-  const options = availableEntryTypes(value.status);
+  const options = finalRecoveryEntryTypes(value.status);
   const [type, setType] = useEntryTypeSelection(options, 'NOTE');
   const [statement, setStatement] = useState('');
   const [officialName, setOfficialName] = useState('');

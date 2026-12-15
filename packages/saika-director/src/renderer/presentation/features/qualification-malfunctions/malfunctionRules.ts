@@ -2,6 +2,7 @@ import type {
   AppendQualificationMalfunctionEntryPayload,
   QualificationMalfunctionCaseDto,
 } from '@/shared/ipc/contracts';
+import { qualificationMalfunctionEntryTypes } from '@/shared/qualificationMalfunctionLifecycle';
 
 export type MalfunctionEntryType = AppendQualificationMalfunctionEntryPayload['type'];
 
@@ -11,34 +12,12 @@ export interface RequiredRemedy {
   readonly shotsToFire: number;
 }
 
-/** The entry types an official may append to a case in its current status; none once it is void. */
+/** The entry types an official may append to a case in its current status and policy; none once it is void. */
 export function availableEntryTypes(value: QualificationMalfunctionCaseDto): MalfunctionEntryType[] {
-  switch (value.status) {
-    case 'OPEN':
-      return ['NOTE', 'INSPECTION_RECORDED', 'VOID'];
-    case 'INSPECTED':
-      return ['NOTE', 'INSPECTION_RECORDED', 'CLASSIFIED', 'VOID'];
-    case 'CLASSIFIED':
-      return latestClassification(value) === 'ALLOWABLE'
-        ? ['NOTE', 'CLASSIFIED', 'REPAIR_STARTED', 'REMEDY_AUTHORIZED', 'VOID']
-        : ['NOTE', 'CLASSIFIED', 'REMEDY_AUTHORIZED', 'VOID'];
-    case 'REPAIRING':
-      return value.policySnapshot.repair.juryMayExtend
-        ? ['NOTE', 'REPAIR_EXTENDED', 'REPAIR_COMPLETED', 'VOID']
-        : ['NOTE', 'REPAIR_COMPLETED', 'VOID'];
-    case 'REPAIRED':
-      return ['NOTE', 'REMEDY_AUTHORIZED', 'VOID'];
-    case 'RECOVERY_AUTHORIZED':
-      return ['NOTE', 'REMEDY_AUTHORIZED', 'EXECUTION_RECORDED', 'VOID'];
-    case 'EXECUTED':
-      return ['NOTE', 'SCORE_SETTLED', 'VOID'];
-    case 'SETTLED':
-      return ['NOTE', 'COMPLETED', 'VOID'];
-    case 'COMPLETED':
-      return ['NOTE', 'VOID'];
-    case 'VOID':
-      return [];
-  }
+  return qualificationMalfunctionEntryTypes(value.status, {
+    allowable: latestClassification(value) === 'ALLOWABLE',
+    juryMayExtendRepair: value.policySnapshot.repair.juryMayExtend,
+  });
 }
 
 /**

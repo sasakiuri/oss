@@ -1,5 +1,7 @@
 import type { FinalRecoveryAllowanceSubject } from './FinalRecoveryAuthorizationPolicy';
 import { optionalNonNegativeInteger, optionalText, requiredText, validDate } from '@/main/domain/guards';
+import { FINAL_RECOVERY_LIFECYCLE } from '@/shared/finalRecoveryLifecycle';
+import { lifecycleStatus } from '@/shared/procedureLifecycle';
 import {
   FINAL_RECOVERY_PROCEDURE_PROFILES,
   FINAL_RECOVERY_INCIDENT_TYPES,
@@ -167,32 +169,7 @@ export class FinalRecoveryEntry {
 }
 
 export function finalRecoveryStatus(entries: readonly FinalRecoveryEntry[]): FinalRecoveryStatus {
-  let status: FinalRecoveryStatus = 'OPEN';
-  for (const entry of entries) {
-    switch (entry.type) {
-      case 'STOP_RECORDED':
-        status = 'STOPPED';
-        break;
-      case 'JURY_RULING':
-        status = 'RULING_RECORDED';
-        break;
-      case 'REMEDY_AUTHORIZED':
-        status = 'RECOVERY_AUTHORIZED';
-        break;
-      case 'RESUMED':
-        status = 'RESUMED';
-        break;
-      case 'COMPLETED':
-        status = 'COMPLETED';
-        break;
-      case 'VOID':
-        status = 'VOID';
-        break;
-      case 'NOTE':
-        break;
-    }
-  }
-  return status;
+  return lifecycleStatus(FINAL_RECOVERY_LIFECYCLE, 'OPEN', entries);
 }
 
 function normalizeSubject(
