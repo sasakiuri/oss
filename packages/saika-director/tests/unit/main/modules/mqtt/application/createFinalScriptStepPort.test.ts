@@ -3,6 +3,7 @@ import { ISSF_2026_AR60_FINAL, ISSF_2026_P25_FINAL } from '@sasakiuri/saika-rule
 import type { CompetitionStatePayload } from '@sasakiuri/saika-protocol/CompetitionState';
 import { describe, expect, it, vi } from 'vitest';
 
+import { CompetitionDefinitionPreconditions } from '@/main/modules/mqtt/application/CompetitionDefinitionPreconditions';
 import {
   createFinalScriptStepPort,
   type FinalScriptStepPortDependencies,
@@ -141,19 +142,18 @@ function setup(options: {
     { competitionId: COMPETITION_ID, runId: RUN_ID, iteration: 2 },
     {
       mqttService: mqttService as unknown as FinalScriptStepPortDependencies['mqttService'],
-      competitionTypeRegistry: {
-        get: (id: string) => {
-          const definition = DEFINITIONS.get(id);
-          if (!definition) throw new Error(`Unknown competition type ${id}`);
-          return definition;
+      preconditions: new CompetitionDefinitionPreconditions(
+        {
+          get: (id: string) => {
+            const definition = DEFINITIONS.get(id);
+            if (!definition) throw new Error(`Unknown competition type ${id}`);
+            return definition;
+          },
         },
-      },
+        (competitionId) => (competitionId === COMPETITION_ID ? competition : undefined),
+      ),
       finalResultDeclarationService:
         finalResultDeclarationService as unknown as FinalScriptStepPortDependencies['finalResultDeclarationService'],
-      requireCompetition: (competitionId) => {
-        if (competitionId !== COMPETITION_ID) throw new Error(`Unknown competition ${competitionId}`);
-        return competition;
-      },
     },
   );
   return { port, competition, mqttService, finalResultDeclarationService };
