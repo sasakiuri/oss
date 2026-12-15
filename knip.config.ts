@@ -96,6 +96,8 @@ const config: KnipConfig = {
         "src/renderer/board.tsx",
       ],
       project: ["src/**/*.{ts,tsx}", "tests/**/*.{ts,tsx}"],
+      // The receipt and ballot desk tests create their certificates with the system OpenSSL executable.
+      ignoreBinaries: ["openssl"],
     },
     "packages/saika-node": {
       // Operators start these command-line tools by path (see the package README).
