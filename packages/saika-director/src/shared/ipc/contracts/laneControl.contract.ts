@@ -1,5 +1,6 @@
 /** Channel overrides preserve the kebab-case unified-lane-control channel names. */
 import { z } from 'zod';
+import { LANE_PHASES } from '@/shared/constants/competition';
 import { defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 
 // ---------------------------------------------------------------------------
@@ -8,15 +9,7 @@ import { defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc
 
 const scoreSchema = z.number().min(0).max(10.9);
 const channelSchema = z.number().int().min(1).max(99);
-const lanePhaseSchema = z.enum([
-  'IDLE',
-  'ACTIVE',
-  'SHOT_COMPLETE',
-  'SERIES_COMPLETE',
-  'STAGE_ENTERED',
-  'SHOOTOFF',
-  'FINISHED',
-]);
+const lanePhaseSchema = z.enum(LANE_PHASES);
 
 // ---------------------------------------------------------------------------
 // DTO schemas (response types for queries)
@@ -95,6 +88,7 @@ const GetScoreSheetsResponseSchema = z.object({
 // ---------------------------------------------------------------------------
 
 // DTO types
+export type LaneControlDto = z.infer<typeof LaneControlDtoSchema>;
 export type ScoreSheetShotDto = z.infer<typeof ScoreSheetShotDtoSchema>;
 export type ScoreSheetDto = z.infer<typeof ScoreSheetDtoSchema>;
 export type GetScoreSheetsResponse = z.infer<typeof GetScoreSheetsResponseSchema>;

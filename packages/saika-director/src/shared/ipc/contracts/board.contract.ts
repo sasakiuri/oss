@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { LANE_PHASES } from '@/shared/constants/competition';
 
 import {
   CommandResponseSchema,
@@ -95,7 +96,7 @@ const LiveRankingDtoSchema = z.object({
   totalScore: z.number().min(0),
   average: z.number().min(0),
   shotCount: z.number().int().min(0),
-  phase: z.enum(['IDLE', 'ACTIVE', 'SHOT_COMPLETE', 'SERIES_COMPLETE', 'STAGE_ENTERED', 'SHOOTOFF', 'FINISHED']),
+  phase: z.enum(LANE_PHASES),
 });
 
 // ---------------------------------------------------------------------------

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ROUND_TYPES } from '@/shared/competitionTypes/CompetitionTypeDefinition';
 
 import {
   defineContract,
@@ -16,7 +17,7 @@ import { RulePackIdentitySchema } from '@sasakiuri/saika-protocol/CompetitionSta
 
 const uuidSchema = z.string().uuid();
 const eventTypeSchema = z.string();
-const roundSchema = z.enum(['Elimination', 'Qualification', 'Final', 'Individual']);
+const roundSchema = z.enum(ROUND_TYPES);
 const participantGenderSchema = z.enum(['M', 'F', 'X', 'UNSPECIFIED']);
 export const participantEntryStatusSchema = z.enum(['COMPETING', 'RPO', 'MQS', 'OOC', 'DNS', 'DNF', 'DSQ', 'DQB']);
 

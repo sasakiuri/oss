@@ -1,34 +1,6 @@
 import type { ILaneControlRepository } from '../../domain/ILaneControlRepository';
 import type { LaneControl } from '../../domain/LaneControl';
-import type { LanePhase } from '@/shared/constants/competition';
-
-export interface LaneControlDto {
-  id: string;
-  channel: number;
-  player: { name: string; affiliation: string; participantId?: string } | null;
-  phase: LanePhase;
-  unifiedPhase: LanePhase;
-  stageIndex: number;
-  seriesIndex: number;
-  roundType: string;
-  stageName: string;
-  timer: { remainingSeconds: number; totalSeconds: number } | null;
-  preparationShots: number[];
-  matchShots: number[];
-  shootoffShots: number[];
-  eliminated: boolean;
-  eliminationRank: number | null;
-  totalScore: number;
-  stage1Total: number;
-  stage2Total: number;
-  seriesScores: number[];
-  recentShots: number[];
-  shotNumber: number;
-  lastScore: number | null;
-  lastShotTime: number | null;
-  remainingTime: number;
-  relayNumber: number;
-}
+import type { LaneControlDto } from '@/shared/ipc/contracts';
 
 function toDto(lane: LaneControl): LaneControlDto {
   return {

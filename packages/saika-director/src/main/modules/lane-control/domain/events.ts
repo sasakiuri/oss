@@ -1,6 +1,6 @@
 import type { DomainEvent } from '@/main/shared-infra/events/EventBus';
 import type { LanePhase } from '@/shared/constants/competition';
-import type { LaneControlIpcPayload } from '@/shared/types/LaneControlIpcPayload';
+import type { LaneState } from '@/shared/ipc/contracts';
 
 export interface LaneTimerTick extends DomainEvent {
   type: 'LaneTimerTick';
@@ -15,7 +15,7 @@ export interface LaneTimerExpired extends DomainEvent {
   phase: LanePhase;
 }
 
-export interface LaneControlUpdated extends DomainEvent, LaneControlIpcPayload {
+export interface LaneControlUpdated extends DomainEvent, LaneState {
   type: 'LaneControlUpdated';
   laneId: string;
 }
