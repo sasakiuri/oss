@@ -293,6 +293,10 @@ Common additions touch a fixed set of places:
   `serviceCatalog.test.ts` fail when either is missing. The preload bridge and
   `ElectronAPI` follow. A Lane contract is added to `laneBridgeContracts` the
   same way, without an access rule.
+- **Director result publication hold**: implement `IResultPublicationBlocker` in the
+  owning module and add it to the `GuardedResultPublicationReadiness` list in
+  `createPublicationServices`. Boards, Results Books and the publication and
+  declaration status read it through `ResultListStateReader`.
 - **Director migration**: add the next numbered file under
   `src/main/infrastructure/database/migrations/` and register it in `index.ts`. It
   may import only `./Migration`, Node.js built-ins by their `node:` specifier, `zod`,
