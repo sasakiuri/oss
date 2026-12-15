@@ -34,7 +34,8 @@ grant on each request. Officials use verified appointments and the event’s ado
 endpoint identifies the workspace, meet, principal and available operations. Inside the
 Node, `app/roles.mjs` describes each permission once (grant terms, commands and readable
 resources), `http/routes.mjs` lists the HTTP API in matching order, and `app/composition.mjs`
-builds the stores on the ledger, each with the stores it uses. Its library modules are
+builds the stores on the ledger, each with the stores it uses. `ledger/schema.mjs` declares
+the ledger's numbered migrations, applied when a writer opens it. Its library modules are
 layered as `http/`, `app/`, `records/` and `ledger/`, each importing only the layers below it,
 and dependency-cruiser checks the direction. Command-line tools stay at the top of `src/`
 because operators start them by path. See the
