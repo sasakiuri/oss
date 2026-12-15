@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { readNativePublicationHead } from '../../publication-source.mjs';
-import { ApiError } from '../../wire.mjs';
+import { ApiError, RecordIntegrityError } from '../../wire.mjs';
 import { draftArchivedSelection } from '../archive/archive-selection.mjs';
 import { isApplied, isCurrentDecision, isUnstayed, procedureRecord } from '../cases/procedure-records.mjs';
 
@@ -8,9 +8,19 @@ import { recordCommand, requireRecord, requireValue, saveRecord, unresolvedConfl
 import { procedureContext } from './procedure-context.mjs';
 import { activeAppointment, officialAppointments } from './procedure-mandates.mjs';
 
+/** A selection draft of the ruling's publication; one the archived records cannot support is a source mismatch. */
+function rulingSelection(db, actor, { publicationId, roundId }) {
+  try {
+    return draftArchivedSelection(db, actor, publicationId, roundId);
+  } catch (error) {
+    if (error instanceof RecordIntegrityError) throw new ApiError(409, 'ADVANCEMENT_SOURCE_MISMATCH', error.message);
+    throw error;
+  }
+}
+
 export function filedAdvancement(db, actor, decision, ruling, payload, appointment, confirmedAt) {
   const { publicationId, roundId, revisedListDigest } = ruling;
-  const draft = draftArchivedSelection(db, actor, publicationId, roundId);
+  const draft = rulingSelection(db, actor, ruling);
   if (
     draft.state !== 'FILED_SELECTION' ||
     draft.withdrawalRuling.decisionId !== decision.decisionId ||
