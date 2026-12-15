@@ -1,11 +1,9 @@
 import type { IEventDefinitionReader, IParticipantRepository } from '@/main/modules/championship';
 import {
   compareDecisionOrder,
-  ScoringDecisionProjector,
   type IScoringDecisionRepository,
   type ScoringDecision,
 } from '@/main/modules/scoring-decisions';
-import { sumScoresBySeries } from '@/shared/competitionTypes';
 import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
 import type { RankedResultDto } from '@/shared/ipc/contracts';
 
@@ -20,7 +18,6 @@ import {
   type IQualificationScoreOverlaySource,
 } from './QualificationScoreOverlaySource';
 import {
-  applyResultClassificationOverlay,
   noResultClassificationOverlays,
   type IResultClassificationOverlaySource,
   type ResultClassificationOverlay,
@@ -34,6 +31,7 @@ import {
   type IResultScoreCorrectionSource,
   type ScoreCorrectionProjection,
 } from './ResultScoreCorrectionSource';
+import { eventProjectionInputs, projectDecisions, withCorrectedShots } from './ResultScoreProjection';
 import { sha256Json } from '@/main/domain/sha256Json';
 
 export interface IQualificationResultsReader {
@@ -44,7 +42,6 @@ export interface IQualificationResultsReader {
 /** Public read port for consumers that need the official qualification projection. */
 export class QualificationResultsReader implements IQualificationResultsReader, IResultDisplayReader {
   private readonly rankingService = new QualificationRankingService();
-  private readonly decisionProjector = new ScoringDecisionProjector();
 
   constructor(
     private readonly events: Pick<IEventDefinitionReader, 'get'>,
@@ -84,96 +81,71 @@ export class QualificationResultsReader implements IQualificationResultsReader, 
     const participantsById = new Map(
       this.participants.findByEventId(eventId).map((participant) => [participant.id.value, participant]),
     );
-    const decisionsByTarget = new Map<string, ScoringDecision[]>();
-    for (const decision of this.decisions.findByEventId(eventId, 'QUALIFICATION')) {
-      const key = targetKey(decision.participantId, decision.relayNumber);
-      const targetDecisions = decisionsByTarget.get(key) ?? [];
-      targetDecisions.push(decision);
-      decisionsByTarget.set(key, targetDecisions);
-    }
-    const overlaysByParticipant = new Map(
-      this.classificationOverlays.findByEventId(eventId).map((overlay) => [overlay.participantId, overlay]),
+    const inputs = eventProjectionInputs(
+      this.decisions.findByEventId(eventId, 'QUALIFICATION'),
+      this.classificationOverlays.findByEventId(eventId),
+      (decision) => targetKey(decision.participantId, decision.relayNumber),
     );
 
-    const histories = new Map<Result, readonly ScoringDecision[]>();
-    const appliedOverlays = new Map<Result, ResultClassificationOverlay | undefined>();
-    const scoreOverlayRevisions = new Map<Result, string>();
-    const shotOrigins = new Map<Result, ScoreCorrectionProjection['shotOrigins']>();
     const projectedResults = sourceResults.map((result) => {
       const participant = participantsById.get(result.participantId.value);
       if (!participant) throw new Error(`Participant ${result.participantId.value} not found in event ${eventId}`);
-      const history = decisionsByTarget.get(targetKey(result.participantId.value, result.relayNumber)) ?? [];
-      const overlay = overlaysByParticipant.get(result.participantId.value);
-      histories.set(result, history);
-      appliedOverlays.set(result, overlay);
+      const history = inputs.decisions(targetKey(result.participantId.value, result.relayNumber));
+      const overlay = inputs.classification(result.participantId.value);
       const scoreHistory = this.scoreOverlays.forResult(result);
-      scoreOverlayRevisions.set(result, scoreHistory.revision);
-      const base = applyQualificationScoreOverlays(result, scoreHistory);
-      base.issues.push(...filedResultUnitIssues(result, definition));
-      const basis = qualificationCorrectionBasis(result, scoreHistory);
+      const overlaid = applyQualificationScoreOverlays(result, scoreHistory);
+      const basis = qualificationCorrectionBasis(result, scoreHistory, overlaid);
       const correction = this.corrections.project(basis);
-      // A replacement series can have different source shots even before a Jury correction.
-      // Its explicit shot IDs remain usable; its old result positions cannot establish identity.
-      shotOrigins.set(
-        result,
-        correction.shotOrigins.map((origin) => ({
-          ...origin,
-          sourceShotIndex: base.ids.length ? null : origin.sourceShotIndex,
-        })),
-      );
-      if (correction.revision) scoreOverlayRevisions.set(result, `${scoreHistory.revision}:${correction.revision}`);
-      if (correction.ids.length && !correction.issues.length) {
-        const correctedScores = correction.shots.map((shot) => shot.scoreX10);
-        const before = sumScoresBySeries(base.shotsX10, basis.seriesShotCounts);
-        const after = sumScoresBySeries(correctedScores, basis.seriesShotCounts);
-        base.totalScoreX10 +=
-          correctedScores.reduce((sum, score) => sum + score, 0) - base.shotsX10.reduce((sum, score) => sum + score, 0);
-        base.seriesScoresX10.splice(
-          0,
-          base.seriesScoresX10.length,
-          ...base.seriesScoresX10.map((score, index) => score + after[index]! - before[index]!),
-        );
-        base.shotsX10.splice(0, base.shotsX10.length, ...correctedScores);
-        base.rankingShots.splice(0, base.rankingShots.length, ...correction.shots.map((shot) => shot.ranking));
-      }
-      base.ids.push(...correction.ids);
-      base.remarks.push(...correction.remarks);
-      base.issues.push(...correction.issues);
+      const scores =
+        correction.ids.length && !correction.issues.length
+          ? withCorrectedShots(overlaid, basis.seriesShotCounts, correction.shots)
+          : overlaid;
       const seriesCount = Math.max(1, result.seriesScores.length);
-      const projection = applyResultClassificationOverlay(
-        this.decisionProjector.project(
-          {
-            totalScoreX10: base.totalScoreX10,
-            seriesScoresX10: base.seriesScoresX10,
-            shotsX10: base.shotsX10,
-            shotsPerSeries: Math.max(1, Math.ceil(result.shots.length / seriesCount)),
-          },
-          history,
-        ),
+      const projection = projectDecisions(
+        scores,
+        { shotsPerSeries: Math.max(1, Math.ceil(result.shots.length / seriesCount)) },
+        history,
         overlay,
       );
-      return new ProjectedQualificationResult(
+      return new QualificationProjection(
+        {
+          decisions: history,
+          classification: overlay,
+          scoreRevision: correction.revision
+            ? `${scoreHistory.revision}:${correction.revision}`
+            : scoreHistory.revision,
+          // A replacement series can have different source shots even before a Jury correction.
+          // Its explicit shot IDs remain usable; its old result positions cannot establish identity.
+          shotOrigins: correction.shotOrigins.map((origin) => ({
+            ...origin,
+            sourceShotIndex: overlaid.ids.length ? null : origin.sourceShotIndex,
+          })),
+        },
         result,
         {
           ...projection,
           scoreAdjustmentX10: Math.round(result.totalScore * 10) - projection.totalScoreX10,
-          remarks: [...base.remarks, ...projection.remarks],
-          activeDecisionIds: [...base.ids, ...projection.activeDecisionIds],
-          issues: [...base.issues, ...projection.issues],
+          remarks: [...overlaid.remarks, ...correction.remarks, ...projection.remarks],
+          activeDecisionIds: [...overlaid.ids, ...correction.ids, ...projection.activeDecisionIds],
+          issues: [
+            ...overlaid.issues,
+            ...filedResultUnitIssues(result, definition),
+            ...correction.issues,
+            ...projection.issues,
+          ],
         },
         strategy,
         definition.resultFormat,
         participant.officialEntry.entryStatus,
-        base.rankingShots,
-        base.shotsX10.map((score) => score / 10),
+        scores.rankingShots,
+        scores.shotsX10.map((score) => score / 10),
       );
     });
 
     return this.rankingService.calculateRankings(projectedResults).map((ranked) => {
       const source = ranked.result.source;
       const projection = ranked.result.projection;
-      const history = histories.get(source) ?? [];
-      const overlay = appliedOverlays.get(source);
+      const { decisions, classification, scoreRevision, shotOrigins } = ranked.result.inputs;
       const evidence = ranked.result.rankingShots.slice(0, definition.resultFormat.totalShots);
       const evidenceIssues = [...ranked.issues, ...buildEvidenceIssues(evidence)];
       if (source.seriesScores.length !== definition.resultFormat.totalSeries) {
@@ -223,13 +195,7 @@ export class QualificationResultsReader implements IQualificationResultsReader, 
       return {
         result: {
           ...dtoWithoutRevision,
-          revision: calculateResultRevision(
-            source,
-            history,
-            overlay,
-            dtoWithoutRevision,
-            scoreOverlayRevisions.get(source),
-          ),
+          revision: calculateResultRevision(source, decisions, classification, dtoWithoutRevision, scoreRevision),
         },
         display: {
           resultId: source.id.value,
@@ -241,13 +207,29 @@ export class QualificationResultsReader implements IQualificationResultsReader, 
           shots: displayResultShots(
             entries,
             held ? source.rankingShots : ranked.result.rankingShots,
-            held
-              ? entries.map((_, sourceShotIndex) => ({ sourceShotIndex, corrected: false }))
-              : shotOrigins.get(source)!,
+            held ? entries.map((_, sourceShotIndex) => ({ sourceShotIndex, corrected: false })) : shotOrigins,
           ),
         },
       };
     });
+  }
+}
+
+/** The decisions, classification, score revision and shot origins a Qualification result was projected with. */
+interface QualificationProjectionInputs {
+  readonly decisions: readonly ScoringDecision[];
+  readonly classification: ResultClassificationOverlay | undefined;
+  readonly scoreRevision: string;
+  readonly shotOrigins: ScoreCorrectionProjection['shotOrigins'];
+}
+
+/** A projected Qualification result that carries the inputs its revision and display are built from. */
+class QualificationProjection extends ProjectedQualificationResult {
+  constructor(
+    readonly inputs: QualificationProjectionInputs,
+    ...projected: ConstructorParameters<typeof ProjectedQualificationResult>
+  ) {
+    super(...projected);
   }
 }
 

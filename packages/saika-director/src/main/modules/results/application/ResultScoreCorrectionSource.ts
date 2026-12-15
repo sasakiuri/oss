@@ -13,7 +13,6 @@ import type { Result } from '../domain/Result';
 
 import {
   applyQualificationScoreOverlays,
-  qualificationScoreSourceDigest,
   type QualificationScoreOverlayHistory,
 } from './QualificationScoreOverlaySource';
 import { sha256Json } from '@/main/domain/sha256Json';
@@ -91,11 +90,12 @@ export const noResultScoreCorrections: IResultScoreCorrectionSource = {
     issues: [],
   }),
 };
+/** The basis of a Qualification correction: the filed result with its score overlays, without held-unit issues. */
 export function qualificationCorrectionBasis(
   result: Result,
   history: QualificationScoreOverlayHistory,
+  base: ReturnType<typeof applyQualificationScoreOverlays> = applyQualificationScoreOverlays(result, history),
 ): ScoreCorrectionBasis {
-  const base = applyQualificationScoreOverlays(result, history);
   const size = result.shots.length / result.seriesScores.length;
   return {
     resultScope: 'QUALIFICATION',
@@ -104,7 +104,7 @@ export function qualificationCorrectionBasis(
     participantId: result.participantId.value,
     relayNumber: result.relayNumber,
     competitionId: result.sourceCompetitionId,
-    sourceRevision: sha256Json([qualificationScoreSourceDigest(result), history.revision]),
+    sourceRevision: sha256Json([base.sourceDigest, history.revision]),
     seriesShotCounts: result.seriesScores.map(() => size),
     shots: base.shotsX10.map((scoreX10, index) => ({
       scoreX10,
