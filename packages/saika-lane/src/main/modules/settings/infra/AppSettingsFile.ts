@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+
+import { replaceFileSync } from '@sasakiuri/saika-platform/files';
 
 import { getLogger } from '@/main/shared-infra/logging';
 import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
@@ -8,31 +10,6 @@ import { toError } from '@/shared/errors/toError';
 import type { AppSettingsDto } from '@/shared/ipc/contracts';
 
 import { isRecord } from '../application/SettingsDocument';
-
-/** Pauses between rename attempts while Windows holds the new file (antivirus, indexer); 150 ms in total. */
-const RENAME_RETRY_DELAYS_MS = [10, 20, 40, 80] as const;
-const TRANSIENT_RENAME_ERRORS = new Set(['EPERM', 'EBUSY', 'EACCES']);
-
-function sleepSync(milliseconds: number): void {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds);
-}
-
-/** Renames over `target`, retrying briefly on Windows when another process still holds the source. */
-function replaceFile(source: string, target: string): void {
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      renameSync(source, target);
-      return;
-    } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code;
-      const delay = RENAME_RETRY_DELAYS_MS[attempt];
-      if (process.platform !== 'win32' || delay === undefined || !code || !TRANSIENT_RENAME_ERRORS.has(code)) {
-        throw error;
-      }
-      sleepSync(delay);
-    }
-  }
-}
 
 function serialize(settings: AppSettingsDto): string {
   return `${JSON.stringify(settings, null, 2)}\n`;
@@ -95,21 +72,11 @@ export class AppSettingsFile {
   }
 
   write(settings: AppSettingsDto): void {
-    // Replace the file in one rename so a crash mid-write leaves the previous document intact.
-    const temporaryPath = `${this.path}.tmp`;
+    // Replace the file in one rename so a crash mid-write leaves the previous document intact. The new file keeps
+    // the permissions of the one it replaces.
     try {
-      mkdirSync(dirname(this.path), { recursive: true });
-      const existingMode = statSync(this.path, { throwIfNoEntry: false })?.mode;
-      writeFileSync(temporaryPath, serialize(settings), { encoding: 'utf8', flush: true });
-      // The rename replaces the file, so carry over the permissions of the one it replaces.
-      if (existingMode !== undefined) chmodSync(temporaryPath, existingMode & 0o7777);
-      replaceFile(temporaryPath, this.path);
+      replaceFileSync(this.path, serialize(settings));
     } catch (error) {
-      try {
-        rmSync(temporaryPath, { force: true });
-      } catch {
-        // Report the write failure; a leftover temporary file is replaced by the next write.
-      }
       tryLog('error', '[AppSettingsStore] Failed to write settings.json', {
         path: this.path,
         error,

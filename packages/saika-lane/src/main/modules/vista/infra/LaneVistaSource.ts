@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync } from 'node:fs';
-import { rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 
+import { replaceFile } from '@sasakiuri/saika-platform/files';
 import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
 import {
   parseVistaSourcePath,
@@ -513,9 +513,7 @@ export class LaneVistaSource {
     const name = `${Buffer.from(archive.snapshot.subjectId).toString('hex')}.json`;
     if (this.blockedFiles.has(name)) throw new Error('The saved Vista archive is protected for recovery');
     const file = join(this.options.directory, name);
-    const temporary = `${file}.tmp`;
-    await writeFile(temporary, JSON.stringify(archive), { mode: 0o600, flush: true });
-    await rename(temporary, file);
+    await replaceFile(file, JSON.stringify(archive), { mode: 0o600 });
     this.snapshots.set(archive.snapshot.subjectId, archive.snapshot);
     this.current.set(archive.competitionId, archive);
   }

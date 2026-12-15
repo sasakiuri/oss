@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
-import { randomUUID } from 'node:crypto';
-import { mkdir, open, readFile, rename, unlink } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { readFile } from 'node:fs/promises';
 
+import { replaceFile } from '@sasakiuri/saika-platform/files';
 import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
 import type { z } from 'zod';
 
@@ -46,37 +45,7 @@ export class AtomicStore<T> {
   }
 
   private async replace(content: string): Promise<StoreWriteResult> {
-    await mkdir(dirname(this.path), { recursive: true });
-    const temporary = `${this.path}.${randomUUID()}.tmp`;
-    let replaced = false;
-    try {
-      const handle = await open(temporary, 'wx', 0o600);
-      try {
-        await handle.writeFile(content, 'utf8');
-        await handle.sync();
-      } finally {
-        await handle.close();
-      }
-      await rename(temporary, this.path);
-      replaced = true;
-      // POSIX directory sync makes the rename durable; Windows does not support it.
-      if (process.platform !== 'win32') {
-        const directory = await open(dirname(this.path), 'r');
-        try {
-          await directory.sync();
-        } finally {
-          await directory.close();
-        }
-      }
-      return { durable: true };
-    } catch (error) {
-      if (replaced) return { durable: false, error: new AtomicStoreSyncError(error) };
-      throw error;
-    } finally {
-      if (!replaced)
-        await unlink(temporary).catch((error: NodeJS.ErrnoException) => {
-          if (error.code !== 'ENOENT') throw error;
-        });
-    }
+    const result = await replaceFile(this.path, content, { mode: 0o600 });
+    return result.durable ? result : { durable: false, error: new AtomicStoreSyncError(result.error) };
   }
 }

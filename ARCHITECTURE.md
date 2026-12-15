@@ -251,7 +251,8 @@ The migration from external files uses the same checks and retains source files.
 
 `AppSettingsStore` supplies the initial settings and allocates Lane identities.
 `AppSettingsFile` reads `settings.json`, backs up corrupt input, and replaces
-the file by renaming a flushed temporary file.
+the file with `replaceFileSync` from `saika-platform`, which renames a flushed
+temporary file over it.
 `SettingsDocument` normalizes fields and creates DTOs; `LegacySettingsBridge`
 synchronizes electron-store values. Device migrations run before normalization.
 Saved Lane identity takes precedence over incoming settings, and omitted
