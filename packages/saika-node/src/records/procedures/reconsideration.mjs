@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { authorityPayloadDigest as digest, receiptScopeKey } from '../../procedure-validation.mjs';
 import { resolveIssuedRemedy } from '../../rule-manifest.mjs';
 import { requireValue, resourceRef, validateRecord } from '../../wire.mjs';
-import { appliedReceipt } from '../cases/procedure-records.mjs';
+import { appliedReceipt, recordedReceipt } from '../cases/procedure-records.mjs';
 
 import {
   assignedCase,
@@ -86,13 +86,7 @@ export function applyReconsideration({
       }),
     );
     requireValue(isDeepStrictEqual(expected, receipt), 'APPLICATION_RECEIPT_MISMATCH');
-    if (outbox.reconsiderationReceiptId) {
-      requireValue(
-        isDeepStrictEqual(get('application-receipts', outbox.reconsiderationReceiptId), receipt),
-        'APPLICATION_RECEIPT_CONFLICT',
-      );
-      return resourceRef('application-receipts', outbox.reconsiderationReceiptId);
-    }
+    if (outbox.reconsiderationReceiptId) return recordedReceipt(get, outbox.reconsiderationReceiptId, receipt);
     requireValue(
       source.caseRevision === target.expectedRevision &&
         !source.reconsideration &&

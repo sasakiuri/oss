@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { authorityPayloadDigest as digest, containsScope } from '../../procedure-validation.mjs';
 import { resolveIssuedRemedy } from '../../rule-manifest.mjs';
 import { requireValue, resourceRef, validateRecord } from '../../wire.mjs';
-import { appliedReceipt } from '../cases/procedure-records.mjs';
+import { appliedReceipt, recordedReceipt } from '../cases/procedure-records.mjs';
 
 import {
   assignedCase,
@@ -103,13 +103,7 @@ export function reconcilePaperStay({
       }),
     );
     requireValue(isDeepStrictEqual(expected, receipt) && receipt.evidenceRefs.length, 'APPLICATION_RECEIPT_MISMATCH');
-    if (outbox.stayReceiptId) {
-      requireValue(
-        isDeepStrictEqual(get('application-receipts', outbox.stayReceiptId), receipt),
-        'APPLICATION_RECEIPT_CONFLICT',
-      );
-      return resourceRef('application-receipts', outbox.stayReceiptId);
-    }
+    if (outbox.stayReceiptId) return recordedReceipt(get, outbox.stayReceiptId, receipt);
     requireValue(
       sourceStatus.statusRevision === target.expectedRevision &&
         outbox.applicationState === 'PENDING' &&
