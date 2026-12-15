@@ -3,18 +3,14 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
+import { currentAuthorityRecord } from './authority-records.mjs';
 import { containsScope, isAdoptedRuleRef } from './procedure-validation.mjs';
 import { ApiError, validateRecord } from './wire.mjs';
 
 export function checkDomesticAthleteReview(db, blobs, workspace, principal, appointment, approval, now) {
   const { manifestId, manifestRevision, ruleRef, entrySnapshotDigest } = approval.domesticAthleteReview;
   const { scope } = appointment;
-  const row = db
-    .prepare(
-      "SELECT record FROM authority_registry WHERE workspace=? AND meet=? AND kind='rules' AND id=? ORDER BY version DESC LIMIT 1",
-    )
-    .get(workspace, principal.meetId, manifestId);
-  const manifest = row && JSON.parse(row.record);
+  const manifest = currentAuthorityRecord(db, workspace, principal.meetId, 'rules', manifestId);
   if (
     manifest?.jurisdiction !== 'JRSF' ||
     manifest.activation !== 'VERIFIED_FOR_EVENT' ||

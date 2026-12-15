@@ -8,6 +8,7 @@ import { readWithdrawalStandings } from './archive-publication.mjs';
 import { reviewFiledReplacement } from './archived-selection.mjs';
 import { BlobStore } from './blob-store.mjs';
 import { citedAtFreeze } from './case-entries.mjs';
+import { filedReceipt } from './case-receipts.mjs';
 import { containsScope } from './procedure-validation.mjs';
 import { readNativePublicationHead } from './publication-source.mjs';
 import { resolveIssuedProcedure } from './rule-manifest.mjs';
@@ -69,9 +70,7 @@ export function checkSelectionWithdrawal(db, blobs, workspace, proposal, policy,
       proposal.ruleRefs.some((r) => isDeepStrictEqual(r, rule.ruleRef)),
     'SELECTION_WITHDRAWAL_RULE_REQUIRED',
   );
-  const row = db
-    .prepare('SELECT owner,record FROM case_receipts WHERE workspace=? AND case_id=?')
-    .get(workspace, proposal.caseId);
+  const row = filedReceipt(db, workspace, proposal.caseId);
   const receipt = row && JSON.parse(row.record);
   requirePaper(receipt?.caseKind === 'ELIGIBILITY');
   function read(kind, hash) {

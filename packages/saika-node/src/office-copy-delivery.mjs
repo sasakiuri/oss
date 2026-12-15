@@ -3,6 +3,7 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import { citedAtFreeze } from './case-entries.mjs';
+import { filedReceipt } from './case-receipts.mjs';
 import { authorityPayloadDigest as digest, isAdoptedRuleRef } from './procedure-validation.mjs';
 import { ApiError } from './wire.mjs';
 
@@ -77,9 +78,7 @@ export function verifyOfficeCopyInspection(db, blobs, workspace, actor, decision
     inspection.verifiedByPersonId !== actor.personId
   )
     throw new ApiError(409, 'OFFICE_COPY_INSPECTION_NOT_AUTHORIZED');
-  const row = db
-    .prepare('SELECT owner, record FROM case_receipts WHERE workspace=? AND case_id=?')
-    .get(workspace, condition.workOrderCaseId);
+  const row = filedReceipt(db, workspace, condition.workOrderCaseId);
   const order = row && JSON.parse(row.record);
   const observed = Date.parse(inspection.verifiedAt);
   const recorded = Date.parse(now);

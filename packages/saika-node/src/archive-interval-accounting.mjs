@@ -2,6 +2,7 @@
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { readRulingPapers } from './archive-ruling-papers.mjs';
+import { verifiedOriginals } from './blob-store.mjs';
 import { ApiError, validateRecord } from './wire.mjs';
 
 function coveredDuration(intervals) {
@@ -107,14 +108,12 @@ export function checkFiledTimeRelief(db, blobs, workspace, owner, current, cut, 
     if (submission.submissionKind === 'EVIDENCE') collect(submission.evidenceRefs);
   }
   const type = 'application/vnd.saika.filed-interval-accounting+json';
-  const typed = db.prepare(
-    "SELECT 1 FROM blob_uploads WHERE workspace=? AND owner=? AND expected_digest=? AND media_type=? AND state='VERIFIED' LIMIT 1",
-  );
+  const verified = verifiedOriginals(db);
   const selectedIntervals = new Set(intervalRefs);
   const selectedAttempts = new Set(attemptIds);
   const byAttempt = new Map();
   for (const digest of documents) {
-    if (!typed.get(workspace, owner, digest, type)) continue;
+    if (!verified(workspace, owner, digest, type)) continue;
     const file = blobs.content(workspace, owner, digest, current.scope, type);
     if (file.size > 256 * 1024) throw new ApiError(409, 'INTERVAL_PAPER_REVIEW_REQUIRED');
     const paper = validateRecord('FiledIntervalAccounting', parseWireJson(Buffer.concat([...file.chunks])));

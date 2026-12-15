@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { citedAtFreeze } from './case-entries.mjs';
+import { filedReceipt } from './case-receipts.mjs';
 import { containsScope } from './procedure-validation.mjs';
 import { ApiError, validateRecord } from './wire.mjs';
 
@@ -16,9 +17,7 @@ function mismatch() {
 export function readEntryCategoryCorrection(db, blobs, workspace, proposal, policy) {
   const [effect] = proposal.effects;
   const change = effect.payload.entryCategoryCorrection;
-  const source = db
-    .prepare('SELECT owner, record FROM case_receipts WHERE workspace=? AND case_id=?')
-    .get(workspace, proposal.caseId);
+  const source = filedReceipt(db, workspace, proposal.caseId);
   const current = source && JSON.parse(source.record);
   if (
     !change ||

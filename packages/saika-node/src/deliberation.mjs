@@ -22,6 +22,7 @@ import {
   recordCaseDisposition,
 } from './case-disposition.mjs';
 import { citedAtFreeze } from './case-entries.mjs';
+import { filedReceipt } from './case-receipts.mjs';
 import { applyDecisionEffects } from './decision-application.mjs';
 import { historicalNoticePolicy, pinNoticePolicy, recordDecisionNotice } from './decision-notices.mjs';
 import { effectiveAppointment } from './delegations.mjs';
@@ -223,9 +224,7 @@ export class DeliberationStore {
       'NOT_FOUND',
       404,
     );
-    const row = this.db
-      .prepare('SELECT owner,record FROM case_receipts WHERE workspace=? AND meet_id=? AND case_id=?')
-      .get(w, actor.meetId, id);
+    const row = filedReceipt(this.db, w, id, { meetId: actor.meetId });
     requireValue(row, 'NOT_FOUND', 404);
     return { owner: row.owner, current: this.entries.project(w, JSON.parse(row.record)) };
   }
@@ -1089,7 +1088,7 @@ export class DeliberationStore {
     const { caseId, value: decision } = this.#row(w, 'decisions', decisionId);
     const outbox = this.#row(w, 'decision-outbox', decision.decisionId);
     const status = this.#row(w, 'decision-status', decision.decisionId).value;
-    const source = this.db.prepare('SELECT record FROM case_receipts WHERE workspace=? AND case_id=?').get(w, caseId);
+    const source = filedReceipt(this.db, w, caseId);
     const current = this.entries.project(w, JSON.parse(source.record));
     const { proposal } = decision;
     requireValue(
@@ -1396,9 +1395,7 @@ export class DeliberationStore {
   #verifyTranslationSources(w, owner, current, entries, material) {
     const originals = new Set(material.flatMap((item) => (item.translation ? [item.translation.originalDigest] : [])));
     if (!originals.size) return;
-    const receipt = this.db
-      .prepare('SELECT record,receipt_digest FROM case_receipts WHERE workspace=? AND case_id=?')
-      .get(w, current.caseId);
+    const receipt = filedReceipt(this.db, w, current.caseId);
     originals.delete(receipt.receipt_digest);
     originals.delete(digest(JSON.parse(receipt.record)));
     for (const entry of entries)

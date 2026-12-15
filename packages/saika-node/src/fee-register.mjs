@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // @ts-check
 import { approvedAction, requireAppointment } from './authority-registry.mjs';
+import { filedReceipt } from './case-receipts.mjs';
 import { hasTable } from './ledger-transaction.mjs';
 import { authorityPayloadDigest } from './procedure-validation.mjs';
 import { resolveCaseFee } from './rule-manifest.mjs';
@@ -29,10 +30,7 @@ export class FeeRegister {
 
   #filing(actor, caseId) {
     const row =
-      actor.caseIds.includes(caseId) &&
-      this.db
-        .prepare('SELECT record FROM case_receipts WHERE workspace=? AND meet_id=? AND case_id=?')
-        .get(actor.workspaceId, actor.meetId, caseId);
+      actor.caseIds.includes(caseId) && filedReceipt(this.db, actor.workspaceId, caseId, { meetId: actor.meetId });
     if (!row) throw new ApiError(404, 'NOT_FOUND');
     return JSON.parse(row.record);
   }

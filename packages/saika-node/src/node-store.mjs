@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { canonicalizeWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { CheckpointWorker } from './checkpoint-worker.mjs';
+import { CommandLedger } from './command-ledger.mjs';
 import { composeStores } from './composition.mjs';
 import { withEnrollmentGrants } from './enrollment.mjs';
 import { bindServiceIdentity, checkLedgerFile, openLedger } from './ledger-format.mjs';
@@ -61,8 +62,8 @@ export class NodeStore {
   deliberations;
   /** @type {Stores['venue']} */
   venue;
-  #findCommand;
-  #saveCommand;
+  /** @type {CommandLedger} */
+  commands;
   #receipts;
   #checkpoint;
   #localIdentityConflict;
@@ -75,6 +76,7 @@ export class NodeStore {
     this.lease = config.mode === 'ACTIVE' ? acquireWriterLease(config.database) : null;
     try {
       this.db = openLedger(config, (db, readOnly) => {
+        this.commands = new CommandLedger(db);
         const receipts = (this.#receipts = new ReceiptBatcher(db));
         Object.assign(this, composeStores(db, config, readOnly, { commitDelivery: () => receipts.flush(true) }));
       });
@@ -137,11 +139,9 @@ export class NodeStore {
   }
 
   result(principal, id) {
-    const row = this.db
-      .prepare('SELECT result FROM commands WHERE id=? AND principal=?')
-      .get(id, principal.principalId);
-    if (!row) throw new ApiError(404, 'NOT_FOUND');
-    const { result } = JSON.parse(String(row.result));
+    const outcome = this.commands.outcome(id, principal.principalId);
+    if (!outcome) throw new ApiError(404, 'NOT_FOUND');
+    const { result } = outcome;
     if (!commandOf(principal.permission, result.operation)) throw new ApiError(404, 'NOT_FOUND');
     this.checkResultAccess(principal, result);
     return result;
@@ -178,11 +178,7 @@ export class NodeStore {
     }
     this.#receipts.flush();
     const { prepare } = command;
-    if (
-      prepare &&
-      (prepare.when?.(cmd) ?? true) &&
-      !this.db.prepare('SELECT 1 FROM commands WHERE id=?').get(cmd.commandId)
-    ) {
+    if (prepare && (prepare.when?.(cmd) ?? true) && !this.commands.has(cmd.commandId)) {
       const hold = this.#authorityHold();
       if (hold) throw hold;
       if (Date.parse(cmd.expiresAt) <= Date.now()) throw new ApiError(410, 'COMMAND_EXPIRED');
@@ -218,10 +214,8 @@ export class NodeStore {
     const command = role.commands[cmd.operation];
     const digest = createHash('sha256').update(canonicalizeWireJson(bytes)).digest('hex');
     if (command.measure) prepared = command.measure(this, principal, cmd);
-    this.#saveCommand ??= this.db.prepare('INSERT INTO commands (id,principal,digest,result) VALUES (?, ?, ?, ?)');
-    this.#findCommand ??= this.db.prepare('SELECT principal, digest, result FROM commands WHERE id=?');
     const save = (status, result) =>
-      this.#saveCommand.run(cmd.commandId, principal.principalId, digest, JSON.stringify({ status, result }));
+      this.commands.record(cmd.commandId, principal.principalId, digest, { status, result });
     this.db.exec(groupedReceipt ? 'SAVEPOINT office_receipt' : 'BEGIN IMMEDIATE');
     let open = true;
     const finish = () => {
@@ -229,11 +223,11 @@ export class NodeStore {
       open = false;
     };
     try {
-      const record = this.#findCommand.get(cmd.commandId);
+      const record = this.commands.find(cmd.commandId);
       if (record) {
         if (record.principal !== principal.principalId) throw new ApiError(404, 'NOT_FOUND');
         if (record.digest !== digest) throw new ApiError(409, 'COMMAND_ID_CONFLICT');
-        const { status, result } = JSON.parse(record.result);
+        const { status, result } = record.outcome;
         this.checkResultAccess(principal, result);
         finish();
         if (result.phase === 'REJECTED') {

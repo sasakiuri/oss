@@ -2,6 +2,7 @@
 // @ts-check
 import { isDeepStrictEqual } from 'node:util';
 
+import { filedReceipt } from './case-receipts.mjs';
 import { hasTable } from './ledger-transaction.mjs';
 import { containsScope } from './procedure-validation.mjs';
 import { ApiError } from './wire.mjs';
@@ -94,8 +95,7 @@ export function reserveRehearing(db, workspace, ctx, decision, save) {
   const order = decision.proposal.effects[0].payload.remand;
   const { appeal, current } = ctx;
   requireRecord(
-    !filedRemand(db, workspace, order.rehearingCaseId) &&
-      !db.prepare('SELECT 1 FROM case_receipts WHERE workspace=? AND case_id=?').get(workspace, order.rehearingCaseId),
+    !filedRemand(db, workspace, order.rehearingCaseId) && !filedReceipt(db, workspace, order.rehearingCaseId),
     'REMAND_CASE_ID_IN_USE',
   );
   const excludedPeople = new Set([

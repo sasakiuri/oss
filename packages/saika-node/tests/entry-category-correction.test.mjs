@@ -11,7 +11,9 @@ import { readEntryCategoryCorrection } from '../src/entry-category-correction.mj
 test('a registration correction compares the two admitted editions of the same event entry', (t) => {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
-  db.exec('CREATE TABLE case_receipts(workspace TEXT,case_id TEXT,owner TEXT,record TEXT)');
+  db.exec(
+    'CREATE TABLE case_receipts(workspace TEXT,case_id TEXT,meet_id TEXT,owner TEXT,receipt_digest TEXT,record TEXT)',
+  );
   const blobs = new BlobStore(db);
   const workspace = randomUUID(),
     owner = randomUUID(),
@@ -48,7 +50,7 @@ test('a registration correction compares the two admitted editions of the same e
     stale = file({ ...original, category: 'MQS', revision: '5' }),
     other = file({ ...original, entryId: randomUUID(), category: 'RPO', revision: '8' });
   const evidenceRefs = [before, after, same, stale, other];
-  db.prepare('INSERT INTO case_receipts VALUES(?,?,?,?)').run(
+  db.prepare('INSERT INTO case_receipts(workspace,case_id,owner,record) VALUES(?,?,?,?)').run(
     workspace,
     caseId,
     owner,

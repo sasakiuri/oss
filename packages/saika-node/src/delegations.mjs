@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // @ts-check
+import { currentAuthorityRecord } from './authority-records.mjs';
 import { containsScope, isAdoptedRuleRef } from './procedure-validation.mjs';
 import { ApiError, validateRecord } from './wire.mjs';
 
@@ -21,15 +22,6 @@ export function historicalMandate(db, workspace, scope, pin, from, through) {
   if (!containsScope(a.scope, scope) || Date.parse(a.validFrom) > from || through >= end)
     throw new ApiError(409, 'HISTORICAL_AUTHORITY_UNCONFIRMED');
   return a;
-}
-
-function head(db, workspace, meet, kind, id) {
-  const row = db
-    .prepare(
-      'SELECT record FROM authority_registry WHERE workspace=? AND meet=? AND kind=? AND id=? ORDER BY version DESC LIMIT 1',
-    )
-    .get(workspace, meet, kind, id);
-  return row && JSON.parse(row.record);
 }
 
 function adopted(manifest, record) {
@@ -57,8 +49,8 @@ function chainProblem(db, workspace, meet, first, now) {
   let record = first;
   for (;;) {
     const { terms } = record;
-    const parent = head(db, workspace, meet, 'appointments', record.parentAppointmentId);
-    const delegate = head(db, workspace, meet, 'appointments', record.delegateAppointmentId);
+    const parent = currentAuthorityRecord(db, workspace, meet, 'appointments', record.parentAppointmentId);
+    const delegate = currentAuthorityRecord(db, workspace, meet, 'appointments', record.delegateAppointmentId);
     if (
       !coversTerm(parent, terms.parentGeneration, record) ||
       !coversTerm(delegate, terms.delegateGeneration, record) ||
@@ -70,13 +62,13 @@ function chainProblem(db, workspace, meet, first, now) {
     if (seen.has(parent.personId)) return 'DELEGATION_CYCLE';
     seen.add(parent.personId);
     if (now < Date.parse(terms.validFrom) || now >= Date.parse(record.validUntil)) return 'DELEGATION_OUTSIDE_TERM';
-    const manifest = head(db, workspace, meet, 'rules', terms.manifestId);
+    const manifest = currentAuthorityRecord(db, workspace, meet, 'rules', terms.manifestId);
     if (!adopted(manifest, record)) return 'DELEGATION_RULE_NOT_ADOPTED';
     if (!terms.sourceDelegationId)
       return record.permittedFunctions.every((op) => parent.eligibleFunctions.includes(op))
         ? null
         : 'DIRECT_APPOINTMENT_REQUIRED';
-    const source = head(db, workspace, meet, 'delegations', terms.sourceDelegationId);
+    const source = currentAuthorityRecord(db, workspace, meet, 'delegations', terms.sourceDelegationId);
     if (
       !source?.terms.mayRedelegate ||
       source.delegateAppointmentId !== record.parentAppointmentId ||
@@ -104,7 +96,7 @@ export function delegationRecord(db, workspace, principal, command, approval, no
   });
   if (terms.scope.meetId !== principal.meetId || Date.parse(terms.validFrom) >= Date.parse(record.validUntil))
     throw new ApiError(422, 'INVALID_DELEGATION_INSTRUMENT');
-  const manifest = head(db, workspace, principal.meetId, 'rules', terms.manifestId);
+  const manifest = currentAuthorityRecord(db, workspace, principal.meetId, 'rules', terms.manifestId);
   if (manifest?.revision !== terms.manifestRevision) throw new ApiError(409, 'DELEGATION_MANIFEST_STALE');
   const error = chainProblem(db, workspace, principal.meetId, record, Math.max(now, Date.parse(terms.validFrom)));
   if (error)

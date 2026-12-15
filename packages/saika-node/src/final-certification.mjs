@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { resultGrantDigest } from './auth.mjs';
+import { currentAuthorityRecord } from './authority-records.mjs';
 import { approvedAction, requireAppointment } from './authority-registry.mjs';
 import { hasTable } from './ledger-transaction.mjs';
 import {
@@ -385,12 +386,8 @@ export class FinalCertification {
         const ruleId = cmd.payload.manifest.manifestId;
         const dep = JSON.parse(r.dependencies).find((dep) => dep.kind === 'RULE' && dep.id === ruleId);
         if (dep) {
-          const latest = this.db
-            .prepare(
-              "SELECT record FROM authority_registry WHERE workspace=? AND meet=? AND kind='rules' AND id=? ORDER BY version DESC LIMIT 1",
-            )
-            .get(actor.workspaceId, actor.meetId, ruleId);
-          changed = !latest || digest(JSON.parse(latest.record)) !== dep.digest;
+          const latest = currentAuthorityRecord(this.db, actor.workspaceId, actor.meetId, 'rules', ruleId);
+          changed = !latest || digest(latest) !== dep.digest;
         }
       } else {
         const latest = this.db

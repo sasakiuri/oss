@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // @ts-check
 import { approvedAction, requireAppointment } from './authority-registry.mjs';
+import { filedReceipt } from './case-receipts.mjs';
 import { hasTable } from './ledger-transaction.mjs';
 import { authorityPayloadDigest, containsScope } from './procedure-validation.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
@@ -59,13 +60,7 @@ export class EvidenceHolds {
   }
 
   list({ workspaceId, meetId, caseIds }, after, limit, caseId = null) {
-    if (
-      caseId !== null &&
-      (!caseIds.includes(caseId) ||
-        !this.db
-          .prepare('SELECT 1 FROM case_receipts WHERE workspace=? AND meet_id=? AND case_id=?')
-          .get(workspaceId, meetId, caseId))
-    )
+    if (caseId !== null && (!caseIds.includes(caseId) || !filedReceipt(this.db, workspaceId, caseId, { meetId })))
       throw new ApiError(404, 'NOT_FOUND');
     if (!this.available) return [];
     return this.db
