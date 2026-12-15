@@ -7,6 +7,12 @@ import { authorityPayloadDigest as digest, containsScope, receiptScopeKey } from
 import { ApiError, resourceRef, validateRecord } from '../../wire.mjs';
 import { readCollectionPlan, readFiledCollection } from '../archive/archive-collection.mjs';
 import { readArchivedIssuedDecision } from '../archive/archive-issued-decision.mjs';
+import {
+  procedureRecord,
+  recordProcedureCommand,
+  saveDecisionStatus,
+  saveProcedureRecord,
+} from '../cases/procedure-records.mjs';
 
 // The organizer applies the run effect. The procedure official records any accompanying office obligations.
 export function scheduledChanges(proposal) {
@@ -228,12 +234,7 @@ export class ScheduledRuns {
       cmd.expectedControlRevision !== planned.controlRevision
     )
       throw new ApiError(409, 'SCHEDULED_RUN_NOT_CURRENT');
-    if (
-      !this.db
-        .prepare("SELECT 1 FROM procedure_records WHERE workspace=? AND kind='decisions' AND id=?")
-        .get(actor.workspaceId, decisionId)
-    )
-      throw new ApiError(409, missingOrder);
+    if (!procedureRecord(this.db, actor.workspaceId, 'decisions', decisionId)) throw new ApiError(409, missingOrder);
     const { decision, current, status } = readArchivedIssuedDecision(this.db, actor, decisionId);
     const change = scheduledChanges(decision.proposal)?.find((effect) => effect.payload.runId === runId);
     if (
@@ -278,39 +279,28 @@ export class ScheduledRuns {
     });
     const now = new Date().toISOString(),
       caseId = decision.proposal.caseId;
-    this.db
-      .prepare('INSERT INTO procedure_commands VALUES(?,?,?,?,?,?,?)')
-      .run(actor.workspaceId, caseId, cmd.commandId, actor.personId, actor.principalId, now, bytes);
-    this.db
-      .prepare('INSERT INTO procedure_records VALUES(?,?,?,?,?,?,?,?)')
-      .run(
-        actor.workspaceId,
-        caseId,
-        'application-receipts',
-        cmd.commandId,
-        1,
-        actor.personId,
-        now,
-        JSON.stringify(receipt),
-      );
-    const statusRevision = String(BigInt(status.statusRevision) + 1n);
-    const nextStatus = validateRecord('DecisionStatus', {
-      ...status,
-      statusRevision,
-      pendingTargetIds: status.pendingTargetIds.filter((id) => id !== runId),
+    const recorded = { actor: actor.personId, at: now };
+    recordProcedureCommand(this.db, actor.workspaceId, caseId, {
+      commandId: cmd.commandId,
+      personId: actor.personId,
+      principalId: actor.principalId,
+      at: now,
+      bytes,
     });
-    this.db
-      .prepare('INSERT INTO procedure_records VALUES(?,?,?,?,?,?,?,?)')
-      .run(
-        actor.workspaceId,
-        caseId,
-        'decision-status',
-        decisionId,
-        BigInt(statusRevision),
-        actor.personId,
-        now,
-        JSON.stringify(nextStatus),
-      );
+    saveProcedureRecord(this.db, actor.workspaceId, {
+      caseId,
+      kind: 'application-receipts',
+      id: cmd.commandId,
+      version: 1,
+      record: receipt,
+      ...recorded,
+    });
+    saveDecisionStatus(this.db, actor.workspaceId, {
+      caseId,
+      status,
+      changes: { pendingTargetIds: status.pendingTargetIds.filter((id) => id !== runId) },
+      ...recorded,
+    });
     return resourceRef('runs', runId);
   }
 }

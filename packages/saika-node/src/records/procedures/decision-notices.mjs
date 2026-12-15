@@ -55,9 +55,10 @@ export function recordDecisionNotice({
   previous,
   status,
   outbox,
-  outboxRevision,
   verifyBlob,
   save,
+  saveNext,
+  saveStatus,
   personId,
   now,
 }) {
@@ -166,14 +167,7 @@ export function recordDecisionNotice({
       : served.size
         ? 'PARTIALLY_RECEIVED'
         : 'PENDING';
-  const revision = String(BigInt(status.statusRevision) + 1n);
-  save('decision-status', decision.decisionId, revision, {
-    ...status,
-    statusRevision: revision,
-    noticeState,
-    pendingNoticeRecipientRefs: pending,
-    noticeIds: [...status.noticeIds, noticeId],
-  });
-  save('decision-outbox', decision.decisionId, BigInt(outboxRevision) + 1n, { ...outbox, noticeState });
+  saveStatus(status, { noticeState, pendingNoticeRecipientRefs: pending, noticeIds: [...status.noticeIds, noticeId] });
+  saveNext('decision-outbox', decision.decisionId, { ...outbox, noticeState });
   return ref;
 }

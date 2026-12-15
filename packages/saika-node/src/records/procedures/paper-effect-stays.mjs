@@ -45,6 +45,8 @@ export function reconcilePaperStay({
   outbox,
   get,
   save,
+  saveNext,
+  saveStatus,
   changeSource,
   recordActor,
   verifyEvidence,
@@ -108,8 +110,8 @@ export function reconcilePaperStay({
     for (const ref of receipt.evidenceRefs) verifyEvidence(ref);
     const active = applyPaperStay(orders, decisionId, effect.payload);
     recordActor();
-    changeSource(active, next);
-    save('decision-outbox', decisionId, 'next', { ...outbox, stayReceiptId: cmd.commandId });
+    changeSource(active);
+    saveNext('decision-outbox', decisionId, { ...outbox, stayReceiptId: cmd.commandId });
     return save('application-receipts', cmd.commandId, 1, receipt);
   }
   const id = outbox.stayReceiptId;
@@ -121,12 +123,6 @@ export function reconcilePaperStay({
     return resourceRef('decision-status', decisionId);
   check(outbox.applicationState === 'PENDING' && status.effectStatus === 'PENDING', 'APPLICATION_STATUS_STALE');
   recordActor();
-  save('decision-outbox', decisionId, 'next', { ...outbox, applicationState: 'APPLIED', applicationReceiptIds: [id] });
-  const rev = BigInt(status.statusRevision) + 1n;
-  return save('decision-status', decisionId, rev, {
-    ...status,
-    statusRevision: String(rev),
-    effectStatus: 'APPLIED',
-    pendingTargetIds: [],
-  });
+  saveNext('decision-outbox', decisionId, { ...outbox, applicationState: 'APPLIED', applicationReceiptIds: [id] });
+  return saveStatus(status, { effectStatus: 'APPLIED', pendingTargetIds: [] });
 }

@@ -55,8 +55,11 @@ test('further submissions preserve a recorded reopening, but a different head or
       },
       outbox: { decisionId, effects: [effectId], reconsiderationReceiptId: receiptId, applicationState: 'PENDING' },
       recordActor() {},
-      save(kind, id, revision, value) {
-        writes.push({ kind, id, revision, value });
+      saveNext(kind, id, value) {
+        writes.push({ kind, id, value });
+      },
+      saveStatus(status, changes) {
+        writes.push({ kind: 'decision-status', id: decisionId, value: { ...status, ...changes } });
       },
     });
   for (const changes of [

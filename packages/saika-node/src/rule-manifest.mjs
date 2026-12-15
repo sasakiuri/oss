@@ -11,6 +11,7 @@ import {
 import { currentAuthorityRecord } from './records/authority/authority-records.mjs';
 import { effectiveAppointment } from './records/authority/delegations.mjs';
 import { checkFeeResolutions, chooseFeePolicy } from './records/authority/fee-policy-conflict.mjs';
+import { procedureRecord } from './records/cases/procedure-records.mjs';
 import { ApiError, validateRecord } from './wire.mjs';
 
 function requireVerified(condition, code = 'RULE_REFERENCES_INCOMPLETE') {
@@ -623,12 +624,8 @@ export function resolveCaseFee(db, workspace, filing, currency, policyId, prior)
     requiredId = appeal.feePolicyRef;
     editions = [manifest];
   } else {
-    const route = db
-      .prepare(
-        "SELECT record FROM procedure_records WHERE workspace=? AND case_id=? AND kind='routing' ORDER BY version DESC LIMIT 1",
-      )
-      .get(workspace, filing.caseId);
-    if (route) editions = [resolveRecordedProcedure(db, workspace, meet, JSON.parse(route.record)).manifest];
+    const route = procedureRecord(db, workspace, 'routing', filing.caseId);
+    if (route) editions = [resolveRecordedProcedure(db, workspace, meet, route.value).manifest];
     else editions = currentManifests(db, workspace, meet);
   }
   const matches = [];

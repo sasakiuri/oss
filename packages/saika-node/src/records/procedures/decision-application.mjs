@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { hasTable } from '../../ledger/ledger-transaction.mjs';
 import { authorityPayloadDigest as digest } from '../../procedure-validation.mjs';
 import { ApiError, resourceRef, validateRecord } from '../../wire.mjs';
+import { procedureRecord } from '../cases/procedure-records.mjs';
 import { scheduledChanges } from '../office/scheduled-runs.mjs';
 
 import { confirmEntryApplications } from './entry-decision-application.mjs';
@@ -19,8 +20,8 @@ function requireValue(value, code, status = 409) {
 
 /** Each command runs in the target owner's SQLite transaction, after the case, mandate and conflict checks. */
 export function applyDecisionEffects(context) {
-  const { db, cmd, actor, decision, current, status, outbox, policy, ownerNodeId, ownerEpoch, save, recordActor } =
-    context;
+  const { db, cmd, actor, decision, current, status, outbox, policy, ownerNodeId, ownerEpoch } = context;
+  const { saveNext, saveStatus, recordActor } = context;
   const { operation, payload } = cmd;
   const confirming = operation === 'ConfirmDecisionApplication';
   const request = confirming ? payload : payload.receipt;
@@ -152,23 +153,12 @@ export function applyDecisionEffects(context) {
   );
   recordRosterDisposition(context, receiptIds);
   recordActor();
-  const next = String(BigInt(status.statusRevision) + 1n);
-  const outboxVersion = db
-    .prepare(
-      "SELECT CAST(MAX(version) AS TEXT) AS n FROM procedure_records WHERE workspace=? AND kind='decision-outbox' AND id=?",
-    )
-    .get(cmd.workspaceId, decisionId).n;
-  save('decision-outbox', decisionId, BigInt(outboxVersion) + 1n, {
+  saveNext('decision-outbox', decisionId, {
     ...outbox,
     applicationState: 'APPLIED',
     applicationReceiptIds: receiptIds,
   });
-  return save('decision-status', decisionId, next, {
-    ...status,
-    statusRevision: next,
-    effectStatus: 'APPLIED',
-    pendingTargetIds: [],
-  });
+  return saveStatus(status, { effectStatus: 'APPLIED', pendingTargetIds: [] });
 }
 
 function applyLocalProcedure(
@@ -225,13 +215,11 @@ function applyLocalProcedure(
         : { referralId: effect.payload.referralId, externalAuthorityName: effect.payload.externalAuthorityName }),
   };
   const appliedDigest = digest({ previous: issuedDigest, event });
-  const existing = db
-    .prepare('SELECT case_id,record FROM procedure_records WHERE workspace=? AND kind=? AND id=?')
-    .get(cmd.workspaceId, kind, entryId);
-  const entry = existing && JSON.parse(existing.record);
+  const existing = procedureRecord(db, cmd.workspaceId, kind, entryId);
+  const entry = existing?.value;
   if (entry)
     requireValue(
-      existing.case_id === current.caseId && isDeepStrictEqual(entry.event, event),
+      existing.caseId === current.caseId && isDeepStrictEqual(entry.event, event),
       finality ? 'ADMISSIBILITY_RECORD_CONFLICT' : 'REFERRAL_ID_CONFLICT',
     );
   if (!confirming) {

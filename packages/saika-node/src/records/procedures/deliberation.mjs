@@ -11,6 +11,15 @@ import { checkFiledTimeRelief } from '../archive/archive-interval-accounting.mjs
 import { effectiveAppointment } from '../authority/delegations.mjs';
 import { citedAtFreeze } from '../cases/case-entries.mjs';
 import { filedReceipt } from '../cases/case-receipts.mjs';
+import {
+  appendCaseChange,
+  procedureRecord,
+  publicProcedureKinds as publicKinds,
+  recordProcedureCommand,
+  saveDecisionStatus,
+  saveNextProcedureRecord,
+  saveProcedureRecord,
+} from '../cases/procedure-records.mjs';
 import { scheduledChanges } from '../office/scheduled-runs.mjs';
 
 import { checkAdmissionReview } from './appeal-admission.mjs';
@@ -51,22 +60,6 @@ import { applyPaperStay, reconcilePaperStay, stayedEffects } from './paper-effec
 import { checkPartyHearing } from './party-hearing.mjs';
 import { applyReconsideration } from './reconsideration.mjs';
 
-const publicKinds = [
-  'advancements',
-  'cases',
-  'application-receipts',
-  'evidence-cuts',
-  'panels',
-  'decision-proposals',
-  'deliberations',
-  'ballot-cuts',
-  'individual-reviews',
-  'decisions',
-  'external-verifications',
-  'decision-status',
-  'consultations',
-  'notices',
-];
 function requireValue(condition, code, status = 409) {
   if (!condition) throw new ApiError(status, code);
 }
@@ -182,13 +175,9 @@ export class DeliberationStore {
   }
   #row(w, kind, id, revision = null) {
     requireValue(this.available, 'NOT_FOUND', 404);
-    const row = this.db
-      .prepare(
-        'SELECT case_id,record,CAST(version AS TEXT) AS revision FROM procedure_records WHERE workspace=? AND kind=? AND id=? AND (? IS NULL OR version=?) ORDER BY version DESC LIMIT 1',
-      )
-      .get(w, kind, id, revision, revision);
+    const row = procedureRecord(this.db, w, kind, id, revision);
     requireValue(row, 'NOT_FOUND', 404);
-    return { caseId: row.case_id, value: JSON.parse(row.record), version: row.revision };
+    return row;
   }
   #receipt(w, actor, id) {
     requireValue(
@@ -270,24 +259,7 @@ export class DeliberationStore {
     return this.#row(w, 'routing', caseId).value;
   }
   #change(w, current, patch, event) {
-    const version = BigInt(current.caseRevision) + 1n;
-    requireValue(version <= 9223372036854775807n, 'REVISION_EXHAUSTED');
-    const record = {
-      lifecycle: current.lifecycle,
-      admissibility: current.admissibility,
-      decisionHeadId: current.decisionHeadId,
-      relatedCaseIds: current.relatedCaseIds,
-      ...(current.referral && { referral: current.referral }),
-      ...(current.closureRecord && { closureRecord: current.closureRecord }),
-      ...(current.reconsideration && { reconsideration: current.reconsideration }),
-      ...(current.appealAdmissionDecisionId && { appealAdmissionDecisionId: current.appealAdmissionDecisionId }),
-      ...patch,
-      caseRevision: String(version),
-      caseDigest: digest({ previous: current.caseDigest, event }),
-    };
-    this.db
-      .prepare('INSERT INTO procedure_case_changes VALUES (?,?,?,?)')
-      .run(w, current.caseId, version, JSON.stringify(record));
+    const record = appendCaseChange(this.db, w, current, patch, event);
     this.onCaseRevision?.({
       caseId: current.caseId,
       receiptNumber: current.receiptNumber,
@@ -296,27 +268,35 @@ export class DeliberationStore {
     });
   }
   #save(w, caseId, kind, id, version, body, actor, previousCaseId = caseId) {
-    const revision = BigInt(version);
-    requireValue(revision <= 9223372036854775807n, 'REVISION_EXHAUSTED');
-    const head = this.db
-      .prepare(
-        'SELECT case_id,CAST(version AS TEXT) AS rev FROM procedure_records WHERE workspace=? AND kind=? AND id=? ORDER BY version DESC LIMIT 1',
-      )
-      .get(w, kind, id);
-    requireValue(
-      !head || (head.case_id === previousCaseId && BigInt(head.rev) + 1n === revision),
-      'RECORD_VERSION_CONFLICT',
-    );
-    const ref = publicKinds.includes(kind) ? resourceRef(kind, id) : null;
-    if (ref)
-      validateRecord(
-        kind === 'deliberations' ? 'DeliberationRecord' : kind === 'ballot-cuts' ? 'SealedBallotCut' : ref.schemaId,
-        body,
-      );
-    this.db
-      .prepare('INSERT INTO procedure_records VALUES (?,?,?,?,?,?,?,?)')
-      .run(w, caseId, kind, id, revision, actor.personId, new Date(this.clock()).toISOString(), JSON.stringify(body));
-    return ref;
+    return saveProcedureRecord(this.db, w, {
+      caseId,
+      kind,
+      id,
+      version,
+      record: body,
+      actor: actor.personId,
+      at: new Date(this.clock()).toISOString(),
+      previousCaseId,
+    });
+  }
+  #saveNext(w, caseId, kind, id, body, actor) {
+    return saveNextProcedureRecord(this.db, w, {
+      caseId,
+      kind,
+      id,
+      record: body,
+      actor: actor.personId,
+      at: new Date(this.clock()).toISOString(),
+    });
+  }
+  #saveStatus(w, caseId, status, changes, actor) {
+    return saveDecisionStatus(this.db, w, {
+      caseId,
+      status,
+      changes,
+      actor: actor.personId,
+      at: new Date(this.clock()).toISOString(),
+    });
   }
   #unresolved(w, caseId, personId) {
     return !!this.db
@@ -571,13 +551,9 @@ export class DeliberationStore {
   #currentTargets(w, proposal, current, actor, manifest) {
     if (proposal.effects[0].kind === 'AUTHORIZE_TIME_RELIEF') {
       if (!this.exhibitionClocks?.owns(proposal)) return false;
-      const filed = this.db
-        .prepare(
-          "SELECT record FROM procedure_records WHERE workspace=? AND case_id=? AND kind='exhibition-clock-papers' AND id=?",
-        )
-        .get(w, current.caseId, proposal.proposalId);
-      if (!filed) return false;
-      const papers = JSON.parse(filed.record);
+      const filed = procedureRecord(this.db, w, 'exhibition-clock-papers', proposal.proposalId);
+      if (filed?.caseId !== current.caseId) return false;
+      const papers = filed.value;
       try {
         for (const effect of proposal.effects) this.exhibitionClocks.accounting(effect, papers[effect.effectId]);
         return true;
@@ -937,12 +913,8 @@ export class DeliberationStore {
     const item = this.#row(w, 'decisions', decisionId);
     requireValue(item.caseId === caseId, 'NOT_FOUND', 404);
     const decision = item.value;
-    const snapshot = this.db
-      .prepare(
-        "SELECT record FROM procedure_records WHERE workspace=? AND case_id=? AND kind='decision-notice-policy' AND id=?",
-      )
-      .get(w, caseId, decisionId);
-    const pin = snapshot ? JSON.parse(snapshot.record) : historicalNoticePolicy(this.db, w, decision, current);
+    const snapshot = procedureRecord(this.db, w, 'decision-notice-policy', decisionId);
+    const pin = snapshot?.caseId === caseId ? snapshot.value : historicalNoticePolicy(this.db, w, decision, current);
     const mandates = this.#assignments(w, current.scope).filter(
       (a) => a.personId === actor.personId && this.#active(a, current.scope),
     );
@@ -1013,9 +985,7 @@ export class DeliberationStore {
         403,
       );
     }
-    this.db
-      .prepare('INSERT INTO procedure_commands VALUES (?,?,?,?,?,?,?)')
-      .run(w, caseId, cmd.commandId, actor.personId, actor.principalId, new Date(this.clock()).toISOString(), bytes);
+    this.#recordCommand(w, caseId, actor, cmd.commandId, bytes);
     const status = this.#row(w, 'decision-status', decisionId).value,
       outbox = this.#row(w, 'decision-outbox', decisionId);
     const previous = this.db
@@ -1051,9 +1021,10 @@ export class DeliberationStore {
       previous,
       status,
       outbox: outbox.value,
-      outboxRevision: outbox.version,
       verifyBlob: (hash) => this.blobs.content(w, actor.principalId, hash, decision.proposal.scope),
       save: (kind, id, rev, body) => this.#save(w, caseId, kind, id, rev, body, actor),
+      saveNext: (kind, id, body) => this.#saveNext(w, caseId, kind, id, body, actor),
+      saveStatus: (value, changes) => this.#saveStatus(w, caseId, value, changes, actor),
       personId: actor.personId,
       now: this.clock(),
     });
@@ -1168,8 +1139,9 @@ export class DeliberationStore {
         outbox: outbox.value,
         venues: this.venueResults,
         read: (kind, id) => this.#row(w, kind, id).value,
-        save: (kind, id, version, value) =>
-          this.#save(w, caseId, kind, id, version ?? BigInt(outbox.version) + 1n, value, actor),
+        save: (kind, id, version, value) => this.#save(w, caseId, kind, id, version, value, actor),
+        saveNext: (kind, id, value) => this.#saveNext(w, caseId, kind, id, value, actor),
+        saveStatus: (value, changes) => this.#saveStatus(w, caseId, value, changes, actor),
       });
     }
   }
@@ -1237,27 +1209,19 @@ export class DeliberationStore {
         get,
         recordActor: () => this.#recordCommand(w, caseId, actor, cmd.commandId, bytes),
         verifyEvidence: (ref) => this.blobs.content(w, actor.principalId, ref.digest, current.scope),
-        save: (kind, id, rev, value) =>
-          this.#save(w, caseId, kind, id, rev === 'next' ? BigInt(outbox.version) + 1n : rev, value, actor),
-        changeSource: (active, next) => {
-          this.#save(
+        save: (kind, id, rev, value) => this.#save(w, caseId, kind, id, rev, value, actor),
+        saveNext: (kind, id, value) => this.#saveNext(w, caseId, kind, id, value, actor),
+        saveStatus: (value, changes) => this.#saveStatus(w, caseId, value, changes, actor),
+        changeSource: (active) => {
+          this.#saveNext(
             w,
             source.caseId,
             'decision-outbox',
             original.decisionId,
-            BigInt(sourceOutbox.version) + 1n,
             { ...sourceOutbox.value, paperStayOrders: active },
             actor,
           );
-          this.#save(
-            w,
-            source.caseId,
-            'decision-status',
-            original.decisionId,
-            next,
-            { ...sourceStatus, statusRevision: next, stayedEffectIds: stayedEffects(active) },
-            actor,
-          );
+          this.#saveStatus(w, source.caseId, sourceStatus, { stayedEffectIds: stayedEffects(active) }, actor);
         },
       });
     }
@@ -1277,21 +1241,13 @@ export class DeliberationStore {
         status: get('decision-status', rid),
         outbox: outbox.value,
         get,
-        save: (kind, id, rev, value) =>
-          this.#save(w, caseId, kind, id, rev === 'next' ? BigInt(outbox.version) + 1n : rev, value, actor),
+        save: (kind, id, rev, value) => this.#save(w, caseId, kind, id, rev, value, actor),
+        saveNext: (kind, id, value) => this.#saveNext(w, caseId, kind, id, value, actor),
+        saveStatus: (value, changes) => this.#saveStatus(w, caseId, value, changes, actor),
         recordActor: () => this.#recordCommand(w, caseId, actor, cmd.commandId, bytes),
         verifyEvidence: (ref) => this.blobs.content(w, actor.principalId, ref.digest, current.scope),
         reopen: (basis) => {
-          const rev = BigInt(previousStatus.statusRevision) + 1n;
-          this.#save(
-            w,
-            source.caseId,
-            'decision-status',
-            original.decisionId,
-            rev,
-            { ...previousStatus, statusRevision: String(rev), reviewStatus: 'REVIEW_REQUIRED' },
-            actor,
-          );
+          this.#saveStatus(w, source.caseId, previousStatus, { reviewStatus: 'REVIEW_REQUIRED' }, actor);
           this.#change(
             w,
             source,
@@ -1317,12 +1273,11 @@ export class DeliberationStore {
       get,
       now,
       save: (kind, id, version, body) => this.#save(w, caseId, kind, id, version, body, actor),
+      saveNext: (kind, id, body) => this.#saveNext(w, caseId, kind, id, body, actor),
+      saveStatus: (value, changes) => this.#saveStatus(w, caseId, value, changes, actor),
       change: (event, patch = {}) => this.#change(w, current, patch, event),
       verifyEvidence: (ref) => this.blobs.content(w, actor.principalId, ref.digest, decision.proposal.scope),
-      recordActor: () =>
-        this.db
-          .prepare('INSERT INTO procedure_commands VALUES (?,?,?,?,?,?,?)')
-          .run(w, caseId, cmd.commandId, actor.personId, actor.principalId, now, bytes),
+      recordActor: () => this.#recordCommand(w, caseId, actor, cmd.commandId, bytes, now),
     });
   }
   #linkCases(w, actor, cmd, bytes) {
@@ -1362,10 +1317,14 @@ export class DeliberationStore {
     }
     return resourceRef('cases', cmd.targetId);
   }
-  #recordCommand(w, id, actor, commandId, bytes) {
-    this.db
-      .prepare('INSERT INTO procedure_commands VALUES (?,?,?,?,?,?,?)')
-      .run(w, id, commandId, actor.personId, actor.principalId, new Date(this.clock()).toISOString(), bytes);
+  #recordCommand(w, id, actor, commandId, bytes, at = new Date(this.clock()).toISOString()) {
+    recordProcedureCommand(this.db, w, id, {
+      commandId,
+      personId: actor.personId,
+      principalId: actor.principalId,
+      at,
+      bytes,
+    });
   }
   #verifyTranslationSources(w, owner, current, entries, material) {
     const originals = new Set(material.flatMap((item) => (item.translation ? [item.translation.originalDigest] : [])));
@@ -1465,6 +1424,7 @@ export class DeliberationStore {
       requireValue(!this.#unresolved(w, id, actor.personId), 'CONFLICT_REVIEW_REQUIRED');
     requireValue(current.lifecycle !== 'CLOSED', 'CASE_CLOSED');
     const save = (kind, rid, rev, body) => this.#save(w, id, kind, rid, rev, body, actor);
+    const saveStatus = (status, changes) => this.#saveStatus(w, id, status, changes, actor);
     const get = (kind, rid) => {
       const row = this.#row(w, kind, rid);
       requireValue(row.caseId === id, 'NOT_FOUND', 404);
@@ -1512,12 +1472,6 @@ export class DeliberationStore {
         if (current.lifecycle !== 'OPEN')
           requireValue(this.#route(w, id).policyId === policy.policyId, 'JURISDICTION_REVIEW_REQUIRED');
       }
-      const last =
-        this.db
-          .prepare(
-            "SELECT CAST(MAX(version) AS TEXT) AS version FROM procedure_records WHERE workspace=? AND kind='routing' AND id=?",
-          )
-          .get(w, id).version ?? 0;
       const routing = {
         ...x,
         ...(ctx.appeal && { appealReview: ctx.appeal.review }),
@@ -1525,7 +1479,7 @@ export class DeliberationStore {
         manifestDigest: digest(manifest),
         issuedBy: actor.personId,
       };
-      save('routing', id, BigInt(last) + 1n, routing);
+      this.#saveNext(w, id, 'routing', id, routing, actor);
       this.#change(
         w,
         current,
@@ -1823,13 +1777,8 @@ export class DeliberationStore {
           this.blobs.content(w, actor.principalId, ref.digest, current.scope);
       }
       if (external) {
-        const existing = this.db
-          .prepare(
-            "SELECT case_id,record FROM procedure_records WHERE workspace=? AND kind='decision-proposals' AND id=?",
-          )
-          .get(w, p.proposalId);
-        if (existing)
-          requireValue(existing.case_id === id && isDeepStrictEqual(JSON.parse(existing.record), p), 'PROPOSAL_STALE');
+        const existing = procedureRecord(this.db, w, 'decision-proposals', p.proposalId);
+        if (existing) requireValue(existing.caseId === id && isDeepStrictEqual(existing.value, p), 'PROPOSAL_STALE');
         else save('decision-proposals', p.proposalId, 1, p);
         save('external-verifications', commandId, 1, external.audit);
         return this.#publishDecision(
@@ -1839,6 +1788,7 @@ export class DeliberationStore {
           bundle,
           { ...external.decision, ...(ctx.appeal && { appealReview: appealInformation(ctx.appeal) }) },
           save,
+          saveStatus,
         );
       }
       return save('decision-proposals', p.proposalId, 1, p);
@@ -1875,12 +1825,7 @@ export class DeliberationStore {
         if (isDeepStrictEqual(original, facts)) return resourceRef('consultations', consultationId);
       }
       const ref = save('consultations', commandId, 1, { consultationId: commandId, ...facts });
-      const voting = this.db
-        .prepare(
-          "SELECT record FROM procedure_records WHERE workspace=? AND kind='deliberations' AND id=? ORDER BY version DESC LIMIT 1",
-        )
-        .get(w, x.proposalId);
-      const meeting = voting && JSON.parse(voting.record);
+      const meeting = procedureRecord(this.db, w, 'deliberations', x.proposalId)?.value;
       if (meeting && (meeting.closedCutId || meeting.ballotRevision !== '0'))
         this.#change(w, current, {}, { consultationId: commandId, proposalId: x.proposalId });
       return ref;
@@ -1926,7 +1871,7 @@ export class DeliberationStore {
           ),
         'AUTHORITY_CUT_INVALID',
       );
-      return this.#issue(w, actor, cmd, ctx, proposal, [app.personId], save);
+      return this.#issue(w, actor, cmd, ctx, proposal, [app.personId], save, saveStatus);
     }
     if (op === 'OpenDeliberation') {
       requireValue(x.panelId && x.authorityPolicyId === policy.policyId, 'PANEL_REQUIRED');
@@ -2090,10 +2035,7 @@ export class DeliberationStore {
       (policy.approvalMethod === 'UNANIMOUS'
         ? yes > 0 && yes === eligible.length
         : policy.approvalMethod === 'STRICT_MAJORITY' && yes * 2 > denom);
-    const casting = this.db
-      .prepare("SELECT record FROM procedure_records WHERE workspace=? AND kind='casting-votes' AND id=?")
-      .get(w, cut.cutId);
-    const tiedVote = casting ? JSON.parse(casting.record) : null;
+    const tiedVote = procedureRecord(this.db, w, 'casting-votes', cut.cutId)?.value ?? null;
     requireValue((tiedVote?.castingVoteId ?? null) === auth.castingVoteId, 'CASTING_VOTE_MISMATCH');
     if (tiedVote) approved = tiedVote.choice === 'YES';
     requireValue(approved, 'DECISION_NOT_APPROVED');
@@ -2105,9 +2047,10 @@ export class DeliberationStore {
       proposal,
       cut.ballots.map((v) => v.personId),
       save,
+      saveStatus,
     );
   }
-  #issue(w, actor, cmd, ctx, proposal, decidedByPersonIds, save) {
+  #issue(w, actor, cmd, ctx, proposal, decidedByPersonIds, save, saveStatus) {
     checkRosterIssue(this.db, w, proposal);
     const { commandId, payload: x } = cmd;
     const { current, policy, bundle } = ctx;
@@ -2156,9 +2099,9 @@ export class DeliberationStore {
       recordOrigin: 'NATIVE_ISSUANCE',
     };
     if (ctx.appealMerits) reserveRehearing(this.db, w, ctx, decision, save);
-    return this.#publishDecision(w, current, policy, bundle, decision, save);
+    return this.#publishDecision(w, current, policy, bundle, decision, save, saveStatus);
   }
-  #publishDecision(w, current, policy, bundle, decision, save) {
+  #publishDecision(w, current, policy, bundle, decision, save, saveStatus) {
     const { decisionId, proposal } = decision;
     if (proposal.effects[0].payload.selectionWithdrawal) {
       const checked = checkSelectionWithdrawal(
@@ -2184,13 +2127,7 @@ export class DeliberationStore {
         old.reviewStatus === 'REVIEW_REQUIRED' && old.currentHeadId === predecessor,
         'RECONSIDERATION_SOURCE_MISMATCH',
       );
-      const rev = BigInt(old.statusRevision) + 1n;
-      save('decision-status', predecessor, rev, {
-        ...old,
-        statusRevision: String(rev),
-        currentHeadId: decisionId,
-        reviewStatus: 'SUPERSEDED',
-      });
+      saveStatus(old, { currentHeadId: decisionId, reviewStatus: 'SUPERSEDED' });
     }
     const ref = save('decisions', decisionId, 1, validateRecord('DecisionRecord', decision));
     const effectStatus = proposal.effects.some((e) => e.kind === 'MANUAL_OUTCOME_ONLY')
@@ -2532,10 +2469,7 @@ export class DeliberationStore {
         requireValue(kind !== 'notices', 'MANDATE_REQUIRED', 403);
       }
     }
-    if (
-      kind === 'cases' &&
-      !this.db.prepare("SELECT 1 FROM procedure_records WHERE workspace=? AND kind='routing' AND id=?").get(w, id)
-    ) {
+    if (kind === 'cases' && !procedureRecord(this.db, w, 'routing', id)) {
       const { current } = this.#receipt(w, actor, id);
       requireValue(
         this.#assignments(w, current.scope).some(

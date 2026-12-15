@@ -6,6 +6,7 @@ import { hasTable } from '../../ledger/ledger-transaction.mjs';
 import { containsScope } from '../../procedure-validation.mjs';
 import { ApiError } from '../../wire.mjs';
 import { filedReceipt } from '../cases/case-receipts.mjs';
+import { latestCaseChange, procedureRecord } from '../cases/procedure-records.mjs';
 
 function requireRecord(value, code) {
   if (!value) throw new ApiError(409, code);
@@ -13,21 +14,11 @@ function requireRecord(value, code) {
 
 export function filedRemand(db, workspace, caseId) {
   if (!hasTable(db, 'procedure_records')) return null;
-  const row = db
-    .prepare("SELECT record FROM procedure_records WHERE workspace=? AND kind='appeal-remands' AND id=?")
-    .get(workspace, caseId);
-  return row ? JSON.parse(row.record) : null;
-}
-
-function latest(db, workspace, kind, id) {
-  const row = db
-    .prepare('SELECT record FROM procedure_records WHERE workspace=? AND kind=? AND id=? ORDER BY version DESC LIMIT 1')
-    .get(workspace, kind, id);
-  return row ? JSON.parse(row.record) : null;
+  return procedureRecord(db, workspace, 'appeal-remands', caseId)?.value ?? null;
 }
 
 export function releasedRuling(db, workspace, decisionId) {
-  const status = latest(db, workspace, 'decision-status', decisionId);
+  const status = procedureRecord(db, workspace, 'decision-status', decisionId)?.value;
   return (
     status?.currentHeadId === decisionId &&
     status.reviewStatus === 'CURRENT' &&
@@ -39,14 +30,9 @@ export function releasedRuling(db, workspace, decisionId) {
 
 export function releasedRemand(db, workspace, order) {
   if (!releasedRuling(db, workspace, order.decisionId)) return false;
-  const original = latest(db, workspace, 'decision-status', order.originalDecisionId);
-  const head = db
-    .prepare(
-      "SELECT json_extract(record,'$.decisionHeadId') AS decision FROM procedure_case_changes WHERE workspace=? AND case_id=? ORDER BY revision DESC LIMIT 1",
-    )
-    .get(workspace, order.originalCaseId);
+  const original = procedureRecord(db, workspace, 'decision-status', order.originalDecisionId)?.value;
   return (
-    head?.decision === order.originalDecisionId &&
+    latestCaseChange(db, workspace, order.originalCaseId)?.decisionHeadId === order.originalDecisionId &&
     original?.currentHeadId === order.originalDecisionId &&
     ['CURRENT', 'UNDER_APPEAL'].includes(original.reviewStatus)
   );

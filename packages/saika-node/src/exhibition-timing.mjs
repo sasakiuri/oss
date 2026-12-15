@@ -244,7 +244,20 @@ class ExhibitionClocks {
     };
   }
   apply(context) {
-    const { cmd, decision, actor, outbox, recordActor, verifyEvidence, save, get, current, status } = context;
+    const {
+      cmd,
+      decision,
+      actor,
+      outbox,
+      recordActor,
+      verifyEvidence,
+      save,
+      saveNext,
+      saveStatus,
+      get,
+      current,
+      status,
+    } = context;
     const { proposal, decisionId } = decision,
       set = digest(proposal.affectedTargets);
     check(
@@ -273,23 +286,12 @@ class ExhibitionClocks {
       );
       if (status.effectStatus === 'APPLIED') return resourceRef('decision-status', decisionId);
       recordActor();
-      const revision = this.db
-        .prepare(
-          "SELECT MAX(version) AS v FROM procedure_records WHERE workspace=? AND id=? AND kind='decision-outbox'",
-        )
-        .get(cmd.workspaceId, decisionId).v;
-      save('decision-outbox', decisionId, BigInt(revision) + 1n, {
+      saveNext('decision-outbox', decisionId, {
         ...outbox,
         applicationState: 'APPLIED',
         applicationReceiptIds: rows.map((x) => x.receipt),
       });
-      const next = String(BigInt(status.statusRevision) + 1n);
-      return save('decision-status', decisionId, next, {
-        ...status,
-        statusRevision: next,
-        pendingTargetIds: [],
-        effectStatus: 'APPLIED',
-      });
+      return saveStatus(status, { pendingTargetIds: [], effectStatus: 'APPLIED' });
     }
     const receipt = cmd.payload.receipt,
       effect = proposal.effects.find((e) => e.effectId === receipt.effectId);
@@ -333,10 +335,7 @@ class ExhibitionClocks {
       .prepare('INSERT INTO exhibition_clock_credits VALUES(?,?,?,?,?,?)')
       .run(effect.effectId, cmd.commandId, decisionId, t.targetId, JSON.stringify(receipt), JSON.stringify(accounting));
     this.db.prepare('UPDATE exhibition_attempt_clocks SET revision=revision+1 WHERE attempt=?').run(t.targetId);
-    const nextStatus = String(BigInt(status.statusRevision) + 1n);
-    save('decision-status', decisionId, nextStatus, {
-      ...status,
-      statusRevision: nextStatus,
+    saveStatus(status, {
       effectStatus: 'PARTIALLY_APPLIED',
       pendingTargetIds: status.pendingTargetIds.filter((id) => id !== t.targetId),
     });
