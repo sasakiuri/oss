@@ -8,6 +8,8 @@ import { canonicalizeWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { checkOfficeHallRelease, hallReleaseOrder } from '../src/records/procedures/office-hall-return.mjs';
 
+import { looseBits } from './support/signature-text.mjs';
+
 test('a hall release requires the booked room, issued order, enrolled custodian and an observed handback', () => {
   const digest = (bytes) => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
   const custodian = generateKeyPairSync('ed25519');
@@ -26,13 +28,13 @@ test('a hall release requires the booked room, issued order, enrolled custodian 
   };
   const order = hallReleaseOrder(workspaceId, decision, effect);
   const fact = { kind: 'OFFICE_HALL_RELEASED', order, releasedAt: '2026-12-01T08:15:00.000Z' };
-  const submit = (value, key = custodian) => {
+  const submit = (value, key = custodian, text = (/** @type {string} */ signature) => signature) => {
     const bytes = Buffer.from(
       JSON.stringify({
         value,
         publicKey: keyBytes(key).toString('base64url'),
-        signature: sign(null, canonicalizeWireJson(Buffer.from(JSON.stringify(value))), key.privateKey).toString(
-          'base64url',
+        signature: text(
+          sign(null, canonicalizeWireJson(Buffer.from(JSON.stringify(value))), key.privateKey).toString('base64url'),
         ),
       }),
     );
@@ -60,6 +62,9 @@ test('a hall release requires the booked room, issued order, enrolled custodian 
     });
   }
   assert.throws(() => submit(fact, generateKeyPairSync('ed25519')), { code: 'OFFICE_HALL_RELEASE_RECEIPT_REQUIRED' });
+  // The custodian's signature is read exactly: another text of the same signature is no signature.
+  for (const text of [(signature) => signature + '==', looseBits])
+    assert.throws(() => submit(fact, custodian, text), { code: 'OFFICE_HALL_RELEASE_RECEIPT_REQUIRED' });
   for (const releasedAt of ['2026-12-01T07:59:59.999Z', '2026-12-01T08:30:00.001Z'])
     assert.throws(() => submit({ ...fact, releasedAt }), { code: 'OFFICE_HALL_RELEASE_RECEIPT_REQUIRED' });
 });

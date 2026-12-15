@@ -15,10 +15,12 @@ import { startTestNode } from './node-harness.mjs';
 /**
  * Adds every optional office section to `config` and opens its ledger once to register a collection plan
  * and an appointment for capture seals through commands. Open `new NodeStore(config)` (or start the
- * service with the same values) afterwards.
+ * service with the same values) afterwards. With `sealPublicKey` (a PEM public key), the plan's segment is
+ * captured by the registered venue and its seals are signed with that key.
  * @param {{ database: string, workspaceId: string, meetId: string, nodeId: string, ownerEpoch: string }} config
+ * @param {{ sealPublicKey?: string }} [options]
  */
-export function prepareRecordsOffice(config) {
+export function prepareRecordsOffice(config, { sealPublicKey } = {}) {
   const scopeId = randomUUID();
   const scope = { meetId: config.meetId, coverage: 'MEET', eventIds: [], roundIds: [], cellIds: [], attemptIds: [] };
   const venue = { venueId: randomUUID(), sourceEpoch: randomUUID(), entryIds: [randomUUID()] };
@@ -69,6 +71,32 @@ export function prepareRecordsOffice(config) {
   // holds the appointment for both.
   const official = { personId: randomUUID(), appointmentId: randomUUID(), appointmentGeneration: '0' };
   const filing = structuredClone(fixtures.find((f) => f.operation === 'RecordCaseReceipt').value.payload);
+  const plan = {
+    workspaceId: config.workspaceId,
+    meetId: config.meetId,
+    planId: randomUUID(),
+    scopeId,
+    runId: config.scheduledRuns[0].run.runId,
+    revision: '1',
+    segments: [
+      {
+        segmentId: randomUUID(),
+        attemptId: randomUUID(),
+        bindingId: randomUUID(),
+        sourceInstanceId: randomUUID(),
+        sourceGeneration: randomUUID(),
+        streamId: randomUUID(),
+        firstSeq: '1',
+        requirement: 'REQUIRED',
+        closureBasisAllowed: ['DEVICE_SEAL'],
+      },
+    ],
+  };
+  if (sealPublicKey) {
+    const [segment] = plan.segments;
+    Object.assign(segment, { sourceInstanceId: venue.venueId, sourceGeneration: venue.sourceEpoch });
+    Object.assign(plan, { sealPublicKeys: { [segment.segmentId]: sealPublicKey } });
+  }
   const store = new NodeStore(config);
   try {
     const submit = (permission, operation, payload, targetId = randomUUID(), authorityApprovals = []) => {
@@ -97,27 +125,6 @@ export function prepareRecordsOffice(config) {
       const { uploadId, expectedDigest, expectedSize } = file;
       submit('evidence-submitter', 'CompleteBlobUpload', { uploadId, expectedDigest, expectedSize });
       return expectedDigest;
-    };
-    const plan = {
-      workspaceId: config.workspaceId,
-      meetId: config.meetId,
-      planId: randomUUID(),
-      scopeId,
-      runId: config.scheduledRuns[0].run.runId,
-      revision: '1',
-      segments: [
-        {
-          segmentId: randomUUID(),
-          attemptId: randomUUID(),
-          bindingId: randomUUID(),
-          sourceInstanceId: randomUUID(),
-          sourceGeneration: randomUUID(),
-          streamId: randomUUID(),
-          firstSeq: '1',
-          requirement: 'REQUIRED',
-          closureBasisAllowed: ['DEVICE_SEAL'],
-        },
-      ],
     };
     const planDigest = upload(Buffer.from(JSON.stringify(plan)), 'application/vnd.saika.collection-plan+json');
     Object.assign(filing, { caseId: randomUUID(), scope, evidenceRefs: [{ kind: 'DOCUMENT', digest: planDigest }] });
@@ -183,7 +190,7 @@ export function prepareRecordsOffice(config) {
     sourceEpoch: venue.sourceEpoch,
     ...official,
   };
-  return { principal, approvals, terms, scope, scopeId };
+  return { principal, approvals, terms, scope, scopeId, plan, venue };
 }
 
 /**
