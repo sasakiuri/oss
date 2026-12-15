@@ -7,7 +7,7 @@ import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { readLocalRecord } from '../../client/office-client.mjs';
 import { validateRecord } from '../../wire.mjs';
-import { readQualificationRows, reportLines } from '../results/qualification-table.mjs';
+import { printedEdition, readQualificationRows, reportLines } from '../results/result-renderers.mjs';
 
 function* documentChunks(fd, size, hash) {
   const buffer = Buffer.alloc(64 * 1024);
@@ -22,24 +22,6 @@ function* documentChunks(fd, size, hash) {
     yield bytes;
   }
   if (offset !== size) throw new Error('Result copy changed during inspection.');
-}
-
-function printedEdition(header) {
-  const title = header?.match(/^<!doctype html><html lang="ja"><meta charset="utf-8"><title>([^<]+)<\/title>/)?.[1];
-  const bulletin = title === '会場提出成績（参考）';
-  if (!bulletin && !['個人予選速報', '個人予選順位表', '個人予選順位表（最終結果候補）'].includes(title))
-    throw new Error('Unrecognized Saika result copy.');
-  const match = header.match(
-    /<p>公表予定 ID ([^ <]+) ／ 予定版 ([0-9]+)(?: ／ |<\/p><p>)候補 ID ([^ <]+) ／ 対象 ([^ <]+)<\/p>/,
-  );
-  if (!match) throw new Error('Missing publication identity or edition in result copy.');
-  return {
-    form: bulletin ? 'VENUE_REPORTED_INFORMATION' : 'ADJUDICATED_INDIVIDUAL_QUALIFICATION',
-    publicationId: validateRecord('Id', match[1]),
-    edition: validateRecord('Counter', match[2]),
-    candidateId: validateRecord('Id', match[3]),
-    scopeId: validateRecord('Id', match[4]),
-  };
 }
 
 function readCopy(filename, inspect) {

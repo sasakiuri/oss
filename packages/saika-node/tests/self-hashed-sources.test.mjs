@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-import { rendererFor } from '../src/records/results/result-candidates.mjs';
+import { rendererFor } from '../src/records/results/result-renderers.mjs';
 
 const fileDigest = (file) =>
   'sha256:' +

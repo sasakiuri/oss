@@ -6,8 +6,7 @@ import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { authorityPayloadDigest } from '../../procedure-validation.mjs';
 import { validateRecord } from '../../wire.mjs';
-import { readQualificationRows, reportLines } from '../results/qualification-table.mjs';
-import { candidateChunks, rendererFor } from '../results/result-candidates.mjs';
+import { candidateChunks, readQualificationRows, rendererFor, reportLines } from '../results/result-renderers.mjs';
 
 export function compareArchivedRules(db, reservation, cut, artifact, policyBytes) {
   const policy = validateRecord('QualificationRankingPolicy', parseWireJson(policyBytes));

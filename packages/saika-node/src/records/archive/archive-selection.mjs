@@ -8,8 +8,7 @@ import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { readNativePublicationHead } from '../../publication-source.mjs';
 import { RecordIntegrityError, validateRecord } from '../../wire.mjs';
 import { latestRoundWithdrawal } from '../procedures/filed-selection-withdrawal.mjs';
-import { readQualificationRows, reportLines } from '../results/qualification-table.mjs';
-import { candidateChunks } from '../results/result-candidates.mjs';
+import { candidateChunks, readQualificationRows, reportLines } from '../results/result-renderers.mjs';
 
 import { assessSelection, readIssuedPublication, readSelectionTerms } from './archive-publication.mjs';
 import { compareRankingPapers } from './archive-ranking-papers.mjs';

@@ -18,8 +18,8 @@ import { ApiError, resourceRef, validateRecord } from '../../wire.mjs';
 import { currentAuthorityRecord } from '../authority/authority-records.mjs';
 
 import { postingForCertification, recordPublicationPosting } from './publication-posting.mjs';
-import { candidateChunks } from './result-candidates.mjs';
 import { checkResultCases, reviewCases } from './result-case-review.mjs';
+import { candidateChunks } from './result-renderers.mjs';
 
 function check(condition, code, status = 409) {
   if (!condition) throw new ApiError(status, code);
