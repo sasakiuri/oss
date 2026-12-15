@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 import { FinalOperationService, SqliteFinalOperationRepository } from '@/main/modules/final-operations';
 import { getLaneCompetitionDefinition } from '@/renderer/presentation/features/competition-control/supportedCompetitionTypes';
-import { competitionTypeRegistry } from '@/shared/competitionTypes/CompetitionTypeRegistry';
+import { CompetitionTypeRegistry } from '@/shared/competitionTypes/CompetitionTypeRegistry';
 import { registerBuiltinCompetitionTypes } from '@/shared/competitionTypes/registerBuiltinCompetitionTypes';
 
 import { migratedDatabase } from '../../../../helpers/database';
@@ -14,9 +14,9 @@ import { migratedDatabase } from '../../../../helpers/database';
 describe('Built-in JRSF Beam Final operations', () => {
   it.each(JRSF_2026_RULE_PACKS)('creates and records a $eventCode shoot-off through the real service', (pack) => {
     const database = migratedDatabase();
-    competitionTypeRegistry._reset();
+    const competitionTypeRegistry = new CompetitionTypeRegistry();
     try {
-      registerBuiltinCompetitionTypes();
+      registerBuiltinCompetitionTypes(competitionTypeRegistry);
       const definition = competitionTypeRegistry.get(pack.eventCode);
       expect(definition.rulePackIdentity).toEqual(identifyRulePack(pack));
       expect(definition.laneProtocol?.targetProfileId).toBe(pack.capabilities.target.scoringProfileId);
@@ -84,7 +84,6 @@ describe('Built-in JRSF Beam Final operations', () => {
       expect(service.getByCompetition(competitionId)).toEqual(run);
       expect(repository.findRunById(run.id)?.script).toEqual(pack.capabilities.commands?.finalScript);
     } finally {
-      competitionTypeRegistry._reset();
       database.close();
     }
   });

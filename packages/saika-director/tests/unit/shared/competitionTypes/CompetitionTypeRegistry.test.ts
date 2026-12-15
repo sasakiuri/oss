@@ -172,52 +172,6 @@ describe('CompetitionTypeRegistry', () => {
       expect(registry.has('NONEXISTENT')).toBe(false);
     });
   });
-
-  describe('_reset', () => {
-    it('should clear all definitions', () => {
-      registry.register(mockDef);
-      expect(registry.has('TEST')).toBe(true);
-
-      registry._reset();
-
-      expect(registry.has('TEST')).toBe(false);
-      expect(registry.getAll()).toEqual([]);
-    });
-
-    it('should clear all strategies', () => {
-      registry.registerStrategy(mockStrategy);
-      expect(registry.getStrategy('standard')).toBe(mockStrategy);
-
-      registry._reset();
-
-      expect(() => registry.getStrategy('standard')).toThrow('Strategy "standard" is not registered.');
-    });
-
-    it('should clear both definitions and strategies simultaneously', () => {
-      registry.register(mockDef);
-      registry.registerStrategy(mockStrategy);
-
-      registry._reset();
-
-      expect(registry.has('TEST')).toBe(false);
-      expect(registry.getAll()).toEqual([]);
-      expect(() => registry.getStrategy('standard')).toThrow();
-    });
-
-    it('should allow re-registration after reset', () => {
-      registry.register(mockDef);
-      registry.registerStrategy(mockStrategy);
-
-      registry._reset();
-
-      // Should not throw on re-registration
-      registry.register(mockDef);
-      registry.registerStrategy(mockStrategy);
-
-      expect(registry.has('TEST')).toBe(true);
-      expect(registry.getStrategy('standard')).toBe(mockStrategy);
-    });
-  });
 });
 
 describe('built-in competition scoring', () => {

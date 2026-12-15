@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 import { createHash } from 'node:crypto';
-import { ISSF_2026_RULE_PACKS, canonicalJson } from '@sasakiuri/saika-rules';
+import { canonicalJson } from '@sasakiuri/saika-rules';
 import { VISTA_EVENT_CODES, VistaDefinitionSchema, type VistaDefinition } from '@sasakiuri/saika-protocol/Vista';
 import type { CompetitionStatePayload } from '@sasakiuri/saika-protocol/CompetitionState';
 import type { CompetitionTypeDefinition, CompetitionTypeRegistry } from '@/shared/competitionTypes';
-import { competitionTypeFromRulePack } from '@/shared/competitionTypes/fromRulePack';
+import { builtinCompetitionTypeDefinitions } from '@/shared/competitionTypes/builtinCompetitionTypes';
 import { BR60S } from '@/shared/competitionTypes/definitions/BR60S';
 import { BP60 } from '@/shared/competitionTypes/definitions/BP60';
 import { BR60S_FINAL } from '@/shared/competitionTypes/definitions/BR60S_FINAL';
@@ -15,17 +15,16 @@ export function vistaDigest(value: unknown): string {
 }
 
 const handWrittenDefinitions = [BR60S, BP60, BR60S_FINAL, BP60_FINAL];
-// Only the Vista event codes without a hand-written definition come from Rule Packs, so a later
+// Only the Vista event codes without a hand-written definition come from the built-in Rule Pack definitions, so a later
 // Rule Pack with one of the hand-written codes cannot replace that definition.
 const rulePackEventCodes: readonly string[] = VISTA_EVENT_CODES.filter(
   (code) => !handWrittenDefinitions.some((definition) => definition.id === code),
 );
 const standardDefinitions = new Map<string, CompetitionTypeDefinition>([
   ...handWrittenDefinitions.map((definition) => [definition.id, definition] as const),
-  ...ISSF_2026_RULE_PACKS.filter((pack) => rulePackEventCodes.includes(pack.eventCode)).map(
-    (pack) =>
-      [pack.eventCode, competitionTypeFromRulePack(pack, { includeTeamResults: pack.round !== 'FINAL' })] as const,
-  ),
+  ...builtinCompetitionTypeDefinitions()
+    .filter((definition) => rulePackEventCodes.includes(definition.id))
+    .map((definition) => [definition.id, definition] as const),
 ]);
 
 /** Frozen source geometry follows Lane's documented TargetScoringProfile values. */

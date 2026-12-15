@@ -24,7 +24,7 @@ import { IpcRouter } from '@/main/shared-infra/ipc/IpcRouter';
 import { AppLifecycle } from '@/main/shared-infra/lifecycle/AppLifecycle';
 import type { ServiceRegistry } from '@/main/shared-infra/module/ModuleDefinition';
 import { ModuleLoader } from '@/main/shared-infra/module/ModuleLoader';
-import { competitionTypeRegistry } from '@/shared/competitionTypes/CompetitionTypeRegistry';
+import { CompetitionTypeRegistry } from '@/shared/competitionTypes/CompetitionTypeRegistry';
 import { registerBuiltinCompetitionTypes } from '@/shared/competitionTypes/registerBuiltinCompetitionTypes';
 import { Logger } from '@/shared/logging';
 
@@ -84,6 +84,8 @@ export function createApp(
   initialized = true;
 
   // === Core Infrastructure ===
+  const competitionTypeRegistry = new CompetitionTypeRegistry();
+  registerBuiltinCompetitionTypes(competitionTypeRegistry);
   const eventBus = new TypedEventBus();
 
   // Database
@@ -154,8 +156,6 @@ export function createApp(
     dbPath,
   });
 
-  // Competition Type Registry
-  registerBuiltinCompetitionTypes();
   const rulePackRegistry = new RulePackRegistry([...ISSF_2026_RULE_PACKS, ...JRSF_2026_RULE_PACKS]);
   const finalOperationRepository = new SqliteFinalOperationRepository(database);
   const eventRepository = new SqliteEventRepository(database, competitionTypeRegistry);

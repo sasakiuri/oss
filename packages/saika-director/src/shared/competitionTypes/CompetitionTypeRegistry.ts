@@ -2,12 +2,8 @@ import type { CompetitionTypeDefinition } from './CompetitionTypeDefinition';
 import type { CompetitionTypeStrategy } from './CompetitionTypeStrategy';
 
 /**
- * Instance-based competition type registry.
- *
- * Process initialization:
- * - Main registers built-ins at startup.
- * - Renderer obtains the type list from main over IPC.
- * - Preload does not depend on the registry.
+ * The competition types and ranking strategies main uses. `createApp` builds one registry and registers the
+ * built-in types; the renderer reads the built-in definitions it needs directly.
  */
 export class CompetitionTypeRegistry {
   private readonly definitions = new Map<string, CompetitionTypeDefinition>();
@@ -54,13 +50,4 @@ export class CompetitionTypeRegistry {
   has(id: string): boolean {
     return this.definitions.has(id);
   }
-
-  /** Resets the registry for tests. */
-  _reset(): void {
-    this.definitions.clear();
-    this.strategies.clear();
-  }
 }
-
-/** Default shared instance. */
-export const competitionTypeRegistry = new CompetitionTypeRegistry();

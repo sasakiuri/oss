@@ -5,7 +5,7 @@ import { PublishMqttResultsHandler } from '@/main/modules/results/application/co
 import type { PublishMqttResultLane } from '@/main/modules/results/application/commands/PublishMqttResults';
 import type { IResultRepository } from '@/main/modules/results/domain/IResultRepository';
 import { GetEventByIdToken, GetFiringPointAssignmentsByRelayToken } from '@/main/modules/championship';
-import { competitionTypeRegistry } from '@/shared/competitionTypes';
+import { CompetitionTypeRegistry } from '@/shared/competitionTypes';
 import { BR60S } from '@/shared/competitionTypes/definitions/BR60S';
 import { IssfStandardStrategy } from '@/shared/competitionTypes/strategies/IssfStandardStrategy';
 
@@ -68,6 +68,7 @@ function createLaneResultData({
 describe('PublishMqttResultsHandler', () => {
   let repository: IResultRepository;
   let handler: PublishMqttResultsHandler;
+  let competitionTypeRegistry: CompetitionTypeRegistry;
   let queryBusExecute: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
@@ -114,7 +115,7 @@ describe('PublishMqttResultsHandler', () => {
       throw new Error(`Unexpected query: ${token.name}`);
     });
     const queryBus = { execute: queryBusExecute };
-    competitionTypeRegistry._reset();
+    competitionTypeRegistry = new CompetitionTypeRegistry();
     competitionTypeRegistry.registerStrategy(new IssfStandardStrategy());
     competitionTypeRegistry.register(BR60S);
     handler = new PublishMqttResultsHandler(queryBus as never, repository, competitionTypeRegistry);
