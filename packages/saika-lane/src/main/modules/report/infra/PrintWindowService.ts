@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 import { join } from 'path';
 
+import { protectWindow } from '@sasakiuri/saika-platform/window';
 import { app, BrowserWindow } from 'electron';
 
 import type { IPrintWindowOpener } from '@/main/modules/report/domain/IPrintWindowOpener';
-import { protectWindow } from '@/main/shared-infra/window/protectWindow';
 import { DomainError } from '@/shared/errors/DomainError';
 import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 import { errorMessage } from '@/shared/errors/errorMessage';

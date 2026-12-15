@@ -8,8 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./preload": "./src/preload.ts",
-    "./main": "./src/main.ts",
-    "./publication-window": "./src/publicationWindow.ts"
+    "./main": "./src/main.ts"
   },
   "scripts": {
     "build": "tsc --noEmit",

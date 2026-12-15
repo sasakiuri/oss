@@ -5,6 +5,7 @@ import { rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 
+import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
 import {
   parseVistaSourcePath,
   VistaSnapshotSchema,
@@ -23,7 +24,6 @@ import type { ICompetitionInterruptionControl } from '@/main/modules/competition
 import type { ICompetitionShootOffControl } from '@/main/modules/competition-shoot-off';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import { readMirroredLaneNumber } from '@/main/modules/settings/application/MirroredSettings';
-import { SerialQueue } from '@/main/shared-infra/operations/SerialQueue';
 import { errorMessage } from '@/shared/errors/errorMessage';
 import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 

@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 
+import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
 import { VISTA_PROTOCOL_VERSION, type VistaIdentity, type VistaNode } from '@sasakiuri/saika-protocol/Vista';
 import { discoverVistaNodes } from '@sasakiuri/saika-protocol/vista-node';
 
@@ -22,7 +23,6 @@ import { DocumentSchema, messageOf, newDocument, withoutController } from './doc
 import { LocalScreens } from './LocalScreens';
 import { PeerController } from './PeerController';
 import { assertSelectable, resumableSubjects, resumesWithoutLocalData, selectsAny } from './selectionPolicy';
-import { SerialQueue } from './SerialQueue';
 import { SourceAcquisition } from './SourceAcquisition';
 
 /** Composition of source acquisition, durable display state and authenticated peer control. */

@@ -14,4 +14,9 @@ export class SerialQueue {
     );
     return result;
   }
+
+  /** Waits for work submitted so far, including operations that failed. */
+  settled(): Promise<void> {
+    return this.tail;
+  }
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { join } from 'node:path';
 
+import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
 import { VISTA_PROTOCOL_VERSION, type VistaIdentity } from '@sasakiuri/saika-protocol/Vista';
 import {
   createVistaHost,
@@ -13,7 +14,6 @@ import {
 import type { ModuleDefinition } from '@/main/composition/ModuleDefinition';
 import { readMirroredLaneNumber } from '@/main/modules/settings/application/MirroredSettings';
 import { laneClockEpoch } from '@/main/shared-infra/clockEpoch';
-import { SerialQueue } from '@/main/shared-infra/operations/SerialQueue';
 import { errorMessage } from '@/shared/errors/errorMessage';
 import { vistaContract } from '@/shared/ipc/contracts/vista.contract';
 

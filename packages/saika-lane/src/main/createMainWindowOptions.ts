@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
+import { protectWindow } from '@sasakiuri/saika-platform/window';
 import { BrowserWindow, type BrowserWindowConstructorOptions } from 'electron';
-
-import { protectWindow } from '@/main/shared-infra/window/protectWindow';
 
 export interface CreateMainWindowOptionsParams {
   isPackaged: boolean;

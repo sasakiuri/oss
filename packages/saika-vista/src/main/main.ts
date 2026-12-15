@@ -2,7 +2,8 @@
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { openPublicationWindow } from '@sasakiuri/saika-ipc/publication-window';
+import { openPublicationWindow } from '@sasakiuri/saika-platform/publication-window';
+import { protectWindow } from '@sasakiuri/saika-platform/window';
 import { app, BrowserWindow, dialog, nativeTheme, powerMonitor, screen } from 'electron';
 
 import { VISTA_CHANNEL } from '../shared/ipcChannels';
@@ -10,7 +11,6 @@ import { VISTA_CHANNEL } from '../shared/ipcChannels';
 import { registerIpcHandlers } from './ipcHandlers';
 import { setLoginStart } from './loginStart';
 import { OutputWindows } from './OutputWindows';
-import { protectWindow } from './protectWindow';
 import { rendererLoader } from './rendererLoader';
 import { createUpdater, type ShutdownState } from './updates';
 import { VistaApplication } from './VistaApplication';

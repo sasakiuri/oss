@@ -15,6 +15,7 @@ and coordinates Lane instances. Vista displays their data on audience monitors.
 | `saika-docs`     | Japanese manuals and the Next.js documentation site           |
 | `saika-protocol` | Shared message schemas, MQTT topics, and Vista transport      |
 | `saika-ipc`      | IPC contract definitions shared by Lane and Director          |
+| `saika-platform` | Main-process parts shared by Lane, Director and Vista         |
 | `saika-rules`    | Versioned competition definitions and validation              |
 | `saika-updater`  | Update downloads, installation, and restart coordination      |
 | `*-config`       | Shared lint, formatting, TypeScript, and Lighthouse settings  |
@@ -302,8 +303,8 @@ describe the pending 100-lane, 12-hour hardware validation.
 
 Desktop renderer windows disable Node integration and use context isolation and
 sandboxed preload scripts. Every window denies new windows and navigation away
-from its page; Lane and Vista windows also refuse webviews and permission
-requests. Renderer code accesses local services through the declared IPC bridge.
+from its page. Lane and Vista apply `protectWindow` from `saika-platform`, which
+also refuses webviews and permission requests. Renderer code accesses local services through the declared IPC bridge.
 
 Lane's domain errors carry a code, message, severity, and metadata.
 `ErrorCatalog` creates errors from shared definitions. `toIpcError` from
