@@ -3,15 +3,12 @@ import type {
   FinalOperationRunDto,
   FinalOperationScriptStepDto,
 } from '@/shared/ipc/contracts';
-import type { FinalScriptStepExecutionResultDto } from '@/shared/ipc/contracts';
-import { ok } from '../../../../../helpers/renderer/serviceResponses';
 
 export const COMPETITION_ID = '11111111-1111-4111-8111-111111111111';
 export const RUN_ID = '44444444-4444-4444-8444-444444444444';
 export const EVENT_ID = '55555555-5555-4555-8555-555555555555';
 export const CONFIRMATION_ID = '66666666-6666-4666-8666-666666666666';
 export const COMMAND_ID = '77777777-7777-4777-8777-777777777777';
-export const CUE_ID = '88888888-8888-4888-8888-888888888888';
 export const LANE_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 export const LANE_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 export const LANE_C = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
@@ -176,21 +173,4 @@ export function laneSnapshot(
     lastCompetitionShot: null,
     lastSeenAt: '2026-11-16T01:00:00.000Z',
   };
-}
-
-export function executed(overrides: Partial<FinalScriptStepExecutionResultDto> = {}) {
-  return ok<FinalScriptStepExecutionResultDto>({
-    success: true,
-    cueId: CUE_ID,
-    cuePublished: true,
-    command: {
-      commandId: COMMAND_ID,
-      action: 'start-match',
-      success: true,
-      lanes: [{ laneId: LANE_A, status: 'done' }],
-    },
-    declarationId: null,
-    statement: 'Lane cue published',
-    ...overrides,
-  });
 }

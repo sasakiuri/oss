@@ -1,26 +1,12 @@
 // SPDX-License-Identifier: MIT
+import type { FinalScriptStepTransportInput } from '@/main/modules/final-operations';
 import type { FinalOperationScriptStepDto } from '@/shared/ipc/contracts';
 import type { CompetitionCuePayload } from '@sasakiuri/saika-protocol/CompetitionCue';
 
 import type { CommandExecutionResult } from './DirectorMqttTypes';
 
-export interface FinalScriptStepExecutionInput {
-  readonly competitionId: string;
-  readonly runId: string;
-  readonly confirmationEntryId: string;
-  readonly branch: 'MAIN' | 'SHOOT_OFF';
-  readonly iteration: number;
-  readonly step: FinalOperationScriptStepDto;
-  readonly eligibleLaneIds: readonly string[];
-  readonly acknowledgedRequirementIds: readonly string[];
-  readonly declaration: {
-    readonly eventId: string;
-    readonly finalProtestsResolved: true;
-    readonly resultProcessConfirmed: true;
-    readonly statement: string;
-    readonly officialName: string;
-  } | null;
-}
+/** A confirmed Final script step, as the run ledger hands it to the MQTT transport. */
+export type FinalScriptStepExecutionInput = FinalScriptStepTransportInput;
 
 export interface FinalScriptStepExecutionPort {
   publishCue(cue: CompetitionCuePayload): Promise<void>;

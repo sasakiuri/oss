@@ -8,7 +8,6 @@ import { finalOperationsService, mqttService } from '@/renderer/services';
 import { RULE_PACK_TARGET_RESET_REQUIREMENT_ID } from '@/shared/competitionTypes';
 import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
 import {
-  COMMAND_ID,
   COMPETITION_ID,
   CONFIRMATION_ID,
   EVENT_ID,
@@ -17,7 +16,6 @@ import {
   LANE_C,
   LANE_D,
   RUN_ID,
-  executed,
   executionAttempt,
   finalRun,
   laneSnapshot,
@@ -28,8 +26,8 @@ import {
 vi.mock('@/renderer/services', async () =>
   (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
 );
-const { getByCompetition, create, confirmStep, recordExecution, skipStep, abort } = vi.mocked(finalOperationsService);
-const { executeFinalScriptStep, clearFinalCue } = vi.mocked(mqttService);
+const { getByCompetition, create, confirmStep, executeStep, skipStep, abort } = vi.mocked(finalOperationsService);
+const { clearFinalCue } = vi.mocked(mqttService);
 
 const ABORT_CONFIRMATION =
   'Abort this Final command run and clear its Lane cue? This does not issue STOP. Confirm the range is stopped or otherwise safe first. The command history will be kept.';
@@ -212,11 +210,10 @@ describe('FinalOperationPanel create', () => {
 });
 
 describe('FinalOperationPanel confirm and execute', () => {
-  it('confirms, executes and records the current step', async () => {
+  it('confirms the current step and has main execute and record it', async () => {
     getByCompetition.mockResolvedValue(ok(finalRun(stepProjection(loadStep))));
     confirmStep.mockResolvedValue(ok(finalRun(awaitingExecution())));
-    executeFinalScriptStep.mockResolvedValue(executed());
-    recordExecution.mockResolvedValue(ok(nextRun()));
+    executeStep.mockResolvedValue(ok(nextRun()));
     renderPanel();
     await screen.findByText('LOAD');
     type('Confirmation / exception note', '  Targets checked  ');
@@ -231,21 +228,9 @@ describe('FinalOperationPanel confirm and execute', () => {
       statement: 'Targets checked',
       officialName: 'Jury Chair',
     });
-    expect(executeFinalScriptStep).toHaveBeenCalledWith({
-      competitionId: COMPETITION_ID,
+    expect(executeStep).toHaveBeenCalledWith({
       runId: RUN_ID,
       confirmationEntryId: CONFIRMATION_ID,
-      branch: 'MAIN',
-      iteration: 0,
-      step: loadStep,
-      eligibleLaneIds: [LANE_A, LANE_B],
-    });
-    expect(recordExecution).toHaveBeenCalledWith({
-      runId: RUN_ID,
-      confirmationEntryId: CONFIRMATION_ID,
-      status: 'DONE',
-      commandId: COMMAND_ID,
-      statement: 'Lane cue published',
       officialName: 'Jury Chair',
     });
     expect(screen.getByLabelText('Confirmation / exception note')).toHaveValue('');
@@ -261,98 +246,39 @@ describe('FinalOperationPanel confirm and execute', () => {
 
     expect(await screen.findByText('The step was already confirmed')).toHaveAttribute('class', ERROR_BANNER_CLASS);
     expect(confirmStep).toHaveBeenCalledWith({ runId: RUN_ID, stepId: 'load-match', officialName: 'Jury Chair' });
-    expect(executeFinalScriptStep).not.toHaveBeenCalled();
+    expect(executeStep).not.toHaveBeenCalled();
   });
 
-  it.each([
-    {
-      name: 'every failed Lane timed out',
-      status: 'TIMEOUT',
-      result: {
-        success: false,
-        command: {
-          commandId: COMMAND_ID,
-          action: 'start-match' as const,
-          success: false,
-          lanes: [
-            { laneId: LANE_A, status: 'done' as const },
-            { laneId: LANE_B, status: 'timeout' as const },
-          ],
-        },
-      },
-      commandId: { commandId: COMMAND_ID },
-    },
-    {
-      name: 'a failed Lane did not time out',
-      status: 'ERROR',
-      result: {
-        success: false,
-        command: {
-          commandId: COMMAND_ID,
-          action: 'start-match' as const,
-          success: false,
-          lanes: [
-            { laneId: LANE_A, status: 'timeout' as const },
-            { laneId: LANE_B, status: 'error' as const },
-          ],
-        },
-      },
-      commandId: { commandId: COMMAND_ID },
-    },
-    { name: 'no Lane command failed', status: 'TIMEOUT', result: { success: false, command: null }, commandId: {} },
-    { name: 'the execution succeeded', status: 'DONE', result: { success: true, command: null }, commandId: {} },
-  ])('records $status when $name', async ({ status, result, commandId }) => {
-    getByCompetition.mockResolvedValue(ok(finalRun(awaitingExecution())));
-    executeFinalScriptStep.mockResolvedValue(executed({ ...result, statement: 'Lane outcome' }));
-    recordExecution.mockResolvedValue(ok(nextRun()));
-    renderPanel();
-    await screen.findByText('LOAD');
-
-    click('Retry execution');
-
-    await screen.findByText('START');
-    expect(confirmStep).not.toHaveBeenCalled();
-    expect(recordExecution).toHaveBeenCalledWith({
-      runId: RUN_ID,
-      confirmationEntryId: CONFIRMATION_ID,
-      status,
-      ...commandId,
-      statement: 'Lane outcome',
-      officialName: 'Jury Chair',
-    });
-  });
-
-  it('retries execution without Lane IDs when the confirmation has none', async () => {
+  it('retries the execution of an existing confirmation', async () => {
     getByCompetition.mockResolvedValue(
       ok(
         finalRun(awaitingExecution(loadStep, { eligibleLaneIds: [], executionAttempts: [executionAttempt('ERROR')] })),
       ),
     );
-    executeFinalScriptStep.mockResolvedValue(executed());
-    recordExecution.mockResolvedValue(ok(nextRun()));
+    executeStep.mockResolvedValue(ok(nextRun()));
     renderPanel();
     await screen.findByText('Previous attempt: ERROR · retry uses the same confirmation.');
 
     click('Retry execution');
 
     await screen.findByText('START');
-    expect(executeFinalScriptStep).toHaveBeenCalledWith({
-      competitionId: COMPETITION_ID,
+    expect(confirmStep).not.toHaveBeenCalled();
+    expect(executeStep).toHaveBeenCalledWith({
       runId: RUN_ID,
       confirmationEntryId: CONFIRMATION_ID,
-      branch: 'MAIN',
-      iteration: 0,
-      step: loadStep,
+      officialName: 'Jury Chair',
     });
   });
 
-  it('records a failed Lane execution, applies the recorded run and shows the failure', async () => {
+  it('shows a failed execution with the attempt main recorded and keeps the note', async () => {
     getByCompetition.mockResolvedValue(ok(finalRun(stepProjection(loadStep))));
     confirmStep.mockResolvedValue(ok(finalRun(awaitingExecution())));
-    executeFinalScriptStep.mockResolvedValue(fail('Lane broker is offline'));
-    recordExecution.mockResolvedValue(
-      ok(finalRun(awaitingExecution(loadStep, { executionAttempts: [executionAttempt('ERROR')] }))),
-    );
+    executeStep.mockImplementation(async () => {
+      getByCompetition.mockResolvedValue(
+        ok(finalRun(awaitingExecution(loadStep, { executionAttempts: [executionAttempt('ERROR')] }))),
+      );
+      return fail('Lane broker is offline');
+    });
     renderPanel();
     await screen.findByText('LOAD');
     type('Confirmation / exception note', 'Targets checked');
@@ -360,43 +286,9 @@ describe('FinalOperationPanel confirm and execute', () => {
     click('Confirm and execute');
 
     expect(await screen.findByText('Lane broker is offline')).toHaveAttribute('class', ERROR_BANNER_CLASS);
-    expect(recordExecution).toHaveBeenCalledWith({
-      runId: RUN_ID,
-      confirmationEntryId: CONFIRMATION_ID,
-      status: 'ERROR',
-      statement: 'Lane broker is offline',
-      officialName: 'Jury Chair',
-    });
+    expect(await screen.findByText('Previous attempt: ERROR · retry uses the same confirmation.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Retry execution' })).toBeEnabled();
-    expect(screen.getByText('Previous attempt: ERROR · retry uses the same confirmation.')).toBeInTheDocument();
     expect(screen.getByLabelText('Confirmation / exception note')).toHaveValue('Targets checked');
-  });
-
-  it('shows the record failure instead of a failed Lane execution', async () => {
-    getByCompetition.mockResolvedValue(ok(finalRun(awaitingExecution())));
-    executeFinalScriptStep.mockResolvedValue(fail('Lane broker is offline'));
-    recordExecution.mockResolvedValue(fail('The run is closed'));
-    renderPanel();
-    await screen.findByText('LOAD');
-
-    click('Retry execution');
-
-    expect(await screen.findByText('The run is closed')).toBeInTheDocument();
-    expect(screen.queryByText('Lane broker is offline')).not.toBeInTheDocument();
-  });
-
-  it('shows a record failure after a successful execution and keeps the note', async () => {
-    getByCompetition.mockResolvedValue(ok(finalRun(awaitingExecution())));
-    executeFinalScriptStep.mockResolvedValue(executed());
-    recordExecution.mockResolvedValue(fail('The confirmation is stale'));
-    renderPanel();
-    await screen.findByText('LOAD');
-    type('Confirmation / exception note', 'Retry after broker restart');
-
-    click('Retry execution');
-
-    expect(await screen.findByText('The confirmation is stale')).toBeInTheDocument();
-    expect(screen.getByLabelText('Confirmation / exception note')).toHaveValue('Retry after broker restart');
   });
 
   it('applies a confirmed run whose step is not awaiting execution and reports it', async () => {
@@ -412,7 +304,7 @@ describe('FinalOperationPanel confirm and execute', () => {
       ERROR_BANNER_CLASS,
     );
     expect(screen.getByText('Next check')).toBeInTheDocument();
-    expect(executeFinalScriptStep).not.toHaveBeenCalled();
+    expect(executeStep).not.toHaveBeenCalled();
   });
 
   it('refuses RESULTS ARE FINAL when the confirmation reaches the declaration without its confirmations', async () => {
@@ -427,7 +319,7 @@ describe('FinalOperationPanel confirm and execute', () => {
     expect(
       await screen.findByText('RESULTS ARE FINAL requires an event and both explicit confirmations'),
     ).toBeInTheDocument();
-    expect(executeFinalScriptStep).not.toHaveBeenCalled();
+    expect(executeStep).not.toHaveBeenCalled();
   });
 });
 
@@ -457,8 +349,7 @@ describe('FinalOperationPanel RESULTS ARE FINAL', () => {
     const repeated = scriptStep({ ...declaration, id: 'declare-again', text: 'RESULTS ARE FINAL (repeat)' });
     getByCompetition.mockResolvedValue(ok(finalRun(stepProjection(declaration))));
     confirmStep.mockResolvedValue(ok(finalRun(awaitingExecution(declaration, { eligibleLaneIds: [] }))));
-    executeFinalScriptStep.mockResolvedValue(executed({ command: null, declarationId: CONFIRMATION_ID }));
-    recordExecution.mockResolvedValue(ok(finalRun(stepProjection(repeated))));
+    executeStep.mockResolvedValue(ok(finalRun(stepProjection(repeated))));
     renderPanel({ eventId: EVENT_ID });
     await screen.findByText('RESULTS ARE FINAL');
     expect(
@@ -471,14 +362,11 @@ describe('FinalOperationPanel RESULTS ARE FINAL', () => {
     click('Confirm and execute');
 
     expect(await screen.findByText('RESULTS ARE FINAL (repeat)')).toBeInTheDocument();
-    expect(executeFinalScriptStep).toHaveBeenCalledWith({
-      competitionId: COMPETITION_ID,
+    expect(executeStep).toHaveBeenCalledWith({
       runId: RUN_ID,
       confirmationEntryId: CONFIRMATION_ID,
-      branch: 'MAIN',
-      iteration: 0,
-      step: declaration,
       declarationConfirmation: { finalProtestsResolved: true, resultProcessConfirmed: true },
+      officialName: 'Jury Chair',
     });
     expect(screen.getByLabelText(protestsLabel)).not.toBeChecked();
     expect(screen.getByLabelText(resultsLabel)).not.toBeChecked();
@@ -513,16 +401,15 @@ describe('FinalOperationPanel phase start requirements', () => {
   it('sends the acknowledged requirements with the execution', async () => {
     getByCompetition.mockResolvedValue(ok(finalRun(stepProjection(openMatch))));
     confirmStep.mockResolvedValue(ok(finalRun(awaitingExecution(openMatch, { eligibleLaneIds: [] }))));
-    executeFinalScriptStep.mockResolvedValue(executed());
-    recordExecution.mockResolvedValue(ok(nextRun()));
+    executeStep.mockResolvedValue(ok(nextRun()));
     renderPanel({ competitionTypeId: 'AR60_FINAL', phase: 'SIGHTING_COMPLETE' });
     await screen.findByText('START');
 
     click('Confirm and execute');
     await answerConfirm(true);
 
-    await waitFor(() => expect(recordExecution).toHaveBeenCalled());
-    expect(executeFinalScriptStep).toHaveBeenCalledWith(
+    await waitFor(() => expect(executeStep).toHaveBeenCalled());
+    expect(executeStep).toHaveBeenCalledWith(
       expect.objectContaining({ acknowledgedRequirementIds: [RULE_PACK_TARGET_RESET_REQUIREMENT_ID] }),
     );
   });

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { RetireFinalistTransportToken } from '@/main/modules/final-control';
+import { ExecuteFinalScriptStepToken } from '@/main/modules/final-operations';
 import { FinalFiringContextToken, FinalFiringTransportToken } from '@/main/modules/final-recovery-firing';
 import {
   ApplyQualificationRecoverySettlementTransportToken,
@@ -19,35 +20,38 @@ import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 import type { RuntimeOperationGate } from '@/main/shared-infra/operations/RuntimeOperationGate';
 
 import type { CompetitionDefinitionPreconditions } from './CompetitionDefinitionPreconditions';
+import { createFinalScriptStepPort, type FinalScriptStepPortDependencies } from './createFinalScriptStepPort';
 import type { DirectorMqttService } from './DirectorMqttService';
+import { executeFinalScriptStep } from './FinalScriptStepExecutor';
 
-interface Dependencies {
+interface Dependencies extends Omit<FinalScriptStepPortDependencies, 'mqttService' | 'preconditions'> {
   readonly commandBus: Pick<CommandBus, 'register'>;
   readonly queryBus: Pick<QueryBus, 'register'>;
-  readonly mqttService: Pick<
-    DirectorMqttService,
-    | 'getFinalFiringContext'
-    | 'executeFinalFiring'
-    | 'retireFinalist'
-    | 'transferReserveLane'
-    | 'pauseLaneTimer'
-    | 'resumeLaneTimer'
-    | 'resumeLaneMatch'
-    | 'pauseRangeTimers'
-    | 'resumeRangeTimers'
-    | 'resumeRangeMatch'
-    | 'startQualificationRecovery'
-    | 'cancelQualificationRecovery'
-    | 'applyQualificationRecovery'
-    | 'settleQualificationRecovery'
-  >;
+  readonly mqttService: FinalScriptStepPortDependencies['mqttService'] &
+    Pick<
+      DirectorMqttService,
+      | 'getFinalFiringContext'
+      | 'executeFinalFiring'
+      | 'retireFinalist'
+      | 'transferReserveLane'
+      | 'pauseLaneTimer'
+      | 'resumeLaneTimer'
+      | 'resumeLaneMatch'
+      | 'pauseRangeTimers'
+      | 'resumeRangeTimers'
+      | 'resumeRangeMatch'
+      | 'startQualificationRecovery'
+      | 'cancelQualificationRecovery'
+      | 'applyQualificationRecovery'
+      | 'settleQualificationRecovery'
+    >;
   readonly runControl: RuntimeOperationGate['runControl'];
-  readonly preconditions: Pick<CompetitionDefinitionPreconditions, 'assertQualificationRecoveryPosition'>;
+  readonly preconditions: CompetitionDefinitionPreconditions;
 }
 
 /**
- * Serves the MQTT commands that other modules send through the command bus: Final retirement and firing,
- * reserve Lane transfer, range interruption and Qualification recovery. Each command runs as one control operation, so a broker change
+ * Serves the MQTT commands that other modules send through the command bus: Final script steps, retirement and
+ * firing, reserve Lane transfer, range interruption and Qualification recovery. Each command runs as one control operation, so a broker change
  * waits for it like for an IPC command.
  */
 export function registerMqttTransportCommands({
@@ -56,12 +60,19 @@ export function registerMqttTransportCommands({
   mqttService,
   runControl,
   preconditions,
+  finalResultDeclarationService,
 }: Dependencies): void {
   const registerControl = <Input, Output>(token: CommandToken<Input, Output>, handler: CommandHandler<Input, Output>) =>
     commandBus.register(token, (input) => runControl(() => handler(input)));
 
   queryBus.register(FinalFiringContextToken, async (input) => mqttService.getFinalFiringContext(input));
   registerControl(FinalFiringTransportToken, (input) => mqttService.executeFinalFiring(input));
+  registerControl(ExecuteFinalScriptStepToken, (input) =>
+    executeFinalScriptStep(
+      input,
+      createFinalScriptStepPort(input, { mqttService, preconditions, finalResultDeclarationService }),
+    ),
+  );
   registerControl(RetireFinalistTransportToken, (input) => mqttService.retireFinalist(input));
   registerControl(TransferReserveLaneToken, (input) => mqttService.transferReserveLane(input));
   registerControl(ResumeReserveLaneToken, async (input) => {
