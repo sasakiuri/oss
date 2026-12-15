@@ -305,7 +305,10 @@ describe the pending 100-lane, 12-hour hardware validation.
 Desktop renderer windows disable Node integration and use context isolation and
 sandboxed preload scripts. Every window denies new windows and navigation away
 from its page. Lane and Vista apply `protectWindow` from `saika-platform`, which
-also refuses webviews and permission requests. Renderer code accesses local services through the declared IPC bridge.
+also refuses webviews and permission requests. Renderer code accesses local
+services through the declared IPC bridge. The `electron` preset of
+`@sasakiuri/eslint-config` keeps Node.js builtins and main-process modules out of
+renderer and preload code in all three applications.
 
 Lane and Director write uncaught main-process failures to their log files. Lane
 records them with `recordCrashes` from `saika-platform` and keeps Electron's

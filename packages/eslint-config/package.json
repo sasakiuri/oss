@@ -21,13 +21,15 @@
     ".": "./index.js",
     "./vitest": "./vitest.js",
     "./testing-library": "./testing-library.js",
-    "./next": "./next.js"
+    "./next": "./next.js",
+    "./electron": "./electron.js"
   },
   "files": [
     "index.js",
     "vitest.js",
     "testing-library.js",
     "next.js",
+    "electron.js",
     "README.md",
     "LICENSE"
   ],

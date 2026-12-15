@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: MIT
 import eslintConfig from '@sasakiuri/eslint-config';
+import {
+  preloadRestrictedImports,
+  rendererRestrictedImports,
+  restrictImports,
+} from '@sasakiuri/eslint-config/electron';
 import testingLibrary from '@sasakiuri/eslint-config/testing-library';
 import vitest from '@sasakiuri/eslint-config/vitest';
 
@@ -25,4 +30,10 @@ export default [
       ],
     },
   },
+  // Renderers and the sandboxed preload script cannot load Node.js or main-process modules.
+  {
+    files: ['src/renderer/**/*.{ts,tsx}'],
+    rules: { 'no-restricted-imports': restrictImports(rendererRestrictedImports) },
+  },
+  { files: ['src/preload/**/*.ts'], rules: { 'no-restricted-imports': restrictImports(preloadRestrictedImports) } },
 ];
