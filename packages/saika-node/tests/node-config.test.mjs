@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: MIT
+// @ts-check
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import test from 'node:test';
+
+import { readNodeConfig } from '../src/node-config.mjs';
+
+import { certificates } from './support/certificates.mjs';
+import { testDirectory } from './support/work-dir.mjs';
+
+function office(t) {
+  const dir = testDirectory(t, 'config');
+  certificates(dir);
+  const file = join(dir, 'node.json');
+  const base = {
+    workspaceId: randomUUID(),
+    meetId: randomUUID(),
+    profileId: randomUUID(),
+    mode: 'ACTIVE',
+    host: '127.0.0.1',
+    port: 0,
+    blobQuotaBytes: 4096,
+    uploadLifetimeMs: 600000,
+    ca: 'ca.pem',
+    key: 'server.key',
+    cert: 'server.pem',
+    database: 'ledger.sqlite',
+    grants: 'grants.json',
+  };
+  /** @param {object} [changes] */
+  const read = (changes = {}) => {
+    writeFileSync(file, JSON.stringify({ ...base, ...changes }));
+    return readNodeConfig(file);
+  };
+  return { dir, file, base, read };
+}
+
+test('a service configuration resolves its local files and reads the TLS material', (t) => {
+  const { dir, read } = office(t);
+  const { config, tls } = read({
+    authorityApprovals: 'approvals.json',
+    meetCloseout: { archiveDirectory: 'archive', statementFile: 'statement.json', custodianPublicKeyFile: 'k.pem' },
+  });
+  assert.ok(Object.isFrozen(config));
+  assert.equal(config.database, join(dir, 'ledger.sqlite'));
+  assert.equal(config.grants, join(dir, 'grants.json'));
+  assert.equal(config.authorityApprovals, join(dir, 'approvals.json'));
+  assert.deepEqual(config.meetCloseout, {
+    archiveDirectory: join(dir, 'archive'),
+    statementFile: join(dir, 'statement.json'),
+    custodianPublicKeyFile: join(dir, 'k.pem'),
+    originalFiles: [],
+  });
+  assert.deepEqual(tls.cert, readFileSync(join(dir, 'server.pem')));
+  assert.deepEqual(tls.key, readFileSync(join(dir, 'server.key')));
+  assert.deepEqual(tls.ca, readFileSync(join(dir, 'ca.pem')));
+  // Read-only modes leave the meet closeout files unresolved; they are not used there.
+  const closeout = { archiveDirectory: 'archive', statementFile: 's.json', custodianPublicKeyFile: 'k.pem' };
+  assert.deepEqual(read({ mode: 'REPLAY', meetCloseout: closeout }).config.meetCloseout, closeout);
+});
+
+test('a personal profile is returned as read for its own checks', (t) => {
+  const { read } = office(t);
+  const { config, tls } = read({ profile: 'solo', workspaceId: 'not checked here' });
+  assert.equal(config.workspaceId, 'not checked here');
+  assert.equal(tls, undefined);
+});
+
+test('a service configuration is refused with the reason an operator can act on', (t) => {
+  const { dir, file, read } = office(t);
+  assert.throws(
+    () => readNodeConfig(join(dir, 'missing.json')),
+    /Configuration file is missing: .*archive\.mjs create/s,
+  );
+  writeFileSync(file, '{');
+  assert.throws(() => readNodeConfig(file), SyntaxError);
+  for (const [changes, message] of [
+    [{ plugins: ['paper-index'] }, /External plugins are disabled/],
+    [{ plugins: [], profile: 'solo', workspaceId: 'x' }, null],
+    [{ profileId: 'x' }, /Invalid Id/],
+    [{ nodeId: randomUUID() }, /Invalid Id/],
+    [{ mode: 'PASSIVE' }, /Invalid mode/],
+    [{ port: 65536 }, /Specify a listening host and port/],
+    [{ host: '' }, /Specify a listening host and port/],
+    [{ blobQuotaBytes: 0 }, /Specify a positive storage quota and a valid upload lifetime/],
+    [{ uploadLifetimeMs: 1e16 }, /Specify a positive storage quota and a valid upload lifetime/],
+    [{ cert: 'missing.pem' }, /TLS certificate is unavailable[\s\S]*archive\.mjs create/],
+    [{ database: '' }, /Missing database/],
+    [{ grants: undefined }, /Missing grants/],
+    [{ meetCloseout: { archiveDirectory: ' ' } }, /Specify the local meet closeout files/],
+    [{ directorPublicationSource: { meetId: randomUUID() } }, /Register the Director publication source/],
+  ]) {
+    if (message === null) assert.doesNotThrow(() => read(changes));
+    else assert.throws(() => read(changes), message, JSON.stringify(changes));
+  }
+});
