@@ -4,7 +4,7 @@ import {
   GetFiringPointAssignmentsByRelayToken,
   ParticipantId,
 } from '@/main/modules/championship';
-import type { IFinalControlRepository } from '@/main/modules/final-control';
+import { isEffectiveElimination, type IFinalControlRepository } from '@/main/modules/final-control';
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
 import { FinalResult } from '../../domain/FinalResult';
@@ -43,9 +43,7 @@ export class PublishMqttFinalResultsHandler {
       );
     }
 
-    const decisions = this.finalControl
-      .findByCompetition(command.competitionId)
-      .filter((decision) => !decision.voided && decision.commandCompleted);
+    const decisions = this.finalControl.findByCompetition(command.competitionId).filter(isEffectiveElimination);
     const participantCount = command.lanes.length;
     const rankDecision = new Map(decisions.map((decision) => [decision.rank, decision]));
     for (let rank = participantCount; rank >= 2; rank -= 1) {
