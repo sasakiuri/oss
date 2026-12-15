@@ -175,7 +175,9 @@ export type FinalResultDeclarationDto = z.infer<typeof FinalResultDeclarationDto
 export type FinalResultDeclarationStatusDto = z.infer<typeof FinalResultDeclarationStatusDtoSchema>;
 export type DeclareFinalResultsPayload = z.infer<typeof DeclareFinalResultsInputSchema>;
 
+// Only a Qualification result list is published; a Final is declared (declareFinal).
 const PublishOfficialResultsInputSchema = eventScopeInput.extend({
+  resultScope: z.literal('QUALIFICATION'),
   officialName: officialNameSchema,
   expectedPublicationRevision: wireCounter,
   commandId: uuidSchema.optional(),

@@ -233,6 +233,9 @@ export class ResultPublicationService {
     kind: 'PRELIMINARY' | 'OFFICIAL',
     record: (command: PublicationCommandIdentity) => Promise<ResultPublicationView>,
   ): Promise<ResultPublicationView> {
+    if ((input.resultScope as ResultScope) !== 'QUALIFICATION') {
+      throw new Error('A Final result list is declared, not published; use RESULTS ARE FINAL');
+    }
     const posting = kind === 'PRELIMINARY' && 'posting' in input ? input.posting : null;
     const digest = sha256Json([
       kind,

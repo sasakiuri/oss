@@ -78,6 +78,16 @@ describe('ResultPublicationService', () => {
     service = new ResultPublicationService(repository, readinessPort, policyPort, manualSigning(), clock);
   });
 
+  it.each(['publishPreliminary', 'publishOfficial'] as const)(
+    'refuses to %s a Final result list, which is declared instead',
+    async (operation) => {
+      readiness = { ...readiness, approvalId: 'approval', approvalSnapshotRevision: REVISION, verificationIssues: [] };
+      const input = { ...confirmedPosting, resultScope: 'FINAL' } as unknown as typeof confirmedPosting;
+      await expect(service[operation](input)).rejects.toThrow('A Final result list is declared, not published');
+      expect(repository.entries).toEqual([]);
+    },
+  );
+
   it('rechecks profile eligibility after loading posting rules and preserves the recorded edition', async () => {
     const notice = await service.publishPreliminary(confirmedPosting);
     const issue = 'Reference results only for the unverified profile';
