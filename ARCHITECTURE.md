@@ -331,7 +331,10 @@ read), `RecordClaimService`, `ResultsBookEditionService` (generation, signing, P
 proof, certification and export) and `ResultsBookDistributionRegister` (withdrawals,
 awards, transfer events and correction notices, whose order rules are domain
 functions). The IPC module answers each command with the workspace that
-`ResultsBookWorkspace` composes.
+`ResultsBookWorkspace` composes. `ResultsBookSource` reads the championship, its events
+and entries, the Start List schedule and each event's result rows through readers of the
+championship, start-lists and results modules; the award review asks score-corrections
+and adjudication-cases for the corrections and roster requests it lists.
 
 ## Vista Display Data
 
@@ -350,7 +353,8 @@ Director's `DirectorVistaSource` answers the catalog and snapshot reads.
 reading the saved subjects once per update, and archives a run before an
 acknowledged reset. `VistaSnapshotAssembler` builds a subject's snapshot from the
 result board and the official result projections with `VistaSnapshotProjector`.
-Completed reserve transfers are read from the reserve transfer module.
+Completed reserve transfers, an event's result rows and its event and participant
+records are read through readers of the modules that own them.
 
 Each display PC saves its screen configuration and snapshots. One operator PC
 manages the local and paired displays. Settings, data synchronization, and rendering
