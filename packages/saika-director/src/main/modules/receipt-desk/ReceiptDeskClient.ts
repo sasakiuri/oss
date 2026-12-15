@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import type * as v3 from '@sasakiuri/saika-protocol/v3';
 import type {
   RecordCaseReceiptCommand,
   RecordAppealReceiptCommand,
@@ -7,6 +8,7 @@ import type {
 import { readClerkAttribution } from '@sasakiuri/saika-protocol/v3/clerk-attribution';
 import { z } from 'zod';
 import { filedRosterRuling } from '@/shared/ipc/contracts/teamRosterRequest.schema';
+import { readsWire, wireCounter, wireDigest } from '@/shared/ipc/contracts/wire.schema';
 import {
   deskReceipt,
   originalReceipt,
@@ -26,14 +28,17 @@ const resource = resourceRef('cases', 'ProcedureCase');
 const ledgerRef = resourceRef('ledger-outcomes', 'LedgerOutcome');
 const page = z.object({ items: z.array(resource).max(8), next: receiptDeskId.nullable() });
 const ledgerPage = page.extend({ items: z.array(ledgerRef).max(8) });
-const ledgerOutcome = z.object({
-  resourceId: receiptDeskId,
-  resourceKind: z.string(),
-  revision: deskReceipt.shape.caseRevision,
-  recordDigest: z.string().regex(/^sha256:[0-9a-f]{64}$/),
-  state: z.string(),
-  relatedRefs: z.array(resource),
-});
+/** The receipt desk follows ledger outcomes that relate to cases only. */
+const ledgerOutcome = readsWire<v3.LedgerOutcome, 'relatedRefs'>()(
+  z.object({
+    resourceId: receiptDeskId,
+    resourceKind: z.string(),
+    revision: wireCounter,
+    recordDigest: wireDigest,
+    state: z.string(),
+    relatedRefs: z.array(resource),
+  }),
+);
 const acknowledgement = z.object({
   commandId: receiptDeskId,
   targetId: receiptDeskId,

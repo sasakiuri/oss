@@ -3,7 +3,7 @@ import type { PublicationStatus } from '@sasakiuri/saika-protocol/v3';
 
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 import { officialSigningEvidenceSchema, officialSigningRequestFields } from './officialSigning.schema';
-import { counterSchema } from './counter.schema';
+import { wireCounter } from './wire.schema';
 import { awardReview, awardReviewInput } from './bookAwardReview.schema';
 import { resultScopeSchema } from './resultScope.schema';
 
@@ -93,7 +93,7 @@ const signature = signer.extend({
 const exportFormat = z.enum(['JSON', 'HTML', 'PDF']);
 const publicationStatus = z.object({
   publicationId: uuid,
-  statusRevision: counterSchema,
+  statusRevision: wireCounter,
   currentStatus: z.enum(['CURRENT', 'REVIEW_REQUIRED', 'SUPERSEDED', 'WITHDRAWN']),
   confirmedAt: z.string().datetime(),
   headPublicationId: uuid.nullable(),
@@ -149,7 +149,7 @@ const recordTransfer = transferFacts.extend({
 });
 const transferEvent = transferFacts.extend({
   publicationStatus: publicationStatus.shape.currentStatus,
-  statusRevision: counterSchema,
+  statusRevision: wireCounter,
   headPublicationId: uuid.nullable(),
   recordedBy: z.string().min(1),
   recorderActorId: uuid.nullable(),

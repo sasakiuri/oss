@@ -1,16 +1,25 @@
 // SPDX-License-Identifier: MIT
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
+import type * as v3 from '@sasakiuri/saika-protocol/v3';
 import { z } from 'zod';
-import { acceptedCaseWithdrawal, deskReceipt, receiptDeskContext, receiptDeskId as id } from './receiptDesk.contract';
+import { acceptedCaseWithdrawal, deskReceipt, receiptDeskContext } from './receiptDesk.contract';
 import { procedureRequest, procedureView } from './caseProcedure';
+import {
+  readsWire,
+  wireCounter as revision,
+  wireDigest as digest,
+  wireEvidenceRefs,
+  wireId as id,
+  wireScope,
+  wireTimestamp,
+  wireValues,
+} from './wire.schema';
 
-const revision = deskReceipt.shape.caseRevision;
-const digest = z.string().regex(/^sha256:[a-f0-9]{64}$/);
-const choice = z.enum(['YES', 'NO', 'ABSTAIN']);
+const choice = z.enum(wireValues<v3.BallotChoice>()(['YES', 'NO', 'ABSTAIN']));
 export const ballotContext = receiptDeskContext.extend({ personId: id });
 const session = z.object({
   context: ballotContext,
-  expiresAt: z.iso.datetime(),
+  expiresAt: wireTimestamp,
   mode: z.enum(['ACTIVE', 'RECOVERY', 'REPLAY']),
 });
 export const ballotPins = z.object({
@@ -22,26 +31,30 @@ export const ballotPins = z.object({
   evidenceCutDigest: digest,
   ballotRevision: revision,
 });
-export const hearingState = ballotPins.extend({
-  closedCutId: id.nullable(),
-  viewer: z.object({
-    personId: id,
-    attendance: z
-      .object({
-        panelRevision: revision,
-        recordedPresent: z.boolean(),
-        recused: z.boolean(),
-        presentCount: z.number().int().min(0).max(32),
-      })
-      .optional(),
-    myBallot: z.object({ ballotId: id, choice }).nullable(),
-    canVote: z.boolean(),
-    canClose: z.boolean(),
-    allowAbstain: z.boolean(),
-    requiresOutstandingReason: z.boolean(),
-    closedBallotIds: z.array(id).max(32),
+export const hearingState = readsWire<v3.Deliberation>()(
+  ballotPins.extend({
+    closedCutId: id.nullable(),
+    viewer: readsWire<v3.BallotViewer>()(
+      z.object({
+        personId: id,
+        attendance: z
+          .object({
+            panelRevision: revision,
+            recordedPresent: z.boolean(),
+            recused: z.boolean(),
+            presentCount: z.number().int().min(0).max(32),
+          })
+          .optional(),
+        myBallot: z.object({ ballotId: id, choice }).nullable(),
+        canVote: z.boolean(),
+        canClose: z.boolean(),
+        allowAbstain: z.boolean(),
+        requiresOutstandingReason: z.boolean(),
+        closedBallotIds: z.array(id).max(32),
+      }),
+    ),
   }),
-});
+);
 const procedureTarget = z.object({
   targetKind: z.literal('PROCEDURE'),
   targetId: id,
@@ -56,103 +69,110 @@ const entryTarget = z.object({
   ownerEpoch: id,
   expectedRevision: revision,
 });
-export const proposalDetails = z.object({
-  proposalId: id,
-  caseId: id,
-  scope: deskReceipt.shape.scope,
-  evidenceCutId: id,
-  evidenceCutDigest: digest,
-  proposalDigest: digest,
-  expectedCaseRevision: revision,
-  findings: z.string(),
-  reasoning: z.string(),
-  publicExtract: z
-    .object({
-      reference: z.string(),
-      outcome: z.string(),
-      reasons: z.string(),
-      reviewInstructions: z.string(),
-    })
-    .optional(),
-  ruleRefs: z.array(z.object({ edition: z.string(), clause: z.string() })),
-  affectedTargets: z.array(z.union([procedureTarget, entryTarget])).min(1),
-  effects: z
-    .array(
-      z.discriminatedUnion('kind', [
-        z.object({
-          effectId: id,
-          kind: z.literal('AUTHORIZE_RECONSIDERATION'),
-          target: procedureTarget.extend({ expectedRevision: revision }),
-          payload: z.object({ decisionId: id, permittedScopeDigest: digest }),
-        }),
-        z.object({
-          effectId: id,
-          kind: z.literal('REFERRAL_ONLY'),
-          target: procedureTarget,
-          payload: z.object({ externalAuthorityName: z.string(), referralId: id }),
-        }),
-        z.object({
-          effectId: id,
-          kind: z.literal('SET_ADMISSIBILITY'),
-          target: procedureTarget,
-          payload: z.object({ caseId: id, status: z.literal('INADMISSIBLE'), deadlineDispositionId: z.null() }),
-        }),
-        z
-          .object({
-            effectId: id,
-            kind: z.literal('SET_ENTRY_STATUS'),
-            target: entryTarget,
-            payload: z.object({ entryId: id, status: z.enum(['DNS', 'DNF', 'DSQ']) }),
-          })
-          .refine((effect) => effect.target.targetId === effect.payload.entryId),
-        z.object({
-          effectId: id,
-          kind: z.literal('MANUAL_OUTCOME_ONLY'),
-          target: procedureTarget,
-          payload: z.object({
-            description: z.string(),
-            evidenceRefs: deskReceipt.shape.evidenceRefs,
-            automaticApplication: z.literal(false),
-            acceptedWithdrawal: acceptedCaseWithdrawal.optional(),
-          }),
-        }),
-      ]),
-    )
-    .min(1),
-});
-export const ballotCase = deskReceipt
-  .pick({
-    evidenceRefs: true,
-    received: true,
-    reportedTime: true,
-    incidentTime: true,
-    caseId: true,
-    scope: true,
-    caseKind: true,
-    appealedDecisionId: true,
-    facts: true,
-    receiptNumber: true,
-    caseRevision: true,
-  })
-  .extend({
-    reconsideration: z
+/** The ballot desk shows proposals whose targets and effects it can display; other kinds fail to parse. */
+export const proposalDetails = readsWire<v3.DecisionProposal, 'affectedTargets' | 'effects'>()(
+  z.object({
+    proposalId: id,
+    caseId: id,
+    scope: wireScope,
+    evidenceCutId: id,
+    evidenceCutDigest: digest,
+    proposalDigest: digest,
+    expectedCaseRevision: revision,
+    findings: z.string(),
+    reasoning: z.string(),
+    publicExtract: z
       .object({
-        authorizationDecisionId: id,
-        previousDecisionId: id,
-        previousDecisionRevision: revision,
-        permittedScopeDigest: digest,
+        reference: z.string(),
+        outcome: z.string(),
+        reasons: z.string(),
+        reviewInstructions: z.string(),
       })
       .optional(),
-  });
-export const evidenceDetails = z.object({
-  caseId: id,
-  cutId: id,
-  cutDigest: digest,
-  caseRevision: revision,
-  evidenceIds: z.array(id),
-  partySubmissionIds: z.array(id),
-  consultationIds: z.array(id),
-});
+    ruleRefs: z.array(z.object({ edition: z.string(), clause: z.string() })),
+    affectedTargets: z.array(z.union([procedureTarget, entryTarget])).min(1),
+    effects: z
+      .array(
+        z.discriminatedUnion('kind', [
+          z.object({
+            effectId: id,
+            kind: z.literal('AUTHORIZE_RECONSIDERATION'),
+            target: procedureTarget.extend({ expectedRevision: revision }),
+            payload: z.object({ decisionId: id, permittedScopeDigest: digest }),
+          }),
+          z.object({
+            effectId: id,
+            kind: z.literal('REFERRAL_ONLY'),
+            target: procedureTarget,
+            payload: z.object({ externalAuthorityName: z.string(), referralId: id }),
+          }),
+          z.object({
+            effectId: id,
+            kind: z.literal('SET_ADMISSIBILITY'),
+            target: procedureTarget,
+            payload: z.object({ caseId: id, status: z.literal('INADMISSIBLE'), deadlineDispositionId: z.null() }),
+          }),
+          z
+            .object({
+              effectId: id,
+              kind: z.literal('SET_ENTRY_STATUS'),
+              target: entryTarget,
+              payload: z.object({ entryId: id, status: z.enum(['DNS', 'DNF', 'DSQ']) }),
+            })
+            .refine((effect) => effect.target.targetId === effect.payload.entryId),
+          z.object({
+            effectId: id,
+            kind: z.literal('MANUAL_OUTCOME_ONLY'),
+            target: procedureTarget,
+            payload: z.object({
+              description: z.string(),
+              evidenceRefs: wireEvidenceRefs,
+              automaticApplication: z.literal(false),
+              acceptedWithdrawal: acceptedCaseWithdrawal.optional(),
+            }),
+          }),
+        ]),
+      )
+      .min(1),
+  }),
+);
+export const ballotCase = readsWire<v3.ProcedureCase>()(
+  deskReceipt
+    .pick({
+      evidenceRefs: true,
+      received: true,
+      reportedTime: true,
+      incidentTime: true,
+      caseId: true,
+      scope: true,
+      caseKind: true,
+      appealedDecisionId: true,
+      facts: true,
+      receiptNumber: true,
+      caseRevision: true,
+    })
+    .extend({
+      reconsideration: z
+        .object({
+          authorizationDecisionId: id,
+          previousDecisionId: id,
+          previousDecisionRevision: revision,
+          permittedScopeDigest: digest,
+        })
+        .optional(),
+    }),
+);
+export const evidenceDetails = readsWire<v3.EvidenceCut>()(
+  z.object({
+    caseId: id,
+    cutId: id,
+    cutDigest: digest,
+    caseRevision: revision,
+    evidenceIds: z.array(id),
+    partySubmissionIds: z.array(id),
+    consultationIds: z.array(id),
+  }),
+);
 const hearing = z.object({
   hearing: hearingState,
   filing: ballotCase,
@@ -176,39 +196,45 @@ export type BallotChoice = z.infer<typeof choice>;
 export type BallotRequest = z.infer<typeof vote>;
 export type BallotCloseRequest = z.infer<typeof close>;
 
-export const individualReview = z.object({
-  proposalId: id,
-  caseId: id,
-  personId: id,
-  proposalDigest: digest,
-  evidenceCutDigest: digest,
-  policyId: id,
-  policyRevision: revision,
-  appointments: z.array(z.object({ appointmentId: id, generation: revision, role: z.string() })),
-  consultationIds: z.array(id),
-  missingConsultationRoles: z.array(z.string()),
-  state: z.enum([
-    'READY',
-    'READ_ONLY',
-    'CASE_DECIDED',
-    'CASE_STALE',
-    'CONFLICT_REVIEW_REQUIRED',
-    'MANDATE_REQUIRED',
-    'CONSULTATION_REQUIRED',
-    'CONSULTATION_LIMIT',
-    'OWNER_UNAVAILABLE',
-  ]),
-});
-export const consultation = z.object({
-  consultationId: id,
-  consultedRole: z.string(),
-  consultedPersonId: id,
-  proposalDigest: digest,
-  caseId: id,
-  proposalId: id,
-  evidenceCutDigest: digest,
-  response: z.string(),
-});
+export const individualReview = readsWire<v3.IndividualReview>()(
+  z.object({
+    proposalId: id,
+    caseId: id,
+    personId: id,
+    proposalDigest: digest,
+    evidenceCutDigest: digest,
+    policyId: id,
+    policyRevision: revision,
+    appointments: z.array(z.object({ appointmentId: id, generation: revision, role: z.string() })),
+    consultationIds: z.array(id),
+    missingConsultationRoles: z.array(z.string()),
+    state: z.enum(
+      wireValues<v3.IndividualReview['state']>()([
+        'READY',
+        'READ_ONLY',
+        'CASE_DECIDED',
+        'CASE_STALE',
+        'CONFLICT_REVIEW_REQUIRED',
+        'MANDATE_REQUIRED',
+        'CONSULTATION_REQUIRED',
+        'CONSULTATION_LIMIT',
+        'OWNER_UNAVAILABLE',
+      ]),
+    ),
+  }),
+);
+export const consultation = readsWire<v3.ConsultationRecord>()(
+  z.object({
+    consultationId: id,
+    consultedRole: z.string(),
+    consultedPersonId: id,
+    proposalDigest: digest,
+    caseId: id,
+    proposalId: id,
+    evidenceCutDigest: digest,
+    response: z.string(),
+  }),
+);
 const individualDetail = hearing
   .omit({ hearing: true })
   .extend({ review: individualReview, advice: z.array(consultation) });
@@ -216,7 +242,7 @@ export type IndividualDetail = z.infer<typeof individualDetail>;
 const issueIndividual = z.object({
   context: ballotContext,
   commandId: id,
-  expiresAt: z.iso.datetime(),
+  expiresAt: wireTimestamp,
   caseId: id,
   proposalId: id,
   proposalDigest: digest,

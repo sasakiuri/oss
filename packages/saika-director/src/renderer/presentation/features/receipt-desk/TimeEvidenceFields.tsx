@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { useState } from 'react';
 import { sourceTimeCandidates } from '@sasakiuri/saika-protocol/v3/source-time';
-import { timeEvidenceBases } from '@/shared/ipc/contracts/receiptDesk.contract';
+import { timeEvidenceBases } from '@/shared/ipc/contracts/wire.schema';
 import { Field } from '../shared/common/Field';
 import { blockInputClass } from '../shared/common/formClasses';
 

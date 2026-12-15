@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { randomUUID } from 'node:crypto';
+import type * as v3 from '@sasakiuri/saika-protocol/v3';
 import type { RecordBallotCommand, CloseBallotCommand } from '@sasakiuri/saika-protocol/v3';
 import { z } from 'zod';
 import { isDeepStrictEqual } from 'node:util';
@@ -19,13 +20,17 @@ import {
 } from '@/shared/ipc/contracts/ballotDesk.contract';
 import { receiptDeskId as id } from '@/shared/ipc/contracts/receiptDesk.contract';
 import { appealNotice, procedureView, type ProcedureRequest } from '@/shared/ipc/contracts/caseProcedure';
+import { readsWire } from '@/shared/ipc/contracts/wire.schema';
 import { DeskConnection, NodeProblem, resourceRef } from './DeskConnection';
 
 const deliberation = resourceRef('deliberations', 'Deliberation');
 const cut = resourceRef('ballot-cuts', 'BallotCut');
 const page = z.object({ items: z.array(deliberation).max(8), next: id.nullable() });
 const caseRef = resourceRef('cases', 'ProcedureCase');
-const caseDeskView = procedureView.omit({ selectedAppealNotice: true });
+/** A case read with `deskActions=1` carries the desk actions. */
+const caseDeskView = readsWire<v3.ProcedureCase & { deskActions: v3.CaseDeskActions }>()(
+  procedureView.omit({ selectedAppealNotice: true }),
+);
 const casePage = page.extend({ items: z.array(caseRef).max(8) });
 const acknowledgement = z.object({
   operation: z.enum(['RecordBallot', 'CloseBallot']),

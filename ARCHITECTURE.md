@@ -31,7 +31,10 @@ mutually authenticated HTTPS. The Electron main process holds the credentials. T
 runs independently of Director and stores the immutable filing, subsequent submissions,
 command outcome and private evidence in its own SQLite database. It checks the current
 grant on each request. Officials use verified appointments and the event’s adopted procedure to close a ballot and record a referral decision. A configured venue exchange replicates receipt metadata over authenticated MQTT. Recovery opens an archived copy read-only. The Node's capabilities
-endpoint identifies the workspace, meet, principal and available operations. Inside the
+endpoint identifies the workspace, meet, principal and available operations. Director's
+desk schemas for v3 records are linked to the types `saika-protocol` generates from the
+wire schema (`wire.schema.ts`), so a wire change that a desk schema no longer matches
+fails Director's typecheck. Inside the
 Node, `app/roles.mjs` describes each permission once (grant terms, commands and readable
 resources), `http/routes.mjs` lists the HTTP API in matching order, and `app/composition.mjs`
 builds the stores on the ledger, each with the stores it uses. Procedure-official commands are
