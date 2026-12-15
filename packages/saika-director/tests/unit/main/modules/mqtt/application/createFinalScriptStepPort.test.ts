@@ -270,6 +270,16 @@ describe('createFinalScriptStepPort MATCH firing', () => {
     });
   });
 
+  it('refuses a generic MATCH timer for the first series of a timed-target Final', async () => {
+    const { port, mqttService } = setup({ competitionTypeId: P25_FINAL.id, phase: 'SIGHTING_COMPLETE' });
+    const matchRequirementIds = P25_FINAL.phaseStartRequirements?.MATCH?.map(({ id }) => id) ?? [];
+
+    await expect(port.openMatch(openFiring(seriesTarget(1, 0)), matchRequirementIds)).rejects.toThrow(
+      new Error(`Timed-target competition ${P25_FINAL.id} must not use a generic MATCH timer`),
+    );
+    expect(mqttService.startMatch).not.toHaveBeenCalled();
+  });
+
   it('advances from the preceding series with the Rule Pack timer for the target', async () => {
     const { port, mqttService } = setup({
       competitionTypeId: 'AR60_FINAL',
