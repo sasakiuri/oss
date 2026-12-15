@@ -1,9 +1,4 @@
 // SPDX-License-Identifier: MIT
-import {
-  CancelTimedTargetCommandSchema,
-  RecordTimedTargetUnloadCommandSchema,
-  StartTimedTargetCommandSchema,
-} from '@sasakiuri/saika-protocol/commands';
 import type { TimedTargetStatePayload } from '@sasakiuri/saika-protocol/TimedTargetState';
 
 import type { CompetitionStateRegistry } from './CompetitionStateRegistry';
@@ -132,16 +127,14 @@ export class TimedTargetCommands {
     this.context.assertTimedCommandReadiness(targetLaneIds);
     this.context.assertTimedTargetReadiness(targetLaneIds);
     const earliestLoadMs = earliestTimedTargetLoadMs(this.context, targetLaneIds, Date.now() + this.startDelayMs);
-    const command = StartTimedTargetCommandSchema.parse(
-      this.commands.commandBase({
-        programId: input.programId,
-        purpose: input.purpose,
-        stageIndex: input.stageIndex,
-        seriesIndex: input.seriesIndex,
-        loadAt: new Date(earliestLoadMs).toISOString(),
-        targetLaneIds,
-      }),
-    );
+    const command = this.commands.command('start-timed-target', {
+      programId: input.programId,
+      purpose: input.purpose,
+      stageIndex: input.stageIndex,
+      seriesIndex: input.seriesIndex,
+      loadAt: new Date(earliestLoadMs).toISOString(),
+      targetLaneIds,
+    });
     return this.commands.publishCompetitionCommand(input.competitionId, 'start-timed-target', command, targetLaneIds);
   }
 
@@ -156,14 +149,12 @@ export class TimedTargetCommands {
         throw new Error(`UNLOAD sequence is not completed or cancelled on Lane ${laneId}`);
       }
     }
-    const command = RecordTimedTargetUnloadCommandSchema.parse(
-      this.commands.commandBase({
-        sequenceId: input.sequenceId,
-        observedAt: input.observedAt,
-        officialName: input.officialName,
-        targetLaneIds,
-      }),
-    );
+    const command = this.commands.command('record-timed-target-unload', {
+      sequenceId: input.sequenceId,
+      observedAt: input.observedAt,
+      officialName: input.officialName,
+      targetLaneIds,
+    });
     return this.commands.publishCompetitionCommand(
       input.competitionId,
       'record-timed-target-unload',
@@ -177,9 +168,11 @@ export class TimedTargetCommands {
     const targetLaneIds = [...new Set(input.targetLaneIds ?? competition.laneIds)];
     if (targetLaneIds.length === 0) throw new Error('Timed target cancellation requires at least one Lane');
     targetLaneIds.forEach((laneId) => this.context.requireCompetitionLane(input.competitionId, laneId));
-    const command = CancelTimedTargetCommandSchema.parse(
-      this.commands.commandBase({ sequenceId: input.sequenceId, reason: input.reason, targetLaneIds }),
-    );
+    const command = this.commands.command('cancel-timed-target', {
+      sequenceId: input.sequenceId,
+      reason: input.reason,
+      targetLaneIds,
+    });
     return this.commands.publishCompetitionCommand(input.competitionId, 'cancel-timed-target', command, targetLaneIds);
   }
 }

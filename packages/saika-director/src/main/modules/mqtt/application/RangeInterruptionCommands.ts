@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { isFiringPhase } from '@/main/domain/competitionTimer';
-import {
-  PauseTimerCommandSchema,
-  ResumeMatchCommandSchema,
-  ResumeTimerCommandSchema,
-  type MqttCommandActionOf,
-} from '@sasakiuri/saika-protocol/commands';
+import type { MqttCommandActionOf } from '@sasakiuri/saika-protocol/commands';
 import type { CompetitionStatePayload } from '@sasakiuri/saika-protocol/CompetitionState';
 
 import type { CompetitionStateRegistry } from './CompetitionStateRegistry';
@@ -61,7 +56,7 @@ export class RangeInterruptionCommands {
     const state = this.requireActiveFiringPhase(competitionId, 'pause a Lane timer');
     this.competitions.requireCompetitionLane(competitionId, laneId);
     const pausedAt = new Date().toISOString();
-    const command = PauseTimerCommandSchema.parse(this.commands.commandBase({ interruptionId, pausedAt }));
+    const command = this.commands.command('pause-timer', { interruptionId, pausedAt });
     return this.commands.publishCompetitionLaneCommand(competitionId, laneId, 'pause-timer', command, () =>
       this.context.log(`Lane-specific STOP published for ${laneId} during ${state.phase} (${interruptionId})`),
     );
@@ -88,14 +83,12 @@ export class RangeInterruptionCommands {
     this.competitions.requireCompetitionLane(competitionId, laneId);
     this.competitions.assertSafetyCleared([laneId], 'resume a Lane timer');
     if (!clockQualityAlreadyChecked) this.competitions.assertTimedCommandReadiness([laneId]);
-    const command = ResumeTimerCommandSchema.parse(
-      this.commands.commandBase({
-        interruptionId,
-        timerStartAt: sharedTimerStartAt ?? new Date(Date.now() + this.startDelayMs).toISOString(),
-        authorizedRemainingSeconds,
-        unlimitedSightingShots,
-      }),
-    );
+    const command = this.commands.command('resume-timer', {
+      interruptionId,
+      timerStartAt: sharedTimerStartAt ?? new Date(Date.now() + this.startDelayMs).toISOString(),
+      authorizedRemainingSeconds,
+      unlimitedSightingShots,
+    });
     return this.commands.publishCompetitionLaneCommand(competitionId, laneId, 'resume-timer', command);
   }
 
@@ -118,7 +111,7 @@ export class RangeInterruptionCommands {
     this.requireActiveFiringPhase(competitionId, 'resume MATCH fire on a Lane');
     this.competitions.requireCompetitionLane(competitionId, laneId);
     this.competitions.assertSafetyCleared([laneId], 'resume MATCH fire on a Lane');
-    const command = ResumeMatchCommandSchema.parse(this.commands.commandBase({ interruptionId }));
+    const command = this.commands.command('resume-match', { interruptionId });
     return this.commands.publishCompetitionLaneCommand(competitionId, laneId, 'resume-match', command);
   }
 

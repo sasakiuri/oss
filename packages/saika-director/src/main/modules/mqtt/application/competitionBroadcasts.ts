@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: MIT
-import {
-  commandSchemasForScope,
-  MQTT_COMMAND_SCHEMAS,
-  type MqttCommandActionOf,
-} from '@sasakiuri/saika-protocol/commands';
+import type { MqttCommandActionOf } from '@sasakiuri/saika-protocol/commands';
 import { isFiringPhase } from '@/main/domain/competitionTimer';
 import type { CompetitionPhase } from '@sasakiuri/saika-protocol/CompetitionState';
-import type { z } from 'zod';
 
 import type { FiringBoundarySignal, FiringCommandPhase } from '../domain/IFiringWindowJournal';
+
+import type { MqttCommand } from './DirectorCommandPort';
 
 /** Competition commands that every joined Lane receives and that move the competition timer or phase. */
 export type CompetitionBroadcastAction = Extract<
@@ -22,22 +19,6 @@ export type CompetitionBroadcastAction = Extract<
   | 'finish-competition'
 >;
 
-const competitionCommandSchemas = commandSchemasForScope(MQTT_COMMAND_SCHEMAS, 'competition');
-
-type CompetitionBroadcast<Action extends CompetitionBroadcastAction> = z.output<
-  (typeof competitionCommandSchemas)[Action]
->;
-
-/** The action's own payload fields; the command port adds the command identity. */
-export type CompetitionBroadcastFields<Action extends CompetitionBroadcastAction> = Omit<
-  z.input<(typeof competitionCommandSchemas)[Action]>,
-  'commandId' | 'issuedBy' | 'issuerId' | 'issuedAt'
->;
-
-const broadcastSchemas: {
-  readonly [Action in CompetitionBroadcastAction]: { parse(value: unknown): CompetitionBroadcast<Action> };
-} = competitionCommandSchemas;
-
 type FiringBoundaryChange = Pick<FiringBoundarySignal, 'sourceAction' | 'phase' | 'transition' | 'occurredAt'>;
 
 const change = (
@@ -50,7 +31,7 @@ const change = (
 /** Whether a broadcast opens or closes firing, given the competition phase when it is sent. */
 const firingBoundaryChanges: {
   readonly [Action in CompetitionBroadcastAction]: (
-    command: CompetitionBroadcast<Action>,
+    command: MqttCommand<Action>,
     phase: CompetitionPhase,
   ) => FiringBoundaryChange | null;
 } = {
@@ -68,22 +49,20 @@ const firingBoundaryChanges: {
     phase === 'MATCH' ? change('finish-competition', 'MATCH', 'CLOSE', command.issuedAt) : null,
 };
 
-/** Validates a broadcast and derives the firing boundary it records once the broker accepts it. */
-export function prepareCompetitionBroadcast<Action extends CompetitionBroadcastAction>(
+/** The firing boundary a broadcast records once the broker accepts it, given the competition phase. */
+export function firingBoundaryOf<Action extends CompetitionBroadcastAction>(
   competitionId: string,
   phase: CompetitionPhase,
   action: Action,
-  payload: unknown,
-): { command: CompetitionBroadcast<Action>; firingBoundary: FiringBoundarySignal | null } {
-  const command = broadcastSchemas[action].parse(payload);
+  command: MqttCommand<Action>,
+): FiringBoundarySignal | null {
   const boundaryChange = firingBoundaryChanges[action](command, phase);
-  return {
-    command,
-    firingBoundary: boundaryChange && {
+  return (
+    boundaryChange && {
       ...boundaryChange,
       competitionId,
       commandId: command.commandId,
       commandIssuedAt: new Date(command.issuedAt),
-    },
-  };
+    }
+  );
 }

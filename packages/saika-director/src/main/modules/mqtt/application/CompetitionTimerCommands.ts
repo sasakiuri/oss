@@ -8,13 +8,9 @@ import type {
 
 import type { FiringBoundarySignal } from '../domain/IFiringWindowJournal';
 
-import {
-  prepareCompetitionBroadcast,
-  type CompetitionBroadcastAction,
-  type CompetitionBroadcastFields,
-} from './competitionBroadcasts';
+import { firingBoundaryOf, type CompetitionBroadcastAction } from './competitionBroadcasts';
 import type { CompetitionStateRegistry } from './CompetitionStateRegistry';
-import type { DirectorCommandPort } from './DirectorCommandPort';
+import type { CommandFields, DirectorCommandPort } from './DirectorCommandPort';
 import type { CommandExecutionResult } from './DirectorMqttTypes';
 
 export type CompetitionTimerState = Pick<
@@ -290,16 +286,12 @@ export class CompetitionTimerCommands {
   async publishBroadcast<Action extends CompetitionBroadcastAction>(
     competitionId: string,
     action: Action,
-    fields: CompetitionBroadcastFields<Action>,
+    fields: CommandFields<Action>,
     expectedLaneIds?: readonly string[],
   ): Promise<CommandExecutionResult> {
     const state = this.competitions.requireCompetition(competitionId);
-    const { command, firingBoundary } = prepareCompetitionBroadcast(
-      competitionId,
-      state.phase,
-      action,
-      this.commands.commandBase(fields),
-    );
+    const command = this.commands.command(action, fields);
+    const firingBoundary = firingBoundaryOf(competitionId, state.phase, action, command);
     return this.commands.publishCompetitionCommand(
       competitionId,
       action,
