@@ -13,7 +13,15 @@ export class GuardedResultPublicationReadiness implements IResultPublicationRead
   ) {}
 
   async getCurrent(eventId: string, resultScope: ResultScope): Promise<ResultPublicationReadiness> {
-    const readiness = await this.source.getCurrent(eventId, resultScope);
+    return this.guard(eventId, resultScope, await this.source.getCurrent(eventId, resultScope));
+  }
+
+  /** Adds the operational holds to a readiness read from the source. */
+  async guard(
+    eventId: string,
+    resultScope: ResultScope,
+    readiness: ResultPublicationReadiness,
+  ): Promise<ResultPublicationReadiness> {
     const blockerIssues = (
       await Promise.all(this.blockers.map((blocker) => blocker.getIssues(eventId, resultScope)))
     ).flat();

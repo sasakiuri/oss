@@ -24,6 +24,7 @@ import {
   GuardedResultPublicationReadiness,
   OptionalResultPublicationBlocker,
   ResultBoardSnapshotService,
+  ResultListStateReader,
   ResultPublicationService,
 } from '@/main/modules/result-publication';
 import { RulePackResultPublicationPolicyResolver } from '@/main/modules/result-publication/infra/RulePackResultPublicationPolicyResolver';
@@ -154,7 +155,7 @@ export function createPublicationServices({
     resultVerificationService,
     (id, scope) => publicationReviewPolicies.profileIssue(id, scope),
   );
-  const resultPublicationReadiness = new GuardedResultPublicationReadiness(verifiedResultPublicationReadiness, [
+  const publicationHolds = new GuardedResultPublicationReadiness(verifiedResultPublicationReadiness, [
     new ObservationReviewPublicationBlocker(
       observationReviewService,
       (eventId, scope) => publicationReviewPolicies.get(eventId, scope).effectiveSettings.requireObservationReviews,
@@ -194,10 +195,11 @@ export function createPublicationServices({
         publicationReviewPolicies.get(eventId, scope).effectiveSettings.requireFinalRecoveriesComplete,
     ),
   ]);
+  // Every reader of the current result list reads its verification, readiness and holds once.
+  const resultListStates = new ResultListStateReader(verifiedResultPublicationReadiness, publicationHolds);
   const resultsBookResultSnapshots = new VerifiedResultsBookResultSnapshotSource(
-    resultVerificationService,
+    resultListStates,
     new ResultWorkflowOfficialRevisionSource(resultPublicationRepository, finalResultDeclarationRepository),
-    resultPublicationReadiness,
   );
   const resultsBookService = new ResultsBookService(
     resultsBookRepository,
@@ -211,7 +213,7 @@ export function createPublicationServices({
   );
   const finalResultDeclarationService = new FinalResultDeclarationService(
     finalResultDeclarationRepository,
-    resultPublicationReadiness,
+    resultListStates,
   );
   const resultPublicationPolicyResolver = new RulePackResultPublicationPolicyResolver(
     queryBus,
@@ -222,12 +224,12 @@ export function createPublicationServices({
   );
   const resultPublicationService = new ResultPublicationService(
     resultPublicationRepository,
-    resultPublicationReadiness,
+    resultListStates,
     resultPublicationPolicyResolver,
     officialSigningPolicy,
   );
   const resultBoardSnapshotService = new ResultBoardSnapshotService(
-    resultVerificationService,
+    resultListStates,
     resultPublicationService,
     finalResultDeclarationService,
   );

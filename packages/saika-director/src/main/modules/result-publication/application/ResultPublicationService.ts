@@ -59,6 +59,11 @@ export class ResultPublicationService {
     return this.describe(publication, readiness, now);
   }
 
+  /** The publication status against a readiness the caller has read, for one consistent view of the list. */
+  statusWith(eventId: string, resultScope: ResultScope, readiness: ResultPublicationReadiness): ResultPublicationView {
+    return this.describe(this.load(eventId, resultScope), readiness, this.clock.now());
+  }
+
   private describe(
     publication: ResultPublication,
     readiness: ResultPublicationReadiness,
