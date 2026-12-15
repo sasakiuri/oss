@@ -9,20 +9,10 @@ import {
   serverIdentityOptions,
 } from '@sasakiuri/saika-protocol/v3-node/tls-identity';
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
-import type {
-  IssueDecisionCommand,
-  RecordBallotCommand,
-  CloseBallotCommand,
-  RecordCaseReceiptCommand,
-  RecordAppealReceiptCommand,
-  RecordPartySubmissionCommand,
-  RouteCaseCommand,
-  LinkCasesCommand,
-  ReferToExternalAuthorityCommand,
-  CloseProcedureCaseCommand,
-} from '@sasakiuri/saika-protocol/v3';
+import type * as v3 from '@sasakiuri/saika-protocol/v3';
 import { z } from 'zod';
 import { receiptDeskContext, receiptDeskId, type DeskContext } from '@/shared/ipc/contracts/receiptDesk.contract';
+import { readsWire } from '@/shared/ipc/contracts/wire.schema';
 const enrollment = receiptDeskContext.extend({
   personId: receiptDeskId.optional(),
   caFile: z.string().min(1),
@@ -40,25 +30,54 @@ const capabilities = z.object({
   profileId: receiptDeskId,
   mode: z.enum(['ACTIVE', 'RECOVERY', 'REPLAY']),
 });
-export function resourceRef<K extends string, S extends string>(kind: K, schema: S) {
-  return z
-    .object({ kind: z.literal(kind), schemaId: z.literal(schema), id: receiptDeskId, href: z.string() })
-    .refine((ref) => ref.href === '/api/v3/resources/' + kind + '/' + ref.id);
+
+/** The path of a v3 resource, or of a page of a resource collection when no id is given. */
+export function resourcePath(kind: string, id?: string, query: Record<string, string | null> = {}) {
+  const search = new URLSearchParams();
+  for (const [name, value] of Object.entries(query)) if (value !== null) search.set(name, value);
+  const path = '/api/v3/resources/' + kind + (id === undefined ? '' : '/' + encodeURIComponent(id));
+  return search.size ? path + '?' + search : path;
 }
+
+/** A reference to a resource of one kind; its `href` must be the resource's own path. */
+export function resourceRef<K extends string, S extends string>(kind: K, schema: S) {
+  return readsWire<v3.ResourceRef, 'kind' | 'schemaId'>()(
+    z
+      .object({ kind: z.literal(kind), schemaId: z.literal(schema), id: receiptDeskId, href: z.string() })
+      .refine((ref) => ref.href === resourcePath(kind, ref.id)),
+  );
+}
+type ResultRef = z.ZodType<v3.ResourceRef>;
+
+/** The acknowledgement of a committed command; the desk reads only committed results with their resource. */
+const acknowledgement = readsWire<v3.CommandResult, 'phase' | 'resultRef'>()(
+  z.object({
+    commandId: receiptDeskId,
+    operation: z.string(),
+    targetId: receiptDeskId,
+    phase: z.literal('COMMITTED'),
+    resultRef: readsWire<v3.ResourceRef>()(
+      z.object({ kind: z.string(), schemaId: z.string(), id: receiptDeskId, href: z.string() }),
+    ),
+  }),
+);
+
 const problem = z.object({ code: z.string().min(1).max(80) });
+const declined = (status: number) => `Records desk request was declined (HTTP ${status}).`;
+/** The problems with their own instruction, by `status code`; the desk reports any other problem as declined. */
+const problemMessages: Readonly<Record<string, (status: number) => string>> = {
+  '503 STORAGE_FAULT': () =>
+    'Ledger storage is unavailable (STORAGE_FAULT). Check the saved record after storage is restored.',
+  '403 ACCESS_DENIED': (status) =>
+    declined(status) + ' Check the enrollment for this certificate and account before retrying.',
+  '412 PROFILE_CHANGED': () => 'The records desk profile changed. Reconnect and review the filing again.',
+};
 export class NodeProblem extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
   ) {
-    let message = `Records desk request was declined (HTTP ${status}).`;
-    if (status === 503 && code === 'STORAGE_FAULT')
-      message = 'Ledger storage is unavailable (STORAGE_FAULT). Check the saved record after storage is restored.';
-    if (status === 403 && code === 'ACCESS_DENIED')
-      message += ' Check the enrollment for this certificate and account before retrying.';
-    if (status === 412 && code === 'PROFILE_CHANGED')
-      message = 'The records desk profile changed. Reconnect and review the filing again.';
-    super(message);
+    super((problemMessages[status + ' ' + code] ?? declined)(status));
   }
 }
 
@@ -133,21 +152,18 @@ export class DeskConnection {
       throw new Error('The authenticated records desk differs from the local enrollment.');
     return result;
   }
-  async exchange(
-    path: string,
-    command?:
-      | IssueDecisionCommand
-      | RecordBallotCommand
-      | CloseBallotCommand
-      | RecordCaseReceiptCommand
-      | RecordAppealReceiptCommand
-      | RouteCaseCommand
-      | LinkCasesCommand
-      | ReferToExternalAuthorityCommand
-      | CloseProcedureCaseCommand
-      | RecordPartySubmissionCommand,
-    expectedDigest?: string,
-  ): Promise<unknown> {
+  /**
+   * Sends a command and returns the resource of its committed result. An acknowledgement of another command,
+   * operation or target fails with `mismatch`.
+   */
+  async submit<R extends ResultRef>(command: v3.Command, resultRef: R, mismatch: string): Promise<z.output<R>> {
+    const ack = acknowledgement.parse(await this.exchange('/api/v3/commands', command));
+    if (ack.commandId !== command.commandId || ack.operation !== command.operation || ack.targetId !== command.targetId)
+      throw new Error(mismatch);
+    return resultRef.parse(ack.resultRef);
+  }
+
+  async exchange(path: string, command?: v3.Command, expectedDigest?: string): Promise<unknown> {
     // Earlier Nodes can report their profile but do not evaluate the profile header on a write.
     if (command && this.context.profileId) await this.capabilities();
     const { ca, cert, key, token } = this.credentials;
