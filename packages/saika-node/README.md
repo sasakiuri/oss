@@ -2310,6 +2310,14 @@ Run the package scripts from the repository root, for example
   adopt policies, file cases and run a decision from routing to closure, and refusals
   reported as the HTTP status and problem code. Work directories are created under the repository's `.local/`, or under
   `SAIKA_TEST_WORKDIR` when it is set.
+- Command-line tools run their `main` through `runCli` (`src/app/cli.mjs`), which
+  prints a failure as one line and exits with code 1. A desk whose first argument
+  names an action lists each action's options for `readAction`, which refuses any
+  other command line with the desk's usage line.
+- Signed statements sign and verify detached Ed25519 signatures with
+  `src/records/evidence/signed-statement.mjs`. Each statement keeps its own frame
+  and signature encoding, and states whether it reads signature text exactly or as
+  `Buffer.from` decodes it. A new statement reads it exactly.
 
 ### Source layout
 
