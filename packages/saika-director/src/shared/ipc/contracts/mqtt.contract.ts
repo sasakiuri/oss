@@ -1,7 +1,18 @@
 import { z } from 'zod';
 
 import { MqttBrokerUrlSchema } from '@/shared/config/AppConfigSchema';
-import { MqttCommandActionSchema } from '@sasakiuri/saika-protocol/commands';
+import {
+  ActivateSafetyStopCommandSchema,
+  AdvanceSeriesCommandSchema,
+  CancelTimedTargetCommandSchema,
+  MqttCommandActionSchema,
+  PauseTimerCommandSchema,
+  RecordTimedTargetUnloadCommandSchema,
+  ResetSessionCommandSchema,
+  ResumeTimerCommandSchema,
+  RetireFinalistCommandSchema,
+  StartTimedTargetCommandSchema,
+} from '@sasakiuri/saika-protocol/commands';
 import { CompetitionStatePayloadSchema } from '@sasakiuri/saika-protocol/CompetitionState';
 import { EstComplaintSignalPayloadSchema } from '@sasakiuri/saika-protocol/EstComplaintSignal';
 import { AthleteSchema, LaneAssignmentPayloadSchema } from '@sasakiuri/saika-protocol/LaneAssignment';
@@ -200,10 +211,10 @@ const CompetitionAndLanesSchema = z.object({
 const CompetitionSchema = z.object({ competitionId: uuidSchema });
 const LaneSchema = z.object({ laneId: uuidSchema });
 
-const ActivateSafetyStopSchema = z.object({
-  safetyStopId: uuidSchema,
+// Command inputs reuse the field rules of the MQTT command they send, so the two cannot drift apart.
+
+const ActivateSafetyStopSchema = ActivateSafetyStopCommandSchema.pick({ safetyStopId: true, reason: true }).extend({
   laneIds: z.array(uuidSchema).min(1),
-  reason: z.string().trim().min(1).max(500),
   officialName: z.string().trim().min(1).max(200),
 });
 
@@ -289,33 +300,29 @@ const AssignAthleteSchema = z.object({
   athlete: AthleteSchema.nullable(),
 });
 
-const ResetSessionSchema = z.object({
+const ResetSessionSchema = ResetSessionCommandSchema.pick({ reason: true }).extend({
   competitionId: uuidSchema,
   laneId: uuidSchema,
-  reason: z.string().optional(),
 });
 
-const InterruptionLaneSchema = z.object({
+const InterruptionLaneSchema = PauseTimerCommandSchema.pick({ interruptionId: true }).extend({
   competitionId: uuidSchema,
   laneId: uuidSchema,
-  interruptionId: uuidSchema,
 });
 
-const ResumeLaneTimerSchema = InterruptionLaneSchema.extend({
-  authorizedRemainingSeconds: z.number().int().positive(),
-  unlimitedSightingShots: z.boolean(),
+const TimerResumeGrantSchema = ResumeTimerCommandSchema.pick({
+  authorizedRemainingSeconds: true,
+  unlimitedSightingShots: true,
 });
 
-const InterruptionRangeSchema = z.object({
+const ResumeLaneTimerSchema = InterruptionLaneSchema.extend(TimerResumeGrantSchema.shape);
+
+const InterruptionRangeSchema = PauseTimerCommandSchema.pick({ interruptionId: true }).extend({
   competitionId: uuidSchema,
   laneIds: z.array(uuidSchema).min(1),
-  interruptionId: uuidSchema,
 });
 
-const ResumeRangeTimersSchema = InterruptionRangeSchema.extend({
-  authorizedRemainingSeconds: z.number().int().positive(),
-  unlimitedSightingShots: z.boolean(),
-});
+const ResumeRangeTimersSchema = InterruptionRangeSchema.extend(TimerResumeGrantSchema.shape);
 
 const StartTimerPhaseSchema = z.object({
   competitionId: uuidSchema,
@@ -333,43 +340,40 @@ const StartMatchSchema = StartTimerPhaseSchema.extend({
   acknowledgedRequirementIds: AcknowledgedRequirementIdsSchema,
 });
 
-const StartTimedTargetSchema = z.object({
-  competitionId: uuidSchema,
-  programId: z.string().min(1),
-  purpose: z.enum(['SIGHTING', 'MATCH']),
-  stageIndex: z.number().int().nonnegative(),
-  seriesIndex: z.number().int().nonnegative(),
-  targetLaneIds: z.array(uuidSchema).min(1).optional(),
-});
+const StartTimedTargetSchema = StartTimedTargetCommandSchema.pick({
+  programId: true,
+  purpose: true,
+  stageIndex: true,
+  seriesIndex: true,
+  targetLaneIds: true,
+}).extend(CompetitionSchema.shape);
 
-const RecordTimedTargetUnloadSchema = z.object({
-  competitionId: uuidSchema,
-  sequenceId: uuidSchema,
-  observedAt: z.string().datetime(),
-  officialName: z.string().trim().min(1).max(200),
-  targetLaneIds: z.array(uuidSchema).min(1),
-});
+const RecordTimedTargetUnloadSchema = RecordTimedTargetUnloadCommandSchema.pick({
+  sequenceId: true,
+  observedAt: true,
+  officialName: true,
+  targetLaneIds: true,
+}).extend(CompetitionSchema.shape);
 
-const CancelTimedTargetSchema = z.object({
-  competitionId: uuidSchema,
-  sequenceId: uuidSchema,
-  reason: z.string().trim().min(1).max(500),
-  targetLaneIds: z.array(uuidSchema).min(1).optional(),
-});
+const CancelTimedTargetSchema = CancelTimedTargetCommandSchema.pick({
+  sequenceId: true,
+  reason: true,
+  targetLaneIds: true,
+}).extend(CompetitionSchema.shape);
 
-const AdvanceSeriesSchema = z.object({
-  competitionId: uuidSchema,
-  stageIndex: z.number().int().min(0),
-  fromSeriesIndex: z.number().int().min(0),
-  resumeOnly: z.boolean().optional(),
-});
+const AdvanceSeriesSchema = AdvanceSeriesCommandSchema.pick({
+  stageIndex: true,
+  fromSeriesIndex: true,
+  resumeOnly: true,
+}).extend(CompetitionSchema.shape);
 
-const RetireFinalistSchema = z.object({
+const RetireFinalistSchema = RetireFinalistCommandSchema.pick({
+  checkpointId: true,
+  rank: true,
+  afterShot: true,
+}).extend({
   competitionId: uuidSchema,
   laneId: uuidSchema,
-  checkpointId: uuidSchema,
-  rank: z.number().int().min(2).max(99),
-  afterShot: z.number().int().positive(),
 });
 
 const ExecuteFinalScriptStepSchema = z.object({
