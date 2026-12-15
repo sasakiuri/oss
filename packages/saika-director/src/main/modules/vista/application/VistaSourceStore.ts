@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+import type { ResultScope } from '@/shared/ipc/contracts';
+
 import type { SavedSource } from './VistaSourceModel';
 
 export interface VistaSourceRow {
@@ -43,8 +45,8 @@ export interface IVistaSourceStore {
   /** The relay of a result the competition produced for the event, if any. */
   resultRelay(eventId: string, competitionId: string): { relay_number: number } | undefined;
   eventType(eventId: string): { event_type: string } | undefined;
-  /** Final results for a Final event, qualification results otherwise. */
-  resultLinks(eventId: string, final: boolean): VistaLinkedResult[];
+  /** The results the event filed in the scope's result list. */
+  resultLinks(eventId: string, scope: ResultScope): VistaLinkedResult[];
   /** Changes on the connection so far; a different value means a write happened in between. */
   changeCount(): number;
 }

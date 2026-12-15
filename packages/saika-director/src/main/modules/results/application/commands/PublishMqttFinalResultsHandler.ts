@@ -6,7 +6,7 @@ import {
 } from '@/main/modules/championship';
 import { isEffectiveElimination, type IFinalControlRepository } from '@/main/modules/final-control';
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
-import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
+import { resultKindOf, type CompetitionTypeRegistry } from '@/shared/competitionTypes';
 import { FinalResult } from '../../domain/FinalResult';
 import { FinalResultId } from '../../domain/FinalResultId';
 import type { IFinalResultRepository } from '../../domain/IFinalResultRepository';
@@ -31,7 +31,7 @@ export class PublishMqttFinalResultsHandler {
       return failure(`Event uses ${event.eventType}, but competition uses ${command.competitionTypeId}`);
     }
     const definition = this.competitionTypes.get(command.competitionTypeId);
-    if (definition.config.name !== 'Final') return failure(`${definition.id} is not a Final`);
+    if (resultKindOf(definition).scope !== 'FINAL') return failure(`${definition.id} is not a Final`);
     const assignments = await this.queryBus.execute(GetFiringPointAssignmentsByRelayToken, {
       eventId: command.eventId,
       relayNumber: command.relayNumber,

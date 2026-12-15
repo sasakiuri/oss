@@ -1,7 +1,7 @@
 import { GetEventByIdToken } from '@/main/modules/championship';
 import type { IQualificationResultsReader } from '@/main/modules/results';
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
-import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
+import { resultKindOf, type CompetitionTypeRegistry } from '@/shared/competitionTypes';
 
 import {
   UnsupportedTeamResultVerificationReadiness,
@@ -30,13 +30,14 @@ export class QualificationResultVerificationSource implements IResultVerificatio
     const definition = this.competitionTypes.get(event.eventType);
     const policy = definition.resultVerification ?? { topIndividualResults: 0, topTeamResults: 0 };
     const results = await this.results.getByEvent(eventId);
-    const teamResultKind: TeamResultVerificationKind = definition.teamFormat === 'MIXED_PAIR' ? 'MIXED_TEAM' : 'TEAM';
+    const mixedTeam = resultKindOf(definition).unit === 'MIXED_TEAM';
+    const teamResultKind: TeamResultVerificationKind = mixedTeam ? 'MIXED_TEAM' : 'TEAM';
     const teamReadiness = await this.teamVerification.assess({
       eventId,
       resultKind: teamResultKind,
       configuredChecks: policy.topTeamResults,
-      requireResults: definition.teamFormat === 'MIXED_PAIR',
-      ...(definition.teamFormat === 'MIXED_PAIR' && {
+      requireResults: mixedTeam,
+      ...(mixedTeam && {
         competingResultIds: results
           .filter((result) => result.entryStatus === 'COMPETING' && result.classificationCode === null)
           .map((result) => result.id),

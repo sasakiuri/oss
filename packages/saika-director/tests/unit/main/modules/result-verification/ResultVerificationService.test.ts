@@ -106,7 +106,11 @@ function harness(
     })),
   } as unknown as QueryBus;
   const competitionTypes = {
-    get: vi.fn(() => ({ resultVerification: policy, teamFormat: options.teamFormat })),
+    get: vi.fn(() => ({
+      config: { name: 'Qualification' },
+      resultVerification: policy,
+      teamFormat: options.teamFormat,
+    })),
   } as unknown as CompetitionTypeRegistry;
   const service = new ResultVerificationService(
     repository,

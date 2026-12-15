@@ -8,7 +8,7 @@ import {
 
 import type { ICompetitionShotJournal } from '@/main/modules/mqtt';
 import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
-import type { MqttControlSnapshotDto } from '@/shared/ipc/contracts';
+import type { MqttControlSnapshotDto, ResultScope } from '@/shared/ipc/contracts';
 
 import { vistaDigest } from './directorVistaDefinition';
 import { VistaSnapshotAssembler, type DirectorVistaBoards } from './VistaSnapshotAssembler';
@@ -41,7 +41,7 @@ export class DirectorVistaSource {
     boards: DirectorVistaBoards,
     private readonly identity: VistaIdentity,
     now: () => number = Date.now,
-    projectResults?: (eventId: string, final: boolean) => Promise<DirectorVistaResultProjection[]>,
+    projectResults?: (eventId: string, scope: ResultScope) => Promise<DirectorVistaResultProjection[]>,
   ) {
     const history = new VistaSourceHistory(store, operationSources, registry, journal, now);
     this.projector = new VistaSnapshotProjector(history);
