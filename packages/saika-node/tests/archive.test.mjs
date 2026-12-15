@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { chmod, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
@@ -12,9 +12,10 @@ import { createArchive, inspectOfficeCloseout, restoreArchive, verifyArchive } f
 import { BlobStore } from '../src/blob-store.mjs';
 import { NodeStore } from '../src/node-store.mjs';
 
+import { testDirectory, workDirectory } from './support/work-dir.mjs';
+
 test('offline office recovery drill restores only the earlier original and leaves an existing destination intact', async (t) => {
-  const parent = await mkdtemp(join(process.env.SAIKA_TEST_WORKDIR || process.cwd(), '.office-drill-'));
-  t.after(() => rm(parent, { recursive: true, force: true }));
+  const parent = testDirectory(t, 'drill');
   const directory = join(parent, 'practice desk');
   const run = () =>
     execFileSync(process.execPath, [fileURLToPath(new URL('../src/recovery-drill.mjs', import.meta.url)), directory], {
@@ -36,9 +37,7 @@ test('offline office recovery drill restores only the earlier original and leave
 });
 
 async function fixture(t) {
-  const root = await mkdtemp(
-    join(process.env.SAIKA_TEST_WORKDIR || process.env.TMPDIR || process.cwd(), '.saika-archive-test-'),
-  );
+  const root = workDirectory('archive');
   const source = join(root, 'node.sqlite3');
   const workspace = randomUUID(),
     meet = randomUUID(),

@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
 import { BlobStore } from '../src/blob-store.mjs';
 import { problem } from '../src/wire.mjs';
+
+import { workDirectory } from './support/work-dir.mjs';
 
 const workspace = randomUUID();
 const owner = randomUUID();
@@ -38,9 +40,7 @@ function memoryStore(t) {
 }
 
 function diskFixture(t) {
-  const dir = mkdtempSync(
-    join(process.env.SAIKA_TEST_WORKDIR || process.env.TMPDIR || process.cwd(), '.saika-node-test-'),
-  );
+  const dir = workDirectory('blobs');
   const databases = [];
   t.after(() => {
     for (const db of databases) if (db.isOpen) db.close();

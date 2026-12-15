@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
 import { createHash, randomUUID, X509Certificate } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -11,14 +11,13 @@ import { promisify } from 'node:util';
 import { identify } from '../src/auth.mjs';
 import { enroll } from '../src/enrollment.mjs';
 
+import { testDirectory } from './support/work-dir.mjs';
+
 const invoke = promisify(execFile);
 const cli = fileURLToPath(new URL('../src/enrollment.mjs', import.meta.url));
-const root = process.env.SAIKA_TEST_WORKDIR ?? fileURLToPath(new URL('../../../.local/', import.meta.url));
 
 test('operator-verified enrollment and revocation', async (t) => {
-  mkdirSync(root, { recursive: true });
-  const dir = mkdtempSync(join(root, 'generated-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dir = testDirectory(t, 'enrollment');
   const file = (name) => join(dir, name);
   const json = (name, value) => writeFileSync(file(name), JSON.stringify(value), { mode: 0o600 });
   const ledger = () => JSON.parse(readFileSync(file('grants.json'), 'utf8'));

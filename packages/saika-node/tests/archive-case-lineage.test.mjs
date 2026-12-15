@@ -3,7 +3,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { backup } from 'node:sqlite';
 import test from 'node:test';
@@ -14,11 +13,12 @@ import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtu
 import { createArchive, restoreArchive, verifyArchive } from '../src/archive.mjs';
 import { NodeStore } from '../src/node-store.mjs';
 
+import { testDirectory } from './support/work-dir.mjs';
+
 const sample = (op) => structuredClone(fixtures.find((row) => row.operation === op).value.payload);
 
 test('compares docket revisions from different writer epochs and identifies the first conflicting entry', async (t) => {
-  const dir = await mkdtemp(join(process.env.SAIKA_TEST_WORKDIR || process.cwd(), '.office-lineage-'));
-  t.after(() => rm(dir, { force: true, recursive: true }));
+  const dir = testDirectory(t, 'lineage');
   const config = { workspaceId: randomUUID(), meetId: randomUUID(), mode: 'ACTIVE', blobQuotaBytes: 2048 };
   const clerk = { ...config, permission: 'case-clerk', principalId: randomUUID(), personId: randomUUID() };
   const caseId = randomUUID();

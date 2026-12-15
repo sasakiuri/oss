@@ -2,19 +2,17 @@
 // @ts-check
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs';
+import { readdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
 
 import { checkLinuxLedgerMount, localLedgerPath } from '../src/ledger-location.mjs';
 import { NodeStore } from '../src/node-store.mjs';
 
+import { testDirectory } from './support/work-dir.mjs';
+
 test('checks the actual containing mount of a local path before creating a ledger or lease', (t) => {
-  const root = process.env.SAIKA_TEST_WORKDIR ?? fileURLToPath(new URL('../../../.local/', import.meta.url));
-  mkdirSync(root, { recursive: true });
-  const dir = mkdtempSync(join(root, 'ledger-location-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dir = testDirectory(t, 'ledger-location');
   const ledger = join(dir, 'meet.sqlite');
   assert.equal(localLedgerPath(ledger), join(realpathSync.native(dir), 'meet.sqlite'));
   assert.deepEqual(readdirSync(dir), []);

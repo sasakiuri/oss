@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
 import { enrollSharedSimulator, openSimulatorClaims, operateSimulatorRegistry } from '../src/simulator-registry.mjs';
 
+import { workDirectory } from './support/work-dir.mjs';
+
 function pair(t) {
-  const dir = mkdtempSync(join(tmpdir(), 'simulator-'));
+  const dir = workDirectory('simulator');
   const db = new DatabaseSync(':memory:');
   t.after(() => {
     db.close();

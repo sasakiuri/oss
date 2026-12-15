@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { vendorOfficeProtocol } from '../scripts/office-sdk.mjs';
 import { officeModules, officeProtocol } from '../src/office-protocol.mjs';
+
+import { testDirectory } from './support/work-dir.mjs';
 
 const protocolRoot = fileURLToPath(new URL('../../saika-protocol/', import.meta.url));
 
@@ -22,10 +24,7 @@ test('the office SDK modules are the named v3 exports of the protocol package', 
 });
 
 test('the vendored office SDK loads from portable media and its digest covers only runtime files', async (t) => {
-  const root = await mkdtemp(
-    join(process.env.SAIKA_TEST_WORKDIR || process.env.TMPDIR || process.cwd(), '.saika-office-sdk-'),
-  );
-  t.after(() => rm(root, { recursive: true, force: true }));
+  const root = testDirectory(t, 'office-sdk');
   const vendor = join(root, 'node_modules/@sasakiuri/saika-protocol');
   const nodeSource = join(root, 'packages/saika-node/src');
   await vendorOfficeProtocol(protocolRoot, vendor);

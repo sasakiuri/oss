@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash, randomBytes, randomUUID, X509Certificate } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -20,13 +20,12 @@ import { createNodeServer } from '../src/server.mjs';
 import { certificates } from './support/certificates.mjs';
 import { renewDuringUpload } from './support/office-credential-renewal.mjs';
 import { fileVenueMedia } from './support/venue-media-reference.mjs';
+import { workDirectory } from './support/work-dir.mjs';
 
 const digest = (bytes) => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
 
 test('preserve and reconcile private paper records against a selected receipt over mTLS', async (t) => {
-  const root = process.env.SAIKA_TEST_WORKDIR ?? fileURLToPath(new URL('../../../.local/', import.meta.url));
-  mkdirSync(root, { recursive: true });
-  const dir = mkdtempSync(join(root, 'saika-receipt-evidence-'));
+  const dir = workDirectory('receipt-evidence');
   let store, server;
   t.after(async () => {
     try {

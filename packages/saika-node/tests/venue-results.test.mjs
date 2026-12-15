@@ -2,10 +2,9 @@
 // @ts-check
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
+import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
 
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
 
@@ -13,10 +12,10 @@ import { candidateSources } from '../src/candidate-sources.mjs';
 import { NodeStore } from '../src/node-store.mjs';
 import { authorityPayloadDigest as digest, receiptScopeKey } from '../src/procedure-validation.mjs';
 
+import { workDirectory } from './support/work-dir.mjs';
+
 test('the meet reconciles expected entries with authenticated venue editions and retains missing and superseded results', (t) => {
-  const root = process.env.SAIKA_TEST_WORKDIR ?? fileURLToPath(new URL('../../../.local/', import.meta.url));
-  mkdirSync(root, { recursive: true });
-  const directory = mkdtempSync(join(root, 'venue-results-'));
+  const directory = workDirectory('venue-results');
   const id = randomUUID,
     workspaceId = id(),
     meetId = id(),
