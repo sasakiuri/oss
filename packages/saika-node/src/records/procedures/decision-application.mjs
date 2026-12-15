@@ -10,15 +10,16 @@ import { procedureRecord } from '../cases/procedure-records.mjs';
 import { scheduledChanges } from '../office/scheduled-runs.mjs';
 
 import { checkCaseEffect } from './appeal-jurisdiction.mjs';
+import { decisionEffect } from './decision-effects.mjs';
 import { confirmEntryApplications } from './entry-decision-application.mjs';
 import { withdrawalBasisCurrent } from './filed-selection-withdrawal.mjs';
 import { officeCopyInspectionTime, verifyOfficeCopyInspection } from './office-copy-delivery.mjs';
 import { checkOfficeHallRelease } from './office-hall-return.mjs';
 import { recordRosterDisposition } from './office-roster-ruling.mjs';
-import { paperStaySource, reconcilePaperStay, stayedEffects } from './paper-effect-stays.mjs';
 import {
   changeCase,
   recordCommand,
+  recordConfirmedApplication,
   requireRecord,
   saveNextRecord,
   saveRecord,
@@ -26,7 +27,6 @@ import {
   unresolvedConflict,
 } from './procedure-case.mjs';
 import { procedureContext } from './procedure-context.mjs';
-import { applyReconsideration, reconsiderationSource } from './reconsideration.mjs';
 
 function requireValue(value, code, status = 409) {
   if (!value) throw new ApiError(status, code);
@@ -35,7 +35,7 @@ function requireValue(value, code, status = 409) {
 /** Each command runs in the target owner's SQLite transaction, after the case, mandate and conflict checks. */
 export function applyDecisionEffects(context) {
   const { db, cmd, actor, decision, current, status, outbox, policy, ownerNodeId, ownerEpoch } = context;
-  const { saveNext, saveStatus, recordActor } = context;
+  const { recordActor } = context;
   const { operation, payload } = cmd;
   const confirming = operation === 'ConfirmDecisionApplication';
   const request = confirming ? payload : payload.receipt;
@@ -167,12 +167,7 @@ export function applyDecisionEffects(context) {
   );
   recordRosterDisposition(context, receiptIds);
   recordActor();
-  saveNext('decision-outbox', decisionId, {
-    ...outbox,
-    applicationState: 'APPLIED',
-    applicationReceiptIds: receiptIds,
-  });
-  return saveStatus(status, { effectStatus: 'APPLIED', pendingTargetIds: [] });
+  return recordConfirmedApplication(context, decisionId, outbox, status, receiptIds, { pendingTargetIds: [] });
 }
 
 function applyLocalProcedure(
@@ -532,78 +527,12 @@ export function applyDecision(store, w, actor, cmd, bytes) {
   const now = new Date(store.clock()).toISOString();
   if (cmd.payload.receipt?.officeCopyInspection)
     verifyOfficeCopyInspection(store.db, store.blobs, w, actor, decision, cmd.payload.receipt, now);
-  if (decision.proposal.effects[0].kind === 'SET_STAY') {
-    const outbox = requireRecord(store, w, 'decision-outbox', rid);
-    const { source, original, sourceStatus, sourceOutbox, orders } = paperStaySource(
-      store,
-      w,
-      actor,
-      current,
-      decision.proposal,
-      Boolean(outbox.value.stayReceiptId),
-    );
-    return reconcilePaperStay({
-      cmd,
-      actor,
-      decision,
-      current,
-      sourceStatus,
-      orders,
-      status: get('decision-status', rid),
-      outbox: outbox.value,
-      get,
-      recordActor: () => recordCommand(store, w, caseId, actor, cmd.commandId, bytes),
-      verifyEvidence: (ref) => store.blobs.content(w, actor.principalId, ref.digest, current.scope),
-      save: (kind, id, rev, value) => saveRecord(store, w, caseId, kind, id, rev, value, actor),
-      saveNext: (kind, id, value) => saveNextRecord(store, w, caseId, kind, id, value, actor),
-      saveStatus: (value, changes) => saveStatusRecord(store, w, caseId, value, changes, actor),
-      changeSource: (active) => {
-        saveNextRecord(
-          store,
-          w,
-          source.caseId,
-          'decision-outbox',
-          original.decisionId,
-          { ...sourceOutbox.value, paperStayOrders: active },
-          actor,
-        );
-        saveStatusRecord(store, w, source.caseId, sourceStatus, { stayedEffectIds: stayedEffects(active) }, actor);
-      },
-    });
-  }
-  if (decision.proposal.effects[0].kind === 'AUTHORIZE_RECONSIDERATION') {
-    const { source, original, previousStatus } = reconsiderationSource(store, w, actor, current, decision.proposal, {
-      applied: true,
-    });
-    requireValue(!unresolvedConflict(store, w, source.caseId, actor.personId), 'CONFLICT_REVIEW_REQUIRED');
-    const outbox = requireRecord(store, w, 'decision-outbox', rid);
-    return applyReconsideration({
-      cmd,
-      actor,
-      decision,
-      current,
-      source,
-      original,
-      status: get('decision-status', rid),
-      outbox: outbox.value,
-      get,
-      save: (kind, id, rev, value) => saveRecord(store, w, caseId, kind, id, rev, value, actor),
-      saveNext: (kind, id, value) => saveNextRecord(store, w, caseId, kind, id, value, actor),
-      saveStatus: (value, changes) => saveStatusRecord(store, w, caseId, value, changes, actor),
-      recordActor: () => recordCommand(store, w, caseId, actor, cmd.commandId, bytes),
-      verifyEvidence: (ref) => store.blobs.content(w, actor.principalId, ref.digest, current.scope),
-      reopen: (basis) => {
-        saveStatusRecord(store, w, source.caseId, previousStatus, { reviewStatus: 'REVIEW_REQUIRED' }, actor);
-        changeCase(
-          store,
-          w,
-          source,
-          { lifecycle: 'ROUTED', closureRecord: undefined, reconsideration: basis },
-          { authorizationDecisionId: rid, receiptId: cmd.commandId, basis },
-        );
-      },
-    });
-  }
+  const application = { w, actor, cmd, bytes, rid, caseId, decision, current, policy, get, now };
+  return (decisionEffect(decision.proposal).apply ?? applyRecordedEffects)(store, application);
+}
+
+/** The application of the effects that this module records itself (all but stays and reconsideration permits). */
+function applyRecordedEffects(store, { w, actor, cmd, bytes, rid, caseId, decision, current, policy, get, now }) {
   return applyDecisionEffects({
     exhibitionClocks: store.exhibitionClocks,
     venueResults: store.venueResults,
