@@ -20,6 +20,12 @@ paths:
     post:
       operationId: submitCommand
       parameters:
+      - name: If-Saika-Profile
+        in: header
+        required: false
+        description: Reject the command if the Node serves a different enrolled profile than the capabilities named.
+        schema:
+          $ref: ./wire.schema.json#/$defs/Id
       - name: If-Saika-Principal
         in: header
         required: false
