@@ -4,7 +4,7 @@ import { Timer } from './Timer';
 import { Shot, type ShotDisposition } from './Shot';
 import { DomainError, ErrorCatalog } from '@/shared/errors';
 import type { LanePhase } from '@/shared/constants/competition';
-import type { RoundConfig } from '@/shared/constants/roundConfig';
+import type { RoundConfig } from '@/main/domain/roundConfig';
 import type { StageDefinition, SeriesDefinition, TimerMode } from '@/shared/competitionTypes/CompetitionTypeDefinition';
 import * as ScoreGetters from './ScoreGetters';
 import * as TimerModeHandlers from './TimerModeHandlers';

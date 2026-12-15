@@ -14,7 +14,7 @@ export const RULE_PACK_SETUP_REQUIREMENT_ID = 'rule-pack.setup-period-complete';
 export const RULE_PACK_TARGET_RESET_REQUIREMENT_ID = 'rule-pack.targets-reset-for-match';
 export const DEFAULT_FIRING_WINDOW_CLOCK_TOLERANCE_MILLISECONDS = 0;
 
-export interface DirectorRulePackAdapterOptions {
+interface DirectorRulePackAdapterOptions {
   readonly maxChannels?: number;
   /** Enables team-result verification metadata for event definitions that publish team results. */
   readonly includeTeamResults?: boolean;

@@ -5,7 +5,7 @@ import { Player } from '@/main/modules/lane-control/domain/Player';
 import { QUALIFICATION_CONFIG, buildFinalConfig, buildMultiShotSeriesFinalConfig } from '../../../helpers/testConfigs';
 import { ISSF_2026_R3P_FINAL } from '@sasakiuri/saika-rules';
 import { competitionTypeFromRulePack } from '@/shared/competitionTypes';
-import { buildRoundConfig } from '@/shared/constants/roundConfig';
+import { buildRoundConfig } from '@/main/domain/roundConfig';
 
 function createQualificationLane(channel = 1): LaneControl {
   return LaneControl.create(`lane-${channel}`, Channel.create(channel), QUALIFICATION_CONFIG);

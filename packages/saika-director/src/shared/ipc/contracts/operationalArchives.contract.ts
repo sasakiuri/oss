@@ -48,7 +48,6 @@ const pendingRestore = z.object({
   recoveryCopyWillBeCreated: z.literal(true),
 });
 
-export type DatabaseBackupInspectionDto = z.infer<typeof backupInspection>;
 export type EvidenceBundleReceiptDto = z.infer<typeof evidenceReceipt>;
 export type DatabaseBackupReceiptDto = z.infer<typeof backupReceipt>;
 export type RestoreCandidateDto = z.infer<typeof restoreCandidate>;

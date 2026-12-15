@@ -1,6 +1,6 @@
 import type { LaneControlState } from './LaneControl';
 import type { Shot } from './Shot';
-import { totalShotsBeforeStage } from '@/shared/constants/roundConfig';
+import { totalShotsBeforeStage } from '@/main/domain/roundConfig';
 
 // ---------------------------------------------------------------------------
 // Internal helper

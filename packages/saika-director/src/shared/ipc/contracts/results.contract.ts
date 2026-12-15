@@ -110,11 +110,6 @@ export type GetFinalEventResultsResponse = z.infer<typeof GetFinalEventResultsRe
 // Payload types (inferred from contract input schemas)
 // ---------------------------------------------------------------------------
 
-export type ConfirmResultsPayload = { eventId: string; resultIds: string[] };
-export type GetEventResultsPayload = { eventId: string };
-export type GetRelayResultsPayload = { eventId: string; relayNumber: number };
-export type GetFinalEventResultsPayload = { eventId: string };
-
 // ---------------------------------------------------------------------------
 // Contract
 // ---------------------------------------------------------------------------

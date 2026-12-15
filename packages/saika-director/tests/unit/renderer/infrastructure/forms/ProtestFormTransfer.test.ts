@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { createProtestFormTransfer } from '@/shared/forms/ProtestFormTransfer';
+import { createProtestFormTransfer } from '@/renderer/infrastructure/forms/ProtestFormTransfer';
 import type { ProtestCaseDto } from '@/shared/ipc/contracts';
 
-import { APPEAL_ID, PROTEST_ID, protestFixture } from '../../../helpers/protestFixture';
+import { APPEAL_ID, PROTEST_ID, protestFixture } from '../../../../helpers/protestFixture';
 
 const entry = (type: ProtestCaseDto['entries'][number]['type']): ProtestCaseDto['entries'][number] => ({
   id: 'entry-1',

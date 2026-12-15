@@ -102,7 +102,6 @@ const RevokeFinalPlacementReviewInputSchema = z.object({
   officialName: z.string().trim().min(1).max(200),
 });
 
-export type FinalPlacementAssignmentDto = z.infer<typeof FinalPlacementAssignmentDtoSchema>;
 export type FinalPlacementReviewEntryDto = z.infer<typeof FinalPlacementReviewEntryDtoSchema>;
 export type FinalPlacementReviewStatusDto = z.infer<typeof FinalPlacementReviewStatusDtoSchema>;
 export type RecordFinalPlacementReviewPayload = z.infer<typeof RecordFinalPlacementReviewInputSchema>;

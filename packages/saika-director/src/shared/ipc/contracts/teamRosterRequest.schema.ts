@@ -16,7 +16,7 @@ const member = z.object({
   gender: z.enum(PARTICIPANT_GENDERS),
   entryStatus: participantEntryStatusSchema,
 });
-export const teamRosterBasis = teamRosterTarget.extend({
+const teamRosterBasis = teamRosterTarget.extend({
   revision: z.number().int().positive(),
   source: z.enum(['FIRST_TEAM_RESULT', 'MIGRATED_ROSTER', 'APPROVED_ROSTER']),
   sourceResultId: z.string().nullable(),

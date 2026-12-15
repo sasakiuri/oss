@@ -78,7 +78,6 @@ const assessmentSchema = z.object({
 });
 
 export type RelayAthleteLifecycleScopePayload = z.infer<typeof scopeSchema>;
-export type RelayAthleteIdentityPayload = z.infer<typeof athleteSchema>;
 export type RecordRelayAthleteLifecyclePayload = z.infer<typeof recordSchema>;
 export type RelayAthleteLifecycleEntryDto = z.infer<typeof entrySchema>;
 export type RelayAthleteLifecycleAssessmentDto = z.infer<typeof assessmentSchema>;

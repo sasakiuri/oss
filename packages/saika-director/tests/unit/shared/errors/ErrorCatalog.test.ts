@@ -9,7 +9,6 @@ describe('ErrorCatalog', () => {
     expect(categories).toContain('SCORE');
     expect(categories).toContain('TIMER');
     expect(categories).toContain('SHOT');
-    expect(categories).toContain('FINAL_RESULT');
     expect(categories).toContain('IPC');
     expect(categories).toContain('GENERAL');
     expect(categories).toContain('PARSE');

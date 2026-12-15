@@ -22,7 +22,7 @@ const session = z.object({
   expiresAt: wireTimestamp,
   mode: z.enum(['ACTIVE', 'RECOVERY', 'REPLAY']),
 });
-export const ballotPins = z.object({
+const ballotPins = z.object({
   caseId: id,
   proposalId: id,
   panelId: id,

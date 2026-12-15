@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildRoundConfig } from '@/shared/constants/roundConfig';
+import { buildRoundConfig } from '@/main/domain/roundConfig';
 import { BR60S } from '@/shared/competitionTypes/definitions/BR60S';
 import { BR60S_FINAL } from '@/shared/competitionTypes/definitions/BR60S_FINAL';
 

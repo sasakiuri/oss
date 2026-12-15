@@ -6,7 +6,7 @@ import { uuidSchema as uuid } from './primitives.schema';
 const text = z.string().trim().min(1).max(1000);
 const optionalText = text.nullable();
 const date = z.iso.date();
-export const equipmentDetailsSchema = z.object({
+const equipmentDetailsSchema = z.object({
   athleteIdentityId: uuid,
   category: z.enum(['RIFLE', 'PISTOL', 'JACKET', 'TROUSERS', 'SHOES', 'CYLINDER', 'OTHER']),
   description: text,

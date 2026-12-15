@@ -2,12 +2,12 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ProtestFormTransferPanel } from '@/renderer/presentation/features/print/components/ProtestFormTransferPanel';
-import { createProtestFormTransfer } from '@/shared/forms/ProtestFormTransfer';
+import { createProtestFormTransfer } from '@/renderer/infrastructure/forms/ProtestFormTransfer';
 
 import { APPEAL_ID, PROTEST_ID, protestFixture } from '../../../../../helpers/protestFixture';
 
-vi.mock('@/shared/forms/ProtestFormTransfer', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/shared/forms/ProtestFormTransfer')>();
+vi.mock('@/renderer/infrastructure/forms/ProtestFormTransfer', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/renderer/infrastructure/forms/ProtestFormTransfer')>();
   return { ...actual, createProtestFormTransfer: vi.fn(actual.createProtestFormTransfer) };
 });
 

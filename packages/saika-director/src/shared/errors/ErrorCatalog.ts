@@ -5,9 +5,7 @@ type Catalog = Record<string, ErrorCategory>;
 
 export const ErrorCatalog = {
   COMPETITION: {
-    ALREADY_STARTED: { code: 'COMP_001', message: 'Competition already started' },
     INVALID_PHASE_TRANSITION: { code: 'COMP_002', message: 'Invalid phase transition' },
-    NO_LANES_CONNECTED: { code: 'COMP_003', message: 'No lanes connected' },
   },
   CHANNEL: {
     OUT_OF_RANGE: { code: 'CH_001', message: 'Channel number out of range' },
@@ -21,16 +19,6 @@ export const ErrorCatalog = {
   },
   SHOT: {
     CANNOT_EDIT_IN_PHASE: { code: 'SHOT_002', message: 'Cannot edit shots in current phase' },
-  },
-  FINAL_RESULT: {
-    ALREADY_FINISHED: {
-      code: 'FINAL_001',
-      message: 'Cannot add a shot to a completed result',
-    },
-    SHOT_NOT_REACHED: {
-      code: 'FINAL_002',
-      message: 'The specified shot number has not been reached',
-    },
   },
   IPC: {
     INVALID_PAYLOAD: { code: 'IPC_001', message: 'Invalid IPC payload' },
@@ -51,7 +39,6 @@ export const ErrorCatalog = {
   },
   PARSE: {
     JSON_SYNTAX_ERROR: { code: 'PARSE_001', message: 'Invalid JSON syntax' },
-    INVALID_FORMAT: { code: 'PARSE_002', message: 'Invalid data format' },
     SHOTS_ARRAY_EXPECTED: { code: 'PARSE_003', message: 'Shot data must be an array of numbers' },
     INVALID_NUMBER: { code: 'PARSE_004', message: 'The data contains an invalid number' },
   },

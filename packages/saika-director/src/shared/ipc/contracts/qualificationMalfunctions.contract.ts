@@ -297,7 +297,7 @@ const scoreEvidence = z.object({
   evidenceReference: z.string().trim().min(1).max(1000),
   outcome: z.enum(['HIT', 'MISS', 'LATE', 'UNFIRED']),
 });
-export const MalfunctionScoreSheetInputSchema = z.object({
+const MalfunctionScoreSheetInputSchema = z.object({
   caseId: uuid,
   original: z.array(scoreEvidence).max(5),
   recovery: z.array(scoreEvidence).max(5),

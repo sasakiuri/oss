@@ -28,12 +28,12 @@ export interface SeriesDefinition {
   readonly timedTargetProgramId?: string;
 }
 
-export interface TimerDefinition {
+interface TimerDefinition {
   readonly mode: TimerMode;
   readonly durationSec: number;
 }
 
-export interface EliminationRule {
+interface EliminationRule {
   readonly eliminateCount: number;
   readonly unit: 'series';
   /** Number of completed series between checkpoints. Defaults to one. */
@@ -58,7 +58,7 @@ export interface StageDefinition {
 export const ROUND_TYPES = ['Elimination', 'Qualification', 'Final', 'Individual'] as const;
 export type RoundType = (typeof ROUND_TYPES)[number];
 
-export interface RoundDefinition {
+interface RoundDefinition {
   readonly name: RoundType;
   readonly maxChannels: number;
   readonly hasRelay: boolean;
@@ -86,7 +86,7 @@ export interface ResultFormat {
   readonly tieBreakPolicy?: 'ISSF_FULL_RING' | 'ISSF_DECIMAL_RIFLE';
 }
 
-export interface ResultVerificationPolicy {
+interface ResultVerificationPolicy {
   /** ISSF 6.14.8 requires the ten best individual results. */
   readonly topIndividualResults: number;
   /** Set to three for event definitions that also publish team results. */
@@ -138,7 +138,7 @@ export interface FiringWindowDetectionPolicy {
 }
 
 /** Metadata understood by the current Saika Lane MQTT protocol. */
-export interface LaneProtocolCapability {
+interface LaneProtocolCapability {
   readonly discipline: string;
   readonly acc: 'RING' | 'DECIMAL';
   readonly targetProfileId?: string;
