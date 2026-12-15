@@ -14,7 +14,7 @@ import {
 import { readNativePublicationHead } from '../../publication-source.mjs';
 import { qualificationPolicy } from '../../qualification-standings.mjs';
 import { readBundle } from '../../rule-manifest.mjs';
-import { validateRecord } from '../../wire.mjs';
+import { RecordIntegrityError, validateRecord } from '../../wire.mjs';
 import { BlobStore } from '../evidence/blob-store.mjs';
 import { readQualificationRows, reportLines } from '../results/qualification-table.mjs';
 import { candidateChunks, rendererFor } from '../results/result-candidates.mjs';
@@ -24,7 +24,7 @@ import { compareArchivedRules } from './archive-rule-comparison.mjs';
 import { reviewFiledSelection, reviewFiledOpeningScores } from './archived-selection.mjs';
 
 function check(condition, detail) {
-  if (!condition) throw new Error('Archived publication: ' + detail);
+  if (!condition) throw new RecordIntegrityError('Archived publication: ' + detail);
 }
 
 function measure(parts) {

@@ -6,7 +6,7 @@ import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { containsScope } from '../../procedure-validation.mjs';
 import { readNativePublicationHead } from '../../publication-source.mjs';
 import { resolveIssuedProcedure } from '../../rule-manifest.mjs';
-import { ApiError, validateRecord } from '../../wire.mjs';
+import { ApiError, RecordIntegrityError, validateRecord } from '../../wire.mjs';
 import { readArchivedIssuedDecision } from '../archive/archive-issued-decision.mjs';
 import { readWithdrawalStandings } from '../archive/archive-publication.mjs';
 import { reviewFiledReplacement } from '../archive/archived-selection.mjs';
@@ -137,7 +137,7 @@ export function checkSelectionWithdrawal(db, blobs, workspace, proposal, policy,
       !asIssued,
     );
   } catch (error) {
-    if (error.message.startsWith('Archived publication:'))
+    if (error instanceof RecordIntegrityError)
       throw new ApiError(409, 'SELECTION_WITHDRAWAL_STANDINGS_REVIEW_REQUIRED', error.message);
     throw error;
   }
@@ -206,7 +206,7 @@ function readWithdrawal(db, identity, decisionId) {
   const { proposal } = decision;
   const row = procedureRecord(db, identity.workspaceId, 'selection-withdrawals', decisionId);
   if (row?.caseId !== proposal.caseId || !proposal.effects[0].payload.selectionWithdrawal)
-    throw new Error('No filed selection withdrawal for this decision');
+    throw new RecordIntegrityError('No filed selection withdrawal for this decision');
   const { policy, bundle } = resolveIssuedProcedure(db, identity.workspaceId, identity.meetId, decision);
   const {
     record: check,
@@ -225,7 +225,7 @@ function readWithdrawal(db, identity, decisionId) {
   );
   const stored = row.value;
   if (!isDeepStrictEqual({ ...check, decisionId, caseId: proposal.caseId }, stored))
-    throw new Error('Withdrawal register differs from the admitted papers');
+    throw new RecordIntegrityError('Withdrawal register differs from the admitted papers');
   const source = readNativePublicationHead(db, identity.workspaceId, check.publicationId);
   const latest = db
     .prepare(

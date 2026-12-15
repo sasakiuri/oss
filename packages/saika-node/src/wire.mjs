@@ -31,6 +31,15 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * A stored or filed record that does not match what it must, found by a reader of archived or issued records (an
+ * issued decision, an archived publication or selection, a filed withdrawal register). An archive tool reports
+ * its message. A live command that relies on the reader turns it into its own 409; uncaught, it is a 500.
+ */
+export class RecordIntegrityError extends Error {
+  name = 'RecordIntegrityError';
+}
+
 export function problem(error, correlationId = randomUUID()) {
   if (error?.recordedProblem) return { status: error.status, body: error.recordedProblem };
   // Extended SQLite result codes retain the primary code in the low byte.
