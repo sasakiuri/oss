@@ -1017,7 +1017,7 @@ node packages/saika-node/src/schedule-desk.mjs hall-return --enrollment official
 
 担当の技術代表が不在になった場合は、大会の手続に従って代行者の任命を登録し、その人に案件を割り当てます。代行者は元の受付番号と審理資料を照合してください。
 
-「Deciding appointment」で今回の任命を選び、「Issue individual decision」を押します。紹介先を確認して「Confirm individual decision」を押すと、裁定 ID が表示されます。確認中に任命や案件が変わったときは、提案を開き直してください。書面で異議が届いたら別の案件として登録し、元の案件に関連付けます。合議で審理する場合は、新しい提案について委員が投票します。
+「Deciding appointment」で今回の任命を選び、「Issue individual decision」を押します。紹介先を確認して「Confirm individual decision」を押すと、裁定 ID が表示されます。確認中に任命や案件が変わったときは、提案を開き直してください。「Ballot desk」の裁定や案件操作で「STORAGE_FAULT」が表示されたときは、Node に保存されたかどうかが分かりません。保存先の復旧後に提案や案件を開き直し、裁定 ID や案件の状態を確認してください。書面で異議が届いたら別の案件として登録し、元の案件に関連付けます。合議で審理する場合は、新しい提案について委員が投票します。
 
 専門機関に判断を委ねる案件では「Select referral procedure」で窓口名を確認し、大会が採用した手続を選びます。選択後に手続が改訂された場合は、案件を開き直して窓口名を確認してください。「Record external referral」で紹介先と理由を記録します。
 

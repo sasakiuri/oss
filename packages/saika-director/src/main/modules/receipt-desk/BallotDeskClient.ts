@@ -101,7 +101,7 @@ export class BallotDeskClient {
     try {
       result = await this.connection.submit(command, caseRef, mismatch);
     } catch (error) {
-      if (error instanceof NodeProblem && error.code !== 'PROFILE_CHANGED')
+      if (error instanceof NodeProblem && !error.instructed)
         throw new Error('The Node declined the case operation (' + error.code + ').');
       throw error;
     }
@@ -254,7 +254,7 @@ export class BallotDeskClient {
     try {
       decision = await this.connection.submit(command, decisionRef, mismatch);
     } catch (error) {
-      if (error instanceof NodeProblem)
+      if (error instanceof NodeProblem && !error.instructed)
         throw new Error(
           'The Node declined this decision (' + error.code + '). Reload the proposal to review its current state.',
         );
