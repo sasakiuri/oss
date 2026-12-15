@@ -1995,7 +1995,8 @@ command checks the complete intake, including its receipt number, source paper
 reference, time evidence and clerk attribution. A missing or different receipt
 stops the restore before it creates the destination. The output lists the matched
 receipt numbers in `verifiedReceipts`. Later changes to the case require separate
-reconciliation.
+reconciliation. Each `--decision`, `--receipt` and `--notice` file must be a regular local
+JSON file of at most 256 KiB.
 
 To draft a list from the current final standings in a saved archive, run
 `archive.mjs draft-selection ARCHIVE PUBLICATION_ID ROUND_ID --sha256 LEDGER_SHA256`.

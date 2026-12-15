@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -229,5 +229,28 @@ test('the entry point prints the result as JSON and exits 0, 2 for a review or 1
   for (const [index, result] of runs.entries()) {
     const { output: _, ...inProcess } = await runArchive(...lines[index]);
     assert.deepEqual(result, inProcess, lines[index].join(' '));
+  }
+});
+
+test('independent records are read as bounded regular files before the archive is opened', async (t) => {
+  const dir = testDirectory(t, 'archive-records');
+  const large = join(dir, 'large.json');
+  writeFileSync(large, JSON.stringify({ padding: 'x'.repeat(256 * 1024) }));
+  const folder = join(dir, 'folder.json');
+  mkdirSync(folder);
+  for (const command of [
+    ['verify', 'MISSING'],
+    ['restore', 'MISSING', join(dir, 'restored')],
+    ['compare-records', 'MISSING'],
+  ]) {
+    for (const option of ['--decision', '--receipt', ...(command[0] === 'compare-records' ? ['--notice'] : [])]) {
+      assert.deepEqual(await runArchive(...command, option, large), {
+        status: 1,
+        output: null,
+        stdout: '',
+        stderr: 'The local JSON file exceeds the wire size limit.',
+      });
+      assert.equal((await runArchive(...command, option, folder)).stderr, 'Expected a local JSON file.');
+    }
   }
 });
