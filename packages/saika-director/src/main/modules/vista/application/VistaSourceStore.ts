@@ -47,6 +47,4 @@ export interface IVistaSourceStore {
   resultLinks(eventId: string, final: boolean): VistaLinkedResult[];
   /** Changes on the connection so far; a different value means a write happened in between. */
   changeCount(): number;
-  /** The latest acknowledged reserve transfer activation. */
-  transferRevision(): number;
 }

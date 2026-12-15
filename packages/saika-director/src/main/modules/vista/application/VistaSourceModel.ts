@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import type { IFinalControlRepository } from '@/main/modules/final-control';
 import type { IFinalOperationRepository, projectFinalOperation } from '@/main/modules/final-operations';
-import type { IReserveTransferRepository } from '@/main/modules/reserve-lane-transfers';
+import type { CompletedReserveTransfer } from '@/main/modules/reserve-lane-transfers';
 import type { ResultDisplayProjection } from '@/main/modules/results';
 import type { MqttControlSnapshotDto } from '@/shared/ipc/contracts';
 
@@ -16,12 +16,8 @@ export const CanonicalSnapshotSchema = VistaSnapshotSchema.and(
   z.object({ eventRanking: VistaSnapshotSchema.shape.ranking }),
 );
 export type CanonicalSnapshot = z.infer<typeof CanonicalSnapshotSchema>;
-export type CompletedTransfer = ReturnType<IReserveTransferRepository['list']>[number] & {
-  sessionId: string;
-  athleteId: string;
-};
 export interface VistaOperations {
-  completedTransfers: CompletedTransfer[];
+  completedTransfers: CompletedReserveTransfer[];
   decisions: ReturnType<IFinalControlRepository['findByCompetition']>;
   shootOff: ReturnType<typeof projectFinalOperation>['shootOff'];
   shootOffShots: ReturnType<IFinalOperationRepository['findShootOffShotsByRun']>;

@@ -32,6 +32,8 @@ export interface IReserveTransferRepository {
   list(competitionId: string): readonly ReserveLaneTransferRequest[];
   entries(id: string): readonly ReserveTransferEntry[];
   append(entry: ReserveTransferEntry): void;
+  /** Grows with each target activation, so a reader can tell that a transfer completed since it last looked. */
+  activationRevision(): number;
 }
 
 /** Whether the transfer has finished: its target Lane is active or the transfer was cancelled. */
