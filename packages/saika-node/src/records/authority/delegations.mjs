@@ -111,6 +111,24 @@ export function delegationRecord(db, workspace, principal, command, approval, no
   return record;
 }
 
+/**
+ * Whether an appointment is in its term at `now` (from validFrom, before validUntil and an ending) and covers
+ * `scope`.
+ * @param {{ validFrom: string, validUntil: string, endedAt?: string, scope: object }} appointment
+ * @param {object} scope
+ * @param {number} now
+ */
+export function appointmentInTerm(appointment, scope, now) {
+  return (
+    Date.parse(appointment.validFrom) <= now &&
+    now < Date.parse(appointment.validUntil) &&
+    (!appointment.endedAt || now < Date.parse(appointment.endedAt)) &&
+    containsScope(appointment.scope, scope)
+  );
+}
+
+// The appointment's functions for `scope` at `now`: its own and those of the delegations to its generation whose
+// chain holds then.
 export function effectiveAppointment(db, workspace, appointment, scope, now) {
   const rows = db
     .prepare(

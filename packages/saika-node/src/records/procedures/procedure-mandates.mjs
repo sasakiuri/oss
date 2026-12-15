@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: MIT
 // @ts-check
 // An official's appointments in a case's scope and the mandate they give for a procedure function.
-import { containsScope } from '../../procedure-validation.mjs';
-import { effectiveAppointment } from '../authority/delegations.mjs';
+//
+// A procedure official's grant names only the person (officialGrantTerms). A function is allowed by any of the
+// person's current appointments in the case scope that the routed policy's roles admit, where requireAppointment
+// (authority-registry.mjs) checks the one appointment and generation a grant pins against its eligible functions.
+// Both read an appointment's current generation with the functions delegated to it (effectiveAppointment) and
+// the same term (appointmentInTerm).
+import { appointmentInTerm, effectiveAppointment } from '../authority/delegations.mjs';
 
 import { readingFunctions } from './procedure-functions.mjs';
 
@@ -11,8 +16,9 @@ const recordReaders = readingFunctions('records');
 
 /**
  * The appointments in a meet as they apply to `scope` now (current generations, with delegations), or one
- * appointment (`id`), optionally at a recorded `generation`. Within one call of the procedure store the meet's
- * list is read once (`store.appointments`, see deliberation.mjs).
+ * appointment (`id`), optionally at a recorded `generation`, which is read as recorded, without delegations.
+ * Within one call of the procedure store the meet's list is read once (`store.appointments`, see
+ * deliberation.mjs).
  */
 export function officialAppointments(store, w, scope, id, generation = null) {
   if (id == null && generation === null && store.appointments) {
@@ -39,14 +45,7 @@ function readAppointments(store, w, scope, id = null, generation = null) {
 }
 
 export function activeAppointment(store, record, scope) {
-  const now = store.clock();
-  return (
-    record &&
-    Date.parse(record.validFrom) <= now &&
-    now < Date.parse(record.validUntil) &&
-    (!record.endedAt || now < Date.parse(record.endedAt)) &&
-    containsScope(record.scope, scope)
-  );
+  return record && appointmentInTerm(record, scope, store.clock());
 }
 
 export function mandated(store, w, person, scope, policy, operation) {
