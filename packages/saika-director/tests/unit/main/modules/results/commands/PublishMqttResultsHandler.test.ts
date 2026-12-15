@@ -162,6 +162,39 @@ describe('PublishMqttResultsHandler', () => {
     expect(stored[4]?.get(PARTICIPANT_ID)?.held).toBe(true);
   });
 
+  it('names only an archived-source failure as one, and reports a filing failure as itself', async () => {
+    const command = {
+      competitionId: COMPETITION_ID,
+      competitionTypeId: 'BR60S',
+      eventId: EVENT_ID,
+      relayNumber: 2,
+      lanes: [createLaneResultData()],
+    };
+    const unreadable = new PublishMqttResultsHandler(
+      { execute: queryBusExecute } as never,
+      repository,
+      competitionTypeRegistry,
+      {
+        append: () => {},
+        findByCompetition: () => {
+          throw new Error('Archived journal is unreadable');
+        },
+      } as never,
+    );
+    await expect(unreadable.execute(command)).resolves.toEqual({
+      savedCount: 0,
+      errors: ['Cannot verify archived sources: Archived journal is unreadable'],
+    });
+
+    vi.mocked(repository.findByCompetitionId).mockImplementationOnce(() => {
+      throw new Error('SQLITE_IOERR: disk I/O error');
+    });
+    await expect(handler.execute(command)).resolves.toEqual({
+      savedCount: 0,
+      errors: ['SQLITE_IOERR: disk I/O error'],
+    });
+  });
+
   it('refuses a completed original from a different entrant before the first result is filed', async () => {
     const lane = createLaneResultData();
     Object.assign(lane.score!, {
