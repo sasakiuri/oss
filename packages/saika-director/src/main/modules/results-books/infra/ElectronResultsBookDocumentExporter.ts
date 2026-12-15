@@ -12,6 +12,7 @@ import {
   type ResultsBookDocumentFormat,
   type ResultsBookExportResult,
 } from '../application/IResultsBookDocumentExporter';
+import type { ResultsBookDocument } from '../domain/publicResultsBookContent';
 import { renderResultsBookHtml } from '../domain/renderResultsBookHtml';
 
 const printOptions = {
@@ -25,7 +26,7 @@ const printOptions = {
 } as const;
 
 export class ElectronResultsBookDocumentExporter implements IResultsBookDocumentExporter {
-  async renderPdf(document: Readonly<Record<string, unknown>>) {
+  async renderPdf(document: ResultsBookDocument) {
     const bytes = await renderPdf(renderResultsBookHtml(document));
     const rendererDigest = createHash('sha256')
       .update(JSON.stringify(['saika-results-book-pdf-v3', process.versions.chrome, printOptions]))
@@ -38,7 +39,7 @@ export class ElectronResultsBookDocumentExporter implements IResultsBookDocument
   }
 
   async export(
-    document: Readonly<Record<string, unknown>>,
+    document: ResultsBookDocument,
     format: ResultsBookDocumentFormat,
     suggestedName: string,
     commit?: FileCommitGuard,

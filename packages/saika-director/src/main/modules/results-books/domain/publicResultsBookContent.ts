@@ -36,4 +36,26 @@ export function publicResultsBookContent(edition: StoredResultsBookEdition) {
   };
 }
 
-export type PublicResultsBookContent = ReturnType<typeof publicResultsBookContent>;
+type PublicResultsBookContent = ReturnType<typeof publicResultsBookContent>;
+
+/** A published edition: its public content with the edition's version and certification. */
+export type ResultsBookDocument = Omit<PublicResultsBookContent, 'resultsCertification'> & {
+  readonly publicationVersion: { readonly bookId: string; readonly number: number; readonly createdAt: string };
+  readonly resultsCertification: PublicResultsBookContent['resultsCertification'] & {
+    readonly sourceHash: string;
+    readonly requiredSigners: readonly { readonly role: string; readonly officialName: string }[];
+    readonly signatures: readonly {
+      readonly role: string;
+      readonly officialName: string;
+      readonly statement: string;
+      readonly signedAt: string;
+      readonly signingEvidence: { readonly method: string } | null;
+    }[];
+    readonly finalizedBy: string;
+    /** When a PDF proof of the edition was prepared, for the proof. */
+    readonly preparedAt?: string;
+    /** When the edition was certified, for its exports. */
+    readonly finalizedAt?: string;
+    readonly statement: string;
+  };
+};
