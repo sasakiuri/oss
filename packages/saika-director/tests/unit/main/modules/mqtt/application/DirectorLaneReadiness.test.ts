@@ -46,9 +46,9 @@ describe('DirectorLaneReadiness', () => {
     expect(readiness.getClockStartIssues(['lane'])).toEqual([]);
     expect(readiness.getClockStartIssues(['missing'])).toEqual([expect.objectContaining({ blocking: true })]);
     vi.setSystemTime(now.getTime() + 101);
-    expect(readiness.getClockQualityByLane()).toEqual({
-      lane: expect.objectContaining({ status: 'GOOD', usableForTimedCommands: false }),
-    });
+    expect(readiness.getClockStartIssues(['lane'])).toEqual([
+      expect.objectContaining({ code: 'CLOCK_QUALITY', blocking: true }),
+    ]);
     expect(() => readiness.assertTimedCommandReadiness(['lane'])).toThrow('Fresh GOOD clock-quality samples');
   });
 
@@ -57,7 +57,7 @@ describe('DirectorLaneReadiness', () => {
     readiness.recordClockProbe('lane', now, clockResult());
     if (operation === 'policy change') readiness.setClockQualityPolicy(new ClockQualityPolicy({ mode: 'REQUIRED' }));
     else readiness.reset();
-    expect(readiness.getClockQualityByLane()).toEqual({});
+    expect(readiness.getClockStartIssues(['lane'])).toEqual([expect.objectContaining({ blocking: true })]);
     expect(() => readiness.assertTimedCommandReadiness(['lane'])).toThrow('Fresh GOOD clock-quality samples');
   });
 
