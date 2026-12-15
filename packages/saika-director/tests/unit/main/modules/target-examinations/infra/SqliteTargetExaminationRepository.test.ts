@@ -5,7 +5,7 @@ import { EvidenceHoldCompetitionDataGuard } from '@/main/modules/target-examinat
 import { TargetExaminationCase } from '@/main/modules/target-examinations/domain/TargetExaminationCase';
 import { TargetExaminationEntry } from '@/main/modules/target-examinations/domain/TargetExaminationEntry';
 import { TargetExaminationEvidence } from '@/main/modules/target-examinations/domain/TargetExaminationEvidence';
-import { TargetExaminationScopeLink } from '@/main/modules/target-examinations/domain/TargetExaminationScopeLink';
+import { CaseScopeLink } from '@/main/domain/caseScope';
 import { SqliteTargetExaminationRepository } from '@/main/modules/target-examinations/infra/SqliteTargetExaminationRepository';
 
 import { migratedDatabase } from '../../../../../helpers/database';
@@ -27,7 +27,7 @@ describe('SqliteTargetExaminationRepository', () => {
 
   it('persists scoped cases, custody evidence, and same-instant entries in append order', () => {
     const examination = createCase();
-    const scope = TargetExaminationScopeLink.create({
+    const scope = CaseScopeLink.create({
       caseId: examination.id,
       scopeType: 'COMPETITION',
       scopeId: COMPETITION_ID,
@@ -81,7 +81,7 @@ describe('SqliteTargetExaminationRepository', () => {
 
   it('applies whole-competition holds to every Lane and rejects mutation or deletion', () => {
     const examination = createCase(null);
-    const scope = TargetExaminationScopeLink.create({
+    const scope = CaseScopeLink.create({
       caseId: examination.id,
       scopeType: 'COMPETITION',
       scopeId: COMPETITION_ID,

@@ -9,7 +9,7 @@ import type {
 import type { TargetExaminationCase } from '@/main/modules/target-examinations/domain/TargetExaminationCase';
 import type { TargetExaminationEntry } from '@/main/modules/target-examinations/domain/TargetExaminationEntry';
 import type { TargetExaminationEvidence } from '@/main/modules/target-examinations/domain/TargetExaminationEvidence';
-import type { TargetExaminationScopeLink } from '@/main/modules/target-examinations/domain/TargetExaminationScopeLink';
+import type { CaseScopeLink } from '@/main/domain/caseScope';
 
 const COMPETITION_ID = '11111111-1111-4111-8111-111111111111';
 const EVENT_ID = '22222222-2222-4222-8222-222222222222';
@@ -17,7 +17,7 @@ const LANE_ID = '33333333-3333-4333-8333-333333333333';
 
 function harness() {
   const cases: TargetExaminationCase[] = [];
-  const scopes: TargetExaminationScopeLink[] = [];
+  const scopes: CaseScopeLink[] = [];
   const evidence: TargetExaminationEvidence[] = [];
   const entries: TargetExaminationEntry[] = [];
   const group = <T extends { caseId: string }>(caseIds: readonly string[], values: readonly T[]) => {

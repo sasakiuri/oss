@@ -7,7 +7,7 @@ import { InterruptionCompetitionDataGuard } from '@/main/modules/range-interrupt
 import { RangeInterruptionCase } from '@/main/modules/range-interruptions/domain/RangeInterruptionCase';
 import { QualificationTimedTargetRecoveryDecision } from '@/main/modules/range-interruptions/domain/QualificationTimedTargetRecoveryDecision';
 import { RangeInterruptionEntry } from '@/main/modules/range-interruptions/domain/RangeInterruptionEntry';
-import { RangeInterruptionScopeLink } from '@/main/modules/range-interruptions/domain/RangeInterruptionScopeLink';
+import { CaseScopeLink } from '@/main/domain/caseScope';
 import { TargetRecoveryAssessment } from '@/main/modules/range-interruptions/domain/TargetRecoveryAssessment';
 import { SqliteRangeInterruptionRepository } from '@/main/modules/range-interruptions/infra/SqliteRangeInterruptionRepository';
 
@@ -30,7 +30,7 @@ describe('SqliteRangeInterruptionRepository', () => {
 
   it('persists structured entries in append order and derives active data holds', () => {
     const interruption = createCase();
-    const scope = RangeInterruptionScopeLink.create({
+    const scope = CaseScopeLink.create({
       caseId: interruption.id,
       scopeType: 'COMPETITION',
       scopeId: COMPETITION_ID,
@@ -73,7 +73,7 @@ describe('SqliteRangeInterruptionRepository', () => {
 
   it('rejects mutation and deletion at the database boundary', () => {
     const interruption = createCase();
-    const scope = RangeInterruptionScopeLink.create({
+    const scope = CaseScopeLink.create({
       caseId: interruption.id,
       scopeType: 'COMPETITION',
       scopeId: COMPETITION_ID,
@@ -91,7 +91,7 @@ describe('SqliteRangeInterruptionRepository', () => {
 
   it('persists target recovery assessments independently and append-only', () => {
     const interruption = createCase();
-    const scope = RangeInterruptionScopeLink.create({
+    const scope = CaseScopeLink.create({
       caseId: interruption.id,
       scopeType: 'COMPETITION',
       scopeId: COMPETITION_ID,
@@ -146,7 +146,7 @@ describe('SqliteRangeInterruptionRepository', () => {
         recoveryCapability: recovery,
       },
     });
-    const scope = RangeInterruptionScopeLink.create({
+    const scope = CaseScopeLink.create({
       caseId: interruption.id,
       scopeType: 'COMPETITION',
       scopeId: COMPETITION_ID,

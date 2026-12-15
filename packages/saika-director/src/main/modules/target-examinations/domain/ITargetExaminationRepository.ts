@@ -1,20 +1,20 @@
 import type { TargetExaminationCase } from './TargetExaminationCase';
 import type { TargetExaminationEntry } from './TargetExaminationEntry';
 import type { TargetExaminationEvidence } from './TargetExaminationEvidence';
-import type { TargetExaminationScopeLink, TargetExaminationScopeType } from './TargetExaminationScopeLink';
+import type { CaseScopeLink, CaseScopeType } from '@/main/domain/caseScope';
 
 export interface TargetExaminationScope {
-  scopeType: TargetExaminationScopeType;
+  scopeType: CaseScopeType;
   scopeId: string;
 }
 
 export interface ITargetExaminationRepository {
-  appendCase(examination: TargetExaminationCase, scopes: readonly TargetExaminationScopeLink[]): void;
+  appendCase(examination: TargetExaminationCase, scopes: readonly CaseScopeLink[]): void;
   findCaseById(id: string): TargetExaminationCase | null;
   findAllCases(): TargetExaminationCase[];
   findCasesByScope(scope: TargetExaminationScope): TargetExaminationCase[];
-  appendScope(scope: TargetExaminationScopeLink): void;
-  findScopesByCaseIds(caseIds: readonly string[]): Map<string, TargetExaminationScopeLink[]>;
+  appendScope(scope: CaseScopeLink): void;
+  findScopesByCaseIds(caseIds: readonly string[]): Map<string, CaseScopeLink[]>;
   appendEvidence(evidence: TargetExaminationEvidence): void;
   findEvidenceByCaseIds(caseIds: readonly string[]): Map<string, TargetExaminationEvidence[]>;
   appendEntry(entry: TargetExaminationEntry): void;

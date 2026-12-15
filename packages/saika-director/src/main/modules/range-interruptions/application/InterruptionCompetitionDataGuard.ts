@@ -1,32 +1,16 @@
-import {
-  competitionDataOperationLabel,
-  type CompetitionDataOperationContext,
-  type ICompetitionDataGuard,
-} from '@/main/shared-infra/operations/CompetitionDataGuard';
+import { CaseHoldCompetitionDataGuard } from '@/main/shared-infra/operations/CaseHoldCompetitionDataGuard';
 
 import type { IRangeInterruptionRepository } from '../domain/IRangeInterruptionRepository';
-import { getRangeInterruptionState } from '../domain/RangeInterruptionEntry';
+import { getRangeInterruptionState, type RangeInterruptionEntry } from '../domain/RangeInterruptionEntry';
 
-/** Adapts unfinished interruption records to the generic competition-data guard port. */
-export class InterruptionCompetitionDataGuard implements ICompetitionDataGuard {
-  constructor(private readonly repository: IRangeInterruptionRepository) {}
-
-  assertAllowed(context: CompetitionDataOperationContext): void {
-    const cases = this.repository
-      .findCasesByScope({ scopeType: 'COMPETITION', scopeId: context.competitionId })
-      .filter(
-        (interruption) =>
-          context.laneId === undefined || interruption.laneId === null || interruption.laneId === context.laneId,
-      );
-    const entries = this.repository.findEntriesByCaseIds(cases.map((interruption) => interruption.id));
-    const active = cases.filter(
-      (interruption) => getRangeInterruptionState(entries.get(interruption.id) ?? []).dataHoldActive,
-    );
-    if (active.length === 0) return;
-
-    const references = active.map((interruption) => interruption.id.slice(0, 8)).join(', ');
-    throw new Error(
-      `Range interruption ${references} is not closed; finish its audit record before ${competitionDataOperationLabel(context.operation)}`,
+/** Holds competition data while an interruption record of the competition is not closed or void. */
+export class InterruptionCompetitionDataGuard extends CaseHoldCompetitionDataGuard<RangeInterruptionEntry> {
+  constructor(repository: IRangeInterruptionRepository) {
+    super(
+      repository,
+      (entries) => getRangeInterruptionState(entries).dataHoldActive,
+      (references, operation) =>
+        `Range interruption ${references} is not closed; finish its audit record before ${operation}`,
     );
   }
 }

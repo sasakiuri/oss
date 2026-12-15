@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SqliteEvidenceFileRepository } from '@/main/modules/evidence-files/infra/SqliteEvidenceFileRepository';
 import { TargetExaminationCase } from '@/main/modules/target-examinations/domain/TargetExaminationCase';
 import { TargetExaminationEvidence } from '@/main/modules/target-examinations/domain/TargetExaminationEvidence';
-import { TargetExaminationScopeLink } from '@/main/modules/target-examinations/domain/TargetExaminationScopeLink';
+import { CaseScopeLink } from '@/main/domain/caseScope';
 import { SqliteTargetExaminationRepository } from '@/main/modules/target-examinations/infra/SqliteTargetExaminationRepository';
 
 import { migratedDatabase } from '../../../../helpers/database';
@@ -29,7 +29,7 @@ describe('Evidence file metadata persistence', () => {
         collectedAt: new Date('2026-09-07T00:00:00.000Z'),
       });
       examinations.appendCase(examination, [
-        TargetExaminationScopeLink.create({
+        CaseScopeLink.create({
           caseId: examination.id,
           scopeType: 'COMPETITION',
           scopeId: 'competition',
