@@ -118,7 +118,16 @@ export class RangeInterruptionService {
       }),
     );
     this.repository.appendCase(interruption, scopes);
-    return toRangeInterruptionCaseDto(interruption, scopes, [], [], [], [], [], []);
+    return toRangeInterruptionCaseDto({
+      interruption,
+      scopes,
+      entries: [],
+      targetRecoveryAssessments: [],
+      commandBatches: [],
+      qualificationDecisions: [],
+      qualificationExecutions: [],
+      qualificationSettlements: [],
+    });
   }
 
   private resolveQualificationTimedTargetContext(
@@ -367,16 +376,16 @@ export class RangeInterruptionService {
     const qualificationExecutions = this.qualificationRecoveryExecutions.findByCaseIds(ids);
     const qualificationSettlements = this.qualificationRecoverySettlements.findByCaseIds(ids);
     return interruptions.map((interruption) =>
-      toRangeInterruptionCaseDto(
+      toRangeInterruptionCaseDto({
         interruption,
-        scopes.get(interruption.id) ?? [],
-        entries.get(interruption.id) ?? [],
-        targetRecoveryAssessments.get(interruption.id) ?? [],
-        commandBatches.get(interruption.id) ?? [],
-        qualificationDecisions.get(interruption.id) ?? [],
-        qualificationExecutions.get(interruption.id) ?? [],
-        qualificationSettlements.get(interruption.id) ?? [],
-      ),
+        scopes: scopes.get(interruption.id) ?? [],
+        entries: entries.get(interruption.id) ?? [],
+        targetRecoveryAssessments: targetRecoveryAssessments.get(interruption.id) ?? [],
+        commandBatches: commandBatches.get(interruption.id) ?? [],
+        qualificationDecisions: qualificationDecisions.get(interruption.id) ?? [],
+        qualificationExecutions: qualificationExecutions.get(interruption.id) ?? [],
+        qualificationSettlements: qualificationSettlements.get(interruption.id) ?? [],
+      }),
     );
   }
 }

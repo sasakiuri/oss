@@ -22,16 +22,28 @@ import type { TargetRecoveryAssessment } from '../domain/TargetRecoveryAssessmen
 
 // Maps the interruption ledger records to the IPC DTOs the renderer shows.
 
-export function toRangeInterruptionCaseDto(
-  interruption: RangeInterruptionCase,
-  scopes: readonly CaseScopeLink[],
-  entries: readonly RangeInterruptionEntry[],
-  targetRecoveryAssessments: readonly TargetRecoveryAssessment[],
-  commandBatches: readonly RangeInterruptionCommandBatch[],
-  qualificationDecisions: readonly QualificationTimedTargetRecoveryDecision[],
-  qualificationExecutions: readonly QualificationRecoveryExecutionRecord[],
-  qualificationSettlements: readonly QualificationRecoverySettlementRecord[],
-): RangeInterruptionCaseDto {
+/** An interruption with every record kept for it. */
+export interface RangeInterruptionRecords {
+  readonly interruption: RangeInterruptionCase;
+  readonly scopes: readonly CaseScopeLink[];
+  readonly entries: readonly RangeInterruptionEntry[];
+  readonly targetRecoveryAssessments: readonly TargetRecoveryAssessment[];
+  readonly commandBatches: readonly RangeInterruptionCommandBatch[];
+  readonly qualificationDecisions: readonly QualificationTimedTargetRecoveryDecision[];
+  readonly qualificationExecutions: readonly QualificationRecoveryExecutionRecord[];
+  readonly qualificationSettlements: readonly QualificationRecoverySettlementRecord[];
+}
+
+export function toRangeInterruptionCaseDto({
+  interruption,
+  scopes,
+  entries,
+  targetRecoveryAssessments,
+  commandBatches,
+  qualificationDecisions,
+  qualificationExecutions,
+  qualificationSettlements,
+}: RangeInterruptionRecords): RangeInterruptionCaseDto {
   const state = getRangeInterruptionState(entries);
   const recommendation =
     state.endedEntry?.lostTimeSeconds === null || state.endedEntry === null
