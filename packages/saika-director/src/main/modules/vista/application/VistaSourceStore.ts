@@ -8,6 +8,8 @@ export interface VistaSourceRow {
   revision: number;
 }
 
+export type SavedSourceRow = Pick<VistaSourceRow, 'id' | 'source'>;
+
 export interface VistaParticipantRecord {
   id: string;
   event_id: string;
@@ -29,6 +31,8 @@ export interface IVistaSourceStore {
   /** Runs the operation in one database transaction. */
   transaction(operation: () => void): void;
   rows(): VistaSourceRow[];
+  /** The saved sources in insertion order, without their display snapshots. */
+  sources(): SavedSourceRow[];
   row(id: string): VistaSourceRow | null;
   saveSource(id: string, source: SavedSource): void;
   /** Inserts the subject or replaces its saved source, keeping a saved snapshot. */

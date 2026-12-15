@@ -137,6 +137,17 @@ exports[`Director Vista source > preserves sighting history across the real prep
 ]
 `;
 
+exports[`Director Vista source > reads the saved subjects once per MQTT observation, however many competitions it reports 1`] = `
+[
+  {
+    "catalog": "b8172ad84cf761bd10e64ddf6365efdae090ded65660c6d8e534a46ed8df3493",
+  },
+  {
+    "rows": "3425654db89ad303a1e9a5c3a70508cd29a51f1482efb1f8c4bc4dae5b529a3e",
+  },
+]
+`;
+
 exports[`Director Vista source > reconciles a match shot with later persisted Lane progress before the series completes 1`] = `
 [
   {
