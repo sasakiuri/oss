@@ -11,7 +11,6 @@ import { createFinalControlHandlers } from './application/createFinalControlHand
 import { createSafetyControlHandlers } from './application/createSafetyControlHandlers';
 import { sanitizeBrokerUrl } from './application/DirectorMqttConnection';
 import { DirectorMqttService } from './application/DirectorMqttService';
-import type { MqttControlSnapshot } from './application/DirectorMqttTypes';
 import { mqttEventForwarding } from './application/mqttEventForwarding';
 import { MqttObservationRecorder } from './application/MqttObservationRecorder';
 import { createOperationalProfileTargets } from './application/operationalProfileTargets';
@@ -72,7 +71,6 @@ export const mqttModule = defineModule({
     'ipcRouter',
     'appConfigService',
     'competitionTypeRegistry',
-    'laneControlRepository',
     'competitionShotJournal',
     'firingWindowJournal',
     'shotObservationEvidenceJournal',
@@ -92,7 +90,6 @@ export const mqttModule = defineModule({
       ipcRouter,
       appConfigService,
       competitionTypeRegistry,
-      laneControlRepository,
       competitionShotJournal,
       firingWindowJournal,
       shotObservationEvidenceJournal,
@@ -111,12 +108,10 @@ export const mqttModule = defineModule({
     const recorder = new MqttObservationRecorder({
       eventBus,
       competitionTypeRegistry,
-      laneControlRepository,
       competitionShotJournal,
       firingWindowJournal,
       shotObservationEvidenceJournal,
       finalOperationService,
-      readSnapshot: (): MqttControlSnapshot => mqttService.getSnapshot(),
     });
 
     const readClockQualitySettings = () => ({

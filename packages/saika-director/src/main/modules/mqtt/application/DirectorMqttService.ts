@@ -197,7 +197,6 @@ export class DirectorMqttService {
           { lastCompetitionShot: shot },
           shot.publishedAt,
         );
-        this.callbacks.onCompetitionShot?.(shot);
       },
       onCompetitionShootOffShotObserved: (shot, payloadJson) =>
         this.callbacks.onCompetitionShootOffShotObserved?.(shot, payloadJson),
