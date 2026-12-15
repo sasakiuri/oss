@@ -14,6 +14,18 @@ import { uuidSchema, sha256HexSchema } from './primitives.schema';
 
 export const PARTICIPANT_ENTRY_STATUSES = ['COMPETING', 'RPO', 'MQS', 'OOC', 'DNS', 'DNF', 'DSQ', 'DQB'] as const;
 
+/** ISSF 6.6.5: the entry statuses of athletes who start and so need a relay and firing point. */
+export const STARTING_ENTRY_STATUSES = [
+  'COMPETING',
+  'RPO',
+  'MQS',
+  'OOC',
+] as const satisfies readonly (typeof PARTICIPANT_ENTRY_STATUSES)[number][];
+
+export function isStartingEntryStatus(status: string): boolean {
+  return (STARTING_ENTRY_STATUSES as readonly string[]).includes(status);
+}
+
 export const PARTICIPANT_GENDERS = ['M', 'F', 'X', 'UNSPECIFIED'] as const;
 
 // ---------------------------------------------------------------------------

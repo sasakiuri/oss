@@ -5,6 +5,7 @@ import type {
   IEliminationPlanningSource,
 } from '../domain/IEliminationPlanningSource';
 import { sha256Json } from '@/main/domain/sha256Json';
+import { STARTING_ENTRY_STATUSES } from '@/shared/ipc/contracts/championship.contract';
 
 interface EventRow {
   event_type: string;
@@ -34,10 +35,10 @@ export class SqliteEliminationPlanningSource implements IEliminationPlanningSour
         .prepare(
           `SELECT id, nation_code, team_id, entry_status
            FROM participants
-           WHERE event_id = ? AND entry_status IN ('COMPETING', 'RPO', 'MQS', 'OOC')
+           WHERE event_id = ? AND entry_status IN (${STARTING_ENTRY_STATUSES.map(() => '?').join(', ')})
            ORDER BY id`,
         )
-        .all(eventId) as ParticipantRow[]
+        .all(eventId, ...STARTING_ENTRY_STATUSES) as ParticipantRow[]
     ).map((participant) => ({ ...participant }));
     const participantIds = new Set(participants.map((participant) => participant.id));
     const assignments = (
