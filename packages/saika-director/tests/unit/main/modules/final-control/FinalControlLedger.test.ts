@@ -154,6 +154,28 @@ describe('Final control ledger', () => {
     expect(service.list(COMPETITION_ID)[0]).toMatchObject({ commandCompleted: true });
   });
 
+  it('commands nothing for a voided decision and returns a retired decision unchanged', async () => {
+    const voided = decide();
+    service.voidDecision({ decisionId: voided.id, reason: 'Wrong Lane', officialName: 'Jury A' });
+    await expect(service.retire({ decisionId: voided.id, officialName: 'CRO A' })).rejects.toThrow(
+      'Cannot append a command result to a voided Final decision',
+    );
+
+    const decision = decide();
+    service.recordCommandResult({
+      decisionId: decision.id,
+      commandId: COMMAND_A,
+      status: 'DONE',
+      statement: 'Lane retired as rank 8 after shot 12',
+      officialName: 'CRO A',
+    });
+    await expect(service.retire({ decisionId: decision.id, officialName: 'CRO B' })).resolves.toMatchObject({
+      commandCompleted: true,
+      commandAttempts: [expect.objectContaining({ commandId: COMMAND_A })],
+    });
+    expect(retire).not.toHaveBeenCalled();
+  });
+
   it('records nothing when the retirement cannot be sent', async () => {
     const decision = decide();
     retire.mockRejectedValue(new Error('MQTT broker is not connected'));

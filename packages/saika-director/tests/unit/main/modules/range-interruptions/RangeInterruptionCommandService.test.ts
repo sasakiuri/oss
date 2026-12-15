@@ -216,21 +216,52 @@ describe('RangeInterruptionCommandService', () => {
       expect(entryRows(opened.id)).toEqual([]);
     });
 
-    it('reports a refused ledger entry with the audit prefix after the Lane acknowledged', async () => {
+    it('sends nothing the ledger would not record', async () => {
       const opened = await open(LANE_A);
-      transport.lane.mockResolvedValue(
-        laneResult('resume-match', [{ laneId: LANE_A, status: 'done', acknowledgedAt: '2026-08-31T01:06:00.000Z' }]),
+      const command = (operation: 'PAUSE' | 'RESUME' | 'MATCH_RESUME', competitionId = COMPETITION_ID) =>
+        service.applyLaneCommand({ caseId: opened.id, competitionId, operation, officialName: 'Officer A' });
+
+      await expect(command('MATCH_RESUME')).rejects.toThrow(
+        /^The Lane timer must be resumed before MATCH fire is resumed$/,
       );
+      await expect(command('PAUSE', '99999999-9999-4999-8999-999999999999')).rejects.toThrow(
+        `Competition 99999999-9999-4999-8999-999999999999 is not linked to range interruption ${opened.id}`,
+      );
+      await ledger.appendEntry({
+        caseId: opened.id,
+        type: 'VOID',
+        occurredAt: '2026-08-31T01:01:00.000Z',
+        statement: 'Opened in error',
+        officialName: 'Officer A',
+      });
+      await expect(command('PAUSE')).rejects.toThrow(/^A voided range interruption cannot be changed$/);
+      expect(transport.lane).not.toHaveBeenCalled();
+    });
+
+    it('reports a refused ledger entry with the audit prefix when the record changed during the command', async () => {
+      const opened = await open(LANE_A);
+      transport.lane.mockImplementation(async () => {
+        await ledger.appendEntry({
+          caseId: opened.id,
+          type: 'VOID',
+          occurredAt: '2026-08-31T01:01:00.000Z',
+          statement: 'Voided by another official',
+          officialName: 'Jury A',
+        });
+        return laneResult('pause-timer', [
+          { laneId: LANE_A, status: 'done', data: { remainingSeconds: 238, totalSeconds: 600 } },
+        ]);
+      });
 
       await expect(
         service.applyLaneCommand({
           caseId: opened.id,
           competitionId: COMPETITION_ID,
-          operation: 'MATCH_RESUME',
+          operation: 'PAUSE',
           officialName: 'Officer A',
         }),
       ).rejects.toThrow(
-        /^The Lane command succeeded, but its audit entry could not be recorded: The Lane timer must be resumed before MATCH fire is resumed$/,
+        /^The Lane command succeeded, but its audit entry could not be recorded: A voided range interruption cannot be changed$/,
       );
     });
   });
@@ -313,6 +344,31 @@ describe('RangeInterruptionCommandService', () => {
         interruptionId: opened.id,
       });
       expect(resumed.status).toBe('RESUMED');
+    });
+
+    it('sends no range command the ledger would not record', async () => {
+      const opened = await open();
+      const input = {
+        caseId: opened.id,
+        competitionId: COMPETITION_ID,
+        targetLaneIds: [LANE_A, LANE_B],
+        officialName: 'Officer A',
+      };
+
+      await expect(service.applyRangeCommand({ ...input, operation: 'RESUME' })).rejects.toThrow(
+        /^Record the authorized time grant before applying a resume$/,
+      );
+      await expect(service.applyRangeCommand({ ...input, operation: 'MATCH_RESUME' })).rejects.toThrow(
+        /^The Lane timer must be resumed before MATCH fire is resumed$/,
+      );
+      await expect(
+        service.applyRangeCommand({
+          ...input,
+          competitionId: '99999999-9999-4999-8999-999999999999',
+          operation: 'PAUSE',
+        }),
+      ).rejects.toThrow('is not linked to range interruption');
+      expect(transport.range).not.toHaveBeenCalled();
     });
 
     it('records nothing when the range command cannot be sent', async () => {

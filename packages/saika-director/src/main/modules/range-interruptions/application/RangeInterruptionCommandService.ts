@@ -32,7 +32,8 @@ const LANE_COMMAND_RULE_REFERENCE = 'ISSF 6.10.9 / 6.11.3';
 
 /**
  * Sends an interruption's Lane STOP, timer resume and MATCH resume, then records the Lane outcome in the
- * interruption ledger. The resume carries the latest recorded time grant.
+ * interruption ledger. A command is sent only when the ledger allows its entry; the resume carries the latest
+ * recorded time grant.
  */
 export class RangeInterruptionCommandService {
   constructor(
@@ -40,7 +41,10 @@ export class RangeInterruptionCommandService {
       IRangeInterruptionRepository,
       'findCaseById' | 'findEntriesByCaseIds' | 'findCommandBatchesByCaseIds'
     >,
-    private readonly ledger: Pick<RangeInterruptionService, 'appendEntry' | 'recordCommandBatch'>,
+    private readonly ledger: Pick<
+      RangeInterruptionService,
+      'assertCommandAllowed' | 'appendEntry' | 'recordCommandBatch'
+    >,
     private readonly transport: IRangeInterruptionCommandTransport,
     private readonly now: () => Date = () => new Date(),
   ) {}
@@ -50,6 +54,7 @@ export class RangeInterruptionCommandService {
     const interruption = this.requireCase(input.caseId);
     const laneId = interruption.laneId;
     if (!laneId) throw new Error('This range interruption has no affected Lane');
+    this.ledger.assertCommandAllowed({ ...input, scope: 'LANE' });
     const command = this.interruptionCommand(interruption, input.operation);
     const result = await this.transport.lane({
       ...command,
@@ -83,6 +88,7 @@ export class RangeInterruptionCommandService {
    */
   async applyRangeCommand(input: ApplyRangeInterruptionCommandInput): Promise<RangeInterruptionCaseDto> {
     const interruption = this.requireCase(input.caseId);
+    this.ledger.assertCommandAllowed({ ...input, scope: 'RANGE' });
     const command = this.interruptionCommand(interruption, input.operation);
     const batches = this.repository.findCommandBatchesByCaseIds([interruption.id]).get(interruption.id) ?? [];
     const result = await this.transport.range({
