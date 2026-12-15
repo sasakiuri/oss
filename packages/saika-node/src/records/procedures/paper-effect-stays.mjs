@@ -6,7 +6,17 @@ import { authorityPayloadDigest as digest, containsScope } from '../../procedure
 import { resolveIssuedProcedure } from '../../rule-manifest.mjs';
 import { ApiError, resourceRef, validateRecord } from '../../wire.mjs';
 
-import { assignedCase, requireRecord, requireValue, unresolvedConflict } from './procedure-case.mjs';
+import {
+  assignedCase,
+  recordCommand,
+  recordConfirmedApplication,
+  requireRecord,
+  requireValue,
+  saveNextRecord,
+  saveRecord,
+  saveStatusRecord,
+  unresolvedConflict,
+} from './procedure-case.mjs';
 
 function check(condition, code, status = 409) {
   if (!condition) throw new ApiError(status, code);
@@ -126,8 +136,9 @@ export function reconcilePaperStay({
     return resourceRef('decision-status', decisionId);
   check(outbox.applicationState === 'PENDING' && status.effectStatus === 'PENDING', 'APPLICATION_STATUS_STALE');
   recordActor();
-  saveNext('decision-outbox', decisionId, { ...outbox, applicationState: 'APPLIED', applicationReceiptIds: [id] });
-  return saveStatus(status, { effectStatus: 'APPLIED', pendingTargetIds: [] });
+  return recordConfirmedApplication({ saveNext, saveStatus }, decisionId, outbox, status, [id], {
+    pendingTargetIds: [],
+  });
 }
 
 export function paperStaySource(store, w, actor, current, proposal, recorded = false) {
@@ -203,4 +214,45 @@ export function paperStaySource(store, w, actor, current, proposal, recorded = f
     applyPaperStay(orders, proposal.proposalId, payload);
   }
   return { source, original, sourceStatus, sourceOutbox, orders };
+}
+
+/** RecordDecisionApplication and ConfirmDecisionApplication of a stay order, recorded at the original decision. */
+export function applyStayOrder(store, { w, actor, cmd, bytes, rid, caseId, decision, current, get }) {
+  const outbox = requireRecord(store, w, 'decision-outbox', rid);
+  const { source, original, sourceStatus, sourceOutbox, orders } = paperStaySource(
+    store,
+    w,
+    actor,
+    current,
+    decision.proposal,
+    Boolean(outbox.value.stayReceiptId),
+  );
+  return reconcilePaperStay({
+    cmd,
+    actor,
+    decision,
+    current,
+    sourceStatus,
+    orders,
+    status: get('decision-status', rid),
+    outbox: outbox.value,
+    get,
+    recordActor: () => recordCommand(store, w, caseId, actor, cmd.commandId, bytes),
+    verifyEvidence: (ref) => store.blobs.content(w, actor.principalId, ref.digest, current.scope),
+    save: (kind, id, rev, value) => saveRecord(store, w, caseId, kind, id, rev, value, actor),
+    saveNext: (kind, id, value) => saveNextRecord(store, w, caseId, kind, id, value, actor),
+    saveStatus: (value, changes) => saveStatusRecord(store, w, caseId, value, changes, actor),
+    changeSource: (active) => {
+      saveNextRecord(
+        store,
+        w,
+        source.caseId,
+        'decision-outbox',
+        original.decisionId,
+        { ...sourceOutbox.value, paperStayOrders: active },
+        actor,
+      );
+      saveStatusRecord(store, w, source.caseId, sourceStatus, { stayedEffectIds: stayedEffects(active) }, actor);
+    },
+  });
 }

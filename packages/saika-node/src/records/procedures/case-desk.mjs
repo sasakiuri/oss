@@ -15,9 +15,9 @@ import { appealBasis, appealInformation, confirmedAdmission } from './appeal-jur
 import { filedRemand } from './appeal-remand.mjs';
 import { applicationConfirmed, canCloseDecidedCase, decisionClosure, hasPendingReview } from './case-disposition.mjs';
 import { routingPin } from './case-routing.mjs';
+import { decisionEffect } from './decision-effects.mjs';
 import { copyCorrectionAuthority, noticeContext } from './decision-notices.mjs';
 import { advancementState } from './filed-advancement.mjs';
-import { targetsCurrent } from './issuance.mjs';
 import { officeCopyDeliveryState, officeCopyInspectionTime } from './office-copy-delivery.mjs';
 import {
   assignedCase,
@@ -75,7 +75,8 @@ export function individualReview(store, w, actor, id) {
   else if (!appointments.length) state = 'MANDATE_REQUIRED';
   else if (missing.length) state = 'CONSULTATION_REQUIRED';
   else if (advice.length > 64) state = 'CONSULTATION_LIMIT';
-  else if (!targetsCurrent(store, w, proposal, current, actor, ctx.manifest)) state = 'OWNER_UNAVAILABLE';
+  else if (!decisionEffect(proposal).targetsCurrent(store, w, proposal, current, actor, ctx.manifest))
+    state = 'OWNER_UNAVAILABLE';
   return {
     proposalId: id,
     caseId,

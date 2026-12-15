@@ -2,20 +2,17 @@
 // Issuing a decision: the current targets of its effects, the decision record, its status, outbox and notice pin.
 import { isDeepStrictEqual } from 'node:util';
 
-import { ApiError, validateRecord } from '../../wire.mjs';
-import { procedureRecord } from '../cases/procedure-records.mjs';
-import { scheduledChanges } from '../office/scheduled-runs.mjs';
+import { validateRecord } from '../../wire.mjs';
 
 import { appealInformation, checkCaseEffect } from './appeal-jurisdiction.mjs';
 import { reserveRehearing } from './appeal-remand.mjs';
 import { checkCaseWithdrawal } from './case-disposition.mjs';
+import { decisionEffect } from './decision-effects.mjs';
 import { pinNoticePolicy } from './decision-notices.mjs';
 import { checkSelectionWithdrawal } from './filed-selection-withdrawal.mjs';
 import { checkRosterIssue } from './office-roster-ruling.mjs';
-import { paperStaySource } from './paper-effect-stays.mjs';
 import { checkPartyHearing } from './party-hearing.mjs';
 import { changeCase, meritsReady, requireRecord, requireValue } from './procedure-case.mjs';
-import { reconsiderationSource } from './reconsideration.mjs';
 
 /** A public extract is issued natively under the policy's disclosure clause. */
 export function checkPublicExtract(proposal, policy, native) {
@@ -28,57 +25,6 @@ export function checkPublicExtract(proposal, policy, native) {
     );
 }
 
-export function targetsCurrent(store, w, proposal, current, actor, manifest) {
-  if (proposal.effects[0].kind === 'AUTHORIZE_TIME_RELIEF') {
-    if (!store.exhibitionClocks?.owns(proposal)) return false;
-    const filed = procedureRecord(store.db, w, 'exhibition-clock-papers', proposal.proposalId);
-    if (filed?.caseId !== current.caseId) return false;
-    const papers = filed.value;
-    try {
-      for (const effect of proposal.effects) store.exhibitionClocks.accounting(effect, papers[effect.effectId]);
-      return true;
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 409) return false;
-      throw error;
-    }
-  }
-  if (['AUTHORIZE_RECONSIDERATION', 'SET_STAY'].includes(proposal.effects[0].kind)) {
-    try {
-      if (proposal.effects[0].kind === 'SET_STAY') paperStaySource(store, w, actor, current, proposal);
-      else reconsiderationSource(store, w, actor, current, proposal);
-      return true;
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 409) return false;
-      throw error;
-    }
-  }
-  if (proposal.effects[0].kind === 'SET_ENTRY_STATUS') {
-    const frozen = requireRecord(store, w, 'entry-decision-inputs', proposal.proposalId);
-    return (
-      frozen.caseId === current.caseId && isDeepStrictEqual(frozen.value, store.venueResults?.decisionInputs(proposal))
-    );
-  }
-  const changes = scheduledChanges(proposal);
-  if (changes) {
-    try {
-      store.scheduledRuns.checkOrder(proposal, current, manifest, changes);
-      return true;
-    } catch (error) {
-      if (error instanceof ApiError && [404, 409].includes(error.status)) return false;
-      throw error;
-    }
-  }
-  // The local case revision establishes the head of this procedure only.
-  return proposal.affectedTargets.every(
-    (t) =>
-      t.targetKind === 'PROCEDURE' &&
-      t.targetId === current.caseId &&
-      t.ownerNodeId === store.ownerNodeId &&
-      t.ownerEpoch === store.ownerEpoch &&
-      t.expectedRevision === current.caseRevision,
-  );
-}
-
 export function issueDecision(store, w, actor, cmd, ctx, proposal, decidedByPersonIds, save, saveStatus) {
   checkRosterIssue(store.db, w, proposal);
   const { commandId, payload: x } = cmd;
@@ -88,7 +34,7 @@ export function issueDecision(store, w, actor, cmd, ctx, proposal, decidedByPers
     x.proposalDigest === proposal.proposalDigest &&
       x.expectedCaseRevision === current.caseRevision &&
       x.expectedDecisionHeadId === current.decisionHeadId &&
-      targetsCurrent(store, w, proposal, current, actor, ctx.manifest),
+      decisionEffect(proposal).targetsCurrent(store, w, proposal, current, actor, ctx.manifest),
     'CASE_REVISION_MISMATCH',
   );
   const when = new Date(store.clock()).toISOString();
@@ -208,14 +154,7 @@ export function publishDecision(store, w, current, policy, bundle, decision, sav
     reportState: 'PENDING_REVIEW',
     noticeState: 'PENDING',
     applicationState: effectStatus,
-    ...(decision.recordOrigin === 'NATIVE_ISSUANCE' &&
-      proposal.effects[0].kind === 'AUTHORIZE_TIME_RELIEF' && {
-        exhibitionClockPapers: requireRecord(store, w, 'exhibition-clock-papers', proposal.proposalId).value,
-      }),
-    ...(proposal.effects[0].kind === 'SET_ENTRY_STATUS' && {
-      entryInputs: requireRecord(store, w, 'entry-decision-inputs', proposal.proposalId).value,
-      entryReceipts: {},
-    }),
+    ...decisionEffect(proposal).outbox?.(store, w, decision),
   });
   changeCase(
     store,

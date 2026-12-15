@@ -9,6 +9,7 @@ import { openLedgerReader } from './ledger/ledger-format.mjs';
 import { hasTable } from './ledger/ledger-transaction.mjs';
 import { createLedgerSection } from './ledger/schema.mjs';
 import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
+import { recordConfirmedApplication } from './records/procedures/procedure-case.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 
 function check(value, code) {
@@ -244,20 +245,8 @@ class ExhibitionClocks {
     };
   }
   apply(context) {
-    const {
-      cmd,
-      decision,
-      actor,
-      outbox,
-      recordActor,
-      verifyEvidence,
-      save,
-      saveNext,
-      saveStatus,
-      get,
-      current,
-      status,
-    } = context;
+    const { cmd, decision, actor, outbox, recordActor, verifyEvidence, save, saveStatus, get, current, status } =
+      context;
     const { proposal, decisionId } = decision,
       set = digest(proposal.affectedTargets);
     check(
@@ -286,12 +275,8 @@ class ExhibitionClocks {
       );
       if (status.effectStatus === 'APPLIED') return resourceRef('decision-status', decisionId);
       recordActor();
-      saveNext('decision-outbox', decisionId, {
-        ...outbox,
-        applicationState: 'APPLIED',
-        applicationReceiptIds: rows.map((x) => x.receipt),
-      });
-      return saveStatus(status, { pendingTargetIds: [], effectStatus: 'APPLIED' });
+      const receiptIds = rows.map((x) => x.receipt);
+      return recordConfirmedApplication(context, decisionId, outbox, status, receiptIds, { pendingTargetIds: [] });
     }
     const receipt = cmd.payload.receipt,
       effect = proposal.effects.find((e) => e.effectId === receipt.effectId);

@@ -3,8 +3,9 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { ApiError, validateRecord } from '../../wire.mjs';
 import { isApplied, isCurrentDecision, isServed, isUnstayed } from '../cases/procedure-records.mjs';
-import { scheduledChanges } from '../office/scheduled-runs.mjs';
 
+import { decisionEffect } from './decision-effects.mjs';
+import { decisionClosures } from './procedure-case.mjs';
 import { utcInstantKey } from './utc-instant.mjs';
 
 function check(value, code) {
@@ -62,12 +63,6 @@ export function checkCaseWithdrawal(db, workspace, current, proposal, policy, cu
       'WITHDRAWAL_REQUEST_TIME_UNCONFIRMED',
     );
   }
-}
-
-const decisionClosures = ['RESOLVED', 'WITHDRAWAL_ACCEPTED', 'INADMISSIBLE'];
-
-export function hasDecisionClosure(current) {
-  return current.lifecycle === 'CLOSED' && decisionClosures.includes(current.closureRecord?.closure);
 }
 
 export function decisionClosure(decision) {
@@ -137,18 +132,7 @@ export function canCloseDecidedCase({ current, decision, status, outbox, bundle,
   return (
     current.admissibility === 'ADMISSIBLE' &&
     current.caseRevision === String(issuedRevision) &&
-    (outbox.entryInputs
-      ? venueResults?.applicationsCurrent(outbox) && proposal.effects.every((e) => e.kind === 'SET_ENTRY_STATUS')
-      : (proposal.effects.length === 1 &&
-          proposal.effects[0].kind === 'AUTHORIZE_RECONSIDERATION' &&
-          !!outbox.reconsiderationReceiptId) ||
-        (decision.recordOrigin === 'NATIVE_ISSUANCE' &&
-          !!outbox.exhibitionClockPapers &&
-          proposal.effects.every((e) => e.kind === 'AUTHORIZE_TIME_RELIEF')) ||
-        !!scheduledChanges(proposal) ||
-        (proposal.affectedTargets.length === 1 &&
-          proposal.affectedTargets[0].targetId === current.caseId &&
-          proposal.effects.every((effect) => effect.kind === 'MANUAL_OUTCOME_ONLY')))
+    !!decisionEffect(proposal).closable({ current, decision, outbox, venueResults })
   );
 }
 

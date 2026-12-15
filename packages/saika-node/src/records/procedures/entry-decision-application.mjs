@@ -10,6 +10,7 @@ import { filedReceipt } from '../cases/case-receipts.mjs';
 import { isCurrentDecision, isUnstayed } from '../cases/procedure-records.mjs';
 
 import {
+  recordConfirmedApplication,
   requireRecord,
   requireValue,
   saveNextRecord,
@@ -165,8 +166,7 @@ export function confirmEntryApplications({
     'APPLICATION_STATUS_STALE',
   );
   recordActor();
-  saveNext('decision-outbox', decisionId, { ...outbox, applicationState: 'APPLIED', applicationReceiptIds: ids });
-  return saveStatus(status, { effectStatus: 'APPLIED' });
+  return recordConfirmedApplication({ saveNext, saveStatus }, decisionId, outbox, status, ids, {});
 }
 
 export function entryContext(store, actor, decisionId, entryId) {
