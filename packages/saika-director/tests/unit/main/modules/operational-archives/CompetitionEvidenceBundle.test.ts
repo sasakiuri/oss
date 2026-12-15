@@ -12,6 +12,16 @@ import { PublicationReviewPolicyService } from '@/main/modules/publication-revie
 import { SqlitePublicationReviewPolicyRepository } from '@/main/modules/publication-review-policies/infra/SqlitePublicationReviewPolicyRepository';
 
 import { migratedDatabase, seedChampionship, seedEvent, seedParticipant } from '../../../../helpers/database';
+import { manualSigning } from '../../../../helpers/officialSigning';
+
+/** Events of established codes: no profile review applies. */
+const noProfileReview = {
+  required: () => false,
+  inspect: () => {
+    throw new Error('No profile review applies');
+  },
+  certifierAppointment: () => null,
+};
 
 describe('CompetitionEvidenceBundleBuilder', () => {
   let database: Database.Database | undefined;
@@ -43,6 +53,8 @@ describe('CompetitionEvidenceBundleBuilder', () => {
         requireFinalRecoveriesComplete: true,
       }),
       () => true,
+      manualSigning(),
+      noProfileReview,
     );
     const settings = policy.get(eventId, 'QUALIFICATION');
     const entry = policy.save({

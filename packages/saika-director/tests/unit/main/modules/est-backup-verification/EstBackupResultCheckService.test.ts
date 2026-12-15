@@ -24,6 +24,7 @@ import type {
 } from '@/shared/ipc/contracts';
 
 import { migratedDatabase } from '../../../../helpers/database';
+import { manualSigning } from '../../../../helpers/officialSigning';
 
 const eventId = '11111111-1111-4111-8111-111111111111';
 const runId = '22222222-2222-4222-8222-222222222222';
@@ -79,7 +80,7 @@ function setup(
     },
   ]);
   const checks = new SqliteResultVerificationRepository(db);
-  const target = new ResultVerificationService(checks, source);
+  const target = new ResultVerificationService(checks, source, manualSigning());
   const runs = new SqliteEstBackupVerificationRepository(db);
   const subjects = results.map((result) => ({
     key: mixed ? result.participantId.slice('TEAM:'.length) : result.participantId,

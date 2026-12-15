@@ -36,11 +36,7 @@ export interface IOfficialSigningPolicy {
 /** Records external signatures explicitly; it never presents them as personal sign-in. */
 export class OfficialSigningPolicy implements IOfficialSigningPolicy {
   constructor(
-    private readonly identities: SigningIdentitySource = {
-      currentActor: () => null,
-      authenticationRequired: () => false,
-      findActiveAccount: () => null,
-    },
+    private readonly identities: SigningIdentitySource,
     private readonly allowExternalSignatures: () => boolean = () => true,
   ) {}
 

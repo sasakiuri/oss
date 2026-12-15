@@ -17,6 +17,16 @@ import { SqliteResultVerificationRepository } from '@/main/modules/result-verifi
 import type { ResultPublicationReviewSettingsDto } from '@/shared/ipc/contracts';
 
 import { migratedDatabase } from '../../../../helpers/database';
+import { manualSigning } from '../../../../helpers/officialSigning';
+
+/** Events of established codes: no profile review applies. */
+const noProfileReview = {
+  required: () => false,
+  inspect: () => {
+    throw new Error('No profile review applies');
+  },
+  certifierAppointment: () => null,
+};
 
 const eventId = '11111111-1111-4111-8111-111111111111';
 const otherEventId = '22222222-2222-4222-8222-222222222222';
@@ -43,6 +53,8 @@ function setup() {
     repo,
     () => shared,
     () => editable,
+    manualSigning(),
+    noProfileReview,
   );
   const request = () => ({
     eventId,
@@ -137,6 +149,7 @@ describe('Event publication review policies', () => {
         authenticationRequired: () => true,
         findActiveAccount: () => null,
       }),
+      noProfileReview,
     );
     expect(() => service.save(h.request())).toThrow('required official role');
     roles = ['RTS_JURY'];
@@ -190,7 +203,11 @@ describe('Event publication review policies', () => {
       };
       const source = { resultScope: scope, load: async () => snapshot };
       const repo = new SqliteResultVerificationRepository(h.db);
-      const legacy = new ResultVerificationService(repo, new ResultVerificationSourceRegistry([source]));
+      const legacy = new ResultVerificationService(
+        repo,
+        new ResultVerificationSourceRegistry([source]),
+        manualSigning(),
+      );
       const check = await legacy.addCheck({
         eventId,
         resultScope: scope,
@@ -212,7 +229,11 @@ describe('Event publication review policies', () => {
       const original = await legacy.approve(approve);
       const wrapped = new PolicyBoundVerificationSource(source, (id, round) => h.service.approvalRevision(id, round));
       expect(await wrapped.load(eventId)).toBe(snapshot);
-      const service = new ResultVerificationService(repo, new ResultVerificationSourceRegistry([wrapped]));
+      const service = new ResultVerificationService(
+        repo,
+        new ResultVerificationSourceRegistry([wrapped]),
+        manualSigning(),
+      );
       expect((await service.getStatus(eventId, scope)).currentApproval?.id).toBe(original.id);
       h.service.save({ ...h.request(), resultScope: scope, expectedRevision: h.service.get(eventId, scope).revision });
       const changed = await service.getStatus(eventId, scope);

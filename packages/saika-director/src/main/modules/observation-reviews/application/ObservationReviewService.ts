@@ -44,15 +44,15 @@ export class ObservationReviewService {
     private readonly repository: IObservationReviewRepository,
     private readonly corrections: IReviewCorrectionSource,
     private readonly competitions: (eventId: string, scope: ResultScope) => readonly string[],
+    private readonly pendingOutsideEvent: (eventId: string, competitionId: string) => ReadonlySet<string>,
     private readonly now: () => Date = () => new Date(),
-    private readonly pendingOutsideEvent?: (eventId: string, competitionId: string) => ReadonlySet<string>,
   ) {}
 
   listEvent(eventId: string, scope: ResultScope) {
     return [...new Set(this.competitions(eventId, scope))].flatMap((id) => {
       const cases = this.list(id);
       if (scope !== 'QUALIFICATION' || !cases.some((c) => c.subject.kind === 'UNINTERPRETED_ORIGINAL')) return cases;
-      const outside = this.pendingOutsideEvent?.(eventId, id);
+      const outside = this.pendingOutsideEvent(eventId, id);
       return outside?.size ? cases.filter((c) => !outside.has(c.subject.id)) : cases;
     });
   }

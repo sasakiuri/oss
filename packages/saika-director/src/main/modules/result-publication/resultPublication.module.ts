@@ -37,7 +37,6 @@ export const resultPublicationModule = defineModule({
       resultPublicationRepository,
       resultPublicationReadiness,
       resultPublicationPolicyResolver,
-      undefined,
       officialSigningPolicy,
     );
     const boards = new ResultBoardSnapshotService(resultVerificationService, service, finalResultDeclarationService);

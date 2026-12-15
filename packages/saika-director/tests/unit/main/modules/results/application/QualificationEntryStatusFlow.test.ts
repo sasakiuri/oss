@@ -14,6 +14,7 @@ import type { IScoringDecisionRepository } from '@/main/modules/scoring-decision
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 import { CompetitionTypeRegistry, IssfStandardStrategy } from '@/shared/competitionTypes';
 import { BR60S } from '@/shared/competitionTypes/definitions/BR60S';
+import { manualSigning } from '../../../../../helpers/officialSigning';
 
 function setup(statuses: readonly ParticipantEntryStatus[] = ['COMPETING', 'RPO', 'MQS', 'OOC']) {
   const eventId = EventId.generate();
@@ -72,6 +73,7 @@ function setup(statuses: readonly ParticipantEntryStatus[] = ['COMPETING', 'RPO'
       findApprovalEntriesByEvent: () => approvals,
     },
     new ResultVerificationSourceRegistry([new QualificationResultVerificationSource(queryBus, reader, registry)]),
+    manualSigning(),
   );
   return {
     eventId: eventId.value,

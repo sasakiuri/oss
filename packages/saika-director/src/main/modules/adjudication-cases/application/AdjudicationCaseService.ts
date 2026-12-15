@@ -21,7 +21,7 @@ type RosterRequest = NonNullable<AdjudicationCaseDto['rosterRequest']>;
 export class AdjudicationCaseService {
   constructor(
     private readonly repository: IAdjudicationCaseRepository,
-    private readonly rosterRequests?: { findByCaseIds(ids: readonly string[]): ReadonlyMap<string, RosterRequest> },
+    private readonly rosterRequests: { findByCaseIds(ids: readonly string[]): ReadonlyMap<string, RosterRequest> },
   ) {}
 
   list(input: AdjudicationCaseScopePayload): AdjudicationCaseDto[] {
@@ -45,7 +45,7 @@ export class AdjudicationCaseService {
   appendEntry(input: AppendAdjudicationCaseEntryPayload): AdjudicationCaseDto {
     const value = this.requireCase(input.caseId);
     const entries = this.repository.findEntries([value.id]).get(value.id) ?? [];
-    if (rosterDispositionRequiresDecision(input.type) && this.rosterRequests?.findByCaseIds([value.id]).has(value.id))
+    if (rosterDispositionRequiresDecision(input.type) && this.rosterRequests.findByCaseIds([value.id]).has(value.id))
       throw new Error('A filed roster request requires a verified disposition. A case entry cannot settle it.');
     assertCaseTransition(caseStatus(entries), input.type, 'adjudication case');
     this.repository.appendEntry(
@@ -109,7 +109,7 @@ export class AdjudicationCaseService {
 
   private project(cases: readonly AdjudicationCase[]): AdjudicationCaseDto[] {
     const ids = cases.map((value) => value.id);
-    const requests = this.rosterRequests?.findByCaseIds(ids);
+    const requests = this.rosterRequests.findByCaseIds(ids);
     const entriesByCase = this.repository.findEntries(ids);
     const linksByCase = this.repository.findLinks(ids);
     return cases.map((value) => {

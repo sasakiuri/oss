@@ -11,6 +11,7 @@ import { SqliteResultPublicationRepository } from '@/main/modules/result-publica
 import { SqliteResultCompetitionScope } from '@/main/modules/results/infra/SqliteResultCompetitionScope';
 
 import { migratedDatabase } from '../../../../helpers/database';
+import { manualSigning } from '../../../../helpers/officialSigning';
 
 const eventId = 'event-a';
 describe('Protest publication review', () => {
@@ -105,6 +106,7 @@ describe('Protest publication review', () => {
       new SqliteResultPublicationRepository(db),
       readiness,
       { resolve: async () => ({ scoreProtestWindowMs: 600_000 }) },
+      manualSigning(),
       { now: () => now },
     );
     const input = { eventId, resultScope: 'QUALIFICATION' as const, officialName: 'RTS Jury' };

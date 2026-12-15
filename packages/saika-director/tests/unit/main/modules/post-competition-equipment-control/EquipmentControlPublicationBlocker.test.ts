@@ -17,6 +17,7 @@ import { ResultPublicationService } from '@/main/modules/result-publication/appl
 import { SqliteResultPublicationRepository } from '@/main/modules/result-publication/infra/SqliteResultPublicationRepository';
 
 import { migratedDatabase } from '../../../../helpers/database';
+import { manualSigning } from '../../../../helpers/officialSigning';
 
 const now = new Date('2026-09-08T12:00:00Z');
 const authorization = {
@@ -216,6 +217,7 @@ describe('Equipment publication review', () => {
       new SqliteResultPublicationRepository(db),
       readiness,
       { resolve: async () => ({ scoreProtestWindowMs: 600_000 }) },
+      manualSigning(),
       { now: () => publicationNow },
     );
     const input = { eventId: 'event', resultScope: 'QUALIFICATION' as const, officialName: 'RTS' };

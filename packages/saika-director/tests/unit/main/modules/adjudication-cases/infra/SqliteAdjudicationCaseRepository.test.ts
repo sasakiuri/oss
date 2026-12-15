@@ -7,6 +7,8 @@ import { SqliteAdjudicationCaseRepository } from '@/main/modules/adjudication-ca
 
 import { migratedDatabase } from '../../../../../helpers/database';
 
+const noRosterRequests = { findByCaseIds: () => new Map() };
+
 const EVENT_ID = '11111111-1111-4111-8111-111111111111';
 const REPORT_ID = '22222222-2222-4222-8222-222222222222';
 const DECISION_ID = '33333333-3333-4333-8333-333333333333';
@@ -20,7 +22,7 @@ describe('SqliteAdjudicationCaseRepository', () => {
     db = migratedDatabase();
     db.pragma('foreign_keys = ON');
     repository = new SqliteAdjudicationCaseRepository(db);
-    service = new AdjudicationCaseService(repository);
+    service = new AdjudicationCaseService(repository, noRosterRequests);
   });
 
   afterEach(() => {
