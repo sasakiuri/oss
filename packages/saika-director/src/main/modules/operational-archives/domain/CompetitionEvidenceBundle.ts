@@ -1,5 +1,4 @@
-import { canonicalJson } from '@/main/domain/canonicalJson';
-export { canonicalJson } from '@/main/domain/canonicalJson';
+import { localeOrderedJson } from '@/main/domain/localeOrderedJson';
 import { createHash } from 'node:crypto';
 import { requiredText } from '@/main/domain/guards';
 
@@ -55,13 +54,13 @@ export class CompetitionEvidenceBundleBuilder {
     const sections = collected
       .map((section) => {
         const records = [...section.records].sort((left, right) =>
-          canonicalJson(left).localeCompare(canonicalJson(right)),
+          localeOrderedJson(left).localeCompare(localeOrderedJson(right)),
         );
         return {
           id: requiredText(section.id, 'section.id'),
           records,
           recordCount: records.length,
-          sha256: digest(canonicalJson(records)),
+          sha256: digest(localeOrderedJson(records)),
         };
       })
       .sort((left, right) => left.id.localeCompare(right.id));
@@ -73,12 +72,12 @@ export class CompetitionEvidenceBundleBuilder {
       championship,
       sections,
     };
-    return { ...unsigned, bundleSha256: digest(canonicalJson(unsigned)) };
+    return { ...unsigned, bundleSha256: digest(localeOrderedJson(unsigned)) };
   }
 }
 
 export function serializeEvidenceBundle(bundle: CompetitionEvidenceBundle): string {
-  return `${canonicalJson(bundle)}\n`;
+  return `${localeOrderedJson(bundle)}\n`;
 }
 
 function digest(value: string): string {
