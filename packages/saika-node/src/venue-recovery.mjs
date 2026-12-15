@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: MIT
-import { sign, verify } from 'node:crypto';
 import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
@@ -13,6 +12,7 @@ import { checkLedgerFile, inspectLedger, openLedger, openLedgerReader } from './
 import { localLedgerPath } from './ledger/ledger-location.mjs';
 import { acquireWriterLease } from './ledger/writer-lease.mjs';
 import { readArchivedOrigin } from './records/archive/archive-venue-origin.mjs';
+import { decodeSignature, encodeSignature, verifySignature } from './records/evidence/signed-statement.mjs';
 import { VenueStore } from './venue-sync/store.mjs';
 import { readVenueConfig } from './venue-sync/wire.mjs';
 
@@ -135,7 +135,7 @@ function importVerifiedPrefix(store, source, peer, digest) {
     throw new Error('The restored register differs from its verified prefix.');
   const receipt = {
     statement: issued,
-    signature: sign(null, signingBytes(issued), config.privateKey).toString('base64url'),
+    signature: encodeSignature(signingBytes(issued), config.privateKey, 'base64url'),
   };
   remember(store, peer, self, receipt);
   return receipt;
@@ -162,15 +162,15 @@ export async function recoverReceivedPrefix(config, peer, archive, archiveSha256
 export function confirmReceivedPrefix(config, peer, receipt) {
   const s = receipt?.statement,
     self = config.venueSync.self;
+  const signature =
+    typeof receipt?.signature === 'string' ? decodeSignature(receipt.signature, 'base64url', 'exact') : null;
   if (
     !peer.send ||
-    typeof receipt?.signature !== 'string' ||
+    !signature ||
     Object.keys(receipt).length !== 2 ||
-    !/^[A-Za-z0-9_-]{86}$/.test(receipt.signature) ||
-    Buffer.from(receipt.signature, 'base64url').toString('base64url') !== receipt.signature ||
     !s ||
     !/^[1-9][0-9]{0,18}$/.test(s.through) ||
-    !verify(null, signingBytes(s), peer.publicKey, Buffer.from(receipt.signature, 'base64url'))
+    !verifySignature(signingBytes(s), peer.publicKey, signature)
   )
     throw new Error('The new receiver did not sign this recovery receipt.');
   return openRegistered(config, peer, (store) => {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { createPrivateKey, createPublicKey, sign, verify } from 'node:crypto';
+import { createPrivateKey, createPublicKey } from 'node:crypto';
 import { parseArgs } from 'node:util';
 
 import { canonicalWireValue, parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
@@ -7,6 +7,7 @@ import { canonicalWireValue, parseWireJson } from '@sasakiuri/saika-protocol/v3/
 import { runCli } from './app/cli.mjs';
 import { inspectMeetDispositions, inspectOfficeCloseout } from './archive.mjs';
 import { readLocalRecord } from './client/office-client.mjs';
+import { decodeSignature, encodeSignature, verifySignature } from './records/evidence/signed-statement.mjs';
 
 function signingBytes(statement) {
   return canonicalWireValue({ domain: 'saika.office.archive-closeout.v1', statement });
@@ -15,7 +16,7 @@ function signingBytes(statement) {
 export function signOfficeCloseout(statement, key) {
   if (key.type !== 'private' || key.asymmetricKeyType !== 'ed25519')
     throw new Error('Use the records custodian’s Ed25519 signing key.');
-  return { statement, signature: sign(null, signingBytes(statement), key).toString('base64url') };
+  return { statement, signature: encodeSignature(signingBytes(statement), key, 'base64url') };
 }
 
 export function verifyOfficeCloseout(signed, statement, key) {
@@ -29,8 +30,7 @@ export function verifyOfficeCloseout(signed, statement, key) {
     !Buffer.from(expectedBytes).equals(signingBytes(signed.statement))
   )
     throw new Error('The signed statement does not match the supplied archive or custodian key.');
-  const bytes = Buffer.from(signature, 'base64url');
-  if (bytes.length !== 64 || bytes.toString('base64url') !== signature || !verify(null, expectedBytes, key, bytes))
+  if (!verifySignature(expectedBytes, key, decodeSignature(signature, 'base64url', 'exact')))
     throw new Error('The records custodian signature could not be verified.');
   return true;
 }
