@@ -82,9 +82,9 @@ export class PublishMqttResultsHandler {
     private readonly queryBus: QueryBus,
     private readonly resultRepository: IResultRepository,
     private readonly competitionTypeRegistry: CompetitionTypeRegistry,
-    private readonly shotJournal?: ICompetitionShotJournal,
-    private readonly reviews?: Pick<ObservationReviewService, 'assess'>,
-    private readonly evidence?: Pick<IShotObservationEvidenceJournal, 'findPending'>,
+    private readonly shotJournal: Pick<ICompetitionShotJournal, 'findByCompetition'>,
+    private readonly reviews: Pick<ObservationReviewService, 'assess'>,
+    private readonly evidence: Pick<IShotObservationEvidenceJournal, 'findPending'>,
   ) {}
 
   async execute(command: PublishMqttResultsCommand): Promise<PublishResultsResponse> {
@@ -121,7 +121,7 @@ export class PublishMqttResultsHandler {
     }
     const file = () => this.file(command, relayAssignments);
     try {
-      return this.resultRepository.transaction ? this.resultRepository.transaction(file) : file();
+      return this.resultRepository.transaction(file);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       return {
@@ -134,15 +134,15 @@ export class PublishMqttResultsHandler {
   /** The archived shot journal, its original conflicts and their reviews, and the originals still undecoded. */
   private archivedSources(competitionId: string) {
     try {
-      const journalObservations = this.shotJournal?.findByCompetition(competitionId) ?? [];
+      const journalObservations = this.shotJournal.findByCompetition(competitionId);
       const conflicts = archivedOriginalConflicts(journalObservations);
-      const undecoded = this.evidence?.findPending(competitionId) ?? [];
+      const undecoded = this.evidence.findPending(competitionId);
       const resolved = new Set(
         (conflicts.length
-          ? (this.reviews?.assess(
+          ? this.reviews.assess(
               competitionId,
               conflicts.map((c) => c.subject),
-            ) ?? [])
+            )
           : []
         )
           .filter((c) => c.resolved)
@@ -233,7 +233,7 @@ export class PublishMqttResultsHandler {
       ];
       if (pending.length) {
         for (const subjectId of pending)
-          this.resultRepository.recordSourceHold?.(command.eventId, command.competitionId, athlete.id, subjectId);
+          this.resultRepository.recordSourceHold(command.eventId, command.competitionId, athlete.id, subjectId);
         holds.push(`Participant ${athlete.id}: archived originals require review (${pending.join(', ')})`);
         submittedSessions.set(athlete.id, { id: score.sessionId, assignment: source, held: true });
         continue;
