@@ -2,7 +2,9 @@ import { createHash } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { SqliteParticipantRosterRequests } from '@/main/modules/adjudication-cases/infra/SqliteParticipantRosterRequests';
 import { SqliteBookAwardReviewRecords } from '@/main/modules/results-books/infra/SqliteBookAwardReviewRecords';
+import { SqliteAppliedScoreCorrections } from '@/main/modules/score-corrections/infra/SqliteAppliedScoreCorrections';
 
 import {
   appointCertifiers,
@@ -687,7 +689,11 @@ describe('ResultsBookDistributionRegister', () => {
       expect.objectContaining({ caseId: 'case-proposed', previouslyListed: false, proposed: true }),
     ]);
     // A Mixed Team pair's review also lists its own team's requests; a Final row its Final corrections.
-    const records = new SqliteBookAwardReviewRecords(database!);
+    const records = new SqliteBookAwardReviewRecords(
+      database!,
+      new SqliteAppliedScoreCorrections(database!),
+      new SqliteParticipantRosterRequests(database!),
+    );
     expect(records.rosterRequests({ ...replacement.original!, subjectKind: 'MIXED_TEAM' })).toEqual([
       expect.objectContaining({ caseId: 'case-listed', previouslyListed: true, proposed: false }),
       expect.objectContaining({ caseId: 'case-proposed', previouslyListed: false, proposed: true }),

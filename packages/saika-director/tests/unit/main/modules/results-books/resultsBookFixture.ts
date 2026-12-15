@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import type { InferHandlers } from '@sasakiuri/saika-ipc';
 import { vi } from 'vitest';
 
+import { SqliteParticipantRosterRequests } from '@/main/modules/adjudication-cases/infra/SqliteParticipantRosterRequests';
 import type { ArchiveFileGateway } from '@/main/modules/operational-archives';
 import type { IOfficialSigningPolicy } from '@/main/modules/official-signing';
 import type { OperatorAccessService } from '@/main/modules/operator-access';
@@ -23,6 +24,7 @@ import { SqliteRecordClaimRepository } from '@/main/modules/results-books/infra/
 import { SqliteResultsBookDistributionRepository } from '@/main/modules/results-books/infra/SqliteResultsBookDistributionRepository';
 import { SqliteResultsBookEditionRepository } from '@/main/modules/results-books/infra/SqliteResultsBookEditionRepository';
 import { SqliteResultsBookSource } from '@/main/modules/results-books/infra/SqliteResultsBookSource';
+import { SqliteAppliedScoreCorrections } from '@/main/modules/score-corrections/infra/SqliteAppliedScoreCorrections';
 import type { IpcRouter } from '@/main/shared-infra/ipc/IpcRouter';
 import type { resultsBooksContract } from '@/shared/ipc/contracts';
 import { migratedDatabase } from '../../../../helpers/database';
@@ -181,7 +183,11 @@ export function resultsBookFixture(
   );
   const resultsBookDistributionRegister = new ResultsBookDistributionRegister(
     new SqliteResultsBookDistributionRepository(database),
-    new SqliteBookAwardReviewRecords(database),
+    new SqliteBookAwardReviewRecords(
+      database,
+      new SqliteAppliedScoreCorrections(database),
+      new SqliteParticipantRosterRequests(database),
+    ),
     repository,
     signingPolicy,
     () => undefined,
