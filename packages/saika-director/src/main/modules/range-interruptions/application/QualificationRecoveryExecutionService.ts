@@ -20,6 +20,7 @@ import {
 } from '../domain/QualificationRecoveryExecution';
 import { requireQualificationSighting } from '../domain/QualificationSightingReadiness';
 import { requiredText } from '@/main/domain/guards';
+import { KeyedOperationQueue } from '@/main/shared-infra/operations/KeyedOperationQueue';
 import {
   assertCompetitionLinked,
   errorMessage,
@@ -46,8 +47,14 @@ export interface AdjudicateQualificationRecoveryExecutionInput {
   readonly statement: string;
 }
 
-/** Binds an immutable official decision to the replaceable MQTT transport port. */
+/**
+ * Binds an immutable official decision to the replaceable MQTT transport port. Starts of one decision phase, and
+ * cancellations and adjudications of one run, run one at a time, so a repeated request reads the outcome of the
+ * first instead of sending the command again.
+ */
 export class QualificationRecoveryExecutionService {
+  private readonly operations = new KeyedOperationQueue();
+
   constructor(
     private readonly interruptionRepository: IRangeInterruptionRepository,
     private readonly executionRepository: IQualificationRecoveryExecutionRepository,
@@ -55,7 +62,21 @@ export class QualificationRecoveryExecutionService {
     private readonly now: () => Date = () => new Date(),
   ) {}
 
-  async start(input: StartQualificationRecoveryExecutionInput): Promise<QualificationRecoveryExecutionRecord> {
+  start(input: StartQualificationRecoveryExecutionInput): Promise<QualificationRecoveryExecutionRecord> {
+    return this.operations.run([`start:${input.decisionId}:${input.phase}`], () => this.startNow(input));
+  }
+
+  cancel(input: CancelQualificationRecoveryExecutionInput): Promise<QualificationRecoveryExecutionRecord> {
+    return this.operations.run([`run:${input.runId}`], () => this.cancelNow(input));
+  }
+
+  adjudicate(input: AdjudicateQualificationRecoveryExecutionInput): Promise<QualificationRecoveryExecutionRecord> {
+    return this.operations.run([`run:${input.runId}`], () => this.adjudicateNow(input));
+  }
+
+  private async startNow(
+    input: StartQualificationRecoveryExecutionInput,
+  ): Promise<QualificationRecoveryExecutionRecord> {
     const interruption = this.interruptionRepository.findCaseById(input.caseId);
     if (!interruption) throw new Error(`Range interruption ${input.caseId} not found`);
     if (!interruption.laneId) throw new Error('Qualification recovery execution requires one affected Lane');
@@ -123,7 +144,9 @@ export class QualificationRecoveryExecutionService {
     }
   }
 
-  async cancel(input: CancelQualificationRecoveryExecutionInput): Promise<QualificationRecoveryExecutionRecord> {
+  private async cancelNow(
+    input: CancelQualificationRecoveryExecutionInput,
+  ): Promise<QualificationRecoveryExecutionRecord> {
     const current = this.requireExecution(input.runId);
     if (current.caseId !== input.caseId) {
       throw new Error(`Qualification recovery run ${input.runId} does not belong to interruption ${input.caseId}`);
@@ -173,7 +196,7 @@ export class QualificationRecoveryExecutionService {
     }
   }
 
-  async adjudicate(
+  private async adjudicateNow(
     input: AdjudicateQualificationRecoveryExecutionInput,
   ): Promise<QualificationRecoveryExecutionRecord> {
     const appliedBy = requiredText(input.appliedBy, 'Adjudicating official');

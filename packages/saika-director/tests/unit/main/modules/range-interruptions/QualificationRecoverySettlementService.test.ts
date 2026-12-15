@@ -92,6 +92,40 @@ describe('QualificationRecoverySettlementService', () => {
     ).toThrow('immutable');
   });
 
+  it('sends one settlement command when the same settlement is applied twice at once', async () => {
+    const interruption = await createRetainSeriesDecision(rangeService);
+    const decision = interruption.qualificationTimedTargetRecoveryDecisions[0]!;
+    let release!: () => void;
+    const acknowledged = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    applyTransport.mockImplementationOnce(async (input) => {
+      await acknowledged;
+      return {
+        commandId: crypto.randomUUID(),
+        action: 'settle-qualification-recovery' as const,
+        success: true,
+        lanes: [{ laneId: input.laneId, status: 'done' as const }],
+      };
+    });
+    const input = {
+      caseId: interruption.id,
+      decisionId: decision.id,
+      competitionId: COMPETITION_ID,
+      appliedBy: 'Jury Member B',
+      statement: 'Retain the verified complete series.',
+    };
+
+    const first = settlementService.apply(input);
+    const second = settlementService.apply(input);
+    await vi.waitFor(() => expect(applyTransport).toHaveBeenCalledTimes(1));
+    release();
+    const [firstSettlement, secondSettlement] = await Promise.all([first, second]);
+
+    expect(applyTransport).toHaveBeenCalledTimes(1);
+    expect(secondSettlement).toMatchObject({ settlementId: firstSettlement.settlementId, status: 'APPLIED' });
+  });
+
   it('retries the same request timestamp and never regresses after a successful acknowledgement', async () => {
     const interruption = await createRetainSeriesDecision(rangeService);
     const decision = interruption.qualificationTimedTargetRecoveryDecisions[0]!;
