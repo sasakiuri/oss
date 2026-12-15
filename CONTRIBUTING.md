@@ -305,6 +305,13 @@ Common additions touch a fixed set of places:
   `tests/unit/main/infrastructure/database/published-migrations.json` and refresh
   `migrated-schema.txt` by running `PublishedMigrations.test.ts` with `vitest -u`.
   Never edit a published migration.
+- **Saika Node ledger migration**: add the next numbered file under
+  `packages/saika-node/src/ledger/migrations/` and register it in
+  `src/ledger/schema.mjs`. It may import only Node.js built-ins and
+  `@sasakiuri/saika-protocol/v3-node/wire-digest`. Append its entry (version, name,
+  file, SHA-256) to `tests/ledger-migrations.json` and refresh the schema snapshot by
+  running `tests/ledger-schema.test.mjs` with `--test-update-snapshots`. Never edit a
+  published migration.
 - **Saika Node command or resource**: declare the operation in the protocol's
   `operation-registry.json` (or the kind in `resource-registry.json`), its wire
   schema and its OpenAPI path. In `packages/saika-node/src/app/roles.mjs`, add the

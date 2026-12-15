@@ -2312,7 +2312,8 @@ modules those files import by relative path, such as `wire.mjs`,
 `procedure-validation.mjs`, `authority-registry.mjs` and `rule-manifest.mjs`. These
 paths do not change. The library modules are in layers:
 
-- `ledger/`: the ledger file format, transactions, location and writer lease.
+- `ledger/`: the ledger file format and schema, transactions, location and writer
+  lease.
 - `records/<area>/`: stores, procedures and archive readers by area (`cases`,
   `evidence`, `authority`, `procedures`, `archive`, `results`, `office`, `personal`
   and `replay`). `venue-sync/` holds the venue exchange.
@@ -2328,6 +2329,25 @@ records through `app/`. Procedures read archived records only through
 readers do not import procedures. `.dependency-cruiser-known-violations.json` lists
 the dependencies that predate these rules; new code does not add to it. When a
 module moves, update the imports that name it instead of leaving a re-exporting file.
+
+### Ledger schema
+
+`src/ledger/schema.mjs` declares the ledger format. Its migrations
+(`src/ledger/migrations/`) are numbered from 1, and the ledger's SQLite
+`user_version` records the last one applied. A Node that opens a ledger for writing
+applies the pending migrations in the same transaction as the stores'
+initialization; it refuses a ledger of a later version. Read-only modes, archives and
+the command-line readers accept every earlier version. Tables that only some ledgers
+use, such as the venue exchange or a personal ledger's captures, are sections of the
+catalog that the feature creates when it is first configured.
+
+To change the ledger format, add the next numbered migration and register it in
+`schema.mjs`, append its version, name, file and SHA-256 to
+`tests/ledger-migrations.json`, and refresh the schema snapshot
+(`tests/ledger-schema.test.mjs`). Never edit a published migration. A migration may
+import only Node.js built-ins and `@sasakiuri/saika-protocol/v3-node/wire-digest`. A
+migration that changes a section's table applies only where the table exists, and the
+section's statement changes with it.
 
 ### Self-hashed source files
 
