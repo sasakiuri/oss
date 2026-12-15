@@ -89,7 +89,9 @@ jsdom. Lane and Director select the environment by Vitest project: tests under
 `tests/unit/renderer/` run in the `renderer` project, all others in the Node.js
 project (`main` in Lane, `node` in Director). Director database tests take a migrated in-memory database from
 `migratedDatabase()` in `tests/helpers/database.ts`, which runs the migrations once
-per test file and returns an independent copy on each call.
+per test file and returns an independent copy on each call. The receipt and ballot desk tests
+run against a local HTTPS Node from `tests/helpers/fakeDeskNode.ts`, which creates
+its certificates with OpenSSL.
 Saika Node uses `node:test`; run its tests from the root
 (`npm test --workspace=@sasakiuri/saika-node`) so the pinned Node.js is used. Its
 HTTP tests start their own Node through `tests/support/node-harness.mjs`, and
