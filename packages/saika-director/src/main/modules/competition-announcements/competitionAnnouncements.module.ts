@@ -1,3 +1,4 @@
+import { authoritativeTimer, timerKey } from '@/main/domain/competitionTimer';
 import { defineModule } from '@/main/shared-infra/module/ModuleDefinition';
 import { competitionAnnouncementsContract } from '@/shared/ipc/contracts';
 import type { MqttControlSnapshotDto } from '@/shared/ipc/contracts';
@@ -67,23 +68,16 @@ export const competitionAnnouncementsModule = defineModule({
 
 function toRunningTimers(snapshot: MqttControlSnapshotDto): RunningCompetitionTimer[] {
   return snapshot.competitions.flatMap((competition) => {
-    const timer = competition.activeTimer;
-    const phase = competition.phase === 'SIGHTING' ? 'PREPARATION' : competition.phase === 'MATCH' ? 'MATCH' : null;
-    if (!timer || !phase || competition.pendingTimer?.action === 'timer-started') return [];
+    const timer = authoritativeTimer(competition);
+    if (!timer) return [];
+    const phase = competition.phase === 'SIGHTING' ? 'PREPARATION' : 'MATCH';
     const startsAtMs = Date.parse(timer.timerStartAt);
     if (!Number.isFinite(startsAtMs)) return [];
     return [
       {
         competitionId: competition.competitionId,
         competitionTypeId: competition.competitionTypeId,
-        timerId: [
-          phase,
-          timer.timerScope,
-          timer.timerStartAt,
-          timer.timerDurationSeconds,
-          timer.stageIndex,
-          timer.seriesIndex ?? '',
-        ].join(':'),
+        timerId: `${phase}:${timerKey(timer)}`,
         phase,
         startsAtMs,
         durationSeconds: timer.timerDurationSeconds,

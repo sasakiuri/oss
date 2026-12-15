@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { isFiringPhase } from '@/main/domain/competitionTimer';
 import type {
   ActiveCompetitionTimer,
   CompetitionStatePayload,
@@ -158,7 +159,7 @@ export class CompetitionTimerCommands {
 
   async stopActiveTimer({ competitionId }: CompetitionInput): Promise<CommandExecutionResult> {
     const state = this.competitions.requireCompetition(competitionId);
-    if ((state.phase !== 'SIGHTING' && state.phase !== 'MATCH') || !state.activeTimer) {
+    if (!isFiringPhase(state.phase) || !state.activeTimer) {
       throw new Error(`Competition ${competitionId} has no active firing timer to stop`);
     }
     this.context.deadlines.clear(competitionId);
