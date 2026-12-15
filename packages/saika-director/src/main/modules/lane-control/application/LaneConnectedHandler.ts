@@ -1,5 +1,5 @@
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
-import { buildRoundConfig } from '@/shared/constants/roundConfig';
+import { buildRoundConfig } from '@/main/domain/roundConfig';
 import { BR60S } from '@/shared/competitionTypes/definitions/BR60S';
 
 import { Channel } from '../domain/Channel';

@@ -1,7 +1,11 @@
 import { PDFDocument, StandardFonts, type PDFFont } from 'pdf-lib';
 
-import type { ProtestFormDraft } from '@/shared/forms/ProtestFormDraft';
-import { protestPdfLayouts, type ProtestPdfBox, type ProtestPdfLayout } from '@/shared/forms/ProtestPdfLayouts';
+import type { ProtestFormDraft } from '@/renderer/infrastructure/forms/ProtestFormDraft';
+import {
+  protestPdfLayouts,
+  type ProtestPdfBox,
+  type ProtestPdfLayout,
+} from '@/renderer/infrastructure/forms/ProtestPdfLayouts';
 
 /** The PDF adapter only consumes completed values and an explicitly selected original. */
 export async function fillProtestPdf(

@@ -5,8 +5,8 @@ import { PDFDocument } from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
 
 import { fillProtestPdf } from '@/renderer/infrastructure/forms/ProtestPdfWriter';
-import type { ProtestFormDraft } from '@/shared/forms/ProtestFormDraft';
-import type { ProtestPdfLayout } from '@/shared/forms/ProtestPdfLayouts';
+import type { ProtestFormDraft } from '@/renderer/infrastructure/forms/ProtestFormDraft';
+import type { ProtestPdfLayout } from '@/renderer/infrastructure/forms/ProtestPdfLayouts';
 
 async function fixture() {
   const pdf = await PDFDocument.create();

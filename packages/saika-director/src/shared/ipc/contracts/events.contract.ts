@@ -85,17 +85,8 @@ const laneControlPatchedSchema = z.object({
 // Inferred types
 // ---------------------------------------------------------------------------
 
-export type LaneConnectedEvent = z.infer<typeof laneConnectedSchema>;
-export type LaneTimerTickEvent = z.infer<typeof laneTimerTickSchema>;
-export type LaneTimerExpiredEvent = z.infer<typeof laneTimerExpiredSchema>;
 export type LaneState = z.infer<typeof laneStateSchema>;
-export type LaneControlUpdatedEvent = z.infer<typeof laneControlUpdatedSchema>;
-export type MqttConnectionErrorEvent = z.infer<typeof mqttConnectionErrorSchema>;
-export type MqttControlStateChangedEvent = z.infer<typeof mqttControlStateChangedSchema>;
-export type FiringWindowViolationDetectedEvent = z.infer<typeof firingWindowViolationDetectedSchema>;
-export type ShotObservationEvidenceObservedEvent = z.infer<typeof shotObservationEvidenceObservedSchema>;
 export type CompetitionAnnouncementDueEvent = z.infer<typeof competitionAnnouncementDueSchema>;
-export type LaneControlPatchedEvent = z.infer<typeof laneControlPatchedSchema>;
 
 // ---------------------------------------------------------------------------
 // Event Contract

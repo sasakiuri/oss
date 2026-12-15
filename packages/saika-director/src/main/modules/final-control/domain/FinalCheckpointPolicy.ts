@@ -1,4 +1,4 @@
-import { buildRoundConfig, totalShotsBeforeStage } from '@/shared/constants/roundConfig';
+import { buildRoundConfig, totalShotsBeforeStage } from '@/main/domain/roundConfig';
 import type { CompetitionTypeDefinition } from '@/shared/competitionTypes';
 import type { FinalCheckpointAssessmentDto, FinalControlLaneSnapshotDto } from '@/shared/ipc/contracts';
 import type { FinalCountbackCriterion, FinalTieResolutionPolicy } from '@sasakiuri/saika-rules';

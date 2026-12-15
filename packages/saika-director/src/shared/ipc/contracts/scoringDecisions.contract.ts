@@ -22,11 +22,11 @@ export const SCORING_DECISION_TYPES = [
 
 export const ScoringDecisionTypeSchema = z.enum(SCORING_DECISION_TYPES);
 
-export const ScoringApplicationPolicySchema = z.enum(SCORING_APPLICATION_POLICIES);
+const ScoringApplicationPolicySchema = z.enum(SCORING_APPLICATION_POLICIES);
 
-export const ScoringClassificationCodeSchema = z.enum(CLASSIFICATION_CODES);
+const ScoringClassificationCodeSchema = z.enum(CLASSIFICATION_CODES);
 
-export const ScoringDecisionDtoSchema = z.object({
+const ScoringDecisionDtoSchema = z.object({
   id: uuidSchema,
   eventId: uuidSchema,
   participantId: z.string().min(1),
@@ -100,7 +100,6 @@ const RevokeScoringDecisionInputSchema = z.object({
 export type ScoringDecisionDto = z.infer<typeof ScoringDecisionDtoSchema>;
 export type AddScoringDecisionPayload = z.infer<typeof AddScoringDecisionInputSchema>;
 export type RevokeScoringDecisionPayload = z.infer<typeof RevokeScoringDecisionInputSchema>;
-export type ScoringDecisionListResponse = { decisions: ScoringDecisionDto[] };
 
 export const scoringDecisionsContract = defineContract('scoringDecisions', {
   add: command(AddScoringDecisionInputSchema, commandDataResponseSchema(ScoringDecisionDtoSchema)),

@@ -5,10 +5,12 @@ import { validationIssues } from '@sasakiuri/saika-ipc';
 import { failedResponse, IpcProcedureRegistry, toIpcError } from '@sasakiuri/saika-ipc/main';
 import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 import { Logger } from '@/shared/logging';
-import { isDomainError } from '@/shared/utils/typeGuards';
+import { DomainError } from '@/shared/errors/DomainError';
 import type { IpcInvocationMiddleware } from './IpcInvocationMiddleware';
 
 const logger = Logger.create('IpcRouter');
+
+const isDomainError = (error: unknown): error is DomainError => error instanceof DomainError;
 
 /** The Electron invocation a handler receives as its last argument. */
 export function ipcInvokeEvent(event: unknown): IpcMainInvokeEvent {

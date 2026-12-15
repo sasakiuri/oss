@@ -6,7 +6,7 @@ import {
   createProtestFormDraft,
   type ProtestFormPhase,
   type ProtestFormTransfer,
-} from '@/shared/forms/ProtestFormDraft';
+} from '@/renderer/infrastructure/forms/ProtestFormDraft';
 import { printInputClass } from '@/renderer/presentation/features/shared/common/formClasses';
 
 export function ProtestOfficialFormPanel({ transfer }: { transfer: ProtestFormTransfer }) {

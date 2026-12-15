@@ -111,7 +111,5 @@ export const directorBridgeContracts = {
   vista: vistaContract,
 } as const;
 
-export type DirectorBridgeNamespace = keyof typeof directorBridgeContracts;
-
 /** One method per contract procedure, named by its contract key. */
 export type DirectorBridge = InferBridges<typeof directorBridgeContracts>;

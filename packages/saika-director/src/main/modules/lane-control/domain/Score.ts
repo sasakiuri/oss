@@ -1,5 +1,5 @@
 import { DomainError, ErrorCatalog } from '@/shared/errors';
-import { PROTOCOL } from '@/shared/constants';
+import { PROTOCOL } from './protocol';
 
 export class Score {
   private constructor(public readonly value: number) {}

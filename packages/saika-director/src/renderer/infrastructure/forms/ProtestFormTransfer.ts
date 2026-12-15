@@ -1,4 +1,4 @@
-import type { ProtestCaseDto } from '../ipc/contracts/protests.contract';
+import type { ProtestCaseDto } from '@/shared/ipc/contracts/protests.contract';
 
 export interface ProtestTransferContext {
   timeZone: string;

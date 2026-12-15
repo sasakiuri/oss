@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ProtestOfficialFormPanel } from '@/renderer/presentation/features/print/components/ProtestOfficialFormPanel';
-import { createProtestFormTransfer } from '@/shared/forms/ProtestFormTransfer';
+import { createProtestFormTransfer } from '@/renderer/infrastructure/forms/ProtestFormTransfer';
 
 import { protestFixture } from '../../../../../helpers/protestFixture';
 

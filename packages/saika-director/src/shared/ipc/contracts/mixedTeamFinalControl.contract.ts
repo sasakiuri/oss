@@ -83,7 +83,6 @@ const recordBatch = z.object({
   recordedAt: z.string().datetime().optional(),
 });
 
-export type MixedTeamFinalMemberDto = z.infer<typeof member>;
 export type MixedTeamFinalSnapshotDto = z.infer<typeof team>;
 export type MixedTeamFinalAssessmentDto = z.infer<typeof assessment>;
 export type MixedTeamFinalDecisionDto = z.infer<typeof decision>;

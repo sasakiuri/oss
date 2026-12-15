@@ -2,12 +2,7 @@ import { ResultId } from './ResultId';
 import { EventId, ParticipantId } from '@/main/modules/championship';
 import { Logger } from '@/shared/logging';
 import type { IRankable } from './IRankable';
-import {
-  Result as ResultUtil,
-  type Result as ResultType,
-  type ParseError,
-  createParseError,
-} from '@/shared/types/Result';
+import { ParseResult, type ParseError, createParseError } from './ParseResult';
 import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 import type { RankingShotEvidence, ResultFormat } from '@/shared/competitionTypes';
 
@@ -65,16 +60,16 @@ export class Result implements IRankable<Result> {
    *
    * @returns Shot array on success or ParseError on failure.
    */
-  tryParseShots(): ResultType<readonly number[], ParseError> {
+  tryParseShots(): ParseResult<readonly number[], ParseError> {
     // Return cached shots when available.
     if (this._shotsCache) {
-      return ResultUtil.ok(this._shotsCache);
+      return ParseResult.ok(this._shotsCache);
     }
 
     // Missing shotsJson is a valid empty result.
     if (!this.shotsJson) {
       const emptyShots = Object.freeze([]) as readonly number[];
-      return ResultUtil.ok(emptyShots);
+      return ParseResult.ok(emptyShots);
     }
 
     // Parse JSON.
@@ -92,7 +87,7 @@ export class Result implements IRankable<Result> {
         },
       );
       logger.error('Failed to parse shots JSON', parseError.context);
-      return ResultUtil.err(parseError);
+      return ParseResult.err(parseError);
     }
 
     // Verify the parsed value is an array.
@@ -107,7 +102,7 @@ export class Result implements IRankable<Result> {
         },
       );
       logger.warn('Invalid shots JSON format: expected array', parseError.context);
-      return ResultUtil.err(parseError);
+      return ParseResult.err(parseError);
     }
 
     // Verify every element is a number.
@@ -125,7 +120,7 @@ export class Result implements IRankable<Result> {
         },
       );
       logger.warn('Invalid shots JSON format: contains non-number elements', parseError.context);
-      return ResultUtil.err(parseError);
+      return ParseResult.err(parseError);
     }
 
     // Pad to 60 elements.
@@ -134,7 +129,7 @@ export class Result implements IRankable<Result> {
     }
 
     this._shotsCache = Object.freeze(parsed);
-    return ResultUtil.ok(this._shotsCache);
+    return ParseResult.ok(this._shotsCache);
   }
 
   static create(

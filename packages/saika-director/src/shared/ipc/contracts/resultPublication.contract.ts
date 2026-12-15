@@ -168,11 +168,8 @@ const ResultBoardSnapshotDtoSchema = z.object({
 });
 export type ResultBoardSnapshotDto = z.infer<typeof ResultBoardSnapshotDtoSchema>;
 
-export type ResultPublicationEntryDto = z.infer<typeof ResultPublicationEntryDtoSchema>;
 export type ResultPublicationStatusDto = z.infer<typeof ResultPublicationStatusDtoSchema>;
 export type PublishPreliminaryResultsPayload = z.infer<typeof PublishPreliminaryResultsInputSchema>;
-export type RegisterResultProtestPayload = z.infer<typeof RegisterResultProtestInputSchema>;
-export type ResolveResultProtestPayload = z.infer<typeof ResolveResultProtestInputSchema>;
 export type PublishOfficialResultsPayload = z.infer<typeof PublishOfficialResultsInputSchema>;
 export type FinalResultDeclarationDto = z.infer<typeof FinalResultDeclarationDtoSchema>;
 export type FinalResultDeclarationStatusDto = z.infer<typeof FinalResultDeclarationStatusDtoSchema>;
