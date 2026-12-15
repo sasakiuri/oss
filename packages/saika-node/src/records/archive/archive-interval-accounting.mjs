@@ -3,17 +3,14 @@ import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { readRulingPapers } from '../../archive-ruling-papers.mjs';
 import { ApiError, validateRecord } from '../../wire.mjs';
+import { independentAllowance, mergeSpans } from '../cases/filed-intervals.mjs';
 import { verifiedOriginals, wireDocumentBytes } from '../evidence/blob-store.mjs';
 
 function coveredDuration(intervals) {
-  let covered = 0n;
-  let coveredUntil = null;
-  for (const { start, end } of intervals.toSorted((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0))) {
-    if (coveredUntil !== null && end <= coveredUntil) continue;
-    covered += end - (coveredUntil !== null && coveredUntil > start ? coveredUntil : start);
-    coveredUntil = end;
-  }
-  return covered;
+  return mergeSpans(intervals.map(({ start, end }) => [start, end])).reduce(
+    (sum, [start, end]) => sum + end - start,
+    0n,
+  );
 }
 
 function creditBalance(elapsedOrFrozen) {
@@ -40,15 +37,13 @@ function intervalBounds(papers) {
 }
 
 function separateAllowances(papers) {
-  const elapsedGrounds = new Set(
-    papers.filter((paper) => paper.kind !== 'SEPARATE_ALLOWANCE').map((p) => p.basisDigest),
-  );
+  const independent = independentAllowance(papers);
   const supported = [];
   const unsupported = [];
   for (const paper of papers) {
     if (paper.kind !== 'SEPARATE_ALLOWANCE') continue;
-    if (paper.basisDigest === paper.intervalDigest || elapsedGrounds.has(paper.basisDigest)) unsupported.push(paper);
-    else supported.push(paper);
+    if (independent(paper.basisDigest, paper.intervalDigest)) supported.push(paper);
+    else unsupported.push(paper);
   }
   return { supported, unsupported };
 }
