@@ -180,6 +180,8 @@ describe('Event publication review policies', () => {
           {
             resultId,
             participantId: otherEventId,
+            subjectKind: 'INDIVIDUAL',
+            subjectId: otherEventId,
             revision: 'a'.repeat(64),
             rank: 1,
             playerName: 'Athlete',

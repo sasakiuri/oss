@@ -26,12 +26,12 @@ export class FinalEstBackupSubjectSource implements IEstBackupSubjectSource {
       .slice(0, snapshot.configuredIndividualChecks);
     if (!results.length) throw new Error('No ranked Final results are available for comparison');
     return results.map((result) => {
-      if (result.participantId.startsWith('TEAM:') !== mixed) throw new Error('The Final result kind does not match');
+      if ((result.subjectKind === 'MIXED_TEAM') !== mixed) throw new Error('The Final result kind does not match');
       if (result.status !== 'confirmed' || result.projectionIssues.length)
         throw new Error('Complete the Final results and resolve scoring issues before comparison');
       const participant = participants.get(result.participantId);
       const key = mixed
-        ? result.participantId.slice('TEAM:'.length)
+        ? result.subjectId
         : input.keyType === 'PARTICIPANT_ID'
           ? result.participantId
           : input.keyType === 'START_NUMBER'

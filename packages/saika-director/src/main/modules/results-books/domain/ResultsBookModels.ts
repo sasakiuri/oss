@@ -141,6 +141,7 @@ export interface ResultsBookBuildResult {
 export interface ResultsBookProjectedResult {
   readonly resultId: string;
   readonly participantId: string;
+  readonly subjectKind: 'INDIVIDUAL' | 'MIXED_TEAM';
   readonly rank: number;
   readonly playerName: string;
   readonly affiliation: string;

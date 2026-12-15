@@ -13,7 +13,12 @@ export interface VerifiableResult {
   readonly shotScores?: number[];
   readonly seriesScores?: number[];
   readonly resultId: string;
+  /** The stored subject reference: the athlete's participant ID, or `TEAM:` and the team ID for a pair. */
   readonly participantId: string;
+  /** Whether the result is an athlete's or a Mixed Team pair's. */
+  readonly subjectKind: 'INDIVIDUAL' | 'MIXED_TEAM';
+  /** The athlete's participant ID or the pair's team ID. */
+  readonly subjectId: string;
   readonly revision: string;
   readonly rank: number;
   /** Qualification entry classification; null for Final and team result sources. */

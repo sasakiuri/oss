@@ -128,7 +128,7 @@ export class SqliteResultsBookSource implements IResultsBookSource {
             eventName: event.name,
             resultScope,
             resultId: result.resultId,
-            subjectKind: detail?.subject_kind ?? inferSubjectKind(result.participantId),
+            subjectKind: detail?.subject_kind ?? result.subjectKind,
             subjectId: detail?.subject_id ?? result.participantId,
             subjectName: detail?.official_name ?? result.playerName,
             nationCode: detail?.nation_code ?? null,
@@ -267,7 +267,7 @@ function resultView(
     rank: result.rank,
     resultId: result.resultId,
     participantId: metadata?.subject_id ?? result.participantId,
-    subjectKind: metadata?.subject_kind ?? inferSubjectKind(result.participantId),
+    subjectKind: metadata?.subject_kind ?? result.subjectKind,
     name,
     familyName: familyName.toUpperCase(),
     bibNumber: metadata?.start_number ?? null,
@@ -285,10 +285,6 @@ function compareProjectedResults(left: ResultsBookProjectedResult, right: Result
   const leftRank = left.rank > 0 ? left.rank : Number.MAX_SAFE_INTEGER;
   const rightRank = right.rank > 0 ? right.rank : Number.MAX_SAFE_INTEGER;
   return leftRank - rightRank || left.resultId.localeCompare(right.resultId);
-}
-
-function inferSubjectKind(participantId: string): 'INDIVIDUAL' | 'MIXED_TEAM' {
-  return participantId.startsWith('TEAM:') ? 'MIXED_TEAM' : 'INDIVIDUAL';
 }
 
 function uniqueRecordCandidates(candidates: readonly EligibleRecordResult[]): EligibleRecordResult[] {

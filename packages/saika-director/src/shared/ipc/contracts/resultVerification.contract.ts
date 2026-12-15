@@ -67,6 +67,8 @@ const VerificationResultItemDtoSchema = z.object({
   entryStatus: participantEntryStatusSchema.nullable(),
   resultId: uuidSchema,
   participantId: z.string().min(1),
+  subjectKind: z.enum(['INDIVIDUAL', 'MIXED_TEAM']),
+  subjectId: z.string().min(1),
   revision: revisionSchema,
   rank: z.number().int().nonnegative(),
   playerName: z.string(),

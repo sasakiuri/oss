@@ -320,8 +320,10 @@ the Jury correction's shots, then the scoring decisions and a wider-scoped
 classification; each reader keeps its own ranking and revision.
 Only a Qualification result list is published; a Final is declared. `resultKindOf`
 decides from a competition type whether it files Qualification or Final results and
-whether its subjects are Mixed Team pairs. Qualification results and Vista's live
-ranking rank ties with one rule, `rankWithTies`.
+whether its subjects are Mixed Team pairs. A verified result names its subject kind
+and the athlete's or pair's ID, so no consumer parses the stored `TEAM:` reference.
+Qualification results and Vista's live ranking rank ties with one rule,
+`rankWithTies`.
 
 ## Vista Display Data
 
