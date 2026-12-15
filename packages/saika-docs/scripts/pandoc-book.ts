@@ -8,7 +8,6 @@ import { codeMeta, diagramFormats } from '../src/entities/document/code-meta';
 import { resolveDocLink, siteLinkUrl } from '../src/entities/document/links';
 import { markdownParser } from '../src/entities/document/parse';
 
-// @ts-expect-error Shared artifact helpers.
 import { diagramAssetStem } from './lib/artifact.mjs';
 import { readDocumentCatalog } from './lib/document-catalog';
 

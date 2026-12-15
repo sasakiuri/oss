@@ -4,9 +4,7 @@ import { rm, mkdir, readFile, writeFile } from 'node:fs/promises';
 
 import { chromium } from '@playwright/test';
 
-// @ts-expect-error Shared artifact helpers.
 import { diagramAssetStem, sourceIdentity } from './lib/artifact.mjs';
-// @ts-expect-error Shared Node script has no declaration file.
 import { startServer } from './server.mjs';
 
 const server = await startServer(5182);
