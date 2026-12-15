@@ -2422,13 +2422,8 @@ describe('DirectorMqttService', () => {
   });
 
   it('deduplicates replayed competition shots by shotId', async () => {
-    const onCompetitionShot = vi.fn();
     const onCompetitionShotObserved = vi.fn();
-    const service = new DirectorMqttService(
-      { directorId: 'director-test' },
-      { onCompetitionShot, onCompetitionShotObserved },
-      transport,
-    );
+    const service = new DirectorMqttService({ directorId: 'director-test' }, { onCompetitionShotObserved }, transport);
     await service.connect('mqtt://localhost:1883');
     await createCompetition(service);
     const shot = {
@@ -2455,7 +2450,6 @@ describe('DirectorMqttService', () => {
     transport.emitMessage(topic, shot);
     transport.emitMessage(topic, shot);
 
-    expect(onCompetitionShot).toHaveBeenCalledTimes(1);
     expect(onCompetitionShotObserved).toHaveBeenCalledTimes(2);
     expect(JSON.parse(onCompetitionShotObserved.mock.calls[0]![1] as string)).toEqual(shot);
     expect(service.getSnapshot().lanes[0]?.lastCompetitionShot?.shotId).toBe(shot.shotId);
@@ -2989,7 +2983,7 @@ describe('DirectorMqttService', () => {
       ],
       publishedAt: new Date().toISOString(),
     });
-    transport.emitMessage(`saika/competition/${COMPETITION_ID}/lane/${LANE_ID}/shot`, {
+    const shot = {
       laneId: LANE_ID,
       shotId: '55555555-5555-4555-8555-555555555555',
       x: 0,
@@ -3007,7 +3001,10 @@ describe('DirectorMqttService', () => {
       isRecorded: true,
       isReplay: false,
       publishedAt: new Date().toISOString(),
-    });
+    };
+    transport.emitMessage(`saika/competition/${COMPETITION_ID}/lane/${LANE_ID}/shot`, shot);
+    // A replayed delivery of the same shot is kept once.
+    transport.emitMessage(`saika/competition/${COMPETITION_ID}/lane/${LANE_ID}/shot`, { ...shot, isReplay: true });
     const beforeCleanup = vi.fn().mockResolvedValue(true);
 
     const finishing = service.finishCompetition(COMPETITION_ID, beforeCleanup);

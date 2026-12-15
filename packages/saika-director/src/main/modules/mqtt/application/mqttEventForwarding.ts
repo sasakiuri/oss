@@ -7,16 +7,6 @@ import { toFiringWindowViolationDto } from './toFiringWindowViolationDto';
 /** MQTT domain events the renderer receives, with the payload each channel carries. */
 export const mqttEventForwarding: EventForwardingRule[] = [
   {
-    eventType: 'ShotReceived',
-    channel: eventsContract.channels.shotReceived,
-    extractPayload: (shot) => ({
-      channel: shot.channel,
-      shotNumber: shot.shotNumber,
-      score: shot.score,
-      seriesNumber: shot.seriesNumber,
-    }),
-  },
-  {
     eventType: 'LaneConnected',
     channel: eventsContract.channels.laneConnected,
     extractPayload: (event) => ({ channel: event.channel }),

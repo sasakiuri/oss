@@ -5,7 +5,7 @@ import type { WindowManager } from '@/main/infrastructure/window/WindowManager';
 import type { AnyDomainEvent } from '@/main/shared-infra/events/EventBus';
 import type { EventForwardingRule, TransformerForwardingRule } from '@/main/shared-infra/ipc/EventForwardingRule';
 import type { LaneTimerTick, LaneTimerExpired, LaneControlUpdated } from '@/main/modules/lane-control';
-import type { ShotReceived, LaneConnected } from '@/main/modules/mqtt';
+import type { LaneConnected } from '@/main/modules/mqtt';
 import { eventsContract } from '@/shared/ipc/contracts';
 import { LaneControlUpdatedTransformer } from '@/main/modules/lane-control/application/LaneControlUpdatedTransformer';
 
@@ -18,19 +18,6 @@ import { LaneControlUpdatedTransformer } from '@/main/modules/lane-control/appli
 function buildTestRules(): (EventForwardingRule | TransformerForwardingRule)[] {
   return [
     // MQTT module rules
-    {
-      eventType: 'ShotReceived',
-      channel: eventsContract.channels.shotReceived,
-      extractPayload: (event: AnyDomainEvent) => {
-        const e = event as ShotReceived;
-        return {
-          channel: e.channel,
-          shotNumber: e.shotNumber,
-          score: e.score,
-          seriesNumber: e.seriesNumber,
-        };
-      },
-    },
     {
       eventType: 'LaneConnected',
       channel: eventsContract.channels.laneConnected,
@@ -104,13 +91,7 @@ describe('DomainEventForwarder', () => {
     it('should register listeners for all domain events on EventBus', () => {
       forwarder.start();
 
-      const expectedEventTypes = [
-        'ShotReceived',
-        'LaneConnected',
-        'LaneTimerTick',
-        'LaneTimerExpired',
-        'LaneControlUpdated',
-      ];
+      const expectedEventTypes = ['LaneConnected', 'LaneTimerTick', 'LaneTimerExpired', 'LaneControlUpdated'];
 
       expect(mockEventBus.on).toHaveBeenCalledTimes(expectedEventTypes.length);
 
@@ -152,63 +133,6 @@ describe('DomainEventForwarder', () => {
       const secondCallCount = (mockEventBus.on as ReturnType<typeof vi.fn>).mock.calls.length;
 
       expect(secondCallCount).toBe(firstCallCount * 2);
-    });
-  });
-
-  describe('ShotReceived event forwarding', () => {
-    it('should forward ShotReceived event to correct IPC channel', () => {
-      forwarder.start();
-
-      const shotReceivedEvent: ShotReceived = {
-        type: 'ShotReceived',
-        timestamp: Date.now(),
-        competitionId: 'test-competition',
-        channel: 3,
-        shotNumber: 15,
-        score: 10.5,
-        seriesNumber: 2,
-      };
-
-      const handler = eventHandlers.get('ShotReceived');
-      expect(handler).toBeDefined();
-      handler!(shotReceivedEvent);
-
-      expect(mockWindowManager.broadcast).toHaveBeenCalledTimes(1);
-      expect(mockWindowManager.broadcast).toHaveBeenCalledWith(eventsContract.channels.shotReceived, {
-        channel: 3,
-        shotNumber: 15,
-        score: 10.5,
-        seriesNumber: 2,
-      });
-    });
-
-    it('should forward multiple ShotReceived events', () => {
-      forwarder.start();
-
-      const event1: ShotReceived = {
-        type: 'ShotReceived',
-        timestamp: Date.now(),
-        competitionId: 'test-competition',
-        channel: 1,
-        shotNumber: 1,
-        score: 9.5,
-        seriesNumber: 1,
-      };
-      const event2: ShotReceived = {
-        type: 'ShotReceived',
-        timestamp: Date.now(),
-        competitionId: 'test-competition',
-        channel: 2,
-        shotNumber: 2,
-        score: 10.0,
-        seriesNumber: 1,
-      };
-
-      const handler = eventHandlers.get('ShotReceived');
-      handler!(event1);
-      handler!(event2);
-
-      expect(mockWindowManager.broadcast).toHaveBeenCalledTimes(2);
     });
   });
 
@@ -521,6 +445,16 @@ describe('DomainEventForwarder', () => {
       expect(mockWindowManager.broadcast).toHaveBeenCalledWith(eventsContract.channels.laneConnected, { channel: 3 });
     });
 
+    it('should forward multiple LaneConnected events', () => {
+      forwarder.start();
+
+      const handler = eventHandlers.get('LaneConnected');
+      handler!({ type: 'LaneConnected', timestamp: Date.now(), laneId: 'lane-1', channel: 1 } satisfies LaneConnected);
+      handler!({ type: 'LaneConnected', timestamp: Date.now(), laneId: 'lane-2', channel: 2 } satisfies LaneConnected);
+
+      expect(mockWindowManager.broadcast).toHaveBeenCalledTimes(2);
+    });
+
     it('should forward LaneTimerTick event', () => {
       forwarder.start();
 
@@ -676,12 +610,12 @@ describe('DomainEventForwarder', () => {
     it('should not broadcast events after stop()', () => {
       forwarder.start();
       // Store handler reference to verify it's removed after stop
-      const handlerBeforeStop = eventHandlers.get('ShotReceived');
+      const handlerBeforeStop = eventHandlers.get('LaneConnected');
       expect(handlerBeforeStop).toBeDefined();
 
       forwarder.stop();
 
-      expect(eventHandlers.has('ShotReceived')).toBe(false);
+      expect(eventHandlers.has('LaneConnected')).toBe(false);
     });
   });
 
@@ -700,17 +634,14 @@ describe('DomainEventForwarder', () => {
       forwarder = new DomainEventForwarder(mockEventBus, mockWindowManager, buildTestRules());
       forwarder.start();
 
-      const event1: ShotReceived = {
-        type: 'ShotReceived',
+      const event1: LaneConnected = {
+        type: 'LaneConnected',
         timestamp: Date.now(),
-        competitionId: 'test-competition',
+        laneId: 'lane-1',
         channel: 1,
-        shotNumber: 1,
-        score: 10.0,
-        seriesNumber: 1,
       };
 
-      const handler = eventHandlers.get('ShotReceived');
+      const handler = eventHandlers.get('LaneConnected');
 
       expect(() => handler!(event1)).toThrow('Broadcast failed');
 

@@ -253,7 +253,6 @@ function registerModule(
   output: ModuleOutput;
   executeCommand: (token: { name: string }, input: unknown) => Promise<unknown>;
   executeQuery: (token: { name: string }, input: unknown) => Promise<unknown>;
-  findLaneByChannel: ReturnType<typeof vi.fn>;
   appendObservationEvidence: ReturnType<typeof vi.fn>;
   observeShootOffShot: ReturnType<typeof vi.fn>;
 } {
@@ -322,7 +321,6 @@ function registerModule(
     ].map((definition) => [definition.id, definition]),
   );
 
-  const findLaneByChannel = vi.fn();
   const appendObservationEvidence = vi.fn();
   const observeShootOffShot = vi.fn();
   const output = mqttModule.register({
@@ -362,7 +360,6 @@ function registerModule(
         return definition;
       },
     } as never,
-    laneControlRepository: { findByChannel: findLaneByChannel } as never,
     competitionShotJournal: { append: vi.fn(), findByCompetition: vi.fn(() => []) } as never,
     firingWindowJournal: {
       appendBoundary: vi.fn((boundary: Record<string, unknown>) => {
@@ -439,7 +436,6 @@ function registerModule(
       if (!handler) throw new Error(`No query handler for ${token.name}`);
       return handler(input);
     },
-    findLaneByChannel,
     appendObservationEvidence,
     observeShootOffShot,
   };
@@ -687,23 +683,12 @@ describe('mqttModule wiring', () => {
     const snapshot = connectedSnapshot();
 
     expect(rules.map((rule) => [rule.eventType, rule.channel])).toEqual([
-      ['ShotReceived', eventsContract.channels.shotReceived],
       ['LaneConnected', eventsContract.channels.laneConnected],
       ['MqttConnectionError', eventsContract.channels.mqttConnectionError],
       ['MqttControlStateChanged', eventsContract.channels.mqttControlStateChanged],
       ['FiringWindowViolationDetected', eventsContract.channels.firingWindowViolationDetected],
       ['ShotObservationEvidenceObserved', eventsContract.channels.shotObservationEvidenceObserved],
     ]);
-    expect(
-      payload('ShotReceived', {
-        timestamp: 1,
-        competitionId: COMPETITION_ID,
-        channel: 3,
-        shotNumber: 4,
-        score: 10.5,
-        seriesNumber: 2,
-      }),
-    ).toStrictEqual({ channel: 3, shotNumber: 4, score: 10.5, seriesNumber: 2 });
     expect(payload('LaneConnected', { timestamp: 1, laneId: LANE_ID, channel: 3 })).toStrictEqual({ channel: 3 });
     expect(payload('MqttConnectionError', { timestamp: 1, message: 'offline' })).toStrictEqual({
       message: 'offline',
@@ -734,42 +719,6 @@ describe('mqttModule wiring', () => {
     callback('onSessionReset')();
     callback('onStateChanged')(connectedSnapshot());
     expect(emitted(emitEvent, 'LaneConnected')).toHaveLength(2);
-  });
-
-  it('turns a competition shot on a connected Lane into the next local shot', () => {
-    const { emitEvent, findLaneByChannel } = registerModule('BR60S');
-    findLaneByChannel.mockReturnValue({ lastReceivedShotNumber: 4 });
-    const shot = { competitionId: COMPETITION_ID, laneId: LANE_ID, seriesIndex: 1, rawScoreX10: 98 };
-
-    callback('onCompetitionShot')({ ...shot, effectiveScoreX10: 104 });
-    callback('onCompetitionShot')({ ...shot, effectiveScoreX10: null });
-    getSnapshot.mockReturnValue({
-      ...connectedSnapshot(),
-      lanes: [{ laneId: LANE_ID, laneAlias: 'Lane 3', hardware: null }],
-    });
-    callback('onCompetitionShot')(shot);
-
-    expect(findLaneByChannel).toHaveBeenCalledWith(3);
-    expect(emitted(emitEvent, 'ShotReceived')).toEqual([
-      {
-        type: 'ShotReceived',
-        timestamp: expect.any(Number),
-        competitionId: COMPETITION_ID,
-        channel: 3,
-        shotNumber: 5,
-        score: 10.4,
-        seriesNumber: 2,
-      },
-      {
-        type: 'ShotReceived',
-        timestamp: expect.any(Number),
-        competitionId: COMPETITION_ID,
-        channel: 3,
-        shotNumber: 5,
-        score: 9.8,
-        seriesNumber: 2,
-      },
-    ]);
   });
 
   it('reports connection errors', () => {

@@ -26,13 +26,6 @@ const roundTypeSchema = z.enum(['Elimination', 'Qualification', 'Final', 'Indivi
 // Event schemas (named for type inference)
 // ---------------------------------------------------------------------------
 
-const shotReceivedSchema = z.object({
-  channel: z.number(),
-  shotNumber: z.number(),
-  score: z.number(),
-  seriesNumber: z.number(),
-});
-
 const laneConnectedSchema = z.object({ channel: z.number() });
 
 const laneTimerTickSchema = z.object({
@@ -122,7 +115,6 @@ const laneControlPatchedSchema = z.object({
 // Inferred types
 // ---------------------------------------------------------------------------
 
-export type ShotReceivedEvent = z.infer<typeof shotReceivedSchema>;
 export type LaneConnectedEvent = z.infer<typeof laneConnectedSchema>;
 export type LaneTimerTickEvent = z.infer<typeof laneTimerTickSchema>;
 export type LaneTimerExpiredEvent = z.infer<typeof laneTimerExpiredSchema>;
@@ -143,7 +135,6 @@ export const eventsContract = defineEventContract('event', {
     z.object({ championshipId: z.string().uuid(), bookId: z.string().uuid() }),
   ),
   appUpdateStateChanged: defineEvent(AppUpdateStateSchema),
-  shotReceived: defineEvent(shotReceivedSchema),
   laneConnected: defineEvent(laneConnectedSchema),
   mqttConnectionError: defineEvent(mqttConnectionErrorSchema),
   mqttControlStateChanged: defineEvent(mqttControlStateChangedSchema),
