@@ -145,7 +145,7 @@ export async function verifyFeeRegister({
   );
   assert.equal((await call('GET', '/resources/fee-movements?caseId=' + caseId)).body.items.length, 1);
   // Changing today's schedule must not change an already recorded obligation.
-  const { liabilityMinorUnits, ...variableFee } = fee;
+  const { liabilityMinorUnits: _liabilityMinorUnits, ...variableFee } = fee;
   await adoption({ ...variableFee, waiverRuleRefs: [] }, edition);
   const paid = await submit(make('PAID', '2000'));
   const waive = make('WAIVED_BY_VERIFIED_RULE', '4000');
@@ -191,7 +191,7 @@ export async function verifyFeeRegister({
   // An appeal is governed by the rules attached to its original decision.
   const appealId = randomUUID();
   const appeal = { ...source, caseId: appealId, caseKind: 'APPEAL' };
-  const { caseKind, facts, ...receipt } = appeal;
+  const { caseKind: _caseKind, facts: _facts, ...receipt } = appeal;
   await submit({
     ...command('RecordAppealReceipt', {
       ...receipt,

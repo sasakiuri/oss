@@ -134,7 +134,7 @@ export function recordDecisionNotice({
   }
   const { noticeId, ...facts } = notice;
   for (const old of previous) {
-    const { noticeId: priorId, serviceEntry, ...oldFacts } = old;
+    const { noticeId: priorId, serviceEntry: _serviceEntry, ...oldFacts } = old;
     if (isDeepStrictEqual(facts, oldFacts)) return resourceRef('notices', priorId);
     check(priorId !== noticeId, 'NOTICE_ID_CONFLICT');
   }

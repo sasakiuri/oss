@@ -106,7 +106,7 @@ function setup(t) {
 }
 
 function seal(bundle) {
-  const { bundleDigest: old, ...values } = bundle;
+  const { bundleDigest: _old, ...values } = bundle;
   bundle.bundleDigest = authorityPayloadDigest(values);
 }
 

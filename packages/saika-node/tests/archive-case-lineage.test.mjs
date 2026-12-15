@@ -77,7 +77,7 @@ test('compares docket revisions from different writer epochs and identifies the 
     const ownerEpoch = randomUUID();
     const store = new NodeStore({ ...config, nodeId, ownerEpoch, database: join(dir, name + '.db') });
     try {
-      const { translation: unused, ...filing } = sample('RecordPartySubmission');
+      const { translation: _unused, ...filing } = sample('RecordPartySubmission');
       const reply = submit(store, 'RecordPartySubmission', {
         ...filing,
         caseId,

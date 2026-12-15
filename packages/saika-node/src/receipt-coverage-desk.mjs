@@ -60,7 +60,7 @@ export async function receiptCoverageDesk(action, options) {
   const path = 'resources/case-coverages/' + coverageId;
   const record = validateRecord('CaseReceiptCoverage', await client.exchange(path));
   let page = validateRecord('ReceiptCoverageReviewPage', await client.exchange(path + '/review'));
-  const { snapshot, next, ...review } = page;
+  const { snapshot, next: _next, ...review } = page;
   while (page.next !== null) {
     if (page.next !== String(review.desks.length) || review.desks.length >= 256)
       throw new Error('Invalid coverage continuation.');

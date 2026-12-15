@@ -74,7 +74,7 @@ function sameIds(a, b) {
   return distinct(a) && distinct(b) && isDeepStrictEqual([...a].sort(), [...b].sort());
 }
 function hashRecord(record, field) {
-  const { [field]: ignored, ...body } = record;
+  const { [field]: _ignored, ...body } = record;
   return digest(body);
 }
 
@@ -2624,7 +2624,7 @@ export class DeliberationStore {
           'MANDATE_REQUIRED',
           403,
         );
-        const { ballots, outstandingPersonIds, outstandingReason, ...summary } = seal;
+        const { ballots, outstandingPersonIds: _persons, outstandingReason: _reason, ...summary } = seal;
         return { ...summary, closedBallotIds: ballots.map((ballot) => ballot.ballotId).sort() };
       }
     }
