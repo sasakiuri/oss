@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
 import { canonicalJson } from '@sasakiuri/saika-rules';
 
 import {
@@ -8,12 +9,16 @@ import {
   type ReserveLaneTransferRequest,
 } from '@sasakiuri/saika-protocol/ReserveLaneTransfer';
 
-import type { IReserveTransferRepository } from '../domain/IReserveTransferRepository';
+import {
+  isTransferSettled,
+  type IReserveTransferRepository,
+  type ReserveTransferOperation,
+} from '../domain/IReserveTransferRepository';
 import type { IReserveTransferTransport, ReserveTransferGrant } from '../domain/IReserveTransferTransport';
 
 /** A durable sequence of independently acknowledged operations, never a distributed transaction. */
 export class ReserveLaneTransferService {
-  private tail: Promise<void> = Promise.resolve();
+  private readonly queue = new SerialQueue();
   constructor(
     private readonly repository: IReserveTransferRepository,
     private readonly transport: IReserveTransferTransport,
@@ -43,9 +48,7 @@ export class ReserveLaneTransferService {
             [other.sourceLaneId, other.destinationLaneId].some(
               (laneId) => laneId === request.sourceLaneId || laneId === request.destinationLaneId,
             ) &&
-            !this.repository
-              .entries(other.id)
-              .some((entry) => ['TARGET_ACTIVE', 'CANCELLED'].includes(entry.operation)),
+            !isTransferSettled(this.repository.entries(other.id)),
         );
       if (conflicting) throw new Error(`Complete pending transfer ${conflicting.id} before reusing either Lane`);
       if (!existing) this.repository.create(request);
@@ -177,7 +180,7 @@ export class ReserveLaneTransferService {
     if (!this.repository.entries(id).some((entry) => entry.operation === 'TARGET_ACTIVE'))
       throw new Error('Complete the state transfer before resume');
   }
-  private append(id: string, operation: string, detail: unknown) {
+  private append(id: string, operation: ReserveTransferOperation, detail: unknown) {
     this.repository.append({
       id: crypto.randomUUID(),
       transferId: id,
@@ -186,7 +189,7 @@ export class ReserveLaneTransferService {
       recordedAt: new Date().toISOString(),
     });
   }
-  private async step<T>(id: string, operation: string, action: () => Promise<T>): Promise<T> {
+  private async step<T>(id: string, operation: ReserveTransferOperation, action: () => Promise<T>): Promise<T> {
     const saved = this.repository.entries(id).find((entry) => entry.operation === operation);
     if (saved) return saved.detail as T;
     this.append(id, 'ATTEMPTED', { operation });
@@ -200,11 +203,6 @@ export class ReserveLaneTransferService {
     }
   }
   private serialize<T>(action: () => Promise<T>): Promise<T> {
-    const result = this.tail.then(action);
-    this.tail = result.then(
-      () => undefined,
-      () => undefined,
-    );
-    return result;
+    return this.queue.run(action);
   }
 }
