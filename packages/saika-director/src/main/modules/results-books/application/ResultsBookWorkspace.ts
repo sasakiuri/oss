@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { ResultsBookWorkspaceDto } from '@/shared/ipc/contracts';
 
+import type { ChampionshipOfficials } from './ChampionshipOfficials';
 import type { IResultsBookRepository } from '../domain/IResultsBookRepository';
 import type {
   ChampionshipOfficialEntry,
@@ -11,7 +12,6 @@ import type {
   ResultsBookSummary,
 } from '../domain/ResultsBookModels';
 import {
-  activeChampionshipOfficials,
   currentRecordClaimIds,
   isResultsBookCertifier,
   recordClaimStatus,
@@ -21,16 +21,16 @@ import {
 /** A championship's officials, record claims and Results Book editions as the operator reviews them. */
 export class ResultsBookWorkspace {
   constructor(
+    private readonly officials: Pick<ChampionshipOfficials, 'active'>,
     private readonly repository: Pick<
       IResultsBookRepository,
-      'findOfficialEntries' | 'findRecordClaims' | 'findRecordClaimEntries' | 'findBookSummaries'
+      'findRecordClaims' | 'findRecordClaimEntries' | 'findBookSummaries'
     >,
     private readonly source: Pick<IResultsBookSource, 'eligibleRecordResults'>,
   ) {}
 
   read(championshipId: string): ResultsBookWorkspaceDto {
-    const officialEntries = this.repository.findOfficialEntries(championshipId);
-    const officials = activeChampionshipOfficials(officialEntries);
+    const officials = this.officials.active(championshipId);
     const certifiers = officials.filter((entry) => isResultsBookCertifier(entry.role));
     const claims = this.repository.findRecordClaims(championshipId);
     const claimEntries = this.repository.findRecordClaimEntries(claims.map((claim) => claim.id));
