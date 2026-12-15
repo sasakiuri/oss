@@ -9,6 +9,7 @@ import {
 } from '@/main/modules/reserve-lane-transfers';
 import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
 
+import { vistaResultScope } from './directorVistaDefinition';
 import type { VistaProjectionReaders } from './VistaSnapshotProjector';
 import type { SavedSource, VistaOperations } from './VistaSourceModel';
 import type { IVistaSourceStore, VistaLinkedResult, VistaParticipantRecord } from './VistaSourceStore';
@@ -59,7 +60,7 @@ export class VistaSourceHistory implements VistaProjectionReaders {
 
   resultLinks(source: SavedSource): VistaLinkedResult[] {
     if (!source.eventId) return [];
-    return this.store.resultLinks(source.eventId, source.competition.competitionTypeId.endsWith('_FINAL'));
+    return this.store.resultLinks(source.eventId, vistaResultScope(source.competition.competitionTypeId));
   }
 
   participant(id: string): VistaParticipantRecord | null {

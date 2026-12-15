@@ -77,8 +77,8 @@ export const vistaModule = defineModule({
       ctx.resultBoardSnapshotService,
       identity,
       Date.now,
-      async (eventId, final) =>
-        final
+      async (eventId, scope) =>
+        scope === 'FINAL'
           ? ctx.finalResultsReader.getDisplayByEvent(eventId)
           : ctx.qualificationResultsReader.getDisplayByEvent(eventId),
     );
