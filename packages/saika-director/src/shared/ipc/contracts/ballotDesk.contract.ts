@@ -3,7 +3,7 @@ import { command, commandDataResponseSchema, defineContract, query, queryRespons
 import type * as v3 from '@sasakiuri/saika-protocol/v3';
 import { z } from 'zod';
 import { acceptedCaseWithdrawal, deskReceipt, receiptDeskContext } from './receiptDesk.contract';
-import { procedureRequest, procedureView } from './caseProcedure';
+import { procedureRequest, procedureView } from './caseProcedure.schema';
 import {
   readsWire,
   wireCounter as revision,

@@ -8,7 +8,7 @@ import {
   procedureAction,
   type ProcedureRequest,
   type ProcedureView,
-} from '@/shared/ipc/contracts/caseProcedure';
+} from '@/shared/ipc/contracts/caseProcedure.schema';
 import { Button } from '../shared/common/Button';
 import { Field } from '../shared/common/Field';
 import { blockInputClass } from '../shared/common/formClasses';

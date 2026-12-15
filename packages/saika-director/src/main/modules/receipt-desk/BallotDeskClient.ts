@@ -19,7 +19,7 @@ import {
   type BallotContext,
 } from '@/shared/ipc/contracts/ballotDesk.contract';
 import { receiptDeskId as id } from '@/shared/ipc/contracts/receiptDesk.contract';
-import { appealNotice, procedureView, type ProcedureRequest } from '@/shared/ipc/contracts/caseProcedure';
+import { appealNotice, procedureView, type ProcedureRequest } from '@/shared/ipc/contracts/caseProcedure.schema';
 import { readsWire } from '@/shared/ipc/contracts/wire.schema';
 import { DeskConnection, NodeProblem, resourceRef } from './DeskConnection';
 

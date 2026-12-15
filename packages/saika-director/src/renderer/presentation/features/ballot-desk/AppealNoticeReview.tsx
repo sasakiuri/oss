@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import type { ProcedureView } from '@/shared/ipc/contracts/caseProcedure';
+import type { ProcedureView } from '@/shared/ipc/contracts/caseProcedure.schema';
 import { Field } from '../shared/common/Field';
 import { blockInputClass } from '../shared/common/formClasses';
 import { compareAppealDeadline } from './appealDeadline';
