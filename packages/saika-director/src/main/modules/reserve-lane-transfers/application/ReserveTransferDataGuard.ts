@@ -4,7 +4,7 @@ import type {
   ICompetitionDataGuard,
 } from '@/main/shared-infra/operations/CompetitionDataGuard';
 
-import type { IReserveTransferRepository } from '../domain/IReserveTransferRepository';
+import { isTransferSettled, type IReserveTransferRepository } from '../domain/IReserveTransferRepository';
 
 export class ReserveTransferDataGuard implements ICompetitionDataGuard {
   constructor(private readonly repository: IReserveTransferRepository) {}
@@ -14,12 +14,7 @@ export class ReserveTransferDataGuard implements ICompetitionDataGuard {
       .filter(
         (request) => !context.laneId || [request.sourceLaneId, request.destinationLaneId].includes(context.laneId),
       )
-      .filter(
-        (request) =>
-          !this.repository
-            .entries(request.id)
-            .some((entry) => ['TARGET_ACTIVE', 'CANCELLED'].includes(entry.operation)),
-      );
+      .filter((request) => !isTransferSettled(this.repository.entries(request.id)));
     if (pending.length)
       throw new Error(
         `Complete or cancel pending reserve transfer ${pending.map((request) => request.id).join(', ')} before clearing competition data`,

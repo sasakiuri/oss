@@ -8,13 +8,12 @@ import {
   ResumeReserveMatchToken,
   TransferReserveLaneToken,
 } from './domain/IReserveTransferTransport';
-import { SqliteReserveTransferRepository } from './infra/SqliteReserveTransferRepository';
 
 export const reserveLaneTransfersModule = defineModule({
   name: 'reserveLaneTransfers',
-  deps: ['ipcRouter', 'database', 'commandBus'],
-  register({ ipcRouter, database, commandBus }) {
-    const service = new ReserveLaneTransferService(new SqliteReserveTransferRepository(database), {
+  deps: ['ipcRouter', 'reserveTransferRepository', 'commandBus'],
+  register({ ipcRouter, reserveTransferRepository, commandBus }) {
+    const service = new ReserveLaneTransferService(reserveTransferRepository, {
       transfer: (input) => commandBus.execute(TransferReserveLaneToken, input),
       resume: (input) => commandBus.execute(ResumeReserveLaneToken, input),
       resumeMatch: (input) => commandBus.execute(ResumeReserveMatchToken, input),
