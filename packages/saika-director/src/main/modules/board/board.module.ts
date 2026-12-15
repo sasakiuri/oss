@@ -10,11 +10,11 @@ import { buildLiveRanking } from './application/buildLiveRanking';
 
 export const boardModule = defineModule({
   name: 'board',
-  deps: ['queryBus', 'ipcRouter', 'windowManager'],
+  deps: ['queryBus', 'ipcRouter', 'windowManager', 'runtimeOptions'],
   register(ctx) {
     const { queryBus, ipcRouter, windowManager } = ctx;
 
-    const clockOption = process.argv.find((arg) => arg.startsWith('--spectator-clock='));
+    const { spectatorClockProfile } = ctx.runtimeOptions;
     let spectatorClock: ReturnType<typeof registeredSpectatorClock> | undefined;
 
     // === IPC Registration ===
@@ -29,8 +29,8 @@ export const boardModule = defineModule({
           laneRange: input.laneRange,
         }),
       openRankingBoard: async () => {
-        if (clockOption && !spectatorClock) {
-          spectatorClock = registeredSpectatorClock(clockOption.slice('--spectator-clock='.length));
+        if (spectatorClockProfile !== undefined && !spectatorClock) {
+          spectatorClock = registeredSpectatorClock(spectatorClockProfile);
         }
         return windowManager.createBoardWindow({
           type: 'ranking-board',

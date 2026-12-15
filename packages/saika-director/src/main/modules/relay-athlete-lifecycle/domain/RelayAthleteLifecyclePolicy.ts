@@ -7,6 +7,11 @@ import { OPERATIONAL_MODES } from '@/shared/ipc/contracts/operationalSettings.sc
 
 export type RelayAthleteLifecycleMode = (typeof OPERATIONAL_MODES)[number];
 
+/** Reads `SAIKA_RELAY_ATHLETE_LIFECYCLE_MODE`: DISABLED or REQUIRED, and ADVISORY for any other value. */
+export function relayAthleteLifecycleModeFrom(value: string | undefined): RelayAthleteLifecycleMode {
+  return value === 'DISABLED' || value === 'REQUIRED' ? value : 'ADVISORY';
+}
+
 export interface RelayAthleteIdentity {
   laneId: string;
   athleteId: string;

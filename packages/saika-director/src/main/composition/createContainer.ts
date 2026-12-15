@@ -38,6 +38,7 @@ import { directorModules } from './modules';
 
 import { createAppRuntime } from './createAppRuntime';
 import { createOperationalSettingTargets } from './createOperationalSettingTargets';
+import { readDirectorRuntimeOptions } from './readDirectorRuntimeOptions';
 
 const logger = Logger.create('createApp');
 
@@ -175,6 +176,7 @@ export function createApp(
     finalOperationRepository,
     operationalSettingTargets: createOperationalSettingTargets({ ...operator, ...publication, appConfigService }),
     backupCaptureSources: { plans: backup.estBackupCapturePlans, events: competition.eventRepository },
+    runtimeOptions: readDirectorRuntimeOptions(process.env, process.argv),
   } satisfies ServiceRegistry;
 
   // === Module Registration via ModuleLoader ===

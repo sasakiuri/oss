@@ -14,14 +14,13 @@ import { createSafetyControlHandlers } from './application/createSafetyControlHa
 import { sanitizeBrokerUrl } from './application/DirectorMqttConnection';
 import { DirectorMqttService } from './application/DirectorMqttService';
 import { mqttEventForwarding } from './application/mqttEventForwarding';
+import { mqttDirectorId } from './application/mqttRuntimeOptions';
 import { MqttObservationRecorder } from './application/MqttObservationRecorder';
 import { createOperationalProfileTargets } from './application/operationalProfileTargets';
 import { registerMqttTransportCommands } from './application/registerMqttTransportCommands';
 import { toFiringWindowViolationDto } from './application/toFiringWindowViolationDto';
 import { toShotObservationEvidenceDto } from './application/toShotObservationEvidenceDto';
 import { ClockQualityPolicy } from './domain/ClockQualityPolicy';
-import { embeddedMqttSecurityFromEnvironment } from './domain/EmbeddedMqttAccessPolicy';
-import type { MqttCredentials } from './domain/IMqttTransport';
 import { LaneTimingEvidencePolicy } from './domain/LaneTimingEvidencePolicy';
 import { SafetyStopClearancePolicy } from './domain/SafetyStopClearancePolicy';
 import { TimedTargetReadinessPolicy } from './domain/TimedTargetReadinessPolicy';
@@ -31,35 +30,6 @@ import { SqliteMqttRetainedMessageStore } from './infra/SqliteMqttRetainedMessag
 import { SqliteSafetyStopAuditJournal } from './infra/SqliteSafetyStopAuditJournal';
 
 const logger = Logger.create('mqtt.module');
-
-function mqttCredentialsFromEnvironment(
-  environment: Readonly<Record<string, string | undefined>>,
-): MqttCredentials | undefined {
-  const username = environment.SAIKA_MQTT_DIRECTOR_USERNAME?.trim();
-  const password = environment.SAIKA_MQTT_DIRECTOR_PASSWORD;
-  if (!username && !password) return undefined;
-  if (!username || !password) {
-    throw new Error('MQTT credentials require both SAIKA_MQTT_DIRECTOR_USERNAME and SAIKA_MQTT_DIRECTOR_PASSWORD');
-  }
-  return { username, password };
-}
-
-/** Keeps the command issuer stable while allowing each installation to use a distinct trust identity. */
-export function mqttDirectorIdFromEnvironment(
-  environment: Readonly<Record<string, string | undefined>>,
-  persistedDirectorId: string,
-): string {
-  const configured = environment.SAIKA_MQTT_DIRECTOR_ID;
-  const directorId = (configured ?? persistedDirectorId).trim();
-  if (!directorId) {
-    throw new Error(
-      configured === undefined
-        ? 'Persisted MQTT Director ID must not be empty'
-        : 'SAIKA_MQTT_DIRECTOR_ID must not be empty',
-    );
-  }
-  return directorId;
-}
 
 export const mqttModule = defineModule({
   name: 'mqtt',
@@ -81,6 +51,7 @@ export const mqttModule = defineModule({
     'finalResultDeclarationService',
     'participantEligibilityReader',
     'operationalSettingTargets',
+    'runtimeOptions',
   ],
   register(ctx): ModuleOutput {
     const {
@@ -103,8 +74,7 @@ export const mqttModule = defineModule({
     const retainedMessageStore = new SqliteMqttRetainedMessageStore(database);
     const safetyStopAuditJournal = new SqliteSafetyStopAuditJournal(database);
     const safetyStopClearancePolicy = new SafetyStopClearancePolicy();
-    const embeddedBrokerSecurity = embeddedMqttSecurityFromEnvironment(process.env);
-    const directorMqttCredentials = mqttCredentialsFromEnvironment(process.env);
+    const { embeddedBrokerSecurity, directorCredentials, directorId } = ctx.runtimeOptions.mqtt;
 
     const recorder = new MqttObservationRecorder({
       eventBus,
@@ -128,10 +98,10 @@ export const mqttModule = defineModule({
     });
     const mqttService = new DirectorMqttService(
       {
-        directorId: mqttDirectorIdFromEnvironment(process.env, appConfigService.get('mqtt.director.id')),
+        directorId: mqttDirectorId(directorId, appConfigService.get('mqtt.director.id')),
         commandTimeoutMs: appConfigService.get('mqtt.commandTimeoutMs'),
         startDelayMs: appConfigService.get('mqtt.startDelayMs'),
-        ...(directorMqttCredentials ? { credentials: directorMqttCredentials } : {}),
+        ...(directorCredentials ? { credentials: directorCredentials } : {}),
       },
       {
         assertPhaseStartAllowed: (scope) => ctx.competitionStartReadiness.assertAllowed(scope),
