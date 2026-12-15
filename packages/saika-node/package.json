@@ -36,6 +36,7 @@
     "@sasakiuri/typescript-config": "*",
     "dependency-cruiser": "17.4.3",
     "eslint": "^9",
+    "globals": "^16.4.0",
     "prettier": "^3.6.2",
     "typescript": "5.7.3"
   },
