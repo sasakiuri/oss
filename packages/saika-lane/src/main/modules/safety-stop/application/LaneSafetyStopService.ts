@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
+import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
+
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
-import { SerialQueue } from '@/main/shared-infra/operations/SerialQueue';
 
 import type {
   ActivateLaneSafetyStopInput,

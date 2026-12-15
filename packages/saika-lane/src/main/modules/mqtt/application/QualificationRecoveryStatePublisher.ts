@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
 import { QualificationRecoveryStatePayloadSchema } from '@sasakiuri/saika-protocol/QualificationRecovery';
 import { mqttTopics } from '@sasakiuri/saika-protocol/topics';
 
@@ -8,7 +9,6 @@ import type {
 } from '@/main/modules/qualification-recovery';
 import { readMirroredLaneId } from '@/main/modules/settings/application/MirroredSettings';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
-import { SerialQueue } from '@/main/shared-infra/operations/SerialQueue';
 import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 
 import type { IMqttClientService } from '../domain/IMqttClientService';

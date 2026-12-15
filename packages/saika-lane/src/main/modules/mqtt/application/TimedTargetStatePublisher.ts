@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
 import { TimedTargetStatePayloadSchema } from '@sasakiuri/saika-protocol/TimedTargetState';
 import { mqttTopics } from '@sasakiuri/saika-protocol/topics';
 
@@ -6,7 +7,6 @@ import { readMirroredLaneId } from '@/main/modules/settings/application/Mirrored
 import type { ITimedTargetControl, TimedTargetState } from '@/main/modules/timed-target';
 import { toTimedTargetStateDto } from '@/main/modules/timed-target/toTimedTargetStateDto';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
-import { SerialQueue } from '@/main/shared-infra/operations/SerialQueue';
 import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 
 import type { IMqttClientService } from '../domain/IMqttClientService';

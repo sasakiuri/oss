@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: MIT
 import { createHash } from 'node:crypto';
 
+import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
 import {
   ReserveLaneTransferBundleSchema,
   type ReserveLaneTransferAction,
   type ReserveLaneTransferBundle,
 } from '@sasakiuri/saika-protocol/ReserveLaneTransfer';
 import { canonicalJson } from '@sasakiuri/saika-rules';
-
-import { SerialQueue } from '@/main/shared-infra/operations/SerialQueue';
 
 import type {
   IReserveLaneTransferControl,

@@ -5,7 +5,7 @@ import { release } from 'os';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 
-import { openPublicationWindow } from '@sasakiuri/saika-ipc/publication-window';
+import { openPublicationWindow } from '@sasakiuri/saika-platform/publication-window';
 import { app, BrowserWindow } from 'electron';
 
 import { createMainWindow } from '@/main/createMainWindowOptions';

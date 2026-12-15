@@ -1,0 +1,257 @@
+// SPDX-License-Identifier: MIT
+import { EventEmitter } from 'node:events';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import type { BrowserWindow } from 'electron';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { openPublicationWindow } from '../src/publicationWindow';
+
+const FINGERPRINT = 'ab:'.repeat(31) + 'ab';
+
+const electron = vi.hoisted(() => {
+  const state = {
+    switchValue: '',
+    windows: [] as Array<Record<string, unknown>>,
+    viewer: undefined as Record<string, unknown> | undefined,
+    loadURL: (_url: string): Promise<void> => Promise.resolve(),
+  };
+  return { state };
+});
+
+vi.mock('node:crypto', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('node:crypto')>()),
+  X509Certificate: class {
+    readonly fingerprint256: string;
+    constructor(data: string) {
+      this.fingerprint256 = data;
+    }
+  },
+}));
+
+vi.mock('electron', async () => {
+  const { EventEmitter: Emitter } = await import('node:events');
+  class MockWindow extends Emitter {
+    readonly webContents = Object.assign(new Emitter(), { setWindowOpenHandler: vi.fn() });
+    readonly options: unknown;
+    destroyed = false;
+    readonly close = vi.fn(() => {
+      this.destroyed = true;
+      this.emit('closed');
+    });
+    readonly loadURL = vi.fn((url: string) => electron.state.loadURL(url));
+    constructor(options: unknown) {
+      super();
+      this.options = options;
+      electron.state.windows.push(this as unknown as Record<string, unknown>);
+    }
+    isDestroyed() {
+      return this.destroyed;
+    }
+  }
+  return {
+    app: { commandLine: { getSwitchValue: vi.fn(() => electron.state.switchValue) } },
+    BrowserWindow: MockWindow,
+    dialog: { showMessageBox: vi.fn(async () => ({ response: 0 })) },
+    session: {
+      fromPartition: vi.fn(() => {
+        const viewer = Object.assign(new Emitter(), {
+          setPermissionCheckHandler: vi.fn(),
+          setPermissionRequestHandler: vi.fn(),
+          webRequest: { onBeforeRequest: vi.fn() },
+        });
+        electron.state.viewer = viewer as unknown as Record<string, unknown>;
+        return viewer;
+      }),
+    },
+  };
+});
+
+const { dialog, session } = await import('electron');
+
+function parentWindow(destroyed = () => false) {
+  return { isDestroyed: vi.fn(destroyed) } as unknown as BrowserWindow;
+}
+
+type MockWindow = EventEmitter & {
+  webContents: EventEmitter & { setWindowOpenHandler: ReturnType<typeof vi.fn> };
+  options: { parent: unknown; webPreferences: Record<string, unknown> };
+  close: ReturnType<typeof vi.fn>;
+  loadURL: ReturnType<typeof vi.fn>;
+  destroyed: boolean;
+};
+
+let directory: string;
+
+async function configure(config: unknown) {
+  electron.state.switchValue = join(directory, 'display.json');
+  await writeFile(electron.state.switchValue, typeof config === 'string' ? config : JSON.stringify(config));
+}
+
+const enrolled = { origin: 'https://results.example.test', viewerFingerprint: FINGERPRINT };
+
+beforeEach(async () => {
+  directory = await mkdtemp(join(tmpdir(), 'saika-publication-window-'));
+  electron.state.switchValue = '';
+  electron.state.windows = [];
+  electron.state.viewer = undefined;
+  electron.state.loadURL = () => Promise.resolve();
+  vi.mocked(dialog.showMessageBox).mockClear();
+});
+
+afterEach(async () => {
+  await rm(directory, { recursive: true, force: true });
+});
+
+describe('openPublicationWindow', () => {
+  it('does nothing without an enrolled display', async () => {
+    await openPublicationWindow(parentWindow());
+    expect(electron.state.windows).toEqual([]);
+    expect(session.fromPartition).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['an unreadable file', '{'],
+    ['an invalid fingerprint', { ...enrolled, viewerFingerprint: 'ab' }],
+    ['a plain HTTP origin', { ...enrolled, origin: 'http://results.example.test' }],
+    ['an origin with a path', { ...enrolled, origin: 'https://results.example.test/board' }],
+  ])('reports %s to the role window without opening a viewer', async (_case, config) => {
+    await configure(config);
+    const parent = parentWindow();
+    await openPublicationWindow(parent);
+    expect(electron.state.windows).toEqual([]);
+    expect(dialog.showMessageBox).toHaveBeenCalledWith(
+      parent,
+      expect.objectContaining({ type: 'error', title: 'Results Book', message: expect.any(String) }),
+    );
+  });
+
+  it('opens nothing when the role window closed while the enrollment was read', async () => {
+    await configure(enrolled);
+    await openPublicationWindow(parentWindow(() => true));
+    expect(electron.state.windows).toEqual([]);
+    expect(dialog.showMessageBox).not.toHaveBeenCalled();
+  });
+
+  it('opens a sandboxed read-only viewer that stays on the enrolled origin', async () => {
+    await configure(enrolled);
+    const parent = parentWindow();
+    await openPublicationWindow(parent);
+
+    const window = electron.state.windows[0] as unknown as MockWindow;
+    const viewer = electron.state.viewer as unknown as EventEmitter & {
+      setPermissionCheckHandler: ReturnType<typeof vi.fn>;
+      setPermissionRequestHandler: ReturnType<typeof vi.fn>;
+      webRequest: { onBeforeRequest: ReturnType<typeof vi.fn> };
+    };
+    expect(session.fromPartition).toHaveBeenCalledWith('results-book-viewer', { cache: false });
+    expect(window.options).toMatchObject({
+      parent,
+      webPreferences: { session: viewer, sandbox: true, contextIsolation: true, nodeIntegration: false },
+    });
+    expect(window.loadURL).toHaveBeenCalledWith('https://results.example.test/');
+    expect(dialog.showMessageBox).not.toHaveBeenCalled();
+
+    expect(viewer.setPermissionCheckHandler.mock.calls[0]![0]()).toBe(false);
+    const reply = vi.fn();
+    viewer.setPermissionRequestHandler.mock.calls[0]![0]({}, 'media', reply);
+    expect(reply).toHaveBeenCalledWith(false);
+    const filter = viewer.webRequest.onBeforeRequest.mock.calls[0]![0] as (
+      request: { url: string; method: string },
+      reply: (response: { cancel: boolean }) => void,
+    ) => void;
+    const cancelled = (url: string, method = 'GET') => {
+      let response: { cancel: boolean } | undefined;
+      filter({ url, method }, (value) => (response = value));
+      return response!.cancel;
+    };
+    expect(cancelled('https://results.example.test/board')).toBe(false);
+    expect(cancelled('https://results.example.test/board', 'POST')).toBe(true);
+    expect(cancelled('wss://results.example.test/subscriptions')).toBe(false);
+    expect(cancelled('wss://results.example.test/other')).toBe(true);
+    expect(cancelled('https://elsewhere.example.test/')).toBe(true);
+
+    expect(window.webContents.setWindowOpenHandler.mock.calls[0]![0]()).toEqual({ action: 'deny' });
+    const blocked = ['will-navigate', 'will-redirect', 'will-attach-webview'].filter((name) => {
+      const event = { preventDefault: vi.fn() };
+      window.webContents.emit(name, event);
+      return event.preventDefault.mock.calls.length === 1;
+    });
+    expect(blocked).toEqual(['will-navigate', 'will-redirect', 'will-attach-webview']);
+    const download = { preventDefault: vi.fn() };
+    viewer.emit('will-download', download);
+    expect(download.preventDefault).toHaveBeenCalledOnce();
+    window.emit('closed');
+    expect(viewer.listenerCount('will-download')).toBe(0);
+  });
+
+  it.each([
+    ['the origin', 'https://results.example.test', FINGERPRINT.toUpperCase()],
+    ['the origin URL', 'https://results.example.test/', FINGERPRINT.toUpperCase()],
+    ['the host and default port', 'results.example.test:443', FINGERPRINT.toUpperCase()],
+    ['another host', 'other.example.test:443', undefined],
+  ])('offers the enrolled client certificate only to %s', async (_case, requested, expected) => {
+    await configure(enrolled);
+    await openPublicationWindow(parentWindow());
+    const window = electron.state.windows[0] as unknown as MockWindow;
+    const select = vi.fn();
+    const event = { preventDefault: vi.fn() };
+    const certificates = [{ data: 'OTHER' }, { data: FINGERPRINT.toUpperCase() }];
+    window.webContents.emit('select-client-certificate', event, requested, certificates, select);
+    expect(event.preventDefault).toHaveBeenCalledOnce();
+    expect(select).toHaveBeenCalledWith(expected === undefined ? undefined : { data: expected });
+  });
+
+  it('offers no certificate when the enrolled one is unavailable', async () => {
+    await configure({ ...enrolled, origin: 'https://results.example.test:8443' });
+    await openPublicationWindow(parentWindow());
+    const window = electron.state.windows[0] as unknown as MockWindow;
+    const select = vi.fn();
+    window.webContents.emit(
+      'select-client-certificate',
+      { preventDefault: vi.fn() },
+      'results.example.test:8443',
+      [{ data: 'OTHER' }],
+      select,
+    );
+    expect(select).toHaveBeenCalledWith(undefined);
+  });
+
+  it('closes the viewer and reports a page that fails to load', async () => {
+    await configure(enrolled);
+    electron.state.loadURL = () => Promise.reject(new Error('net::ERR_CERT_AUTHORITY_INVALID'));
+    const parent = parentWindow();
+    await openPublicationWindow(parent);
+    const window = electron.state.windows[0] as unknown as MockWindow;
+    expect(window.close).toHaveBeenCalledOnce();
+    expect(dialog.showMessageBox).toHaveBeenCalledWith(
+      parent,
+      expect.objectContaining({ message: 'net::ERR_CERT_AUTHORITY_INVALID' }),
+    );
+  });
+
+  it('reports a non-error failure without a dialog once both windows are gone', async () => {
+    await configure(enrolled);
+    let parentOpen = true;
+    electron.state.loadURL = () => {
+      const window = electron.state.windows[0] as unknown as MockWindow;
+      window.destroyed = true;
+      parentOpen = false;
+      return Promise.reject('closed');
+    };
+    await openPublicationWindow(parentWindow(() => !parentOpen));
+    const window = electron.state.windows[0] as unknown as MockWindow;
+    expect(window.close).not.toHaveBeenCalled();
+    expect(dialog.showMessageBox).not.toHaveBeenCalled();
+  });
+
+  it('shows a non-error failure as text', async () => {
+    await configure(enrolled);
+    electron.state.loadURL = () => Promise.reject('aborted');
+    const parent = parentWindow();
+    await openPublicationWindow(parent);
+    expect(dialog.showMessageBox).toHaveBeenCalledWith(parent, expect.objectContaining({ message: 'aborted' }));
+  });
+});

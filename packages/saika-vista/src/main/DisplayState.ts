@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
 import { z } from 'zod';
 
 import {
@@ -14,7 +15,6 @@ import {
 
 import { AtomicStore, type StoreWriteResult } from './AtomicStore';
 import { type Document, messageOf, snapshotKey } from './document';
-import { SerialQueue } from './SerialQueue';
 
 export const OwnerSchema = z.object({
   controllerId: z.string().min(1),

@@ -3,9 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, open, readFile, rename, unlink } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
+import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
 import type { z } from 'zod';
-
-import { SerialQueue } from './SerialQueue';
 
 /** The file was replaced, but the following storage confirmation failed. */
 export class AtomicStoreSyncError extends Error {

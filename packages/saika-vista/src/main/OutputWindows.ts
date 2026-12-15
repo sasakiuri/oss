@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
+import { protectWindow } from '@sasakiuri/saika-platform/window';
 import { BrowserWindow, powerSaveBlocker, screen, type WebContents } from 'electron';
 
 import { VISTA_CHANNEL } from '../shared/ipcChannels';
 import type { ScreenConfig } from '../shared/model';
-
-import { protectWindow } from './protectWindow';
 
 type Output = { window: BrowserWindow; revision: number | null; renderedAt: number };
 
