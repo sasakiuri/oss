@@ -56,6 +56,7 @@ describe('Director Vista source', () => {
       { getSnapshot: vista.board },
       identity,
       () => vista.checkedAt,
+      async () => [],
     );
     expect((await vista.source.snapshot(`${competitionId}:relay`)).participants).toEqual([]);
 
@@ -283,6 +284,7 @@ describe('Director Vista source', () => {
       { getSnapshot: vista.board },
       { ...identity, bootId: 'restart' },
       () => vista.checkedAt,
+      async () => [],
     );
     expect((await restarted.snapshot(newSubject.id)).participants[0]!.shots.map((shot) => shot.id)).toEqual([
       newShot.shotId,
@@ -339,6 +341,7 @@ describe('Director Vista source', () => {
           { getSnapshot: vista.board },
           identity,
           () => vista.checkedAt,
+          async () => [],
         );
       const archived = await vista.source.snapshot(`${competitionId}:relay`);
       expect(archived.participants).toHaveLength(1);
@@ -381,6 +384,7 @@ describe('Director Vista source', () => {
       { getSnapshot: vista.board },
       identity,
       () => vista.checkedAt,
+      async () => [],
     );
     expect(vista.source.catalog().subjects.find((subject) => subject.id === `${competitionId}:relay`)).toMatchObject({
       availability: 'unsupported',
@@ -443,6 +447,7 @@ describe('Director Vista source', () => {
       { getSnapshot: vista.board },
       identity,
       () => vista.checkedAt,
+      async () => [],
     );
     const snapshot = control(vista.registry);
     for (let index = 0; index < 3; index++) {

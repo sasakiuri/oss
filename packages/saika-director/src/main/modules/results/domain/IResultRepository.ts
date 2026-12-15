@@ -8,8 +8,9 @@ export interface SubmittedResultSession {
 }
 
 export interface IResultRepository {
-  recordSourceHold?(eventId: string, competitionId: string, participantId: string, subjectId: string): void;
-  transaction?<T>(file: () => T): T;
+  recordSourceHold(eventId: string, competitionId: string, participantId: string, subjectId: string): void;
+  /** Runs a filing as one immediate transaction. */
+  transaction<T>(file: () => T): T;
   save(result: Result): void;
   replaceByCompetitionId(
     eventId: string,

@@ -40,8 +40,8 @@ export class DirectorVistaSource {
     journal: ICompetitionShotJournal,
     boards: DirectorVistaBoards,
     private readonly identity: VistaIdentity,
-    now: () => number = Date.now,
-    projectResults?: (eventId: string, scope: ResultScope) => Promise<DirectorVistaResultProjection[]>,
+    now: () => number,
+    projectResults: (eventId: string, scope: ResultScope) => Promise<DirectorVistaResultProjection[]>,
   ) {
     const history = new VistaSourceHistory(store, operationSources, registry, journal, now);
     this.projector = new VistaSnapshotProjector(history);

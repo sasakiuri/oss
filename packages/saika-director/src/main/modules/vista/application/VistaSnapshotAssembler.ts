@@ -32,7 +32,7 @@ export class VistaSnapshotAssembler {
     private readonly recorder: VistaSourceRecorder,
     private readonly boards: DirectorVistaBoards,
     private readonly identity: VistaIdentity,
-    private readonly projectResults?: (eventId: string, scope: ResultScope) => Promise<DirectorVistaResultProjection[]>,
+    private readonly projectResults: (eventId: string, scope: ResultScope) => Promise<DirectorVistaResultProjection[]>,
   ) {}
 
   /** Retries if any local result, evidence, assignment or publication changed across an async board read. */
@@ -63,9 +63,7 @@ export class VistaSnapshotAssembler {
           ? await this.boards.getSnapshot(source.eventId, vistaResultScope(source.competition.competitionTypeId))
           : null;
       const resultProjections =
-        board?.results.length && source.eventId && this.projectResults
-          ? await this.projectResults(source.eventId, board.resultScope)
-          : [];
+        board?.results.length && source.eventId ? await this.projectResults(source.eventId, board.resultScope) : [];
       if (boundary !== this.boundary()) continue;
       const { participants, shootOffActive } = this.projector.projectParticipants(source);
       const currentParticipantIds = new Set(participants.map((participant) => participant.id));

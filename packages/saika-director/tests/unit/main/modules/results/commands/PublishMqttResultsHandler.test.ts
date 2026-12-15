@@ -67,6 +67,9 @@ function createLaneResultData({
 }
 
 describe('PublishMqttResultsHandler', () => {
+  // No archived original is disputed or still undecoded unless a test says so.
+  const noReviews = { assess: () => [] };
+  const noPendingOriginals = { findPending: () => [] };
   let repository: IResultRepository;
   let handler: PublishMqttResultsHandler;
   let competitionTypeRegistry: CompetitionTypeRegistry;
@@ -84,6 +87,8 @@ describe('PublishMqttResultsHandler', () => {
       deleteById: vi.fn(),
       deleteByEventId: vi.fn(),
       updateStatus: vi.fn(),
+      recordSourceHold: vi.fn(),
+      transaction: vi.fn((file) => file()),
     };
     queryBusExecute = vi.fn(async (token: { name: string }) => {
       if (token.name === GetEventByIdToken.name) {
@@ -119,7 +124,14 @@ describe('PublishMqttResultsHandler', () => {
     competitionTypeRegistry = new CompetitionTypeRegistry();
     competitionTypeRegistry.registerStrategy(new IssfStandardStrategy());
     competitionTypeRegistry.register(BR60S);
-    handler = new PublishMqttResultsHandler(queryBus as never, repository, competitionTypeRegistry);
+    handler = new PublishMqttResultsHandler(
+      queryBus as never,
+      repository,
+      competitionTypeRegistry,
+      { findByCompetition: () => [] },
+      noReviews,
+      noPendingOriginals,
+    );
   });
 
   it('files the independent entrant when two returns arrive in one command', async () => {
@@ -146,7 +158,9 @@ describe('PublishMqttResultsHandler', () => {
       { execute: queryBusExecute } as never,
       repository,
       competitionTypeRegistry,
-      { append: () => {}, findByCompetition: () => archived } as never,
+      { findByCompetition: () => archived } as never,
+      noReviews,
+      noPendingOriginals,
     );
     const response = await filing.execute({
       competitionId: COMPETITION_ID,
@@ -175,11 +189,12 @@ describe('PublishMqttResultsHandler', () => {
       repository,
       competitionTypeRegistry,
       {
-        append: () => {},
         findByCompetition: () => {
           throw new Error('Archived journal is unreadable');
         },
-      } as never,
+      },
+      noReviews,
+      noPendingOriginals,
     );
     await expect(unreadable.execute(command)).resolves.toEqual({
       savedCount: 0,
