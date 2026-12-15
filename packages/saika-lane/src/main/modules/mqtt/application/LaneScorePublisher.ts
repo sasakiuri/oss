@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Publishes a retained score from one persisted session snapshot at QoS 1. */
 
+import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
 import type { LaneScorePayload } from '@sasakiuri/saika-protocol/LaneScore';
 import { mqttTopics } from '@sasakiuri/saika-protocol/topics';
 import { projectShotResult, type ShotResultProjectionCapability } from '@sasakiuri/saika-rules';
@@ -15,7 +16,6 @@ import { readMirroredLaneId } from '@/main/modules/settings/application/Mirrored
 import type { ShotRecordedEvent } from '@/main/shared-infra/events/coreEvents';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
-import { SerialQueue } from '@/main/shared-infra/operations/SerialQueue';
 import { errorMessage } from '@/shared/errors/errorMessage';
 import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 

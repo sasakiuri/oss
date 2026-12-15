@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Publishes persisted competition progress, converting internal phases through PhaseMapper. */
 
+import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
 import type { LaneCompetitionStatePayload } from '@sasakiuri/saika-protocol/LaneState';
 import { mqttTopics } from '@sasakiuri/saika-protocol/topics';
 
@@ -11,7 +12,6 @@ import { mapToLanePhase } from '@/main/modules/mqtt/domain/PhaseMapper';
 import { readMirroredLaneId } from '@/main/modules/settings/application/MirroredSettings';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
-import { SerialQueue } from '@/main/shared-infra/operations/SerialQueue';
 import { errorMessage } from '@/shared/errors/errorMessage';
 import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 

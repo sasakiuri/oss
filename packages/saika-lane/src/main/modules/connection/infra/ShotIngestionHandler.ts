@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
+import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
+
 import { ShotRoutingService, type ShotRoutingDeps } from '@/main/modules/connection/application/ShotRoutingService';
 import type { ShotData } from '@/main/modules/connection/domain/ShotData';
-import { SerialQueue } from '@/main/shared-infra/operations/SerialQueue';
 
 /** Feeds shots decoded from the target port to shot routing in receipt order. */
 export function createShotIngestionHandler(deps: ShotRoutingDeps): (shotData: ShotData) => Promise<void> {

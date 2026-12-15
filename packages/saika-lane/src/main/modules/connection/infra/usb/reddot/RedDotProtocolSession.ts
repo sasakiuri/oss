@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
+import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
+
 import { type RedDotStreamEvent, RedDotStreamScanner } from '@/main/modules/target/adapters/disag/RedDotStreamScanner';
 import type { DisagRedDotTargetType } from '@/main/modules/target/domain/targetDeviceDefinitions';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
-import { SerialQueue } from '@/main/shared-infra/operations/SerialQueue';
 import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 import { errorMessage } from '@/shared/errors/errorMessage';
 

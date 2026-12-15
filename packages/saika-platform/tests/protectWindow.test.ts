@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events';
 import type { BrowserWindow } from 'electron';
 import { describe, expect, it, vi } from 'vitest';
 
-import { protectWindow } from '@/main/shared-infra/window/protectWindow';
+import { protectWindow } from '../src/protectWindow';
 
 const PAGE_URL = 'file:///opt/saika-lane/resources/app.asar/dist/renderer/index.html';
 
@@ -36,18 +36,21 @@ describe('protectWindow', () => {
   it.each([
     'file:///etc/passwd',
     'file:///opt/saika-lane/resources/app.asar/dist/renderer/print.html',
+    'file:///opt/saika-lane/resources/app.asar/dist/renderer/index.html?screen=screen-two',
     'https://example.test/',
     'http://localhost:5173/',
   ])('blocks navigation from the loaded page to %s', (url) => {
     expect(navigate(createProtectedWindow(), url)).toBe(true);
   });
 
-  it.each([PAGE_URL, 'http://localhost:5173/', 'file:///renderer/print.html?sessionId=session-1&autoPrint=true'])(
-    'allows a reload of the page it shows (%s)',
-    (url) => {
-      expect(navigate(createProtectedWindow(url), url)).toBe(false);
-    },
-  );
+  it.each([
+    PAGE_URL,
+    'http://localhost:5173/',
+    'http://localhost:5173/?screen=screen-one',
+    'file:///renderer/print.html?sessionId=session-1&autoPrint=true',
+  ])('allows a reload of the page it shows (%s)', (url) => {
+    expect(navigate(createProtectedWindow(url), url)).toBe(false);
+  });
 
   it('blocks navigation before any page is shown', () => {
     expect(navigate(createProtectedWindow(''), PAGE_URL)).toBe(true);

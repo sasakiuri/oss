@@ -1,0 +1,39 @@
+{
+  "name": "@sasakiuri/saika-platform",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Electron main-process parts shared by Saika Lane, Director and Vista",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./files": "./src/replaceFile.ts",
+    "./publication-window": "./src/publicationWindow.ts",
+    "./serial-queue": "./src/SerialQueue.ts",
+    "./window": "./src/protectWindow.ts"
+  },
+  "scripts": {
+    "build": "tsc --noEmit",
+    "lint": "eslint . --max-warnings 0",
+    "fix": "eslint --fix . && prettier --write .",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "typecheck": "tsc --noEmit",
+    "depcruise": "depcruise src --config .dependency-cruiser.cjs"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@sasakiuri/eslint-config": "*",
+    "@sasakiuri/prettier-config": "*",
+    "@sasakiuri/typescript-config": "*",
+    "@vitest/coverage-v8": "4.1.12",
+    "dependency-cruiser": "17.4.3",
+    "electron": "43.8.3",
+    "eslint": "^9",
+    "prettier": "^3.6.2",
+    "typescript": "5.7.3",
+    "vitest": "4.1.12"
+  },
+  "prettier": "@sasakiuri/prettier-config"
+}

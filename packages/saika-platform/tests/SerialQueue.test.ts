@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { describe, expect, it } from 'vitest';
 
-import { SerialQueue } from '@/main/shared-infra/operations/SerialQueue';
+import { SerialQueue } from '../src/SerialQueue';
 
 function deferred(): { promise: Promise<void>; resolve: () => void; reject: (error: Error) => void } {
   let resolve!: () => void;
@@ -84,5 +84,16 @@ describe('SerialQueue', () => {
     await expect(firstRun).rejects.toThrow('failed');
     await secondRun;
     expect(events).toEqual(['first:start', 'second']);
+  });
+
+  it('settles after the work submitted so far, including failed operations', async () => {
+    const queue = new SerialQueue();
+    const first = deferred();
+    const events: string[] = [];
+    void queue.run(() => first.promise).catch(() => events.push('failed'));
+    const settled = queue.settled().then(() => events.push('settled'));
+    first.reject(new Error('failed'));
+    await settled;
+    expect(events).toEqual(['failed', 'settled']);
   });
 });

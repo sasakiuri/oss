@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
 import { requestVista } from '@sasakiuri/saika-protocol/vista-node';
 
 import { VISTA_DISPLAY_PATH } from '../shared/displayPaths';
@@ -7,7 +8,6 @@ import { NodeStateSchema, type NodeState, type PeerView, type ScreenConfig } fro
 import type { DisplayOwner, DisplayState } from './DisplayState';
 import { Endpoint, messageOf, snapshotKey, type Document } from './document';
 import { peerView } from './peerView';
-import { SerialQueue } from './SerialQueue';
 
 type Peer = Document['peers'][number];
 

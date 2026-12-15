@@ -48,6 +48,11 @@
       - any-glob-to-any-file:
           - packages/saika-lane/**
 
+"Package: saika-platform 📦":
+  - changed-files:
+      - any-glob-to-any-file:
+          - packages/saika-platform/**
+
 "Package: saika-protocol 📦":
   - changed-files:
       - any-glob-to-any-file:
