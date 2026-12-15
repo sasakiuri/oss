@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import {
   EventId,
   FiringPointAssignment,
@@ -15,7 +14,7 @@ import type {
   SquaddingDrawRecord,
 } from '../domain/ISquaddingRepository';
 import { IssfSquaddingPolicy, SQUADDING_ALGORITHM_VERSION } from '../domain/SquaddingPolicy';
-import { sha256Json } from '@/main/domain/sha256Json';
+import { sha256Hex, sha256Json } from '@/main/domain/sha256Json';
 
 /** The championship data a draw reads, and the assignments an applied draw replaces. */
 export interface SquaddingSources {
@@ -30,6 +29,7 @@ export class SquaddingService {
     private readonly sources: SquaddingSources,
     private readonly competitionTypes: CompetitionTypeRegistry,
     private readonly policy = new IssfSquaddingPolicy(),
+    private readonly clock: { now(): Date } = { now: () => new Date() },
   ) {}
 
   list(eventId: string): SquaddingDrawDto[] {
@@ -71,12 +71,12 @@ export class SquaddingService {
       firingPointCount: input.firingPointCount,
       statusSectionPolicy: input.statusSectionPolicy,
       participantSnapshotJson,
-      participantSnapshotHash: sha256(participantSnapshotJson),
+      participantSnapshotHash: sha256Hex(participantSnapshotJson),
       assignments: result.assignments,
-      outputHash: sha256(assignmentsJson),
+      outputHash: sha256Hex(assignmentsJson),
       findings: result.findings,
       createdBy: input.createdBy.trim(),
-      createdAt: input.createdAt ?? new Date().toISOString(),
+      createdAt: this.clock.now().toISOString(),
     } satisfies Omit<SquaddingDrawRecord, 'entries'>;
     this.repository.appendDraw(draw);
     return this.toDto(this.requireDraw(draw.id));
@@ -132,7 +132,7 @@ export class SquaddingService {
       entryType,
       officialName: input.officialName.trim(),
       statement: input.statement.trim(),
-      recordedAt: input.recordedAt ?? new Date().toISOString(),
+      recordedAt: this.clock.now().toISOString(),
     };
   }
 
@@ -206,8 +206,4 @@ function toLedgerEntry(value: SquaddingDrawEntryRecord | null) {
     statement: value.statement,
     recordedAt: value.recordedAt,
   };
-}
-
-function sha256(value: string): string {
-  return createHash('sha256').update(value).digest('hex');
 }

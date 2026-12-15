@@ -864,7 +864,6 @@ describe('range planning', () => {
       scheduledStartAt: '2026-09-05T01:00:00.000Z',
       publicationDueAt: '2026-09-03T07:00:00.000Z',
       createdBy: 'RTS A',
-      createdAt: '2026-09-03T06:00:00.000Z',
     });
 
     expect(version.sourceHash).toBe('59eb89f115b3c6735708c57e23a8a4e526b7a45c933f4d5f65a0721e675ed105');
@@ -889,7 +888,6 @@ describe('range planning', () => {
       firingPointCount: 4,
       statusSectionPolicy: 'OFF',
       createdBy: 'RTS Operator',
-      createdAt: '2026-09-03T06:00:00.000Z',
     });
 
     expect(draw.participantSnapshotHash).toBe('812fa2543600ff54a4e17e2705128f6b9893d5f55f40db4336114daae1ca29c8');
