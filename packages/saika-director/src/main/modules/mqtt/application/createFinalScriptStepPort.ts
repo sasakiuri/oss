@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: MIT
 import type { FinalResultDeclarationService } from '@/main/modules/result-publication';
-import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
 import type { CompetitionStatePayload } from '@sasakiuri/saika-protocol/CompetitionState';
+
+import type { CompetitionDefinitionPreconditions } from './CompetitionDefinitionPreconditions';
 
 import { getNextSeriesTimer, getPreviousSeriesPosition } from './CompetitionSeriesNavigation';
 import type { DirectorMqttService } from './DirectorMqttService';
 import type { FinalScriptStepExecutionPort } from './FinalScriptStepExecutor';
 import { orderFinalShootOffLaneIds } from './FinalShootOffParticipantOrder';
-import { assertPhaseStartReady } from './PhaseStartGuard';
 
 interface FinalScriptStepScope {
   readonly competitionId: string;
@@ -34,22 +34,17 @@ export interface FinalScriptStepPortDependencies {
     | 'stopActiveTimer'
     | 'stopShootOff'
   >;
-  readonly competitionTypeRegistry: Pick<CompetitionTypeRegistry, 'get'>;
+  readonly preconditions: CompetitionDefinitionPreconditions;
   readonly finalResultDeclarationService: Pick<FinalResultDeclarationService, 'getStatus' | 'declare'>;
-  readonly requireCompetition: (competitionId: string) => CompetitionStatePayload;
 }
 
 /** Binds the Final script step ports to the MQTT control of one run iteration. */
 export function createFinalScriptStepPort(
   scope: FinalScriptStepScope,
-  {
-    mqttService,
-    competitionTypeRegistry,
-    finalResultDeclarationService,
-    requireCompetition,
-  }: FinalScriptStepPortDependencies,
+  { mqttService, preconditions, finalResultDeclarationService }: FinalScriptStepPortDependencies,
 ): FinalScriptStepExecutionPort {
   const { competitionId } = scope;
+  const requireCompetition = () => preconditions.requireCompetition(competitionId);
   const laneStateAtSeries = (laneId: string, target: SeriesPosition) => {
     const state = mqttService.getLane(laneId)?.competitionState;
     return state?.competitionId === competitionId &&
@@ -69,17 +64,17 @@ export function createFinalScriptStepPort(
       await mqttService.publishCompetitionCue(cue);
     },
     openSighting: async (durationSeconds, acknowledgedRequirementIds) => {
-      const competition = requireCompetition(competitionId);
+      const competition = requireCompetition();
       if (competition.phase === 'SIGHTING') return null;
-      assertPhaseStartReady(
-        competitionTypeRegistry.get(competition.competitionTypeId),
+      preconditions.assertPhaseStartAcknowledged(
+        preconditions.definitionOf(competition),
         'SIGHTING',
         acknowledgedRequirementIds,
       );
       return mqttService.startSighting({ competitionId, durationSeconds });
     },
     closeSighting: async () => {
-      const phase = requireCompetition(competitionId).phase;
+      const phase = requireCompetition().phase;
       if (phase === 'SIGHTING_COMPLETE' || phase === 'MATCH' || phase === 'MATCH_COMPLETE') return null;
       return mqttService.endSighting({ competitionId });
     },
@@ -88,15 +83,15 @@ export function createFinalScriptStepPort(
         throw new Error(`Final step ${step.id} has no MATCH target`);
       }
       const target = step.effect.target;
-      const competition = requireCompetition(competitionId);
-      const definition = competitionTypeRegistry.get(competition.competitionTypeId);
+      const competition = requireCompetition();
+      const definition = preconditions.definitionOf(competition);
       const alreadyAtTarget =
         competition.phase === 'MATCH' && competition.laneIds.every((laneId) => laneStateAtSeries(laneId, target));
       if (alreadyAtTarget) return null;
 
       const previous = getPreviousSeriesPosition(definition, target);
       if (!previous) {
-        assertPhaseStartReady(definition, 'MATCH', acknowledgedRequirementIds);
+        preconditions.assertPhaseStartAcknowledged(definition, 'MATCH', acknowledgedRequirementIds);
         return mqttService.startMatch({ competitionId, durationSeconds: step.effect.durationSeconds });
       }
       const nextTimer = getNextSeriesTimer(definition, previous.stageIndex, previous.seriesIndex);
@@ -120,8 +115,8 @@ export function createFinalScriptStepPort(
         throw new Error(`Final step ${step.id} is not a timed-target step`);
       }
       const effect = step.effect;
-      let competition = requireCompetition(competitionId);
-      const definition = competitionTypeRegistry.get(competition.competitionTypeId);
+      let competition = requireCompetition();
+      const definition = preconditions.definitionOf(competition);
       if (!definition.timedTarget) {
         throw new Error(`Final step ${step.id} requires an unavailable timed-target capability`);
       }
@@ -175,23 +170,23 @@ export function createFinalScriptStepPort(
         if (effect.purpose !== 'SIGHTING') {
           throw new Error('The configured sighting sequence must run before MATCH timed-target firing');
         }
-        assertPhaseStartReady(definition, 'SIGHTING', acknowledgedRequirementIds);
+        preconditions.assertPhaseStartAcknowledged(definition, 'SIGHTING', acknowledgedRequirementIds);
         const preparationDuration =
           definition.config.stages.find((candidate) => candidate.type === 'preparation')?.timer.durationSec ?? 1;
         const sightingStart = await mqttService.startSighting({ competitionId, durationSeconds: preparationDuration });
         assertCommandSucceeded(sightingStart, 'Preparing the Lane sighting stage');
-        competition = requireCompetition(competitionId);
+        competition = requireCompetition();
       }
       if (competition.phase === 'SIGHTING') {
         const sightingEnd = await mqttService.endSighting({ competitionId });
         assertCommandSucceeded(sightingEnd, 'Closing the Lane sighting stage');
-        competition = requireCompetition(competitionId);
+        competition = requireCompetition();
       }
       if (competition.phase === 'SIGHTING_COMPLETE') {
-        assertPhaseStartReady(definition, 'MATCH', acknowledgedRequirementIds);
+        preconditions.assertPhaseStartAcknowledged(definition, 'MATCH', acknowledgedRequirementIds);
         const matchStart = await mqttService.startMatch({ competitionId });
         assertCommandSucceeded(matchStart, 'Entering the timed-target MATCH stage');
-        competition = requireCompetition(competitionId);
+        competition = requireCompetition();
       }
       if (competition.phase !== 'MATCH') {
         throw new Error(`Timed-target Final cannot run from competition phase ${competition.phase}`);
@@ -231,7 +226,7 @@ export function createFinalScriptStepPort(
       });
     },
     closeMatch: async () => {
-      const competition = requireCompetition(competitionId);
+      const competition = requireCompetition();
       if (competition.phase === 'MATCH_COMPLETE' || !competition.activeTimer) return null;
       return mqttService.stopActiveTimer({ competitionId });
     },

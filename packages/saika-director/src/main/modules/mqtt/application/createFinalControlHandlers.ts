@@ -20,10 +20,9 @@ type Handlers = Pick<InferHandlers<typeof mqttContract>, 'executeFinalScriptStep
 export function createFinalControlHandlers({
   mqttService,
   controlled,
-  competitionTypeRegistry,
+  preconditions,
   finalOperationService,
   finalResultDeclarationService,
-  requireCompetition,
 }: Dependencies): Handlers {
   return controlled<Handlers>({
     executeFinalScriptStep: async (input) => {
@@ -66,12 +65,7 @@ export function createFinalControlHandlers({
           acknowledgedRequirementIds: input.acknowledgedRequirementIds ?? [],
           declaration,
         },
-        createFinalScriptStepPort(input, {
-          mqttService,
-          competitionTypeRegistry,
-          finalResultDeclarationService,
-          requireCompetition,
-        }),
+        createFinalScriptStepPort(input, { mqttService, preconditions, finalResultDeclarationService }),
       );
     },
     clearFinalCue: (input) => mqttService.clearCompetitionCue(input),

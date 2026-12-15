@@ -8,10 +8,10 @@ import {
 } from '@/main/modules/results';
 import { assertParticipantEligible } from '@/main/shared-infra/operations/ParticipantEligibility';
 import type { mqttContract } from '@/shared/ipc/contracts';
+import type { CompetitionDefinitionPreconditions } from './CompetitionDefinitionPreconditions';
 import { roundTypeOf } from './CompetitionStateRegistry';
 import type { DirectorMqttService } from './DirectorMqttService';
 import type { CompetitionResultLane } from './DirectorMqttTypes';
-import { assertPhaseStartReady } from './PhaseStartGuard';
 
 import type { CommandBus } from '@/main/shared-infra/cqrs/CommandBus';
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
@@ -19,7 +19,6 @@ import type { ICompetitionDataGuard } from '@/main/shared-infra/operations/Compe
 import type { RuntimeOperationGate } from '@/main/shared-infra/operations/RuntimeOperationGate';
 import type { ICompetitionStartReadiness } from '@/main/shared-infra/operations/CompetitionStartReadiness';
 import type { IParticipantEligibilityReader } from '@/main/shared-infra/operations/ParticipantEligibility';
-import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
 import type { InferHandlers } from '@sasakiuri/saika-ipc';
 import type { CompetitionStatePayload } from '@sasakiuri/saika-protocol/CompetitionState';
 import { getLaneCompetitionMetadata, getNextSeriesTimer } from './CompetitionSeriesNavigation';
@@ -52,13 +51,12 @@ interface Dependencies {
     | 'finishCompetition'
   >;
   readonly controlled: RuntimeOperationGate['controlled'];
-  readonly competitionTypeRegistry: Pick<CompetitionTypeRegistry, 'get'>;
+  readonly preconditions: CompetitionDefinitionPreconditions;
   readonly competitionDataGuard: ICompetitionDataGuard;
   readonly participantEligibilityReader: IParticipantEligibilityReader;
   readonly commandBus: Pick<CommandBus, 'execute'>;
   readonly queryBus: Pick<QueryBus, 'execute'>;
   readonly competitionStartReadiness: ICompetitionStartReadiness;
-  readonly requireCompetition: (competitionId: string) => CompetitionStatePayload;
 }
 
 type ControlHandlers = Pick<
@@ -89,13 +87,12 @@ type Handlers = Pick<InferHandlers<typeof mqttContract>, 'getStartReadiness'> & 
 export function createCompetitionControlHandlers({
   mqttService,
   controlled,
-  competitionTypeRegistry,
+  preconditions,
   competitionDataGuard,
   participantEligibilityReader,
   commandBus,
   queryBus,
   competitionStartReadiness,
-  requireCompetition,
 }: Dependencies): Handlers {
   return {
     getStartReadiness: async (input) => {
@@ -109,7 +106,7 @@ export function createCompetitionControlHandlers({
           ...competitionStartReadiness.getStartIssues(scope),
           ...mqttService.getClockStartIssues(scope.laneIds),
           ...mqttService.getTimingEvidenceStartIssues(scope.laneIds),
-          ...(competitionTypeRegistry.get(competition.competitionTypeId).timedTarget
+          ...(preconditions.definitionOf(competition).timedTarget
             ? mqttService.getTimedTargetStartIssues(scope.laneIds)
             : []),
         ],
@@ -117,7 +114,7 @@ export function createCompetitionControlHandlers({
     },
     ...controlled<ControlHandlers>({
       createCompetition: async (input) => {
-        const definition = competitionTypeRegistry.get(input.competitionTypeId);
+        const definition = preconditions.definitionOf(input);
         const metadata = getLaneCompetitionMetadata(definition);
         const matchStage = definition.config.stages.find((stage) => stage.type === 'match');
         const shotsPerSeries = matchStage?.series[0]?.shots ?? 0;
@@ -173,10 +170,10 @@ export function createCompetitionControlHandlers({
       resumeRangeTimers: (input) => mqttService.resumeRangeTimers(input),
       resumeRangeMatch: (input) => mqttService.resumeRangeMatch(input),
       startSighting: async ({ acknowledgedRequirementIds, ...input }) => {
-        const competition = requireCompetition(input.competitionId);
+        const competition = preconditions.requireCompetition(input.competitionId);
         if (competition.phase === 'NOT_STARTED') {
-          assertPhaseStartReady(
-            competitionTypeRegistry.get(competition.competitionTypeId),
+          preconditions.assertPhaseStartAcknowledged(
+            preconditions.definitionOf(competition),
             'SIGHTING',
             acknowledgedRequirementIds,
           );
@@ -185,53 +182,30 @@ export function createCompetitionControlHandlers({
       },
       endSighting: (input) => mqttService.endSighting(input),
       startMatch: async ({ acknowledgedRequirementIds, ...input }) => {
-        const competition = requireCompetition(input.competitionId);
-        const definition = competitionTypeRegistry.get(competition.competitionTypeId);
-        if (definition.timedTarget && input.durationSeconds !== undefined) {
-          throw new Error(`Timed-target competition ${definition.id} must not use a generic MATCH timer`);
-        }
-        if (!definition.timedTarget && input.durationSeconds === undefined) {
-          throw new Error(`Competition type ${definition.id} requires a generic MATCH timer duration`);
-        }
+        const competition = preconditions.requireCompetition(input.competitionId);
+        const definition = preconditions.definitionOf(competition);
+        preconditions.assertMatchTimer(definition, input.durationSeconds);
         if (competition.phase === 'SIGHTING_COMPLETE') {
-          assertPhaseStartReady(definition, 'MATCH', acknowledgedRequirementIds);
+          preconditions.assertPhaseStartAcknowledged(definition, 'MATCH', acknowledgedRequirementIds);
         }
         return mqttService.startMatch(input);
       },
       startTimedTarget: async (input) => {
-        const competition = requireCompetition(input.competitionId);
-        const definition = competitionTypeRegistry.get(competition.competitionTypeId);
-        if (!definition.timedTarget) throw new Error(`Competition type ${definition.id} has no timed target program`);
-        const stage = definition.config.stages[input.stageIndex];
-        const series = stage?.series[input.seriesIndex];
-        if (!stage || !series || stage.type !== 'match') {
-          throw new Error(`Timed target position ${input.stageIndex}:${input.seriesIndex} is not configured`);
-        }
-        const expectedProgramId =
-          input.purpose === 'SIGHTING' ? stage.sightingTimedTargetProgramId : series.timedTargetProgramId;
-        if (expectedProgramId !== input.programId) {
-          throw new Error(
-            `Timed target program ${input.programId} does not match ${input.purpose} at ${input.stageIndex}:${input.seriesIndex}`,
-          );
-        }
-        const program = definition.timedTarget.programs.find((candidate) => candidate.id === input.programId);
-        if (!program || program.purpose !== input.purpose) {
-          throw new Error(`Timed target program ${input.programId} is not available for ${input.purpose}`);
-        }
+        const competition = preconditions.requireCompetition(input.competitionId);
+        preconditions.assertTimedTargetProgram(preconditions.definitionOf(competition), input);
         return mqttService.startTimedTarget(input);
       },
       recordTimedTargetUnload: (input) => mqttService.recordTimedTargetUnload(input),
       cancelTimedTarget: (input) => mqttService.cancelTimedTarget(input),
       advanceSeries: async (input) => {
-        const competition = requireCompetition(input.competitionId);
-        const definition = competitionTypeRegistry.get(competition.competitionTypeId);
+        const definition = preconditions.definitionOf(preconditions.requireCompetition(input.competitionId));
         return mqttService.advanceSeries({
           ...input,
           nextSeriesTimer: getNextSeriesTimer(definition, input.stageIndex, input.fromSeriesIndex),
         });
       },
       finishCompetition: async (input) => {
-        const competition = requireCompetition(input.competitionId);
+        const competition = preconditions.requireCompetition(input.competitionId);
 
         if (input.resultContext && !competition.cleanupPreparedAt) {
           if (competition.phase !== 'MATCH' && competition.phase !== 'MATCH_COMPLETE') {
@@ -252,13 +226,7 @@ export function createCompetitionControlHandlers({
         const beforeCleanup = resultContext
           ? async (lanes: CompetitionResultLane[]) => {
               try {
-                const publicationToken =
-                  roundTypeOf(competition) !== 'Final'
-                    ? PublishMqttResultsToken
-                    : competition.competitionUnit === 'MIXED_TEAM'
-                      ? PublishMqttMixedTeamFinalResultsToken
-                      : PublishMqttFinalResultsToken;
-                resultPublication = await commandBus.execute(publicationToken, {
+                resultPublication = await commandBus.execute(resultPublicationToken(competition), {
                   competitionId: input.competitionId,
                   competitionTypeId: competition.competitionTypeId,
                   eventId: resultContext.eventId,
@@ -289,4 +257,12 @@ export function createCompetitionControlHandlers({
       },
     }),
   };
+}
+
+/** Final and Mixed Team Final results have their own publication commands; other rounds share one. */
+function resultPublicationToken(competition: CompetitionStatePayload) {
+  if (roundTypeOf(competition) !== 'Final') return PublishMqttResultsToken;
+  return competition.competitionUnit === 'MIXED_TEAM'
+    ? PublishMqttMixedTeamFinalResultsToken
+    : PublishMqttFinalResultsToken;
 }
