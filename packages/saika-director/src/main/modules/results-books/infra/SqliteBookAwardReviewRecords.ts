@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type Database from 'better-sqlite3';
+import type { IParticipantRosterRequests } from '@/main/modules/adjudication-cases';
+import type { IAppliedScoreCorrections } from '@/main/modules/score-corrections';
 import type { BookAwardRecord } from '@/shared/ipc/contracts';
 import type { BookAwardReview } from '@/shared/ipc/contracts/bookAwardReview.schema';
 
@@ -15,8 +17,13 @@ const resultRows = `SELECT e.value->>'$.eventId' AS eventId,e.value->>'$.scope' 
     FROM results_book_versions v,json_each(v.content_json,'$.finalResults') e,json_each(e.value,'$.results') r
     WHERE v.id=?`;
 
+/** The edition records an award review compares; its score corrections and roster requests come from their owners. */
 export class SqliteBookAwardReviewRecords implements IBookAwardReviewRecords {
-  constructor(private readonly db: Database.Database) {}
+  constructor(
+    private readonly db: Database.Database,
+    private readonly scoreCorrections: IAppliedScoreCorrections,
+    private readonly rosters: IParticipantRosterRequests,
+  ) {}
 
   read<T>(work: () => T): T {
     return this.db.transaction(work)();
@@ -62,49 +69,10 @@ export class SqliteBookAwardReviewRecords implements IBookAwardReviewRecords {
   }
 
   corrections(original: AwardReviewRow, resultIds: readonly string[]): BookAwardReview['corrections'] {
-    return this.db
-      .prepare<
-        [string, string, string, string],
-        Omit<BookAwardReview['corrections'][number], 'withdrawn'> & { withdrawn: number }
-      >(
-        `
-    SELECT c.id AS applicationId,c.snapshot_json->>'$.request.caseId' AS caseId,c.snapshot_json->>'$.request.decisionId' AS decisionId,
-      c.snapshot_json->>'$.recordedAt' AS recordedAt,w.application_id IS NOT NULL AS withdrawn
-    FROM score_corrections c LEFT JOIN score_correction_withdrawals w ON w.application_id=c.id
-    WHERE c.event_id=? AND c.participant_id=? AND c.result_scope=?
-      AND c.snapshot_json->>'$.request.resultId' IN (SELECT value FROM json_each(?)) ORDER BY c.rowid`,
-      )
-      .all(original.eventId, original.participantId, original.scope, JSON.stringify(resultIds))
-      .map((c) => ({ ...c, withdrawn: !!c.withdrawn }));
+    return this.scoreCorrections.applicationsFor(original.eventId, original.participantId, original.scope, resultIds);
   }
 
   rosterRequests(original: AwardReviewRow): BookAwardReview['rosterRequests'] {
-    const requests = this.db
-      .prepare<
-        [string, string, string, string, string],
-        Omit<BookAwardReview['rosterRequests'][number], 'previouslyListed' | 'proposed'> & {
-          previouslyListed: number;
-          proposed: number;
-        }
-      >(
-        `
-    SELECT t.case_id AS caseId,t.team_id AS teamId,t.base_revision AS rosterRevision,
-      t.payload_json->>'$.request.expectedDigest' AS rosterDigest,t.payload_json->>'$.request.receivedAt' AS receivedAt,
-      EXISTS(SELECT 1 FROM json_each(t.payload_json,'$.basis.filed') m WHERE m.value->>'$.participantId'=?) AS previouslyListed,
-      EXISTS(SELECT 1 FROM json_each(t.payload_json,'$.basis.proposed') m WHERE m.value->>'$.participantId'=?) AS proposed
-    FROM team_roster_requests t WHERE t.event_id=? AND (previouslyListed OR proposed OR (?='MIXED_TEAM' AND t.team_id=?)) ORDER BY t.rowid`,
-      )
-      .all(
-        original.participantId,
-        original.participantId,
-        original.eventId,
-        original.subjectKind,
-        original.participantId,
-      );
-    return requests.map((r) => ({
-      ...r,
-      previouslyListed: !!r.previouslyListed,
-      proposed: !!r.proposed,
-    }));
+    return this.rosters.touching(original.eventId, original.participantId, original.subjectKind);
   }
 }

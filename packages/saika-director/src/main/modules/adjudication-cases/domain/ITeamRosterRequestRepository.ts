@@ -20,3 +20,29 @@ export interface ITeamRosterRequestRepository {
   latestApproved(eventId: string, teamId: string): ApprovedTeamRoster | undefined;
   saveRuling(ruling: FiledRosterRuling, revision: number): void;
 }
+
+/** A filed roster request as it concerns one participant or Mixed Team pair. */
+export interface ParticipantRosterRequest {
+  readonly caseId: string;
+  readonly teamId: string;
+  readonly rosterRevision: number;
+  readonly rosterDigest: string;
+  readonly receivedAt: string;
+  /** The request's filed roster lists the participant. */
+  readonly previouslyListed: boolean;
+  /** The request proposes the participant. */
+  readonly proposed: boolean;
+}
+
+/** The filed roster requests that concern a participant, as other workflows list them. */
+export interface IParticipantRosterRequests {
+  /**
+   * The event's requests that list or propose the participant or, for a Mixed Team pair (whose ID is its team ID),
+   * concern its team, in filing order.
+   */
+  touching(
+    eventId: string,
+    participantId: string,
+    subjectKind: 'INDIVIDUAL' | 'MIXED_TEAM',
+  ): ParticipantRosterRequest[];
+}
