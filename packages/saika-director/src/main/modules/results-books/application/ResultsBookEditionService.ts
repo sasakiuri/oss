@@ -14,7 +14,7 @@ import {
 import type { ChampionshipOfficials } from './ChampionshipOfficials';
 import type { RecordClaimService } from './RecordClaimService';
 import { publicResultsBookContent } from '../domain/publicResultsBookContent';
-import type { IResultsBookRepository } from '../domain/IResultsBookRepository';
+import type { IResultsBookEditionRepository } from '../domain/IResultsBookEditionRepository';
 import type { IResultsBookSource, ResultsBookFinalization, ResultsBookVersion } from '../domain/ResultsBookModels';
 import {
   activeChampionshipOfficials,
@@ -32,9 +32,10 @@ interface BookCertificationInput {
   statement: string;
 }
 
-export class ResultsBookService {
+/** Generates Results Book editions and has them signed, proofed as PDF, certified and exported. */
+export class ResultsBookEditionService {
   constructor(
-    private readonly repository: IResultsBookRepository,
+    private readonly repository: IResultsBookEditionRepository,
     private readonly officials: Pick<ChampionshipOfficials, 'entries' | 'active'>,
     private readonly claims: Pick<RecordClaimService, 'forBook'>,
     private readonly source: Pick<IResultsBookSource, 'build'>,

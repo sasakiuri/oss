@@ -12,7 +12,7 @@ import {
   type IResultsBookResultSnapshotSource,
   RecordClaimService,
   ResultsBookDistributionRegister,
-  ResultsBookService,
+  ResultsBookEditionService,
   ResultsBookWorkspace,
   resultsBooksModule,
 } from '@/main/modules/results-books';
@@ -21,7 +21,7 @@ import { SqliteBookAwardReviewRecords } from '@/main/modules/results-books/infra
 import { SqliteChampionshipOfficialLedger } from '@/main/modules/results-books/infra/SqliteChampionshipOfficialLedger';
 import { SqliteRecordClaimRepository } from '@/main/modules/results-books/infra/SqliteRecordClaimRepository';
 import { SqliteResultsBookDistributionRepository } from '@/main/modules/results-books/infra/SqliteResultsBookDistributionRepository';
-import { SqliteResultsBookRepository } from '@/main/modules/results-books/infra/SqliteResultsBookRepository';
+import { SqliteResultsBookEditionRepository } from '@/main/modules/results-books/infra/SqliteResultsBookEditionRepository';
 import { SqliteResultsBookSource } from '@/main/modules/results-books/infra/SqliteResultsBookSource';
 import type { IpcRouter } from '@/main/shared-infra/ipc/IpcRouter';
 import type { resultsBooksContract } from '@/shared/ipc/contracts';
@@ -91,7 +91,7 @@ export function resultsBookFixture(
       '2026-09-02T06:00:00.000Z',
     );
 
-  const repository = new SqliteResultsBookRepository(database);
+  const repository = new SqliteResultsBookEditionRepository(database);
   const snapshotState = { revision: SNAPSHOT_REVISION, publicationIssues: [] as string[] };
   const snapshots: IResultsBookResultSnapshotSource = {
     load: vi.fn((eventId, resultScope) => {
@@ -168,7 +168,7 @@ export function resultsBookFixture(
     source,
     now,
   );
-  const resultsBookService = new ResultsBookService(
+  const resultsBookEditionService = new ResultsBookEditionService(
     repository,
     championshipOfficials,
     recordClaimService,
@@ -191,7 +191,7 @@ export function resultsBookFixture(
     {
       championshipOfficials,
       recordClaimService,
-      resultsBookService,
+      resultsBookEditionService,
       resultsBookDistributionRegister,
       resultsBookWorkspace: new ResultsBookWorkspace(championshipOfficials, recordClaimService, repository, source),
     },
