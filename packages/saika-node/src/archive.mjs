@@ -24,7 +24,11 @@ import { protectArchive, readProtectionStatus } from './records/archive/archive-
 import { readPublicRuling } from './records/archive/archive-public-ruling.mjs';
 import { comparePublicationRules } from './records/archive/archive-publication.mjs';
 import { inspectResultCopy, inspectVenueReturn } from './records/archive/archive-result-copy.mjs';
-import { checkArchivedSelection, draftArchivedSelection } from './records/archive/archive-selection.mjs';
+import {
+  checkArchivedSelection,
+  compareArchivedRankingPapers,
+  draftArchivedSelection,
+} from './records/archive/archive-selection.mjs';
 import {
   compareRecords,
   createArchive,
@@ -222,7 +226,7 @@ const commands = {
         values['selection-register'] === undefined ? undefined : await readLocalRecord(values['selection-register']),
     }),
     read: (db, identity, { list, teamPapers, register }) =>
-      checkArchivedSelection(db, identity, list, true, teamPapers, register),
+      compareArchivedRankingPapers(db, identity, list, teamPapers, register),
     review: selectionNeedsReview,
   }),
   'draft-selection': report({
