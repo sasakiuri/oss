@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import { enrollSharedSimulator, openSimulatorClaims, operateSimulatorRegistry } from '../src/simulator-registry.mjs';
 
 import { unpadded } from './support/signature-text.mjs';
-import { workDirectory } from './support/work-dir.mjs';
+import { testDirectory, workDirectory } from './support/work-dir.mjs';
 
 function pair(t) {
   const dir = workDirectory('simulator');
@@ -124,4 +126,21 @@ test('simulator requests and receipts accept any base64 text that decodes to the
   assert.throws(() => apply({ ...issue.packet, signature: unpadded(packet.signature) }), {
     code: 'SIMULATOR_MESSAGE_UNVERIFIED',
   });
+});
+
+test('the registry tool reads a submitted command or receipt as a bounded regular local file', (t) => {
+  const dir = testDirectory(t, 'simulator-cli');
+  const folder = join(dir, 'command.json');
+  mkdirSync(folder);
+  const large = join(dir, 'receipt.json');
+  writeFileSync(large, JSON.stringify({ padding: 'x'.repeat(256 * 1024) }));
+  const tool = fileURLToPath(new URL('../src/simulator-registry.mjs', import.meta.url));
+  for (const [action, file, message] of [
+    ['submit', folder, 'Expected a local JSON file.'],
+    ['receive', large, 'The local JSON file exceeds the wire size limit.'],
+  ]) {
+    const run = spawnSync(process.execPath, [tool, action, join(dir, 'registry'), file], { encoding: 'utf8' });
+    assert.equal(run.status, 1, action);
+    assert.equal(run.stderr.trim(), message, action);
+  }
 });
