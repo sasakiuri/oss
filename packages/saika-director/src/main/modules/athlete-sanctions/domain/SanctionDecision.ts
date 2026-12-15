@@ -7,6 +7,7 @@ import {
   SANCTION_AUTHORIZATION_MODES,
   SANCTION_DECISION_TYPES,
 } from '@/shared/ipc/contracts/athleteSanctions.contract';
+import { withoutReversed } from '@/main/domain/withoutReversed';
 
 export type SanctionClassificationCode = (typeof CLASSIFICATION_CODES)[number];
 export type SanctionScope = (typeof SANCTION_SCOPES)[number];
@@ -153,12 +154,10 @@ export function sanctionAppliesToEvent(decision: SanctionDecision, eventId: stri
 }
 
 export function getActiveSanctionDecisions(history: readonly SanctionDecision[]): SanctionDecision[] {
-  const reversed = new Set(
-    history.flatMap((decision) => (decision.reversesDecisionId ? [decision.reversesDecisionId] : [])),
-  );
-  return history
-    .filter((decision) => decision.decisionType === 'IMPOSED' && !reversed.has(decision.id))
-    .sort(compareDecisions);
+  return withoutReversed(history, {
+    reverses: (decision) => decision.reversesDecisionId,
+    isActive: (decision) => decision.decisionType === 'IMPOSED',
+  }).sort(compareDecisions);
 }
 
 export function selectEffectiveSanction(decisions: readonly SanctionDecision[]): SanctionDecision | null {

@@ -3,6 +3,7 @@ import {
   ATHLETE_IDENTITY_LINK_ENTRY_TYPES,
   ATHLETE_IDENTITY_LINK_BASES,
 } from '@/shared/ipc/contracts/athleteSanctions.contract';
+import { withoutReversed } from '@/main/domain/withoutReversed';
 
 export type AthleteIdentityLinkEntryType = (typeof ATHLETE_IDENTITY_LINK_ENTRY_TYPES)[number];
 export type AthleteIdentityLinkBasis = (typeof ATHLETE_IDENTITY_LINK_BASES)[number];
@@ -125,8 +126,10 @@ export class AthleteIdentityLinkEntry {
 export function getActiveAthleteIdentityLinks(
   history: readonly AthleteIdentityLinkEntry[],
 ): AthleteIdentityLinkEntry[] {
-  const reversed = new Set(history.flatMap((entry) => (entry.reversesLinkId ? [entry.reversesLinkId] : [])));
-  return history.filter((entry) => entry.entryType === 'LINKED' && !reversed.has(entry.id)).sort(compareEntries);
+  return withoutReversed(history, {
+    reverses: (entry) => entry.reversesLinkId,
+    isActive: (entry) => entry.entryType === 'LINKED',
+  }).sort(compareEntries);
 }
 
 function compareEntries(left: AthleteIdentityLinkEntry, right: AthleteIdentityLinkEntry): number {
