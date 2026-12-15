@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { archiveRecoveryRequest } from '../src/archive-sequence-ranges.mjs';
+import { archiveRecoveryRequest } from '../src/records/archive/archive-sequence-ranges.mjs';
 
 function request(firstSeq, finalSeq, observed) {
   return archiveRecoveryRequest({ firstSeq, finalSeq }, 'archived source', new Map(observed));

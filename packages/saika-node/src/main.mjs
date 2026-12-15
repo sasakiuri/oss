@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 import { parseArgs } from 'node:util';
 
-import { runCli } from './cli.mjs';
-import { readNodeConfig } from './node-config.mjs';
-import { NodeStore } from './node-store.mjs';
-import { requireOfficeProtocol } from './office-protocol.mjs';
-import { createNodeServer } from './server.mjs';
+import { runCli } from './app/cli.mjs';
+import { readNodeConfig } from './app/node-config.mjs';
+import { NodeStore } from './app/node-store.mjs';
+import { requireOfficeProtocol } from './app/office-protocol.mjs';
+import { createNodeServer } from './http/server.mjs';
 import { startSolo } from './solo.mjs';
 import { startVenueSync } from './venue-sync/service.mjs';
 import { problem } from './wire.mjs';

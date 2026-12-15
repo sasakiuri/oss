@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
-import { hasTable, readSnapshot, writeTransaction } from '../src/ledger-transaction.mjs';
+import { hasTable, readSnapshot, writeTransaction } from '../src/ledger/ledger-transaction.mjs';
 import { ApiError } from '../src/wire.mjs';
 
 function ledger(t) {

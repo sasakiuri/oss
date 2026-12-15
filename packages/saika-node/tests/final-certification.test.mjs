@@ -5,9 +5,9 @@ import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
-import { resultGrantDigest } from '../src/auth.mjs';
-import { FinalCertification } from '../src/final-certification.mjs';
+import { resultGrantDigest } from '../src/app/auth.mjs';
 import { authorityPayloadDigest } from '../src/procedure-validation.mjs';
+import { FinalCertification } from '../src/records/results/final-certification.mjs';
 
 test('final approval counts current grant generations and different people and accounts under the adopted profile', (t) => {
   const db = new DatabaseSync(':memory:');

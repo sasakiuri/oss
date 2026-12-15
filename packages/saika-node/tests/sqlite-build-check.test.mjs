@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
-import { NodeStore } from '../src/node-store.mjs';
+import { NodeStore } from '../src/app/node-store.mjs';
 import { checkWriterBuild } from '../src/sqlite-build-check.mjs';
 
 import { testDirectory } from './support/work-dir.mjs';

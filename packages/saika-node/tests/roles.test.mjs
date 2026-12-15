@@ -10,10 +10,10 @@ import test from 'node:test';
 import operations from '@sasakiuri/saika-protocol/v3/contracts/operation-registry.json' with { type: 'json' };
 import resources from '@sasakiuri/saika-protocol/v3/contracts/resource-registry.json' with { type: 'json' };
 
-import { permissions } from '../src/auth.mjs';
-import { effectOwnerBindings } from '../src/effect-owners.mjs';
-import { NodeStore } from '../src/node-store.mjs';
-import { roles } from '../src/roles.mjs';
+import { permissions } from '../src/app/auth.mjs';
+import { NodeStore } from '../src/app/node-store.mjs';
+import { roles } from '../src/app/roles.mjs';
+import { effectOwnerBindings } from '../src/records/authority/effect-owners.mjs';
 
 import { prepareRecordsOffice } from './support/records-office.mjs';
 import { testDirectory } from './support/work-dir.mjs';

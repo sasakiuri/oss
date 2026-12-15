@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { isDeepStrictEqual } from 'node:util';
 
-import { closeoutCutMatches } from '../src/meet-closeout.mjs';
+import { closeoutCutMatches } from '../src/records/office/meet-closeout.mjs';
 
 // A live closeout inventory as the ledger returns it: rows with a null prototype inside plain objects.
 function liveInventory() {

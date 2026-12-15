@@ -6,9 +6,9 @@ import { open, readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
+import { runCli } from './app/cli.mjs';
 import { publishDirectory } from './archive.mjs';
-import { runCli } from './cli.mjs';
-import { readLocalRecord } from './office-client.mjs';
+import { readLocalRecord } from './client/office-client.mjs';
 
 function checkSigningPeriod(certificate) {
   const now = Date.now();

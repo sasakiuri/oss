@@ -14,11 +14,11 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { NodeStore } from '../src/app/node-store.mjs';
 import { createArchive, restoreArchive } from '../src/archive.mjs';
-import { bindServiceIdentity } from '../src/ledger-format.mjs';
-import { NodeStore } from '../src/node-store.mjs';
+import { bindServiceIdentity } from '../src/ledger/ledger-format.mjs';
 import { startSolo } from '../src/solo.mjs';
-import { openVenueAuthorityFence } from '../src/venue-authority-fence.mjs';
+import { openVenueAuthorityFence } from '../src/venue-sync/venue-authority-fence.mjs';
 
 import { certificates } from './support/certificates.mjs';
 import { testDirectory } from './support/work-dir.mjs';

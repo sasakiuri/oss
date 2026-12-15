@@ -41,7 +41,7 @@ test('a manual decision preserves an exact, bounded office copy delivery change'
 });
 
 test('copy delivery needs the exact adopted grant, scoped digest and an unexpired change', async () => {
-  const { checkOfficeCopyDelivery } = await import('../src/office-copy-delivery.mjs');
+  const { checkOfficeCopyDelivery } = await import('../src/records/procedures/office-copy-delivery.mjs');
   const manifest = { documents: [rule] },
     policy = { officeCopyDeliveryRule: rule, ruleRefs: [rule] };
   const proposed = { ...proposal, affectedTargets: [effect.target], ruleRefs: [rule], effects: [effect] };
@@ -74,7 +74,7 @@ test('copy delivery needs the exact adopted grant, scoped digest and an unexpire
 });
 
 test('the desk evaluates the start, receipt, review and exact expiry independently', async () => {
-  const { officeCopyDeliveryState } = await import('../src/office-copy-delivery.mjs');
+  const { officeCopyDeliveryState } = await import('../src/records/procedures/office-copy-delivery.mjs');
   const status = {
     decisionId: 'same',
     currentHeadId: 'same',
@@ -95,7 +95,7 @@ test('the desk evaluates the start, receipt, review and exact expiry independent
 });
 
 test('a served conditional collection point stays on hold until the office inspection is verified', async () => {
-  const { officeCopyDeliveryState } = await import('../src/office-copy-delivery.mjs');
+  const { officeCopyDeliveryState } = await import('../src/records/procedures/office-copy-delivery.mjs');
   const from = Date.parse(change.validFrom);
   const correction = { dueAt: new Date(from + 60000).toISOString() };
   const conditional = { ...change, correction };

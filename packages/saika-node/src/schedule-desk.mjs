@@ -3,10 +3,10 @@ import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 
-import { runCli } from './cli.mjs';
-import { checkEnrollment, openOfficeClient, readLocalRecord } from './office-client.mjs';
-import { hallReleaseOrder } from './office-hall-return.mjs';
-import { measureOriginal, uploadOriginal } from './office-upload.mjs';
+import { runCli } from './app/cli.mjs';
+import { checkEnrollment, openOfficeClient, readLocalRecord } from './client/office-client.mjs';
+import { measureOriginal, uploadOriginal } from './client/office-upload.mjs';
+import { hallReleaseOrder } from './records/procedures/office-hall-return.mjs';
 import { readCommand, validateRecord } from './wire.mjs';
 
 export async function scheduleDesk(action, options) {

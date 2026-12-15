@@ -5,9 +5,9 @@ import { isDeepStrictEqual, parseArgs } from 'node:util';
 
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
-import { runCli } from './cli.mjs';
-import { checkEnrollment, openOfficeClient, readLocalRecord } from './office-client.mjs';
-import { measureOriginal, uploadOriginal } from './office-upload.mjs';
+import { runCli } from './app/cli.mjs';
+import { checkEnrollment, openOfficeClient, readLocalRecord } from './client/office-client.mjs';
+import { measureOriginal, uploadOriginal } from './client/office-upload.mjs';
 import { authorityPayloadDigest } from './procedure-validation.mjs';
 import { readCommand, validateRecord } from './wire.mjs';
 

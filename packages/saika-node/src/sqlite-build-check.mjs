@@ -4,10 +4,10 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 
-import { runCli } from './cli.mjs';
-import { inspectLedger, openLedgerReader } from './ledger-format.mjs';
-import { localLedgerPath } from './ledger-location.mjs';
-import { hasTable } from './ledger-transaction.mjs';
+import { runCli } from './app/cli.mjs';
+import { inspectLedger, openLedgerReader } from './ledger/ledger-format.mjs';
+import { localLedgerPath } from './ledger/ledger-location.mjs';
+import { hasTable } from './ledger/ledger-transaction.mjs';
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 

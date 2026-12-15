@@ -8,8 +8,8 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { compareArchivedRules } from '../src/archive-rule-comparison.mjs';
 import { qualificationStandings } from '../src/qualification-standings.mjs';
+import { compareArchivedRules } from '../src/records/archive/archive-rule-comparison.mjs';
 import { venueBulletin } from '../src/venue-bulletin.mjs';
 
 import { testDirectory } from './support/work-dir.mjs';

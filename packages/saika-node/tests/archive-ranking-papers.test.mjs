@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 
-import { compareRankingPapers } from '../src/archive-ranking-papers.mjs';
+import { compareRankingPapers } from '../src/records/archive/archive-ranking-papers.mjs';
 
 const scopeId = randomUUID(),
   documentDigest = 'sha256:' + 'a'.repeat(64);

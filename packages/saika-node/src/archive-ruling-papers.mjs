@@ -2,10 +2,10 @@
 // @ts-check
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
-import { readArchivedIssuedDecision } from './archive-issued-decision.mjs';
-import { BlobStore, verifiedOriginals } from './blob-store.mjs';
-import { citedAtFreeze } from './case-entries.mjs';
-import { filedReceipt } from './case-receipts.mjs';
+import { readArchivedIssuedDecision } from './records/archive/archive-issued-decision.mjs';
+import { citedAtFreeze } from './records/cases/case-entries.mjs';
+import { filedReceipt } from './records/cases/case-receipts.mjs';
+import { BlobStore, verifiedOriginals } from './records/evidence/blob-store.mjs';
 import { validateRecord } from './wire.mjs';
 
 export function readRulingPapers(db, identity, decisionId, mediaType, recordType) {

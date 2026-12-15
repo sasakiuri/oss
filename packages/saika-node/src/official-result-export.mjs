@@ -8,8 +8,8 @@ import { parseArgs } from 'node:util';
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 import { SaxesParser } from 'saxes';
 
-import { runCli } from './cli.mjs';
-import { readLocalRecord } from './office-client.mjs';
+import { runCli } from './app/cli.mjs';
+import { readLocalRecord } from './client/office-client.mjs';
 import { ApiError, validateRecord } from './wire.mjs';
 
 export const maxOfficialResultBytes = 262144;

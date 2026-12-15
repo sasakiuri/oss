@@ -4,9 +4,9 @@ import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
-import { runCli } from './cli.mjs';
-import { openLedgerReader } from './ledger-format.mjs';
-import { hasTable } from './ledger-transaction.mjs';
+import { runCli } from './app/cli.mjs';
+import { openLedgerReader } from './ledger/ledger-format.mjs';
+import { hasTable } from './ledger/ledger-transaction.mjs';
 import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
 

@@ -11,7 +11,7 @@ import { canonicalWireValue as canonical } from '@sasakiuri/saika-protocol/v3/js
 import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 
 import { createReplay, replayRequest, readReplay } from '../src/score-replay.mjs';
-import { encodedKey } from '../src/venue-authority-fence.mjs';
+import { encodedKey } from '../src/venue-sync/venue-authority-fence.mjs';
 
 import { testDirectory } from './support/work-dir.mjs';
 

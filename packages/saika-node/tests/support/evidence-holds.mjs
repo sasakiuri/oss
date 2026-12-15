@@ -9,9 +9,9 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 import { createArchive, verifyArchive } from '../../src/archive.mjs';
-import { BlobStore } from '../../src/blob-store.mjs';
 import { authorityPayloadDigest } from '../../src/procedure-validation.mjs';
 import { receiptEvidence } from '../../src/receipt-evidence.mjs';
+import { BlobStore } from '../../src/records/evidence/blob-store.mjs';
 
 export async function verifyEvidenceHolds({
   call,

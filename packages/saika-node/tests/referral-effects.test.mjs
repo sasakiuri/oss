@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 
-import { grantTerms } from '../src/auth.mjs';
+import { grantTerms } from '../src/app/auth.mjs';
+import { officialGrantTerms } from '../src/app/roles.mjs';
 import { authorityPayloadDigest as digest } from '../src/procedure-validation.mjs';
-import { officialGrantTerms } from '../src/roles.mjs';
 
 import { fixtureTime, setup, sample } from './support/deliberation.mjs';
 

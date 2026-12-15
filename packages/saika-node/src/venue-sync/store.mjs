@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { wireDigest as digest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 
-import { filedReceipt } from '../case-receipts.mjs';
-import { hasTable } from '../ledger-transaction.mjs';
+import { hasTable } from '../ledger/ledger-transaction.mjs';
+import { filedReceipt } from '../records/cases/case-receipts.mjs';
 import { validateRecord } from '../wire.mjs';
 
 import { installVenueRanges, pendingAtPosition } from './ranges.mjs';

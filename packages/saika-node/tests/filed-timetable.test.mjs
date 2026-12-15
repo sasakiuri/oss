@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 
-import { reviewFiledTimetable } from '../src/filed-timetable.mjs';
+import { reviewFiledTimetable } from '../src/records/procedures/filed-timetable.mjs';
 
 test('finds overlapping event windows per person in the filed timetable', () => {
   const meetId = randomUUID(),
