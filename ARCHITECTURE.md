@@ -208,6 +208,13 @@ queue. Broker changes wait for earlier controls and invalidate pending commands,
 clock assessments and expiry callbacks. They cannot retract a network write that
 has already started.
 
+Procedure modules carry out their recorded decisions on Lane through command tokens
+that mqtt serves as controls in `registerMqttTransportCommands`: range interruption
+STOP and resume, Final and Mixed Team retirement, Final script steps, Qualification
+recovery, Final recovery firing and reserve Lane transfers. The module's application
+service checks its ledger, sends the command and records the Lane outcome. The
+renderer calls one procedure of the module and never reports a Lane outcome itself.
+
 Lane's handlers share one `LaneCommandProcessor`, which validates payloads and
 issuer authorization, deduplicates commands, and sends acknowledgements. Tier1,
 broadcast, and per-Lane handlers each declare a table of the actions in their

@@ -265,10 +265,12 @@ Common additions touch a fixed set of places:
   it in `DirectorMqttService` with the queue it runs in, give it an IPC procedure
   whose input picks the command's fields from the protocol schema, and delegate to
   it in a `create*ControlHandlers` factory, whose `controlled` block applies the
-  control lock. Definition checks go in `CompetitionDefinitionPreconditions`; a
-  command other modules send goes through `registerMqttTransportCommands` with
-  `registerControl`. Add its payload to `mqttCommandPayloads.test.ts` and review
-  `mqtt-command-payloads.txt`.
+  control lock. Definition checks go in `CompetitionDefinitionPreconditions`. A
+  command that carries out a recorded procedure decision has no IPC procedure of
+  its own: the procedure module declares a command token, its application service
+  checks the ledger, sends the token and records the Lane outcome, and mqtt serves
+  the token in `registerMqttTransportCommands` with `registerControl`. Add its
+  payload to `mqttCommandPayloads.test.ts` and review `mqtt-command-payloads.txt`.
 - **Director IPC contract**: export the contract from `src/shared/ipc/contracts`,
   building its schemas from the shared ones there (`primitives.schema.ts`,
   `wire.schema.ts` for v3 records, `caseEntry.schema.ts`, `caseScope.schema.ts`
