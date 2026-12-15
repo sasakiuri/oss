@@ -247,14 +247,6 @@ export class DirectorMqttService {
     return this.readiness.getClockStartIssues(laneIds);
   }
 
-  publishCompetitionCue(cue: CompetitionCuePayload): Promise<CompetitionCuePayload> {
-    return this.competitions.publishCue(cue);
-  }
-
-  clearCompetitionCue(competitionId: string): Promise<void> {
-    return this.competitions.clearCue(competitionId);
-  }
-
   async probeLaneClock(laneId: string): Promise<LaneClockProbeResult> {
     this.connection.assertConnected();
     if (!this.state.getLane(laneId)) throw new Error(`Lane not found: ${laneId}`);
@@ -289,6 +281,15 @@ export class DirectorMqttService {
   readonly finishCompetition = this.inCompetitionQueue(
     (input: FinishCompetitionInput) => this.finish.finishCompetition(input),
     CHANGES_MEMBERSHIP,
+  );
+
+  // The retained Final cue shares the competition queue, so finishing clears a cue published before it
+  // and a cue published after it finds no competition.
+  readonly publishCompetitionCue = this.inCompetitionQueue((cue: CompetitionCuePayload) =>
+    this.competitions.publishCue(cue),
+  );
+  readonly clearCompetitionCue = this.inCompetitionQueue((input: CompetitionInput) =>
+    this.competitions.clearCue(input.competitionId),
   );
 
   readonly startSighting = this.inCompetitionQueue((input: StartSightingInput) => this.timers.startSighting(input));
