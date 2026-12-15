@@ -7,6 +7,7 @@ import type { ArchiveFileGateway } from '@/main/modules/operational-archives';
 import type { IOfficialSigningPolicy } from '@/main/modules/official-signing';
 import type { OperatorAccessService } from '@/main/modules/operator-access';
 import {
+  ChampionshipOfficials,
   type IResultsBookRecordCandidateSource,
   type IResultsBookResultSnapshotSource,
   ResultsBookService,
@@ -14,6 +15,7 @@ import {
   resultsBooksModule,
 } from '@/main/modules/results-books';
 import type { ResultsBookExportResult } from '@/main/modules/results-books/application/IResultsBookDocumentExporter';
+import { SqliteChampionshipOfficialLedger } from '@/main/modules/results-books/infra/SqliteChampionshipOfficialLedger';
 import { SqliteResultsBookRepository } from '@/main/modules/results-books/infra/SqliteResultsBookRepository';
 import { SqliteResultsBookSource } from '@/main/modules/results-books/infra/SqliteResultsBookSource';
 import type { IpcRouter } from '@/main/shared-infra/ipc/IpcRouter';
@@ -148,17 +150,29 @@ export function resultsBookFixture(
     })),
   };
   const source = new SqliteResultsBookSource(database, snapshots, additionalRecordCandidates);
+  const now = () => new Date('2026-09-02T07:00:00.000Z');
+  const signingPolicy = signing ?? manualSigning();
+  const championshipOfficials = new ChampionshipOfficials(
+    new SqliteChampionshipOfficialLedger(database),
+    signingPolicy,
+    now,
+  );
   const resultsBookService = new ResultsBookService(
     repository,
+    championshipOfficials,
     source,
     files,
     documentExporter,
-    signing ?? manualSigning(),
+    signingPolicy,
     () => undefined,
-    () => new Date('2026-09-02T07:00:00.000Z'),
+    now,
   );
   const service = resultsBookCommands(
-    { resultsBookService, resultsBookWorkspace: new ResultsBookWorkspace(repository, source) },
+    {
+      championshipOfficials,
+      resultsBookService,
+      resultsBookWorkspace: new ResultsBookWorkspace(championshipOfficials, repository, source),
+    },
     resultsBookService,
   );
   return { database, service, repository, written, files, snapshotState, documentExporter };

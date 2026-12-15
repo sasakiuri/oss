@@ -25,7 +25,7 @@ type OperatorServicesDependencies = Pick<ServiceRegistry, 'database' | 'appConfi
     | 'eventRepository'
     | 'resultPublicationRepository'
     | 'finalResultDeclarationRepository'
-    | 'resultsBookRepository'
+    | 'championshipOfficialLedger'
     | 'eventEvidenceOriginals'
   > & { appVersion: string };
 
@@ -37,7 +37,7 @@ export function createOperatorServices({
   eventRepository: policyEvents,
   resultPublicationRepository,
   finalResultDeclarationRepository,
-  resultsBookRepository: appointments,
+  championshipOfficialLedger,
   eventEvidenceOriginals,
 }: OperatorServicesDependencies) {
   const operatorAccessStore = new SqliteOperatorAccessStore(database);
@@ -63,7 +63,7 @@ export function createOperatorServices({
     officialSigningPolicy,
     new EventProfileReviewRules(
       policyEvents,
-      appointments,
+      championshipOfficialLedger,
       new ProfilePublicationReview(eventEvidenceOriginals, new SqliteProfileReviewCaseClosures(database), appVersion),
     ),
   );
