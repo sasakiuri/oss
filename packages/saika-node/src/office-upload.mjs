@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { createHash } from 'node:crypto';
 
 import { officeBlobLimit } from './office-client.mjs';

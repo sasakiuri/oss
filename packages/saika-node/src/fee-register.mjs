@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { approvedAction, requireAppointment } from './authority-registry.mjs';
 import { authorityPayloadDigest } from './procedure-validation.mjs';
 import { resolveCaseFee } from './rule-manifest.mjs';

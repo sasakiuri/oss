@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { verify } from 'node:crypto';
 
 import { canonicalWireValue as canonical } from '@sasakiuri/saika-protocol/v3/json';

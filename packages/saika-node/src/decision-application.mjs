@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { isDeepStrictEqual } from 'node:util';
 
 import { confirmEntryApplications } from './entry-decision-application.mjs';

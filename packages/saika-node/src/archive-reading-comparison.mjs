@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { readRulingPapers } from './archive-ruling-papers.mjs';
 import { resolveIssuedProcedure } from './rule-manifest.mjs';
 

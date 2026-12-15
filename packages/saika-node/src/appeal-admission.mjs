@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { ApiError } from './wire.mjs';
 
 // An appointed examiner decides standing, fees and time limits after reviewing the filed exhibits.

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { channel } from 'node:diagnostics_channel';
 
 const choices = channel('saika.office.register.dispatch');

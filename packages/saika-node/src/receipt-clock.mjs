@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 
 export function compareReceiptClocks(from, to, allowedDriftMs) {
   const hold = (state) => ({ state, elapsedNs: null });

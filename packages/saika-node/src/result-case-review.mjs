@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { createHash } from 'node:crypto';
 
 import { applicationConfirmed, hasDecisionClosure } from './case-disposition.mjs';

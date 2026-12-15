@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { matchesSourceTime, resolveSourceTime } from '@sasakiuri/saika-protocol/v3/source-time';
 import { wireDigest } from '@sasakiuri/saika-protocol/v3-node/wire-digest';
 

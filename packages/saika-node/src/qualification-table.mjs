@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { validateRecord } from './wire.mjs';
 
 const columns = [

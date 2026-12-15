@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { statfsSync } from 'node:fs';
 
 import { ApiError } from './wire.mjs';

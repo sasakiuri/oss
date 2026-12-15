@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
 import { validateRecord } from './wire.mjs';
 
