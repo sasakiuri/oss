@@ -6,7 +6,7 @@
 // operator's desks submit it, so the archive readers see the records an office actually files.
 //
 //   const meet = await issuedMeet(t);
-//   runArchive('verify', meet.archives.issued.path, '--publication', meet.first.publicationId);
+//   await runArchive('verify', meet.archives.issued.path, '--publication', meet.first.publicationId);
 //
 // The ledger is archived three times: `ruled` once the withdrawal ruling on the first edition is issued, `issued`
 // once that ruling is served and applied, and `corrected` once the venue's correction has been certified as a

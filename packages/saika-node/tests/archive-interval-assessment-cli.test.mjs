@@ -97,10 +97,10 @@ test('archive commands read filed interval and assessment papers', async (t) => 
   const archive = await archiveLedger(world.office.config.database, testDirectory(t, 'interval-assessment'));
   const run = (...args) => runArchive(...args, '--sha256', archive.sha256);
 
-  await t.test('check-filed-interval exits 0 only without overlapping credit', () => {
+  await t.test('check-filed-interval exits 0 only without overlapping credit', async () => {
     const check = (intervalId) =>
       run('check-filed-interval', archive.path, world.decision.decisionId, world.attemptId, intervalId);
-    const clean = check(world.intervals.clean);
+    const clean = await check(world.intervals.clean);
     assert.equal(clean.status, 0, clean.stderr);
     assert.equal(clean.stderr, '');
     assert.deepEqual(keys(clean.output), [
@@ -138,7 +138,7 @@ test('archive commands read filed interval and assessment papers', async (t) => 
       ],
     );
 
-    const overlapping = check(world.intervals.overlapping);
+    const overlapping = await check(world.intervals.overlapping);
     assert.equal(overlapping.status, 2, overlapping.stderr);
     assert.deepEqual(keys(overlapping.output), keys(clean.output));
     assert.equal(overlapping.output.state, 'OVERLAPPING_CREDIT');
@@ -152,19 +152,19 @@ test('archive commands read filed interval and assessment papers', async (t) => 
       duplicateElapsedCreditMs: '1000',
     });
 
-    const none = check(randomUUID());
+    const none = await check(randomUUID());
     assert.equal(none.status, 2, none.stderr);
     assert.equal(none.output.state, 'NO_INTERVAL_PAPERS');
     assert.equal(none.output.balance, null);
 
-    const unfiled = check(world.intervals.unfiled);
+    const unfiled = await check(world.intervals.unfiled);
     assert.equal(unfiled.status, 1);
     assert.equal(unfiled.stdout, '');
     assert.equal(unfiled.stderr, 'Document absent from frozen case evidence');
   });
 
-  await t.test('assessment-papers lists each category and exits 0 even for differing reports', () => {
-    const papers = run('assessment-papers', archive.path, world.assessmentCaseId, world.subjectDigest);
+  await t.test('assessment-papers lists each category and exits 0 even for differing reports', async () => {
+    const papers = await run('assessment-papers', archive.path, world.assessmentCaseId, world.subjectDigest);
     assert.equal(papers.status, 0, papers.stderr);
     assert.equal(papers.stderr, '');
     assert.deepEqual(keys(papers.output), ['archiveSha256', 'archivedAt', 'caseId', 'categories', 'subjectDigest']);
@@ -200,12 +200,12 @@ test('archive commands read filed interval and assessment papers', async (t) => 
     assert.equal(communication.filedByPrincipalId, world.office.clerk.principalId);
     assert.equal(papers.output.categories.INTERPRETATION.reports.length, 2);
 
-    const unsourced = run('assessment-papers', archive.path, world.assessmentCaseId, world.otherSubject);
+    const unsourced = await run('assessment-papers', archive.path, world.assessmentCaseId, world.otherSubject);
     assert.equal(unsourced.status, 1);
     assert.equal(unsourced.stdout, '');
     assert.equal(unsourced.stderr, 'Assessment requires its original evidence in the same filing');
 
-    const unknown = run('assessment-papers', archive.path, randomUUID(), world.subjectDigest);
+    const unknown = await run('assessment-papers', archive.path, randomUUID(), world.subjectDigest);
     assert.equal(unknown.status, 1);
     assert.equal(unknown.stderr, 'Assessment case receipt unavailable');
   });

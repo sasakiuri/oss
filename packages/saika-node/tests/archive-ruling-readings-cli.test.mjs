@@ -151,8 +151,8 @@ test('archive commands read the result readings cited by a ruling under a device
   const compare = (entryId, sourceDigest) =>
     run('compare-filed-readings', archive.path, decisionId, entryId, sourceDigest);
 
-  await t.test('compare-filed-readings reports agreement with exit 0 and differences with exit 2', () => {
-    const agree = compare(world.timely.entryId, world.timely.captureDigest);
+  await t.test('compare-filed-readings reports agreement with exit 0 and differences with exit 2', async () => {
+    const agree = await compare(world.timely.entryId, world.timely.captureDigest);
     assert.equal(agree.status, 0, agree.stderr);
     assert.equal(agree.stderr, '');
     // DEVICE_REPORTED: no calculationBundleDigest in the envelope.
@@ -189,121 +189,124 @@ test('archive commands read the result readings cited by a ruling under a device
     );
     assert.deepEqual(agree.output.designated, [agree.output.readings[0]]);
 
-    const differ = compare(world.late.entryId, world.late.captureDigest);
+    const differ = await compare(world.late.entryId, world.late.captureDigest);
     assert.equal(differ.status, 2, differ.stderr);
     assert.deepEqual(keys(differ.output), keys(agree.output));
     assert.equal(differ.output.state, 'REPORTED_VALUES_DIFFER');
 
-    const missing = compare(world.uncertain.entryId, world.uncertain.captureDigest);
+    const missing = await compare(world.uncertain.entryId, world.uncertain.captureDigest);
     assert.equal(missing.status, 2, missing.stderr);
     assert.equal(missing.output.state, 'DESIGNATED_READING_MISSING');
     assert.deepEqual(missing.output.readings, []);
 
     // An original that is not part of the frozen case is refused before any value is compared.
-    const absent = compare(world.timely.entryId, sha256(Buffer.from('Never filed')));
+    const absent = await compare(world.timely.entryId, sha256(Buffer.from('Never filed')));
     assert.equal(absent.status, 1);
     assert.equal(absent.stdout, '');
     assert.equal(absent.stderr, 'Document absent from frozen case evidence');
   });
 
-  await t.test('export-observation-assessment writes one self-digested report and exits 0 for each disposition', () => {
-    const exported = (entry, name, sourceDigest = entry.captureDigest) => {
-      const destination = join(dir, name);
-      const result = run(
+  await t.test(
+    'export-observation-assessment writes one self-digested report and exits 0 for each disposition',
+    async () => {
+      const exported = async (entry, name, sourceDigest = entry.captureDigest) => {
+        const destination = join(dir, name);
+        const result = await run(
+          'export-observation-assessment',
+          archive.path,
+          decisionId,
+          entry.entryId,
+          sourceDigest,
+          destination,
+        );
+        return { ...result, destination };
+      };
+      const accepted = await exported(world.timely, 'accepted');
+      assert.equal(accepted.status, 0, accepted.stderr);
+      // The printed result names the report file only: no archive identity, as for export-legacy-ruling.
+      assert.deepEqual(keys(accepted.output), ['bytes', 'file', 'sha256']);
+      assert.equal(accepted.output.file, 'report/assessment.json');
+      const bytes = readFileSync(join(accepted.destination, accepted.output.file));
+      assert.equal(accepted.output.sha256, sha256(bytes).slice(7));
+      assert.equal(accepted.output.bytes, bytes.length);
+      const report = JSON.parse(bytes.toString('utf8'));
+      assert.deepEqual(keys(report), [
+        'archiveSha256',
+        'archivedAt',
+        'assessment',
+        'authority',
+        'capture',
+        'comparison',
+        'decisionId',
+        'decisionRevision',
+        'entryId',
+        'manifestId',
+        'manifestRevision',
+        'original',
+        'originalDigest',
+        'policyDigest',
+        'ruleRef',
+        'sourceDigest',
+      ]);
+      assert.equal(report.archiveSha256, archive.sha256);
+      assert.equal(report.archivedAt, archive.manifest.createdAt);
+      assert.equal(report.authority, 'DEVICE_REPORTED');
+      assert.equal(report.policyDigest, world.policyDigest);
+      assert.equal(report.originalDigest, world.timely.originalDigest);
+      assert.equal(report.sourceDigest, world.timely.captureDigest);
+      assert.deepEqual(report.ruleRef, world.office.doc);
+      assert.equal(report.comparison.state, 'REPORTED_VALUES_AGREE');
+      assert.deepEqual(keys(report.assessment), [
+        'disposition',
+        'engineDigest',
+        'evidenceRefs',
+        'reason',
+        'ruleFingerprint',
+        'score',
+      ]);
+      assert.equal(report.assessment.disposition, 'ACCEPTED');
+      assert.deepEqual(report.assessment.score, { scale: 'TENTHS', value: 105 });
+      assert.equal(report.assessment.ruleFingerprint, world.decision.proposal.ruleManifestDigest);
+      assert.equal(report.assessment.reason, 'The signed observation falls within the deadline of the issued rule.');
+      assert.deepEqual(report.assessment.evidenceRefs, [
+        { kind: 'DEVICE_RECORD', digest: world.timely.originalDigest },
+        { kind: 'SOURCE_SNAPSHOT', digest: world.timely.captureDigest },
+        { kind: 'DOCUMENT', digest: world.policyDigest },
+      ]);
+
+      // An excluded or held observation is still a successful export with a null score.
+      for (const { entry, name, disposition } of [
+        { entry: world.late, name: 'excluded', disposition: 'EXCLUDED' },
+        { entry: world.uncertain, name: 'held', disposition: 'HELD' },
+      ]) {
+        const result = await exported(entry, name);
+        assert.equal(result.status, 0, result.stderr);
+        const filed = JSON.parse(readFileSync(join(result.destination, 'report', 'assessment.json'), 'utf8'));
+        assert.equal(filed.assessment.disposition, disposition);
+        assert.equal(filed.assessment.score, null);
+      }
+
+      // The original return of another entry is refused and no report directory is published.
+      const mismatch = await exported(world.late, 'mismatch', world.timely.captureDigest);
+      assert.equal(mismatch.status, 1);
+      assert.equal(mismatch.stdout, '');
+      assert.equal(mismatch.stderr, 'The original return and the registered observation differ.');
+      assert.equal(existsSync(mismatch.destination), false);
+
+      // The independently recorded archive digest is required before the archive is read.
+      const unpinned = await runArchive(
         'export-observation-assessment',
         archive.path,
         decisionId,
-        entry.entryId,
-        sourceDigest,
-        destination,
+        world.timely.entryId,
+        world.timely.captureDigest,
+        join(dir, 'unpinned'),
       );
-      return { ...result, destination };
-    };
-    const accepted = exported(world.timely, 'accepted');
-    assert.equal(accepted.status, 0, accepted.stderr);
-    // The printed result names the report file only: no archive identity, as for export-legacy-ruling.
-    assert.deepEqual(keys(accepted.output), ['bytes', 'file', 'sha256']);
-    assert.equal(accepted.output.file, 'report/assessment.json');
-    const bytes = readFileSync(join(accepted.destination, accepted.output.file));
-    assert.equal(accepted.output.sha256, sha256(bytes).slice(7));
-    assert.equal(accepted.output.bytes, bytes.length);
-    const report = JSON.parse(bytes.toString('utf8'));
-    assert.deepEqual(keys(report), [
-      'archiveSha256',
-      'archivedAt',
-      'assessment',
-      'authority',
-      'capture',
-      'comparison',
-      'decisionId',
-      'decisionRevision',
-      'entryId',
-      'manifestId',
-      'manifestRevision',
-      'original',
-      'originalDigest',
-      'policyDigest',
-      'ruleRef',
-      'sourceDigest',
-    ]);
-    assert.equal(report.archiveSha256, archive.sha256);
-    assert.equal(report.archivedAt, archive.manifest.createdAt);
-    assert.equal(report.authority, 'DEVICE_REPORTED');
-    assert.equal(report.policyDigest, world.policyDigest);
-    assert.equal(report.originalDigest, world.timely.originalDigest);
-    assert.equal(report.sourceDigest, world.timely.captureDigest);
-    assert.deepEqual(report.ruleRef, world.office.doc);
-    assert.equal(report.comparison.state, 'REPORTED_VALUES_AGREE');
-    assert.deepEqual(keys(report.assessment), [
-      'disposition',
-      'engineDigest',
-      'evidenceRefs',
-      'reason',
-      'ruleFingerprint',
-      'score',
-    ]);
-    assert.equal(report.assessment.disposition, 'ACCEPTED');
-    assert.deepEqual(report.assessment.score, { scale: 'TENTHS', value: 105 });
-    assert.equal(report.assessment.ruleFingerprint, world.decision.proposal.ruleManifestDigest);
-    assert.equal(report.assessment.reason, 'The signed observation falls within the deadline of the issued rule.');
-    assert.deepEqual(report.assessment.evidenceRefs, [
-      { kind: 'DEVICE_RECORD', digest: world.timely.originalDigest },
-      { kind: 'SOURCE_SNAPSHOT', digest: world.timely.captureDigest },
-      { kind: 'DOCUMENT', digest: world.policyDigest },
-    ]);
-
-    // An excluded or held observation is still a successful export with a null score.
-    for (const { entry, name, disposition } of [
-      { entry: world.late, name: 'excluded', disposition: 'EXCLUDED' },
-      { entry: world.uncertain, name: 'held', disposition: 'HELD' },
-    ]) {
-      const result = exported(entry, name);
-      assert.equal(result.status, 0, result.stderr);
-      const filed = JSON.parse(readFileSync(join(result.destination, 'report', 'assessment.json'), 'utf8'));
-      assert.equal(filed.assessment.disposition, disposition);
-      assert.equal(filed.assessment.score, null);
-    }
-
-    // The original return of another entry is refused and no report directory is published.
-    const mismatch = exported(world.late, 'mismatch', world.timely.captureDigest);
-    assert.equal(mismatch.status, 1);
-    assert.equal(mismatch.stdout, '');
-    assert.equal(mismatch.stderr, 'The original return and the registered observation differ.');
-    assert.equal(existsSync(mismatch.destination), false);
-
-    // The independently recorded archive digest is required before the archive is read.
-    const unpinned = runArchive(
-      'export-observation-assessment',
-      archive.path,
-      decisionId,
-      world.timely.entryId,
-      world.timely.captureDigest,
-      join(dir, 'unpinned'),
-    );
-    assert.equal(unpinned.status, 1);
-    assert.equal(unpinned.stderr, 'Supply the independently recorded SHA-256 of the closed archive.');
-    assert.equal(existsSync(join(dir, 'unpinned')), false);
-  });
+      assert.equal(unpinned.status, 1);
+      assert.equal(unpinned.stderr, 'Supply the independently recorded SHA-256 of the closed archive.');
+      assert.equal(existsSync(join(dir, 'unpinned')), false);
+    },
+  );
 });
 
 test('compare-filed-readings adds the calculation bundle under a native rule and checks the designated profile', async (t) => {
@@ -347,7 +350,7 @@ test('compare-filed-readings adds the calculation bundle under a native rule and
       archive.sha256,
     );
 
-  const agree = compare(current);
+  const agree = await compare(current);
   assert.equal(agree.status, 0, agree.stderr);
   assert.deepEqual(keys(agree.output), [
     'archiveSha256',
@@ -374,7 +377,7 @@ test('compare-filed-readings adds the calculation bundle under a native rule and
   );
 
   // Agreeing values under another profile still need review.
-  const mismatch = compare(stale);
+  const mismatch = await compare(stale);
   assert.equal(mismatch.status, 2, mismatch.stderr);
   assert.equal(mismatch.output.state, 'DESIGNATED_PROFILE_MISMATCH');
 });
