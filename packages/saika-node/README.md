@@ -1751,8 +1751,9 @@ Each successful attempt produces a separate archive, verifies the stored databas
 
 For a recovery host with a pinned office protocol SDK, retain `officeProtocolSha256`
 from the independently verified distribution’s `distribution.json`. An older distribution
-may omit this field. The current package lists its SDK modules, schema and registries with
-`node packages/saika-node/src/archive.mjs protocol-info`. To check a mounted backup,
+may omit this field. The digest covers the runtime files of the office SDK: the protocol's `v3` modules,
+the schema and the registries, each under its package subpath. The package manifest is not part of it. List
+them with `node packages/saika-node/src/archive.mjs protocol-info`. To check a mounted backup,
 restore it or start the recovery service, add `--protocol-sha256 APPROVED_DIGEST` to
 `archive.mjs verify`, `archive.mjs restore` or `main.mjs --config recovery.json`.
 A mismatch stops the operation before the ledger is accessed. Check the separate digest
