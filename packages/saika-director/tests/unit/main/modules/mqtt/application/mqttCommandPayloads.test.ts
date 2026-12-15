@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { MQTT_COMMAND_ACTIONS, MQTT_COMMAND_SCHEMAS, type MqttCommandAction } from '@sasakiuri/saika-protocol/commands';
 import type { CompetitionStatePayload } from '@sasakiuri/saika-protocol/CompetitionState';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -171,11 +172,12 @@ describe('MQTT command payloads', () => {
       membership.assignAthlete({
         competitionId: COMPETITION_ID,
         laneId: LANE_1,
+        // As the IPC input schema delivers it: in AthleteSchema order.
         athlete: {
+          startNumber: 7,
           id: 'participant-1',
           name: 'Athlete One',
           teamName: 'Team A',
-          startNumber: 7,
         },
       }),
     );
@@ -585,6 +587,38 @@ describe('MQTT command payloads', () => {
     sent.push(`probe-clock ${probe?.topic} ${probe?.payload}`);
     await service.disconnect();
 
+    // Director sends no timer restart today; the port still builds and publishes its released payload.
+    const port = recordingPort(sent);
+    await port.publishCompetitionCommand(
+      COMPETITION_ID,
+      'timer-started',
+      port.command('timer-started', {
+        timerScope: 'SERIES',
+        timerStartAt: NOW,
+        timerDurationSeconds: 150,
+        stageIndex: 1,
+        seriesIndex: 1,
+      }),
+      [LANE_1],
+    );
+
+    const published = sent.filter((line) => !line.includes(' rejected: '));
+    expect(new Set(published.map((line) => line.split(' ')[0]))).toEqual(new Set(Object.keys(MQTT_COMMAND_ACTIONS)));
+    // The port sends payloads as built, so each must already be what its schema accepts unchanged. Only the
+    // Final firing cancellation keeps its released key order (runId before request), which parsing would change.
+    const keysInOrder = (action: MqttCommandAction, value: object) =>
+      JSON.stringify(
+        action === 'cancel-malfunction-firing'
+          ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)))
+          : value,
+      );
+    const changedByParsing = published.flatMap((line) => {
+      const [action, topic] = line.split(' ') as [MqttCommandAction, string];
+      const payload = JSON.parse(line.slice(action.length + topic.length + 2)) as object;
+      const parsed = MQTT_COMMAND_SCHEMAS[MQTT_COMMAND_ACTIONS[action].schema].parse(payload) as object;
+      return keysInOrder(action, parsed) === keysInOrder(action, payload) ? [] : [action];
+    });
+    expect(changedByParsing).toEqual([]);
     await expect(`${sent.join('\n')}\n`).toMatchFileSnapshot('./mqtt-command-payloads.txt');
   });
 });
