@@ -3,7 +3,7 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import { authorityPayloadDigest as digest, containsScope } from '../../procedure-validation.mjs';
-import { resolveIssuedProcedure } from '../../rule-manifest.mjs';
+import { resolveIssuedRemedy } from '../../rule-manifest.mjs';
 import { requireValue, resourceRef, validateRecord } from '../../wire.mjs';
 
 import {
@@ -171,8 +171,7 @@ export function paperStaySource(store, w, actor, current, proposal, recorded = f
       payload.effectIds.every((id) => original.proposal.effects.some((e) => e.effectId === id)),
     'STAY_TARGET_MISMATCH',
   );
-  const { manifest, bundle } = resolveIssuedProcedure(store.db, w, actor.meetId, original);
-  const remedy = bundle.appealPolicies.find((p) => p.policyId === original.proposal.appealPolicyId);
+  const { manifest, remedy } = resolveIssuedRemedy(store.db, w, actor.meetId, original);
   requireValue(
     remedy?.stayScopePolicyId === proposal.procedurePolicyId &&
       proposal.ruleManifestDigest === digest(manifest) &&
