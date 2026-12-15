@@ -357,7 +357,6 @@ export const qualificationMalfunctionsContract = defineContract('qualificationMa
   listScoreSheets: query(z.object({ caseId: uuid }), queryResponseSchema(z.array(scoreSheet))),
   exportScoreSheet: command(z.object({ id: uuid }), commandDataResponseSchema(scoreSheetExport)),
   listByCompetition: query(z.object({ competitionId: uuid }), queryResponseSchema(z.array(malfunctionCase))),
-  listByEvent: query(z.object({ eventId: uuid }), queryResponseSchema(z.array(malfunctionCase))),
   getById: query(z.object({ caseId: uuid }), queryResponseSchema(malfunctionCase)),
   create: command(create, commandDataResponseSchema(malfunctionCase)),
   appendEntry: command(appendEntry, commandDataResponseSchema(malfunctionCase)),

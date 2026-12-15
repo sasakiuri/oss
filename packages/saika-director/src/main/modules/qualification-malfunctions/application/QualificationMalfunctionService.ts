@@ -38,10 +38,6 @@ export class QualificationMalfunctionService {
     return this.project(this.repository.findCasesByCompetition(competitionId));
   }
 
-  listByEvent(eventId: string): QualificationMalfunctionCaseDto[] {
-    return this.project(this.repository.findCasesByEvent(eventId));
-  }
-
   getById(caseId: string): QualificationMalfunctionCaseDto {
     const value = this.repository.findCaseById(caseId);
     if (!value) throw new Error(`Qualification malfunction case ${caseId} not found`);

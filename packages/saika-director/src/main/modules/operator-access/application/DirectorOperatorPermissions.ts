@@ -84,11 +84,7 @@ export function directorOperatorPermission({ namespace, operation }: IpcInvocati
     ].includes(operation)
   )
     return 'OFFICIATE';
-  if (
-    namespace === 'mqtt' &&
-    ['setBrokerConfig', 'startBroker', 'stopBroker', 'connect', 'disconnect'].includes(operation)
-  )
-    return 'ADMIN';
+  if (namespace === 'mqtt' && ['setBrokerConfig', 'connect'].includes(operation)) return 'ADMIN';
   return Object.hasOwn(namespacePermissions, namespace)
     ? namespacePermissions[namespace as DirectorContractNamespace]
     : 'ADMIN';

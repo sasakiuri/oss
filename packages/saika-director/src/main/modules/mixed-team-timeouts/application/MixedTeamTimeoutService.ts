@@ -62,14 +62,6 @@ export class MixedTeamTimeoutService {
     return this.toDto(this.require(session.id));
   }
 
-  async voidTimeout(input: AppendMixedTeamTimeoutPayload): Promise<MixedTeamTimeoutDto> {
-    const session = this.require(input.timeoutId);
-    if (isVoid(session)) return this.toDto(session);
-    if (entry(session, 'CLOSED')) throw new Error('A closed timeout cannot be voided');
-    this.repository.appendEntry(this.newEntry(session.id, 'VOID', input));
-    return this.toDto(this.require(session.id));
-  }
-
   private newEntry(
     timeoutId: string,
     entryType: MixedTeamTimeoutEntryRecord['entryType'],

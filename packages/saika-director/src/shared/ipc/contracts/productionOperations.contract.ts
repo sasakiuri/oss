@@ -47,7 +47,6 @@ export type ProductionOperationScopePayload = z.infer<typeof scope>;
 export type RecordProductionOperationPayload = z.infer<typeof record>;
 
 export const productionOperationsContract = defineContract('productionOperations', {
-  list: query(z.object({ competitionId: z.string().uuid() }), queryResponseSchema(z.array(entry))),
   assess: query(scope, queryResponseSchema(assessment)),
   record: command(record, commandDataResponseSchema(entry)),
 });

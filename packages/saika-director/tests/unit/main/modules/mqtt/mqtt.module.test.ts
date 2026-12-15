@@ -176,8 +176,6 @@ describe('mqttDirectorIdFromEnvironment', () => {
 
 interface MqttHandlers {
   getBrokerStatus(): Promise<unknown>;
-  startBroker(): Promise<unknown>;
-  stopBroker(): Promise<unknown>;
   getStartReadiness(input: { competitionId: string; phase: 'SIGHTING' | 'MATCH' }): Promise<unknown>;
   getFiringWindowViolations(input: { competitionId: string }): Promise<unknown>;
   createCompetition(input: { competitionTypeId: string; laneIds: string[] }): Promise<unknown>;
@@ -888,7 +886,7 @@ describe('mqttModule wiring', () => {
     );
   });
 
-  it('reports broker status and disconnects the client before stopping the broker', async () => {
+  it('reports broker status', async () => {
     const { handlers } = registerModule('BR60S');
 
     await expect(handlers.getBrokerStatus()).resolves.toEqual({
@@ -897,17 +895,6 @@ describe('mqttModule wiring', () => {
       brokerPort: 1883,
       localAddresses: expect.any(Array),
     });
-    await handlers.startBroker();
-    expect(startEmbeddedBroker).toHaveBeenCalledOnce();
-    await handlers.stopBroker();
-    expect(disconnectDirector.mock.invocationCallOrder[0]).toBeLessThan(
-      stopEmbeddedBroker.mock.invocationCallOrder[0]!,
-    );
-    getSnapshot.mockReturnValue({ ...connectedSnapshot(), connected: false });
-    disconnectDirector.mockClear();
-    await handlers.stopBroker();
-    expect(disconnectDirector).not.toHaveBeenCalled();
-    expect(stopEmbeddedBroker).toHaveBeenCalledTimes(2);
   });
 
   it('starts the embedded broker and reports a failed first connection one second later', async () => {

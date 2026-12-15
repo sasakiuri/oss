@@ -42,10 +42,6 @@ export class RelayReadinessService implements ICompetitionStartReadinessSource {
       }));
   }
 
-  async list(input: RelayReadinessScopePayload): Promise<RelayReadinessEntryDto[]> {
-    return this.repository.findByScope(input).map(toEntryDto);
-  }
-
   async record(input: RecordRelayReadinessPayload): Promise<RelayReadinessEntryDto> {
     const entry = RelayReadinessEntry.create({
       ...input,

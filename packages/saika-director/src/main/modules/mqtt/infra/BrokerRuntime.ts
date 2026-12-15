@@ -81,21 +81,11 @@ export class BrokerRuntime {
     };
   }
 
-  startBroker(): Promise<void> {
-    return this.embeddedBroker.start();
-  }
-
   /** Starts the embedded broker when the saved configuration uses it. */
   async startConfiguredBroker(): Promise<void> {
     if (this.deps.readConfig().mode === 'embedded') {
       await this.embeddedBroker.start();
     }
-  }
-
-  /** Disconnects a connected client first, then stops the embedded broker. */
-  async stopBroker(): Promise<void> {
-    if (this.deps.client.getSnapshot().connected) await this.deps.client.disconnect();
-    await this.embeddedBroker.stop();
   }
 
   stopEmbeddedBroker(): Promise<void> {

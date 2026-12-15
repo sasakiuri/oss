@@ -41,8 +41,6 @@ export const estBackupVerificationModule = defineModule({
       previewChecks: ({ eventId, runId }) => checks.preview(eventId, runId),
       applyChecks: (input) => checks.apply(input),
       list: ({ eventId }) => service.list(eventId),
-      importRecords: () => imports.importRecords(),
-      importDelimitedRecords: (input) => imports.importRecords(new ColumnMappedEstBackupRecordParser(input)),
       verify: (input) => service.verify(input),
     });
     return {

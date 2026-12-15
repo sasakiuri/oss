@@ -49,7 +49,6 @@ export const qualificationMalfunctionsModule = defineModule({
       listScoreSheets: async ({ caseId }) => scoreSheets.list(caseId),
       exportScoreSheet: async ({ id }) => scoreSheets.export(id),
       listByCompetition: async ({ competitionId }) => service.listByCompetition(competitionId),
-      listByEvent: async ({ eventId }) => service.listByEvent(eventId),
       getById: async ({ caseId }) => service.getById(caseId),
       create: async (input) => service.create(input),
       appendEntry: async (input) => service.appendEntry(input),

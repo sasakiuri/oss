@@ -10,11 +10,7 @@ import { mqttTopics } from '@sasakiuri/saika-protocol/topics';
 import type { ReserveLaneTransferAction } from '@sasakiuri/saika-protocol/ReserveLaneTransfer';
 import { Logger } from '@/shared/logging';
 
-import {
-  ClockQualityPolicy,
-  type ClockQualityAssessment,
-  type IClockQualityPolicy,
-} from '../domain/ClockQualityPolicy';
+import { ClockQualityPolicy, type IClockQualityPolicy } from '../domain/ClockQualityPolicy';
 import type { FiringBoundarySignal } from '../domain/IFiringWindowJournal';
 import type { IMqttTransport } from '../domain/IMqttTransport';
 import type { LaneTimingEvidencePolicy } from '../domain/LaneTimingEvidencePolicy';
@@ -240,10 +236,6 @@ export class DirectorMqttService {
 
   getClockStartIssues(laneIds: readonly string[]): CompetitionStartIssue[] {
     return this.readiness.getClockStartIssues(laneIds);
-  }
-
-  getClockQualityByLane(): Readonly<Record<string, ClockQualityAssessment>> {
-    return this.readiness.getClockQualityByLane();
   }
 
   async publishCompetitionCue(payload: CompetitionCuePayload): Promise<CompetitionCuePayload> {
@@ -547,18 +539,6 @@ export class DirectorMqttService {
 
   async cancelTimedTarget(input: CancelTimedTargetInput): Promise<CommandExecutionResult> {
     return this.runCompetitionOperation(input.competitionId, () => this.timedTargets.cancelTimedTarget(input));
-  }
-
-  async restartTimer(
-    competitionId: string,
-    timerScope: 'STAGE' | 'SERIES',
-    durationSeconds: number,
-    stageIndex: number,
-    seriesIndex: number | null,
-  ): Promise<CommandExecutionResult> {
-    return this.runCompetitionOperation(competitionId, () =>
-      this.timers.restartTimer(competitionId, timerScope, durationSeconds, stageIndex, seriesIndex),
-    );
   }
 
   async advanceSeries(

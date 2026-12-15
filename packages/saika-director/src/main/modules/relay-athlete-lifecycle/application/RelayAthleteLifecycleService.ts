@@ -16,10 +16,6 @@ export class RelayAthleteLifecycleService {
     private readonly policy: IRelayAthleteLifecyclePolicy = new IssfRelayAthleteLifecyclePolicy(),
   ) {}
 
-  async list(input: RelayAthleteLifecycleScopePayload): Promise<RelayAthleteLifecycleEntryDto[]> {
-    return this.repository.findByScope(input).map(toEntryDto);
-  }
-
   async record(input: RecordRelayAthleteLifecyclePayload): Promise<RelayAthleteLifecycleEntryDto> {
     if (input.requirement === 'ATHLETE_RELEASED' && input.state === 'CONFIRMED') {
       const assessment = this.policy.assess({

@@ -15,7 +15,6 @@ export const relayAthleteLifecycleModule = defineModule({
       new IssfRelayAthleteLifecyclePolicy(mode),
     );
     ipcRouter.register(relayAthleteLifecycleContract, {
-      list: (input) => service.list(input),
       record: (input) => service.record(input),
       assess: (input) => service.assess(input),
     });
