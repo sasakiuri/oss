@@ -3,7 +3,7 @@ import { lstatSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-import { checkLedgerFile, inspectLedger } from './ledger-format.mjs';
+import { checkLedgerFile, inspectLedger, openLedgerReader } from './ledger-format.mjs';
 import { localLedgerPath } from './ledger-location.mjs';
 
 function ledgerPath(filename) {
@@ -64,9 +64,9 @@ export function retireOfficeWriter(database, { workspaceId, meetId, profileId },
   checkLedgerFile({ database: filename, workspaceId, meetId, mode: 'REPLAY' });
   const lock = lockDatabase(filename);
   try {
-    const db = new DatabaseSync(filename, { readOnly: true });
+    const db = openLedgerReader(filename);
     try {
-      db.exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; BEGIN');
+      db.exec('BEGIN');
       const identity = inspectLedger(db);
       if (identity.workspaceId !== workspaceId || identity.meetId !== meetId)
         throw new Error('The retiring configuration belongs to a different workspace or meet.');

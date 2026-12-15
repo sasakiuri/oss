@@ -2,11 +2,10 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 
-import { inspectLedger } from './ledger-format.mjs';
+import { inspectLedger, openLedgerReader } from './ledger-format.mjs';
 import { localLedgerPath } from './ledger-location.mjs';
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -21,10 +20,9 @@ function checkedFile(filename, expected) {
 export function checkWriterBuild(database, manifestFile, manifestSha256) {
   if (Boolean(manifestFile) !== Boolean(manifestSha256))
     throw new Error('Supply both the approved manifest and its independently verified SHA-256.');
-  const db = new DatabaseSync(localLedgerPath(database), { readOnly: true });
+  const db = openLedgerReader(localLedgerPath(database));
   let observed;
   try {
-    db.exec('PRAGMA query_only=ON; PRAGMA trusted_schema=OFF');
     inspectLedger(db);
     if (db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='saika_writer_builds'").get())
       observed = db.prepare('SELECT observed_at,runtime FROM saika_writer_builds ORDER BY revision DESC LIMIT 1').get();

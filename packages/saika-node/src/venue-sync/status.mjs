@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: MIT
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
-import { checkLedgerFile, inspectLedger } from '../ledger-format.mjs';
+import { checkLedgerFile, inspectLedger, openLedgerReader } from '../ledger-format.mjs';
 import { localLedgerPath } from '../ledger-location.mjs';
 import { validateRecord } from '../wire.mjs';
 
@@ -61,9 +60,9 @@ export function venueStatus(filename, { peer, after = '0', limit = '50' } = {}) 
   validateRecord('Counter', after);
   if (!/^[1-9][0-9]{0,2}$/.test(limit) || Number(limit) > 200) throw new Error('Specify a limit of 1 to 200');
   checkLedgerFile({ ...config, database, mode: 'RECOVERY' });
-  const db = new DatabaseSync(database, { readOnly: true });
+  const db = openLedgerReader(database);
   try {
-    db.exec('PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; BEGIN');
+    db.exec('BEGIN');
     const { workspaceId, meetId } = inspectLedger(db);
     if (config.workspaceId !== workspaceId || config.meetId !== meetId) throw new Error('Ledger identity mismatch');
     if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='venue_identities'").get())

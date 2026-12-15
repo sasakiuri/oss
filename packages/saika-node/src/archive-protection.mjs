@@ -2,9 +2,8 @@
 import { createHash } from 'node:crypto';
 import { readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
-import { pathToFileURL } from 'node:url';
 
+import { openLedgerReader } from './ledger-format.mjs';
 import { readLocalRecord } from './office-client.mjs';
 import { readVenueStreams } from './venue-sync/ranges.mjs';
 
@@ -49,11 +48,8 @@ export async function verifyBackupMedia(database, archiveRoot, evidenceFile) {
 }
 
 export function archivedCoverage(file) {
-  const url = pathToFileURL(file);
-  url.search = '?immutable=1&mode=ro';
-  const db = new DatabaseSync(url.href, { readOnly: true });
+  const db = openLedgerReader(file, { immutable: true });
   try {
-    db.exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON');
     const hasTable = (name) => db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?").get(name);
     const cases = hasTable('case_receipts')
       ? db
