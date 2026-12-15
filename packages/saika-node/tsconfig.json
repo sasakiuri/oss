@@ -1,0 +1,17 @@
+{
+  "extends": "@sasakiuri/typescript-config/base.json",
+  "compilerOptions": {
+    "target": "ES2024",
+    "lib": ["ES2024"],
+    "module": "Preserve",
+    "moduleResolution": "Bundler",
+    "types": ["node"],
+    "allowJs": true,
+    "checkJs": false,
+    "strict": false,
+    "noUncheckedIndexedAccess": false,
+    "noImplicitReturns": false
+  },
+  "include": ["src/**/*.mjs", "src/**/*.d.ts", "tests/**/*.mjs", "scripts/**/*.mjs"],
+  "exclude": ["node_modules"]
+}

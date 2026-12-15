@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { containsScope, isAdoptedRuleRef } from './procedure-validation.mjs';
 import { ApiError, validateRecord } from './wire.mjs';
 

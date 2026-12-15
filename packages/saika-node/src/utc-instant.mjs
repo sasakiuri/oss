@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 // Input is validated UTC. Dropping trailing zeroes preserves fractional precision across comparisons.
 export function utcInstantKey(value) {
   const utc = value.slice(0, -1).toUpperCase().replace(' ', 'T');

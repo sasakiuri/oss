@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 import { parseWireJson } from '@sasakiuri/saika-protocol/v3/json';
 
 import { readArchivedIssuedDecision } from './archive-issued-decision.mjs';

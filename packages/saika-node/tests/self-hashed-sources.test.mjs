@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// @ts-check
 // Seven modules are identified by the SHA-256 of their own source bytes. Formatting, import order,
 // comments and `// @ts-check` all change those bytes, so the lint, format and type-check tools skip
 // these files (see the package README, "Self-hashed source files").
