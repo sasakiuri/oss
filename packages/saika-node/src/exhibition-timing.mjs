@@ -9,6 +9,7 @@ import { openLedgerReader } from './ledger/ledger-format.mjs';
 import { hasTable } from './ledger/ledger-transaction.mjs';
 import { createLedgerSection } from './ledger/schema.mjs';
 import { authorityPayloadDigest as digest } from './procedure-validation.mjs';
+import { independentAllowance, mergeSpans } from './records/cases/filed-intervals.mjs';
 import { appliedReceipt, recordedReceipt } from './records/cases/procedure-records.mjs';
 import { recordConfirmedApplication } from './records/procedures/procedure-case.mjs';
 import { ApiError, resourceRef, validateRecord } from './wire.mjs';
@@ -17,20 +18,18 @@ function check(value, code) {
   if (!value) throw new ApiError(409, code);
 }
 
-function merged(spans) {
-  const result = [];
-  for (const [start, end] of spans.toSorted(([a], [b]) => a - b)) {
-    const previous = result.at(-1);
-    if (previous && previous[1] >= start) previous[1] = Math.max(previous[1], end);
-    else result.push([start, end]);
-  }
-  return result;
-}
+/** @typedef {[number, number]} Span A span [from, until) in milliseconds since the sheet opened. */
 
+/**
+ * Selects `amount` milliseconds of `spans` that no `occupied` span covers, earliest first.
+ * @param {Span[]} spans
+ * @param {Span[]} occupied
+ * @param {number} amount
+ */
 function available(spans, occupied, amount) {
   const selected = [];
-  const used = merged(occupied);
-  for (const [from, end] of merged(spans)) {
+  const used = mergeSpans(occupied);
+  for (const [from, end] of mergeSpans(spans)) {
     let start = from;
     for (const [left, right] of used) {
       if (left >= end || !amount) break;
@@ -133,7 +132,7 @@ export function clockReadings(db) {
     .map((row) => {
       const p = sheet.participants.find((p) => p.personId === row.person);
       const frozenMs = sumMs(
-        merged(p.frozen)
+        mergeSpans(/** @type {Span[]} */ (p.frozen))
           .filter(([from]) => from < elapsed)
           .map(([a, b]) => [a, Math.min(b, elapsed)]),
       );
@@ -224,15 +223,15 @@ class ExhibitionClocks {
     );
     const compensation = available(spans(elapsed), occupied, Number(effect.payload.compensationMs));
     const allowancePapers = papers.filter((x) => x.kind === 'SEPARATE_ALLOWANCE');
-    const grounds = new Set(papers.filter((x) => x.kind !== 'SEPARATE_ALLOWANCE').map((x) => x.basisDigest));
+    const independent = independentAllowance(papers);
     const allowances = [];
     let remaining = Number(effect.payload.additionalAllowanceMs);
     for (const basis of new Set(allowancePapers.map((x) => x.basisDigest))) {
       if (!remaining) break;
-      if (grounds.has(basis) || basis === this.sheet.intervalOriginal) continue;
+      if (!independent(basis, this.sheet.intervalOriginal)) continue;
       const intervals = spans(allowancePapers.filter((x) => x.basisDigest === basis));
       const used = prior.flatMap((x) => x.allowances.filter((a) => a.basis === basis).flatMap((a) => a.spans));
-      const unused = sumMs(merged([...intervals, ...used])) - sumMs(merged(used));
+      const unused = sumMs(mergeSpans([...intervals, ...used])) - sumMs(mergeSpans(used));
       const take = Math.min(remaining, unused);
       if (take) allowances.push({ basis, spans: available(intervals, used, take) });
       remaining -= take;
