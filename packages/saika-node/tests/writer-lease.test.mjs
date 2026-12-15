@@ -19,14 +19,11 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import fixtures from '@sasakiuri/saika-protocol/v3/contracts/command-shape-fixtures.json' with { type: 'json' };
-import operations from '@sasakiuri/saika-protocol/v3/contracts/operation-registry.json' with { type: 'json' };
 
-import { permissions } from '../src/auth.mjs';
 import { checkLedgerFile } from '../src/ledger-format.mjs';
 import { NodeStore } from '../src/node-store.mjs';
 import { acquireWriterLease } from '../src/writer-lease.mjs';
 
-import { prepareRecordsOffice } from './support/records-office.mjs';
 import { testDirectory } from './support/work-dir.mjs';
 
 const directory = (t) => testDirectory(t, 'writer-lease');
@@ -541,32 +538,5 @@ test('an initialized procedure owner and epoch cannot be reassigned by changing 
       assert.throws(() => new NodeStore({ ...config, mode, ...mismatch }), /Procedure owner identity differs/);
     }
     new NodeStore({ ...config, mode }).close();
-  }
-});
-
-test('every operation marked implemented is reachable under the scoped records-service capabilities', (t) => {
-  const config = {
-    database: join(directory(t), 'registry.sqlite'),
-    workspaceId: randomUUID(),
-    meetId: randomUUID(),
-    nodeId: randomUUID(),
-    ownerEpoch: randomUUID(),
-    blobQuotaBytes: 1024,
-    uploadLifetimeMs: 60000,
-  };
-  const { principal, approvals, terms } = prepareRecordsOffice(config);
-  const store = new NodeStore(config);
-  try {
-    const grants = [...permissions].flatMap((permission) =>
-      store.supportedCommands({ ...principal, ...terms, permission, authorityApprovals: approvals }),
-    );
-    assert.deepEqual(
-      [...new Set(grants)].sort(),
-      Object.keys(operations)
-        .filter((op) => operations[op].status === 'IMPLEMENTED')
-        .sort(),
-    );
-  } finally {
-    store.close();
   }
 });

@@ -20,71 +20,18 @@ import { localLedgerPath } from './ledger-location.mjs';
 import { hasTable } from './ledger-transaction.mjs';
 import { MeetCloseout } from './meet-closeout.mjs';
 import { OfficialsReports } from './officials-reports.mjs';
-import { recordPublicationPosting } from './publication-posting.mjs';
 import { NativePublicationReader } from './publication-source.mjs';
 import { ReceiptCoverage } from './receipt-coverage.mjs';
 import { ResultCandidates } from './result-candidates.mjs';
+import { batchedOperations, commandOf, roleOf } from './roles.mjs';
 import { ScheduleProposals } from './schedule-proposals.mjs';
 import { ScheduledRuns } from './scheduled-runs.mjs';
 import { TechnicalMeetings } from './technical-meetings.mjs';
 import { openVenueAuthorityFence } from './venue-authority-fence.mjs';
 import { VenueResults } from './venue-results.mjs';
 import { VenueStore } from './venue-sync/store.mjs';
-import { ApiError, problem, readCommand, resourceRef } from './wire.mjs';
+import { ApiError, problem, readCommand } from './wire.mjs';
 import { acquireWriterLease } from './writer-lease.mjs';
-
-const operationsByPermission = {
-  'result-reviewer': ['ApproveCandidate'],
-  'result-publisher': ['IssuePreliminaryResults', 'CertifyFinalResults', 'RecordOfficialPosting'],
-  'venue-result-submitter': ['SubmitVenueResult', 'ImportManualEvidence', 'CancelJob', 'SubmitCaptureSeal'],
-  'candidate-preparer': ['CreateResultCandidate', 'CancelJob'],
-  cashier: ['RecordFeeMovement'],
-  'meet-custodian': ['CloseMeet'],
-  'evidence-custodian': ['HoldEvidence', 'ReleaseEvidenceHold'],
-  'report-official': ['GenerateOfficialsReport', 'RecordReportDispatch'],
-  'meeting-recorder': ['RecordTechnicalMeeting'],
-  'schedule-organizer': ['ProposeScheduleChange', 'ChangeRunLifecycle'],
-  'procedure-official': [
-    'ConfirmAdvancement',
-    'RecordConflictDeclaration',
-    'ResolveConflictDeclaration',
-    'RecordConsultation',
-    'RecordDecisionNotice',
-    'RecordDecisionApplication',
-    'ConfirmDecisionApplication',
-    'RouteCase',
-    'LinkCases',
-    'ReferToExternalAuthority',
-    'CloseProcedureCase',
-    'FreezeCaseRecord',
-    'ConstitutePanel',
-    'ReplacePanelMember',
-    'DraftDecision',
-    'OpenDeliberation',
-    'RecordBallot',
-    'CloseBallot',
-    'RecordCastingVote',
-    'IssueDecision',
-    'VerifyExternalDecision',
-  ],
-  'evidence-submitter': ['BeginBlobUpload', 'CompleteBlobUpload'],
-  'authority-registrar': [
-    'ConfirmReceiptCoverage',
-    'ConfirmRuleManifest',
-    'RegisterAuthorityPolicy',
-    'RegisterProcedureBundle',
-    'RegisterOfficialAppointment',
-    'EndOfficialAppointment',
-    'RecordDelegation',
-  ],
-  'case-clerk': ['RecordCaseReceipt', 'RecordAppealReceipt', 'RecordPartySubmission', 'RecordExternalDecisionEvidence'],
-};
-
-// Original filings and their exhibits can still be collected at an isolated desk.
-const localFilingCommands = new Set([
-  ...operationsByPermission['case-clerk'],
-  ...operationsByPermission['evidence-submitter'],
-]);
 
 export class NodeStore {
   #receipts = [];
@@ -187,9 +134,9 @@ export class NodeStore {
 
   supportedCommands(principal) {
     const operations = this.#enrolledCommands(principal);
-    return operations.some((op) => !localFilingCommands.has(op)) && this.#authorityHold()
-      ? operations.filter((op) => localFilingCommands.has(op))
-      : operations;
+    // Original filings and their exhibits can still be collected at an isolated desk.
+    if (roleOf(principal.permission)?.localFiling || !operations.length || !this.#authorityHold()) return operations;
+    return [];
   }
 
   #authorityHold() {
@@ -205,68 +152,10 @@ export class NodeStore {
   }
 
   #enrolledCommands(principal) {
-    if (this.config.mode !== 'ACTIVE' || (principal.permission === 'meet-custodian' && !this.config.meetCloseout))
-      return [];
-    const operations = operationsByPermission[principal.permission] ?? [];
-    if (principal.permission === 'schedule-organizer' && !this.scheduledRuns.available)
-      return ['ProposeScheduleChange'];
-    if (['result-reviewer', 'result-publisher'].includes(principal.permission))
-      return this.certification.assigned(principal) ? operations : [];
-    if (principal.permission === 'candidate-preparer') {
-      if (this.candidates.assigned(principal)) return operations;
-      return this.candidates.list(principal, 'jobs', null, 1).length ? ['CancelJob'] : [];
-    }
-    if (principal.permission === 'venue-result-submitter') {
-      if (!this.venueResults.assigned(principal, principal.scopeId)) return [];
-      return this.collectionSeals.canRecord(principal)
-        ? operations
-        : operations.filter((op) => op !== 'SubmitCaptureSeal');
-    }
-    if (principal.permission === 'procedure-official') {
-      const { nodeId, ownerEpoch } = this.config;
-      return operations.filter((operation) => {
-        if (
-          [
-            'DraftDecision',
-            'IssueDecision',
-            'VerifyExternalDecision',
-            'ConfirmDecisionApplication',
-            'RecordDecisionApplication',
-          ].includes(operation) &&
-          !(nodeId && ownerEpoch)
-        )
-          return false;
-        return (
-          operation !== 'RecordDecisionApplication' ||
-          [
-            principal.referralOwner,
-            principal.manualOutcomeOwner,
-            this.deliberations.exhibitionClocks && principal.exhibitionClockOwner,
-            principal.stayOwner,
-            principal.appealDispositionOwner,
-            principal.admissibilityOwner,
-            principal.reconsiderationOwner,
-          ].some((binding) => binding && binding.nodeId === nodeId && binding.epoch === ownerEpoch)
-        );
-      });
-    }
-    if (principal.permission !== 'authority-registrar') return operations;
-    const now = Date.now();
-    return operations.filter(
-      (operation) =>
-        (operation !== 'ConfirmReceiptCoverage' || this.coverage.registers.size > 0) &&
-        principal.authorityApprovals.some(
-          (pin) =>
-            pin &&
-            !pin.revokedAt &&
-            pin.operation === operation &&
-            pin.workspaceId === principal.workspaceId &&
-            pin.meetId === principal.meetId &&
-            pin.principalId === principal.principalId &&
-            Date.parse(pin.validFrom) <= now &&
-            now < Date.parse(pin.validUntil),
-        ),
-    );
+    const role = roleOf(principal.permission);
+    if (this.config.mode !== 'ACTIVE' || !role) return [];
+    const operations = Object.keys(role.commands);
+    return role.available ? role.available(this, principal, operations) : operations;
   }
 
   result(principal, id) {
@@ -275,42 +164,13 @@ export class NodeStore {
       .get(id, principal.principalId);
     if (!row) throw new ApiError(404, 'NOT_FOUND');
     const { result } = JSON.parse(row.result);
-    if (!operationsByPermission[principal.permission]?.includes(result.operation)) throw new ApiError(404, 'NOT_FOUND');
+    if (!commandOf(principal.permission, result.operation)) throw new ApiError(404, 'NOT_FOUND');
     this.checkResultAccess(principal, result);
     return result;
   }
 
   checkResultAccess(principal, result) {
-    if (['result-reviewer', 'result-publisher'].includes(principal.permission))
-      this.certification.get(principal, result.resultRef.kind, result.resultRef.id);
-    if (principal.permission === 'candidate-preparer') this.candidates.get(principal, 'jobs', result.resultRef.id);
-    if (
-      principal.permission === 'venue-result-submitter' &&
-      ['ImportManualEvidence', 'CancelJob'].includes(result.operation) &&
-      (result.resultRef || result.problem?.code === 'INVALID_ARCHIVE_RESULT_MAP')
-    )
-      this.archivedInputs.get(principal, 'jobs', result.resultRef?.id ?? result.targetId);
-    if (result.operation === 'SubmitCaptureSeal' && result.resultRef)
-      this.collectionSeals.get(principal, result.resultRef.id);
-    if (result.operation === 'SubmitVenueResult') this.venueResults.get(principal, result.targetId);
-    if (result.operation === 'ConfirmReceiptCoverage') this.coverage.get(principal, result.targetId);
-    if (principal.permission === 'report-official') {
-      if (!result.resultRef) throw new ApiError(404, 'NOT_FOUND');
-      this.reports.get(principal, result.resultRef.kind, result.resultRef.id);
-    }
-    if (principal.permission === 'cashier') this.fees.get(principal, result.resultRef.id);
-    if (principal.permission === 'meet-custodian') this.meetCloseout.get(principal, result.targetId);
-    if (principal.permission === 'evidence-custodian') this.blobs.holds.get(principal, result.targetId);
-    if (principal.permission === 'schedule-organizer') {
-      if (result.operation === 'ChangeRunLifecycle') this.scheduledRuns.read(principal, result.targetId);
-      else this.scheduleProposals.get(principal, result.targetId);
-    }
-    if (principal.permission === 'meeting-recorder') this.meetings.get(principal, result.targetId);
-    if (principal.permission === 'procedure-official') {
-      if (!result.resultRef) throw new ApiError(404, 'NOT_FOUND');
-      const { kind, id } = result.resultRef;
-      this.deliberations.get(this.config.workspaceId, principal, kind, id);
-    }
+    commandOf(principal.permission, result.operation)?.resultAccess?.(this, principal, result);
   }
 
   submit(principal, bytes, currentPrincipal = () => principal) {
@@ -324,11 +184,12 @@ export class NodeStore {
   #submit(principal, bytes, currentPrincipal, fromRequest) {
     const cmd = readCommand(bytes);
     // The HTTP handler authenticated before reading the body. Recheck when executing the command.
-    const queueReceipt = fromRequest && cmd.operation === 'RecordCaseReceipt';
+    const queueReceipt = fromRequest && batchedOperations.has(cmd.operation);
     if (fromRequest && !queueReceipt) principal = currentPrincipal();
     const { workspaceId } = this.config;
     if (cmd.workspaceId !== workspaceId) throw new ApiError(404, 'NOT_FOUND');
     if (!this.#enrolledCommands(principal).includes(cmd.operation)) throw new ApiError(503, 'CAPABILITY_UNAVAILABLE');
+    const command = commandOf(principal.permission, cmd.operation);
     if (queueReceipt) {
       if (this.#checkpointState) {
         const now = Math.trunc(performance.now());
@@ -347,11 +208,7 @@ export class NodeStore {
         ...pending,
         file: () => {
           const actor = currentPrincipal();
-          if (
-            !['principalId', 'personId', 'permission', 'workspaceId', 'meetId'].every(
-              (key) => actor[key] === principal[key],
-            )
-          )
+          if (!command.batch.every((key) => actor[key] === principal[key]))
             throw new ApiError(412, 'PRINCIPAL_CHANGED');
           return this.#commitCommand(actor, cmd, bytes, { groupedReceipt: true });
         },
@@ -361,62 +218,29 @@ export class NodeStore {
       return pending.promise;
     }
     this.#flushReceipts();
-    const prepareCloseout = cmd.operation === 'CloseMeet';
-    const prepareImport = cmd.operation === 'ImportManualEvidence' && !cmd.payload.equivalenceReview;
-    const needsPreparation =
-      (prepareCloseout || prepareImport) && !this.db.prepare('SELECT 1 FROM commands WHERE id=?').get(cmd.commandId);
-    if (needsPreparation) {
+    const { prepare } = command;
+    if (
+      prepare &&
+      (prepare.when?.(cmd) ?? true) &&
+      !this.db.prepare('SELECT 1 FROM commands WHERE id=?').get(cmd.commandId)
+    ) {
       const hold = this.#authorityHold();
       if (hold) throw hold;
       if (Date.parse(cmd.expiresAt) <= Date.now()) throw new ApiError(410, 'COMMAND_EXPIRED');
-    }
-    if (needsPreparation && prepareCloseout) {
-      return this.meetCloseout.prepare(principal, cmd).then((closeout) => {
+      return prepare.run(this, principal, cmd).then((prepared) => {
         const actor = currentPrincipal();
         if (
-          ![
-            'principalId',
-            'workspaceId',
-            'meetId',
-            'permission',
-            'personId',
-            'appointmentId',
-            'appointmentGeneration',
-          ].every((k) => actor[k] === principal[k])
+          !prepare.rebind.every((field) => actor[field] === principal[field]) ||
+          (prepare.recheckCapability && !this.supportedCommands(actor).includes(cmd.operation))
         )
-          throw new ApiError(403, 'MEET_CUSTODIAN_MANDATE_REQUIRED');
-        return this.#commitCommand(actor, cmd, bytes, { closeout });
+          throw new ApiError(403, prepare.refusal);
+        return this.#commitCommand(actor, cmd, bytes, { prepared });
       });
     }
-    if (needsPreparation && prepareImport) {
-      return this.archivedInputs.prepare(principal, cmd).then((decoded) => {
-        const actor = currentPrincipal();
-        if (
-          ![
-            'principalId',
-            'workspaceId',
-            'meetId',
-            'scopeId',
-            'venueId',
-            'sourceEpoch',
-            'personId',
-            'appointmentId',
-            'appointmentGeneration',
-          ].every((field) => actor[field] === principal[field]) ||
-          !this.supportedCommands(actor).includes(cmd.operation)
-        )
-          throw new ApiError(403, 'ARCHIVE_IMPORT_MANDATE_REQUIRED');
-        return this.#commitCommand(actor, cmd, bytes, { decoded });
-      });
-    }
-    if (
-      ['ApproveCandidate', 'IssuePreliminaryResults', 'CertifyFinalResults', 'RecordOfficialPosting'].includes(
-        cmd.operation,
-      )
-    )
+    if (command.enrollmentGrants)
       return withEnrollmentGrants(this.config.grants, (grants) => {
         this.certification.checkGrant(principal, grants);
-        return this.#commitCommand(principal, cmd, bytes, { grants });
+        return this.#commitCommand(principal, cmd, bytes, { prepared: grants });
       });
     return this.#commitCommand(principal, cmd, bytes);
   }
@@ -461,13 +285,11 @@ export class NodeStore {
     }
   }
 
-  #commitCommand(principal, cmd, bytes, { grants, decoded, closeout, groupedReceipt = false } = {}) {
-    const { workspaceId, meetId, uploadLifetimeMs } = this.config;
+  #commitCommand(principal, cmd, bytes, { prepared, groupedReceipt = false } = {}) {
+    const role = roleOf(principal.permission);
+    const command = role.commands[cmd.operation];
     const digest = createHash('sha256').update(canonicalizeWireJson(bytes)).digest('hex');
-    const measurement =
-      cmd.operation === 'CompleteBlobUpload'
-        ? this.blobs.measure(workspaceId, principal.principalId, cmd.payload)
-        : undefined;
+    if (command.measure) prepared = command.measure(this, principal, cmd);
     this.#saveCommand ??= this.db.prepare('INSERT INTO commands (id,principal,digest,result) VALUES (?, ?, ?, ?)');
     this.#findCommand ??= this.db.prepare('SELECT principal, digest, result FROM commands WHERE id=?');
     const save = (status, result) =>
@@ -493,92 +315,25 @@ export class NodeStore {
         }
         return { ...result, replayed: true };
       }
-      if (!localFilingCommands.has(cmd.operation)) {
+      if (!role.localFiling) {
         const hold = this.#authorityHold();
         if (hold) throw hold;
       }
       if (Date.parse(cmd.expiresAt) <= Date.now()) throw new ApiError(410, 'COMMAND_EXPIRED');
-      let ref;
-      if (cmd.operation === 'CloseMeet') {
-        ref = this.meetCloseout.record(principal, cmd, closeout);
-      } else if (cmd.operation === 'RecordOfficialPosting') {
-        ref = recordPublicationPosting(this, principal, cmd);
-      } else if (['ApproveCandidate', 'IssuePreliminaryResults', 'CertifyFinalResults'].includes(cmd.operation)) {
-        ref = this.certification.apply(principal, cmd, bytes, grants);
-      } else if (cmd.operation === 'CreateResultCandidate') {
-        ref = this.candidates.reserve(principal, cmd, bytes);
-      } else if (cmd.operation === 'ImportManualEvidence') {
-        ref = cmd.payload.equivalenceReview
-          ? this.archivedInputs.reviewEquivalence(principal, cmd)
-          : this.archivedInputs.import(principal, cmd, bytes, decoded);
-      } else if (cmd.operation === 'CancelJob' && principal.permission === 'venue-result-submitter') {
-        ref = this.archivedInputs.cancel(principal, cmd, bytes);
-      } else if (cmd.operation === 'CancelJob') {
-        ref = this.candidates.cancel(principal, cmd, bytes);
-      } else if (cmd.operation === 'SubmitCaptureSeal') {
-        ref = this.collectionSeals.record(principal, cmd, bytes);
-      } else if (cmd.operation === 'SubmitVenueResult') {
-        ref = this.venueResults.record(principal, cmd, bytes);
-      } else if (principal.permission === 'cashier') {
-        ref = this.fees.record(principal, cmd, bytes);
-      } else if (principal.permission === 'evidence-custodian') {
-        ref = this.blobs.holds.apply(principal, cmd, bytes, this.blobs);
-      } else if (principal.permission === 'report-official') {
-        ref =
-          cmd.operation === 'GenerateOfficialsReport'
-            ? this.reports.generate(principal, cmd)
-            : this.reports.dispatch(principal, cmd);
-      } else if (principal.permission === 'schedule-organizer') {
-        ref =
-          cmd.operation === 'ChangeRunLifecycle'
-            ? this.scheduledRuns.change(principal, cmd, bytes)
-            : this.scheduleProposals.record(principal, cmd, bytes);
-      } else if (principal.permission === 'meeting-recorder') {
-        ref = this.meetings.record(principal, cmd, bytes);
-      } else if (principal.permission === 'procedure-official') {
-        ref = this.deliberations.apply(workspaceId, principal, cmd, bytes);
-      } else if (cmd.operation === 'ConfirmReceiptCoverage') {
-        ref = this.coverage.record(principal, cmd, bytes);
-      } else if (principal.permission === 'authority-registrar') {
-        ref = this.authority.apply(workspaceId, principal, cmd, bytes);
-      } else if (['RecordPartySubmission', 'RecordExternalDecisionEvidence'].includes(cmd.operation)) {
-        ref = this.entries.append(workspaceId, principal, cmd, bytes);
-      } else if (cmd.operation === 'RecordAppealReceipt') {
-        const { targetDecisionId, grounds, ...receipt } = cmd.payload;
-        this.cases.receive(
-          workspaceId,
-          principal,
-          { ...receipt, caseKind: 'APPEAL', facts: grounds, appealedDecisionId: targetDecisionId },
-          bytes,
-        );
-        ref = resourceRef('cases', receipt.caseId);
-      } else if (cmd.operation === 'RecordCaseReceipt') {
-        this.cases.receive(workspaceId, principal, cmd.payload, bytes);
-        ref = resourceRef('cases', cmd.payload.caseId);
-      } else if (cmd.operation === 'BeginBlobUpload') {
-        if (cmd.payload.scope.meetId !== meetId) throw new ApiError(403, 'SCOPE_DENIED');
-        this.blobs.begin(
-          workspaceId,
-          principal.principalId,
-          cmd.payload,
-          new Date(Date.now() + uploadLifetimeMs).toISOString(),
-        );
-      } else {
-        this.blobs.complete(workspaceId, principal.principalId, cmd.payload, measurement);
-      }
+      const ref = command.handle(this, principal, cmd, bytes, prepared);
       const result = {
         commandId: cmd.commandId,
         operation: cmd.operation,
         targetId: cmd.targetId,
         phase: 'COMMITTED',
-        resultRef: ref ?? resourceRef('blob-uploads', cmd.payload.uploadId),
+        resultRef: ref,
         replayed: false,
       };
       this.certification.reviewAfterCommand(principal, cmd);
-      this.venue?.recordCommand(cmd, ref);
+      if (this.venue) command.replicate?.(this.venue, cmd, ref);
       save(200, result);
       finish();
-      if (cmd.operation === 'CreateResultCandidate') this.candidates.schedule();
+      command.afterCommit?.(this);
       return result;
     } catch (error) {
       try {
