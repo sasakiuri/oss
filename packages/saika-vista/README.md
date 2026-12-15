@@ -22,7 +22,7 @@ The application uses the same Electron version as Lane and Director. The install
 
 ## Set up a venue
 
-1. In Lane or Director, open **Settings → Vista**, enable spectator sharing and read the endpoint and pairing secret on that PC. Start a supported standard individual competition: air rifle, air pistol, beam rifle or beam pistol qualification or finals.
+1. In Lane or Director, open **Settings → Vista**, enable spectator sharing and read the endpoint and pairing secret on that PC. When Director requires operator sign-in, sign in as an administrator first. Start a supported standard individual competition: air rifle, air pistol, beam rifle or beam pistol qualification or finals.
 2. In Vista, open **Data sources**. Use **Discover devices**, select the source and enter the secret shown on that PC to register it. Enter the endpoint manually if discovery is unavailable, such as across subnets.
 3. In **Audience screens**, add a screen on the intended monitor, choose its source and competition/session, then select fixed lanes or Director athletes. Edit the draft and choose **Apply to screen**. Vista asks before discarding unapplied edits when switching screens or closing the editor. Standings require a single Director subject; multiple Lane subjects can share a target grid.
 4. **Settings saved on display PC** confirms that the settings were saved. **Audience window rendered** and **Standby rendered** report what the app rendered. Open **Settings and rendering** for the revision. Choose **Identify** and have someone at the monitor confirm the screen name and that the image is visible. **Data reception** shows source freshness.

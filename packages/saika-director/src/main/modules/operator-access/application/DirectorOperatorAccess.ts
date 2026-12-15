@@ -111,7 +111,8 @@ const directorAccess: { readonly [N in DirectorContractNamespace]: NamespaceAcce
   squadding: { permission: 'ADMIN' },
   startLists: { permission: 'ADMIN' },
   updater: { permission: 'ADMIN' },
-  vista: { permission: 'ADMIN' },
+  // The settings carry the Vista pairing secret.
+  vista: { permission: 'ADMIN', signedInQueries: ['getSettings'] },
 };
 
 /** The table above as the resolver reads it, by namespace and operation name. */
