@@ -7,7 +7,7 @@ import {
   createQualificationRecoverySettlementRecord,
   createQualificationRecoverySettlementRequest,
   type QualificationRecoverySettlementEvent,
-  type QualificationRecoverySettlementEventPayload,
+  type QualificationRecoverySettlementEventBody,
   type QualificationRecoverySettlementEventType,
   type QualificationRecoverySettlementRecord,
   type QualificationRecoverySettlementRequest,
@@ -171,8 +171,7 @@ function toEvent(row: EventRow): QualificationRecoverySettlementEvent {
     id: row.id,
     eventKey: row.event_key,
     settlementId: row.settlement_id,
-    type: row.event_type,
-    payload: JSON.parse(row.payload_json) as QualificationRecoverySettlementEventPayload,
+    ...({ type: row.event_type, payload: JSON.parse(row.payload_json) } as QualificationRecoverySettlementEventBody),
     occurredAt: new Date(row.occurred_at),
     recordedAt: new Date(row.recorded_at),
   });

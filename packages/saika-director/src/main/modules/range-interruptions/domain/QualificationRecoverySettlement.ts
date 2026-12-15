@@ -24,20 +24,20 @@ export interface QualificationRecoverySettlementRequest {
   readonly requestedAt: Date;
 }
 
-export type QualificationRecoverySettlementEventType = 'SETTLEMENT_RESULT' | 'SETTLEMENT_ERROR';
+/** A settlement command result, or the error that kept the command from being sent. */
+export type QualificationRecoverySettlementEventBody =
+  | { readonly type: 'SETTLEMENT_RESULT'; readonly payload: { readonly command: QualificationRecoveryCommandResult } }
+  | { readonly type: 'SETTLEMENT_ERROR'; readonly payload: { readonly error: string } };
 
-export type QualificationRecoverySettlementEventPayload =
-  { readonly command: QualificationRecoveryCommandResult } | { readonly error: string };
+export type QualificationRecoverySettlementEventType = QualificationRecoverySettlementEventBody['type'];
 
-export interface QualificationRecoverySettlementEvent {
+export type QualificationRecoverySettlementEvent = QualificationRecoverySettlementEventBody & {
   readonly id: string;
   readonly eventKey: string;
   readonly settlementId: string;
-  readonly type: QualificationRecoverySettlementEventType;
-  readonly payload: QualificationRecoverySettlementEventPayload;
   readonly occurredAt: Date;
   readonly recordedAt: Date;
-}
+};
 
 export interface QualificationRecoverySettlementRecord extends QualificationRecoverySettlementRequest {
   readonly status: QualificationRecoverySettlementStatus;
@@ -90,11 +90,10 @@ export function createQualificationRecoverySettlementEvent(
   input: QualificationRecoverySettlementEvent,
 ): QualificationRecoverySettlementEvent {
   return deepFreeze({
+    ...withClonedPayload(input),
     id: requiredText(input.id, 'id'),
     eventKey: requiredText(input.eventKey, 'eventKey'),
     settlementId: requiredText(input.settlementId, 'settlementId'),
-    type: input.type,
-    payload: clone(input.payload),
     occurredAt: validDate(input.occurredAt, 'occurredAt'),
     recordedAt: validDate(input.recordedAt, 'recordedAt'),
   });
@@ -110,9 +109,7 @@ export function createQualificationRecoverySettlementRecord(
     throw new Error(`Qualification recovery settlement ${validated.settlementId} contains an unrelated event`);
   }
   const applied = events.some(
-    (event) =>
-      event.type === 'SETTLEMENT_RESULT' &&
-      commandAccepted((event.payload as { command: QualificationRecoveryCommandResult }).command, validated.laneId),
+    (event) => event.type === 'SETTLEMENT_RESULT' && commandAccepted(event.payload.command, validated.laneId),
   );
   const latest = events.at(-1);
   const status: QualificationRecoverySettlementStatus = applied
@@ -139,6 +136,10 @@ function positiveInteger(value: number, name: string): number {
 function nonNegativeInteger(value: number, name: string): number {
   if (!Number.isInteger(value) || value < 0) throw new Error(`${name} must be a non-negative integer`);
   return value;
+}
+
+function withClonedPayload<E extends { readonly payload: unknown }>(event: E): E {
+  return { ...event, payload: clone(event.payload) };
 }
 
 function clone<T>(value: T): T {

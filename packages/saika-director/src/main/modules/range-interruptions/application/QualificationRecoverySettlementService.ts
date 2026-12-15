@@ -5,7 +5,7 @@ import type { IRangeInterruptionRepository } from '../domain/IRangeInterruptionR
 import {
   createQualificationRecoverySettlementEvent,
   createQualificationRecoverySettlementRequest,
-  type QualificationRecoverySettlementEvent,
+  type QualificationRecoverySettlementEventBody,
   type QualificationRecoverySettlementRecord,
   type QualificationRecoverySettlementRequest,
 } from '../domain/QualificationRecoverySettlement';
@@ -108,14 +108,18 @@ export class QualificationRecoverySettlementService {
 
     try {
       const command = await this.transport.apply(toTransportInput(current));
-      this.appendEvent(current.settlementId, 'SETTLEMENT_RESULT', `settlement-result:${command.commandId}`, {
-        command,
-      });
+      this.appendEvent(
+        current.settlementId,
+        { type: 'SETTLEMENT_RESULT', payload: { command } },
+        `settlement-result:${command.commandId}`,
+      );
       return this.requireSettlement(current.decisionId);
     } catch (error) {
-      this.appendEvent(current.settlementId, 'SETTLEMENT_ERROR', `settlement-error:${crypto.randomUUID()}`, {
-        error: errorMessage(error),
-      });
+      this.appendEvent(
+        current.settlementId,
+        { type: 'SETTLEMENT_ERROR', payload: { error: errorMessage(error) } },
+        `settlement-error:${crypto.randomUUID()}`,
+      );
       throw error;
     }
   }
@@ -124,20 +128,14 @@ export class QualificationRecoverySettlementService {
     return this.settlementRepository.findByCaseIds([caseId]).get(caseId) ?? [];
   }
 
-  private appendEvent(
-    settlementId: string,
-    type: QualificationRecoverySettlementEvent['type'],
-    eventKey: string,
-    payload: QualificationRecoverySettlementEvent['payload'],
-  ): void {
+  private appendEvent(settlementId: string, body: QualificationRecoverySettlementEventBody, eventKey: string): void {
     const occurredAt = this.now();
     this.settlementRepository.appendEvent(
       createQualificationRecoverySettlementEvent({
+        ...body,
         id: crypto.randomUUID(),
         eventKey,
         settlementId,
-        type,
-        payload,
         occurredAt,
         recordedAt: this.now(),
       }),
