@@ -6,13 +6,22 @@ import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 
 import { openPublicationWindow } from '@sasakiuri/saika-platform/publication-window';
+import { recordCrashes } from '@sasakiuri/saika-platform/record-crashes';
 import { app, BrowserWindow } from 'electron';
 
 import { createMainWindow } from '@/main/createMainWindowOptions';
 import { focusMainWindow } from '@/main/focusStartupWindow';
-import { getLogger } from '@/main/shared-infra/logging';
+import { getLogger, Logger } from '@/main/shared-infra/logging';
 
 import { createLaneApp } from './composition/createLaneApp';
+
+// Electron still shows its error dialog; the log keeps the failure for later analysis.
+recordCrashes((origin, error) =>
+  Logger.getInstance().error(`Main process failure (${origin})`, {
+    source: 'main',
+    error: error instanceof Error ? (error.stack ?? error.message) : String(error),
+  }),
+);
 
 const appDir = dirname(fileURLToPath(import.meta.url));
 const isWsl =
