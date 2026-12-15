@@ -1,8 +1,8 @@
 import { z } from 'zod';
 
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
+import { uuidSchema as uuid } from './primitives.schema';
 
-const uuid = z.string().uuid();
 const text = z.string().trim().min(1).max(1000);
 const optionalText = text.nullable();
 const date = z.iso.date();

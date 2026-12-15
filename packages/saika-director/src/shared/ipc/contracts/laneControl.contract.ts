@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import { LANE_PHASES } from '@/shared/constants/competition';
 import { defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
+import { uuidSchema } from './primitives.schema';
 
 // ---------------------------------------------------------------------------
 // Shared sub-schemas
@@ -103,7 +104,7 @@ export const laneControlContract = defineContract('unified-lane-control', {
   }),
 
   getScoreSheets: query(
-    z.object({ laneIds: z.array(z.string().uuid()).min(1) }),
+    z.object({ laneIds: z.array(uuidSchema).min(1) }),
     queryResponseSchema(GetScoreSheetsResponseSchema),
     { channel: 'laneControl:getScoreSheets' },
   ),

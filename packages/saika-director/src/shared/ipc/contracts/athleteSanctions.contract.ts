@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 import { PARTICIPANT_ENTRY_STATUSES } from './championship.contract';
+import { uuidSchema as uuid } from './primitives.schema';
 
 export const ATHLETE_IDENTITY_LINK_BASES = ['ISSF_ID', 'MANUAL'] as const;
 
@@ -19,7 +20,6 @@ export const SANCTION_SCOPES = ['EVENT', 'CHAMPIONSHIP'] as const;
 
 export const CLASSIFICATION_CODES = ['DSQ', 'DQB', 'AD_DSQ'] as const;
 
-const uuid = z.string().uuid();
 const linkBasis = z.enum(ATHLETE_IDENTITY_LINK_BASES);
 const classificationCode = z.enum(CLASSIFICATION_CODES);
 const sanctionScope = z.enum(SANCTION_SCOPES);

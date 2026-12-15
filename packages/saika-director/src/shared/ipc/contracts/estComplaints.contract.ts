@@ -3,8 +3,7 @@ import { z } from 'zod';
 import { EstComplaintIssueSchema, EstComplaintSignalContextSchema } from '@sasakiuri/saika-protocol/EstComplaintSignal';
 
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
-
-const uuidSchema = z.string().uuid();
+import { uuidSchema } from './primitives.schema';
 
 const EstComplaintTimingAdvisoryDtoSchema = z.object({
   advisoryOnly: z.literal(true),

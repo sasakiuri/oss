@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { commandDataResponseSchema, defineContract, query, queryResponseSchema, command } from '@sasakiuri/saika-ipc';
 import { OPERATIONAL_MODES } from './operationalSettings.schema';
+import { uuidSchema } from './primitives.schema';
 
 export const RELAY_READINESS_SOURCES = ['MANUAL', 'LANE_REPORTED', 'IMPORT'] as const;
 
@@ -41,7 +42,7 @@ const scopeSchema = z.object({
 const assessmentScopeSchema = scopeSchema.extend({ phase: operationalPhaseSchema });
 
 const entrySchema = z.object({
-  id: z.string().uuid(),
+  id: uuidSchema,
   competitionId: z.string(),
   relayNumber: z.number().int().positive(),
   laneId: z.string().nullable(),

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { ScoringDecisionTypeSchema } from './scoringDecisions.contract';
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 import { resultScopeSchema } from './resultScope.schema';
+import { uuidSchema } from './primitives.schema';
 
 export const INCIDENT_REPORT_ENTRY_TYPES = ['SIGNATURE', 'FORWARDED', 'NOTE', 'VOID'] as const;
 
@@ -15,7 +16,6 @@ export const INCIDENT_REPORT_OFFICIAL_ROLES = [
   'OTHER_OFFICIAL',
 ] as const;
 
-const uuidSchema = z.string().uuid();
 const officialRoleSchema = z.enum(INCIDENT_REPORT_OFFICIAL_ROLES);
 
 const IncidentReportEntryDtoSchema = z.object({

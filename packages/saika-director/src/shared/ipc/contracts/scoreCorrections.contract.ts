@@ -3,9 +3,8 @@ import { z } from 'zod';
 
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 import { resultScopeSchema } from './resultScope.schema';
+import { uuidSchema as uuid, sha256HexSchema as digest } from './primitives.schema';
 
-const uuid = z.string().uuid();
-const digest = z.string().regex(/^[a-f0-9]{64}$/);
 const target = z.object({ resultId: uuid, resultScope: resultScopeSchema });
 const official = { officialName: z.string().trim().min(1).max(200), statement: z.string().trim().min(1).max(2000) };
 const ranking = z.object({

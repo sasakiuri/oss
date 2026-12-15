@@ -1,8 +1,7 @@
 import { z } from 'zod';
 import { defineContract, query, command, queryResponseSchema, commandDataResponseSchema } from '@sasakiuri/saika-ipc';
+import { uuidSchema as uuid, sha256HexSchema as digest } from './primitives.schema';
 
-const uuid = z.string().uuid();
-const digest = z.string().regex(/^[a-f0-9]{64}$/);
 const official = {
   officialName: z.string().trim().min(1).max(200),
   officialRole: z.enum(['RTS_OFFICER', 'JURY_MEMBER']),

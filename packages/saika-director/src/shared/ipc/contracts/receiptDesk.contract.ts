@@ -21,6 +21,7 @@ import {
   wireValues,
   writesWire,
 } from './wire.schema';
+import { sha256HexSchema } from './primitives.schema';
 
 export const receiptDeskId = id;
 export const receiptDeskContext = z.object({
@@ -29,10 +30,7 @@ export const receiptDeskContext = z.object({
   workspaceId: id,
   meetId: id,
   principalId: id,
-  serverPublicKeySha256: z
-    .string()
-    .regex(/^[a-f0-9]{64}$/)
-    .optional(),
+  serverPublicKeySha256: sha256HexSchema.optional(),
 });
 export const caseKinds = wireValues<v3.ProcedureCaseKind>()([
   'SCORE_PROTEST',

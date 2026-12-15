@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 import { RankedResultDtoSchema } from './results.contract';
 import { PARTICIPANT_GENDERS, PARTICIPANT_ENTRY_STATUSES } from './championship.contract';
+import { uuidSchema } from './primitives.schema';
 
 export const TEAM_RESULT_FORMATS = ['THREE_MEMBER', 'MIXED_PAIR'] as const;
 
@@ -63,9 +64,9 @@ export type TeamResultFormatDto = z.infer<typeof formatSchema>;
 export type TeamResultDto = z.infer<typeof TeamResultSchema>;
 
 const MixedTeamFinalResultSchema = z.object({
-  id: z.string().uuid(),
-  eventId: z.string().uuid(),
-  sourceCompetitionId: z.string().uuid(),
+  id: uuidSchema,
+  eventId: uuidSchema,
+  sourceCompetitionId: uuidSchema,
   teamId: z.string(),
   teamName: z.string(),
   nationCode: z.string(),
@@ -74,7 +75,7 @@ const MixedTeamFinalResultSchema = z.object({
   stage2Total: z.number(),
   totalScore: z.number(),
   eliminatedAtShot: z.number().int().positive().nullable(),
-  shootoffId: z.string().uuid().nullable(),
+  shootoffId: uuidSchema.nullable(),
   remarks: z.string(),
   members: z
     .array(
@@ -94,11 +95,8 @@ export type MixedTeamFinalResultDto = z.infer<typeof MixedTeamFinalResultSchema>
 
 export const teamResultsContract = defineContract('teamResults', {
   getQualification: query(
-    z.object({ eventId: z.string().uuid(), format: formatSchema.default('THREE_MEMBER') }),
+    z.object({ eventId: uuidSchema, format: formatSchema.default('THREE_MEMBER') }),
     queryResponseSchema(z.array(TeamResultSchema)),
   ),
-  getMixedFinal: query(
-    z.object({ eventId: z.string().uuid() }),
-    queryResponseSchema(z.array(MixedTeamFinalResultSchema)),
-  ),
+  getMixedFinal: query(z.object({ eventId: uuidSchema }), queryResponseSchema(z.array(MixedTeamFinalResultSchema))),
 });

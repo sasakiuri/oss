@@ -1,6 +1,8 @@
 import { z } from 'zod';
 
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
+import { uuidSchema as uuid } from './primitives.schema';
+import { recordedCaseEntryFields, caseEntryInputFields } from './caseEntry.schema';
 
 export const FINAL_RECOVERY_REMEDIES = [
   'NONE',
@@ -57,7 +59,6 @@ export const FINAL_RECOVERY_PROCEDURE_PROFILES = [
   'GENERAL',
 ] as const;
 
-const uuid = z.string().uuid();
 const procedureProfile = z.enum(FINAL_RECOVERY_PROCEDURE_PROFILES);
 const incidentType = z.enum(FINAL_RECOVERY_INCIDENT_TYPES);
 const phase = z.enum(FINAL_RECOVERY_PHASES);
@@ -69,9 +70,7 @@ const entry = z.object({
   id: uuid,
   caseId: uuid,
   type: entryType,
-  statement: z.string().min(1),
-  officialName: z.string().min(1),
-  ruleReference: z.string().min(1).nullable(),
+  ...recordedCaseEntryFields,
   classification: classification.nullable(),
   remedy: remedy.nullable(),
   remainingTimeSeconds: z.number().int().nonnegative().nullable(),
@@ -146,9 +145,7 @@ const appendEntry = z
   .object({
     caseId: uuid,
     type: entryType,
-    statement: z.string().trim().min(1).max(5000),
-    officialName: z.string().trim().min(1).max(200),
-    ruleReference: z.string().trim().min(1).max(500).optional(),
+    ...caseEntryInputFields,
     classification: classification.optional(),
     remedy: remedy.optional(),
     remainingTimeSeconds: z

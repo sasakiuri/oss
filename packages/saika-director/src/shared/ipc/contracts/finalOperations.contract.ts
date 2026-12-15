@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
+import { uuidSchema } from './primitives.schema';
 
 const commandTarget = z.object({
   stageId: z.string().min(1),
@@ -66,9 +67,9 @@ export const FinalOperationScriptStepDtoSchema = z.object({
 });
 
 const executionAttempt = z.object({
-  id: z.string().uuid(),
+  id: uuidSchema,
   status: z.enum(['DONE', 'ERROR', 'TIMEOUT']),
-  commandId: z.string().uuid().nullable(),
+  commandId: uuidSchema.nullable(),
   statement: z.string(),
   officialName: z.string(),
   recordedAt: z.string().datetime(),
@@ -77,14 +78,14 @@ const executionAttempt = z.object({
 const stepProjection = z.object({
   step: FinalOperationScriptStepDtoSchema,
   status: z.enum(['PENDING', 'AWAITING_CONFIRMATION', 'AWAITING_EXECUTION', 'COMPLETED', 'SKIPPED']),
-  confirmationEntryId: z.string().uuid().nullable(),
-  eligibleLaneIds: z.array(z.string().uuid()),
+  confirmationEntryId: uuidSchema.nullable(),
+  eligibleLaneIds: z.array(uuidSchema),
   executionAttempts: z.array(executionAttempt),
   scheduledFor: z.string().datetime().nullable(),
 });
 
 const entry = z.object({
-  id: z.string().uuid(),
+  id: uuidSchema,
   entryType: z.enum([
     'STEP_CONFIRMED',
     'STEP_SKIPPED',
@@ -96,10 +97,10 @@ const entry = z.object({
   branch: z.enum(['MAIN', 'SHOOT_OFF']),
   iteration: z.number().int().nonnegative(),
   stepId: z.string().nullable(),
-  confirmationEntryId: z.string().uuid().nullable(),
+  confirmationEntryId: uuidSchema.nullable(),
   executionStatus: z.enum(['DONE', 'ERROR', 'TIMEOUT']).nullable(),
-  commandId: z.string().uuid().nullable(),
-  eligibleLaneIds: z.array(z.string().uuid()),
+  commandId: uuidSchema.nullable(),
+  eligibleLaneIds: z.array(uuidSchema),
   statement: z.string(),
   officialName: z.string(),
   recordedAt: z.string().datetime(),
@@ -107,10 +108,10 @@ const entry = z.object({
 });
 
 const shootOffShot = z.object({
-  id: z.string().uuid(),
+  id: uuidSchema,
   iteration: z.number().int().positive(),
-  laneId: z.string().uuid(),
-  shotId: z.string().uuid(),
+  laneId: uuidSchema,
+  shotId: uuidSchema,
   scoreX10: z.number().int().min(0).max(109),
   sourceScoreX10: z.number().int().min(0).max(109),
   x: z.number().nullable(),
@@ -123,7 +124,7 @@ const shootOffUnit = z.object({
   unitId: z.string().trim().min(1).max(200),
   label: z.string().trim().min(1).max(300),
   laneIds: z
-    .array(z.string().uuid())
+    .array(uuidSchema)
     .min(1)
     .refine((ids) => new Set(ids).size === ids.length, 'Shoot-off unit Lane IDs must be unique'),
 });
@@ -131,7 +132,7 @@ const shootOffUnit = z.object({
 const shootOffProjection = z.object({
   iteration: z.number().int().positive(),
   checkpointStepId: z.string().min(1),
-  eligibleLaneIds: z.array(z.string().uuid()).min(2),
+  eligibleLaneIds: z.array(uuidSchema).min(2),
   units: z.array(shootOffUnit).min(2),
   shotsPerLane: z.number().int().positive(),
   status: z.enum(['ACTIVE', 'AWAITING_RESOLUTION']),
@@ -141,9 +142,9 @@ const shootOffProjection = z.object({
 });
 
 const run = z.object({
-  id: z.string().uuid(),
-  competitionId: z.string().uuid(),
-  eventId: z.string().uuid().nullable(),
+  id: uuidSchema,
+  competitionId: uuidSchema,
+  eventId: uuidSchema.nullable(),
   competitionTypeId: z.string().min(1),
   rulePackId: z.string().min(1),
   scriptVersion: z.string().min(1),
@@ -167,34 +168,34 @@ const run = z.object({
 });
 
 const createRun = z.object({
-  competitionId: z.string().uuid(),
-  eventId: z.string().uuid().optional(),
+  competitionId: uuidSchema,
+  eventId: uuidSchema.optional(),
   competitionTypeId: z.string().min(1),
   scheduledStartAt: z.string().datetime(),
   officialName: z.string().trim().min(1).max(200),
 });
 
 const confirmStep = z.object({
-  runId: z.string().uuid(),
+  runId: uuidSchema,
   stepId: z.string().min(1),
-  eligibleLaneIds: z.array(z.string().uuid()).optional(),
+  eligibleLaneIds: z.array(uuidSchema).optional(),
   statement: z.string().trim().max(2000).optional(),
   officialName: z.string().trim().min(1).max(200),
   recordedAt: z.string().datetime().optional(),
 });
 
 const recordExecution = z.object({
-  runId: z.string().uuid(),
-  confirmationEntryId: z.string().uuid(),
+  runId: uuidSchema,
+  confirmationEntryId: uuidSchema,
   status: z.enum(['DONE', 'ERROR', 'TIMEOUT']),
-  commandId: z.string().uuid().optional(),
+  commandId: uuidSchema.optional(),
   statement: z.string().trim().min(1).max(2000),
   officialName: z.string().trim().min(1).max(200),
   recordedAt: z.string().datetime().optional(),
 });
 
 const skipStep = z.object({
-  runId: z.string().uuid(),
+  runId: uuidSchema,
   stepId: z.string().min(1),
   reason: z.string().trim().min(1).max(2000),
   officialName: z.string().trim().min(1).max(200),
@@ -202,7 +203,7 @@ const skipStep = z.object({
 });
 
 const abortRun = z.object({
-  runId: z.string().uuid(),
+  runId: uuidSchema,
   reason: z.string().trim().min(1).max(2000),
   officialName: z.string().trim().min(1).max(200),
   recordedAt: z.string().datetime().optional(),
@@ -210,10 +211,10 @@ const abortRun = z.object({
 
 const startShootOff = z
   .object({
-    runId: z.string().uuid(),
+    runId: uuidSchema,
     checkpointStepId: z.string().min(1),
     eligibleLaneIds: z
-      .array(z.string().uuid())
+      .array(uuidSchema)
       .min(2)
       .refine((ids) => new Set(ids).size === ids.length),
     /** Optional for backward-compatible individual Finals; Mixed Team Finals require explicit two-Lane units. */
@@ -248,7 +249,7 @@ const startShootOff = z
   });
 
 const closeShootOffRound = z.object({
-  runId: z.string().uuid(),
+  runId: uuidSchema,
   statement: z.string().trim().min(1).max(2000),
   officialName: z.string().trim().min(1).max(200),
   recordedAt: z.string().datetime().optional(),
@@ -265,7 +266,7 @@ export type StartFinalOperationShootOffPayload = z.infer<typeof startShootOff>;
 export type CloseFinalOperationShootOffRoundPayload = z.infer<typeof closeShootOffRound>;
 
 export const finalOperationsContract = defineContract('finalOperations', {
-  getByCompetition: query(z.object({ competitionId: z.string().uuid() }), queryResponseSchema(run.nullable())),
+  getByCompetition: query(z.object({ competitionId: uuidSchema }), queryResponseSchema(run.nullable())),
   create: command(createRun, commandDataResponseSchema(run)),
   confirmStep: command(confirmStep, commandDataResponseSchema(run)),
   recordExecution: command(recordExecution, commandDataResponseSchema(run)),

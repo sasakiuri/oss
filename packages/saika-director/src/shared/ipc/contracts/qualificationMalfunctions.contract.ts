@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 import { RulePackIdentitySchema } from '@sasakiuri/saika-protocol/CompetitionState';
+import { uuidSchema as uuid, sha256HexSchema } from './primitives.schema';
 
 export const QUALIFICATION_MALFUNCTION_REMEDIES = [
   'CONTINUE_WITHIN_ORIGINAL_TIME',
@@ -38,7 +39,6 @@ export const QUALIFICATION_MALFUNCTION_CLAIM_MODES = ['CLAIM', 'DOCUMENTATION_ON
 
 export const QUALIFICATION_MALFUNCTION_REPORT_SOURCES = ['LANE_SIGNAL', 'DIRECTOR_MANUAL'] as const;
 
-const uuid = z.string().uuid();
 const reportSource = z.enum(QUALIFICATION_MALFUNCTION_REPORT_SOURCES);
 const claimMode = z.enum(QUALIFICATION_MALFUNCTION_CLAIM_MODES);
 const officialRole = z.enum(QUALIFICATION_MALFUNCTION_OFFICIAL_ROLES);
@@ -331,7 +331,7 @@ const scoreCalculation = z.object({
   totalX10: z.number().int().nonnegative(),
 });
 const scoreSheetPreview = z.object({
-  digest: z.string().regex(/^[a-f0-9]{64}$/),
+  digest: sha256HexSchema,
   input: MalfunctionScoreSheetInputSchema,
   calculation: scoreCalculation,
   context: z.object({
@@ -365,7 +365,7 @@ export const qualificationMalfunctionsContract = defineContract('qualificationMa
   saveScoreSheet: command(
     z.object({
       id: uuid,
-      expectedDigest: z.string().regex(/^[a-f0-9]{64}$/),
+      expectedDigest: sha256HexSchema,
       input: MalfunctionScoreSheetInputSchema,
     }),
     commandDataResponseSchema(scoreSheet),

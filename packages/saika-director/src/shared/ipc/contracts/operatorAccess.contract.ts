@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
+import { uuidSchema } from './primitives.schema';
 
 export const operatorPermissionSchema = z.enum(['ADMIN', 'OPERATE', 'OFFICIATE', 'EQUIPMENT']);
 export const operatorOfficialRoleSchema = z.enum([
@@ -10,7 +11,7 @@ export const operatorOfficialRoleSchema = z.enum([
 ]);
 const name = z.string().trim().min(1).max(150);
 const account = z.object({
-  id: z.string().uuid(),
+  id: uuidSchema,
   name,
   permissions: z.array(operatorPermissionSchema),
   officialRoles: z.array(operatorOfficialRoleSchema),
@@ -23,7 +24,7 @@ const status = z.object({
   expiresAt: z.iso.datetime().nullable(),
 });
 export const saveOperatorAccountSchema = z.object({
-  id: z.string().uuid().nullable(),
+  id: uuidSchema.nullable(),
   name,
   permissions: z.array(operatorPermissionSchema).max(4),
   officialRoles: z.array(operatorOfficialRoleSchema).max(4),
@@ -31,8 +32,8 @@ export const saveOperatorAccountSchema = z.object({
   password: z.string().min(10).max(200).nullable(),
 });
 const audit = z.object({
-  id: z.string().uuid(),
-  actorId: z.string().uuid().nullable(),
+  id: uuidSchema,
+  actorId: uuidSchema.nullable(),
   actorName: z.string().nullable(),
   operation: z.string(),
   outcome: z.enum(['ACCEPTED', 'RETURNED', 'THREW', 'DENIED']),
@@ -43,7 +44,7 @@ export type OperatorAccessStatus = z.infer<typeof status>;
 export type OperatorAuditEntry = z.infer<typeof audit>;
 export type OperatorPermission = z.infer<typeof operatorPermissionSchema>;
 export const operatorAccessContract = defineContract('operatorAccess', {
-  getSigningAccounts: query(z.void(), queryResponseSchema(z.array(z.object({ id: z.string().uuid(), name })))),
+  getSigningAccounts: query(z.void(), queryResponseSchema(z.array(z.object({ id: uuidSchema, name })))),
   status: query(z.void(), queryResponseSchema(status)),
   signIn: command(z.object({ name, password: z.string().min(1).max(200) }), commandDataResponseSchema(status)),
   signOut: command(z.void(), commandDataResponseSchema(status)),
