@@ -12,6 +12,7 @@ import {
 import { blocksDecisionSupersession } from '../domain/QualificationRecoveryExecution';
 import { requireQualificationSighting } from '../domain/QualificationSightingReadiness';
 import { requiredText } from '@/main/domain/guards';
+import { KeyedOperationQueue } from '@/main/shared-infra/operations/KeyedOperationQueue';
 import {
   assertCompetitionLinked,
   errorMessage,
@@ -28,6 +29,8 @@ export interface ApplyQualificationRecoverySettlementInput {
 
 /** Applies no-fire decisions through a transport isolated from recovery firing and score adjudication. */
 export class QualificationRecoverySettlementService {
+  private readonly operations = new KeyedOperationQueue();
+
   constructor(
     private readonly interruptionRepository: IRangeInterruptionRepository,
     private readonly settlementRepository: IQualificationRecoverySettlementRepository,
@@ -36,7 +39,14 @@ export class QualificationRecoverySettlementService {
     private readonly now: () => Date = () => new Date(),
   ) {}
 
-  async apply(input: ApplyQualificationRecoverySettlementInput): Promise<QualificationRecoverySettlementRecord> {
+  /** Applications of one decision run one at a time, so a repeated request reads the first outcome. */
+  apply(input: ApplyQualificationRecoverySettlementInput): Promise<QualificationRecoverySettlementRecord> {
+    return this.operations.run([input.decisionId], () => this.applyNow(input));
+  }
+
+  private async applyNow(
+    input: ApplyQualificationRecoverySettlementInput,
+  ): Promise<QualificationRecoverySettlementRecord> {
     const interruption = this.interruptionRepository.findCaseById(input.caseId);
     if (!interruption) throw new Error(`Range interruption ${input.caseId} not found`);
     if (!interruption.laneId) throw new Error('Qualification recovery settlement requires one affected Lane');
