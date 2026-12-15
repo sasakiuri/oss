@@ -1,3 +1,4 @@
+import { ObservedLaneSignalInbox } from '@/main/shared-infra/events/ObservedLaneSignalInbox';
 import type { MqttControlSnapshotDto } from '@/shared/ipc/contracts';
 
 import type {
@@ -7,13 +8,11 @@ import type {
 
 /** In-process inbox populated through the MQTT control-state event boundary. */
 export class ObservedQualificationMalfunctionSignalSource implements IQualificationMalfunctionSignalSource {
-  private readonly snapshots = new Map<string, QualificationMalfunctionSignalSnapshot>();
-
-  observe(snapshot: MqttControlSnapshotDto): void {
-    for (const lane of snapshot.lanes) {
+  private readonly inbox = new ObservedLaneSignalInbox<QualificationMalfunctionSignalSnapshot>({
+    read: (lane) => {
       const signal = lane.qualificationMalfunctionSignal;
-      if (!signal?.signalId || !signal.context || !signal.signalledAt) continue;
-      const observed: QualificationMalfunctionSignalSnapshot = {
+      if (!signal?.signalId || !signal.context || !signal.signalledAt) return null;
+      return {
         signalId: signal.signalId,
         laneId: signal.laneId,
         status: signal.status,
@@ -32,17 +31,18 @@ export class ObservedQualificationMalfunctionSignalSource implements IQualificat
         message: signal.message,
         signalledAt: new Date(signal.signalledAt),
       };
-      const existing = this.snapshots.get(signal.signalId);
-      if (existing && immutableFingerprint(existing) !== immutableFingerprint(observed)) {
-        throw new Error(`Lane declaration ${signal.signalId} changed its immutable context`);
-      }
-      this.snapshots.set(signal.signalId, freezeSnapshot(observed));
-    }
+    },
+    fingerprint: immutableFingerprint,
+    freeze: freezeSnapshot,
+    changed: (signalId) => `Lane declaration ${signalId} changed its immutable context`,
+  });
+
+  observe(snapshot: MqttControlSnapshotDto): void {
+    this.inbox.observe(snapshot);
   }
 
   findById(signalId: string): QualificationMalfunctionSignalSnapshot | null {
-    const value = this.snapshots.get(signalId);
-    return value ? freezeSnapshot(value) : null;
+    return this.inbox.find(signalId);
   }
 }
 

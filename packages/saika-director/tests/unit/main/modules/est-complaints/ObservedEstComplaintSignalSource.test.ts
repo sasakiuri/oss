@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
+import { estComplaintsModule } from '@/main/modules/est-complaints';
 import { ObservedEstComplaintSignalSource } from '@/main/modules/est-complaints/infra/ObservedEstComplaintSignalSource';
+import { TypedEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import type { MqttControlSnapshotDto } from '@/shared/ipc/contracts';
+
+import { migratedDatabase } from '../../../../helpers/database';
 
 const competitionId = '11111111-1111-4111-8111-111111111111';
 const laneId = '22222222-2222-4222-8222-222222222222';
@@ -34,6 +38,30 @@ describe('ObservedEstComplaintSignalSource', () => {
 
     expect(() => source.observe(changed)).toThrow('changed its immutable context');
     expect(source.findById(signalId)?.context.recordedShots).toBe(3);
+  });
+});
+
+describe('estComplaintsModule', () => {
+  it('observes control states from registration until it stops, whatever the module start order', async () => {
+    const eventBus = new TypedEventBus();
+    let handlers: { listByCompetition(input: { competitionId: string }): Promise<{ signalId: string }[]> } | null =
+      null;
+    const output = estComplaintsModule.register({
+      database: migratedDatabase(),
+      eventBus,
+      ipcRouter: { register: (_contract: unknown, registered: never) => (handlers = registered) } as never,
+      targetExaminationService: {} as never,
+    });
+    // MQTT delivers the retained Lane states when it starts, which may be before this module starts.
+    eventBus.emit({ type: 'MqttControlStateChanged', snapshot: controlSnapshot('ACTIVE') } as never);
+    expect(await handlers!.listByCompetition({ competitionId })).toMatchObject([{ signalId }]);
+
+    for (const service of output!.lifecycle!) await service.start();
+    for (const service of output!.lifecycle!) await service.stop();
+    const changed = controlSnapshot('ACTIVE');
+    changed.lanes[0]!.estComplaintSignal!.signalId = '66666666-6666-4666-8666-666666666666';
+    eventBus.emit({ type: 'MqttControlStateChanged', snapshot: changed } as never);
+    expect(await handlers!.listByCompetition({ competitionId })).toHaveLength(1);
   });
 });
 
