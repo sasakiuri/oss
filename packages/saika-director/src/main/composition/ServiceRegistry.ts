@@ -78,7 +78,7 @@ import type {
   ChampionshipOfficials,
   RecordClaimService,
   ResultsBookDistributionRegister,
-  ResultsBookService,
+  ResultsBookEditionService,
   ResultsBookWorkspace,
 } from '@/main/modules/results-books';
 import type { ScoreCorrectionService } from '@/main/modules/score-corrections';
@@ -180,7 +180,7 @@ export interface ServiceRegistry {
   readonly operationalSettingTargets: readonly OperationalSettingTarget[];
   readonly championshipOfficials: ChampionshipOfficials;
   readonly recordClaimService: RecordClaimService;
-  readonly resultsBookService: ResultsBookService;
+  readonly resultsBookEditionService: ResultsBookEditionService;
   readonly resultsBookDistributionRegister: ResultsBookDistributionRegister;
   readonly resultsBookWorkspace: ResultsBookWorkspace;
   readonly athleteSanctionService: AthleteSanctionService;

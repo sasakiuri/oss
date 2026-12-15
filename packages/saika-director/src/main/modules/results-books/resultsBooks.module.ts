@@ -7,16 +7,16 @@ export const resultsBooksModule = defineModule({
     'ipcRouter',
     'championshipOfficials',
     'recordClaimService',
-    'resultsBookService',
+    'resultsBookEditionService',
     'resultsBookDistributionRegister',
     'resultsBookWorkspace',
     'operatorAccessService',
   ],
   register({
     ipcRouter,
-    championshipOfficials,
-    recordClaimService,
-    resultsBookService,
+    championshipOfficials: officials,
+    recordClaimService: claims,
+    resultsBookEditionService: editions,
     resultsBookDistributionRegister: register,
     resultsBookWorkspace: workspace,
     operatorAccessService,
@@ -26,31 +26,31 @@ export const resultsBooksModule = defineModule({
       getPublicationStatus: async (input) => register.getPublicationStatus(input.bookId),
       getWorkspace: async (input) => workspace.read(input.championshipId),
       appointOfficial: async (input) => {
-        championshipOfficials.appoint(input);
+        officials.appoint(input);
         return workspace.read(input.championshipId);
       },
       revokeOfficial: async (input) => {
-        championshipOfficials.revoke(input);
+        officials.revoke(input);
         return workspace.read(input.championshipId);
       },
       createRecordClaim: async (input) => {
-        recordClaimService.create(input);
+        claims.create(input);
         return workspace.read(input.championshipId);
       },
       appendRecordClaimEntry: async (input) => {
-        recordClaimService.appendEntry(input);
+        claims.appendEntry(input);
         return workspace.read(input.championshipId);
       },
       generateBook: async (input) => {
-        resultsBookService.generateBook(input.championshipId, input.createdBy);
+        editions.generateBook(input.championshipId, input.createdBy);
         return workspace.read(input.championshipId);
       },
       signBook: async (input) => {
-        resultsBookService.signBook(input);
+        editions.signBook(input);
         return workspace.read(input.championshipId);
       },
       prepareBookPdf: async (input) => {
-        await resultsBookService.prepareBookPdf(input);
+        await editions.prepareBookPdf(input);
         return workspace.read(input.championshipId);
       },
       reviewAward: async (input) => register.reviewAward(input),
@@ -71,11 +71,11 @@ export const resultsBooksModule = defineModule({
         return workspace.read(input.championshipId);
       },
       finalizeBook: async (input) => {
-        await resultsBookService.finalizeBook(input);
+        await editions.finalizeBook(input);
         return workspace.read(input.championshipId);
       },
-      exportArchivedBook: (input) => resultsBookService.exportBook(input.bookId, input.format, 'ARCHIVE'),
-      exportBook: (input) => resultsBookService.exportBook(input.bookId, input.format),
+      exportArchivedBook: (input) => editions.exportBook(input.bookId, input.format, 'ARCHIVE'),
+      exportBook: (input) => editions.exportBook(input.bookId, input.format),
     });
   },
 });

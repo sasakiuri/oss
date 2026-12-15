@@ -17,7 +17,7 @@ import {
   SNAPSHOT_REVISION,
 } from './resultsBookFixture';
 
-describe('ResultsBookService', () => {
+describe('ResultsBookEditionService', () => {
   let database: Database.Database | undefined;
 
   afterEach(() => database?.close());
