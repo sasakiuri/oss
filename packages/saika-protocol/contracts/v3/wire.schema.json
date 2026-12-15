@@ -94,12 +94,7 @@
         "closureBasisAllowed": {
           "type": "array",
           "items": {
-            "enum": [
-              "DEVICE_SEAL",
-              "CAPTURE_BOUNDARY",
-              "RECONCILED_EXPORT",
-              "OPERATOR_ATTESTATION"
-            ]
+            "$ref": "#/$defs/CaptureClosureBasis"
           },
           "maxItems": 4
         }
@@ -142,12 +137,7 @@
           "$ref": "#/$defs/PositiveCounter"
         },
         "basis": {
-          "enum": [
-            "DEVICE_SEAL",
-            "CAPTURE_BOUNDARY",
-            "RECONCILED_EXPORT",
-            "OPERATOR_ATTESTATION"
-          ]
+          "$ref": "#/$defs/CaptureClosureBasis"
         },
         "evidenceRefs": {
           "type": "array",
@@ -348,11 +338,7 @@
               "type": "object",
               "properties": {
                 "scale": {
-                  "enum": [
-                    "INTEGER",
-                    "TENTHS",
-                    "HIT_COUNT"
-                  ]
+                  "$ref": "#/$defs/ScoreScale"
                 },
                 "value": {
                   "type": "integer",
@@ -1218,11 +1204,7 @@
           "maxItems": 32
         },
         "activation": {
-          "enum": [
-            "UNVERIFIED",
-            "VERIFIED_FOR_EVENT",
-            "TEST_ONLY"
-          ]
+          "$ref": "#/$defs/PolicyActivation"
         },
         "noticePolicyId": {
           "$ref": "#/$defs/Id"
@@ -1356,11 +1338,7 @@
             "parties": {
               "type": "array",
               "items": {
-                "enum": [
-                  "REPORTER",
-                  "REPRESENTATIVE",
-                  "PARTY_SUBMITTERS"
-                ]
+                "$ref": "#/$defs/CasePartySource"
               },
               "minItems": 1,
               "maxItems": 3,
@@ -1569,22 +1547,10 @@
           "description": "At intake, SHA-256 of the JCS object {receiptDigest, receiptNumber, enteredAt, enteredByPrincipalId, enteredByPersonId}. The receiptDigest is the prefixed SHA-256 of the JCS receipt payload. Legacy digests retain their original account-only attribution bytes."
         },
         "lifecycle": {
-          "enum": [
-            "OPEN",
-            "ROUTED",
-            "DELIBERATING",
-            "DECIDED",
-            "REFERRED",
-            "CLOSED"
-          ]
+          "$ref": "#/$defs/CaseLifecycle"
         },
         "admissibility": {
-          "enum": [
-            "UNDECIDED",
-            "ADMISSIBLE",
-            "INADMISSIBLE",
-            "WITHDRAWAL_RECORDED"
-          ]
+          "$ref": "#/$defs/CaseAdmissibility"
         },
         "decisionHeadId": {
           "anyOf": [
@@ -1737,12 +1703,7 @@
           ]
         },
         "medium": {
-          "enum": [
-            "ORAL",
-            "PAPER",
-            "ELECTRONIC",
-            "UNKNOWN"
-          ]
+          "$ref": "#/$defs/ReceiptMedium"
         },
         "sourceReceiptNumber": {
           "anyOf": [
@@ -1939,11 +1900,7 @@
           "$ref": "#/$defs/Digest"
         },
         "choice": {
-          "enum": [
-            "YES",
-            "NO",
-            "ABSTAIN"
-          ]
+          "$ref": "#/$defs/BallotChoice"
         },
         "comment": {
           "anyOf": [
@@ -2208,11 +2165,7 @@
                       "type": "object",
                       "properties": {
                         "scale": {
-                          "enum": [
-                            "INTEGER",
-                            "TENTHS",
-                            "HIT_COUNT"
-                          ]
+                          "$ref": "#/$defs/ScoreScale"
                         },
                         "value": {
                           "type": "integer",
@@ -2268,11 +2221,7 @@
                   "$ref": "#/$defs/Id"
                 },
                 "scale": {
-                  "enum": [
-                    "INTEGER",
-                    "TENTHS",
-                    "HIT_COUNT"
-                  ]
+                  "$ref": "#/$defs/ScoreScale"
                 },
                 "amount": {
                   "$ref": "#/$defs/Counter"
@@ -2648,11 +2597,7 @@
                       "$ref": "#/$defs/Id"
                     },
                     "standingCategory": {
-                      "enum": [
-                        "ATHLETE",
-                        "TEAM_REPRESENTATIVE",
-                        "OTHER_RULE_AUTHORIZED"
-                      ]
+                      "$ref": "#/$defs/AppealStandingCategory"
                     },
                     "standingEvidenceDigest": {
                       "$ref": "#/$defs/Digest"
@@ -3100,11 +3045,7 @@
                       "$ref": "#/$defs/PositiveCounter"
                     },
                     "disposition": {
-                      "enum": [
-                        "APPROVE_PROSPECTIVE_CHANGE",
-                        "DENY_CHANGE",
-                        "RETURN_FOR_REVIEW"
-                      ]
+                      "$ref": "#/$defs/RosterChangeDisposition"
                     }
                   },
                   "required": [
@@ -3485,12 +3426,7 @@
           "$ref": "#/$defs/Id"
         },
         "effectStatus": {
-          "enum": [
-            "PENDING",
-            "PARTIALLY_APPLIED",
-            "APPLIED",
-            "MANUAL_RECONCILIATION_REQUIRED"
-          ]
+          "$ref": "#/$defs/DecisionEffectStatus"
         },
         "reviewStatus": {
           "enum": [
@@ -3707,14 +3643,7 @@
               "maxItems": 1000
             },
             "channel": {
-              "enum": [
-                "OFFICIAL_BOARD",
-                "OFFICIAL_ELECTRONIC",
-                "PERSONAL_DELIVERY",
-                "ORAL",
-                "POST",
-                "OTHER"
-              ]
+              "$ref": "#/$defs/NoticeChannel"
             },
             "fact": {
               "$ref": "#/$defs/TemporalEvidence"
@@ -3723,11 +3652,7 @@
               "$ref": "#/$defs/Digest"
             },
             "purpose": {
-              "enum": [
-                "INFORMATION",
-                "DECISION_SERVICE",
-                "OFFICIAL_POSTING"
-              ]
+              "$ref": "#/$defs/NoticePurpose"
             },
             "legalTriggerPolicyId": {
               "anyOf": [
@@ -3802,14 +3727,7 @@
               "maxItems": 1000
             },
             "channel": {
-              "enum": [
-                "OFFICIAL_BOARD",
-                "OFFICIAL_ELECTRONIC",
-                "PERSONAL_DELIVERY",
-                "ORAL",
-                "POST",
-                "OTHER"
-              ]
+              "$ref": "#/$defs/NoticeChannel"
             },
             "fact": {
               "$ref": "#/$defs/TemporalEvidence"
@@ -3818,11 +3736,7 @@
               "$ref": "#/$defs/Digest"
             },
             "purpose": {
-              "enum": [
-                "INFORMATION",
-                "DECISION_SERVICE",
-                "OFFICIAL_POSTING"
-              ]
+              "$ref": "#/$defs/NoticePurpose"
             },
             "legalTriggerPolicyId": {
               "anyOf": [
@@ -3835,11 +3749,7 @@
               ]
             },
             "publicationPurpose": {
-              "enum": [
-                "PRELIMINARY_RESULTS",
-                "FINAL_RESULTS",
-                "FINALS_DECLARATION"
-              ]
+              "$ref": "#/$defs/OfficialPublicationPurpose"
             },
             "postingEntry": {
               "type": "object",
@@ -3938,14 +3848,7 @@
               "maxItems": 1000
             },
             "channel": {
-              "enum": [
-                "OFFICIAL_BOARD",
-                "OFFICIAL_ELECTRONIC",
-                "PERSONAL_DELIVERY",
-                "ORAL",
-                "POST",
-                "OTHER"
-              ]
+              "$ref": "#/$defs/NoticeChannel"
             },
             "fact": {
               "$ref": "#/$defs/TemporalEvidence"
@@ -4001,11 +3904,7 @@
               "$ref": "#/$defs/Counter"
             },
             "boundary": {
-              "enum": [
-                "INCLUSIVE",
-                "EXCLUSIVE",
-                "OFFICIAL_REVIEW"
-              ]
+              "$ref": "#/$defs/DeadlineBoundary"
             },
             "ruleRefs": {
               "type": "array",
@@ -4050,11 +3949,7 @@
               "type": "null"
             },
             "boundary": {
-              "enum": [
-                "INCLUSIVE",
-                "EXCLUSIVE",
-                "OFFICIAL_REVIEW"
-              ]
+              "$ref": "#/$defs/DeadlineBoundary"
             },
             "ruleRefs": {
               "type": "array",
@@ -4097,11 +3992,7 @@
               "type": "null"
             },
             "boundary": {
-              "enum": [
-                "INCLUSIVE",
-                "EXCLUSIVE",
-                "OFFICIAL_REVIEW"
-              ]
+              "$ref": "#/$defs/DeadlineBoundary"
             },
             "ruleRefs": {
               "type": "array",
@@ -4222,13 +4113,7 @@
         "closureOptions": {
           "type": "array",
           "items": {
-            "enum": [
-              "RESOLVE",
-              "REFER",
-              "CANCEL",
-              "ABANDON",
-              "MANUAL_RECONCILIATION"
-            ]
+            "$ref": "#/$defs/BlockingResolution"
           },
           "minItems": 1,
           "maxItems": 5
@@ -4452,12 +4337,7 @@
               "$ref": "#/$defs/Scope"
             },
             "jurisdiction": {
-              "enum": [
-                "ISSF",
-                "JRSF",
-                "WSPS",
-                "LOCAL_NON_OFFICIAL"
-              ]
+              "$ref": "#/$defs/RuleJurisdiction"
             },
             "documents": {
               "type": "array",
@@ -4478,11 +4358,7 @@
               "uniqueItems": true
             },
             "scoreAuthority": {
-              "enum": [
-                "DEVICE_REPORTED",
-                "NATIVE_VERIFIED",
-                "MANUAL_ADJUDICATED"
-              ]
+              "$ref": "#/$defs/ScoreAuthority"
             },
             "procedureBundleDigest": {
               "$ref": "#/$defs/Digest"
@@ -4582,12 +4458,7 @@
               "$ref": "#/$defs/Scope"
             },
             "jurisdiction": {
-              "enum": [
-                "ISSF",
-                "JRSF",
-                "WSPS",
-                "LOCAL_NON_OFFICIAL"
-              ]
+              "$ref": "#/$defs/RuleJurisdiction"
             },
             "documents": {
               "type": "array",
@@ -4608,11 +4479,7 @@
               "uniqueItems": true
             },
             "scoreAuthority": {
-              "enum": [
-                "DEVICE_REPORTED",
-                "NATIVE_VERIFIED",
-                "MANUAL_ADJUDICATED"
-              ]
+              "$ref": "#/$defs/ScoreAuthority"
             },
             "procedureBundleDigest": {
               "$ref": "#/$defs/Digest"
@@ -5165,11 +5032,7 @@
               "$ref": "#/$defs/Id"
             },
             "purpose": {
-              "enum": [
-                "PRELIMINARY_RESULTS",
-                "FINAL_RESULTS",
-                "FINALS_DECLARATION"
-              ]
+              "$ref": "#/$defs/OfficialPublicationPurpose"
             },
             "requiredOfficialRoles": {
               "type": "array",
@@ -5288,11 +5151,7 @@
           "$ref": "#/$defs/Digest"
         },
         "activation": {
-          "enum": [
-            "UNVERIFIED",
-            "VERIFIED_FOR_EVENT",
-            "TEST_ONLY"
-          ]
+          "$ref": "#/$defs/PolicyActivation"
         },
         "noticePolicies": {
           "type": "array",
@@ -8133,23 +7992,7 @@
               "$ref": "#/$defs/Id"
             },
             "caseKind": {
-              "enum": [
-                "SCORE_PROTEST",
-                "EST_COMPLAINT",
-                "FINAL_EST_COMPLAINT",
-                "GENERAL_PROTEST",
-                "APPEAL",
-                "RECONSIDERATION",
-                "UNPROVIDED_MATTER",
-                "SCHEDULE_VARIATION",
-                "ELIGIBILITY",
-                "EQUIPMENT_FINDING",
-                "EMERGENCY",
-                "CLASSIFICATION_REFERRAL",
-                "SAFEGUARDING_REFERRAL",
-                "AUTHORITY_CONFLICT",
-                "OTHER"
-              ]
+              "$ref": "#/$defs/ProcedureCaseKind"
             },
             "scope": {
               "$ref": "#/$defs/Scope"
@@ -8287,12 +8130,7 @@
               ]
             },
             "medium": {
-              "enum": [
-                "ORAL",
-                "PAPER",
-                "ELECTRONIC",
-                "UNKNOWN"
-              ]
+              "$ref": "#/$defs/ReceiptMedium"
             },
             "sourceReceiptNumber": {
               "anyOf": [
@@ -9310,14 +9148,7 @@
                       "uniqueItems": true
                     },
                     "channel": {
-                      "enum": [
-                        "OFFICIAL_BOARD",
-                        "OFFICIAL_ELECTRONIC",
-                        "PERSONAL_DELIVERY",
-                        "ORAL",
-                        "POST",
-                        "OTHER"
-                      ]
+                      "$ref": "#/$defs/NoticeChannel"
                     },
                     "fact": {
                       "$ref": "#/$defs/TemporalEvidence"
@@ -9395,14 +9226,7 @@
                       "maxItems": 1000
                     },
                     "channel": {
-                      "enum": [
-                        "OFFICIAL_BOARD",
-                        "OFFICIAL_ELECTRONIC",
-                        "PERSONAL_DELIVERY",
-                        "ORAL",
-                        "POST",
-                        "OTHER"
-                      ]
+                      "$ref": "#/$defs/NoticeChannel"
                     },
                     "fact": {
                       "$ref": "#/$defs/TemporalEvidence"
@@ -9411,11 +9235,7 @@
                       "$ref": "#/$defs/Digest"
                     },
                     "purpose": {
-                      "enum": [
-                        "INFORMATION",
-                        "DECISION_SERVICE",
-                        "OFFICIAL_POSTING"
-                      ]
+                      "$ref": "#/$defs/NoticePurpose"
                     },
                     "legalTriggerPolicyId": {
                       "anyOf": [
@@ -9428,11 +9248,7 @@
                       ]
                     },
                     "publicationPurpose": {
-                      "enum": [
-                        "PRELIMINARY_RESULTS",
-                        "FINAL_RESULTS",
-                        "FINALS_DECLARATION"
-                      ]
+                      "$ref": "#/$defs/OfficialPublicationPurpose"
                     }
                   },
                   "required": [
@@ -9488,14 +9304,7 @@
                       "maxItems": 1000
                     },
                     "channel": {
-                      "enum": [
-                        "OFFICIAL_BOARD",
-                        "OFFICIAL_ELECTRONIC",
-                        "PERSONAL_DELIVERY",
-                        "ORAL",
-                        "POST",
-                        "OTHER"
-                      ]
+                      "$ref": "#/$defs/NoticeChannel"
                     },
                     "fact": {
                       "$ref": "#/$defs/TemporalEvidence"
@@ -9763,12 +9572,7 @@
               ]
             },
             "medium": {
-              "enum": [
-                "ORAL",
-                "PAPER",
-                "ELECTRONIC",
-                "UNKNOWN"
-              ]
+              "$ref": "#/$defs/ReceiptMedium"
             },
             "sourceReceiptNumber": {
               "anyOf": [
@@ -10027,13 +9831,7 @@
               "$ref": "#/$defs/Id"
             },
             "kind": {
-              "enum": [
-                "LIABILITY",
-                "PAID",
-                "REFUNDED",
-                "RETAINED",
-                "WAIVED_BY_VERIFIED_RULE"
-              ]
+              "$ref": "#/$defs/FeeMovementKind"
             },
             "currency": {
               "type": "string",
@@ -11107,13 +10905,7 @@
               "$ref": "#/$defs/Counter"
             },
             "resolution": {
-              "enum": [
-                "RESOLVE",
-                "REFER",
-                "CANCEL",
-                "ABANDON",
-                "MANUAL_RECONCILIATION"
-              ]
+              "$ref": "#/$defs/BlockingResolution"
             },
             "authorityDecisionId": {
               "anyOf": [
@@ -11352,11 +11144,7 @@
               "$ref": "#/$defs/Digest"
             },
             "originKind": {
-              "enum": [
-                "PAPER",
-                "MANUAL_TRANSCRIPTION",
-                "OFFLINE_MEDIA"
-              ]
+              "$ref": "#/$defs/ManualEvidenceOrigin"
             },
             "evidenceRefs": {
               "type": "array",
@@ -12330,23 +12118,12 @@
           "$ref": "#/$defs/Id"
         },
         "purpose": {
-          "enum": [
-            "INFORMATION",
-            "DECISION_SERVICE",
-            "OFFICIAL_POSTING"
-          ]
+          "$ref": "#/$defs/NoticePurpose"
         },
         "allowedChannels": {
           "type": "array",
           "items": {
-            "enum": [
-              "OFFICIAL_BOARD",
-              "OFFICIAL_ELECTRONIC",
-              "PERSONAL_DELIVERY",
-              "ORAL",
-              "POST",
-              "OTHER"
-            ]
+            "$ref": "#/$defs/NoticeChannel"
           },
           "minItems": 1,
           "maxItems": 6,
@@ -12373,11 +12150,7 @@
         "recipientSources": {
           "type": "array",
           "items": {
-            "enum": [
-              "REPORTER",
-              "REPRESENTATIVE",
-              "PARTY_SUBMITTERS"
-            ]
+            "$ref": "#/$defs/CasePartySource"
           },
           "minItems": 1,
           "maxItems": 3,
@@ -13127,11 +12900,7 @@
                   "$ref": "#/$defs/Id"
                 },
                 "choice": {
-                  "enum": [
-                    "YES",
-                    "NO",
-                    "ABSTAIN"
-                  ]
+                  "$ref": "#/$defs/BallotChoice"
                 }
               },
               "required": [
@@ -13222,11 +12991,7 @@
                 "$ref": "#/$defs/Counter"
               },
               "choice": {
-                "enum": [
-                  "YES",
-                  "NO",
-                  "ABSTAIN"
-                ]
+                "$ref": "#/$defs/BallotChoice"
               }
             },
             "required": [
@@ -13701,12 +13466,7 @@
           ]
         },
         "decisionEffectStatus": {
-          "enum": [
-            "PENDING",
-            "PARTIALLY_APPLIED",
-            "APPLIED",
-            "MANUAL_RECONCILIATION_REQUIRED"
-          ]
+          "$ref": "#/$defs/DecisionEffectStatus"
         },
         "canCloseResolved": {
           "type": "boolean"
@@ -14108,11 +13868,7 @@
     "AppealStandingCategories": {
       "type": "array",
       "items": {
-        "enum": [
-          "ATHLETE",
-          "TEAM_REPRESENTATIVE",
-          "OTHER_RULE_AUTHORIZED"
-        ]
+        "$ref": "#/$defs/AppealStandingCategory"
       },
       "minItems": 1,
       "maxItems": 8
@@ -14608,23 +14364,7 @@
           "$ref": "#/$defs/Scope"
         },
         "caseKind": {
-          "enum": [
-            "SCORE_PROTEST",
-            "EST_COMPLAINT",
-            "FINAL_EST_COMPLAINT",
-            "GENERAL_PROTEST",
-            "APPEAL",
-            "RECONSIDERATION",
-            "UNPROVIDED_MATTER",
-            "SCHEDULE_VARIATION",
-            "ELIGIBILITY",
-            "EQUIPMENT_FINDING",
-            "EMERGENCY",
-            "CLASSIFICATION_REFERRAL",
-            "SAFEGUARDING_REFERRAL",
-            "AUTHORITY_CONFLICT",
-            "OTHER"
-          ]
+          "$ref": "#/$defs/ProcedureCaseKind"
         },
         "currency": {
           "type": "string",
@@ -14671,13 +14411,7 @@
           "$ref": "#/$defs/Id"
         },
         "kind": {
-          "enum": [
-            "LIABILITY",
-            "PAID",
-            "REFUNDED",
-            "RETAINED",
-            "WAIVED_BY_VERIFIED_RULE"
-          ]
+          "$ref": "#/$defs/FeeMovementKind"
         },
         "currency": {
           "type": "string",
@@ -15006,11 +14740,7 @@
           "$ref": "#/$defs/Digest"
         },
         "purpose": {
-          "enum": [
-            "INFORMATION",
-            "DECISION_SERVICE",
-            "OFFICIAL_POSTING"
-          ]
+          "$ref": "#/$defs/NoticePurpose"
         }
       },
       "required": [
@@ -15081,22 +14811,10 @@
           "$ref": "#/$defs/Digest"
         },
         "lifecycle": {
-          "enum": [
-            "OPEN",
-            "ROUTED",
-            "DELIBERATING",
-            "DECIDED",
-            "REFERRED",
-            "CLOSED"
-          ]
+          "$ref": "#/$defs/CaseLifecycle"
         },
         "admissibility": {
-          "enum": [
-            "UNDECIDED",
-            "ADMISSIBLE",
-            "INADMISSIBLE",
-            "WITHDRAWAL_RECORDED"
-          ]
+          "$ref": "#/$defs/CaseAdmissibility"
         },
         "appealedDecisionId": {
           "anyOf": [
@@ -15448,12 +15166,7 @@
           "$ref": "#/$defs/Timestamp"
         },
         "medium": {
-          "enum": [
-            "ORAL",
-            "PAPER",
-            "ELECTRONIC",
-            "UNKNOWN"
-          ]
+          "$ref": "#/$defs/ReceiptMedium"
         },
         "sourceReceiptNumber": {
           "anyOf": [
@@ -15992,11 +15705,7 @@
           "maxLength": 120
         },
         "source": {
-          "enum": [
-            "LOCAL",
-            "VENUE",
-            "PAPER"
-          ]
+          "$ref": "#/$defs/ReceivingDeskSource"
         }
       },
       "required": [
@@ -16154,11 +15863,7 @@
           "maxLength": 120
         },
         "source": {
-          "enum": [
-            "LOCAL",
-            "VENUE",
-            "PAPER"
-          ]
+          "$ref": "#/$defs/ReceivingDeskSource"
         },
         "through": {
           "anyOf": [
@@ -16312,11 +16017,7 @@
                 "maxLength": 120
               },
               "source": {
-                "enum": [
-                  "LOCAL",
-                  "VENUE",
-                  "PAPER"
-                ]
+                "$ref": "#/$defs/ReceivingDeskSource"
               },
               "through": {
                 "anyOf": [
@@ -16937,11 +16638,7 @@
           "$ref": "#/$defs/Interpretation"
         },
         "originKind": {
-          "enum": [
-            "PAPER",
-            "MANUAL_TRANSCRIPTION",
-            "OFFLINE_MEDIA"
-          ]
+          "$ref": "#/$defs/ManualEvidenceOrigin"
         },
         "equivalenceReview": {
           "type": "object",
@@ -18602,11 +18299,7 @@
           ]
         },
         "disposition": {
-          "enum": [
-            "APPROVE_PROSPECTIVE_CHANGE",
-            "DENY_CHANGE",
-            "RETURN_FOR_REVIEW"
-          ]
+          "$ref": "#/$defs/RosterChangeDisposition"
         },
         "recordedAt": {
           "$ref": "#/$defs/Timestamp"
@@ -18681,11 +18374,7 @@
           "$ref": "#/$defs/Digest"
         },
         "method": {
-          "enum": [
-            "DEVICE_REPORTED",
-            "NATIVE_VERIFIED",
-            "MANUAL_ADJUDICATED"
-          ]
+          "$ref": "#/$defs/ScoreAuthority"
         },
         "profileDigest": {
           "$ref": "#/$defs/Digest"
@@ -19633,6 +19322,168 @@
         "original"
       ],
       "additionalProperties": false
+    },
+    "CaptureClosureBasis": {
+      "enum": [
+        "DEVICE_SEAL",
+        "CAPTURE_BOUNDARY",
+        "RECONCILED_EXPORT",
+        "OPERATOR_ATTESTATION"
+      ]
+    },
+    "ScoreScale": {
+      "enum": [
+        "INTEGER",
+        "TENTHS",
+        "HIT_COUNT"
+      ]
+    },
+    "PolicyActivation": {
+      "enum": [
+        "UNVERIFIED",
+        "VERIFIED_FOR_EVENT",
+        "TEST_ONLY"
+      ]
+    },
+    "CasePartySource": {
+      "enum": [
+        "REPORTER",
+        "REPRESENTATIVE",
+        "PARTY_SUBMITTERS"
+      ]
+    },
+    "CaseLifecycle": {
+      "enum": [
+        "OPEN",
+        "ROUTED",
+        "DELIBERATING",
+        "DECIDED",
+        "REFERRED",
+        "CLOSED"
+      ]
+    },
+    "CaseAdmissibility": {
+      "enum": [
+        "UNDECIDED",
+        "ADMISSIBLE",
+        "INADMISSIBLE",
+        "WITHDRAWAL_RECORDED"
+      ]
+    },
+    "ReceiptMedium": {
+      "enum": [
+        "ORAL",
+        "PAPER",
+        "ELECTRONIC",
+        "UNKNOWN"
+      ]
+    },
+    "BallotChoice": {
+      "enum": [
+        "YES",
+        "NO",
+        "ABSTAIN"
+      ]
+    },
+    "AppealStandingCategory": {
+      "enum": [
+        "ATHLETE",
+        "TEAM_REPRESENTATIVE",
+        "OTHER_RULE_AUTHORIZED"
+      ]
+    },
+    "RosterChangeDisposition": {
+      "enum": [
+        "APPROVE_PROSPECTIVE_CHANGE",
+        "DENY_CHANGE",
+        "RETURN_FOR_REVIEW"
+      ]
+    },
+    "DecisionEffectStatus": {
+      "enum": [
+        "PENDING",
+        "PARTIALLY_APPLIED",
+        "APPLIED",
+        "MANUAL_RECONCILIATION_REQUIRED"
+      ]
+    },
+    "NoticeChannel": {
+      "enum": [
+        "OFFICIAL_BOARD",
+        "OFFICIAL_ELECTRONIC",
+        "PERSONAL_DELIVERY",
+        "ORAL",
+        "POST",
+        "OTHER"
+      ]
+    },
+    "NoticePurpose": {
+      "enum": [
+        "INFORMATION",
+        "DECISION_SERVICE",
+        "OFFICIAL_POSTING"
+      ]
+    },
+    "OfficialPublicationPurpose": {
+      "enum": [
+        "PRELIMINARY_RESULTS",
+        "FINAL_RESULTS",
+        "FINALS_DECLARATION"
+      ]
+    },
+    "DeadlineBoundary": {
+      "enum": [
+        "INCLUSIVE",
+        "EXCLUSIVE",
+        "OFFICIAL_REVIEW"
+      ]
+    },
+    "BlockingResolution": {
+      "enum": [
+        "RESOLVE",
+        "REFER",
+        "CANCEL",
+        "ABANDON",
+        "MANUAL_RECONCILIATION"
+      ]
+    },
+    "RuleJurisdiction": {
+      "enum": [
+        "ISSF",
+        "JRSF",
+        "WSPS",
+        "LOCAL_NON_OFFICIAL"
+      ]
+    },
+    "ScoreAuthority": {
+      "enum": [
+        "DEVICE_REPORTED",
+        "NATIVE_VERIFIED",
+        "MANUAL_ADJUDICATED"
+      ]
+    },
+    "FeeMovementKind": {
+      "enum": [
+        "LIABILITY",
+        "PAID",
+        "REFUNDED",
+        "RETAINED",
+        "WAIVED_BY_VERIFIED_RULE"
+      ]
+    },
+    "ManualEvidenceOrigin": {
+      "enum": [
+        "PAPER",
+        "MANUAL_TRANSCRIPTION",
+        "OFFLINE_MEDIA"
+      ]
+    },
+    "ReceivingDeskSource": {
+      "enum": [
+        "LOCAL",
+        "VENUE",
+        "PAPER"
+      ]
     }
   }
 }
