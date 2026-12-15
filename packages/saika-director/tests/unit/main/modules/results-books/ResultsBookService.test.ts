@@ -1270,6 +1270,554 @@ describe('ResultsBookService', () => {
       'Event 10m Air Rifle Women result projection is unavailable: Official result has current publication blockers: Irregular shot case is unresolved',
     );
   });
+
+  it('refuses a second active appointment in a role and revoking an appointment that is not active', async () => {
+    const { service } = setup();
+    const delegate = (await appointCertifiers(service)).officials.find(
+      (official) => official.role === 'TECHNICAL_DELEGATE',
+    )!;
+    const appointment = {
+      championshipId: CHAMPIONSHIP_ID,
+      role: 'TECHNICAL_DELEGATE' as const,
+      officialName: ' TD A ',
+      statement: 'Second appointment list',
+      recordedBy: 'Organizing Committee',
+    };
+    await expect(service.appointOfficial(appointment)).rejects.toThrow(
+      'This official already has an active appointment in that role',
+    );
+    await expect(service.appointOfficial({ ...appointment, officialName: ' ' })).rejects.toThrow(
+      'officialName is required',
+    );
+    const revocation = {
+      championshipId: CHAMPIONSHIP_ID,
+      appointmentId: delegate.appointmentId,
+      statement: 'Reassigned',
+      recordedBy: 'Organizing Committee',
+    };
+    expect((await service.revokeOfficial(revocation)).officials.map((official) => official.role)).toEqual([
+      'RTS_JURY_CHAIR',
+    ]);
+    await expect(service.revokeOfficial(revocation)).rejects.toThrow('The selected official appointment is not active');
+    await expect(service.appointOfficial({ ...appointment, officialName: 'TD A', statement: ' ' })).rejects.toThrow(
+      'statement is required',
+    );
+    expect((await service.appointOfficial({ ...appointment, officialName: 'TD A' })).officials).toMatchObject([
+      { role: 'RTS_JURY_CHAIR', officialName: 'RTS Chair A' },
+      { role: 'TECHNICAL_DELEGATE', officialName: 'TD A', organization: null, officialActorId: null },
+    ]);
+  });
+
+  it('refuses record claims and entries outside the published results, the appointment and the reference', async () => {
+    const { service } = setup();
+    const { officials } = await appointCertifiers(service);
+    const delegate = officials.find((official) => official.role === 'TECHNICAL_DELEGATE')!;
+    const chair = officials.find((official) => official.role === 'RTS_JURY_CHAIR')!;
+    const claimInput = {
+      championshipId: CHAMPIONSHIP_ID,
+      resultId: RESULT_ID,
+      resultScope: 'QUALIFICATION' as const,
+      code: 'QWR' as const,
+      resultBasis: 'QUALIFICATION_OR_ELIMINATION' as const,
+      benchmarkScoreX10: 6323,
+      olympicGamesConfirmed: false,
+      claimedBy: 'RTS Officer A',
+      achievedAt: '2026-09-02T05:30:00.000Z',
+    };
+    await expect(service.createRecordClaim({ ...claimInput, resultId: crypto.randomUUID() })).rejects.toThrow(
+      'The selected result is not an officially published result for this championship',
+    );
+    await expect(service.createRecordClaim({ ...claimInput, achievedAt: 'not a date' })).rejects.toThrow(
+      'achievedAt must be valid',
+    );
+    const claim = (await service.createRecordClaim(claimInput)).recordClaims[0]!;
+    expect(claim).toMatchObject({
+      ruleReference: 'ISSF 3.10.2.3, 6.14.9.3, 6.14.9.4, Annex R',
+      createdAt: '2026-09-02T07:00:00.000Z',
+      status: 'DRAFT',
+      sourceCurrent: true,
+    });
+    const entry = {
+      championshipId: CHAMPIONSHIP_ID,
+      claimId: claim.id,
+      type: 'TD_CONFIRMED' as const,
+      statement: 'Checked',
+      officialName: delegate.officialName,
+      appointmentId: delegate.appointmentId,
+    };
+    await expect(service.appendRecordClaimEntry({ ...entry, claimId: crypto.randomUUID() })).rejects.toThrow(
+      'Record claim not found',
+    );
+    await expect(service.appendRecordClaimEntry({ ...entry, championshipId: crypto.randomUUID() })).rejects.toThrow(
+      'Record claim not found',
+    );
+    await expect(service.appendRecordClaimEntry({ ...entry, type: 'SUBMITTED' })).rejects.toThrow(
+      'TD confirmation is required before submission',
+    );
+    await expect(service.appendRecordClaimEntry({ ...entry, appointmentId: chair.appointmentId })).rejects.toThrow(
+      'An active Technical Delegate appointment must confirm the record report',
+    );
+    await expect(service.appendRecordClaimEntry({ ...entry, officialName: 'TD B' })).rejects.toThrow(
+      'The confirming name must match the selected Technical Delegate appointment',
+    );
+    await service.appendRecordClaimEntry({ ...entry, officialName: ` ${delegate.officialName} ` });
+    const submission = { ...entry, type: 'SUBMITTED' as const, officialName: 'Secretary', appointmentId: undefined };
+    await service.appendRecordClaimEntry(submission);
+    await expect(
+      service.appendRecordClaimEntry({ ...submission, type: 'TECHNICAL_COMMITTEE_VERIFIED', reference: ' ' }),
+    ).rejects.toThrow('ISSF Technical Committee verification requires a reference');
+    expect(
+      (await service.appendRecordClaimEntry({ ...submission, type: 'REJECTED', reference: ' TC-1 ' })).recordClaims[0],
+    ).toMatchObject({
+      status: 'REJECTED',
+      entries: [
+        { type: 'TD_CONFIRMED', officialName: 'TD A', appointmentId: delegate.appointmentId, reference: null },
+        { type: 'SUBMITTED', officialName: 'Secretary', appointmentId: null, reference: null },
+        { type: 'REJECTED', reference: 'TC-1', recordedAt: '2026-09-02T07:00:00.000Z' },
+      ],
+    });
+  });
+
+  it('refuses signatures, PDF proofs and certification that do not follow the edition', async () => {
+    const { service, documentExporter, snapshotState, repository } = setup();
+    const unappointed = (await service.generateBook(CHAMPIONSHIP_ID, 'Recorder')).books[0]!;
+    const { officials } = await appointCertifiers(service);
+    const book = (await service.generateBook(CHAMPIONSHIP_ID, 'Recorder')).books[1]!;
+    const input = { championshipId: CHAMPIONSHIP_ID, bookId: book.id, officialName: 'Chair', statement: 'Certified' };
+    const sign = (appointmentId: string, bookId = book.id) =>
+      service.signBook({ championshipId: CHAMPIONSHIP_ID, bookId, appointmentId, statement: 'Checked' });
+    const [delegate, chair] = book.requiredSigners;
+    expect(book.requiredSigners).toEqual(
+      officials.map(({ appointmentId, role, officialName }) => ({
+        appointmentId,
+        role,
+        officialName,
+        officialActorId: null,
+      })),
+    );
+    await expect(service.prepareBookPdf({ ...input, bookId: unappointed.id })).rejects.toThrow(
+      'Resolve Results Book findings: No active Technical Delegate is appointed; No active Jury Chairman is appointed',
+    );
+    await expect(sign(delegate!.appointmentId, crypto.randomUUID())).rejects.toThrow('Results Book not found');
+    await expect(sign(crypto.randomUUID())).rejects.toThrow(
+      'This appointment is not an authorized signer for this Results Book version',
+    );
+    await sign(delegate!.appointmentId);
+    await expect(sign(delegate!.appointmentId)).rejects.toThrow(
+      'This official already signed this Results Book version',
+    );
+    await expect(service.prepareBookPdf(input)).rejects.toThrow('Missing certification signatures: RTS Chair A');
+    await sign(chair!.appointmentId);
+    const claim = (
+      await service.createRecordClaim({
+        championshipId: CHAMPIONSHIP_ID,
+        resultId: RESULT_ID,
+        resultScope: 'QUALIFICATION',
+        code: 'QWR',
+        resultBasis: 'QUALIFICATION_OR_ELIMINATION',
+        benchmarkScoreX10: 6323,
+        olympicGamesConfirmed: false,
+        claimedBy: 'RTS Officer A',
+        achievedAt: '2026-09-02T05:30:00.000Z',
+      })
+    ).recordClaims[0]!;
+    await expect(service.prepareBookPdf(input)).rejects.toThrow(
+      'Resolve all open record claims before certifying the Results Book',
+    );
+    await service.appendRecordClaimEntry({
+      championshipId: CHAMPIONSHIP_ID,
+      claimId: claim.id,
+      type: 'VOID',
+      statement: 'Withdrawn by the claimant',
+      officialName: 'RTS Officer A',
+    });
+    snapshotState.publicationIssues = ['Protest pending'];
+    await expect(service.prepareBookPdf(input)).rejects.toThrow(
+      'Resolve current Results Book findings: Event 10m Air Rifle Women result projection is unavailable: Official result has current publication blockers: Protest pending',
+    );
+    snapshotState.publicationIssues = [];
+    documentExporter.savePdf.mockResolvedValueOnce({
+      status: 'COMPLETED',
+      path: 'review.pdf',
+      fileName: 'review.pdf',
+      sizeBytes: 1,
+      sha256: '0'.repeat(64),
+    });
+    await expect(service.prepareBookPdf(input)).rejects.toThrow('Saved PDF differs from the proof');
+    expect(repository.findBookSummaries(CHAMPIONSHIP_ID)[1]!.exports).toMatchObject([
+      { format: 'PDF', purpose: 'REVIEW', status: 'FAILED', sha256: null },
+    ]);
+    await expect(service.prepareBookPdf({ ...input, statement: 'Another statement' })).rejects.toThrow(
+      'This edition already has a different PDF proof. Review that proof or generate a new edition.',
+    );
+    await certify(service, input);
+    await expect(sign(chair!.appointmentId)).rejects.toThrow('A certified Results Book cannot receive more signatures');
+    await expect(service.prepareBookPdf(input)).rejects.toThrow('This Results Book is already certified');
+    const revised = (await service.generateBook(CHAMPIONSHIP_ID, 'Recorder')).books[2]!;
+    await service.revokeOfficial({
+      championshipId: CHAMPIONSHIP_ID,
+      appointmentId: chair!.appointmentId,
+      statement: 'Reassigned',
+      recordedBy: 'Administrator',
+    });
+    await expect(sign(chair!.appointmentId, revised.id)).rejects.toThrow(
+      'The selected signer appointment is no longer active; generate a revised Results Book',
+    );
+    await expect(service.exportBook(crypto.randomUUID())).rejects.toThrow('Results Book not found');
+  });
+
+  it('refuses award records that do not follow the certified edition and its presentation', async () => {
+    const { service } = setup();
+    await appointCertifiers(service);
+    const publish = async () => {
+      const book = (await service.generateBook(CHAMPIONSHIP_ID, 'Registrar')).books.at(-1)!;
+      for (const signer of book.requiredSigners)
+        await service.signBook({
+          championshipId: CHAMPIONSHIP_ID,
+          bookId: book.id,
+          appointmentId: signer.appointmentId,
+          statement: 'Reviewed',
+        });
+      await certify(service, {
+        championshipId: CHAMPIONSHIP_ID,
+        bookId: book.id,
+        officialName: 'Chair',
+        statement: 'Ok',
+      });
+      return book;
+    };
+    const draft = (await service.generateBook(CHAMPIONSHIP_ID, 'Registrar')).books[0]!;
+    const actor = { id: crypto.randomUUID(), name: 'Awards clerk' };
+    const presented = {
+      championshipId: CHAMPIONSHIP_ID,
+      bookId: draft.id,
+      occurredAt: '2026-09-02T06:00:00.000Z',
+      reference: 'Presentation register 1',
+      id: crypto.randomUUID(),
+      action: { kind: 'PRESENTED' as const, recipient: 'Aiko Sato', award: 'Gold medal', sourceResultId: RESULT_ID },
+    };
+    await expect(service.recordAward({ ...presented, bookId: crypto.randomUUID() }, actor)).rejects.toThrow(
+      'Results Book not found',
+    );
+    await expect(service.recordAward({ ...presented, occurredAt: 'not a date' }, actor)).rejects.toThrow(
+      'Award event time must be valid',
+    );
+    await expect(service.recordAward({ ...presented, occurredAt: '2026-09-02T07:00:01.000Z' }, actor)).rejects.toThrow(
+      'Record the award event after it occurred',
+    );
+    await expect(service.recordAward(presented, null)).rejects.toThrow('Recorder name is required');
+    await expect(service.recordAward(presented, actor)).rejects.toThrow('A certified original edition is required');
+    const first = await publish();
+    const recorded = await service.recordAward({ ...presented, bookId: first.id, recordedBy: 'Screen label' }, null);
+    expect(recorded.books[1]!.awards).toEqual([
+      {
+        id: presented.id,
+        action: presented.action,
+        reference: presented.reference,
+        occurredAt: presented.occurredAt,
+        recordedAt: '2026-09-02T07:00:00.000Z',
+        recorderActorId: null,
+        recordedBy: 'Screen label',
+      },
+    ]);
+    await expect(service.recordAward(presented, actor)).rejects.toThrow('This award record ID has different evidence');
+    await expect(service.recordAward({ ...presented, bookId: first.id }, actor)).rejects.toThrow(
+      'This award record ID has different evidence',
+    );
+    const follow = {
+      ...presented,
+      bookId: first.id,
+      id: crypto.randomUUID(),
+      occurredAt: '2026-09-02T05:59:59.000Z',
+      reference: 'Awards committee minute 2',
+      action: {
+        kind: 'FOLLOW_UP' as const,
+        presentationId: presented.id,
+        revisedBookId: crypto.randomUUID(),
+        disposition: 'Certificate replaced',
+      },
+    };
+    await expect(service.recordAward(follow, actor)).rejects.toThrow('The follow-up predates the presentation');
+    await expect(service.recordAward({ ...follow, occurredAt: '2026-09-02T06:30:00.000Z' }, actor)).rejects.toThrow(
+      'Select a later certified edition in effect by the time of the follow-up',
+    );
+    const revised = await publish();
+    const inEffect = { ...follow, action: { ...follow.action, revisedBookId: revised.id } };
+    await expect(service.recordAward({ ...inEffect, occurredAt: '2026-09-02T06:30:00.000Z' }, actor)).rejects.toThrow(
+      'Select a later certified edition in effect by the time of the follow-up',
+    );
+    await expect(
+      service.recordAward({ ...inEffect, bookId: revised.id, occurredAt: '2026-09-02T07:00:00.000Z' }, actor),
+    ).rejects.toThrow('Select a presentation recorded on this edition');
+    await service.recordAward({ ...inEffect, occurredAt: '2026-09-02T07:00:00.000Z' }, actor);
+    await expect(
+      service.recordAward(
+        {
+          ...inEffect,
+          id: crypto.randomUUID(),
+          occurredAt: '2026-09-02T07:00:00.000Z',
+          action: { ...inEffect.action, presentationId: inEffect.id },
+        },
+        actor,
+      ),
+    ).rejects.toThrow('Select a presentation recorded on this edition');
+  });
+
+  it('refuses transfer events that do not follow the saved export and its dispatch', async () => {
+    const { service, repository } = setup();
+    await appointCertifiers(service);
+    const publish = async () => {
+      const book = (await service.generateBook(CHAMPIONSHIP_ID, 'Registrar')).books.at(-1)!;
+      for (const signer of book.requiredSigners)
+        await service.signBook({
+          championshipId: CHAMPIONSHIP_ID,
+          bookId: book.id,
+          appointmentId: signer.appointmentId,
+          statement: 'Reviewed',
+        });
+      await certify(service, {
+        championshipId: CHAMPIONSHIP_ID,
+        bookId: book.id,
+        officialName: 'Chair',
+        statement: 'Ok',
+      });
+      return book;
+    };
+    const book = await publish();
+    await service.exportBook(book.id, 'JSON');
+    await service.exportBook(book.id, 'JSON');
+    const [second, first] = repository
+      .findBookSummaries(CHAMPIONSHIP_ID)[0]!
+      .exports.filter((attempt) => attempt.purpose === 'DISTRIBUTION');
+    const actor = { id: crypto.randomUUID(), name: 'Office clerk' };
+    const transferId = crypto.randomUUID();
+    const dispatch = {
+      championshipId: CHAMPIONSHIP_ID,
+      bookId: book.id,
+      exportId: first!.id,
+      transferId,
+      id: transferId,
+      event: 'DISPATCHED' as const,
+      recipientSystem: 'Regional records archive',
+      reference: 'Outgoing register 1',
+      sha256: first!.sha256!,
+      occurredAt: '2026-09-02T07:00:00.000Z',
+    };
+    await expect(service.recordTransferEvent({ ...dispatch, bookId: crypto.randomUUID() }, actor)).rejects.toThrow(
+      'Results Book not found',
+    );
+    await expect(service.recordTransferEvent({ ...dispatch, occurredAt: 'x' }, actor)).rejects.toThrow(
+      'Transfer event time must be valid',
+    );
+    await expect(
+      service.recordTransferEvent({ ...dispatch, occurredAt: '2026-09-02T07:00:01.000Z' }, actor),
+    ).rejects.toThrow('Record the transfer event after it occurred');
+    await expect(service.recordTransferEvent({ ...dispatch, reference: ' ' }, actor)).rejects.toThrow(
+      'Transfer evidence reference is required',
+    );
+    await expect(service.recordTransferEvent({ ...dispatch, recipientSystem: ' ' }, actor)).rejects.toThrow(
+      'Recipient system is required',
+    );
+    await expect(service.recordTransferEvent(dispatch, null)).rejects.toThrow('Recorder name is required');
+    await expect(service.recordTransferEvent({ ...dispatch, exportId: crypto.randomUUID() }, actor)).rejects.toThrow(
+      'A saved distribution export with the matching digest is required',
+    );
+    await expect(service.recordTransferEvent({ ...dispatch, id: crypto.randomUUID() }, actor)).rejects.toThrow(
+      'Record a dispatch of the current saved edition with its transfer ID',
+    );
+    await expect(
+      service.recordTransferEvent({ ...dispatch, occurredAt: '2026-09-02T06:59:59.000Z' }, actor),
+    ).rejects.toThrow('Record a dispatch of the current saved edition with its transfer ID');
+    await service.recordTransferEvent({ ...dispatch, reference: ' Outgoing register 1 ' }, actor);
+    const receipt = { ...dispatch, id: crypto.randomUUID(), event: 'RECEIVED' as const, reference: 'Receipt 1' };
+    await expect(
+      service.recordTransferEvent({ ...receipt, occurredAt: '2026-09-02T06:59:59.000Z' }, actor),
+    ).rejects.toThrow('The event predates the dispatch');
+    await expect(service.recordTransferEvent({ ...receipt, exportId: second!.id }, actor)).rejects.toThrow(
+      'The export or recipient differs from the dispatch',
+    );
+    await expect(service.recordTransferEvent({ ...receipt, transferId: crypto.randomUUID() }, actor)).rejects.toThrow(
+      'Record the dispatch first',
+    );
+    await expect(service.recordTransferEvent({ ...receipt, transferId: receipt.id }, actor)).rejects.toThrow(
+      'Record the dispatch first',
+    );
+    await expect(service.recordTransferEvent({ ...dispatch, recordedBy: 'Other' }, null)).rejects.toThrow(
+      'This transfer event ID has different evidence',
+    );
+    await service.recordTransferEvent(receipt, actor);
+    await publish();
+    const superseded = { ...dispatch, transferId: crypto.randomUUID() };
+    await expect(service.recordTransferEvent({ ...superseded, id: superseded.transferId }, actor)).rejects.toThrow(
+      'Record a dispatch of the current saved edition with its transfer ID',
+    );
+    const workspace = await service.recordTransferEvent(
+      { ...receipt, id: crypto.randomUUID(), event: 'CORRECTION_SENT', reference: 'Notice 1' },
+      actor,
+    );
+    expect(workspace.books[0]!.exports.find((attempt) => attempt.id === first!.id)!.transferEvents).toMatchObject([
+      { event: 'DISPATCHED', reference: 'Outgoing register 1', publicationStatus: 'CURRENT', statusRevision: '1' },
+      { event: 'RECEIVED', recorderActorId: actor.id, recordedBy: actor.name, headPublicationId: book.id },
+      { event: 'CORRECTION_SENT', publicationStatus: 'SUPERSEDED', statusRevision: '2' },
+    ]);
+  });
+
+  it('compares a presented result with each kind of later edition and lists the related cases', async () => {
+    const { service, repository } = setup();
+    await appointCertifiers(service);
+    const book = (await service.generateBook(CHAMPIONSHIP_ID, 'Registrar')).books[0]!;
+    for (const signer of book.requiredSigners)
+      await service.signBook({
+        championshipId: CHAMPIONSHIP_ID,
+        bookId: book.id,
+        appointmentId: signer.appointmentId,
+        statement: 'Reviewed',
+      });
+    await certify(service, {
+      championshipId: CHAMPIONSHIP_ID,
+      bookId: book.id,
+      officialName: 'Chair',
+      statement: 'Ok',
+    });
+    const presentationId = crypto.randomUUID();
+    await service.recordAward(
+      {
+        championshipId: CHAMPIONSHIP_ID,
+        bookId: book.id,
+        id: presentationId,
+        occurredAt: '2026-09-02T07:00:00.000Z',
+        reference: 'Presentation register 1',
+        action: { kind: 'PRESENTED', recipient: 'Aiko Sato', award: 'Gold medal', sourceResultId: RESULT_ID },
+      },
+      { id: crypto.randomUUID(), name: 'Awards clerk' },
+    );
+    const content = JSON.parse(repository.findBookById(book.id)!.contentJson);
+    const edition = (
+      change: (event: { snapshotRevision: string; results: Array<Record<string, unknown>> }) => void,
+    ) => {
+      const revised = structuredClone(content);
+      change(revised.finalResults[0]);
+      const id = crypto.randomUUID();
+      repository.reserveBook(id, CHAMPIONSHIP_ID, 'Registrar', new Date('2026-09-02T07:00:00.000Z'));
+      repository.appendBook({
+        id,
+        sourceHash: 'd'.repeat(64),
+        contentJson: JSON.stringify(revised),
+        findings: [],
+        requiredSigners: [],
+      });
+      return service.reviewAward({
+        championshipId: CHAMPIONSHIP_ID,
+        bookId: book.id,
+        revisedBookId: id,
+        presentationId,
+      });
+    };
+    const otherResultId = '88888888-8888-4888-8888-888888888888';
+    const unchanged = edition(() => undefined);
+    const rowDigest = createHash('sha256').update(JSON.stringify(content.finalResults[0].results[0])).digest('hex');
+    expect(unchanged).toEqual({
+      presentationId,
+      originalEdition: { bookId: book.id, version: 1, sourceHash: book.sourceHash, certified: true },
+      revisedEdition: { bookId: expect.any(String), version: 2, sourceHash: 'd'.repeat(64), certified: false },
+      state: 'RESULT_UNCHANGED',
+      original: {
+        eventId: EVENT_ID,
+        scope: 'QUALIFICATION',
+        snapshotRevision: SNAPSHOT_REVISION,
+        participantId: PARTICIPANT_ID,
+        resultId: RESULT_ID,
+        subjectKind: 'INDIVIDUAL',
+        name: 'Aiko Sato',
+        rank: 1,
+        totalScore: 632.4,
+        classificationCode: null,
+        entryStatus: 'COMPETING',
+        rowDigest,
+      },
+      revised: [expect.objectContaining({ resultId: RESULT_ID, rowDigest })],
+      corrections: [],
+      rosterRequests: [],
+    });
+    expect(edition((event) => (event.snapshotRevision = 'c'.repeat(64))).state).toBe('RESULT_SOURCE_CHANGED');
+    expect(edition((event) => (event.results[0]!.resultId = otherResultId)).state).toBe('RESULT_REPLACED');
+    expect(edition((event) => (event.results = [])).state).toBe('RESULT_MISSING');
+    const ambiguous = edition((event) => event.results.push({ ...event.results[0], resultId: otherResultId }));
+    expect(ambiguous.state).toBe('RESULT_AMBIGUOUS');
+    expect(ambiguous.revised.map((row) => row.resultId)).toEqual([RESULT_ID, otherResultId]);
+    const insertCorrection = database!.prepare(
+      `INSERT INTO score_corrections (id, event_id, participant_id, relay_number, result_scope, snapshot_json)
+       VALUES (?, ?, ?, 1, ?, ?)`,
+    );
+    const correction = (id: string, resultId: string, scope = 'QUALIFICATION') =>
+      insertCorrection.run(
+        id,
+        EVENT_ID,
+        PARTICIPANT_ID,
+        scope,
+        JSON.stringify({
+          request: { caseId: `case-${id}`, decisionId: `decision-${id}`, resultId },
+          recordedAt: '2026-09-02T06:30:00.000Z',
+        }),
+      );
+    const [applied, withdrawn, replaced] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+    correction(applied, RESULT_ID);
+    correction(withdrawn, RESULT_ID);
+    correction(replaced, otherResultId);
+    correction(crypto.randomUUID(), crypto.randomUUID());
+    correction(crypto.randomUUID(), RESULT_ID, 'FINAL');
+    database!
+      .prepare('INSERT INTO score_correction_withdrawals (id, application_id, snapshot_json) VALUES (?, ?, ?)')
+      .run(crypto.randomUUID(), withdrawn, '{}');
+    database!.pragma('foreign_keys = OFF');
+    const insertRequest = database!.prepare(
+      'INSERT INTO team_roster_requests (case_id, event_id, team_id, base_revision, payload_json) VALUES (?, ?, ?, ?, ?)',
+    );
+    const request = (caseId: string, teamId: string, filed: string[], proposed: string[], eventId = EVENT_ID) =>
+      insertRequest.run(
+        caseId,
+        eventId,
+        teamId,
+        3,
+        JSON.stringify({
+          request: { expectedDigest: `digest-${caseId}`, receivedAt: '2026-09-02T06:45:00.000Z' },
+          basis: {
+            filed: filed.map((participantId) => ({ participantId })),
+            proposed: proposed.map((participantId) => ({ participantId })),
+          },
+        }),
+      );
+    request('case-listed', 'JPN-A', [PARTICIPANT_ID], []);
+    request('case-proposed', 'JPN-B', [], [PARTICIPANT_ID]);
+    request('case-unrelated', 'JPN-C', [crypto.randomUUID()], []);
+    request('case-other-event', 'JPN-D', [PARTICIPANT_ID], [], crypto.randomUUID());
+    request('case-team', PARTICIPANT_ID, [], []);
+    database!.pragma('foreign_keys = ON');
+    const replacement = edition((event) => (event.results[0]!.resultId = otherResultId));
+    expect(replacement.corrections).toEqual([
+      {
+        applicationId: applied,
+        caseId: `case-${applied}`,
+        decisionId: `decision-${applied}`,
+        recordedAt: '2026-09-02T06:30:00.000Z',
+        withdrawn: false,
+      },
+      expect.objectContaining({ applicationId: withdrawn, withdrawn: true }),
+      expect.objectContaining({ applicationId: replaced, withdrawn: false }),
+    ]);
+    expect(replacement.rosterRequests).toEqual([
+      {
+        caseId: 'case-listed',
+        teamId: 'JPN-A',
+        rosterRevision: 3,
+        rosterDigest: 'digest-case-listed',
+        receivedAt: '2026-09-02T06:45:00.000Z',
+        previouslyListed: true,
+        proposed: false,
+      },
+      expect.objectContaining({ caseId: 'case-proposed', previouslyListed: false, proposed: true }),
+    ]);
+  });
 });
 
 function recordMember(participantId: string, playerName: string, scoreX10: number) {
