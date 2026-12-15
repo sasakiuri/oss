@@ -3,11 +3,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WindowManager } from '@/main/infrastructure/window/WindowManager';
 import { receiptDeskModule } from '@/main/modules/receipt-desk';
-import type { OperatorAccessService } from '@/main/modules/operator-access';
+import {
+  directorOperatorAccess,
+  OperatorAccessService,
+  SqliteOperatorAccessStore,
+} from '@/main/modules/operator-access';
 import { IpcRouter } from '@/main/shared-infra/ipc/IpcRouter';
 import { ballotDeskContract } from '@/shared/ipc/contracts/ballotDesk.contract';
 import { receiptDeskContract } from '@/shared/ipc/contracts/receiptDesk.contract';
-import type { OperatorAccessStatus, OperatorPermission } from '@/shared/ipc/contracts';
+import type { OperatorPermission } from '@/shared/ipc/contracts';
+
+import { migratedDatabase } from '../../../../helpers/database';
 
 const mocks = vi.hoisted(() => ({
   handlers: new Map<string, (event: unknown, payload?: unknown) => Promise<unknown>>(),
@@ -28,36 +34,35 @@ vi.mock('@/main/modules/receipt-desk/BallotDeskClient', () => ({
   BallotDeskClient: { open: mocks.openBallotDesk },
 }));
 
-const expiresAt = '2026-12-15T12:30:00.000Z';
+const password = 'correct horse battery';
+const senderId = 2;
 
-function actor(id: string, permissions: OperatorPermission[]): OperatorAccessStatus {
-  return {
-    enabled: true,
-    setupRequired: false,
-    actor: { id, name: id, permissions, officialRoles: [], disabled: false },
-    expiresAt,
-  };
-}
-
-const signedOut: OperatorAccessStatus = { enabled: true, setupRequired: false, actor: null, expiresAt: null };
-
-function setup(windowId: string | null = 'main') {
-  let status = actor('official', ['OFFICIATE']);
+async function setup(windowId: string | null = 'main') {
+  const database = migratedDatabase();
+  const access = new OperatorAccessService(
+    new SqliteOperatorAccessStore(database),
+    directorOperatorAccess,
+    Date.now,
+    1024,
+  );
+  const account = async (name: string, permissions: OperatorPermission[]) =>
+    access.saveAccount(1, { id: null, name, permissions, officialRoles: [], disabled: false, password });
+  await account('Administrator', ['ADMIN']);
   const windowManager = { findWindowIdByWebContents: () => windowId } as unknown as WindowManager;
-  const operatorAccessService = { status: () => status } as unknown as OperatorAccessService;
   receiptDeskModule.register({
-    ipcRouter: new IpcRouter(),
-    operatorAccessService,
+    ipcRouter: new IpcRouter(access),
+    operatorAccessService: access,
     windowManager,
-    database: {} as never,
+    database,
   });
   const frame = {};
-  const event = { sender: { id: 2, mainFrame: frame }, senderFrame: frame };
+  const event = { sender: { id: senderId, mainFrame: frame }, senderFrame: frame };
   return {
     event,
-    signIn: (value: OperatorAccessStatus) => {
-      status = value;
-    },
+    account,
+    signIn: (name: string) => access.signIn(senderId, name, password),
+    signOut: () => access.signOut(senderId),
+    setEnabled: (enabled: boolean) => access.setEnabled(1, enabled),
     connect: (channel: string, input = event) => mocks.handlers.get(channel)!(input),
   };
 }
@@ -75,13 +80,17 @@ describe('receipt desk access', () => {
 
   it.each(channels)('opens the %s only for the main window frame', async (_name, channel, open) => {
     for (const windowId of ['board-window', null]) {
-      const { connect } = setup(windowId);
+      const { connect, account, signIn } = await setup(windowId);
+      await account('Desk official', ['OFFICIATE']);
+      await signIn('Desk official');
       await expect(connect(channel)).resolves.toMatchObject({
         success: false,
         error: { message: 'Use the Director main window for receipt desk access.' },
       });
     }
-    const { connect, event } = setup();
+    const { connect, event, account, signIn } = await setup();
+    await account('Desk official', ['OFFICIATE']);
+    await signIn('Desk official');
     await expect(connect(channel, { ...event, senderFrame: {} })).resolves.toMatchObject({
       success: false,
       error: { message: 'Use the Director main window for receipt desk access.' },
@@ -92,38 +101,38 @@ describe('receipt desk access', () => {
   it.each(channels)(
     'requires a signed-in officiating operator for the %s, even for reads',
     async (_name, channel, open) => {
-      const { connect, signIn } = setup();
-      const accessControlOff = { ...signedOut, enabled: false };
-      for (const status of [
-        signedOut,
-        accessControlOff,
-        actor('equipment', ['EQUIPMENT']),
-        actor('range', ['OPERATE']),
-      ]) {
-        signIn(status);
-        await expect(connect(channel)).resolves.toMatchObject({
-          success: false,
-          error: { message: 'Sign in with the official account enrolled for this receipt desk.' },
-        });
+      const { connect, account, signIn, signOut, setEnabled } = await setup();
+      await account('Equipment official', ['EQUIPMENT']);
+      await account('Range official', ['OPERATE']);
+      await account('Desk official', ['OFFICIATE']);
+      const refused = { success: false, error: { message: expect.stringContaining('Sign in') } };
+      for (const enabled of [false, true]) {
+        setEnabled(enabled);
+        signOut();
+        await expect(connect(channel)).resolves.toMatchObject(refused);
+        for (const name of ['Equipment official', 'Range official']) {
+          await signIn(name);
+          await expect(connect(channel)).resolves.toMatchObject(refused);
+        }
       }
       expect(open).not.toHaveBeenCalled();
 
-      for (const [id, permissions] of [
-        ['official', ['OFFICIATE']],
-        ['administrator', ['ADMIN']],
-      ] as const) {
-        signIn(actor(id, [...permissions]));
+      for (const name of ['Desk official', 'Administrator']) {
+        await signIn(name);
         open.mockResolvedValueOnce({ status: async () => ({}) });
         await connect(channel);
-        expect(open).toHaveBeenLastCalledWith(expect.stringContaining('/user-data'), id, undefined);
+        expect(open).toHaveBeenLastCalledWith(expect.stringContaining('/user-data'), expect.any(String), undefined);
       }
     },
   );
 
   it.each(channels)('rejects the %s result when the signed-in account changes', async (_name, channel, open) => {
-    const { connect, signIn } = setup();
+    const { connect, account, signIn } = await setup();
+    await account('Desk official', ['OFFICIATE']);
+    await account('Other official', ['OFFICIATE']);
+    await signIn('Desk official');
     open.mockImplementationOnce(async () => {
-      signIn(actor('other official', ['OFFICIATE']));
+      await signIn('Other official');
       return { status: async () => ({}) };
     });
     await expect(connect(channel)).resolves.toMatchObject({

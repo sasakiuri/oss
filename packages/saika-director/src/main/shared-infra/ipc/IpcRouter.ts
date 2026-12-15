@@ -1,4 +1,4 @@
-import type { IpcMainInvokeEvent } from 'electron';
+import type { IpcMainInvokeEvent, WebContents } from 'electron';
 import { z } from 'zod';
 import type { Contract, ProcedureDef, ProcedureMap, InferHandlers, IpcErrorDto } from '@sasakiuri/saika-ipc';
 import { validationIssues } from '@sasakiuri/saika-ipc';
@@ -13,6 +13,19 @@ const logger = Logger.create('IpcRouter');
 /** The Electron invocation a handler receives as its last argument. */
 export function ipcInvokeEvent(event: unknown): IpcMainInvokeEvent {
   return event as IpcMainInvokeEvent;
+}
+
+/** Finds the window an invocation came from. */
+export interface SenderWindowLookup {
+  findWindowIdByWebContents(webContents: WebContents): string | null;
+}
+
+/** The sender of an invocation from the main window's top frame; any other window or frame is refused with `message`. */
+export function mainWindowSender(windows: SenderWindowLookup, event: unknown, message: string): WebContents {
+  const { sender, senderFrame } = ipcInvokeEvent(event);
+  if (windows.findWindowIdByWebContents(sender) !== 'main' || senderFrame !== sender.mainFrame)
+    throw new Error(message);
+  return sender;
 }
 
 /**

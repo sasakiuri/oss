@@ -2,7 +2,7 @@
 import type { UpdaterService } from '@sasakiuri/saika-updater/main';
 import { BrowserWindow, dialog } from 'electron';
 import type { WindowManager } from '@/main/infrastructure/window/WindowManager';
-import { ipcInvokeEvent, type IpcRouter } from '@/main/shared-infra/ipc/IpcRouter';
+import { mainWindowSender, type IpcRouter } from '@/main/shared-infra/ipc/IpcRouter';
 import { updaterContract } from '@/shared/ipc/contracts';
 import { Logger } from '@/shared/logging';
 
@@ -11,10 +11,11 @@ const logger = Logger.create('Updater');
 export function registerUpdater(router: IpcRouter, updater: UpdaterService, windowManager: WindowManager): void {
   let installRequested = false;
   const mainWindow = (event: unknown): BrowserWindow => {
-    const { sender, senderFrame } = ipcInvokeEvent(event);
-    if (windowManager.findWindowIdByWebContents(sender) !== 'main' || senderFrame !== sender.mainFrame) {
-      throw new Error('Application updates are available only from the main window');
-    }
+    const sender = mainWindowSender(
+      windowManager,
+      event,
+      'Application updates are available only from the main window',
+    );
     const window = BrowserWindow.fromWebContents(sender);
     if (!window || window.isDestroyed()) throw new Error('The main window is unavailable');
     return window;

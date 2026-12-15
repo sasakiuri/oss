@@ -114,8 +114,13 @@ Lane and Director list their procedure contracts in `laneBridgeContracts` and
 `directorBridgeContracts`, keyed by `window.electronAPI` namespace. The preload
 bridge and the `ElectronAPI` type are derived from that map; Lane's session
 contract alone is split into `commands` and `queries`. Director's operator
-permission table has one entry per contract namespace, so a contract without a
-permission fails type checking. Both applications build their update procedures
+access table holds the access rule of every procedure: one entry per contract
+namespace with its permission, and by procedure name the operations that need
+another permission, the reads that need sign-in and the commands open while
+signed out. A contract without an entry, or a misspelled procedure name, fails
+type checking. The operator access middleware applies the rule before the
+handler runs; queries are open by default so displays keep reading while signed
+out. Both applications build their update procedures
 with `createUpdaterContract` from `saika-updater/ipc`. Lane supplies its existing
 channel names and Director uses the namespace defaults.
 
