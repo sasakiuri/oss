@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
+import yaml from 'js-yaml';
 import { describe, expect, it } from 'vitest';
 
 const read = (name: string) => JSON.parse(readFileSync(new URL('../contracts/v3/' + name, import.meta.url), 'utf8'));
@@ -50,5 +51,13 @@ describe('v3 wire schema', () => {
       Object.values(rest).forEach(walk);
     })(schema);
     expect([...seen].filter(([, count]) => count > 1)).toEqual([]);
+  });
+
+  it('declares every precondition header the Node checks on commands', () => {
+    const api = yaml.load(readFileSync(new URL('../contracts/v3/openapi.yaml', import.meta.url), 'utf8')) as {
+      paths: Record<string, { post: { parameters: Array<{ name: string; in: string }> } }>;
+    };
+    const headers = api.paths['/commands']!.post.parameters.filter((parameter) => parameter.in === 'header');
+    expect(headers.map((header) => header.name)).toEqual(['If-Saika-Profile', 'If-Saika-Principal', 'If-Saika-Person']);
   });
 });
