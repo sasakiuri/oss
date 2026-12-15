@@ -7,9 +7,11 @@ import {
   type StoredOperatorAccount,
 } from '@/main/modules/operator-access/application/OperatorAccessService';
 import { directorOperatorAccess } from '@/main/modules/operator-access/application/DirectorOperatorAccess';
-import { SessionSanctionAuthorizationResolver } from '@/main/modules/operator-access/application/SessionSanctionAuthorizationResolver';
 import { SqliteOperatorAccessStore } from '@/main/modules/operator-access/infra/SqliteOperatorAccessStore';
-import { ManualAttestationSanctionAuthorizationResolver } from '@/main/modules/athlete-sanctions';
+import {
+  ManualAttestationSanctionAuthorizationResolver,
+  SessionSanctionAuthorizationResolver,
+} from '@/main/modules/athlete-sanctions';
 import type { OperatorAuditEntry } from '@/shared/ipc/contracts';
 
 import { migratedDatabase } from '../../../../helpers/database';
@@ -260,8 +262,13 @@ describe('Operator access', { timeout: 30_000 }, () => {
     });
     await service.signIn(2, 'Jury A', administrator.password);
     const resolver = new SessionSanctionAuthorizationResolver(
-      () => service.currentActor(),
-      () => store.enabled(),
+      {
+        currentActor: () => {
+          const actor = service.currentActor();
+          return actor && { id: actor.id, name: actor.name, roles: actor.officialRoles };
+        },
+        authenticationRequired: () => store.enabled(),
+      },
       new ManualAttestationSanctionAuthorizationResolver(),
     );
     const sanction = {
