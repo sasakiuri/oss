@@ -45,7 +45,11 @@ const content =
   Object.entries(schema.$defs)
     .map(([key, value]) => 'export type ' + key + ' = ' + typeOf(value) + ';')
     .join('\n') +
-  '\n';
+  '\n// Every wire definition by name, for validators that take the definition name.\nexport interface WireRecords {\n' +
+  Object.keys(schema.$defs)
+    .map((key) => '  ' + key + ': ' + key + ';')
+    .join('\n') +
+  '\n}\n';
 const commands = schema.$defs.Command.oneOf.map((branch) => typeOf(branch));
 for (const [name, spec] of Object.entries(registry)) {
   const command = schema.$defs[name + 'Command'];
