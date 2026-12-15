@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshCw, UsersRound } from 'lucide-react';
-import { mixedTeamFinalControlService, mqttService } from '@/renderer/services';
+import { mixedTeamFinalControlService } from '@/renderer/services';
 import { errorMessage, unwrap } from '@/renderer/services/serviceError';
 import type {
   DirectorLaneSnapshotDto,
@@ -85,52 +85,8 @@ export function MixedTeamFinalControlPanel({
         });
         decision = unwrap(recorded);
       }
-      const incompleteLaneIds = decision.memberLaneIds.filter(
-        (laneId) => decision!.latestLaneStatuses[laneId] !== 'DONE',
-      );
-      const commandResponses = await Promise.all(
-        incompleteLaneIds.map((laneId) =>
-          mqttService.retireFinalist({
-            competitionId,
-            laneId,
-            checkpointId: decision!.id,
-            rank: decision!.rank,
-            afterShot: decision!.afterShot,
-          }),
-        ),
-      );
-      const laneResults = commandResponses.flatMap((response, index) => {
-        if (!response.success) return [];
-        const laneId = incompleteLaneIds[index]!;
-        const result = response.data.lanes.find((lane) => lane.laneId === laneId);
-        return [
-          {
-            laneId,
-            commandId: response.data.commandId,
-            status:
-              result?.status === 'done'
-                ? ('DONE' as const)
-                : result?.status === 'error'
-                  ? ('ERROR' as const)
-                  : ('TIMEOUT' as const),
-            error: result?.error?.message ?? null,
-          },
-        ];
-      });
-      if (laneResults.length > 0) {
-        const recorded = await mixedTeamFinalControlService.recordCommandBatch({
-          decisionId: decision.id,
-          laneResults,
-          statement: `Retirement command for ${decision.selectedTeamId}: ${laneResults.map((result) => `${result.laneId.slice(0, 8)}=${result.status}`).join(', ')}`,
-          officialName: officialName.trim(),
-        });
-        unwrap(recorded);
-      }
-      const transportErrors = commandResponses.filter((response) => !response.success);
+      unwrap(await mixedTeamFinalControlService.retire({ decisionId: decision.id, officialName: officialName.trim() }));
       await load();
-      if (transportErrors.length > 0 || laneResults.some((result) => result.status !== 'DONE')) {
-        throw new Error('Mixed Team retirement was only partially completed; retry the pending member Lane(s)');
-      }
       setStatement('');
     } catch (caught) {
       await load();

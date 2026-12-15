@@ -48,6 +48,7 @@ const {
     getFinalFiringContext: vi.fn(),
     executeFinalFiring: vi.fn(),
     transferReserveLane: vi.fn(),
+    retireFinalist: vi.fn(),
     pauseLaneTimer: vi.fn(),
     resumeLaneTimer: vi.fn(),
     resumeLaneMatch: vi.fn(),
@@ -105,6 +106,7 @@ vi.mock('@/main/modules/mqtt/application/DirectorMqttService', () => ({
     getFinalFiringContext = transportCommands.getFinalFiringContext;
     executeFinalFiring = transportCommands.executeFinalFiring;
     transferReserveLane = transportCommands.transferReserveLane;
+    retireFinalist = transportCommands.retireFinalist;
     pauseLaneTimer = transportCommands.pauseLaneTimer;
     resumeLaneTimer = transportCommands.resumeLaneTimer;
     resumeLaneMatch = transportCommands.resumeLaneMatch;
@@ -130,6 +132,7 @@ vi.mock('@/main/modules/mqtt/infra/EmbeddedMqttBroker', () => ({
   },
 }));
 
+import { RetireFinalistTransportToken } from '@/main/modules/final-control';
 import { FinalFiringContextToken, FinalFiringTransportToken } from '@/main/modules/final-recovery-firing';
 import { toFiringWindowViolationDto } from '@/main/modules/mqtt/application/toFiringWindowViolationDto';
 import { ClockQualityPolicy } from '@/main/modules/mqtt/domain/ClockQualityPolicy';
@@ -651,12 +654,13 @@ describe('mqttModule broker transitions', () => {
     expect(settled.size).toBe(queries.length + commands.length + 1);
   });
 
-  it('waits for in-flight Final firing, reserve transfer and interruption commands before changing brokers', async () => {
+  it('waits for in-flight Final, reserve transfer and interruption commands before changing brokers', async () => {
     const commands = [
       { token: FinalFiringTransportToken, run: transportCommands.executeFinalFiring, result: 'fired' },
       { token: TransferReserveLaneToken, run: transportCommands.transferReserveLane, result: 'transferred' },
       { token: ResumeReserveLaneToken, run: transportCommands.resumeLaneTimer, result: { success: true, lanes: [] } },
       { token: ResumeReserveMatchToken, run: transportCommands.resumeLaneMatch, result: { success: true, lanes: [] } },
+      { token: RetireFinalistTransportToken, run: transportCommands.retireFinalist, result: 'retired' },
       {
         token: LaneInterruptionCommandToken,
         run: transportCommands.pauseLaneTimer,
@@ -888,7 +892,7 @@ describe('mqttModule wiring', () => {
     });
   });
 
-  it('serves Final firing and reserve transfer commands for other modules', async () => {
+  it('serves Final retirement, Final firing and reserve transfer commands for other modules', async () => {
     const { executeCommand, executeQuery } = registerModule('BR60S');
     const context = { laneId: LANE_ID };
     transportCommands.getFinalFiringContext.mockReturnValue(context);
@@ -908,6 +912,16 @@ describe('mqttModule wiring', () => {
     expect(transportCommands.executeFinalFiring).toHaveBeenCalledWith({ step: 1 });
     await expect(executeCommand(TransferReserveLaneToken, { transfer: 1 })).resolves.toBe('transferred');
     expect(transportCommands.transferReserveLane).toHaveBeenCalledWith({ transfer: 1 });
+    const retirement = {
+      competitionId: COMPETITION_ID,
+      laneId: LANE_ID,
+      checkpointId: 'decision-1',
+      rank: 8,
+      afterShot: 12,
+    };
+    transportCommands.retireFinalist.mockResolvedValueOnce('retired');
+    await expect(executeCommand(RetireFinalistTransportToken, retirement)).resolves.toBe('retired');
+    expect(transportCommands.retireFinalist).toHaveBeenCalledWith(retirement);
 
     transportCommands.resumeLaneTimer.mockResolvedValueOnce({ success: true, lanes: [] });
     await expect(executeCommand(ResumeReserveLaneToken, resume)).resolves.toBeUndefined();

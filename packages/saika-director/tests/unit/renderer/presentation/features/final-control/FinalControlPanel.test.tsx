@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { FinalControlPanel } from '@/renderer/presentation/features/final-control/FinalControlPanel';
-import { finalControlService, mqttService } from '@/renderer/services';
+import { finalControlService } from '@/renderer/services';
 import type {
   DirectorLaneSnapshotDto,
   FinalCheckpointAssessmentDto,
@@ -13,14 +13,12 @@ import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
 vi.mock('@/renderer/services', async () =>
   (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
 );
-const { list, assess, recordDecision, recordCommandResult, voidDecision } = vi.mocked(finalControlService);
-const { retireFinalist } = vi.mocked(mqttService);
+const { list, assess, recordDecision, retire, voidDecision } = vi.mocked(finalControlService);
 
 const COMPETITION_ID = '11111111-1111-4111-8111-111111111111';
 const LANE_A = '22222222-2222-4222-8222-222222222222';
 const LANE_B = '33333333-3333-4333-8333-333333333333';
 const DECISION_ID = '44444444-4444-4444-8444-444444444444';
-const COMMAND_ID = '55555555-5555-4555-8555-555555555555';
 
 const lanes = [
   { laneId: LANE_A, laneAlias: null, assignment: { athlete: { name: 'Athlete A' } }, score: null },
@@ -88,43 +86,24 @@ describe('FinalControlPanel failures', () => {
     fireEvent.change(await screen.findByLabelText('Official name'), { target: { value: 'Jury A' } });
     fireEvent.click(screen.getByRole('button', { name: 'Record and retire rank 8' }));
     expect(await screen.findByText('Rank 8 is already decided')).toBeInTheDocument();
-    expect(retireFinalist).not.toHaveBeenCalled();
+    expect(retire).not.toHaveBeenCalled();
   });
 
-  it('shows a failed Lane command, a rejected command and a failed command record as text', async () => {
+  it('retries the pending decision through one procedure and shows its failure as text', async () => {
     list.mockResolvedValue(ok([pending]));
-    retireFinalist.mockResolvedValueOnce(fail('MQTT broker is not connected'));
+    retire.mockResolvedValueOnce(fail('MQTT broker is not connected'));
     renderPanel();
     fireEvent.change(await screen.findByLabelText('Official name'), { target: { value: 'Jury B' } });
     const retry = screen.getByRole('button', { name: 'Retry Lane command for rank 8' });
     fireEvent.click(retry);
     expect(await screen.findByText('MQTT broker is not connected')).toBeInTheDocument();
-    expect(recordCommandResult).not.toHaveBeenCalled();
+    expect(retire).toHaveBeenCalledWith({ decisionId: DECISION_ID, officialName: 'Jury B' });
 
-    retireFinalist.mockRejectedValueOnce('Lane bridge closed');
+    retire.mockRejectedValueOnce('Lane bridge closed');
     await waitFor(() => expect(retry).toBeEnabled());
     fireEvent.click(retry);
     expect(await screen.findByText('Lane bridge closed')).toBeInTheDocument();
-
-    retireFinalist.mockResolvedValueOnce(
-      ok({
-        commandId: COMMAND_ID,
-        action: 'retire-finalist' as const,
-        success: true,
-        lanes: [{ laneId: LANE_B, status: 'done' as const }],
-      }),
-    );
-    recordCommandResult.mockResolvedValue(fail('The decision ledger is read-only'));
-    await waitFor(() => expect(retry).toBeEnabled());
-    fireEvent.click(retry);
-    expect(await screen.findByText('The decision ledger is read-only')).toBeInTheDocument();
-    expect(recordCommandResult).toHaveBeenCalledWith({
-      decisionId: DECISION_ID,
-      commandId: COMMAND_ID,
-      status: 'DONE',
-      statement: 'Lane retired as rank 8 after shot 12',
-      officialName: 'Jury B',
-    });
+    expect(recordDecision).not.toHaveBeenCalled();
   });
 
   it('shows a failed void as its message', async () => {

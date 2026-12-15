@@ -1,5 +1,5 @@
 import { ISSF_2026_AR60_FINAL } from '@sasakiuri/saika-rules';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   FinalControlService,
   type FinalControlEntryInput,
@@ -56,7 +56,7 @@ const lanes: FinalControlLaneSnapshotDto[] = Array.from({ length: 8 }, (_, index
 function createService(repository = new MemoryRepository()) {
   const registry = new CompetitionTypeRegistry();
   registry.register(competitionTypeFromRulePack(ISSF_2026_AR60_FINAL));
-  return { service: new FinalControlService(repository, registry), repository };
+  return { service: new FinalControlService(repository, registry, { retire: vi.fn() }), repository };
 }
 
 describe('FinalControlService', () => {

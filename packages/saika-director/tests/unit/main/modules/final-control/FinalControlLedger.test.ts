@@ -1,8 +1,8 @@
 import { ISSF_2026_AR60_FINAL } from '@sasakiuri/saika-rules';
 import type Database from 'better-sqlite3';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { FinalControlService } from '@/main/modules/final-control';
+import { FinalControlService, type IFinalistRetirementTransport } from '@/main/modules/final-control';
 import { SqliteFinalControlRepository } from '@/main/modules/final-control/infra/SqliteFinalControlRepository';
 import { CompetitionTypeRegistry, competitionTypeFromRulePack } from '@/shared/competitionTypes';
 import type { FinalControlLaneSnapshotDto } from '@/shared/ipc/contracts';
@@ -24,12 +24,14 @@ const lanes: FinalControlLaneSnapshotDto[] = Array.from({ length: 8 }, (_, index
 describe('Final control ledger', () => {
   let database: Database.Database;
   let service: FinalControlService;
+  let retire: ReturnType<typeof vi.fn<IFinalistRetirementTransport['retire']>>;
 
   beforeEach(() => {
     database = migratedDatabase();
     const registry = new CompetitionTypeRegistry();
     registry.register(competitionTypeFromRulePack(ISSF_2026_AR60_FINAL));
-    service = new FinalControlService(new SqliteFinalControlRepository(database), registry);
+    retire = vi.fn<IFinalistRetirementTransport['retire']>();
+    service = new FinalControlService(new SqliteFinalControlRepository(database), registry, { retire });
   });
 
   afterEach(() => database.close());
@@ -92,6 +94,74 @@ describe('Final control ledger', () => {
         official_name: 'CRO A',
       },
     ]);
+  });
+
+  it('retires the decided Lane and records its answer until the Lane acknowledges', async () => {
+    const decision = decide();
+    retire
+      .mockResolvedValueOnce({ commandId: COMMAND_A, lanes: [{ laneId: lanes[0]!.laneId, status: 'timeout' }] })
+      .mockResolvedValueOnce({
+        commandId: COMMAND_B,
+        lanes: [{ laneId: lanes[0]!.laneId, status: 'error', error: { code: 'REJECTED', message: 'Not in MATCH' } }],
+      })
+      .mockResolvedValueOnce({ commandId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', lanes: [] })
+      .mockResolvedValueOnce({
+        commandId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+        lanes: [{ laneId: lanes[0]!.laneId, status: 'done' }],
+      });
+
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      await service.retire({ decisionId: decision.id, officialName: 'CRO A' });
+    }
+
+    expect(retire).toHaveBeenCalledWith({
+      competitionId: COMPETITION_ID,
+      laneId: lanes[0]!.laneId,
+      checkpointId: decision.id,
+      rank: 8,
+      afterShot: 12,
+    });
+    expect(entryRows(decision.id)).toEqual([
+      {
+        entry_type: 'COMMAND_RESULT',
+        command_id: COMMAND_A,
+        command_status: 'TIMEOUT',
+        statement: 'Lane command ended with timeout',
+        official_name: 'CRO A',
+      },
+      {
+        entry_type: 'COMMAND_RESULT',
+        command_id: COMMAND_B,
+        command_status: 'ERROR',
+        statement: 'Not in MATCH',
+        official_name: 'CRO A',
+      },
+      {
+        entry_type: 'COMMAND_RESULT',
+        command_id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+        command_status: 'TIMEOUT',
+        statement: 'Lane command ended with timeout',
+        official_name: 'CRO A',
+      },
+      {
+        entry_type: 'COMMAND_RESULT',
+        command_id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+        command_status: 'DONE',
+        statement: 'Lane retired as rank 8 after shot 12',
+        official_name: 'CRO A',
+      },
+    ]);
+    expect(service.list(COMPETITION_ID)[0]).toMatchObject({ commandCompleted: true });
+  });
+
+  it('records nothing when the retirement cannot be sent', async () => {
+    const decision = decide();
+    retire.mockRejectedValue(new Error('MQTT broker is not connected'));
+
+    await expect(service.retire({ decisionId: decision.id, officialName: 'CRO A' })).rejects.toThrow(
+      /^MQTT broker is not connected$/,
+    );
+    expect(entryRows(decision.id)).toEqual([]);
   });
 
   it('accepts the same command result again but refuses another status for it', () => {

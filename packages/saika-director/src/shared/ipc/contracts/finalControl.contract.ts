@@ -84,14 +84,9 @@ const recordDecision = assessmentInput.extend({
   recordedAt: z.string().datetime().optional(),
 });
 
-const recordCommandResult = z.object({
-  id: uuidSchema.optional(),
+const retire = z.object({
   decisionId: uuidSchema,
-  commandId: uuidSchema,
-  status: z.enum(['DONE', 'ERROR', 'TIMEOUT']),
-  statement: z.string().trim().min(1).max(2000),
   officialName: z.string().trim().min(1).max(200),
-  recordedAt: z.string().datetime().optional(),
 });
 
 const voidDecision = z.object({
@@ -107,13 +102,13 @@ export type FinalCheckpointAssessmentDto = z.infer<typeof assessment>;
 export type FinalControlDecisionDto = z.infer<typeof decision>;
 export type AssessFinalCheckpointPayload = z.infer<typeof assessmentInput>;
 export type RecordFinalControlDecisionPayload = z.infer<typeof recordDecision>;
-export type RecordFinalControlCommandResultPayload = z.infer<typeof recordCommandResult>;
+export type RetireFinalControlDecisionPayload = z.infer<typeof retire>;
 export type VoidFinalControlDecisionPayload = z.infer<typeof voidDecision>;
 
 export const finalControlContract = defineContract('finalControl', {
   list: query(z.object({ competitionId: uuidSchema }), queryResponseSchema(z.array(decision))),
   assess: query(assessmentInput, queryResponseSchema(assessment)),
   recordDecision: command(recordDecision, commandDataResponseSchema(decision)),
-  recordCommandResult: command(recordCommandResult, commandDataResponseSchema(decision)),
+  retire: command(retire, commandDataResponseSchema(decision)),
   voidDecision: command(voidDecision, commandDataResponseSchema(decision)),
 });
