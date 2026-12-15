@@ -1,9 +1,8 @@
 import {
   calculateMalfunctionScoreSheet,
-  QualificationMalfunctionEntry,
   qualificationMalfunctionStatus,
-  type IQualificationMalfunctionRepository,
   type IMalfunctionScoreSheetRepository,
+  type QualificationMalfunctionScoreLedger,
 } from '@/main/modules/qualification-malfunctions';
 import type {
   IMalfunctionScoreApplicationRepository,
@@ -17,7 +16,10 @@ import { sha256Json } from '@/main/domain/sha256Json';
 
 export class MalfunctionScoreApplicationService {
   constructor(
-    private readonly cases: IQualificationMalfunctionRepository,
+    private readonly cases: Pick<
+      QualificationMalfunctionScoreLedger,
+      'read' | 'recordScoreSettlement' | 'recordScoreApplicationWithdrawal' | 'transaction'
+    >,
     private readonly sheets: IMalfunctionScoreSheetRepository,
     private readonly applications: IMalfunctionScoreApplicationRepository,
     private readonly targets: IMalfunctionScoreApplicationTargetSource,
@@ -35,9 +37,9 @@ export class MalfunctionScoreApplicationService {
     assertOfficial(request);
     const sheet = this.sheets.find(request.sheetId);
     if (!sheet) throw new Error('Confirmed calculation not found');
-    const value = this.cases.findCaseById(sheet.input.caseId);
-    if (!value) throw new Error('Malfunction case not found');
-    const entries = this.cases.findEntries([value.id]).get(value.id) ?? [];
+    const found = this.cases.read(sheet.input.caseId);
+    if (!found) throw new Error('Malfunction case not found');
+    const { value, entries } = found;
     if (qualificationMalfunctionStatus(entries) !== 'EXECUTED')
       throw new Error('Score application requires an executed case with unsettled scoring');
     if (this.sheets.list(value.id).at(-1)?.id !== sheet.id) throw new Error('Use the latest confirmed calculation');
@@ -103,17 +105,14 @@ export class MalfunctionScoreApplicationService {
         throw new Error('The score or calculation changed; preview it again');
       const application = { ...preview, id: input.id, recordedAt: this.now().toISOString() };
       this.applications.append(application);
-      this.cases.appendEntry(
-        QualificationMalfunctionEntry.create({
-          caseId: preview.caseId,
-          type: 'SCORE_SETTLED',
-          artifactId: application.id,
-          officialName: input.request.officialName,
-          officialRole: input.request.officialRole,
-          statement: `Applied calculation ${input.request.sheetId} to Director result ${preview.resultId}. ${input.request.statement}`,
-          recordedAt: new Date(application.recordedAt),
-        }),
-      );
+      this.cases.recordScoreSettlement({
+        caseId: preview.caseId,
+        artifactId: application.id,
+        officialName: input.request.officialName,
+        officialRole: input.request.officialRole,
+        statement: `Applied calculation ${input.request.sheetId} to Director result ${preview.resultId}. ${input.request.statement}`,
+        recordedAt: new Date(application.recordedAt),
+      });
       return application;
     });
   }
@@ -132,19 +131,14 @@ export class MalfunctionScoreApplicationService {
       }
       const withdrawal = { ...input, recordedAt: this.now().toISOString() };
       this.applications.withdraw(withdrawal);
-      const entries = this.cases.findEntries([application.caseId]).get(application.caseId) ?? [];
-      const status = qualificationMalfunctionStatus(entries);
-      this.cases.appendEntry(
-        QualificationMalfunctionEntry.create({
-          caseId: application.caseId,
-          type: status === 'SETTLED' || status === 'COMPLETED' ? 'SCORE_REOPENED' : 'NOTE',
-          artifactId: withdrawal.id,
-          officialName: input.officialName,
-          officialRole: input.officialRole,
-          statement: `Withdrew score application ${application.id}. ${input.statement}`,
-          recordedAt: new Date(withdrawal.recordedAt),
-        }),
-      );
+      this.cases.recordScoreApplicationWithdrawal({
+        caseId: application.caseId,
+        artifactId: withdrawal.id,
+        officialName: input.officialName,
+        officialRole: input.officialRole,
+        statement: `Withdrew score application ${application.id}. ${input.statement}`,
+        recordedAt: new Date(withdrawal.recordedAt),
+      });
       return withdrawal;
     });
   }
