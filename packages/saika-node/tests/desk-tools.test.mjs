@@ -31,6 +31,16 @@ test('each desk tool rejects an incomplete command line with its usage', () => {
     assert.equal(result.status, 1, name);
     assert.match(result.stderr, usage);
   }
+  // The offline tools name every action they take, and a missing ledger path is a usage error.
+  for (const [name, args, usage] of [
+    ['score-replay.mjs', [], 'Use import DIRECTORY ARCHIVE, submit DIRECTORY FILE, view DIRECTORY or serve DIRECTORY.'],
+    ['exhibition-timing.mjs', [], 'Use exhibition-timing.mjs LEDGER.'],
+    ['exhibition-timing.mjs', ['a.sqlite', 'b.sqlite'], 'Use exhibition-timing.mjs LEDGER.'],
+  ]) {
+    const result = run(name, ...args);
+    assert.equal(result.status, 1, name);
+    assert.equal(result.stderr.trim(), usage);
+  }
   // An action named like an object property is an unknown action.
   const property = run('schedule-desk.mjs', 'toString', '--enrollment', 'missing.json');
   assert.equal(property.status, 1);

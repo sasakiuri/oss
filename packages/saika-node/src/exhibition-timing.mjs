@@ -320,6 +320,7 @@ class ExhibitionClocks {
 }
 
 runCli(import.meta.url, async () => {
+  if (process.argv.length !== 3) throw new Error('Use exhibition-timing.mjs LEDGER.');
   const db = openLedgerReader(resolve(process.argv[2]));
   try {
     db.exec('BEGIN');
