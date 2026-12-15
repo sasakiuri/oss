@@ -94,8 +94,8 @@ evidenceFiles.importFile command WHEN_REQUIRED ADMIN
 evidenceFiles.list query NONE -
 finalControl.assess query NONE -
 finalControl.list query NONE -
-finalControl.recordCommandResult command WHEN_REQUIRED OPERATE
 finalControl.recordDecision command WHEN_REQUIRED OFFICIATE
+finalControl.retire command WHEN_REQUIRED OPERATE
 finalControl.voidDecision command WHEN_REQUIRED OFFICIATE
 finalOperations.abort command WHEN_REQUIRED OPERATE
 finalOperations.closeShootOffRound command WHEN_REQUIRED OPERATE
@@ -133,8 +133,8 @@ malfunctionScoreApplications.preview query NONE -
 malfunctionScoreApplications.withdraw command WHEN_REQUIRED OFFICIATE
 mixedTeamFinalControl.assess query NONE -
 mixedTeamFinalControl.list query NONE -
-mixedTeamFinalControl.recordCommandBatch command WHEN_REQUIRED OPERATE
 mixedTeamFinalControl.recordDecision command WHEN_REQUIRED OFFICIATE
+mixedTeamFinalControl.retire command WHEN_REQUIRED OPERATE
 mixedTeamTimeouts.close command WHEN_REQUIRED OPERATE
 mixedTeamTimeouts.list query NONE -
 mixedTeamTimeouts.start command WHEN_REQUIRED OPERATE
@@ -162,7 +162,6 @@ mqtt.leaveCompetition command WHEN_REQUIRED OPERATE
 mqtt.probeLaneClock command WHEN_REQUIRED OPERATE
 mqtt.recordTimedTargetUnload command WHEN_REQUIRED OPERATE
 mqtt.resetSession command WHEN_REQUIRED OPERATE
-mqtt.retireFinalist command WHEN_REQUIRED OPERATE
 mqtt.setBrokerConfig command WHEN_REQUIRED ADMIN
 mqtt.setClockQualitySettings command WHEN_REQUIRED OPERATE
 mqtt.startMatch command WHEN_REQUIRED OPERATE

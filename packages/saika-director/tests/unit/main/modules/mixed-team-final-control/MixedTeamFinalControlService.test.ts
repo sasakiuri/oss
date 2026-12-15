@@ -1,6 +1,8 @@
 import { ISSF_2026_ARMIX_FINAL } from '@sasakiuri/saika-rules';
 import type Database from 'better-sqlite3';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { IFinalistRetirementTransport } from '@/main/modules/final-control';
 
 import { MixedTeamFinalControlService } from '@/main/modules/mixed-team-final-control/application/MixedTeamFinalControlService';
 import { SqliteMixedTeamFinalControlRepository } from '@/main/modules/mixed-team-final-control/infra/SqliteMixedTeamFinalControlRepository';
@@ -38,13 +40,15 @@ describe('MixedTeamFinalControlService', () => {
   let database: Database.Database;
   let repository: SqliteMixedTeamFinalControlRepository;
   let service: MixedTeamFinalControlService;
+  let retire: ReturnType<typeof vi.fn<IFinalistRetirementTransport['retire']>>;
 
   beforeEach(() => {
     database = migratedDatabase();
     repository = new SqliteMixedTeamFinalControlRepository(database);
     const registry = new CompetitionTypeRegistry();
     registry.register(competitionTypeFromRulePack(ISSF_2026_ARMIX_FINAL));
-    service = new MixedTeamFinalControlService(repository, registry);
+    retire = vi.fn<IFinalistRetirementTransport['retire']>();
+    service = new MixedTeamFinalControlService(repository, registry, { retire });
   });
 
   afterEach(() => database.close());
@@ -122,6 +126,65 @@ describe('MixedTeamFinalControlService', () => {
         statement: 'Retirement command for team-1: 12111111=DONE',
         official_name: 'CRO A',
       },
+    ]);
+  });
+
+  it('retires both member Lanes, records their answers and retries only the member that did not acknowledge', async () => {
+    const decision = decide();
+    retire.mockImplementation(async ({ laneId }) =>
+      laneId === FEMALE
+        ? { commandId: COMMAND_A, lanes: [{ laneId, status: 'done' }] }
+        : { commandId: COMMAND_B, lanes: [{ laneId, status: 'timeout' }] },
+    );
+
+    await expect(service.retire({ decisionId: decision.id, officialName: 'CRO A' })).rejects.toThrow(
+      'Mixed Team retirement was only partially completed; retry the pending member Lane(s)',
+    );
+    retire.mockImplementation(async ({ laneId }) => ({ commandId: COMMAND_C, lanes: [{ laneId, status: 'done' }] }));
+    const completed = await service.retire({ decisionId: decision.id, officialName: 'CRO A' });
+
+    expect(retire.mock.calls.map(([input]) => input.laneId)).toEqual([FEMALE, MALE, MALE]);
+    expect(retire).toHaveBeenCalledWith({
+      competitionId: COMPETITION_ID,
+      laneId: FEMALE,
+      checkpointId: decision.id,
+      rank: 4,
+      afterShot: 18,
+    });
+    expect(completed).toMatchObject({ commandCompleted: true });
+    expect(
+      database
+        .prepare(
+          'SELECT command_results_json, statement FROM mixed_team_final_entries WHERE decision_id = ? ORDER BY rowid',
+        )
+        .all(decision.id),
+    ).toEqual([
+      {
+        command_results_json: JSON.stringify([
+          { laneId: FEMALE, commandId: COMMAND_A, status: 'DONE', error: null },
+          { laneId: MALE, commandId: COMMAND_B, status: 'TIMEOUT', error: null },
+        ]),
+        statement: 'Retirement command for team-1: 11111111=DONE, 12111111=TIMEOUT',
+      },
+      {
+        command_results_json: JSON.stringify([{ laneId: MALE, commandId: COMMAND_C, status: 'DONE', error: null }]),
+        statement: 'Retirement command for team-1: 12111111=DONE',
+      },
+    ]);
+  });
+
+  it('records the members that answered when another member command cannot be sent', async () => {
+    const decision = decide();
+    retire.mockImplementation(async ({ laneId }) => {
+      if (laneId === MALE) throw new Error('Lane is not connected');
+      return { commandId: COMMAND_A, lanes: [{ laneId, status: 'error', error: { code: 'X', message: 'Busy' } }] };
+    });
+
+    await expect(service.retire({ decisionId: decision.id, officialName: 'CRO A' })).rejects.toThrow(
+      'Mixed Team retirement was only partially completed; retry the pending member Lane(s)',
+    );
+    expect(service.list(COMPETITION_ID)[0]!.commandAttempts.map((attempt) => attempt.laneResults)).toEqual([
+      [{ laneId: FEMALE, commandId: COMMAND_A, status: 'ERROR', error: 'Busy' }],
     ]);
   });
 

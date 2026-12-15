@@ -3,17 +3,28 @@ import type {
   AssessFinalCheckpointPayload,
   FinalCheckpointAssessmentDto,
   FinalControlDecisionDto,
-  RecordFinalControlCommandResultPayload,
   RecordFinalControlDecisionPayload,
+  RetireFinalControlDecisionPayload,
   VoidFinalControlDecisionPayload,
 } from '@/shared/ipc/contracts';
 import { FinalCheckpointPolicy } from '../domain/FinalCheckpointPolicy';
 import type { IFinalControlRepository } from '../domain/IFinalControlRepository';
+import type { IFinalistRetirementTransport } from '../domain/IFinalistRetirementTransport';
+
+/** The outcome of one retirement command for a Final checkpoint decision. */
+export interface FinalControlCommandResultInput {
+  readonly decisionId: string;
+  readonly commandId: string;
+  readonly status: 'DONE' | 'ERROR' | 'TIMEOUT';
+  readonly statement: string;
+  readonly officialName: string;
+}
 
 export class FinalControlService {
   constructor(
     private readonly repository: IFinalControlRepository,
     private readonly competitionTypes: CompetitionTypeRegistry,
+    private readonly transport: IFinalistRetirementTransport,
     private readonly policy = new FinalCheckpointPolicy(),
   ) {}
 
@@ -84,7 +95,32 @@ export class FinalControlService {
     return this.requireDecision(decision.id);
   }
 
-  recordCommandResult(input: RecordFinalControlCommandResultPayload): FinalControlDecisionDto {
+  /** Stops the decided Lane at the decided rank and shot, then records the Lane's answer as a command result. */
+  async retire(input: RetireFinalControlDecisionPayload): Promise<FinalControlDecisionDto> {
+    const decision = this.requireDecision(input.decisionId);
+    const command = await this.transport.retire({
+      competitionId: decision.competitionId,
+      laneId: decision.selectedLaneId,
+      checkpointId: decision.id,
+      rank: decision.rank,
+      afterShot: decision.afterShot,
+    });
+    const laneResult = command.lanes.find((lane) => lane.laneId === decision.selectedLaneId);
+    const status = laneResult?.status === 'done' ? 'DONE' : laneResult?.status === 'error' ? 'ERROR' : 'TIMEOUT';
+    return this.recordCommandResult({
+      decisionId: decision.id,
+      commandId: command.commandId,
+      status,
+      statement:
+        laneResult?.error?.message ??
+        (status === 'DONE'
+          ? `Lane retired as rank ${decision.rank} after shot ${decision.afterShot}`
+          : `Lane command ended with ${status.toLowerCase()}`),
+      officialName: input.officialName,
+    });
+  }
+
+  recordCommandResult(input: FinalControlCommandResultInput): FinalControlDecisionDto {
     const decision = this.requireDecision(input.decisionId);
     const duplicate = decision.commandAttempts.find((attempt) => attempt.commandId === input.commandId);
     if (duplicate) {
@@ -94,14 +130,14 @@ export class FinalControlService {
     }
     if (decision.voided) throw new Error('Cannot append a command result to a voided Final decision');
     this.repository.appendEntry({
-      id: input.id ?? crypto.randomUUID(),
+      id: crypto.randomUUID(),
       decisionId: decision.id,
       entryType: 'COMMAND_RESULT',
       commandId: input.commandId,
       commandStatus: input.status,
       statement: input.statement.trim(),
       officialName: input.officialName.trim(),
-      recordedAt: input.recordedAt ?? new Date().toISOString(),
+      recordedAt: new Date().toISOString(),
     });
     return this.requireDecision(decision.id);
   }

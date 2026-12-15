@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { RetireFinalistTransportToken } from '@/main/modules/final-control';
 import { FinalFiringContextToken, FinalFiringTransportToken } from '@/main/modules/final-recovery-firing';
 import {
   ApplyQualificationRecoverySettlementTransportToken,
@@ -27,6 +28,7 @@ interface Dependencies {
     DirectorMqttService,
     | 'getFinalFiringContext'
     | 'executeFinalFiring'
+    | 'retireFinalist'
     | 'transferReserveLane'
     | 'pauseLaneTimer'
     | 'resumeLaneTimer'
@@ -44,8 +46,8 @@ interface Dependencies {
 }
 
 /**
- * Serves the MQTT commands that other modules send through the command bus: Final firing, reserve Lane
- * transfer, range interruption and Qualification recovery. Each command runs as one control operation, so a broker change
+ * Serves the MQTT commands that other modules send through the command bus: Final retirement and firing,
+ * reserve Lane transfer, range interruption and Qualification recovery. Each command runs as one control operation, so a broker change
  * waits for it like for an IPC command.
  */
 export function registerMqttTransportCommands({
@@ -60,6 +62,7 @@ export function registerMqttTransportCommands({
 
   queryBus.register(FinalFiringContextToken, async (input) => mqttService.getFinalFiringContext(input));
   registerControl(FinalFiringTransportToken, (input) => mqttService.executeFinalFiring(input));
+  registerControl(RetireFinalistTransportToken, (input) => mqttService.retireFinalist(input));
   registerControl(TransferReserveLaneToken, (input) => mqttService.transferReserveLane(input));
   registerControl(ResumeReserveLaneToken, async (input) => {
     const result = await mqttService.resumeLaneTimer({
