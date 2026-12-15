@@ -1,3 +1,7 @@
+// Process-neutral shared code that renderer policies may use: IPC contracts, pure helpers and constants.
+// `no-shared-to-process-specific-code` keeps src/shared free of main and renderer code.
+const neutralShared = '^src/shared/(ipc|utils|constants)/|^src/shared/[^/]+\\.ts$';
+
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
   extends: 'dependency-cruiser/configs/recommended',
@@ -22,12 +26,12 @@ module.exports = {
     },
     {
       name: 'no-examination-policy-to-runtime',
-      comment: 'Display policy and command types depend only on shared contracts.',
+      comment: 'Display policy and command types depend only on shared contracts and process-neutral helpers.',
       severity: 'error',
       from: {
         path: '^src/renderer/presentation/features/target-examinations/(examinationTypes|examinationPresentation)\\.ts$',
       },
-      to: { path: '^src/', pathNot: '^src/shared/ipc/' },
+      to: { path: '^src/', pathNot: neutralShared },
     },
     {
       name: 'no-examination-form-to-workspace',
@@ -130,12 +134,12 @@ module.exports = {
     },
     {
       name: 'no-books-lists-policy-to-runtime',
-      comment: 'The Start List CSV and the Results Book labels depend only on shared contracts.',
+      comment: 'The Start List CSV and the Results Book labels depend only on shared contracts and helpers.',
       severity: 'error',
       from: {
         path: '^src/renderer/presentation/features/(start-lists/startListCsv|results-books/resultsBookPresentation)\\.ts$',
       },
-      to: { path: '^src/', pathNot: '^src/shared/ipc/' },
+      to: { path: '^src/', pathNot: neutralShared },
     },
     {
       name: 'no-books-lists-form-to-panel',
@@ -168,12 +172,12 @@ module.exports = {
     },
     {
       name: 'no-malfunction-rules-to-runtime',
-      comment: 'Remedy, entry-type and Lane eligibility rules depend only on shared contracts.',
+      comment: 'Remedy, entry-type and Lane eligibility rules depend only on shared contracts and helpers.',
       severity: 'error',
       from: {
         path: '^src/renderer/presentation/features/qualification-malfunctions/(malfunctionRules|malfunctionLanes)\\.ts$',
       },
-      to: { path: '^src/', pathNot: '^src/shared/ipc/' },
+      to: { path: '^src/', pathNot: neutralShared },
     },
     {
       name: 'no-malfunction-form-to-workspace',
@@ -206,12 +210,12 @@ module.exports = {
     },
     {
       name: 'no-final-recovery-rules-to-runtime',
-      comment: 'Recovery gating rules and command types depend only on shared contracts.',
+      comment: 'Recovery gating rules and command types depend only on shared contracts and helpers.',
       severity: 'error',
       from: {
         path: '^src/renderer/presentation/features/final-recoveries/(finalRecoveryRules|finalRecoveryCommands)\\.ts$',
       },
-      to: { path: '^src/', pathNot: '^src/shared/ipc/' },
+      to: { path: '^src/', pathNot: neutralShared },
     },
     {
       name: 'no-final-recovery-form-to-workspace',
@@ -306,14 +310,14 @@ module.exports = {
     },
     {
       name: 'no-athlete-sanction-policy-to-runtime',
-      comment: 'Sanction rules and command types depend only on shared contracts.',
+      comment: 'Sanction rules and command types depend only on shared contracts and helpers.',
       severity: 'error',
       from: {
         path: '^src/renderer/presentation/features/athlete-sanctions/(athleteSanctionTypes|athleteSanctionRules)\\.ts$',
       },
       to: {
         path: '^src/',
-        pathNot: '^src/shared/ipc/|^src/renderer/presentation/features/athlete-sanctions/athleteSanctionTypes\\.ts$',
+        pathNot: [neutralShared, '^src/renderer/presentation/features/athlete-sanctions/athleteSanctionTypes\\.ts$'],
       },
     },
     {
