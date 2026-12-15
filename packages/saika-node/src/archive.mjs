@@ -126,8 +126,8 @@ const commands = {
           recoveryPointAgeMs: null,
           lastVerified: null,
         }));
-        console.log(JSON.stringify({ state: 'BACKUP_FAILED', protection }, null, 2));
-        throw error;
+        // The tool prints the last confirmed status before the failure.
+        throw Object.assign(error, { report: { state: 'BACKUP_FAILED', protection } });
       }
     },
   },
@@ -481,11 +481,19 @@ function fits(command, args, values) {
   );
 }
 
-runCli(import.meta.url, async () => {
+/**
+ * Runs one command line of the archive tool (`argv` without the Node and script paths). Returns the JSON the tool
+ * prints and whether it needs review (exit code 2); a refusal throws, and an error with a `report` (a failed
+ * `protect`) also prints that report.
+ * @param {string[]} argv
+ * @returns {Promise<{ result: any, review?: boolean }>}
+ */
+export async function archiveCommand(argv) {
   const {
     positionals: [name, ...args],
     values,
   } = parseArgs({
+    args: argv,
     options: {
       sha256: { type: 'string' },
       origin: { type: 'string' },
@@ -516,7 +524,16 @@ runCli(import.meta.url, async () => {
   }
   const command = Object.hasOwn(commands, name) ? commands[name] : null;
   if (!command || !fits(command, args, values)) throw new Error(usage);
-  const { result, review } = await command.run(args, values);
-  if (review) process.exitCode = 2;
-  console.log(JSON.stringify(result, null, 2));
+  return command.run(args, values);
+}
+
+runCli(import.meta.url, async () => {
+  try {
+    const { result, review } = await archiveCommand(process.argv.slice(2));
+    if (review) process.exitCode = 2;
+    console.log(JSON.stringify(result, null, 2));
+  } catch (error) {
+    if (error.report) console.log(JSON.stringify(error.report, null, 2));
+    throw error;
+  }
 });
