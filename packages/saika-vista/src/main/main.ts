@@ -3,11 +3,13 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { openPublicationWindow } from '@sasakiuri/saika-platform/publication-window';
+import { recordCrashes } from '@sasakiuri/saika-platform/record-crashes';
 import { protectWindow } from '@sasakiuri/saika-platform/window';
 import { app, BrowserWindow, dialog, nativeTheme, powerMonitor, screen } from 'electron';
 
 import { vistaEvents } from '../shared/ipc';
 
+import { errorLog } from './errorLog';
 import { registerIpcHandlers } from './ipcHandlers';
 import { setLoginStart } from './loginStart';
 import { OutputWindows } from './OutputWindows';
@@ -22,6 +24,10 @@ nativeTheme.themeSource = 'dark';
 // Test harnesses isolate userData through an explicit command-line switch.
 const dataDirectory = app.commandLine.getSwitchValue('vista-data-dir');
 if (dataDirectory) app.setPath('userData', dataDirectory);
+const logError = errorLog(app.getPath('userData'));
+// Failure policy: an uncaught main-process failure keeps Electron's error dialog and Vista keeps running; a failed
+// start shows its own dialog and quits. Both are also written to the error log for later analysis.
+recordCrashes((origin, error) => logError(`Main process failure (${origin})`, error));
 let application: VistaApplication | null = null;
 let operator: BrowserWindow | null = null;
 const shutdown: ShutdownState = { quitting: false };
@@ -140,6 +146,7 @@ else {
       app.on('activate', createOperator);
     })
     .catch((error: unknown) => {
+      logError('Startup failed', error);
       dialog.showErrorBox(
         'Saika Vista could not start',
         error instanceof Error ? error.message : 'Unknown startup error',
