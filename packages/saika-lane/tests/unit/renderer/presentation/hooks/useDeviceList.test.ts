@@ -34,8 +34,8 @@ describe('useDeviceList', () => {
     },
   );
 
-  it('selects a supported discipline when the current discipline is incompatible', async () => {
-    useSessionStore.getState().setDiscipline('RIFLE_300M');
+  it("keeps the running session's discipline when the only listed device does not support it", async () => {
+    useSessionStore.setState({ currentSessionId: 'session-1', discipline: 'RIFLE_300M' });
     vi.mocked(connectionService.getDevicesByManufacturer).mockResolvedValue({
       devices: [
         {
@@ -49,7 +49,8 @@ describe('useDeviceList', () => {
     });
     const { result } = renderHook(() => useDeviceList('KOHTO'));
     await act(() => result.current.fetchDevices('KOHTO'));
-    expect(useSessionStore.getState().discipline).toBe('BEAM_RIFLE_10M');
+    expect(result.current.selectedDeviceId).toBe('MT201');
+    expect(useSessionStore.getState().discipline).toBe('RIFLE_300M');
   });
 
   it('clears a saved device selection when its connection is no longer available', async () => {
@@ -81,14 +82,14 @@ describe('useDeviceList', () => {
       return result;
     }
 
-    it('selects the device and its first discipline when the current one is not supported', async () => {
+    it("selects the device without changing the running session's discipline it does not support", async () => {
       const result = await listed([mt201, unsupported]);
-      useSessionStore.getState().setDiscipline('BEAM_PISTOL_10M');
+      useSessionStore.setState({ currentSessionId: 'session-1', discipline: 'BEAM_PISTOL_10M' });
 
       act(() => result.current.selectDevice('MT201'));
 
       expect(result.current.selectedDeviceId).toBe('MT201');
-      expect(useSessionStore.getState().discipline).toBe('AIR_RIFLE_10M');
+      expect(useSessionStore.getState().discipline).toBe('BEAM_PISTOL_10M');
     });
 
     it.each(['RIFLE_300M', 'PISTOL_50M'] as const)('preserves %s when choosing Custom input', async (discipline) => {
