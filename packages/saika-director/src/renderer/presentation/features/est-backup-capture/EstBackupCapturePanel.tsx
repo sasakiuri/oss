@@ -1,12 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 
-import { estBackupVerificationService } from '@/renderer/services';
-import { unwrap } from '@/renderer/services/serviceError';
-import type { EstBackupCaptureStatusDto, EstBackupColumnMappingDto } from '@/shared/ipc/contracts';
+import type { EstBackupColumnMappingDto } from '@/shared/ipc/contracts';
 
 import { Button } from '../shared/common/Button';
 
-type CaptureResponse = Awaited<ReturnType<typeof estBackupVerificationService.startCapture>>;
+import { useEstBackupCapture } from './useEstBackupCapture';
 
 export function EstBackupCapturePanel({
   eventId,
@@ -17,73 +15,10 @@ export function EstBackupCapturePanel({
   mapping?: EstBackupColumnMappingDto;
   onCaptured: () => void;
 }) {
-  const [status, setStatus] = useState<EstBackupCaptureStatusDto | null>(null);
   const [seconds, setSeconds] = useState(5);
   const [snapshotMode, setSnapshotMode] = useState<'STABLE_READS' | 'COMPLETE_FILES'>('STABLE_READS');
   const [resumeOnStartup, setResumeOnStartup] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const lastSource = useRef<string | null>(null);
-  const mounted = useRef(true);
-  const currentEventId = useRef(eventId);
-  currentEventId.current = eventId;
-  useEffect(() => {
-    setStatus(null);
-    setBusy(false);
-    setError(null);
-    lastSource.current = null;
-  }, [eventId]);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (busy) return;
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout>;
-    const refresh = async () => {
-      try {
-        const result = await estBackupVerificationService.getCapture({ eventId });
-        if (cancelled) return;
-        setStatus(unwrap(result));
-        setError(null);
-      } catch (caught) {
-        if (!cancelled) setError(String(caught));
-      } finally {
-        if (!cancelled) timer = setTimeout(() => void refresh(), 2000);
-      }
-    };
-    void refresh();
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [eventId, busy]);
-
-  useEffect(() => {
-    if (status?.sourceId && lastSource.current !== status.sourceId) {
-      lastSource.current = status.sourceId;
-      onCaptured();
-    }
-  }, [status?.sourceId, onCaptured]);
-
-  const act = async (work: () => Promise<CaptureResponse>) => {
-    const operationEventId = eventId;
-    const current = () => mounted.current && currentEventId.current === operationEventId;
-    setBusy(true);
-    setError(null);
-    try {
-      const captured = unwrap(await work());
-      if (current()) setStatus(captured);
-    } catch (caught) {
-      if (current()) setError(String(caught));
-    } finally {
-      if (current()) setBusy(false);
-    }
-  };
+  const { status, busy, error, commands } = useEstBackupCapture(eventId, onCaptured);
   const running = status?.runId && status.state !== 'STOPPED';
   return (
     <section aria-label="Continuous backup capture" className="space-y-2 border-t border-vscode-border pt-3 text-xs">
@@ -139,55 +74,32 @@ export function EstBackupCapturePanel({
         variant="secondary"
         disabled={busy || !Number.isInteger(seconds) || seconds < 1 || seconds > 300}
         onClick={() =>
-          void act(() =>
-            estBackupVerificationService.startCapture({
-              eventId,
-              intervalMilliseconds: seconds * 1000,
-              snapshotMode,
-              resumeOnStartup,
-              ...(mapping ? { mapping } : {}),
-            }),
-          )
+          void commands.start({
+            intervalMilliseconds: seconds * 1000,
+            snapshotMode,
+            resumeOnStartup,
+            ...(mapping ? { mapping } : {}),
+          })
         }
       >
         {running ? 'Choose another capture source' : 'Choose source and start capture'}
       </Button>
       {!running && status?.canResume && (
         <div className="flex gap-2">
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={busy}
-            onClick={() => void act(() => estBackupVerificationService.resumeCapture({ eventId }))}
-          >
+          <Button size="sm" variant="secondary" disabled={busy} onClick={() => void commands.resume()}>
             Resume saved source
           </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={busy}
-            onClick={() => void act(() => estBackupVerificationService.forgetCapture({ eventId }))}
-          >
+          <Button size="sm" variant="secondary" disabled={busy} onClick={() => void commands.forget()}>
             Forget saved source
           </Button>
         </div>
       )}
       {running && (
         <div className="flex gap-2">
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={busy}
-            onClick={() => void act(() => estBackupVerificationService.checkCapture({ eventId, runId: status.runId! }))}
-          >
+          <Button size="sm" variant="secondary" disabled={busy} onClick={() => void commands.check(status.runId!)}>
             Check source now
           </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={busy}
-            onClick={() => void act(() => estBackupVerificationService.stopCapture({ eventId, runId: status.runId! }))}
-          >
+          <Button size="sm" variant="secondary" disabled={busy} onClick={() => void commands.stop(status.runId!)}>
             Stop capture
           </Button>
         </div>
