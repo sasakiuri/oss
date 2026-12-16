@@ -5,7 +5,7 @@ import {
   createResultListDisplayPolicy,
   formatClassificationCode,
   formatResultScore,
-} from '@/renderer/presentation/features/print/policies/ResultListDisplayPolicy';
+} from '@/renderer/presentation/features/print/policies/resultListDisplayPolicy';
 
 describe('ResultListDisplayPolicy', () => {
   it('formats ring and decimal events without inferring precision from a score value', () => {

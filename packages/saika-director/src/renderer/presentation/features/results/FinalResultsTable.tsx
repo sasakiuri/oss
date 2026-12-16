@@ -2,7 +2,7 @@ import type { FinalRankedResultDto } from '@/shared/ipc/contracts';
 
 import { formatScoreAdjustment } from '../shared/scoring/scoreFormatting';
 
-import { medalRankClass, ScoringDecisionsCell } from './resultTableParts';
+import { medalRankClass, ScoringDecisionsCell } from './ResultTableParts';
 
 /**
  * The individual Final places with their stage totals, adjustment and remarks. `onOpenDecisions` adds the

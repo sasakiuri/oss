@@ -13,7 +13,7 @@ import {
   createResultListDisplayPolicy,
   type ResultListCertification,
   type ResultListDisplayPolicy,
-} from './policies/ResultListDisplayPolicy';
+} from './policies/resultListDisplayPolicy';
 
 interface ResultsListScope {
   eventId: string | undefined;
