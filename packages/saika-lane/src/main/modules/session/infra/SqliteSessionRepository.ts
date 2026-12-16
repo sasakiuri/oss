@@ -8,9 +8,9 @@ import { Session } from '@/main/modules/session/domain/Session';
 import { SessionFactory } from '@/main/modules/session/domain/SessionFactory';
 import type { SessionStorageData } from '@/main/modules/session/domain/SessionStorageSchema';
 import { Shot } from '@/main/modules/session/domain/Shot';
-import { parseShotCompetitionContext } from '@/main/modules/session/domain/ShotCompetitionContext';
 import { withRepositoryErrorHandling } from '@/main/shared-infra/errors/withRepositoryErrorHandling';
-import { parseScoringGaugeProfileId, parseTargetScoringProfileId } from '@/shared/target';
+
+import { SqliteShotTable } from './SqliteShotTable';
 
 /** Lane writes only the values of the stored form; SessionFactory checks them again when it rebuilds a session. */
 interface SessionRow {
@@ -22,40 +22,19 @@ interface SessionRow {
   scoringMode: string;
 }
 
-interface ShotRow {
-  id: string;
-  sessionId: string;
-  shotNumber: number;
-  seriesNumber: number;
-  impactPointX: number | null;
-  impactPointY: number | null;
-  score: number;
-  innerTen: number;
-  timestamp: string;
-  mode: SessionStorageData['mode'];
-  deviceScore: number | null;
-  calculatedScore: number | null;
-  receivedAt: string | null;
-  observationId: string | null;
-  targetProfileId: string | null;
-  scoringGaugeProfileId: string | null;
-  competitionContext: string | null;
-}
-
 /** Stores sessions and shots in SQLite. */
 export class SqliteSessionRepository implements ISessionRepository {
   private readonly stmtUpsertSession: Database.Statement;
-  private readonly stmtUpsertShot: Database.Statement;
   private readonly stmtSelectSession: Database.Statement;
   private readonly stmtSelectAllSessions: Database.Statement;
-  private readonly stmtSelectShots: Database.Statement;
-  private readonly stmtDeleteSessionShots: Database.Statement;
   private readonly stmtDeleteSession: Database.Statement;
   private readonly stmtFindActiveSession: Database.Statement;
   private readonly stmtUpsertResetEpoch: Database.Statement;
   private readonly stmtReadResetEpoch: Database.Statement;
+  private readonly shots: SqliteShotTable;
 
   constructor(private readonly db: Database.Database) {
+    this.shots = new SqliteShotTable(db);
     this.stmtUpsertResetEpoch = db.prepare(`
       INSERT INTO session_reset_epochs (session_id, epoch) VALUES (?, ?)
       ON CONFLICT(session_id) DO UPDATE SET epoch = excluded.epoch
@@ -72,36 +51,6 @@ export class SqliteSessionRepository implements ISessionRepository {
         scoringMode = excluded.scoringMode
     `);
 
-    this.stmtUpsertShot = db.prepare(`
-      INSERT INTO shots (
-        id, sessionId, shotNumber, seriesNumber, impactPointX, impactPointY, score, innerTen,
-        timestamp, mode, deviceScore, calculatedScore, receivedAt, observationId, targetProfileId,
-        scoringGaugeProfileId, competitionContext
-      )
-      VALUES (
-        @id, @sessionId, @shotNumber, @seriesNumber, @impactPointX, @impactPointY, @score, @innerTen,
-        @timestamp, @mode, @deviceScore, @calculatedScore, @receivedAt, @observationId, @targetProfileId,
-        @scoringGaugeProfileId, @competitionContext
-      )
-      ON CONFLICT(id) DO UPDATE SET
-        sessionId = excluded.sessionId,
-        shotNumber = excluded.shotNumber,
-        seriesNumber = excluded.seriesNumber,
-        impactPointX = excluded.impactPointX,
-        impactPointY = excluded.impactPointY,
-        score = excluded.score,
-        innerTen = excluded.innerTen,
-        timestamp = excluded.timestamp,
-        mode = excluded.mode,
-        deviceScore = excluded.deviceScore,
-        calculatedScore = excluded.calculatedScore,
-        receivedAt = excluded.receivedAt,
-        observationId = excluded.observationId,
-        targetProfileId = excluded.targetProfileId,
-        scoringGaugeProfileId = excluded.scoringGaugeProfileId,
-        competitionContext = excluded.competitionContext
-    `);
-
     this.stmtSelectSession = db.prepare(`
       SELECT id, discipline, mode, startedAt, finishedAt, scoringMode
       FROM sessions
@@ -112,31 +61,6 @@ export class SqliteSessionRepository implements ISessionRepository {
       SELECT id, discipline, mode, startedAt, finishedAt, scoringMode
       FROM sessions
       ORDER BY startedAt DESC
-    `);
-
-    this.stmtSelectShots = db.prepare(`
-      SELECT id, sessionId, shotNumber, seriesNumber, impactPointX, impactPointY, score, innerTen, timestamp, mode,
-             deviceScore, calculatedScore, receivedAt, observationId, targetProfileId, scoringGaugeProfileId, competitionContext
-      FROM shots
-      WHERE sessionId = ?
-        AND NOT EXISTS (
-          SELECT 1
-          FROM qualification_recovery_adjudication_shots recovery_shot
-          WHERE recovery_shot.shot_id = shots.id
-            AND recovery_shot.disposition = 'ANNULLED_ORIGINAL'
-        )
-      ORDER BY shotNumber ASC
-    `);
-
-    this.stmtDeleteSessionShots = db.prepare(`
-      DELETE FROM shots
-      WHERE sessionId = ?
-        AND NOT EXISTS (
-          SELECT 1
-          FROM qualification_recovery_adjudication_shots recovery_shot
-          WHERE recovery_shot.shot_id = shots.id
-            AND recovery_shot.disposition = 'ANNULLED_ORIGINAL'
-        )
     `);
 
     this.stmtDeleteSession = db.prepare(`
@@ -177,41 +101,14 @@ export class SqliteSessionRepository implements ISessionRepository {
           throw new Error('A reset must contain an active session with no shots');
         const saveTransaction = this.db.transaction(() => {
           // UPSERT into the sessions table
-          this.stmtUpsertSession.run({
-            id: session.id,
-            discipline: session.discipline.value,
-            mode: session.mode.value,
-            startedAt: session.startedAt.toISOString(),
-            finishedAt: session.finishedAt ? session.finishedAt.toISOString() : null,
-            scoringMode: session.scoringMode,
-          });
+          this.writeSessionRow(session);
 
           // save() is a full replacement. Remove rows that are no longer
           // present before inserting the aggregate's current shot history.
-          this.stmtDeleteSessionShots.run(session.id);
+          this.shots.deleteSession(session.id);
 
           // UPSERT into the shots table (all current shots)
-          for (const shot of session.allShots) {
-            this.stmtUpsertShot.run({
-              id: shot.id,
-              sessionId: session.id,
-              shotNumber: shot.shotNumber,
-              seriesNumber: shot.seriesNumber,
-              impactPointX: shot.impactPoint !== null ? shot.impactPoint.x : null,
-              impactPointY: shot.impactPoint !== null ? shot.impactPoint.y : null,
-              score: shot.score.value,
-              innerTen: shot.innerTen ? 1 : 0,
-              timestamp: shot.timestamp.toISOString(),
-              mode: shot.mode.value,
-              deviceScore: shot.deviceScore !== undefined ? shot.deviceScore.value : null,
-              calculatedScore: shot.calculatedScore.value,
-              receivedAt: shot.receivedAt.toISOString(),
-              observationId: shot.sourceObservationId ?? null,
-              targetProfileId: shot.targetProfileId ?? null,
-              scoringGaugeProfileId: shot.scoringGaugeProfileId ?? null,
-              competitionContext: shot.competitionContext ? JSON.stringify(shot.competitionContext) : null,
-            });
-          }
+          for (const shot of session.allShots) this.shots.upsert(session.id, shot);
           if (reset) this.stmtUpsertResetEpoch.run(session.id, randomUUID());
         });
 
@@ -228,35 +125,10 @@ export class SqliteSessionRepository implements ISessionRepository {
       async () => {
         const saveShotTransaction = this.db.transaction(() => {
           // UPSERT into the sessions table
-          this.stmtUpsertSession.run({
-            id: session.id,
-            discipline: session.discipline.value,
-            mode: session.mode.value,
-            startedAt: session.startedAt.toISOString(),
-            finishedAt: session.finishedAt ? session.finishedAt.toISOString() : null,
-            scoringMode: session.scoringMode,
-          });
+          this.writeSessionRow(session);
 
           // UPSERT only the single shot
-          this.stmtUpsertShot.run({
-            id: shot.id,
-            sessionId: session.id,
-            shotNumber: shot.shotNumber,
-            seriesNumber: shot.seriesNumber,
-            impactPointX: shot.impactPoint !== null ? shot.impactPoint.x : null,
-            impactPointY: shot.impactPoint !== null ? shot.impactPoint.y : null,
-            score: shot.score.value,
-            innerTen: shot.innerTen ? 1 : 0,
-            timestamp: shot.timestamp.toISOString(),
-            mode: shot.mode.value,
-            deviceScore: shot.deviceScore !== undefined ? shot.deviceScore.value : null,
-            calculatedScore: shot.calculatedScore.value,
-            receivedAt: shot.receivedAt.toISOString(),
-            observationId: shot.sourceObservationId ?? null,
-            targetProfileId: shot.targetProfileId ?? null,
-            scoringGaugeProfileId: shot.scoringGaugeProfileId ?? null,
-            competitionContext: shot.competitionContext ? JSON.stringify(shot.competitionContext) : null,
-          });
+          this.shots.upsert(session.id, shot);
         });
 
         saveShotTransaction();
@@ -264,6 +136,17 @@ export class SqliteSessionRepository implements ISessionRepository {
       'REPOSITORY_ERROR',
       { sessionId: session.id, operation: 'saveShot' },
     );
+  }
+
+  private writeSessionRow(session: Session): void {
+    this.stmtUpsertSession.run({
+      id: session.id,
+      discipline: session.discipline.value,
+      mode: session.mode.value,
+      startedAt: session.startedAt.toISOString(),
+      finishedAt: session.finishedAt ? session.finishedAt.toISOString() : null,
+      scoringMode: session.scoringMode,
+    });
   }
 
   async findById(id: string): Promise<Session | null> {
@@ -321,30 +204,7 @@ export class SqliteSessionRepository implements ISessionRepository {
   }
 
   private reconstructSession(sessionRow: SessionRow): Session {
-    const shotRows = this.stmtSelectShots.all(sessionRow.id) as ShotRow[];
-
-    const allShotsData = shotRows.map((shot) => ({
-      id: shot.id,
-      shotNumber: shot.shotNumber,
-      impactPoint:
-        shot.impactPointX !== null && shot.impactPointY !== null
-          ? { x: shot.impactPointX, y: shot.impactPointY }
-          : null,
-      score: shot.score,
-      innerTen: shot.innerTen !== 0,
-      timestamp: shot.timestamp,
-      seriesNumber: shot.seriesNumber,
-      mode: shot.mode,
-      deviceScore: shot.deviceScore !== null ? shot.deviceScore : undefined,
-      calculatedScore: shot.calculatedScore !== null ? shot.calculatedScore : undefined,
-      receivedAt: shot.receivedAt ?? undefined,
-      sourceObservationId: shot.observationId ?? undefined,
-      targetProfileId: shot.targetProfileId === null ? undefined : parseTargetScoringProfileId(shot.targetProfileId),
-      scoringGaugeProfileId:
-        shot.scoringGaugeProfileId === null ? undefined : parseScoringGaugeProfileId(shot.scoringGaugeProfileId),
-      competitionContext:
-        shot.competitionContext === null ? undefined : parseShotCompetitionContext(JSON.parse(shot.competitionContext)),
-    }));
+    const allShotsData = this.shots.readSession(sessionRow.id);
 
     // Reconstruct series from shots where seriesNumber > 0 (Session invariant: sequential from 1)
     const seriesMap = new Map<number, number>();

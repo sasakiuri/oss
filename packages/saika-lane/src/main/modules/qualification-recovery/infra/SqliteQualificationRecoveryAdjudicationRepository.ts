@@ -1,12 +1,8 @@
 // SPDX-License-Identifier: MIT
 import type Database from 'better-sqlite3';
 
-import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
-import { Mode } from '@/main/modules/session/domain/Mode';
-import { Score } from '@/main/modules/session/domain/Score';
-import { Shot } from '@/main/modules/session/domain/Shot';
-import type { ShotCompetitionContext } from '@/main/modules/session/domain/ShotCompetitionContext';
-import { parseScoringGaugeProfileId, parseTargetScoringProfileId } from '@/shared/target';
+import type { ISessionShotStore } from '@/main/modules/session/domain/ISessionShotStore';
+import { fromShotSnapshot, toShotSnapshot, type ShotSnapshot } from '@/main/modules/session/domain/ShotSnapshot';
 
 import type { IQualificationRecoveryAdjudicationRepository } from '../domain/IQualificationRecoveryAdjudicationRepository';
 import {
@@ -42,26 +38,11 @@ interface AdjudicationShotRow {
   shot_snapshot_json: string;
 }
 
-interface ShotSnapshot {
-  id: string;
-  impactPoint: { x: number; y: number } | null;
-  score: number;
-  mode: 'SIGHTING' | 'MATCH';
-  timestamp: string;
-  shotNumber: number;
-  seriesNumber: number;
-  innerTen: boolean;
-  deviceScore: number | null;
-  calculatedScore: number;
-  receivedAt: string;
-  sourceObservationId: string | null;
-  targetProfileId: string | null;
-  scoringGaugeProfileId: string | null;
-  competitionContext?: ShotCompetitionContext;
-}
-
 export class SqliteQualificationRecoveryAdjudicationRepository implements IQualificationRecoveryAdjudicationRepository {
-  constructor(private readonly db: Database.Database) {}
+  constructor(
+    private readonly db: Database.Database,
+    private readonly sessionShots: ISessionShotStore,
+  ) {}
 
   append(adjudication: QualificationRecoveryAdjudicationRecord): QualificationRecoveryAdjudicationRecord {
     const validated = createQualificationRecoveryAdjudication(adjudication);
@@ -97,35 +78,16 @@ export class SqliteQualificationRecoveryAdjudicationRepository implements IQuali
            adjudication_id, shot_id, disposition, shot_snapshot_json
          ) VALUES (?, ?, ?, ?)`,
       );
-      const insertCreditedShot = this.db.prepare(
-        `INSERT INTO shots (
-           id, sessionId, shotNumber, seriesNumber, impactPointX, impactPointY, score, innerTen,
-           timestamp, mode, deviceScore, calculatedScore, receivedAt, observationId, targetProfileId,
-           scoringGaugeProfileId, competitionContext
-         ) VALUES (
-           @id, @sessionId, @shotNumber, @seriesNumber, @impactPointX, @impactPointY, @score, @innerTen,
-           @timestamp, @mode, @deviceScore, @calculatedScore, @receivedAt, @observationId, @targetProfileId,
-           @scoringGaugeProfileId, @competitionContext
-         )`,
-      );
-      const alignPreservedOriginal = this.db.prepare(
-        'UPDATE shots SET seriesNumber = ? WHERE id = ? AND sessionId = ?',
-      );
-
       for (const entry of validated.shots) {
-        insertEvidence.run(validated.id, entry.shot.id, entry.disposition, JSON.stringify(serializeShot(entry.shot)));
-        if (entry.disposition === 'PRESERVED_ORIGINAL') {
-          const result = alignPreservedOriginal.run(validated.sessionSeriesNumber, entry.shot.id, validated.sessionId);
-          if (result.changes !== 1) throw new Error(`Original shot ${entry.shot.id} is unavailable for adjudication`);
-        }
-        if (entry.disposition === 'ANNULLED_ORIGINAL') {
-          const found = this.db
-            .prepare('SELECT 1 FROM shots WHERE id = ? AND sessionId = ?')
-            .get(entry.shot.id, validated.sessionId);
-          if (!found) throw new Error(`Original shot ${entry.shot.id} is unavailable for adjudication`);
-        }
+        insertEvidence.run(validated.id, entry.shot.id, entry.disposition, JSON.stringify(toShotSnapshot(entry.shot)));
+        if (
+          (entry.disposition === 'PRESERVED_ORIGINAL' &&
+            !this.sessionShots.moveToSeries(validated.sessionId, entry.shot.id, validated.sessionSeriesNumber)) ||
+          (entry.disposition === 'ANNULLED_ORIGINAL' && !this.sessionShots.has(validated.sessionId, entry.shot.id))
+        )
+          throw new Error(`Original shot ${entry.shot.id} is unavailable for adjudication`);
         if (entry.disposition === 'CREDITED_RECOVERY' || entry.disposition === 'CREDITED_MISS') {
-          insertCreditedShot.run(toShotRow(validated.sessionId, entry.shot));
+          this.sessionShots.insert(validated.sessionId, entry.shot);
         }
       }
 
@@ -165,7 +127,7 @@ export class SqliteQualificationRecoveryAdjudicationRepository implements IQuali
       appliedAt: new Date(row.applied_at),
       shots: shotRows.map((shotRow) => ({
         disposition: shotRow.disposition,
-        shot: deserializeShot(JSON.parse(shotRow.shot_snapshot_json) as ShotSnapshot),
+        shot: fromShotSnapshot(JSON.parse(shotRow.shot_snapshot_json) as ShotSnapshot),
       })),
     });
   }
@@ -182,72 +144,6 @@ function serializeRecord(record: QualificationRecoveryAdjudicationRecord) {
     ...record,
     decidedAt: record.decidedAt.toISOString(),
     appliedAt: record.appliedAt.toISOString(),
-    shots: record.shots.map((entry) => ({ disposition: entry.disposition, shot: serializeShot(entry.shot) })),
-  };
-}
-
-function serializeShot(shot: Shot): ShotSnapshot {
-  return {
-    id: shot.id,
-    impactPoint: shot.impactPoint ? { x: shot.impactPoint.x, y: shot.impactPoint.y } : null,
-    score: shot.score.value,
-    mode: shot.mode.value,
-    timestamp: shot.timestamp.toISOString(),
-    shotNumber: shot.shotNumber,
-    seriesNumber: shot.seriesNumber,
-    innerTen: shot.innerTen,
-    deviceScore: shot.deviceScore?.value ?? null,
-    calculatedScore: shot.calculatedScore.value,
-    receivedAt: shot.receivedAt.toISOString(),
-    sourceObservationId: shot.sourceObservationId ?? null,
-    targetProfileId: shot.targetProfileId ?? null,
-    scoringGaugeProfileId: shot.scoringGaugeProfileId ?? null,
-    ...(shot.competitionContext ? { competitionContext: shot.competitionContext } : {}),
-  };
-}
-
-function deserializeShot(snapshot: ShotSnapshot): Shot {
-  return Shot.reconstruct({
-    id: snapshot.id,
-    impactPoint: snapshot.impactPoint ? new ImpactPoint(snapshot.impactPoint.x, snapshot.impactPoint.y) : null,
-    score: new Score(snapshot.score),
-    mode: Mode.fromValue(snapshot.mode),
-    timestamp: new Date(snapshot.timestamp),
-    shotNumber: snapshot.shotNumber,
-    seriesNumber: snapshot.seriesNumber,
-    innerTen: snapshot.innerTen,
-    competitionContext: snapshot.competitionContext,
-    ...(snapshot.deviceScore !== null ? { deviceScore: new Score(snapshot.deviceScore) } : {}),
-    calculatedScore: new Score(snapshot.calculatedScore),
-    receivedAt: new Date(snapshot.receivedAt),
-    ...(snapshot.sourceObservationId ? { sourceObservationId: snapshot.sourceObservationId } : {}),
-    ...(snapshot.targetProfileId !== null
-      ? { targetProfileId: parseTargetScoringProfileId(snapshot.targetProfileId) }
-      : {}),
-    ...(snapshot.scoringGaugeProfileId !== null
-      ? { scoringGaugeProfileId: parseScoringGaugeProfileId(snapshot.scoringGaugeProfileId) }
-      : {}),
-  });
-}
-
-function toShotRow(sessionId: string, shot: Shot) {
-  return {
-    id: shot.id,
-    sessionId,
-    shotNumber: shot.shotNumber,
-    seriesNumber: shot.seriesNumber,
-    impactPointX: shot.impactPoint?.x ?? null,
-    impactPointY: shot.impactPoint?.y ?? null,
-    score: shot.score.value,
-    innerTen: shot.innerTen ? 1 : 0,
-    timestamp: shot.timestamp.toISOString(),
-    mode: shot.mode.value,
-    deviceScore: shot.deviceScore?.value ?? null,
-    calculatedScore: shot.calculatedScore.value,
-    receivedAt: shot.receivedAt.toISOString(),
-    observationId: shot.sourceObservationId ?? null,
-    targetProfileId: shot.targetProfileId ?? null,
-    scoringGaugeProfileId: shot.scoringGaugeProfileId ?? null,
-    competitionContext: shot.competitionContext ? JSON.stringify(shot.competitionContext) : null,
+    shots: record.shots.map((entry) => ({ disposition: entry.disposition, shot: toShotSnapshot(entry.shot) })),
   };
 }

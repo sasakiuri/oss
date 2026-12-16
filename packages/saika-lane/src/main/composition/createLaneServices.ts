@@ -56,6 +56,7 @@ import { LaneSafetyStopService } from '@/main/modules/safety-stop';
 import { CompetitionSafetyTimerFreezer } from '@/main/modules/safety-stop/infra/CompetitionSafetyTimerFreezer';
 import { SqliteLaneSafetyStopRepository } from '@/main/modules/safety-stop/infra/SqliteLaneSafetyStopRepository';
 import { SqliteSessionRepository } from '@/main/modules/session/infra/SqliteSessionRepository';
+import { SqliteShotTable } from '@/main/modules/session/infra/SqliteShotTable';
 import {
   mirroredLaneIdentity,
   readMirroredConnectionSettings,
@@ -214,7 +215,7 @@ export function createLaneServices(
   const qualificationRecoveryAdjudicationControl = new QualificationRecoveryAdjudicationService(
     qualificationRecoveryControl,
     qualificationRecoveryShotOutbox,
-    new SqliteQualificationRecoveryAdjudicationRepository(db),
+    new SqliteQualificationRecoveryAdjudicationRepository(db, new SqliteShotTable(db)),
     sessionRepository,
     competitionRepository,
     competitionInterruptionControl,

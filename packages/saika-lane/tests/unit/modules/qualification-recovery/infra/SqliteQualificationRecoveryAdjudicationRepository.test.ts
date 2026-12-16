@@ -14,6 +14,7 @@ import { Score } from '@/main/modules/session/domain/Score';
 import { Session } from '@/main/modules/session/domain/Session';
 import { Shot } from '@/main/modules/session/domain/Shot';
 import { SqliteSessionRepository } from '@/main/modules/session/infra/SqliteSessionRepository';
+import { SqliteShotTable } from '@/main/modules/session/infra/SqliteShotTable';
 import { createSqliteDb } from '@/main/shared-infra/sqlite/SqliteDb';
 
 import {
@@ -30,7 +31,7 @@ describe('SqliteQualificationRecoveryAdjudicationRepository', () => {
   beforeEach(() => {
     db = createSqliteDb(':memory:');
     sessionRepository = new SqliteSessionRepository(db);
-    repository = new SqliteQualificationRecoveryAdjudicationRepository(db);
+    repository = new SqliteQualificationRecoveryAdjudicationRepository(db, new SqliteShotTable(db));
   });
 
   afterEach(() => db.close());

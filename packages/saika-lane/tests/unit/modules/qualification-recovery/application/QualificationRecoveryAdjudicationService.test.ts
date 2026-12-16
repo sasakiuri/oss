@@ -19,6 +19,7 @@ import { Mode } from '@/main/modules/session/domain/Mode';
 import { Score } from '@/main/modules/session/domain/Score';
 import { Session } from '@/main/modules/session/domain/Session';
 import { SqliteSessionRepository } from '@/main/modules/session/infra/SqliteSessionRepository';
+import { SqliteShotTable } from '@/main/modules/session/infra/SqliteShotTable';
 import { TypedEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { createSqliteDb } from '@/main/shared-infra/sqlite/SqliteDb';
 
@@ -45,7 +46,7 @@ describe('QualificationRecoveryAdjudicationService', () => {
     db = createSqliteDb(':memory:');
     sessionRepository = new SqliteSessionRepository(db);
     runRepository = new SqliteQualificationRecoveryRepository(db);
-    adjudicationRepository = new SqliteQualificationRecoveryAdjudicationRepository(db);
+    adjudicationRepository = new SqliteQualificationRecoveryAdjudicationRepository(db, new SqliteShotTable(db));
     evidence = new SqliteQualificationRecoveryShotOutbox(db);
 
     let session = Session.create(Discipline.pistol25m(), 'RING');
