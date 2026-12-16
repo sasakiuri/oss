@@ -1,65 +1,20 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import { FinishSavedRun } from '@/renderer/presentation/components/FinishSavedRun';
 import { ModeSwitchConfirmation } from '@/renderer/presentation/components/ModeSwitchConfirmation';
 import { SettingsModal } from '@/renderer/presentation/components/SettingsModal';
-import { startCompetitionType } from '@/renderer/presentation/stores/competitionTypeChoice';
 import { useDirectorMembershipStore } from '@/renderer/presentation/stores/directorMembershipStore';
-import { competitionService } from '@/renderer/services/competitionService';
-import { startupService } from '@/renderer/services/startupService';
-import { errorMessage } from '@/shared/errors/errorMessage';
-import type { CompetitionTypeDto, StartupStateDto } from '@/shared/ipc/contracts';
+import type { StartupStateDto } from '@/shared/ipc/contracts';
+
+import { useStartupRecovery } from './useStartupRecovery';
 
 export function StartupRecovery({ state, onRetry }: { state: StartupStateDto; onRetry: () => Promise<void> }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [setAsideConfirmation, setSetAsideConfirmation] = useState(false);
-  const [types, setTypes] = useState<CompetitionTypeDto[]>([]);
-  const [typeId, setTypeId] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    if (!state.canChooseType) return;
-    let cancelled = false;
-    void competitionService
-      .getCompetitionTypes()
-      .then((available) => {
-        if (!cancelled) {
-          setTypes(available);
-          setTypeId(available[0]?.id ?? '');
-        }
-      })
-      .catch((cause: unknown) => {
-        if (!cancelled) setError(errorMessage(cause));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [state.canChooseType]);
-  const setAside = async () => {
-    setSetAsideConfirmation(false);
-    setBusy(true);
-    try {
-      await startupService.setAsideSavedRun();
-      await onRetry();
-    } catch (cause) {
-      setError(errorMessage(cause));
-    } finally {
-      setBusy(false);
-    }
-  };
-  const create = async () => {
-    setBusy(true);
-    try {
-      await startCompetitionType(typeId, { startStage: false, requireSaved: true });
-      await onRetry();
-    } catch (cause) {
-      setError(errorMessage(cause));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const { setAsideConfirmation, setSetAsideConfirmation, types, typeId, setTypeId, busy, error, setAside, create } =
+    useStartupRecovery(state, onRetry);
   const membership = useDirectorMembershipStore((value) => value.membership);
+
   return (
     <main className="flex h-screen flex-col items-center justify-center gap-5 bg-zinc-900 p-12 text-white">
       <h1 className="text-3xl font-semibold">Saved run needs attention</h1>

@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: MIT
-import { useState } from 'react';
-
-import { competitionService } from '@/renderer/services/competitionService';
-import { errorMessage } from '@/shared/errors/errorMessage';
-
 import { ModeSwitchConfirmation } from './ModeSwitchConfirmation';
+import { useFinishSavedRun } from './useFinishSavedRun';
 
 export function FinishSavedRun({
   competitionId,
@@ -13,21 +9,8 @@ export function FinishSavedRun({
   competitionId: string;
   onFinished: () => Promise<void>;
 }) {
-  const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const finish = async () => {
-    setConfirming(false);
-    setBusy(true);
-    try {
-      await competitionService.finishCompetition({ competitionId });
-      await onFinished();
-    } catch (cause) {
-      setError(errorMessage(cause));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const { confirming, setConfirming, busy, error, finish } = useFinishSavedRun(competitionId, onFinished);
+
   return (
     <>
       <button
