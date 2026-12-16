@@ -323,6 +323,28 @@ describe('useScopedQuery', () => {
       expect(fetch).toHaveBeenCalledTimes(4);
     });
 
+    it('starts no request while paused, also on a refresh signal, and requests when the pause ends', async () => {
+      const { result, rerender } = renderHook(
+        ({ paused, signal }: { paused: boolean; signal: number }) =>
+          useScopedQuery('A', {
+            fetch: () => fetch('A'),
+            setError,
+            refreshSignal: signal,
+            poll: { intervalMs: 2_000, paused },
+          }),
+        { initialProps: { paused: false, signal: 0 } },
+      );
+      await waitFor(() => expect(result.current.data).toBe('data of A'));
+      rerender({ paused: true, signal: 0 });
+      rerender({ paused: true, signal: 1 });
+      await act(() => result.current.reload());
+      expect(fetch).toHaveBeenCalledTimes(1);
+      fetch.mockResolvedValueOnce('after the pause');
+      rerender({ paused: false, signal: 1 });
+      await waitFor(() => expect(result.current.data).toBe('after the pause'));
+      expect(fetch).toHaveBeenCalledTimes(2);
+    });
+
     it('stops polling when the visit ends', async () => {
       vi.useFakeTimers();
       const { rerender, unmount } = renderPolling({ intervalMs: 2_000 });
