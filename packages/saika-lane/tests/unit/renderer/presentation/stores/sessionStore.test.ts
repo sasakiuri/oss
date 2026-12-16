@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { useConnectionStore } from '@/renderer/presentation/stores/connectionStore';
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 import type { SessionMode, ShotDto } from '@/shared/ipc/contracts';
 
@@ -267,11 +268,11 @@ describe('sessionStore', () => {
       expect(state.currentSeriesStartIndex).toBe(0);
     });
 
-    it('preserves deviceId on reset', () => {
-      const { setDeviceId, setSessionId, setMode, addShot, resetSession } = useSessionStore.getState();
+    it('leaves the connected device in the connection store on reset', () => {
+      const { setSessionId, setMode, addShot, resetSession } = useSessionStore.getState();
 
       // Set device info and session state
-      setDeviceId('MT201');
+      useConnectionStore.getState().setConnection('conn-1', 'MT201');
       setSessionId('test-session-123');
       setMode('MATCH');
       addShot({
@@ -294,7 +295,7 @@ describe('sessionStore', () => {
       expect(state.currentSessionId).toBeNull();
       expect(state.mode).toBe('SIGHTING');
       expect(state.shots).toEqual([]);
-      expect(state.deviceId).toBe('MT201');
+      expect(useConnectionStore.getState().deviceId).toBe('MT201');
     });
 
     it('can reset multiple times without issues', () => {

@@ -2,8 +2,8 @@
 import { useCallback, useEffect } from 'react';
 
 import shotSound from '@/assets/sounds/shot.wav';
+import { useConnectionStore } from '@/renderer/presentation/stores/connectionStore';
 import { usePreferencesStore } from '@/renderer/presentation/stores/preferencesStore';
-import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 import { IMMEDIATE_SHOT_FEEDBACK_DEVICE_IDS } from '@/shared/target/targetDevices';
 
 // Share one audio context and decoded buffer across hook instances.
@@ -171,7 +171,7 @@ export function useAudioPlayback() {
 
   /** Play impact sound at the store's audioVolume when a supported target is connected. */
   const playShotSound = useCallback(() => {
-    const { deviceId } = useSessionStore.getState();
+    const { deviceId } = useConnectionStore.getState();
     const { audioVolume } = usePreferencesStore.getState();
     if (deviceId === null || !IMMEDIATE_SHOT_FEEDBACK_DEVICE_IDS.has(deviceId)) return;
     if (audioVolume === 0) return;

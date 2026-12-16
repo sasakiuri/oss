@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { _resetAudioPlaybackForTest } from '@/renderer/presentation/hooks/useAudioPlayback';
 import { useShotEvents } from '@/renderer/presentation/hooks/useShotEvents';
 import { useCompetitionStore } from '@/renderer/presentation/stores/competitionStore';
+import { useConnectionStore } from '@/renderer/presentation/stores/connectionStore';
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 
 import { emit, installMockElectronAPI, type MockedElectronAPI } from '../../../../helpers/mockElectronAPI';
@@ -104,7 +105,7 @@ describe('useShotEvents', () => {
 
   describe('shotReceived callback (low-latency audio playback)', () => {
     it('plays shot sound for MT201 device', async () => {
-      useSessionStore.getState().setDeviceId('MT201');
+      useConnectionStore.setState({ deviceId: 'MT201' });
 
       renderHook(() => useShotEvents());
       await audio.flushAudioLoad();
@@ -117,7 +118,7 @@ describe('useShotEvents', () => {
     });
 
     it.each(['BPT216', 'BPT216_RS232'])('plays shot sound on shotReceived for BPT-216 profile %s', async (deviceId) => {
-      useSessionStore.getState().setDeviceId(deviceId);
+      useConnectionStore.setState({ deviceId: deviceId });
 
       renderHook(() => useShotEvents());
       await audio.flushAudioLoad();
@@ -130,7 +131,7 @@ describe('useShotEvents', () => {
     });
 
     it('does not play shot sound for unsupported devices', async () => {
-      useSessionStore.getState().setDeviceId('HS10');
+      useConnectionStore.setState({ deviceId: 'HS10' });
 
       renderHook(() => useShotEvents());
       await audio.flushAudioLoad();
@@ -168,7 +169,7 @@ describe('useShotEvents', () => {
     });
 
     it('does not play shot sound on shotRecorded', async () => {
-      useSessionStore.getState().setDeviceId('MT201');
+      useConnectionStore.setState({ deviceId: 'MT201' });
 
       renderHook(() => useShotEvents());
       await audio.flushAudioLoad();

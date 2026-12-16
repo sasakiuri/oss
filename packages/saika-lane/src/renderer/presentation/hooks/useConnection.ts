@@ -5,7 +5,6 @@ import { useCallback } from 'react';
 
 import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
 import { useConnectionStore } from '@/renderer/presentation/stores/connectionStore';
-import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 import { connectionService } from '@/renderer/services/connectionService';
 import { ServiceError } from '@/renderer/services/createServiceMethod';
 import type { ConnectionStatus, TargetManufacturer } from '@/shared/ipc/contracts';
@@ -45,7 +44,6 @@ export function useConnection(): UseConnectionResult {
   const connectionId = useConnectionStore((state) => state.connectionId);
   const setConnection = useConnectionStore((state) => state.setConnection);
   const disconnectStore = useConnectionStore((state) => state.disconnect);
-  const setDeviceId = useSessionStore((state) => state.setDeviceId);
 
   const connecting = useAsyncAction(
     async (port: string, mfr: TargetManufacturer, deviceId?: string, baudRate?: number) => {
@@ -56,7 +54,6 @@ export function useConnection(): UseConnectionResult {
         baudRate,
       });
       setConnection(result.connectionId, deviceId);
-      setDeviceId(deviceId ?? null);
     },
     { errorMessage: 'An error occurred while connecting' },
   );
