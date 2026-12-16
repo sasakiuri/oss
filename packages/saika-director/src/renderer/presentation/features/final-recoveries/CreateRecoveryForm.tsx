@@ -17,7 +17,9 @@ import { laneLabel } from '../shared/lanes/laneLabels';
 
 import type { FinalRecoveryCommands } from './finalRecoveryCommands';
 import { getFinalRecoveryDefaults } from './finalRecoveryDefaults';
-import { allowanceSubjectKind, recoveryFiringContext, requiresSingleLane } from './finalRecoveryRules';
+import { allowanceSubjectKind, requiresSingleRecoveryLane } from '@/shared/finalRecoveryProfiles';
+
+import { recoveryFiringContext } from './finalRecoveryRules';
 
 /** The form that opens a Final recovery case. It owns its draft and applies the rule defaults of the Final. */
 export function CreateRecoveryForm({
@@ -50,7 +52,7 @@ export function CreateRecoveryForm({
   const [summary, setSummary] = useState('');
   const [allowanceIdentity, setAllowanceIdentity] = useState('');
   const [officialName, setOfficialName] = useState('');
-  const singleLaneRequired = requiresSingleLane(procedureProfile, incidentType);
+  const singleLaneRequired = requiresSingleRecoveryLane(procedureProfile, incidentType);
 
   useEffect(() => {
     const next = getFinalRecoveryDefaults(competitionTypeId, phase, { purpose, shotsPerParticipant });

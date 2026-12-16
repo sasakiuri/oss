@@ -17,11 +17,6 @@ export function finalRecoveryDecisions(entries: readonly FinalRecoveryEntry[]): 
   return { ruling: latest('JURY_RULING'), authorization: latest('REMEDY_AUTHORIZED'), completion: latest('COMPLETED') };
 }
 
-/** The 25m pistol Final profiles, whose recovery firing replaces or completes a five-shot series. */
-export function is25mFinalProfile(profile: FinalRecoveryProcedureProfile): boolean {
-  return profile === 'PISTOL_25M_RAPID_FIRE' || profile === 'PISTOL_25M_WOMEN';
-}
-
 /** The remedy a 25m Final recovery firing carries out: Rapid Fire repeats the series, P25 completes it. */
 export function finalRecoveryFiringRemedy(
   profile: FinalRecoveryProcedureProfile,
