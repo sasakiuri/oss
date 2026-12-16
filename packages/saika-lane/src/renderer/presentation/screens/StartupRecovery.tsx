@@ -4,10 +4,9 @@ import { useEffect, useState } from 'react';
 import { FinishSavedRun } from '@/renderer/presentation/components/FinishSavedRun';
 import { ModeSwitchConfirmation } from '@/renderer/presentation/components/ModeSwitchConfirmation';
 import { SettingsModal } from '@/renderer/presentation/components/SettingsModal';
+import { startCompetitionType } from '@/renderer/presentation/stores/competitionTypeChoice';
 import { useDirectorMembershipStore } from '@/renderer/presentation/stores/directorMembershipStore';
-import { usePreferencesStore } from '@/renderer/presentation/stores/preferencesStore';
 import { competitionService } from '@/renderer/services/competitionService';
-import { settingsService } from '@/renderer/services/settingsService';
 import { startupService } from '@/renderer/services/startupService';
 import { errorMessage } from '@/shared/errors/errorMessage';
 import type { CompetitionTypeDto, StartupStateDto } from '@/shared/ipc/contracts';
@@ -52,9 +51,7 @@ export function StartupRecovery({ state, onRetry }: { state: StartupStateDto; on
   const create = async () => {
     setBusy(true);
     try {
-      await competitionService.startCompetition({ competitionTypeId: typeId });
-      await settingsService.saveUserPreferences({ competitionTypeId: typeId });
-      usePreferencesStore.getState().applyUserPreferences({ competitionTypeId: typeId });
+      await startCompetitionType(typeId, { startStage: false, requireSaved: true });
       await onRetry();
     } catch (cause) {
       setError(errorMessage(cause));
