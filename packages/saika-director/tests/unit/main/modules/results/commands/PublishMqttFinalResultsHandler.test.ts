@@ -1,0 +1,222 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import { PublishMqttFinalResultsHandler } from '@/main/modules/results/application/commands/PublishMqttFinalResultsHandler';
+import type { FinalResult } from '@/main/modules/results/domain/FinalResult';
+import type { IFinalResultRepository } from '@/main/modules/results/domain/IFinalResultRepository';
+import type { PublishMqttResultLane } from '@/main/modules/results';
+import { BR60S } from '@/shared/competitionTypes/definitions/BR60S';
+import { BR60S_FINAL } from '@/shared/competitionTypes/definitions/BR60S_FINAL';
+import type { CompetitionTypeDefinition } from '@/shared/competitionTypes';
+import type { FinalControlDecisionDto } from '@/shared/ipc/contracts';
+
+const competitionId = '11111111-1111-4111-8111-111111111111';
+const eventId = '22222222-2222-4222-8222-222222222222';
+const TOTAL = BR60S_FINAL.resultFormat.totalShots;
+const ACC = BR60S_FINAL.scoring.precision === 0 ? 'RING' : 'DECIMAL';
+const laneId = (index: number) => `${index}1111111-1111-4111-8111-111111111111`;
+// Rank 8 leaves after shot 12, rank 7 after 14 ... rank 2 after 24.
+const afterShot = (rank: number) => TOTAL - 2 * (rank - 2);
+
+function lane(index: number, shotCount: number, overrides: Partial<PublishMqttResultLane> = {}): PublishMqttResultLane {
+  const shots = Array.from({ length: shotCount }, () => 100);
+  return {
+    laneId: laneId(index),
+    assignment: {
+      competitionId,
+      laneId: laneId(index),
+      athlete: { id: `participant-${index}`, startNumber: index, name: `Athlete ${index}` },
+      assignedAt: new Date().toISOString(),
+      publishedAt: new Date().toISOString(),
+    },
+    score: {
+      competitionId,
+      laneId: laneId(index),
+      sessionId: `${index}2222222-2222-4222-8222-222222222222`,
+      totalScoreX10: shots.reduce((sum, shot) => sum + shot, 0),
+      totalShotCount: shotCount,
+      acc: ACC,
+      stages: [
+        {
+          stageIndex: 1,
+          stageName: 'Final',
+          stageTotalX10: shots.reduce((sum, shot) => sum + shot, 0),
+          series: [
+            { seriesIndex: 0, shots, seriesTotalX10: shots.reduce((sum, shot) => sum + shot, 0), isComplete: true },
+          ],
+        },
+      ],
+      publishedAt: new Date().toISOString(),
+    },
+    shots: [],
+    ...overrides,
+  };
+}
+
+function decision(
+  rank: number,
+  index: number,
+  overrides: Partial<FinalControlDecisionDto> = {},
+): FinalControlDecisionDto {
+  return {
+    id: `${rank}3333333-3333-4333-8333-333333333333`,
+    competitionId,
+    eventId,
+    competitionTypeId: BR60S_FINAL.id,
+    participantCount: 8,
+    afterShot: afterShot(rank),
+    rank,
+    selectedLaneId: laneId(index),
+    scoreSnapshot: [],
+    tiedLaneIds: [],
+    resolution: 'CLEAR_LOWEST',
+    resolutionStatement: null,
+    officialName: 'Jury',
+    ruleReference: 'ISSF 6.17',
+    recordedAt: new Date().toISOString(),
+    voided: false,
+    commandCompleted: true,
+    commandAttempts: [],
+    ...overrides,
+  };
+}
+
+/** Eight Lanes: Lane 1 wins, Lane r is placed r-th after its elimination shot. */
+function field() {
+  const lanes = [1, 2, 3, 4, 5, 6, 7, 8].map((index) => lane(index, index === 1 ? TOTAL : afterShot(index)));
+  const decisions = [8, 7, 6, 5, 4, 3, 2].map((rank) => decision(rank, rank));
+  return { lanes, decisions };
+}
+
+async function file(
+  setup: { lanes: PublishMqttResultLane[]; decisions: FinalControlDecisionDto[] },
+  options: {
+    definition?: CompetitionTypeDefinition | undefined;
+    competitionTypeId?: string;
+    assignments?: number;
+  } = {},
+) {
+  const assignments = setup.lanes.slice(0, options.assignments ?? setup.lanes.length).map((item, index) => ({
+    firingPointNumber: index + 1,
+    participantId: item.assignment?.athlete?.id ?? `participant-${index + 1}`,
+    playerName: `Athlete ${index + 1}`,
+    familyName: `Athlete ${index + 1}`,
+    affiliation: 'JPN',
+  }));
+  const saved: FinalResult[] = [];
+  const repository = {
+    transaction: (work: () => void) => work(),
+    deleteByEventId: vi.fn(),
+    save: (result: FinalResult) => saved.push(result),
+  } as unknown as IFinalResultRepository;
+  const definition = 'definition' in options ? options.definition : BR60S_FINAL;
+  const handler = new PublishMqttFinalResultsHandler(
+    { execute: vi.fn().mockResolvedValue(assignments) } as never,
+    { find: () => definition ?? null },
+    repository,
+    { findByCompetition: () => setup.decisions } as never,
+  );
+  const response = await handler.execute({
+    competitionId,
+    competitionTypeId: options.competitionTypeId ?? definition?.id ?? BR60S_FINAL.id,
+    eventId,
+    relayNumber: 1,
+    lanes: setup.lanes,
+  });
+  return { response, saved };
+}
+
+describe('PublishMqttFinalResultsHandler', () => {
+  it('files each Lane at the rank its completed checkpoint placed it', async () => {
+    const { response, saved } = await file(field());
+    expect(response).toEqual({ savedCount: 8, errors: [] });
+    expect(saved.map((result) => [result.participantId.value, result.finalRank, result.eliminatedAtShot])).toEqual([
+      ['participant-1', 1, undefined],
+      ...[2, 3, 4, 5, 6, 7, 8].map((rank) => [`participant-${rank}`, rank, afterShot(rank)]),
+    ]);
+  });
+
+  it('accepts a checkpoint recorded under another competition type', async () => {
+    const setup = field();
+    setup.decisions[0] = decision(8, 8, { competitionTypeId: 'OTHER_FINAL' });
+    expect((await file(setup)).response.errors).toEqual([]);
+  });
+
+  it.each<[string, (setup: ReturnType<typeof field>) => void, Parameters<typeof file>[1], string]>([
+    [
+      'an unknown event',
+      () => undefined,
+      { definition: undefined, competitionTypeId: BR60S_FINAL.id },
+      `Event ${eventId} not found`,
+    ],
+    [
+      'another competition type',
+      () => undefined,
+      { competitionTypeId: 'OTHER_FINAL' },
+      `Event uses ${BR60S_FINAL.id}, but competition uses OTHER_FINAL`,
+    ],
+    ['a Qualification', () => undefined, { definition: BR60S }, `${BR60S.id} is not a Final`],
+    [
+      'a missing firing-point assignment',
+      () => undefined,
+      { assignments: 7 },
+      'Final relay has 7 firing-point assignments, but 8 Lane snapshots were supplied',
+    ],
+    [
+      'a rank without a completed checkpoint',
+      (setup) => setup.decisions.splice(3, 1),
+      {},
+      'Final rank 5 has no completed checkpoint command',
+    ],
+    [
+      'a checkpoint of another event',
+      (setup) => (setup.decisions[0] = decision(8, 8, { eventId: '99999999-9999-4999-8999-999999999999' })),
+      {},
+      'Final rank 8 checkpoint is linked to another event',
+    ],
+    [
+      'a Lane placed twice',
+      (setup) => (setup.decisions[0] = decision(8, 7)),
+      {},
+      'Final checkpoint history does not identify each eliminated Lane exactly once',
+    ],
+    [
+      'a placed Lane outside the relay',
+      (setup) => (setup.decisions[0] = decision(8, 9)),
+      {},
+      'Final history must leave one winner; found 2',
+    ],
+    [
+      'a Lane without an athlete',
+      (setup) => (setup.lanes[0] = lane(1, TOTAL, { assignment: null })),
+      {},
+      `Lane ${laneId(1)} has no tournament athlete assigned`,
+    ],
+    [
+      'a Lane without a score of the competition',
+      (setup) => (setup.lanes[0] = lane(1, TOTAL, { score: null })),
+      {},
+      `Lane ${laneId(1)} has no final score snapshot`,
+    ],
+    [
+      'a Lane of another scoring mode',
+      (setup) =>
+        (setup.lanes[0] = lane(1, TOTAL, {
+          score: { ...lane(1, TOTAL).score!, acc: ACC === 'RING' ? 'DECIMAL' : 'RING' },
+        })),
+      {},
+      `Lane ${laneId(1)} scoring mode does not match ${BR60S_FINAL.id}`,
+    ],
+    [
+      'a Lane with too few shots for its rank',
+      (setup) => (setup.lanes[7] = lane(8, afterShot(8) - 1)),
+      {},
+      `Lane ${laneId(8)} has ${afterShot(8) - 1} shots; rank 8 requires ${afterShot(8)}`,
+    ],
+  ])('refuses %s', async (_case, change, options, message) => {
+    const setup = field();
+    change(setup);
+    const { response, saved } = await file(setup, options);
+    expect(response).toEqual({ savedCount: 0, errors: [message] });
+    expect(saved).toEqual([]);
+  });
+});
