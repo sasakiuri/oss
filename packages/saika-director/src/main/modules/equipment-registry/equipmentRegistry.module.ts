@@ -6,10 +6,13 @@ import { SqliteEquipmentRegistryRepository } from './infra/SqliteEquipmentRegist
 
 export const equipmentRegistryModule = defineModule({
   name: 'equipmentRegistry',
-  deps: ['database', 'ipcRouter'],
-  register({ database, ipcRouter }) {
-    const repository = new SqliteEquipmentRegistryRepository(database);
-    const service = new EquipmentRegistryService(repository, (championshipId) => repository.athletes(championshipId));
+  deps: ['database', 'ipcRouter', 'athleteSanctionService'],
+  register({ database, ipcRouter, athleteSanctionService }) {
+    const service = new EquipmentRegistryService(new SqliteEquipmentRegistryRepository(database), (championshipId) =>
+      athleteSanctionService
+        .identities(championshipId)
+        .map((identity) => ({ id: identity.id, name: identity.displayName, issfId: identity.issfId })),
+    );
     ipcRouter.register(equipmentRegistryContract, {
       getWorkspace: async (input) => service.getWorkspace(input),
       saveEquipment: async (input) => service.saveEquipment(input),

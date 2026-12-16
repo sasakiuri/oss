@@ -249,6 +249,11 @@ export class AthleteSanctionService {
     return this.getWorkspace(identity.championshipId);
   }
 
+  /** The championship's athlete identities by display name, then ID. */
+  identities(championshipId: string): AthleteIdentity[] {
+    return this.repository.findIdentitiesByChampionship(championshipId);
+  }
+
   getWorkspace(championshipId: string): AthleteSanctionWorkspace {
     if (!this.entries.championshipExists(championshipId)) throw new Error(`Championship ${championshipId} not found`);
     const identities = this.repository.findIdentitiesByChampionship(championshipId);
