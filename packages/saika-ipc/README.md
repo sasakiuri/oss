@@ -1,6 +1,6 @@
 # Saika IPC
 
-Typed IPC between the main, preload and renderer processes of Saika Lane and Saika Director. A contract names the
+Typed IPC between the main, preload and renderer processes of Saika Lane, Director and Vista. A contract names the
 channels of one namespace and the Zod schemas of their inputs and outputs; the applications derive their handler and
 bridge types from it.
 
@@ -33,7 +33,10 @@ transformations. Event subscriptions
 validate payloads and remove their own listener on unsubscribe. Lane selects the received object after validation.
 Director selects the parsed value, including schema transformations. The main-process registry checks each contract before installing its channels and removes any
 channels installed by that attempt if Electron rejects a registration. Each application's router owns its error
-catalog and logging. Director also applies its invocation middleware before calling a handler.
+catalog and logging. Director also applies its invocation middleware before calling a handler. Vista has no router:
+it installs its contracts with `IpcProcedureRegistry` directly, its operator and audience procedures answer without a
+response envelope, and its preload validates each response with a validating `IpcInvoker` passed to
+`createProcedureBridge`.
 
 From the repository root:
 
