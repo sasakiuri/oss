@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { useCompetition } from '@/renderer/presentation/hooks/useCompetition';
-import { useSession } from '@/renderer/presentation/hooks/useSession';
 import { localProgressControls } from '@/renderer/presentation/policies/localProgressControls';
 import {
   retryAthleteTargetControl,
@@ -11,7 +9,9 @@ import {
 import { isSameCompetitionPosition, useCompetitionStore } from '@/renderer/presentation/stores/competitionStore';
 import { useDirectorMembershipStore } from '@/renderer/presentation/stores/directorMembershipStore';
 import { isProgressAllowed } from '@/renderer/presentation/stores/localProgressPermission';
+import { switchSessionMode as switchMode } from '@/renderer/presentation/stores/sessionModeSwitch';
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
+import { competitionService } from '@/renderer/services/competitionService';
 import { errorMessage } from '@/shared/errors/errorMessage';
 
 export interface ModeSwitchActions {
@@ -53,9 +53,12 @@ function isFinishedCompetition({ competitionId, phase }: { competitionId: string
   return competitionId !== null && phase === 'FINISHED';
 }
 
+const startStage = (competitionId: string) => competitionService.startStage({ competitionId });
+const endStage = (competitionId: string) => competitionService.endStage({ competitionId });
+const advanceStage = (competitionId: string) => competitionService.advanceStage({ competitionId });
+const startNextSeries = (competitionId: string) => competitionService.startNextSeries({ competitionId });
+
 export function useModeSwitchActions() {
-  const { switchMode } = useSession();
-  const { startStage, startNextSeries, advanceStage, endStage } = useCompetition();
   const markPreparationShotNumberReset = useSessionStore((s) => s.markPreparationShotNumberReset);
   const [confirmation, setConfirmation] = useState<PendingConfirmation | null>(null);
   const [progressError, setProgressError] = useState<string | null>(null);
@@ -127,7 +130,7 @@ export function useModeSwitchActions() {
     } catch (error) {
       reportProgressError(error);
     }
-  }, [startStage, switchMode, markPreparationShotNumberReset, reportProgressError]);
+  }, [markPreparationShotNumberReset, reportProgressError]);
 
   const match = useCallback(async () => {
     setProgressError(null);
@@ -156,7 +159,7 @@ export function useModeSwitchActions() {
         reportProgressError(error);
       }
     }
-  }, [endStage, advanceStage, startNextSeries, switchMode, reportProgressError]);
+  }, [reportProgressError]);
 
   const handlePreparationClick = useCallback(async () => {
     const competition = useCompetitionStore.getState();
@@ -228,7 +231,7 @@ export function useModeSwitchActions() {
     } catch (error) {
       reportProgressError(error);
     }
-  }, [endStage, advanceStage, reportProgressError]);
+  }, [reportProgressError]);
 
   return {
     handlePreparationClick,

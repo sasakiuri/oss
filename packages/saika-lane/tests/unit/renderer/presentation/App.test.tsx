@@ -3,25 +3,15 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import App from '@/renderer/presentation/App';
-import type { UseSessionResult } from '@/renderer/presentation/hooks/useSession';
-import * as useSessionModule from '@/renderer/presentation/hooks/useSession';
+import { switchSessionMode } from '@/renderer/presentation/stores/sessionModeSwitch';
 
 // Mock hooks
-vi.mock('@/renderer/presentation/hooks/useSession');
+vi.mock('@/renderer/presentation/stores/sessionModeSwitch', () => ({ switchSessionMode: vi.fn() }));
 
 vi.mock('@/renderer/presentation/hooks/useAudioPlayback', () => ({
   useAudioPlayback: vi.fn().mockReturnValue({
     playShotSound: vi.fn(),
     playTestSound: vi.fn(),
-  }),
-}));
-
-vi.mock('@/renderer/presentation/hooks/useCompetition', () => ({
-  useCompetition: vi.fn().mockReturnValue({
-    startStage: vi.fn().mockResolvedValue({ sessionId: 'session-1' }),
-    endStage: vi.fn().mockResolvedValue(undefined),
-    startNextSeries: vi.fn().mockResolvedValue(undefined),
-    advanceStage: vi.fn().mockResolvedValue(undefined),
   }),
 }));
 
@@ -60,10 +50,6 @@ vi.mock('@/renderer/presentation/screens/MainScreen', () => ({
 }));
 
 describe('App', () => {
-  const defaultMockSession: UseSessionResult = {
-    switchMode: vi.fn(),
-  };
-
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(window.electronAPI.startup.getStartupState).mockResolvedValue({
@@ -77,7 +63,7 @@ describe('App', () => {
         canFinish: false,
       },
     });
-    vi.mocked(useSessionModule.useSession).mockReturnValue(defaultMockSession);
+    vi.mocked(switchSessionMode).mockResolvedValue(undefined);
   });
 
   describe('basic rendering', () => {
@@ -193,11 +179,7 @@ describe('App', () => {
 
   describe('keyboard shortcut: Numpad1/Numpad2 (Mode Switch)', () => {
     it('pressing Numpad2 on MainScreen switches to MATCH mode', async () => {
-      const mockSwitchMode = vi.fn().mockResolvedValue(undefined);
-      vi.mocked(useSessionModule.useSession).mockReturnValue({
-        ...defaultMockSession,
-        switchMode: mockSwitchMode,
-      });
+      const mockSwitchMode = vi.mocked(switchSessionMode).mockResolvedValue(undefined);
 
       vi.useFakeTimers();
       render(<App />);
@@ -215,11 +197,7 @@ describe('App', () => {
     });
 
     it('pressing Numpad1 on MainScreen switches to SIGHTING mode', async () => {
-      const mockSwitchMode = vi.fn().mockResolvedValue(undefined);
-      vi.mocked(useSessionModule.useSession).mockReturnValue({
-        ...defaultMockSession,
-        switchMode: mockSwitchMode,
-      });
+      const mockSwitchMode = vi.mocked(switchSessionMode).mockResolvedValue(undefined);
 
       vi.useFakeTimers();
       render(<App />);
@@ -237,12 +215,7 @@ describe('App', () => {
     });
 
     it('mode switch errors are silently handled', async () => {
-      const mockSwitchMode = vi.fn().mockRejectedValue(new Error('Switch mode failed'));
-
-      vi.mocked(useSessionModule.useSession).mockReturnValue({
-        ...defaultMockSession,
-        switchMode: mockSwitchMode,
-      });
+      const mockSwitchMode = vi.mocked(switchSessionMode).mockRejectedValue(new Error('Switch mode failed'));
 
       vi.useFakeTimers();
       render(<App />);
@@ -293,12 +266,7 @@ describe('App', () => {
 
   describe('type safety', () => {
     it('SessionMode type is correctly used', async () => {
-      const mockSwitchMode = vi.fn().mockResolvedValue(undefined);
-
-      vi.mocked(useSessionModule.useSession).mockReturnValue({
-        ...defaultMockSession,
-        switchMode: mockSwitchMode,
-      });
+      const mockSwitchMode = vi.mocked(switchSessionMode).mockResolvedValue(undefined);
 
       vi.useFakeTimers();
       render(<App />);
