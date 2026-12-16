@@ -279,3 +279,68 @@ describe('Result publication errors', () => {
     expect(screen.getByLabelText('Score protest reference')).toHaveValue('P-2');
   });
 });
+
+describe('Score protest deadline refresh', () => {
+  const open = {
+    ...status,
+    status: 'PROTEST_PENDING',
+    publicationRevision: '1',
+    preliminaryId: 'preliminary',
+    publicationCurrent: true,
+    canRegisterProtest: true,
+    protestEndsAt: '2026-01-01T00:00:00.000Z',
+  };
+  const closed = { ...open, canRegisterProtest: false };
+  const pending = () => {
+    let resolve: (value: unknown) => void = () => undefined;
+    getStatus.mockReturnValueOnce(new Promise((settle) => (resolve = settle)));
+    return (value: unknown) => resolve(value);
+  };
+
+  it('reloads the status when the registration window ends and shows the closed window', async () => {
+    getStatus.mockReset();
+    getStatus.mockResolvedValueOnce(ok({ ...open, protestEndsAt: new Date(Date.now() + 300).toISOString() }));
+    getStatus.mockResolvedValue(ok(closed));
+    render(<ResultPublicationPanel eventId="event" onClose={() => undefined} />);
+    expect(await screen.findByLabelText('Score protest reference')).toBeVisible();
+    expect(getStatus).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText('The score protest registration window is closed.')).toBeVisible();
+    expect(getStatus).toHaveBeenCalledTimes(2);
+    expect(getStatus).toHaveBeenLastCalledWith({ eventId: 'event', resultScope: 'QUALIFICATION' });
+  });
+
+  it('shows the loading line during the refresh and keeps the reviewed status when the journal changed', async () => {
+    getStatus.mockReset();
+    getStatus.mockResolvedValueOnce(ok(open));
+    const respond = pending();
+    render(<ResultPublicationPanel eventId="event" onClose={() => undefined} />);
+    await waitFor(() => expect(getStatus).toHaveBeenCalledTimes(2));
+    expect(screen.getByText('Loading publication status…')).toBeVisible();
+    respond(ok({ ...closed, publicationRevision: '2' }));
+    expect(await screen.findByLabelText('Score protest reference')).toBeVisible();
+    expect(screen.queryByText('The score protest registration window is closed.')).toBeNull();
+    expect(getStatus).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the reviewed status when the result list changed by the deadline', async () => {
+    getStatus.mockReset();
+    getStatus.mockResolvedValueOnce(ok(open));
+    const respond = pending();
+    render(<ResultPublicationPanel eventId="event" onClose={() => undefined} />);
+    await waitFor(() => expect(getStatus).toHaveBeenCalledTimes(2));
+    expect(screen.getByText('Loading publication status…')).toBeVisible();
+    respond(ok({ ...closed, currentSnapshotRevision: 'b'.repeat(64) }));
+    expect(await screen.findByLabelText('Score protest reference')).toBeVisible();
+    expect(screen.queryByText('The score protest registration window is closed.')).toBeNull();
+  });
+
+  it('shows a failed refresh as the fallback text above the kept status', async () => {
+    getStatus.mockReset();
+    getStatus.mockResolvedValueOnce(ok(open));
+    getStatus.mockRejectedValueOnce('offline');
+    render(<ResultPublicationPanel eventId="event" onClose={() => undefined} />);
+    expect(await screen.findByText('Failed to load result publication status')).toBeVisible();
+    expect(screen.getByLabelText('Score protest reference')).toBeVisible();
+    expect(getStatus).toHaveBeenCalledTimes(2);
+  });
+});
