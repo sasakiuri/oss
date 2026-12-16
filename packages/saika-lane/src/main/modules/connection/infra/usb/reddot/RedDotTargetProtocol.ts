@@ -6,30 +6,50 @@ import type {
   USBConnectionConfig,
 } from '@/main/modules/connection/domain/IUSBConnectionManager';
 import type { Mode } from '@/main/modules/session/domain/Mode';
-import {
-  getDisagRedDotDiscipline,
-  getDisagRedDotTargetType,
-  isDisagRedDotDeviceId,
-} from '@/main/modules/target/domain/targetDeviceDefinitions';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
 import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 import { toError } from '@/shared/errors/toError';
+import type { Discipline } from '@/shared/ipc/schemas/common';
+import { findTargetDeviceDefinition } from '@/shared/target/targetDevices';
 
-import type { TargetProtocol, TargetProtocolHandlers, TargetProtocolSession } from '../protocol/TargetProtocol';
+import {
+  declaresProtocol,
+  type TargetProtocol,
+  type TargetProtocolHandlers,
+  type TargetProtocolSession,
+} from '../protocol/TargetProtocol';
 
-import { RedDotProtocolSession } from './RedDotProtocolSession';
+import { RedDotProtocolSession, type RedDotTargetType } from './RedDotProtocolSession';
+
+/** The target type the handshake selects for the discipline of a RedDot profile. */
+const RED_DOT_TARGET_TYPES: Partial<Record<Discipline, RedDotTargetType>> = {
+  AIR_RIFLE_10M: 'RIFLE',
+  AIR_PISTOL_10M: 'PISTOL',
+};
+
+/** The discipline of a RedDot device; each RedDot profile supports exactly one. */
+function redDotDiscipline(deviceId: string | undefined): Discipline | null {
+  const definition = findTargetDeviceDefinition(deviceId);
+  return definition?.protocol === 'DISAG_RED_DOT' ? (definition.supportedDisciplines[0] ?? null) : null;
+}
+
+/** The wire target type of a RedDot device, or null for any other device. */
+export function redDotTargetType(deviceId: string | undefined): RedDotTargetType | null {
+  const discipline = redDotDiscipline(deviceId);
+  return discipline === null ? null : (RED_DOT_TARGET_TYPES[discipline] ?? null);
+}
 
 /** Hardware protocol boundary for both KT RDT ZIE 1 target profiles. */
 export class RedDotTargetProtocol implements TargetProtocol {
   readonly id = 'DISAG_RED_DOT';
 
   matches(config: USBConnectionConfig): boolean {
-    return config.manufacturer.value === 'DISAG' || isDisagRedDotDeviceId(config.deviceId);
+    return config.manufacturer.value === 'DISAG' || declaresProtocol(config, this.id);
   }
 
   validate(config: USBConnectionConfig, sessionContextProvider: SessionContextProvider | null): void {
     const isDisag = config.manufacturer.value === 'DISAG';
-    const isRedDot = isDisagRedDotDeviceId(config.deviceId);
+    const isRedDot = declaresProtocol(config, this.id);
     if ((isDisag && !isRedDot) || (isRedDot && !isDisag)) {
       throw ErrorCatalog.createError('INVALID_TARGET', {
         reason: 'DISAG RedDot requires matching manufacturer and device ID',
@@ -38,7 +58,7 @@ export class RedDotTargetProtocol implements TargetProtocol {
       });
     }
 
-    const requiredDiscipline = getDisagRedDotDiscipline(config.deviceId);
+    const requiredDiscipline = redDotDiscipline(config.deviceId);
     if (requiredDiscipline === null) {
       throw ErrorCatalog.createError('INVALID_TARGET', {
         reason: 'Unsupported RedDot device ID',
@@ -62,7 +82,7 @@ export class RedDotTargetProtocol implements TargetProtocol {
     getSessionContextProvider: () => SessionContextProvider | null,
     handlers: TargetProtocolHandlers,
   ): TargetProtocolSession {
-    const targetType = getDisagRedDotTargetType(config.deviceId);
+    const targetType = redDotTargetType(config.deviceId);
     if (targetType === null) {
       throw ErrorCatalog.createError('INVALID_TARGET', {
         reason: 'Unsupported RedDot target type',
@@ -86,7 +106,7 @@ class RedDotTargetProtocolSession implements TargetProtocolSession {
 
   constructor(
     private readonly port: SerialPort,
-    targetType: 'RIFLE' | 'PISTOL',
+    targetType: RedDotTargetType,
     private readonly validateContext: () => void,
     handlers: TargetProtocolHandlers,
   ) {

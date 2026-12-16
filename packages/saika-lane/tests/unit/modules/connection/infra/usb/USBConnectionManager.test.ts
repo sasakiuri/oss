@@ -318,8 +318,9 @@ describe('USBConnectionManager', () => {
 
     it('should ACK a split RedDot frame and emit one existing shot event without idle sounds', async () => {
       const registry = new AdapterRegistry();
-      registry.registerAdapter('DISAG', new DisagAdapter());
-      registry.assignDeviceAdapter('DISAG_KT_RDT_ZIE_1_RIFLE', 'DISAG');
+      const disag = new DisagAdapter();
+      registry.registerAdapter('DISAG', disag);
+      registry.registerDeviceAdapter('DISAG_KT_RDT_ZIE_1_RIFLE', disag);
       manager = createManager(registry);
       manager.setSessionContextProvider(() => ({
         discipline: Discipline.airRifle10m(),
@@ -360,8 +361,9 @@ describe('USBConnectionManager', () => {
 
     it('should use the shared RedDot protocol for the ISSF_AP_10M pistol profile', async () => {
       const registry = new AdapterRegistry();
-      registry.registerAdapter('DISAG', new DisagAdapter());
-      registry.assignDeviceAdapter('DISAG_KT_RDT_ZIE_1_PISTOL', 'DISAG');
+      const disag = new DisagAdapter();
+      registry.registerAdapter('DISAG', disag);
+      registry.registerDeviceAdapter('DISAG_KT_RDT_ZIE_1_PISTOL', disag);
       manager = createManager(registry);
       manager.setSessionContextProvider(() => ({
         discipline: Discipline.airPistol10m(),
@@ -643,8 +645,9 @@ describe('USBConnectionManager', () => {
 
     it('should use the same disconnected recovery path after an ACK write failure', async () => {
       const registry = new AdapterRegistry();
-      registry.registerAdapter('DISAG', new DisagAdapter());
-      registry.assignDeviceAdapter('DISAG_KT_RDT_ZIE_1_RIFLE', 'DISAG');
+      const disag = new DisagAdapter();
+      registry.registerAdapter('DISAG', disag);
+      registry.registerDeviceAdapter('DISAG_KT_RDT_ZIE_1_RIFLE', disag);
       manager = createManager(registry);
       manager.setSessionContextProvider(() => ({
         discipline: Discipline.airRifle10m(),
@@ -678,8 +681,9 @@ describe('USBConnectionManager', () => {
 
     it('should surface a session discipline change instead of silently dropping later RedDot frames', async () => {
       const registry = new AdapterRegistry();
-      registry.registerAdapter('DISAG', new DisagAdapter());
-      registry.assignDeviceAdapter('DISAG_KT_RDT_ZIE_1_RIFLE', 'DISAG');
+      const disag = new DisagAdapter();
+      registry.registerAdapter('DISAG', disag);
+      registry.registerDeviceAdapter('DISAG_KT_RDT_ZIE_1_RIFLE', disag);
       manager = createManager(registry);
       let discipline = Discipline.airRifle10m();
       manager.setSessionContextProvider(() => ({ discipline, mode: Mode.sighting() }));

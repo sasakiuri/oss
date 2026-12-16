@@ -6,7 +6,7 @@ import { BPT216TargetProtocol } from '../bpt216/BPT216TargetProtocol';
 import { MT201TargetProtocol } from '../mt201/MT201TargetProtocol';
 import { RedDotTargetProtocol } from '../reddot/RedDotTargetProtocol';
 
-import type { TargetProtocol } from './TargetProtocol';
+import { declaresProtocol, type TargetProtocol } from './TargetProtocol';
 
 /** Resolves a device configuration to its hardware protocol implementation. */
 export class TargetProtocolRegistry {
@@ -20,13 +20,15 @@ export class TargetProtocolRegistry {
 
   static createDefault(): TargetProtocolRegistry {
     return new TargetProtocolRegistry([
-      // Match DISAG identity mismatches here as well, so invalid RedDot
-      // configurations fail before an OS port is opened.
+      // Each device's definition names its protocol. RedDot also takes DISAG
+      // identity mismatches, so invalid RedDot configurations fail before an
+      // OS port is opened.
       new RedDotTargetProtocol(),
       new BPT216TargetProtocol(),
-      new MT201TargetProtocol('MT201', (config) => config.deviceId === 'MT201'),
-      // Profiles without a protocol of their own read the MT-201 line stream.
-      // USBConnectionManager separately requires a matching reader.
+      new MT201TargetProtocol('MT201', (config) => declaresProtocol(config, 'MT201')),
+      // Profiles without a protocol of their own, such as a Kohto profile saved
+      // without a device ID, read the MT-201 line stream. USBConnectionManager
+      // separately requires a matching reader.
       new MT201TargetProtocol('DIRECT_SERIAL', () => true),
     ]);
   }

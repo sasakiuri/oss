@@ -6,6 +6,7 @@ import type {
   USBConnectionConfig,
 } from '@/main/modules/connection/domain/IUSBConnectionManager';
 import type { Mode } from '@/main/modules/session/domain/Mode';
+import { findTargetDeviceDefinition, type TargetProtocolId } from '@/shared/target/targetDevices';
 
 /** Data callbacks exposed by the hardware-independent USB data pipeline. */
 export interface TargetProtocolHandlers {
@@ -44,4 +45,9 @@ export interface TargetProtocol {
     getSessionContextProvider: () => SessionContextProvider | null,
     handlers: TargetProtocolHandlers,
   ): TargetProtocolSession;
+}
+
+/** Whether the definition of the configured device names this protocol. */
+export function declaresProtocol(config: USBConnectionConfig, protocolId: TargetProtocolId): boolean {
+  return findTargetDeviceDefinition(config.deviceId)?.protocol === protocolId;
 }

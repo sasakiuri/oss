@@ -355,7 +355,6 @@ export function createMockAdapterRegistry(): AdapterRegistry {
     hasAdapter: vi.fn((id: string) => adapters.has(id)),
     getAdapterCount: vi.fn(() => adapters.size),
     getAdapter: vi.fn((id: string) => adapters.get(id)),
-    assignDeviceAdapter: vi.fn(),
     registerDeviceAdapter: vi.fn(),
     getAdapterByDeviceId: vi.fn(),
     getRegisteredManufacturerIds: vi.fn(() => Array.from(adapters.keys())),

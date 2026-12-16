@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 import type { ITargetAdapter } from '@/main/modules/target/adapters/ITargetAdapter';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 
 /** Maps manufacturer and device IDs to adapters registered in target.module.ts. */
 export class AdapterRegistry {
@@ -34,29 +33,8 @@ export class AdapterRegistry {
   }
 
   /**
-   * Assigns a manufacturer adapter to a device ID.
-   *
-   * @param deviceId - Device ID (MT201, BPT216, etc.)
-   * @param manufacturerId - Manufacturer ID
-   * @throws DATA_CONVERSION_ERROR - If the manufacturer is not registered
-   */
-  assignDeviceAdapter(deviceId: string, manufacturerId: string): void {
-    const adapter = this.adapters.get(manufacturerId);
-
-    if (!adapter) {
-      throw ErrorCatalog.createError('DATA_CONVERSION_ERROR', {
-        reason: 'Cannot assign device adapter: manufacturer not registered',
-        manufacturerId,
-        deviceId,
-      });
-    }
-
-    this.deviceAdapters.set(deviceId, adapter);
-  }
-
-  /**
-   * Registers a device-specific adapter without changing the manufacturer
-   * fallback adapter.
+   * Registers the adapter of a device ID without changing the manufacturer
+   * adapter that reads profiles without a device ID.
    */
   registerDeviceAdapter(deviceId: string, adapter: ITargetAdapter): void {
     this.deviceAdapters.set(deviceId, adapter);
