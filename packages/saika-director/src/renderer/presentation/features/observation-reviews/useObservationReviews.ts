@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-
 import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
+import { useScopedQuery } from '@/renderer/presentation/hooks/useScopedQuery';
 import { observationReviewsService } from '@/renderer/services';
 import { unwrap } from '@/renderer/services/serviceError';
 import type { ObservationReviewItemDto, ResultScope } from '@/shared/ipc/contracts';
@@ -13,6 +12,8 @@ export interface ObservationReviewDraft {
   readonly statement: string;
 }
 
+const noItems: readonly ObservationReviewItemDto[] = [];
+
 /**
  * Owns the target observation reviews of a competition, or of an event's result scope: the observations, read when
  * the panel opens, on `refresh` and after a recorded review, and the record command. Only the newest read stores its
@@ -23,28 +24,24 @@ export function useObservationReviews(
   eventId: string | undefined,
   resultScope: ResultScope | undefined,
 ) {
-  const [items, setItems] = useState<ObservationReviewItemDto[]>([]);
   const { busy, error, setError, run } = useAsyncAction();
-  const generation = useRef(0);
-  const refresh = useCallback(async () => {
-    const request = ++generation.current;
-    try {
-      const response = await (competitionId
-        ? observationReviewsService.list({ competitionId })
-        : observationReviewsService.listEvent({ eventId: eventId!, resultScope: resultScope! }));
-      if (request !== generation.current) return;
-      setItems(unwrap(response));
-      setError(null);
-    } catch (caught) {
-      if (request === generation.current) setError(String(caught));
-    }
-  }, [competitionId, eventId, resultScope]);
-  useEffect(() => {
-    void refresh();
-    return () => {
-      generation.current++;
-    };
-  }, [refresh]);
+  // A failed read shows as text, `Error: …`, until a read succeeds.
+  const query = useScopedQuery<ObservationReviewItemDto[]>(
+    `${competitionId ?? ''}:${eventId ?? ''}:${resultScope ?? ''}`,
+    {
+      fetch: async () =>
+        unwrap(
+          await (competitionId
+            ? observationReviewsService.list({ competitionId })
+            : observationReviewsService.listEvent({ eventId: eventId!, resultScope: resultScope! })),
+        ),
+      setError,
+      clearsError: 'onSuccess',
+      describeFailure: String,
+    },
+  );
+  const items = query.data ?? noItems;
+  const refresh = query.reload;
 
   /** Records the review of the observation; `onRecorded` runs before the observations are read again. */
   const record = async (
