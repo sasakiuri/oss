@@ -4,6 +4,7 @@ import type { FinalSeriesAdjudicationCapability } from '@sasakiuri/saika-rules';
 
 import type { ResultScope } from '@/shared/ipc/contracts';
 
+import { CaseWorkspaceHeader } from '../shared/cases/CaseWorkspaceHeader';
 import { Button } from '../shared/common/Button';
 import { InlineError } from '../shared/common/InlineError';
 
@@ -38,21 +39,16 @@ export function IrregularShotCasesPanel({
 
   return (
     <div className="space-y-4">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <Crosshair size={17} aria-hidden="true" />
-            <h2 className="text-sm font-semibold text-vscode-text">Irregular shot cases</h2>
-          </div>
-          <p className="mt-1 text-xs leading-5 text-vscode-text-muted">
-            Evidence workspace for irregular shots and optional RulePack-defined Final incidents. Detection and evidence
-            never apply a score decision automatically.
-          </p>
-        </div>
-        <Button size="sm" variant="secondary" disabled={loading || saving} onClick={() => void load()}>
-          <RefreshCw size={13} aria-hidden="true" /> Refresh
-        </Button>
-      </header>
+      <CaseWorkspaceHeader
+        icon={Crosshair}
+        title="Irregular shot cases"
+        description="Evidence workspace for irregular shots and optional RulePack-defined Final incidents. Detection and evidence never apply a score decision automatically."
+        actions={
+          <Button size="sm" variant="secondary" disabled={loading || saving} onClick={() => void load()}>
+            <RefreshCw size={13} aria-hidden="true" /> Refresh
+          </Button>
+        }
+      />
 
       {error && <InlineError as="div">{error}</InlineError>}
 
