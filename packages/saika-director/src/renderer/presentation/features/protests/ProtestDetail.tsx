@@ -2,8 +2,6 @@ import { Printer } from 'lucide-react';
 import { useState } from 'react';
 
 import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
-import { protestsService } from '@/renderer/services';
-import { unwrap } from '@/renderer/services/serviceError';
 import type { ProtestCaseDto, RecordProtestEntryPayload } from '@/shared/ipc/contracts';
 
 import { Button } from '../shared/common/Button';
@@ -14,10 +12,14 @@ import { inputClass, spacedPanelClass } from '../shared/common/formClasses';
 /** The selected record with its action form and history. The panel keys it by record. */
 export function ProtestDetail({
   protest,
+  onRecordEntry,
   onChanged,
   onPrint,
 }: {
   protest: ProtestCaseDto;
+  /** Records the action; throws on failure, so the form shows the error and keeps its draft. */
+  onRecordEntry: (payload: RecordProtestEntryPayload) => Promise<void>;
+  /** Reloads the records after a recorded action. */
   onChanged: () => Promise<void>;
   onPrint: (protestId: string) => Promise<void>;
 }) {
@@ -51,16 +53,14 @@ export function ProtestDetail({
             event.preventDefault();
             if (saving) return;
             void run(async () => {
-              unwrap(
-                await protestsService.recordEntry({
-                  caseId: protest.id,
-                  type,
-                  statement,
-                  officialName: official,
-                  occurredAt: new Date(occurredAt).toISOString(),
-                  ruleReference: ruleReference.trim() || null,
-                }),
-              );
+              await onRecordEntry({
+                caseId: protest.id,
+                type,
+                statement,
+                officialName: official,
+                occurredAt: new Date(occurredAt).toISOString(),
+                ruleReference: ruleReference.trim() || null,
+              });
               setStatement('');
               setOccurredAt(toDateTimeLocalValue(new Date(), 'seconds'));
               await onChanged();
