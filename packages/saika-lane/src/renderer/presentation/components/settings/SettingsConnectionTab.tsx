@@ -14,17 +14,21 @@ import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 import { settingsService } from '@/renderer/services/settingsService';
 import type { AppSettingsDto, ConnectionSettingsDto, TargetManufacturer } from '@/shared/ipc/contracts';
 import { resolveSavedConnectionPort } from '@/shared/settings/resolveSavedConnectionPort';
-import { findTargetDeviceDefinition } from '@/shared/target/targetDevices';
+import {
+  CONNECTABLE_MANUFACTURERS,
+  TARGET_MANUFACTURER_LABELS,
+  findTargetDeviceDefinition,
+  isConnectableProfile,
+  requiresInventoryReview,
+} from '@/shared/target/targetDevices';
 
 import { SoftwareInventoryReview } from './SoftwareInventoryReview';
 
-/**
- * Manufacturer options
- */
-const MANUFACTURER_OPTIONS: SelectOption[] = [
-  { value: 'KOHTO', label: 'Kohto Electronics' },
-  { value: 'DISAG', label: 'DISAG RedDot' },
-];
+/** The manufacturers that offer a serial connection. */
+const MANUFACTURER_OPTIONS: SelectOption[] = CONNECTABLE_MANUFACTURERS.map((value) => ({
+  value,
+  label: TARGET_MANUFACTURER_LABELS[value],
+}));
 
 export const SettingsConnectionTab: React.FC = () => {
   const { status, connect, disconnect, isConnecting, isDisconnecting, error, clearError } = useConnection();
@@ -77,15 +81,11 @@ export const SettingsConnectionTab: React.FC = () => {
       try {
         const { connection: settings } = await settingsService.getAppSettings();
         if (signal.aborted || profileSelectionChanged.current) return;
-        const savedId = settings.deviceId;
-        const device = findTargetDeviceDefinition(savedId ?? undefined);
-        if (
-          !MANUFACTURER_OPTIONS.some(({ value }) => value === settings.manufacturer) ||
-          (savedId && (!device?.adapter || device.manufacturer !== settings.manufacturer))
-        ) {
+        if (!isConnectableProfile(settings)) {
           setUnsupportedProfile(settings);
           return;
         }
+        const device = findTargetDeviceDefinition(settings.deviceId);
         if (!settings.portName) return;
 
         setPendingSavedDeviceId(device?.id ?? null);
@@ -224,7 +224,7 @@ export const SettingsConnectionTab: React.FC = () => {
           has no supported connection in this version of Lane.
         </ErrorAlert>
       )}
-      {unsupportedProfile?.manufacturer === 'SIUS' && unsupportedProfile.deviceId && (
+      {unsupportedProfile && requiresInventoryReview(unsupportedProfile) && (
         <SoftwareInventoryReview key={JSON.stringify(unsupportedProfile)} profile={unsupportedProfile} />
       )}
       {error && <ErrorAlert>{error}</ErrorAlert>}

@@ -9,7 +9,7 @@ import {
   type ReviewedSoftwareInventory,
 } from '@/shared/ipc/contracts/settings.contract';
 import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
-import { findTargetDeviceDefinition } from '@/shared/target/targetDevices';
+import { requiresInventoryReview } from '@/shared/target/targetDevices';
 
 type Profile = AppSettingsDto['connection'];
 const exportedInventory = z.array(
@@ -88,8 +88,7 @@ export class SoftwareInventoryReviews {
     const key = profileKey(profile);
     if (key !== profileKey(this.currentProfile()))
       throw new Error('The saved connection profile changed. Reopen its inventory review.');
-    const device = findTargetDeviceDefinition(profile.deviceId);
-    if (profile.manufacturer !== 'SIUS' || !profile.deviceId || (device?.manufacturer === 'SIUS' && device.adapter))
+    if (!requiresInventoryReview(profile))
       throw new Error('Inventory review requires an unsupported saved SIUS profile.');
     return key;
   }
