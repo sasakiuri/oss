@@ -4,19 +4,10 @@ import {
   classificationSuppressesScore,
   formatClassificationCode,
   formatResultScore,
+  type ResultListCertification,
   type ResultListClassificationCode,
   type ResultListDisplayPolicy,
 } from '../policies/ResultListDisplayPolicy';
-
-export interface ResultListCertification {
-  readonly status: 'DRAFT' | 'PRELIMINARY' | 'DEADLINE_REVIEW' | 'PROTEST_PENDING' | 'PROTEST_CLOSED' | 'OFFICIAL';
-  readonly postedAt: string | null;
-  readonly protestEndsAt: string | null;
-  readonly approvalOfficialName: string | null;
-  readonly publicationCurrent: boolean;
-  readonly protestPending?: boolean;
-  readonly referenceOnly?: boolean;
-}
 
 interface ResultsListSheetProps {
   eventName: string;
