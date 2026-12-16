@@ -131,6 +131,53 @@ describe('FinalCheckpointPolicy', () => {
     });
   });
 
+  it('names the rank of the checkpoint the countback decides', () => {
+    const base = competitionTypeFromRulePack(ISSF_2026_R3P_FINAL);
+    const [eighth, seventh, ...later] = base.resultFormat.finalCheckpoints!;
+    const countbackAtSeventh = {
+      ...base,
+      resultFormat: {
+        ...base.resultFormat,
+        finalCheckpoints: [
+          { afterMatchShot: eighth!.afterMatchShot, rank: eighth!.rank },
+          { ...seventh!, tieResolution: eighth!.tieResolution! },
+          ...later,
+        ],
+      },
+    };
+    const breakdown = (last: number) => [
+      {
+        stageIndex: 1,
+        series: [
+          { seriesIndex: 0, shotsX10: Array(10).fill(100), seriesTotalX10: 1000 },
+          { seriesIndex: 1, shotsX10: Array(10).fill(100), seriesTotalX10: 1000 },
+        ],
+      },
+      {
+        stageIndex: 2,
+        series: [
+          { seriesIndex: 0, shotsX10: Array(5).fill(100), seriesTotalX10: 500 },
+          { seriesIndex: 1, shotsX10: [100, 100, 100, 100, last], seriesTotalX10: 400 + last },
+        ],
+      },
+    ];
+    const tied = lanes(30, [2990, 3000, 3000, 3030, 3040, 3050, 3060, 3070]).map((lane, index) => ({
+      ...lane,
+      finished: index === 0,
+      ...(index === 1 ? { scoreBreakdown: breakdown(100) } : index === 2 ? { scoreBreakdown: breakdown(101) } : {}),
+    }));
+
+    expect(
+      policy.assess(countbackAtSeventh, { participantCount: 8, lanes: tied, completedRanks: new Set([8]) }),
+    ).toMatchObject({
+      status: 'READY',
+      expectedRank: 7,
+      candidateLaneIds: ['21111111-1111-4111-8111-111111111111'],
+      resolutionRequirement: 'COUNTBACK',
+      guidance: 'Lane 21111111-1111-4111-8111-111111111111 is rank 7 by the required ISSF countback.',
+    });
+  });
+
   it('does not invent a 50m countback when detailed score evidence is missing', () => {
     const rifle50m = competitionTypeFromRulePack(ISSF_2026_R3P_FINAL);
     expect(
