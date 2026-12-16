@@ -243,6 +243,58 @@ describe('TargetDisplay', () => {
     });
   });
 
+  describe('target geometry', () => {
+    /** Arc radii of the last drawing: each ring's fill and stroke from the outside in, then each shot's two. */
+    function lastDrawnArcRadii(): number[] {
+      const lastClear = Math.max(...mockClearRect.mock.invocationCallOrder);
+      return mockArc.mock.calls
+        .filter((_, index) => mockArc.mock.invocationCallOrder[index]! > lastClear)
+        .map((call) => call[2] as number);
+    }
+
+    function ringAndMarkerRadii(ringRadiiMm: number[], gaugeRadiusMm: number, scale: number): number[] {
+      return [
+        ...ringRadiiMm.flatMap((radius) => [radius * scale, radius * scale - 1]),
+        gaugeRadiusMm * scale,
+        gaugeRadiusMm * scale,
+      ];
+    }
+
+    it('draws the stage face and the event gauge, at the initial zoom when the face lacks the zoom ring', () => {
+      render(
+        <TargetDisplay
+          shots={[createMockShot({ x: 0, y: 0 })]}
+          discipline="PISTOL_25M"
+          zoomMode="RING_4"
+          targetProfileId="ISSF_PISTOL_25M_RAPID_FIRE_2026"
+          scoringGaugeProfileId="ISSF_CENTER_FIRE_9_65_2026"
+        />,
+      );
+
+      // The rapid-fire face has no 4-ring, so RING_4 keeps the 25m initial zoom 1.5 (scale 7.5).
+      expect(lastDrawnArcRadii()).toEqual(ringAndMarkerRadii([250, 210, 170, 130, 90, 50], 9.65 / 2, 1.5 * 5));
+    });
+
+    it('draws the discipline default face and its gauge without a stage or event selection', () => {
+      const width = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(440);
+      const height = vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(440);
+      try {
+        render(<TargetDisplay shots={[createMockShot({ x: 0, y: 0 })]} discipline="PISTOL_25M" zoomMode="RING_4" />);
+      } finally {
+        width.mockRestore();
+        height.mockRestore();
+      }
+
+      // RING_4 fits the precision face's 175 mm 4-ring into the 220 px canvas radius with a 10% margin.
+      const scale = 220 / (175 * 1.1);
+      expect(lastDrawnArcRadii()).toEqual(
+        ringAndMarkerRadii([250, 225, 200, 175, 150, 125, 100, 75, 50, 25], 5.6 / 2, scale).map((radius) =>
+          expect.closeTo(radius, 9),
+        ),
+      );
+    });
+  });
+
   describe('accessibility', () => {
     it('has an appropriate aria-label on the Canvas', () => {
       const discipline: Discipline = 'AIR_RIFLE_10M';
