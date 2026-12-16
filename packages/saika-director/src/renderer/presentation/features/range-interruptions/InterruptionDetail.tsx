@@ -2,6 +2,7 @@
 import { PauseCircle, Play } from 'lucide-react';
 
 import type { RangeInterruptionCaseDto, CaseScopePayload } from '@/shared/ipc/contracts';
+import { pendingRangeCommandLaneIds } from '@/shared/rangeInterruptionCommands';
 
 import { Detail } from '../shared/cases/CaseFields';
 import { LinkCaseScopeForm } from '../shared/cases/LinkCaseScopeForm';
@@ -21,7 +22,6 @@ import {
   qualificationSeriesRecoveryComplete,
   blocksQualificationDecisionSupersession,
   rangeTargetLaneIds,
-  pendingRangeLaneIds,
   rangeBatchRecoveryComplete,
 } from './interruptionRecoveryState';
 import {
@@ -277,7 +277,13 @@ export function InterruptionDetail({
       {action === 'pause' && competitionId && rangeControlAvailable && (
         <LaneOperationForm
           title="Apply range STOP"
-          description={`Send independent STOP commands to ${pendingRangeLaneIds(interruption, 'PAUSE', targetRangeLaneIds).length} Lane(s). Every acknowledgement and failure is retained; retries target only incomplete Lanes.`}
+          description={`Send independent STOP commands to ${
+            pendingRangeCommandLaneIds(interruption.commandBatches, {
+              operation: 'PAUSE',
+              competitionId,
+              targetLaneIds: targetRangeLaneIds,
+            }).length
+          } Lane(s). Every acknowledgement and failure is retained; retries target only incomplete Lanes.`}
           submitLabel="Send range STOP"
           defaultOfficial={interruption.openedBy}
           saving={saving}

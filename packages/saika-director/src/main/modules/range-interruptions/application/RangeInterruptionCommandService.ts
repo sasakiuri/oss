@@ -9,11 +9,8 @@ import type {
 } from '../domain/IRangeInterruptionCommandTransport';
 import type { IRangeInterruptionRepository } from '../domain/IRangeInterruptionRepository';
 import type { RangeInterruptionCase } from '../domain/RangeInterruptionCase';
-import {
-  pendingRangeCommandLaneIds,
-  type RangeCommandLaneOutcome,
-  type RangeCommandOperation,
-} from '../domain/RangeInterruptionCommandBatch';
+import { pendingRangeCommandLaneIds } from '@/shared/rangeInterruptionCommands';
+import type { RangeCommandLaneOutcome, RangeCommandOperation } from '../domain/RangeInterruptionCommandBatch';
 import { getRangeInterruptionState } from '../domain/RangeInterruptionEntry';
 import type { AppliedLaneCommandEntryInput, RangeInterruptionService } from './RangeInterruptionService';
 import { errorMessage } from './qualificationRecoveryPreconditions';

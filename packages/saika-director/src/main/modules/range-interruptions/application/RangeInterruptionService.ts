@@ -26,8 +26,8 @@ import {
   QualificationTimedTargetRecoveryDecision,
 } from '../domain/QualificationTimedTargetRecoveryDecision';
 import { RangeInterruptionCase } from '../domain/RangeInterruptionCase';
+import { pendingRangeCommandLaneIds } from '@/shared/rangeInterruptionCommands';
 import {
-  pendingRangeCommandLaneIds,
   RangeInterruptionCommandBatch,
   type RangeCommandLaneOutcome,
   type RangeCommandOperation,
