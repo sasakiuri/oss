@@ -27,7 +27,8 @@ export interface ScopedQueryOptions<T> {
   readonly onData?: (data: T) => void;
   /**
    * Another view's signal that the data changed, such as a counter. A new value requests the data again within the
-   * current visit and keeps the data, forms and selection meanwhile.
+   * current visit and keeps the data, forms and selection meanwhile. A value that changes with the scope adds no
+   * request to the new visit's own.
    */
   readonly refreshSignal?: unknown;
 }
@@ -95,12 +96,14 @@ export function useScopedQuery<T>(scopeKey: string, options: ScopedQueryOptions<
   }, [visit, reload]);
 
   const refreshSignal = options.refreshSignal;
-  const seenSignal = useRef(refreshSignal);
+  const seenSignal = useRef({ visit, signal: refreshSignal });
   useEffect(() => {
-    if (Object.is(seenSignal.current, refreshSignal)) return;
-    seenSignal.current = refreshSignal;
+    const seen = seenSignal.current;
+    seenSignal.current = { visit, signal: refreshSignal };
+    // A new visit requests the data anyway, also when the signal changed with the scope.
+    if (seen.visit !== visit || Object.is(seen.signal, refreshSignal)) return;
     void reload();
-  }, [refreshSignal, reload]);
+  }, [visit, refreshSignal, reload]);
 
   const set = useCallback(
     (update: SetStateAction<T | null>) => {
