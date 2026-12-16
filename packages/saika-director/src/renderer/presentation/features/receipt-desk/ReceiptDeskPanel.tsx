@@ -15,6 +15,7 @@ import { downloadFile } from '../shared/common/downloadFile';
 import { DeskSessionWarning } from '../shared/common/DeskSessionWarning';
 import { InlineError } from '../shared/common/InlineError';
 import { deskCommandIdentity } from '../shared/desk/deskCommand';
+import { useCursorPages } from '../shared/desk/useCursorPages';
 import { PageHeader } from '../shared/layout/PageHeader';
 import { PartySubmissions } from './PartySubmissions';
 import { ReceiptDetails } from '../shared/desk/ReceiptDetails';
@@ -23,8 +24,7 @@ import { ReceiptForm } from './ReceiptForm';
 export function ReceiptDeskPanel({ onBack }: { onBack: () => void }) {
   const [session, setSession] = useState<DeskSession | null>(null);
   const [record, setRecord] = useState<DeskReceipt | null>(null);
-  const [items, setItems] = useState<DeskReceiptSummary[] | null>(null);
-  const [next, setNext] = useState<string | null>(null);
+  const receipts = useCursorPages<DeskReceiptSummary>((item) => item.caseId);
   const [formVersion, setFormVersion] = useState(0);
   const [pending, setPending] = useState<DeskReceiptCommand | null>(null);
   const [busy, setBusy] = useState(false);
@@ -43,8 +43,7 @@ export function ReceiptDeskPanel({ onBack }: { onBack: () => void }) {
         setError(errorMessage(caught, 'The receipt desk is unavailable.'));
         if (clearReceiptsOnError) {
           setRecord(null);
-          setItems(null);
-          setNext(null);
+          receipts.clear();
         }
       }
     } finally {
@@ -58,8 +57,7 @@ export function ReceiptDeskPanel({ onBack }: { onBack: () => void }) {
     setSession(null);
     setRecord(null);
     setPending(null);
-    setItems(null);
-    setNext(null);
+    receipts.clear();
     setBusy(false);
     setError(message);
   };
@@ -98,8 +96,7 @@ export function ReceiptDeskPanel({ onBack }: { onBack: () => void }) {
           setFormVersion((n) => n + 1);
         }
         setSession(connected);
-        setItems(page.items);
-        setNext(page.next);
+        receipts.showFirst(page);
         setRecord(null);
       }
     });
@@ -107,14 +104,9 @@ export function ReceiptDeskPanel({ onBack }: { onBack: () => void }) {
     run(async (current) => {
       if (!session) return;
       const page = unwrap(await receiptDeskService.list({ context: session.context, after }));
-      if (current()) {
-        setItems((existing) =>
-          after && existing
-            ? [...existing, ...page.items.filter((item) => !existing.some((saved) => saved.caseId === item.caseId))]
-            : page.items,
-        );
-        setNext(page.next);
-      }
+      if (!current()) return;
+      if (after) receipts.showMore(page);
+      else receipts.showFirst(page);
     });
   const get = (caseId: string) =>
     run(async (current) => {
@@ -150,7 +142,7 @@ export function ReceiptDeskPanel({ onBack }: { onBack: () => void }) {
       const detail = unwrap(await receiptDeskService.get({ context: session.context, caseId }));
       if (current()) {
         setRecord(detail);
-        setItems((existing) => existing && [detail, ...existing.filter((item) => item.caseId !== caseId)]);
+        receipts.update((items) => [detail, ...items.filter((item) => item.caseId !== caseId)]);
       }
     });
 
@@ -229,10 +221,10 @@ export function ReceiptDeskPanel({ onBack }: { onBack: () => void }) {
               <Button variant="secondary" disabled={busy} onClick={() => void list(null)}>
                 Refresh list
               </Button>
-              {items === null && <p className="text-sm">Receipt list unavailable. Refresh to check again.</p>}
-              {items?.length === 0 && <p className="text-sm">No receipts are visible to this clerk.</p>}
+              {receipts.items === null && <p className="text-sm">Receipt list unavailable. Refresh to check again.</p>}
+              {receipts.items?.length === 0 && <p className="text-sm">No receipts are visible to this clerk.</p>}
               <ul>
-                {items?.map((item) => (
+                {receipts.items?.map((item) => (
                   <li key={item.caseId}>
                     <Button variant="secondary" size="sm" disabled={busy} onClick={() => void get(item.caseId)}>
                       {item.receiptNumber} · {caseKindLabels[item.caseKind]} · {item.enteredAt}
@@ -240,8 +232,8 @@ export function ReceiptDeskPanel({ onBack }: { onBack: () => void }) {
                   </li>
                 ))}
               </ul>
-              {next && (
-                <Button variant="secondary" disabled={busy} onClick={() => void list(next)}>
+              {receipts.next && (
+                <Button variant="secondary" disabled={busy} onClick={() => void list(receipts.next)}>
                   Load more receipts
                 </Button>
               )}
