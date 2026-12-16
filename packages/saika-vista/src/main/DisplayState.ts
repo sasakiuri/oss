@@ -3,6 +3,7 @@ import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
 import { z } from 'zod';
 
 import {
+  LIVE_DATA_MAX_AGE_MS,
   ScreenConfigSchema,
   SelectionSchema,
   SnapshotEntrySchema,
@@ -353,7 +354,7 @@ export class DisplayState {
 
   getEntries(): SnapshotEntry[] {
     return [...this.entries.values()].map((entry) =>
-      entry.state === 'live' && Date.now() - entry.receivedAt > 4000
+      entry.state === 'live' && Date.now() - entry.receivedAt > LIVE_DATA_MAX_AGE_MS
         ? { ...entry, state: 'stale', error: 'Updates have stopped' }
         : entry,
     );

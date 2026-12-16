@@ -4,6 +4,7 @@ import type { VistaDefinition, VistaParticipant, VistaSnapshot } from '@sasakiur
 import {
   findEntry,
   sameSubject,
+  SHOWN_LIVE_DATA_MAX_AGE_MS,
   type AppState,
   type ScreenConfig,
   type ScreenStatus,
@@ -31,7 +32,7 @@ export function renderConfirmed(status: ScreenStatus): boolean {
 }
 /** The entry as shown at `now`: live data received over five seconds ago, or in the future, is stale. */
 export function displayedEntry(entry: SnapshotEntry, now: number): SnapshotEntry {
-  return entry.state === 'live' && (now - entry.receivedAt > 5000 || now < entry.receivedAt)
+  return entry.state === 'live' && (now - entry.receivedAt > SHOWN_LIVE_DATA_MAX_AGE_MS || now < entry.receivedAt)
     ? { ...entry, state: 'stale' }
     : entry;
 }
@@ -156,7 +157,7 @@ export function clockDisplay(
   const fresh =
     entry.state === 'live' &&
     localElapsed >= 0 &&
-    localElapsed <= 5000 &&
+    localElapsed <= SHOWN_LIVE_DATA_MAX_AGE_MS &&
     sourceElapsed >= 0 &&
     Math.abs(entry.snapshot.capturedAt - entry.receivedAt) <= 3000;
   const confirmed = fresh && clock.state === 'running';
