@@ -14,7 +14,7 @@ and coordinates Lane instances. Vista displays their data on audience monitors.
 | `saika-node`     | Private case records, hearings, evidence storage and recovery |
 | `saika-docs`     | Japanese manuals and the Next.js documentation site           |
 | `saika-protocol` | Shared message schemas, MQTT topics, and Vista transport      |
-| `saika-ipc`      | IPC contract definitions shared by Lane and Director          |
+| `saika-ipc`      | IPC contract definitions shared by Lane, Director and Vista   |
 | `saika-platform` | Main-process parts shared by Lane, Director and Vista         |
 | `saika-rules`    | Versioned competition definitions and validation              |
 | `saika-updater`  | Update downloads, installation, and restart coordination      |
@@ -127,7 +127,7 @@ input/output schemas, and TypeScript types:
 3. Renderer services call the bridge; `unwrap` returns the data of a successful
    response and throws `ServiceError` for a failed one.
 
-`saika-ipc` holds only what behaves the same in both applications. Routers, event
+`saika-ipc` holds only what behaves the same in every application. Routers, event
 forwarding, command and query buses, and error codes stay in each application.
 
 Lane and Director list their procedure contracts in `laneBridgeContracts` and
@@ -143,9 +143,19 @@ another permission, the reads that need sign-in and the commands open while
 signed out. A contract without an entry, or a misspelled procedure name, fails
 type checking. The operator access middleware applies the rule before the
 handler runs; queries are open by default so displays keep reading while signed
-out. Both applications build their update procedures
-with `createUpdaterContract` from `saika-updater/ipc`. Lane supplies its existing
-channel names and Director uses the namespace defaults.
+out. All three applications build their update procedures
+with `createUpdaterContract` from `saika-updater/ipc`. Lane and Vista supply their
+existing channel names and Director uses the namespace defaults. Their update
+panels follow the update state with `useAppUpdate` from `saika-updater/renderer`,
+which subscribes before reading, lets a sent state win over an older read or
+check result, and keeps the busy flag and the failure to show.
+
+Vista defines its operator and audience procedures in `shared/ipc.ts` with
+`defineContract` and installs them with `IpcProcedureRegistry`. Their channels
+carry the value itself, with no response envelope, and a failure rejects the
+request; the preload checks every response against the procedure's output
+schema. Its update procedures answer with the envelope of `createUpdaterContract`,
+which the preload turns into a value or a rejection.
 
 Lane uses `ContractEventForwarder` and Director uses `DomainEventForwarder` to
 convert domain events to IPC payloads; modules return their forwarding rules at
@@ -468,9 +478,9 @@ services through the declared IPC bridge. The `electron` preset of
 `@sasakiuri/eslint-config` keeps Node.js builtins and main-process modules out of
 renderer and preload code in all three applications.
 
-Lane and Director write uncaught main-process failures to their log files. Lane
-records them with `recordCrashes` from `saika-platform` and keeps Electron's
-error dialog; Director logs them, shows its own error and exits.
+Lane, Director and Vista write uncaught main-process failures to their log
+files. Lane and Vista record them with `recordCrashes` from `saika-platform` and
+keep Electron's error dialog; Director logs them, shows its own error and exits.
 
 Lane's domain errors carry a code, message, severity, and metadata.
 `ErrorCatalog` in the main process creates them from one definition per code.
