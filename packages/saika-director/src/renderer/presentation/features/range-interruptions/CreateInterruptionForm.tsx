@@ -10,7 +10,7 @@ import type {
 
 import { Button } from '../shared/common/Button';
 
-import { Field, inputClass } from '../shared/cases/CaseFields';
+import { CaseField, caseInputClass } from '../shared/cases/CaseFields';
 import { formatDuration } from './interruptionFormatting';
 import { type RangeInterruptionLaneOption } from './interruptionPresentationTypes';
 import { toDateTimeLocalValue } from '../shared/common/dateUtils';
@@ -87,11 +87,11 @@ export function CreateInterruptionForm({
     >
       <h3 className="text-[13px] font-semibold text-vscode-text">Open interruption record</h3>
       <div className="grid gap-3 md:grid-cols-2">
-        <Field label="Cause">
+        <CaseField label="Cause">
           <select
             value={cause}
             onChange={(event) => setCause(event.target.value as RangeInterruptionCauseDto)}
-            className={inputClass}
+            className={caseInputClass}
           >
             {CAUSE_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>
@@ -99,28 +99,28 @@ export function CreateInterruptionForm({
               </option>
             ))}
           </select>
-        </Field>
-        <Field label="Firing phase">
+        </CaseField>
+        <CaseField label="Firing phase">
           <select
             value={phase}
             onChange={(event) => setPhase(event.target.value as RangeInterruptionPhaseDto)}
-            className={inputClass}
+            className={caseInputClass}
           >
             <option value="SIGHTING">Sighting</option>
             <option value="MATCH">Match</option>
           </select>
-        </Field>
-        <Field label="Interruption started at">
+        </CaseField>
+        <CaseField label="Interruption started at">
           <input
             required
             type="datetime-local"
             step={1}
             value={startedAt}
             onChange={(event) => setStartedAt(event.target.value)}
-            className={inputClass}
+            className={caseInputClass}
           />
-        </Field>
-        <Field label="Competition time remaining (seconds)">
+        </CaseField>
+        <CaseField label="Competition time remaining (seconds)">
           <input
             required
             type="number"
@@ -128,11 +128,11 @@ export function CreateInterruptionForm({
             step={1}
             value={remainingSeconds}
             onChange={(event) => setRemainingSeconds(event.target.value)}
-            className={inputClass}
+            className={caseInputClass}
           />
           <span className="font-normal text-vscode-dimmed">{formatDuration(Number(remainingSeconds) || 0)}</span>
-        </Field>
-        <Field label="Affected Lane">
+        </CaseField>
+        <CaseField label="Affected Lane">
           <select
             value={laneId}
             onChange={(event) => {
@@ -141,7 +141,7 @@ export function CreateInterruptionForm({
               const lane = lanes.find((candidate) => candidate.laneId === nextLaneId);
               setAthleteName(lane?.athleteName ?? '');
             }}
-            className={inputClass}
+            className={caseInputClass}
           >
             <option value="">Range-wide / no Lane control</option>
             {lanes.map((lane) => (
@@ -150,26 +150,40 @@ export function CreateInterruptionForm({
               </option>
             ))}
           </select>
-        </Field>
-        <Field label="Athlete name">
-          <input value={athleteName} onChange={(event) => setAthleteName(event.target.value)} className={inputClass} />
-        </Field>
+        </CaseField>
+        <CaseField label="Athlete name">
+          <input
+            value={athleteName}
+            onChange={(event) => setAthleteName(event.target.value)}
+            className={caseInputClass}
+          />
+        </CaseField>
       </div>
-      <Field label="Summary">
-        <input required value={summary} onChange={(event) => setSummary(event.target.value)} className={inputClass} />
-      </Field>
-      <Field label="Observed facts">
+      <CaseField label="Summary">
+        <input
+          required
+          value={summary}
+          onChange={(event) => setSummary(event.target.value)}
+          className={caseInputClass}
+        />
+      </CaseField>
+      <CaseField label="Observed facts">
         <textarea
           required
           rows={3}
           value={details}
           onChange={(event) => setDetails(event.target.value)}
-          className={inputClass}
+          className={caseInputClass}
         />
-      </Field>
-      <Field label="Opened by">
-        <input required value={openedBy} onChange={(event) => setOpenedBy(event.target.value)} className={inputClass} />
-      </Field>
+      </CaseField>
+      <CaseField label="Opened by">
+        <input
+          required
+          value={openedBy}
+          onChange={(event) => setOpenedBy(event.target.value)}
+          className={caseInputClass}
+        />
+      </CaseField>
       <div className="rounded-[3px] border border-vscode-border px-3 py-2 text-xs leading-5 text-vscode-text-muted">
         <p>{causeOption.ruleReference}</p>
         {qualificationTimedTargetCompetitionTypeId &&
