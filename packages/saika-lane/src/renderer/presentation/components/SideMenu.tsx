@@ -3,8 +3,9 @@
 
 import { Printer, Settings, TableProperties, Target, ZoomIn } from 'lucide-react';
 import React, { useId } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 
-import { localProgressControls } from '../policies/localProgressControls';
+import { localProgressButtons } from '../policies/localProgressControls';
 import { useCompetitionStore } from '../stores/competitionStore';
 import { useDirectorMembershipStore } from '../stores/directorMembershipStore';
 
@@ -28,12 +29,6 @@ export interface SideMenuProps {
   className?: string;
 }
 
-function getNextStageTooltip(phase: string, scored: boolean): string {
-  if (phase === 'ACTIVE' && !scored) return 'End Preparation';
-  if (phase === 'SERIES_COMPLETE') return 'Advance';
-  return 'Next Stage';
-}
-
 export const SideMenu: React.FC<SideMenuProps> = ({
   onZoomClick,
   onPreparationClick,
@@ -43,84 +38,33 @@ export const SideMenu: React.FC<SideMenuProps> = ({
   onPrintClick,
   className = '',
 }) => {
-  const phase = useCompetitionStore((s) => s.phase);
-  const scored = useCompetitionStore((s) => s.scored);
-  const competitionId = useCompetitionStore((s) => s.competitionId);
-
-  const athleteTargetControl = useCompetitionStore((s) => s.athleteTargetControl);
-  const athleteTargetControlPending = useCompetitionStore((s) => s.athleteTargetControlPending);
-  const athleteTargetControlLoaded = useCompetitionStore((s) => s.athleteTargetControlLoaded);
-  const unavailable = phase === 'ACTIVE' && !athleteTargetControlLoaded;
+  // Subscribe only to the fields the progress buttons read, not to every timer tick.
+  const competition = useCompetitionStore(
+    useShallow(
+      ({
+        competitionId,
+        phase,
+        scored,
+        interruption,
+        athleteTargetControl,
+        athleteTargetControlPending,
+        athleteTargetControlLoaded,
+      }) => ({
+        competitionId,
+        phase,
+        scored,
+        interruption,
+        athleteTargetControl,
+        athleteTargetControlPending,
+        athleteTargetControlLoaded,
+      }),
+    ),
+  );
   const membershipState = useDirectorMembershipStore();
-  const interruption = useCompetitionStore((s) => s.interruption);
-  const permission = localProgressControls(membershipState, 'progress', { phase, interruption, athleteTargetControl });
-  const sightingPermission = localProgressControls(membershipState, 'sighting', {
-    phase,
-    interruption,
-    athleteTargetControl,
-    athleteTargetControlPending,
-    athleteTargetControlLoaded,
-  });
-  const matchPermission = localProgressControls(membershipState, 'match', {
-    phase,
-    interruption,
-    athleteTargetControl,
-    athleteTargetControlPending,
-    athleteTargetControlLoaded,
-  });
-  const athlete = phase === 'ACTIVE' ? athleteTargetControl : null;
+  const { sighting, match, nextStage } = localProgressButtons(membershipState, competition);
   const sightingReasonId = useId();
   const matchReasonId = useId();
   const reasonId = useId();
-
-  const hasCompetition = competitionId !== null;
-
-  // Derive disabled states
-  let preparationDisabled: boolean;
-  let matchDisabled: boolean;
-  let nextStageDisabled: boolean;
-
-  if (!hasCompetition) {
-    // Legacy mode: Preparation/Match always enabled, Next Stage always disabled
-    preparationDisabled = false;
-    matchDisabled = false;
-    nextStageDisabled = true;
-  } else if (phase === 'IDLE') {
-    preparationDisabled = false;
-    matchDisabled = true;
-    nextStageDisabled = true;
-  } else if (phase === 'ACTIVE' && !scored) {
-    preparationDisabled = false;
-    matchDisabled = false;
-    nextStageDisabled = false;
-  } else if (phase === 'ACTIVE' && scored) {
-    preparationDisabled = false;
-    matchDisabled = true;
-    nextStageDisabled = true;
-  } else if (phase === 'SERIES_COMPLETE') {
-    preparationDisabled = false;
-    matchDisabled = false;
-    nextStageDisabled = false;
-  } else if (phase === 'SERIES_ENTERED') {
-    preparationDisabled = false;
-    matchDisabled = false;
-    nextStageDisabled = true;
-  } else if (phase === 'STAGE_ENTERED') {
-    preparationDisabled = false;
-    matchDisabled = false;
-    nextStageDisabled = true;
-  } else {
-    // FINISHED
-    preparationDisabled = true;
-    matchDisabled = true;
-    nextStageDisabled = true;
-  }
-
-  // Derive active states from phase + scored
-  const preparationActive =
-    !unavailable && (athlete ? athlete.effective === 'SIGHTING' : hasCompetition && phase === 'ACTIVE' && !scored);
-  const matchActive =
-    !unavailable && (athlete ? athlete.effective === 'MATCH' : hasCompetition && phase === 'ACTIVE' && scored);
 
   return (
     <aside
@@ -128,19 +72,19 @@ export const SideMenu: React.FC<SideMenuProps> = ({
       role="navigation"
       aria-label="Side Menu"
     >
-      {permission.reason && (
+      {nextStage.reason && (
         <span id={reasonId} className="sr-only">
-          {permission.reason}
+          {nextStage.reason}
         </span>
       )}
-      {sightingPermission.reason && (
+      {sighting.reason && (
         <span id={sightingReasonId} className="sr-only">
-          {sightingPermission.reason}
+          {sighting.reason}
         </span>
       )}
-      {matchPermission.reason && (
+      {match.reason && (
         <span id={matchReasonId} className="sr-only">
-          {matchPermission.reason}
+          {match.reason}
         </span>
       )}
       {/* Top section - Main actions */}
@@ -148,33 +92,33 @@ export const SideMenu: React.FC<SideMenuProps> = ({
         <SideMenuButton icon={<ZoomIn size={30} />} label="Zoom" onClick={onZoomClick} />
         <SideMenuButton
           icon={<Target size={30} />}
-          label={athlete ? 'Sighting' : 'Preparation'}
+          label={sighting.label}
           onClick={onPreparationClick}
-          onDisabledClick={unavailable ? onPreparationClick : undefined}
-          disabled={!sightingPermission.allowed || (!athlete && preparationDisabled)}
-          disabledReason={sightingPermission.reason}
-          aria-describedby={sightingPermission.reason ? sightingReasonId : undefined}
-          active={preparationActive}
+          onDisabledClick={sighting.retriesWhileDisabled ? onPreparationClick : undefined}
+          disabled={!sighting.enabled}
+          disabledReason={sighting.reason}
+          aria-describedby={sighting.reason ? sightingReasonId : undefined}
+          active={sighting.active}
           activeColor="#029863"
         />
         <SideMenuButton
           icon={<Target size={30} />}
-          label="Match"
+          label={match.label}
           onClick={onMatchClick}
-          onDisabledClick={unavailable ? onMatchClick : undefined}
-          disabled={!matchPermission.allowed || (!athlete && matchDisabled)}
-          disabledReason={matchPermission.reason}
-          aria-describedby={matchPermission.reason ? matchReasonId : undefined}
-          active={matchActive}
+          onDisabledClick={match.retriesWhileDisabled ? onMatchClick : undefined}
+          disabled={!match.enabled}
+          disabledReason={match.reason}
+          aria-describedby={match.reason ? matchReasonId : undefined}
+          active={match.active}
           activeColor="#E54437"
         />
         <SideMenuButton
           icon={<TableProperties size={30} />}
-          label={getNextStageTooltip(phase, scored)}
+          label={nextStage.label}
           onClick={onNextStageClick}
-          disabled={!permission.allowed || nextStageDisabled}
-          disabledReason={permission.reason}
-          aria-describedby={permission.reason ? reasonId : undefined}
+          disabled={!nextStage.enabled}
+          disabledReason={nextStage.reason}
+          aria-describedby={nextStage.reason ? reasonId : undefined}
         />
       </div>
 
