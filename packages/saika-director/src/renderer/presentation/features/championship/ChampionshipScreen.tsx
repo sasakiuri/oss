@@ -14,10 +14,10 @@ import { EstChampionshipInspectionPanel } from '../est-championship-inspections/
 import { ResultsBookPanel } from '../results-books/ResultsBookPanel';
 import { eventWorkspaceTabs, type EventTab, type EventWorkspaceContext } from './eventWorkspaceTabs';
 import { useChampionshipScreenCommands, type ChampionshipScreenNavigation } from './useChampionshipScreenCommands';
+import { useChampionshipSelection } from './useChampionshipSelection';
 import { BallotDeskPanel } from '../ballot-desk/BallotDeskPanel';
 import { ReceiptDeskPanel } from '../receipt-desk/ReceiptDeskPanel';
 import { AthleteSanctionsPanel } from '../athlete-sanctions';
-import { useChampionshipStore } from '../../stores/domain/championship.store';
 import { useChampionshipActions } from '../../hooks/useChampionshipActions';
 import type { ChampionshipDto, EventDto } from '@/shared/ipc/contracts';
 
@@ -31,10 +31,7 @@ export function ChampionshipScreen() {
   const [rosterImportEventId, setRosterImportEventId] = useState<string | null>(null);
   const [eventTab, setEventTab] = useState<EventTab>('participants');
 
-  const selectedChampionship = useChampionshipStore((s) => s.selectedChampionship);
-  const selectedEventId = useChampionshipStore((s) => s.selectedEventId);
-  const participants = useChampionshipStore((s) => s.participants);
-  const firingPointAssignments = useChampionshipStore((s) => s.firingPointAssignments);
+  const { selectedChampionship, selectedEventId, participants, firingPointAssignments } = useChampionshipSelection();
 
   const championshipActions = useChampionshipActions();
   const { loadParticipants, loadFiringPointAssignments, setSelectedEventId } = championshipActions;

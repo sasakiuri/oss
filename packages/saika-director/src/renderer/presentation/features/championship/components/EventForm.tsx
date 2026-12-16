@@ -1,9 +1,8 @@
-import { useState, useEffect } from 'react';
 import { Button } from '../../shared/common/Button';
 import { Input } from '../../shared/common/Input';
-import { championshipService } from '@/renderer/services';
-import type { EventDto, CompetitionTypeDto } from '@/shared/ipc/contracts';
+import type { EventDto } from '@/shared/ipc/contracts';
 import type { EventType } from '@/shared/constants/competition';
+import { useEventForm } from '../useEventForm';
 
 interface EventFormProps {
   event?: EventDto;
@@ -12,22 +11,7 @@ interface EventFormProps {
 }
 
 export function EventForm({ event, onSubmit, onCancel }: EventFormProps) {
-  const [competitionTypes, setCompetitionTypes] = useState<CompetitionTypeDto[]>([]);
-  const [name, setName] = useState(event?.name ?? '');
-  const [eventType, setEventType] = useState<EventType>(event?.eventType ?? '');
-
-  useEffect(() => {
-    championshipService.getCompetitionTypes().then((res) => {
-      if (res.success) {
-        setCompetitionTypes(res.data.types);
-        // Set default eventType to first available type if not editing
-        const firstType = res.data.types[0];
-        if (!event && firstType) {
-          setEventType(firstType.id);
-        }
-      }
-    });
-  }, [event]);
+  const { competitionTypes, name, setName, eventType, setEventType } = useEventForm(event);
 
   const isEdit = !!event;
 

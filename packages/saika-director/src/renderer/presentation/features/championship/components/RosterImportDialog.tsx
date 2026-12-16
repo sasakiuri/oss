@@ -1,27 +1,14 @@
 // SPDX-License-Identifier: MIT
 import { useState } from 'react';
-import { championshipService } from '@/renderer/services';
-import { unwrap } from '@/renderer/services/serviceError';
-import type { RosterHistory, RosterImportInput, RosterPreview, RosterReviewRow } from '@/shared/ipc/contracts';
+import type { RosterReviewRow } from '@/shared/ipc/contracts';
 import { Button } from '../../shared/common/Button';
 import { Modal } from '../../shared/common/Modal';
+import { type RosterEncoding, useRosterImportDialog } from '../useRosterImportDialog';
 
 interface Props {
   eventId: string;
   onClose: () => void;
   onReload: () => Promise<void>;
-}
-
-function readFileBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(reader.error ?? new Error('Could not read the roster file.'));
-    reader.onload = () => {
-      const url = String(reader.result);
-      resolve(url.slice(url.indexOf(',') + 1));
-    };
-    reader.readAsDataURL(file);
-  });
 }
 
 function RosterChanges({ rows }: { rows: RosterReviewRow[] }) {
@@ -74,43 +61,11 @@ function RosterChanges({ rows }: { rows: RosterReviewRow[] }) {
 
 export function RosterImportDialog({ eventId, onClose, onReload }: Props) {
   const [file, setFile] = useState<File | null>(null);
-  const [encoding, setEncoding] = useState<'auto' | 'shift_jis'>('auto');
-  const [pending, setPending] = useState(false);
-  const [review, setReview] = useState<{ input: RosterImportInput; preview: RosterPreview } | null>(null);
-  const [history, setHistory] = useState<RosterHistory | null>(null);
-  const [message, setMessage] = useState('');
-  const [error, setError] = useState('');
-  function clearReview() {
-    setReview(null);
-    setMessage('');
-    setError('');
-  }
-  async function run(work: () => Promise<void>) {
-    setPending(true);
-    setError('');
-    try {
-      await work();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setPending(false);
-    }
-  }
-  async function preview() {
-    if (!file) return;
-    clearReview();
-    const input = { eventId, source: { base64: await readFileBase64(file), encoding } };
-    setReview({ input, preview: unwrap(await championshipService.previewRosterImport(input)) });
-  }
-  async function apply() {
-    if (!review) return;
-    const { input, preview } = review;
-    setReview(null);
-    unwrap(await championshipService.applyRosterImport({ ...input, digest: preview.digest }));
-    setMessage('Roster changes saved.');
-    setHistory(null);
-    await onReload();
-  }
+  const [encoding, setEncoding] = useState<RosterEncoding>('auto');
+  const { pending, review, history, message, error, clearReview, ...commands } = useRosterImportDialog(
+    eventId,
+    onReload,
+  );
   return (
     <Modal
       isOpen
@@ -153,18 +108,10 @@ export function RosterImportDialog({ eventId, onClose, onReload }: Props) {
           </select>
         </label>
         <div className="flex gap-2">
-          <Button disabled={!file || pending} onClick={() => void run(preview)}>
+          <Button disabled={!file || pending} onClick={() => void commands.preview(file, encoding)}>
             Preview CSV
           </Button>
-          <Button
-            variant="secondary"
-            disabled={pending}
-            onClick={() =>
-              void run(async () => {
-                setHistory(unwrap(await championshipService.getRosterImportHistory({ eventId })));
-              })
-            }
-          >
+          <Button variant="secondary" disabled={pending} onClick={() => void commands.showHistory()}>
             Show import history
           </Button>
         </div>
@@ -174,7 +121,7 @@ export function RosterImportDialog({ eventId, onClose, onReload }: Props) {
           <div className="space-y-2">
             <RosterChanges rows={review.preview.rows} />
             {review.preview.rows.some((row) => row.action !== 'UNCHANGED') ? (
-              <Button disabled={pending} onClick={() => void run(apply)}>
+              <Button disabled={pending} onClick={() => void commands.apply()}>
                 Apply reviewed rows
               </Button>
             ) : (
