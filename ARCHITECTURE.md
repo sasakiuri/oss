@@ -134,8 +134,9 @@ Lane and Director list their procedure contracts in `laneBridgeContracts` and
 `directorBridgeContracts`, keyed by `window.electronAPI` namespace. The preload
 bridge and the `ElectronAPI` type are derived from that map. Lane's
 `shotInjectionContract`, which records a shot without a target for E2E tests,
-is outside the map: main registers it and the preload exposes it only when the
-application is not packaged. Director's operator
+is outside the map. Main alone decides from `app.isPackaged`: it serves the
+contract only in unpackaged runs (development and E2E) and then adds an argument
+to the window, which only tells the preload to expose it. Director's operator
 access table holds the access rule of every procedure: one entry per contract
 namespace with its permission, and by procedure name the operations that need
 another permission, the reads that need sign-in and the commands open while
