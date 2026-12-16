@@ -8,14 +8,19 @@ import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 import { settingsContract } from '@/shared/ipc/contracts';
 
 import { SoftwareInventoryReviews } from './application/SoftwareInventoryReviews';
+import { SqliteSoftwareInventoryOriginals } from './infra/SqliteSoftwareInventoryOriginals';
 
-type SettingsDeps = 'ipcRouter' | 'settingsStore' | 'storage';
+type SettingsDeps = 'database' | 'ipcRouter' | 'settingsStore' | 'storage';
 
 export const settingsModule: ModuleDefinition<SettingsDeps> = {
   name: 'settings',
-  deps: ['ipcRouter', 'settingsStore', 'storage'] as const,
-  register({ ipcRouter, settingsStore, storage }) {
-    const inventories = new SoftwareInventoryReviews(storage, () => settingsStore.getAll().connection);
+  deps: ['database', 'ipcRouter', 'settingsStore', 'storage'] as const,
+  register({ database, ipcRouter, settingsStore, storage }) {
+    const inventories = new SoftwareInventoryReviews(
+      storage,
+      new SqliteSoftwareInventoryOriginals(database),
+      () => settingsStore.getAll().connection,
+    );
     // Register IPC handlers via IpcRouter
     const settingsHandlers: InferHandlers<typeof settingsContract> = {
       savePrintSettings: async (input) => {

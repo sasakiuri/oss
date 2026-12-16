@@ -44,17 +44,30 @@ function inspect(original: string): ReviewedSoftwareInventory {
   };
 }
 
-/** File evidence for an unsupported saved profile. The supplier's inventory identifies software components. */
+/** Reviewed inventory originals by their SHA-256; filing the same original again keeps the first copy. */
+export interface ISoftwareInventoryOriginals {
+  file(sha256: string, original: string): void;
+  find(sha256: string): string | null;
+}
+
+/**
+ * File evidence for an unsupported saved profile. The supplier's inventory identifies software components. The
+ * originals are kept in the Lane database; the settings store keeps only each profile's latest digest, because it
+ * rewrites its whole file on every change.
+ */
 export class SoftwareInventoryReviews {
   constructor(
     private readonly storage: ILocalStorage,
+    private readonly originals: ISoftwareInventoryOriginals,
     private readonly currentProfile: () => Profile,
   ) {}
 
   review(profile: Profile, original: string): ReviewedSoftwareInventory {
     const key = this.key(profile);
     const receipt = inspect(original);
-    this.storage.setMany({ [key + '.originals.' + receipt.sha256]: original, [key + '.latest']: receipt.sha256 });
+    // The original is filed before the receipt points to it.
+    this.originals.file(receipt.sha256, original);
+    this.storage.set(key + '.latest', receipt.sha256);
     return receipt;
   }
 
@@ -64,8 +77,8 @@ export class SoftwareInventoryReviews {
     if (digest === undefined) return null;
     if (typeof digest !== 'string' || !/^[0-9a-f]{64}$/.test(digest))
       throw new Error('Invalid software inventory receipt.');
-    const original = this.storage.get<string>(key + '.originals.' + digest);
-    if (typeof original !== 'string') throw new Error('The filed software inventory is missing.');
+    const original = this.originals.find(digest);
+    if (original === null) throw new Error('The filed software inventory is missing.');
     const receipt = inspect(original);
     if (receipt.sha256 !== digest) throw new Error('The filed software inventory differs from its receipt.');
     return receipt;

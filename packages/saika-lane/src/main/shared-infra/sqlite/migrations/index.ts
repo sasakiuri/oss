@@ -20,6 +20,7 @@ import { migration018 } from './018_reserve_lane_transfers';
 import { migration019 } from './019_observation_timestamp_source';
 import { migration020 } from './020_session_reset_epochs';
 import { migration021 } from './021_shot_competition_context';
+import { migration022 } from './022_software_inventory_originals';
 import type { Migration } from './Migration';
 
 /** Append migrations here; published versions and their order are permanent. */
@@ -45,4 +46,5 @@ export const allMigrations: readonly Migration[] = [
   migration019,
   migration020,
   migration021,
+  migration022,
 ];
