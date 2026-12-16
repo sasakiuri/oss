@@ -3,7 +3,6 @@ import { LoaderCircle, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 
 import { useNavigationStore } from '@/renderer/presentation/stores/ui/navigation.store';
-import type { DirectorLaneSnapshotDto } from '@/shared/ipc/contracts';
 
 import { BackupCaptureReadinessPanel } from '../backup-capture-readiness/BackupCaptureReadinessPanel';
 import { EstInspectionStartPanel } from '../est-championship-inspections/EstInspectionStartPanel';
@@ -25,6 +24,7 @@ import { RelayAthleteLifecyclePanel, RelayReadinessPanel } from '../relay-readin
 import { Button } from '../shared/common/Button';
 import { Card } from '../shared/common/Card';
 import { PageHeader } from '../shared/layout/PageHeader';
+import { firingPointName, firingPointOptionLabel, laneName } from '../shared/lanes/laneLabels';
 import { TargetExaminationsPanel } from '../target-examinations';
 
 import { CompetitionRunPanel } from './CompetitionRunPanel';
@@ -39,12 +39,6 @@ import { useMqttControlSnapshot } from './useMqttControlSnapshot';
 
 function formatActionName(action: string): string {
   return action.replaceAll('-', ' ');
-}
-
-/** `Firing point <n> · <alias or short id>`, else the alias or short id. */
-function laneOptionLabel(lane: Pick<DirectorLaneSnapshotDto, 'firingPointNumber' | 'laneAlias' | 'laneId'>): string {
-  const name = lane.laneAlias || lane.laneId.slice(0, 8);
-  return lane.firingPointNumber ? `Firing point ${lane.firingPointNumber} · ${name}` : name;
 }
 
 function estimateRemainingSeconds(timer: { timerStartAt: string; timerDurationSeconds: number } | undefined): number {
@@ -71,7 +65,7 @@ export function CompetitionControlScreen() {
   } = selection;
   const { firingWindowViolations, shotObservationEvidence } = useCompetitionEvidence(selectedCompetitionId);
   const commands = useCompetitionCommands({ selection, refresh });
-  const laneOptions = competitionLanes.map((lane) => ({ laneId: lane.laneId, label: laneOptionLabel(lane) }));
+  const laneOptions = competitionLanes.map((lane) => ({ laneId: lane.laneId, label: firingPointOptionLabel(lane) }));
   const {
     busyAction,
     resultContext,
@@ -185,9 +179,7 @@ export function CompetitionControlScreen() {
                       return [
                         {
                           laneId: lane.laneId,
-                          laneLabel: lane.firingPointNumber
-                            ? `Firing point ${lane.firingPointNumber}`
-                            : lane.laneAlias || lane.laneId.slice(0, 8),
+                          laneLabel: firingPointName(lane),
                           athleteId: athlete.id,
                           athleteName: athlete.name,
                           athleteStartNumber: athlete.startNumber,
@@ -232,7 +224,7 @@ export function CompetitionControlScreen() {
                       competitionId={activeCompetition.competitionId}
                       lanes={competitionLanes.map((lane) => ({
                         laneId: lane.laneId,
-                        label: lane.laneAlias || lane.laneId.slice(0, 8),
+                        label: laneName(lane),
                       }))}
                     />
                   </Card>
@@ -390,7 +382,7 @@ export function CompetitionControlScreen() {
                       ? activeCompetition.competitionTypeId
                       : undefined
                   }
-                  lanes={competitionLanes.map((lane) => interruptionLaneOption(lane, laneOptionLabel(lane)))}
+                  lanes={competitionLanes.map((lane) => interruptionLaneOption(lane, firingPointOptionLabel(lane)))}
                 />
               </details>
             )}
@@ -414,7 +406,7 @@ export function CompetitionControlScreen() {
                       defaultLaneId={assignmentLaneId}
                       lanes={competitionLanes.map((lane) => ({
                         laneId: lane.laneId,
-                        label: laneOptionLabel(lane),
+                        label: firingPointOptionLabel(lane),
                         firingPointNumber: lane.firingPointNumber,
                         ...(lane.assignment?.athlete ? { athleteName: lane.assignment.athlete.name } : {}),
                       }))}

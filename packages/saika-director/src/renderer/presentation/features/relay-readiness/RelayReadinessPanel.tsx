@@ -6,6 +6,7 @@ import type { RelayStartSettingsDto } from '@/shared/ipc/contracts';
 import { Button } from '../shared/common/Button';
 import { blockInputClass } from '@/renderer/presentation/features/shared/common/formClasses';
 import { InlineError } from '../shared/common/InlineError';
+import { shortLaneId } from '../shared/lanes/laneLabels';
 
 import { readinessItemKey, useRelayReadiness } from './useRelayReadiness';
 
@@ -109,7 +110,7 @@ export function RelayReadinessPanel({
         {assessment?.items.map((item) => {
           const key = readinessItemKey(item);
           const label = item.laneId
-            ? `${item.label} · ${lanes.find((lane) => lane.laneId === item.laneId)?.label ?? item.laneId.slice(0, 8)}`
+            ? `${item.label} · ${lanes.find((lane) => lane.laneId === item.laneId)?.label ?? shortLaneId(item.laneId)}`
             : item.label;
           return (
             <li key={key} className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">

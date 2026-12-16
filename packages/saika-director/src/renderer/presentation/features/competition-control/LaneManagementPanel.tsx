@@ -5,6 +5,7 @@ import type { MqttControlSnapshotDto } from '@/shared/ipc/contracts';
 
 import { Button } from '../shared/common/Button';
 import { Card } from '../shared/common/Card';
+import { laneName } from '../shared/lanes/laneLabels';
 
 import { formatClockMetric } from './competitionFormatting';
 import { LANE_COMPETITION_TYPES, type SupportedLaneCompetitionType } from './supportedCompetitionTypes';
@@ -339,7 +340,7 @@ export function LaneManagementPanel({
               >
                 {competitionLanes.map((lane) => (
                   <option key={lane.laneId} value={lane.laneId}>
-                    {lane.laneAlias || lane.laneId.slice(0, 8)}
+                    {laneName(lane)}
                   </option>
                 ))}
               </select>

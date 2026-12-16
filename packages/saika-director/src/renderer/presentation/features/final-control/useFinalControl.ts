@@ -10,6 +10,8 @@ import type {
   FinalControlLaneSnapshotDto,
 } from '@/shared/ipc/contracts';
 
+import { laneName } from '../shared/lanes/laneLabels';
+
 type FinalResolution = 'CLEAR_LOWEST' | 'COUNTBACK' | 'FINAL_START_NUMBER' | 'SHOOT_OFF' | 'JURY_DECISION';
 
 /** What the official entered for a checkpoint command. */
@@ -39,7 +41,7 @@ export function useFinalControl(
     () =>
       lanes.map((lane) => ({
         laneId: lane.laneId,
-        athleteName: lane.assignment?.athlete?.name || lane.laneAlias || lane.laneId.slice(0, 8),
+        athleteName: lane.assignment?.athlete?.name || laneName(lane),
         ...(lane.assignment?.athlete?.startNumber ? { finalStartNumber: lane.assignment.athlete.startNumber } : {}),
         totalShotCount: lane.score?.competitionId === competitionId ? lane.score.totalShotCount : 0,
         totalScoreX10: lane.score?.competitionId === competitionId ? lane.score.totalScoreX10 : 0,

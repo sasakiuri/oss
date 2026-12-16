@@ -5,6 +5,7 @@ import type { DirectorLaneSnapshotDto } from '@/shared/ipc/contracts';
 import { Button } from '../shared/common/Button';
 import { blockInputClass } from '@/renderer/presentation/features/shared/common/formClasses';
 import { InlineError } from '../shared/common/InlineError';
+import { shortLaneId } from '../shared/lanes/laneLabels';
 
 import { useFinalControl } from './useFinalControl';
 
@@ -94,7 +95,7 @@ export function FinalControlPanel({
                 key={lane.laneId}
                 className={assessment?.candidateLaneIds.includes(lane.laneId) ? 'bg-vscode-warning/10' : ''}
               >
-                <td className="py-1 pr-3 tabular-nums">{lane.laneId.slice(0, 8)}</td>
+                <td className="py-1 pr-3 tabular-nums">{shortLaneId(lane.laneId)}</td>
                 <td className="py-1 pr-3">
                   {lane.athleteName}
                   {lane.finished ? ' · retired' : ''}
@@ -130,7 +131,7 @@ export function FinalControlPanel({
                   const lane = laneSnapshots.find((item) => item.laneId === laneId);
                   return (
                     <option key={laneId} value={laneId}>
-                      {lane?.athleteName ?? laneId.slice(0, 8)}
+                      {lane?.athleteName ?? shortLaneId(laneId)}
                     </option>
                   );
                 })}
@@ -213,7 +214,7 @@ export function FinalControlPanel({
                   Rank {decision.rank} after shot {decision.afterShot} · {decision.resolution.replaceAll('_', ' ')}
                 </p>
                 <p className="text-vscode-text-muted">
-                  {decision.selectedLaneId.slice(0, 8)} · {decision.officialName} ·{' '}
+                  {shortLaneId(decision.selectedLaneId)} · {decision.officialName} ·{' '}
                   {decision.commandCompleted ? 'Lane completed' : decision.voided ? 'void' : 'command pending'}
                 </p>
               </li>
