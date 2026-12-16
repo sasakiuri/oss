@@ -1,10 +1,11 @@
 import type { ResultScope } from '@/shared/ipc/contracts';
-import { isRangeIncidentReportVoided, type IRangeIncidentReportRepository } from '@/main/modules/incident-reports';
-import { getActiveScoringDecisions, type IScoringDecisionRepository } from '@/main/modules/scoring-decisions';
+import type { IRangeIncidentReportRepository } from '@/main/modules/incident-reports';
+import type { IScoringDecisionRepository } from '@/main/modules/scoring-decisions';
 import type { IResultPublicationBlocker } from '@/main/modules/result-publication';
 import { caseStatus } from '@/shared/caseLifecycle';
 
 import type { IIrregularShotCaseRepository } from '../domain/IIrregularShotCaseRepository';
+import { activeScoringDecisionIds, irregularShotResolutionIssues } from './irregularShotResolution';
 
 export class IrregularShotPublicationBlocker implements IResultPublicationBlocker {
   constructor(
@@ -21,9 +22,7 @@ export class IrregularShotPublicationBlocker implements IResultPublicationBlocke
   getCaseIssues(eventId: string, resultScope: ResultScope): ReadonlyMap<string, readonly string[]> {
     const values = this.repository.findCasesByEvent(eventId, resultScope);
     const entries = this.repository.findEntries(values.map((value) => value.id));
-    const activeDecisionIds = new Set(
-      getActiveScoringDecisions(this.decisions.findByEventId(eventId, resultScope)).map((decision) => decision.id),
-    );
+    const activeDecisionIds = activeScoringDecisionIds(this.decisions, eventId, resultScope);
     const issues = new Map<string, string[]>();
     for (const value of values) {
       const caseIssues: string[] = [];
@@ -41,15 +40,17 @@ export class IrregularShotPublicationBlocker implements IResultPublicationBlocke
         issues.set(value.id, caseIssues);
         continue;
       }
-      const report = this.incidentReports.findReportById(resolution.incidentReportId);
-      const reportEntries = report
-        ? (this.incidentReports.findEntriesByReportIds([report.id]).get(report.id) ?? [])
-        : [];
-      if (!report || report.eventId !== eventId || isRangeIncidentReportVoided(reportEntries)) {
-        caseIssues.push(`Irregular shot case ${value.id} references an unavailable Range Incident Report`);
-      }
-      if (resolution.scoringDecisionIds.some((id) => !activeDecisionIds.has(id))) {
-        caseIssues.push(`Irregular shot case ${value.id} references a revoked scoring decision`);
+      for (const issue of irregularShotResolutionIssues(
+        { incidentReportId: resolution.incidentReportId, scoringDecisionIds: resolution.scoringDecisionIds },
+        eventId,
+        activeDecisionIds,
+        this.incidentReports,
+      )) {
+        caseIssues.push(
+          issue === 'DECISION_REVOKED'
+            ? `Irregular shot case ${value.id} references a revoked scoring decision`
+            : `Irregular shot case ${value.id} references an unavailable Range Incident Report`,
+        );
       }
       if (caseIssues.length > 0) issues.set(value.id, caseIssues);
     }
