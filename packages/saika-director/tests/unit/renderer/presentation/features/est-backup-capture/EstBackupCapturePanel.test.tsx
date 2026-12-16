@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { EstBackupCapturePanel } from '@/renderer/presentation/features/est-backup-capture/EstBackupCapturePanel';
 import { estBackupVerificationService } from '@/renderer/services';
@@ -37,6 +37,49 @@ beforeEach(() => {
   };
   vi.mocked(estBackupVerificationService.getCapture).mockImplementation(async () => ok(state));
 });
+describe('backup capture status polling', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('polls every two seconds, drops a poll answered during a command and polls at once after it', async () => {
+    vi.useFakeTimers();
+    state = { ...state, canResume: true, sourceLabel: 'feed.csv' };
+    render(<EstBackupCapturePanel eventId="event" onCaptured={vi.fn()} />);
+    await act(async () => {});
+    expect(estBackupVerificationService.getCapture).toHaveBeenCalledTimes(1);
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(estBackupVerificationService.getCapture).toHaveBeenCalledTimes(2);
+
+    let answerPoll!: () => void;
+    vi.mocked(estBackupVerificationService.getCapture).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answerPoll = () => resolve(ok({ ...state, sourceLabel: 'older poll' }));
+        }),
+    );
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(estBackupVerificationService.getCapture).toHaveBeenCalledTimes(3);
+    let answerResume!: () => void;
+    vi.mocked(estBackupVerificationService.resumeCapture).mockReturnValueOnce(
+      new Promise((resolve) => {
+        answerResume = () => resolve(ok({ ...state, state: 'WAITING', runId: 'run', sourceLabel: 'resumed' }));
+      }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Resume saved source' }));
+    await act(async () => answerPoll());
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(estBackupVerificationService.getCapture).toHaveBeenCalledTimes(3);
+    expect(screen.queryByText(/older poll/)).not.toBeInTheDocument();
+
+    state = { ...state, state: 'WAITING', runId: 'run', sourceLabel: 'polled after the command' };
+    await act(async () => answerResume());
+    expect(estBackupVerificationService.getCapture).toHaveBeenCalledTimes(4);
+    await act(async () => {});
+    expect(screen.getByText(/polled after the command/)).toBeInTheDocument();
+  });
+});
+
 describe('backup capture controls', () => {
   it('uses the selected mapping, refreshes retained sources and stops only the displayed run', async () => {
     const mapping = {
