@@ -18,7 +18,7 @@ export function CreateProtestForm({
   onSaved,
 }: {
   scopeId: string;
-  cases: ProtestCaseDto[];
+  cases: readonly ProtestCaseDto[];
   onCancel: () => void;
   onSaved: (item: ProtestCaseDto) => Promise<void>;
 }) {
