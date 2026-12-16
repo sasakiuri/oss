@@ -1,4 +1,4 @@
-import type { FinalResultData } from './FinalResultSheet';
+import type { FinalResultData } from '../finalResultRows';
 import { formatScore, formatScoreAdjustment, calculateStage1Series } from '../../shared/scoring';
 import { classificationSuppressesScore, formatClassificationCode } from '../policies/ResultListDisplayPolicy';
 
