@@ -1,10 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 
 import { ElectronEventBus } from '@/renderer/events/ElectronEventBus';
 import { EventBusProvider } from '@/renderer/events/EventBusProvider';
-import { boardService } from '@/renderer/services';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
-import type { BoardWindowConfig } from '@/shared/types/BoardWindowConfig';
 
 import { FinalBoardScreen } from './features/boards/FinalBoardScreen';
 import { RankingBoardScreen } from './features/boards/RankingBoardScreen';
@@ -16,24 +13,10 @@ import { ResultsListPrintScreen } from './features/print/ResultsListPrintScreen'
 import { ScoreSheetPrintScreen } from './features/print/ScoreSheetPrintScreen';
 import { ErrorBoundary } from './features/shared/common';
 import { EstBackupSourcePrintScreen } from './features/print/EstBackupSourcePrintScreen';
+import { useBoardWindowConfig } from './useBoardWindowConfig';
 
 function BoardAppContent() {
-  const [config, setConfig] = useState<BoardWindowConfig | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    boardService
-      .getConfig()
-      .then((response) => {
-        setConfig(unwrap(response) as BoardWindowConfig | null);
-        setLoading(false);
-      })
-      .catch((err: unknown) => {
-        setError(errorMessage(err, 'Failed to load configuration'));
-        setLoading(false);
-      });
-  }, []);
+  const { config, loading, error } = useBoardWindowConfig();
 
   if (loading) {
     return (
