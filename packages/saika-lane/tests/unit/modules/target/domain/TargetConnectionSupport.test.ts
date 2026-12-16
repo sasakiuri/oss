@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { describe, expect, it } from 'vitest';
 
-import { CustomAdapter } from '@/main/modules/target/adapters/CustomAdapter';
+import type { ITargetAdapter } from '@/main/modules/target/adapters/ITargetAdapter';
 import { TargetConnectionSupport } from '@/main/modules/target/domain/TargetConnectionSupport';
 import { AdapterRegistry } from '@/main/modules/target/infra/AdapterRegistry';
 import { targetModule } from '@/main/modules/target/target.module';
@@ -19,13 +19,14 @@ describe('TargetConnectionSupport', () => {
   });
 
   it('reflects a newly registered reader without a manufacturer-specific allowlist', () => {
+    const reader: ITargetAdapter = { convert: () => expect.fail('not converted') };
     const registry = new AdapterRegistry();
     const support = new TargetConnectionSupport(registry);
     expect(support.unavailableReason('CUSTOM', 'CUSTOM')).not.toBeNull();
-    registry.registerDeviceAdapter('CUSTOM', new CustomAdapter());
+    registry.registerDeviceAdapter('CUSTOM', reader);
     expect(support.unavailableReason('CUSTOM', 'CUSTOM')).toBeNull();
     expect(support.unavailableReason('CUSTOM')).not.toBeNull();
-    registry.registerAdapter('CUSTOM', new CustomAdapter());
+    registry.registerAdapter('CUSTOM', reader);
     expect(support.unavailableReason('CUSTOM')).toBeNull();
     registry.removeAdapter('CUSTOM');
     expect(support.unavailableReason('CUSTOM')).not.toBeNull();

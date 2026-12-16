@@ -4,12 +4,8 @@ import type { ISerialDataParser, RawData } from '@/main/modules/target/domain/IS
 import type { TargetManufacturer } from '@/main/modules/target/domain/TargetManufacturer';
 import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 
-import { CustomFormatParser } from './parsers/CustomFormatParser';
-import { DisagFormatParser } from './parsers/DisagFormatParser';
 import type { IManufacturerParser } from './parsers/IManufacturerParser';
 import { KohtoFormatParser } from './parsers/KohtoFormatParser';
-import { MeytonFormatParser } from './parsers/MeytonFormatParser';
-import { SiusFormatParser } from './parsers/SiusFormatParser';
 
 export class SerialDataParser implements ISerialDataParser {
   private buffer: Buffer = Buffer.alloc(0);
@@ -21,10 +17,6 @@ export class SerialDataParser implements ISerialDataParser {
 
   static defaultParsers(): Record<string, IManufacturerParser> {
     return {
-      CUSTOM: new CustomFormatParser(),
-      SIUS: new SiusFormatParser(),
-      MEYTON: new MeytonFormatParser(),
-      DISAG: new DisagFormatParser(),
       KOHTO: new KohtoFormatParser(),
     };
   }

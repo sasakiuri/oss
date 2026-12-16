@@ -7,7 +7,6 @@ import { Mode } from '@/main/modules/session/domain/Mode';
 import { Score } from '@/main/modules/session/domain/Score';
 import { Shot } from '@/main/modules/session/domain/Shot';
 import { BPT216Adapter } from '@/main/modules/target/adapters/BPT216Adapter';
-import { CustomAdapter } from '@/main/modules/target/adapters/CustomAdapter';
 import type { ITargetAdapter } from '@/main/modules/target/adapters/ITargetAdapter';
 import { MT201Adapter } from '@/main/modules/target/adapters/MT201Adapter';
 import type { AdapterContext } from '@/main/modules/target/domain/AdapterContext';
@@ -65,56 +64,17 @@ describe('DataConversionService', () => {
     registry = new AdapterRegistry();
 
     // Register adapters (mirrors target.module.ts)
-    const customAdapter = new CustomAdapter();
     const mt201Adapter = new MT201Adapter();
     const bpt216Adapter = new BPT216Adapter();
-    registry.registerAdapter(TargetManufacturer.custom().value, customAdapter);
     registry.registerAdapter(TargetManufacturer.kohto().value, mt201Adapter);
     registry.assignDeviceAdapter('MT201', TargetManufacturer.kohto().value);
     registry.registerDeviceAdapter('BPT216', bpt216Adapter);
     registry.registerDeviceAdapter('BP216', bpt216Adapter);
-    registry.assignDeviceAdapter('CUSTOM', TargetManufacturer.custom().value);
 
     service = new DataConversionService(registry);
   });
 
   describe('convert() - normal cases', () => {
-    it('should correctly convert CUSTOM format RawData to a Shot', () => {
-      const rawData: RawData = {
-        raw: Buffer.from('12.5,-8.3,ABC\n'),
-        timestamp: new Date('2024-01-15T10:30:00Z'),
-        manufacturer: TargetManufacturer.custom(),
-      };
-
-      const shot = service.convert(rawData, defaultContext());
-
-      expect(shot.impactPoint!.x).toBe(12.5);
-      expect(shot.impactPoint!.y).toBe(-8.3);
-      expect(shot.timestamp).toEqual(rawData.timestamp);
-    });
-
-    it('should correctly convert across multiple convert() calls', () => {
-      const rawData1: RawData = {
-        raw: Buffer.from('1,1,SHOT1\n'),
-        timestamp: new Date(),
-        manufacturer: TargetManufacturer.custom(),
-      };
-
-      const rawData2: RawData = {
-        raw: Buffer.from('2,2,SHOT2\n'),
-        timestamp: new Date(),
-        manufacturer: TargetManufacturer.custom(),
-      };
-
-      const shot1 = service.convert(rawData1, { ...defaultContext(), shotNumber: 1 });
-      const shot2 = service.convert(rawData2, { ...defaultContext(), shotNumber: 2 });
-
-      expect(shot1.impactPoint!.x).toBe(1);
-      expect(shot1.impactPoint!.y).toBe(1);
-      expect(shot2.impactPoint!.x).toBe(2);
-      expect(shot2.impactPoint!.y).toBe(2);
-    });
-
     it('should convert using an adapter registered in the registry', () => {
       const mockAdapter = new MockAdapter();
       registry.registerAdapter(TargetManufacturer.sius().value, mockAdapter);
@@ -158,9 +118,9 @@ describe('DataConversionService', () => {
     it('should re-throw the error when adapter conversion fails', () => {
       expect.assertions(2);
       const rawData: RawData = {
-        raw: Buffer.from('invalid,data\n'),
+        raw: Buffer.from('X 9.7 0250 FF5F 70'),
         timestamp: new Date(),
-        manufacturer: TargetManufacturer.custom(),
+        manufacturer: TargetManufacturer.kohto(),
       };
 
       try {
@@ -256,23 +216,12 @@ describe('DataConversionService', () => {
 
   describe('Integration tests', () => {
     it('should handle the registry operation -> conversion -> removal workflow', () => {
-      expect.assertions(6);
-      // 1. Convert CUSTOM format data
-      const customData: RawData = {
-        raw: Buffer.from('5.5,3.2,TEST\n'),
-        timestamp: new Date(),
-        manufacturer: TargetManufacturer.custom(),
-      };
-
-      const shot1 = service.convert(customData, defaultContext());
-      expect(shot1.impactPoint!.x).toBe(5.5);
-      expect(shot1.impactPoint!.y).toBe(3.2);
-
-      // 2. Register a new adapter in the registry
+      expect.assertions(4);
+      // 1. Register a new adapter in the registry
       const mockAdapter = new MockAdapter();
       registry.registerAdapter(TargetManufacturer.sius().value, mockAdapter);
 
-      // 3. Convert data from the new manufacturer
+      // 2. Convert data from the new manufacturer
       const siusData: RawData = {
         raw: Buffer.from('dummy'),
         timestamp: new Date(),
@@ -283,10 +232,10 @@ describe('DataConversionService', () => {
       expect(shot2.impactPoint!.x).toBe(1.0);
       expect(shot2.impactPoint!.y).toBe(2.0);
 
-      // 4. Remove the adapter
+      // 3. Remove the adapter
       registry.removeAdapter(TargetManufacturer.sius().value);
 
-      // 5. Cannot convert after removal
+      // 4. Cannot convert after removal
       try {
         service.convert(siusData, defaultContext());
         expect.fail('Should have thrown an error');
