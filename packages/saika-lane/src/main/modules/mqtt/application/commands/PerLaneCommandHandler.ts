@@ -376,7 +376,7 @@ export class PerLaneCommandHandler {
 
       case 'retire-finalist': {
         const competition = await requireCompetition(this.deps.competitionRepository, competitionId);
-        if (competition.config.name !== 'Final') {
+        if (!competition.isFinal()) {
           throw ErrorCatalog.createError('INVALID_PHASE_TRANSITION', {
             detail: `retire-finalist requires a Final; current round is ${competition.config.name}`,
           });
