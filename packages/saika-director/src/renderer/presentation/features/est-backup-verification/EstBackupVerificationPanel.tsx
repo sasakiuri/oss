@@ -1,10 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 
-import { estBackupVerificationService } from '@/renderer/services';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
 import type {
   CreateEstBackupVerificationPayload,
-  EstBackupVerificationRunDto,
   EstBackupColumnMappingDto,
   ResultScope,
 } from '@/shared/ipc/contracts';
@@ -13,10 +10,22 @@ import { Button } from '../shared/common/Button';
 import { Field } from '../shared/common/Field';
 
 import { EstBackupCapturePanel } from '../est-backup-capture/EstBackupCapturePanel';
-import { EstBackupResultChecksPanel } from './EstBackupResultChecksPanel';
 import { EstBackupSourcesPanel } from '../est-backup-sources/EstBackupSourcesPanel';
 import { inputClass, spacedPanelClass } from '@/renderer/presentation/features/shared/common/formClasses';
 import { InlineError } from '../shared/common/InlineError';
+import { BackupImportFields } from './BackupImportFields';
+import {
+  initialDraft,
+  initialMapping,
+  selectedMapping,
+  withRecordsText,
+  withResultKind,
+  withSource,
+  type BackupVerificationDraft,
+  type FileLayout,
+} from './backupVerificationDraft';
+import { BackupVerificationRuns } from './BackupVerificationRuns';
+import { useEstBackupVerifications } from './useEstBackupVerifications';
 
 export function EstBackupVerificationPanel({
   eventId,
@@ -29,48 +38,14 @@ export function EstBackupVerificationPanel({
   initialKind?: CreateEstBackupVerificationPayload['resultKind'];
   onClose: () => void;
 }) {
-  const [runs, setRuns] = useState<EstBackupVerificationRunDto[]>([]);
-  const [kind, setKind] = useState<CreateEstBackupVerificationPayload['resultKind']>(initialKind);
-  const [keyType, setKeyType] = useState<CreateEstBackupVerificationPayload['keyType']>(
-    initialKind === 'INDIVIDUAL' ? 'START_NUMBER' : 'TEAM_ID',
-  );
-  const [detailRequirement, setDetailRequirement] =
-    useState<NonNullable<CreateEstBackupVerificationPayload['detailRequirement']>>('AVAILABLE');
-  const [sourceName, setSourceName] = useState('');
-  const [sourceReference, setSourceReference] = useState('');
-  const [recordsText, setRecordsText] = useState('[\n  { "key": "101", "rank": 1, "totalScore": 630.1 }\n]');
-  const [importedProvenance, setImportedProvenance] = useState(false);
-  const [sourceId, setSourceId] = useState<string | undefined>();
+  const { runs, error, importing, clearError, commands } = useEstBackupVerifications(eventId, resultScope);
+  const [draft, setDraft] = useState<BackupVerificationDraft>(() => initialDraft(initialKind));
+  const change = (update: Partial<BackupVerificationDraft>) => setDraft((current) => ({ ...current, ...update }));
   const [sourceGeneration, setSourceGeneration] = useState(0);
   const onCaptured = useCallback(() => setSourceGeneration((value) => value + 1), []);
-  const [review, setReview] = useState('');
-  const [official, setOfficial] = useState('');
-  const [importing, setImporting] = useState(false);
-  const [fileLayout, setFileLayout] = useState<'CANONICAL' | 'MAPPED'>('CANONICAL');
-  const [mapping, setMapping] = useState<EstBackupColumnMappingDto>({
-    delimiter: ';',
-    decimalSeparator: '.',
-    keyColumn: 'Bib',
-    totalScoreColumn: 'Total',
-    rankColumn: null,
-  });
-  const selectedMapping = {
-    ...mapping,
-    shotScoreColumns: mapping.shotScoreColumns?.map((name) => name.trim()).filter(Boolean),
-    seriesScoreColumns: mapping.seriesScoreColumns?.map((name) => name.trim()).filter(Boolean),
-  };
-  const [error, setError] = useState<string | null>(null);
-  const load = useCallback(async () => {
-    try {
-      const listed = unwrap(await estBackupVerificationService.list({ eventId }));
-      setRuns(listed.filter((run) => (run.resultScope ?? 'QUALIFICATION') === resultScope));
-    } catch (caught) {
-      setError(errorMessage(caught, 'Failed to load EST backup verifications'));
-    }
-  }, [eventId, resultScope]);
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const [fileLayout, setFileLayout] = useState<FileLayout>('CANONICAL');
+  const [mapping, setMapping] = useState<EstBackupColumnMappingDto>(initialMapping);
+  const mappingToImport = fileLayout === 'MAPPED' ? selectedMapping(mapping) : undefined;
   return (
     <section className={spacedPanelClass}>
       <header className="flex justify-between gap-3">
@@ -90,40 +65,14 @@ export function EstBackupVerificationPanel({
         className="space-y-3"
         onSubmit={(event) => {
           event.preventDefault();
-          void (async () => {
-            try {
-              const records = JSON.parse(recordsText) as CreateEstBackupVerificationPayload['records'];
-              const response = await estBackupVerificationService.verify({
-                eventId,
-                resultScope,
-                resultKind: kind,
-                keyType,
-                sourceName,
-                records,
-                detailRequirement,
-                ...(sourceId ? { sourceId } : {}),
-                ...(sourceReference.trim() ? { sourceReference } : {}),
-                ...(review.trim() ? { interventionReviewStatement: review } : {}),
-                officialName: official,
-              });
-              unwrap(response);
-              setError(null);
-              await load();
-            } catch (caught) {
-              setError(errorMessage(caught, 'Invalid backup input'));
-            }
-          })();
+          void commands.compare(draft);
         }}
       >
         <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
           <Field label="Result kind">
             <select
-              value={kind}
-              onChange={(e) => {
-                const value = e.target.value as typeof kind;
-                setKind(value);
-                setKeyType(value === 'INDIVIDUAL' ? 'START_NUMBER' : 'TEAM_ID');
-              }}
+              value={draft.kind}
+              onChange={(e) => change(withResultKind(e.target.value as BackupVerificationDraft['kind']))}
               className={inputClass}
             >
               <option value="INDIVIDUAL">Individual</option>
@@ -133,8 +82,8 @@ export function EstBackupVerificationPanel({
           </Field>
           <Field label="Comparison key">
             <select
-              value={keyType}
-              onChange={(e) => setKeyType(e.target.value as typeof keyType)}
+              value={draft.keyType}
+              onChange={(e) => change({ keyType: e.target.value as BackupVerificationDraft['keyType'] })}
               className={inputClass}
             >
               <option value="PARTICIPANT_ID">Participant ID</option>
@@ -144,152 +93,42 @@ export function EstBackupVerificationPanel({
             </select>
           </Field>
           <Field label="Printout or independent-memory source">
-            <input required value={sourceName} onChange={(e) => setSourceName(e.target.value)} className={inputClass} />
+            <input
+              required
+              value={draft.sourceName}
+              onChange={(e) => change({ sourceName: e.target.value })}
+              className={inputClass}
+            />
           </Field>
           <Field label="Source reference / media identifier">
             <input
-              value={sourceReference}
-              onChange={(e) => setSourceReference(e.target.value)}
-              readOnly={importedProvenance}
+              value={draft.sourceReference}
+              onChange={(e) => change({ sourceReference: e.target.value })}
+              readOnly={draft.importedProvenance}
               className={inputClass}
             />
           </Field>
         </div>
-        <fieldset disabled={importing} className="space-y-3 rounded-[3px] border border-vscode-border p-2">
-          <Field label="File layout">
-            <select
-              className={inputClass}
-              value={fileLayout}
-              onChange={(event) => setFileLayout(event.target.value as typeof fileLayout)}
-            >
-              <option value="CANONICAL">Canonical JSON / CSV</option>
-              <option value="MAPPED">Column-mapped delimited text</option>
-            </select>
-          </Field>
-          {fileLayout === 'MAPPED' && (
-            <div className="space-y-2">
-              <p className="text-xs text-vscode-text-muted">
-                Enter the exact header names from the exported file. Keys keep leading zeros. Check that the chosen key
-                column matches the Comparison key above. Files must use UTF-8.
-              </p>
-              <div className="grid gap-3 md:grid-cols-3">
-                <Field label="Key column">
-                  <input
-                    className={inputClass}
-                    maxLength={100}
-                    value={mapping.keyColumn}
-                    onChange={(event) => setMapping({ ...mapping, keyColumn: event.target.value })}
-                  />
-                </Field>
-                <Field label="Total score column">
-                  <input
-                    className={inputClass}
-                    maxLength={100}
-                    value={mapping.totalScoreColumn}
-                    onChange={(event) => setMapping({ ...mapping, totalScoreColumn: event.target.value })}
-                  />
-                </Field>
-                <Field label="Rank column (optional)">
-                  <input
-                    className={inputClass}
-                    maxLength={100}
-                    value={mapping.rankColumn ?? ''}
-                    onChange={(event) => setMapping({ ...mapping, rankColumn: event.target.value || null })}
-                  />
-                </Field>
-                <Field label="Shot score columns in firing order (one per line, optional)">
-                  <textarea
-                    rows={3}
-                    className={inputClass}
-                    value={(mapping.shotScoreColumns ?? []).join('\n')}
-                    onChange={(event) => setMapping({ ...mapping, shotScoreColumns: event.target.value.split('\n') })}
-                  />
-                </Field>
-                <Field label="Series score columns in order (one per line, optional)">
-                  <textarea
-                    rows={3}
-                    className={inputClass}
-                    value={(mapping.seriesScoreColumns ?? []).join('\n')}
-                    onChange={(event) => setMapping({ ...mapping, seriesScoreColumns: event.target.value.split('\n') })}
-                  />
-                </Field>
-                <Field label="Column separator">
-                  <select
-                    className={inputClass}
-                    value={mapping.delimiter}
-                    onChange={(event) =>
-                      setMapping({
-                        ...mapping,
-                        delimiter: event.target.value as EstBackupColumnMappingDto['delimiter'],
-                      })
-                    }
-                  >
-                    <option value=";">Semicolon</option>
-                    <option value=",">Comma</option>
-                    <option value={'\t'}>Tab</option>
-                  </select>
-                </Field>
-                <Field label="Decimal separator">
-                  <select
-                    className={inputClass}
-                    value={mapping.decimalSeparator}
-                    onChange={(event) =>
-                      setMapping({
-                        ...mapping,
-                        decimalSeparator: event.target.value as EstBackupColumnMappingDto['decimalSeparator'],
-                      })
-                    }
-                  >
-                    <option value=".">Point (630.1)</option>
-                    <option value=",">Comma (630,1)</option>
-                  </select>
-                </Field>
-              </div>
-            </div>
-          )}
-          <span className="text-xs text-vscode-text-muted">
-            Review the imported records before comparison. The original file hash and any column mapping are retained in
-            the source reference.
-          </span>
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={
-              importing || (fileLayout === 'MAPPED' && (!mapping.keyColumn.trim() || !mapping.totalScoreColumn.trim()))
-            }
-            onClick={() => {
-              void (async () => {
-                setImporting(true);
-                try {
-                  const response = await estBackupVerificationService.captureRecords({
-                    eventId,
-                    ...(fileLayout === 'MAPPED' ? { mapping: selectedMapping } : {}),
-                  });
-                  const imported = unwrap(response);
-                  if (imported.status === 'CANCELLED') return;
-                  setRecordsText(JSON.stringify(imported.records, null, 2));
-                  setSourceName(imported.sourceName);
-                  setSourceReference(imported.sourceReference);
-                  setImportedProvenance(true);
-                  setSourceId(imported.sourceId);
-                  setSourceGeneration((value) => value + 1);
-                  setError(null);
-                } catch (caught) {
-                  setError(errorMessage(caught, 'Failed to import the EST backup source'));
-                } finally {
-                  setImporting(false);
-                }
-              })();
-            }}
-          >
-            {importing ? 'Importing...' : fileLayout === 'MAPPED' ? 'Import delimited file' : 'Import JSON / CSV'}
-          </Button>
-        </fieldset>
+        <BackupImportFields
+          fileLayout={fileLayout}
+          onFileLayoutChange={setFileLayout}
+          mapping={mapping}
+          onMappingChange={setMapping}
+          importing={importing}
+          onImport={() =>
+            void commands.importRecords(mappingToImport, (imported) => {
+              setDraft((current) => withSource(current, imported, imported.sourceId));
+              setSourceGeneration((value) => value + 1);
+            })
+          }
+        />
         <Field label="Required comparison detail">
           <select
             className={inputClass}
-            value={detailRequirement}
-            onChange={(event) => setDetailRequirement(event.target.value as typeof detailRequirement)}
+            value={draft.detailRequirement}
+            onChange={(event) =>
+              change({ detailRequirement: event.target.value as BackupVerificationDraft['detailRequirement'] })
+            }
           >
             <option value="AVAILABLE">Compare all supplied details</option>
             <option value="SERIES">Require every series</option>
@@ -307,24 +146,25 @@ export function EstBackupVerificationPanel({
           <textarea
             required
             rows={6}
-            value={recordsText}
+            value={draft.recordsText}
             onChange={(e) => {
-              setRecordsText(e.target.value);
-              if (importedProvenance) {
-                setImportedProvenance(false);
-                setSourceId(undefined);
-                setSourceReference('');
-              }
+              const recordsText = e.target.value;
+              setDraft((current) => withRecordsText(current, recordsText));
             }}
             className={`${inputClass} font-mono`}
           />
         </Field>
         <div className="grid gap-3 md:grid-cols-2">
           <Field label="Manual-intervention review statement (required when applicable)">
-            <input value={review} onChange={(e) => setReview(e.target.value)} className={inputClass} />
+            <input value={draft.review} onChange={(e) => change({ review: e.target.value })} className={inputClass} />
           </Field>
           <Field label="RTS official">
-            <input required value={official} onChange={(e) => setOfficial(e.target.value)} className={inputClass} />
+            <input
+              required
+              value={draft.official}
+              onChange={(e) => change({ official: e.target.value })}
+              className={inputClass}
+            />
           </Field>
         </div>
         <Button type="submit" size="sm" disabled={importing}>
@@ -334,7 +174,7 @@ export function EstBackupVerificationPanel({
       <EstBackupCapturePanel
         key={`capture-${eventId}`}
         eventId={eventId}
-        mapping={fileLayout === 'MAPPED' ? selectedMapping : undefined}
+        mapping={mappingToImport}
         onCaptured={onCaptured}
       />
       <EstBackupSourcesPanel
@@ -342,81 +182,11 @@ export function EstBackupVerificationPanel({
         eventId={eventId}
         generation={sourceGeneration}
         onSelected={(source) => {
-          setRecordsText(JSON.stringify(source.records, null, 2));
-          setSourceName(source.sourceName);
-          setSourceReference(source.sourceReference);
-          setSourceId(source.id);
-          setImportedProvenance(true);
-          setError(null);
+          setDraft((current) => withSource(current, source, source.id));
+          clearError();
         }}
       />
-      <div className="space-y-2">
-        {[...runs].reverse().map((run) => (
-          <div key={run.id} className="border-l-2 border-vscode-border pl-3 text-xs">
-            <b className={run.verified ? 'text-vscode-success' : 'text-vscode-warning'}>
-              {run.verified ? 'VERIFIED' : 'REVIEW REQUIRED'} · {run.resultKind}
-            </b>
-            <span className="block text-vscode-text-muted">
-              {run.items.filter((item) => item.status === 'MATCH').length}/
-              {run.items.filter((item) => item.officialRank !== null).length} official subjects match · {run.sourceName}
-            </span>
-            {run.sourceReference && <span className="block text-vscode-dimmed">{run.sourceReference}</span>}
-            <span className="block text-vscode-dimmed">
-              {run.officialName} · {new Date(run.verifiedAt).toLocaleString()} · snapshot{' '}
-              {run.snapshotRevision.slice(0, 10)}
-            </span>
-            <details className="mt-2">
-              <summary>Comparison details</summary>
-              {run.items.map((item) => (
-                <div key={item.key} className="my-2">
-                  <b>
-                    {item.name} ({item.key}): {item.status}
-                  </b>
-                  <p>
-                    Total: {item.officialTotalScore ?? 'Unavailable'} / {item.backupTotalScore ?? 'Missing'} · Rank:{' '}
-                    {item.officialRank ?? '-'} / {item.backupRank ?? '-'}
-                  </p>
-                  {!item.detailChecks && <p>Historical aggregate comparison; no detail checks recorded.</p>}
-                  {item.detailChecks?.map((check) => (
-                    <div key={check.kind}>
-                      <span>
-                        {check.kind}: {check.status}
-                        {check.required ? ' (required)' : ''}
-                      </span>
-                      {check.values.length > 0 && (
-                        <table className="w-full text-left">
-                          <thead>
-                            <tr>
-                              <th>Position</th>
-                              <th>Official</th>
-                              <th>Backup</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {check.values.map((value) => (
-                              <tr
-                                key={value.position}
-                                className={value.official === value.backup ? '' : 'text-vscode-warning'}
-                              >
-                                <td>{value.position}</td>
-                                <td>{value.official ?? 'Unavailable'}</td>
-                                <td>{value.backup ?? 'Missing'}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              ))}
-            </details>
-            {(run.resultKind === 'INDIVIDUAL' || run.resultScope === 'FINAL') && run.verified && (
-              <EstBackupResultChecksPanel run={run} />
-            )}
-          </div>
-        ))}
-      </div>
+      <BackupVerificationRuns runs={runs} />
     </section>
   );
 }
