@@ -33,7 +33,7 @@ export function mockMainServiceConstruction(): void {
       ),
     ]);
     return {
-      createLaneServices(_window: unknown, { userDataPath }: LaneApplicationPaths) {
+      createLaneServices(_window: unknown, { userDataPath, shotInjection }: LaneApplicationPaths) {
         // Settings-file and legacy-storage recovery remain exercised by the original fixtures.
         const storage = new LocalStorageAdapter({ name: 'saika-lane' });
         const settingsStore = new AppSettingsStore({ filePath: join(userDataPath, 'settings.json'), storage });
@@ -48,6 +48,8 @@ export function mockMainServiceConstruction(): void {
             usbManager: new USBConnectionManager(),
             startup: new ActiveRunStartup(),
             timedTargetControl: { getState: vi.fn(), cancel: vi.fn(), dispose: vi.fn() },
+            // Passed on to the modules as createLaneServices does; the session module serves shot injection by it.
+            shotInjection,
           },
         };
       },

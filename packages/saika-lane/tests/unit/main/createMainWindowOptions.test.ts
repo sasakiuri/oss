@@ -29,4 +29,12 @@ describe('createMainWindowOptions', () => {
     expect(options.fullscreen).toBe(false);
     expect(options.frame).toBe(false);
   });
+
+  it('adds the shot injection argument only when asked', () => {
+    const base = { isPackaged: false, preloadPath: '/tmp/preload.mjs' };
+    expect(createMainWindowOptions(base).webPreferences?.additionalArguments).toBeUndefined();
+    expect(createMainWindowOptions({ ...base, shotInjection: true }).webPreferences?.additionalArguments).toEqual([
+      '--saika-lane-shot-injection',
+    ]);
+  });
 });
