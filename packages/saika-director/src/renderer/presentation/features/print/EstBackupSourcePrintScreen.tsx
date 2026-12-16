@@ -1,32 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
-import { estBackupVerificationService } from '@/renderer/services';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
-import type { EstBackupSourceDto } from '@/shared/ipc/contracts';
 import type { BoardWindowConfig } from '@/shared/types/BoardWindowConfig';
 
+import { useEstBackupSourcePrint } from './useEstBackupSourcePrint';
+
 export function EstBackupSourcePrintScreen({ config }: { config: BoardWindowConfig }) {
-  const [source, setSource] = useState<EstBackupSourceDto | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { source, error } = useEstBackupSourcePrint(config.sourceId);
   const [includeOriginal, setIncludeOriginal] = useState(false);
-  useEffect(() => {
-    let cancelled = false;
-    setSource(null);
-    setError(null);
-    const load = async () => {
-      if (!config.sourceId) throw new Error('No retained backup source was selected');
-      const result = await estBackupVerificationService.getSource({ sourceId: config.sourceId });
-      const loaded = unwrap(result);
-      if (loaded.id !== config.sourceId) throw new Error('The returned backup source does not match');
-      if (!cancelled) setSource(loaded);
-    };
-    void load().catch((caught: unknown) => {
-      if (!cancelled) setError(errorMessage(caught));
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [config.sourceId]);
   const current = source?.id === config.sourceId ? source : null;
   return (
     <div className="print-container">
