@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { IAppSettingsStore } from '@/main/modules/settings/application/IAppSettingsStore';
 import { settingsModule } from '@/main/modules/settings/settings.module';
+import { createSqliteDb } from '@/main/shared-infra/sqlite/SqliteDb';
 import { PrintSettingsSchema, type AppSettingsDto } from '@/shared/ipc/contracts';
 import { settingsContract } from '@/shared/ipc/contracts';
 
@@ -134,6 +135,7 @@ describe('settings module handlers', () => {
     const ipcRouter = createMockIpcRouter();
 
     settingsModule.register({
+      database: createSqliteDb(':memory:'),
       ipcRouter: ipcRouter as unknown as Parameters<typeof settingsModule.register>[0]['ipcRouter'],
       settingsStore,
       storage: createMockStorage(),
