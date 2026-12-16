@@ -104,6 +104,41 @@ describe('SettingsJsonTab', () => {
     });
   });
 
+  it.each([null, 'AIR_PISTOL_10M'] as const)(
+    "keeps the running session's discipline when the saved preferred discipline is %s",
+    async (preferredDiscipline) => {
+      useSessionStore.setState({ currentSessionId: 'session-1', discipline: 'AIR_RIFLE_10M' });
+      const savedSettings = {
+        printing: PrintSettingsSchema.parse({}),
+        connection: {
+          portName: '',
+          manufacturer: 'KOHTO' as const,
+          deviceId: '',
+          serialNumber: '',
+          vendorId: '',
+          productId: '',
+        },
+        userPreferences: { laneNumber: 3, discipline: preferredDiscipline, competitionTypeId: '', audioVolume: 50 },
+        mqtt: {
+          enabled: false,
+          brokerUrl: '',
+          laneAlias: '',
+          autoConnect: false,
+          laneId: '550e8400-e29b-41d4-a716-446655440000',
+        },
+      };
+      mockGetAppSettings.mockResolvedValueOnce(savedSettings).mockResolvedValueOnce(savedSettings);
+      render(<SettingsJsonTab />);
+      const textarea = await screen.findByLabelText('Settings Document');
+      await waitFor(() => expect(textarea).not.toHaveValue(''));
+
+      fireEvent.click(screen.getByText('Save JSON'));
+
+      await waitFor(() => expect(useSessionStore.getState().laneNumber).toBe(3));
+      expect(useSessionStore.getState().discipline).toBe('AIR_RIFLE_10M');
+    },
+  );
+
   it('reloads the JSON editor without applying settings to stores', async () => {
     const reloadedSettings = {
       printing: PrintSettingsSchema.parse({}),
