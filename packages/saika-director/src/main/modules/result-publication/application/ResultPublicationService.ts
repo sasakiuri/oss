@@ -10,9 +10,14 @@ import type {
   RecordDeadlineRulingPayload,
 } from '@/shared/ipc/contracts/resultPublication.contract';
 import type { IResultPublicationRepository, PublicationCommandResult } from '../domain/IResultPublicationRepository';
-import { ResultPublication, type ResultPublicationStatus } from '../domain/ResultPublication';
+import {
+  ResultPublication,
+  type ResultPublicationState,
+  type ResultPublicationStatus,
+} from '../domain/ResultPublication';
 import type { ResultPublicationEntry } from '../domain/ResultPublicationEntry';
 
+import { officialListState, type OfficialRecord } from './OfficialResultLists';
 import type {
   IResultPublicationPolicyResolver,
   IResultPublicationReadiness,
@@ -72,17 +77,13 @@ export class ResultPublicationService {
     const { eventId, resultScope } = publication;
     const state = publication.stateAt(now);
     const issues = buildOfficialPublicationIssues(state, readiness, now);
-    const sameRevision =
-      state.snapshotRevision !== null &&
-      readiness.snapshotRevision !== null &&
-      state.snapshotRevision === readiness.snapshotRevision;
-    const officialWorkflowCurrent =
-      readiness.supported &&
-      !readiness.preliminaryHolds?.length &&
-      (state.status !== 'OFFICIAL' ||
-        (state.approvalId === readiness.approvalId &&
-          readiness.approvalSnapshotRevision === readiness.snapshotRevision &&
-          readiness.verificationIssues.length === 0));
+    const publicationCurrent =
+      state.status === 'OFFICIAL'
+        ? officialListState(officialRecordOf(state), readiness).current
+        : state.snapshotRevision !== null &&
+          state.snapshotRevision === readiness.snapshotRevision &&
+          readiness.supported &&
+          !readiness.preliminaryHolds?.length;
     return {
       eventId,
       resultScope,
@@ -90,7 +91,7 @@ export class ResultPublicationService {
       preliminaryId: state.preliminaryId,
       publicationSnapshotRevision: state.snapshotRevision,
       currentSnapshotRevision: readiness.snapshotRevision,
-      publicationCurrent: sameRevision && officialWorkflowCurrent,
+      publicationCurrent,
       ...(!readiness.supported && { referenceOnly: true as const }),
       postedAt: state.postedAt,
       protestEndsAt: state.protestEndsAt,
@@ -312,6 +313,12 @@ export class ResultPublicationService {
   }
 }
 
+function officialRecordOf(state: ResultPublicationState): OfficialRecord | null {
+  return state.status === 'OFFICIAL' && state.snapshotRevision !== null && state.approvalId !== null
+    ? { snapshotRevision: state.snapshotRevision, approvalId: state.approvalId }
+    : null;
+}
+
 function assertPublicationSupported(readiness: ResultPublicationReadiness, scope: ResultScope): void {
   if (readiness.preliminaryHolds?.length) throw new Error(readiness.preliminaryHolds.join('; '));
   if (!readiness.supported) {
@@ -320,7 +327,7 @@ function assertPublicationSupported(readiness: ResultPublicationReadiness, scope
 }
 
 function buildOfficialPublicationIssues(
-  state: ReturnType<ResultPublication['stateAt']>,
+  state: ResultPublicationState,
   readiness: ResultPublicationReadiness,
   now: Date,
 ): string[] {

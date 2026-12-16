@@ -72,13 +72,7 @@ export class ResultsBookSource implements IResultsBookSource {
       }
     });
     const projected = loaded.flatMap(({ event, resultScope, snapshot }) => {
-      if (
-        !snapshot ||
-        snapshot.publicationIssues.length > 0 ||
-        snapshot.officialPublicationRevision !== snapshot.snapshotRevision
-      ) {
-        return [];
-      }
+      if (!snapshot?.officialCurrent) return [];
       const metadata = this.resultMetadata(event.id, resultScope);
       return snapshot.results
         .filter((result) => result.rank > 0 && result.classificationCode === null)
@@ -128,8 +122,7 @@ export class ResultsBookSource implements IResultsBookSource {
         rulePackFingerprint: event.rulePackFingerprint,
         snapshotRevision: snapshot.snapshotRevision,
         officialPublicationRevision: snapshot.officialPublicationRevision,
-        publicationCurrent:
-          snapshot.publicationIssues.length === 0 && snapshot.officialPublicationRevision === snapshot.snapshotRevision,
+        publicationCurrent: snapshot.officialCurrent,
         projectionIssue:
           snapshot.publicationIssues.length > 0
             ? `Official result has current publication blockers: ${snapshot.publicationIssues.join('; ')}`
