@@ -5,6 +5,8 @@ import type {
   RangeInterruptionCaseDto,
 } from '@/shared/ipc/contracts';
 
+import { pendingRangeCommandLaneIds } from '@/shared/rangeInterruptionCommands';
+
 import { type RangeInterruptionLaneOption } from './interruptionPresentationTypes';
 
 export function qualificationSeriesRecoveryComplete(
@@ -41,27 +43,10 @@ export function rangeTargetLaneIds(
   return interruption.commandBatches.at(0)?.targetLaneIds ?? lanes.map((lane) => lane.laneId);
 }
 
-export function pendingRangeLaneIds(
-  interruption: RangeInterruptionCaseDto,
-  operation: 'PAUSE' | 'RESUME' | 'MATCH_RESUME',
-  targetLaneIds: readonly string[],
-): string[] {
-  const latest = new Map<string, 'done' | 'error' | 'timeout'>();
-  for (const batch of interruption.commandBatches) {
-    if (batch.operation !== operation || !sameLaneSet(batch.targetLaneIds, targetLaneIds)) continue;
-    for (const outcome of batch.outcomes) latest.set(outcome.laneId, outcome.status);
-  }
-  return targetLaneIds.filter((laneId) => latest.get(laneId) !== 'done');
-}
-
 export function rangeBatchRecoveryComplete(interruption: RangeInterruptionCaseDto): boolean {
   return interruption.commandBatches.every(
-    (batch) => pendingRangeLaneIds(interruption, batch.operation, batch.targetLaneIds).length === 0,
+    (batch) => pendingRangeCommandLaneIds(interruption.commandBatches, batch).length === 0,
   );
-}
-
-function sameLaneSet(a: readonly string[], b: readonly string[]): boolean {
-  return a.length === b.length && a.every((laneId) => b.includes(laneId));
 }
 
 /** The official and statement of a score application that was already requested for a recovery run. */
