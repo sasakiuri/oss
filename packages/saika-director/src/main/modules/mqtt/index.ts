@@ -4,6 +4,7 @@ export { mqttRuntimeOptionsFromEnvironment, type MqttRuntimeOptions } from './ap
 
 // Public evidence port and composition-root adapter
 export type { CompetitionShotObservation, ICompetitionShotJournal } from './domain/ICompetitionShotJournal';
+export { originalReceiptFingerprint } from './domain/shotReceiptOriginal';
 export type { IShotObservationEvidenceJournal } from './domain/IShotObservationEvidenceJournal';
 export { SafetyStopClearancePolicy } from './domain/SafetyStopClearancePolicy';
 export type { IFiringWindowJournal } from './domain/IFiringWindowJournal';
