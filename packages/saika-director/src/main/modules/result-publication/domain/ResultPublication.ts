@@ -1,6 +1,6 @@
 import type { PublicationRow } from '@/shared/ipc/contracts/resultPublication.contract';
 import type { ResultScope } from '@/shared/ipc/contracts';
-import { requiredText } from '@/main/domain/guards';
+import { requiredText, validDate } from '@/main/domain/guards';
 import {
   createOfficialPublishedEntry,
   createPreliminaryPublishedEntry,
@@ -81,7 +81,7 @@ export class ResultPublication {
   }
 
   stateAt(now: Date): ResultPublicationState {
-    validateDate(now, 'now');
+    validDate(now, 'now');
     const cycle = this.journal.cycle;
     if (!cycle) {
       return {
@@ -132,7 +132,7 @@ export class ResultPublication {
     postingLocation?: string;
     postingReference?: string;
   }): PreliminaryPublishedEntry {
-    validateDate(props.postedAt, 'postedAt');
+    validDate(props.postedAt, 'postedAt');
     if (!Number.isInteger(props.protestWindowMs) || props.protestWindowMs <= 0) {
       throw new Error('protestWindowMs must be a positive integer');
     }
@@ -188,7 +188,7 @@ export class ResultPublication {
 
   registerProtest(props: { protestReference: string; registeredAt: Date }): ProtestRegisteredEntry {
     const cycle = this.requireCurrentCycle();
-    validateDate(props.registeredAt, 'registeredAt');
+    validDate(props.registeredAt, 'registeredAt');
     refuse(protestRegistrationRefusal(cycle, props.protestReference.trim(), props.registeredAt));
     return createProtestRegisteredEntry({
       eventId: this.eventId,
@@ -227,7 +227,7 @@ export class ResultPublication {
     publishedAt: Date;
   }): OfficialPublishedEntry {
     const cycle = this.requireCurrentCycle();
-    validateDate(props.publishedAt, 'publishedAt');
+    validDate(props.publishedAt, 'publishedAt');
     const snapshotRevision = cycle.preliminary.snapshotRevision;
     refuse(officialPublicationRefusal(cycle, snapshotRevision, props.publishedAt, cycle.deadline));
     if (props.currentSnapshotRevision !== snapshotRevision) {
@@ -364,8 +364,4 @@ function officialPublicationRefusal(
   if (publishedAt.getTime() < deadline.getTime()) return 'The score protest window is still open';
   if (openProtestReferences(cycle).length > 0) return 'Resolve all protests before publishing official results';
   return null;
-}
-
-function validateDate(value: Date, name: string): void {
-  if (!Number.isFinite(value.getTime())) throw new Error(`${name} must be valid`);
 }

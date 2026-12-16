@@ -1,4 +1,4 @@
-// Domain entities (used by tests)
+// Domain entities
 export { Result } from './domain/Result';
 export { assembleRankingEvidence } from './domain/RankingEvidenceAssembler';
 export { rankWithTies } from './domain/rankWithTies';
@@ -32,8 +32,6 @@ export {
   type IResultClassificationOverlaySource,
   type ResultClassificationOverlay,
 } from './application/ResultClassificationOverlaySource';
-
-// Composition-root adapter
 
 // Module definition
 export { resultsModule } from './results.module';

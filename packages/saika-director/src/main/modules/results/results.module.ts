@@ -1,6 +1,6 @@
 import { defineModule } from '@/main/shared-infra/module/ModuleDefinition';
 
-// Command handlers (kept as classes — cross-module orchestration)
+// Command handlers
 import { PublishMqttResultsHandler } from './application/commands/PublishMqttResultsHandler';
 import { PublishMqttFinalResultsHandler } from './application/commands/PublishMqttFinalResultsHandler';
 import { PublishMqttMixedTeamFinalResultsHandler } from './application/commands/PublishMqttMixedTeamFinalResultsHandler';
@@ -15,7 +15,7 @@ import type {
   GetFinalEventResultsResponse,
 } from '@/shared/ipc/contracts';
 
-// Command Tokens (kept for cross-module command dispatch)
+// Command tokens: mqtt files results with FileCompetitionResultsToken; the IPC confirms through ConfirmResultsToken
 import { FileCompetitionResultsToken, ConfirmResultsToken } from './application/tokens';
 
 export const resultsModule = defineModule({
