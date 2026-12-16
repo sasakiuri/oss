@@ -10,13 +10,13 @@ import type {
 } from '../domain/IScoringDecisionTargetResolver';
 import { ScoringDecision } from '../domain/ScoringDecision';
 import { toScoringDecisionDto } from './toScoringDecisionDto';
-import { allowAllScoringDecisions, type IScoringDecisionAdmissionPolicy } from './ScoringDecisionAdmissionPolicy';
+import type { IScoringDecisionAdmissionPolicy } from './ScoringDecisionAdmissionPolicy';
 
 export class AppendScoringDecisionHandler {
   constructor(
     private readonly decisions: IScoringDecisionRepository,
     private readonly targets: IScoringDecisionTargetResolver,
-    private readonly admissionPolicy: IScoringDecisionAdmissionPolicy = allowAllScoringDecisions,
+    private readonly admissionPolicy: IScoringDecisionAdmissionPolicy,
   ) {}
 
   async execute(input: AddScoringDecisionPayload): Promise<ScoringDecisionDto> {

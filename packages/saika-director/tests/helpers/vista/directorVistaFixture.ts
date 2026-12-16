@@ -48,6 +48,7 @@ import type { ResultBoardSnapshotDto } from '@/shared/ipc/contracts';
 import { type ReserveLaneTransferBundle } from '@sasakiuri/saika-protocol/ReserveLaneTransfer';
 import { migratedDatabase, seedChampionship, seedEvent, seedParticipant } from '../database';
 import { eventsOf } from '../eventDefinitions';
+import { noQualificationScoreOverlays, noResultClassificationOverlays } from '../resultCollaborators';
 
 export const competitionId = randomUUID();
 export const laneId = randomUUID();
@@ -524,7 +525,7 @@ export function useDirectorVistaFixture() {
           finalRepository,
           decisions,
           new SqliteFinalPlacementReviewRepository(db),
-          undefined,
+          noResultClassificationOverlays,
           corrections,
         )
       : new QualificationResultsReader(
@@ -533,8 +534,8 @@ export function useDirectorVistaFixture() {
           decisions,
           registry,
           new SqliteParticipantRepository(db),
-          undefined,
-          undefined,
+          noResultClassificationOverlays,
+          noQualificationScoreOverlays,
           corrections,
         );
     const boards = new ResultBoardSnapshotService(

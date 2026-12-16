@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { StartListService } from '@/main/modules/start-lists';
 import { SqliteStartListRepository } from '@/main/modules/start-lists/infra/SqliteStartListRepository';
-import { allowAllParticipantEligibility } from '@/main/shared-infra/operations/ParticipantEligibility';
+import { allowAllParticipantEligibility } from '../../../../helpers/resultCollaborators';
 
 import { championshipSources } from '../../../../helpers/championshipSources';
 import { migratedDatabase } from '../../../../helpers/database';

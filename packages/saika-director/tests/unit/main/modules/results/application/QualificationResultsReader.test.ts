@@ -17,6 +17,7 @@ import { CompetitionTypeRegistry } from '@/shared/competitionTypes/CompetitionTy
 import { BR60S } from '@/shared/competitionTypes/definitions/BR60S';
 import { IssfStandardStrategy } from '@/shared/competitionTypes/strategies/IssfStandardStrategy';
 import { eventsOf } from '../../../../../helpers/eventDefinitions';
+import { noQualificationScoreOverlays } from '../../../../../helpers/resultCollaborators';
 
 describe('QualificationResultsReader', () => {
   it('accepts totals obtained by adding filed decimals and holds off-unit entries, series and grand totals', () => {
@@ -125,7 +126,7 @@ describe('QualificationResultsReader', () => {
       {
         findByEventId: () => [...overlays],
       },
-      undefined,
+      noQualificationScoreOverlays,
       { project: (basis) => correction(basis) },
     );
 

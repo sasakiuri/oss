@@ -22,25 +22,3 @@ export interface TeamResultVerificationReadiness {
 export interface ITeamResultVerificationReadiness {
   assess(request: TeamResultVerificationReadinessRequest): TeamResultVerificationReadiness;
 }
-
-/** Allows unchecked teams only when no team verification checks are configured. */
-export class UnsupportedTeamResultVerificationReadiness implements ITeamResultVerificationReadiness {
-  assess(request: TeamResultVerificationReadinessRequest): TeamResultVerificationReadiness {
-    const supported = request.configuredChecks === 0 && !request.requireResults;
-    return {
-      supported,
-      configuredChecks: request.configuredChecks,
-      requiredChecks: request.configuredChecks,
-      checkedResults: 0,
-      snapshotRevision: null,
-      currentVerificationId: null,
-      issues: supported
-        ? []
-        : [
-            request.configuredChecks > 0
-              ? `Verification of the top ${request.configuredChecks} team results is not implemented`
-              : 'Mixed Team entry verification is unavailable',
-          ],
-    };
-  }
-}

@@ -15,6 +15,11 @@ import { CompetitionTypeRegistry } from '@/shared/competitionTypes/CompetitionTy
 import { BR60S } from '@/shared/competitionTypes/definitions/BR60S';
 import { IssfStandardStrategy } from '@/shared/competitionTypes/strategies/IssfStandardStrategy';
 import { eventsOf } from '../../../../../helpers/eventDefinitions';
+import {
+  noQualificationScoreOverlays,
+  noResultClassificationOverlays,
+  noResultScoreCorrections,
+} from '../../../../../helpers/resultCollaborators';
 
 const RESULT_ID = '11111111-1111-4111-8111-111111111111';
 const EVENT_ID = '22222222-2222-4222-8222-222222222222';
@@ -108,6 +113,9 @@ describe('a Qualification result filed in uneven series', () => {
           }),
         ],
       },
+      noResultClassificationOverlays,
+      noQualificationScoreOverlays,
+      noResultScoreCorrections,
     );
 
     const [projected] = reader.getByEvent(EVENT_ID);

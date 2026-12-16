@@ -21,10 +21,7 @@ import type {
   StartListVersionRecord,
 } from '../domain/IStartListRepository';
 import { assessStartListRows, assertDistributionCoverage } from '../domain/StartListPolicy';
-import {
-  allowAllParticipantEligibility,
-  type IParticipantEligibilityReader,
-} from '@/main/shared-infra/operations/ParticipantEligibility';
+import type { IParticipantEligibilityReader } from '@/main/shared-infra/operations/ParticipantEligibility';
 import { requiredText } from '@/main/domain/guards';
 import { sha256Hex, sha256Json } from '@/main/domain/sha256Json';
 
@@ -41,7 +38,7 @@ export class StartListService {
   constructor(
     private readonly repository: IStartListRepository,
     private readonly sources: StartListSources,
-    private readonly participantEligibility: IParticipantEligibilityReader = allowAllParticipantEligibility,
+    private readonly participantEligibility: IParticipantEligibilityReader,
     private readonly clock: { now(): Date } = { now: () => new Date() },
   ) {}
 

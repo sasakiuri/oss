@@ -32,7 +32,7 @@ export class ResultsBookSource implements IResultsBookSource {
     private readonly startLists: IStartListScheduleReader,
     private readonly resultRows: Pick<IEventResultRows, 'scopes' | 'subjects'>,
     private readonly snapshots: IResultsBookResultSnapshotSource,
-    private readonly additionalRecordCandidates: readonly IResultsBookRecordCandidateSource[] = [],
+    private readonly additionalRecordCandidates: readonly IResultsBookRecordCandidateSource[],
   ) {}
 
   build(

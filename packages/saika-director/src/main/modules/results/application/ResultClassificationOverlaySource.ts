@@ -12,19 +12,10 @@ export interface ResultClassificationOverlay {
   readonly publicRemarks: readonly string[];
 }
 
-/**
- * Consumer-owned port for event- or championship-wide classifications.
- *
- * Results stays unaware of the module that owns the decisions. A deployment may
- * omit that module and use the no-op implementation without changing scoring.
- */
+/** Consumer-owned port for event- or championship-wide classifications; results does not know their owner. */
 export interface IResultClassificationOverlaySource {
   findByEventId(eventId: string): readonly ResultClassificationOverlay[];
 }
-
-export const noResultClassificationOverlays: IResultClassificationOverlaySource = Object.freeze({
-  findByEventId: () => [],
-});
 
 /** Applies an external classification without mutating source scores or scoring decisions. */
 export function applyResultClassificationOverlay(

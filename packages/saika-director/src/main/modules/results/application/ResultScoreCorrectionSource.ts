@@ -80,16 +80,6 @@ export interface ScoreCorrectionProjection {
 export interface IResultScoreCorrectionSource {
   project(basis: ScoreCorrectionBasis): ScoreCorrectionProjection;
 }
-export const noResultScoreCorrections: IResultScoreCorrectionSource = {
-  project: (basis) => ({
-    shots: basis.shots,
-    shotOrigins: basis.shots.map((_, sourceShotIndex) => ({ sourceShotIndex, corrected: false })),
-    revision: '',
-    ids: [],
-    remarks: [],
-    issues: [],
-  }),
-};
 /** The basis of a Qualification correction: the filed result with its score overlays, without held-unit issues. */
 export function qualificationCorrectionBasis(
   result: Result,
