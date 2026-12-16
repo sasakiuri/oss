@@ -2,6 +2,7 @@
 import { CompetitionCuePayloadSchema, type CompetitionCuePayload } from '@sasakiuri/saika-protocol/CompetitionCue';
 import { mqttTopics } from '@sasakiuri/saika-protocol/topics';
 
+import { decodeMqttPayload } from '@/main/modules/mqtt/application/decodeMqttPayload';
 import { TopicSubscription } from '@/main/modules/mqtt/application/TopicSubscription';
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
@@ -45,21 +46,18 @@ export class CompetitionCueSubscriber {
       this.emit(competitionId, null);
       return;
     }
-    let raw: unknown;
-    try {
-      raw = JSON.parse(payload.toString());
-    } catch {
+    const decoded = decodeMqttPayload(payload, CompetitionCuePayloadSchema);
+    if (decoded.status === 'invalid-json') {
       getLogger().warn('[CompetitionCueSubscriber] Invalid JSON payload', 'mqtt');
       return;
     }
-    const parsed = CompetitionCuePayloadSchema.safeParse(raw);
-    if (!parsed.success || parsed.data.competitionId !== competitionId) {
+    if (decoded.status === 'invalid-payload' || decoded.data.competitionId !== competitionId) {
       getLogger().warn('[CompetitionCueSubscriber] Invalid cue payload', 'mqtt', {
-        error: parsed.success ? 'competition ID mismatch' : parsed.error.message,
+        error: decoded.status === 'decoded' ? 'competition ID mismatch' : decoded.error.message,
       });
       return;
     }
-    const cue = parsed.data;
+    const cue = decoded.data;
     const targeted = !cue.targetLaneIds || cue.targetLaneIds.includes(this.getLaneId());
     this.emit(competitionId, targeted ? cue : null);
   }
