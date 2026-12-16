@@ -954,6 +954,90 @@ describe('BroadcastCommandHandler', () => {
     });
   });
 
+  describe('command gates', () => {
+    let safetyStopped: boolean;
+
+    function acknowledgements(): { status: string; error?: { code: string; message: string } }[] {
+      return vi
+        .mocked(mqttClient.publish)
+        .mock.calls.filter((call) => (call[0] as string).includes('/acknowledgement'))
+        .map((call) => JSON.parse(call[1] as string));
+    }
+
+    beforeEach(() => {
+      safetyStopped = true;
+      handler = createHandler({
+        safetyStopControl: {
+          isStopped: () => safetyStopped,
+          getState: () => ({ safetyStopId: 'stop-1' }) as ReturnType<ILaneSafetyStopControl['getState']>,
+        },
+      });
+      vi.mocked(interruptionControl.get).mockReturnValue({
+        interruptionId: 'e5555555-5555-4555-a555-555555555555',
+        status: 'PAUSED',
+      } as ReturnType<ICompetitionInterruptionControl['get']>);
+    });
+
+    it('acknowledges an ignored timer expiry without effect during a safety stop and an interruption', async () => {
+      await sendMessage(
+        'timer-expired',
+        buildCommand({ timerScope: 'STAGE', stageIndex: 0, seriesIndex: null, expiredAt: new Date().toISOString() }),
+      );
+      expect(timerService.expire).not.toHaveBeenCalled();
+      expect(competitionRepository.findById).not.toHaveBeenCalled();
+      expect(acknowledgements().map((ack) => ack.status)).toEqual(['executing', 'done']);
+    });
+
+    it('reports the safety stop before the interruption', async () => {
+      await sendMessage('advance-series', buildCommand({ stageIndex: 0, fromSeriesIndex: 0 }));
+      expect(competitionRepository.findById).not.toHaveBeenCalled();
+      expect(acknowledgements()).toEqual([
+        expect.objectContaining({ status: 'executing' }),
+        expect.objectContaining({
+          status: 'error',
+          error: {
+            code: 'MQTT_COMMAND_EXECUTION_FAILED',
+            message: 'Safety stop stop-1 is active; advance-series is blocked',
+          },
+        }),
+      ]);
+    });
+
+    it('reports the interruption of an action that runs during a safety stop', async () => {
+      await sendMessage('finish-competition', buildCommand());
+      expect(commandBus.execute).not.toHaveBeenCalled();
+      expect(acknowledgements().at(-1)).toEqual(
+        expect.objectContaining({
+          status: 'error',
+          error: {
+            code: 'MQTT_LANE_INTERRUPTED',
+            message:
+              'Cannot apply finish-competition while Lane interruption e5555555-5555-4555-a555-555555555555 is active',
+          },
+        }),
+      );
+    });
+
+    it('runs a closing action during a safety stop and an interruption', async () => {
+      await sendMessage(
+        'stop-shoot-off',
+        buildCommand({ runId: RUN_ID, iteration: 1, targetLaneIds: [LANE_ID, OTHER_LANE_ID] }),
+      );
+      expect(shootOffControl.close).toHaveBeenCalledWith(COMPETITION_ID, RUN_ID, 1);
+      expect(acknowledgements().map((ack) => ack.status)).toEqual(['executing', 'done']);
+    });
+
+    it('ignores a timer expiry during an interruption alone', async () => {
+      safetyStopped = false;
+      await sendMessage(
+        'timer-expired',
+        buildCommand({ timerScope: 'STAGE', stageIndex: 0, seriesIndex: null, expiredAt: new Date().toISOString() }),
+      );
+      expect(timerService.expire).not.toHaveBeenCalled();
+      expect(acknowledgements().map((ack) => ack.status)).toEqual(['executing', 'done']);
+    });
+  });
+
   it('does not activate a stage before the synchronized start time', async () => {
     competitionState = createCompetitionState('IDLE', 0, 0);
     vi.useFakeTimers();

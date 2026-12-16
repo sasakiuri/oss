@@ -72,6 +72,7 @@ describe('PerLaneCommandHandler', () => {
   let qualificationRecoverySettlementControl: IQualificationRecoverySettlementControl;
   let qualificationRecoveryStatePublisher: { publishCurrentState: Mock };
   let malfunctionFiringControl: IMalfunctionFiringControl;
+  let reserveTransferControl: IReserveLaneTransferControl;
   let safetyStopped: boolean;
   let startupReady: boolean;
   let handler: PerLaneCommandHandler;
@@ -161,6 +162,10 @@ describe('PerLaneCommandHandler', () => {
       read: vi.fn().mockImplementation(() => firingEvidence(firingRequest())),
       cancel: vi.fn().mockImplementation(() => ({ ...firingEvidence(firingRequest()), status: 'CANCELLED' })),
     };
+    reserveTransferControl = {
+      assertMutationAllowed: vi.fn(),
+      execute: vi.fn(),
+    } as unknown as IReserveLaneTransferControl;
     handler = new PerLaneCommandHandler({
       mqttClient,
       processor: new LaneCommandProcessor({
@@ -183,10 +188,7 @@ describe('PerLaneCommandHandler', () => {
       qualificationRecoveryAdjudicationControl,
       qualificationRecoverySettlementControl,
       malfunctionFiringControl,
-      reserveTransferControl: {
-        assertMutationAllowed: vi.fn(),
-        execute: vi.fn(),
-      } as unknown as IReserveLaneTransferControl,
+      reserveTransferControl,
       replayTransferredSession: vi.fn().mockResolvedValue(undefined),
     });
 
@@ -617,6 +619,83 @@ describe('PerLaneCommandHandler', () => {
       );
       const ack = JSON.parse(vi.mocked(mqttClient.publish).mock.calls.at(-1)![1] as string);
       expect(ack).toMatchObject({ status: 'done', data: { evidence: { status: 'CANCELLED' } } });
+    });
+  });
+
+  describe('command gates', () => {
+    const TRANSFER_PENDING = 'Complete or cancel the pending reserve transfer before changing Lane state';
+    const timerCommand = buildCommand({
+      interruptionId: INTERRUPTION_ID,
+      pausedAt: new Date().toISOString(),
+      timerStartAt: new Date().toISOString(),
+      authorizedRemainingSeconds: 100,
+      unlimitedSightingShots: false,
+    });
+
+    function acknowledgements(): { status: string; error?: { code: string; message: string } }[] {
+      return vi
+        .mocked(mqttClient.publish)
+        .mock.calls.filter((call) => (call[0] as string).includes('/acknowledgement'))
+        .map((call) => JSON.parse(call[1] as string));
+    }
+
+    function pendTransfer(): void {
+      vi.mocked(reserveTransferControl.assertMutationAllowed).mockImplementation(() => {
+        throw new Error(TRANSFER_PENDING);
+      });
+    }
+
+    it('refuses a blocked action during a pending transfer before checking the safety stop', async () => {
+      pendTransfer();
+      safetyStopped = true;
+      await sendMessage('resume-timer', timerCommand);
+      expect(interruptionControl.resume).not.toHaveBeenCalled();
+      expect(acknowledgements()).toEqual([
+        expect.objectContaining({ status: 'executing' }),
+        expect.objectContaining({
+          status: 'error',
+          error: { code: 'MQTT_COMMAND_EXECUTION_FAILED', message: TRANSFER_PENDING },
+        }),
+      ]);
+    });
+
+    it('refuses an action that the safety stop does not block during a pending transfer', async () => {
+      pendTransfer();
+      await sendMessage('pause-timer', timerCommand);
+      expect(interruptionControl.pause).not.toHaveBeenCalled();
+      expect(acknowledgements().at(-1)).toMatchObject({ status: 'error', error: { message: TRANSFER_PENDING } });
+    });
+
+    it('reads firing evidence during a pending transfer and a safety stop', async () => {
+      pendTransfer();
+      safetyStopped = true;
+      await sendMessage('read-malfunction-firing', buildCommand({ runId: RECOVERY_RUN_ID }));
+      expect(malfunctionFiringControl.read).toHaveBeenCalledOnce();
+      expect(acknowledgements().map((ack) => ack.status)).toEqual(['executing', 'done']);
+    });
+
+    it('refuses only the actions the safety stop blocks', async () => {
+      safetyStopped = true;
+      await sendMessage('resume-timer', timerCommand);
+      expect(acknowledgements().at(-1)).toMatchObject({
+        status: 'error',
+        error: {
+          code: 'MQTT_COMMAND_EXECUTION_FAILED',
+          message: 'Safety stop unknown is active; resume-timer is blocked',
+        },
+      });
+      await sendMessage('pause-timer', { ...timerCommand, commandId: 'c4444444-4444-4444-a444-444444444444' });
+      expect(interruptionControl.pause).toHaveBeenCalledOnce();
+      expect(acknowledgements().at(-1)).toMatchObject({ status: 'done' });
+    });
+
+    it('leaves a Lane interruption to the action', async () => {
+      vi.mocked(interruptionControl.get).mockReturnValue({
+        interruptionId: INTERRUPTION_ID,
+        status: 'PAUSED',
+      } as ReturnType<ICompetitionInterruptionControl['get']>);
+      await sendMessage('assign-athlete', buildCommand({ athlete: null }));
+      expect(assignmentPublisher.assign).toHaveBeenCalledWith(COMPETITION_ID, null);
     });
   });
 

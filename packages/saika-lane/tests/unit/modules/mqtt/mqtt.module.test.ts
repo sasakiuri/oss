@@ -31,7 +31,7 @@ import { ReserveLaneTransferService } from '@/main/modules/reserve-lane-transfer
 import type { ITransferAssignmentPort } from '@/main/modules/reserve-lane-transfer/domain/ReserveLaneTransfer';
 import { SqliteReserveLaneTransferJournal } from '@/main/modules/reserve-lane-transfer/infra/SqliteReserveLaneTransferJournal';
 import { StoredReserveLaneTransferState } from '@/main/modules/reserve-lane-transfer/infra/StoredReserveLaneTransferState';
-import type { ILaneSafetyStopControl } from '@/main/modules/safety-stop';
+import { LaneSafetyStopState, type ILaneSafetyStopControl } from '@/main/modules/safety-stop';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import type { IAppSettingsStore } from '@/main/modules/settings/application/IAppSettingsStore';
 import { SqliteShotObservationEvidenceOutbox } from '@/main/modules/shot-observation/infra/SqliteShotObservationEvidenceOutbox';
@@ -341,6 +341,51 @@ describe('mqtt.module', () => {
     };
     await expect(handlers.getDirectorMembership()).resolves.toEqual({ competitionId: 'competition-1', revision: 0 });
     expect(mockMqttClient.subscribeAsync).not.toHaveBeenCalled();
+  });
+
+  it('serves the recorded safety state, or an unrecorded STOP request over it', async () => {
+    const recorded = LaneSafetyStopState.create({
+      safetyStopId: 'stop-1',
+      status: 'STOPPED',
+      reason: 'Recorded stop',
+      stoppedBy: 'CRO',
+      stoppedAt: new Date('2026-09-01T01:00:00.000Z'),
+    });
+    const requested = LaneSafetyStopState.create({
+      safetyStopId: 'stop-2',
+      status: 'STOPPED',
+      reason: 'Requested stop',
+      stoppedBy: 'Director',
+      stoppedAt: new Date('2026-09-01T02:00:00.000Z'),
+    });
+    vi.mocked(safetyStopControl.getState).mockReturnValue(recorded);
+    mqttModule.register(moduleDeps(createMockStartup()));
+    const handlers = vi.mocked(ipcRouter.register).mock.calls[0]![1] as unknown as {
+      getSafetyState(): Promise<unknown>;
+    };
+    const fields = {
+      timerSnapshot: null,
+      clearedBy: null,
+      clearanceReason: null,
+      clearedAt: null,
+    };
+    await expect(handlers.getSafetyState()).resolves.toEqual({
+      status: 'STOPPED',
+      safetyStopId: 'stop-1',
+      reason: 'Recorded stop',
+      stoppedBy: 'CRO',
+      stoppedAt: '2026-09-01T01:00:00.000Z',
+      ...fields,
+    });
+    (safetyStopControl as { unrecordedStop?: LaneSafetyStopState }).unrecordedStop = requested;
+    await expect(handlers.getSafetyState()).resolves.toEqual({
+      status: 'STOP_REQUEST_UNRECORDED',
+      safetyStopId: 'stop-2',
+      reason: 'Requested stop',
+      stoppedBy: 'Director',
+      stoppedAt: '2026-09-01T02:00:00.000Z',
+      ...fields,
+    });
   });
 
   it('should register without errors', () => {
