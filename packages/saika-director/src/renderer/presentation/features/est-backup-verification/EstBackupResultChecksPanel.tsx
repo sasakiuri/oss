@@ -1,35 +1,18 @@
 import { useState } from 'react';
-import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
-import { estBackupVerificationService } from '@/renderer/services';
-import { unwrap } from '@/renderer/services/serviceError';
-import type {
-  EstBackupCheckPreviewDto,
-  EstBackupCheckReceiptDto,
-  EstBackupVerificationRunDto,
-} from '@/shared/ipc/contracts';
+import type { EstBackupVerificationRunDto } from '@/shared/ipc/contracts';
 import { Button } from '../shared/common/Button';
+import { type BackupEvidenceSource, useEstBackupResultChecks } from './useEstBackupResultChecks';
 
 /** Optional handoff: comparison, individual/team checks and result-list approval remain independent. */
 export function EstBackupResultChecksPanel({ run }: { run: EstBackupVerificationRunDto }) {
-  const [preview, setPreview] = useState<EstBackupCheckPreviewDto | null>(null);
-  const [selected, setSelected] = useState<string[]>([]);
-  const [source, setSource] = useState<'' | 'TARGET_PRINTOUT' | 'INDEPENDENT_MEMORY'>('');
+  const { preview, selected, setSelected, reviewed, setReviewed, receipt, busy, error, ...commands } =
+    useEstBackupResultChecks(run);
+  const [source, setSource] = useState<BackupEvidenceSource>('');
   const [official, setOfficial] = useState(run.officialName);
   const [statement, setStatement] = useState('');
-  const [reviewed, setReviewed] = useState(false);
-  const { busy, error, run: act } = useAsyncAction();
-  const [receipt, setReceipt] = useState<EstBackupCheckReceiptDto | null>(null);
-  const load = async () => {
-    const checks = unwrap(await estBackupVerificationService.previewChecks({ eventId: run.eventId, runId: run.id }));
-    setPreview(checks);
-    setSelected(
-      checks.items.filter((item) => item.state === 'READY').flatMap((item) => (item.resultId ? [item.resultId] : [])),
-    );
-    setReviewed(false);
-  };
   return (
     <section aria-label="Result checks from EST backup" className="mt-2 space-y-2">
-      <Button size="sm" variant="secondary" disabled={busy} onClick={() => void act(load)}>
+      <Button size="sm" variant="secondary" disabled={busy} onClick={() => void commands.previewChecks()}>
         {run.resultKind === 'MIXED_TEAM' ? 'Preview team RTS checks' : 'Preview individual RTS checks'}
       </Button>
       {error && (
@@ -136,20 +119,11 @@ export function EstBackupResultChecksPanel({ run }: { run: EstBackupVerification
             size="sm"
             disabled={!source || !official.trim() || !statement.trim() || !reviewed || !selected.length}
             onClick={() =>
-              void act(async () => {
-                if (!source) return;
-                const response = await estBackupVerificationService.applyChecks({
-                  eventId: run.eventId,
-                  runId: run.id,
-                  digest: preview.digest,
-                  resultIds: selected,
-                  evidenceSource: source,
-                  officialName: official,
-                  statement,
-                  manualInterventionsReviewed: true,
-                });
-                setReceipt(unwrap(response));
-                await load();
+              void commands.recordChecks({
+                digest: preview.digest,
+                evidenceSource: source,
+                officialName: official,
+                statement,
               })
             }
           >
