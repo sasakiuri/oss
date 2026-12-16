@@ -5,6 +5,7 @@ export * from './CompetitionShootOffShot';
 export * from './CompetitionState';
 export * from './EstComplaintSignal';
 export * from './LaneAssignment';
+export * from './LaneQuery';
 export * from './LaneScore';
 export * from './LaneState';
 export * from './MalfunctionFiring';
