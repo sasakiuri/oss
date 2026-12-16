@@ -8,7 +8,7 @@ import { IncidentReportsView } from '../incident-reports/IncidentReportsView';
 import { PostCompetitionEquipmentControlPanel } from '../post-competition-equipment-control/PostCompetitionEquipmentControlPanel';
 import { ProtestsPanel } from '../protests';
 import { RangeInterruptionsPanel } from '../range-interruptions';
-import { ResultsView } from '../results/ResultsView';
+import { ResultsWorkspace } from '../results/ResultsWorkspace';
 import type { SectionTab } from '../shared/common/SectionTabs';
 import { TargetExaminationsPanel } from '../target-examinations';
 
@@ -69,7 +69,7 @@ const eventWorkspaceTabTable = [
   {
     id: 'results',
     label: 'Results',
-    render: ({ eventId, event }) => <ResultsView eventId={eventId} eventName={event?.name} round={event?.round} />,
+    render: ({ eventId, event }) => <ResultsWorkspace eventId={eventId} eventName={event?.name} round={event?.round} />,
   },
   {
     id: 'examinations',
