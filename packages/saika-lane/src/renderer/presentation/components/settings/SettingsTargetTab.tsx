@@ -31,6 +31,7 @@ export const SettingsTargetTab: React.FC = () => {
   const permission = localProgressControls(membershipState, 'progress', competition);
   const reasonId = useId();
   const savedCompetitionTypeId = useCompetitionStore((s) => s.savedCompetitionTypeId);
+  const setSavedCompetitionTypeId = useCompetitionStore((s) => s.setSavedCompetitionTypeId);
   const [competitionTypes, setCompetitionTypes] = useState<CompetitionTypeDto[]>([]);
   const [isApplying, setIsApplying] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -56,6 +57,7 @@ export const SettingsTargetTab: React.FC = () => {
       await competitionService.startStage({ competitionId });
       try {
         await settingsService.saveUserPreferences({ competitionTypeId });
+        setSavedCompetitionTypeId(competitionTypeId);
       } catch {
         // Save failure is non-critical
       }
