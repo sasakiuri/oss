@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 
+import { useScopedQuery } from '@/renderer/presentation/hooks/useScopedQuery';
 import { useNotificationStore } from '@/renderer/presentation/stores/ui/notifications.store';
 import { operationalArchivesService } from '@/renderer/services';
 import { errorMessage, unwrap } from '@/renderer/services/serviceError';
@@ -16,20 +17,14 @@ export function useOperationalArchives() {
   const addNotification = useNotificationStore((state) => state.addNotification);
   const [busy, setBusy] = useState(false);
   const [candidate, setCandidate] = useState<ReadyCandidate | null>(null);
-  const [pending, setPending] = useState<PendingRestoreDto | null>(null);
   const [restoreConfirmed, setRestoreConfirmed] = useState(false);
-
-  const loadPending = useCallback(async () => {
-    try {
-      setPending(unwrap(await operationalArchivesService.getPendingRestore()));
-    } catch (caught) {
-      addNotification('error', errorMessage(caught));
-    }
-  }, [addNotification]);
-
-  useEffect(() => {
-    void loadPending();
-  }, [loadPending]);
+  const pendingQuery = useScopedQuery<PendingRestoreDto | null>('installation', {
+    fetch: async () => unwrap(await operationalArchivesService.getPendingRestore()),
+    setError: (message) => {
+      if (message !== null) addNotification('error', message);
+    },
+  });
+  const pending = pendingQuery.data;
 
   const createBackup = async () => {
     setBusy(true);
@@ -69,7 +64,7 @@ export function useOperationalArchives() {
         candidateToken: candidate.candidateToken,
         confirmation: true,
       });
-      setPending(unwrap(response));
+      pendingQuery.setNewest(unwrap(response));
       setCandidate(null);
       setRestoreConfirmed(false);
       addNotification('success', 'Restore staged. Restart Director to apply it.');
@@ -85,7 +80,7 @@ export function useOperationalArchives() {
     try {
       const response = await operationalArchivesService.cancelPendingRestore();
       const outcome = unwrap(response);
-      setPending(null);
+      pendingQuery.setNewest(null);
       addNotification('success', outcome.cancelled ? 'Pending restore cancelled' : 'No restore was pending');
     } catch (error) {
       addNotification('error', errorMessage(error));
