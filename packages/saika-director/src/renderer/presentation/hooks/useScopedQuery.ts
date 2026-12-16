@@ -17,8 +17,8 @@ export interface ScopeVisit {
 export type ScopedQueryErrorClearing = 'onRequest' | 'onSuccess' | 'never';
 
 /**
- * Polling within a visit: a background request `intervalMs` after the newest request settled. While `paused`, nothing
- * is polled and a request in flight is dropped; when the pause ends, a background request starts at once.
+ * Polling within a visit: a background request `intervalMs` after the newest request settled. While `paused`, no
+ * request starts and a request in flight is dropped; when the pause ends, a background request starts at once.
  */
 export interface ScopedQueryPolling {
   readonly intervalMs: number;
@@ -109,6 +109,7 @@ export function useScopedQuery<T>(scopeKey: string, options: ScopedQueryOptions<
         setLoading(false);
         return;
       }
+      if (latest.current.poll?.paused) return;
       const requestId = ++visit.requestId;
       const isCurrent = () => visit.active && requestId === visit.requestId;
       clearTimeout(visit.pollTimer);

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
+import { useScopedQuery } from '@/renderer/presentation/hooks/useScopedQuery';
 import { estBackupVerificationService } from '@/renderer/services';
 import { unwrap } from '@/renderer/services/serviceError';
 import type { EstBackupCaptureStatusDto } from '@/shared/ipc/contracts';
@@ -14,48 +15,21 @@ type StartCaptureInput = Parameters<typeof estBackupVerificationService.startCap
  * the status names another captured source.
  */
 export function useEstBackupCapture(eventId: string, onCaptured: () => void) {
-  const [status, setStatus] = useState<EstBackupCaptureStatusDto | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const lastSource = useRef<string | null>(null);
-  const mounted = useRef(true);
-  const currentEventId = useRef(eventId);
-  currentEventId.current = eventId;
+  // A failed read shows as text, `Error: …`, until a poll succeeds.
+  const query = useScopedQuery<EstBackupCaptureStatusDto>(eventId, {
+    fetch: async () => unwrap(await estBackupVerificationService.getCapture({ eventId })),
+    setError,
+    describeFailure: String,
+    poll: { intervalMs: 2000, paused: busy },
+  });
+  const status = query.data;
   useEffect(() => {
-    setStatus(null);
     setBusy(false);
-    setError(null);
     lastSource.current = null;
   }, [eventId]);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (busy) return;
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout>;
-    const refresh = async () => {
-      try {
-        const result = await estBackupVerificationService.getCapture({ eventId });
-        if (cancelled) return;
-        setStatus(unwrap(result));
-        setError(null);
-      } catch (caught) {
-        if (!cancelled) setError(String(caught));
-      } finally {
-        if (!cancelled) timer = setTimeout(() => void refresh(), 2000);
-      }
-    };
-    void refresh();
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [eventId, busy]);
 
   useEffect(() => {
     if (status?.sourceId && lastSource.current !== status.sourceId) {
@@ -65,17 +39,16 @@ export function useEstBackupCapture(eventId: string, onCaptured: () => void) {
   }, [status?.sourceId, onCaptured]);
 
   const act = async (work: () => Promise<CaptureResponse>) => {
-    const operationEventId = eventId;
-    const current = () => mounted.current && currentEventId.current === operationEventId;
+    const { visit } = query;
     setBusy(true);
     setError(null);
     try {
       const captured = unwrap(await work());
-      if (current()) setStatus(captured);
+      if (visit.active) query.setNewest(captured);
     } catch (caught) {
-      if (current()) setError(String(caught));
+      if (visit.active) setError(String(caught));
     } finally {
-      if (current()) setBusy(false);
+      if (visit.active) setBusy(false);
     }
   };
 
