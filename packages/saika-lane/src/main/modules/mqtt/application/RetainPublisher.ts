@@ -6,6 +6,7 @@ import { mqttTopics } from '@sasakiuri/saika-protocol/topics';
 import type { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
 import { resolveCompetitionShotPlacement } from '@/main/modules/competition/domain/ShotCompetitionPlacement';
+import type { LaneAssignments } from '@/main/modules/lane-assignment';
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import type { Shot } from '@/main/modules/session/domain/Shot';
@@ -34,7 +35,8 @@ export interface RetainPublisherDeps {
   hardwarePublisher: Pick<HardwareStatePublisher, 'publishState'>;
   competitionStatePublisher: Pick<LaneCompetitionStatePublisher, 'publishCurrentState' | 'clear'>;
   scorePublisher: Pick<LaneScorePublisher, 'publishCurrentScore' | 'clear'>;
-  assignmentPublisher: Pick<LaneAssignmentPublisher, 'publishCurrentAssignment' | 'clear' | 'clearStoredAssignment'>;
+  assignmentPublisher: Pick<LaneAssignmentPublisher, 'publishCurrentAssignment' | 'clear'>;
+  laneAssignments: Pick<LaneAssignments, 'clearStored'>;
   safetyStatePublisher: Pick<LaneSafetyStatePublisher, 'publishCurrentState'>;
   rangeOfficerRequestPublisher: Pick<RangeOfficerRequestPublisher, 'publishCurrentState'>;
   qualificationMalfunctionSignalPublisher: Pick<QualificationMalfunctionSignalPublisher, 'publishCurrentState'>;
@@ -137,7 +139,7 @@ export class RetainPublisher {
         this.deps.qualificationRecoveryStatePublisher.clear(competitionId, laneId),
       ]);
     } finally {
-      this.deps.assignmentPublisher.clearStoredAssignment(competitionId);
+      this.deps.laneAssignments.clearStored(competitionId);
     }
   }
 

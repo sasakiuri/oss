@@ -10,7 +10,7 @@ import { CompetitionInterruptionService } from '@/main/modules/competition-inter
 import { LaneInterruptionRecord } from '@/main/modules/competition-interruption/domain/LaneInterruptionRecord';
 import { LocalCompetitionInterruptionRepository } from '@/main/modules/competition-interruption/infra/LocalCompetitionInterruptionRepository';
 import { SessionContextCache } from '@/main/modules/connection/infra/SessionContextCache';
-import { DirectorMembership } from '@/main/modules/mqtt/application/DirectorMembership';
+import { DirectorMembership } from '@/main/modules/lane-assignment';
 import { laneClockEpoch } from '@/main/shared-infra/clockEpoch';
 import { ActiveRunStartup } from '@/main/startup/restoreActiveRun';
 

@@ -22,9 +22,10 @@ import { SessionContextCache } from '@/main/modules/connection/infra/SessionCont
 import { USBConnectionManager } from '@/main/modules/connection/infra/usb/USBConnectionManager';
 import { EstComplaintSignalService } from '@/main/modules/est-complaint-signal';
 import { SqliteEstComplaintSignalRepository } from '@/main/modules/est-complaint-signal/infra/SqliteEstComplaintSignalRepository';
+import { DirectorMembership, LaneAssignments } from '@/main/modules/lane-assignment';
+import { StoredLaneAssignment } from '@/main/modules/lane-assignment/infra/StoredLaneAssignment';
 import { MalfunctionFiringService, type IMalfunctionFiringContextSource } from '@/main/modules/malfunction-firing';
 import { SqliteMalfunctionFiringRepository } from '@/main/modules/malfunction-firing/infra/SqliteMalfunctionFiringRepository';
-import { DirectorMembership } from '@/main/modules/mqtt/application/DirectorMembership';
 import { QualificationMalfunctionSignalService } from '@/main/modules/qualification-malfunction-signal';
 import { SqliteQualificationMalfunctionSignalRepository } from '@/main/modules/qualification-malfunction-signal/infra/SqliteQualificationMalfunctionSignalRepository';
 import {
@@ -102,6 +103,18 @@ export function createLaneServices(
   const connectionRepository = new ConnectionRepositoryImpl(storage);
   const competitionRepository = new CompetitionRepositoryImpl(storage);
   const competitionTypes = new CompetitionTypeRegistry(ALL_COMPETITION_TYPES);
+  // The session an assignment is made in decides whether it registers that session's original entrant.
+  const laneAssignments = new LaneAssignments(new StoredLaneAssignment(storage), async (competitionId) => {
+    const competition = await competitionRepository.findById(competitionId);
+    const session = competition && (await sessionRepository.findById(competition.sessionId));
+    return (
+      session && {
+        id: session.id,
+        startedAt: session.startedAt,
+        empty: session.allShots.length === 0 && !session.finishedAt,
+      }
+    );
+  });
   const printWindowService = new PrintWindowService(
     preloadPath,
     rendererDirectory,
@@ -246,6 +259,7 @@ export function createLaneServices(
     ipcRouter,
     storage,
     membership,
+    laneAssignments,
     sessionContextCache,
     startup,
     settingsStore,

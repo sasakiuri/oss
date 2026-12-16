@@ -6,9 +6,9 @@ import { commandSchemasForScope, type MqttCommandActionOf } from '@sasakiuri/sai
 import { mqttTopicFilters, mqttTopics, parseMqttTopic, type ParsedMqttTopicOf } from '@sasakiuri/saika-protocol/topics';
 
 import type { ICompetitionShootOffControl } from '@/main/modules/competition-shoot-off';
+import type { DirectorMembership } from '@/main/modules/lane-assignment';
 import type { CompetitionCueSubscriber } from '@/main/modules/mqtt/application/CompetitionCueSubscriber';
 import type { CompetitionStateSubscriber } from '@/main/modules/mqtt/application/CompetitionStateSubscriber';
-import type { DirectorMembership } from '@/main/modules/mqtt/application/DirectorMembership';
 import type { LaneSafetyStatePublisher } from '@/main/modules/mqtt/application/LaneSafetyStatePublisher';
 import type { RetainPublisher } from '@/main/modules/mqtt/application/RetainPublisher';
 import type { RpcRequestHandler } from '@/main/modules/mqtt/application/RpcRequestHandler';

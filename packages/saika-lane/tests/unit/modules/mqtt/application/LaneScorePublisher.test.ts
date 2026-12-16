@@ -7,6 +7,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import type { CompetitionTypeDefinition } from '@/main/modules/competition/domain/CompetitionTypeDefinition';
 import { AR60_FINAL, BR60S, P25_FINAL, R3P_FINAL } from '@/main/modules/competition/domain/competitionTypes';
+import { LaneAssignments } from '@/main/modules/lane-assignment';
+import { StoredLaneAssignment } from '@/main/modules/lane-assignment/infra/StoredLaneAssignment';
 import { LaneScorePublisher } from '@/main/modules/mqtt/application/LaneScorePublisher';
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import { Discipline } from '@/main/modules/session/domain/Discipline';
@@ -42,7 +44,14 @@ function setup(type: CompetitionTypeDefinition = BR60S) {
   const storage = {
     get: (key: string) => (key === 'mqtt.laneId' ? laneId : assignments.get(key)),
   } as unknown as ILocalStorage;
-  const publisher = new LaneScorePublisher(mqtt, events, storage, competitions, sessions);
+  const publisher = new LaneScorePublisher(
+    mqtt,
+    events,
+    storage,
+    competitions,
+    sessions,
+    new LaneAssignments(new StoredLaneAssignment(storage), async () => null),
+  );
   return {
     publisher,
     assignments,

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
+import type { ILaneAssignmentReader } from '@/main/modules/lane-assignment';
 import type {
   IQualificationMalfunctionSignalContextSource,
   QualificationMalfunctionSignalContext,
@@ -8,18 +9,12 @@ import type {
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import type { ITimedTargetControl } from '@/main/modules/timed-target';
 
-import type { LaneAssignmentSnapshot } from './LaneAssignmentPublisher';
-
-export interface ILaneAssignmentSnapshotSource {
-  getCurrentAssignment(competitionId?: string): LaneAssignmentSnapshot | null;
-}
-
 /** Reads the current competition, athlete assignment, session and exposure as one trusted snapshot. */
 export class LaneQualificationMalfunctionContextSource implements IQualificationMalfunctionSignalContextSource {
   constructor(
     private readonly competitions: ICompetitionRepository,
     private readonly sessions: ISessionRepository,
-    private readonly assignments: ILaneAssignmentSnapshotSource,
+    private readonly assignments: Pick<ILaneAssignmentReader, 'current'>,
     private readonly timedTargets: Pick<ITimedTargetControl, 'getState'>,
   ) {}
 
@@ -29,7 +24,7 @@ export class LaneQualificationMalfunctionContextSource implements IQualification
       throw new Error('A qualification malfunction can only be declared during an active competition');
     }
 
-    const assignment = this.assignments.getCurrentAssignment(competition.id);
+    const assignment = this.assignments.current(competition.id);
     if (!assignment?.athlete) {
       throw new Error('An assigned athlete is required to declare a qualification malfunction');
     }
