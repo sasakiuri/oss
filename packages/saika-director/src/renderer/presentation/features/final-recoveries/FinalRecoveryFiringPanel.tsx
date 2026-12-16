@@ -1,43 +1,17 @@
-import { useEffect, useState } from 'react';
-import { finalRecoveryFiringService } from '@/renderer/services';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
-import type { FinalFiringRecordDto, FinalRecoveryCaseDto } from '@/shared/ipc/contracts';
-import type { IpcErrorDto } from '@sasakiuri/saika-ipc';
+import { useState } from 'react';
+import type { FinalRecoveryCaseDto } from '@/shared/ipc/contracts';
 import { Button } from '../shared/common/Button';
+import { useFinalRecoveryFiring } from './useFinalRecoveryFiring';
 
 export function FinalRecoveryFiringPanel({ value, disabled }: { value: FinalRecoveryCaseDto; disabled: boolean }) {
-  const [runs, setRuns] = useState<FinalFiringRecordDto[]>([]);
+  const { runs, busy, error, commands } = useFinalRecoveryFiring(value.id);
   const [laneId, setLaneId] = useState(value.affectedLaneIds[0] ?? '');
   const [delay, setDelay] = useState(10);
   const [ready, setReady] = useState(false);
   const [reason, setReason] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const authorization = value.entries.filter((entry) => entry.type === 'REMEDY_AUTHORIZED').at(-1);
   const supported =
     ['PISTOL_25M_RAPID_FIRE', 'PISTOL_25M_WOMEN'].includes(value.procedureProfile) && value.phase === 'MATCH_SERIES';
-  async function load() {
-    setRuns(unwrap(await finalRecoveryFiringService.list({ caseId: value.id })));
-  }
-  useEffect(() => {
-    void load().catch((caught: unknown) => setError(errorMessage(caught)));
-  }, [value.id]);
-  async function execute(operation: () => Promise<{ success: boolean; error?: IpcErrorDto }>) {
-    setBusy(true);
-    setError(null);
-    try {
-      unwrap(await operation(), 'Operation failed');
-    } catch (caught) {
-      setError(errorMessage(caught));
-    } finally {
-      try {
-        await load();
-      } catch (caught) {
-        setError(errorMessage(caught));
-      }
-      setBusy(false);
-    }
-  }
   if (!supported) return null;
   const locked = busy || disabled;
   const existing = runs.find((run) => run.intent.authorizationId === authorization?.id && run.intent.laneId === laneId);
@@ -100,16 +74,14 @@ export function FinalRecoveryFiringPanel({ value, disabled }: { value: FinalReco
         }
         onClick={() =>
           authorization &&
-          void execute(() =>
-            finalRecoveryFiringService.start({
-              id: crypto.randomUUID(),
-              readinessConfirmed: true,
-              caseId: value.id,
-              authorizationId: authorization.id,
-              laneId,
-              loadAt: new Date(Date.now() + delay * 1000).toISOString(),
-            }),
-          )
+          void commands.start({
+            id: crypto.randomUUID(),
+            readinessConfirmed: true,
+            caseId: value.id,
+            authorizationId: authorization.id,
+            laneId,
+            loadAt: new Date(Date.now() + delay * 1000).toISOString(),
+          })
         }
       >
         Start isolated firing
@@ -130,12 +102,7 @@ export function FinalRecoveryFiringPanel({ value, disabled }: { value: FinalReco
             LOAD {run.intent.loadAt}
           </p>
           <div className="flex gap-2">
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={locked}
-              onClick={() => void execute(() => finalRecoveryFiringService.read({ id: run.intent.id }))}
-            >
+            <Button size="sm" variant="secondary" disabled={locked} onClick={() => void commands.read(run.intent.id)}>
               Read Lane evidence
             </Button>
             <Button
@@ -147,7 +114,7 @@ export function FinalRecoveryFiringPanel({ value, disabled }: { value: FinalReco
                 (!!run.evidence && run.evidence.status !== 'RUNNING') ||
                 !['RECOVERY_AUTHORIZED', 'RESUMED'].includes(value.status)
               }
-              onClick={() => void execute(() => finalRecoveryFiringService.start(run.intent))}
+              onClick={() => void commands.start(run.intent)}
             >
               Retry same firing
             </Button>
@@ -155,7 +122,7 @@ export function FinalRecoveryFiringPanel({ value, disabled }: { value: FinalReco
               size="sm"
               variant="secondary"
               disabled={locked || !reason.trim() || (!!run.evidence && run.evidence.status !== 'RUNNING')}
-              onClick={() => void execute(() => finalRecoveryFiringService.cancel({ id: run.intent.id, reason }))}
+              onClick={() => void commands.cancel(run.intent.id, reason)}
             >
               Cancel firing
             </Button>

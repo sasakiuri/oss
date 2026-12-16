@@ -1,83 +1,34 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-
-import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
 import { finalOperationsService, finalRecoveriesService } from '@/renderer/services';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
-import type { FinalOperationRunDto, FinalRecoveryCaseDto } from '@/shared/ipc/contracts';
+import { unwrap } from '@/renderer/services/serviceError';
+
+import { useCaseWorkspace } from '../shared/cases/useCaseWorkspace';
 
 import type { FinalRecoveryCommands } from './finalRecoveryCommands';
 
 /**
- * Owns a competition's Final recovery cases and its Final run: the queries, the selection (the newest case unless the
- * selected one is still listed) and the commands. A command updates the case in the list without querying again.
+ * Owns a competition's Final recovery cases and its Final run on the shared case workspace: the query, the selection
+ * (the newest case unless the selected one is still listed) and the commands.
  */
 export function useFinalRecoveryCases(competitionId: string) {
-  const [cases, setCases] = useState<FinalRecoveryCaseDto[]>([]);
-  const [finalRun, setFinalRun] = useState<FinalOperationRunDto | null>(null);
-  const [selectedId, setSelectedId] = useState('');
-  const [loading, setLoading] = useState(true);
-  const { busy: saving, error, setError, run } = useAsyncAction();
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
+  const workspace = useCaseWorkspace(competitionId, {
+    load: async () => {
       const [caseResponse, runResponse] = await Promise.all([
         finalRecoveriesService.listByCompetition({ competitionId }),
         finalOperationsService.getByCompetition({ competitionId }),
       ]);
-      const listed = unwrap(caseResponse);
-      const currentRun = unwrap(runResponse);
-      setCases(listed);
-      setFinalRun(currentRun);
-      setSelectedId((current) => (listed.some((value) => value.id === current) ? current : (listed.at(-1)?.id ?? '')));
-    } catch (caught) {
-      setError(errorMessage(caught));
-    } finally {
-      setLoading(false);
-    }
-  }, [competitionId, setError]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  const selected = useMemo(() => cases.find((value) => value.id === selectedId) ?? null, [cases, selectedId]);
-
-  // A command may have been recorded although its response was lost: reload the cases before showing its error.
-  const runCommand = (work: () => Promise<void>) =>
-    run(async () => {
-      try {
-        await work();
-      } catch (caught) {
-        await load();
-        throw caught;
-      }
-    });
-
-  const replaceCase = (value: FinalRecoveryCaseDto) => {
-    setCases((current) => current.map((candidate) => (candidate.id === value.id ? value : candidate)));
-    setSelectedId(value.id);
-  };
+      return { cases: unwrap(caseResponse), run: unwrap(runResponse) };
+    },
+    casesOf: (data) => data.cases,
+    isDefaultCandidate: () => true,
+  });
+  const { runMutation } = workspace;
 
   const commands: FinalRecoveryCommands = {
-    create: (payload, onSaved) =>
-      runCommand(async () => {
-        const created = unwrap(await finalRecoveriesService.create(payload));
-        setCases((current) => [...current, created]);
-        setSelectedId(created.id);
-        onSaved();
-      }),
+    create: (payload) => runMutation(async () => unwrap(await finalRecoveriesService.create(payload))),
     bindAllowanceSubject: (payload) =>
-      runCommand(async () => {
-        replaceCase(unwrap(await finalRecoveriesService.bindAllowanceSubject(payload)));
-      }),
-    appendEntry: (payload, onSaved) =>
-      runCommand(async () => {
-        replaceCase(unwrap(await finalRecoveriesService.appendEntry(payload)));
-        onSaved();
-      }),
+      runMutation(async () => unwrap(await finalRecoveriesService.bindAllowanceSubject(payload))),
+    appendEntry: (payload) => runMutation(async () => unwrap(await finalRecoveriesService.appendEntry(payload))),
   };
 
-  return { cases, run: finalRun, selectedId, setSelectedId, selected, loading, saving, error, load, commands };
+  return { ...workspace, run: workspace.data?.run ?? null, commands };
 }

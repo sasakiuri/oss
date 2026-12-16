@@ -526,9 +526,9 @@ describe('FinalRecoveryPanel', () => {
       expect(within(form).getByRole('button', { name: 'Open recovery case' })).toBeDisabled();
       expect(within(detail()).getByRole('button', { name: 'Append recovery action' })).toBeDisabled();
 
-      await act(async () =>
-        pending.resolve(ok(recoveryCase({ id: CREATED_ID, incidentType: 'IRREGULAR_CASE', summary: 'Created.' }))),
-      );
+      const created = recoveryCase({ id: CREATED_ID, incidentType: 'IRREGULAR_CASE', summary: 'Created.' });
+      recoveries.listByCompetition.mockResolvedValue(ok([recoveryCase(), secondCase(), created]));
+      await act(async () => pending.resolve(ok(created)));
 
       expect(row(/^Irregular case/)).toHaveClass('bg-vscode-highlight');
       expect(screen.getAllByRole('button', { name: / · (Match series|Sighting)/ })).toHaveLength(3);
@@ -537,7 +537,7 @@ describe('FinalRecoveryPanel', () => {
       expect(within(form).getByRole('checkbox', { name: 'West 4' })).not.toBeChecked();
       expect(within(form).getByLabelText('Opening official')).toHaveValue('Jury B');
       expect(within(form).getByLabelText('Incident')).toHaveValue('EST_FAILURE');
-      expect(recoveries.listByCompetition).toHaveBeenCalledTimes(1);
+      expect(recoveries.listByCompetition).toHaveBeenCalledTimes(2);
     });
 
     it.each([
@@ -765,9 +765,9 @@ describe('FinalRecoveryPanel', () => {
       expect(within(detail()).getByRole('button', { name: 'Append recovery action' })).toBeDisabled();
       expect(within(createForm()).getByRole('button', { name: 'Open recovery case' })).toBeDisabled();
 
-      await act(async () =>
-        pending.resolve(ok(recoveryCase({ status: 'RESUMED', incidentType: 'EST_FAILURE', summary: 'Resumed.' }))),
-      );
+      const resumed = recoveryCase({ status: 'RESUMED', incidentType: 'EST_FAILURE', summary: 'Resumed.' });
+      recoveries.listByCompetition.mockResolvedValue(ok([resumed, secondCase()]));
+      await act(async () => pending.resolve(ok(resumed)));
 
       expect(row(/^Est failure · Match series/)).toHaveTextContent('Est failure · Match seriesRESUMED · Resumed.');
       expect(row(/^Est failure · Match series/)).toHaveClass('bg-vscode-highlight');
@@ -779,7 +779,7 @@ describe('FinalRecoveryPanel', () => {
       expect(within(view).getByLabelText('Rule reference')).toHaveValue('6.13.9');
       fireEvent.change(within(view).getByLabelText('Action'), { target: { value: 'REMEDY_AUTHORIZED' } });
       expect(optionTexts(within(view).getByLabelText('Action'))).toEqual(['Completed', 'Note', 'Void']);
-      expect(recoveries.listByCompetition).toHaveBeenCalledTimes(1);
+      expect(recoveries.listByCompetition).toHaveBeenCalledTimes(2);
     });
 
     it('sends the granted time only with a remedy authorization', async () => {
@@ -839,15 +839,13 @@ describe('FinalRecoveryPanel', () => {
       recoveries.listByCompetition.mockResolvedValue(
         ok([recoveryCase({ procedureProfile: 'RIFLE_PISTOL_10M_50M_MIXED_TEAM' })]),
       );
-      recoveries.bindAllowanceSubject.mockResolvedValue(
-        ok(
-          recoveryCase({
-            procedureProfile: 'RIFLE_PISTOL_10M_50M_MIXED_TEAM',
-            allowanceSubject: { kind: 'TEAM', key: 'JPN 1', description: 'Official reference: JPN 1' },
-          }),
-        ),
-      );
+      const bound = recoveryCase({
+        procedureProfile: 'RIFLE_PISTOL_10M_50M_MIXED_TEAM',
+        allowanceSubject: { kind: 'TEAM', key: 'JPN 1', description: 'Official reference: JPN 1' },
+      });
+      recoveries.bindAllowanceSubject.mockResolvedValue(ok(bound));
       await renderLoaded();
+      recoveries.listByCompetition.mockResolvedValue(ok([bound]));
       const view = detail();
       const confirm = within(view).getByRole('button', { name: 'Confirm allowance identity' });
       expect(
