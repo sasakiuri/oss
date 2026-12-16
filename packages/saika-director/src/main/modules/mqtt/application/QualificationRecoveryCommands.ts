@@ -2,12 +2,13 @@
 import type { CompetitionStateRegistry } from './CompetitionStateRegistry';
 import type { DirectorCommandPort } from './DirectorCommandPort';
 import type {
-  ApplyQualificationRecoveryInput,
-  CancelQualificationRecoveryInput,
-  CommandExecutionResult,
-  SettleQualificationRecoveryInput,
-  StartQualificationRecoveryInput,
-} from './DirectorMqttTypes';
+  ApplyQualificationRecoverySettlementTransportInput,
+  ApplyQualificationRecoveryTransportInput,
+  CancelQualificationRecoveryTransportInput,
+  StartQualificationRecoveryTransportInput,
+} from '@/main/modules/range-interruptions';
+
+import type { CommandExecutionResult } from './DirectorMqttTypes';
 import { isTimedTargetSequenceActive } from './TimedTargetCommands';
 
 export type QualificationRecoveryContext = Pick<
@@ -29,7 +30,9 @@ export class QualificationRecoveryCommands {
     private readonly startDelayMs: number,
   ) {}
 
-  async startQualificationRecovery(input: StartQualificationRecoveryInput): Promise<CommandExecutionResult> {
+  async startQualificationRecovery(
+    input: StartQualificationRecoveryTransportInput,
+  ): Promise<CommandExecutionResult<'start-qualification-recovery'>> {
     this.context.requireCompetitionPhase(input.competitionId, 'MATCH', 'start a Qualification recovery');
     this.context.requireCompetitionLane(input.competitionId, input.laneId);
     this.context.assertSafetyCleared([input.laneId], 'start a Qualification recovery');
@@ -117,7 +120,9 @@ export class QualificationRecoveryCommands {
     );
   }
 
-  async cancelQualificationRecovery(input: CancelQualificationRecoveryInput): Promise<CommandExecutionResult> {
+  async cancelQualificationRecovery(
+    input: CancelQualificationRecoveryTransportInput,
+  ): Promise<CommandExecutionResult<'cancel-qualification-recovery'>> {
     this.context.requireCompetition(input.competitionId);
     this.context.requireCompetitionLane(input.competitionId, input.laneId);
     const active = this.context.getLane(input.laneId)?.qualificationRecoveryState;
@@ -136,7 +141,9 @@ export class QualificationRecoveryCommands {
     );
   }
 
-  async applyQualificationRecovery(input: ApplyQualificationRecoveryInput): Promise<CommandExecutionResult> {
+  async applyQualificationRecovery(
+    input: ApplyQualificationRecoveryTransportInput,
+  ): Promise<CommandExecutionResult<'apply-qualification-recovery'>> {
     this.context.requireCompetition(input.competitionId);
     this.context.requireCompetitionLane(input.competitionId, input.laneId);
     const recovery = this.context.getLane(input.laneId)?.qualificationRecoveryState;
@@ -164,7 +171,9 @@ export class QualificationRecoveryCommands {
     );
   }
 
-  async settleQualificationRecovery(input: SettleQualificationRecoveryInput): Promise<CommandExecutionResult> {
+  async settleQualificationRecovery(
+    input: ApplyQualificationRecoverySettlementTransportInput,
+  ): Promise<CommandExecutionResult<'settle-qualification-recovery'>> {
     this.context.requireCompetition(input.competitionId);
     this.context.requireCompetitionLane(input.competitionId, input.laneId);
     const recovery = this.context.getLane(input.laneId)?.qualificationRecoveryState;

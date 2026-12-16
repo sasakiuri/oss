@@ -1,3 +1,4 @@
+import type { LaneCommandStatus } from '@/shared/laneCommandOutcome';
 import { defineCommand } from '@/main/shared-infra/cqrs/CommandBus';
 import { defineQuery } from '@/main/shared-infra/cqrs/QueryBus';
 import type { FinalOperationScriptStepDto } from '@/shared/ipc/contracts';
@@ -28,7 +29,7 @@ export interface FinalScriptStepOutcome {
   readonly success: boolean;
   readonly command: {
     readonly commandId: string;
-    readonly lanes: readonly { readonly status: 'done' | 'error' | 'timeout' }[];
+    readonly lanes: readonly { readonly status: LaneCommandStatus }[];
   } | null;
   readonly statement: string;
 }

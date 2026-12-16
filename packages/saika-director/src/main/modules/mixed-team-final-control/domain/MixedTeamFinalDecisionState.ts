@@ -1,3 +1,4 @@
+import type { LaneCommandRecordStatus } from '@/shared/laneCommandOutcome';
 import type { MixedTeamFinalDecisionDto } from '@/shared/ipc/contracts';
 
 import type { MixedTeamFinalEntryInput } from './IMixedTeamFinalControlRepository';
@@ -29,7 +30,7 @@ export function mixedTeamFinalDecisionState(
         ]
       : [],
   );
-  const latestLaneStatuses: Record<string, 'DONE' | 'ERROR' | 'TIMEOUT'> = {};
+  const latestLaneStatuses: Record<string, LaneCommandRecordStatus> = {};
   for (const attempt of commandAttempts) {
     for (const result of attempt.laneResults) latestLaneStatuses[result.laneId] = result.status;
   }

@@ -1,5 +1,15 @@
 // SPDX-License-Identifier: MIT
+import type { RetireFinalistTransportInput } from '@/main/modules/final-control';
+import type { ReserveLaneTransferInput } from '@/main/modules/reserve-lane-transfers';
 import type { FinalFiringContext, FinalFiringTransportInput } from '@/main/modules/final-recovery-firing';
+import type {
+  ApplyQualificationRecoverySettlementTransportInput,
+  ApplyQualificationRecoveryTransportInput,
+  CancelQualificationRecoveryTransportInput,
+  LaneInterruptionTarget,
+  RangeInterruptionTarget,
+  StartQualificationRecoveryTransportInput,
+} from '@/main/modules/range-interruptions';
 import type { CompetitionStartIssue } from '@/main/shared-infra/operations/CompetitionStartReadiness';
 import { KeyedOperationQueue } from '@/main/shared-infra/operations/KeyedOperationQueue';
 import type { CompetitionCuePayload } from '@sasakiuri/saika-protocol/CompetitionCue';
@@ -35,8 +45,6 @@ import { DirectorMqttConnection } from './DirectorMqttConnection';
 import { DirectorMqttReceiver } from './DirectorMqttReceiver';
 import { DirectorMqttState } from './DirectorMqttState';
 import type {
-  ApplyQualificationRecoveryInput,
-  CancelQualificationRecoveryInput,
   CommandExecutionResult,
   CreateCompetitionInput,
   DirectorLaneSnapshot,
@@ -44,13 +52,10 @@ import type {
   DirectorMqttOptions,
   LaneClockProbeResult,
   MqttControlSnapshot,
-  SettleQualificationRecoveryInput,
-  StartQualificationRecoveryInput,
 } from './DirectorMqttTypes';
 import {
   FinalCompetitionCommands,
   type CompetitionLaneInput,
-  type RetireFinalistInput,
   type StartShootOffInput,
   type StopShootOffInput,
 } from './FinalCompetitionCommands';
@@ -59,13 +64,11 @@ import { MqttCommandDispatcher, type PublishCommandOptions } from './MqttCommand
 import { QualificationRecoveryCommands } from './QualificationRecoveryCommands';
 import {
   RangeInterruptionCommands,
-  type LaneInterruptionInput,
   type LaneTimerResumeInput,
-  type RangeInterruptionInput,
   type RangeTimerResumeInput,
 } from './RangeInterruptionCommands';
 import { RangeSafetyCommands, type SafetyStopClearanceInput, type SafetyStopInput } from './RangeSafetyCommands';
-import { ReserveLaneTransferCommands, type ReserveLaneTransferInput } from './ReserveLaneTransferCommands';
+import { ReserveLaneTransferCommands } from './ReserveLaneTransferCommands';
 import {
   TimedTargetCommands,
   type CancelTimedTargetInput,
@@ -305,14 +308,14 @@ export class DirectorMqttService {
     this.timedTargets.cancelTimedTarget(input),
   );
 
-  readonly pauseLaneTimer = this.inCompetitionQueue((input: LaneInterruptionInput) =>
+  readonly pauseLaneTimer = this.inCompetitionQueue((input: LaneInterruptionTarget) =>
     this.interruptions.pauseLaneTimer(input),
   );
   /**
    * Fans out a range STOP as lane-addressed commands. Each Lane has an independent acknowledgement, so a
    * partial range operation is visible and retryable.
    */
-  readonly pauseRangeTimers = this.inCompetitionQueue((input: RangeInterruptionInput) =>
+  readonly pauseRangeTimers = this.inCompetitionQueue((input: RangeInterruptionTarget) =>
     this.interruptions.pauseRangeTimers(input),
   );
   readonly resumeLaneTimer = this.inCompetitionQueue((input: LaneTimerResumeInput) =>
@@ -321,10 +324,10 @@ export class DirectorMqttService {
   readonly resumeRangeTimers = this.inCompetitionQueue((input: RangeTimerResumeInput) =>
     this.interruptions.resumeRangeTimers(input),
   );
-  readonly resumeLaneMatch = this.inCompetitionQueue((input: LaneInterruptionInput) =>
+  readonly resumeLaneMatch = this.inCompetitionQueue((input: LaneInterruptionTarget) =>
     this.interruptions.resumeLaneMatch(input),
   );
-  readonly resumeRangeMatch = this.inCompetitionQueue((input: RangeInterruptionInput) =>
+  readonly resumeRangeMatch = this.inCompetitionQueue((input: RangeInterruptionTarget) =>
     this.interruptions.resumeRangeMatch(input),
   );
 
@@ -332,20 +335,23 @@ export class DirectorMqttService {
    * Executes one firing phase from an official Qualification recovery decision. Recommendation, score
    * credit and ordinary series mutation remain outside this transport boundary.
    */
-  readonly startQualificationRecovery = this.inCompetitionQueue((input: StartQualificationRecoveryInput) =>
+  readonly startQualificationRecovery = this.inCompetitionQueue((input: StartQualificationRecoveryTransportInput) =>
     this.qualificationRecovery.startQualificationRecovery(input),
   );
-  readonly cancelQualificationRecovery = this.inCompetitionQueue((input: CancelQualificationRecoveryInput) =>
+  readonly cancelQualificationRecovery = this.inCompetitionQueue((input: CancelQualificationRecoveryTransportInput) =>
     this.qualificationRecovery.cancelQualificationRecovery(input),
   );
-  readonly applyQualificationRecovery = this.inCompetitionQueue((input: ApplyQualificationRecoveryInput) =>
+  readonly applyQualificationRecovery = this.inCompetitionQueue((input: ApplyQualificationRecoveryTransportInput) =>
     this.qualificationRecovery.applyQualificationRecovery(input),
   );
-  readonly settleQualificationRecovery = this.inCompetitionQueue((input: SettleQualificationRecoveryInput) =>
-    this.qualificationRecovery.settleQualificationRecovery(input),
+  readonly settleQualificationRecovery = this.inCompetitionQueue(
+    (input: ApplyQualificationRecoverySettlementTransportInput) =>
+      this.qualificationRecovery.settleQualificationRecovery(input),
   );
 
-  readonly retireFinalist = this.inCompetitionQueue((input: RetireFinalistInput) => this.finals.retireFinalist(input));
+  readonly retireFinalist = this.inCompetitionQueue((input: RetireFinalistTransportInput) =>
+    this.finals.retireFinalist(input),
+  );
   readonly startShootOff = this.inCompetitionQueue((input: StartShootOffInput) => this.finals.startShootOff(input));
   readonly stopShootOff = this.inCompetitionQueue((input: StopShootOffInput) => this.finals.stopShootOff(input));
   executeFinalFiring(input: FinalFiringTransportInput): Promise<MalfunctionFiringEvidencePayload> {

@@ -1,3 +1,4 @@
+import type { LaneCommandRecordStatus } from '@/shared/laneCommandOutcome';
 import { projectShotResult, type RulePackRegistry } from '@sasakiuri/saika-rules';
 
 import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
@@ -42,7 +43,7 @@ export interface ObserveFinalShootOffShotInput {
 export interface FinalOperationExecutionInput {
   readonly runId: string;
   readonly confirmationEntryId: string;
-  readonly status: 'DONE' | 'ERROR' | 'TIMEOUT';
+  readonly status: LaneCommandRecordStatus;
   readonly commandId?: string;
   readonly statement: string;
   readonly officialName: string;

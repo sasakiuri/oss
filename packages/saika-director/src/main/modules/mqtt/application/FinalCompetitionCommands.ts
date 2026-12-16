@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import type { RetireFinalistTransportInput } from '@/main/modules/final-control';
 import type { FinalFiringContext, FinalFiringTransportInput } from '@/main/modules/final-recovery-firing';
 import type { MqttCommandActionOf } from '@sasakiuri/saika-protocol/commands';
 import { MalfunctionFiringEvidenceSchema } from '@sasakiuri/saika-protocol/MalfunctionFiring';
@@ -22,14 +23,6 @@ export type FinalCompetitionContext = Pick<
   | 'assertTimedCommandReadiness'
   | 'assertTimedTargetReadiness'
 >;
-
-export interface RetireFinalistInput {
-  readonly competitionId: string;
-  readonly laneId: string;
-  readonly checkpointId: string;
-  readonly rank: number;
-  readonly afterShot: number;
-}
 
 export interface StartShootOffInput {
   readonly competitionId: string;
@@ -69,7 +62,7 @@ export class FinalCompetitionCommands {
     checkpointId,
     rank,
     afterShot,
-  }: RetireFinalistInput): Promise<CommandExecutionResult> {
+  }: RetireFinalistTransportInput): Promise<CommandExecutionResult<'retire-finalist'>> {
     const competition = this.context.requireCompetitionPhase(competitionId, 'MATCH', 'retire a finalist');
     if (roundTypeOf(competition) !== 'Final') throw new Error('Only a Final competitor can be retired');
     this.context.requireCompetitionLane(competitionId, laneId);

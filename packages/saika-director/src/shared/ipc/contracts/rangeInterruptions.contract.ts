@@ -1,3 +1,4 @@
+import { LANE_COMMAND_STATUSES } from '@/shared/laneCommandOutcome';
 import { z } from 'zod';
 
 import {
@@ -79,7 +80,7 @@ const RangeCommandLaneOutcomeDtoSchema = z.object({
   commandId: uuidSchema,
   action: rangeCommandActionSchema,
   laneId: z.string().min(1),
-  status: z.enum(['done', 'error', 'timeout']),
+  status: z.enum(LANE_COMMAND_STATUSES),
   errorCode: z.string().nullable(),
   errorMessage: z.string().nullable(),
   acknowledgedAt: z.string().datetime().nullable(),
