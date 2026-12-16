@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { useScopedQuery } from '@/renderer/presentation/hooks/useScopedQuery';
 import { finalOperationsService, mqttService } from '@/renderer/services';
 import { errorMessage, unwrap } from '@/renderer/services/serviceError';
 import { useConfirmDialogStore } from '@/renderer/presentation/stores/ui/confirmDialog.store';
@@ -48,7 +49,6 @@ export function useFinalOperationRun({
   lanes,
   eventId,
 }: FinalOperationRunOptions) {
-  const [run, setRun] = useState<FinalOperationRunDto | null>(null);
   const [officialName, setOfficialName] = useState('');
   const [scheduledStart, setScheduledStart] = useState(() =>
     toDateTimeLocalValue(new Date(Date.now() + 10 * 60_000), 'minutes'),
@@ -58,41 +58,31 @@ export function useFinalOperationRun({
   const [resultProcessConfirmed, setResultProcessConfirmed] = useState(false);
   const [selectedShootOffUnitIds, setSelectedShootOffUnitIds] = useState<Set<string>>(() => new Set());
   const [selectedExecutionLaneIds, setSelectedExecutionLaneIds] = useState<Set<string>>(() => new Set());
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [refreshError, setRefreshError] = useState<string | null>(null);
-  const refreshGeneration = useRef(0);
   const commandRunning = useRef(false);
+  const query = useScopedQuery<FinalOperationRunDto | null>(competitionId, {
+    fetch: async () => unwrap(await finalOperationsService.getByCompetition({ competitionId })),
+    setError: setRefreshError,
+    onData: (loaded) => {
+      if (loaded) setOfficialName((current) => current || loaded.createdBy);
+    },
+  });
+  const { data: run, loading, reload, reloadInBackground } = query;
 
-  /** A background refresh keeps the command error and never replaces a newer command result. */
+  /**
+   * Reads the run again: in the foreground it clears both errors and shows loading; a background refresh keeps the
+   * command error and `loading`, and never replaces a newer command result.
+   */
   const load = useCallback(
     async ({ background = false }: { background?: boolean } = {}) => {
-      const generation = ++refreshGeneration.current;
-      if (!background) {
-        setLoading(true);
-        setError(null);
-        setRefreshError(null);
-      }
-      try {
-        const response = await finalOperationsService.getByCompetition({ competitionId });
-        if (generation !== refreshGeneration.current) return;
-        const loaded = unwrap(response);
-        setRun(loaded);
-        setRefreshError(null);
-        if (loaded) setOfficialName((current) => current || loaded.createdBy);
-      } catch (caught) {
-        if (generation === refreshGeneration.current) setRefreshError(errorMessage(caught));
-      } finally {
-        if (!background) setLoading(false);
-      }
+      if (background) return reloadInBackground();
+      setError(null);
+      return reload();
     },
-    [competitionId],
+    [reload, reloadInBackground],
   );
-
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   useEffect(() => {
     if (run?.status !== 'ACTIVE' || run.currentBranch !== 'SHOOT_OFF') return;
@@ -119,10 +109,7 @@ export function useFinalOperationRun({
   };
 
   /** Applies a command result; refreshes that started before it can no longer overwrite it. */
-  const applyCommandRun = (next: FinalOperationRunDto) => {
-    refreshGeneration.current += 1;
-    setRun(next);
-  };
+  const applyCommandRun = (next: FinalOperationRunDto) => query.setNewest(next);
 
   const currentStepId = run?.currentStep?.step.id;
   const currentStepStatus = run?.currentStep?.status;
