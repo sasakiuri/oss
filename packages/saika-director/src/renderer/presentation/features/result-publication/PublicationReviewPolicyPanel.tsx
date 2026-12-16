@@ -1,10 +1,8 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState } from 'react';
 
-import { publicationReviewPolicyService } from '@/renderer/services';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
 import type { ResultPublicationReviewSettingsDto, ResultScope } from '@/shared/ipc/contracts';
-import type { PublicationReviewPolicyStatus } from '@/shared/ipc/contracts';
 import { Button } from '../shared/common/Button';
+import { usePublicationReviewPolicy } from './usePublicationReviewPolicy';
 
 const checks: { key: keyof ResultPublicationReviewSettingsDto; label: string }[] = [
   { key: 'requireObservationReviews', label: 'Review unscored shots and firing-window evidence' },
@@ -24,67 +22,22 @@ export function PublicationReviewPolicyPanel({
   resultScope: ResultScope;
   onChanged: () => Promise<void>;
 }) {
-  const [status, setStatus] = useState<PublicationReviewPolicyStatus | null>(null);
-  const [mode, setMode] = useState<'INHERIT' | 'PINNED'>('INHERIT');
-  const [settings, setSettings] = useState<ResultPublicationReviewSettingsDto | null>(null);
   const [officialName, setOfficialName] = useState('');
-  const [profileFile, setProfileFile] = useState('');
-  const [reason, setReason] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [reload, setReload] = useState(0);
-
-  useEffect(() => {
-    let active = true;
-    setStatus(null);
-    setError(null);
-    void publicationReviewPolicyService
-      .get({ eventId, resultScope })
-      .then((response) => {
-        if (!active) return;
-        const policy = unwrap(response);
-        setStatus(policy);
-        setMode(policy.mode);
-        setProfileFile(policy.history.at(-1)?.profileReview?.fileId ?? '');
-        setSettings(policy.effectiveSettings);
-      })
-      .catch((caught: unknown) => {
-        if (active) setError(errorMessage(caught, 'Failed to load event review settings'));
-      });
-    return () => {
-      active = false;
-    };
-  }, [eventId, resultScope, reload]);
-
-  async function save(event: FormEvent) {
-    event.preventDefault();
-    if (!status || !settings) return;
-    setSaving(true);
-    setError(null);
-    try {
-      const response = await publicationReviewPolicyService.save({
-        eventId,
-        resultScope,
-        mode,
-        settings,
-        expectedRevision: status.revision,
-        ...(status.requiresProfileReview && { profileReviewFileId: profileFile.trim() || null }),
-        officialName,
-        reason,
-      });
-      const saved = unwrap(response);
-      setStatus(saved);
-      setMode(saved.mode);
-      setProfileFile(saved.history.at(-1)?.profileReview?.fileId ?? '');
-      setSettings(saved.effectiveSettings);
-      setReason('');
-      await onChanged();
-    } catch (caught) {
-      setError(errorMessage(caught, 'Failed to save event review settings'));
-    } finally {
-      setSaving(false);
-    }
-  }
+  const {
+    status,
+    mode,
+    setMode,
+    settings,
+    setSettings,
+    profileFile,
+    setProfileFile,
+    reason,
+    setReason,
+    error,
+    saving,
+    reload,
+    save,
+  } = usePublicationReviewPolicy(eventId, resultScope, onChanged);
 
   return (
     <section
@@ -103,7 +56,7 @@ export function PublicationReviewPolicyPanel({
         </p>
       )}
       {!status && !error && <p>Loading event review settings…</p>}
-      <Button size="sm" variant="secondary" disabled={saving} onClick={() => setReload((value) => value + 1)}>
+      <Button size="sm" variant="secondary" disabled={saving} onClick={reload}>
         Reload event settings
       </Button>
       {status && settings && (
@@ -114,7 +67,13 @@ export function PublicationReviewPolicyPanel({
               publication or Final declaration.
             </p>
           )}
-          <form onSubmit={(event) => void save(event)} className="space-y-3">
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              void save(officialName);
+            }}
+            className="space-y-3"
+          >
             <fieldset disabled={!status.editable || saving} className="space-y-3">
               <label className="block">
                 Settings source

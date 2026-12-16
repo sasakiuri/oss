@@ -1,5 +1,5 @@
 import { resultNoticeChannels as channels } from '@/shared/ipc/contracts/resultNotice.schema';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import type {
   PublicResultNotice,
   RecordResultNotice,
@@ -7,14 +7,12 @@ import type {
   ResultNoticeRequest,
   ResultNoticeScope,
 } from '@/shared/ipc/contracts/resultNotice.schema';
-import { resultPublicationService } from '@/renderer/services';
-import { unwrap } from '@/renderer/services/serviceError';
-import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
 import { useOperatorChange } from '@/renderer/presentation/hooks/useOperatorChange';
 import { Button } from '../shared/common/Button';
 import { downloadFile } from '../shared/common/downloadFile';
 import { InlineError } from '../shared/common/InlineError';
 import { inputClass, stackedLabelClass } from '../shared/common/formClasses';
+import { useResultNotices } from './useResultNotices';
 
 const outcomes = {
   REPLACEMENT_SENT: 'Replacement sent',
@@ -46,18 +44,7 @@ export function ResultNoticePanel(scope: ResultNoticeScope) {
 }
 
 function NoticeWorkspace({ eventId, resultScope }: ResultNoticeScope) {
-  const [data, setData] = useState<ResultNoticeRegisterDto | null>(null);
-  const { busy, error, run } = useAsyncAction();
-  useEffect(() => {
-    let active = true;
-    void run(async () => {
-      const loaded = unwrap(await resultPublicationService.getNoticeRegister({ eventId, resultScope }));
-      if (active) setData(loaded);
-    });
-    return () => {
-      active = false;
-    };
-  }, [eventId, resultScope, run]);
+  const { data, busy, error, save, prepare } = useResultNotices({ eventId, resultScope });
   const [selected, setSelected] = useState('');
   const [channel, setChannel] = useState<ResultNoticeRequest['channel']>('EMAIL');
   const [officialPosting, setOfficialPosting] = useState(false);
@@ -76,9 +63,6 @@ function NoticeWorkspace({ eventId, resultScope }: ResultNoticeScope) {
         ...(officialPosting ? { designationReference: designationReference.trim() } : {}),
       }
     : null;
-  async function save(input: RecordResultNotice) {
-    return run(async () => setData(unwrap(await resultPublicationService.recordNotice(input))));
-  }
   async function delivery(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!request) return;
@@ -159,8 +143,7 @@ function NoticeWorkspace({ eventId, resultScope }: ResultNoticeScope) {
               (officialPosting && !designationReference.trim())
             }
             onClick={() =>
-              void run(async () => {
-                const notice = unwrap(await resultPublicationService.prepareNotice(request));
+              void prepare(request, (notice) => {
                 download(notice);
                 setArtifactSha256(notice.sha256);
               })
