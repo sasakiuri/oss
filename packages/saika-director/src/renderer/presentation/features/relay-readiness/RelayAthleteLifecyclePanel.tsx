@@ -1,12 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BadgeCheck, CheckCircle2, RefreshCw, ShieldCheck, XCircle } from 'lucide-react';
 
-import { relayAthleteLifecycleService } from '@/renderer/services';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
 import type { RelayAthleteLifecycleAssessmentDto } from '@/shared/ipc/contracts';
 import { Button } from '../shared/common/Button';
 import { blockInputClass } from '@/renderer/presentation/features/shared/common/formClasses';
 import { InlineError } from '../shared/common/InlineError';
+import { useRelayAthleteLifecycle } from './useRelayAthleteLifecycle';
 
 interface RelayAthleteLifecyclePanelProps {
   competitionId: string;
@@ -28,68 +27,17 @@ export function RelayAthleteLifecyclePanel({
   athletes,
 }: RelayAthleteLifecyclePanelProps) {
   const [phase, setPhase] = useState(preferredPhase);
-  const [assessment, setAssessment] = useState<RelayAthleteLifecycleAssessmentDto | null>(null);
   const [officialName, setOfficialName] = useState('');
   const [statement, setStatement] = useState('Athlete lifecycle check completed');
-  const [savingKey, setSavingKey] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const athletesKey = useMemo(
-    () => athletes.map((athlete) => `${athlete.laneId}:${athlete.athleteId}`).join('|'),
-    [athletes],
-  );
 
   useEffect(() => setPhase(preferredPhase), [preferredPhase]);
 
-  const load = useCallback(async () => {
-    setError(null);
-    try {
-      const response = await relayAthleteLifecycleService.assess({
-        competitionId,
-        relayNumber,
-        phase,
-        athletes: athletes.map(({ laneLabel: _laneLabel, ...athlete }) => athlete),
-      });
-      setAssessment(unwrap(response));
-    } catch (caught) {
-      setError(errorMessage(caught));
-    }
-  }, [athletesKey, competitionId, phase, relayNumber]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  const record = async (item: RelayAthleteLifecycleAssessmentDto['items'][number], state: 'CONFIRMED' | 'REVOKED') => {
-    const athlete = athletes.find(
-      (candidate) => candidate.laneId === item.laneId && candidate.athleteId === item.athleteId,
-    );
-    if (!athlete) return;
-    const key = `${item.requirement}:${item.laneId}:${item.athleteId}`;
-    setSavingKey(key);
-    setError(null);
-    try {
-      const response = await relayAthleteLifecycleService.record({
-        competitionId,
-        relayNumber,
-        laneId: athlete.laneId,
-        athleteId: athlete.athleteId,
-        athleteName: athlete.athleteName,
-        athleteStartNumber: athlete.athleteStartNumber,
-        phase: item.phase,
-        requirement: item.requirement,
-        state,
-        source: 'MANUAL',
-        statement: statement.trim(),
-        officialName: officialName.trim(),
-      });
-      unwrap(response);
-      await load();
-    } catch (caught) {
-      setError(errorMessage(caught));
-    } finally {
-      setSavingKey(null);
-    }
-  };
+  const { assessment, savingKey, error, load, record } = useRelayAthleteLifecycle(
+    competitionId,
+    relayNumber,
+    phase,
+    athletes,
+  );
 
   const releaseEligible = (item: RelayAthleteLifecycleAssessmentDto['items'][number]) => {
     const athleteItems = assessment?.items.filter(
@@ -196,7 +144,9 @@ export function RelayAthleteLifecyclePanel({
                   size="sm"
                   variant={item.confirmed ? 'secondary' : 'primary'}
                   disabled={savingKey !== null || !officialName.trim() || !statement.trim() || blockedRelease}
-                  onClick={() => void record(item, item.confirmed ? 'REVOKED' : 'CONFIRMED')}
+                  onClick={() =>
+                    void record(item, item.confirmed ? 'REVOKED' : 'CONFIRMED', { officialName, statement })
+                  }
                 >
                   {savingKey === key ? 'Saving…' : item.confirmed ? 'Revoke' : 'Confirm'}
                 </Button>
