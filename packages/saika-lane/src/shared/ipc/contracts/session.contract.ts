@@ -70,7 +70,7 @@ export const ShotDtoSchema = z.object({
   score: z.number().int(),
   innerTen: z.boolean(),
   timestamp: z.string(),
-  mode: z.string(),
+  mode: SessionModeSchema,
   isRecorded: z.boolean(),
   receivedAt: z.string().optional(),
   reportedMode: SessionModeSchema.nullable().optional(),

@@ -130,8 +130,8 @@ describe('Preparation and Match confirmation through App', () => {
   });
 
   it.each([
-    { label: 'Preparation', code: 'Numpad1', mode: 'SIGHTING' },
-    { label: 'Match', code: 'Numpad2', mode: 'MATCH' },
+    { label: 'Preparation', code: 'Numpad1', mode: 'SIGHTING' as const },
+    { label: 'Match', code: 'Numpad2', mode: 'MATCH' as const },
   ])('shares one confirmation between $label clicks and keyboard actions', async ({ label, code, mode }) => {
     render(<App />);
     await click(label);

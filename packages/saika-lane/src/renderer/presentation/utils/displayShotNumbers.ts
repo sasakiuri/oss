@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import type { ShotDto } from '@/shared/ipc/contracts';
+import type { SessionMode, ShotDto } from '@/shared/ipc/contracts';
 
 /**
  * Display shot number conversion options.
@@ -27,7 +27,7 @@ export function withDisplayShotNumbers<T extends Pick<ShotDto, 'mode' | 'shotNum
   const preparationResetIndices = new Set(options.preparationResetIndices ?? []);
   let matchCounter = 0;
   let preparationCounter = 0;
-  let previousMode: string | undefined;
+  let previousMode: SessionMode | undefined;
 
   return shots.map((shot, index) => {
     let nextShotNumber: number;
