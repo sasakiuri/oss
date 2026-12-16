@@ -26,7 +26,6 @@ import { Discipline } from '@/main/modules/session/domain/Discipline';
 import { ScoreDiscrepancyDetector } from '@/main/modules/session/domain/ScoreDiscrepancyDetector';
 import { Session } from '@/main/modules/session/domain/Session';
 import { ScoreCalculationServiceImpl } from '@/main/modules/session/infra/ScoreCalculationServiceImpl';
-import { SqliteSessionRepository } from '@/main/modules/session/infra/SqliteSessionRepository';
 import { SqliteShotObservationRepository } from '@/main/modules/shot-observation/infra/SqliteShotObservationRepository';
 import { laneVistaDefinition, projectLaneVista } from '@/main/modules/vista/application/LaneVistaProjection';
 import { CommandBus } from '@/main/shared-infra/cqrs/CommandBus';
@@ -38,6 +37,7 @@ import {
   createMockCompetitionRepository,
   createMockStorage,
 } from '../../../../helpers/mockDependencies';
+import { sqliteSessionRepository } from '../../../../helpers/sessionRepository';
 
 vi.mock('@/main/shared-infra/logging/createLogger', () => ({
   getLogger: () => ({ error: vi.fn(), debug: vi.fn(), warn: vi.fn(), info: vi.fn() }),
@@ -48,7 +48,7 @@ afterEach(() => releases.splice(0).forEach((release) => release()));
 async function setup(type = R3P60) {
   const db = createSqliteDb(':memory:');
   releases.push(() => db.close());
-  const sessions = new SqliteSessionRepository(db);
+  const sessions = sqliteSessionRepository(db);
   const observations = new SqliteShotObservationRepository(db);
   const session = Session.create(Discipline.fromValue(type.discipline), type.config.acc);
   await sessions.save(session);

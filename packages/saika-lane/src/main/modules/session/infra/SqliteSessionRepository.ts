@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 
 import Database from 'better-sqlite3';
 
+import type { IAnnulledShotReader } from '@/main/modules/session/domain/IAnnulledShotReader';
 import { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import { Session } from '@/main/modules/session/domain/Session';
 import { SessionFactory } from '@/main/modules/session/domain/SessionFactory';
@@ -22,7 +23,7 @@ interface SessionRow {
   scoringMode: string;
 }
 
-/** Stores sessions and shots in SQLite. */
+/** Stores sessions and shots in SQLite. A session leaves out the stored shots an official decision annulled. */
 export class SqliteSessionRepository implements ISessionRepository {
   private readonly stmtUpsertSession: Database.Statement;
   private readonly stmtSelectSession: Database.Statement;
@@ -33,7 +34,10 @@ export class SqliteSessionRepository implements ISessionRepository {
   private readonly stmtReadResetEpoch: Database.Statement;
   private readonly shots: SqliteShotTable;
 
-  constructor(private readonly db: Database.Database) {
+  constructor(
+    private readonly db: Database.Database,
+    private readonly annulledShots: IAnnulledShotReader,
+  ) {
     this.shots = new SqliteShotTable(db);
     this.stmtUpsertResetEpoch = db.prepare(`
       INSERT INTO session_reset_epochs (session_id, epoch) VALUES (?, ?)
@@ -105,7 +109,7 @@ export class SqliteSessionRepository implements ISessionRepository {
 
           // save() is a full replacement. Remove rows that are no longer
           // present before inserting the aggregate's current shot history.
-          this.shots.deleteSession(session.id);
+          this.shots.deleteSession(session.id, this.annulledShots.annulledShotIds(session.id));
 
           // UPSERT into the shots table (all current shots)
           for (const shot of session.allShots) this.shots.upsert(session.id, shot);
@@ -204,7 +208,7 @@ export class SqliteSessionRepository implements ISessionRepository {
   }
 
   private reconstructSession(sessionRow: SessionRow): Session {
-    const allShotsData = this.shots.readSession(sessionRow.id);
+    const allShotsData = this.shots.readSession(sessionRow.id, this.annulledShots.annulledShotIds(sessionRow.id));
 
     // Reconstruct series from shots where seriesNumber > 0 (Session invariant: sequential from 1)
     const seriesMap = new Map<number, number>();

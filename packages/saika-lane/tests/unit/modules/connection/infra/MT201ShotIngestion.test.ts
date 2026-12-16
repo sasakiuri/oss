@@ -18,7 +18,6 @@ import { Mode } from '@/main/modules/session/domain/Mode';
 import { ScoreDiscrepancyDetector } from '@/main/modules/session/domain/ScoreDiscrepancyDetector';
 import { Session } from '@/main/modules/session/domain/Session';
 import { ScoreCalculationServiceImpl } from '@/main/modules/session/infra/ScoreCalculationServiceImpl';
-import { SqliteSessionRepository } from '@/main/modules/session/infra/SqliteSessionRepository';
 import { SqliteShotObservationRepository } from '@/main/modules/shot-observation/infra/SqliteShotObservationRepository';
 import { MT201Adapter } from '@/main/modules/target/adapters/MT201Adapter';
 import { TargetManufacturer } from '@/main/modules/target/domain/TargetManufacturer';
@@ -32,6 +31,7 @@ import { eventsContract } from '@/shared/ipc/contracts';
 
 import { laneEventForwarding } from '../../../../helpers/laneEventForwarding';
 import { createIdleShotRoutingReaders, createMockCompetitionRepository } from '../../../../helpers/mockDependencies';
+import { sqliteSessionRepository } from '../../../../helpers/sessionRepository';
 
 vi.mock('electron', () => ({ app: { isPackaged: false } }));
 
@@ -48,7 +48,7 @@ describe('MT-201 shot ingestion', () => {
   it.each(['preparation', 'match'] as const)('records fragmented and consecutive shots during %s', async (stage) => {
     const database = createSqliteDb(':memory:');
     close.push(() => database.close());
-    const sessions = new SqliteSessionRepository(database);
+    const sessions = sqliteSessionRepository(database);
     const observations = new SqliteShotObservationRepository(database);
     const session = Session.create(Discipline.beamRifle10m());
     await sessions.save(session);

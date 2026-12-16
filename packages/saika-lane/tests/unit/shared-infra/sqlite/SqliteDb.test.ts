@@ -6,10 +6,11 @@ import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { SqliteSessionRepository } from '@/main/modules/session/infra/SqliteSessionRepository';
 import { allMigrations } from '@/main/shared-infra/sqlite/migrations';
 import { MigrationRunner } from '@/main/shared-infra/sqlite/migrations/MigrationRunner';
 import { createSqliteDb } from '@/main/shared-infra/sqlite/SqliteDb';
+
+import { sqliteSessionRepository } from '../../../helpers/sessionRepository';
 
 describe('Lane SQLite initialization', () => {
   let directory: string;
@@ -106,14 +107,14 @@ describe('Lane SQLite initialization', () => {
     previous.close();
     const upgraded = track(createSqliteDb(file));
     expect(upgraded.pragma('user_version', { simple: true })).toBe(22);
-    const sessions = new SqliteSessionRepository(upgraded);
+    const sessions = sqliteSessionRepository(upgraded);
     const existing = (await sessions.findById('existing'))!;
     expect(existing.allShots.map((shot) => shot.id)).toEqual(['old-shot']);
     expect(await sessions.readResetEpoch('existing')).toBeNull();
     await sessions.saveReset(existing.reset());
     const epoch = await sessions.readResetEpoch('existing');
     upgraded.close();
-    const restored = new SqliteSessionRepository(track(createSqliteDb(file)));
+    const restored = sqliteSessionRepository(track(createSqliteDb(file)));
     expect(await restored.readResetEpoch('existing')).toBe(epoch);
     expect(epoch).toEqual(expect.any(String));
     expect((await restored.findById('existing'))?.allShots).toEqual([]);

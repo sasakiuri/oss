@@ -30,7 +30,6 @@ import { Score } from '@/main/modules/session/domain/Score';
 import type { ScoreDiscrepancyDetector } from '@/main/modules/session/domain/ScoreDiscrepancyDetector';
 import { Session } from '@/main/modules/session/domain/Session';
 import { ScoreCalculationServiceImpl } from '@/main/modules/session/infra/ScoreCalculationServiceImpl';
-import { SqliteSessionRepository } from '@/main/modules/session/infra/SqliteSessionRepository';
 import { CommandBus } from '@/main/shared-infra/cqrs/CommandBus';
 import { TypedEventBus, type IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { createSqliteDb } from '@/main/shared-infra/sqlite/SqliteDb';
@@ -38,6 +37,7 @@ import { createSqliteDb } from '@/main/shared-infra/sqlite/SqliteDb';
 import { athleteCompetition, selectAthlete } from '../../../helpers/athleteCompetition';
 import { createIdleShotRoutingReaders, createMockShotObservationRepository } from '../../../helpers/mockDependencies';
 import { projectVistaTargetMode } from '../../../helpers/projectVistaTargetMode';
+import { sqliteSessionRepository } from '../../../helpers/sessionRepository';
 
 vi.mock('@/main/shared-infra/logging/createLogger', () => ({
   getLogger: () => ({ error: vi.fn(), debug: vi.fn(), warn: vi.fn(), info: vi.fn() }),
@@ -61,7 +61,7 @@ afterEach(() => {
 async function lane(id: string, withShots: boolean, type: CompetitionTypeDefinition = AR60) {
   const db = createSqliteDb(':memory:');
   databases.push(db);
-  const sessions = new SqliteSessionRepository(db);
+  const sessions = sqliteSessionRepository(db);
   let session = Session.create(Discipline.fromValue(type.discipline)).resumeMode(Mode.match());
   if (withShots)
     session = session.recordShot(null, new Score(100), new Date(), new Score(100), false, undefined, {
