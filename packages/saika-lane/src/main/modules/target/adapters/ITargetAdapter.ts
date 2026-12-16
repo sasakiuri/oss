@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: MIT
-import type { Shot } from '@/main/modules/session/domain/Shot';
-import type { AdapterContext } from '@/main/modules/target/domain/AdapterContext';
+import type { AdapterContext, DecodedShot } from '@/main/modules/target/domain/AdapterContext';
 import type { RawData } from '@/main/modules/target/domain/RawData';
 
-/** Converts a target record to a shot using the supplied session context. */
+/** Decodes one whole target record, which its protocol session delimited. */
 export interface ITargetAdapter {
   /**
-   * @throws DATA_CONVERSION_ERROR when parsing fails.
+   * @throws DATA_CONVERSION_ERROR when parsing fails or the record does not suit the session's discipline.
    * @throws VALIDATION_ERROR when shot values are invalid.
    */
-  convert(rawData: RawData, context: AdapterContext): Shot;
+  convert(rawData: RawData, context: AdapterContext): DecodedShot;
 }

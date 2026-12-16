@@ -5,11 +5,10 @@ import { Discipline } from '@/main/modules/session/domain/Discipline';
 import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
 import { Mode } from '@/main/modules/session/domain/Mode';
 import { Score } from '@/main/modules/session/domain/Score';
-import { Shot } from '@/main/modules/session/domain/Shot';
 import { BPT216Adapter } from '@/main/modules/target/adapters/BPT216Adapter';
 import type { ITargetAdapter } from '@/main/modules/target/adapters/ITargetAdapter';
 import { MT201Adapter } from '@/main/modules/target/adapters/MT201Adapter';
-import type { AdapterContext } from '@/main/modules/target/domain/AdapterContext';
+import type { AdapterContext, DecodedShot } from '@/main/modules/target/domain/AdapterContext';
 import type { RawData } from '@/main/modules/target/domain/RawData';
 import { TargetManufacturer } from '@/main/modules/target/domain/TargetManufacturer';
 import { AdapterRegistry } from '@/main/modules/target/infra/AdapterRegistry';
@@ -26,29 +25,20 @@ vi.mock('@/main/shared-infra/logging/createLogger', () => ({
 }));
 
 const defaultContext = (): AdapterContext => ({
-  shotNumber: 1,
   discipline: Discipline.airRifle10m(),
   mode: Mode.sighting(),
 });
 
 /**
  * Mock adapter (for testing)
- * Always returns a Shot with fixed values
+ * Always returns a record with fixed values
  */
 class MockAdapter implements ITargetAdapter {
   private callCount = 0;
 
-  convert(rawData: RawData, _context: AdapterContext): Shot {
+  convert(_rawData: RawData, _context: AdapterContext): DecodedShot {
     this.callCount++;
-    return Shot.create({
-      impactPoint: new ImpactPoint(1.0, 2.0),
-      score: new Score(100),
-      mode: Mode.sighting(),
-      timestamp: rawData.timestamp,
-      shotNumber: this.callCount,
-      seriesNumber: 0,
-      innerTen: false,
-    });
+    return { impactPoint: new ImpactPoint(1.0, 2.0), score: new Score(100), mode: Mode.sighting() };
   }
 
   getCallCount(): number {
@@ -200,10 +190,9 @@ describe('DataConversionService', () => {
         manufacturer: TargetManufacturer.kohto(),
       };
 
-      const shotMT201 = service.convertByDeviceId(rawDataMT201, 'MT201', { ...defaultContext(), shotNumber: 1 });
+      const shotMT201 = service.convertByDeviceId(rawDataMT201, 'MT201', defaultContext());
       const shotBP216 = service.convertByDeviceId(rawDataBP216, 'BP216', {
         ...defaultContext(),
-        shotNumber: 2,
         discipline: Discipline.beamPistol10m(),
       });
 

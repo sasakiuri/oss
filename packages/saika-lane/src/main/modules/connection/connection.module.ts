@@ -64,7 +64,7 @@ export const connectionModule = defineModule({
 
     // Subscribe before the asynchronous bootstrap so a live event cannot be
     // missed or overwritten by an older persisted snapshot.
-    sessionContextCache.subscribeEvents(() => usbManager.resetShotCounter());
+    sessionContextCache.subscribeEvents();
 
     const modeSync = new TargetModeSynchronizer({
       sessionContext: sessionContextCache,

@@ -61,7 +61,7 @@ describe('USBDataPipeline', () => {
       pipeline.setOnShotDetected(() => callOrder.push('callback'));
       mockConversionService.convert.mockImplementation(() => {
         callOrder.push('convert');
-        return { impactPoint: null, score: Score.miss(), timestamp: new Date(), mode: Mode.sighting() };
+        return { impactPoint: null, score: Score.miss(), mode: Mode.sighting() };
       });
       emitter.on('data', () => callOrder.push('data'));
 
@@ -74,7 +74,6 @@ describe('USBDataPipeline', () => {
       mockConversionService.convert.mockReturnValue({
         impactPoint: null,
         score: Score.miss(),
-        timestamp: new Date(),
         mode: Mode.sighting(),
       });
 
@@ -87,7 +86,6 @@ describe('USBDataPipeline', () => {
       mockConversionService.convert.mockReturnValue({
         impactPoint: new ImpactPoint(5.5, 3.2),
         score: new Score(98),
-        timestamp: new Date('2026-01-01T00:00:00Z'),
         mode: Mode.match(),
       });
 
@@ -105,7 +103,6 @@ describe('USBDataPipeline', () => {
       mockConversionService.convert.mockReturnValue({
         impactPoint: new ImpactPoint(1.0, 2.0),
         score: new Score(100),
-        timestamp: receivedAt,
         mode: Mode.match(),
       });
 
@@ -113,7 +110,7 @@ describe('USBDataPipeline', () => {
 
       expect(mockConversionService.convert).toHaveBeenCalledWith(
         { raw: frame, timestamp: receivedAt, manufacturer: config.manufacturer },
-        expect.objectContaining({ shotNumber: 1 }),
+        expect.objectContaining({ discipline: expect.any(Discipline), mode: expect.any(Mode) }),
       );
       expect(mockConversionService.convertByDeviceId).not.toHaveBeenCalled();
     });
@@ -126,7 +123,6 @@ describe('USBDataPipeline', () => {
       mockConversionService.convertByDeviceId.mockReturnValue({
         impactPoint: new ImpactPoint(1.0, 2.0),
         score: new Score(100),
-        timestamp: new Date(),
         mode: Mode.match(),
       });
 
@@ -136,7 +132,6 @@ describe('USBDataPipeline', () => {
         expect.objectContaining({ raw: frame }),
         'MT201',
         expect.objectContaining({
-          shotNumber: expect.any(Number),
           discipline: expect.anything(),
           mode: expect.anything(),
         }),
@@ -148,7 +143,6 @@ describe('USBDataPipeline', () => {
       mockConversionService.convert.mockReturnValue({
         impactPoint: null,
         score: Score.miss(),
-        timestamp: new Date(),
         mode: Mode.sighting(),
       });
 
@@ -176,13 +170,11 @@ describe('USBDataPipeline', () => {
         .mockReturnValueOnce({
           impactPoint: new ImpactPoint(1.0, 1.0),
           score: new Score(100),
-          timestamp: new Date(),
           mode: Mode.match(),
         })
         .mockReturnValueOnce({
           impactPoint: new ImpactPoint(2.0, 2.0),
           score: new Score(90),
-          timestamp: new Date(),
           mode: Mode.match(),
         });
 
@@ -249,7 +241,6 @@ describe('USBDataPipeline', () => {
       mockConversionService.convertByDeviceId.mockReturnValue({
         impactPoint: new ImpactPoint(3, 4),
         score: new Score(90),
-        timestamp: receivedAt,
         mode: Mode.sighting(),
       });
 
@@ -262,7 +253,7 @@ describe('USBDataPipeline', () => {
           manufacturer: redDotConfig.manufacturer,
         }),
         'DISAG_KT_RDT_ZIE_1_RIFLE',
-        expect.objectContaining({ shotNumber: 1 }),
+        expect.objectContaining({ discipline: expect.any(Discipline), mode: expect.any(Mode) }),
       );
       expect(mockConversionService.convert).not.toHaveBeenCalled();
     });
@@ -276,7 +267,6 @@ describe('USBDataPipeline', () => {
       mockConversionService.convertByDeviceId.mockReturnValue({
         impactPoint: new ImpactPoint(3, 4),
         score: new Score(103),
-        timestamp: receivedAt,
         mode: Mode.match(),
       });
 
@@ -297,7 +287,6 @@ describe('USBDataPipeline', () => {
       mockConversionService.convertByDeviceId.mockReturnValue({
         impactPoint: new ImpactPoint(3, 4),
         score: new Score(90),
-        timestamp: receivedAt,
         mode: Mode.sighting(),
       });
 
@@ -339,7 +328,6 @@ describe('USBDataPipeline', () => {
       mockConversionService.convertByDeviceId.mockReturnValue({
         impactPoint: new ImpactPoint(1.23, -4.56),
         score: new Score(109),
-        timestamp: receivedAt,
         mode: Mode.match(),
       });
 
@@ -348,11 +336,11 @@ describe('USBDataPipeline', () => {
       expect(mockConversionService.convertByDeviceId).toHaveBeenCalledWith(
         expect.objectContaining({ raw: frame, timestamp: receivedAt, manufacturer: bpt216Config.manufacturer }),
         'BPT216',
-        expect.objectContaining({ shotNumber: 1 }),
+        expect.objectContaining({ discipline: expect.any(Discipline), mode: expect.any(Mode) }),
       );
     });
 
-    it('notifies only after successful conversion and does not consume a shot number on failure', () => {
+    it('notifies only after successful conversion', () => {
       const callOrder: string[] = [];
       const error = vi.fn();
       const receivedAt = new Date('2026-08-14T00:00:00.000Z');
@@ -366,7 +354,6 @@ describe('USBDataPipeline', () => {
         .mockReturnValueOnce({
           impactPoint: new ImpactPoint(1.23, -4.56),
           score: new Score(109),
-          timestamp: receivedAt,
           mode: Mode.match(),
         });
 
@@ -375,7 +362,6 @@ describe('USBDataPipeline', () => {
 
       expect(callOrder).toEqual(['sound', 'data']);
       expect(error).toHaveBeenCalledTimes(1);
-      expect(mockConversionService.convertByDeviceId.mock.calls[1]?.[2]).toMatchObject({ shotNumber: 1 });
     });
 
     it('routes canonical and legacy BPT-216 IDs without device-specific pipeline branches', () => {
@@ -383,7 +369,6 @@ describe('USBDataPipeline', () => {
       mockConversionService.convertByDeviceId.mockReturnValue({
         impactPoint: new ImpactPoint(0, 0),
         score: new Score(109),
-        timestamp: receivedAt,
         mode: Mode.match(),
       });
 
@@ -398,35 +383,6 @@ describe('USBDataPipeline', () => {
     });
   });
 
-  describe('resetCounter()', () => {
-    it('should reset the shot number counter', () => {
-      mockConversionService.convert.mockReturnValue({
-        impactPoint: new ImpactPoint(1.0, 2.0),
-        score: new Score(100),
-        timestamp: new Date(),
-        mode: Mode.match(),
-      });
-
-      // Process 2 shots
-      pipeline.processShotFrame(Buffer.from('shot1'), new Date(), config);
-      pipeline.processShotFrame(Buffer.from('shot2'), new Date(), config);
-
-      // Verify shotNumber incremented to 2
-      const lastContext = mockConversionService.convert.mock.calls[1]![1];
-      expect(lastContext.shotNumber).toBe(2);
-
-      // Reset counter
-      pipeline.resetCounter();
-
-      // Process another shot
-      pipeline.processShotFrame(Buffer.from('shot3'), new Date(), config);
-
-      // Should be 1 again after reset
-      const resetContext = mockConversionService.convert.mock.calls[2]![1];
-      expect(resetContext.shotNumber).toBe(1);
-    });
-  });
-
   describe('setSessionContextProvider()', () => {
     it('should pass the configured provider discipline/mode to the context', () => {
       pipeline.setSessionContextProvider(() => ({
@@ -437,7 +393,6 @@ describe('USBDataPipeline', () => {
       mockConversionService.convert.mockReturnValue({
         impactPoint: new ImpactPoint(1.0, 2.0),
         score: new Score(100),
-        timestamp: new Date(),
         mode: Mode.match(),
       });
 
