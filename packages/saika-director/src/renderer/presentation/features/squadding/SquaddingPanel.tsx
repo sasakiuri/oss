@@ -1,14 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Dices, RefreshCw, ShieldCheck } from 'lucide-react';
 
-import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
-import { squaddingService } from '@/renderer/services';
-import { errorMessage, unwrap, unwrapData } from '@/renderer/services/serviceError';
-import type { SquaddingDrawDto } from '@/shared/ipc/contracts';
-import { useConfirmDialogStore } from '@/renderer/presentation/stores/ui/confirmDialog.store';
 import { Button } from '../shared/common/Button';
 import { mutedLabelClass, smallInputClass } from '@/renderer/presentation/features/shared/common/formClasses';
 import { InlineError } from '../shared/common/InlineError';
+import { useSquadding } from './useSquadding';
 
 interface SquaddingPanelProps {
   eventId: string;
@@ -25,89 +21,19 @@ export function SquaddingPanel({
   firingPointCount,
   onApplied,
 }: SquaddingPanelProps) {
-  const [draws, setDraws] = useState<SquaddingDrawDto[]>([]);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [seed, setSeed] = useState<string>(() => crypto.randomUUID());
   const [firstFiringPoint, setFirstFiringPoint] = useState(1);
   const [statusSectionPolicy, setStatusSectionPolicy] = useState<'OFF' | 'END_OF_RELAY'>('OFF');
   const [officialName, setOfficialName] = useState('');
   const [statement, setStatement] = useState('Range constraints and draw evidence reviewed');
-  const { busy, error, setError, run: perform } = useAsyncAction();
-  const selected = draws.find((draw) => draw.id === selectedId) ?? draws[0] ?? null;
-
-  const load = useCallback(async () => {
-    setError(null);
-    try {
-      const listed = unwrap(await squaddingService.list({ eventId }));
-      setDraws(listed);
-      setSelectedId((current) => current ?? listed[0]?.id ?? null);
-    } catch (caught) {
-      setError(errorMessage(caught));
-    }
-  }, [eventId]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  const run = (operation: () => ReturnType<typeof squaddingService.createDraw>) =>
-    perform(async () => {
-      setSelectedId(unwrapData(await operation(), 'Squadding operation failed').id);
-      await load();
-    });
-
-  const createDraw = () =>
-    run(() =>
-      squaddingService.createDraw({
-        eventId,
-        competitionTypeId,
-        seed: seed.trim(),
-        relayCount,
-        firstFiringPoint,
-        firingPointCount,
-        statusSectionPolicy,
-        createdBy: officialName.trim(),
-      }),
-    );
-
-  const approve = () =>
-    selected &&
-    run(() =>
-      squaddingService.approve({
-        drawId: selected.id,
-        officialName: officialName.trim(),
-        statement: statement.trim(),
-      }),
-    );
-
-  const apply = async () => {
-    if (!selected) return;
-    const confirmed = await useConfirmDialogStore
-      .getState()
-      .openConfirm(
-        `Apply approved draw ${selected.seed}? This replaces all current firing-point assignments for the event.`,
-      );
-    if (!confirmed) return;
-    await run(async () => {
-      const response = await squaddingService.apply({
-        drawId: selected.id,
-        officialName: officialName.trim(),
-        statement: statement.trim(),
-      });
-      if (response.success) await onApplied();
-      return response;
-    });
-  };
-
-  const voidDraw = () =>
-    selected &&
-    run(() =>
-      squaddingService.voidDraw({
-        drawId: selected.id,
-        officialName: officialName.trim(),
-        statement: statement.trim(),
-      }),
-    );
+  const { draws, selected, setSelectedId, busy, error, load, commands } = useSquadding({
+    eventId,
+    competitionTypeId,
+    relayCount,
+    firingPointCount,
+    onApplied,
+  });
+  const draft = { seed, firstFiringPoint, statusSectionPolicy, officialName, statement };
 
   const ready = Boolean(officialName.trim() && statement.trim());
   return (
@@ -172,7 +98,11 @@ export function SquaddingPanel({
         <input className={smallInputClass} value={statement} onChange={(event) => setStatement(event.target.value)} />
       </label>
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" onClick={() => void createDraw()} disabled={busy || !officialName.trim() || !seed.trim()}>
+        <Button
+          size="sm"
+          onClick={() => void commands.createDraw(draft)}
+          disabled={busy || !officialName.trim() || !seed.trim()}
+        >
           <Dices size={13} aria-hidden="true" /> Draw {relayCount} relay(s) × {firingPointCount} points
         </Button>
         {draws.length > 0 && (
@@ -213,19 +143,24 @@ export function SquaddingPanel({
               <Button
                 size="sm"
                 variant="secondary"
-                onClick={() => void approve()}
+                onClick={() => void commands.approve(draft)}
                 disabled={busy || !ready || selected.stale}
               >
                 <ShieldCheck size={13} aria-hidden="true" /> TD approve
               </Button>
             )}
             {selected.approval && !selected.application && !selected.voidEntry && (
-              <Button size="sm" onClick={() => void apply()} disabled={busy || !ready || selected.stale}>
+              <Button size="sm" onClick={() => void commands.apply(draft)} disabled={busy || !ready || selected.stale}>
                 Apply approved draw
               </Button>
             )}
             {!selected.application && !selected.voidEntry && (
-              <Button size="sm" variant="secondary" onClick={() => void voidDraw()} disabled={busy || !ready}>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => void commands.voidDraw(draft)}
+                disabled={busy || !ready}
+              >
                 Void
               </Button>
             )}
