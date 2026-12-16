@@ -6,7 +6,7 @@ import {
 import { mqttTopics } from '@sasakiuri/saika-protocol/topics';
 
 import type { RangeOfficerRequestService, RangeOfficerRequestState } from '@/main/modules/range-officer-request';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
+import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 
 import type { IMqttClientService } from '../domain/IMqttClientService';
 
@@ -14,8 +14,12 @@ import { RetainedSignalPublisher } from './RetainedSignalPublisher';
 
 /** Publishes the Lane-owned assistance signal without mutating competition control. */
 export class RangeOfficerRequestPublisher extends RetainedSignalPublisher {
-  constructor(mqttClient: IMqttClientService, storage: ILocalStorage, service: RangeOfficerRequestService) {
-    super(mqttClient, storage, mqttTopics.laneRangeOfficerRequest, (laneId) =>
+  constructor(
+    mqttClient: IMqttClientService,
+    laneIdentity: Pick<LaneIdentity, 'laneId'>,
+    service: RangeOfficerRequestService,
+  ) {
+    super(mqttClient, laneIdentity, mqttTopics.laneRangeOfficerRequest, (laneId) =>
       RangeOfficerRequestPayloadSchema.parse(toRangeOfficerRequestPayload(laneId, service.getState())),
     );
   }

@@ -3,11 +3,10 @@ import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
 import { TimedTargetStatePayloadSchema } from '@sasakiuri/saika-protocol/TimedTargetState';
 import { mqttTopics } from '@sasakiuri/saika-protocol/topics';
 
-import { readMirroredLaneId } from '@/main/modules/settings/application/MirroredSettings';
+import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import type { ITimedTargetControl, TimedTargetState } from '@/main/modules/timed-target';
 import { toTimedTargetStateDto } from '@/main/modules/timed-target/toTimedTargetStateDto';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 
 import type { IMqttClientService } from '../domain/IMqttClientService';
 
@@ -18,7 +17,7 @@ export class TimedTargetStatePublisher {
   constructor(
     private readonly mqttClient: IMqttClientService,
     eventBus: IEventBus,
-    private readonly storage: ILocalStorage,
+    private readonly laneIdentity: Pick<LaneIdentity, 'laneId'>,
     private readonly control: ITimedTargetControl,
   ) {
     eventBus.on('TimedTargetSequenceChanged', (event) => {
@@ -39,7 +38,7 @@ export class TimedTargetStatePublisher {
   private publish(state: TimedTargetState): Promise<void> {
     return this.enqueue(async () => {
       if (!this.mqttClient.isConnected()) return;
-      const laneId = readMirroredLaneId(this.storage);
+      const laneId = this.laneIdentity.laneId();
       const payload = TimedTargetStatePayloadSchema.parse({
         ...toTimedTargetStateDto(state),
         schemaVersion: 1,

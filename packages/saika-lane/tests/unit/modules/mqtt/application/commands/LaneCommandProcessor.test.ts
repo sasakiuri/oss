@@ -41,7 +41,7 @@ function setup(policy = new CommandAuthorizationPolicy(), isReady = () => true) 
     mqttClient: mqtt,
     idempotencyGuard: guard,
     commandAuthorization: policy,
-    getLaneId: () => 'lane',
+    laneIdentity: { laneId: () => 'lane' },
     isReady,
     latches: {
       safetyStop: {

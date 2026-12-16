@@ -4,11 +4,10 @@ import type { ShotObservationEvidencePayload } from '@sasakiuri/saika-protocol/S
 import { mqttTopics } from '@sasakiuri/saika-protocol/topics';
 
 import { OutboxDrainer } from '@/main/modules/mqtt/application/OutboxDrainer';
-import { readMirroredLaneId } from '@/main/modules/settings/application/MirroredSettings';
+import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import type { IShotObservationEvidenceOutbox } from '@/main/modules/shot-observation/domain/IShotObservationEvidenceOutbox';
 import type { ShotObservationEvidence } from '@/main/modules/shot-observation/domain/ShotObservationEvidence';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 
 import type { IMqttClientService } from '../domain/IMqttClientService';
 
@@ -19,7 +18,7 @@ export class ShotObservationEvidencePublisher {
   constructor(
     mqttClient: IMqttClientService,
     eventBus: IEventBus,
-    private readonly storage: ILocalStorage,
+    private readonly laneIdentity: Pick<LaneIdentity, 'laneId'>,
     outbox: IShotObservationEvidenceOutbox,
   ) {
     eventBus.on('ShotObservationRouted', () => this.requestDrain());
@@ -36,7 +35,7 @@ export class ShotObservationEvidencePublisher {
   }
 
   private toMessage(evidence: ShotObservationEvidence): { topic: string; payload: string } {
-    const laneId = readMirroredLaneId(this.storage);
+    const laneId = this.laneIdentity.laneId();
     const competition = evidence.competition;
     const topic = competition
       ? mqttTopics.competitionShotObservation(competition.competitionId, laneId)

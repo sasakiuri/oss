@@ -10,11 +10,11 @@ import type { ISessionRepository } from '@/main/modules/session/domain/ISessionR
 import { Mode } from '@/main/modules/session/domain/Mode';
 import { Score } from '@/main/modules/session/domain/Score';
 import { Shot } from '@/main/modules/session/domain/Shot';
+import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import type { ShotRecordedEvent } from '@/main/shared-infra/events/coreEvents';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 
-import { createMockEventBus, createMockMqttClient, createMockStorage } from '../../../../helpers/mockDependencies';
+import { createMockEventBus, createMockMqttClient } from '../../../../helpers/mockDependencies';
 
 // ── mock logger ────────────────────────────────────────────────
 const mockLogger = { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() };
@@ -75,7 +75,7 @@ function createSightingShot(): Shot {
 describe('CompetitionShotPublisher', () => {
   let mqttClient: IMqttClientService;
   let eventBus: IEventBus;
-  let storage: ILocalStorage;
+  let laneIdentity: Pick<LaneIdentity, 'laneId'>;
   let competitionRepository: ICompetitionRepository;
   let sessionRepository: ISessionRepository;
   let ownedElsewhere: Set<string>;
@@ -84,7 +84,7 @@ describe('CompetitionShotPublisher', () => {
     vi.clearAllMocks();
     mqttClient = createMockMqttClient();
     eventBus = createMockEventBus();
-    storage = createMockStorage({ 'mqtt.laneId': 'lane-uuid' });
+    laneIdentity = { laneId: () => 'lane-uuid' };
     competitionRepository = {
       save: vi.fn(),
       findById: vi.fn(),
@@ -105,8 +105,13 @@ describe('CompetitionShotPublisher', () => {
       findActive: vi.fn().mockResolvedValue(null),
     };
     ownedElsewhere = new Set();
-    new CompetitionShotPublisher(mqttClient, eventBus, storage, competitionRepository, sessionRepository, (shotId) =>
-      ownedElsewhere.has(shotId),
+    new CompetitionShotPublisher(
+      mqttClient,
+      eventBus,
+      laneIdentity,
+      competitionRepository,
+      sessionRepository,
+      (shotId) => ownedElsewhere.has(shotId),
     );
   });
 

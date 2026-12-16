@@ -5,7 +5,6 @@ import { TimedTargetStatePublisher } from '@/main/modules/mqtt/application/Timed
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import type { ITimedTargetControl, TimedTargetState } from '@/main/modules/timed-target';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 
 const laneId = '11111111-1111-4111-8111-111111111111';
 const competitionId = '22222222-2222-4222-8222-222222222222';
@@ -47,12 +46,7 @@ describe('TimedTargetStatePublisher', () => {
       enforcementMode: 'REQUIRED',
       getState: vi.fn().mockReturnValue(state()),
     } as unknown as ITimedTargetControl;
-    const publisher = new TimedTargetStatePublisher(
-      mqtt,
-      eventBus,
-      { get: vi.fn().mockReturnValue(laneId) } as unknown as ILocalStorage,
-      control,
-    );
+    const publisher = new TimedTargetStatePublisher(mqtt, eventBus, { laneId: () => laneId }, control);
 
     await publisher.publishCurrentState(competitionId);
 
@@ -81,7 +75,7 @@ describe('TimedTargetStatePublisher', () => {
     const publisher = new TimedTargetStatePublisher(
       mqtt,
       { on: vi.fn() } as unknown as IEventBus,
-      { get: vi.fn().mockReturnValue(laneId) } as unknown as ILocalStorage,
+      { laneId: () => laneId },
       {
         enforcementMode: 'ADVISORY',
         getState: vi.fn().mockReturnValue(state()),

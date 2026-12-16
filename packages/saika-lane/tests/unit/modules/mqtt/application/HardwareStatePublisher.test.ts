@@ -3,12 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { HardwareStatePublisher } from '@/main/modules/mqtt/application/HardwareStatePublisher';
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
+import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import { TargetManufacturer } from '@/main/modules/target/domain/TargetManufacturer';
 import type { ConnectionEstablishedEvent, ConnectionLostEvent } from '@/main/shared-infra/events/coreEvents';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 
-import { createMockEventBus, createMockMqttClient, createMockStorage } from '../../../../helpers/mockDependencies';
+import { createMockEventBus, createMockMqttClient } from '../../../../helpers/mockDependencies';
 
 // ── mock logger ────────────────────────────────────────────────
 const mockLogger = { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() };
@@ -19,15 +19,15 @@ vi.mock('@/main/shared-infra/logging/createLogger', () => ({
 describe('HardwareStatePublisher', () => {
   let mqttClient: IMqttClientService;
   let eventBus: IEventBus;
-  let storage: ILocalStorage;
+  let laneIdentity: Pick<LaneIdentity, 'laneId' | 'laneAlias'>;
   let publisher: HardwareStatePublisher;
 
   beforeEach(() => {
     vi.useFakeTimers();
     mqttClient = createMockMqttClient();
     eventBus = createMockEventBus();
-    storage = createMockStorage({ 'mqtt.laneId': 'test-lane-uuid', 'mqtt.settings': { laneAlias: 'Lane 1' } });
-    publisher = new HardwareStatePublisher(mqttClient, eventBus, storage, '1.0.0');
+    laneIdentity = { laneId: vi.fn(() => 'test-lane-uuid'), laneAlias: vi.fn(() => 'Lane 1') };
+    publisher = new HardwareStatePublisher(mqttClient, eventBus, laneIdentity, '1.0.0');
   });
 
   afterEach(() => {
@@ -42,7 +42,7 @@ describe('HardwareStatePublisher', () => {
 
   it('reports effective timing settings again on each heartbeat and keeps the will offline', () => {
     let mode: 'BOUNDED' | 'TIMESTAMP' = 'BOUNDED';
-    publisher = new HardwareStatePublisher(mqttClient, eventBus, storage, '1.0.0', () => ({
+    publisher = new HardwareStatePublisher(mqttClient, eventBus, laneIdentity, '1.0.0', () => ({
       competitionProtocolVersions: [1],
       rulePacks: [],
       timedTargetPolicy: {
@@ -144,7 +144,7 @@ describe('HardwareStatePublisher', () => {
   });
 
   it('advertises exact Rule Pack support when a capability catalog is supplied', () => {
-    const capablePublisher = new HardwareStatePublisher(mqttClient, eventBus, storage, '1.0.0', {
+    const capablePublisher = new HardwareStatePublisher(mqttClient, eventBus, laneIdentity, '1.0.0', {
       competitionProtocolVersions: [1],
       rulePacks: [
         {
@@ -278,10 +278,7 @@ describe('HardwareStatePublisher', () => {
     const LANE_ID = '550e8400-e29b-41d4-a716-446655440000';
 
     beforeEach(() => {
-      storage.delete('mqtt.laneId');
-      vi.mocked(storage.get).mockImplementation(<T>(key: string) =>
-        key === 'mqtt.laneId' ? (undefined as T) : ({ laneAlias: 'Lane 1' } as T),
-      );
+      vi.mocked(laneIdentity.laneId).mockReturnValue('');
     });
 
     it('publishes no hardware state, heartbeat or offline state', async () => {
@@ -308,9 +305,7 @@ describe('HardwareStatePublisher', () => {
       vi.advanceTimersByTime(1000);
       expect(mqttClient.publish).not.toHaveBeenCalled();
 
-      vi.mocked(storage.get).mockImplementation(<T>(key: string) =>
-        key === 'mqtt.laneId' ? (LANE_ID as T) : ({ laneAlias: 'Lane 1' } as T),
-      );
+      vi.mocked(laneIdentity.laneId).mockReturnValue(LANE_ID);
       vi.advanceTimersByTime(1000);
 
       expect(mqttClient.publish).toHaveBeenCalledExactlyOnceWith(

@@ -15,7 +15,7 @@ type ReportDeps =
   | 'ipcRouter'
   | 'sessionRepository'
   | 'competitionRepository'
-  | 'storage'
+  | 'laneIdentity'
   | 'printWindowService';
 
 export const reportModule: ModuleDefinition<ReportDeps> = {
@@ -26,11 +26,19 @@ export const reportModule: ModuleDefinition<ReportDeps> = {
     'ipcRouter',
     'sessionRepository',
     'competitionRepository',
-    'storage',
+    'laneIdentity',
     'printWindowService',
   ] as const,
-  register({ queryBus, commandBus, ipcRouter, sessionRepository, competitionRepository, storage, printWindowService }) {
-    queryBus.register(GetScoreSheetToken, createGetScoreSheetHandler(sessionRepository, storage));
+  register({
+    queryBus,
+    commandBus,
+    ipcRouter,
+    sessionRepository,
+    competitionRepository,
+    laneIdentity,
+    printWindowService,
+  }) {
+    queryBus.register(GetScoreSheetToken, createGetScoreSheetHandler(sessionRepository, laneIdentity));
     commandBus.register(
       OpenPrintWindowToken,
       createOpenPrintWindowHandler(printWindowService, sessionRepository, competitionRepository),

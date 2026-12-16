@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { GetScoreSheetToken, OpenPrintWindowToken } from '@/main/composition/tokens';
 import { reportModule } from '@/main/modules/report/report.module';
+import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import { reportContract } from '@/shared/ipc/contracts';
 
 import {
@@ -12,7 +13,6 @@ import {
   createMockPrintWindowService,
   createMockQueryBus,
   createMockSessionRepository,
-  createMockStorage,
 } from '../../../helpers/mockDependencies';
 
 describe('report.module', () => {
@@ -21,7 +21,7 @@ describe('report.module', () => {
   let ipcRouter: ReturnType<typeof createMockIpcRouter>;
   let sessionRepository: ReturnType<typeof createMockSessionRepository>;
   let competitionRepository: ReturnType<typeof createMockCompetitionRepository>;
-  let storage: ReturnType<typeof createMockStorage>;
+  let laneIdentity: LaneIdentity;
   let printWindowService: ReturnType<typeof createMockPrintWindowService>;
 
   beforeEach(() => {
@@ -30,7 +30,7 @@ describe('report.module', () => {
     ipcRouter = createMockIpcRouter();
     sessionRepository = createMockSessionRepository();
     competitionRepository = createMockCompetitionRepository();
-    storage = createMockStorage();
+    laneIdentity = { laneId: () => '', laneAlias: () => undefined, laneNumber: () => undefined };
     printWindowService = createMockPrintWindowService();
   });
 
@@ -46,7 +46,7 @@ describe('report.module', () => {
         'ipcRouter',
         'sessionRepository',
         'competitionRepository',
-        'storage',
+        'laneIdentity',
         'printWindowService',
       ]);
     });
@@ -60,7 +60,7 @@ describe('report.module', () => {
         ipcRouter,
         sessionRepository,
         competitionRepository,
-        storage,
+        laneIdentity,
         printWindowService,
       });
     }

@@ -86,6 +86,7 @@ function fixture() {
     },
   } as unknown as ILocalStorage;
   const competitions = new CompetitionRepositoryImpl(storage);
+  const lane: { alias?: string; number?: number } = {};
   const sessions = createMockSessionRepository();
   const sessionMap = new Map<string, Session>();
   const epochs = new Map<string, string>();
@@ -109,7 +110,7 @@ function fixture() {
       name: 'Lane 1',
     },
     directory,
-    storage,
+    laneIdentity: { laneAlias: () => lane.alias, laneNumber: () => lane.number },
     competitions,
     catalog: competitions,
     sessions,
@@ -121,6 +122,8 @@ function fixture() {
   };
   return {
     options,
+    storage,
+    lane,
     competitions,
     sessions: sessionMap,
     shotContexts,
@@ -135,18 +138,18 @@ const shot = (session: Session) =>
 
 describe('Lane spectator source', () => {
   it('refreshes only the changed competition and retains unrelated catalog errors', async () => {
-    const { source, options, competitions, sessions } = fixture();
+    const { source, options, competitions, sessions, storage } = fixture();
     for (const id of ['live', 'history', 'invalid']) {
       const session = Session.create(Discipline.beamRifle10m());
       sessions.set(session.id, session);
       await competitions.save(CompetitionState.create(id, session.id, BR60S.config));
     }
-    options.storage.set('competition:invalid', { currentStageIndex: 99 });
+    storage.set('competition:invalid', { currentStageIndex: 99 });
     await source.refresh();
     const invalid = source.catalog().subjects.find((subject) => subject.id === 'invalid');
     expect(invalid?.availability).toBe('unsupported');
     vi.mocked(options.sessions.findById).mockClear();
-    const all = vi.spyOn(options.storage, 'getAll');
+    const all = vi.spyOn(storage, 'getAll');
     const active = (await competitions.findById('live'))!;
     sessions.set(active.sessionId, shot(sessions.get(active.sessionId)!));
 
@@ -217,7 +220,7 @@ describe('Lane spectator source', () => {
   it.each(['competition', 'repository', 'evidence', 'stage-position', 'series-position'])(
     'isolates invalid %s data, preserves the affected archive, and recovers after repair',
     async (invalid) => {
-      const { options, competitions, sessions, shotContexts } = fixture();
+      const { options, competitions, sessions, shotContexts, storage } = fixture();
       let invalidEvidence = false;
       const sourceOptions = {
         ...options,
@@ -245,9 +248,9 @@ describe('Lane spectator source', () => {
       const affected = await read(source, affectedId);
       const file = join(options.directory, `${Buffer.from(affectedId).toString('hex')}.json`);
       const saved = readFileSync(file, 'utf8');
-      const stored = options.storage.get<Record<string, unknown>>('competition:affected')!;
-      if (invalid === 'competition') options.storage.set('competition:affected', { ...stored, currentStageIndex: 99 });
-      if (invalid === 'repository') options.storage.set('competition:affected', { ...stored, timerTotal: -1 });
+      const stored = storage.get<Record<string, unknown>>('competition:affected')!;
+      if (invalid === 'competition') storage.set('competition:affected', { ...stored, currentStageIndex: 99 });
+      if (invalid === 'repository') storage.set('competition:affected', { ...stored, timerTotal: -1 });
       invalidEvidence = invalid === 'evidence';
       sessions.set(healthySession.id, shot(healthySession));
       sessions.set(affectedSession.id, shot(sessions.get(affectedSession.id)!));
@@ -270,7 +273,7 @@ describe('Lane spectator source', () => {
       expect(readFileSync(file, 'utf8')).toBe(saved);
       expect((await read(restored, 'affected')).participants).toEqual(originalRun.participants);
 
-      options.storage.set('competition:affected', stored);
+      storage.set('competition:affected', stored);
       invalidEvidence = false;
       shotContexts.delete(affectedShotId);
       const repaired = await read(restored, affectedId);
@@ -629,15 +632,15 @@ describe('Lane spectator source', () => {
   it.each(['alias', 'number'])(
     'retains completed labels after a Lane %s change and restart while refreshing history and scores',
     async (setting) => {
-      const { source, options, competitions, sessions } = fixture();
+      const { source, options, competitions, sessions, lane } = fixture();
       const session = shot(Session.create(Discipline.airRifle10m()));
       sessions.set(session.id, session);
       await competitions.save(CompetitionState.create('completed-labels', session.id, AR60.config).finish());
       const original = await read(source, 'completed-labels');
       const file = join(options.directory, `${Buffer.from(original.subjectId).toString('hex')}.json`);
       const saved = readFileSync(file, 'utf8');
-      if (setting === 'alias') options.storage.set('mqtt.settings', { laneAlias: 'New lane' });
-      else options.storage.set('userPreferences', { laneNumber: 2 });
+      if (setting === 'alias') lane.alias = 'New lane';
+      else lane.number = 2;
 
       // A name-only settings change must not attempt another durable write.
       archiveWrites.failing.add(file);
@@ -678,12 +681,12 @@ describe('Lane spectator source', () => {
   it.each(['reset', 'new-competition'])(
     'uses current Lane settings for a %s without renaming the completed subject',
     async (change) => {
-      const { source, options, competitions, sessions } = fixture();
+      const { source, options, competitions, sessions, lane } = fixture();
       const session = shot(Session.create(Discipline.airRifle10m()));
       sessions.set(session.id, session);
       await competitions.save(CompetitionState.create('completed-subject', session.id, AR60.config).finish());
       const original = await read(source, 'completed-subject');
-      options.storage.set('mqtt.settings', { laneAlias: 'New lane' });
+      lane.alias = 'New lane';
       if (change === 'reset') await options.sessions.saveReset(session.reset());
       else {
         const nextSession = Session.create(session.discipline);
@@ -697,7 +700,7 @@ describe('Lane spectator source', () => {
       expect(next.label).toContain('New lane');
       expect(next.participants[0]?.laneName).toBe('New lane');
       if (change === 'new-competition') {
-        options.storage.set('mqtt.settings', { laneAlias: 'Renamed active lane' });
+        lane.alias = 'Renamed active lane';
       }
       const renamed = await read(source, nextId);
       const expectedName = change === 'new-competition' ? 'Renamed active lane' : 'New lane';
@@ -712,7 +715,7 @@ describe('Lane spectator source', () => {
   it.each([false, true])(
     'keeps a competition and its sighting history through the first stage transition after upgrade, captured=%s',
     async (captured) => {
-      const { source, competitions, sessions, options, shotContexts } = fixture();
+      const { source, competitions, sessions, options, shotContexts, storage } = fixture();
       const sighting = Session.create(Discipline.fromValue(BR60S.discipline)).recordShot(
         null,
         new Score(0),
@@ -723,7 +726,7 @@ describe('Lane spectator source', () => {
       const competition = CompetitionState.create('upgraded', sighting.id, BR60S.config).startStage().endStage();
       await competitions.save(competition);
       // Earlier versions saved the current session without the Vista history key.
-      options.storage.delete('vista-session-links:upgraded');
+      storage.delete('vista-session-links:upgraded');
       const previous = captured ? await read(source, competition.id) : null;
 
       const events = new TypedEventBus();
@@ -741,7 +744,7 @@ describe('Lane spectator source', () => {
       expect(snapshot.participants[0]?.shots.map((entry) => entry.id)).toEqual([sighting.allShots[0]!.id]);
       const expectedGeneration = expect.any(String);
       expect(snapshot.generation).toEqual(previous?.generation ?? expectedGeneration);
-      expect(options.storage.get('vista-session-links:upgraded')).toEqual([
+      expect(storage.get('vista-session-links:upgraded')).toEqual([
         { sessionId: sighting.id, stage: 0 },
         { sessionId: match.sessionId, stage: 1 },
       ]);
@@ -1044,12 +1047,12 @@ describe('Lane spectator source', () => {
 
   it('withholds a running timer after a new competition implicitly finishes the selected subject', async () => {
     vi.useFakeTimers();
-    const { options, competitions, sessions } = fixture();
+    const { options, competitions, sessions, storage } = fixture();
     const session = Session.create(Discipline.fromValue(BR60S.discipline), BR60S.config.acc);
     sessions.set(session.id, session);
     vi.mocked(options.sessions.findActive).mockResolvedValue(session);
     const events = new TypedEventBus();
-    const timer = new LaneTimerService(competitions, events, options.storage);
+    const timer = new LaneTimerService(competitions, events, storage);
     events.on('PhaseChanged', createPhaseChangedHandler({ competitionRepository: competitions, timerService: timer }));
     const source = new LaneVistaSource({ ...options, timer });
     try {

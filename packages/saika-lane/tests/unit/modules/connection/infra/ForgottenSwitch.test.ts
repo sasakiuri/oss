@@ -109,12 +109,13 @@ async function setup(type = R3P60) {
   const publish = vi.fn().mockResolvedValue(undefined);
   const mqtt = { isConnected: () => true, publish } as unknown as IMqttClientService;
   const storage = createMockStorage();
-  storage.set('mqtt.laneId', randomUUID());
-  new CompetitionShotPublisher(mqtt, events, storage, competitions, sessions, () => false);
+  const laneId = randomUUID();
+  const laneIdentity = { laneId: () => laneId };
+  new CompetitionShotPublisher(mqtt, events, laneIdentity, competitions, sessions, () => false);
   new LaneScorePublisher(
     mqtt,
     events,
-    storage,
+    laneIdentity,
     competitions,
     sessions,
     new LaneAssignments(new StoredLaneAssignment(storage), async () => null),

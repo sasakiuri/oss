@@ -9,28 +9,27 @@ import type { ICompetitionRepository } from '@/main/modules/competition/domain/I
 import type { LaneInterruptionRecord } from '@/main/modules/competition-interruption';
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import { mapToLanePhase } from '@/main/modules/mqtt/domain/PhaseMapper';
-import { readMirroredLaneId } from '@/main/modules/settings/application/MirroredSettings';
+import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
 import { errorMessage } from '@/shared/errors/errorMessage';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 
 export class LaneCompetitionStatePublisher {
   private readonly mqttClient: IMqttClientService;
-  private readonly storage: ILocalStorage;
+  private readonly laneIdentity: Pick<LaneIdentity, 'laneId'>;
   private readonly competitionRepository: ICompetitionRepository;
   private readonly publications = new SerialQueue();
 
   constructor(
     mqttClient: IMqttClientService,
     eventBus: IEventBus,
-    storage: ILocalStorage,
+    laneIdentity: Pick<LaneIdentity, 'laneId'>,
     competitionRepository: ICompetitionRepository,
     private readonly getInterruption: (competitionId: string) => LaneInterruptionRecord | null = () => null,
     private readonly canPublish: () => boolean = () => true,
   ) {
     this.mqttClient = mqttClient;
-    this.storage = storage;
+    this.laneIdentity = laneIdentity;
     this.competitionRepository = competitionRepository;
 
     const publishEventState = (event: { aggregateId: string }): void => {
@@ -64,7 +63,7 @@ export class LaneCompetitionStatePublisher {
       : await this.competitionRepository.findActive();
     if (!competition) return;
 
-    const laneId = readMirroredLaneId(this.storage);
+    const laneId = this.laneIdentity.laneId();
     const currentStage = competition.config.stages[competition.currentStageIndex];
     if (!currentStage) return;
 

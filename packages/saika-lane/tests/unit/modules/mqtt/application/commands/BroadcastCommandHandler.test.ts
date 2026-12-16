@@ -102,7 +102,7 @@ describe('BroadcastCommandHandler', () => {
         mqttClient,
         idempotencyGuard: guard,
         commandAuthorization: new CommandAuthorizationPolicy(),
-        getLaneId: () => LANE_ID,
+        laneIdentity: { laneId: () => LANE_ID },
         isReady: () => startupReady,
         latches: {
           safetyStop: safetyStopControl,
@@ -115,7 +115,7 @@ describe('BroadcastCommandHandler', () => {
       competitionRepository: competitionRepository as ICompetitionRepository,
       competitionStatePublisher,
       scorePublisher,
-      getLaneId: () => LANE_ID,
+      laneIdentity: { laneId: () => LANE_ID },
       safetyStopControl,
       shootOffControl,
       timedTargetControl: {

@@ -10,6 +10,7 @@ import type { ISessionRepository } from '@/main/modules/session/domain/ISessionR
 import { Mode } from '@/main/modules/session/domain/Mode';
 import { Score } from '@/main/modules/session/domain/Score';
 import { Session } from '@/main/modules/session/domain/Session';
+import { mirroredLaneIdentity } from '@/main/modules/settings/application/MirroredSettings';
 import type { LocalStorageAdapter } from '@/main/modules/settings/infra/LocalStorageAdapter';
 import type { QueryHandler } from '@/main/shared-infra/cqrs';
 
@@ -38,7 +39,7 @@ describe('createGetScoreSheetHandler', () => {
       clear: vi.fn(),
     } as unknown as LocalStorageAdapter;
 
-    handler = createGetScoreSheetHandler(mockSessionRepo, mockStorage);
+    handler = createGetScoreSheetHandler(mockSessionRepo, mirroredLaneIdentity(mockStorage));
   });
 
   describe('Normal cases', () => {

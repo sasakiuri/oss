@@ -10,7 +10,6 @@ import type {
 import { CompetitionShootOffShotPublisher } from '@/main/modules/mqtt/application/CompetitionShootOffShotPublisher';
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 
 const competitionId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const runId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -54,10 +53,10 @@ describe('CompetitionShootOffShotPublisher', () => {
     const outbox = {
       findByRound: vi.fn(() => [persisted]),
     } as unknown as ICompetitionShootOffShotOutbox;
-    const storage = { get: vi.fn(() => laneId) } as unknown as ILocalStorage;
+    const laneIdentity = { laneId: () => laneId };
     const eventBus = { on: vi.fn(() => () => undefined) } as unknown as IEventBus;
 
-    new CompetitionShootOffShotPublisher({} as IMqttClientService, eventBus, storage, control, outbox);
+    new CompetitionShootOffShotPublisher({} as IMqttClientService, eventBus, laneIdentity, control, outbox);
 
     expect(outbox.findByRound).toHaveBeenCalledWith(runId, 1, laneId);
     expect(recordShot).toHaveBeenCalledWith(competitionId, shotId, new Date('2026-09-02T03:00:25.000Z'));

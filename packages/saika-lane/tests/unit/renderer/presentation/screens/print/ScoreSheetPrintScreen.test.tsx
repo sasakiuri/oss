@@ -10,7 +10,7 @@ import { Score } from '@/main/modules/session/domain/Score';
 import { Session } from '@/main/modules/session/domain/Session';
 import { ScoreSheetPrintScreen } from '@/renderer/presentation/screens/print/ScoreSheetPrintScreen';
 
-import { createMockSessionRepository, createMockStorage } from '../../../../../helpers/mockDependencies';
+import { createMockSessionRepository } from '../../../../../helpers/mockDependencies';
 
 // ---------- reportService mock ----------
 
@@ -122,7 +122,7 @@ describe('ScoreSheetPrintScreen', () => {
     }
     const sessionRepo = createMockSessionRepository();
     vi.mocked(sessionRepo.findById).mockResolvedValue(session);
-    const getScoreSheet = createGetScoreSheetHandler(sessionRepo, createMockStorage());
+    const getScoreSheet = createGetScoreSheetHandler(sessionRepo, { laneNumber: () => undefined });
     const data = await getScoreSheet({ sessionId: session.id });
     expect(data.allShots).toHaveLength(61);
     expect(data.seriesScores).toEqual([1000, 900, 800, 700, 600, 500, 40]);

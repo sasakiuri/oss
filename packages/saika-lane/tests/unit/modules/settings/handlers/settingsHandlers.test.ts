@@ -107,7 +107,6 @@ function createMockSettingsStore(): IAppSettingsStore {
       };
       return settings;
     }),
-    getLaneId: vi.fn(() => settings.mqtt.laneId),
     getFilePath: vi.fn(() => '/tmp/settings.json'),
   };
 }
