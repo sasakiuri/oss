@@ -1,16 +1,12 @@
 import { Plus, RefreshCw } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 
-import { boardService, protestsService } from '@/renderer/services';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
-import type { ProtestCaseDto } from '@/shared/ipc/contracts';
-
-import { useCaseWorkspace } from '../shared/cases/useCaseWorkspace';
 import { Button } from '../shared/common/Button';
 import { InlineError } from '../shared/common/InlineError';
 
 import { CreateProtestForm } from './CreateProtestForm';
 import { ProtestDetail } from './ProtestDetail';
+import { useProtestCases } from './useProtestCases';
 
 export function ProtestsPanel({ scopeId }: { scopeId: string }) {
   const {
@@ -18,37 +14,15 @@ export function ProtestsPanel({ scopeId }: { scopeId: string }) {
     selectedCaseId,
     selectCase,
     selectedCase: selected,
-    error: loadError,
-    loadCases,
-  } = useCaseWorkspace(scopeId, {
-    load: async (): Promise<readonly ProtestCaseDto[]> =>
-      unwrap(await protestsService.list({ scopeType: 'EVENT', scopeId })),
-    casesOf: (listed) => listed,
-    isDefaultCandidate: () => true,
-    loadFailure: 'Failed to load protest records',
-    mutationFailure: 'Failed to update the protest record',
-  });
+    error,
+    loadCases: load,
+    print,
+    commands,
+  } = useProtestCases(scopeId);
   const [creating, setCreating] = useState(false);
-  // The panel has one alert: a print request replaces the list error until the next reload. `undefined` means no
-  // print request since the last reload.
-  const [printError, setPrintError] = useState<string | null>();
-  const error = printError === undefined ? loadError : printError;
   useEffect(() => {
     setCreating(false);
-    setPrintError(undefined);
   }, [scopeId]);
-  const load = useCallback(async () => {
-    setPrintError(undefined);
-    await loadCases();
-  }, [loadCases]);
-  const print = async (protestId: string) => {
-    setPrintError(null);
-    try {
-      unwrap(await boardService.openProtestPrint({ protestId }));
-    } catch (caught) {
-      setPrintError(errorMessage(caught, 'Failed to open the protest print preview'));
-    }
-  };
 
   return (
     <div className="space-y-4">
@@ -75,9 +49,10 @@ export function ProtestsPanel({ scopeId }: { scopeId: string }) {
           scopeId={scopeId}
           cases={cases}
           onCancel={() => setCreating(false)}
-          onSaved={async (item) => {
+          onCreate={async (payload) => {
+            const created = await commands.create(payload);
             setCreating(false);
-            selectCase(item.id);
+            selectCase(created.id);
             await load();
           }}
         />
@@ -99,7 +74,15 @@ export function ProtestsPanel({ scopeId }: { scopeId: string }) {
             </button>
           ))}
         </aside>
-        {selected && <ProtestDetail key={selected.id} protest={selected} onChanged={load} onPrint={print} />}
+        {selected && (
+          <ProtestDetail
+            key={selected.id}
+            protest={selected}
+            onRecordEntry={commands.recordEntry}
+            onChanged={load}
+            onPrint={print}
+          />
+        )}
       </div>
     </div>
   );
