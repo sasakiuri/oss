@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
+import { useScopedQuery } from '@/renderer/presentation/hooks/useScopedQuery';
 import { protestsService } from '@/renderer/services';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
+import { unwrap } from '@/renderer/services/serviceError';
 import type { ProtestCaseDto } from '@/shared/ipc/contracts';
 
 interface PrintSnapshot {
@@ -17,14 +18,10 @@ interface PrintSnapshot {
  * nothing.
  */
 export function useProtestPrint(protestId: string | undefined) {
-  const [snapshot, setSnapshot] = useState<PrintSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
-  useEffect(() => {
-    let cancelled = false;
-    setSnapshot(null);
-    setError(null);
-    const load = async () => {
+  const query = useScopedQuery<PrintSnapshot>(`${protestId ?? ''}:${revision}`, {
+    fetch: async () => {
       if (!protestId) throw new Error('No protest or appeal was specified');
       const response = await protestsService.getById({ caseId: protestId });
       const protest = unwrap(response);
@@ -42,22 +39,14 @@ export function useProtestPrint(protestId: string | undefined) {
         )
           throw new Error('The original protest does not match this appeal');
       }
-      if (!cancelled) {
-        setSnapshot({ caseId: protestId, protest, parent, loadedAt: new Date().toISOString() });
-      }
-    };
-    void load().catch((caught: unknown) => {
-      if (!cancelled) setError(errorMessage(caught, 'Failed to load the protest record'));
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [protestId, revision]);
+      return { caseId: protestId, protest, parent, loadedAt: new Date().toISOString() };
+    },
+    setError,
+    failure: 'Failed to load the protest record',
+  });
 
-  const refresh = () => {
-    setSnapshot(null);
-    setRevision((value) => value + 1);
-  };
+  // Each refresh is a new visit: the snapshot is cleared until the new one arrives.
+  const refresh = () => setRevision((value) => value + 1);
 
-  return { snapshot, error, refresh };
+  return { snapshot: query.data, error, refresh };
 }
