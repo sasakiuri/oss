@@ -16,6 +16,11 @@ import { CompetitionTypeRegistry, IssfStandardStrategy } from '@/shared/competit
 import { BR60S } from '@/shared/competitionTypes/definitions/BR60S';
 import { manualSigning } from '../../../../../helpers/officialSigning';
 import { eventsOf } from '../../../../../helpers/eventDefinitions';
+import {
+  UnsupportedTeamResultVerificationReadiness,
+  noQualificationScoreOverlays,
+  noResultScoreCorrections,
+} from '../../../../../helpers/resultCollaborators';
 
 function setup(statuses: readonly ParticipantEntryStatus[] = ['COMPETING', 'RPO', 'MQS', 'OOC']) {
   const eventId = EventId.generate();
@@ -62,6 +67,8 @@ function setup(statuses: readonly ParticipantEntryStatus[] = ['COMPETING', 'RPO'
     registry,
     { findByEventId: () => participants },
     { findByEventId: () => overlays },
+    noQualificationScoreOverlays,
+    noResultScoreCorrections,
   );
   const checks: ResultVerificationCheck[] = [];
   const approvals: ResultListApprovalEntry[] = [];
@@ -73,7 +80,9 @@ function setup(statuses: readonly ParticipantEntryStatus[] = ['COMPETING', 'RPO'
       findApprovalEntryById: (id) => approvals.find((entry) => entry.id === id) ?? null,
       findApprovalEntriesByEvent: () => approvals,
     },
-    new ResultVerificationSourceRegistry([new QualificationResultVerificationSource(events, reader)]),
+    new ResultVerificationSourceRegistry([
+      new QualificationResultVerificationSource(events, reader, new UnsupportedTeamResultVerificationReadiness()),
+    ]),
     manualSigning(),
   );
   return {

@@ -8,6 +8,7 @@ import { RevokeScoringDecisionHandler } from '@/main/modules/scoring-decisions/a
 import type { IScoringDecisionRepository } from '@/main/modules/scoring-decisions/domain/IScoringDecisionRepository';
 import type { IScoringDecisionTargetResolver } from '@/main/modules/scoring-decisions/domain/IScoringDecisionTargetResolver';
 import { type ScoringDecision } from '@/main/modules/scoring-decisions/domain/ScoringDecision';
+import { allowAllScoringDecisions } from '../../../../helpers/resultCollaborators';
 
 function createHarness() {
   const result = Result.create({
@@ -49,7 +50,7 @@ function createHarness() {
 describe('scoring decision handlers', () => {
   it('resolves a mutable result ID to a stable event/participant/relay target', async () => {
     const { result, history, decisions, targets } = createHarness();
-    const dto = await new AppendScoringDecisionHandler(decisions, targets).execute({
+    const dto = await new AppendScoringDecisionHandler(decisions, targets, allowAllScoringDecisions).execute({
       resultId: result.id.value,
       resultScope: 'QUALIFICATION',
       type: 'DEDUCTION',
@@ -84,7 +85,7 @@ describe('scoring decision handlers', () => {
       filedSeriesCount: 3,
       seriesShotCounts: [5, 5, 2],
     });
-    const handler = new AppendScoringDecisionHandler(decisions, targets);
+    const handler = new AppendScoringDecisionHandler(decisions, targets, allowAllScoringDecisions);
 
     const dto = await handler.execute({
       resultId: result.id.value,
@@ -119,7 +120,7 @@ describe('scoring decision handlers', () => {
     const { result, history, decisions, targets } = createHarness();
     const filed = (await targets.resolve(result.id.value, 'QUALIFICATION'))!;
     vi.mocked(targets.resolve).mockResolvedValue({ ...filed, seriesShotCounts: [] });
-    const handler = new AppendScoringDecisionHandler(decisions, targets);
+    const handler = new AppendScoringDecisionHandler(decisions, targets, allowAllScoringDecisions);
     const input = {
       resultId: result.id.value,
       resultScope: 'QUALIFICATION',
@@ -146,7 +147,7 @@ describe('scoring decision handlers', () => {
 
   it('revokes by appending a linked audit entry and rejects a second revocation', async () => {
     const { result, history, decisions, targets } = createHarness();
-    const original = await new AppendScoringDecisionHandler(decisions, targets).execute({
+    const original = await new AppendScoringDecisionHandler(decisions, targets, allowAllScoringDecisions).execute({
       resultId: result.id.value,
       resultScope: 'QUALIFICATION',
       type: 'WARNING',

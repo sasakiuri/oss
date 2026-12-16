@@ -79,6 +79,7 @@ function resultsBookSource(db: Database.Database) {
     new SqliteStartListScheduleReader(db),
     new SqliteEventResultRows(db),
     snapshots,
+    [],
   );
 }
 

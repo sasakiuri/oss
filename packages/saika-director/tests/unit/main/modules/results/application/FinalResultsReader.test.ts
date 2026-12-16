@@ -12,6 +12,7 @@ import type { IScoringDecisionRepository } from '@/main/modules/scoring-decision
 import { ScoringDecision } from '@/main/modules/scoring-decisions/domain/ScoringDecision';
 import { BR60S_FINAL } from '@/shared/competitionTypes/definitions/BR60S_FINAL';
 import { eventsOf } from '../../../../../helpers/eventDefinitions';
+import { noResultClassificationOverlays, noResultScoreCorrections } from '../../../../../helpers/resultCollaborators';
 
 describe('FinalResultsReader', () => {
   it('projects Final decisions over variable series without silently changing source placement', async () => {
@@ -246,7 +247,14 @@ describe('FinalResultsReader', () => {
     } as unknown as IFinalPlacementReviewRepository;
 
     const projected = (
-      await new FinalResultsReader(eventsOf(BR60S_FINAL), results, decisions, placementReviews).getByEvent(eventId)
+      await new FinalResultsReader(
+        eventsOf(BR60S_FINAL),
+        results,
+        decisions,
+        placementReviews,
+        noResultClassificationOverlays,
+        noResultScoreCorrections,
+      ).getByEvent(eventId)
     )[0]!;
 
     expect(projected.seriesShotCounts).toEqual([5, 1]);

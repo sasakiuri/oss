@@ -13,6 +13,11 @@ import { CompetitionTypeRegistry, competitionTypeFromRulePack, IssfStandardStrat
 
 import { migratedDatabase, seedChampionship, seedEvent, seedParticipant } from '../../../../../helpers/database';
 import { eventsOf } from '../../../../../helpers/eventDefinitions';
+import {
+  noQualificationScoreOverlays,
+  noResultClassificationOverlays,
+  noResultScoreCorrections,
+} from '../../../../../helpers/resultCollaborators';
 
 const CHAMPIONSHIP_ID = '99999999-9999-4999-8999-999999999999';
 const EVENT_ID = '22222222-2222-4222-8222-222222222222';
@@ -255,6 +260,9 @@ describe('SqliteResultRepository', () => {
           Participant.create(original.participantId, original.eventId, original.playerName, original.affiliation),
         ],
       },
+      noResultClassificationOverlays,
+      noQualificationScoreOverlays,
+      noResultScoreCorrections,
     );
     const projected = (await reader.getByEvent(EVENT_ID))[0]!;
     expect(projected.totalScore).toBe(598);

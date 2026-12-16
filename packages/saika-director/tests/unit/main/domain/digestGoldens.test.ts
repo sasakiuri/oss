@@ -81,6 +81,12 @@ import { championshipSources } from '../../../helpers/championshipSources';
 import { migratedDatabase } from '../../../helpers/database';
 import { manualSigning } from '../../../helpers/officialSigning';
 import { eventsOf } from '../../../helpers/eventDefinitions';
+import {
+  allowAllParticipantEligibility,
+  noQualificationScoreOverlays,
+  noResultClassificationOverlays,
+  noResultScoreCorrections,
+} from '../../../helpers/resultCollaborators';
 
 /** Events of established codes: no profile review applies. */
 const noProfileReview = {
@@ -802,6 +808,7 @@ describe('results books', () => {
       new SqliteStartListScheduleReader(database),
       new SqliteEventResultRows(database),
       snapshots,
+      [],
     );
 
     expect((await source.build(CHAMPIONSHIP_ID, [], [])).sourceHash).toBe(
@@ -826,6 +833,9 @@ describe('result readers', () => {
           Participant.create(result.participantId, result.eventId, result.playerName, result.affiliation),
         ],
       },
+      noResultClassificationOverlays,
+      noQualificationScoreOverlays,
+      noResultScoreCorrections,
     );
 
     const ranked = await reader.getByEvent(EVENT_ID);
@@ -843,6 +853,8 @@ describe('result readers', () => {
       { findByEventId: () => [result] } as unknown as IFinalResultRepository,
       emptyDecisions(),
       { findByEventId: () => [] } as unknown as IFinalPlacementReviewRepository,
+      noResultClassificationOverlays,
+      noResultScoreCorrections,
     );
 
     const snapshot = await reader.getSnapshot(EVENT_ID);
@@ -864,7 +876,11 @@ describe('range planning', () => {
 
   it('pins StartListService sourceHash from createVersion', () => {
     const database = rangeDatabase();
-    const service = new StartListService(new SqliteStartListRepository(database), championshipSources(database));
+    const service = new StartListService(
+      new SqliteStartListRepository(database),
+      championshipSources(database),
+      allowAllParticipantEligibility,
+    );
 
     const version = service.createVersion({
       eventId: EVENT_ID,

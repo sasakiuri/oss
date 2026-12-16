@@ -15,20 +15,17 @@ import type { Result } from '../domain/Result';
 
 import {
   applyQualificationScoreOverlays,
-  noQualificationScoreOverlays,
   type IQualificationScoreOverlaySource,
 } from './QualificationScoreOverlaySource';
-import {
-  noResultClassificationOverlays,
-  type IResultClassificationOverlaySource,
-  type ResultClassificationOverlay,
+import type {
+  IResultClassificationOverlaySource,
+  ResultClassificationOverlay,
 } from './ResultClassificationOverlaySource';
 import { displayResultShots, type IResultDisplayReader, type ResultDisplayProjection } from './ResultDisplayProjection';
 import {
   qualificationCorrectionBasis,
   filedResultUnitIssues,
   FILED_RESULT_UNIT_ISSUE,
-  noResultScoreCorrections,
   type IResultScoreCorrectionSource,
   type ScoreCorrectionProjection,
 } from './ResultScoreCorrectionSource';
@@ -50,9 +47,9 @@ export class QualificationResultsReader implements IQualificationResultsReader, 
     private readonly decisions: IScoringDecisionRepository,
     private readonly competitionTypes: CompetitionTypeRegistry,
     private readonly participants: Pick<IParticipantRepository, 'findByEventId'>,
-    private readonly classificationOverlays: IResultClassificationOverlaySource = noResultClassificationOverlays,
-    private readonly scoreOverlays: IQualificationScoreOverlaySource = noQualificationScoreOverlays,
-    private readonly corrections: IResultScoreCorrectionSource = noResultScoreCorrections,
+    private readonly classificationOverlays: IResultClassificationOverlaySource,
+    private readonly scoreOverlays: IQualificationScoreOverlaySource,
+    private readonly corrections: IResultScoreCorrectionSource,
   ) {}
 
   getProjectionsByEvent(eventId: string) {

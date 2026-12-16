@@ -2,10 +2,9 @@ import type { IEventDefinitionReader } from '@/main/modules/championship';
 import type { IQualificationResultsReader } from '@/main/modules/results';
 import { resultKindOf } from '@/shared/competitionTypes';
 
-import {
-  UnsupportedTeamResultVerificationReadiness,
-  type ITeamResultVerificationReadiness,
-  type TeamResultVerificationKind,
+import type {
+  ITeamResultVerificationReadiness,
+  TeamResultVerificationKind,
 } from '../application/ITeamResultVerificationReadiness';
 import type {
   IResultVerificationSource,
@@ -19,7 +18,7 @@ export class QualificationResultVerificationSource implements IResultVerificatio
   constructor(
     private readonly events: Pick<IEventDefinitionReader, 'get'>,
     private readonly results: IQualificationResultsReader,
-    private readonly teamVerification: ITeamResultVerificationReadiness = new UnsupportedTeamResultVerificationReadiness(),
+    private readonly teamVerification: ITeamResultVerificationReadiness,
   ) {}
 
   load(eventId: string): ResultVerificationSourceSnapshot {
