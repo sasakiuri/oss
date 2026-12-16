@@ -161,3 +161,35 @@ export const IMMEDIATE_SHOT_FEEDBACK_DEVICE_IDS: ReadonlySet<string> = new Set(
     ...(definition.aliases ?? []),
   ]),
 );
+
+/** Manufacturers with a device that offers a serial connection, in definition order. */
+export const CONNECTABLE_MANUFACTURERS: readonly TargetManufacturer[] = [
+  ...new Set(
+    DEVICE_DEFINITIONS.filter((definition) => definition.adapter).map((definition) => definition.manufacturer),
+  ),
+];
+
+/** How the connection settings name each manufacturer. */
+export const TARGET_MANUFACTURER_LABELS: Readonly<Record<TargetManufacturer, string>> = {
+  KOHTO: 'Kohto Electronics',
+  DISAG: 'DISAG RedDot',
+  SIUS: 'SIUS',
+  MEYTON: 'Meyton',
+  CUSTOM: 'Custom',
+};
+
+/**
+ * Whether a saved connection profile can connect in this version: its manufacturer offers a serial connection and
+ * a saved device, if any, is a connectable device of that manufacturer.
+ */
+export function isConnectableProfile(profile: { manufacturer: TargetManufacturer; deviceId?: string }): boolean {
+  if (!CONNECTABLE_MANUFACTURERS.includes(profile.manufacturer)) return false;
+  if (!profile.deviceId) return true;
+  const device = findTargetDeviceDefinition(profile.deviceId);
+  return Boolean(device?.adapter) && device?.manufacturer === profile.manufacturer;
+}
+
+/** A saved SIUS device without a serial connection can have its software inventory reviewed instead. */
+export function requiresInventoryReview(profile: { manufacturer: TargetManufacturer; deviceId?: string }): boolean {
+  return profile.manufacturer === 'SIUS' && Boolean(profile.deviceId) && !isConnectableProfile(profile);
+}

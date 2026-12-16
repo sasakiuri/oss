@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: MIT
 import { describe, expect, it } from 'vitest';
 
-import { DEVICE_DEFINITIONS, IMMEDIATE_SHOT_FEEDBACK_DEVICE_IDS } from '@/shared/target/targetDevices';
+import {
+  CONNECTABLE_MANUFACTURERS,
+  DEVICE_DEFINITIONS,
+  IMMEDIATE_SHOT_FEEDBACK_DEVICE_IDS,
+  isConnectableProfile,
+  requiresInventoryReview,
+} from '@/shared/target/targetDevices';
 
 describe('targetDevices', () => {
   it('keeps the device ids, aliases and manufacturers in their published order', () => {
@@ -44,5 +50,28 @@ describe('targetDevices', () => {
       'DISAG_KT_RDT_ZIE_1_RIFLE',
       'DISAG_KT_RDT_ZIE_1_PISTOL',
     ]);
+  });
+});
+
+describe('connectable profiles', () => {
+  it('offers the manufacturers that have a device with a serial connection', () => {
+    expect(CONNECTABLE_MANUFACTURERS).toEqual(['KOHTO', 'DISAG']);
+  });
+
+  it.each([
+    [{ manufacturer: 'KOHTO', deviceId: '' }, true, false],
+    [{ manufacturer: 'KOHTO', deviceId: 'MT201' }, true, false],
+    [{ manufacturer: 'KOHTO', deviceId: 'BP216' }, true, false],
+    [{ manufacturer: 'DISAG', deviceId: 'DISAG_KT_RDT_ZIE_1_RIFLE' }, true, false],
+    [{ manufacturer: 'DISAG', deviceId: 'DISAG_DEFAULT' }, false, false],
+    [{ manufacturer: 'DISAG', deviceId: 'MT201' }, false, false],
+    [{ manufacturer: 'KOHTO', deviceId: 'UNKNOWN' }, false, false],
+    [{ manufacturer: 'SIUS', deviceId: '' }, false, false],
+    [{ manufacturer: 'SIUS', deviceId: 'HS10' }, false, true],
+    [{ manufacturer: 'MEYTON', deviceId: 'MEYTON_DEFAULT' }, false, false],
+    [{ manufacturer: 'CUSTOM', deviceId: 'CUSTOM' }, false, false],
+  ] as const)('%j connects: %s, needs an inventory review: %s', (profile, connectable, review) => {
+    expect(isConnectableProfile(profile)).toBe(connectable);
+    expect(requiresInventoryReview(profile)).toBe(review);
   });
 });
