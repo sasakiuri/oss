@@ -33,7 +33,7 @@
 - [MT201アダプター](../saika-lane/src/main/modules/target/adapters/MT201Adapter.ts)
 - [MT201レコードパーサー](../saika-lane/src/main/modules/target/adapters/mt201/MT201DataParser.ts)
 - [MT201座標変換](../saika-lane/src/main/modules/target/adapters/mt201/MT201CoordinateConverter.ts)
-- [Kohto 受信フレーミング](../saika-lane/src/main/modules/target/infra/parsers/KohtoFormatParser.ts)
+- [MT201受信フレーミング](../saika-lane/src/main/modules/connection/infra/usb/mt201/MT201LineFraming.ts)
 - [BPT-216アダプター](../saika-lane/src/main/modules/target/adapters/BPT216Adapter.ts)
 - [BPT-216レコードパーサー](../saika-lane/src/main/modules/target/adapters/bpt216/BPT216DataParser.ts)
 - [BPT-216受信セッション](../saika-lane/src/main/modules/connection/infra/usb/bpt216/BPT216ProtocolSession.ts)
