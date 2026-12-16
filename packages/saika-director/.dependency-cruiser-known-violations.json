@@ -89,28 +89,6 @@
   },
   {
     "type": "dependency",
-    "from": "src/renderer/presentation/features/team-results/TeamRosterRequestForm.tsx",
-    "to": "src/renderer/services/index.ts",
-    "unresolvedTo": "@/renderer/services",
-    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
-    "rule": {
-      "severity": "error",
-      "name": "no-feature-view-to-services"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/renderer/presentation/features/team-results/TeamRosterRequestForm.tsx",
-    "to": "src/renderer/services/serviceError.ts",
-    "unresolvedTo": "@/renderer/services/serviceError",
-    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
-    "rule": {
-      "severity": "error",
-      "name": "no-feature-view-to-services"
-    }
-  },
-  {
-    "type": "dependency",
     "from": "src/renderer/presentation/hooks/useAuthoritativeRangeClock.ts",
     "to": "src/renderer/presentation/features/boards/rangeClock.ts",
     "unresolvedTo": "../features/boards/rangeClock",
