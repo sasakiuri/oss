@@ -65,6 +65,14 @@ module.exports = {
       from: { path: '^src/main/modules/([^/]+)/' },
       to: { path: '^src/main/modules/[^/]+/infra/', pathNot: '^src/main/modules/$1/' },
     },
+    {
+      name: 'no-renderer-runtime-to-contract-barrel',
+      comment:
+        'The renderer imports only types through the contracts barrel. A schema value imported through it would bundle every contract into the renderer; import the value from its contract file.',
+      severity: 'error',
+      from: { path: '^src/renderer/' },
+      to: { path: '^src/shared/ipc/contracts/index\\.ts$', dependencyTypesNot: ['type-only'] },
+    },
     // === Process boundary rules (severity: error) ===
     {
       name: 'no-renderer-to-main',

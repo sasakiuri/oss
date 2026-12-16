@@ -3,7 +3,8 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { reportService } from '@/renderer/services/reportService';
 import { errorMessage } from '@/shared/errors/errorMessage';
-import { PrintSettingsSchema, type ScoreSheetDto } from '@/shared/ipc/contracts';
+import type { ScoreSheetDto } from '@/shared/ipc/contracts';
+import { PrintSettingsSchema } from '@/shared/ipc/contracts/settings.contract';
 
 import { ScoreSheet } from './components/ScoreSheet';
 
