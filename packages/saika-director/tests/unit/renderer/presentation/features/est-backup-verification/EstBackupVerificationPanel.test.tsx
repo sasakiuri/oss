@@ -5,10 +5,12 @@ import { EstBackupVerificationPanel } from '@/renderer/presentation/features/est
 
 import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
 
-const { list, captureRecords, verify } = vi.hoisted(() => ({
+const { list, captureRecords, verify, listSources, getSource } = vi.hoisted(() => ({
   list: vi.fn(),
   captureRecords: vi.fn(),
   verify: vi.fn(),
+  listSources: vi.fn(),
+  getSource: vi.fn(),
 }));
 vi.mock('@/renderer/services', () => ({
   estBackupVerificationService: {
@@ -32,12 +34,16 @@ vi.mock('@/renderer/services', () => ({
     list,
     captureRecords,
     verify,
-    listSources: vi.fn(async () => ok([])),
+    listSources,
+    getSource,
   },
 }));
 
 describe('EST backup import preview', () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    listSources.mockResolvedValue(ok([]));
+  });
   it('keeps Final comparisons separate and submits Mixed Team identity and scope', async () => {
     list.mockResolvedValue(ok([]));
     verify.mockResolvedValue(ok({}));
@@ -143,5 +149,159 @@ describe('EST backup import preview', () => {
     failList();
     render(<EstBackupVerificationPanel eventId="event" onClose={() => {}} />);
     expect(await screen.findByText(message)).toBeVisible();
+  });
+});
+
+describe('EST backup verification runs and sources', () => {
+  const sourceId = '00000000-0000-4000-8000-000000000001';
+  const run = (id: string, extra: Record<string, unknown>) => ({
+    id,
+    eventId: 'event',
+    resultKind: 'INDIVIDUAL',
+    keyType: 'START_NUMBER',
+    sourceName: 'Printout ' + id,
+    sourceReference: null,
+    items: [],
+    snapshotRevision: 'f'.repeat(64),
+    interventionReviewStatement: null,
+    verified: false,
+    officialName: 'Jury',
+    verifiedAt: '2026-09-09T10:00:00.000Z',
+    ...extra,
+  });
+  beforeEach(() => {
+    vi.clearAllMocks();
+    listSources.mockResolvedValue(ok([]));
+  });
+
+  it('lists the runs of its own scope newest first with their comparison details', async () => {
+    list.mockResolvedValue(
+      ok([
+        run('older', {
+          items: [
+            {
+              key: '101',
+              name: 'Athlete A',
+              status: 'MATCH',
+              officialRank: 1,
+              backupRank: 1,
+              officialTotalScore: 630.1,
+              backupTotalScore: 630.1,
+              detailChecks: [
+                {
+                  kind: 'SERIES',
+                  status: 'MISMATCH',
+                  required: true,
+                  values: [
+                    { position: 1, official: 105.1, backup: 105.1 },
+                    { position: 2, official: 104.9, backup: null },
+                  ],
+                },
+              ],
+            },
+            {
+              key: '102',
+              name: 'Athlete B',
+              status: 'MISSING',
+              officialRank: 2,
+              backupRank: null,
+              officialTotalScore: 629,
+              backupTotalScore: null,
+            },
+          ],
+        }),
+        run('final', { resultScope: 'FINAL' }),
+        run('newer', { resultScope: 'QUALIFICATION', resultKind: 'TEAM', sourceReference: 'Memory card 2' }),
+      ]),
+    );
+    render(<EstBackupVerificationPanel eventId="event" onClose={() => {}} />);
+    expect(await screen.findByText('REVIEW REQUIRED · TEAM')).toBeVisible();
+    const headings = screen.getAllByText(/^REVIEW REQUIRED · /).map((heading) => heading.textContent);
+    expect(headings).toEqual(['REVIEW REQUIRED · TEAM', 'REVIEW REQUIRED · INDIVIDUAL']);
+    expect(screen.queryByText(/Printout final/)).toBeNull();
+    expect(screen.getByText('Memory card 2')).toBeVisible();
+    expect(screen.getByText('1/2 official subjects match · Printout older')).toBeInTheDocument();
+    expect(screen.getByText('Athlete A (101): MATCH')).toBeInTheDocument();
+    expect(screen.getByText('Total: 629 / Missing · Rank: 2 / -')).toBeInTheDocument();
+    expect(screen.getByText('Historical aggregate comparison; no detail checks recorded.')).toBeInTheDocument();
+    expect(screen.getByText('SERIES: MISMATCH (required)')).toBeInTheDocument();
+    expect(screen.getByText('Missing').closest('tr')).toHaveClass('text-vscode-warning');
+    expect(screen.getAllByText('105.1')[0]!.closest('tr')!.className).toBe('');
+  });
+
+  it('uses retained source records, clears the error, and sends the source with the next comparison', async () => {
+    list.mockResolvedValue(ok([]));
+    listSources.mockResolvedValue(
+      ok([{ id: sourceId, fileName: 'memory.json', recordCount: 1, importedAt: '2026-09-09T09:00:00.000Z' }]),
+    );
+    getSource.mockResolvedValue(
+      ok({
+        id: sourceId,
+        eventId: 'event',
+        sourceName: 'Retained memory',
+        sourceReference: 'SHA-256 retained',
+        records: [{ key: '7', totalScore: 600 }],
+      }),
+    );
+    verify.mockResolvedValueOnce(fail('The result list changed')).mockResolvedValueOnce(ok({}));
+    render(<EstBackupVerificationPanel eventId="event" onClose={() => {}} />);
+    fireEvent.change(screen.getByLabelText('Printout or independent-memory source'), { target: { value: 'Printout' } });
+    fireEvent.change(screen.getByLabelText('RTS official'), { target: { value: 'Jury' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Compare and retain' }));
+    expect(await screen.findByText('The result list changed')).toBeVisible();
+    fireEvent.click(await screen.findByRole('button', { name: 'Use source records' }));
+    await waitFor(() => expect(screen.queryByText('The result list changed')).toBeNull());
+    expect(screen.getByLabelText('Printout or independent-memory source')).toHaveValue('Retained memory');
+    expect(screen.getByLabelText('Source reference / media identifier')).toHaveAttribute('readonly');
+    expect(screen.getByLabelText(/Backup records JSON/)).toHaveValue(
+      JSON.stringify([{ key: '7', totalScore: 600 }], null, 2),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Compare and retain' }));
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    expect(verify).toHaveBeenLastCalledWith({
+      eventId: 'event',
+      resultScope: 'QUALIFICATION',
+      resultKind: 'INDIVIDUAL',
+      keyType: 'START_NUMBER',
+      sourceName: 'Retained memory',
+      records: [{ key: '7', totalScore: 600 }],
+      detailRequirement: 'AVAILABLE',
+      sourceId,
+      sourceReference: 'SHA-256 retained',
+      officialName: 'Jury',
+    });
+  });
+
+  it('keeps the draft when an import is cancelled and resets the key type with the result kind', async () => {
+    list.mockResolvedValue(ok([]));
+    captureRecords.mockResolvedValue(ok({ status: 'CANCELLED' }));
+    render(<EstBackupVerificationPanel eventId="event" onClose={() => {}} />);
+    const records = screen.getByLabelText(/Backup records JSON/);
+    const initial = (records as HTMLTextAreaElement).value;
+    fireEvent.click(screen.getByRole('button', { name: 'Import JSON / CSV' }));
+    expect(screen.getByRole('button', { name: 'Importing...' })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: 'Import JSON / CSV' })).toBeEnabled();
+    expect(captureRecords).toHaveBeenCalledWith({ eventId: 'event' });
+    expect(records).toHaveValue(initial);
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Comparison key'), { target: { value: 'ISSF_ID' } });
+    fireEvent.change(screen.getByLabelText('Result kind'), { target: { value: 'TEAM' } });
+    expect(screen.getByLabelText('Comparison key')).toHaveValue('TEAM_ID');
+    fireEvent.change(screen.getByLabelText('Result kind'), { target: { value: 'INDIVIDUAL' } });
+    expect(screen.getByLabelText('Comparison key')).toHaveValue('START_NUMBER');
+    fireEvent.change(screen.getByLabelText(/Backup records JSON/), { target: { value: '[' } });
+    fireEvent.change(screen.getByLabelText('Printout or independent-memory source'), { target: { value: 'Printout' } });
+    fireEvent.change(screen.getByLabelText('RTS official'), { target: { value: 'Jury' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Compare and retain' }));
+    const parseError = (() => {
+      try {
+        JSON.parse('[');
+        return '';
+      } catch (caught) {
+        return (caught as Error).message;
+      }
+    })();
+    expect(await screen.findByText(parseError)).toBeVisible();
+    expect(verify).not.toHaveBeenCalled();
   });
 });
