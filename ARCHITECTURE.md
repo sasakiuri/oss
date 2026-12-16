@@ -396,16 +396,26 @@ share a transaction. `SettingsDocument` performs no I/O or identity allocation.
 
 Director reads an event's current result list once per request through
 `ResultListStateReader`: the RTS verification, the publication readiness derived
-from it, and the operational holds, in one synchronous read transaction. Nothing in
+from it, the operational holds and the revision that an Official publication or a
+Final declaration recorded, in one synchronous read transaction. Nothing in
 that chain awaits, from the result readers and `EventDefinitionReader` to the board,
 so result boards, Results Book sources, Vista snapshots and the publication and
 declaration status built from one read describe the same revision without re-reading.
+`officialListState` alone decides whether the recorded Official revision is still the
+current, approved and unheld list; the publication and declaration status, the boards
+and the Results Book take its answer, and other modules ask `OfficialResultLists`
+instead of reading the journal. Each publication journal rule is one function that a
+command checks before it writes an entry and the replay checks on every stored entry.
 Both result readers project a filed result with the steps in `ResultScoreProjection`:
 the Jury correction's shots, then the scoring decisions and a wider-scoped
-classification; each reader keeps its own ranking and revision.
+classification; each reader keeps its own ranking and revision. Every reader of a
+filed result takes its series from `qualificationSeriesLayout`, the series its
+definition declares (even series for older rows), or `finalSeriesLayout`.
 Only a Qualification result list is published; a Final is declared. `resultKindOf`
 decides from a competition type whether it files Qualification or Final results and
-whether its subjects are Mixed Team pairs. A verified result names its subject kind
+whether its subjects are Mixed Team pairs; mqtt files a finished competition with
+`FileCompetitionResultsToken`, whose handler picks the filing by it, and both Finals
+check their placing ledger with `finalPlacings`. A verified result names its subject kind
 and the athlete's or pair's ID, so no consumer parses the stored `TEAM:` reference.
 Qualification results and Vista's live ranking rank ties with one rule,
 `rankWithTies`.
@@ -421,7 +431,8 @@ and entries, the Start List schedule and each event's result rows through reader
 championship, start-lists and results modules; the award review asks score-corrections
 and adjudication-cases for the corrections and roster requests it lists. Exports read a
 stored edition through `storedResultsBookEditionSchema`, which parses every stored shape
-and types the public fields and the HTML document.
+and types the public fields and the HTML document, and save every format (JSON, HTML,
+PDF) through `IResultsBookDocumentExporter`.
 
 ## Vista Display Data
 

@@ -318,7 +318,12 @@ Common additions touch a fixed set of places:
 - **Director result publication hold**: implement `IResultPublicationBlocker` in the
   owning module and add it to the `PublicationHolds` list in
   `createPublicationServices`. Boards, Results Books and the publication and
-  declaration status read it through `ResultListStateReader`.
+  declaration status read it through `ResultListStateReader`. A publication journal
+  rule is a refusal function in `ResultPublication` that both the command and the
+  replay call; a reader of a filed result takes its series from
+  `qualificationSeriesLayout` or `finalSeriesLayout`. Result services take every
+  collaborator from composition; unit tests pass the stand-ins in
+  `tests/helpers/resultCollaborators.ts`.
 - **Director migration**: add the next numbered file under
   `src/main/infrastructure/database/migrations/` and register it in `index.ts`. It
   may import only `./Migration`, Node.js built-ins by their `node:` specifier, `zod`,
