@@ -13,6 +13,7 @@ import { mqttTopics } from '@sasakiuri/saika-protocol/topics';
 import { StartCompetitionToken } from '@/main/composition/tokens';
 import { isRecordedMatchSeries } from '@/main/modules/competition/domain/CompetitionShotModePolicy';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
+import { decodeMqttPayload } from '@/main/modules/mqtt/application/decodeMqttPayload';
 import { TopicSubscription } from '@/main/modules/mqtt/application/TopicSubscription';
 import {
   CompetitionDefinitionCompatibilityPolicy,
@@ -96,23 +97,18 @@ export class CompetitionStateSubscriber {
   }
 
   private parseMessage(payload: Buffer): CompetitionStatePayload | null {
-    const logger = getLogger();
-    let rawData: unknown;
-    try {
-      rawData = JSON.parse(payload.toString());
-    } catch {
-      logger.error('[CompetitionStateSubscriber] Failed to parse JSON', 'mqtt');
+    const decoded = decodeMqttPayload(payload, CompetitionStatePayloadSchema);
+    if (decoded.status === 'invalid-json') {
+      getLogger().error('[CompetitionStateSubscriber] Failed to parse JSON', 'mqtt');
       return null;
     }
-
-    const result = CompetitionStatePayloadSchema.safeParse(rawData);
-    if (!result.success) {
-      logger.warn('[CompetitionStateSubscriber] Invalid payload', 'mqtt', {
-        error: result.error.message,
+    if (decoded.status === 'invalid-payload') {
+      getLogger().warn('[CompetitionStateSubscriber] Invalid payload', 'mqtt', {
+        error: decoded.error.message,
       });
       return null;
     }
-    return result.data;
+    return decoded.data;
   }
 
   private logPhaseChange(state: CompetitionStatePayload): void {

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 import type { CommandAcknowledgement } from '@sasakiuri/saika-protocol/Acknowledgement';
-import type { z } from 'zod';
+import { z } from 'zod';
 
+import { decodeMqttPayload } from '@/main/modules/mqtt/application/decodeMqttPayload';
 import type { ICommandAuthorizationPolicy } from '@/main/modules/mqtt/domain/CommandAuthorizationPolicy';
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
@@ -9,6 +10,9 @@ import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 import { errorMessage } from '@/shared/errors/errorMessage';
 
 import type { CommandIdempotencyGuard } from './CommandIdempotencyGuard';
+
+/** Reads the JSON of an unknown action, which is refused only after the payload is known to be JSON. */
+const ANY_JSON = z.unknown();
 
 interface CommandEnvelope {
   commandId: string;
@@ -80,33 +84,31 @@ export class LaneCommandProcessor {
     const receivedAt = new Date();
     const { logContext, action, payload, acknowledgementTopic: topic } = request;
     const logger = getLogger();
-    let rawData: unknown;
-    try {
-      rawData = JSON.parse(payload.toString());
-    } catch {
+    // Incoming actions must be own registry entries, never Object prototype members.
+    const descriptor: LaneCommandDescriptor | undefined = Object.hasOwn(request.commands, action)
+      ? request.commands[action]
+      : undefined;
+    const decoded = decodeMqttPayload(payload, descriptor?.schema ?? ANY_JSON);
+    if (decoded.status === 'invalid-json') {
       logger.error(`[${logContext}] Failed to parse JSON`, 'mqtt', { action });
       return;
     }
-
-    // Incoming actions must be own registry entries, never Object prototype members.
-    if (!Object.hasOwn(request.commands, action)) {
+    if (!descriptor) {
       const error = ErrorCatalog.createError('MQTT_UNKNOWN_COMMAND_ACTION', { action });
       await this.publishAck(logContext, topic, { commandId: '', status: 'error', error });
       return;
     }
-    const descriptor: LaneCommandDescriptor = request.commands[action]!;
-    const parsed = descriptor.schema.safeParse(rawData);
-    if (!parsed.success) {
+    if (decoded.status === 'invalid-payload') {
       const error = ErrorCatalog.createError('MQTT_COMMAND_VALIDATION_FAILED', {
         action,
-        detail: parsed.error.message,
+        detail: decoded.error.message,
       });
-      const commandId = stringProperty(rawData, 'commandId') ?? '';
+      const commandId = stringProperty(decoded.raw, 'commandId') ?? '';
       await this.publishAck(logContext, topic, { commandId, status: 'error', error });
       return;
     }
 
-    const command = parsed.data;
+    const command = decoded.data as CommandEnvelope;
     const { commandId } = command;
     const authorization = this.deps.commandAuthorization.assess({
       issuedBy: command.issuedBy,
