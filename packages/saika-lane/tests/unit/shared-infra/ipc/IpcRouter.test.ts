@@ -312,7 +312,7 @@ describe('IpcRouter', () => {
 
     it('preserves the error code when a DomainError is thrown', async () => {
       // DomainError.wrap creates a DomainError from a generic Error
-      const domainErr = DomainError.wrap(new Error('session not found'), 'SESSION_NOT_FOUND', 'Session not found');
+      const domainErr = DomainError.wrap(new Error('session not found'), 'SESSION_NOT_FOUND');
 
       router.register(testCommandContract, {
         doSomething: vi.fn().mockRejectedValue(domainErr),
