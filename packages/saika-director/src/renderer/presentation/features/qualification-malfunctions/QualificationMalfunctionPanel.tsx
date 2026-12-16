@@ -30,15 +30,14 @@ export function QualificationMalfunctionPanel({
 }: QualificationMalfunctionPanelProps) {
   const {
     cases,
-    selectedId,
-    setSelectedId,
-    selected,
+    selectedCaseId,
+    selectCase,
+    selectedCase,
     linkedSignalIds,
     loading,
     saving,
     error,
-    load,
-    replaceCase,
+    loadCases,
     commands,
   } = useQualificationMalfunctionCases(competitionId);
 
@@ -55,7 +54,7 @@ export function QualificationMalfunctionPanel({
             case does not send a firing command to a Lane.
           </p>
         </div>
-        <Button size="sm" variant="secondary" disabled={loading || saving} onClick={() => void load()}>
+        <Button size="sm" variant="secondary" disabled={loading || saving} onClick={() => void loadCases()}>
           <RefreshCw size={13} aria-hidden="true" /> Refresh
         </Button>
       </header>
@@ -79,7 +78,7 @@ export function QualificationMalfunctionPanel({
             <p className="p-3 text-xs text-vscode-text-muted">No malfunction cases.</p>
           )}
           {cases.map((value) => (
-            <CaseListItem key={value.id} selected={value.id === selectedId} onSelect={() => setSelectedId(value.id)}>
+            <CaseListItem key={value.id} selected={value.id === selectedCaseId} onSelect={() => selectCase(value.id)}>
               <span className="block text-[13px] font-medium text-vscode-text">
                 FP {value.laneChannelSnapshot} · {value.participantNameSnapshot}
               </span>
@@ -90,13 +89,13 @@ export function QualificationMalfunctionPanel({
           ))}
         </div>
 
-        {selected && (
+        {selectedCase && (
           <MalfunctionDetail
-            key={selected.id}
-            value={selected}
+            key={selectedCase.id}
+            value={selectedCase}
             disabled={disabled || saving}
             onAppend={commands.appendEntry}
-            onChanged={replaceCase}
+            onScoreChanged={() => void loadCases()}
           />
         )}
       </div>

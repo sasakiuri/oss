@@ -18,8 +18,8 @@ interface CreateMalfunctionFormProps {
   /** Lane declarations that already have a case. */
   readonly linkedSignalIds: ReadonlySet<string>;
   readonly disabled: boolean;
-  /** Opens the case; `onSaved` runs once the list shows it. */
-  readonly onCreate: (payload: CreateQualificationMalfunctionCasePayload, onSaved: () => void) => Promise<boolean>;
+  /** Opens the case; resolves `true` once the list shows it. */
+  readonly onCreate: (payload: CreateQualificationMalfunctionCasePayload) => Promise<boolean>;
 }
 
 /** The form that opens a malfunction case, manually or from a Lane declaration. It owns its draft. */
@@ -101,32 +101,30 @@ export function CreateMalfunctionForm({
       Number(stageIndex),
       Number(seriesIndex),
     );
-    await onCreate(
-      {
-        competitionId,
-        eventId,
-        participantId: signal?.context.participantId ?? lane.participantId,
-        laneId: lane.value.laneId,
-        laneChannel: Number(laneChannel),
-        relayNumber,
-        reportSource: signal ? 'LANE_SIGNAL' : 'DIRECTOR_MANUAL',
-        ...(signal ? { sourceSignalId: signal.signalId } : {}),
-        claimMode,
-        stageIndex: Number(stageIndex),
-        seriesIndex: Number(seriesIndex),
-        recordedShots: Number(recordedShots),
-        ...(exposureIndex !== null ? { exposureIndex } : {}),
-        ...(laneSessionId ? { laneSessionId } : {}),
-        ...(signal ? { occurredAt: signal.signalledAt } : {}),
-        ...(exceptionalPart ? { exceptionalMatchPart: Number(exceptionalPart) as 1 | 2 } : {}),
-        summary,
-        openedBy,
-      },
-      () => {
-        setSummary('');
-        setSelectedDeclaration(null);
-      },
-    );
+    const saved = await onCreate({
+      competitionId,
+      eventId,
+      participantId: signal?.context.participantId ?? lane.participantId,
+      laneId: lane.value.laneId,
+      laneChannel: Number(laneChannel),
+      relayNumber,
+      reportSource: signal ? 'LANE_SIGNAL' : 'DIRECTOR_MANUAL',
+      ...(signal ? { sourceSignalId: signal.signalId } : {}),
+      claimMode,
+      stageIndex: Number(stageIndex),
+      seriesIndex: Number(seriesIndex),
+      recordedShots: Number(recordedShots),
+      ...(exposureIndex !== null ? { exposureIndex } : {}),
+      ...(laneSessionId ? { laneSessionId } : {}),
+      ...(signal ? { occurredAt: signal.signalledAt } : {}),
+      ...(exceptionalPart ? { exceptionalMatchPart: Number(exceptionalPart) as 1 | 2 } : {}),
+      summary,
+      openedBy,
+    });
+    if (saved) {
+      setSummary('');
+      setSelectedDeclaration(null);
+    }
   };
 
   const numericContextValid =
