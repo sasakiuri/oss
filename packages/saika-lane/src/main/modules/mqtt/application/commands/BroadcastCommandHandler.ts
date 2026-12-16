@@ -464,7 +464,7 @@ export class BroadcastCommandHandler {
 
       case 'start-shoot-off': {
         const competition = await requireCompetition(this.deps.competitionRepository, competitionId);
-        if (competition.config.name !== 'Final' || competition.phase !== 'SERIES_COMPLETE') {
+        if (!competition.isFinal() || competition.phase !== 'SERIES_COMPLETE') {
           throw this.invalidState(action, competition, 'a completed Final series');
         }
         const { timedTarget } = command;

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import type { RoundConfig } from '@/main/modules/competition/domain/CompetitionTypeDefinition';
-import { BR60S, P25, R3P_FINAL } from '@/main/modules/competition/domain/competitionTypes';
+import { BR60S, P25, R3P_FINAL, RPR60_ELIMINATION } from '@/main/modules/competition/domain/competitionTypes';
 import { Timer } from '@/main/modules/competition/domain/Timer';
 import { DomainError } from '@/shared/errors/DomainError';
 
@@ -102,6 +102,34 @@ describe('CompetitionState aggregate root', () => {
       expect(state.timedTargetProgram('UNKNOWN')).toBeUndefined();
       expect(state.timedTargetProgram(undefined)).toBeUndefined();
       expect(createIdleState().timedTargetProgram('P25_MATCH_RAPID_3_7')).toBeUndefined();
+    });
+  });
+
+  describe('round', () => {
+    it('reads the Rule Pack round', () => {
+      expect(createIdleState(R3P_FINAL.config)).toMatchObject({ round: 'FINAL' });
+      expect(createIdleState(P25.config)).toMatchObject({ round: 'QUALIFICATION' });
+      expect(createIdleState(RPR60_ELIMINATION.config)).toMatchObject({ round: 'ELIMINATION' });
+    });
+
+    it('reads the round of a built-in type or an earlier save from its round name', () => {
+      expect(createIdleState(BR60S.config).round).toBe('QUALIFICATION');
+      const { round: _round, ...savedFinal } = R3P_FINAL.config;
+      expect(createIdleState(savedFinal).round).toBe('FINAL');
+      expect(createIdleState({ ...BR60S.config, name: 'Practice' }).round).toBeUndefined();
+    });
+
+    it('answers isFinal and isQualification by the round', () => {
+      expect([
+        createIdleState(R3P_FINAL.config).isFinal(),
+        createIdleState(R3P_FINAL.config).isQualification(),
+      ]).toEqual([true, false]);
+      expect([createIdleState(BR60S.config).isFinal(), createIdleState(BR60S.config).isQualification()]).toEqual([
+        false,
+        true,
+      ]);
+      const elimination = createIdleState(RPR60_ELIMINATION.config);
+      expect([elimination.isFinal(), elimination.isQualification()]).toEqual([false, false]);
     });
   });
 

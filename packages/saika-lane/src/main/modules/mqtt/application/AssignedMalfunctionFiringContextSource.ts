@@ -20,7 +20,7 @@ export class AssignedMalfunctionFiringContextSource implements IMalfunctionFirin
       !competition ||
       competition.id !== request.competitionId ||
       !['ACTIVE', 'SERIES_COMPLETE'].includes(competition.phase) ||
-      competition.config.name !== 'Qualification'
+      !competition.isQualification()
     )
       throw new Error('Malfunction firing requires the active Qualification competition');
     if (

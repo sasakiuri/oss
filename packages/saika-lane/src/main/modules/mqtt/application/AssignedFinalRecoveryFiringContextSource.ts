@@ -20,7 +20,7 @@ export class AssignedFinalRecoveryFiringContextSource implements IMalfunctionFir
       !request.finalIncident ||
       !competition ||
       competition.id !== request.competitionId ||
-      competition.config.name !== 'Final' ||
+      !competition.isFinal() ||
       !['ACTIVE', 'SERIES_COMPLETE'].includes(competition.phase)
     )
       throw new Error('Recovery firing requires the active Final competition');
