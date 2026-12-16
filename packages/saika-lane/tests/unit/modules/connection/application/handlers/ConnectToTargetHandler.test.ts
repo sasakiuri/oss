@@ -45,7 +45,6 @@ describe('createConnectToTargetHandler', () => {
       on: vi.fn().mockReturnValue(vi.fn()),
       setSessionContextProvider: vi.fn(),
       setOnShotDetected: vi.fn(),
-      resetShotCounter: vi.fn(),
       sendMode: vi.fn().mockResolvedValue(undefined),
     };
 

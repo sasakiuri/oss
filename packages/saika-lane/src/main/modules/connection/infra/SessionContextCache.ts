@@ -74,17 +74,12 @@ export class SessionContextCache {
     return null;
   }
 
-  /**
-   * Subscribe to session-related events and automatically update the cache
-   *
-   * @param onSessionReset - Callback invoked when a session starts or resets
-   */
-  subscribeEvents(onSessionReset: () => void): void {
+  /** Subscribe to session-related events and automatically update the cache. */
+  subscribeEvents(): void {
     this.eventBus.on('SessionStarted', (event) => {
       this.cachedDiscipline = event.discipline;
       this.cachedMode = Mode.sighting();
       this.modeRevision += 1;
-      onSessionReset();
     });
 
     this.eventBus.on('AthleteTargetModeChanged', (event) => {
@@ -95,12 +90,6 @@ export class SessionContextCache {
     this.eventBus.on('ModeSwitched', (event) => {
       this.cachedMode = event.newMode;
       this.modeRevision += 1;
-    });
-
-    this.eventBus.on('SessionReset', () => {
-      // Reset clears shooting data, not the active session context. Keeping
-      // discipline and mode allows the target pipeline to accept new shots.
-      onSessionReset();
     });
   }
 }

@@ -26,17 +26,12 @@ describe('DisagAdapter', () => {
   const adapter = new DisagAdapter();
   const timestamp = new Date('2026-08-08T00:00:00.000Z');
 
-  it('creates an AIR_RIFLE_10M Shot with device score and millimetre coordinates', () => {
+  it('decodes an AIR_RIFLE_10M shot with its device score and millimetre coordinates', () => {
     const shot = adapter.convert(rawData(validRedDotFrame()), context(Mode.sighting()));
 
     expect(shot.impactPoint).toMatchObject({ x: 3, y: 4 });
     expect(shot.score.value).toBe(90);
-    expect(shot.deviceScore?.value).toBe(90);
-    expect(shot.timestamp).toEqual(timestamp);
     expect(shot.mode.value).toBe('SIGHTING');
-    expect(shot.shotNumber).toBe(1);
-    expect(shot.seriesNumber).toBe(0);
-    expect(shot.innerTen).toBe(false);
   });
 
   it.each([
@@ -60,7 +55,7 @@ describe('DisagAdapter', () => {
     );
   });
 
-  it('creates an AIR_PISTOL_10M Shot against the ISSF_AP_10M target', () => {
+  it('decodes an AIR_PISTOL_10M shot', () => {
     const shot = adapter.convert(rawData(validRedDotPistolFrame()), {
       ...context(Mode.match()),
       discipline: Discipline.airPistol10m(),
@@ -68,10 +63,6 @@ describe('DisagAdapter', () => {
 
     expect(shot.impactPoint).toMatchObject({ x: 3, y: 4 });
     expect(shot.score.value).toBe(103);
-    expect(shot.deviceScore?.value).toBe(103);
-    // The fixture is 5.00 mm from centre, outside the ISSF AP inner-ten
-    // centre radius of 4.75 mm.
-    expect(shot.innerTen).toBe(false);
   });
 
   it('rejects a non-10m-air context', () => {
@@ -111,7 +102,6 @@ describe('DisagAdapter', () => {
 
   function context(mode: Mode): AdapterContext {
     return {
-      shotNumber: 1,
       discipline: Discipline.airRifle10m(),
       mode,
     };

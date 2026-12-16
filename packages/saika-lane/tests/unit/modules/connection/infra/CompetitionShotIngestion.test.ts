@@ -158,7 +158,7 @@ describe('competition shot acquisition and persistence', () => {
     const rig = await setup(R3P60);
     for (let i = 0; i < 20; i++) rig.competition = rig.competition.recordShotInSeries();
     const cache = new SessionContextCache(rig.events);
-    cache.subscribeEvents(vi.fn());
+    cache.subscribeEvents();
     await cache.bootstrap(rig.sessions, rig.competitions);
     const interruptionId = randomUUID();
     await rig.interruption.pause({
@@ -208,7 +208,7 @@ describe('competition shot acquisition and persistence', () => {
     const rig = await setup(R3P60);
     for (let i = 0; i < 20; i++) rig.competition = rig.competition.recordShotInSeries();
     const cache = new SessionContextCache(rig.events);
-    cache.subscribeEvents(vi.fn());
+    cache.subscribeEvents();
     await cache.bootstrap(rig.sessions, rig.competitions);
     await createSetAthleteTargetModeHandler(
       rig.competitions,
