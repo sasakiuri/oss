@@ -15,6 +15,8 @@ export interface CaseWorkspaceOptions<TData, TCase extends { readonly id: string
   readonly loadFailure?: string;
   /** Error text when a command rejects with a value that is not an `Error`; without it, the value as text. */
   readonly mutationFailure?: string;
+  /** A new value reloads the cases and keeps the forms and selection (see `useScopedQuery`). */
+  readonly refreshSignal?: unknown;
 }
 
 const noCases: readonly never[] = [];
@@ -40,6 +42,7 @@ export function useCaseWorkspace<TData, TCase extends { readonly id: string }>(
     fetch: options.load,
     setError,
     failure: options.loadFailure,
+    refreshSignal: options.refreshSignal,
     onData: (data) => {
       const listed = latest.current.casesOf(data);
       setSelectedCaseId((current) => {

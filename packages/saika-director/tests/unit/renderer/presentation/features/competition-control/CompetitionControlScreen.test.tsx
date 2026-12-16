@@ -83,12 +83,25 @@ vi.mock('@/renderer/presentation/features/competition-control/components/Champio
   ),
 }));
 
-vi.mock('@/renderer/presentation/features/target-examinations', () => ({
-  TargetExaminationsPanel: () => <div data-testid="target-examinations-panel" />,
-}));
+const examinationPanelMounts = vi.hoisted(() => ({ count: 0 }));
+vi.mock('@/renderer/presentation/features/target-examinations', async () => {
+  const { useEffect } = await import('react');
+  return {
+    TargetExaminationsPanel: ({ refreshSignal }: { refreshSignal?: number }) => {
+      useEffect(() => {
+        examinationPanelMounts.count += 1;
+      }, []);
+      return <div data-testid="target-examinations-panel" data-refresh-signal={refreshSignal} />;
+    },
+  };
+});
 
 vi.mock('@/renderer/presentation/features/est-complaints', () => ({
-  EstComplaintInbox: () => <div data-testid="est-complaint-inbox" />,
+  EstComplaintInbox: ({ onCaseOpened }: { onCaseOpened: () => void }) => (
+    <button type="button" data-testid="est-complaint-inbox" onClick={onCaseOpened}>
+      Open examination case
+    </button>
+  ),
 }));
 
 vi.mock('@/renderer/presentation/features/range-interruptions', () => ({
@@ -332,6 +345,22 @@ describe('CompetitionControlScreen', () => {
     expect(await screen.findByText('Electronic target complaint raised')).toBeInTheDocument();
     expect(screen.getByText(/Displayed shot value/)).toBeInTheDocument();
     expect(screen.getByText(/not a ruling on timeliness, validity, or score/)).toBeInTheDocument();
+  });
+
+  it('refreshes the target examinations without remounting them when the inbox opens a case', async () => {
+    render(
+      <EventBusProvider bus={eventBus}>
+        <CompetitionControlScreen />
+      </EventBusProvider>,
+    );
+    const panel = await screen.findByTestId('target-examinations-panel');
+    const mounts = examinationPanelMounts.count;
+    expect(panel).toHaveAttribute('data-refresh-signal', '0');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open examination case' }));
+
+    expect(screen.getByTestId('target-examinations-panel')).toHaveAttribute('data-refresh-signal', '1');
+    expect(examinationPanelMounts.count).toBe(mounts);
   });
 
   it('shows persisted firing-window evidence as review-only information', async () => {
