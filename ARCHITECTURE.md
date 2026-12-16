@@ -173,6 +173,13 @@ commands, and forms call those commands rather than renderer services.
 views. The Node desks share their connection lifecycle, paging and command
 identities in `features/shared/desk`.
 
+In the Lane renderer, views in `components/` and `screens/` call no renderer
+service: a view's IPC sits in a hook beside it (`useX.ts` next to `X.tsx`) or in
+a shared hook or store, and `no-renderer-view-to-services` checks this by path.
+A hook that loads a value when its view mounts uses `useLoadedValue`, which keeps
+only the newest load's reply or failure and drops a reply that arrives after a
+newer load or after unmount.
+
 Main sends a window `operatorSessionChanged` when its operator signs in or out,
 the session expires or ends with an account change, or the sign-in requirement
 changes. The renderer keeps the status in the operator session store, which
