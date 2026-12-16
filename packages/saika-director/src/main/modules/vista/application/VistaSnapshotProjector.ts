@@ -169,12 +169,7 @@ export class VistaSnapshotProjector {
 
   projectParticipants(source: SavedSource): { participants: VistaParticipant[]; shootOffActive: boolean } {
     const observations = this.readers.observations(source);
-    const operations =
-      source.frozenShotIds === null
-        ? this.readers.operations(source.competition.competitionId)
-        : source.frozenOperations;
-    if (!operations) throw new Error(missingResetOperations);
-    const { completedTransfers: completed, decisions, shootOff, shootOffShots } = operations;
+    const { completedTransfers: completed, decisions, shootOff, shootOffShots } = this.operationsOf(source);
     const retired = new Set(completed.map((request) => request.sourceLaneId));
     const participants: VistaParticipant[] = source.lanes
       .filter((lane) => source.competition.laneIds.includes(lane.laneId) && !retired.has(lane.laneId))
@@ -260,7 +255,7 @@ export class VistaSnapshotProjector {
             (shot.isRecorded || (!shot.scored && shot.mode === 'SIGHTING')),
         );
         if (currentShots.length !== state.currentSeries.shotsRecorded) historyComplete = false;
-        const decision = [...decisions].reverse().find((candidate) => candidate.selectedLaneId === lane.laneId);
+        const decision = laneDecision(decisions, lane.laneId);
         const inShootOff = shootOff?.eligibleLaneIds.includes(lane.laneId) === true;
         const finalBoundary =
           state.phase === 'FINISHED' &&
@@ -308,7 +303,7 @@ export class VistaSnapshotProjector {
             participant?.entryStatus && participant.entryStatus !== 'COMPETING'
               ? participant.entryStatus
               : decision
-                ? `${decision.commandCompleted ? 'Eliminated' : 'Elimination pending'} · rank ${decision.rank} · after shot ${decision.afterShot}`
+                ? eliminationStatus(decision)
                 : inShootOff
                   ? shootOff?.status === 'AWAITING_RESOLUTION'
                     ? 'Shoot-off · awaiting resolution'
@@ -420,6 +415,13 @@ export class VistaSnapshotProjector {
     const definition = this.readers.registry.get(source.competition.competitionTypeId);
     const strategy = this.readers.registry.getStrategyFor(definition);
     const observations = this.readers.observations(source);
+    const final = definition.config.name === 'Final';
+    const decisions = final ? this.operationsOf(source).decisions : [];
+    /** The rank of an acknowledged elimination whose status the participant still shows; a published status replaces it. */
+    const eliminatedRank = (participant: VistaParticipant) => {
+      const decision = laneDecision(decisions, participant.laneId);
+      return decision?.commandCompleted && participant.status === eliminationStatus(decision) ? decision.rank : null;
+    };
     const inputs = new Map(
       participants.map((participant) => {
         const lane = source.lanes.find((candidate) => candidate.laneId === participant.laneId);
@@ -480,16 +482,13 @@ export class VistaSnapshotProjector {
       revision: '',
       state: 'DRAFT',
       rows: ordered.map((participant) => {
-        // Final eliminations are an official operation, never inferred from a live total.
-        const eliminated = /^Eliminated · rank (\d+)/.exec(participant.status);
         return {
           id: participant.id,
+          // Final eliminations are an official operation, never inferred from a live total.
           rank: !rankable(participant)
             ? null
-            : definition.config.name === 'Final'
-              ? eliminated
-                ? Number(eliminated[1])
-                : null
+            : final
+              ? eliminatedRank(participant)
               : (ranks.get(participant.id) ?? null),
           name: participant.name ?? participant.laneName,
           affiliation: participant.affiliation,
@@ -500,6 +499,16 @@ export class VistaSnapshotProjector {
     };
     ranking.revision = vistaDigest(ranking);
     return ranking;
+  }
+
+  /** The source's Final and transfer operations: current ones while live, the frozen ones of a reset archive. */
+  private operationsOf(source: SavedSource): VistaOperations {
+    const operations =
+      source.frozenShotIds === null
+        ? this.readers.operations(source.competition.competitionId)
+        : source.frozenOperations;
+    if (!operations) throw new Error(missingResetOperations);
+    return operations;
   }
 
   rangeClock(source: SavedSource, sampledAt: number): VistaSnapshot['clock'] {
@@ -588,4 +597,14 @@ export class VistaSnapshotProjector {
   label(source: SavedSource): string {
     return `${source.eventName ?? source.competition.competitionTypeName} · ${source.competition.roundName}${source.relay ? ` · Relay ${source.relay}` : ''} · ${source.competition.competitionId.slice(0, 8)}${source.resetCommandId ? ` · Reset ${source.resetCommandId.slice(0, 8)}` : ''}`;
   }
+}
+
+/** The latest Final checkpoint decision that selected the Lane. */
+function laneDecision(decisions: VistaOperations['decisions'], laneId: string) {
+  return [...decisions].reverse().find((candidate) => candidate.selectedLaneId === laneId);
+}
+
+/** The participant status a Final checkpoint decision shows. */
+function eliminationStatus(decision: VistaOperations['decisions'][number]): string {
+  return `${decision.commandCompleted ? 'Eliminated' : 'Elimination pending'} · rank ${decision.rank} · after shot ${decision.afterShot}`;
 }
