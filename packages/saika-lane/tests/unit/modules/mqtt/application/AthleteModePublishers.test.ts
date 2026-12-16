@@ -40,7 +40,7 @@ it('keeps all MQTT publishers silent on selection and retains only Match scores 
   const mqtt = { isConnected: () => true, publish } as unknown as IMqttClientService;
   const laneId = randomUUID();
   const storage = { get: () => laneId } as unknown as ILocalStorage;
-  new CompetitionShotPublisher(mqtt, events, storage, competitions, sessions);
+  new CompetitionShotPublisher(mqtt, events, storage, competitions, sessions, () => false);
   const scorePublisher = new LaneScorePublisher(mqtt, events, storage, competitions, sessions);
   const statePublisher = new LaneCompetitionStatePublisher(mqtt, events, storage, competitions);
   events.on('ShotRecorded', createShotRecordedHandler({ competitionRepository: competitions, eventBus: events }));

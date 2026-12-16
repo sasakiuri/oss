@@ -48,6 +48,18 @@ describe('SqliteCompetitionShootOffShotOutbox', () => {
     expect(outbox.findPending().map((entry) => entry.shotId)).toEqual([second.shotId]);
     database.close();
   });
+
+  it('answers whether a shot was captured, also after publication', () => {
+    const database = createSqliteDb(':memory:');
+    const outbox = new SqliteCompetitionShootOffShotOutbox(database);
+    const captured = shot('44444444-4444-4444-8444-444444444444', 101, '2026-09-03T01:00:00.000Z');
+    outbox.enqueue(captured);
+    outbox.markPublished(captured.shotId, new Date('2026-09-03T01:01:00.000Z'));
+
+    expect(outbox.hasShot(captured.shotId)).toBe(true);
+    expect(outbox.hasShot('55555555-5555-4555-8555-555555555555')).toBe(false);
+    database.close();
+  });
 });
 
 function shot(shotId: string, scoreX10: number, firedAt: string): CompetitionShootOffShotPayload {
