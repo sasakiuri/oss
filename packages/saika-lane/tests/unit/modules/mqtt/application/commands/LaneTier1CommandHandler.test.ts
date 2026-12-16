@@ -426,6 +426,51 @@ describe('LaneTier1CommandHandler', () => {
     });
   });
 
+  describe('redelivery after a failed STOP', () => {
+    const stop = { safetyStopId: 'd4444444-4444-4444-a444-444444444444', reason: 'Unsafe condition' };
+
+    function acknowledgementStatuses(): string[] {
+      return vi
+        .mocked(mqttClient.publish)
+        .mock.calls.filter((call) => call[0].includes('/acknowledgement'))
+        .map((call) => JSON.parse(call[1]).status);
+    }
+
+    it('runs the same STOP again after it could not be recorded', async () => {
+      vi.mocked(safetyStopControl.activate).mockRejectedValueOnce(
+        Object.assign(new Error('Stop request unrecorded.'), { code: 'STOP_REQUEST_UNRECORDED' }),
+      );
+      await sendMessage('activate-safety-stop', buildCommand(stop));
+      await sendMessage('activate-safety-stop', buildCommand(stop));
+      expect(safetyStopControl.activate).toHaveBeenCalledTimes(2);
+      expect(acknowledgementStatuses()).toEqual(['executing', 'error', 'executing', 'done']);
+      const failed = JSON.parse(
+        vi.mocked(mqttClient.publish).mock.calls.filter((call) => call[0].includes('/acknowledgement'))[1]![1],
+      );
+      expect(failed.error).toEqual({ code: 'STOP_REQUEST_UNRECORDED', message: 'Stop request unrecorded.' });
+    });
+
+    it('skips the same STOP after any other failure', async () => {
+      vi.mocked(safetyStopControl.activate).mockRejectedValueOnce(
+        Object.assign(new Error('Competition timer changed while pausing'), { code: 'OTHER' }),
+      );
+      await sendMessage('activate-safety-stop', buildCommand(stop));
+      await sendMessage('activate-safety-stop', buildCommand(stop));
+      expect(safetyStopControl.activate).toHaveBeenCalledOnce();
+      expect(acknowledgementStatuses()).toEqual(['executing', 'error']);
+    });
+
+    it('skips a clearance that failed with the unrecorded code', async () => {
+      vi.mocked(safetyStopControl.clear).mockRejectedValueOnce(
+        Object.assign(new Error('Stop request unrecorded.'), { code: 'STOP_REQUEST_UNRECORDED' }),
+      );
+      const clearance = buildCommand({ ...stop, clearanceReason: 'Confirmed safe', confirmedSafe: true });
+      await sendMessage('clear-safety-stop', clearance);
+      await sendMessage('clear-safety-stop', clearance);
+      expect(safetyStopControl.clear).toHaveBeenCalledOnce();
+    });
+  });
+
   describe('ALREADY_IN_COMPETITION error', () => {
     it('acknowledges a retry for the competition it has already joined', async () => {
       await sendMessage('join-competition', buildCommand({ competitionId: COMPETITION_ID }));
