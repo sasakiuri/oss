@@ -4,7 +4,7 @@
 import { mqttTopicFilters, mqttTopics, parseMqttTopic, type ParsedMqttTopicOf } from '@sasakiuri/saika-protocol/topics';
 import type { z } from 'zod';
 
-import { GetCompetitionStateToken, GetSessionScoreToken, GetShotHistoryToken } from '@/main/composition/tokens';
+import { GetCompetitionStateToken } from '@/main/modules/competition';
 import { decodeMqttPayload } from '@/main/modules/mqtt/application/decodeMqttPayload';
 import { TopicSubscription } from '@/main/modules/mqtt/application/TopicSubscription';
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
@@ -13,6 +13,7 @@ import {
   type RpcErrorResponseSchema,
   type RpcSuccessResponseSchema,
 } from '@/main/modules/mqtt/domain/MqttRpcSchemas';
+import { GetSessionScoreToken, GetShotHistoryToken } from '@/main/modules/session';
 import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';

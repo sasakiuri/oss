@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { ConnectToTargetToken } from '@/main/composition/tokens';
+import { ConnectToTargetToken } from '@/main/modules/connection';
 import type { IUSBConnectionManager } from '@/main/modules/connection/domain/IUSBConnectionManager';
 import type { IAppSettingsStore } from '@/main/modules/settings/application/IAppSettingsStore';
 import { TargetManufacturer } from '@/main/modules/target/domain/TargetManufacturer';

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { GetSessionScoreInput } from '@/main/composition/tokens';
+import type { GetSessionScoreInput } from '@/main/modules/session';
 import type { SessionScoreDto } from '@/main/modules/session/application/dto';
 import { createGetSessionScoreHandler } from '@/main/modules/session/application/handlers/GetSessionScoreHandler';
 import { Discipline } from '@/main/modules/session/domain/Discipline';

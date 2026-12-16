@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: MIT
-import type { GetCompetitionStateInput } from '@/main/composition/tokens';
 import { requireCompetition } from '@/main/modules/competition/application/requireCompetition';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
 import type { ICompetitionInterruptionControl } from '@/main/modules/competition-interruption';
@@ -9,6 +8,7 @@ import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 
 import type { CompetitionStateDto } from '../dto';
 import { toCompetitionStateDto } from '../toCompetitionStateDto';
+import type { GetCompetitionStateInput } from '../tokens';
 
 /**
  * createGetCompetitionStateHandler

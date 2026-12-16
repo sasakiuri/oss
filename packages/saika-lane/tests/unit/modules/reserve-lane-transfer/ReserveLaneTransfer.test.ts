@@ -3,7 +3,6 @@ import type { ReserveLaneTransferRequest } from '@sasakiuri/saika-protocol/Reser
 import type Database from 'better-sqlite3';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { RecordShotToken, SwitchModeToken, type SwitchModeInput } from '@/main/composition/tokens';
 import { createShotRecordedHandler } from '@/main/modules/competition/application/CompetitionEventHandlers';
 import { createGetCompetitionStateHandler } from '@/main/modules/competition/application/handlers/GetCompetitionStateHandler';
 import { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
@@ -22,6 +21,7 @@ import { ReserveTransferCommandGuard } from '@/main/modules/reserve-lane-transfe
 import { SqliteReserveLaneTransferJournal } from '@/main/modules/reserve-lane-transfer/infra/SqliteReserveLaneTransferJournal';
 import { StoredReserveLaneTransferState } from '@/main/modules/reserve-lane-transfer/infra/StoredReserveLaneTransferState';
 import { LaneSafetyStopState } from '@/main/modules/safety-stop/domain/LaneSafetyStopState';
+import { RecordShotToken, SwitchModeToken, type SwitchModeInput } from '@/main/modules/session';
 import { createRecordShotHandler } from '@/main/modules/session/application/handlers/RecordShotHandler';
 import { createSwitchModeHandler } from '@/main/modules/session/application/handlers/SwitchModeHandler';
 import { Discipline } from '@/main/modules/session/domain/Discipline';

@@ -1,11 +1,4 @@
 // SPDX-License-Identifier: MIT
-import {
-  AdvanceStageToken,
-  EndStageToken,
-  FinishCompetitionToken,
-  StartNextSeriesToken,
-  StartStageToken,
-} from '@/main/composition/tokens';
 import { requireCompetition } from '@/main/modules/competition/application/requireCompetition';
 import type { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
@@ -14,6 +7,14 @@ import type { LaneInterruptionRecord } from '@/main/modules/competition-interrup
 import { assertSafetyStopCleared, type ILaneSafetyStopControl } from '@/main/modules/safety-stop';
 import type { CommandBus } from '@/main/shared-infra/cqrs/CommandBus';
 import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
+
+import {
+  AdvanceStageToken,
+  EndStageToken,
+  FinishCompetitionToken,
+  StartNextSeriesToken,
+  StartStageToken,
+} from './tokens';
 
 /**
  * Waits until a Director start time; rejects if the Lane leaves the competition first. The check it resolves to

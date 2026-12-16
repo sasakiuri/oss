@@ -14,7 +14,7 @@ import {
   RecordShotToken,
   ResetSessionToken,
   SwitchModeToken,
-} from '@/main/composition/tokens';
+} from '@/main/modules/session';
 import { sessionModule } from '@/main/modules/session/session.module';
 import { SqliteShotObservationRepository } from '@/main/modules/shot-observation/infra/SqliteShotObservationRepository';
 import { createSqliteDb } from '@/main/shared-infra/sqlite/SqliteDb';

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { GetScoreSheetToken, OpenPrintWindowToken } from '@/main/composition/tokens';
+import { GetScoreSheetToken, OpenPrintWindowToken } from '@/main/modules/report';
 import { reportModule } from '@/main/modules/report/report.module';
 import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import { reportContract } from '@/shared/ipc/contracts';

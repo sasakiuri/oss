@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { GetShotHistoryInput } from '@/main/composition/tokens';
+import type { GetShotHistoryInput } from '@/main/modules/session';
 import type { ShotHistoryDto } from '@/main/modules/session/application/dto';
 import { createGetShotHistoryHandler } from '@/main/modules/session/application/handlers/GetShotHistoryHandler';
 import { Discipline } from '@/main/modules/session/domain/Discipline';

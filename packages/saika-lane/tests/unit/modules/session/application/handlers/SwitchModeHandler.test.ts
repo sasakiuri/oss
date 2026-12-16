@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { SwitchModeInput } from '@/main/composition/tokens';
+import type { SwitchModeInput } from '@/main/modules/session';
 import { createSwitchModeHandler } from '@/main/modules/session/application/handlers/SwitchModeHandler';
 import { Discipline } from '@/main/modules/session/domain/Discipline';
 import { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';

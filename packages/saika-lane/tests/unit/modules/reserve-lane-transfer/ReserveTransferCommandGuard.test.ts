@@ -3,20 +3,17 @@ import { describe, expect, it } from 'vitest';
 
 import {
   AdvanceStageToken,
-  ConnectToTargetToken,
-  DisconnectFromTargetToken,
   EndStageToken,
   FinishCompetitionToken,
-  OpenPrintWindowToken,
-  RecordShotToken,
-  ResetSessionToken,
   SetAthleteTargetModeToken,
   StartCompetitionToken,
   StartNextSeriesToken,
   StartStageToken,
-  SwitchModeToken,
-} from '@/main/composition/tokens';
+} from '@/main/modules/competition';
+import { ConnectToTargetToken, DisconnectFromTargetToken } from '@/main/modules/connection';
+import { OpenPrintWindowToken } from '@/main/modules/report';
 import { ReserveTransferCommandGuard } from '@/main/modules/reserve-lane-transfer/infra/ReserveTransferCommandGuard';
+import { RecordShotToken, ResetSessionToken, SwitchModeToken } from '@/main/modules/session';
 import { CommandBus, type CommandToken } from '@/main/shared-infra/cqrs/CommandBus';
 
 const competitionId = 'competition-1';

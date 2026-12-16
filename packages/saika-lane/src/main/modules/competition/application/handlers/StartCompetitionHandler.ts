@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: MIT
-import type { StartCompetitionInput } from '@/main/composition/tokens';
 import { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import type { CompetitionTypeRegistry } from '@/main/modules/competition/domain/CompetitionTypeRegistry';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
@@ -9,6 +8,8 @@ import { Session } from '@/main/modules/session/domain/Session';
 import type { CommandHandler } from '@/main/shared-infra/cqrs';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
+
+import type { StartCompetitionInput } from '../tokens';
 
 export function createStartCompetitionHandler(
   registry: CompetitionTypeRegistry,

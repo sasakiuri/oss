@@ -10,7 +10,7 @@ import {
 } from '@sasakiuri/saika-protocol/CompetitionState';
 import { mqttTopics } from '@sasakiuri/saika-protocol/topics';
 
-import { StartCompetitionToken } from '@/main/composition/tokens';
+import { StartCompetitionToken } from '@/main/modules/competition';
 import { isRecordedMatchSeries } from '@/main/modules/competition/domain/CompetitionShotModePolicy';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
 import { decodeMqttPayload } from '@/main/modules/mqtt/application/decodeMqttPayload';

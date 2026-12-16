@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: MIT
 import type { InferHandlers } from '@sasakiuri/saika-ipc';
 
-import { ConnectToTargetToken, DisconnectFromTargetToken } from '@/main/composition/tokens';
 import type { IUSBConnectionManager } from '@/main/modules/connection/domain/IUSBConnectionManager';
 import type { ITargetConnectionSupport } from '@/main/modules/target/domain/TargetConnectionSupport';
 import { TargetDevice } from '@/main/modules/target/domain/TargetDevice';
 import { TargetManufacturer } from '@/main/modules/target/domain/TargetManufacturer';
 import type { CommandBus } from '@/main/shared-infra/cqrs/CommandBus';
 import { connectionContract } from '@/shared/ipc/contracts';
+
+import { ConnectToTargetToken, DisconnectFromTargetToken } from '../application/tokens';
 
 export interface ConnectionIpcHandlersDeps {
   commandBus: CommandBus;

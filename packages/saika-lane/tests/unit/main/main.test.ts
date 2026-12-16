@@ -81,7 +81,7 @@ function setupMainHarness({
     },
   }));
   vi.doMock('@/main/shared-infra/compat/setupCjsCompat', () => ({}));
-  vi.doMock('@/main/composition/tokens', () => ({
+  vi.doMock('@/main/modules/connection', () => ({
     ConnectToTargetToken: { name: 'ConnectToTarget' },
   }));
   vi.doMock('@/main/modules/connection/infra/usb/USBConnectionManager', () => ({

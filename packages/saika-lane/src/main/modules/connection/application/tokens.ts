@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: MIT
+/** Target connection command tokens carry their input and output types for dispatch. */
+
+import type { TargetManufacturer } from '@/main/modules/target/domain/TargetManufacturer';
+import { defineCommand } from '@/main/shared-infra/cqrs/CommandBus';
+
+/** Input for the target connection command */
+export interface ConnectToTargetInput {
+  portName: string;
+  manufacturer: TargetManufacturer;
+  baudRate?: number;
+  deviceId?: string;
+}
+
+/** Return value of the target connection command */
+export interface ConnectToTargetResult {
+  connectionId: string;
+}
+
+/** Input for the target disconnection command */
+export interface DisconnectFromTargetInput {
+  connectionId: string;
+}
+
+export const ConnectToTargetToken = defineCommand<ConnectToTargetInput, ConnectToTargetResult>('ConnectToTarget');
+
+export const DisconnectFromTargetToken = defineCommand<DisconnectFromTargetInput>('DisconnectFromTarget');
