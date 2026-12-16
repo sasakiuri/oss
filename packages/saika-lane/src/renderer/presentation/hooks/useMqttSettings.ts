@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MIT
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import { useMqttStore } from '@/renderer/presentation/stores/mqttStore';
+import { subscribeThenQuery } from '@/renderer/presentation/utils/subscribeThenQuery';
 import { mqttService } from '@/renderer/services/mqttService';
 import { errorMessage } from '@/shared/errors/errorMessage';
+import type { MqttStatus } from '@/shared/ipc/contracts';
 
 /**
  * The broker settings form and the MQTT connection: loads the saved settings and status on mount, follows
@@ -17,53 +19,34 @@ export function useMqttSettings() {
   const [laneAlias, setLaneAlias] = useState('');
   const [autoConnect, setAutoConnect] = useState(false);
   const [laneId, setLaneId] = useState('');
-  /** Counts status events, so the initial query cannot overwrite a status pushed while it was pending. */
-  const statusEvents = useRef(0);
 
-  useEffect(
-    () =>
-      window.electronAPI.on.mqttStatusChanged((next) => {
-        statusEvents.current += 1;
-        setStatus(next.status);
-        setError(next.error ?? null);
-      }),
-    [setStatus, setError],
-  );
-
-  // Load settings
+  // Loads the settings and the status; a status event newer than the read wins over the read's status.
   useEffect(() => {
-    const controller = new AbortController();
-
-    (async () => {
-      const queriedAfterEvent = statusEvents.current;
-      try {
-        setLoading(true);
-        const [loadedSettings, mqttStatus] = await Promise.all([
-          mqttService.getMqttSettings(),
-          mqttService.getMqttStatus(),
-        ]);
-        if (controller.signal.aborted) return;
-
-        setEnabled(loadedSettings.enabled);
-        setBrokerUrl(loadedSettings.brokerUrl);
-        setLaneAlias(loadedSettings.laneAlias);
-        setAutoConnect(loadedSettings.autoConnect);
-        setLaneId(loadedSettings.laneId);
-        if (statusEvents.current === queriedAfterEvent) {
-          setStatus(mqttStatus.status);
-          setError(mqttStatus.error ?? null);
-        }
-      } catch (err) {
-        if (controller.signal.aborted) return;
-        setError(errorMessage(err));
-      } finally {
-        if (!controller.signal.aborted) {
+    const applyStatus = (next: Pick<MqttStatus, 'status' | 'error'>) => {
+      setStatus(next.status);
+      setError(next.error ?? null);
+    };
+    setLoading(true);
+    return subscribeThenQuery(
+      window.electronAPI.on.mqttStatusChanged,
+      () => Promise.all([mqttService.getMqttSettings(), mqttService.getMqttStatus()]),
+      {
+        onEvent: applyStatus,
+        onReply: ([loadedSettings, mqttStatus], superseded) => {
+          setEnabled(loadedSettings.enabled);
+          setBrokerUrl(loadedSettings.brokerUrl);
+          setLaneAlias(loadedSettings.laneAlias);
+          setAutoConnect(loadedSettings.autoConnect);
+          setLaneId(loadedSettings.laneId);
+          if (!superseded) applyStatus(mqttStatus);
           setLoading(false);
-        }
-      }
-    })();
-
-    return () => controller.abort();
+        },
+        onError: (err) => {
+          setError(errorMessage(err));
+          setLoading(false);
+        },
+      },
+    );
   }, [setStatus, setError, setLoading]);
 
   const save = useCallback(async () => {

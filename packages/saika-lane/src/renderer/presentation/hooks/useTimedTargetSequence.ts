@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import { useCompetitionStore } from '@/renderer/presentation/stores/competitionStore';
+import { latestOf, subscribeThenQuery } from '@/renderer/presentation/utils/subscribeThenQuery';
 import { timedTargetService } from '@/renderer/services/timedTargetService';
 import { errorMessage } from '@/shared/errors/errorMessage';
 import type { TimedTargetStateDto } from '@/shared/ipc/contracts';
@@ -28,28 +29,19 @@ export function useTimedTargetSequence() {
   const setTargetProfileId = useCompetitionStore((store) => store.setTargetProfileId);
 
   useEffect(() => {
-    let mounted = true;
-    let eventGeneration = 0;
     const applyState = (next: TimedTargetStateDto | null): void => {
       setState(next);
       if (next && isTargetScoringProfileId(next.targetProfileId)) setTargetProfileId(next.targetProfileId);
     };
-    const unsubscribe = window.electronAPI.on.timedTargetSequenceChanged((next) => {
-      eventGeneration += 1;
-      applyState(next);
-      setCancelError(null);
+    const { onReply, onError } = latestOf(applyState, () => undefined);
+    return subscribeThenQuery(window.electronAPI.on.timedTargetSequenceChanged, timedTargetService.getState, {
+      onEvent: (next) => {
+        applyState(next);
+        setCancelError(null);
+      },
+      onReply,
+      onError,
     });
-    const bootstrapGeneration = eventGeneration;
-    void timedTargetService
-      .getState()
-      .then((current) => {
-        if (mounted && eventGeneration === bootstrapGeneration) applyState(current);
-      })
-      .catch(() => undefined);
-    return () => {
-      mounted = false;
-      unsubscribe();
-    };
   }, [setTargetProfileId]);
 
   useEffect(() => {

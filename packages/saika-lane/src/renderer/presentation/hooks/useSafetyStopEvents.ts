@@ -2,28 +2,20 @@
 import { useEffect } from 'react';
 
 import { useSafetyStopStore } from '@/renderer/presentation/stores/safetyStopStore';
+import { latestOf, subscribeThenQuery } from '@/renderer/presentation/utils/subscribeThenQuery';
 import { mqttService } from '@/renderer/services/mqttService';
 
-/** Restores the durable latch and then follows push updates. */
+/** Restores the durable latch and then follows push updates; a failed read waits for the next update. */
 export function useSafetyStopEvents(): void {
   const setState = useSafetyStopStore((store) => store.setState);
 
-  useEffect(() => {
-    let active = true;
-    let receivedUpdate = false;
-    const unsubscribe = window.electronAPI.on.safetyStopChanged((state) => {
-      receivedUpdate = true;
-      setState(state);
-    });
-    void mqttService
-      .getSafetyState()
-      .then((state) => {
-        if (active && !receivedUpdate) setState(state);
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-      unsubscribe();
-    };
-  }, [setState]);
+  useEffect(
+    () =>
+      subscribeThenQuery(
+        window.electronAPI.on.safetyStopChanged,
+        mqttService.getSafetyState,
+        latestOf(setState, () => undefined),
+      ),
+    [setState],
+  );
 }
