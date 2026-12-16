@@ -5,13 +5,8 @@ import {
   type MissingShotComplaintProcedure,
 } from '@sasakiuri/saika-rules';
 
-import {
-  nonNegativeInteger,
-  optionalText,
-  positiveInteger,
-  requiredText,
-  validTime,
-} from '@/main/shared-infra/validation';
+import { copyLaneSignalContext, type LaneSignalContext } from '@/main/modules/lane-signal';
+import { optionalText, positiveInteger, requiredText, validTime } from '@/main/shared-infra/validation';
 
 export const EST_COMPLAINT_ISSUES = [
   'SHOT_VALUE',
@@ -23,7 +18,6 @@ export const EST_COMPLAINT_ISSUES = [
 
 export type EstComplaintIssue = (typeof EST_COMPLAINT_ISSUES)[number];
 export type EstComplaintSignalStatus = 'ACTIVE' | 'CLEARED';
-export type EstComplaintSignalPhase = 'SIGHTING' | 'MATCH';
 
 export interface EstComplaintLastShotSnapshot {
   readonly shotId: string;
@@ -32,21 +26,10 @@ export interface EstComplaintLastShotSnapshot {
   readonly receivedAt: string;
 }
 
-export interface EstComplaintSignalContext {
+/** The Lane state captured when the complaint was declared, with the rules and the latest shot of the series. */
+export interface EstComplaintSignalContext extends LaneSignalContext {
   readonly rules?: EstComplaintRuleContext;
   readonly missingShotProcedure?: MissingShotComplaintProcedure;
-  readonly competitionId: string;
-  readonly sessionId: string;
-  readonly participantId: string;
-  readonly participantName: string;
-  readonly startNumber: string | null;
-  readonly phase: EstComplaintSignalPhase;
-  readonly stageIndex: number;
-  readonly seriesIndex: number;
-  readonly seriesShotLimit: number | null;
-  readonly recordedShots: number;
-  readonly timedTargetProgramId: string | null;
-  readonly exposureIndex: number | null;
   readonly lastShot: EstComplaintLastShotSnapshot | null;
 }
 
@@ -134,17 +117,7 @@ export class EstComplaintSignalState {
 }
 
 function copyContext(context: EstComplaintSignalContext): EstComplaintSignalContext {
-  const seriesShotLimit = optionalPositiveInteger(context.seriesShotLimit, 'seriesShotLimit');
-  const recordedShots = nonNegativeInteger(context.recordedShots, 'recordedShots');
-  if (seriesShotLimit !== null && recordedShots > seriesShotLimit) {
-    throw new Error('recordedShots cannot exceed seriesShotLimit');
-  }
-  const timedTargetProgramId = optionalText(context.timedTargetProgramId);
-  const exposureIndex = optionalNonNegativeInteger(context.exposureIndex, 'exposureIndex');
-  if (exposureIndex !== null && !timedTargetProgramId) {
-    throw new Error('An exposure index requires a timed-target program');
-  }
-
+  const base = copyLaneSignalContext(context);
   const procedure = context.missingShotProcedure;
   if (
     procedure &&
@@ -161,18 +134,7 @@ function copyContext(context: EstComplaintSignalContext): EstComplaintSignalCont
           }),
         }
       : {}),
-    competitionId: requiredText(context.competitionId, 'competitionId'),
-    sessionId: requiredText(context.sessionId, 'sessionId'),
-    participantId: requiredText(context.participantId, 'participantId'),
-    participantName: requiredText(context.participantName, 'participantName'),
-    startNumber: optionalText(context.startNumber),
-    phase: complaintPhase(context.phase),
-    stageIndex: nonNegativeInteger(context.stageIndex, 'stageIndex'),
-    seriesIndex: nonNegativeInteger(context.seriesIndex, 'seriesIndex'),
-    seriesShotLimit,
-    recordedShots,
-    timedTargetProgramId,
-    exposureIndex,
+    ...base,
     lastShot: context.lastShot ? copyLastShot(context.lastShot) : null,
   });
 }
@@ -189,21 +151,6 @@ function copyLastShot(snapshot: EstComplaintLastShotSnapshot): EstComplaintLastS
 function complaintIssue(value: string): EstComplaintIssue {
   if (!EST_COMPLAINT_ISSUES.includes(value as EstComplaintIssue)) throw new Error('Unknown EST complaint issue');
   return value as EstComplaintIssue;
-}
-
-function complaintPhase(value: string): EstComplaintSignalPhase {
-  if (value !== 'SIGHTING' && value !== 'MATCH') throw new Error('phase must be SIGHTING or MATCH');
-  return value;
-}
-
-function optionalPositiveInteger(value: number | null | undefined, name: string): number | null {
-  if (value === null || value === undefined) return null;
-  return positiveInteger(value, name);
-}
-
-function optionalNonNegativeInteger(value: number | null | undefined, name: string): number | null {
-  if (value === null || value === undefined) return null;
-  return nonNegativeInteger(value, name);
 }
 
 function validIsoDate(value: string, name: string): string {

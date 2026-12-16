@@ -2,30 +2,19 @@
 
 import type Database from 'better-sqlite3';
 
-import type { ILaneSignalRepository } from '@/main/modules/lane-signal';
-
 import {
-  EstComplaintSignalState,
-  type EstComplaintIssue,
-  type EstComplaintSignalPhase,
-} from '../domain/EstComplaintSignalState';
+  fromLaneSignalContextColumns,
+  toLaneSignalContextColumns,
+  type ILaneSignalRepository,
+  type LaneSignalContextColumns,
+} from '@/main/modules/lane-signal';
 
-interface Row {
+import { EstComplaintSignalState, type EstComplaintIssue } from '../domain/EstComplaintSignalState';
+
+interface Row extends LaneSignalContextColumns {
   signal_id: string;
   event_type: 'SIGNALLED' | 'CLEARED';
   issue: EstComplaintIssue;
-  competition_id: string;
-  session_id: string;
-  participant_id: string;
-  participant_name: string;
-  start_number: string | null;
-  phase: EstComplaintSignalPhase;
-  stage_index: number;
-  series_index: number;
-  series_shot_limit: number | null;
-  recorded_shots: number;
-  timed_target_program_id: string | null;
-  exposure_index: number | null;
   last_shot_id: string | null;
   last_shot_number_in_series: number | null;
   last_shot_fired_at: string | null;
@@ -50,18 +39,7 @@ export class SqliteEstComplaintSignalRepository implements ILaneSignalRepository
       status: row.event_type === 'SIGNALLED' ? 'ACTIVE' : 'CLEARED',
       issue: row.issue,
       context: {
-        competitionId: row.competition_id,
-        sessionId: row.session_id,
-        participantId: row.participant_id,
-        participantName: row.participant_name,
-        startNumber: row.start_number,
-        phase: row.phase,
-        stageIndex: row.stage_index,
-        seriesIndex: row.series_index,
-        seriesShotLimit: row.series_shot_limit,
-        recordedShots: row.recorded_shots,
-        timedTargetProgramId: row.timed_target_program_id,
-        exposureIndex: row.exposure_index,
+        ...fromLaneSignalContextColumns(row),
         lastShot: row.last_shot_id
           ? {
               shotId: row.last_shot_id,
@@ -92,7 +70,7 @@ export class SqliteEstComplaintSignalRepository implements ILaneSignalRepository
     occurredAt: Date,
     clearedBy: string | null,
   ): void {
-    const context = state.context;
+    const lastShot = state.context.lastShot;
     this.database
       .prepare(
         `INSERT INTO est_complaint_signal_events (
@@ -103,34 +81,31 @@ export class SqliteEstComplaintSignalRepository implements ILaneSignalRepository
           last_shot_id, last_shot_number_in_series, last_shot_fired_at,
           last_shot_received_at, message, signalled_at, occurred_at,
           cleared_by, recorded_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (
+          @id, @signal_id, @event_type, @issue, @competition_id, @session_id,
+          @participant_id, @participant_name, @start_number, @phase,
+          @stage_index, @series_index, @series_shot_limit, @recorded_shots,
+          @timed_target_program_id, @exposure_index,
+          @last_shot_id, @last_shot_number_in_series, @last_shot_fired_at,
+          @last_shot_received_at, @message, @signalled_at, @occurred_at,
+          @cleared_by, @recorded_at
+        )`,
       )
-      .run(
-        crypto.randomUUID(),
-        state.signalId,
-        eventType,
-        state.issue,
-        context.competitionId,
-        context.sessionId,
-        context.participantId,
-        context.participantName,
-        context.startNumber,
-        context.phase,
-        context.stageIndex,
-        context.seriesIndex,
-        context.seriesShotLimit,
-        context.recordedShots,
-        context.timedTargetProgramId,
-        context.exposureIndex,
-        context.lastShot?.shotId ?? null,
-        context.lastShot?.shotNumberInSeries ?? null,
-        context.lastShot?.firedAt ?? null,
-        context.lastShot?.receivedAt ?? null,
-        state.message,
-        state.signalledAt.toISOString(),
-        occurredAt.toISOString(),
-        clearedBy,
-        new Date().toISOString(),
-      );
+      .run({
+        id: crypto.randomUUID(),
+        signal_id: state.signalId,
+        event_type: eventType,
+        issue: state.issue,
+        ...toLaneSignalContextColumns(state.context),
+        last_shot_id: lastShot?.shotId ?? null,
+        last_shot_number_in_series: lastShot?.shotNumberInSeries ?? null,
+        last_shot_fired_at: lastShot?.firedAt ?? null,
+        last_shot_received_at: lastShot?.receivedAt ?? null,
+        message: state.message,
+        signalled_at: state.signalledAt.toISOString(),
+        occurred_at: occurredAt.toISOString(),
+        cleared_by: clearedBy,
+        recorded_at: new Date().toISOString(),
+      });
   }
 }
