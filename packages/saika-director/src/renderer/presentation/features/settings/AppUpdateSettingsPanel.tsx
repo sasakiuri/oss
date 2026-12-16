@@ -27,8 +27,7 @@ function updateStatus(state: AppUpdateStateDto): string {
 }
 
 export function AppUpdateSettingsPanel() {
-  const { state, error, busy, checkForUpdates, quitAndInstall } = useAppUpdater();
-  const errorMessage = error ?? (state?.status === 'error' ? state.errorMessage : null);
+  const { state, error: errorMessage, busy, check, install } = useAppUpdater();
   return (
     <section aria-labelledby="app-update-heading" className="mt-6 border-t border-vscode-border">
       <div className="border-b border-vscode-border py-3">
@@ -66,12 +65,12 @@ export function AppUpdateSettingsPanel() {
               variant="secondary"
               size="sm"
               disabled={busy || !state?.canCheckForUpdates}
-              onClick={() => void checkForUpdates()}
+              onClick={() => void check()}
             >
               Check for updates
             </Button>
             {state?.canInstallUpdate && (
-              <Button variant="primary" size="sm" disabled={busy} onClick={() => void quitAndInstall()}>
+              <Button variant="primary" size="sm" disabled={busy} onClick={() => void install()}>
                 Restart and install
               </Button>
             )}
