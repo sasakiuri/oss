@@ -17,13 +17,23 @@ const competitionId = '11111111-1111-4111-8111-111111111111';
 const sessionId = '22222222-2222-4222-8222-222222222222';
 const shotId = '33333333-3333-4333-8333-333333333333';
 
-function contextSource(options: { assigned?: boolean; withShot?: boolean; precision?: boolean; final?: boolean } = {}) {
+function contextSource(
+  options: {
+    assigned?: boolean;
+    withShot?: boolean;
+    precision?: boolean;
+    final?: boolean;
+    competition?: 'none' | 'finished';
+    session?: 'none' | 'finished';
+    series?: 'missing';
+  } = {},
+) {
   const competition = {
     id: competitionId,
     sessionId,
-    phase: 'ACTIVE',
+    phase: options.competition === 'finished' ? 'FINISHED' : 'ACTIVE',
     currentStageIndex: 0,
-    currentSeriesIndex: 0,
+    currentSeriesIndex: options.series === 'missing' ? 1 : 0,
     seriesShotCount: options.withShot === false ? 0 : 1,
     config: {
       ...(options.final
@@ -53,12 +63,16 @@ function contextSource(options: { assigned?: boolean; withShot?: boolean; precis
     receivedAt: new Date('2026-09-04T00:00:00.100Z'),
   } as unknown as Shot;
   const session = {
-    isFinished: false,
+    isFinished: options.session === 'finished',
     mode: { value: 'MATCH' },
     allShots: options.withShot === false ? [] : [shot],
   } as unknown as Session;
-  const competitions = { findActive: vi.fn().mockResolvedValue(competition) } as unknown as ICompetitionRepository;
-  const sessions = { findById: vi.fn().mockResolvedValue(session) } as unknown as ISessionRepository;
+  const competitions = {
+    findActive: vi.fn().mockResolvedValue(options.competition === 'none' ? null : competition),
+  } as unknown as ICompetitionRepository;
+  const sessions = {
+    findById: vi.fn().mockResolvedValue(options.session === 'none' ? null : session),
+  } as unknown as ISessionRepository;
   const assignments = {
     current: vi.fn().mockReturnValue(
       options.assigned === false
@@ -135,5 +149,20 @@ describe('LaneEstComplaintContextSource', () => {
 
   it('requires an athlete assignment rather than accepting identity from the Renderer', async () => {
     await expect(contextSource({ assigned: false }).capture()).rejects.toThrow('assigned athlete is required');
+  });
+
+  it('refuses a complaint without an active competition, session or series position', async () => {
+    for (const competition of ['none', 'finished'] as const)
+      await expect(contextSource({ competition }).capture()).rejects.toThrow(
+        'An EST complaint can only be declared during an active competition',
+      );
+    await expect(contextSource({ assigned: false }).capture()).rejects.toThrow(
+      'An assigned athlete is required to declare an EST complaint',
+    );
+    for (const session of ['none', 'finished'] as const)
+      await expect(contextSource({ session }).capture()).rejects.toThrow(`Active session ${sessionId} is unavailable`);
+    await expect(contextSource({ series: 'missing' }).capture()).rejects.toThrow(
+      'The current competition stage and series are unavailable',
+    );
   });
 });
