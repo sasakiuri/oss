@@ -237,9 +237,17 @@ broadcast, and per-Lane handlers each declare a table of the actions in their
 topic scope: the protocol schema, whether the action waits for Lane startup, and
 the action's policy, such as safety stop, interruption, or reserve transfer.
 `MqttConnectionController` connects and disconnects the broker and publishes the
-retained states on connect. Publishers and other ordered work use `SerialQueue`,
-which runs operations one at a time in call order. Transport listeners, timers,
-and pending work belong to the active connection or competition lifetime.
+retained states on connect. Lane's `mqtt.module` lists its retained topics once, in
+publication order, each with a scope: `lane` (published before startup is READY),
+`ready`, `competition` or `assignment`. The connect sequence and `RetainPublisher`'s
+republish both publish from that list, and leaving a competition clears its
+competition and assignment topics. The Lane-owned signals (Range Officer request,
+qualification malfunction, EST complaint) share `LaneSignalService`, which allows
+one active signal at a time, and `laneSignalIpcHandlers`, which serves each signal
+over IPC and publishes every change retained. Publishers and other ordered work use
+`SerialQueue`, which runs operations one at a time in call order. Transport
+listeners, timers, and pending work belong to the active connection or competition
+lifetime.
 
 Add message fields in the shared schema and test both endpoints. A new topic is a
 builder in `mqttTopics` with its kind in `parseMqttTopic`; a new command is a row
