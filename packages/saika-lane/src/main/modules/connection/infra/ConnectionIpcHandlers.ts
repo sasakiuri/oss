@@ -57,7 +57,7 @@ export function createConnectionIpcHandlers(deps: ConnectionIpcHandlersDeps): In
       return {
         devices: devices.map((device) => ({
           id: device.id,
-          manufacturer: device.manufacturer.value as 'SIUS' | 'MEYTON' | 'DISAG' | 'CUSTOM' | 'KOHTO',
+          manufacturer: device.manufacturer.value,
           displayName: device.displayName,
           baudRate: device.baudRate,
           supportedDisciplines: device.supportedDisciplines.map((d) => d.value),
