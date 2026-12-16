@@ -162,25 +162,7 @@ export class ContractEventForwarder {
       }),
     );
 
-    this.forward('SafetyStopChanged', 'safetyStopChanged', (event: SafetyStopChangedEvent) => ({
-      status: event.status,
-      safetyStopId: event.safetyStopId,
-      reason: event.reason,
-      stoppedBy: event.stoppedBy,
-      stoppedAt: new Date(event.stoppedAt).toISOString(),
-      timerSnapshot:
-        event.competitionId && event.remainingSeconds !== null && event.totalSeconds !== null
-          ? {
-              competitionId: event.competitionId,
-              remainingSeconds: event.remainingSeconds,
-              totalSeconds: event.totalSeconds,
-              frozenAt: new Date(event.frozenAt ?? event.timestamp).toISOString(),
-            }
-          : null,
-      clearedBy: event.clearedBy,
-      clearanceReason: event.clearanceReason,
-      clearedAt: event.clearedAt === null ? null : new Date(event.clearedAt).toISOString(),
-    }));
+    this.forward('SafetyStopChanged', 'safetyStopChanged', (event: SafetyStopChangedEvent) => event.state);
 
     this.forward('CompetitionCueChanged', 'competitionCueChanged', (event: CompetitionCueChangedEvent) => ({
       competitionId: event.aggregateId,

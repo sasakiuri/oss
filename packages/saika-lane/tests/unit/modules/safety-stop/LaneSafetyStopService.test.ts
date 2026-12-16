@@ -79,7 +79,9 @@ describe('LaneSafetyStopService', () => {
     const request = { safetyStopId: STOP_ID, issuedAt: new Date(), reason: 'Evacuation drill', issuedBy: 'Official' };
 
     await expect(service.activate(request)).rejects.toMatchObject({ code: 'STOP_REQUEST_UNRECORDED' });
-    expect(bus.emit).toHaveBeenCalledWith(expect.objectContaining({ status: 'STOP_REQUEST_UNRECORDED' }));
+    expect(bus.emit).toHaveBeenCalledWith(
+      expect.objectContaining({ state: expect.objectContaining({ status: 'STOP_REQUEST_UNRECORDED' }) }),
+    );
     expect(service.isStopped()).toBe(true);
     expect(service.getState()).toBeNull();
     expect(freeze).not.toHaveBeenCalled();
