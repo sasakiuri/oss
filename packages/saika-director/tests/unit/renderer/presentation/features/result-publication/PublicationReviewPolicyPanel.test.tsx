@@ -103,6 +103,11 @@ describe('Event review settings', () => {
     render(<PublicationReviewPolicyPanel eventId="event" resultScope="FINAL" onChanged={async () => undefined} />);
     expect(await screen.findByLabelText('Settings source')).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Save event settings' })).toBeDisabled();
+    expect(
+      screen.getByText(
+        'Settings can be edited only for the results of a Qualification or Final event, until their official publication or Final declaration.',
+      ),
+    ).toBeVisible();
     fireEvent.click(screen.getByText('Event setting history (1)'));
     expect(screen.getByText('Championship review procedure')).toBeVisible();
     expect(screen.getByText(/RTS lead/)).toBeVisible();
