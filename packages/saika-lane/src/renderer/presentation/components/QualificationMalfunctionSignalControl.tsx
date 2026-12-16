@@ -2,32 +2,15 @@
 
 import { CheckCircle2, TriangleAlert } from 'lucide-react';
 
-import { useIncidentSignal } from '@/renderer/presentation/hooks/useIncidentSignal';
-import { mqttService } from '@/renderer/services/mqttService';
-import type { QualificationMalfunctionSignalDto } from '@/shared/ipc/contracts';
-
 import { Button } from './common/Button';
 import { Modal } from './common/Modal';
 import type { IncidentReportDialogProps } from './IncidentReportDialogProps';
 import { IncidentSnapshot, StoredOnLaneNotice } from './IncidentSignalParts';
+import { useQualificationMalfunctionSignalControl } from './useQualificationMalfunctionSignalControl';
 
 export function QualificationMalfunctionSignalControl({ isOpen, onClose, onActiveChange }: IncidentReportDialogProps) {
-  const { active, message, setMessage, mqttConnected, busy, error, declare, clear } =
-    useIncidentSignal<QualificationMalfunctionSignalDto>({
-      isOpen,
-      onActiveChange,
-      get: () => mqttService.getQualificationMalfunctionSignal(),
-      idOf: (signal) => signal.signalId,
-      clearById: (signalId) => mqttService.clearQualificationMalfunctionSignal({ signalId }),
-    });
-
-  const declareMalfunction = () =>
-    declare(() => {
-      const normalizedMessage = message.trim();
-      return mqttService.declareQualificationMalfunction({
-        ...(normalizedMessage ? { message: normalizedMessage } : {}),
-      });
-    });
+  const { active, message, setMessage, mqttConnected, busy, error, declareMalfunction, clear } =
+    useQualificationMalfunctionSignalControl({ isOpen, onActiveChange });
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Possible firearm malfunction" className="max-w-xl">
