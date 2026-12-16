@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
+import type { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
 import type { DirectorMembershipDto } from '@/shared/ipc/contracts';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 
 /** Owns durable Director membership independently of the transport connection. */
 export class DirectorMembership {

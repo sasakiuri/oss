@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 import Store from 'electron-store';
 
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
+import { toError } from '@/main/shared-infra/errors/toError';
 import { getLogger } from '@/main/shared-infra/logging';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
-import { toError } from '@/shared/errors/toError';
-import { ILocalStorage } from '@/shared/storage/ILocalStorage';
-import { StorageData, StorageKey, StorageOptions, StorageValue } from '@/shared/storage/types';
+import { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
+import { StorageData, StorageKey, StorageOptions, StorageValue } from '@/main/shared-infra/storage/types';
 
 /**
  * LocalStorageAdapter

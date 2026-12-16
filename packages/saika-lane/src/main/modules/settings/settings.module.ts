@@ -3,8 +3,8 @@
 
 import type { InferHandlers } from '@sasakiuri/saika-ipc';
 
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 import { defineModule } from '@/main/shared-infra/module/ModuleDefinition';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 import { settingsContract } from '@/shared/ipc/contracts';
 
 import { SoftwareInventoryReviews } from './application/SoftwareInventoryReviews';

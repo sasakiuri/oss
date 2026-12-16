@@ -10,13 +10,13 @@ import { Mode } from '@/main/modules/session/domain/Mode';
 import { Score } from '@/main/modules/session/domain/Score';
 import { Shot } from '@/main/modules/session/domain/Shot';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
+import { requiredText, validDate } from '@/main/shared-infra/validation';
 import {
   isScoringGaugeProfileId,
   isTargetScoringProfileId,
   type ScoringGaugeProfileId,
   type TargetScoringProfileId,
 } from '@/shared/target';
-import { requiredText, validDate } from '@/shared/validation';
 
 import type {
   ApplyQualificationRecoveryAdjudicationInput,

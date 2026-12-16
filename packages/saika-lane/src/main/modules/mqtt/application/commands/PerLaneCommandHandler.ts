@@ -26,7 +26,7 @@ import type { IReserveLaneTransferControl } from '@/main/modules/reserve-lane-tr
 import { ResetSessionToken } from '@/main/modules/session';
 import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import type { CommandBus } from '@/main/shared-infra/cqrs/CommandBus';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 
 import {
   laneCommandTable,

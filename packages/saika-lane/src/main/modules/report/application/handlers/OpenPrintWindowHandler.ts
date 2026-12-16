@@ -3,8 +3,8 @@ import type { ICompetitionRepository } from '@/main/modules/competition/domain/I
 import type { IPrintWindowOpener } from '@/main/modules/report/domain/IPrintWindowOpener';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import type { CommandHandler } from '@/main/shared-infra/cqrs';
-import { DomainError } from '@/shared/errors/DomainError';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
+import { DomainError } from '@/main/shared-infra/errors/DomainError';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 
 import type { OpenPrintWindowInput } from '../tokens';
 

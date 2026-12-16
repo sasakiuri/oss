@@ -5,7 +5,7 @@ import type {
   TimedTargetProgram,
 } from '@sasakiuri/saika-rules';
 
-import { positiveInteger } from '@/shared/validation';
+import { positiveInteger } from '@/main/shared-infra/validation';
 
 export type QualificationRecoveryFiringAuthorization =
   | {

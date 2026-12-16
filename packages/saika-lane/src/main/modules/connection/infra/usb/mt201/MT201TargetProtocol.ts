@@ -7,8 +7,8 @@ import type {
   USBConnectionConfig,
 } from '@/main/modules/connection/domain/IUSBConnectionManager';
 import type { Mode } from '@/main/modules/session/domain/Mode';
+import { toError } from '@/main/shared-infra/errors/toError';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
-import { toError } from '@/shared/errors/toError';
 
 import { writeModeCommand } from '../protocol/ModeCommandWriter';
 import type { TargetProtocol, TargetProtocolHandlers, TargetProtocolSession } from '../protocol/TargetProtocol';

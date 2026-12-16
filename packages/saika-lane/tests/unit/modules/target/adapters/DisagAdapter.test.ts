@@ -7,7 +7,7 @@ import { DisagAdapter } from '@/main/modules/target/adapters/DisagAdapter';
 import type { AdapterContext } from '@/main/modules/target/domain/AdapterContext';
 import type { RawData } from '@/main/modules/target/domain/RawData';
 import { TargetManufacturer } from '@/main/modules/target/domain/TargetManufacturer';
-import { DomainError } from '@/shared/errors/DomainError';
+import { DomainError } from '@/main/shared-infra/errors/DomainError';
 
 import { replaceRedDotAscii, validRedDotFrame, validRedDotPistolFrame } from '../../../../helpers/redDotFixtures';
 

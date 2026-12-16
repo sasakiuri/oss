@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { Connection } from '@/main/modules/connection/domain/Connection';
 import { ConnectionStatus } from '@/main/modules/connection/domain/ConnectionStatus';
 import { TargetManufacturer } from '@/main/modules/target/domain/TargetManufacturer';
-import { DomainError } from '@/shared/errors/DomainError';
+import { DomainError } from '@/main/shared-infra/errors/DomainError';
 
 describe('Connection', () => {
   describe('Basic: Connection instance creation', () => {

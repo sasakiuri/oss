@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 
 /** Immutable countdown in seconds. Negative remaining time is clamped to zero. */
 export class Timer {

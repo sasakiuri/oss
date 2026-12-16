@@ -95,6 +95,17 @@ module.exports = {
       to: { path: '^src/renderer/' },
     },
     {
+      name: 'no-renderer-or-preload-to-main-only-shared',
+      comment:
+        'shared/ is the cross-process surface: renderer/ and preload/ use only its IPC contracts, target definitions, types, settings, scoring and errorMessage; main-only helpers live in main/shared-infra/',
+      severity: 'error',
+      from: { path: '^src/(renderer|preload)/' },
+      to: {
+        path: '^src/shared/',
+        pathNot: '^src/shared/((ipc|target|types|settings|scoring)/|errors/errorMessage\\.ts$)',
+      },
+    },
+    {
       name: 'no-shared-to-main',
       comment: 'shared/ must not import from main/',
       severity: 'error',

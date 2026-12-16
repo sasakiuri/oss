@@ -2,7 +2,7 @@
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import type { QueryHandler } from '@/main/shared-infra/cqrs';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 import type { Discipline } from '@/shared/ipc/contracts';
 
 import type { ScoreSheetDto, ScoreSheetShotDto } from '../dto';

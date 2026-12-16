@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { Timer } from '@/main/modules/competition/domain/Timer';
-import { DomainError } from '@/shared/errors/DomainError';
+import { DomainError } from '@/main/shared-infra/errors/DomainError';
 
 function expectDomainError(fn: () => void, code: string): DomainError {
   try {

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import { BR60S } from '@/main/modules/competition/domain/competitionTypes';
 import { CompetitionRepositoryImpl } from '@/main/modules/competition/infra/CompetitionRepositoryImpl';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
+import type { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
 
 import { athleteCompetition, selectAthlete } from '../../../../helpers/athleteCompetition';
 import { buildCompetitionState } from '../../../../helpers/factories';

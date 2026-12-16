@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+import type { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
+import type { StorageValue } from '@/main/shared-infra/storage/types';
 import {
   AppSettingsDraftSchema,
   AppSettingsSchema,
@@ -6,8 +8,6 @@ import {
   type AppSettingsDto,
   type UserPreferencesDto,
 } from '@/shared/ipc/contracts';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
-import type { StorageValue } from '@/shared/storage/types';
 
 import {
   MIRRORED_CONNECTION_SETTINGS_KEY,

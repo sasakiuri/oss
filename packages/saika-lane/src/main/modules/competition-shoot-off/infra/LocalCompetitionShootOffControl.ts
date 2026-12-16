@@ -4,7 +4,7 @@ import type {
   ICompetitionShootOffControl,
   OpenCompetitionShootOffWindowInput,
 } from '@/main/modules/competition-shoot-off/domain/ICompetitionShootOffControl';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
+import type { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
 
 const STORAGE_KEY = 'mqtt.competitionShootOffWindow';
 

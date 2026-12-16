@@ -6,7 +6,7 @@ import { Mode } from '@/main/modules/session/domain/Mode';
 import { Score } from '@/main/modules/session/domain/Score';
 import { Series } from '@/main/modules/session/domain/Series';
 import type { ShotCompetitionContext } from '@/main/modules/session/domain/ShotCompetitionContext';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 import type { ScoringGaugeProfileId, TargetScoringProfileId } from '@/shared/target';
 
 import { Shot } from './Shot';

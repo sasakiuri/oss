@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { ConnectionStatus } from '@/main/modules/connection/domain/ConnectionStatus';
 import { TargetManufacturer } from '@/main/modules/target/domain/TargetManufacturer';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 
 /** USB/serial connection state, timestamps, and last error. */
 export class Connection {

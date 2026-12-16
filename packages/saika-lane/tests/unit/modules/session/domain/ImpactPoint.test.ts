@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
-import { DomainError } from '@/shared/errors/DomainError';
+import { DomainError } from '@/main/shared-infra/errors/DomainError';
 
 describe('ImpactPoint', () => {
   describe('constructor', () => {

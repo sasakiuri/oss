@@ -7,9 +7,9 @@ import type { ShotData } from '@/main/modules/connection/domain/ShotData';
 import type { AdapterContext } from '@/main/modules/target/domain/AdapterContext';
 import type { ITargetDataConverter } from '@/main/modules/target/domain/ITargetDataConverter';
 import type { RawData } from '@/main/modules/target/domain/RawData';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
+import { toError } from '@/main/shared-infra/errors/toError';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
-import { toError } from '@/shared/errors/toError';
 
 import type { USBEventEmitter } from './USBEventEmitter';
 

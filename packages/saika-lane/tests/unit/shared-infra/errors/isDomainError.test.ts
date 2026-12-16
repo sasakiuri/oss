@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 import { describe, expect, it } from 'vitest';
 
-import { DomainError } from '@/shared/errors/DomainError';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
-import { isDomainError } from '@/shared/errors/isDomainError';
+import { DomainError } from '@/main/shared-infra/errors/DomainError';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
+import { isDomainError } from '@/main/shared-infra/errors/isDomainError';
 
 describe('isDomainError', () => {
   it('returns true for an error created by ErrorCatalog.createError', () => {

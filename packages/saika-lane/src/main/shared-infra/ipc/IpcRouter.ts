@@ -4,10 +4,10 @@ import { validationIssues } from '@sasakiuri/saika-ipc';
 import { failedResponse, IpcProcedureRegistry, toIpcError } from '@sasakiuri/saika-ipc/main';
 import { z } from 'zod';
 
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
+import { isDomainError } from '@/main/shared-infra/errors/isDomainError';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 import { errorMessage } from '@/shared/errors/errorMessage';
-import { isDomainError } from '@/shared/errors/isDomainError';
 
 /** Registers IPC handlers with Zod validation, response wrapping, and duplicate-channel checks. */
 export class IpcRouter {

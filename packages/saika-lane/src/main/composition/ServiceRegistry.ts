@@ -45,8 +45,8 @@ import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 import type { ShotRecordedEvent } from '@/main/shared-infra/events/coreEvents';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import type { IpcRouter } from '@/main/shared-infra/ipc/IpcRouter';
+import type { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
 import type { ActiveRunStartup } from '@/main/startup/restoreActiveRun';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 
 /** Flat record of all injectable services */
 export interface ServiceRegistry {

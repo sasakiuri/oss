@@ -2,8 +2,8 @@
 import type { IConnectionRepository } from '@/main/modules/connection/domain/IConnectionRepository';
 import type { IUSBConnectionManager } from '@/main/modules/connection/domain/IUSBConnectionManager';
 import type { CommandHandler } from '@/main/shared-infra/cqrs';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 import { USER_DISCONNECT_REASON } from '@/shared/ipc/contracts/connection.contract';
 
 import type { DisconnectFromTargetInput } from '../tokens';

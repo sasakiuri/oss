@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 
 export interface BPT216ParsedData {
   readonly scoreTenths: number;

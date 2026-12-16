@@ -8,8 +8,8 @@ import type {
 } from '@/main/modules/competition/domain/ICompetitionRepository';
 import type { Phase } from '@/main/modules/competition/domain/Phase';
 import { Timer } from '@/main/modules/competition/domain/Timer';
-import { withRepositoryErrorHandling } from '@/shared/errors/withRepositoryErrorHandling';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
+import { withRepositoryErrorHandling } from '@/main/shared-infra/errors/withRepositoryErrorHandling';
+import type { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
 
 /**
  * Serialization format for CompetitionState storage

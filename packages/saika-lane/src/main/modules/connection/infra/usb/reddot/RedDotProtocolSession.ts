@@ -2,8 +2,8 @@
 import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
 
 import { type RedDotStreamEvent, RedDotStreamScanner } from '@/main/modules/target/adapters/disag/RedDotStreamScanner';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 import { errorMessage } from '@/shared/errors/errorMessage';
 
 import { type ProtocolTimerClock, SerializedProtocolTimer } from '../SerializedProtocolTimer';

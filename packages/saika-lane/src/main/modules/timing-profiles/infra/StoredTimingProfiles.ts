@@ -2,8 +2,8 @@
 import { ShotTimingSettingsSchema } from '@sasakiuri/saika-protocol/ShotTimingSettings';
 
 import { DEFAULT_TIMED_TARGET_TIMING_SETTINGS } from '@/main/modules/timing-profiles/domain/DefaultTimingSettings';
+import type { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
 import { TimingProfileStoreSchema } from '@/shared/ipc/contracts/timingProfiles.schema';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 
 import type { ITimingProfileStore, TimingProfileState } from '../application/TimingProfileService';
 

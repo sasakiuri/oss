@@ -2,7 +2,7 @@
 import type { ShotTimingSettings } from '@sasakiuri/saika-protocol/ShotTimingSettings';
 import type { TimedTargetProgram, TimedTargetPurpose } from '@sasakiuri/saika-rules';
 
-import type { ShotTimestampSource } from '@/shared/types/ShotTimestampSource';
+import type { ShotTimestampSource } from '@/main/shared-infra/ShotTimestampSource';
 
 import type { CommandPauseAssessment, UnloadObservationInput } from './ITimedTargetCommandPause';
 import type { TimedTargetExecutionContext } from './TimedTargetExecutionContext';

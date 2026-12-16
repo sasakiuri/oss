@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: MIT
-import { nonNegativeInteger, optionalText, positiveInteger, requiredText, validDate } from '@/shared/validation';
+import {
+  nonNegativeInteger,
+  optionalText,
+  positiveInteger,
+  requiredText,
+  validDate,
+} from '@/main/shared-infra/validation';
 
 export interface QualificationRecoverySettlementShotEvidence {
   readonly shotId: string;
