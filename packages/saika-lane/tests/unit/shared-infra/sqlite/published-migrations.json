@@ -1,0 +1,140 @@
+{
+  "baseSchema": {
+    "file": "SessionSchema.ts",
+    "sha256": "d3dbe89d93bfcf11f6e325b3e99dd133058e2a66df1f6a802ebd39e8bfa0c47e"
+  },
+  "migrations": [
+    {
+      "version": 1,
+      "name": "score_units",
+      "file": "001_score_units.ts",
+      "sha256": "a5feb54c691b498fb85569a5b828e54cec3686559a36f7428d811a020db75342"
+    },
+    {
+      "version": 2,
+      "name": "shot_observations",
+      "file": "002_shot_observations.ts",
+      "sha256": "7c485b84da13b4482c47c01c14952019ec3d2e6f5e60d5f930526033890f3bea"
+    },
+    {
+      "version": 3,
+      "name": "shot_evidence_outbox",
+      "file": "003_shot_evidence_outbox.ts",
+      "sha256": "76a416ecd216c6e99db7acb9ec2997e0bf611635a339ef14f13be4c14f0128b7"
+    },
+    {
+      "version": 4,
+      "name": "safety_stop_events",
+      "file": "004_safety_stop_events.ts",
+      "sha256": "c7ba8ba02ac6f929f26570a7b55dca5c9748757e9972743c1a160796ab66651e"
+    },
+    {
+      "version": 5,
+      "name": "shoot_off_outbox",
+      "file": "005_shoot_off_outbox.ts",
+      "sha256": "4c4d7496a5812b21caa7eef6ba2c1d37ff5fdf6278439ce896775f1aa8ddeb49"
+    },
+    {
+      "version": 6,
+      "name": "range_officer_requests",
+      "file": "006_range_officer_requests.ts",
+      "sha256": "0824012845fdad5f23e1e790168d4d4ff75287e6ab78c812c80108b59b474ded"
+    },
+    {
+      "version": 7,
+      "name": "timed_target_events",
+      "file": "007_timed_target_events.ts",
+      "sha256": "79f2d87ee39e8cdfa24ea30ee5ba81517a74783017d2150b316208ee47772764"
+    },
+    {
+      "version": 8,
+      "name": "multi_shot_shoot_off",
+      "file": "008_multi_shot_shoot_off.ts",
+      "sha256": "ec4e4e3b71b80020ef6495558ffa16ca1dd3f0a5503ce47523dc00d62ae53e8c"
+    },
+    {
+      "version": 9,
+      "name": "scoring_geometry",
+      "file": "009_scoring_geometry.ts",
+      "sha256": "ca7799b7cfe5876cd6484e135b2b7d423870cf143b20518a78911b52406b5cff"
+    },
+    {
+      "version": 10,
+      "name": "qualification_recovery",
+      "file": "010_qualification_recovery.ts",
+      "sha256": "315cc6c46b08d9c32bf79cdf8cb19c48061bdd0b43bb55f7eba1f3bc4675f80d"
+    },
+    {
+      "version": 11,
+      "name": "recovery_shot_outbox",
+      "file": "011_recovery_shot_outbox.ts",
+      "sha256": "0e9229fc4d419eb87ae92a651627a468706841b971efed40b799ebe21e868152"
+    },
+    {
+      "version": 12,
+      "name": "recovery_adjudications",
+      "file": "012_recovery_adjudications.ts",
+      "sha256": "548257166cdf58867c8ef3eb6675c03c40ccd6eee2521667fdecb744446c9a11"
+    },
+    {
+      "version": 13,
+      "name": "recovery_settlements",
+      "file": "013_recovery_settlements.ts",
+      "sha256": "0f050421ff70b2e7c8a994e41576ec4f469adc678c2702d9404157bbec8f7510"
+    },
+    {
+      "version": 14,
+      "name": "malfunction_signals",
+      "file": "014_malfunction_signals.ts",
+      "sha256": "a1b094dfac607861a608953c37aa1a8fa325d6d312b73a2b56bdf77717e77f1d"
+    },
+    {
+      "version": 15,
+      "name": "est_complaint_signals",
+      "file": "015_est_complaint_signals.ts",
+      "sha256": "1bec97882973394475bcc30df4029182356f7732ff6e9c10b2c72eeef6879896"
+    },
+    {
+      "version": 16,
+      "name": "official_command_observations",
+      "file": "016_official_command_observations.ts",
+      "sha256": "a8a8fda6cdfc21370f5e26839f127a2ef37a9fae0d9e59eb81e6ed0b470c0606"
+    },
+    {
+      "version": 17,
+      "name": "malfunction_firing",
+      "file": "017_malfunction_firing.ts",
+      "sha256": "1b5a9dd398af9b13a0ab233ac7d3ffc3a4732f3b2a04f79f434687ce51781528"
+    },
+    {
+      "version": 18,
+      "name": "reserve_lane_transfers",
+      "file": "018_reserve_lane_transfers.ts",
+      "sha256": "79f7e0dad44d3f6dcf3ae81183a84ae46752e028d9fa4c2de7fecc70e1a5d624"
+    },
+    {
+      "version": 19,
+      "name": "observation_timestamp_source",
+      "file": "019_observation_timestamp_source.ts",
+      "sha256": "c9c701f19c0542823fa8cb18502d9875aabf4c4da6f51eaa328c8fb977952c4b"
+    },
+    {
+      "version": 20,
+      "name": "session_reset_epochs",
+      "file": "020_session_reset_epochs.ts",
+      "sha256": "83413ebdfe3b40f639f1e60738acdc52ed3bfc5d49245359b031df5150612814"
+    },
+    {
+      "version": 21,
+      "name": "shot_competition_context",
+      "file": "021_shot_competition_context.ts",
+      "sha256": "ee3e1316522e7c7e49f423645f21351f4bceaebe7a36053014f6b56fdb13c2f4"
+    },
+    {
+      "version": 22,
+      "name": "software_inventory_originals",
+      "file": "022_software_inventory_originals.ts",
+      "sha256": "0a7985556d88cb5b649066c0312830f941acaa91ae09ae361e5c676459ea89b7"
+    }
+  ]
+}
