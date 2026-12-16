@@ -1,8 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 
+import { useScopedQuery } from '@/renderer/presentation/hooks/useScopedQuery';
 import { boardService, estBackupVerificationService } from '@/renderer/services';
 import { unwrap } from '@/renderer/services/serviceError';
 import type { EstBackupSourceDto, EstBackupSourceSummaryDto } from '@/shared/ipc/contracts';
+
+const noSources: readonly EstBackupSourceSummaryDto[] = [];
 
 /**
  * Owns the retained backup sources of one event: the list, read again on a new `generation` and on `refresh`, and the
@@ -14,36 +17,20 @@ export function useEstBackupSources(
   generation: number,
   onSelected: (source: EstBackupSourceDto) => void,
 ) {
-  const [sources, setSources] = useState<EstBackupSourceSummaryDto[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [refreshCount, setRefreshCount] = useState(0);
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-  useEffect(() => {
-    let cancelled = false;
-    void estBackupVerificationService
-      .listSources({ eventId })
-      .then((result) => {
-        if (cancelled) return;
-        setSources(unwrap(result));
-        setError(null);
-      })
-      .catch((caught: unknown) => {
-        if (!cancelled) setError(String(caught));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [eventId, generation, refreshCount]);
+  // A failed read shows as text, `Error: …`, until a read succeeds; the listed sources stay meanwhile.
+  const query = useScopedQuery<EstBackupSourceSummaryDto[]>(eventId, {
+    fetch: async () => unwrap(await estBackupVerificationService.listSources({ eventId })),
+    setError,
+    clearsError: 'onSuccess',
+    describeFailure: String,
+    refreshSignal: generation,
+  });
+  const { visit } = query;
 
   const commands = {
-    refresh: () => setRefreshCount((value) => value + 1),
+    refresh: () => void query.reload(),
     /** Reads the source's records and hands them on when the source still belongs to this event. */
     select: async (sourceId: string) => {
       setBusy(true);
@@ -51,14 +38,14 @@ export function useEstBackupSources(
         const retained = unwrap(await estBackupVerificationService.getSource({ sourceId }));
         if (retained.eventId !== eventId || retained.id !== sourceId)
           throw new Error('The source belongs to another event');
-        if (mounted.current) {
+        if (visit.active) {
           onSelected(retained);
           setError(null);
         }
       } catch (caught) {
-        if (mounted.current) setError(String(caught));
+        if (visit.active) setError(String(caught));
       } finally {
-        if (mounted.current) setBusy(false);
+        if (visit.active) setBusy(false);
       }
     },
     print: (sourceId: string) =>
@@ -70,5 +57,5 @@ export function useEstBackupSources(
         .catch((caught: unknown) => setError(String(caught))),
   };
 
-  return { sources, error, busy, commands };
+  return { sources: query.data ?? noSources, error, busy, commands };
 }

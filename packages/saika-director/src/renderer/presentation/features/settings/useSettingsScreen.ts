@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 
+import { useScopedQuery } from '@/renderer/presentation/hooks/useScopedQuery';
 import { useNotificationStore } from '@/renderer/presentation/stores/ui/notifications.store';
 import { competitionAnnouncementsService, mqttService } from '@/renderer/services';
 import type { BrokerStatus } from '@/shared/ipc/contracts';
@@ -52,46 +53,46 @@ export function useSettingsScreen(): {
     brokerPort: 1883,
     localAddresses: [],
   });
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [ruleRemindersEnabled, setRuleRemindersEnabled] = useState(true);
   const [savingRuleReminders, setSavingRuleReminders] = useState(false);
 
-  useEffect(() => {
-    const loadSettings = async () => {
-      try {
-        const [configRes, statusRes, reminderRes] = await Promise.all([
-          mqttService.getBrokerConfig(),
-          mqttService.getBrokerStatus(),
-          competitionAnnouncementsService.getSettings(),
-        ]);
-        if (configRes.success) {
-          setBrokerMode(configRes.data.mode);
-          setConfiguredBrokerMode(configRes.data.mode);
-          setBrokerUrl(configRes.data.url);
-        } else {
-          addNotification('error', configRes.error.message);
-        }
-        if (statusRes.success) {
-          setBrokerStatus(statusRes.data);
-        } else {
-          addNotification('error', statusRes.error.message);
-        }
-        if (reminderRes.success) {
-          setRuleRemindersEnabled(reminderRes.data.enabled);
-        } else {
-          addNotification('error', reminderRes.error.message);
-        }
-      } catch (error) {
-        logger.error('Failed to load MQTT settings:', error);
-        addNotification('error', 'Failed to load network settings');
-      } finally {
-        setLoading(false);
+  // Each setting that was read fills its draft; each failed one is reported on its own.
+  const initial = useScopedQuery('installation', {
+    fetch: () =>
+      Promise.all([
+        mqttService.getBrokerConfig(),
+        mqttService.getBrokerStatus(),
+        competitionAnnouncementsService.getSettings(),
+      ]),
+    setError: (message) => {
+      if (message !== null) addNotification('error', message);
+    },
+    describeFailure: (caught) => {
+      logger.error('Failed to load MQTT settings:', caught);
+      return 'Failed to load network settings';
+    },
+    onData: ([configRes, statusRes, reminderRes]) => {
+      if (configRes.success) {
+        setBrokerMode(configRes.data.mode);
+        setConfiguredBrokerMode(configRes.data.mode);
+        setBrokerUrl(configRes.data.url);
+      } else {
+        addNotification('error', configRes.error.message);
       }
-    };
-    loadSettings();
-  }, [addNotification]);
+      if (statusRes.success) {
+        setBrokerStatus(statusRes.data);
+      } else {
+        addNotification('error', statusRes.error.message);
+      }
+      if (reminderRes.success) {
+        setRuleRemindersEnabled(reminderRes.data.enabled);
+      } else {
+        addNotification('error', reminderRes.error.message);
+      }
+    },
+  });
 
   const refreshStatus = useCallback(async () => {
     setRefreshing(true);
@@ -191,7 +192,7 @@ export function useSettingsScreen(): {
   );
 
   return {
-    loading,
+    loading: initial.loading,
     network: {
       brokerMode,
       brokerUrl,

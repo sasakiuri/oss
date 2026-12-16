@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 
+import { useScopedQuery } from '@/renderer/presentation/hooks/useScopedQuery';
 import { operationalProfilesService } from '@/renderer/services';
 import { errorMessage, unwrap } from '@/renderer/services/serviceError';
 import type {
@@ -16,39 +17,30 @@ import type {
  */
 export function useOperationalProfile(competitionId: string, onApplied: () => void) {
   const [modes, setModes] = useState<Record<string, OperationalProfileMode>>({});
-  const [preview, setPreview] = useState<OperationalProfilePreviewDto | null>(null);
   const [result, setResult] = useState<OperationalProfileResultDto | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [refresh, setRefresh] = useState(0);
-  const mounted = useRef(false);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-  useEffect(() => {
-    let disposed = false;
-    setPreview(null);
-    void operationalProfilesService
-      .preview({ competitionId, modes })
-      .then((response) => {
-        if (disposed) return;
-        setPreview(unwrap(response));
-      })
-      .catch((caught: unknown) => {
-        if (!disposed) setError(String(caught));
-      });
-    return () => {
-      disposed = true;
-    };
-  }, [competitionId, modes, refresh]);
+  const [previewRequest, setPreviewRequest] = useState(0);
+  // A failed preview shows as text, `Error: …`; a preview never clears the error.
+  const query = useScopedQuery<OperationalProfilePreviewDto>(competitionId, {
+    fetch: async () => unwrap(await operationalProfilesService.preview({ competitionId, modes })),
+    setError,
+    clearsError: 'never',
+    describeFailure: String,
+    refreshSignal: previewRequest,
+  });
+  const preview = query.data;
+  const { visit } = query;
+  /** Forgets the preview and previews the current modes again. */
+  const previewAgain = () => {
+    query.set(null);
+    setPreviewRequest((value) => value + 1);
+  };
   const choose = (next: Record<string, OperationalProfileMode>) => {
     setModes(next);
     setResult(null);
     setError(null);
-    setPreview(null);
+    previewAgain();
   };
   const apply = async () => {
     if (!preview) return;
@@ -60,15 +52,15 @@ export function useOperationalProfile(competitionId: string, onApplied: () => vo
         modes,
         fingerprint: preview.fingerprint,
       });
-      if (!mounted.current) return;
+      if (!visit.active) return;
       setResult(unwrap(response));
       onApplied();
     } catch (caught) {
-      if (mounted.current) setError(errorMessage(caught));
+      if (visit.active) setError(errorMessage(caught));
     } finally {
-      if (mounted.current) {
+      if (visit.active) {
         setBusy(false);
-        setRefresh((value) => value + 1);
+        previewAgain();
       }
     }
   };

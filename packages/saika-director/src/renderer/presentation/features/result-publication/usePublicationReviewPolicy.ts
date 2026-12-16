@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
+import { useScopedQuery } from '@/renderer/presentation/hooks/useScopedQuery';
 import { publicationReviewPolicyService } from '@/renderer/services';
 import { errorMessage, unwrap } from '@/renderer/services/serviceError';
 import type {
@@ -14,7 +15,6 @@ import type {
  * calls `onChanged`. A response for a replaced read changes nothing.
  */
 export function usePublicationReviewPolicy(eventId: string, resultScope: ResultScope, onChanged: () => Promise<void>) {
-  const [status, setStatus] = useState<PublicationReviewPolicyStatus | null>(null);
   const [mode, setMode] = useState<'INHERIT' | 'PINNED'>('INHERIT');
   const [settings, setSettings] = useState<ResultPublicationReviewSettingsDto | null>(null);
   const [profileFile, setProfileFile] = useState('');
@@ -22,28 +22,20 @@ export function usePublicationReviewPolicy(eventId: string, resultScope: ResultS
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [reloadCount, setReloadCount] = useState(0);
-
-  useEffect(() => {
-    let active = true;
-    setStatus(null);
-    setError(null);
-    void publicationReviewPolicyService
-      .get({ eventId, resultScope })
-      .then((response) => {
-        if (!active) return;
-        const policy = unwrap(response);
-        setStatus(policy);
-        setMode(policy.mode);
-        setProfileFile(policy.history.at(-1)?.profileReview?.fileId ?? '');
-        setSettings(policy.effectiveSettings);
-      })
-      .catch((caught: unknown) => {
-        if (active) setError(errorMessage(caught, 'Failed to load event review settings'));
-      });
-    return () => {
-      active = false;
-    };
-  }, [eventId, resultScope, reloadCount]);
+  /** Replaces the draft with the stored policy's. */
+  const takeDraft = (policy: PublicationReviewPolicyStatus) => {
+    setMode(policy.mode);
+    setProfileFile(policy.history.at(-1)?.profileReview?.fileId ?? '');
+    setSettings(policy.effectiveSettings);
+  };
+  // Each reload is a new visit: the policy is cleared until it is read again.
+  const query = useScopedQuery<PublicationReviewPolicyStatus>(`${eventId}:${resultScope}:${reloadCount}`, {
+    fetch: async () => unwrap(await publicationReviewPolicyService.get({ eventId, resultScope })),
+    setError,
+    failure: 'Failed to load event review settings',
+    onData: takeDraft,
+  });
+  const status = query.data;
 
   /** Saves the draft with the responsible `officialName`. */
   async function save(officialName: string) {
@@ -62,10 +54,8 @@ export function usePublicationReviewPolicy(eventId: string, resultScope: ResultS
         reason,
       });
       const saved = unwrap(response);
-      setStatus(saved);
-      setMode(saved.mode);
-      setProfileFile(saved.history.at(-1)?.profileReview?.fileId ?? '');
-      setSettings(saved.effectiveSettings);
+      query.setNewest(saved);
+      takeDraft(saved);
       setReason('');
       await onChanged();
     } catch (caught) {
