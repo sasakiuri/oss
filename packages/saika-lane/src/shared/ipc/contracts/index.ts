@@ -1,34 +1,24 @@
 // SPDX-License-Identifier: MIT
+/**
+ * The contract objects and DTO types that code outside the contract files imports through one path. A name is
+ * listed here only while something imports it through this file. The renderer imports only types from here and
+ * runtime values from their contract file (dependency-cruiser no-renderer-runtime-to-contract-barrel).
+ */
 export { SHOT_INJECTION_ENV, sessionContract, shotInjectionContract } from './session.contract';
 export type {
   Discipline,
-  GetSessionScoreInput,
-  GetShotHistoryInput,
-  RecordShotInput,
   SessionMode,
   SessionScoreDto,
   ShotDto,
   NullifiedExtraDto,
   ShotHistoryDto,
-  SwitchModeInput,
 } from './session.contract';
 
 export { connectionContract } from './connection.contract';
-export type {
-  ConnectInput,
-  ConnectResponse,
-  DisconnectInput,
-  GetDevicesByManufacturerDto,
-  GetDevicesByManufacturerInput,
-  ListPortsDto,
-  PortInfo,
-  TargetDeviceDto,
-  TargetManufacturer,
-} from './connection.contract';
+export type { PortInfo, TargetDeviceDto, TargetManufacturer } from './connection.contract';
 
 export {
   AppSettingsDraftSchema,
-  AppSettingsInputSchema,
   AppSettingsSchema,
   ConnectionSettingsSchema,
   PrintSettingsSchema,
@@ -40,68 +30,29 @@ export type {
   AppSettingsDto,
   ConnectionSettingsDto,
   PrintSettingsDto,
-  SaveAppSettingsInput,
-  SaveConnectionSettingsInput,
-  SaveUserPreferencesInput,
   SettingsFileInfoDto,
   UserPreferencesDto,
 } from './settings.contract';
 
 export { competitionContract } from './competition.contract';
-export type {
-  CompetitionIdInput,
-  SetAthleteTargetModeInput,
-  CompetitionStateDto,
-  CompetitionTypeDto,
-  StartCompetitionInput,
-  StartCompetitionResponse,
-} from './competition.contract';
+export type { CompetitionStateDto, CompetitionTypeDto } from './competition.contract';
 
 export { reportContract } from './report.contract';
-export type {
-  GetScoreSheetInput,
-  OpenPrintWindowInput,
-  PrinterDto,
-  ScoreSheetDto,
-  ScoreSheetShotDto,
-} from './report.contract';
+export type { PrinterDto, ScoreSheetDto, ScoreSheetShotDto } from './report.contract';
 
 export { eventsContract } from './events.contract';
 export type {
-  CompetitionFinishedEventPayload,
-  CompetitionCueChangedEventPayload,
-  CompetitionStartedEventPayload,
   ConnectionStatus,
   ConnectionStatusChangedEventPayload,
-  FullscreenChangedEventPayload,
-  IpcErrorEventPayload,
-  LogEntryDto,
-  LogMessageEventPayload,
-  ModeSwitchedEventPayload,
-  MqttStatusChangedEventPayload,
-  DirectorMembershipChangedEventPayload,
   PhaseChangedEventPayload,
-  SeriesCompletedEventPayload,
-  SessionResetEventPayload,
-  SessionStartedEventPayload,
-  ShotRecordedEventPayload,
-  TimerExpiredEventPayload,
-  TimerTickEventPayload,
-  TimedTargetSequenceChangedEventPayload,
-  SafetyStopChangedEventPayload,
 } from './events.contract';
 
 export { windowContract } from './window.contract';
-export type { FullscreenStateDto, ToggleFullscreenResponse, WindowStateDto } from './window.contract';
 
 export { mqttContract } from './mqtt.contract';
 export type {
-  ClearEstComplaintSignalInput,
-  ClearQualificationMalfunctionSignalInput,
-  ClearRangeOfficerRequestInput,
   ConnectMqttInput,
   DeclareEstComplaintInput,
-  DeclareQualificationMalfunctionInput,
   EstComplaintContextDto,
   EstComplaintSignalDto,
   LaneSafetyStateDto,
@@ -116,8 +67,8 @@ export type {
 export { timedTargetContract } from './timedTarget.contract';
 export type { TimedTargetStateDto } from './timedTarget.contract';
 
-export { AppUpdateStateSchema, updaterContract } from './updater.contract';
-export type { AppUpdateStateDto, AppUpdateStatus } from './updater.contract';
+export { updaterContract } from './updater.contract';
+export type { AppUpdateStateDto } from './updater.contract';
 
 export { vistaContract } from './vista.contract';
 
