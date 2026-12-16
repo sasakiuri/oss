@@ -6,6 +6,8 @@ import { operatorAccessService, resultsBooksService } from '@/renderer/services'
 import { errorMessage, unwrap } from '@/renderer/services/serviceError';
 import type { ResultsBookExportAttempt, ResultsBookWorkspaceDto } from '@/shared/ipc/contracts';
 
+import { downloadFile } from '../shared/common/downloadFile';
+
 type Input<F extends (input: never) => unknown> = Omit<Parameters<F>[0], 'championshipId'>;
 
 /** A record claim as the form holds it: `achievedAt` is a `datetime-local` value. */
@@ -119,18 +121,12 @@ export function useResultsBookWorkspace(championshipId: string) {
         const contents = transfer
           ? { format: 'saika-results-book-transfer', formatVersion: 1, transfer, publication: notice }
           : notice;
-        const blob = new Blob([JSON.stringify(contents, null, 2) + '\n'], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-        try {
-          const link = document.createElement('a');
-          link.href = url;
-          link.download = transfer
+        downloadFile(
+          transfer
             ? `results-transfer-${transfer.transferId}-r${notice.statusRevision}.json`
-            : `results-book-${notice.publicationId}-status-r${notice.statusRevision}.json`;
-          link.click();
-        } finally {
-          URL.revokeObjectURL(url);
-        }
+            : `results-book-${notice.publicationId}-status-r${notice.statusRevision}.json`,
+          new Blob([JSON.stringify(contents, null, 2) + '\n'], { type: 'application/json' }),
+        );
       }),
     recordAward: (input) => mutate(() => resultsBooksService.recordAward({ championshipId, ...input })),
     recordTransferEvent: (input) => mutate(() => resultsBooksService.recordTransferEvent({ championshipId, ...input })),

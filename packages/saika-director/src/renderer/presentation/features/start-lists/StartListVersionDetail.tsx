@@ -10,6 +10,7 @@ import type {
 } from '@/shared/ipc/contracts';
 
 import { Button } from '../shared/common/Button';
+import { downloadFile } from '../shared/common/downloadFile';
 import { mutedLabelClass, smallInputClass } from '../shared/common/formClasses';
 
 import { startListCsv, startListCsvFileName } from './startListCsv';
@@ -267,12 +268,7 @@ export function StartListVersionDetail({
 }
 
 function downloadCsv(version: StartListVersionDto): void {
-  const url = URL.createObjectURL(new Blob([startListCsv(version)], { type: 'text/csv;charset=utf-8' }));
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = startListCsvFileName(version);
-  anchor.click();
-  URL.revokeObjectURL(url);
+  downloadFile(startListCsvFileName(version), new Blob([startListCsv(version)], { type: 'text/csv;charset=utf-8' }));
 }
 
 const OFFICIAL_ROLES: readonly StartListOfficialRoleDto[] = [
