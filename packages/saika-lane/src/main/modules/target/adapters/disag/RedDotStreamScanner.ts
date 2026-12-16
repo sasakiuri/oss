@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { RED_DOT_FRAME_LENGTH } from '@/main/modules/target/infra/parsers/disag/RedDotChecksum';
+import { RED_DOT_FRAME_LENGTH } from '@/main/modules/target/adapters/disag/RedDotChecksum';
 
 import {
   getRedDotFixedStructureError,

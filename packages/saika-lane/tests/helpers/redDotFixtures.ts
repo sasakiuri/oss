@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { calculateRedDotBcc } from '@/main/modules/target/infra/parsers/disag/RedDotChecksum';
+import { calculateRedDotBcc } from '@/main/modules/target/adapters/disag/RedDotChecksum';
 
 const VALID_FRAME_HEX =
   '0230303030303030300d30303030303030300d4c470d30310d312e300d30310d30392e300d303530302e300d2b303330300d2b303430300d173a24';

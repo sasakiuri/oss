@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 import { describe, expect, it } from 'vitest';
 
-import { calculateRedDotBcc, hasValidRedDotBcc } from '@/main/modules/target/infra/parsers/disag/RedDotChecksum';
+import { calculateRedDotBcc, hasValidRedDotBcc } from '@/main/modules/target/adapters/disag/RedDotChecksum';
 
-import { validRedDotFrame } from '../../../../../../helpers/redDotFixtures';
+import { validRedDotFrame } from '../../../../../helpers/redDotFixtures';
 
 describe('RedDotChecksum', () => {
   it('validates the synthetic 59-byte frame and its 0x3a BCC', () => {
