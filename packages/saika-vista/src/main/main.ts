@@ -6,7 +6,7 @@ import { openPublicationWindow } from '@sasakiuri/saika-platform/publication-win
 import { protectWindow } from '@sasakiuri/saika-platform/window';
 import { app, BrowserWindow, dialog, nativeTheme, powerMonitor, screen } from 'electron';
 
-import { VISTA_CHANNEL } from '../shared/ipcChannels';
+import { vistaEvents } from '../shared/ipc';
 
 import { registerIpcHandlers } from './ipcHandlers';
 import { setLoginStart } from './loginStart';
@@ -69,7 +69,7 @@ function createOperator(): void {
 
 /** Asks the operator window, while it is open, to reload its state. */
 function notifyOperator(): void {
-  if (operator && !operator.isDestroyed()) operator.webContents.send(VISTA_CHANNEL.changed);
+  if (operator && !operator.isDestroyed()) operator.webContents.send(vistaEvents.channels.changed);
 }
 
 function requireApplication(): VistaApplication {

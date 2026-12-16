@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MIT
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { VistaBridge } from '../src/shared/model';
+import type { VistaBridge } from '../src/shared/ipc';
+import type { AppState, AudienceState } from '../src/shared/model';
 import type { UpdateBridge } from '../src/shared/updateBridge';
 
+import { screenConfig, snapshot } from './fixtures';
 import { updateState } from './updateFixtures';
 
 type Listener = (event: unknown, input?: unknown) => void;
@@ -28,6 +30,34 @@ function send(channel: string, input?: unknown): void {
   for (const listener of electron.listeners.get(channel) ?? []) listener({ sender: 'main' }, input);
 }
 
+const appState: AppState = {
+  local: {
+    identity: { protocolVersion: 1, sourceId: 'display-one', bootId: 'boot', kind: 'display', name: 'Control PC' },
+    controllerId: null,
+    persistenceError: null,
+    resumableSubjects: [],
+    monitors: [{ id: 'monitor-one', name: 'HDMI 1', width: 1920, height: 1080, primary: true }],
+    screens: [],
+  },
+  endpoints: ['http://192.0.2.1:45900'],
+  pairingSecret: 's'.repeat(43),
+  sources: [],
+  peers: [],
+  snapshots: [{ snapshot: snapshot(), state: 'live', receivedAt: 1000, error: null }],
+  error: null,
+  loginStart: false,
+};
+const audienceState: AudienceState = {
+  config: screenConfig(),
+  entries: appState.snapshots,
+  identifyUntil: 0,
+  saved: false,
+};
+const discovered = {
+  identity: { protocolVersion: 1, sourceId: 'lane-one', bootId: 'boot', kind: 'lane', name: 'Lane one' },
+  endpoint: 'http://192.0.2.4:45831',
+} as const;
+
 let vista: VistaBridge;
 let updates: UpdateBridge;
 beforeAll(async () => {
@@ -45,12 +75,17 @@ describe('Vista preload bridge', () => {
   });
 
   it('forwards each operator and audience request to its main-process channel', async () => {
-    electron.invoke.mockResolvedValueOnce({ screens: [] });
-    await expect(vista.getState()).resolves.toEqual({ screens: [] });
-    await vista.command({ type: 'closeScreen', screenId: 'screen-one' });
-    await vista.discover();
-    await vista.getAudience();
-    await vista.rendered(4);
+    electron.invoke
+      .mockResolvedValueOnce(appState)
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce([discovered])
+      .mockResolvedValueOnce(audienceState)
+      .mockResolvedValueOnce(undefined);
+    await expect(vista.getState()).resolves.toEqual(appState);
+    await expect(vista.command({ type: 'closeScreen', screenId: 'screen-one' })).resolves.toBeUndefined();
+    await expect(vista.discover()).resolves.toEqual([discovered]);
+    await expect(vista.getAudience()).resolves.toEqual(audienceState);
+    await expect(vista.rendered(4)).resolves.toBeUndefined();
 
     expect(electron.invoke.mock.calls).toEqual([
       ['vista:state'],
@@ -61,12 +96,34 @@ describe('Vista preload bridge', () => {
     ]);
   });
 
+  it('rejects a response that does not match its contract', async () => {
+    electron.invoke
+      .mockResolvedValueOnce({ screens: [] })
+      .mockResolvedValueOnce({ ...audienceState, saved: 'yes' })
+      .mockResolvedValueOnce([{ endpoint: 'http://192.0.2.4:45900' }])
+      .mockResolvedValueOnce({ unexpected: true });
+
+    await expect(vista.getState()).rejects.toThrow();
+    await expect(vista.getAudience()).rejects.toThrow();
+    await expect(vista.discover()).rejects.toThrow();
+    await expect(vista.rendered(4)).rejects.toThrow();
+  });
+
+  it('passes a failed request on as its rejection', async () => {
+    electron.invoke.mockRejectedValueOnce(new Error('This operation requires the local operator window'));
+
+    await expect(vista.getState()).rejects.toThrow('local operator window');
+  });
+
   it('notifies change subscribers without passing the IPC event until they unsubscribe', () => {
     const callback = vi.fn();
     const unsubscribe = vista.onChange(callback);
 
-    send('vista:changed', { leaked: true });
+    send('vista:changed');
     expect(callback).toHaveBeenCalledExactlyOnceWith();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    send('vista:changed', { leaked: true });
+    expect(callback).toHaveBeenCalledOnce();
 
     unsubscribe();
     send('vista:changed');

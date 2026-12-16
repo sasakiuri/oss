@@ -77,30 +77,46 @@ export const NodeStateSchema = z.object({
   screens: z.array(ScreenStatusSchema),
 });
 export type NodeState = z.infer<typeof NodeStateSchema>;
-export type SourceView = {
-  id: string;
-  endpoint: string;
-  catalog: z.infer<typeof VistaCatalogSchema>;
-  state: 'connected' | 'offline' | 'connecting';
-  error: string | null;
-};
-export type PeerView = { id: string; endpoint: string; node: NodeState | null; error: string | null };
-export type AppState = {
-  local: NodeState;
-  endpoints: string[];
-  pairingSecret: string;
-  sources: SourceView[];
-  peers: PeerView[];
-  snapshots: SnapshotEntry[];
-  error: string | null;
-  loginStart: boolean;
-};
-export type AudienceState = {
-  config: ScreenConfig;
-  entries: SnapshotEntry[];
-  identifyUntil: number;
-  saved: boolean;
-};
+const SourceViewSchema = z.object({
+  id: z.string(),
+  endpoint: z.string(),
+  catalog: VistaCatalogSchema,
+  state: z.enum(['connected', 'offline', 'connecting']),
+  error: z.string().nullable(),
+});
+export type SourceView = z.infer<typeof SourceViewSchema>;
+const PeerViewSchema = z.object({
+  id: z.string(),
+  endpoint: z.string(),
+  node: NodeStateSchema.nullable(),
+  error: z.string().nullable(),
+});
+export type PeerView = z.infer<typeof PeerViewSchema>;
+/** What the operator window shows. */
+export const AppStateSchema = z.object({
+  local: NodeStateSchema,
+  endpoints: z.array(z.string()),
+  pairingSecret: z.string(),
+  sources: z.array(SourceViewSchema),
+  peers: z.array(PeerViewSchema),
+  snapshots: z.array(SnapshotEntrySchema),
+  error: z.string().nullable(),
+  loginStart: z.boolean(),
+});
+export type AppState = z.infer<typeof AppStateSchema>;
+/** What an audience window shows. */
+export const AudienceStateSchema = z.object({
+  config: ScreenConfigSchema,
+  entries: z.array(SnapshotEntrySchema),
+  identifyUntil: z.number(),
+  saved: z.boolean(),
+});
+export type AudienceState = z.infer<typeof AudienceStateSchema>;
+/** A device found by discovery. */
+export const VistaNodeSchema = z.object({
+  identity: VistaIdentitySchema,
+  endpoint: z.string(),
+}) satisfies z.ZodType<VistaNode>;
 export const CommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('inspectSubject'), sourceId: Id, subjectId: Id }),
   z.object({ type: z.literal('connectSource'), endpoint: z.string().url(), secret: PairingSecretSchema }),
@@ -116,17 +132,3 @@ export const CommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('setLoginStart'), enabled: z.boolean() }),
 ]);
 export type Command = z.infer<typeof CommandSchema>;
-export type VistaBridge = {
-  getState(): Promise<AppState>;
-  command(command: Command): Promise<void>;
-  discover(): Promise<VistaNode[]>;
-  getAudience(): Promise<AudienceState>;
-  rendered(revision: number): Promise<void>;
-  onChange(callback: () => void): () => void;
-};
-
-declare global {
-  interface Window {
-    vista: VistaBridge;
-  }
-}

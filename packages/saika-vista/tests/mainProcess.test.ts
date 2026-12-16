@@ -184,16 +184,18 @@ afterEach(() => {
 describe('Vista main process', () => {
   it('registers the operator and audience channels before starting the application', async () => {
     await launch();
-    expect([...mocks.ipc.keys()]).toEqual([
-      'vista:state',
-      'vista:command',
-      'vista:discover',
-      'vista:updates-state',
-      'vista:updates-check',
-      'vista:updates-install',
-      'vista:audience',
-      'vista:rendered',
-    ]);
+    expect(new Set(mocks.ipc.keys())).toEqual(
+      new Set([
+        'vista:state',
+        'vista:command',
+        'vista:discover',
+        'vista:updates-state',
+        'vista:updates-check',
+        'vista:updates-install',
+        'vista:audience',
+        'vista:rendered',
+      ]),
+    );
     expect(desktop().monitors()).toEqual([
       { id: '1', name: 'Main', width: 1920, height: 1080, primary: true },
       { id: '2', name: 'Monitor 2', width: 1920, height: 1080, primary: false },
@@ -208,14 +210,17 @@ describe('Vista main process', () => {
   it('serves operator requests only to the operator main frame', async () => {
     await launch();
     const operator = operatorWindow();
-    expect(mocks.ipc.get('vista:state')!(sender(operator))).toEqual({ view: true });
+    await expect(mocks.ipc.get('vista:state')!(sender(operator))).resolves.toEqual({ view: true });
     await mocks.ipc.get('vista:command')!(sender(operator), { type: 'closeScreen', screenId: 'screen-one' });
     await mocks.ipc.get('vista:discover')!(sender(operator));
     expect(mocks.application.discover).toHaveBeenCalledOnce();
     expect(mocks.ipc.get('vista:updates-state')!(sender(operator))).toBe(updateState);
-    expect(() => mocks.ipc.get('vista:state')!(sender(operator, false))).toThrow('local operator window');
+    await expect(mocks.ipc.get('vista:state')!(sender(operator, false))).rejects.toThrow('local operator window');
     desktop().open(outputConfig());
-    expect(() => mocks.ipc.get('vista:command')!(sender(windows()[1]!), {})).toThrow('local operator window');
+    await expect(
+      mocks.ipc.get('vista:command')!(sender(windows()[1]!), { type: 'closeScreen', screenId: 'screen-one' }),
+    ).rejects.toThrow('local operator window');
+    await expect(mocks.ipc.get('vista:command')!(sender(operator), { type: 'closeScreen' })).rejects.toThrow();
     expect(mocks.application.command).toHaveBeenCalledExactlyOnceWith({ type: 'closeScreen', screenId: 'screen-one' });
   });
 
@@ -312,14 +317,14 @@ describe('Vista main process', () => {
     desktop().open(config);
     const output = windows()[1]!;
     const rendered = mocks.ipc.get('vista:rendered')!;
-    expect(() => rendered(sender(operatorWindow()), 2)).toThrow('audience window');
-    expect(() => rendered(sender(output, false), 2)).toThrow('audience window');
-    expect(() => rendered(sender(output), 0)).toThrow();
-    rendered(sender(output), 1);
+    await expect(rendered(sender(operatorWindow()), 2)).rejects.toThrow('audience window');
+    await expect(rendered(sender(output, false), 2)).rejects.toThrow('audience window');
+    await expect(rendered(sender(output), 0)).rejects.toThrow();
+    await rendered(sender(output), 1);
     expect(desktop().status(config.id)).toEqual({ revision: null, alive: false });
     const now = Date.now();
     vi.spyOn(Date, 'now').mockReturnValue(now);
-    rendered(sender(output), 2);
+    await rendered(sender(output), 2);
     expect(desktop().status(config.id)).toEqual({ revision: 2, alive: true });
     vi.spyOn(Date, 'now').mockReturnValue(now + 3999);
     expect(desktop().status(config.id).alive).toBe(true);
@@ -328,13 +333,13 @@ describe('Vista main process', () => {
     vi.spyOn(Date, 'now').mockReturnValue(now);
     (output.webContents.handlers.get('unresponsive') as () => void)();
     expect(desktop().status(config.id)).toEqual({ revision: 2, alive: false });
-    rendered(sender(output), 2);
+    await rendered(sender(output), 2);
     (output.webContents.handlers.get('render-process-gone') as () => void)();
     expect(desktop().status(config.id)).toEqual({ revision: null, alive: false });
 
-    expect(mocks.ipc.get('vista:audience')!(sender(output))).toEqual({ id: config.id });
+    await expect(mocks.ipc.get('vista:audience')!(sender(output))).resolves.toEqual({ id: config.id });
     expect(mocks.application.state.audience).toHaveBeenCalledWith(config.id);
-    expect(() => mocks.ipc.get('vista:audience')!(sender(operatorWindow()))).toThrow('audience window');
+    await expect(mocks.ipc.get('vista:audience')!(sender(operatorWindow()))).rejects.toThrow('audience window');
   });
 
   it('notifies the operator and every open audience window of changes', async () => {

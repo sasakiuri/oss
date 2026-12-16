@@ -6,14 +6,7 @@ import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
 import { VISTA_PROTOCOL_VERSION, type VistaIdentity, type VistaNode } from '@sasakiuri/saika-protocol/Vista';
 import { discoverVistaNodes } from '@sasakiuri/saika-protocol/vista-node';
 
-import {
-  CommandSchema,
-  sameSubject,
-  type AppState,
-  type Command,
-  type NodeState,
-  type ScreenConfig,
-} from '../shared/model';
+import { sameSubject, type AppState, type Command, type NodeState, type ScreenConfig } from '../shared/model';
 
 import { AtomicStore } from './AtomicStore';
 import type { DesktopPort } from './DesktopPort';
@@ -155,8 +148,7 @@ export class VistaApplication {
     return discoverVistaNodes();
   }
 
-  command(input: unknown): Promise<void> {
-    const command = CommandSchema.parse(input);
+  command(command: Command): Promise<void> {
     return this.commands.run(async () => {
       const remoteWarning = await this.execute(command);
       const warning = [this.state.persistenceError, remoteWarning].filter(Boolean).join(' ');
