@@ -92,13 +92,6 @@ vi.mock('@/renderer/services/settingsService', () => ({
   },
 }));
 
-vi.mock('@/renderer/presentation/stores/sessionStore', async () => {
-  const actual = await vi.importActual<typeof import('@/renderer/presentation/stores/sessionStore')>(
-    '@/renderer/presentation/stores/sessionStore',
-  );
-  return { ...actual, useSessionStore: actual.useSessionStore };
-});
-
 // Mock PortSelector and DeviceSelector as simple divs
 vi.mock('@/renderer/presentation/components/PortSelector', () => ({
   PortSelector: (props: { selectedPort: string; onPortChange: (v: string) => void; onRefresh: () => void }) => (

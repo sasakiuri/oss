@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: MIT
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { UseShotResult } from '@/renderer/presentation/hooks/useShot';
 import * as useShotModule from '@/renderer/presentation/hooks/useShot';
 import { MainScreen } from '@/renderer/presentation/screens/MainScreen';
 import { useCompetitionStore } from '@/renderer/presentation/stores/competitionStore';
 import { useConnectionNotificationStore } from '@/renderer/presentation/stores/connectionNotificationStore';
-import * as useConnectionStoreModule from '@/renderer/presentation/stores/connectionStore';
-import * as useSessionStoreModule from '@/renderer/presentation/stores/sessionStore';
+import { useConnectionStore } from '@/renderer/presentation/stores/connectionStore';
+import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 import type { ShotDto } from '@/shared/ipc/contracts';
 
 // Mock useTitleBar to prevent async state updates from windowService.getWindowState()
@@ -47,21 +47,6 @@ const filterProps = (props: Record<string, unknown>) => {
   return safe;
 };
 
-/** Lets a mocked store hook answer selector calls from a fixed state. */
-function mockStoreState(store: Mock, state: unknown): void {
-  store.mockImplementation((selector?: (current: unknown) => unknown) => (selector ? selector(state) : state));
-}
-
-/** The session ID the mocked session store reports; set per test. */
-let currentSessionId: string | null = null;
-
-function mockSessionStoreState(state: unknown): void {
-  vi.mocked(useSessionStoreModule.useSessionStore).mockImplementation(((selector?: (current: unknown) => unknown) => {
-    const current = { currentSessionId, ...(state as object) };
-    return selector ? selector(current) : current;
-  }) as never);
-}
-
 const modeSwitchActions = {
   handlePreparationClick: vi.fn(),
   handleMatchClick: vi.fn(),
@@ -74,18 +59,8 @@ const setMockWindowChrome = (hasNativeWindowFrame: boolean) => {
   (window.electronAPI as { hasNativeWindowFrame: boolean }).hasNativeWindowFrame = hasNativeWindowFrame;
 };
 
-// Mock hooks and stores
+// Mock hooks
 vi.mock('@/renderer/presentation/hooks/useShot');
-vi.mock('@/renderer/presentation/stores/sessionStore', async () => {
-  const actual = await vi.importActual<typeof import('@/renderer/presentation/stores/sessionStore')>(
-    '@/renderer/presentation/stores/sessionStore',
-  );
-  return {
-    ...actual,
-    useSessionStore: vi.fn(),
-  };
-});
-vi.mock('@/renderer/presentation/stores/connectionStore');
 
 // Mock reportService
 vi.mock('@/renderer/services/reportService', () => ({
@@ -180,35 +155,17 @@ describe('MainScreen', () => {
     refreshShotHistory: vi.fn(),
   };
 
-  // getState mock for useSessionStore.getState()
-  const mockSetDiscipline = vi.fn();
-  const mockSetLaneNumber = vi.fn();
-
   beforeEach(() => {
     // Reset mocks before each test
     vi.clearAllMocks();
     useConnectionNotificationStore.getState().dismiss();
     capturedSideMenuProps = {};
     setMockWindowChrome(false);
-    currentSessionId = null;
     vi.mocked(useShotModule.useShot).mockReturnValue(defaultMockShot);
 
-    // useSessionStore is both a hook (called as function) and has getState()
-    const mockUseSessionStore = vi.mocked(useSessionStoreModule.useSessionStore);
-    mockSessionStoreState({
-      discipline: 'AIR_RIFLE_10M',
-      mode: 'SIGHTING',
-    } as ReturnType<typeof useSessionStoreModule.useSessionStore>);
-    // Attach getState for the useEffect in MainScreen
-    (mockUseSessionStore as unknown as { getState: () => unknown }).getState = () => ({
-      currentSessionId,
-      setDiscipline: mockSetDiscipline,
-      setLaneNumber: mockSetLaneNumber,
-    });
-
-    mockStoreState(vi.mocked(useConnectionStoreModule.useConnectionStore), {
-      status: 'disconnected',
-    } as ReturnType<typeof useConnectionStoreModule.useConnectionStore>);
+    useSessionStore.getState().resetSession();
+    useSessionStore.setState({ discipline: 'AIR_RIFLE_10M', mode: 'SIGHTING' });
+    useConnectionStore.getState().disconnect();
   });
 
   describe('basic rendering', () => {
@@ -242,9 +199,7 @@ describe('MainScreen', () => {
     });
 
     it('StatusBar displays connected state when connected', () => {
-      mockStoreState(vi.mocked(useConnectionStoreModule.useConnectionStore), {
-        status: 'connected',
-      } as ReturnType<typeof useConnectionStoreModule.useConnectionStore>);
+      useConnectionStore.setState({ status: 'connected' });
 
       render(<MainScreen modeSwitchActions={modeSwitchActions} />);
 
@@ -287,7 +242,7 @@ describe('MainScreen', () => {
 
   describe('before session start', () => {
     it('does not display TargetDisplay', () => {
-      currentSessionId = null;
+      useSessionStore.setState({ currentSessionId: null });
 
       render(<MainScreen modeSwitchActions={modeSwitchActions} />);
 
@@ -295,7 +250,7 @@ describe('MainScreen', () => {
     });
 
     it('displays the no session message', () => {
-      currentSessionId = null;
+      useSessionStore.setState({ currentSessionId: null });
 
       render(<MainScreen modeSwitchActions={modeSwitchActions} />);
 
@@ -304,11 +259,7 @@ describe('MainScreen', () => {
     });
 
     it('displays the message when discipline is null', () => {
-      currentSessionId = 'session-123';
-      mockSessionStoreState({
-        discipline: null,
-        mode: 'SIGHTING',
-      } as ReturnType<typeof useSessionStoreModule.useSessionStore>);
+      useSessionStore.setState({ currentSessionId: 'session-123', discipline: null, mode: 'SIGHTING' });
 
       render(<MainScreen modeSwitchActions={modeSwitchActions} />);
 
@@ -319,11 +270,7 @@ describe('MainScreen', () => {
 
   describe('after session start', () => {
     it('displays TargetDisplay', () => {
-      currentSessionId = 'session-123';
-      mockSessionStoreState({
-        discipline: 'AIR_RIFLE_10M',
-        mode: 'SIGHTING',
-      } as ReturnType<typeof useSessionStoreModule.useSessionStore>);
+      useSessionStore.setState({ currentSessionId: 'session-123', discipline: 'AIR_RIFLE_10M', mode: 'SIGHTING' });
 
       render(<MainScreen modeSwitchActions={modeSwitchActions} />);
 
@@ -331,11 +278,7 @@ describe('MainScreen', () => {
     });
 
     it('does not display the no session message', () => {
-      currentSessionId = 'session-123';
-      mockSessionStoreState({
-        discipline: 'AIR_RIFLE_10M',
-        mode: 'SIGHTING',
-      } as ReturnType<typeof useSessionStoreModule.useSessionStore>);
+      useSessionStore.setState({ currentSessionId: 'session-123', discipline: 'AIR_RIFLE_10M', mode: 'SIGHTING' });
 
       render(<MainScreen modeSwitchActions={modeSwitchActions} />);
 
@@ -357,15 +300,11 @@ describe('MainScreen', () => {
         },
       ];
 
-      currentSessionId = 'session-123';
+      useSessionStore.setState({ currentSessionId: 'session-123', discipline: 'AIR_RIFLE_10M', mode: 'SIGHTING' });
       vi.mocked(useShotModule.useShot).mockReturnValue({
         ...defaultMockShot,
         shots: mockShots,
       });
-      mockSessionStoreState({
-        discipline: 'AIR_RIFLE_10M',
-        mode: 'SIGHTING',
-      } as ReturnType<typeof useSessionStoreModule.useSessionStore>);
 
       render(<MainScreen modeSwitchActions={modeSwitchActions} />);
 
@@ -374,11 +313,7 @@ describe('MainScreen', () => {
     });
 
     it('passes discipline to TargetDisplay', () => {
-      currentSessionId = 'session-123';
-      mockSessionStoreState({
-        discipline: 'AIR_RIFLE_10M',
-        mode: 'SIGHTING',
-      } as ReturnType<typeof useSessionStoreModule.useSessionStore>);
+      useSessionStore.setState({ currentSessionId: 'session-123', discipline: 'AIR_RIFLE_10M', mode: 'SIGHTING' });
 
       render(<MainScreen modeSwitchActions={modeSwitchActions} />);
 
@@ -467,15 +402,11 @@ describe('MainScreen', () => {
 
   describe('complex states', () => {
     it('displays correctly right after session start (no shots)', () => {
-      currentSessionId = 'session-123';
+      useSessionStore.setState({ currentSessionId: 'session-123', discipline: 'AIR_RIFLE_10M', mode: 'SIGHTING' });
       vi.mocked(useShotModule.useShot).mockReturnValue({
         ...defaultMockShot,
         shots: [],
       });
-      mockSessionStoreState({
-        discipline: 'AIR_RIFLE_10M',
-        mode: 'SIGHTING',
-      } as ReturnType<typeof useSessionStoreModule.useSessionStore>);
 
       render(<MainScreen modeSwitchActions={modeSwitchActions} />);
 
@@ -496,15 +427,11 @@ describe('MainScreen', () => {
         innerTen: false,
       }));
 
-      currentSessionId = 'session-123';
+      useSessionStore.setState({ currentSessionId: 'session-123', discipline: 'AIR_RIFLE_10M', mode: 'MATCH' });
       vi.mocked(useShotModule.useShot).mockReturnValue({
         ...defaultMockShot,
         shots: mockShots,
       });
-      mockSessionStoreState({
-        discipline: 'AIR_RIFLE_10M',
-        mode: 'MATCH',
-      } as ReturnType<typeof useSessionStoreModule.useSessionStore>);
 
       render(<MainScreen modeSwitchActions={modeSwitchActions} />);
 
@@ -548,15 +475,11 @@ describe('MainScreen', () => {
         },
       ];
 
-      currentSessionId = 'session-123';
+      useSessionStore.setState({ currentSessionId: 'session-123', discipline: 'AIR_RIFLE_10M', mode: 'MATCH' });
       vi.mocked(useShotModule.useShot).mockReturnValue({
         ...defaultMockShot,
         shots: mockShots,
       });
-      mockSessionStoreState({
-        discipline: 'AIR_RIFLE_10M',
-        mode: 'MATCH',
-      } as ReturnType<typeof useSessionStoreModule.useSessionStore>);
 
       render(<MainScreen modeSwitchActions={modeSwitchActions} />);
 
@@ -573,7 +496,7 @@ describe('MainScreen', () => {
     });
 
     it('does not error without a session', () => {
-      currentSessionId = null;
+      useSessionStore.setState({ currentSessionId: null });
 
       expect(() => {
         render(<MainScreen modeSwitchActions={modeSwitchActions} />);
@@ -612,7 +535,7 @@ describe('MainScreen', () => {
     });
 
     it('no session message is readable', () => {
-      currentSessionId = null;
+      useSessionStore.setState({ currentSessionId: null });
 
       render(<MainScreen modeSwitchActions={modeSwitchActions} />);
 
@@ -734,7 +657,7 @@ describe('MainScreen', () => {
 
   describe('View menu zoom', () => {
     it('steps Zoom In and Zoom Out through the zoom modes in opposite directions', () => {
-      currentSessionId = 'session-123';
+      useSessionStore.setState({ currentSessionId: 'session-123' });
       render(<MainScreen modeSwitchActions={modeSwitchActions} />);
       const chooseFromViewMenu = (label: string) => {
         fireEvent.click(screen.getByRole('menuitem', { name: 'View' }));
@@ -785,11 +708,9 @@ describe('MainScreen', () => {
       expect(screen.queryByTestId('target-display')).not.toBeInTheDocument();
 
       // Session started
-      currentSessionId = 'session-123';
-      mockSessionStoreState({
-        discipline: 'AIR_RIFLE_10M',
-        mode: 'SIGHTING',
-      } as ReturnType<typeof useSessionStoreModule.useSessionStore>);
+      act(() => {
+        useSessionStore.setState({ currentSessionId: 'session-123', discipline: 'AIR_RIFLE_10M', mode: 'SIGHTING' });
+      });
       rerender(<MainScreen modeSwitchActions={modeSwitchActions} />);
 
       expect(screen.queryByText('No session started')).not.toBeInTheDocument();
@@ -797,11 +718,7 @@ describe('MainScreen', () => {
     });
 
     it('updates the display when shot count increases', () => {
-      currentSessionId = 'session-123';
-      mockSessionStoreState({
-        discipline: 'AIR_RIFLE_10M',
-        mode: 'SIGHTING',
-      } as ReturnType<typeof useSessionStoreModule.useSessionStore>);
+      useSessionStore.setState({ currentSessionId: 'session-123', discipline: 'AIR_RIFLE_10M', mode: 'SIGHTING' });
 
       // Initial: no shots
       const { rerender } = render(<MainScreen modeSwitchActions={modeSwitchActions} />);

@@ -11,21 +11,18 @@ import { useMainScreenKeyboardShortcuts } from '@/renderer/presentation/hooks/us
 import type { MainScreenProps } from '@/renderer/presentation/screens/MainScreen';
 import { useCompetitionStore } from '@/renderer/presentation/stores/competitionStore';
 import { useDirectorMembershipStore } from '@/renderer/presentation/stores/directorMembershipStore';
+import { usePrintStore } from '@/renderer/presentation/stores/printStore';
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 import type { ZoomMode } from '@/renderer/presentation/utils/zoomCalculator';
 import { competitionService } from '@/renderer/services/competitionService';
 import { sessionService } from '@/renderer/services/sessionService';
 import type { ShotDto } from '@/shared/ipc/contracts';
 
-const { onPrint, onZoom } = vi.hoisted(() => ({ onPrint: vi.fn(), onZoom: vi.fn() }));
+const { onZoom } = vi.hoisted(() => ({ onZoom: vi.fn() }));
 
 vi.mock('@/renderer/presentation/hooks/useAppNavigation', () => ({ useAppNavigation: () => ({ screen: 'main' }) }));
 vi.mock('@/renderer/presentation/hooks/useEventSubscriptions', () => ({ useEventSubscriptions: vi.fn() }));
 vi.mock('@/renderer/presentation/hooks/useSavedSettingsRestore', () => ({ useSavedSettingsRestore: vi.fn() }));
-vi.mock('@/renderer/presentation/stores/printStore', () => ({
-  usePrintStore: (select: (state: { printCurrentSession: () => void }) => unknown) =>
-    select({ printCurrentSession: onPrint }),
-}));
 vi.mock('@/renderer/services/competitionService', () => ({
   competitionService: {
     startCompetition: vi.fn(),
@@ -71,6 +68,8 @@ vi.mock('@/renderer/presentation/screens/MainScreen', () => ({
     );
   },
 }));
+
+const onPrint = vi.spyOn(usePrintStore.getState(), 'printCurrentSession').mockResolvedValue(undefined);
 
 const shot: ShotDto = {
   id: 'shot-1',
