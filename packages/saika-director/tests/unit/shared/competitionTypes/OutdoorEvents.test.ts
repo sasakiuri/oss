@@ -5,7 +5,7 @@ import {
   asSupportedLaneCompetitionType,
   getLaneCompetitionDefinition,
   getLaneCompetitionTiming,
-} from '@/renderer/presentation/features/competition-control/supportedCompetitionTypes';
+} from '@/renderer/presentation/features/shared/competition/supportedCompetitionTypes';
 import { CompetitionTypeRegistry } from '@/shared/competitionTypes/CompetitionTypeRegistry';
 import { registerBuiltinCompetitionTypes } from '@/shared/competitionTypes/registerBuiltinCompetitionTypes';
 

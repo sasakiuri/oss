@@ -10,7 +10,10 @@ import type { DirectorLaneSnapshotDto } from '@/shared/ipc/contracts';
 import { Button } from '../../shared/common/Button';
 import { Card } from '../../shared/common/Card';
 import { buildFiringPointAssignmentPlan, type FiringPointAssignmentPlan } from '../assignmentPlanning';
-import { asSupportedLaneCompetitionType, type SupportedLaneCompetitionType } from '../supportedCompetitionTypes';
+import {
+  asSupportedLaneCompetitionType,
+  type SupportedLaneCompetitionType,
+} from '../../shared/competition/supportedCompetitionTypes';
 import { stackedMediumLabelClass } from '../../shared/common/formClasses';
 
 interface ChampionshipAssignmentPanelProps {

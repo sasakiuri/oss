@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 import { FinalOperationService } from '@/main/modules/final-operations';
 import { SqliteFinalOperationRepository } from '@/main/modules/final-operations/infra/SqliteFinalOperationRepository';
-import { getLaneCompetitionDefinition } from '@/renderer/presentation/features/competition-control/supportedCompetitionTypes';
+import { getLaneCompetitionDefinition } from '@/renderer/presentation/features/shared/competition/supportedCompetitionTypes';
 import { CompetitionTypeRegistry } from '@/shared/competitionTypes/CompetitionTypeRegistry';
 import { registerBuiltinCompetitionTypes } from '@/shared/competitionTypes/registerBuiltinCompetitionTypes';
 

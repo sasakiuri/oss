@@ -7,7 +7,7 @@ import type {
   TeamRosterBasis,
   TeamRosterTarget,
 } from '@/shared/ipc/contracts/teamRosterRequest.schema';
-import { TeamRosterRequestEvidence } from '../adjudication-cases/TeamRosterRequestEvidence';
+import { TeamRosterRequestEvidence } from '../shared/cases/TeamRosterRequestEvidence';
 import { Button } from '../shared/common/Button';
 import { InlineError } from '../shared/common/InlineError';
 import { paddedInputClass } from '../shared/common/formClasses';

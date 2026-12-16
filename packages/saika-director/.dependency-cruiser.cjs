@@ -67,7 +67,7 @@ module.exports = {
       comment: 'Planning, recovery checks and formatting remain independent of views, stores and IPC services.',
       severity: 'error',
       from: {
-        path: '^src/renderer/presentation/features/(competition-control/(assignmentPlanning|progressPlanning|phaseStartRequirements|competitionFormatting)|range-interruptions/(interruptionRecoveryState|interruptionFormatting))\\.ts$',
+        path: '^src/renderer/presentation/features/(competition-control/(assignmentPlanning|progressPlanning|competitionFormatting)|shared/competition/phaseStartRequirements|range-interruptions/(interruptionRecoveryState|interruptionFormatting))\\.ts$',
       },
       to: { path: '^src/renderer/(services/|events/|presentation/(hooks/|stores/))|^src/renderer/.*\\.tsx$' },
     },

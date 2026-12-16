@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { describe, expect, it } from 'vitest';
 
-import { buildPhaseStartConfirmation } from '@/renderer/presentation/features/competition-control/phaseStartRequirements';
+import { buildPhaseStartConfirmation } from '@/renderer/presentation/features/shared/competition/phaseStartRequirements';
 
 describe('buildPhaseStartConfirmation', () => {
   it('formats extensible requirements and returns their acknowledgement IDs', () => {

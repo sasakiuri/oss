@@ -4,7 +4,7 @@ import type { CompetitionPhase } from '@sasakiuri/saika-protocol/CompetitionStat
 import {
   asSupportedLaneCompetitionType,
   getLaneCompetitionDefinition,
-} from '../competition-control/supportedCompetitionTypes';
+} from '../shared/competition/supportedCompetitionTypes';
 
 export interface FinalRecoveryDefaults {
   readonly procedureProfile: FinalRecoveryProcedureProfileDto;
