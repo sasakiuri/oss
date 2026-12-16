@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from 'react';
 
 import type { RangeInterruptionPhaseDto, CaseScopePayload } from '@/shared/ipc/contracts';
 
-import { CaseListItem } from '../shared/cases/CaseListItem';
+import { CaseWorkspaceHeader } from '../shared/cases/CaseWorkspaceHeader';
+import { CaseWorkspaceLayout } from '../shared/cases/CaseWorkspaceLayout';
 import { uniqueCaseScopes } from '../shared/cases/caseScopes';
 import { Button } from '../shared/common/Button';
 
@@ -13,7 +14,6 @@ import { InterruptionDetail } from './InterruptionDetail';
 import { statusClass } from './interruptionFormatting';
 import { type RangeInterruptionLaneOption, type DetailAction } from './interruptionPresentationTypes';
 import { useRangeInterruptionCases } from './useRangeInterruptionCases';
-import { InlineError } from '../shared/common/InlineError';
 import { lowerCaseLabel } from '@/renderer/presentation/formatters/enumLabel';
 
 export function RangeInterruptionsPanel({
@@ -42,41 +42,89 @@ export function RangeInterruptionsPanel({
   );
 
   return (
-    <div className="space-y-4">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <ClockAlert size={17} aria-hidden="true" />
-            <h2 className="text-sm font-semibold text-vscode-text">Range Interruptions</h2>
-            {activeHolds > 0 && (
+    <CaseWorkspaceLayout
+      header={
+        <CaseWorkspaceHeader
+          icon={ClockAlert}
+          title="Range Interruptions"
+          badge={
+            activeHolds > 0 && (
               <span className="inline-flex items-center gap-1 rounded-sm border border-vscode-warning/60 px-1.5 py-0.5 text-[11px] font-semibold text-vscode-warning">
                 <ShieldAlert size={12} aria-hidden="true" /> {activeHolds} active
               </span>
-            )}
+            )
+          }
+          description="Record interruptions under ISSF 6.10.9 / 6.11.3. An official must confirm and record each time grant."
+          actions={
+            <div className="flex gap-2">
+              <Button size="sm" variant="secondary" disabled={loading || saving} onClick={() => void loadCases()}>
+                <RefreshCw size={13} aria-hidden="true" /> Refresh
+              </Button>
+              {primaryScope && (
+                <Button size="sm" disabled={saving} onClick={() => setShowCreate(true)}>
+                  <Plus size={14} aria-hidden="true" /> Open record
+                </Button>
+              )}
+            </div>
+          }
+        />
+      }
+      error={error}
+      loading={loading}
+      loadingText="Loading interruption records…"
+      empty={
+        !loading &&
+        cases.length === 0 &&
+        !showCreate && (
+          <div className="border-y border-vscode-border py-5">
+            <p className="text-[13px] font-medium text-vscode-text">No interruption records</p>
+            <p className="mt-1 text-xs text-vscode-text-muted">
+              {primaryScope
+                ? 'Open a record when firing is interrupted. Creating the record alone does not send a Lane command.'
+                : 'No interruption records have been retained in a competition or event workspace.'}
+            </p>
           </div>
-          <p className="mt-1 text-xs leading-5 text-vscode-text-muted">
-            Record interruptions under ISSF 6.10.9 / 6.11.3. An official must confirm and record each time grant.
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Button size="sm" variant="secondary" disabled={loading || saving} onClick={() => void loadCases()}>
-            <RefreshCw size={13} aria-hidden="true" /> Refresh
-          </Button>
-          {primaryScope && (
-            <Button size="sm" disabled={saving} onClick={() => setShowCreate(true)}>
-              <Plus size={14} aria-hidden="true" /> Open record
-            </Button>
-          )}
-        </div>
-      </header>
-
-      {error && (
-        <InlineError as="div" size="13px">
-          {error}
-        </InlineError>
+        )
+      }
+      cases={cases}
+      listLabel="Records"
+      listHeightClass="max-h-[48rem]"
+      selectedCaseId={selectedCaseId}
+      onSelect={(caseId) => {
+        selectCase(caseId);
+        setDetailAction(null);
+      }}
+      renderItem={(interruption) => (
+        <>
+          <span className="flex items-center justify-between gap-2 text-[13px] font-medium text-vscode-text">
+            <span className="truncate">{interruption.summary}</span>
+            <span className={statusClass(interruption.status)}>{lowerCaseLabel(interruption.status)}</span>
+          </span>
+          <span className="mt-0.5 block truncate text-xs text-vscode-text-muted">
+            {interruption.firingPointNumber ? `Firing point ${interruption.firingPointNumber}` : 'Range-wide'} ·{' '}
+            {lowerCaseLabel(interruption.cause)}
+          </span>
+          <span className="block text-xs text-vscode-dimmed">
+            {new Date(interruption.startedAt).toLocaleString()} · {interruption.id.slice(0, 8)}
+          </span>
+        </>
       )}
-      {loading && <p className="text-[13px] text-vscode-text-muted">Loading interruption records…</p>}
-
+      detail={
+        selectedCase ? (
+          <InterruptionDetail
+            interruption={selectedCase}
+            additionalScopes={additionalScopes}
+            lanes={lanes}
+            competitionId={competitionId}
+            saving={saving}
+            action={detailAction}
+            onAction={setDetailAction}
+            commands={commands}
+          />
+        ) : null
+      }
+      placeholder="Select an interruption record."
+    >
       {showCreate && primaryScope && (
         <CreateInterruptionForm
           scopes={scopes}
@@ -92,69 +140,7 @@ export function RangeInterruptionsPanel({
           }}
         />
       )}
-
-      {!loading && cases.length === 0 && !showCreate && (
-        <div className="border-y border-vscode-border py-5">
-          <p className="text-[13px] font-medium text-vscode-text">No interruption records</p>
-          <p className="mt-1 text-xs text-vscode-text-muted">
-            {primaryScope
-              ? 'Open a record when firing is interrupted. Creating the record alone does not send a Lane command.'
-              : 'No interruption records have been retained in a competition or event workspace.'}
-          </p>
-        </div>
-      )}
-
-      {cases.length > 0 && (
-        <div className="grid min-h-80 gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
-          <aside className="overflow-hidden rounded-[3px] border border-vscode-border bg-vscode-bg">
-            <div className="border-b border-vscode-border px-3 py-2 text-xs font-semibold text-vscode-text">
-              Records ({cases.length})
-            </div>
-            <div className="max-h-[48rem] overflow-auto">
-              {[...cases].reverse().map((interruption) => (
-                <CaseListItem
-                  key={interruption.id}
-                  selected={interruption.id === selectedCaseId}
-                  onSelect={() => {
-                    selectCase(interruption.id);
-                    setDetailAction(null);
-                  }}
-                >
-                  <span className="flex items-center justify-between gap-2 text-[13px] font-medium text-vscode-text">
-                    <span className="truncate">{interruption.summary}</span>
-                    <span className={statusClass(interruption.status)}>{lowerCaseLabel(interruption.status)}</span>
-                  </span>
-                  <span className="mt-0.5 block truncate text-xs text-vscode-text-muted">
-                    {interruption.firingPointNumber ? `Firing point ${interruption.firingPointNumber}` : 'Range-wide'} ·{' '}
-                    {lowerCaseLabel(interruption.cause)}
-                  </span>
-                  <span className="block text-xs text-vscode-dimmed">
-                    {new Date(interruption.startedAt).toLocaleString()} · {interruption.id.slice(0, 8)}
-                  </span>
-                </CaseListItem>
-              ))}
-            </div>
-          </aside>
-
-          <section className="min-w-0">
-            {selectedCase ? (
-              <InterruptionDetail
-                interruption={selectedCase}
-                additionalScopes={additionalScopes}
-                lanes={lanes}
-                competitionId={competitionId}
-                saving={saving}
-                action={detailAction}
-                onAction={setDetailAction}
-                commands={commands}
-              />
-            ) : (
-              <p className="text-xs text-vscode-text-muted">Select an interruption record.</p>
-            )}
-          </section>
-        </div>
-      )}
-    </div>
+    </CaseWorkspaceLayout>
   );
 }
 
