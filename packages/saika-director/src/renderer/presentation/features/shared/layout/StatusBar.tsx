@@ -1,8 +1,7 @@
-import { useConnectionStore } from '../../../stores/system/connection.store';
+import { useConnectionStatus } from '@/renderer/presentation/hooks/useConnectionStatus';
 
 export function StatusBar() {
-  const isConnected = useConnectionStore((state) => state.isConnected);
-  const connectedChannels = useConnectionStore((state) => state.connectedChannels);
+  const { isConnected, connectedChannels } = useConnectionStatus();
 
   return (
     <footer className="relative z-20 flex h-7 shrink-0 items-center justify-between border-t border-vscode-border bg-vscode-sidebar px-3 text-[11px]">
