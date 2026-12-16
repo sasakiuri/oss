@@ -1,12 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useEvent } from '@/renderer/presentation/hooks/useEvent';
-import { useOperatorSessionStore } from '@/renderer/presentation/stores/system/operatorSession.store';
-import { operatorAccessService } from '@/renderer/services';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
-import type { OperatorAccount, OperatorAuditEntry, OperatorPermission } from '@/shared/ipc/contracts';
+import { useState } from 'react';
+import type { OperatorAccount, OperatorPermission } from '@/shared/ipc/contracts';
 import { Button } from '../shared/common/Button';
 import { Input } from '../shared/common/Input';
 import { Modal } from '../shared/common/Modal';
+import { useOperatorAccess } from './useOperatorAccess';
 
 const permissions: [OperatorPermission, string][] = [
   ['ADMIN', 'Administration'],
@@ -24,70 +21,15 @@ const blank: OperatorAccount = { id: '', name: '', permissions: [], officialRole
 
 /** Shows and changes the window's operator session, and keeps the operator session store current. */
 export function OperatorAccessPanel() {
-  const status = useOperatorSessionStore((state) => state.status);
-  const setStatus = useOperatorSessionStore((state) => state.setStatus);
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const [account, setAccount] = useState<OperatorAccount>({ ...blank });
   const [newPassword, setNewPassword] = useState('');
-  const [accounts, setAccounts] = useState<OperatorAccount[]>([]);
-  const [audit, setAudit] = useState<OperatorAuditEntry[]>([]);
-  const generation = useRef(0);
-  const busyRef = useRef(false);
-  const load = useCallback(async () => {
-    const current = ++generation.current;
-    try {
-      const response = await operatorAccessService.status();
-      if (current !== generation.current) return;
-      const loadedStatus = unwrap(response);
-      setStatus(loadedStatus);
-      setError(null);
-      if (open && loadedStatus.actor?.permissions.includes('ADMIN')) {
-        const administration = await operatorAccessService.getAdministration();
-        if (current !== generation.current) return;
-        const records = unwrap(administration);
-        setAccounts(records.accounts);
-        setAudit(records.audit);
-      } else {
-        setAccounts([]);
-        setAudit([]);
-      }
-    } catch (error) {
-      if (current === generation.current) setError(errorMessage(error));
-    }
-  }, [open, setStatus]);
-  useEffect(() => {
-    void load();
-    return () => {
-      generation.current++;
-    };
-  }, [load]);
-  // Main sends the window's status when its operator, the sign-in requirement or the account setup changes, also
-  // when the session expires. A command in progress loads the status when it ends.
-  useEvent('operatorSessionChanged', () => {
-    if (!busyRef.current) void load();
+  const { status, busy, error, accounts, audit, commands } = useOperatorAccess(open, () => {
+    setPassword('');
+    setNewPassword('');
   });
-  async function run(operation: () => ReturnType<typeof operatorAccessService.signIn>) {
-    generation.current++;
-    busyRef.current = true;
-    setBusy(true);
-    setError(null);
-    try {
-      const response = await operation();
-      setStatus(unwrap(response));
-      setPassword('');
-      setNewPassword('');
-      await load();
-    } catch (error) {
-      setError(errorMessage(error));
-    } finally {
-      busyRef.current = false;
-      setBusy(false);
-    }
-  }
   const admin = status?.actor?.permissions.includes('ADMIN');
   const close = () => {
     if (!busy) {
@@ -122,11 +64,7 @@ export function OperatorAccessPanel() {
           {status?.actor ? (
             <div className="flex items-center gap-3">
               <span>Signed in: {status.actor.name}</span>
-              <Button
-                variant="secondary"
-                disabled={busy}
-                onClick={() => void run(() => operatorAccessService.signOut())}
-              >
+              <Button variant="secondary" disabled={busy} onClick={() => void commands.signOut()}>
                 Sign out
               </Button>
             </div>
@@ -136,7 +74,7 @@ export function OperatorAccessPanel() {
                 className="grid items-end gap-3 md:grid-cols-3"
                 onSubmit={(event) => {
                   event.preventDefault();
-                  void run(() => operatorAccessService.signIn({ name, password }));
+                  void commands.signIn({ name, password });
                 }}
               >
                 <Input label="Operator name" value={name} onChange={setName} autoComplete="username" disabled={busy} />
@@ -155,11 +93,7 @@ export function OperatorAccessPanel() {
             )
           )}
           {admin && (
-            <Button
-              variant="secondary"
-              disabled={busy}
-              onClick={() => void run(() => operatorAccessService.setEnabled({ enabled: !status!.enabled }))}
-            >
+            <Button variant="secondary" disabled={busy} onClick={() => void commands.setEnabled(!status!.enabled)}>
               {status?.enabled ? 'Allow manual operation' : 'Require operator sign-in'}
             </Button>
           )}
@@ -272,16 +206,14 @@ export function OperatorAccessPanel() {
                   (newPassword.length > 0 && newPassword.length < 10)
                 }
                 onClick={() =>
-                  void run(() =>
-                    operatorAccessService.saveAccount({
-                      id: account.id || null,
-                      name: account.name,
-                      permissions: status?.setupRequired ? ['ADMIN'] : account.permissions,
-                      officialRoles: account.officialRoles,
-                      disabled: status?.setupRequired ? false : account.disabled,
-                      password: newPassword || null,
-                    }),
-                  )
+                  void commands.saveAccount({
+                    id: account.id || null,
+                    name: account.name,
+                    permissions: status?.setupRequired ? ['ADMIN'] : account.permissions,
+                    officialRoles: account.officialRoles,
+                    disabled: status?.setupRequired ? false : account.disabled,
+                    password: newPassword || null,
+                  })
                 }
               >
                 Save operator account
