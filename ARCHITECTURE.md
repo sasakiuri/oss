@@ -176,6 +176,16 @@ In the Director renderer, hooks own IPC and components render what hooks return.
 `useScopedQuery` holds one scope's data for one visit of that scope and drops
 responses of an earlier visit, of an unmounted owner or of a replaced request,
 so its correctness does not depend on a host remounting the panel with `key`.
+Screen queries use it with a key that names their whole scope; its options cover
+what differs between screens: when a read clears the shown error and how a failure
+reads, polls that pause while a command runs, reads that wait until their view is
+open, background refreshes, and command answers stored as the newest response. The
+Range Incident Report workspace, which keeps the previous event's reports until the
+next ones arrive, the desk sessions and query-plus-event state (`useLiveSnapshot`)
+keep their own lifecycles. Commands run through `useAsyncAction`, one at a time
+where a screen needs that. Several screens share the championship store; its
+request numbers are shared too, so a selection on one screen makes another screen's
+older reply stale.
 Another panel asks for a reload through a `refreshSignal` value instead of a
 remount, so forms keep their drafts with their case; dispatched commands continue
 after leaving a screen. Reopening reads persisted state. Command results and
@@ -401,6 +411,8 @@ Final declaration recorded, in one synchronous read transaction. Nothing in
 that chain awaits, from the result readers and `EventDefinitionReader` to the board,
 so result boards, Results Book sources, Vista snapshots and the publication and
 declaration status built from one read describe the same revision without re-reading.
+A printed Qualification results list takes its results and the certification beneath
+them from `PrintableResultLists`, which reads them with that state in one transaction.
 `officialListState` alone decides whether the recorded Official revision is still the
 current, approved and unheld list; the publication and declaration status, the boards
 and the Results Book take its answer, and other modules ask `OfficialResultLists`
