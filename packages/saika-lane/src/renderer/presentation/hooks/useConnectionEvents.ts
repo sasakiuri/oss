@@ -3,7 +3,6 @@ import { useEffect } from 'react';
 
 import { useConnectionNotificationStore } from '@/renderer/presentation/stores/connectionNotificationStore';
 import { useConnectionStore } from '@/renderer/presentation/stores/connectionStore';
-import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 
 /**
  * Subscription to connection status change IPC events
@@ -13,28 +12,25 @@ import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 export function useConnectionEvents(): void {
   const setConnection = useConnectionStore((s) => s.setConnection);
   const disconnectStore = useConnectionStore((s) => s.disconnect);
-  const setDeviceId = useSessionStore((s) => s.setDeviceId);
   const showUnexpectedDisconnect = useConnectionNotificationStore((s) => s.showUnexpectedDisconnect);
   const dismissUnexpectedDisconnect = useConnectionNotificationStore((s) => s.dismiss);
 
   useEffect(() => {
     const unsubscribe = window.electronAPI.on.connectionStatusChanged((event) => {
-      const selectedDeviceId = useConnectionStore.getState().selectedDeviceId;
       if (event.status === 'connected') {
         if (!event.manufacturer) {
           return;
         }
         dismissUnexpectedDisconnect();
-        setConnection(event.connectionId, selectedDeviceId ?? undefined);
-        setDeviceId(event.deviceId ?? selectedDeviceId ?? null);
+        // Main's auto-connect reports the device; a connection made here already stored it.
+        setConnection(event.connectionId, event.deviceId ?? useConnectionStore.getState().deviceId ?? undefined);
       } else {
         disconnectStore();
-        setDeviceId(null);
         if (event.reason !== 'User requested disconnection') {
           showUnexpectedDisconnect(event.reason);
         }
       }
     });
     return () => unsubscribe();
-  }, [setConnection, disconnectStore, setDeviceId, showUnexpectedDisconnect, dismissUnexpectedDisconnect]);
+  }, [setConnection, disconnectStore, showUnexpectedDisconnect, dismissUnexpectedDisconnect]);
 }

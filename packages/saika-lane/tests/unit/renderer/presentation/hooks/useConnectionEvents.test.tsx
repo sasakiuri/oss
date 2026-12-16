@@ -39,7 +39,7 @@ describe('useConnectionEvents', () => {
 
   describe('connected event', () => {
     it('updates the store with connection info', () => {
-      useConnectionStore.setState({ selectedDeviceId: 'MT201' });
+      useConnectionStore.setState({ deviceId: 'MT201' });
 
       renderHook(() => useConnectionEvents());
 
@@ -54,8 +54,22 @@ describe('useConnectionEvents', () => {
       expect(connState.status).toBe('connected');
       expect(connState.connectionId).toBe('conn-1');
 
-      const sessState = useSessionStore.getState();
-      expect(sessState.deviceId).toBe('MT201');
+      expect(useConnectionStore.getState().deviceId).toBe('MT201');
+    });
+
+    it('keeps the device main reports for its auto-connect, over the one connected here before', () => {
+      useConnectionStore.setState({ deviceId: 'MT201' });
+      renderHook(() => useConnectionEvents());
+
+      emit('connectionStatusChanged', {
+        connectionId: 'conn-2',
+        status: 'connected',
+        manufacturer: 'KOHTO',
+        deviceId: 'BPT216',
+        portPath: '/dev/ttyUSB0',
+      });
+
+      expect(useConnectionStore.getState()).toMatchObject({ connectionId: 'conn-2', deviceId: 'BPT216' });
     });
 
     it('ignores connected events without manufacturer', () => {
@@ -73,7 +87,7 @@ describe('useConnectionEvents', () => {
   describe('disconnected event', () => {
     it('resets the store', () => {
       useConnectionStore.getState().setConnection('conn-1', 'MT201');
-      useSessionStore.getState().setDeviceId('MT201');
+      useConnectionStore.setState({ deviceId: 'MT201' });
 
       renderHook(() => useConnectionEvents());
 
@@ -87,8 +101,7 @@ describe('useConnectionEvents', () => {
       expect(connState.status).toBe('disconnected');
       expect(connState.connectionId).toBeNull();
 
-      const sessState = useSessionStore.getState();
-      expect(sessState.deviceId).toBeNull();
+      expect(useConnectionStore.getState().deviceId).toBeNull();
     });
 
     it('shows a warning notification for unexpected disconnects', () => {

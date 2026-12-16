@@ -8,8 +8,8 @@ interface ConnectionState {
   status: ConnectionStatus;
   /** Connection ID (null when disconnected) */
   connectionId: string | null;
-  /** Selected device ID (null when not selected) */
-  selectedDeviceId: string | null;
+  /** Connected device ID (MT201, BPT216, etc.; null when disconnected or unknown) */
+  deviceId: string | null;
 }
 
 interface ConnectionActions {
@@ -29,7 +29,7 @@ interface ConnectionActions {
 const initialState: ConnectionState = {
   status: 'disconnected',
   connectionId: null,
-  selectedDeviceId: null,
+  deviceId: null,
 };
 
 export const useConnectionStore = create<ConnectionState & ConnectionActions>((set) => ({
@@ -39,7 +39,7 @@ export const useConnectionStore = create<ConnectionState & ConnectionActions>((s
     set({
       status: 'connected',
       connectionId,
-      selectedDeviceId: deviceId ?? null,
+      deviceId: deviceId ?? null,
     });
   },
 

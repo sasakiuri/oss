@@ -12,7 +12,7 @@ describe('connectionStore', () => {
     expect(useConnectionStore.getState()).toMatchObject({
       status: 'disconnected',
       connectionId: null,
-      selectedDeviceId: null,
+      deviceId: null,
     });
   });
 
@@ -23,7 +23,7 @@ describe('connectionStore', () => {
       expect(useConnectionStore.getState()).toMatchObject({
         status: 'connected',
         connectionId: 'conn-123',
-        selectedDeviceId: 'MT201',
+        deviceId: 'MT201',
       });
     });
 
@@ -34,7 +34,7 @@ describe('connectionStore', () => {
       expect(useConnectionStore.getState()).toMatchObject({
         status: 'connected',
         connectionId: 'conn-456',
-        selectedDeviceId: null,
+        deviceId: null,
       });
     });
 
@@ -54,7 +54,7 @@ describe('connectionStore', () => {
       expect(useConnectionStore.getState()).toMatchObject({
         status: 'disconnected',
         connectionId: null,
-        selectedDeviceId: null,
+        deviceId: null,
       });
     });
 

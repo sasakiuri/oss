@@ -26,8 +26,6 @@ interface SessionState {
   currentSeriesStartIndex: number;
   /** Shot indices where Preparation display shot numbers are initialized */
   preparationShotNumberResetIndices: number[];
-  /** Connected device ID (MT201, BPT216, etc.; null when disconnected) */
-  deviceId: string | null;
 }
 
 interface SessionActions {
@@ -48,8 +46,6 @@ interface SessionActions {
    * Mark the current shot position as a Preparation display shot number reset.
    */
   markPreparationShotNumberReset: () => void;
-
-  setDeviceId: (deviceId: string | null) => void;
 
   /**
    * Clear shooting data while preserving the active session context.
@@ -73,7 +69,6 @@ const initialState: SessionState = {
   nullificationMessage: null,
   currentSeriesStartIndex: 0,
   preparationShotNumberResetIndices: [],
-  deviceId: null,
 };
 
 export const useSessionStore = create<SessionState & SessionActions>((set) => ({
@@ -133,10 +128,6 @@ export const useSessionStore = create<SessionState & SessionActions>((set) => ({
     });
   },
 
-  setDeviceId: (deviceId) => {
-    set({ deviceId });
-  },
-
   clearSessionData: () => {
     set({
       shots: [],
@@ -150,9 +141,6 @@ export const useSessionStore = create<SessionState & SessionActions>((set) => ({
   },
 
   resetSession: () => {
-    set((state) => ({
-      ...initialState,
-      deviceId: state.deviceId,
-    }));
+    set({ ...initialState });
   },
 }));
