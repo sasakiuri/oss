@@ -7,6 +7,7 @@ import type { UseConnectionResult } from '@/renderer/presentation/hooks/useConne
 import { useConnection } from '@/renderer/presentation/hooks/useConnection';
 import { useDeviceList } from '@/renderer/presentation/hooks/useDeviceList';
 import { usePortList } from '@/renderer/presentation/hooks/usePortList';
+import { usePreferencesStore } from '@/renderer/presentation/stores/preferencesStore';
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 import { settingsService } from '@/renderer/services/settingsService';
 import type { ConnectionSettingsDto, TargetDeviceDto, TargetManufacturer } from '@/shared/ipc/contracts';
@@ -155,7 +156,7 @@ describe('SettingsConnectionTab', () => {
     mockUsePortList.mockImplementation(() => portListState);
     mockUseDeviceList.mockReturnValue({ ...defaultDeviceListResult });
     useSessionStore.getState().resetSession();
-    useSessionStore.getState().setLaneNumber(1);
+    usePreferencesStore.getState().applyUserPreferences({ laneNumber: 1 });
   });
 
   describe('rendering', () => {
@@ -814,7 +815,7 @@ describe('SettingsConnectionTab', () => {
       });
 
       // laneNumber remains at default value (1) (restored from userPreferences via a separate flow)
-      expect(useSessionStore.getState().laneNumber).toBe(1);
+      expect(usePreferencesStore.getState().laneNumber).toBe(1);
     });
 
     it('discipline is not restored from connectionSettings on mount (userPreferences is the single source)', async () => {

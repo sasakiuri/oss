@@ -11,6 +11,7 @@ import { localProgressControls } from '../../policies/localProgressControls';
 import { useCompetitionStore } from '../../stores/competitionStore';
 import { useDirectorMembershipStore } from '../../stores/directorMembershipStore';
 import { isProgressAllowed } from '../../stores/localProgressPermission';
+import { usePreferencesStore } from '../../stores/preferencesStore';
 
 export const SettingsTargetTab: React.FC = () => {
   // Subscribe only to the fields the progress policy reads, not to every timer tick.
@@ -30,8 +31,8 @@ export const SettingsTargetTab: React.FC = () => {
   );
   const permission = localProgressControls(membershipState, 'progress', competition);
   const reasonId = useId();
-  const savedCompetitionTypeId = useCompetitionStore((s) => s.savedCompetitionTypeId);
-  const setSavedCompetitionTypeId = useCompetitionStore((s) => s.setSavedCompetitionTypeId);
+  const savedCompetitionTypeId = usePreferencesStore((s) => s.competitionTypeId);
+  const applyUserPreferences = usePreferencesStore((s) => s.applyUserPreferences);
   const [competitionTypes, setCompetitionTypes] = useState<CompetitionTypeDto[]>([]);
   const [isApplying, setIsApplying] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -57,7 +58,7 @@ export const SettingsTargetTab: React.FC = () => {
       await competitionService.startStage({ competitionId });
       try {
         await settingsService.saveUserPreferences({ competitionTypeId });
-        setSavedCompetitionTypeId(competitionTypeId);
+        applyUserPreferences({ competitionTypeId });
       } catch {
         // Save failure is non-critical
       }
