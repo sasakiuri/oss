@@ -56,6 +56,7 @@ function dto(series = 2, effective: 'SIGHTING' | 'MATCH' = 'MATCH'): Competition
       selected: null,
       effective,
     },
+    effectiveMode: effective,
   };
 }
 function deferred<T>() {

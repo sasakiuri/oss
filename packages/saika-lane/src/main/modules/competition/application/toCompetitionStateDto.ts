@@ -14,6 +14,7 @@ export function toCompetitionStateDto(
   interruption: LaneInterruptionRecord | null = null,
 ): CompetitionStateDto {
   const stage = state.currentStageConfig;
+  const targetMode = resolveCompetitionTargetMode(state, shots, interruption);
 
   return {
     acc: state.config.acc,
@@ -44,6 +45,7 @@ export function toCompetitionStateDto(
     shotsPerSeries: state.config.shotsPerSeries,
     targetProfileId: state.effectiveTargetProfileId,
     scoringGaugeProfileId: state.effectiveScoringGaugeProfileId,
-    athleteTargetControl: resolveCompetitionTargetMode(state, shots, interruption).athleteTargetControl,
+    athleteTargetControl: targetMode.athleteTargetControl,
+    effectiveMode: targetMode.effective,
   };
 }

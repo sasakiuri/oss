@@ -45,6 +45,7 @@ function dto(mode: 'SIGHTING' | 'MATCH'): CompetitionStateDto {
     acc: 'DECIMAL',
     interruption: null,
     athleteTargetControl: { ...control, selected: mode, effective: mode },
+    effectiveMode: mode,
   };
 }
 function Harness() {
