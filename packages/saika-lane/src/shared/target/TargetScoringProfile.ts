@@ -23,6 +23,12 @@ export function isTargetScoringProfileId(value: string): value is TargetScoringP
   return (TARGET_SCORING_PROFILE_IDS as readonly string[]).includes(value);
 }
 
+/** The ID of a stored or received shot record; an unknown ID throws. */
+export function parseTargetScoringProfileId(value: string): TargetScoringProfileId {
+  if (!isTargetScoringProfileId(value)) throw new Error(`Unknown target scoring profile: ${value}`);
+  return value;
+}
+
 /** The ID when it names a known target scoring profile, otherwise undefined. */
 export function knownTargetProfileId(value: string | undefined): TargetScoringProfileId | undefined {
   return value && isTargetScoringProfileId(value) ? value : undefined;

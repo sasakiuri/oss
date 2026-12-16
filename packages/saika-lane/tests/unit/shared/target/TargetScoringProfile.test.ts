@@ -7,6 +7,8 @@ import {
   getTargetScoringProfile,
   knownScoringGaugeProfileId,
   knownTargetProfileId,
+  parseScoringGaugeProfileId,
+  parseTargetScoringProfileId,
   SCORING_GAUGE_PROFILES,
   TARGET_SCORING_PROFILES,
 } from '@/shared/target';
@@ -81,5 +83,12 @@ describe('known profile IDs', () => {
     expect(knownScoringGaugeProfileId('ISSF_SMALLBORE_5_60_2026')).toBe('ISSF_SMALLBORE_5_60_2026');
     expect(knownScoringGaugeProfileId('UNKNOWN')).toBeUndefined();
     expect(knownScoringGaugeProfileId(undefined)).toBeUndefined();
+  });
+
+  it('parses a recorded profile id and throws for one Lane does not know', () => {
+    expect(parseTargetScoringProfileId('ISSF_AIR_RIFLE_10M_2026')).toBe('ISSF_AIR_RIFLE_10M_2026');
+    expect(() => parseTargetScoringProfileId('UNKNOWN')).toThrow('Unknown target scoring profile: UNKNOWN');
+    expect(parseScoringGaugeProfileId('ISSF_AIR_4_50_2026')).toBe('ISSF_AIR_4_50_2026');
+    expect(() => parseScoringGaugeProfileId('')).toThrow('Unknown scoring gauge profile: ');
   });
 });

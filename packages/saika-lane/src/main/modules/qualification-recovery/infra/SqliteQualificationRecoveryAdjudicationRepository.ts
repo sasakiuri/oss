@@ -6,12 +6,7 @@ import { Mode } from '@/main/modules/session/domain/Mode';
 import { Score } from '@/main/modules/session/domain/Score';
 import { Shot } from '@/main/modules/session/domain/Shot';
 import type { ShotCompetitionContext } from '@/main/modules/session/domain/ShotCompetitionContext';
-import {
-  isScoringGaugeProfileId,
-  isTargetScoringProfileId,
-  type ScoringGaugeProfileId,
-  type TargetScoringProfileId,
-} from '@/shared/target';
+import { parseScoringGaugeProfileId, parseTargetScoringProfileId } from '@/shared/target';
 
 import type { IQualificationRecoveryAdjudicationRepository } from '../domain/IQualificationRecoveryAdjudicationRepository';
 import {
@@ -226,10 +221,10 @@ function deserializeShot(snapshot: ShotSnapshot): Shot {
     calculatedScore: new Score(snapshot.calculatedScore),
     receivedAt: new Date(snapshot.receivedAt),
     ...(snapshot.sourceObservationId ? { sourceObservationId: snapshot.sourceObservationId } : {}),
-    ...(parseTargetProfileId(snapshot.targetProfileId)
-      ? { targetProfileId: parseTargetProfileId(snapshot.targetProfileId) }
+    ...(snapshot.targetProfileId !== null
+      ? { targetProfileId: parseTargetScoringProfileId(snapshot.targetProfileId) }
       : {}),
-    ...(parseScoringGaugeProfileId(snapshot.scoringGaugeProfileId)
+    ...(snapshot.scoringGaugeProfileId !== null
       ? { scoringGaugeProfileId: parseScoringGaugeProfileId(snapshot.scoringGaugeProfileId) }
       : {}),
   });
@@ -255,16 +250,4 @@ function toShotRow(sessionId: string, shot: Shot) {
     scoringGaugeProfileId: shot.scoringGaugeProfileId ?? null,
     competitionContext: shot.competitionContext ? JSON.stringify(shot.competitionContext) : null,
   };
-}
-
-function parseTargetProfileId(value: string | null): TargetScoringProfileId | undefined {
-  if (value === null) return undefined;
-  if (!isTargetScoringProfileId(value)) throw new Error(`Unknown target scoring profile: ${value}`);
-  return value;
-}
-
-function parseScoringGaugeProfileId(value: string | null): ScoringGaugeProfileId | undefined {
-  if (value === null) return undefined;
-  if (!isScoringGaugeProfileId(value)) throw new Error(`Unknown scoring gauge profile: ${value}`);
-  return value;
 }
