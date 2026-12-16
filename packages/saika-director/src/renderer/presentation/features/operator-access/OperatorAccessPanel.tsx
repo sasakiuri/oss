@@ -71,7 +71,6 @@ export function OperatorAccessPanel() {
     if (!busyRef.current) void load();
   });
   async function run(operation: () => ReturnType<typeof operatorAccessService.signIn>) {
-    window.dispatchEvent(new Event('saika-operator-session-change'));
     generation.current++;
     busyRef.current = true;
     setBusy(true);
@@ -87,7 +86,6 @@ export function OperatorAccessPanel() {
     } finally {
       busyRef.current = false;
       setBusy(false);
-      window.dispatchEvent(new Event('saika-operator-session-settled'));
     }
   }
   const admin = status?.actor?.permissions.includes('ADMIN');
