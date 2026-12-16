@@ -7,7 +7,7 @@ import { Score } from '@/main/modules/session/domain/Score';
 import { Shot } from '@/main/modules/session/domain/Shot';
 import type { ITargetAdapter } from '@/main/modules/target/adapters/ITargetAdapter';
 import type { AdapterContext } from '@/main/modules/target/domain/AdapterContext';
-import type { RawData } from '@/main/modules/target/domain/ISerialDataParser';
+import type { RawData } from '@/main/modules/target/domain/RawData';
 import { TargetManufacturer } from '@/main/modules/target/domain/TargetManufacturer';
 import { AdapterRegistry } from '@/main/modules/target/infra/AdapterRegistry';
 import { DomainError } from '@/shared/errors/DomainError';

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 import type { Shot } from '@/main/modules/session/domain/Shot';
 import type { AdapterContext } from '@/main/modules/target/domain/AdapterContext';
-import type { RawData } from '@/main/modules/target/domain/ISerialDataParser';
 import type { ITargetDataConverter } from '@/main/modules/target/domain/ITargetDataConverter';
+import type { RawData } from '@/main/modules/target/domain/RawData';
 import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 
 import { AdapterRegistry } from './AdapterRegistry';

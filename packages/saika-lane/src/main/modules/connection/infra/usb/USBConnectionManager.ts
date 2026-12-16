@@ -11,7 +11,6 @@ import type {
   USBPortInfo,
 } from '@/main/modules/connection/domain/IUSBConnectionManager';
 import type { Mode } from '@/main/modules/session/domain/Mode';
-import type { ISerialDataParser } from '@/main/modules/target/domain/ISerialDataParser';
 import type { ITargetDataConverter } from '@/main/modules/target/domain/ITargetDataConverter';
 import {
   TargetConnectionSupport,
@@ -45,14 +44,13 @@ export class USBConnectionManager implements IUSBConnectionManager {
     target: {
       /** The registered target adapters, which decide whether a device can be connected. */
       adapters: TargetAdapterAvailability;
-      dataParser: ISerialDataParser;
       dataConverter: ITargetDataConverter;
     },
     private readonly protocolRegistry = TargetProtocolRegistry.createDefault(),
   ) {
     this.targetConnectionSupport = new TargetConnectionSupport(target.adapters);
     this.emitter = new USBEventEmitter();
-    this.pipeline = new USBDataPipeline(target.dataParser, target.dataConverter, this.emitter);
+    this.pipeline = new USBDataPipeline(target.dataConverter, this.emitter);
     this.lifecycle = new USBConnectionLifecycle(
       this.emitter,
       (port, config) => this.attachProtocol(port, config),
@@ -117,8 +115,8 @@ export class USBConnectionManager implements IUSBConnectionManager {
     const protocol = this.protocolRegistry.resolve(config);
     protocol.validate(config, this.sessionContextProvider);
     const session = protocol.createSession(port, config, () => this.sessionContextProvider, {
-      onStreamData: (chunk) => this.pipeline.processReceivedData(chunk, config),
       onShotFrame: (frame, receivedAt) => this.pipeline.processShotFrame(frame, receivedAt, config),
+      onReceiveError: (error) => this.pipeline.reportReceiveError(error),
       onConnectionError: (error) => {
         void this.lifecycle.handleConnectionError(port, error);
       },
@@ -138,15 +136,7 @@ export class USBConnectionManager implements IUSBConnectionManager {
   private detachProtocol(): void {
     const activeSession = this.activeSession;
     this.activeSession = null;
-    if (!activeSession) {
-      return;
-    }
-
-    try {
-      activeSession.stop();
-    } finally {
-      this.pipeline.clearBufferedData();
-    }
+    activeSession?.stop();
   }
 
   private validateConfig(config: USBConnectionConfig): void {

@@ -8,17 +8,18 @@ import type {
 } from '@/main/modules/connection/domain/IUSBConnectionManager';
 import type { Mode } from '@/main/modules/session/domain/Mode';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
+import { toError } from '@/shared/errors/toError';
 
-import { writeModeCommand } from './ModeCommandWriter';
-import type { TargetProtocol, TargetProtocolHandlers, TargetProtocolSession } from './TargetProtocol';
+import { writeModeCommand } from '../protocol/ModeCommandWriter';
+import type { TargetProtocol, TargetProtocolHandlers, TargetProtocolSession } from '../protocol/TargetProtocol';
+
+import { MT201LineFraming } from './MT201LineFraming';
 
 /**
- * Operationally proven MT-201 receive path.
- *
- * The same transparent stream behavior remains the compatibility fallback for
- * manufacturers that do not yet need a framed or polled protocol session.
+ * Operationally proven MT-201 receive path: the target streams one text record
+ * per line and takes unterminated S/R mode commands.
  */
-export class DirectSerialTargetProtocol implements TargetProtocol {
+export class MT201TargetProtocol implements TargetProtocol {
   constructor(
     readonly id: string,
     private readonly matcher: (config: USBConnectionConfig) => boolean,
@@ -39,12 +40,13 @@ export class DirectSerialTargetProtocol implements TargetProtocol {
     _getSessionContextProvider: () => SessionContextProvider | null,
     handlers: TargetProtocolHandlers,
   ): TargetProtocolSession {
-    return new DirectSerialTargetProtocolSession(this.id, port, config, handlers);
+    return new MT201ProtocolSession(this.id, port, config, handlers);
   }
 }
 
-export class DirectSerialTargetProtocolSession implements TargetProtocolSession {
+export class MT201ProtocolSession implements TargetProtocolSession {
   private running = false;
+  private readonly framing: MT201LineFraming;
 
   private readonly dataListener = (chunk: Buffer): void => {
     const logger = getLogger();
@@ -55,7 +57,7 @@ export class DirectSerialTargetProtocolSession implements TargetProtocolSession 
         chunkHexPreview: chunk.subarray(0, 32).toString('hex'),
       });
     }
-    this.handlers.onStreamData(chunk);
+    this.receive(chunk);
   };
 
   private readonly readableListener = (): void => {
@@ -71,7 +73,7 @@ export class DirectSerialTargetProtocolSession implements TargetProtocolSession 
           chunkHexPreview: chunk.subarray(0, 32).toString('hex'),
         });
       }
-      this.handlers.onStreamData(chunk);
+      this.receive(chunk);
     }
   };
 
@@ -80,7 +82,9 @@ export class DirectSerialTargetProtocolSession implements TargetProtocolSession 
     private readonly port: SerialPort,
     private readonly config: USBConnectionConfig,
     private readonly handlers: TargetProtocolHandlers,
-  ) {}
+  ) {
+    this.framing = new MT201LineFraming(config.manufacturer.value);
+  }
 
   async start(): Promise<void> {
     if (this.running) {
@@ -89,7 +93,7 @@ export class DirectSerialTargetProtocolSession implements TargetProtocolSession 
 
     const logger = getLogger();
     const useReadableMode = !app.isPackaged && process.env.USE_READABLE_MODE === 'true';
-    logger.debug('[USB] Direct protocol session starting', 'usb', {
+    logger.debug('[USB] MT-201 protocol session starting', 'usb', {
       protocolId: this.protocolId,
       deviceId: this.config.deviceId,
       eventMode: useReadableMode ? 'readable' : 'data',
@@ -103,6 +107,7 @@ export class DirectSerialTargetProtocolSession implements TargetProtocolSession 
     }
   }
 
+  /** Stops reading and discards a partial line, so a later session never joins it. */
   stop(): void {
     if (!this.running) {
       return;
@@ -111,9 +116,25 @@ export class DirectSerialTargetProtocolSession implements TargetProtocolSession 
     this.port.removeListener('data', this.dataListener);
     this.port.removeListener('readable', this.readableListener);
     this.running = false;
+    this.framing.clear();
   }
 
   sendMode(mode: Mode): Promise<void> {
     return writeModeCommand(this.port, mode, this.protocolId);
+  }
+
+  /** Every record a chunk completes carries that chunk's arrival time. */
+  private receive(chunk: Buffer): void {
+    const receivedAt = new Date();
+    let frames: Buffer[];
+    try {
+      frames = this.framing.push(chunk, receivedAt);
+    } catch (error) {
+      this.handlers.onReceiveError(toError(error));
+      return;
+    }
+    for (const frame of frames) {
+      this.handlers.onShotFrame(frame, receivedAt);
+    }
   }
 }

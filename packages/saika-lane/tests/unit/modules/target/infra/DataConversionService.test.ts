@@ -10,7 +10,7 @@ import { BPT216Adapter } from '@/main/modules/target/adapters/BPT216Adapter';
 import type { ITargetAdapter } from '@/main/modules/target/adapters/ITargetAdapter';
 import { MT201Adapter } from '@/main/modules/target/adapters/MT201Adapter';
 import type { AdapterContext } from '@/main/modules/target/domain/AdapterContext';
-import type { RawData } from '@/main/modules/target/domain/ISerialDataParser';
+import type { RawData } from '@/main/modules/target/domain/RawData';
 import { TargetManufacturer } from '@/main/modules/target/domain/TargetManufacturer';
 import { AdapterRegistry } from '@/main/modules/target/infra/AdapterRegistry';
 import { DataConversionService } from '@/main/modules/target/infra/DataConversionService';
