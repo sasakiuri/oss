@@ -33,7 +33,6 @@ describe('useMainScreenKeyboardShortcuts', () => {
   it('calls the shared zoom handler on Numpad6', () => {
     renderHook(() =>
       useMainScreenKeyboardShortcuts({
-        isSettingsModalOpen: false,
         onZoomClick,
         setZoomMode,
         setSettingsInitialTab,
@@ -52,7 +51,6 @@ describe('useMainScreenKeyboardShortcuts', () => {
 
     renderHook(() =>
       useMainScreenKeyboardShortcuts({
-        isSettingsModalOpen: false,
         onZoomClick,
         setZoomMode,
         setSettingsInitialTab,
@@ -70,7 +68,6 @@ describe('useMainScreenKeyboardShortcuts', () => {
   it('does nothing on NumpadSubtract', () => {
     renderHook(() =>
       useMainScreenKeyboardShortcuts({
-        isSettingsModalOpen: false,
         onZoomClick,
         setZoomMode,
         setSettingsInitialTab,
@@ -89,7 +86,6 @@ describe('useMainScreenKeyboardShortcuts', () => {
 
     renderHook(() =>
       useMainScreenKeyboardShortcuts({
-        isSettingsModalOpen: false,
         onZoomClick,
         setZoomMode,
         setSettingsInitialTab,
@@ -110,7 +106,6 @@ describe('useMainScreenKeyboardShortcuts', () => {
   it('sets auto zoom on Numpad5', () => {
     renderHook(() =>
       useMainScreenKeyboardShortcuts({
-        isSettingsModalOpen: false,
         onZoomClick,
         setZoomMode,
         setSettingsInitialTab,
@@ -125,7 +120,6 @@ describe('useMainScreenKeyboardShortcuts', () => {
   it('toggles settings modal on NumpadDecimal', () => {
     renderHook(() =>
       useMainScreenKeyboardShortcuts({
-        isSettingsModalOpen: false,
         onZoomClick,
         setZoomMode,
         setSettingsInitialTab,
@@ -138,25 +132,9 @@ describe('useMainScreenKeyboardShortcuts', () => {
     expect(setIsSettingsModalOpen).toHaveBeenCalledTimes(1);
   });
 
-  it('closes settings modal on Escape when it is open', () => {
+  it('leaves Escape to the settings dialog', () => {
     renderHook(() =>
       useMainScreenKeyboardShortcuts({
-        isSettingsModalOpen: true,
-        onZoomClick,
-        setZoomMode,
-        setSettingsInitialTab,
-        setIsSettingsModalOpen,
-      }),
-    );
-
-    fireKey('Escape', 'Escape');
-    expect(setIsSettingsModalOpen).toHaveBeenCalledWith(false);
-  });
-
-  it('does nothing on Escape when settings modal is closed', () => {
-    renderHook(() =>
-      useMainScreenKeyboardShortcuts({
-        isSettingsModalOpen: false,
         onZoomClick,
         setZoomMode,
         setSettingsInitialTab,

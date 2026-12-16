@@ -45,7 +45,6 @@ vi.mock('@/renderer/presentation/screens/MainScreen', () => ({
     const [zoomMode, setZoomMode] = useState<ZoomMode>('AUTO');
     const [, setSettingsInitialTab] = useState<SettingsTab>('general');
     useMainScreenKeyboardShortcuts({
-      isSettingsModalOpen,
       setIsSettingsModalOpen,
       setSettingsInitialTab,
       setZoomMode,

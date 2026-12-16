@@ -623,6 +623,22 @@ describe('SettingsModal', () => {
       expect(mockOnClose).toHaveBeenCalledTimes(1);
     });
 
+    it('calls onClose when Escape is pressed, also outside the main screen', () => {
+      render(<SettingsModal isOpen={true} onClose={mockOnClose} initialTab="mqtt" />);
+
+      fireEvent.keyDown(document, { key: 'Escape' });
+
+      expect(mockOnClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not listen for Escape while closed', () => {
+      render(<SettingsModal isOpen={false} onClose={mockOnClose} />);
+
+      fireEvent.keyDown(document, { key: 'Escape' });
+
+      expect(mockOnClose).not.toHaveBeenCalled();
+    });
+
     it('does not call onClose when clicking inside the modal', () => {
       render(<SettingsModal isOpen={true} onClose={mockOnClose} />);
 
@@ -644,6 +660,34 @@ describe('SettingsModal', () => {
       render(<SettingsModal isOpen={true} onClose={mockOnClose} />);
 
       expect(screen.getByRole('dialog')).toHaveAttribute('aria-modal', 'true');
+    });
+
+    it('moves focus into the dialog when it opens and back when it closes', () => {
+      const opener = document.createElement('button');
+      document.body.append(opener);
+      opener.focus();
+      const { rerender } = render(<SettingsModal isOpen={true} onClose={mockOnClose} />);
+
+      expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement);
+
+      rerender(<SettingsModal isOpen={false} onClose={mockOnClose} />);
+      expect(opener).toHaveFocus();
+      opener.remove();
+    });
+
+    it('keeps Tab focus inside the dialog', () => {
+      render(<SettingsModal isOpen={true} onClose={mockOnClose} />);
+      const dialog = screen.getByRole('dialog');
+      const focusable = [...dialog.querySelectorAll<HTMLElement>('button, input')];
+      const first = focusable[0]!;
+      const last = focusable[focusable.length - 1]!;
+
+      last.focus();
+      fireEvent.keyDown(document, { key: 'Tab' });
+      expect(first).toHaveFocus();
+
+      fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
+      expect(last).toHaveFocus();
     });
 
     it('aria-labelledby references the title', () => {
