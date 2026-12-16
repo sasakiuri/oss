@@ -11,7 +11,7 @@ import { LaneAssignmentPublisher } from '@/main/modules/mqtt/application/LaneAss
 import { LaneCompetitionStatePublisher } from '@/main/modules/mqtt/application/LaneCompetitionStatePublisher';
 import { LaneScorePublisher } from '@/main/modules/mqtt/application/LaneScorePublisher';
 import { QualificationRecoveryStatePublisher } from '@/main/modules/mqtt/application/QualificationRecoveryStatePublisher';
-import type { RetainedTopic } from '@/main/modules/mqtt/application/RetainedTopic';
+import { laneRetainedTopics, type RetainedTopic } from '@/main/modules/mqtt/application/RetainedTopic';
 import { RetainPublisher, type RetainPublisherDeps } from '@/main/modules/mqtt/application/RetainPublisher';
 import { TimedTargetStatePublisher } from '@/main/modules/mqtt/application/TimedTargetStatePublisher';
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
@@ -109,48 +109,19 @@ interface TopicPublishers {
   qualificationRecoveryStatePublisher: Pick<QualificationRecoveryStatePublisher, 'publishCurrentState' | 'clear'>;
 }
 
-/** The retained topics in the order mqtt.module lists them, with idle Lane-owned topics. */
-function retainedTopics(publishers: TopicPublishers): RetainedTopic[] {
-  const {
-    competitionStatePublisher,
-    scorePublisher,
-    assignmentPublisher,
-    timedTargetStatePublisher,
-    qualificationRecoveryStatePublisher,
-  } = publishers;
-  return [
-    { scope: 'lane', publish: createIdleStatePublisher().publishCurrentState },
-    { scope: 'ready', publish: createIdleStatePublisher().publishCurrentState },
-    { scope: 'ready', publish: createIdleStatePublisher().publishCurrentState },
-    { scope: 'ready', publish: createIdleStatePublisher().publishCurrentState },
-    {
-      scope: 'competition',
-      publish: () => competitionStatePublisher.publishCurrentState(),
-      clear: (competitionId, laneId) => competitionStatePublisher.clear(competitionId, laneId),
-    },
-    {
-      scope: 'competition',
-      publish: () => scorePublisher.publishCurrentScore(),
-      clear: (competitionId, laneId) => scorePublisher.clear(competitionId, laneId),
-    },
-    {
-      scope: 'assignment',
-      publish: (competitionId) => assignmentPublisher.publishCurrentAssignment(competitionId),
-      clear: (competitionId, laneId) => assignmentPublisher.clear(competitionId, laneId),
-    },
-    {
-      scope: 'competition',
-      publish: (competitionId) => timedTargetStatePublisher.publishCurrentState(competitionId),
-      publishOnConnect: () => timedTargetStatePublisher.publishCurrentState(),
-      clear: (competitionId, laneId) => timedTargetStatePublisher.clear(competitionId, laneId),
-    },
-    {
-      scope: 'competition',
-      publish: (competitionId) => qualificationRecoveryStatePublisher.publishCurrentState(competitionId),
-      publishOnConnect: () => qualificationRecoveryStatePublisher.publishCurrentState(),
-      clear: (competitionId, laneId) => qualificationRecoveryStatePublisher.clear(competitionId, laneId),
-    },
-  ];
+/** The retained topics mqtt.module publishes, with idle Lane-owned topics. */
+function retainedTopics(publishers: TopicPublishers): readonly RetainedTopic[] {
+  return laneRetainedTopics({
+    safetyState: createIdleStatePublisher(),
+    rangeOfficerRequest: createIdleStatePublisher(),
+    qualificationMalfunctionSignal: createIdleStatePublisher(),
+    estComplaintSignal: createIdleStatePublisher(),
+    competitionState: publishers.competitionStatePublisher,
+    score: publishers.scorePublisher,
+    assignment: publishers.assignmentPublisher,
+    timedTargetState: publishers.timedTargetStatePublisher,
+    qualificationRecoveryState: publishers.qualificationRecoveryStatePublisher,
+  });
 }
 
 type RetainPublisherOverrides = Partial<
