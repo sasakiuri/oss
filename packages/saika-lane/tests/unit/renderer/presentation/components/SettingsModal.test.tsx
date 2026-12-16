@@ -738,5 +738,59 @@ describe('SettingsModal', () => {
       const resetInput = screen.getByLabelText('Lane Number') as HTMLInputElement;
       expect(resetInput.value).toBe('10');
     });
+
+    it('keeps the General draft and its save error when switching tabs and back', async () => {
+      mockSaveUserPreferences.mockRejectedValueOnce(new Error('Save failed'));
+      render(<SettingsModal isOpen={true} onClose={mockOnClose} />);
+      fireEvent.change(screen.getByLabelText('Lane Number'), { target: { value: '9' } });
+      fireEvent.change(screen.getByLabelText('Shot Sound Volume'), { target: { value: '80' } });
+      fireEvent.click(screen.getByText('Save'));
+      expect(await screen.findByText('Save failed')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Target' }));
+      fireEvent.click(screen.getByRole('button', { name: 'General' }));
+
+      expect(screen.getByLabelText('Lane Number')).toHaveValue(9);
+      expect(screen.getByLabelText('Shot Sound Volume')).toHaveValue('80');
+      expect(screen.getByText('80%')).toBeInTheDocument();
+      expect(screen.getByText('Save failed')).toBeInTheDocument();
+    });
+
+    it('clears the save error and the update action error when the modal is reopened', async () => {
+      mockSaveUserPreferences.mockRejectedValueOnce(new Error('Save failed'));
+      mockCheckForUpdates.mockRejectedValueOnce(new Error('IPC failed'));
+      const { rerender } = render(<SettingsModal isOpen={true} onClose={mockOnClose} />);
+      fireEvent.click(screen.getByText('Save'));
+      fireEvent.click(screen.getByText('Check for Updates'));
+      expect(await screen.findByText('Save failed')).toBeInTheDocument();
+      expect(await screen.findByText('IPC failed')).toBeInTheDocument();
+
+      rerender(<SettingsModal isOpen={false} onClose={mockOnClose} />);
+      rerender(<SettingsModal isOpen={true} onClose={mockOnClose} />);
+
+      expect(screen.queryByText('Save failed')).not.toBeInTheDocument();
+      expect(screen.queryByText('IPC failed')).not.toBeInTheDocument();
+    });
+
+    it('replaces the draft and clears both errors when the saved preferences change while open', async () => {
+      mockSaveUserPreferences.mockRejectedValueOnce(new Error('Save failed'));
+      mockCheckForUpdates.mockRejectedValueOnce(new Error('IPC failed'));
+      render(<SettingsModal isOpen={true} onClose={mockOnClose} />);
+      fireEvent.change(screen.getByLabelText('Lane Number'), { target: { value: '9' } });
+      fireEvent.change(screen.getByLabelText('Shot Sound Volume'), { target: { value: '80' } });
+      fireEvent.click(screen.getByText('Save'));
+      fireEvent.click(screen.getByText('Check for Updates'));
+      expect(await screen.findByText('Save failed')).toBeInTheDocument();
+      expect(await screen.findByText('IPC failed')).toBeInTheDocument();
+
+      act(() => {
+        usePreferencesStore.getState().applyUserPreferences({ laneNumber: 4 });
+      });
+
+      expect(screen.getByLabelText('Lane Number')).toHaveValue(4);
+      expect(screen.getByLabelText('Shot Sound Volume')).toHaveValue('50');
+      expect(screen.queryByText('Save failed')).not.toBeInTheDocument();
+      expect(screen.queryByText('IPC failed')).not.toBeInTheDocument();
+    });
   });
 });
