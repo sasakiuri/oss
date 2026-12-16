@@ -29,7 +29,7 @@ export function FinalRecoveryPanel({
   eventId,
   disabled = false,
 }: FinalRecoveryPanelProps) {
-  const { cases, run, selectedId, setSelectedId, selected, loading, saving, error, load, commands } =
+  const { cases, run, selectedCaseId, selectCase, selectedCase, loading, saving, error, loadCases, commands } =
     useFinalRecoveryCases(competitionId);
 
   return (
@@ -45,7 +45,7 @@ export function FinalRecoveryPanel({
             scoring decisions, and incident reports.
           </p>
         </div>
-        <Button size="sm" variant="secondary" disabled={loading || saving} onClick={() => void load()}>
+        <Button size="sm" variant="secondary" disabled={loading || saving} onClick={() => void loadCases()}>
           <RefreshCw size={13} aria-hidden="true" /> Refresh
         </Button>
       </header>
@@ -67,7 +67,7 @@ export function FinalRecoveryPanel({
         <div className="overflow-hidden rounded-[3px] border border-vscode-border">
           {cases.length === 0 && !loading && <p className="p-3 text-xs text-vscode-text-muted">No recovery cases.</p>}
           {cases.map((value) => (
-            <CaseListItem key={value.id} selected={value.id === selectedId} onSelect={() => setSelectedId(value.id)}>
+            <CaseListItem key={value.id} selected={value.id === selectedCaseId} onSelect={() => selectCase(value.id)}>
               <span className="block text-[13px] font-medium text-vscode-text">
                 {sentenceCaseLabel(value.incidentType)} · {sentenceCaseLabel(value.phase)}
               </span>
@@ -78,10 +78,10 @@ export function FinalRecoveryPanel({
           ))}
         </div>
 
-        {selected && (
+        {selectedCase && (
           <RecoveryDetail
-            key={selected.id}
-            value={selected}
+            key={selectedCase.id}
+            value={selectedCase}
             lanes={lanes}
             disabled={disabled || saving}
             onBindAllowanceSubject={commands.bindAllowanceSubject}

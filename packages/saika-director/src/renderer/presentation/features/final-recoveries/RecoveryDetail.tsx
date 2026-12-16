@@ -52,29 +52,26 @@ export function RecoveryDetail({
       statement,
     });
 
-  const append = () =>
-    onAppend(
-      {
-        caseId: value.id,
-        type,
-        statement,
-        officialName,
-        ...(ruleReference.trim() ? { ruleReference } : {}),
-        ...(type === 'JURY_RULING' ? { classification } : {}),
-        ...(type === 'REMEDY_AUTHORIZED' ? { remedy } : {}),
-        ...(remainingTimeSeconds ? { remainingTimeSeconds: Number(remainingTimeSeconds) } : {}),
-        ...(type === 'REMEDY_AUTHORIZED' && grantedTimeSeconds
-          ? { grantedTimeSeconds: Number(grantedTimeSeconds) }
-          : {}),
-        ...(type === 'REMEDY_AUTHORIZED' && shotCount ? { shotCount: Number(shotCount) } : {}),
-      },
-      () => {
-        setStatement('');
-        setRemainingTimeSeconds('');
-        setGrantedTimeSeconds('');
-        setShotCount('');
-      },
-    );
+  const append = async () => {
+    const saved = await onAppend({
+      caseId: value.id,
+      type,
+      statement,
+      officialName,
+      ...(ruleReference.trim() ? { ruleReference } : {}),
+      ...(type === 'JURY_RULING' ? { classification } : {}),
+      ...(type === 'REMEDY_AUTHORIZED' ? { remedy } : {}),
+      ...(remainingTimeSeconds ? { remainingTimeSeconds: Number(remainingTimeSeconds) } : {}),
+      ...(type === 'REMEDY_AUTHORIZED' && grantedTimeSeconds ? { grantedTimeSeconds: Number(grantedTimeSeconds) } : {}),
+      ...(type === 'REMEDY_AUTHORIZED' && shotCount ? { shotCount: Number(shotCount) } : {}),
+    });
+    if (saved) {
+      setStatement('');
+      setRemainingTimeSeconds('');
+      setGrantedTimeSeconds('');
+      setShotCount('');
+    }
+  };
 
   return (
     <div className="space-y-4 rounded-[3px] border border-vscode-border p-4">
