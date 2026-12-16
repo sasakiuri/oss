@@ -25,6 +25,11 @@ const {
     reset: vi.fn(),
     selectedChampionship: null as { id: string } | null,
     selectedEventId: null as string | null,
+    requests: { detail: 0, participants: 0, firingPointAssignments: 0 } as Record<string, number>,
+    startRequest: (slice: string) => {
+      state.requests = { ...state.requests, [slice]: (state.requests[slice] ?? 0) + 1 };
+      return state.requests[slice]!;
+    },
   };
   return {
     mockStoreState: state,
