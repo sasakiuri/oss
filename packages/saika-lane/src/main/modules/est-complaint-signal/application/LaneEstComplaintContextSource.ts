@@ -3,11 +3,17 @@
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
 import { resolveCompetitionShotPlacement } from '@/main/modules/competition/domain/ShotCompetitionPlacement';
 import type { ILaneAssignmentReader } from '@/main/modules/lane-assignment';
+import { captureLaneSignalContext, type LaneSignalContextWording } from '@/main/modules/lane-signal';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import type { ITimedTargetControl } from '@/main/modules/timed-target';
 
 import type { EstComplaintSignalContext } from '../domain/EstComplaintSignalState';
 import type { IEstComplaintSignalContextSource } from '../domain/IEstComplaintSignalContextSource';
+
+const WORDING: LaneSignalContextWording = {
+  inactiveCompetition: 'An EST complaint can only be declared during an active competition',
+  unassignedAthlete: 'An assigned athlete is required to declare an EST complaint',
+};
 
 /** Reads the current competition, athlete assignment, session and latest shot as one trusted snapshot. */
 export class LaneEstComplaintContextSource implements IEstComplaintSignalContextSource {
@@ -19,20 +25,11 @@ export class LaneEstComplaintContextSource implements IEstComplaintSignalContext
   ) {}
 
   async capture(): Promise<EstComplaintSignalContext> {
-    const competition = await this.competitions.findActive();
-    if (!competition || competition.phase === 'FINISHED') {
-      throw new Error('An EST complaint can only be declared during an active competition');
-    }
-
-    const assignment = this.assignments.current(competition.id);
-    if (!assignment?.athlete) throw new Error('An assigned athlete is required to declare an EST complaint');
-
-    const session = await this.sessions.findById(competition.sessionId);
-    if (!session || session.isFinished) throw new Error(`Active session ${competition.sessionId} is unavailable`);
-
-    const stage = competition.config.stages[competition.currentStageIndex];
-    const series = stage?.series[competition.currentSeriesIndex];
-    if (!stage || !series) throw new Error('The current competition stage and series are unavailable');
+    const { competitions, sessions, assignments, timedTargets } = this;
+    const { context, competition, session, stage } = await captureLaneSignalContext(
+      { competitions, sessions, assignments, timedTargets },
+      WORDING,
+    );
 
     const shotsInCurrentSeries = session.allShots
       .map((shot) => ({
@@ -47,14 +44,6 @@ export class LaneEstComplaintContextSource implements IEstComplaintSignalContext
       )
       .sort((left, right) => left.placement.shotNumberInSeries - right.placement.shotNumberInSeries);
     const latest = shotsInCurrentSeries.at(-1) ?? null;
-    const timedTargetState = this.timedTargets.getState(competition.id);
-    const currentTimedTarget =
-      timedTargetState?.stageIndex === competition.currentStageIndex &&
-      timedTargetState.seriesIndex === competition.currentSeriesIndex
-        ? timedTargetState
-        : null;
-    const configuredProgramId =
-      session.mode.value === 'SIGHTING' ? stage.sightingTimedTargetProgramId : series.timedTargetProgramId;
 
     const recovery = competition.config.timedTarget?.recovery;
     const procedure =
@@ -80,18 +69,7 @@ export class LaneEstComplaintContextSource implements IEstComplaintSignalContext
             },
           }
         : {}),
-      competitionId: competition.id,
-      sessionId: competition.sessionId,
-      participantId: assignment.athlete.id,
-      participantName: assignment.athlete.name,
-      startNumber: String(assignment.athlete.startNumber),
-      phase: session.mode.value,
-      stageIndex: competition.currentStageIndex,
-      seriesIndex: competition.currentSeriesIndex,
-      seriesShotLimit: series.maxShots > 0 ? series.maxShots : null,
-      recordedShots: competition.seriesShotCount,
-      timedTargetProgramId: currentTimedTarget?.programId ?? configuredProgramId ?? null,
-      exposureIndex: currentTimedTarget?.exposureIndex ?? null,
+      ...context,
       lastShot: latest
         ? {
             shotId: latest.shot.id,
