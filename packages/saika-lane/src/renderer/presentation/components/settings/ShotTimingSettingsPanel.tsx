@@ -1,42 +1,14 @@
 // SPDX-License-Identifier: MIT
 import type { ShotTimingSettings } from '@sasakiuri/saika-protocol/ShotTimingSettings';
-import { useEffect, useState } from 'react';
 
 import { InlineError } from '@/renderer/presentation/components/common/InlineError';
-import { useBusyAction } from '@/renderer/presentation/hooks/useBusyAction';
-import { timedTargetService } from '@/renderer/services/timedTargetService';
-import { errorMessage } from '@/shared/errors/errorMessage';
 
 import { TimingProfilesPanel } from './TimingProfilesPanel';
+import { useShotTimingSettingsPanel } from './useShotTimingSettingsPanel';
 
 export function ShotTimingSettingsPanel() {
-  const [settings, setSettings] = useState<ShotTimingSettings | null>(null);
-  const { busy, error, setError, run } = useBusyAction();
-  const [saved, setSaved] = useState(false);
-  const [profileGeneration, setProfileGeneration] = useState(0);
-  useEffect(() => {
-    let mounted = true;
-    void timedTargetService
-      .getTimingSettings()
-      .then((value) => {
-        if (mounted) setSettings(value);
-      })
-      .catch((caught: unknown) => {
-        if (mounted) setError(errorMessage(caught));
-      });
-    return () => {
-      mounted = false;
-    };
-  }, []);
-  const save = async () => {
-    if (!settings) return;
-    setSaved(false);
-    await run(async () => {
-      setSettings(await timedTargetService.setTimingSettings(settings));
-      setSaved(true);
-      setProfileGeneration((value) => value + 1);
-    });
-  };
+  const { settings, busy, error, saved, profileGeneration, edit, save, applyProfileSettings } =
+    useShotTimingSettingsPanel();
   return (
     <section aria-label="Shot timing" className="space-y-3 border-t border-zinc-700 p-4 text-sm">
       <h3 className="font-semibold text-zinc-100">Shot timing</h3>
@@ -53,10 +25,7 @@ export function ShotTimingSettingsPanel() {
             <select
               className="rounded bg-zinc-900 p-2"
               value={settings.mode}
-              onChange={(event) => {
-                setSettings({ ...settings, mode: event.target.value as ShotTimingSettings['mode'] });
-                setSaved(false);
-              }}
+              onChange={(event) => edit({ ...settings, mode: event.target.value as ShotTimingSettings['mode'] })}
             >
               <option value="BOUNDED">Review uncertain timing</option>
               <option value="TIMESTAMP">Use the supplied timestamp</option>
@@ -82,10 +51,9 @@ export function ShotTimingSettingsPanel() {
                 disabled={settings.mode === 'TIMESTAMP'}
                 value={settings[key] ?? ''}
                 placeholder="Unknown"
-                onChange={(event) => {
-                  setSettings({ ...settings, [key]: event.target.value === '' ? null : Number(event.target.value) });
-                  setSaved(false);
-                }}
+                onChange={(event) =>
+                  edit({ ...settings, [key]: event.target.value === '' ? null : Number(event.target.value) })
+                }
               />
             </label>
           ))}
@@ -98,17 +66,7 @@ export function ShotTimingSettingsPanel() {
           </button>
         </fieldset>
       )}
-      {settings && (
-        <TimingProfilesPanel
-          key={profileGeneration}
-          settings={settings}
-          onApplied={(value) => {
-            setSettings(value);
-            setSaved(false);
-            setError(null);
-          }}
-        />
-      )}
+      {settings && <TimingProfilesPanel key={profileGeneration} settings={settings} onApplied={applyProfileSettings} />}
       {saved && (
         <p role="status" className="text-emerald-300">
           Shot timing saved.
