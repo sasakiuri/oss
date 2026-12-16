@@ -10,6 +10,8 @@ import type {
   MixedTeamFinalSnapshotDto,
 } from '@/shared/ipc/contracts';
 
+import { laneName } from '../shared/lanes/laneLabels';
+
 /** What the official entered for a team retirement. */
 export interface MixedTeamRetirementEntry {
   readonly officialName: string;
@@ -124,7 +126,7 @@ function buildTeams(competitionId: string, lanes: readonly DirectorLaneSnapshotD
     current.members.push({
       laneId: lane.laneId,
       participantId: athlete?.id ?? lane.laneId,
-      athleteName: athlete?.name || lane.laneAlias || lane.laneId.slice(0, 8),
+      athleteName: athlete?.name || laneName(lane),
       gender: athlete?.gender ?? 'UNSPECIFIED',
       totalShotCount: lane.score?.competitionId === competitionId ? lane.score.totalShotCount : 0,
       totalScoreX10: lane.score?.competitionId === competitionId ? lane.score.totalScoreX10 : 0,

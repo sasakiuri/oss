@@ -1,6 +1,8 @@
 import type { DirectorLaneSnapshotDto } from '@/shared/ipc/contracts';
 
-import { clearanceLaneLabel, type FirearmCondition, type LaneClearanceDraft } from './safetyStopRules';
+import { firingPointOrLaneReference } from '../shared/lanes/laneLabels';
+
+import { type FirearmCondition, type LaneClearanceDraft } from './safetyStopRules';
 
 /** The physical verification of one stopped Lane: selection, firearm condition, athlete and personnel checks. */
 export function LaneClearanceCard({
@@ -12,7 +14,7 @@ export function LaneClearanceCard({
   draft: LaneClearanceDraft;
   onChange: (patch: Partial<LaneClearanceDraft>) => void;
 }) {
-  const label = clearanceLaneLabel(lane);
+  const label = firingPointOrLaneReference(lane);
   const athlete = lane.assignment?.athlete ?? null;
   return (
     <div className="space-y-2 border border-vscode-border bg-vscode-bg p-3">

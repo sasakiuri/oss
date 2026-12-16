@@ -6,6 +6,7 @@ import type { DirectorLaneSnapshotDto } from '@/shared/ipc/contracts';
 import { Button } from '../shared/common/Button';
 import { Card } from '../shared/common/Card';
 import { stackedMediumLabelClass } from '../shared/common/formClasses';
+import { laneName } from '../shared/lanes/laneLabels';
 
 import { LaneClearanceCard } from './LaneClearanceCard';
 import { DEFAULT_CLEARANCE_DRAFT, laneClearanceReady } from './safetyStopRules';
@@ -90,8 +91,7 @@ export function SafetyStopPanel({ connected, lanes, targetLaneIds }: SafetyStopP
                 lane.safetyState?.status === 'STOPPED' ? 'font-semibold text-red-200' : 'text-vscode-text-muted'
               }`}
             >
-              {lane.firingPointNumber ?? (lane.laneAlias || lane.laneId.slice(0, 8))} ·{' '}
-              {lane.safetyState?.status ?? 'UNKNOWN'}
+              {lane.firingPointNumber ?? laneName(lane)} · {lane.safetyState?.status ?? 'UNKNOWN'}
             </span>
           ))
         )}
