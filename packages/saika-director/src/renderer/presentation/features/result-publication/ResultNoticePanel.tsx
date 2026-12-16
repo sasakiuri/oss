@@ -10,6 +10,7 @@ import type {
 import { resultPublicationService } from '@/renderer/services';
 import { unwrap } from '@/renderer/services/serviceError';
 import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
+import { useOperatorChange } from '@/renderer/presentation/hooks/useOperatorChange';
 import { Button } from '../shared/common/Button';
 import { InlineError } from '../shared/common/InlineError';
 import { inputClass, stackedLabelClass } from '../shared/common/formClasses';
@@ -36,14 +37,10 @@ function download(notice: PublicResultNotice) {
 export function ResultNoticePanel(scope: ResultNoticeScope) {
   const [open, setOpen] = useState(false);
   const details = useRef<HTMLDetailsElement>(null);
-  useEffect(() => {
-    const close = () => {
-      if (details.current) details.current.open = false;
-      setOpen(false);
-    };
-    window.addEventListener('saika-operator-session-change', close);
-    return () => window.removeEventListener('saika-operator-session-change', close);
-  }, []);
+  useOperatorChange(() => {
+    if (details.current) details.current.open = false;
+    setOpen(false);
+  });
   return (
     <details ref={details} className="mt-4" onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary className="cursor-pointer text-sm">Result distribution notices</summary>

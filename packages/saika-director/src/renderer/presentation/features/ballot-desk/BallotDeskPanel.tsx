@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useOperatorChange } from '@/renderer/presentation/hooks/useOperatorChange';
 import { ballotDeskService } from '@/renderer/services';
 import { errorMessage, unwrap, unwrapData } from '@/renderer/services/serviceError';
 import type {
@@ -52,14 +53,13 @@ export function BallotDeskPanel({ onBack }: { onBack: () => void }) {
     const hide = () => {
       if (document.hidden) clear();
     };
-    window.addEventListener('saika-operator-session-change', clear);
     document.addEventListener('visibilitychange', hide);
     return () => {
       generation.current++;
-      window.removeEventListener('saika-operator-session-change', clear);
       document.removeEventListener('visibilitychange', hide);
     };
   }, [clear]);
+  useOperatorChange(clear);
   useEffect(() => {
     if (!session) return;
     const timeout = window.setTimeout(

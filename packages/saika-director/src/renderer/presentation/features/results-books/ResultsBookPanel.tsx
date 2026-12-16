@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react';
 import { BookOpen, RefreshCw } from 'lucide-react';
+
+import { useOperatorSessionStore } from '@/renderer/presentation/stores/system/operatorSession.store';
 
 import { Button } from '../shared/common/Button';
 import { sectionClass } from '../shared/common/formClasses';
@@ -11,19 +12,10 @@ import { RecordClaimReview } from './RecordClaimReview';
 import { ResultsBookVersionsForm } from './ResultsBookVersionsForm';
 import { useResultsBookWorkspace } from './useResultsBookWorkspace';
 
+/** A new operator gets a new workspace: the previous operator's drafts are discarded. */
 export function ResultsBookPanel({ championshipId }: { championshipId: string }) {
-  const [changingSession, setChangingSession] = useState(false);
-  useEffect(() => {
-    const clear = () => setChangingSession(true);
-    const reload = () => setChangingSession(false);
-    window.addEventListener('saika-operator-session-change', clear);
-    window.addEventListener('saika-operator-session-settled', reload);
-    return () => {
-      window.removeEventListener('saika-operator-session-change', clear);
-      window.removeEventListener('saika-operator-session-settled', reload);
-    };
-  }, []);
-  return changingSession ? null : <ResultsBookWorkspace key={championshipId} championshipId={championshipId} />;
+  const operatorGeneration = useOperatorSessionStore((state) => state.actorGeneration);
+  return <ResultsBookWorkspace key={`${championshipId}:${operatorGeneration}`} championshipId={championshipId} />;
 }
 
 function ResultsBookWorkspace({ championshipId }: { championshipId: string }) {
