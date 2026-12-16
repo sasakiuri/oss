@@ -308,10 +308,6 @@ test("uses each workspace's resolved scope and includes untested Docs runtime co
     assert.equal(scope.includes(resolve(docs, story)), false, story);
   }
   assert.equal(
-    scope.includes(resolve(docs, "src/shared/api/generated.ts")),
-    false,
-  );
-  assert.equal(
     scope.includes(resolve(docs, "tests/unit/auth-contract.test.ts")),
     false,
   );

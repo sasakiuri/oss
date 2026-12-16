@@ -12,7 +12,7 @@ try {
   for (const [method, pathname] of [
     ['GET', '/'],
     ['GET', '/api/health/'],
-    ['GET', '/api/catalog/'],
+    ['GET', '/search-index.json'],
     ['GET', '/rss.xml'],
     ['GET', '/icon-192.png'],
     ['POST', '/api/vitals/'],
