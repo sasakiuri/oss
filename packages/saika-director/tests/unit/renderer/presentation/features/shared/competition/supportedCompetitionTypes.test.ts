@@ -16,6 +16,7 @@ import {
 } from '@/shared/competitionTypes';
 import { BP60 } from '@/shared/competitionTypes/definitions/BP60';
 import { BR60S } from '@/shared/competitionTypes/definitions/BR60S';
+import { builtinCompetitionTypeDefinitions } from '@/shared/competitionTypes/builtinCompetitionTypes';
 import { CompetitionTypeRegistry } from '@/shared/competitionTypes/CompetitionTypeRegistry';
 import { competitionTypeFromRulePack } from '@/shared/competitionTypes/fromRulePack';
 import { registerBuiltinCompetitionTypes } from '@/shared/competitionTypes/registerBuiltinCompetitionTypes';
@@ -24,6 +25,11 @@ const mainRegistry = new CompetitionTypeRegistry();
 registerBuiltinCompetitionTypes(mainRegistry);
 
 describe('supported Lane competition types', () => {
+  it('lists every built-in competition type once', () => {
+    const builtinIds = builtinCompetitionTypeDefinitions().map((definition) => definition.id);
+    expect([...LANE_COMPETITION_TYPES].sort()).toEqual([...builtinIds].sort());
+  });
+
   it('allows the Rule Pack-backed 10m air qualification events', () => {
     expect(LANE_COMPETITION_TYPES).toContain('AR60');
     expect(LANE_COMPETITION_TYPES).toContain('AP60');
