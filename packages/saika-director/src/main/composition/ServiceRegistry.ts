@@ -62,6 +62,7 @@ import type { IReserveTransferRepository } from '@/main/modules/reserve-lane-tra
 import type { RelayReadinessService } from '@/main/modules/relay-readiness';
 import type {
   FinalResultDeclarationService,
+  PrintableResultLists,
   ResultBoardSnapshotService,
   ResultPublicationService,
 } from '@/main/modules/result-publication';
@@ -175,6 +176,7 @@ export interface ServiceRegistry {
   readonly finalResultDeclarationService: FinalResultDeclarationService;
   readonly resultPublicationService: ResultPublicationService;
   readonly resultBoardSnapshotService: ResultBoardSnapshotService;
+  readonly printableResultLists: PrintableResultLists;
   readonly irregularShotCaseRepository: IIrregularShotCaseRepository;
   readonly operationalArchiveService: OperationalArchiveService;
   readonly operationalSettingTargets: readonly OperationalSettingTarget[];
