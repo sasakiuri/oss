@@ -95,7 +95,7 @@ export class SourceAcquisition {
     const isCurrent = () => this.isCurrent(source);
     if (!isCurrent()) return;
     try {
-      let catalog = this.views.get(source.id)?.catalog ?? source.catalog;
+      let catalog = this.catalog(source);
       if (Date.now() - (this.lastCatalog.get(source.id) ?? 0) > 5000) {
         catalog = VistaCatalogSchema.parse(
           await requestVista(source.endpoint, source.secret, 'GET', VISTA_CATALOG_PATH, undefined, source.id),
