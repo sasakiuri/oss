@@ -11,12 +11,7 @@ import { Score } from '@/main/modules/session/domain/Score';
 import { Shot } from '@/main/modules/session/domain/Shot';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { requiredText, validDate } from '@/main/shared-infra/validation';
-import {
-  isScoringGaugeProfileId,
-  isTargetScoringProfileId,
-  type ScoringGaugeProfileId,
-  type TargetScoringProfileId,
-} from '@/shared/target';
+import { parseScoringGaugeProfileId, parseTargetScoringProfileId, type ScoringGaugeProfileId } from '@/shared/target';
 
 import type {
   ApplyQualificationRecoveryAdjudicationInput,
@@ -133,7 +128,7 @@ export class QualificationRecoveryAdjudicationService implements IQualificationR
           innerTen: false,
           calculatedScore: Score.miss(),
           receivedAt: request.appliedAt,
-          targetProfileId: parseTargetProfileId(run.targetProfileId),
+          targetProfileId: parseTargetScoringProfileId(run.targetProfileId),
           ...(resolveScoringGaugeProfileId(competition) !== undefined
             ? { scoringGaugeProfileId: resolveScoringGaugeProfileId(competition) }
             : {}),
@@ -258,8 +253,8 @@ function recoveryEvidenceToShot(
   seriesNumber: number,
   run: QualificationRecoveryRunRecord,
 ): Shot {
-  const targetProfileId = parseTargetProfileId(payload.targetProfileId ?? run.targetProfileId);
-  const scoringGaugeProfileId = parseScoringGaugeProfileId(payload.scoringGaugeProfileId);
+  const targetProfileId = parseTargetScoringProfileId(payload.targetProfileId ?? run.targetProfileId);
+  const scoringGaugeProfileId = optionalScoringGaugeProfileId(payload.scoringGaugeProfileId);
   return Shot.reconstruct({
     id: payload.shotId,
     impactPoint: payload.x !== null && payload.y !== null ? new ImpactPoint(payload.x, payload.y) : null,
@@ -280,18 +275,11 @@ function recoveryEvidenceToShot(
 }
 
 function resolveScoringGaugeProfileId(competition: CompetitionState): ScoringGaugeProfileId | undefined {
-  return parseScoringGaugeProfileId(competition.effectiveScoringGaugeProfileId);
+  return optionalScoringGaugeProfileId(competition.effectiveScoringGaugeProfileId);
 }
 
-function parseTargetProfileId(value: string): TargetScoringProfileId {
-  if (!isTargetScoringProfileId(value)) throw new Error(`Unknown target scoring profile: ${value}`);
-  return value;
-}
-
-function parseScoringGaugeProfileId(value: string | undefined): ScoringGaugeProfileId | undefined {
-  if (value === undefined) return undefined;
-  if (!isScoringGaugeProfileId(value)) throw new Error(`Unknown scoring gauge profile: ${value}`);
-  return value;
+function optionalScoringGaugeProfileId(value: string | undefined): ScoringGaugeProfileId | undefined {
+  return value === undefined ? undefined : parseScoringGaugeProfileId(value);
 }
 
 function authorizedShotCount(run: QualificationRecoveryRunRecord): number {
