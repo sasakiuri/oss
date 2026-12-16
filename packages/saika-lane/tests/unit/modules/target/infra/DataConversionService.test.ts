@@ -67,7 +67,7 @@ describe('DataConversionService', () => {
     const mt201Adapter = new MT201Adapter();
     const bpt216Adapter = new BPT216Adapter();
     registry.registerAdapter(TargetManufacturer.kohto().value, mt201Adapter);
-    registry.assignDeviceAdapter('MT201', TargetManufacturer.kohto().value);
+    registry.registerDeviceAdapter('MT201', mt201Adapter);
     registry.registerDeviceAdapter('BPT216', bpt216Adapter);
     registry.registerDeviceAdapter('BP216', bpt216Adapter);
 

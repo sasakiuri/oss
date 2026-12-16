@@ -56,7 +56,7 @@ describe('target.module', () => {
     it('should assign MT201 device to KOHTO adapter', () => {
       targetModule.register({ adapterRegistry });
 
-      expect(adapterRegistry.assignDeviceAdapter).toHaveBeenCalledWith('MT201', 'KOHTO');
+      expect(adapterRegistry.registerDeviceAdapter).toHaveBeenCalledWith('MT201', adapterRegistry.getAdapter('KOHTO'));
     });
 
     it('should register both BPT-216 connection profiles and the legacy ID with a dedicated adapter', () => {
@@ -70,16 +70,17 @@ describe('target.module', () => {
     it('does not enable a custom device through its saved ID', () => {
       targetModule.register({ adapterRegistry });
 
-      expect(adapterRegistry.assignDeviceAdapter).not.toHaveBeenCalledWith('CUSTOM', 'CUSTOM');
+      expect(adapterRegistry.registerDeviceAdapter).not.toHaveBeenCalledWith('CUSTOM', expect.anything());
     });
 
     it('should assign both supported RedDot profiles to the DISAG adapter', () => {
       targetModule.register({ adapterRegistry });
 
-      expect(adapterRegistry.assignDeviceAdapter).toHaveBeenCalledWith('DISAG_KT_RDT_ZIE_1_RIFLE', 'DISAG');
-      expect(adapterRegistry.assignDeviceAdapter).toHaveBeenCalledWith('DISAG_KT_RDT_ZIE_1_PISTOL', 'DISAG');
-      expect(adapterRegistry.assignDeviceAdapter).not.toHaveBeenCalledWith('DISAG_DEFAULT', 'DISAG');
-      expect(adapterRegistry.assignDeviceAdapter).not.toHaveBeenCalledWith('RDT_ZIE1_PISTOL', 'DISAG');
+      const disag = adapterRegistry.getAdapter('DISAG');
+      expect(adapterRegistry.registerDeviceAdapter).toHaveBeenCalledWith('DISAG_KT_RDT_ZIE_1_RIFLE', disag);
+      expect(adapterRegistry.registerDeviceAdapter).toHaveBeenCalledWith('DISAG_KT_RDT_ZIE_1_PISTOL', disag);
+      expect(adapterRegistry.registerDeviceAdapter).not.toHaveBeenCalledWith('DISAG_DEFAULT', expect.anything());
+      expect(adapterRegistry.registerDeviceAdapter).not.toHaveBeenCalledWith('RDT_ZIE1_PISTOL', expect.anything());
     });
 
     it('registers the two supported manufacturers', () => {
@@ -91,26 +92,28 @@ describe('target.module', () => {
     it('registers a device adapter for every definition that declares one, and none for the others', () => {
       targetModule.register({ adapterRegistry });
 
-      const assigned = vi.mocked(adapterRegistry.assignDeviceAdapter).mock.calls;
-      const registered = vi.mocked(adapterRegistry.registerDeviceAdapter).mock.calls.map(([deviceId]) => deviceId);
-      expect(new Map(assigned)).toEqual(
+      const registered = vi.mocked(adapterRegistry.registerDeviceAdapter).mock.calls;
+      const kohto = adapterRegistry.getAdapter('KOHTO');
+      const disag = adapterRegistry.getAdapter('DISAG');
+      expect(new Map(registered.filter(([, adapter]) => adapter === kohto || adapter === disag))).toEqual(
         new Map([
-          ['MT201', 'KOHTO'],
-          ['DISAG_KT_RDT_ZIE_1_RIFLE', 'DISAG'],
-          ['DISAG_KT_RDT_ZIE_1_PISTOL', 'DISAG'],
+          ['MT201', kohto],
+          ['DISAG_KT_RDT_ZIE_1_RIFLE', disag],
+          ['DISAG_KT_RDT_ZIE_1_PISTOL', disag],
         ]),
       );
-      expect(registered.sort()).toEqual(['BP216', 'BPT216', 'BPT216_RS232']);
-      expect(
-        new Set(vi.mocked(adapterRegistry.registerDeviceAdapter).mock.calls.map(([, adapter]) => adapter)).size,
-      ).toBe(1);
+      const dedicated = registered.filter(([, adapter]) => adapter !== kohto && adapter !== disag);
+      expect(dedicated.map(([deviceId]) => deviceId).sort()).toEqual(['BP216', 'BPT216', 'BPT216_RS232']);
+      expect(new Set(dedicated.map(([, adapter]) => adapter)).size).toBe(1);
     });
 
     it('assigns three manufacturer-backed device adapters', () => {
       targetModule.register({ adapterRegistry });
 
-      expect(adapterRegistry.assignDeviceAdapter).toHaveBeenCalledTimes(3);
-      expect(adapterRegistry.registerDeviceAdapter).toHaveBeenCalledTimes(3);
+      const manufacturerAdapters = [adapterRegistry.getAdapter('KOHTO'), adapterRegistry.getAdapter('DISAG')];
+      const calls = vi.mocked(adapterRegistry.registerDeviceAdapter).mock.calls;
+      expect(calls.filter(([, adapter]) => manufacturerAdapters.includes(adapter))).toHaveLength(3);
+      expect(calls.filter(([, adapter]) => !manufacturerAdapters.includes(adapter))).toHaveLength(3);
     });
   });
 

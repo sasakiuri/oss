@@ -10,7 +10,6 @@ import type { AdapterContext } from '@/main/modules/target/domain/AdapterContext
 import type { RawData } from '@/main/modules/target/domain/RawData';
 import { TargetManufacturer } from '@/main/modules/target/domain/TargetManufacturer';
 import { AdapterRegistry } from '@/main/modules/target/infra/AdapterRegistry';
-import { DomainError } from '@/shared/errors/DomainError';
 
 vi.mock('@/main/shared-infra/logging/createLogger', () => ({
   getLogger: () => ({
@@ -124,8 +123,7 @@ describe('AdapterRegistry', () => {
   describe('getAdapterByDeviceId()', () => {
     it('should retrieve an adapter by registered device ID', () => {
       const mockAdapter = new MockAdapter();
-      registry.registerAdapter('KOHTO', mockAdapter);
-      registry.assignDeviceAdapter('MT201', 'KOHTO');
+      registry.registerDeviceAdapter('MT201', mockAdapter);
 
       expect(registry.getAdapterByDeviceId('MT201')).toBe(mockAdapter);
     });
@@ -135,44 +133,7 @@ describe('AdapterRegistry', () => {
     });
   });
 
-  describe('assignDeviceAdapter()', () => {
-    it('should assign a manufacturer adapter to a device ID', () => {
-      const mockAdapter = new MockAdapter();
-      registry.registerAdapter('TEST_MFR', mockAdapter);
-
-      registry.assignDeviceAdapter('TEST_DEVICE', 'TEST_MFR');
-
-      expect(registry.getAdapterByDeviceId('TEST_DEVICE')).toBe(mockAdapter);
-    });
-
-    it('should throw DATA_CONVERSION_ERROR when assigning with an unregistered manufacturer ID', () => {
-      expect.assertions(3);
-      try {
-        registry.assignDeviceAdapter('TEST_DEVICE', 'NONEXISTENT');
-        expect.fail('Should have thrown an error');
-      } catch (error) {
-        expect(error).toBeInstanceOf(DomainError);
-        expect((error as DomainError).code).toBe('DATA_CONVERSION_ERROR');
-        expect((error as DomainError).metadata).toMatchObject({
-          reason: 'Cannot assign device adapter: manufacturer not registered',
-          manufacturerId: 'NONEXISTENT',
-          deviceId: 'TEST_DEVICE',
-        });
-      }
-    });
-
-    it('should assign the same adapter to multiple device IDs of the same manufacturer', () => {
-      const mockAdapter = new MockAdapter();
-      registry.registerAdapter('KOHTO', mockAdapter);
-
-      registry.assignDeviceAdapter('DEVICE_A', 'KOHTO');
-      registry.assignDeviceAdapter('DEVICE_B', 'KOHTO');
-
-      expect(registry.getAdapterByDeviceId('DEVICE_A')).toBe(mockAdapter);
-      expect(registry.getAdapterByDeviceId('DEVICE_B')).toBe(mockAdapter);
-      expect(registry.getAdapterByDeviceId('DEVICE_A')).toBe(registry.getAdapterByDeviceId('DEVICE_B'));
-    });
-
+  describe('registerDeviceAdapter()', () => {
     it('should register a device-specific adapter without replacing the manufacturer fallback', () => {
       const fallbackAdapter = new MockAdapter();
       const deviceAdapter = new MockAdapter();
@@ -208,9 +169,9 @@ describe('AdapterRegistry', () => {
     });
 
     it('should return the list of registered device IDs', () => {
-      registry.registerAdapter('KOHTO', new MockAdapter());
-      registry.assignDeviceAdapter('MT201', 'KOHTO');
-      registry.assignDeviceAdapter('BPT216', 'KOHTO');
+      const kohtoAdapter = new MockAdapter();
+      registry.registerDeviceAdapter('MT201', kohtoAdapter);
+      registry.registerDeviceAdapter('BPT216', kohtoAdapter);
 
       const ids = registry.getRegisteredDeviceIds();
 
