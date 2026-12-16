@@ -37,7 +37,7 @@ export function loadConfiguration(mode, env) {
   else {
     const p95 = positiveInteger('DOCS_LOAD_P95_MS');
     thresholds['http_req_duration{name:health}'] = [`p(95)<${p95}`];
-    thresholds['http_req_duration{name:catalog}'] = [`p(95)<${p95}`];
+    thresholds['http_req_duration{name:search-index}'] = [`p(95)<${p95}`];
     thresholds.dropped_iterations = ['count==0'];
   }
   return {

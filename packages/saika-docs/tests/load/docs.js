@@ -23,17 +23,15 @@ export default function readPublicEndpoints() {
     'health reports ok': (response) => json(response)?.status === 'ok',
   });
 
-  const catalog = http.get(`${baseUrl}/api/catalog/`, { headers, tags: { name: 'catalog' } });
-  check(catalog, {
-    'catalog returns 200': (response) => response.status === 200,
-    'catalog contains document entries': (response) => {
+  const searchIndex = http.get(`${baseUrl}/search-index.json`, { headers, tags: { name: 'search-index' } });
+  check(searchIndex, {
+    'search index returns 200': (response) => response.status === 200,
+    'search index contains document entries': (response) => {
       const items = json(response);
       return (
         Array.isArray(items) &&
         items.length > 0 &&
-        items.every((item) =>
-          ['id', 'title', 'href', 'description'].every((field) => typeof item?.[field] === 'string'),
-        )
+        items.every((item) => ['id', 'title', 'section', 'text'].every((field) => typeof item?.[field] === 'string'))
       );
     },
   });
