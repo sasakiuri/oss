@@ -204,7 +204,7 @@ describe('ResultsBookDistributionRegister', () => {
   });
 
   it('withdraws the signed edition once and withholds every official download while preserving the proof', async () => {
-    const { service, repository, files, documentExporter } = setup();
+    const { service, repository, documentExporter } = setup();
     await appointCertifiers(service);
     const book = (await service.generateBook(CHAMPIONSHIP_ID, 'Registrar')).books[0]!;
     const decision = {
@@ -232,17 +232,16 @@ describe('ResultsBookDistributionRegister', () => {
     });
     const proof = repository.findPdfProof(book.id)!;
     const certified = repository.findFinalization(book.id);
-    let allowSave!: (path: string) => void;
-    vi.mocked(files.chooseResultsBookDestination).mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          allowSave = resolve;
-        }),
-    );
+    let allowSave!: () => void;
+    const saveChosen = new Promise<void>((resolve) => {
+      allowSave = resolve;
+    });
     const replaceFile = vi.fn();
-    vi.mocked(files.writeUtf8Atomic).mockImplementationOnce(async (_path, _content, commit) => {
+    documentExporter.export.mockImplementationOnce(async (_document, _format, fileName, commit) => {
+      await saveChosen;
       if (!commit) throw new Error('Official export must verify the edition before replacing the file');
       commit(replaceFile);
+      return { status: 'COMPLETED', path: fileName, fileName, sizeBytes: 1, sha256: 'c'.repeat(64) };
     });
     const pendingExport = service.exportBook(book.id, 'JSON');
     const withdrawn = await service.withdrawBook(decision);
@@ -262,9 +261,9 @@ describe('ResultsBookDistributionRegister', () => {
       await expect(service.exportBook(book.id, format)).rejects.toThrow('withdrawn');
     expect(repository.findFinalization(book.id)).toEqual(certified);
     expect(repository.findPdfProof(book.id)).toEqual(proof);
-    expect(documentExporter.export).not.toHaveBeenCalled();
-    expect(files.chooseResultsBookDestination).toHaveBeenCalledTimes(1);
-    allowSave('selected.json');
+    // Only the export already waiting for its save location reached the exporter.
+    expect(documentExporter.export).toHaveBeenCalledTimes(1);
+    allowSave();
     await expect(pendingExport).rejects.toThrow('withdrawn');
     expect(replaceFile).not.toHaveBeenCalled();
     await service.exportBook(book.id, 'PDF', 'ARCHIVE');

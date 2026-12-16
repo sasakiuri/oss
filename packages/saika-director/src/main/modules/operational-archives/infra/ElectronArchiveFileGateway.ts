@@ -23,15 +23,6 @@ export class ElectronArchiveFileGateway implements ArchiveFileGateway {
     return result.canceled ? null : (result.filePath ?? null);
   }
 
-  async chooseResultsBookDestination(suggestedFileName: string): Promise<string | null> {
-    const result = await dialog.showSaveDialog({
-      title: 'Export Official Results Book',
-      defaultPath: suggestedFileName,
-      filters: [{ name: 'Saika Official Results Book', extensions: ['json'] }],
-    });
-    return result.canceled ? null : (result.filePath ?? null);
-  }
-
   async chooseRestoreSource(): Promise<string | null> {
     const result = await dialog.showOpenDialog({
       title: 'Inspect a Director database backup',
