@@ -1,62 +1,22 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
-import { observationReviewsService } from '@/renderer/services';
-import { unwrap } from '@/renderer/services/serviceError';
-import type { ObservationReviewItemDto, ResultScope } from '@/shared/ipc/contracts';
+import { useState } from 'react';
+import type { ResultScope } from '@/shared/ipc/contracts';
 import { Button } from '../shared/common/Button';
 import { shortLaneId } from '../shared/lanes/laneLabels';
+import { type ObservationReviewDraft, useObservationReviews } from './useObservationReviews';
 
 type Props =
   | { competitionId: string; eventId?: never; resultScope?: never }
   | { competitionId?: never; eventId: string; resultScope: ResultScope };
 export function ObservationReviewsPanel({ competitionId, eventId, resultScope }: Props) {
-  const [items, setItems] = useState<ObservationReviewItemDto[]>([]);
+  const { items, busy, error, refresh, ...commands } = useObservationReviews(competitionId, eventId, resultScope);
   const [selectedId, setSelectedId] = useState('');
   const [officialName, setOfficialName] = useState('');
   const [statement, setStatement] = useState('');
   const [correctionId, setCorrectionId] = useState('');
-  const [action, setAction] = useState<'NO_SCORE_CHANGE' | 'SCORE_CORRECTION' | 'REOPEN'>('NO_SCORE_CHANGE');
-  const { busy, error, setError, run } = useAsyncAction();
-  const generation = useRef(0);
-  const refresh = useCallback(async () => {
-    const request = ++generation.current;
-    try {
-      const response = await (competitionId
-        ? observationReviewsService.list({ competitionId })
-        : observationReviewsService.listEvent({ eventId: eventId!, resultScope: resultScope! }));
-      if (request !== generation.current) return;
-      setItems(unwrap(response));
-      setError(null);
-    } catch (caught) {
-      if (request === generation.current) setError(String(caught));
-    }
-  }, [competitionId, eventId, resultScope]);
-  useEffect(() => {
-    void refresh();
-    return () => {
-      generation.current++;
-    };
-  }, [refresh]);
+  const [action, setAction] = useState<ObservationReviewDraft['action']>('NO_SCORE_CHANGE');
   const selected = items.find((item) => item.subject.id === selectedId);
-  const record = async () => {
-    if (!selected) return;
-    await run(async () => {
-      const response = await observationReviewsService.record({
-        id: crypto.randomUUID(),
-        competitionId: selected.subject.competitionId,
-        subjectId: selected.subject.id,
-        subjectRevision: selected.subject.revision,
-        previousReviewId: selected.latest?.id ?? null,
-        action,
-        correctionId: action === 'SCORE_CORRECTION' ? correctionId : null,
-        officialName,
-        statement,
-      });
-      unwrap(response);
-      setStatement('');
-      await refresh();
-    });
-  };
+  const record = () =>
+    commands.record(selected, { action, correctionId, officialName, statement }, () => setStatement(''));
   return (
     <section aria-label="Target observation review" className="space-y-3 border-t border-vscode-border pt-3">
       <div className="flex items-center justify-between">
