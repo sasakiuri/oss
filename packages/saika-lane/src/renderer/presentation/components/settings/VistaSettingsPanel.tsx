@@ -1,24 +1,10 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useState } from 'react';
-
 import { InlineError } from '@/renderer/presentation/components/common/InlineError';
-import { useBusyAction } from '@/renderer/presentation/hooks/useBusyAction';
-import { vistaService } from '@/renderer/services/vistaService';
-import { errorMessage } from '@/shared/errors/errorMessage';
-import type { LaneVistaStatus } from '@/shared/ipc/contracts/vista.contract';
+
+import { useVistaSettingsPanel } from './useVistaSettingsPanel';
 
 export function VistaSettingsPanel() {
-  const [status, setStatus] = useState<LaneVistaStatus | null>(null);
-  const { busy, error, setError, run } = useBusyAction();
-  useEffect(() => {
-    vistaService.getStatus().then(setStatus, (cause: unknown) => setError(errorMessage(cause)));
-  }, []);
-  const update = (change: () => Promise<LaneVistaStatus>) =>
-    run(async () => {
-      setStatus(await change());
-    });
-  const toggle = () => update(() => vistaService.setEnabled({ enabled: !status?.enabled }));
-  const resetPairing = () => update(() => vistaService.resetPairing({}));
+  const { status, busy, error, toggle, resetPairing } = useVistaSettingsPanel();
   return (
     <section className="space-y-3 border-t border-zinc-700 p-4 text-sm text-zinc-200" aria-label="Saika Vista sharing">
       <h3 className="font-semibold">Saika Vista</h3>

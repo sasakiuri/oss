@@ -1,12 +1,8 @@
 // SPDX-License-Identifier: MIT
-import { useCallback, useEffect, useState } from 'react';
-
-import { reportService } from '@/renderer/services/reportService';
-import { errorMessage } from '@/shared/errors/errorMessage';
-import type { ScoreSheetDto } from '@/shared/ipc/contracts';
-import { PrintSettingsSchema } from '@/shared/ipc/contracts/settings.contract';
+import { useCallback } from 'react';
 
 import { ScoreSheet } from './components/ScoreSheet';
+import { useScoreSheetPrintScreen } from './useScoreSheetPrintScreen';
 
 /**
  * Score sheet print screen
@@ -15,53 +11,7 @@ import { ScoreSheet } from './components/ScoreSheet';
  * and displays/prints the ScoreSheet data.
  */
 export function ScoreSheetPrintScreen() {
-  const [scoreSheet, setScoreSheet] = useState<ScoreSheetDto | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  // Retrieve sessionId from URL query parameters
-  const params = new URLSearchParams(window.location.search);
-  const sessionId = params.get('sessionId');
-  const autoPrint = params.get('autoPrint') === 'true';
-  const pageSizeResult = PrintSettingsSchema.shape.pageSize.safeParse(params.get('pageSize'));
-  const pageSize = pageSizeResult.success ? pageSizeResult.data : 'A4';
-  const orientation = params.get('landscape') === 'true' ? 'landscape' : 'portrait';
-
-  // Child canvases draw in layout effects. Wait for fonts before notifying the print owner.
-  useEffect(() => {
-    if (!autoPrint || loading) return;
-    let cancelled = false;
-    void (async () => {
-      await document.fonts.ready;
-      if (!cancelled) await reportService.printReady(error ? { error: error.slice(0, 2000) } : {});
-    })().catch((err: unknown) => {
-      if (!cancelled) setError(errorMessage(err, 'Failed to prepare printing'));
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [autoPrint, loading, error]);
-
-  useEffect(() => {
-    if (!sessionId) {
-      setError('Session ID is not specified');
-      setLoading(false);
-      return;
-    }
-
-    const loadData = async () => {
-      try {
-        const data = await reportService.getScoreSheet({ sessionId });
-        setScoreSheet(data);
-      } catch (err) {
-        setError(errorMessage(err, 'Failed to retrieve score sheet'));
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    loadData();
-  }, [sessionId]);
+  const { scoreSheet, loading, error, pageSize, orientation } = useScoreSheetPrintScreen();
 
   const handlePrint = useCallback(() => {
     window.print();
