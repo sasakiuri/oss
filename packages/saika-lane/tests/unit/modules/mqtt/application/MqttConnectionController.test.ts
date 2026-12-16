@@ -66,15 +66,15 @@ function setup(ready = true) {
       startHeartbeat: vi.fn(record('start heartbeat')),
       stopHeartbeat: vi.fn(record('stop heartbeat')),
     },
-    safetyStatePublisher: { publishCurrentState: recordAsync('safety') },
-    readyStatePublishers: [
-      { publishCurrentState: recordAsync('ready 1') },
-      { publishCurrentState: recordAsync('ready 2') },
+    retainedTopics: [
+      { scope: 'lane', publish: recordAsync('safety') },
+      { scope: 'ready', publish: recordAsync('ready 1') },
+      { scope: 'ready', publish: recordAsync('ready 2') },
     ],
     tier1Handler: { subscribe: recordAsync('subscribe'), unsubscribe: recordAsync('unsubscribe') },
     retainPublisher: { registerCallbacks: vi.fn(record('callbacks')), republish: recordAsync('republish') },
   };
-  return { controller: new MqttConnectionController(deps), deps, calls, eventBus };
+  return { controller: new MqttConnectionController(deps), deps, calls, eventBus, recordAsync };
 }
 
 describe('MqttConnectionController', () => {
@@ -101,6 +101,32 @@ describe('MqttConnectionController', () => {
     expect(eventBus.emit).toHaveBeenLastCalledWith(
       expect.objectContaining({ brokerUrl: 'mqtt://***@broker:1883', laneId: LANE_ID, aggregateId: LANE_ID }),
     );
+  });
+
+  it('publishes on connect only the competition topics that publish then, after the ready topics', async () => {
+    const { controller, calls, deps, recordAsync } = setup();
+    deps.retainedTopics = [
+      { scope: 'competition', publish: recordAsync('state'), clear: recordAsync('clear state') },
+      ...deps.retainedTopics,
+      { scope: 'assignment', publish: recordAsync('assignment'), clear: recordAsync('clear assignment') },
+      {
+        scope: 'competition',
+        publish: recordAsync('timed target'),
+        publishOnConnect: recordAsync('latest timed target'),
+        clear: recordAsync('clear timed target'),
+      },
+    ];
+
+    await controller.connect({ brokerUrl: 'mqtt://broker:1883' });
+
+    expect(calls.slice(calls.indexOf('hardware state'), calls.indexOf('start heartbeat') + 1)).toEqual([
+      'hardware state',
+      'safety',
+      'ready 1',
+      'ready 2',
+      'latest timed target',
+      'start heartbeat',
+    ]);
   });
 
   it('connects without a will while the hardware topic has no Lane ID', async () => {
