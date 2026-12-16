@@ -4,6 +4,7 @@ import type { IUSBConnectionManager } from '@/main/modules/connection/domain/IUS
 import type { CommandHandler } from '@/main/shared-infra/cqrs';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
+import { USER_DISCONNECT_REASON } from '@/shared/ipc/contracts/connection.contract';
 
 import type { DisconnectFromTargetInput } from '../tokens';
 
@@ -28,7 +29,7 @@ export function createDisconnectFromTargetHandler(
       type: 'ConnectionLost',
       timestamp: Date.now(),
       aggregateId: disconnectedConnection.id,
-      reason: 'User requested disconnection',
+      reason: USER_DISCONNECT_REASON,
     });
   };
 }
