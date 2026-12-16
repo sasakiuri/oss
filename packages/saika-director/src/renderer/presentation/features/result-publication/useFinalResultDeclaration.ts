@@ -1,8 +1,7 @@
-import { useState } from 'react';
-
+import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
 import { useScopedQuery } from '@/renderer/presentation/hooks/useScopedQuery';
 import { resultPublicationService } from '@/renderer/services';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
+import { unwrap } from '@/renderer/services/serviceError';
 import type { DeclareFinalResultsPayload } from '@/shared/ipc/contracts';
 
 /**
@@ -10,8 +9,7 @@ import type { DeclareFinalResultsPayload } from '@/shared/ipc/contracts';
  * command; each clears it when it starts. The declaration stores the status it returns.
  */
 export function useFinalResultDeclaration(eventId: string) {
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy: saving, error, setError, run } = useAsyncAction();
   const status = useScopedQuery(eventId, {
     fetch: async () => unwrap(await resultPublicationService.getFinalDeclarationStatus({ eventId })),
     setError,
@@ -19,16 +17,10 @@ export function useFinalResultDeclaration(eventId: string) {
   });
 
   const declare = async (input: Omit<DeclareFinalResultsPayload, 'eventId'>) => {
-    setSaving(true);
-    setError(null);
-    try {
+    await run(async () => {
       const response = await resultPublicationService.declareFinal({ eventId, ...input });
       status.set(unwrap(response));
-    } catch (caught) {
-      setError(errorMessage(caught, 'Failed to declare Final results'));
-    } finally {
-      setSaving(false);
-    }
+    }, 'Failed to declare Final results');
   };
 
   return { status: status.data, loading: status.loading, saving, error, declare };

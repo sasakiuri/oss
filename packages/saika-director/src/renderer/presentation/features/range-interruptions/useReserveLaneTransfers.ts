@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
 import { useState } from 'react';
 
+import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
 import { useScopedQuery } from '@/renderer/presentation/hooks/useScopedQuery';
 import { reserveLaneTransfersService } from '@/renderer/services';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
+import { unwrap } from '@/renderer/services/serviceError';
 import type { ReserveTransferWorkspaceDto } from '@/shared/ipc/contracts';
 import type { ReserveLaneTransferRequest } from '@sasakiuri/saika-protocol/ReserveLaneTransfer';
 
@@ -25,35 +26,31 @@ export function useReserveLaneTransfers(competitionId: string, open: boolean) {
     officialName: '',
     statement: '',
   });
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const { busy, error, setError, run: perform } = useAsyncAction({ failure: 'Transfer failed' });
   const [confirmed, setConfirmed] = useState<string | null>(null);
   const read = async (): Promise<ReserveTransferWorkspaceDto> =>
     unwrap(await reserveLaneTransfersService.workspace({ competitionId }), 'Reserve transfer failed');
   // Read while the panel is open; a read shows its failure but never clears the error.
   const query = useScopedQuery(competitionId, {
     fetch: read,
-    setError: (message) => setError(message ?? ''),
+    setError,
     clearsError: 'never',
     failure: 'Unable to load transfers',
     enabled: open,
   });
-  const run = async (action: () => Promise<void>) => {
-    setBusy(true);
-    setError('');
-    try {
-      await action();
-    } catch (caught) {
-      setError(errorMessage(caught, 'Transfer failed'));
-    } finally {
+  /** Runs a transfer command, then reads the workspace again; a failed read keeps the command's outcome. */
+  const run = (action: () => Promise<void>) =>
+    perform(async () => {
       try {
-        query.setNewest(await read());
-      } catch {
-        /* Retain the original failure for retry. */
+        await action();
+      } finally {
+        try {
+          query.setNewest(await read());
+        } catch {
+          /* Retain the original failure for retry. */
+        }
       }
-      setBusy(false);
-    }
-  };
+    });
 
   const commands = {
     /** Prepares the source snapshot of the draft request. */
