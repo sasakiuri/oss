@@ -31,6 +31,8 @@ export const TARGET_EXAMINATION_ENTRY_TYPES = [
   'VOID',
 ] as const;
 
+export const TARGET_EXAMINATION_STATUSES = ['OPEN', 'CLOSED', 'VOID'] as const;
+
 export const TARGET_EXAMINATION_EVIDENCE_TYPES = [
   'CONTROL_SHEET',
   'BACKING_CARD',
@@ -87,7 +89,7 @@ const TargetExaminationCaseDtoSchema = z.object({
   scopes: z.array(caseScopeDtoSchema).min(1),
   evidence: z.array(TargetExaminationEvidenceDtoSchema),
   entries: z.array(TargetExaminationEntryDtoSchema),
-  status: z.enum(['OPEN', 'CLOSED', 'VOID']),
+  status: z.enum(TARGET_EXAMINATION_STATUSES),
   evidenceHoldActive: z.boolean(),
   workflow: z.object({
     policyId: z.string().min(1),

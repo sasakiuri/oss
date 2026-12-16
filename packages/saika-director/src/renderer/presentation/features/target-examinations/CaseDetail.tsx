@@ -2,6 +2,7 @@ import { useState } from 'react';
 
 import { lowerCaseLabel } from '@/renderer/presentation/formatters/enumLabel';
 import type { TargetExaminationCaseDto, CaseScopePayload } from '@/shared/ipc/contracts';
+import { targetExaminationEvidenceOpen } from '@/shared/targetExaminationLifecycle';
 
 import { Detail } from '../shared/cases/CaseFields';
 import { LinkCaseScopeForm } from '../shared/cases/LinkCaseScopeForm';
@@ -60,7 +61,7 @@ export function CaseDetail({
             <Button
               size="sm"
               variant="secondary"
-              disabled={saving || examination.status !== 'OPEN'}
+              disabled={saving || !targetExaminationEvidenceOpen(examination.status)}
               onClick={() => setForm('evidence')}
             >
               Add evidence
@@ -144,7 +145,7 @@ export function CaseDetail({
                 <EvidenceFilesPanel
                   caseId={examination.id}
                   evidenceId={item.id}
-                  canImport={examination.status === 'OPEN'}
+                  canImport={targetExaminationEvidenceOpen(examination.status)}
                 />
               </li>
             ))}
