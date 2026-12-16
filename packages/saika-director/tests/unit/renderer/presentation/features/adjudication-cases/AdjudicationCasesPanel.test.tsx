@@ -265,6 +265,13 @@ describe('AdjudicationCasesPanel', () => {
     expect(within(form).getByRole('button', { name: 'Open case' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Refresh' })).toBeDisabled();
 
+    cases.list.mockResolvedValue(
+      ok([
+        adjudicationCase({ id: EARLIER_ID, subject: 'Earlier case', category: 'SCORING', status: 'REFERRED' }),
+        adjudicationCase(),
+        created,
+      ]),
+    );
     await act(async () => pending.resolve(ok(created)));
 
     expect(screen.getByRole('button', { name: 'Protest file PROTEST · OPEN · 0 links' })).toHaveClass(
@@ -275,7 +282,7 @@ describe('AdjudicationCasesPanel', () => {
     expect(within(form).getByPlaceholderText('Summary')).toHaveValue('');
     expect(within(form).getByPlaceholderText('Official name')).toHaveValue('Jury Member');
     expect(within(form).getByRole('combobox')).toHaveValue('PROTEST');
-    expect(cases.list).toHaveBeenCalledTimes(1);
+    expect(cases.list).toHaveBeenCalledTimes(2);
   });
 
   it('shows a failed case opening in the panel error and keeps the draft', async () => {
@@ -321,6 +328,12 @@ describe('AdjudicationCasesPanel', () => {
     });
     expect(within(view).getByRole('button', { name: 'Append case entry' })).toBeDisabled();
 
+    cases.list.mockResolvedValue(
+      ok([
+        adjudicationCase({ id: EARLIER_ID, subject: 'Earlier case', category: 'SCORING', status: 'REFERRED' }),
+        resolved,
+      ]),
+    );
     await act(async () => pending.resolve(ok(resolved)));
 
     expect(screen.getByRole('button', { name: 'Latest case RANGE_INCIDENT · RESOLVED · 0 links' })).toBeInTheDocument();
@@ -335,7 +348,7 @@ describe('AdjudicationCasesPanel', () => {
     expect(within(view).getByPlaceholderText('Statement / link reason')).toHaveValue('');
     expect(within(view).getByPlaceholderText('Rule reference (optional)')).toHaveValue('');
     expect(within(view).getByPlaceholderText('Official name')).toHaveValue('Jury Member');
-    expect(cases.list).toHaveBeenCalledTimes(1);
+    expect(cases.list).toHaveBeenCalledTimes(2);
   });
 
   it('sends no rule reference when it is blank', async () => {
@@ -420,6 +433,12 @@ describe('AdjudicationCasesPanel', () => {
     });
     cases.linkArtifact.mockResolvedValueOnce(ok(linked));
     await renderPanel();
+    cases.list.mockResolvedValue(
+      ok([
+        adjudicationCase({ id: EARLIER_ID, subject: 'Earlier case', category: 'SCORING', status: 'REFERRED' }),
+        linked,
+      ]),
+    );
     const view = detail();
     const recordSelect = () => within(view).getAllByRole('combobox')[0] as HTMLSelectElement;
     expect(within(view).getByRole('button', { name: 'Link record' })).toBeDisabled();
@@ -467,6 +486,7 @@ describe('AdjudicationCasesPanel', () => {
     mockQueries([withLink]);
     cases.unlinkArtifact.mockResolvedValueOnce(ok(adjudicationCase()));
     await renderPanel();
+    cases.list.mockResolvedValue(ok([adjudicationCase()]));
     const view = detail();
     expect(within(view).getByRole('button', { name: 'Unlink' })).toBeDisabled();
     fill('Official name', 'Jury Member', view);
