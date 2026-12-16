@@ -15,10 +15,13 @@ import type { ICompetitionShootOffControl, ICompetitionShootOffShotOutbox } from
 import type { IConnectionRepository } from '@/main/modules/connection/domain/IConnectionRepository';
 import type { IUSBConnectionManager } from '@/main/modules/connection/domain/IUSBConnectionManager';
 import type { SessionContextCache } from '@/main/modules/connection/infra/SessionContextCache';
-import type { EstComplaintSignalService } from '@/main/modules/est-complaint-signal';
+import type { EstComplaintSignalService, IEstComplaintSignalContextSource } from '@/main/modules/est-complaint-signal';
 import type { DirectorMembership, LaneAssignments } from '@/main/modules/lane-assignment';
-import type { IMalfunctionFiringContextSource, MalfunctionFiringService } from '@/main/modules/malfunction-firing';
-import type { QualificationMalfunctionSignalService } from '@/main/modules/qualification-malfunction-signal';
+import type { MalfunctionFiringService } from '@/main/modules/malfunction-firing';
+import type {
+  IQualificationMalfunctionSignalContextSource,
+  QualificationMalfunctionSignalService,
+} from '@/main/modules/qualification-malfunction-signal';
 import type {
   IQualificationRecoveryAdjudicationControl,
   IQualificationRecoveryControl,
@@ -27,10 +30,7 @@ import type {
 } from '@/main/modules/qualification-recovery';
 import type { RangeOfficerRequestService } from '@/main/modules/range-officer-request';
 import type { PrintWindowService } from '@/main/modules/report/infra/PrintWindowService';
-import type {
-  IReserveLaneTransferControl,
-  ITransferAssignmentPort,
-} from '@/main/modules/reserve-lane-transfer/domain/ReserveLaneTransfer';
+import type { IReserveLaneTransferControl } from '@/main/modules/reserve-lane-transfer/domain/ReserveLaneTransfer';
 import type { ILaneSafetyStopControl } from '@/main/modules/safety-stop';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import type { IAppSettingsStore } from '@/main/modules/settings/application/IAppSettingsStore';
@@ -80,13 +80,13 @@ export interface ServiceRegistry {
   qualificationRecoveryAdjudicationControl: IQualificationRecoveryAdjudicationControl;
   qualificationRecoverySettlementControl: IQualificationRecoverySettlementControl;
   safetyStopControl: ILaneSafetyStopControl;
-  /** Builds the reserve-lane transfer control over the Lane assignment, which the MQTT module owns. */
-  createReserveTransferControl: (assignments: ITransferAssignmentPort) => IReserveLaneTransferControl;
-  /** Builds the malfunction firing control over the firing context, which the MQTT module assembles from the Lane assignment. */
-  createMalfunctionFiringControl: (source: IMalfunctionFiringContextSource) => MalfunctionFiringService;
+  reserveTransferControl: IReserveLaneTransferControl;
+  malfunctionFiringControl: MalfunctionFiringService;
   rangeOfficerRequestService: RangeOfficerRequestService;
   qualificationMalfunctionSignalService: QualificationMalfunctionSignalService;
+  qualificationMalfunctionContextSource: IQualificationMalfunctionSignalContextSource;
   estComplaintSignalService: EstComplaintSignalService;
+  estComplaintContextSource: IEstComplaintSignalContextSource;
   timedTargetControl: ITimedTargetControl;
   qualificationRecoveryShotOutbox: IQualificationRecoveryShotOutbox;
   competitionShootOffShotOutbox: ICompetitionShootOffShotOutbox;

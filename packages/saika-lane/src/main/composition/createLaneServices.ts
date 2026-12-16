@@ -20,13 +20,20 @@ import { SqliteCompetitionShootOffShotOutbox } from '@/main/modules/competition-
 import { ConnectionRepositoryImpl } from '@/main/modules/connection/infra/ConnectionRepositoryImpl';
 import { SessionContextCache } from '@/main/modules/connection/infra/SessionContextCache';
 import { USBConnectionManager } from '@/main/modules/connection/infra/usb/USBConnectionManager';
-import { EstComplaintSignalService } from '@/main/modules/est-complaint-signal';
+import { EstComplaintSignalService, LaneEstComplaintContextSource } from '@/main/modules/est-complaint-signal';
 import { SqliteEstComplaintSignalRepository } from '@/main/modules/est-complaint-signal/infra/SqliteEstComplaintSignalRepository';
 import { DirectorMembership, LaneAssignments } from '@/main/modules/lane-assignment';
 import { StoredLaneAssignment } from '@/main/modules/lane-assignment/infra/StoredLaneAssignment';
-import { MalfunctionFiringService, type IMalfunctionFiringContextSource } from '@/main/modules/malfunction-firing';
+import {
+  AssignedFinalRecoveryFiringContextSource,
+  AssignedMalfunctionFiringContextSource,
+  MalfunctionFiringService,
+} from '@/main/modules/malfunction-firing';
 import { SqliteMalfunctionFiringRepository } from '@/main/modules/malfunction-firing/infra/SqliteMalfunctionFiringRepository';
-import { QualificationMalfunctionSignalService } from '@/main/modules/qualification-malfunction-signal';
+import {
+  LaneQualificationMalfunctionContextSource,
+  QualificationMalfunctionSignalService,
+} from '@/main/modules/qualification-malfunction-signal';
 import { SqliteQualificationMalfunctionSignalRepository } from '@/main/modules/qualification-malfunction-signal/infra/SqliteQualificationMalfunctionSignalRepository';
 import {
   QualificationRecoveryAdjudicationService,
@@ -41,7 +48,6 @@ import { RangeOfficerRequestService } from '@/main/modules/range-officer-request
 import { SqliteRangeOfficerRequestRepository } from '@/main/modules/range-officer-request/infra/SqliteRangeOfficerRequestRepository';
 import { PrintWindowService } from '@/main/modules/report/infra/PrintWindowService';
 import { ReserveLaneTransferService } from '@/main/modules/reserve-lane-transfer/application/ReserveLaneTransferService';
-import type { ITransferAssignmentPort } from '@/main/modules/reserve-lane-transfer/domain/ReserveLaneTransfer';
 import { ReserveTransferCommandGuard } from '@/main/modules/reserve-lane-transfer/infra/ReserveTransferCommandGuard';
 import { SqliteReserveLaneTransferJournal } from '@/main/modules/reserve-lane-transfer/infra/SqliteReserveLaneTransferJournal';
 import { StoredReserveLaneTransferState } from '@/main/modules/reserve-lane-transfer/infra/StoredReserveLaneTransferState';
@@ -229,6 +235,59 @@ export function createLaneServices(
     new SqliteQualificationMalfunctionSignalRepository(db),
   );
   const estComplaintSignalService = new EstComplaintSignalService(new SqliteEstComplaintSignalRepository(db));
+  // The signals and the firing workflows read the athlete assigned to this Lane from the assignment module.
+  const qualificationMalfunctionContextSource = new LaneQualificationMalfunctionContextSource(
+    competitionRepository,
+    sessionRepository,
+    laneAssignments,
+    timedTargetControl,
+  );
+  const estComplaintContextSource = new LaneEstComplaintContextSource(
+    competitionRepository,
+    sessionRepository,
+    laneAssignments,
+    timedTargetControl,
+  );
+  const mayFire = () => !safetyStopControl.isStopped();
+  const finalRecoveryFiringContext = new AssignedFinalRecoveryFiringContextSource(
+    competitionRepository,
+    laneAssignments,
+    mayFire,
+  );
+  const malfunctionFiringContext = new AssignedMalfunctionFiringContextSource(
+    competitionRepository,
+    laneAssignments,
+    mayFire,
+  );
+  const malfunctionFiringControl = new MalfunctionFiringService(
+    new SqliteMalfunctionFiringRepository(db),
+    {
+      prepare: (request) =>
+        request.workflow === 'FINAL_RECOVERY'
+          ? finalRecoveryFiringContext.prepare(request)
+          : malfunctionFiringContext.prepare(request),
+    },
+    timedTargetControl,
+    eventBus,
+    undefined,
+    (runId) =>
+      timedTargetSequenceRepository.findBySequenceId(runId)?.acceptedShots.map((shot) => shot.observationId) ?? [],
+  );
+  const reserveTransferControl = new ReserveLaneTransferService(
+    reserveTransferJournal,
+    new StoredReserveLaneTransferState(
+      competitionRepository,
+      sessionRepository,
+      {
+        read: (competitionId) => laneAssignments.current(competitionId),
+        restore: (competitionId, json) => laneAssignments.restore(competitionId, json),
+      },
+      safetyStopControl,
+      competitionInterruptionControl,
+      eventBus,
+    ),
+    () => settingsStore.getLaneId(),
+  );
 
   const startup = new ActiveRunStartup({
     setAsideActiveRun: () => competitionRepository.clearActivePointer(),
@@ -279,32 +338,13 @@ export function createLaneServices(
     qualificationRecoveryAdjudicationControl,
     qualificationRecoverySettlementControl,
     safetyStopControl,
-    createReserveTransferControl: (assignments: ITransferAssignmentPort) =>
-      new ReserveLaneTransferService(
-        reserveTransferJournal,
-        new StoredReserveLaneTransferState(
-          competitionRepository,
-          sessionRepository,
-          assignments,
-          safetyStopControl,
-          competitionInterruptionControl,
-          eventBus,
-        ),
-        () => settingsStore.getLaneId(),
-      ),
-    createMalfunctionFiringControl: (source: IMalfunctionFiringContextSource) =>
-      new MalfunctionFiringService(
-        new SqliteMalfunctionFiringRepository(db),
-        source,
-        timedTargetControl,
-        eventBus,
-        undefined,
-        (runId) =>
-          timedTargetSequenceRepository.findBySequenceId(runId)?.acceptedShots.map((shot) => shot.observationId) ?? [],
-      ),
+    reserveTransferControl,
+    malfunctionFiringControl,
     rangeOfficerRequestService,
     qualificationMalfunctionSignalService,
+    qualificationMalfunctionContextSource,
     estComplaintSignalService,
+    estComplaintContextSource,
     timedTargetControl,
     qualificationRecoveryShotOutbox,
     competitionShootOffShotOutbox,
