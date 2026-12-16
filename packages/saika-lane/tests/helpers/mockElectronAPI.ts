@@ -91,7 +91,6 @@ export function createMockElectronAPI(): MockedElectronAPI {
     },
   });
   api.settings.savePrintSettings.mockResolvedValue({ success: true });
-  api.settings.getConnectionSettings.mockResolvedValue({ success: true, data: {} });
   api.settings.getUserPreferences.mockResolvedValue({ success: true, data: {} });
   api.settings.getAppSettings.mockResolvedValue({
     success: true,
