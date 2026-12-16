@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: MIT
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
+
+import { FiledRosterReview } from '@/renderer/presentation/features/adjudication-cases/FiledRosterReview';
+import { useOperatorSessionStore } from '@/renderer/presentation/stores/system/operatorSession.store';
+import { receiptDeskService } from '@/renderer/services';
+
+import { ok } from '../../../../../helpers/renderer/serviceResponses';
+
+vi.mock('@/renderer/services', async () =>
+  (await import('../../../../../helpers/renderer/mockServices')).mockServices(),
+);
+const desk = vi.mocked(receiptDeskService);
+const CASE_ID = '11111111-1111-4111-8111-111111111111';
+const status = (actorId: string | null) => ({
+  enabled: true,
+  setupRequired: false,
+  actor: actorId
+    ? { id: actorId, name: 'Jury member', permissions: ['OFFICIATE' as const], officialRoles: [], disabled: false }
+    : null,
+  expiresAt: actorId ? new Date(Date.now() + 60_000).toISOString() : null,
+});
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  useOperatorSessionStore.setState({ status: status(CASE_ID), actorGeneration: 0 });
+});
+
+it("forgets an eligibility receipt read with the previous operator's desk connection", async () => {
+  desk.connect.mockResolvedValue(ok({ context: {}, expiresAt: new Date(Date.now() + 60_000).toISOString() }) as never);
+  desk.reviewRosterCase.mockResolvedValue(
+    ok({
+      receiptNumber: 'R-7',
+      caseRevision: '2',
+      lifecycle: 'OPEN',
+      admissibility: 'UNDECIDED',
+      documentDigest: 'digest',
+      checkedAt: '2026-12-16T10:00:00.000Z',
+      decisionHeadId: null,
+      closureRecord: null,
+    }) as never,
+  );
+  render(<FiledRosterReview caseId={CASE_ID} />);
+  fireEvent.change(screen.getByLabelText('Eligibility case ID'), { target: { value: 'central-case' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Check eligibility receipt' }));
+  expect(await screen.findByText(/Receipt R-7/)).toBeInTheDocument();
+
+  act(() => useOperatorSessionStore.getState().setStatus(status(null)));
+
+  expect(screen.queryByText(/Receipt R-7/)).not.toBeInTheDocument();
+});

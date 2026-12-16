@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { caseKindLabels } from './caseKindLabels';
 import { useEffect, useRef, useState } from 'react';
+import { useOperatorChange } from '@/renderer/presentation/hooks/useOperatorChange';
 import { receiptDeskService } from '@/renderer/services';
 import { errorMessage, unwrap } from '@/renderer/services/serviceError';
 import type {
@@ -49,23 +50,27 @@ export function ReceiptDeskPanel({ onBack }: { onBack: () => void }) {
     }
   }
 
+  // Ends the connection and forgets the clerk's receipts and pending submission; requests in flight are ignored.
+  const disconnect = (message: string | null) => {
+    epoch.current++;
+    setSession(null);
+    setRecord(null);
+    setPending(null);
+    setItems(null);
+    setNext(null);
+    setBusy(false);
+    setError(message);
+  };
   useEffect(() => {
     if (!session) return;
     const timer = window.setTimeout(
-      () => {
-        epoch.current++;
-        setSession(null);
-        setRecord(null);
-        setPending(null);
-        setItems(null);
-        setNext(null);
-        setBusy(false);
-        setError('The Director session expired. Sign in to reopen your receipts.');
-      },
+      () => disconnect('The Director session expired. Sign in to reopen your receipts.'),
       Math.max(0, Date.parse(session.expiresAt) - Date.now()),
     );
     return () => window.clearTimeout(timer);
   }, [session]);
+  // The receipts belong to the clerk who connected; another operator connects again.
+  useOperatorChange(() => disconnect(null));
   useEffect(
     () => () => {
       epoch.current++;
