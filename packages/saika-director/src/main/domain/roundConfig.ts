@@ -5,6 +5,7 @@ import type {
   RoundType,
   StageDefinition,
 } from '@/shared/competitionTypes/CompetitionTypeDefinition';
+import type { FinalTieResolutionPolicy } from '@sasakiuri/saika-rules';
 
 /**
  * Unified competition round configuration.
@@ -68,15 +69,7 @@ function buildSeriesEliminationSchedule(
 export function buildRoundConfig(def: CompetitionTypeDefinition, participantCount?: number): RoundConfig {
   const { config } = def;
 
-  // Validate participant count.
-  if (participantCount !== undefined) {
-    if (config.minParticipants !== undefined && participantCount < config.minParticipants) {
-      throw new Error(`Invalid participant count: ${participantCount}. Must be at least ${config.minParticipants}`);
-    }
-    if (config.maxParticipants !== undefined && participantCount > config.maxParticipants) {
-      throw new Error(`Invalid participant count: ${participantCount}. Must be at most ${config.maxParticipants}`);
-    }
-  }
+  if (participantCount !== undefined) assertParticipantCount(def, participantCount);
 
   // Locate the elimination stage.
   const eliminationStageIndex = config.stages.findIndex((s) => s.elimination !== undefined);
@@ -99,6 +92,60 @@ export function buildRoundConfig(def: CompetitionTypeDefinition, participantCoun
     eliminationSchedule,
     ...(eliminationStageIndex >= 0 ? { eliminationStageIndex } : {}),
   };
+}
+
+/** Throws unless the definition admits the number of participants. */
+export function assertParticipantCount(def: CompetitionTypeDefinition, participantCount: number): void {
+  const { config } = def;
+  if (config.minParticipants !== undefined && participantCount < config.minParticipants) {
+    throw new Error(`Invalid participant count: ${participantCount}. Must be at least ${config.minParticipants}`);
+  }
+  if (config.maxParticipants !== undefined && participantCount > config.maxParticipants) {
+    throw new Error(`Invalid participant count: ${participantCount}. Must be at most ${config.maxParticipants}`);
+  }
+}
+
+/** A Final elimination checkpoint: the rank decided once the active competitors have fired `afterShot` match shots. */
+export interface EliminationCheckpoint {
+  readonly rank: number;
+  readonly afterShot: number;
+  readonly tieResolution?: FinalTieResolutionPolicy;
+}
+
+/**
+ * The elimination checkpoints of a Final for its number of competitors (athletes or Mixed Teams), in firing order:
+ * the definition's explicit checkpoints, else one per checkpoint series of its elimination stage. Null when the
+ * definition has neither. The count is not checked against the definition's participant bounds.
+ */
+export function eliminationCheckpoints(
+  def: CompetitionTypeDefinition,
+  competitorCount: number,
+): EliminationCheckpoint[] | null {
+  const explicit = def.resultFormat.finalCheckpoints;
+  if (explicit) {
+    return explicit.map((checkpoint) => ({
+      rank: checkpoint.rank,
+      afterShot: checkpoint.afterMatchShot,
+      tieResolution: checkpoint.tieResolution,
+    }));
+  }
+  const config = buildRoundConfig(def);
+  const stageIndex = config.eliminationStageIndex;
+  const stage = stageIndex === undefined ? undefined : config.stages[stageIndex];
+  if (stageIndex === undefined || !stage?.elimination) return null;
+  const shotsBefore = totalShotsBeforeStage(config, stageIndex);
+  const schedule = buildSeriesEliminationSchedule(
+    competitorCount,
+    stage.series.length,
+    stage.elimination.checkpointEverySeries ?? 1,
+  );
+  return Object.entries(schedule)
+    .map(([seriesIndexText, rank]) => ({
+      rank,
+      afterShot:
+        shotsBefore + stage.series.slice(0, Number(seriesIndexText) + 1).reduce((sum, series) => sum + series.shots, 0),
+    }))
+    .sort((left, right) => left.afterShot - right.afterShot || right.rank - left.rank);
 }
 
 // ---------------------------------------------------------------------------

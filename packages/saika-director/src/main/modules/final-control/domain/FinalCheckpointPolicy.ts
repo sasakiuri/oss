@@ -1,4 +1,4 @@
-import { buildRoundConfig, totalShotsBeforeStage } from '@/main/domain/roundConfig';
+import { assertParticipantCount, eliminationCheckpoints } from '@/main/domain/roundConfig';
 import type { CompetitionTypeDefinition } from '@/shared/competitionTypes';
 import type { FinalCheckpointAssessmentDto, FinalControlLaneSnapshotDto } from '@/shared/ipc/contracts';
 import type { FinalCountbackCriterion, FinalTieResolutionPolicy } from '@sasakiuri/saika-rules';
@@ -27,16 +27,9 @@ export class FinalCheckpointPolicy {
       );
     }
 
-    const explicitCheckpoints = definition.resultFormat.finalCheckpoints;
-    const config = buildRoundConfig(definition, input.participantCount);
-    const checkpoints = explicitCheckpoints
-      ? explicitCheckpoints.map((checkpoint) => ({
-          seriesIndex: -1,
-          rank: checkpoint.rank,
-          afterShot: checkpoint.afterMatchShot,
-          tieResolution: checkpoint.tieResolution,
-        }))
-      : derivedCheckpoints(config, definition.id);
+    assertParticipantCount(definition, input.participantCount);
+    const checkpoints = eliminationCheckpoints(definition, input.participantCount);
+    if (!checkpoints) throw new Error(`${definition.id} has no elimination checkpoints`);
     const next = checkpoints.find((checkpoint) => !input.completedRanks.has(checkpoint.rank));
     const active = input.lanes.filter((lane) => !lane.finished);
     const activeLaneIds = active.map((lane) => lane.laneId);
@@ -218,21 +211,6 @@ function countbackVector(
     }
   }
   return vector;
-}
-
-function derivedCheckpoints(config: ReturnType<typeof buildRoundConfig>, definitionId: string) {
-  const eliminationStageIndex = config.eliminationStageIndex;
-  if (eliminationStageIndex === undefined) throw new Error(`${definitionId} has no elimination checkpoints`);
-  const eliminationStage = config.stages[eliminationStageIndex]!;
-  const shotsBefore = totalShotsBeforeStage(config, eliminationStageIndex);
-  return Object.entries(config.eliminationSchedule)
-    .map(([seriesIndexText, rank]) => {
-      const seriesIndex = Number(seriesIndexText);
-      const afterShot =
-        shotsBefore + eliminationStage.series.slice(0, seriesIndex + 1).reduce((sum, series) => sum + series.shots, 0);
-      return { seriesIndex, rank, afterShot, tieResolution: undefined };
-    })
-    .sort((left, right) => left.afterShot - right.afterShot || right.rank - left.rank);
 }
 
 function inconsistent(
