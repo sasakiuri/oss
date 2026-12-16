@@ -1,3 +1,4 @@
+import { frozenRecord } from '@/main/domain/frozenRecord';
 import type { FinalRecoveryAllowanceSubject } from './FinalRecoveryAuthorizationPolicy';
 import { optionalNonNegativeInteger, optionalText, requiredText, validDate } from '@/main/domain/guards';
 import { FINAL_RECOVERY_LIFECYCLE } from '@/shared/finalRecoveryLifecycle';
@@ -20,45 +21,44 @@ export type FinalRecoveryRemedy = (typeof FINAL_RECOVERY_REMEDIES)[number];
 export type FinalRecoveryStatus =
   'OPEN' | 'STOPPED' | 'RULING_RECORDED' | 'RECOVERY_AUTHORIZED' | 'RESUMED' | 'COMPLETED' | 'VOID';
 
-export class FinalRecoveryCase {
-  private constructor(
-    readonly id: string,
-    readonly competitionId: string,
-    readonly eventId: string | null,
-    readonly finalRunId: string | null,
-    readonly scriptStepId: string | null,
-    readonly scriptStepSnapshot: string | null,
-    readonly procedureProfile: FinalRecoveryProcedureProfile,
-    readonly incidentType: FinalRecoveryIncidentType,
-    readonly phase: FinalRecoveryPhase,
-    readonly affectedLaneIds: readonly string[],
-    readonly summary: string,
-    readonly openedBy: string,
-    readonly occurredAt: Date,
-    readonly createdAt: Date,
-    readonly allowanceSubject: FinalRecoveryAllowanceSubject | null,
-  ) {
-    Object.freeze(this.affectedLaneIds);
-    Object.freeze(this);
+/** The recorded facts of a Final recovery case. */
+interface FinalRecoveryCaseFields {
+  readonly id: string;
+  readonly competitionId: string;
+  readonly eventId: string | null;
+  readonly finalRunId: string | null;
+  readonly scriptStepId: string | null;
+  readonly scriptStepSnapshot: string | null;
+  readonly procedureProfile: FinalRecoveryProcedureProfile;
+  readonly incidentType: FinalRecoveryIncidentType;
+  readonly phase: FinalRecoveryPhase;
+  readonly affectedLaneIds: readonly string[];
+  readonly summary: string;
+  readonly openedBy: string;
+  readonly occurredAt: Date;
+  readonly createdAt: Date;
+  readonly allowanceSubject: FinalRecoveryAllowanceSubject | null;
+}
+
+/** The facts a new case records; `create` fills the optional ones with null or the current time. */
+type CreateFinalRecoveryCaseProps = Omit<FinalRecoveryCaseFields, OptionalCaseField> &
+  Partial<Pick<FinalRecoveryCaseFields, OptionalCaseField>>;
+type OptionalCaseField =
+  | 'id'
+  | 'eventId'
+  | 'finalRunId'
+  | 'scriptStepId'
+  | 'scriptStepSnapshot'
+  | 'occurredAt'
+  | 'createdAt'
+  | 'allowanceSubject';
+
+export class FinalRecoveryCase extends frozenRecord<FinalRecoveryCaseFields>() {
+  private constructor(fields: FinalRecoveryCaseFields) {
+    super({ ...fields, affectedLaneIds: Object.freeze(fields.affectedLaneIds) });
   }
 
-  static create(props: {
-    id?: string;
-    competitionId: string;
-    eventId?: string | null;
-    finalRunId?: string | null;
-    scriptStepId?: string | null;
-    scriptStepSnapshot?: string | null;
-    procedureProfile: FinalRecoveryProcedureProfile;
-    incidentType: FinalRecoveryIncidentType;
-    phase: FinalRecoveryPhase;
-    affectedLaneIds: readonly string[];
-    summary: string;
-    openedBy: string;
-    occurredAt?: Date;
-    createdAt?: Date;
-    allowanceSubject?: FinalRecoveryAllowanceSubject | null;
-  }): FinalRecoveryCase {
+  static create(props: CreateFinalRecoveryCaseProps): FinalRecoveryCase {
     if (!FINAL_RECOVERY_PROCEDURE_PROFILES.includes(props.procedureProfile)) {
       throw new Error('Final recovery procedure profile is invalid');
     }
@@ -67,28 +67,26 @@ export class FinalRecoveryCase {
     if (!FINAL_RECOVERY_PHASES.includes(props.phase)) throw new Error('Final recovery phase is invalid');
     const laneIds = props.affectedLaneIds.map((value) => requiredText(value, 'affectedLaneId'));
     if (new Set(laneIds).size !== laneIds.length) throw new Error('Affected Lane IDs must be unique');
-    return new FinalRecoveryCase(
-      props.id ?? crypto.randomUUID(),
-      requiredText(props.competitionId, 'competitionId'),
-      optionalText(props.eventId),
-      optionalText(props.finalRunId),
-      optionalText(props.scriptStepId),
-      optionalText(props.scriptStepSnapshot),
-      props.procedureProfile,
-      props.incidentType,
-      props.phase,
-      [...laneIds],
-      requiredText(props.summary, 'summary'),
-      requiredText(props.openedBy, 'openedBy'),
-      validDate(props.occurredAt ?? new Date(), 'occurredAt'),
-      validDate(props.createdAt ?? new Date(), 'createdAt'),
-      normalizeSubject(props.allowanceSubject),
-    );
+    return new FinalRecoveryCase({
+      id: props.id ?? crypto.randomUUID(),
+      competitionId: requiredText(props.competitionId, 'competitionId'),
+      eventId: optionalText(props.eventId),
+      finalRunId: optionalText(props.finalRunId),
+      scriptStepId: optionalText(props.scriptStepId),
+      scriptStepSnapshot: optionalText(props.scriptStepSnapshot),
+      procedureProfile: props.procedureProfile,
+      incidentType: props.incidentType,
+      phase: props.phase,
+      affectedLaneIds: [...laneIds],
+      summary: requiredText(props.summary, 'summary'),
+      openedBy: requiredText(props.openedBy, 'openedBy'),
+      occurredAt: validDate(props.occurredAt ?? new Date(), 'occurredAt'),
+      createdAt: validDate(props.createdAt ?? new Date(), 'createdAt'),
+      allowanceSubject: normalizeSubject(props.allowanceSubject),
+    });
   }
 
-  static reconstruct(
-    props: Parameters<typeof FinalRecoveryCase.create>[0] & { id: string; createdAt: Date },
-  ): FinalRecoveryCase {
+  static reconstruct(props: CreateFinalRecoveryCaseProps & { id: string; createdAt: Date }): FinalRecoveryCase {
     return FinalRecoveryCase.create(props);
   }
 }

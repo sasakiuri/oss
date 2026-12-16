@@ -1,3 +1,4 @@
+import { frozenRecord } from '@/main/domain/frozenRecord';
 import { lifecycleStatus } from '@/shared/procedureLifecycle';
 import { QUALIFICATION_MALFUNCTION_LIFECYCLE } from '@/shared/qualificationMalfunctionLifecycle';
 import { deepFreeze } from '@/main/domain/freeze';
@@ -41,80 +42,68 @@ export type QualificationMalfunctionStatus =
   | 'COMPLETED'
   | 'VOID';
 
-export class QualificationMalfunctionCase {
-  private constructor(
-    readonly id: string,
-    readonly competitionId: string,
-    readonly eventId: string,
-    readonly competitionTypeId: string,
-    readonly rulePackIdentity: RulePackIdentity | null,
-    readonly policySnapshot: QualificationMalfunctionCapability,
-    readonly participantId: string,
-    readonly participantNameSnapshot: string,
-    readonly startNumberSnapshot: string | null,
-    readonly laneId: string,
-    readonly laneChannelSnapshot: number,
-    readonly relayNumberSnapshot: number,
-    readonly reportSource: QualificationMalfunctionReportSource,
-    readonly sourceSignalId: string | null,
-    readonly claimMode: QualificationMalfunctionClaimMode,
-    readonly phase: 'SIGHTING' | 'MATCH',
-    readonly stageId: string | null,
-    readonly stageIndex: number,
-    readonly seriesIndex: number,
-    readonly seriesShotLimit: number | null,
-    readonly recordedShots: number,
-    readonly timedTargetProgramId: string | null,
-    readonly exposureIndex: number | null,
-    readonly laneSessionId: string | null,
-    readonly laneSnapshotCapturedAt: Date | null,
-    readonly exceptionalMatchPart: 1 | 2 | null,
-    readonly existingClaimsInScope: number,
-    readonly existingClaimsInPart: number | null,
-    readonly claimAssessment: QualificationMalfunctionClaimAssessment,
-    readonly summary: string,
-    readonly openedBy: string,
-    readonly occurredAt: Date,
-    readonly createdAt: Date,
-  ) {
-    Object.freeze(this);
+/** The recorded facts of a Qualification malfunction case. */
+interface QualificationMalfunctionCaseFields {
+  readonly id: string;
+  readonly competitionId: string;
+  readonly eventId: string;
+  readonly competitionTypeId: string;
+  readonly rulePackIdentity: RulePackIdentity | null;
+  readonly policySnapshot: QualificationMalfunctionCapability;
+  readonly participantId: string;
+  readonly participantNameSnapshot: string;
+  readonly startNumberSnapshot: string | null;
+  readonly laneId: string;
+  readonly laneChannelSnapshot: number;
+  readonly relayNumberSnapshot: number;
+  readonly reportSource: QualificationMalfunctionReportSource;
+  readonly sourceSignalId: string | null;
+  readonly claimMode: QualificationMalfunctionClaimMode;
+  readonly phase: 'SIGHTING' | 'MATCH';
+  readonly stageId: string | null;
+  readonly stageIndex: number;
+  readonly seriesIndex: number;
+  readonly seriesShotLimit: number | null;
+  readonly recordedShots: number;
+  readonly timedTargetProgramId: string | null;
+  readonly exposureIndex: number | null;
+  readonly laneSessionId: string | null;
+  readonly laneSnapshotCapturedAt: Date | null;
+  readonly exceptionalMatchPart: 1 | 2 | null;
+  readonly existingClaimsInScope: number;
+  readonly existingClaimsInPart: number | null;
+  readonly claimAssessment: QualificationMalfunctionClaimAssessment;
+  readonly summary: string;
+  readonly openedBy: string;
+  readonly occurredAt: Date;
+  readonly createdAt: Date;
+}
+
+/** The facts a new case records; `create` fills the optional ones with null or the current time. */
+type CreateQualificationMalfunctionCaseProps = Omit<QualificationMalfunctionCaseFields, OptionalCaseField> &
+  Partial<Pick<QualificationMalfunctionCaseFields, OptionalCaseField>>;
+type OptionalCaseField =
+  | 'id'
+  | 'rulePackIdentity'
+  | 'startNumberSnapshot'
+  | 'sourceSignalId'
+  | 'stageId'
+  | 'seriesShotLimit'
+  | 'timedTargetProgramId'
+  | 'exposureIndex'
+  | 'laneSessionId'
+  | 'laneSnapshotCapturedAt'
+  | 'exceptionalMatchPart'
+  | 'existingClaimsInPart'
+  | 'occurredAt'
+  | 'createdAt';
+
+export class QualificationMalfunctionCase extends frozenRecord<QualificationMalfunctionCaseFields>() {
+  private constructor(fields: QualificationMalfunctionCaseFields) {
+    super(fields);
   }
 
-  static create(props: {
-    id?: string;
-    competitionId: string;
-    eventId: string;
-    competitionTypeId: string;
-    rulePackIdentity?: RulePackIdentity | null;
-    policySnapshot: QualificationMalfunctionCapability;
-    participantId: string;
-    participantNameSnapshot: string;
-    startNumberSnapshot?: string | null;
-    laneId: string;
-    laneChannelSnapshot: number;
-    relayNumberSnapshot: number;
-    reportSource: QualificationMalfunctionReportSource;
-    sourceSignalId?: string | null;
-    claimMode: QualificationMalfunctionClaimMode;
-    phase: 'SIGHTING' | 'MATCH';
-    stageId?: string | null;
-    stageIndex: number;
-    seriesIndex: number;
-    seriesShotLimit?: number | null;
-    recordedShots: number;
-    timedTargetProgramId?: string | null;
-    exposureIndex?: number | null;
-    laneSessionId?: string | null;
-    laneSnapshotCapturedAt?: Date | null;
-    exceptionalMatchPart?: 1 | 2 | null;
-    existingClaimsInScope: number;
-    existingClaimsInPart?: number | null;
-    claimAssessment: QualificationMalfunctionClaimAssessment;
-    summary: string;
-    openedBy: string;
-    occurredAt?: Date;
-    createdAt?: Date;
-  }): QualificationMalfunctionCase {
+  static create(props: CreateQualificationMalfunctionCaseProps): QualificationMalfunctionCase {
     if (!QUALIFICATION_MALFUNCTION_REPORT_SOURCES.includes(props.reportSource)) {
       throw new Error('Qualification malfunction report source is invalid');
     }
@@ -150,45 +139,47 @@ export class QualificationMalfunctionCase {
       throw new Error('A Lane signal case requires one source signal; a manual case must not carry one');
     }
 
-    return new QualificationMalfunctionCase(
-      props.id ?? crypto.randomUUID(),
-      requiredText(props.competitionId, 'competitionId'),
-      requiredText(props.eventId, 'eventId'),
-      requiredText(props.competitionTypeId, 'competitionTypeId'),
-      copyRulePackIdentity(props.rulePackIdentity ?? null),
-      immutableCopy(props.policySnapshot),
-      requiredText(props.participantId, 'participantId'),
-      requiredText(props.participantNameSnapshot, 'participantNameSnapshot'),
-      optionalText(props.startNumberSnapshot),
-      requiredText(props.laneId, 'laneId'),
-      positiveInteger(props.laneChannelSnapshot, 'laneChannelSnapshot'),
-      positiveInteger(props.relayNumberSnapshot, 'relayNumberSnapshot'),
-      props.reportSource,
+    return new QualificationMalfunctionCase({
+      id: props.id ?? crypto.randomUUID(),
+      competitionId: requiredText(props.competitionId, 'competitionId'),
+      eventId: requiredText(props.eventId, 'eventId'),
+      competitionTypeId: requiredText(props.competitionTypeId, 'competitionTypeId'),
+      rulePackIdentity: copyRulePackIdentity(props.rulePackIdentity ?? null),
+      policySnapshot: immutableCopy(props.policySnapshot),
+      participantId: requiredText(props.participantId, 'participantId'),
+      participantNameSnapshot: requiredText(props.participantNameSnapshot, 'participantNameSnapshot'),
+      startNumberSnapshot: optionalText(props.startNumberSnapshot),
+      laneId: requiredText(props.laneId, 'laneId'),
+      laneChannelSnapshot: positiveInteger(props.laneChannelSnapshot, 'laneChannelSnapshot'),
+      relayNumberSnapshot: positiveInteger(props.relayNumberSnapshot, 'relayNumberSnapshot'),
+      reportSource: props.reportSource,
       sourceSignalId,
-      props.claimMode,
-      props.phase,
-      optionalText(props.stageId),
-      nonNegativeInteger(props.stageIndex, 'stageIndex'),
-      nonNegativeInteger(props.seriesIndex, 'seriesIndex'),
+      claimMode: props.claimMode,
+      phase: props.phase,
+      stageId: optionalText(props.stageId),
+      stageIndex: nonNegativeInteger(props.stageIndex, 'stageIndex'),
+      seriesIndex: nonNegativeInteger(props.seriesIndex, 'seriesIndex'),
       seriesShotLimit,
       recordedShots,
       timedTargetProgramId,
       exposureIndex,
-      optionalText(props.laneSessionId),
-      props.laneSnapshotCapturedAt ? validDate(props.laneSnapshotCapturedAt, 'laneSnapshotCapturedAt') : null,
+      laneSessionId: optionalText(props.laneSessionId),
+      laneSnapshotCapturedAt: props.laneSnapshotCapturedAt
+        ? validDate(props.laneSnapshotCapturedAt, 'laneSnapshotCapturedAt')
+        : null,
       exceptionalMatchPart,
-      nonNegativeInteger(props.existingClaimsInScope, 'existingClaimsInScope'),
+      existingClaimsInScope: nonNegativeInteger(props.existingClaimsInScope, 'existingClaimsInScope'),
       existingClaimsInPart,
-      immutableCopy(props.claimAssessment),
-      requiredText(props.summary, 'summary'),
-      requiredText(props.openedBy, 'openedBy'),
-      validDate(props.occurredAt ?? new Date(), 'occurredAt'),
-      validDate(props.createdAt ?? new Date(), 'createdAt'),
-    );
+      claimAssessment: immutableCopy(props.claimAssessment),
+      summary: requiredText(props.summary, 'summary'),
+      openedBy: requiredText(props.openedBy, 'openedBy'),
+      occurredAt: validDate(props.occurredAt ?? new Date(), 'occurredAt'),
+      createdAt: validDate(props.createdAt ?? new Date(), 'createdAt'),
+    });
   }
 
   static reconstruct(
-    props: Parameters<typeof QualificationMalfunctionCase.create>[0] & { id: string; createdAt: Date },
+    props: CreateQualificationMalfunctionCaseProps & { id: string; createdAt: Date },
   ): QualificationMalfunctionCase {
     return QualificationMalfunctionCase.create(props);
   }
