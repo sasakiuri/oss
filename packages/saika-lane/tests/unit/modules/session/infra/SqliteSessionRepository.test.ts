@@ -564,14 +564,14 @@ describe('SqliteSessionRepository', () => {
       db.prepare("UPDATE shots SET targetProfileId = 'UNKNOWN' WHERE shotNumber = 1").run();
       await expect(repository.findById('session-rows')).rejects.toMatchObject({
         code: 'REPOSITORY_ERROR',
-        cause: { message: 'Unknown persisted target scoring profile: UNKNOWN' },
+        cause: { message: 'Unknown target scoring profile: UNKNOWN' },
       });
       db.prepare(
         "UPDATE shots SET targetProfileId = NULL, scoringGaugeProfileId = 'UNKNOWN' WHERE shotNumber = 1",
       ).run();
       await expect(repository.findById('session-rows')).rejects.toMatchObject({
         code: 'REPOSITORY_ERROR',
-        cause: { message: 'Unknown persisted scoring gauge profile: UNKNOWN' },
+        cause: { message: 'Unknown scoring gauge profile: UNKNOWN' },
       });
     });
   });

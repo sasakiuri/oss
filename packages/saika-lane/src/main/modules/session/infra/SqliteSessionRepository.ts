@@ -10,12 +10,7 @@ import { SessionFactory } from '@/main/modules/session/domain/SessionFactory';
 import { Shot } from '@/main/modules/session/domain/Shot';
 import { parseShotCompetitionContext } from '@/main/modules/session/domain/ShotCompetitionContext';
 import { withRepositoryErrorHandling } from '@/main/shared-infra/errors/withRepositoryErrorHandling';
-import {
-  isScoringGaugeProfileId,
-  isTargetScoringProfileId,
-  type ScoringGaugeProfileId,
-  type TargetScoringProfileId,
-} from '@/shared/target';
+import { parseScoringGaugeProfileId, parseTargetScoringProfileId } from '@/shared/target';
 
 interface SessionRow {
   id: string;
@@ -343,8 +338,9 @@ export class SqliteSessionRepository implements ISessionRepository {
       calculatedScore: shot.calculatedScore !== null ? shot.calculatedScore : undefined,
       receivedAt: shot.receivedAt ?? undefined,
       sourceObservationId: shot.observationId ?? undefined,
-      targetProfileId: parseTargetProfileId(shot.targetProfileId),
-      scoringGaugeProfileId: parseScoringGaugeProfileId(shot.scoringGaugeProfileId),
+      targetProfileId: shot.targetProfileId === null ? undefined : parseTargetScoringProfileId(shot.targetProfileId),
+      scoringGaugeProfileId:
+        shot.scoringGaugeProfileId === null ? undefined : parseScoringGaugeProfileId(shot.scoringGaugeProfileId),
       competitionContext:
         shot.competitionContext === null ? undefined : parseShotCompetitionContext(JSON.parse(shot.competitionContext)),
     }));
@@ -380,16 +376,4 @@ export class SqliteSessionRepository implements ISessionRepository {
 
     return SessionFactory.fromStorageData(storageData);
   }
-}
-
-function parseTargetProfileId(value: string | null): TargetScoringProfileId | undefined {
-  if (value === null) return undefined;
-  if (!isTargetScoringProfileId(value)) throw new Error(`Unknown persisted target scoring profile: ${value}`);
-  return value;
-}
-
-function parseScoringGaugeProfileId(value: string | null): ScoringGaugeProfileId | undefined {
-  if (value === null) return undefined;
-  if (!isScoringGaugeProfileId(value)) throw new Error(`Unknown persisted scoring gauge profile: ${value}`);
-  return value;
 }

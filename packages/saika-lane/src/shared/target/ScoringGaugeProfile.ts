@@ -17,6 +17,12 @@ export function isScoringGaugeProfileId(value: string): value is ScoringGaugePro
   return (SCORING_GAUGE_PROFILE_IDS as readonly string[]).includes(value);
 }
 
+/** The ID of a stored or received shot record; an unknown ID throws. */
+export function parseScoringGaugeProfileId(value: string): ScoringGaugeProfileId {
+  if (!isScoringGaugeProfileId(value)) throw new Error(`Unknown scoring gauge profile: ${value}`);
+  return value;
+}
+
 /** The ID when it names a known scoring gauge profile, otherwise undefined. */
 export function knownScoringGaugeProfileId(value: string | undefined): ScoringGaugeProfileId | undefined {
   return value && isScoringGaugeProfileId(value) ? value : undefined;
