@@ -10,11 +10,8 @@ import type { MqttSettings, MqttStatus } from '@/shared/ipc/contracts/mqtt.contr
 
 import type { LaneTier1CommandHandler } from './commands/LaneTier1CommandHandler';
 import type { HardwareStatePublisher } from './HardwareStatePublisher';
+import { isCompetitionTopic, type RetainedTopic } from './RetainedTopic';
 import type { RetainPublisher } from './RetainPublisher';
-
-interface RetainedStatePublisher {
-  publishCurrentState(): Promise<void>;
-}
 
 export interface MqttConnectionControllerDeps {
   mqttClient: IMqttClientService;
@@ -33,10 +30,11 @@ export interface MqttConnectionControllerDeps {
     | 'startHeartbeat'
     | 'stopHeartbeat'
   >;
-  /** Lane-owned safety state, published even before startup is READY. */
-  safetyStatePublisher: RetainedStatePublisher;
-  /** Retained states published in this order on connect once startup is READY. */
-  readyStatePublishers: readonly RetainedStatePublisher[];
+  /**
+   * Published in list order on connect: `lane` topics, then once startup is READY the `ready` topics and the
+   * competition topics that publish on connect.
+   */
+  retainedTopics: readonly RetainedTopic[];
   tier1Handler: Pick<LaneTier1CommandHandler, 'subscribe' | 'unsubscribe'>;
   retainPublisher: Pick<RetainPublisher, 'registerCallbacks' | 'republish'>;
 }
@@ -115,7 +113,8 @@ export class MqttConnectionController {
   }
 
   private async connectNow(input: { brokerUrl: string; laneAlias?: string; autoConnect: boolean }): Promise<void> {
-    const { mqttClient, settingsStore, hardwarePublisher, tier1Handler, retainPublisher, eventBus } = this.deps;
+    const { mqttClient, settingsStore, hardwarePublisher, retainedTopics, tier1Handler, retainPublisher, eventBus } =
+      this.deps;
     const logger = getLogger();
     const currentLaneId = settingsStore.getLaneId();
     const savedSettings = settingsStore.getMqttSettings();
@@ -147,9 +146,12 @@ export class MqttConnectionController {
       // Publish initial state; the retained republish below publishes it again.
       hardwarePublisher.resumePublishing();
       hardwarePublisher.publishState();
-      await this.deps.safetyStatePublisher.publishCurrentState();
+      for (const topic of retainedTopics) if (topic.scope === 'lane') await topic.publish();
       if (this.deps.isReady()) {
-        for (const publisher of this.deps.readyStatePublishers) await publisher.publishCurrentState();
+        for (const topic of retainedTopics) {
+          if (topic.scope === 'ready') await topic.publish();
+          else if (isCompetitionTopic(topic) && topic.publishOnConnect) await topic.publishOnConnect();
+        }
       }
       hardwarePublisher.startHeartbeat();
 

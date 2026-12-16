@@ -15,17 +15,10 @@ import { getLogger } from '@/main/shared-infra/logging/createLogger';
 import { errorMessage } from '@/shared/errors/errorMessage';
 import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 
-import type { EstComplaintSignalPublisher } from './EstComplaintSignalPublisher';
 import type { HardwareStatePublisher } from './HardwareStatePublisher';
-import type { LaneAssignmentPublisher } from './LaneAssignmentPublisher';
 import type { LaneCompetitionStatePublisher } from './LaneCompetitionStatePublisher';
-import type { LaneSafetyStatePublisher } from './LaneSafetyStatePublisher';
-import type { LaneScorePublisher } from './LaneScorePublisher';
-import type { QualificationMalfunctionSignalPublisher } from './QualificationMalfunctionSignalPublisher';
-import type { QualificationRecoveryStatePublisher } from './QualificationRecoveryStatePublisher';
-import type { RangeOfficerRequestPublisher } from './RangeOfficerRequestPublisher';
+import { isCompetitionTopic, type CompetitionRetainedTopic, type RetainedTopic } from './RetainedTopic';
 import { toCompetitionShotPayload } from './ShotMqttPayloadMapper';
-import type { TimedTargetStatePublisher } from './TimedTargetStatePublisher';
 
 export interface RetainPublisherDeps {
   mqttClient: IMqttClientService;
@@ -33,16 +26,11 @@ export interface RetainPublisherDeps {
   competitionRepository: ICompetitionRepository;
   sessionRepository: ISessionRepository;
   hardwarePublisher: Pick<HardwareStatePublisher, 'publishState'>;
-  competitionStatePublisher: Pick<LaneCompetitionStatePublisher, 'publishCurrentState' | 'clear'>;
-  scorePublisher: Pick<LaneScorePublisher, 'publishCurrentScore' | 'clear'>;
-  assignmentPublisher: Pick<LaneAssignmentPublisher, 'publishCurrentAssignment' | 'clear'>;
+  /** Republished by scope: `lane`, then once READY `ready`, `competition` and `assignment`. */
+  retainedTopics: readonly RetainedTopic[];
+  /** Published again after the shot replay, which tells Director that the replay is complete. */
+  competitionStatePublisher: Pick<LaneCompetitionStatePublisher, 'publishCurrentState'>;
   laneAssignments: Pick<LaneAssignments, 'clearStored'>;
-  safetyStatePublisher: Pick<LaneSafetyStatePublisher, 'publishCurrentState'>;
-  rangeOfficerRequestPublisher: Pick<RangeOfficerRequestPublisher, 'publishCurrentState'>;
-  qualificationMalfunctionSignalPublisher: Pick<QualificationMalfunctionSignalPublisher, 'publishCurrentState'>;
-  estComplaintSignalPublisher: Pick<EstComplaintSignalPublisher, 'publishCurrentState'>;
-  timedTargetStatePublisher: Pick<TimedTargetStatePublisher, 'publishCurrentState' | 'clear'>;
-  qualificationRecoveryStatePublisher: Pick<QualificationRecoveryStatePublisher, 'publishCurrentState' | 'clear'>;
   /** Shots a dedicated workflow captured; like live publication, replay leaves them to that workflow's topic. */
   shotOwnedElsewhere: (shotId: string) => boolean;
   /** Competition-owned topics wait until Lane startup is READY. */
@@ -89,12 +77,10 @@ export class RetainPublisher {
     // 1. Re-publish hardware state
     this.deps.hardwarePublisher.publishState();
 
-    // Safety state is Lane-owned and must survive without competition membership.
-    await this.deps.safetyStatePublisher.publishCurrentState();
+    // Lane-owned topics; those of the `lane` scope, such as the safety state, survive without competition membership.
+    for (const topic of this.deps.retainedTopics) if (topic.scope === 'lane') await topic.publish();
     if (!this.deps.canPublishCompetition()) return;
-    await this.deps.rangeOfficerRequestPublisher.publishCurrentState();
-    await this.deps.qualificationMalfunctionSignalPublisher.publishCurrentState();
-    await this.deps.estComplaintSignalPublisher.publishCurrentState();
+    for (const topic of this.deps.retainedTopics) if (topic.scope === 'ready') await topic.publish();
 
     // 2. Re-publish competition-related Retain topics
     const competition = await this.deps.competitionRepository.findActive();
@@ -103,14 +89,9 @@ export class RetainPublisher {
       return;
     }
 
-    // 3. Re-publish LaneCompetitionState and LaneScore
-    await Promise.all([
-      this.deps.competitionStatePublisher.publishCurrentState(),
-      this.deps.scorePublisher.publishCurrentScore(),
-      this.deps.timedTargetStatePublisher.publishCurrentState(competition.id),
-      this.deps.qualificationRecoveryStatePublisher.publishCurrentState(competition.id),
-    ]);
-    await this.deps.assignmentPublisher.publishCurrentAssignment(competition.id);
+    // 3. Re-publish the competition topics together, then the assignment
+    await Promise.all(this.competitionTopics('competition').map((topic) => topic.publish(competition.id)));
+    for (const topic of this.competitionTopics('assignment')) await topic.publish(competition.id);
 
     // 4. Replay shot backlog recorded during disconnection (isReplay=true)
     if (this.disconnectedAt) {
@@ -131,13 +112,9 @@ export class RetainPublisher {
    */
   async clearCompetitionTopics(competitionId: string, laneId: string): Promise<void> {
     try {
-      await Promise.all([
-        this.deps.competitionStatePublisher.clear(competitionId, laneId),
-        this.deps.scorePublisher.clear(competitionId, laneId),
-        this.deps.assignmentPublisher.clear(competitionId, laneId),
-        this.deps.timedTargetStatePublisher.clear(competitionId, laneId),
-        this.deps.qualificationRecoveryStatePublisher.clear(competitionId, laneId),
-      ]);
+      await Promise.all(
+        this.deps.retainedTopics.filter(isCompetitionTopic).map((topic) => topic.clear(competitionId, laneId)),
+      );
     } finally {
       this.deps.laneAssignments.clearStored(competitionId);
     }
@@ -147,6 +124,10 @@ export class RetainPublisher {
     const competition = await this.deps.competitionRepository.findById(competitionId);
     if (!competition) throw new Error('Transferred competition not found');
     await this.replayBacklog(competition, new Date(0));
+  }
+
+  private competitionTopics(scope: CompetitionRetainedTopic['scope']): CompetitionRetainedTopic[] {
+    return this.deps.retainedTopics.filter(isCompetitionTopic).filter((topic) => topic.scope === scope);
   }
 
   /** Replays the competition's session shots since a time, placed in that competition. */

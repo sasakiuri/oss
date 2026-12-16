@@ -11,6 +11,7 @@ import { LaneAssignmentPublisher } from '@/main/modules/mqtt/application/LaneAss
 import { LaneCompetitionStatePublisher } from '@/main/modules/mqtt/application/LaneCompetitionStatePublisher';
 import { LaneScorePublisher } from '@/main/modules/mqtt/application/LaneScorePublisher';
 import { QualificationRecoveryStatePublisher } from '@/main/modules/mqtt/application/QualificationRecoveryStatePublisher';
+import type { RetainedTopic } from '@/main/modules/mqtt/application/RetainedTopic';
 import { RetainPublisher, type RetainPublisherDeps } from '@/main/modules/mqtt/application/RetainPublisher';
 import { TimedTargetStatePublisher } from '@/main/modules/mqtt/application/TimedTargetStatePublisher';
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
@@ -99,6 +100,62 @@ function createIdleStatePublisher(): { publishCurrentState: () => Promise<void>;
   return { publishCurrentState: vi.fn().mockResolvedValue(undefined), clear: vi.fn().mockResolvedValue(undefined) };
 }
 
+interface TopicPublishers {
+  competitionStatePublisher: Pick<LaneCompetitionStatePublisher, 'publishCurrentState' | 'clear'>;
+  scorePublisher: Pick<LaneScorePublisher, 'publishCurrentScore' | 'clear'>;
+  assignmentPublisher: Pick<LaneAssignmentPublisher, 'publishCurrentAssignment' | 'clear'>;
+  timedTargetStatePublisher: Pick<TimedTargetStatePublisher, 'publishCurrentState' | 'clear'>;
+  qualificationRecoveryStatePublisher: Pick<QualificationRecoveryStatePublisher, 'publishCurrentState' | 'clear'>;
+}
+
+/** The retained topics in the order mqtt.module lists them, with idle Lane-owned topics. */
+function retainedTopics(publishers: TopicPublishers): RetainedTopic[] {
+  const {
+    competitionStatePublisher,
+    scorePublisher,
+    assignmentPublisher,
+    timedTargetStatePublisher,
+    qualificationRecoveryStatePublisher,
+  } = publishers;
+  return [
+    { scope: 'lane', publish: createIdleStatePublisher().publishCurrentState },
+    { scope: 'ready', publish: createIdleStatePublisher().publishCurrentState },
+    { scope: 'ready', publish: createIdleStatePublisher().publishCurrentState },
+    { scope: 'ready', publish: createIdleStatePublisher().publishCurrentState },
+    {
+      scope: 'competition',
+      publish: () => competitionStatePublisher.publishCurrentState(),
+      clear: (competitionId, laneId) => competitionStatePublisher.clear(competitionId, laneId),
+    },
+    {
+      scope: 'competition',
+      publish: () => scorePublisher.publishCurrentScore(),
+      clear: (competitionId, laneId) => scorePublisher.clear(competitionId, laneId),
+    },
+    {
+      scope: 'assignment',
+      publish: (competitionId) => assignmentPublisher.publishCurrentAssignment(competitionId),
+      clear: (competitionId, laneId) => assignmentPublisher.clear(competitionId, laneId),
+    },
+    {
+      scope: 'competition',
+      publish: (competitionId) => timedTargetStatePublisher.publishCurrentState(competitionId),
+      publishOnConnect: () => timedTargetStatePublisher.publishCurrentState(),
+      clear: (competitionId, laneId) => timedTargetStatePublisher.clear(competitionId, laneId),
+    },
+    {
+      scope: 'competition',
+      publish: (competitionId) => qualificationRecoveryStatePublisher.publishCurrentState(competitionId),
+      publishOnConnect: () => qualificationRecoveryStatePublisher.publishCurrentState(),
+      clear: (competitionId, laneId) => qualificationRecoveryStatePublisher.clear(competitionId, laneId),
+    },
+  ];
+}
+
+type RetainPublisherOverrides = Partial<
+  TopicPublishers & Pick<RetainPublisherDeps, 'laneAssignments' | 'shotOwnedElsewhere'>
+>;
+
 describe('RetainPublisher', () => {
   let mqttClient: IMqttClientService & { _triggerConnect: () => void; _triggerDisconnect: () => void };
   let storage: ILocalStorage;
@@ -111,26 +168,28 @@ describe('RetainPublisher', () => {
   let laneAssignments: Pick<LaneAssignments, 'clearStored'>;
   let retainPublisher: RetainPublisher;
 
-  function createRetainPublisher(overrides: Partial<RetainPublisherDeps> = {}): RetainPublisher {
+  function createRetainPublisher(overrides: RetainPublisherOverrides = {}): RetainPublisher {
+    const deps = {
+      competitionStatePublisher,
+      scorePublisher,
+      assignmentPublisher,
+      laneAssignments,
+      timedTargetStatePublisher: createIdleStatePublisher(),
+      qualificationRecoveryStatePublisher: createIdleStatePublisher(),
+      shotOwnedElsewhere: (_shotId: string) => false,
+      ...overrides,
+    };
     return new RetainPublisher({
       mqttClient,
       storage,
       competitionRepository,
       sessionRepository,
       hardwarePublisher,
-      competitionStatePublisher,
-      scorePublisher,
-      assignmentPublisher,
-      laneAssignments,
-      safetyStatePublisher: createIdleStatePublisher(),
-      rangeOfficerRequestPublisher: createIdleStatePublisher(),
-      qualificationMalfunctionSignalPublisher: createIdleStatePublisher(),
-      estComplaintSignalPublisher: createIdleStatePublisher(),
-      timedTargetStatePublisher: createIdleStatePublisher(),
-      qualificationRecoveryStatePublisher: createIdleStatePublisher(),
-      shotOwnedElsewhere: () => false,
+      retainedTopics: retainedTopics(deps),
+      competitionStatePublisher: deps.competitionStatePublisher,
+      laneAssignments: deps.laneAssignments,
+      shotOwnedElsewhere: deps.shotOwnedElsewhere,
       canPublishCompetition: () => true,
-      ...overrides,
     });
   }
 
@@ -414,6 +473,61 @@ describe('RetainPublisher', () => {
     await retainPublisher.republish();
 
     expect((retainPublisher as unknown as { disconnectedAt: Date | null }).disconnectedAt).toBeNull();
+  });
+
+  it('republishes the retained topics by scope and clears only the competition topics, in list order', async () => {
+    const calls: string[] = [];
+    const record = (name: string) =>
+      vi.fn(async (...args: unknown[]) => {
+        calls.push([name, ...args].join(' '));
+      });
+    let ready = false;
+    const publisher = new RetainPublisher({
+      mqttClient,
+      storage,
+      competitionRepository,
+      sessionRepository,
+      hardwarePublisher,
+      retainedTopics: [
+        { scope: 'competition', publish: record('state'), clear: record('clear state') },
+        { scope: 'ready', publish: record('signal') },
+        { scope: 'assignment', publish: record('assignment'), clear: record('clear assignment') },
+        { scope: 'lane', publish: record('safety') },
+        {
+          scope: 'competition',
+          publish: record('timed target'),
+          publishOnConnect: record('latest timed target'),
+          clear: record('clear timed target'),
+        },
+      ],
+      competitionStatePublisher: { publishCurrentState: record('replay complete') },
+      laneAssignments,
+      shotOwnedElsewhere: () => false,
+      canPublishCompetition: () => ready,
+    });
+
+    await publisher.republish();
+    expect(calls).toEqual(['safety']);
+
+    calls.length = 0;
+    ready = true;
+    await publisher.republish();
+    expect(calls).toEqual([
+      'safety',
+      'signal',
+      'state comp-uuid',
+      'timed target comp-uuid',
+      'assignment comp-uuid',
+      'replay complete',
+    ]);
+
+    calls.length = 0;
+    await publisher.clearCompetitionTopics('competition-id', 'lane-id');
+    expect(calls).toEqual([
+      'clear state competition-id lane-id',
+      'clear assignment competition-id lane-id',
+      'clear timed target competition-id lane-id',
+    ]);
   });
 
   it('clears all lane-owned retained topics when leaving', async () => {
