@@ -1,13 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Megaphone, Music, RefreshCw } from 'lucide-react';
 
-import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
-import { productionOperationsService } from '@/renderer/services';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
-import type { ProductionOperationAssessmentDto, RecordProductionOperationPayload } from '@/shared/ipc/contracts';
+import type { RecordProductionOperationPayload } from '@/shared/ipc/contracts';
 import { Button } from '../shared/common/Button';
 import { mutedLabelClass, smallBlockInputClass } from '@/renderer/presentation/features/shared/common/formClasses';
 import { InlineError } from '../shared/common/InlineError';
+import { useProductionOperations } from './useProductionOperations';
 
 interface ProductionOperationsPanelProps {
   competitionId: string;
@@ -17,36 +15,12 @@ interface ProductionOperationsPanelProps {
 }
 
 export function ProductionOperationsPanel(props: ProductionOperationsPanelProps) {
-  const [assessment, setAssessment] = useState<ProductionOperationAssessmentDto | null>(null);
   const [officialName, setOfficialName] = useState('');
   const [statement, setStatement] = useState('External sound and production system checked');
-  const { busy, error, setError, run } = useAsyncAction();
+  const { assessment, busy, error, load, record: recordOperation } = useProductionOperations(props);
 
-  const load = useCallback(async () => {
-    setError(null);
-    try {
-      setAssessment(unwrap(await productionOperationsService.assess(props)));
-    } catch (caught) {
-      setError(errorMessage(caught));
-    }
-  }, [props.competitionId, props.competitionTypeId, props.phase, props.roundName]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  const record = async (action: RecordProductionOperationPayload['action']) => {
-    await run(async () => {
-      const response = await productionOperationsService.record({
-        ...props,
-        action,
-        officialName: officialName.trim(),
-        statement: statement.trim(),
-      });
-      unwrap(response);
-      await load();
-    });
-  };
+  const record = (action: RecordProductionOperationPayload['action']) =>
+    recordOperation(action, { officialName, statement });
 
   const enabled = Boolean(officialName.trim() && statement.trim() && !busy);
   return (
