@@ -132,8 +132,10 @@ forwarding, command and query buses, and error codes stay in each application.
 
 Lane and Director list their procedure contracts in `laneBridgeContracts` and
 `directorBridgeContracts`, keyed by `window.electronAPI` namespace. The preload
-bridge and the `ElectronAPI` type are derived from that map; Lane's session
-contract alone is split into `commands` and `queries`. Director's operator
+bridge and the `ElectronAPI` type are derived from that map. Lane's
+`shotInjectionContract`, which records a shot without a target for E2E tests,
+is outside the map: main registers it and the preload exposes it only when the
+application is not packaged. Director's operator
 access table holds the access rule of every procedure: one entry per contract
 namespace with its permission, and by procedure name the operations that need
 another permission, the reads that need sign-in and the commands open while
@@ -178,7 +180,13 @@ service: a view's IPC sits in a hook beside it (`useX.ts` next to `X.tsx`) or in
 a shared hook or store, and `no-renderer-view-to-services` checks this by path.
 A hook that loads a value when its view mounts uses `useLoadedValue`, which keeps
 only the newest load's reply or failure and drops a reply that arrives after a
-newer load or after unmount.
+newer load or after unmount. State that main pushes follows `subscribeThenQuery`:
+subscribe to the event, then query, and let an event win over an older reply.
+Event and startup changes go through named store actions. Saved user
+preferences (lane number, volume, competition type) live in their own store, so
+competition and session resets never touch them. The progress policy decides
+the Preparation, Match and Next Stage buttons and what a click or Numpad 1, 2 or
+3 does from one place (`localProgressButtons`, `localProgressCommand`).
 
 Main sends a window `operatorSessionChanged` when its operator signs in or out,
 the session expires or ends with an account change, or the sign-in requirement
