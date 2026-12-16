@@ -9,7 +9,7 @@ export const squaddingModule = defineModule({
     'database',
     'ipcRouter',
     'competitionTypeRegistry',
-    'eventSummaryReader',
+    'championshipRecordReader',
     'participantRepository',
     'firingPointAssignmentRepository',
   ],
@@ -17,14 +17,14 @@ export const squaddingModule = defineModule({
     database,
     ipcRouter,
     competitionTypeRegistry,
-    eventSummaryReader,
+    championshipRecordReader,
     participantRepository,
     firingPointAssignmentRepository,
   }) {
     const service = new SquaddingService(
       new SqliteSquaddingRepository(database),
       {
-        events: eventSummaryReader,
+        events: championshipRecordReader,
         participants: participantRepository,
         assignments: firingPointAssignmentRepository,
       },
