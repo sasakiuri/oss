@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 import type { InferHandlers } from '@sasakiuri/saika-ipc';
 
-import type { ModuleDefinition } from '@/main/composition/ModuleDefinition';
 import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
 import { Mode } from '@/main/modules/session/domain/Mode';
+import { defineModule } from '@/main/shared-infra/module/ModuleDefinition';
 import { sessionContract } from '@/shared/ipc/contracts';
 
 import { createGetSessionScoreHandler } from './application/handlers/GetSessionScoreHandler';
@@ -23,18 +23,7 @@ import { CsvScoreDiscrepancyLogger } from './infra/CsvScoreDiscrepancyLogger';
 import { ScoreCalculationServiceImpl } from './infra/ScoreCalculationServiceImpl';
 import { ShotLogService } from './infra/ShotLogService';
 
-type SessionDeps =
-  | 'commandBus'
-  | 'queryBus'
-  | 'eventBus'
-  | 'sessionRepository'
-  | 'competitionRepository'
-  | 'applyShotProgress'
-  | 'ipcRouter'
-  | 'userDataPath'
-  | 'shotObservationRepository';
-
-export const sessionModule: ModuleDefinition<SessionDeps> = {
+export const sessionModule = defineModule({
   name: 'session',
   deps: [
     'commandBus',
@@ -46,7 +35,7 @@ export const sessionModule: ModuleDefinition<SessionDeps> = {
     'ipcRouter',
     'userDataPath',
     'shotObservationRepository',
-  ] as const,
+  ],
   register({
     commandBus,
     queryBus,
@@ -129,4 +118,4 @@ export const sessionModule: ModuleDefinition<SessionDeps> = {
 
     ipcRouter.register(sessionContract, sessionHandlers);
   },
-};
+});

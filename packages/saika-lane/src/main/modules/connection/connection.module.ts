@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-import type { ModuleDefinition } from '@/main/composition/ModuleDefinition';
 import { TargetConnectionSupport } from '@/main/modules/target/domain/TargetConnectionSupport';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
+import { defineModule } from '@/main/shared-infra/module/ModuleDefinition';
 import { errorMessage } from '@/shared/errors/errorMessage';
 import { connectionContract, eventsContract } from '@/shared/ipc/contracts';
 
@@ -13,25 +13,7 @@ import { UnexpectedDisconnectRecorder } from './application/UnexpectedDisconnect
 import { createConnectionIpcHandlers } from './infra/ConnectionIpcHandlers';
 import { createShotIngestionHandler } from './infra/ShotIngestionHandler';
 
-type ConnectionDeps =
-  | 'adapterRegistry'
-  | 'commandBus'
-  | 'shotObservationRepository'
-  | 'startup'
-  | 'sessionContextCache'
-  | 'eventBus'
-  | 'connectionRepository'
-  | 'sessionRepository'
-  | 'competitionRepository'
-  | 'competitionInterruptionControl'
-  | 'competitionShootOffControl'
-  | 'timedTargetControl'
-  | 'safetyStopControl'
-  | 'usbManager'
-  | 'ipcRouter'
-  | 'mainWindow';
-
-export const connectionModule: ModuleDefinition<ConnectionDeps> = {
+export const connectionModule = defineModule({
   name: 'connection',
   deps: [
     'adapterRegistry',
@@ -50,7 +32,7 @@ export const connectionModule: ModuleDefinition<ConnectionDeps> = {
     'usbManager',
     'ipcRouter',
     'mainWindow',
-  ] as const,
+  ],
   register({
     adapterRegistry,
     commandBus,
@@ -170,4 +152,4 @@ export const connectionModule: ModuleDefinition<ConnectionDeps> = {
 
     modeSync.subscribe(eventBus);
   },
-};
+});

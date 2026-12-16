@@ -11,8 +11,8 @@ import {
   type VistaServer,
 } from '@sasakiuri/saika-protocol/vista-node';
 
-import type { ModuleDefinition } from '@/main/composition/ModuleDefinition';
 import { laneClockEpoch } from '@/main/shared-infra/clockEpoch';
+import { defineModule } from '@/main/shared-infra/module/ModuleDefinition';
 import { errorMessage } from '@/shared/errors/errorMessage';
 import { vistaContract } from '@/shared/ipc/contracts/vista.contract';
 
@@ -21,22 +21,7 @@ import { readVistaLaneAlias } from './application/readVistaLaneAlias';
 import { LaneVistaShootOffSeriesReader } from './infra/LaneVistaShootOffSeriesReader';
 import { LaneVistaSource } from './infra/LaneVistaSource';
 
-type Deps =
-  | 'database'
-  | 'userDataPath'
-  | 'storage'
-  | 'laneIdentity'
-  | 'competitionRepository'
-  | 'competitionCatalog'
-  | 'sessionRepository'
-  | 'timerService'
-  | 'competitionInterruptionControl'
-  | 'competitionShootOffControl'
-  | 'ipcRouter'
-  | 'eventBus'
-  | 'mainWindow';
-
-export const vistaModule: ModuleDefinition<Deps> = {
+export const vistaModule = defineModule({
   name: 'vista',
   deps: [
     'database',
@@ -197,4 +182,4 @@ export const vistaModule: ModuleDefinition<Deps> = {
       void host?.close();
     });
   },
-};
+});

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-/** Each module receives only the services declared in its deps array. */
+/** The services composition builds once; each module receives only the entries it lists in its deps. */
 
 import type Database from 'better-sqlite3';
 import type { BrowserWindow } from 'electron';
@@ -99,11 +99,4 @@ export interface ServiceRegistry {
   timingProfileService: TimingProfileService;
   mainWindow: BrowserWindow;
   userDataPath: string;
-}
-
-/** Module definition — declares deps, receives only those deps */
-export interface ModuleDefinition<TDeps extends keyof ServiceRegistry = keyof ServiceRegistry> {
-  readonly name: string;
-  readonly deps: readonly TDeps[];
-  register(ctx: Pick<ServiceRegistry, TDeps>): void;
 }
