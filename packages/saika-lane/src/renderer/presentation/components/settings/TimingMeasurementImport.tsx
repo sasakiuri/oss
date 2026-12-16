@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { InlineError } from '@/renderer/presentation/components/common/InlineError';
 import { useBusyAction } from '@/renderer/presentation/hooks/useBusyAction';
+import { readBoundedUtf8File } from '@/renderer/presentation/utils/readBoundedUtf8File';
 import { timedTargetService } from '@/renderer/services/timedTargetService';
 import {
   MAX_TIMING_MEASUREMENT_BYTES,
@@ -70,9 +71,11 @@ export function TimingMeasurementImport({
             event.target.value = '';
             if (!file) return;
             void act(async () => {
-              if (file.size > MAX_TIMING_MEASUREMENT_BYTES)
-                throw new Error('Measurement files must not exceed 256 KiB');
-              const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await file.arrayBuffer());
+              const text = await readBoundedUtf8File(
+                file,
+                MAX_TIMING_MEASUREMENT_BYTES,
+                'Measurement files must not exceed 256 KiB',
+              );
               setSourceName(file.name);
               setContent(text);
             });
