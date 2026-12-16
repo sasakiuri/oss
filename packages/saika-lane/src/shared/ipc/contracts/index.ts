@@ -4,7 +4,7 @@
  * listed here only while something imports it through this file. The renderer imports only types from here and
  * runtime values from their contract file (dependency-cruiser no-renderer-runtime-to-contract-barrel).
  */
-export { SHOT_INJECTION_ENV, sessionContract, shotInjectionContract } from './session.contract';
+export { SHOT_INJECTION_ARGUMENT, sessionContract, shotInjectionContract } from './session.contract';
 export type {
   Discipline,
   SessionMode,

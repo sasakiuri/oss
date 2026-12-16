@@ -20,7 +20,7 @@ vi.mock('electron', () => ({
 
 import { buildPreloadAPI } from '@/preload/buildPreloadAPI';
 import '@/preload/preload';
-import { SHOT_INJECTION_ENV, eventsContract } from '@/shared/ipc/contracts';
+import { SHOT_INJECTION_ARGUMENT, eventsContract } from '@/shared/ipc/contracts';
 
 const PROBE = { probe: true };
 
@@ -201,20 +201,18 @@ describe('exposed preload API', () => {
 });
 
 describe('shot injection', () => {
-  it('is exposed only when main marked an unpackaged build', () => {
+  it('is exposed only when main added its argument to the window', () => {
     expect(api.shotInjection).toBeUndefined();
-    const previous = process.env[SHOT_INJECTION_ENV];
+    const argv = process.argv;
     try {
-      process.env[SHOT_INJECTION_ENV] = '0';
-      expect(buildPreloadAPI().shotInjection).toBeUndefined();
-      process.env[SHOT_INJECTION_ENV] = '1';
+      process.argv = [...argv, SHOT_INJECTION_ARGUMENT];
       const unpackaged = buildPreloadAPI();
       electron.invoke.mockClear();
       void unpackaged.shotInjection?.recordShot(PROBE as never);
       expect(electron.invoke.mock.calls).toEqual([['command:recordShot', PROBE]]);
     } finally {
-      if (previous === undefined) delete process.env[SHOT_INJECTION_ENV];
-      else process.env[SHOT_INJECTION_ENV] = previous;
+      process.argv = argv;
     }
+    expect(buildPreloadAPI().shotInjection).toBeUndefined();
   });
 });

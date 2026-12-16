@@ -6,6 +6,10 @@ type CloseHandler = (event: { preventDefault: () => void }) => void;
 /** Callbacks the main entry point registers on the mocked window, captured for the test to fire. */
 export interface ElectronMainMock {
   userDataPath: string;
+  /** What `app.isPackaged` reports (unpackaged by default, as in development and E2E). */
+  isPackaged: boolean;
+  /** The options of each BrowserWindow the main entry point creates. */
+  windowOptions: unknown[];
   didFinishLoad: (() => void) | null;
   closeHandler: CloseHandler | null;
   /** The window's `closed` handlers, in registration order. */
@@ -16,6 +20,8 @@ export interface ElectronMainMock {
 export function createElectronMainMock(userDataPath: string): ElectronMainMock {
   return {
     userDataPath,
+    isPackaged: false,
+    windowOptions: [],
     didFinishLoad: null,
     closeHandler: null,
     closedHandlers: [],
@@ -27,6 +33,10 @@ export function createElectronMainMock(userDataPath: string): ElectronMainMock {
 export function mockElectronMain(electron: ElectronMainMock): void {
   vi.doMock('electron', () => {
     class BrowserWindow {
+      constructor(options: unknown) {
+        electron.windowOptions.push(options);
+      }
+
       webContents = {
         on: vi.fn(),
         once: vi.fn((event: string, callback: () => void) => {
@@ -73,7 +83,9 @@ export function mockElectronMain(electron: ElectronMainMock): void {
 
     return {
       app: {
-        isPackaged: false,
+        get isPackaged() {
+          return electron.isPackaged;
+        },
         commandLine: {
           appendSwitch: vi.fn(),
           getSwitchValue: vi.fn(() => ''),

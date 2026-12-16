@@ -119,8 +119,11 @@ export const shotInjectionContract = defineContract('shotInjection', {
   }),
 });
 
-/** Set by main before it opens a window: '1' in unpackaged builds, which expose shotInjectionContract. */
-export const SHOT_INJECTION_ENV = 'SAIKA_LANE_SHOT_INJECTION';
+/**
+ * The renderer argument main adds to the window of an unpackaged build. It only tells the preload to expose
+ * shotInjectionContract; main alone decides whether the contract is served.
+ */
+export const SHOT_INJECTION_ARGUMENT = '--saika-lane-shot-injection';
 
 // ============================================================
 // Exported inferred types

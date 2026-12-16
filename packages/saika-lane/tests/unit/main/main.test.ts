@@ -45,6 +45,7 @@ const logger = {
 let userDataPath: string;
 let electron: ElectronMainMock;
 let releaseStartup: (() => void) | null;
+let loadedRegistry: Record<string, unknown> | undefined;
 
 /** Keeps main.ts, window binding and auto-connect real; replaces services and I/O. */
 function setupMainHarness({
@@ -172,7 +173,10 @@ function setupMainHarness({
   }));
   vi.doMock('@/main/composition/ModuleLoader', () => ({
     ModuleLoader: class {
-      load = vi.fn(() => ({ eventForwarding: [], dispose: disposeModules }));
+      load = vi.fn((_modules: unknown, registry: Record<string, unknown>) => {
+        loadedRegistry = registry;
+        return { eventForwarding: [], dispose: disposeModules };
+      });
     },
   }));
 }
@@ -205,6 +209,7 @@ beforeEach(() => {
   userDataPath = mkdtempSync(join(tmpdir(), 'saika-lane-main-'));
   electron = createElectronMainMock(userDataPath);
   releaseStartup = null;
+  loadedRegistry = undefined;
   commandExecute.mockReset();
   disposeModules.mockReset();
   commandExecute.mockResolvedValue(undefined);
@@ -360,6 +365,25 @@ describe('main.ts window close', () => {
     for (const handler of electron.closedHandlers.slice(1)) handler();
     expect(disposeModules).toHaveBeenCalledOnce();
   });
+});
+
+describe('main.ts shot injection (owner decision #20)', () => {
+  it.each([
+    [true, false, undefined],
+    [false, true, ['--saika-lane-shot-injection']],
+  ])(
+    'with app.isPackaged=%s serves it: %s, and tells the preload with %j',
+    async (isPackaged, served, additionalArguments) => {
+      electron.isPackaged = isPackaged;
+      setupMainHarness({ savedConnection: null });
+      await startMain();
+
+      expect(loadedRegistry?.shotInjection).toBe(served);
+      expect(electron.windowOptions).toHaveLength(1);
+      const { webPreferences } = electron.windowOptions[0] as { webPreferences: { additionalArguments?: string[] } };
+      expect(webPreferences.additionalArguments).toEqual(additionalArguments);
+    },
+  );
 });
 
 describe('main.ts crash recording', () => {
