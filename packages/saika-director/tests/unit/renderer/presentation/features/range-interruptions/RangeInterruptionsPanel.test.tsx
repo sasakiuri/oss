@@ -235,6 +235,82 @@ describe('RangeInterruptionsPanel', () => {
     applyLaneCommand.mockResolvedValue(ok(fixture()));
   });
 
+  it.each([
+    ['OPEN', [], ['Apply Lane STOP', 'End interruption', 'Record action'], ['Note', 'Void record']],
+    [
+      'ENDED',
+      ['ENDED'],
+      ['Record official grant', 'Record action'],
+      ['Note', 'Close record and release hold', 'Void record'],
+    ],
+    [
+      'GRANTED',
+      ['ENDED', 'TIME_GRANTED'],
+      ['Record official grant', 'Apply Lane resume', 'Record action'],
+      ['Note', 'Close record and release hold', 'Void record'],
+    ],
+    [
+      'RESUMED',
+      ['ENDED', 'TIME_GRANTED', 'RESUME_APPLIED'],
+      ['Resume MATCH fire', 'Record action'],
+      ['Note', 'Close record and release hold', 'Void record'],
+    ],
+    [
+      'CLOSED',
+      ['ENDED', 'TIME_GRANTED', 'RESUME_APPLIED', 'CLOSED'],
+      ['Record action'],
+      ['Reopen record and reinstate hold', 'Void record'],
+    ],
+  ] as const)(
+    'offers the Lane actions and audit entries of a %s interruption',
+    async (status, types, actions, entries) => {
+      const entry = (type: string, index: number) => ({
+        id: `7777777${index}-7777-4777-8777-777777777777`,
+        caseId: INTERRUPTION_ID,
+        type,
+        occurredAt: '2026-08-31T01:06:00.000Z',
+        statement: `${type} statement`,
+        officialName: 'Officer A',
+        ruleReference: null,
+        lostTimeSeconds: type === 'ENDED' ? 360 : null,
+        extensionSeconds: type === 'TIME_GRANTED' ? 60 : null,
+        authorizedRemainingSeconds: type === 'TIME_GRANTED' ? 300 : null,
+        unlimitedSightingShots: type === 'TIME_GRANTED' ? true : null,
+        incidentReportReference: null,
+        commandId: null,
+        recordedAt: '2026-08-31T01:06:00.000Z',
+      });
+      listByScope.mockResolvedValue(
+        ok([fixture({ status, entries: types.map(entry) as RangeInterruptionCaseDto['entries'] })]),
+      );
+      render(
+        <RangeInterruptionsPanel
+          primaryScope={{ scopeType: 'COMPETITION', scopeId: COMPETITION_ID }}
+          competitionId={COMPETITION_ID}
+          lanes={[{ laneId: LANE_ID, label: 'Firing point 12', firingPointNumber: 12 }]}
+        />,
+      );
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Record action' }));
+      const offered = screen
+        .getAllByRole('button')
+        .map((button) => button.textContent?.trim())
+        .filter((name) =>
+          [
+            'Apply Lane STOP',
+            'End interruption',
+            'Record official grant',
+            'Apply Lane resume',
+            'Resume MATCH fire',
+            'Record action',
+          ].includes(name ?? ''),
+        );
+      expect(offered).toEqual(actions);
+      const select = screen.getByLabelText('Action') as HTMLSelectElement;
+      expect([...select.options].map((option) => option.textContent)).toEqual(entries);
+    },
+  );
+
   it('opens an append-only record without implicitly stopping a Lane', async () => {
     listByScope.mockResolvedValueOnce(ok([]));
     render(

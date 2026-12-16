@@ -180,6 +180,64 @@ describe('RangeInterruptionService', () => {
     ).not.toThrow();
   });
 
+  it('refuses each entry its status does not allow, void and closed first', async () => {
+    const { service } = harness();
+    const opened = await openCase(service);
+    const append = (type: string, fields: Record<string, unknown> = {}) =>
+      service.appendEntry({
+        caseId: opened.id,
+        type,
+        occurredAt: '2026-08-31T01:06:00.000Z',
+        statement: `${type} statement`,
+        officialName: 'Jury Member A',
+        ...(['PAUSE_APPLIED', 'RESUME_APPLIED', 'MATCH_RESUMED'].includes(type)
+          ? { commandId: crypto.randomUUID() }
+          : {}),
+        ...fields,
+      } as Parameters<RangeInterruptionService['appendEntry']>[0]);
+    const grant = (unlimitedSightingShots: boolean) =>
+      append('TIME_GRANTED', {
+        ruleReference: 'ISSF 6.11.3.1',
+        extensionSeconds: 60,
+        authorizedRemainingSeconds: 300,
+        unlimitedSightingShots,
+        incidentReportReference: 'RIR-1',
+      });
+
+    await expect(append('RESUME_APPLIED')).rejects.toThrow('Record the authorized time grant before applying a resume');
+    await expect(append('MATCH_RESUMED')).rejects.toThrow(
+      'The Lane timer must be resumed before MATCH fire is resumed',
+    );
+    await expect(append('CLOSED')).rejects.toThrow('End the interruption before closing its record');
+    await expect(append('REOPENED')).rejects.toThrow('Only a closed range interruption can be reopened');
+    await append('PAUSE_APPLIED');
+    await append('ENDED');
+    await expect(append('PAUSE_APPLIED')).rejects.toThrow('A pause can only be recorded before the interruption ends');
+    await expect(append('ENDED')).rejects.toThrow('Only an open interruption can be ended');
+    await expect(append('RESUME_APPLIED')).rejects.toThrow('Record the authorized time grant before applying a resume');
+    await grant(true);
+    await grant(false);
+    await expect(append('MATCH_RESUMED')).rejects.toThrow(
+      'The Lane timer must be resumed before MATCH fire is resumed',
+    );
+    await append('RESUME_APPLIED');
+    await expect(append('MATCH_RESUMED')).rejects.toThrow(
+      'MATCH resume is only a separate step when sighting shots were authorized',
+    );
+    await expect(grant(true)).rejects.toThrow('End the interruption before recording a time grant');
+    await append('CLOSED');
+    for (const type of ['NOTE', 'CLOSED', 'ENDED', 'TIME_GRANTED']) {
+      await expect(append(type)).rejects.toThrow(
+        'A closed range interruption must be reopened before it can be changed',
+      );
+    }
+    await expect(append('REOPENED')).resolves.toMatchObject({ status: 'RESUMED' });
+    await append('VOID');
+    for (const type of ['NOTE', 'REOPENED', 'VOID']) {
+      await expect(append(type)).rejects.toThrow('A voided range interruption cannot be changed');
+    }
+  });
+
   it('does not recommend the single-target remedy until recovery and reserve movement are recorded', async () => {
     const { service } = harness();
     const opened = await service.create({
