@@ -1,4 +1,8 @@
 // SPDX-License-Identifier: MIT
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import mqtt from 'mqtt';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -42,6 +46,7 @@ import { Mode } from '@/main/modules/session/domain/Mode';
 import { Score } from '@/main/modules/session/domain/Score';
 import { Shot } from '@/main/modules/session/domain/Shot';
 import type { IAppSettingsStore } from '@/main/modules/settings/application/IAppSettingsStore';
+import { AppSettingsStore } from '@/main/modules/settings/infra/AppSettingsStore';
 import { SqliteShotObservationEvidenceOutbox } from '@/main/modules/shot-observation/infra/SqliteShotObservationEvidenceOutbox';
 import { type ITimedTargetControl, type TimedTargetState } from '@/main/modules/timed-target';
 import { SqliteTimedTargetSequenceRepository } from '@/main/modules/timed-target/infra/SqliteTimedTargetSequenceRepository';
@@ -53,6 +58,7 @@ import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { TypedEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import type { IpcRouter } from '@/main/shared-infra/ipc/IpcRouter';
 import { createSqliteDb } from '@/main/shared-infra/sqlite/SqliteDb';
+import type { MqttSettings } from '@/shared/ipc/contracts';
 import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 
 import { buildSession } from '../../../helpers/factories';
@@ -712,6 +718,89 @@ describe('mqtt.module', () => {
       expect.objectContaining({ brokerUrl: 'mqtt://manual:1883', laneAlias: 'Manual Lane' }),
     );
     await handlers.disconnectMqtt();
+  });
+
+  it('keeps the saved Lane ID, its topics and its subscription when MQTT settings are saved while connected', async () => {
+    const OTHER_LANE_ID = '33333333-3333-4333-8333-333333333333';
+    const directory = mkdtempSync(join(tmpdir(), 'saika-lane-mqtt-settings-'));
+    try {
+      storage = createMockStorage({ 'mqtt.laneId': STORAGE_LANE_ID });
+      const store = new AppSettingsStore({ filePath: join(directory, 'settings.json'), storage });
+      store.initialize();
+      settingsStore = store;
+      let connecting = true;
+      mockMqttClient.on.mockImplementation((event: string, callback: () => void) => {
+        // Only the client connection completes; the reconnect republish is not under test.
+        if (event === 'connect' && connecting) {
+          connecting = false;
+          setTimeout(() => {
+            mockMqttClient.connected = true;
+            callback();
+          }, 0);
+        }
+      });
+      mqttModule.register(moduleDeps());
+      const handlers = vi.mocked(ipcRouter.register).mock.calls[0]![1] as unknown as {
+        connectMqtt(input: { brokerUrl: string; laneAlias?: string }): Promise<void>;
+        disconnectMqtt(): Promise<void>;
+        getMqttStatus(): Promise<{ status: string; laneId?: string }>;
+        saveMqttSettings(input: MqttSettings): Promise<void>;
+      };
+      await handlers.connectMqtt({ brokerUrl: 'mqtt://localhost:1883', laneAlias: 'Lane 4' });
+      mockMqttClient.publishAsync.mockClear();
+      mockMqttClient.subscribeAsync.mockClear();
+      mockMqttClient.unsubscribeAsync.mockClear();
+
+      await handlers.saveMqttSettings({
+        enabled: true,
+        brokerUrl: 'mqtt://localhost:1883',
+        laneAlias: 'Renamed',
+        autoConnect: false,
+        laneId: OTHER_LANE_ID,
+      });
+
+      // The saved Lane ID takes precedence over the incoming one; only the alias changes.
+      expect(store.getMqttSettings()).toMatchObject({ laneId: STORAGE_LANE_ID, laneAlias: 'Renamed' });
+      const published = () =>
+        mockMqttClient.publishAsync.mock.calls.map(([topic, payload]) => {
+          const { laneId, laneAlias, status } = JSON.parse(payload as string) as Record<string, unknown>;
+          return { topic, laneId, ...(laneAlias !== undefined ? { laneAlias } : {}), ...(status ? { status } : {}) };
+        });
+      expect(published()).toEqual([
+        { topic: `saika/lane/${STORAGE_LANE_ID}/hardware/state`, laneId: STORAGE_LANE_ID, laneAlias: 'Renamed' },
+      ]);
+      await expect(handlers.getMqttStatus()).resolves.toMatchObject({ status: 'connected', laneId: STORAGE_LANE_ID });
+      expect(mockMqttClient.subscribeAsync).not.toHaveBeenCalled();
+      expect(mockMqttClient.unsubscribeAsync).not.toHaveBeenCalled();
+
+      // Commands are still taken for the saved Lane ID and not for the requested one.
+      mockMqttClient.publishAsync.mockClear();
+      const listeners = mockMqttClient.on.mock.calls
+        .filter(([event]) => event === 'message')
+        .map(([, listener]) => listener as (topic: string, payload: Buffer) => void);
+      const probe = (laneId: string, commandId: string) => {
+        const command = {
+          commandId,
+          issuedBy: 'director',
+          issuedAt: new Date().toISOString(),
+          directorSentAt: new Date().toISOString(),
+        };
+        for (const listener of listeners)
+          listener(`saika/lane/${laneId}/command/probe-clock`, Buffer.from(JSON.stringify(command)));
+      };
+      probe(OTHER_LANE_ID, '44444444-4444-4444-8444-444444444444');
+      probe(STORAGE_LANE_ID, '55555555-5555-4555-8555-555555555555');
+      const acknowledgement = `saika/lane/${STORAGE_LANE_ID}/command/probe-clock/acknowledgement`;
+      await vi.waitFor(() =>
+        expect(published()).toEqual([
+          { topic: acknowledgement, laneId: STORAGE_LANE_ID, status: 'executing' },
+          { topic: acknowledgement, laneId: STORAGE_LANE_ID, status: 'done' },
+        ]),
+      );
+      await handlers.disconnectMqtt();
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 
   it('publishes only hardware and safety states while startup is ERROR', async () => {
