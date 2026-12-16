@@ -43,7 +43,7 @@ Saika は接続時と試射・本射の切り替え時に、終端文字なし�
 
 ### 3.1 フレーミング
 
-[`KohtoFormatParser`](../../../../../saika-lane/src/main/modules/target/infra/parsers/KohtoFormatParser.ts) は受信バイト列を UTF-8文字列として読み、LF（`\n`）で行に分割します。空行は無視し、未完行は次の受信まで保持します。パーサーが前後の空白を除去するため、CRLF も受理します。行は可変長で、各フィールドを次節の条件で検査します。
+[`MT201LineFraming`](../../../../../saika-lane/src/main/modules/connection/infra/usb/mt201/MT201LineFraming.ts) は受信バイト列を UTF-8文字列として読み、LF（`\n`）で行に分割します。空行は無視し、未完行は次の受信まで保持します。パーサーが前後の空白を除去するため、CRLF も受理します。行は可変長で、各フィールドを次節の条件で検査します。
 
 着弾音は、行全体の検査・変換が成功すると 1 発につき 1 回鳴ります。分割された受信断片や不正な行では鳴りません。音は保存完了の通知ではないため、記録は画面の着弾と得点で確認します。
 
@@ -149,11 +149,11 @@ Saika は受信した X/Y の符号を反転せず、そのまま `ImpactPoint(x
 
 関連する実装とテストは次のとおりです。
 
-- [MT-201直結プロトコル](../../../../../saika-lane/src/main/modules/connection/infra/usb/protocol/DirectSerialTargetProtocol.ts)
+- [MT-201直結プロトコル](../../../../../saika-lane/src/main/modules/connection/infra/usb/mt201/MT201TargetProtocol.ts)
 - [レコード構文テスト](../../../../../saika-lane/tests/unit/modules/target/adapters/mt201/MT201DataParser.test.ts)
 - [座標変換テスト](../../../../../saika-lane/tests/unit/modules/target/adapters/mt201/MT201CoordinateConverter.test.ts)
 - [アダプターテスト](../../../../../saika-lane/tests/unit/modules/target/adapters/MT201Adapter.test.ts)
-- [改行フレーミングテスト](../../../../../saika-lane/tests/unit/modules/target/infra/parsers/KohtoFormatParser.test.ts)
+- [改行フレーミングテスト](../../../../../saika-lane/tests/unit/modules/connection/infra/usb/mt201/MT201LineFraming.test.ts)
 
 ## 8. 接続時の切り分け
 
