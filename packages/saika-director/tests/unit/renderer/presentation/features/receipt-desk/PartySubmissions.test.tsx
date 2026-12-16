@@ -210,3 +210,28 @@ it('shows the information shared, opportunity to respond and authority for a doc
     ),
   ).toBeInTheDocument();
 });
+
+it('keeps the desk busy while the first history page of a later revision loads', async () => {
+  let answer!: (page: unknown) => void;
+  service.history.mockReturnValueOnce(
+    new Promise((resolve) => {
+      answer = resolve;
+    }),
+  );
+  setup('2');
+  expect(screen.getByRole('button', { name: 'Refresh case history' })).toBeDisabled();
+  answer(success({ items: [], next: null }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh case history' })).toBeEnabled());
+  expect(screen.getByText('No entries on this page.')).toBeInTheDocument();
+});
+
+it.each([
+  ['a rejected value as the fallback text', 'offline', 'Could not load case history.'],
+  ['an error as its message', new Error('Desk unavailable'), 'Desk unavailable'],
+])('shows a failed first history page of a later revision: %s', async (_name, rejection, text) => {
+  service.history.mockRejectedValueOnce(rejection);
+  setup('2');
+  expect(await screen.findByRole('alert')).toHaveTextContent(new RegExp(`^${text}$`));
+  expect(screen.getByRole('button', { name: 'Refresh case history' })).toBeEnabled();
+  expect(service.history).toHaveBeenCalledTimes(1);
+});
