@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 
 import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
+import { useScopedQuery } from '@/renderer/presentation/hooks/useScopedQuery';
 import { postCompetitionEquipmentControlService } from '@/renderer/services';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
+import { unwrap } from '@/renderer/services/serviceError';
 import type {
   ConfirmEquipmentControlFailurePayload,
   IssueEquipmentControlNoticePayload,
@@ -26,41 +27,32 @@ export interface EquipmentControlCommands {
   voidCheck: (input: VoidEquipmentControlCheckPayload) => Promise<boolean>;
 }
 
+const noChecks: readonly PostCompetitionEquipmentCheckDto[] = [];
+
 /**
  * Owns the post-competition equipment checks of one event: the query, the commands, and their busy state, error and
- * notice. Only the newest query updates the list.
+ * notice. Only the newest query updates the list. The query and the commands report in one error; a query clears it
+ * when it starts.
  */
 export function usePostCompetitionEquipmentChecks(championshipId: string, eventId: string) {
-  const [checks, setChecks] = useState<PostCompetitionEquipmentCheckDto[]>([]);
   const { busy, error, setError, run } = useAsyncAction();
   const [notice, setNotice] = useState<string | null>(null);
-  const requestVersion = useRef(0);
-
-  const load = useCallback(async () => {
-    const version = ++requestVersion.current;
-    setError(null);
-    try {
-      const response = await postCompetitionEquipmentControlService.list({ championshipId });
-      if (version !== requestVersion.current) return;
-      setChecks(unwrap(response).filter((check) => check.eventId === eventId));
-    } catch (caught) {
-      if (version === requestVersion.current) setError(errorMessage(caught));
-    }
-  }, [championshipId, eventId]);
-
-  useEffect(() => {
-    void load();
-    return () => {
-      requestVersion.current += 1;
-    };
-  }, [load]);
+  const checks = useScopedQuery(`${championshipId}:${eventId}`, {
+    fetch: async () =>
+      unwrap(await postCompetitionEquipmentControlService.list({ championshipId })).filter(
+        (check) => check.eventId === eventId,
+      ),
+    setError,
+  });
 
   const apply = (operation: () => Promise<PostCompetitionEquipmentCheckDto | PostCompetitionEquipmentCheckDto[]>) =>
     run(async () => {
       setNotice(null);
       const changed = await operation();
       const changedChecks = Array.isArray(changed) ? changed : [changed];
-      setChecks((current) => mergeChecks(current, changedChecks).filter((check) => check.eventId === eventId));
+      checks.set((current) =>
+        mergeChecks(current ?? noChecks, changedChecks).filter((check) => check.eventId === eventId),
+      );
       setNotice(`${changedChecks.length} equipment-control record(s) updated.`);
     });
 
@@ -78,5 +70,5 @@ export function usePostCompetitionEquipmentChecks(championshipId: string, eventI
     voidCheck: (input) => apply(async () => unwrap(await postCompetitionEquipmentControlService.voidCheck(input))),
   };
 
-  return { checks, busy, error, notice, load, commands };
+  return { checks: checks.data ?? noChecks, busy, error, notice, load: checks.reload, commands };
 }
