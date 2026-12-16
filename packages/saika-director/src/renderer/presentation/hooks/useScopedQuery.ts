@@ -86,7 +86,7 @@ export interface ScopedQuery<T> {
  */
 export function useScopedQuery<T>(scopeKey: string, options: ScopedQueryOptions<T>): ScopedQuery<T> {
   const [data, setData] = useState<T | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(options.enabled !== false);
   const latest = useRef(options);
   latest.current = options;
   // Identity distinguishes separate visits to the same scope (A -> B -> A).

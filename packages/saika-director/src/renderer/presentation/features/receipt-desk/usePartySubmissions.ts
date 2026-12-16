@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useRef, useState } from 'react';
+import { useScopedQuery } from '@/renderer/presentation/hooks/useScopedQuery';
 import { receiptDeskService } from '@/renderer/services';
 import { errorMessage, unwrap } from '@/renderer/services/serviceError';
 import type { DeskContext, PartyCommand, ReceiptHistoryEntry } from '@/shared/ipc/contracts/receiptDesk.contract';
@@ -24,64 +25,45 @@ export function usePartySubmissions(context: DeskContext, caseId: string, caseRe
   const [failure, setFailure] = useState<'REVISION_CHANGED' | 'EXPIRED' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const alive = useRef(true),
-    working = useRef(false);
+  const [commandBusy, setCommandBusy] = useState(false);
+  const working = useRef(false);
   const [formKey, setFormKey] = useState(0);
   const [kind, setKind] = useState<PartyCommand['payload']['submissionKind']>('STATEMENT');
 
-  useEffect(() => {
-    alive.current = true;
-    setRevision(caseRevision);
-    let canceled = false;
-    if (caseRevision !== '1') {
-      working.current = true;
-      setBusy(true);
-      void receiptDeskService
-        .history({ context, caseId, after: null })
-        .then((response) => {
-          if (canceled) return;
-          showFirst(unwrap(response));
-        })
-        .catch((err) => {
-          if (!canceled) setError(errorMessage(err, 'Could not load case history.'));
-        })
-        .finally(() => {
-          if (!canceled) {
-            working.current = false;
-            setBusy(false);
-          }
-        });
-    }
-    return () => {
-      alive.current = false;
-      canceled = true;
-    };
-  }, [caseId, caseRevision, context, showFirst]);
+  useEffect(() => setRevision(caseRevision), [caseRevision]);
+  // The first revision has no history to read; a later one lists its first page.
+  const historyQuery = useScopedQuery(`${caseId}:${caseRevision}`, {
+    fetch: async () => unwrap(await receiptDeskService.history({ context, caseId, after: null })),
+    setError,
+    clearsError: 'never',
+    failure: 'Could not load case history.',
+    onData: showFirst,
+    enabled: caseRevision !== '1',
+  });
+  const { visit } = historyQuery;
+  const busy = commandBusy || historyQuery.loading;
 
   async function run(action: () => Promise<void>) {
-    if (working.current) return;
+    if (working.current || historyQuery.loading) return;
     working.current = true;
-    setBusy(true);
+    setCommandBusy(true);
     setError(null);
     try {
       await action();
     } catch (err) {
-      if (alive.current) {
+      if (visit.active) {
         setError(errorMessage(err, 'Could not reach the receipt desk.'));
         entries.clear();
       }
     } finally {
-      if (alive.current) {
-        working.current = false;
-        setBusy(false);
-      }
+      working.current = false;
+      if (visit.active) setCommandBusy(false);
     }
   }
   async function refresh(after: string | null) {
     if (after) {
       const page = unwrap(await receiptDeskService.history({ context, caseId, after }));
-      if (alive.current) entries.showMore(page);
+      if (visit.active) entries.showMore(page);
       return;
     }
     const [headResponse, historyResponse] = await Promise.all([
@@ -90,7 +72,7 @@ export function usePartySubmissions(context: DeskContext, caseId: string, caseRe
     ]);
     const head = unwrap(headResponse),
       page = unwrap(historyResponse);
-    if (alive.current) {
+    if (visit.active) {
       setRevision(head.caseRevision);
       entries.showFirst(page);
     }
@@ -101,7 +83,7 @@ export function usePartySubmissions(context: DeskContext, caseId: string, caseRe
     setFailure(null);
     setNotice(null);
     const outcome = unwrap(await receiptDeskService.recordSubmission({ context, submission }));
-    if (!alive.current) return;
+    if (!visit.active) return;
     if (outcome.status !== 'RECORDED') {
       setFailure(outcome.status);
       setNotice(
