@@ -6,7 +6,9 @@ import type { DirectorLaneSnapshotDto, FinalOperationRunDto } from '@/shared/ipc
 import { Button } from '../shared/common/Button';
 
 import { ExecutionLaneSelection } from './ExecutionLaneSelection';
-import { canSkipStep, isAtMainCheckpoint, requiredExecutionLaneCount } from './finalOperationRules';
+import { officialSelectionCount } from '@/shared/finalOperationRules';
+
+import { canSkipStep, isAtMainCheckpoint } from './finalOperationRules';
 import { ShootOffBranchSelection } from './ShootOffBranchSelection';
 import { TextField } from './TextField';
 import type { FinalOperationRunState } from './useFinalOperationRun';
@@ -61,7 +63,7 @@ export function CurrentStepCard({
   const isDeclaration = current.step.effect.type === 'DECLARE_RESULTS';
   const declarationReady =
     !isDeclaration || (Boolean(eventId) && state.finalProtestsResolved && state.resultProcessConfirmed);
-  const selectedExecutionCount = requiredExecutionLaneCount(current.step);
+  const selectedExecutionCount = officialSelectionCount(current.step);
   const executionSelectionReady =
     selectedExecutionCount === undefined ||
     current.status === 'AWAITING_EXECUTION' ||

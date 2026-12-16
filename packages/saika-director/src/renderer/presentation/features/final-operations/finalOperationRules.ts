@@ -5,6 +5,8 @@ import type {
   FinalOperationScriptStepDto,
 } from '@/shared/ipc/contracts';
 
+import { awaitingMainCheckpoint, finalStepSkippable, shootOffUnitTotalX10 } from '@/shared/finalOperationRules';
+
 import { laneLabel } from '../shared/lanes/laneLabels';
 
 type StepProjection = FinalOperationRunDto['steps'][number];
@@ -21,30 +23,14 @@ export function isOfficialSelectedTimedTarget(step: FinalOperationScriptStepDto)
   return step.effect.type === 'RUN_TIMED_TARGET' && step.effect.participantSelection === 'OFFICIAL_SELECTED';
 }
 
-/** The number of Lanes the official must select before confirming the step, when the step states one. */
-export function requiredExecutionLaneCount(step: FinalOperationScriptStepDto): number | undefined {
-  return step.effect.type === 'RUN_TIMED_TARGET' && step.effect.participantSelection === 'OFFICIAL_SELECTED'
-    ? step.effect.requiredParticipantCount
-    : undefined;
-}
-
-/** Checks and announcements without a Lane effect may be skipped with a reason before confirmation. */
+/** A step awaiting confirmation that may be skipped with a reason. */
 export function canSkipStep(current: StepProjection): boolean {
-  return (
-    current.status === 'AWAITING_CONFIRMATION' &&
-    current.step.effect.type === 'NONE' &&
-    (current.step.kind === 'CHECK' || current.step.kind === 'ANNOUNCEMENT')
-  );
+  return current.status === 'AWAITING_CONFIRMATION' && finalStepSkippable(current.step);
 }
 
 /** An active run waiting at a main-branch checkpoint, where a shoot-off branch may start. */
 export function isAtMainCheckpoint(run: FinalOperationRunDto): boolean {
-  return (
-    run.status === 'ACTIVE' &&
-    run.currentBranch === 'MAIN' &&
-    run.currentStep?.status === 'AWAITING_CONFIRMATION' &&
-    run.currentStep.step.effect.type === 'CHECKPOINT'
-  );
+  return run.status === 'ACTIVE' && awaitingMainCheckpoint(run.currentBranch, run.currentStep);
 }
 
 export interface ShootOffUnitOption {
@@ -119,10 +105,7 @@ export function shootOffUnitProgress(shootOff: ShootOff, unit: ShootOff['units']
   return {
     lanes,
     complete: lanes.every(({ shots }) => shots.length === shootOff.shotsPerLane),
-    totalX10: lanes.reduce(
-      (total, { shots }) => total + shots.reduce((laneTotal, shot) => laneTotal + shot.scoreX10, 0),
-      0,
-    ),
+    totalX10: shootOffUnitTotalX10(unit, shootOff.shots),
   };
 }
 
