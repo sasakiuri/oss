@@ -12,10 +12,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/** Applies the saved preferences; the running session keeps its own discipline. */
 function applySettingsToStores(settings: AppSettingsDto) {
   useSessionStore.getState().setLaneNumber(settings.userPreferences.laneNumber);
   useSessionStore.getState().setAudioVolume(settings.userPreferences.audioVolume);
-  useSessionStore.getState().setDiscipline(settings.userPreferences.discipline);
 
   useCompetitionStore.getState().setSavedCompetitionTypeId(settings.userPreferences.competitionTypeId || null);
 }
