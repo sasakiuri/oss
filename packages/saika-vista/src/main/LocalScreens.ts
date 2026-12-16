@@ -2,7 +2,8 @@
 import type { ScreenConfig } from '../shared/model';
 
 import type { DesktopPort } from './DesktopPort';
-import type { DisplayOwner, DisplayState } from './DisplayState';
+import type { DisplayOwner } from './displayRequests';
+import type { DisplayState } from './DisplayState';
 import { messageOf } from './document';
 
 type RemoteAuthority = { owner: DisplayOwner; secret: string };
