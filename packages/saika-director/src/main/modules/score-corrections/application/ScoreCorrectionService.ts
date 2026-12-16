@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import {
-  correctionSeriesIndex,
+  seriesIndexOfShot,
   type IResultScoreCorrectionSource,
   type ScoreCorrectionBasis,
   type ScoreCorrectionProjection,
@@ -50,7 +50,7 @@ export class ScoreCorrectionService implements IResultScoreCorrectionSource {
     const shots = correctShots(basis.shots, request.changes, scoring);
     const corrected = shots.map((shot, index) => ({
       ...shot,
-      ranking: { ...shot.ranking, seriesIndex: correctionSeriesIndex(basis.seriesShotCounts, index) },
+      ranking: { ...shot.ranking, seriesIndex: seriesIndexOfShot(basis.seriesShotCounts, index) },
     }));
     const content = { request: structuredClone(request), basis, caseRevision, shots: corrected };
     return { ...content, digest: sha256Json(content) };

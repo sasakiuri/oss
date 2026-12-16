@@ -20,6 +20,7 @@ import {
   QualificationResultsReader,
   FinalResultsReader,
   qualificationCorrectionBasis,
+  qualificationSeriesLayout,
   finalCorrectionBasis,
 } from '@/main/modules/results';
 import { SqliteEventResultRows } from '@/main/modules/results/infra/SqliteEventResultRows';
@@ -507,7 +508,11 @@ export function useDirectorVistaFixture() {
         resolve: (id) => ({
           basis: final
             ? finalCorrectionBasis(finalRepository.findById(id)!, getMatchSeriesShotCounts(definition))
-            : qualificationCorrectionBasis(resultRepository.findById(id)!, { revision: '', active: [] }),
+            : qualificationCorrectionBasis(
+                resultRepository.findById(id)!,
+                { revision: '', active: [] },
+                qualificationSeriesLayout(resultRepository.findById(id)!),
+              ),
           scoring: definition.laneProtocol!.acc,
         }),
       },

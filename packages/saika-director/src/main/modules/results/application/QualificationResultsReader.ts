@@ -8,6 +8,7 @@ import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
 import type { RankedResultDto } from '@/shared/ipc/contracts';
 
 import type { IResultRepository } from '../domain/IResultRepository';
+import { qualificationSeriesLayout } from '../domain/FiledSeriesLayout';
 import { ProjectedQualificationResult } from '../domain/ProjectedQualificationResult';
 import { QualificationRankingService } from '../domain/QualificationRankingService';
 import type { Result } from '../domain/Result';
@@ -93,17 +94,19 @@ export class QualificationResultsReader implements IQualificationResultsReader, 
       const history = inputs.decisions(targetKey(result.participantId.value, result.relayNumber));
       const overlay = inputs.classification(result.participantId.value);
       const scoreHistory = this.scoreOverlays.forResult(result);
-      const overlaid = applyQualificationScoreOverlays(result, scoreHistory);
-      const basis = qualificationCorrectionBasis(result, scoreHistory, overlaid);
+      const layout = qualificationSeriesLayout(result);
+      const overlaid = applyQualificationScoreOverlays(result, scoreHistory, layout);
+      const basis = qualificationCorrectionBasis(result, scoreHistory, layout, overlaid);
       const correction = this.corrections.project(basis);
       const scores =
         correction.ids.length && !correction.issues.length
           ? withCorrectedShots(overlaid, basis.seriesShotCounts, correction.shots)
           : overlaid;
-      const seriesCount = Math.max(1, result.seriesScores.length);
       const projection = projectDecisions(
         scores,
-        { shotsPerSeries: Math.max(1, Math.ceil(result.shots.length / seriesCount)) },
+        layout.irregular
+          ? { shotsPerSeries: layout.readShotsPerSeries }
+          : { seriesShotCounts: layout.seriesShotCounts },
         history,
         overlay,
       );
