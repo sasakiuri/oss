@@ -38,7 +38,6 @@ interface SessionActions {
   addShot: (shot: ShotDto) => void;
 
   setShots: (shots: ShotDto[]) => void;
-  setNullifiedExtras: (extras: NullifiedExtraDto[]) => void;
 
   setCurrentSeriesStartIndex: (index: number) => void;
 
@@ -53,6 +52,9 @@ interface SessionActions {
 
   /** Shows why main could not apply a recorded shot to the competition progress. */
   setRecordingError: (message: string) => void;
+
+  /** Applies a history reply of `sessionId` while it is current; shots that arrived live are kept. */
+  applyShotHistory: (sessionId: string, history: { shots: ShotDto[]; nullifiedExtras: NullifiedExtraDto[] }) => void;
 
   /**
    * Restores the session main runs after startup; shots of the same session that arrived live are kept.
@@ -131,10 +133,6 @@ export const useSessionStore = create<SessionState & SessionActions>((set) => ({
       shots: [...shots], // Create a new array to preserve immutability
     });
   },
-  setNullifiedExtras: (extras) =>
-    set((state) => ({
-      nullifiedExtras: [...new Map([...state.nullifiedExtras, ...extras].map((extra) => [extra.id, extra])).values()],
-    })),
 
   setCurrentSeriesStartIndex: (currentSeriesStartIndex) => set({ currentSeriesStartIndex }),
 
@@ -153,6 +151,20 @@ export const useSessionStore = create<SessionState & SessionActions>((set) => ({
   clearTargetResetNotice: () => set({ nullificationMessage: null, targetResetError: null }),
 
   setRecordingError: (recordingError) => set({ recordingError }),
+
+  applyShotHistory: (sessionId, history) =>
+    set((state) =>
+      state.currentSessionId === sessionId
+        ? {
+            nullifiedExtras: [
+              ...new Map(
+                [...state.nullifiedExtras, ...history.nullifiedExtras].map((extra) => [extra.id, extra]),
+              ).values(),
+            ],
+            shots: mergeShots(history.shots, state.shots),
+          }
+        : {},
+    ),
 
   restore: ({ sessionId, discipline, mode, shots, nullifiedExtras, currentSeriesStartIndex }) =>
     set((state) => ({

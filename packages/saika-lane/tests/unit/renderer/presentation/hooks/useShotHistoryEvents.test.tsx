@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: MIT
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { useShotHistoryEvents } from '@/renderer/presentation/hooks/useShotHistoryEvents';
+import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
+import { ServiceError } from '@/renderer/services/createServiceMethod';
+import { sessionService } from '@/renderer/services/sessionService';
+import type { NullifiedExtraDto, ShotDto } from '@/shared/ipc/contracts';
+
+import { emit } from '../../../../helpers/mockElectronAPI';
+
+vi.mock('@/renderer/services/sessionService', () => ({
+  sessionService: {
+    getShotHistory: vi.fn(),
+  },
+}));
+
+const mockGetShotHistory = vi.mocked(sessionService.getShotHistory);
+
+const shot = (id: string, shotNumber: number): ShotDto => ({
+  id,
+  shotNumber,
+  x: 10.5,
+  y: 20.3,
+  score: 10.2,
+  timestamp: '2026-01-15T10:00:00Z',
+  mode: 'MATCH',
+  isRecorded: true,
+  innerTen: false,
+});
+
+type History = { sessionId: string; shots: ShotDto[]; nullifiedExtras: NullifiedExtraDto[] };
+
+function delayedHistory() {
+  let resolve!: (history: History) => void;
+  mockGetShotHistory.mockImplementationOnce(
+    () =>
+      new Promise((done) => {
+        resolve = done;
+      }),
+  );
+  return (history: History) => act(async () => resolve(history));
+}
+
+describe('useShotHistoryEvents', () => {
+  beforeEach(() => {
+    useSessionStore.getState().resetSession();
+    vi.clearAllMocks();
+  });
+
+  it('merges a delayed history reply with live shot IDs', async () => {
+    useSessionStore.getState().setSessionId('saved');
+    const reply = delayedHistory();
+    renderHook(() => useShotHistoryEvents());
+    act(() => useSessionStore.getState().addShot(shot('live', 1)));
+    await reply({ sessionId: 'saved', nullifiedExtras: [], shots: [shot('live', 1)] });
+    expect(useSessionStore.getState().shots).toEqual([shot('live', 1)]);
+  });
+
+  it('reads nothing without a session', async () => {
+    renderHook(() => useShotHistoryEvents());
+    act(() => useSessionStore.getState().resetSession());
+    await waitFor(() => expect(mockGetShotHistory).not.toHaveBeenCalled());
+    expect(useSessionStore.getState().shots).toEqual([]);
+  });
+
+  it('reads the history of the current session', async () => {
+    useSessionStore.getState().setSessionId('session-123');
+    mockGetShotHistory.mockResolvedValue({
+      sessionId: 'session-123',
+      nullifiedExtras: [],
+      shots: [shot('shot-1', 1), shot('shot-2', 2)],
+    });
+
+    renderHook(() => useShotHistoryEvents());
+
+    await waitFor(() => expect(useSessionStore.getState().shots).toEqual([shot('shot-1', 1), shot('shot-2', 2)]));
+    expect(mockGetShotHistory).toHaveBeenCalledWith({ sessionId: 'session-123' });
+  });
+
+  it.each([
+    new ServiceError('Failed to retrieve shot history', 'GET_SHOT_HISTORY_FAILED'),
+    new Error('Unexpected error'),
+  ])('keeps the shots when the read fails with %s', async (error) => {
+    useSessionStore.getState().setSessionId('session-123');
+    mockGetShotHistory.mockRejectedValue(error);
+
+    renderHook(() => useShotHistoryEvents());
+
+    await waitFor(() => expect(mockGetShotHistory).toHaveBeenCalled());
+    expect(useSessionStore.getState().shots).toEqual([]);
+  });
+
+  it('reads the history when a session becomes current', async () => {
+    mockGetShotHistory.mockResolvedValue({ sessionId: 'session-new', nullifiedExtras: [], shots: [shot('shot-1', 1)] });
+    renderHook(() => useShotHistoryEvents());
+
+    act(() => useSessionStore.getState().setSessionId('session-new'));
+
+    await waitFor(() => expect(mockGetShotHistory).toHaveBeenCalledWith({ sessionId: 'session-new' }));
+  });
+
+  it('drops a reply that arrives after a session reset or a session change', async () => {
+    useSessionStore.getState().setSessionId('session-1');
+    const resetReply = delayedHistory();
+    renderHook(() => useShotHistoryEvents());
+    act(() => emit('sessionReset', { sessionId: 'session-1' }));
+    await resetReply({ sessionId: 'session-1', nullifiedExtras: [], shots: [shot('old', 1)] });
+    expect(useSessionStore.getState().shots).toEqual([]);
+
+    const changedReply = delayedHistory();
+    act(() => emit('positionExtraNullified', { sessionId: 'session-1', competitionId: 'comp' }));
+    mockGetShotHistory.mockResolvedValue({ sessionId: 'session-2', nullifiedExtras: [], shots: [] });
+    act(() => useSessionStore.getState().setSessionId('session-2'));
+    await changedReply({ sessionId: 'session-1', nullifiedExtras: [], shots: [shot('old', 1)] });
+    expect(useSessionStore.getState().shots).toEqual([]);
+  });
+
+  it('reads the history again when a shot of the current session is nullified', async () => {
+    useSessionStore.getState().setSessionId('session-1');
+    mockGetShotHistory.mockResolvedValue({ sessionId: 'session-1', nullifiedExtras: [], shots: [] });
+    renderHook(() => useShotHistoryEvents());
+    await waitFor(() => expect(mockGetShotHistory).toHaveBeenCalledTimes(1));
+    const extra: NullifiedExtraDto = {
+      id: 'extra-1',
+      receivedAt: '2026-01-15T10:00:01Z',
+      deviceScoreX10: 95,
+      reportedMode: 'MATCH',
+      previousPositionLabel: 'Kneeling',
+      competitionContext: null,
+      detail: null,
+    };
+    mockGetShotHistory.mockResolvedValue({ sessionId: 'session-1', nullifiedExtras: [extra], shots: [] });
+
+    act(() => emit('positionExtraNullified', { sessionId: 'other', competitionId: 'comp' }));
+    expect(mockGetShotHistory).toHaveBeenCalledTimes(1);
+    act(() => emit('positionExtraNullified', { sessionId: 'session-1', competitionId: 'comp' }));
+
+    await waitFor(() => expect(useSessionStore.getState().nullifiedExtras).toEqual([extra]));
+    expect(mockGetShotHistory).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps live shots added after the history', async () => {
+    useSessionStore.getState().setSessionId('session-integration');
+    mockGetShotHistory.mockResolvedValue({
+      sessionId: 'session-integration',
+      nullifiedExtras: [],
+      shots: [shot('shot-1', 1)],
+    });
+    renderHook(() => useShotHistoryEvents());
+    await waitFor(() => expect(useSessionStore.getState().shots).toEqual([shot('shot-1', 1)]));
+
+    act(() => useSessionStore.getState().addShot(shot('shot-2', 2)));
+
+    expect(useSessionStore.getState().shots).toEqual([shot('shot-1', 1), shot('shot-2', 2)]);
+  });
+});

@@ -16,7 +16,6 @@ import { TitleBar } from '@/renderer/presentation/components/TitleBar';
 import { useAutoHideCursor } from '@/renderer/presentation/hooks/useAutoHideCursor';
 import { useMainScreenKeyboardShortcuts } from '@/renderer/presentation/hooks/useMainScreenKeyboardShortcuts';
 import type { ModeSwitchActions } from '@/renderer/presentation/hooks/useModeSwitchActions';
-import { useShot } from '@/renderer/presentation/hooks/useShot';
 import { useTitleBar } from '@/renderer/presentation/hooks/useTitleBar';
 import { useCompetitionStore } from '@/renderer/presentation/stores/competitionStore';
 import { useConnectionStore } from '@/renderer/presentation/stores/connectionStore';
@@ -47,7 +46,7 @@ export const MainScreen: React.FC<MainScreenProps> = ({ className = '', modeSwit
   const printError = usePrintStore((state) => state.error);
   const dismissError = usePrintStore((state) => state.dismissError);
   const printCurrentSession = usePrintStore((state) => state.printCurrentSession);
-  const { shots } = useShot();
+  const shots = useSessionStore((state) => state.shots);
   const discipline = useSessionStore((state) => state.discipline);
   const preparationShotNumberResetIndices = useSessionStore((s) => s.preparationShotNumberResetIndices);
   const isConnected = useConnectionStore((state) => state.status === 'connected');
