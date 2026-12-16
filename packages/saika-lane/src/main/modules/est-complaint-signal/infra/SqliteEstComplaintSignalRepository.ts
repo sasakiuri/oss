@@ -2,12 +2,13 @@
 
 import type Database from 'better-sqlite3';
 
+import type { ILaneSignalRepository } from '@/main/modules/lane-signal';
+
 import {
   EstComplaintSignalState,
   type EstComplaintIssue,
   type EstComplaintSignalPhase,
 } from '../domain/EstComplaintSignalState';
-import type { IEstComplaintSignalRepository } from '../domain/IEstComplaintSignalRepository';
 
 interface Row {
   signal_id: string;
@@ -35,7 +36,7 @@ interface Row {
   cleared_by: string | null;
 }
 
-export class SqliteEstComplaintSignalRepository implements IEstComplaintSignalRepository {
+export class SqliteEstComplaintSignalRepository implements ILaneSignalRepository<EstComplaintSignalState> {
   constructor(private readonly database: Database.Database) {}
 
   getCurrent(): EstComplaintSignalState | null {
@@ -76,7 +77,7 @@ export class SqliteEstComplaintSignalRepository implements IEstComplaintSignalRe
     });
   }
 
-  appendSignalled(state: EstComplaintSignalState): void {
+  appendActive(state: EstComplaintSignalState): void {
     this.insert(state, 'SIGNALLED', state.signalledAt, null);
   }
 

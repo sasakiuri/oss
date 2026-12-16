@@ -11,9 +11,9 @@ describe('RangeOfficerRequestService', () => {
     const repository = new SqliteRangeOfficerRequestRepository(database);
     const service = new RangeOfficerRequestService(repository);
 
-    const active = service.request({ category: 'TARGET', message: 'Target display needs inspection' });
+    const active = service.declare({ category: 'TARGET', message: 'Target display needs inspection' });
     expect(active).toMatchObject({ status: 'ACTIVE', category: 'TARGET' });
-    expect(() => service.request({ category: 'ASSISTANCE' })).toThrow('already active');
+    expect(() => service.declare({ category: 'ASSISTANCE' })).toThrow('already active');
 
     const cleared = service.clear({ requestId: active.requestId, clearedBy: 'Lane user' });
     expect(cleared).toMatchObject({ status: 'CLEARED', requestId: active.requestId });
@@ -31,7 +31,7 @@ describe('RangeOfficerRequestService', () => {
     const database = createSqliteDb(':memory:');
     const service = new RangeOfficerRequestService(new SqliteRangeOfficerRequestRepository(database));
 
-    expect(service.request({ category: 'SAFETY' })).toMatchObject({ status: 'ACTIVE', category: 'SAFETY' });
+    expect(service.declare({ category: 'SAFETY' })).toMatchObject({ status: 'ACTIVE', category: 'SAFETY' });
     database.close();
   });
 });

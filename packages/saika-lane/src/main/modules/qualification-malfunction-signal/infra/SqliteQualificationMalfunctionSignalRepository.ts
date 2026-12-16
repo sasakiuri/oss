@@ -2,7 +2,8 @@
 
 import type Database from 'better-sqlite3';
 
-import type { IQualificationMalfunctionSignalRepository } from '../domain/IQualificationMalfunctionSignalRepository';
+import type { ILaneSignalRepository } from '@/main/modules/lane-signal';
+
 import {
   QualificationMalfunctionSignalState,
   type QualificationMalfunctionSignalPhase,
@@ -29,7 +30,7 @@ interface Row {
   cleared_by: string | null;
 }
 
-export class SqliteQualificationMalfunctionSignalRepository implements IQualificationMalfunctionSignalRepository {
+export class SqliteQualificationMalfunctionSignalRepository implements ILaneSignalRepository<QualificationMalfunctionSignalState> {
   constructor(private readonly database: Database.Database) {}
 
   getCurrent(): QualificationMalfunctionSignalState | null {
@@ -61,7 +62,7 @@ export class SqliteQualificationMalfunctionSignalRepository implements IQualific
     });
   }
 
-  appendSignalled(state: QualificationMalfunctionSignalState): void {
+  appendActive(state: QualificationMalfunctionSignalState): void {
     this.insert(state, 'SIGNALLED', state.signalledAt, null);
   }
 

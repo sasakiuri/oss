@@ -27,10 +27,10 @@ describe('QualificationMalfunctionSignalService', () => {
     const repository = new SqliteQualificationMalfunctionSignalRepository(database);
     const service = new QualificationMalfunctionSignalService(repository);
 
-    const active = service.signal({ context, message: 'Possible failure to fire' });
+    const active = service.declare({ context, message: 'Possible failure to fire' });
     expect(active).toMatchObject({ status: 'ACTIVE', context, message: 'Possible failure to fire' });
     expect(Object.isFrozen(active.context)).toBe(true);
-    expect(() => service.signal({ context })).toThrow('already active');
+    expect(() => service.declare({ context })).toThrow('already active');
 
     const cleared = service.clear({ signalId: active.signalId, clearedBy: 'Lane user' });
     expect(cleared).toMatchObject({ status: 'CLEARED', signalId: active.signalId, context });
@@ -51,7 +51,7 @@ describe('QualificationMalfunctionSignalService', () => {
       new SqliteQualificationMalfunctionSignalRepository(database),
     );
 
-    const active = service.signal({ context: { ...context, phase: 'SIGHTING' } });
+    const active = service.declare({ context: { ...context, phase: 'SIGHTING' } });
 
     expect(active).not.toHaveProperty('classification');
     expect(active).not.toHaveProperty('claimAssessment');
@@ -65,10 +65,10 @@ describe('QualificationMalfunctionSignalService', () => {
       new SqliteQualificationMalfunctionSignalRepository(database),
     );
 
-    expect(() => service.signal({ context: { ...context, recordedShots: 6 } })).toThrow(
+    expect(() => service.declare({ context: { ...context, recordedShots: 6 } })).toThrow(
       'recordedShots cannot exceed seriesShotLimit',
     );
-    expect(() => service.signal({ context: { ...context, timedTargetProgramId: null, exposureIndex: 1 } })).toThrow(
+    expect(() => service.declare({ context: { ...context, timedTargetProgramId: null, exposureIndex: 1 } })).toThrow(
       'requires a timed-target program',
     );
     database.close();
