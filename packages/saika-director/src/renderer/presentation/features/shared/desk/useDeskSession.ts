@@ -32,7 +32,7 @@ export interface DeskSessionOptions {
   readonly endWhenHidden?: boolean;
 }
 
-export interface DeskSession<TSession> {
+export interface DeskSessionState<TSession> {
   /** The open connection, or null while disconnected. */
   readonly session: TSession | null;
   /** Stores the connection an action opened. */
@@ -59,7 +59,7 @@ export interface DeskSession<TSession> {
  */
 export function useDeskSession<TSession extends { readonly expiresAt: string }>(
   options: DeskSessionOptions,
-): DeskSession<TSession> {
+): DeskSessionState<TSession> {
   const [session, setSession] = useState<TSession | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
