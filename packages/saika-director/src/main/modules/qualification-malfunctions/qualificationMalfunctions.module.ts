@@ -6,6 +6,7 @@ import { qualificationMalfunctionsContract } from '@/shared/ipc/contracts';
 import { DirectorQualificationMalfunctionSubjectResolver } from './application/DirectorQualificationMalfunctionSubjectResolver';
 import { QualificationMalfunctionService } from './application/QualificationMalfunctionService';
 import { RegistryQualificationMalfunctionPolicyResolver } from './application/RegistryQualificationMalfunctionPolicyResolver';
+import { ObservedQualificationMalfunctionLaneSource } from './infra/ObservedQualificationMalfunctionLaneSource';
 import { ObservedQualificationMalfunctionSignalSource } from './infra/ObservedQualificationMalfunctionSignalSource';
 
 export const qualificationMalfunctionsModule = defineModule({
@@ -14,7 +15,6 @@ export const qualificationMalfunctionsModule = defineModule({
     'eventBus',
     'ipcRouter',
     'competitionTypeRegistry',
-    'laneControlRepository',
     'eventRepository',
     'participantRepository',
     'qualificationMalfunctionRepository',
@@ -24,13 +24,13 @@ export const qualificationMalfunctionsModule = defineModule({
     eventBus,
     ipcRouter,
     competitionTypeRegistry,
-    laneControlRepository,
     eventRepository,
     participantRepository,
     qualificationMalfunctionRepository: repository,
     malfunctionScoreSheetRepository,
   }) {
     const signals = new ObservedQualificationMalfunctionSignalSource();
+    const lanes = new ObservedQualificationMalfunctionLaneSource();
     const scoreSheets = new MalfunctionScoreSheetService(
       repository,
       malfunctionScoreSheetRepository,
@@ -39,7 +39,7 @@ export const qualificationMalfunctionsModule = defineModule({
     const service = new QualificationMalfunctionService(
       repository,
       new RegistryQualificationMalfunctionPolicyResolver(eventRepository, competitionTypeRegistry),
-      new DirectorQualificationMalfunctionSubjectResolver(participantRepository, laneControlRepository),
+      new DirectorQualificationMalfunctionSubjectResolver(participantRepository, lanes),
       signals,
     );
     ipcRouter.register(qualificationMalfunctionsContract, {
@@ -53,7 +53,10 @@ export const qualificationMalfunctionsModule = defineModule({
       appendEntry: async (input) => service.appendEntry(input),
     });
     // Observing from registration on keeps the retained Lane states MQTT delivers when it starts.
-    const unsubscribe = eventBus.on('MqttControlStateChanged', (event) => signals.observe(event.snapshot));
+    const unsubscribe = eventBus.on('MqttControlStateChanged', (event) => {
+      lanes.observe(event.snapshot);
+      signals.observe(event.snapshot);
+    });
     return {
       lifecycle: [
         {

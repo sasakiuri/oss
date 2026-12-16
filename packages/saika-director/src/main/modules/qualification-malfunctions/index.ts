@@ -4,6 +4,7 @@ export * from './application/QualificationMalfunctionService';
 export * from './application/QualificationMalfunctionPublicationBlocker';
 export * from './application/RegistryQualificationMalfunctionPolicyResolver';
 export * from './domain/IQualificationMalfunctionPolicyResolver';
+export * from './domain/IQualificationMalfunctionLaneSource';
 export * from './domain/IQualificationMalfunctionRepository';
 export * from './domain/IQualificationMalfunctionSignalSource';
 export * from './domain/IQualificationMalfunctionSubjectResolver';

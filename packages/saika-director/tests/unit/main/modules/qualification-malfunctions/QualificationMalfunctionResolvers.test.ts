@@ -8,18 +8,17 @@ import { EventType } from '@/main/modules/championship/domain/EventType';
 import type { IEventRepository } from '@/main/modules/championship/domain/IEventRepository';
 import type { IParticipantRepository } from '@/main/modules/championship';
 import { Participant, ParticipantId } from '@/main/modules/championship';
-import { Channel, LaneControl, Player, Round } from '@/main/modules/lane-control';
+import { Round } from '@/main/modules/lane-control';
 import {
   DirectorQualificationMalfunctionSubjectResolver,
   RegistryQualificationMalfunctionPolicyResolver,
+  type IQualificationMalfunctionLaneSource,
 } from '@/main/modules/qualification-malfunctions';
-import { buildRoundConfig } from '@/main/domain/roundConfig';
 import { CompetitionTypeRegistry, competitionTypeFromRulePack } from '@/shared/competitionTypes';
-
-import { InMemoryLaneControlRepository } from '../../../../helpers/InMemoryLaneControlRepository';
 
 const championshipId = '11111111-1111-4111-8111-111111111111';
 const eventId = '22222222-2222-4222-8222-222222222222';
+const competitionId = '55555555-5555-4555-8555-555555555555';
 const participantId = '33333333-3333-4333-8333-333333333333';
 const laneId = '44444444-4444-4444-8444-444444444444';
 
@@ -50,12 +49,12 @@ describe('qualification malfunction context resolvers', () => {
   });
 
   it('requires Lane-originated reports to match live athlete and firing context', () => {
-    const definition = competitionTypeFromRulePack(ISSF_2026_RFPM);
-    let lane = LaneControl.create(laneId, Channel.create(7), buildRoundConfig(definition), 2);
-    lane = lane.assignPlayer(Player.create('Athlete A', 'Club', participantId));
-    lane = lane.startPreparation().advanceToNextStage().startMatch();
-    const lanes = new InMemoryLaneControlRepository();
-    lanes.save(lane);
+    const lanes: IQualificationMalfunctionLaneSource = {
+      find: (id, competition) =>
+        id === laneId && competition === competitionId
+          ? { firingPointNumber: 7, participantId, stageIndex: 1, seriesIndex: 0, recordedShots: 0 }
+          : null,
+    };
     const participant = Participant.create(
       ParticipantId.create(participantId),
       EventId.create(eventId),
@@ -75,6 +74,7 @@ describe('qualification malfunction context resolvers', () => {
 
     expect(
       resolver.resolve({
+        competitionId,
         eventId,
         participantId,
         laneId,
@@ -92,6 +92,7 @@ describe('qualification malfunction context resolvers', () => {
     });
     expect(() =>
       resolver.resolve({
+        competitionId,
         eventId,
         participantId,
         laneId,
@@ -106,6 +107,7 @@ describe('qualification malfunction context resolvers', () => {
 
     expect(
       resolver.resolve({
+        competitionId,
         eventId,
         participantId,
         laneId: crypto.randomUUID(),

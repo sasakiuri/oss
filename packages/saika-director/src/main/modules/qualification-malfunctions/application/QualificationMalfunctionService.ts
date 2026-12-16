@@ -58,6 +58,7 @@ export class QualificationMalfunctionService {
         throw new Error('An exposure index requires a timed-target series');
       }
       const subject = this.subjects.resolve({
+        competitionId: input.competitionId,
         eventId: input.eventId,
         participantId: input.participantId,
         laneId: input.laneId,

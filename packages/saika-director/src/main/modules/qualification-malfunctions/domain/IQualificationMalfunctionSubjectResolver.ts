@@ -8,6 +8,7 @@ export interface QualificationMalfunctionSubjectSnapshot {
 
 export interface IQualificationMalfunctionSubjectResolver {
   resolve(input: {
+    competitionId: string;
     eventId: string;
     participantId: string;
     laneId: string;
