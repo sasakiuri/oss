@@ -170,8 +170,7 @@
     "zenkaku",
     "zustand",
     "Dockerfiles",
-    "zizmor",
-    "redocly"
+    "zizmor"
   ],
   "ignorePaths": [
     "node_modules",
@@ -188,7 +187,6 @@
     "**/test-results/**",
     "**/playwright-report/**",
     "**/assets/fonts/**",
-    "**/src/shared/api/generated.ts",
     "packages/saika-docs/out/**"
   ],
   "ignoreRegExpList": [

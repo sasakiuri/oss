@@ -144,7 +144,6 @@ test('serves metadata, assets and security headers', async ({ page, request }) =
   await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', /\.png$/);
   expect(await page.locator('script[type="application/ld+json"]').count()).toBeGreaterThan(0);
   expect((await request.get('/api/health/')).status()).toBe(200);
-  expect((await request.get('/api/catalog/')).status()).toBe(200);
   expect((await request.get('/manifest.webmanifest')).status()).toBe(200);
   expect((await request.get('/opengraph-image.png')).status()).toBe(200);
   const sitemaps = [...(await (await request.get('/robots.txt')).text()).matchAll(/^Sitemap: (.+)$/gm)];

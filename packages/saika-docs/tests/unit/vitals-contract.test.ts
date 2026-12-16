@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: MIT
 // @vitest-environment node
-import { readFileSync } from 'node:fs';
-
 import { beforeEach, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
@@ -15,12 +13,16 @@ vi.mock('next/server', () => ({ after: (callback: () => void) => callback() }));
 
 import { POST } from '@/app/api/vitals/route.server';
 
-const operation = JSON.parse(readFileSync(new URL('../../contracts/openapi.json', import.meta.url), 'utf8')).paths[
-  '/api/vitals/'
-].post;
+// The documented POST /api/vitals/ contract, written independently of the handler's own schema.
+const documentedStatuses = [204, 400, 403];
+const payloadSchema = z.strictObject({
+  name: z.enum(['CLS', 'FCP', 'INP', 'LCP', 'TTFB']),
+  value: z.number().min(0),
+  rating: z.enum(['good', 'needs-improvement', 'poor']),
+  id: z.string().max(100),
+});
+const errorSchema = z.strictObject({ title: z.literal('Invalid metric') });
 const metric = { name: 'LCP', value: 123, rating: 'good', id: 'sample' };
-const payloadSchema = z.fromJSONSchema(operation.requestBody.content['application/json'].schema);
-const errorSchema = z.fromJSONSchema(operation.responses['400'].content['application/json'].schema);
 function request(body: string, origin = 'https://docs.example.test') {
   return new Request('https://docs.example.test/api/vitals/', {
     method: 'POST',
@@ -39,7 +41,7 @@ it.each(['CLS', 'FCP', 'INP', 'LCP', 'TTFB'])(
     const payload = { ...metric, name };
     expect(payloadSchema.parse(payload)).toEqual(payload);
     const response = await POST(request(JSON.stringify(payload)));
-    expect(operation.responses).toHaveProperty(String(response.status));
+    expect(documentedStatuses).toContain(response.status);
     expect(response.status).toBe(204);
     expect(await response.text()).toBe('');
     expect(response.headers.get('cache-control')).toBe('no-store');
@@ -68,7 +70,7 @@ it.each(['{', 'x'.repeat(2049)])('rejects unreadable and oversized JSON', async 
 
 it('returns the documented empty 403 for another origin and ignores input when disabled', async () => {
   const denied = await POST(request(JSON.stringify(metric), 'https://other.example.test'));
-  expect(operation.responses).toHaveProperty('403');
+  expect(documentedStatuses).toContain(denied.status);
   expect(denied.status).toBe(403);
   expect(await denied.text()).toBe('');
   settings.NEXT_PUBLIC_WEB_VITALS = false;

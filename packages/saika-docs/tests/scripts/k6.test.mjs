@@ -21,7 +21,7 @@ test('smoke uses a bounded local scenario even when a remote target is in the en
     iterations: 5,
     maxDuration: '1m',
   });
-  assert.equal(configuration.options.thresholds['http_req_duration{name:catalog}'], undefined);
+  assert.equal(configuration.options.thresholds['http_req_duration{name:search-index}'], undefined);
 });
 
 test('load requires an explicit target, workload and latency budget', () => {
@@ -33,7 +33,7 @@ test('load requires an explicit target, workload and latency budget', () => {
   const configuration = loadConfiguration('load', targeted);
   assert.equal(configuration.baseUrl, 'https://preview.example.test/manuals');
   assert.equal(configuration.options.scenarios.load.rate, 2);
-  assert.deepEqual(configuration.options.thresholds['http_req_duration{name:catalog}'], ['p(95)<500']);
+  assert.deepEqual(configuration.options.thresholds['http_req_duration{name:search-index}'], ['p(95)<500']);
   assert.deepEqual(configuration.options.thresholds.dropped_iterations, ['count==0']);
   assert.equal(configuration.options.maxRedirects, 0);
 });
