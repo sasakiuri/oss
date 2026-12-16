@@ -150,6 +150,52 @@ describe('TargetExaminationService', () => {
     expect(reopened).toMatchObject({ status: 'OPEN', evidenceHoldActive: true });
   });
 
+  it('refuses each entry the examination state does not allow, void and closed first', () => {
+    const { service } = harness();
+    const opened = openCase(service);
+    type Entry = Parameters<TargetExaminationService['appendEntry']>[0];
+    const append = (type: Entry['type']) =>
+      service.appendEntry({
+        caseId: opened.id,
+        type,
+        statement: `${type} statement`,
+        officialName: 'RTS Jury A',
+        ruleReference: 'ISSF 6.10.8',
+      } as Entry);
+    const evidence = () =>
+      service.addEvidence({
+        caseId: opened.id,
+        type: 'OTHER',
+        description: 'Late item',
+        collectedBy: 'RTS Officer A',
+        collectedAt: '2026-08-31T01:10:00.000Z',
+      });
+
+    expect(() => append('HOLD_REINSTATED')).toThrow('The evidence hold is already active');
+    expect(() => append('REOPENED')).toThrow('Only a closed target examination can be reopened');
+    expect(() => append('CLOSED')).toThrow('Release the evidence hold before closing the examination');
+    append('HOLD_RELEASED');
+    expect(() => append('HOLD_RELEASED')).toThrow('The evidence hold has already been released');
+    append('CLOSED');
+    for (const type of ['NOTE', 'DECISION', 'HOLD_RELEASED', 'HOLD_REINSTATED', 'CLOSED'] as const) {
+      expect(() => append(type)).toThrow('A closed target examination must be reopened before it can be changed');
+    }
+    expect(evidence).toThrow('A closed target examination must be reopened before it can be changed');
+    expect(
+      service.linkScope({
+        caseId: opened.id,
+        scope: { scopeType: 'EVENT', scopeId: EVENT_ID },
+        linkedBy: 'RTS Jury A',
+        note: 'Linked after closing',
+      }).scopes,
+    ).toHaveLength(2);
+    append('VOID');
+    for (const type of ['NOTE', 'REOPENED', 'VOID'] as const) {
+      expect(() => append(type)).toThrow('A voided target examination cannot be changed');
+    }
+    expect(evidence).toThrow('A voided target examination cannot be changed');
+  });
+
   it('supports append-only event linking without depending on the championship module', () => {
     const { service } = harness();
     const opened = openCase(service);
