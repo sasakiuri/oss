@@ -33,11 +33,11 @@ describe('EstComplaintSignalService', () => {
     const repository = new SqliteEstComplaintSignalRepository(database);
     const service = new EstComplaintSignalService(repository);
 
-    const active = service.signal({ issue: 'SHOT_VALUE', context, message: 'Displayed value looks wrong' });
+    const active = service.declare({ issue: 'SHOT_VALUE', context, message: 'Displayed value looks wrong' });
     expect(active).toMatchObject({ status: 'ACTIVE', issue: 'SHOT_VALUE', context });
     expect(Object.isFrozen(active.context)).toBe(true);
     expect(Object.isFrozen(active.context.lastShot)).toBe(true);
-    expect(() => service.signal({ issue: 'OTHER', context })).toThrow('already active');
+    expect(() => service.declare({ issue: 'OTHER', context })).toThrow('already active');
 
     const cleared = service.clear({ signalId: active.signalId, clearedBy: 'Lane user' });
     expect(cleared).toMatchObject({ status: 'CLEARED', signalId: active.signalId, context });
@@ -56,7 +56,7 @@ describe('EstComplaintSignalService', () => {
     const database = createSqliteDb(':memory:');
     const service = new EstComplaintSignalService(new SqliteEstComplaintSignalRepository(database));
 
-    const active = service.signal({ issue: 'TARGET_FAILURE', context: { ...context, lastShot: null } });
+    const active = service.declare({ issue: 'TARGET_FAILURE', context: { ...context, lastShot: null } });
 
     expect(active).not.toHaveProperty('timeliness');
     expect(active).not.toHaveProperty('decision');

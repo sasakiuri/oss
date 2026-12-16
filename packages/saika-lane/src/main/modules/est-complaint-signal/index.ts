@@ -12,4 +12,3 @@ export {
   type EstComplaintSignalStatus,
 } from './domain/EstComplaintSignalState';
 export type { IEstComplaintSignalContextSource } from './domain/IEstComplaintSignalContextSource';
-export type { IEstComplaintSignalRepository } from './domain/IEstComplaintSignalRepository';

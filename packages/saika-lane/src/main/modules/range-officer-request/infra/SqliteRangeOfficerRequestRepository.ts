@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 import type Database from 'better-sqlite3';
 
-import type { IRangeOfficerRequestRepository } from '../domain/IRangeOfficerRequestRepository';
+import type { ILaneSignalRepository } from '@/main/modules/lane-signal';
+
 import { RangeOfficerRequestState, type RangeOfficerRequestCategory } from '../domain/RangeOfficerRequestState';
 
 interface Row {
@@ -14,7 +15,7 @@ interface Row {
   cleared_by: string | null;
 }
 
-export class SqliteRangeOfficerRequestRepository implements IRangeOfficerRequestRepository {
+export class SqliteRangeOfficerRequestRepository implements ILaneSignalRepository<RangeOfficerRequestState> {
   constructor(private readonly database: Database.Database) {}
 
   getCurrent(): RangeOfficerRequestState | null {
@@ -32,7 +33,7 @@ export class SqliteRangeOfficerRequestRepository implements IRangeOfficerRequest
     });
   }
 
-  appendRequested(state: RangeOfficerRequestState): void {
+  appendActive(state: RangeOfficerRequestState): void {
     this.insert(state, 'REQUESTED', state.requestedAt, null);
   }
 
