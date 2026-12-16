@@ -15,7 +15,7 @@ import { requireCompetition } from '@/main/modules/competition/application/requi
 import type { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
 import type { ICompetitionTimer } from '@/main/modules/competition/domain/ICompetitionTimer';
-import type { ICompetitionInterruptionControl } from '@/main/modules/competition-interruption';
+import type { LaneInterruptionRecord } from '@/main/modules/competition-interruption';
 import type { ICompetitionShootOffControl } from '@/main/modules/competition-shoot-off';
 import type { LaneCompetitionStatePublisher } from '@/main/modules/mqtt/application/LaneCompetitionStatePublisher';
 import type { LaneScorePublisher } from '@/main/modules/mqtt/application/LaneScorePublisher';
@@ -27,13 +27,13 @@ import { isTerminalTimedTargetPhase, type ITimedTargetControl } from '@/main/mod
 import { timedTargetProgramDurationMilliseconds } from '@/main/modules/timed-target/domain/TimedTargetSchedule';
 import type { CommandBus } from '@/main/shared-infra/cqrs/CommandBus';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
-import { codedError } from '@/shared/errors/codedError';
 import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 
 import {
   laneCommandTable,
   type CommandPreparation,
   type LaneCommandArgs,
+  type LaneCommandPolicy,
   type LaneCommandProcessor,
   type ReceivedLaneCommandArgs,
 } from './LaneCommandProcessor';
@@ -42,18 +42,14 @@ import { publishFinalSnapshots } from './publishFinalSnapshots';
 const CLOCK_DRIFT_WARNING_THRESHOLD_MS = 5_000;
 const CLOCK_DRIFT_REJECT_THRESHOLD_MS = 30_000;
 
-/** What an active latch does to a command before it runs: reject it, run it, or acknowledge it without effect. */
-type ActiveLatchPolicy = 'block' | 'run' | 'ignore';
-
-interface BroadcastCommandPolicy {
+interface BroadcastCommandPolicy extends LaneCommandPolicy {
   readonly requiresReady: true;
   /** Lanes missing from the command's `targetLaneIds` skip it without acknowledging. */
   readonly targeted: boolean;
   /** The command carries a Director timer, so Director clock drift is warned about or rejected. */
   readonly timer: boolean;
-  readonly whileSafetyStopped: ActiveLatchPolicy;
-  /** A blocked `advance-series` may still continue the interrupted stage. */
-  readonly whileInterrupted: ActiveLatchPolicy;
+  /** Competition changes go through the command bus, which holds them during a pending transfer. */
+  readonly whileTransferPending: 'run';
 }
 
 const BROADCAST_POLICIES = {
@@ -63,6 +59,7 @@ const BROADCAST_POLICIES = {
     timer: true,
     whileSafetyStopped: 'block',
     whileInterrupted: 'block',
+    whileTransferPending: 'run',
   },
   'end-sighting': {
     requiresReady: true,
@@ -70,6 +67,7 @@ const BROADCAST_POLICIES = {
     timer: false,
     whileSafetyStopped: 'run',
     whileInterrupted: 'block',
+    whileTransferPending: 'run',
   },
   'start-match': {
     requiresReady: true,
@@ -77,6 +75,7 @@ const BROADCAST_POLICIES = {
     timer: true,
     whileSafetyStopped: 'block',
     whileInterrupted: 'block',
+    whileTransferPending: 'run',
   },
   'advance-series': {
     requiresReady: true,
@@ -84,6 +83,7 @@ const BROADCAST_POLICIES = {
     timer: false,
     whileSafetyStopped: 'block',
     whileInterrupted: 'block',
+    whileTransferPending: 'run',
   },
   'finish-competition': {
     requiresReady: true,
@@ -91,6 +91,7 @@ const BROADCAST_POLICIES = {
     timer: false,
     whileSafetyStopped: 'run',
     whileInterrupted: 'block',
+    whileTransferPending: 'run',
   },
   'timer-started': {
     requiresReady: true,
@@ -98,6 +99,7 @@ const BROADCAST_POLICIES = {
     timer: true,
     whileSafetyStopped: 'block',
     whileInterrupted: 'block',
+    whileTransferPending: 'run',
   },
   'timer-expired': {
     requiresReady: true,
@@ -105,6 +107,7 @@ const BROADCAST_POLICIES = {
     timer: false,
     whileSafetyStopped: 'ignore',
     whileInterrupted: 'ignore',
+    whileTransferPending: 'run',
   },
   'start-shoot-off': {
     requiresReady: true,
@@ -112,6 +115,7 @@ const BROADCAST_POLICIES = {
     timer: true,
     whileSafetyStopped: 'block',
     whileInterrupted: 'block',
+    whileTransferPending: 'run',
   },
   'stop-shoot-off': {
     requiresReady: true,
@@ -119,6 +123,7 @@ const BROADCAST_POLICIES = {
     timer: false,
     whileSafetyStopped: 'run',
     whileInterrupted: 'run',
+    whileTransferPending: 'run',
   },
   'start-timed-target': {
     requiresReady: true,
@@ -126,6 +131,7 @@ const BROADCAST_POLICIES = {
     timer: true,
     whileSafetyStopped: 'block',
     whileInterrupted: 'block',
+    whileTransferPending: 'run',
   },
   'cancel-timed-target': {
     requiresReady: true,
@@ -133,6 +139,7 @@ const BROADCAST_POLICIES = {
     timer: false,
     whileSafetyStopped: 'run',
     whileInterrupted: 'run',
+    whileTransferPending: 'run',
   },
   'record-timed-target-unload': {
     requiresReady: true,
@@ -140,6 +147,7 @@ const BROADCAST_POLICIES = {
     timer: false,
     whileSafetyStopped: 'run',
     whileInterrupted: 'run',
+    whileTransferPending: 'run',
   },
 } as const satisfies Record<MqttCommandActionOf<'competition'>, BroadcastCommandPolicy>;
 
@@ -151,6 +159,7 @@ export const BROADCAST_COMMANDS = laneCommandTable(
 type BroadcastCommand = LaneCommandArgs<typeof BROADCAST_COMMANDS>;
 type ReceivedBroadcastCommand = ReceivedLaneCommandArgs<typeof BROADCAST_COMMANDS>;
 type BroadcastAction = BroadcastCommand[0];
+type BroadcastCommandOf<Action extends BroadcastAction> = Extract<BroadcastCommand, [Action, unknown]>[1];
 
 type BroadcastTopic = ParsedMqttTopicOf<'competitionCommand'>;
 
@@ -169,7 +178,6 @@ export interface BroadcastCommandHandlerDeps {
   competitionStatePublisher: Pick<LaneCompetitionStatePublisher, 'publishCurrentState'>;
   scorePublisher: Pick<LaneScorePublisher, 'publishCurrentScore'>;
   getLaneId: () => string;
-  interruptionControl: ICompetitionInterruptionControl;
   safetyStopControl: Pick<ILaneSafetyStopControl, 'isStopped' | 'getState'>;
   shootOffControl: ICompetitionShootOffControl;
   timedTargetControl: ITimedTargetControl;
@@ -234,9 +242,38 @@ export class BroadcastCommandHandler {
         parsed.action,
         this.deps.getLaneId(),
       ),
+      competitionId: parsed.competitionId,
       prepare: (...command) => this.prepareCommand(command),
+      continuesInterruption: ([action, command], interruption) =>
+        action === 'advance-series'
+          ? this.continuesInterruptedStage(command, interruption, parsed.competitionId)
+          : Promise.resolve(false),
       execute: (...received) => this.executeAction(received, parsed.competitionId),
     });
+  }
+
+  /**
+   * An `advance-series` without a new timer may still move through the stage clock that an official resume
+   * restarted, while the Lane interruption record stays active.
+   */
+  private async continuesInterruptedStage(
+    command: BroadcastCommandOf<'advance-series'>,
+    interruption: LaneInterruptionRecord,
+    competitionId: string,
+  ): Promise<boolean> {
+    const state = await requireCompetition(this.deps.competitionRepository, competitionId);
+    return (
+      state.usesStageTimer &&
+      state.canUpdateTimer() &&
+      (state.phase === 'SERIES_COMPLETE' || state.phase === 'SERIES_ENTERED') &&
+      command.stageIndex === state.currentStageIndex &&
+      command.timerStartAt === undefined &&
+      command.timerDurationSeconds === undefined &&
+      (interruption.status === 'SIGHTING' || interruption.status === 'RUNNING_MATCH') &&
+      (state.phase === 'SERIES_ENTERED' ||
+        command.resumeOnly === true ||
+        state.currentSeriesIndex + 1 < state.currentStageConfig.series.length)
+    );
   }
 
   private prepareCommand([action, command]: BroadcastCommand): CommandPreparation {
@@ -279,30 +316,6 @@ export class BroadcastCommandHandler {
    * Executes an action
    */
   private async executeAction([action, command]: ReceivedBroadcastCommand, competitionId: string): Promise<void> {
-    const policy = BROADCAST_COMMANDS[action];
-    if (policy.whileSafetyStopped === 'ignore' && this.deps.safetyStopControl.isStopped()) return;
-    if (policy.whileSafetyStopped === 'block') assertSafetyStopCleared(this.deps.safetyStopControl, action);
-    const interruption = this.deps.interruptionControl.get(competitionId);
-    if (interruption && policy.whileInterrupted !== 'run') {
-      if (policy.whileInterrupted === 'ignore') return;
-      const state =
-        action === 'advance-series' ? await requireCompetition(this.deps.competitionRepository, competitionId) : null;
-      const continuingStage =
-        action === 'advance-series' &&
-        state !== null &&
-        state.usesStageTimer &&
-        state.canUpdateTimer() &&
-        (state.phase === 'SERIES_COMPLETE' || state.phase === 'SERIES_ENTERED') &&
-        command.stageIndex === state.currentStageIndex &&
-        command.timerStartAt === undefined &&
-        command.timerDurationSeconds === undefined &&
-        (interruption.status === 'SIGHTING' || interruption.status === 'RUNNING_MATCH') &&
-        (state.phase === 'SERIES_ENTERED' ||
-          command.resumeOnly === true ||
-          state.currentSeriesIndex + 1 < state.currentStageConfig.series.length);
-      if (!continuingStage) throw laneInterruptedError(interruption.interruptionId, action);
-    }
-
     switch (action) {
       case 'start-sighting': {
         const assertStillJoined = await this.waitUntil(command.timerStartAt);
@@ -612,6 +625,11 @@ export class BroadcastCommandHandler {
         }
         break;
       }
+
+      default: {
+        const unhandled: never = action;
+        throw new Error(`Unhandled competition command ${String(unhandled)}`);
+      }
     }
   }
 
@@ -684,11 +702,4 @@ export class BroadcastCommandHandler {
     }
     return assertStillJoined;
   }
-}
-
-function laneInterruptedError(interruptionId: string, action: BroadcastAction): Error {
-  return codedError(
-    'MQTT_LANE_INTERRUPTED',
-    `Cannot apply ${action} while Lane interruption ${interruptionId} is active`,
-  );
 }

@@ -23,68 +23,108 @@ import type {
   IQualificationRecoverySettlementControl,
 } from '@/main/modules/qualification-recovery';
 import type { IReserveLaneTransferControl } from '@/main/modules/reserve-lane-transfer/domain/ReserveLaneTransfer';
-import { assertSafetyStopCleared, type ILaneSafetyStopControl } from '@/main/modules/safety-stop';
 import type { CommandBus } from '@/main/shared-infra/cqrs/CommandBus';
 import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 
-import { laneCommandTable, type LaneCommandProcessor, type ReceivedLaneCommandArgs } from './LaneCommandProcessor';
+import {
+  laneCommandTable,
+  type LaneCommandPolicy,
+  type LaneCommandProcessor,
+  type ReceivedLaneCommandArgs,
+} from './LaneCommandProcessor';
 import { publishFinalSnapshots } from './publishFinalSnapshots';
 
-interface PerLaneCommandPolicy {
+interface PerLaneCommandPolicy extends LaneCommandPolicy {
   readonly requiresReady: true;
-  /** The action may run while a reserve-lane transfer is pending. */
-  readonly allowedDuringReserveTransfer: boolean;
-  /** An active safety stop rejects the action. */
-  readonly blockedWhileSafetyStopped: boolean;
+  /** The workflows check the interruption they act on themselves. */
+  readonly whileInterrupted: 'run';
 }
 
 const PER_LANE_POLICIES = {
   'reserve-lane-transfer': {
     requiresReady: true,
-    allowedDuringReserveTransfer: true,
-    blockedWhileSafetyStopped: false,
+    whileSafetyStopped: 'run',
+    whileInterrupted: 'run',
+    whileTransferPending: 'run',
   },
   'start-malfunction-firing': {
     requiresReady: true,
-    allowedDuringReserveTransfer: false,
-    blockedWhileSafetyStopped: true,
+    whileSafetyStopped: 'block',
+    whileInterrupted: 'run',
+    whileTransferPending: 'block',
   },
   'read-malfunction-firing': {
     requiresReady: true,
-    allowedDuringReserveTransfer: true,
-    blockedWhileSafetyStopped: false,
+    whileSafetyStopped: 'run',
+    whileInterrupted: 'run',
+    whileTransferPending: 'run',
   },
   'cancel-malfunction-firing': {
     requiresReady: true,
-    allowedDuringReserveTransfer: false,
-    blockedWhileSafetyStopped: false,
+    whileSafetyStopped: 'run',
+    whileInterrupted: 'run',
+    whileTransferPending: 'block',
   },
-  'assign-athlete': { requiresReady: true, allowedDuringReserveTransfer: false, blockedWhileSafetyStopped: false },
-  'reset-session': { requiresReady: true, allowedDuringReserveTransfer: false, blockedWhileSafetyStopped: false },
-  'pause-timer': { requiresReady: true, allowedDuringReserveTransfer: false, blockedWhileSafetyStopped: false },
-  'resume-timer': { requiresReady: true, allowedDuringReserveTransfer: false, blockedWhileSafetyStopped: true },
-  'resume-match': { requiresReady: true, allowedDuringReserveTransfer: false, blockedWhileSafetyStopped: true },
+  'assign-athlete': {
+    requiresReady: true,
+    whileSafetyStopped: 'run',
+    whileInterrupted: 'run',
+    whileTransferPending: 'block',
+  },
+  'reset-session': {
+    requiresReady: true,
+    whileSafetyStopped: 'run',
+    whileInterrupted: 'run',
+    whileTransferPending: 'block',
+  },
+  'pause-timer': {
+    requiresReady: true,
+    whileSafetyStopped: 'run',
+    whileInterrupted: 'run',
+    whileTransferPending: 'block',
+  },
+  'resume-timer': {
+    requiresReady: true,
+    whileSafetyStopped: 'block',
+    whileInterrupted: 'run',
+    whileTransferPending: 'block',
+  },
+  'resume-match': {
+    requiresReady: true,
+    whileSafetyStopped: 'block',
+    whileInterrupted: 'run',
+    whileTransferPending: 'block',
+  },
   'start-qualification-recovery': {
     requiresReady: true,
-    allowedDuringReserveTransfer: false,
-    blockedWhileSafetyStopped: true,
+    whileSafetyStopped: 'block',
+    whileInterrupted: 'run',
+    whileTransferPending: 'block',
   },
   'cancel-qualification-recovery': {
     requiresReady: true,
-    allowedDuringReserveTransfer: false,
-    blockedWhileSafetyStopped: true,
+    whileSafetyStopped: 'block',
+    whileInterrupted: 'run',
+    whileTransferPending: 'block',
   },
   'apply-qualification-recovery': {
     requiresReady: true,
-    allowedDuringReserveTransfer: false,
-    blockedWhileSafetyStopped: false,
+    whileSafetyStopped: 'run',
+    whileInterrupted: 'run',
+    whileTransferPending: 'block',
   },
   'settle-qualification-recovery': {
     requiresReady: true,
-    allowedDuringReserveTransfer: false,
-    blockedWhileSafetyStopped: false,
+    whileSafetyStopped: 'run',
+    whileInterrupted: 'run',
+    whileTransferPending: 'block',
   },
-  'retire-finalist': { requiresReady: true, allowedDuringReserveTransfer: false, blockedWhileSafetyStopped: false },
+  'retire-finalist': {
+    requiresReady: true,
+    whileSafetyStopped: 'run',
+    whileInterrupted: 'run',
+    whileTransferPending: 'block',
+  },
 } as const satisfies Record<MqttCommandActionOf<'competition-lane'>, PerLaneCommandPolicy>;
 
 export const PER_LANE_COMMANDS = laneCommandTable(
@@ -106,7 +146,6 @@ export interface PerLaneCommandHandlerDeps {
   competitionStatePublisher: Pick<LaneCompetitionStatePublisher, 'publishCurrentState'>;
   interruptionControl: ICompetitionInterruptionControl;
   getLaneId: () => string;
-  safetyStopControl: Pick<ILaneSafetyStopControl, 'isStopped' | 'getState'>;
   qualificationRecoveryControl: IQualificationRecoveryControl;
   qualificationRecoveryStatePublisher: Pick<QualificationRecoveryStatePublisher, 'publishCurrentState'>;
   qualificationRecoveryAdjudicationControl: IQualificationRecoveryAdjudicationControl;
@@ -163,6 +202,7 @@ export class PerLaneCommandHandler {
         this.deps.getLaneId(),
         parsed.action,
       ),
+      competitionId: parsed.competitionId,
       execute: (...received) => this.executeAction(received, parsed.competitionId),
     });
   }
@@ -174,9 +214,6 @@ export class PerLaneCommandHandler {
     [action, command]: ReceivedPerLaneCommand,
     competitionId: string,
   ): Promise<Record<string, unknown> | undefined> {
-    const policy = PER_LANE_COMMANDS[action];
-    if (!policy.allowedDuringReserveTransfer) this.deps.reserveTransferControl.assertMutationAllowed();
-    if (policy.blockedWhileSafetyStopped) assertSafetyStopCleared(this.deps.safetyStopControl, action);
     switch (action) {
       case 'reserve-lane-transfer': {
         const transfer = command.transfer;

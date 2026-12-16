@@ -329,6 +329,11 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
       commandAuthorization,
       getLaneId,
       isReady: () => startup.isReady(),
+      latches: {
+        safetyStop: safetyStopControl,
+        interruptions: competitionInterruptionControl,
+        reserveTransfer: reserveTransferControl,
+      },
     });
 
     const broadcastHandler = new BroadcastCommandHandler({
@@ -340,7 +345,6 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
       competitionStatePublisher,
       scorePublisher,
       getLaneId,
-      interruptionControl: competitionInterruptionControl,
       safetyStopControl,
       shootOffControl: competitionShootOffControl,
       timedTargetControl,
@@ -356,7 +360,6 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
       competitionStatePublisher,
       interruptionControl: competitionInterruptionControl,
       getLaneId,
-      safetyStopControl,
       qualificationRecoveryControl,
       qualificationRecoveryStatePublisher,
       qualificationRecoveryAdjudicationControl,
