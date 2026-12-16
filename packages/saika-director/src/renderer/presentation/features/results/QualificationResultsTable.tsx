@@ -3,7 +3,7 @@ import { classificationSuppressesScore } from '@/shared/utils/resultClassificati
 
 import { formatScoreAdjustment } from '../shared/scoring/scoreFormatting';
 
-import { medalRankClass, ScoringDecisionsCell } from './resultTableParts';
+import { medalRankClass, ScoringDecisionsCell } from './ResultTableParts';
 
 /**
  * The qualification results with their series scores, adjustment, remarks and status. `onOpenDecisions` adds the

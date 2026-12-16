@@ -12,7 +12,7 @@ import { RosterImportDialog } from './components/RosterImportDialog';
 import { EquipmentRegistryPanel } from '../equipment-registry/EquipmentRegistryPanel';
 import { EstChampionshipInspectionPanel } from '../est-championship-inspections/EstChampionshipInspectionPanel';
 import { ResultsBookPanel } from '../results-books/ResultsBookPanel';
-import { eventWorkspaceTabs, type EventTab, type EventWorkspaceContext } from './eventWorkspaceTabs';
+import { eventWorkspaceTabs, type EventTab, type EventWorkspaceContext } from './EventWorkspaceTabs';
 import { useChampionshipScreenCommands, type ChampionshipScreenNavigation } from './useChampionshipScreenCommands';
 import { useChampionshipSelection } from './useChampionshipSelection';
 import { BallotDeskPanel } from '../ballot-desk/BallotDeskPanel';

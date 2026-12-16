@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { ResultsListSheet } from '@/renderer/presentation/features/print/components/ResultsListSheet';
-import { createResultListDisplayPolicy } from '@/renderer/presentation/features/print/policies/ResultListDisplayPolicy';
+import { createResultListDisplayPolicy } from '@/renderer/presentation/features/print/policies/resultListDisplayPolicy';
 import type { ParticipantDto, RankedResultDto } from '@/shared/ipc/contracts';
 
 function result(overrides: Partial<RankedResultDto> = {}): RankedResultDto {

@@ -7,7 +7,7 @@ import {
   type ResultListCertification,
   type ResultListClassificationCode,
   type ResultListDisplayPolicy,
-} from '../policies/ResultListDisplayPolicy';
+} from '../policies/resultListDisplayPolicy';
 
 interface ResultsListSheetProps {
   eventName: string;

@@ -1,6 +1,6 @@
 import type { FinalResultData } from '../finalResultRows';
 import { formatScore, formatScoreAdjustment, calculateStage1Series } from '../../shared/scoring';
-import { classificationSuppressesScore, formatClassificationCode } from '../policies/ResultListDisplayPolicy';
+import { classificationSuppressesScore, formatClassificationCode } from '../policies/resultListDisplayPolicy';
 
 const MAX_SHOT_ROWS = 5;
 
