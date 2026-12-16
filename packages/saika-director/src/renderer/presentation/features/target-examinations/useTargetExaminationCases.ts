@@ -7,8 +7,11 @@ import { useCaseWorkspace } from '../shared/cases/useCaseWorkspace';
 
 import type { TargetExaminationCommands } from './examinationTypes';
 
-/** Owns queries and commands for one workspace visit, independently of its forms. */
-export function useTargetExaminationCases(primaryScope?: CaseScopePayload) {
+/**
+ * Owns queries and commands for one workspace visit, independently of its forms. A new `refreshSignal` value reloads
+ * the cases.
+ */
+export function useTargetExaminationCases(primaryScope?: CaseScopePayload, refreshSignal?: number) {
   const { cases, selectedCaseId, selectCase, selectedCase, loading, saving, error, loadCases, runMutation } =
     useCaseWorkspace(caseScopeKey(primaryScope), {
       load: async (): Promise<readonly TargetExaminationCaseDto[]> =>
@@ -21,6 +24,7 @@ export function useTargetExaminationCases(primaryScope?: CaseScopePayload) {
       isDefaultCandidate: (examination) => examination.status === 'OPEN',
       loadFailure: 'Failed to load examinations',
       mutationFailure: 'Failed to update the target examination',
+      refreshSignal,
     });
 
   const commands: TargetExaminationCommands = {

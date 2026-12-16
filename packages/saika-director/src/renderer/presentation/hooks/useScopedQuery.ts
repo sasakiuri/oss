@@ -25,6 +25,11 @@ export interface ScopedQueryOptions<T> {
   readonly failure?: string;
   /** Runs with the response of the newest request, in the update that stores it. */
   readonly onData?: (data: T) => void;
+  /**
+   * Another view's signal that the data changed, such as a counter. A new value requests the data again within the
+   * current visit and keeps the data, forms and selection meanwhile.
+   */
+  readonly refreshSignal?: unknown;
 }
 
 export interface ScopedQuery<T> {
@@ -88,6 +93,14 @@ export function useScopedQuery<T>(scopeKey: string, options: ScopedQueryOptions<
       visit.invalidate();
     };
   }, [visit, reload]);
+
+  const refreshSignal = options.refreshSignal;
+  const seenSignal = useRef(refreshSignal);
+  useEffect(() => {
+    if (Object.is(seenSignal.current, refreshSignal)) return;
+    seenSignal.current = refreshSignal;
+    void reload();
+  }, [refreshSignal, reload]);
 
   const set = useCallback(
     (update: SetStateAction<T | null>) => {

@@ -20,6 +20,8 @@ interface TargetExaminationsPanelProps {
   additionalScopes?: readonly CaseScopePayload[];
   lanes?: readonly TargetExaminationLaneOption[];
   defaultLaneId?: string;
+  /** Another panel changed the cases, such as the EST complaint inbox opening one: a new value reloads them. */
+  refreshSignal?: number;
 }
 
 /** Each workspace visit owns its forms and pending commands. */
@@ -32,9 +34,10 @@ function TargetExaminationWorkspace({
   additionalScopes = [],
   lanes = [],
   defaultLaneId,
+  refreshSignal,
 }: TargetExaminationsPanelProps) {
   const { cases, selectedCaseId, selectCase, selectedCase, activeHolds, loading, saving, error, loadCases, commands } =
-    useTargetExaminationCases(primaryScope);
+    useTargetExaminationCases(primaryScope, refreshSignal);
   const [showCreate, setShowCreate] = useState(false);
 
   const currentScopes = useMemo(
