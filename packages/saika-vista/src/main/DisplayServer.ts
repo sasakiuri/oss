@@ -113,11 +113,7 @@ export class DisplayServer {
       if (path === VISTA_DISPLAY_PATH.identify) this.screens.identify(body.screenId);
       else await this.screens.remove(body.screenId, { owner, secret: authoritySecret });
     } else if (path === VISTA_DISPLAY_PATH.release) {
-      const persisted = this.state.transact((document) => {
-        if (document.secret !== authoritySecret) throw new Error('The display pairing authority was revoked');
-        this.state.assertOwner(owner);
-        return { ...document, controller: null, releasing: true };
-      });
+      const persisted = this.state.release(owner, authoritySecret);
       // Register the whole release before yielding so local revocation and
       // shutdown also wait for its pending persistence and listener cleanup.
       // Let the authenticated release acknowledgement leave before rotating the listener.
