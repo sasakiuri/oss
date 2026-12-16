@@ -3,8 +3,12 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SettingsTargetTab } from '@/renderer/presentation/components/settings/SettingsTargetTab';
+import { usePhaseEvents } from '@/renderer/presentation/hooks/usePhaseEvents';
+import { useCompetitionStore } from '@/renderer/presentation/stores/competitionStore';
 import { useDirectorMembershipStore } from '@/renderer/presentation/stores/directorMembershipStore';
 import { settingsService } from '@/renderer/services/settingsService';
+
+import { emit } from '../../../../../helpers/mockElectronAPI';
 
 // ============================================================
 // Mocks
@@ -147,6 +151,57 @@ describe('SettingsTargetTab', () => {
         expect(mockStartCompetition).toHaveBeenCalled();
         expect(mockStartStage).toHaveBeenCalled();
       });
+    });
+  });
+
+  describe('saved competition type', () => {
+    function TabWithCompetitionEvents() {
+      usePhaseEvents();
+      return <SettingsTargetTab />;
+    }
+
+    beforeEach(() => {
+      useCompetitionStore.getState().resetCompetition();
+      useCompetitionStore.getState().setSavedCompetitionTypeId('AR60');
+      mockStartCompetition.mockImplementation(async ({ competitionTypeId }: { competitionTypeId: string }) => {
+        emit('competitionStarted', {
+          competitionId: 'comp-1',
+          competitionTypeId,
+          sessionId: 'session-1',
+          config: {},
+          shotsPerSeries: 10,
+          acc: 'DECIMAL',
+        });
+        return { competitionId: 'comp-1', sessionId: 'session-1' };
+      });
+    });
+
+    it('highlights the chosen type once it is saved, although the competition start resets the competition', async () => {
+      render(<TabWithCompetitionEvents />);
+      await screen.findByText('BP 60 Qualification');
+      expect(screen.getByText('10m Air Rifle 60 shots')).toHaveClass('ring-2');
+
+      await act(async () => {
+        fireEvent.click(screen.getByText('BP 60 Qualification'));
+      });
+
+      await waitFor(() => expect(screen.getByText('BP 60 Qualification')).toBeEnabled());
+      expect(screen.getByText('BP 60 Qualification')).toHaveClass('ring-2');
+      expect(screen.getByText('10m Air Rifle 60 shots')).not.toHaveClass('ring-2');
+    });
+
+    it('keeps the previously saved type highlighted when saving the new one fails', async () => {
+      mockSaveUserPreferences.mockRejectedValueOnce(new Error('Save failed'));
+      render(<TabWithCompetitionEvents />);
+      await screen.findByText('BP 60 Qualification');
+
+      await act(async () => {
+        fireEvent.click(screen.getByText('BP 60 Qualification'));
+      });
+
+      await waitFor(() => expect(screen.getByText('BP 60 Qualification')).toBeEnabled());
+      expect(screen.getByText('10m Air Rifle 60 shots')).toHaveClass('ring-2');
+      expect(screen.getByText('BP 60 Qualification')).not.toHaveClass('ring-2');
     });
   });
 

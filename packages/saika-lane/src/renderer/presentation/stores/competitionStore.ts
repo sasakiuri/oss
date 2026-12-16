@@ -157,7 +157,8 @@ export const useCompetitionStore = create<CompetitionState & CompetitionActions>
     }));
   },
 
+  /** Resets the running competition; the saved competition type is a preference and stays. */
   resetCompetition: () => {
-    set({ ...initialState });
+    set((state) => ({ ...initialState, savedCompetitionTypeId: state.savedCompetitionTypeId }));
   },
 }));
