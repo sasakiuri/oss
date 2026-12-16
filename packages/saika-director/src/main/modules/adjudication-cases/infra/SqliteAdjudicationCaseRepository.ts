@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3';
 
 import { selectGroupedBy } from '@/main/infrastructure/database/selectGroupedBy';
-import type { CaseEntryType } from '@/main/domain/caseLifecycle';
+import type { CaseEntryType } from '@/shared/caseLifecycle';
 
 import type { IAdjudicationCaseRepository } from '../domain/IAdjudicationCaseRepository';
 import {

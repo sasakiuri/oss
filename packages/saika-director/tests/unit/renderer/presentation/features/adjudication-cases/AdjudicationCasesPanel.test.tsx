@@ -529,7 +529,7 @@ describe('AdjudicationCasesPanel', () => {
       status === 'VOID',
     );
     expect([...(within(view).getByRole('combobox') as HTMLSelectElement).options].map((o) => o.value)).toEqual(
-      status === 'VOID' ? ['NOTE'] : ['NOTE', 'REOPENED'],
+      status === 'VOID' ? [] : ['NOTE', 'REOPENED'],
     );
   });
 });

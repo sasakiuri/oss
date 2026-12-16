@@ -2,7 +2,7 @@ import type { ResultScope } from '@/shared/ipc/contracts';
 import { isRangeIncidentReportVoided, type IRangeIncidentReportRepository } from '@/main/modules/incident-reports';
 import { getActiveScoringDecisions, type IScoringDecisionRepository } from '@/main/modules/scoring-decisions';
 import type { IResultPublicationBlocker } from '@/main/modules/result-publication';
-import { caseStatus } from '@/main/domain/caseLifecycle';
+import { caseStatus } from '@/shared/caseLifecycle';
 
 import type { IIrregularShotCaseRepository } from '../domain/IIrregularShotCaseRepository';
 

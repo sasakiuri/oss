@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 import { resultScopeSchema } from './resultScope.schema';
-import { CASE_ENTRY_TYPES, recordedCaseEntryFields, caseEntryInputFields } from './caseEntry.schema';
+import { CASE_ENTRY_TYPES, CASE_STATUSES, recordedCaseEntryFields, caseEntryInputFields } from './caseEntry.schema';
 import { uuidSchema as uuid } from './primitives.schema';
 
 export const IRREGULAR_SHOT_RESOLUTION_CODES = [
@@ -95,7 +95,7 @@ const irregularShotCase = z.object({
   openedBy: z.string().min(1),
   occurredAt: z.string().datetime(),
   createdAt: z.string().datetime(),
-  status: z.enum(['OPEN', 'REFERRED', 'RESOLVED', 'CLOSED', 'VOID']),
+  status: z.enum(CASE_STATUSES),
   publicationBlocked: z.boolean(),
   timeline: z.array(timelineObservation),
   evidence: z.array(evidence),

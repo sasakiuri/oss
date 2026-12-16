@@ -15,7 +15,8 @@ import {
   AdjudicationCaseLink,
   activeAdjudicationLinks,
 } from '../domain/AdjudicationCase';
-import { assertCaseTransition, caseStatus } from '@/main/domain/caseLifecycle';
+import { assertCaseTransition } from '@/main/domain/caseLifecycle';
+import { caseLinksEditable, caseStatus } from '@/shared/caseLifecycle';
 
 type RosterRequest = NonNullable<AdjudicationCaseDto['rosterRequest']>;
 export class AdjudicationCaseService {
@@ -102,7 +103,7 @@ export class AdjudicationCaseService {
   private assertLinksEditable(caseId: string): void {
     const entries = this.repository.findEntries([caseId]).get(caseId) ?? [];
     const status = caseStatus(entries);
-    if (status === 'CLOSED' || status === 'VOID') {
+    if (!caseLinksEditable(status)) {
       throw new Error(`A ${status.toLowerCase()} adjudication case cannot change artifact links`);
     }
   }

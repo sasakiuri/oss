@@ -21,7 +21,8 @@ import {
   IrregularShotEvidence,
   FINAL_SERIES_IRREGULAR_SHOT_KINDS,
 } from '../domain/IrregularShotCase';
-import { assertCaseTransition, caseStatus } from '@/main/domain/caseLifecycle';
+import { assertCaseTransition } from '@/main/domain/caseLifecycle';
+import { caseEvidenceAddable, caseStatus } from '@/shared/caseLifecycle';
 
 export class IrregularShotCaseService {
   private readonly publicationBlocker: IrregularShotPublicationBlocker;
@@ -127,7 +128,7 @@ export class IrregularShotCaseService {
   private requireEditable(id: string): IrregularShotCase {
     const value = this.requireCase(id);
     const status = caseStatus(this.repository.findEntries([id]).get(id) ?? []);
-    if (status === 'RESOLVED' || status === 'CLOSED' || status === 'VOID') {
+    if (!caseEvidenceAddable(status)) {
       throw new Error(`A ${status.toLowerCase()} irregular shot case cannot add evidence`);
     }
     return value;
