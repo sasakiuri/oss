@@ -56,9 +56,7 @@ export function useAppNavigation() {
       useSessionStore.getState().restore({
         sessionId: state.sessionId,
         discipline: score.discipline,
-        mode:
-          competition.athleteTargetControl?.effective ??
-          (competition.interruption?.status === 'SIGHTING' ? 'SIGHTING' : competition.scored ? 'MATCH' : 'SIGHTING'),
+        mode: competition.effectiveMode,
         shots: history.shots,
         nullifiedExtras: history.nullifiedExtras,
         currentSeriesStartIndex: state.currentSeriesStartIndex,

@@ -27,6 +27,8 @@ export interface CompetitionStateDto {
     selected: 'SIGHTING' | 'MATCH' | null;
     effective: 'SIGHTING' | 'MATCH';
   } | null;
+  /** The mode the next shot is recorded in, by resolveCompetitionTargetMode. */
+  effectiveMode: 'SIGHTING' | 'MATCH';
   id: string;
   sessionId: string;
   phase: Phase;
