@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { describe, expect, it } from 'vitest';
 
-import { assertCaseTransition, caseStatus, type CaseEntryType, type CaseStatus } from '@/main/domain/caseLifecycle';
+import { assertCaseTransition } from '@/main/domain/caseLifecycle';
+import { caseStatus, type CaseEntryType, type CaseStatus } from '@/shared/caseLifecycle';
 
 const entries = (...types: CaseEntryType[]) => types.map((type) => ({ type }));
 

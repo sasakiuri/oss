@@ -10,7 +10,7 @@ import {
   rosterRequestInput,
   rosterRequestPreview,
 } from './teamRosterRequest.schema';
-import { CASE_ENTRY_TYPES, recordedCaseEntryFields, caseEntryInputFields } from './caseEntry.schema';
+import { CASE_ENTRY_TYPES, CASE_STATUSES, recordedCaseEntryFields, caseEntryInputFields } from './caseEntry.schema';
 import { uuidSchema as uuid, sha256DigestSchema } from './primitives.schema';
 
 export const ADJUDICATION_LINK_RELATIONS = [
@@ -83,7 +83,7 @@ const adjudicationCase = z.object({
   openedBy: z.string().min(1),
   openedAt: z.string().datetime(),
   createdAt: z.string().datetime(),
-  status: z.enum(['OPEN', 'REFERRED', 'RESOLVED', 'CLOSED', 'VOID']),
+  status: z.enum(CASE_STATUSES),
   entries: z.array(entry),
   links: z.array(link),
   linkHistory: z.array(link),
