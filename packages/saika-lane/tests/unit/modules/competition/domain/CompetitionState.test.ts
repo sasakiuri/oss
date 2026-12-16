@@ -163,6 +163,43 @@ describe('CompetitionState aggregate root', () => {
     });
   });
 
+  describe('nextPosition()', () => {
+    const state = createIdleState(P25.config);
+
+    it('moves to the next series of the same stage', () => {
+      expect(state.nextPosition(1, 2)).toEqual({ stageIndex: 1, seriesIndex: 3 });
+    });
+
+    it('moves from the last series of a stage to the first series of the next stage', () => {
+      expect(state.nextPosition(1, 5)).toEqual({ stageIndex: 2, seriesIndex: 0 });
+      expect(state.nextPosition(0, 0)).toEqual({ stageIndex: 1, seriesIndex: 0 });
+    });
+
+    it('has no position after the last series of the round', () => {
+      expect(state.nextPosition(2, 5)).toBeNull();
+    });
+  });
+
+  describe('firstScoredStageIndex() / isSightingStage()', () => {
+    const at = (stageIndex: number, config: RoundConfig = TEST_CONFIG): CompetitionState =>
+      CompetitionState.reconstruct({ ...createIdleState(config), phase: 'ACTIVE', currentStageIndex: stageIndex });
+
+    it('finds the first scored stage', () => {
+      expect(createIdleState(TEST_CONFIG).firstScoredStageIndex()).toBe(1);
+    });
+
+    it('is in the sighting stage only before the first scored stage', () => {
+      expect([at(0).isSightingStage(), at(1).isSightingStage()]).toEqual([true, false]);
+    });
+
+    it('has no sighting stage when no stage is scored', () => {
+      const unscored = { ...TEST_CONFIG, stages: TEST_CONFIG.stages.map((stage) => ({ ...stage, scored: false })) };
+
+      expect(createIdleState(unscored).firstScoredStageIndex()).toBe(-1);
+      expect(at(0, unscored).isSightingStage()).toBe(false);
+    });
+  });
+
   describe('startStage()', () => {
     it('transitions IDLE → ACTIVE', () => {
       const state = createIdleState();
