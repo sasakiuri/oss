@@ -238,6 +238,22 @@ describe('Operator access', { timeout: 30_000 }, () => {
     expect(service.status(1).actor).toBeNull();
     expect(() => service.setEnabled(1, false)).toThrow('administrator');
   });
+  it('reports every change that can alter a window status, and stops after unsubscribing', async () => {
+    const { service } = await setup();
+    const listener = vi.fn();
+    const unsubscribe = service.onChange(listener);
+    await service.signIn(2, administrator.name, administrator.password);
+    await service.invoke(request, async () => service.setEnabledForCurrentActor(true));
+    service.setEnabled(2, false);
+    await service.saveAccount(2, { ...administrator, name: 'Second administrator' });
+    service.signOut(2);
+    await expect(service.signIn(2, administrator.name, 'wrong password')).rejects.toThrow('Invalid');
+    service.status(2);
+    expect(listener).toHaveBeenCalledTimes(6);
+    unsubscribe();
+    await service.signIn(2, administrator.name, administrator.password);
+    expect(listener).toHaveBeenCalledTimes(6);
+  });
   it('rate limits repeated incorrect passwords and cannot race two initial administrator accounts', async () => {
     const { service } = await setup();
     for (let count = 0; count < 5; count++)

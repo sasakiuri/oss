@@ -1,9 +1,16 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render as renderView, screen, waitFor } from '@testing-library/react';
+import type { ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { EventBusProvider } from '@/renderer/events/EventBusProvider';
 import { OperatorAccessPanel } from '@/renderer/presentation/features/operator-access/OperatorAccessPanel';
+import { useOperatorSessionStore } from '@/renderer/presentation/stores/system/operatorSession.store';
 import { operatorAccessService } from '@/renderer/services';
 
+import { TestEventBus } from '../../../../../helpers/renderer/TestEventBus';
 import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
+
+let bus: TestEventBus;
+const render = (ui: ReactElement) => renderView(<EventBusProvider bus={bus}>{ui}</EventBusProvider>);
 
 vi.mock('@/renderer/services', () => ({
   operatorAccessService: {
@@ -15,7 +22,35 @@ vi.mock('@/renderer/services', () => ({
   },
 }));
 describe('OperatorAccessPanel', () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    bus = new TestEventBus();
+    useOperatorSessionStore.setState({ status: null });
+  });
+  it('reads the status again when main reports a session change and keeps it in the session store', async () => {
+    const signedOut = { enabled: true, setupRequired: false, actor: null, expiresAt: null };
+    const operator = {
+      id: '00000000-0000-4000-8000-000000000002',
+      name: 'Range A',
+      permissions: ['OPERATE' as const],
+      officialRoles: [],
+      disabled: false,
+    };
+    vi.mocked(operatorAccessService.status).mockResolvedValue(
+      ok({ ...signedOut, actor: operator, expiresAt: '2026-12-16T10:30:00.000Z' }),
+    );
+    render(<OperatorAccessPanel />);
+    expect(await screen.findByRole('button', { name: 'Operator: Range A' })).toBeInTheDocument();
+
+    vi.mocked(operatorAccessService.status).mockResolvedValue(ok(signedOut));
+    act(() => bus.emit('operatorSessionChanged', signedOut));
+
+    expect(
+      await screen.findByRole('button', { name: 'Operator: Signed out · changes restricted' }),
+    ).toBeInTheDocument();
+    expect(operatorAccessService.status).toHaveBeenCalledTimes(2);
+    expect(useOperatorSessionStore.getState().status).toEqual(signedOut);
+  });
   it('retains an authentication failure and does not report that the operator signed in', async () => {
     vi.mocked(operatorAccessService.status).mockResolvedValue(
       ok({ enabled: true, setupRequired: false, actor: null, expiresAt: null }),

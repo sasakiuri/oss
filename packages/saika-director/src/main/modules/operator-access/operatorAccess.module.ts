@@ -1,20 +1,44 @@
 // SPDX-License-Identifier: MIT
 import { ipcInvokeEvent } from '@/main/shared-infra/ipc/IpcRouter';
 import { defineModule } from '@/main/shared-infra/module/ModuleDefinition';
-import { operatorAccessContract } from '@/shared/ipc/contracts';
+import {
+  eventsContract,
+  operatorAccessContract,
+  type IpcEvents,
+  type OperatorAccessStatus,
+} from '@/shared/ipc/contracts';
+
+import { OperatorSessionNotifier } from './application/OperatorSessionNotifier';
 
 export const operatorAccessModule = defineModule({
   name: 'operatorAccess',
-  deps: ['ipcRouter', 'operatorAccessService'],
-  register({ ipcRouter, operatorAccessService: service }) {
+  deps: ['ipcRouter', 'operatorAccessService', 'windowManager'],
+  register({ ipcRouter, operatorAccessService: service, windowManager }) {
+    // A window that read its status gets operatorSessionChanged whenever that status changes, also on expiry.
+    const notifier = new OperatorSessionNotifier({
+      status: (senderId) => service.status(senderId),
+      send: (senderId, status: IpcEvents['operatorSessionChanged']) =>
+        windowManager.sendTo(senderId, eventsContract.channels.operatorSessionChanged, status),
+      schedule: (delayMs, callback) => {
+        const timer = setTimeout(callback, delayMs);
+        timer.unref();
+        return () => clearTimeout(timer);
+      },
+      now: Date.now,
+    });
+    service.onChange(() => notifier.changed());
     const sender = (event: unknown) => ipcInvokeEvent(event).sender.id;
+    const followed = (event: unknown, status: OperatorAccessStatus) => {
+      notifier.follow(sender(event), status);
+      return status;
+    };
     ipcRouter.register(operatorAccessContract, {
       getSigningAccounts: async () => service.signingAccounts(),
-      status: async (event) => service.status(sender(event)),
-      signIn: async (input, event) => service.signIn(sender(event), input.name, input.password),
-      signOut: async (event) => service.signOut(sender(event)),
-      setEnabled: async (input, event) => service.setEnabled(sender(event), input.enabled),
-      saveAccount: async (input, event) => service.saveAccount(sender(event), input),
+      status: async (event) => followed(event, service.status(sender(event))),
+      signIn: async (input, event) => followed(event, await service.signIn(sender(event), input.name, input.password)),
+      signOut: async (event) => followed(event, service.signOut(sender(event))),
+      setEnabled: async (input, event) => followed(event, service.setEnabled(sender(event), input.enabled)),
+      saveAccount: async (input, event) => followed(event, await service.saveAccount(sender(event), input)),
       getAdministration: async (event) => service.administration(sender(event)),
     });
   },
