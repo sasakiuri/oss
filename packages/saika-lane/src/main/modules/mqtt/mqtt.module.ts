@@ -3,6 +3,9 @@ import type { InferHandlers } from '@sasakiuri/saika-ipc';
 import { app } from 'electron';
 
 import type { ModuleDefinition } from '@/main/composition/ModuleDefinition';
+import { DirectorProgression } from '@/main/modules/competition/application/DirectorProgression';
+import { DirectorShootOff } from '@/main/modules/competition/application/DirectorShootOff';
+import { DirectorTimedTarget } from '@/main/modules/competition/application/DirectorTimedTarget';
 import { currentLaneSafetyState } from '@/main/modules/safety-stop';
 import { mqttContract } from '@/shared/ipc/contracts';
 
@@ -338,15 +341,18 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
     const broadcastHandler = new BroadcastCommandHandler({
       mqttClient,
       processor,
-      commandBus,
-      timerService,
-      competitionRepository,
+      progression: new DirectorProgression({ commandBus, timerService, competitionRepository, safetyStopControl }),
+      shootOff: new DirectorShootOff({
+        competitionRepository,
+        shootOffControl: competitionShootOffControl,
+        timedTargetControl,
+        safetyStopControl,
+        laneIdentity,
+      }),
+      timedTarget: new DirectorTimedTarget({ competitionRepository, timedTargetControl, safetyStopControl }),
       competitionStatePublisher,
       scorePublisher,
       laneIdentity,
-      safetyStopControl,
-      shootOffControl: competitionShootOffControl,
-      timedTargetControl,
     });
 
     const perLaneHandler = new PerLaneCommandHandler({

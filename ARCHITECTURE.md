@@ -236,6 +236,13 @@ issuer authorization, deduplicates commands, and sends acknowledgements. Tier1,
 broadcast, and per-Lane handlers each declare a table of the actions in their
 topic scope: the protocol schema, whether the action waits for Lane startup, and
 the action's policy, such as safety stop, interruption, or reserve transfer.
+The broadcast handler keeps the subscription, the waits for Director start times,
+which end when the Lane leaves the competition, and the acknowledgements. It passes
+each competition command to an application service of the competition module:
+`DirectorProgression` for stages, series, timers and finish, `DirectorShootOff` and
+`DirectorTimedTarget` for shoot-off windows and timed-target sequences. These
+services accept retried commands and check the safety stop again after each wait or
+lookup.
 `MqttConnectionController` connects and disconnects the broker and publishes the
 retained states on connect. Lane's `mqtt.module` lists its retained topics once, in
 publication order, each with a scope: `lane` (published before startup is READY),
