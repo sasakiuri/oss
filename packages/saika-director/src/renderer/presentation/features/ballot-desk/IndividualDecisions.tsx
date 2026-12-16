@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: MIT
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { ballotDeskService } from '@/renderer/services';
-import { errorMessage, unwrap, unwrapData } from '@/renderer/services/serviceError';
+import { unwrap, unwrapData } from '@/renderer/services/serviceError';
 import type { BallotSession, IndividualDetail, IndividualIssue } from '@/shared/ipc/contracts/ballotDesk.contract';
 import { Button } from '../shared/common/Button';
 import { Field } from '../shared/common/Field';
 import { blockInputClass } from '../shared/common/formClasses';
 import { InlineError } from '../shared/common/InlineError';
 import { deskCommandIdentity } from '../shared/desk/deskCommand';
+import { useSingleFlight } from '../shared/desk/useSingleFlight';
 import { HearingRecord } from './HearingRecord';
 
 const unavailable = {
@@ -27,23 +28,7 @@ export function IndividualDecisions({ session }: { session: BallotSession }) {
   const [appointmentId, setAppointmentId] = useState('');
   const [pending, setPending] = useState<IndividualIssue | null>(null);
   const [issued, setIssued] = useState('');
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const lock = useRef(false);
-  async function run(action: () => Promise<void>) {
-    if (lock.current) return;
-    lock.current = true;
-    setBusy(true);
-    setError('');
-    try {
-      await action();
-    } catch (err) {
-      setError(errorMessage(err, 'The individual review is unavailable.'));
-    } finally {
-      lock.current = false;
-      setBusy(false);
-    }
-  }
+  const { busy, error, run } = useSingleFlight('The individual review is unavailable.');
   async function list(after: string | null) {
     const result = unwrap(await ballotDeskService.individualProposals({ context: session.context, after }));
     setPage((old) => ({ items: after ? [...(old?.items ?? []), ...result.items] : result.items, next: result.next }));

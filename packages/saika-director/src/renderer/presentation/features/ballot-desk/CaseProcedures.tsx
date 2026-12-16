@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { ballotDeskService } from '@/renderer/services';
-import { errorMessage, unwrap, unwrapData } from '@/renderer/services/serviceError';
+import { unwrap, unwrapData } from '@/renderer/services/serviceError';
 import type { BallotSession } from '@/shared/ipc/contracts/ballotDesk.contract';
 import {
   caseRelations,
@@ -15,6 +15,7 @@ import { Field } from '../shared/common/Field';
 import { blockInputClass } from '../shared/common/formClasses';
 import { InlineError } from '../shared/common/InlineError';
 import { deskCommandIdentity } from '../shared/desk/deskCommand';
+import { useSingleFlight } from '../shared/desk/useSingleFlight';
 import { WithdrawalDetails } from '../shared/desk/WithdrawalDetails';
 import { ReceiptDetails } from '../shared/desk/ReceiptDetails';
 import { readEvidenceRefs } from '../shared/desk/receiptEvidence';
@@ -279,23 +280,7 @@ export function CaseProcedures({ session }: { session: BallotSession }) {
     cases: ProcedureView[];
   } | null>(null);
   const pending = review?.request;
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const lock = useRef(false);
-  async function run(action: () => Promise<void>) {
-    if (lock.current) return;
-    lock.current = true;
-    setBusy(true);
-    setError('');
-    try {
-      await action();
-    } catch (e) {
-      setError(errorMessage(e, 'The case desk is unavailable.'));
-    } finally {
-      lock.current = false;
-      setBusy(false);
-    }
-  }
+  const { busy, error, setError, run } = useSingleFlight('The case desk is unavailable.');
   async function list(after: string | null) {
     const result = unwrap(await ballotDeskService.cases({ context: session.context, after }));
     setItems((previous) => (after ? [...previous, ...result.items] : result.items));
@@ -582,7 +567,7 @@ export function CaseProcedures({ session }: { session: BallotSession }) {
                       variant="secondary"
                       onClick={() => {
                         setOperation(op);
-                        setError('');
+                        setError(null);
                       }}
                     >
                       {actionName(op)}
