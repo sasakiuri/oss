@@ -382,8 +382,18 @@ Common additions touch a fixed set of places:
   output with a test that runs it through `runArchive`
   (`tests/support/archive-cli.mjs`).
 - **Lane target device**: add the definition to `src/shared/target/targetDevices.ts`
-  and to the list in `tests/unit/shared/target/targetDevices.test.ts`. Existing
-  device identifiers and aliases are saved in settings and never change.
+  and to the lists in `tests/unit/shared/target/targetDevices.test.ts`. A device that
+  offers a serial connection names its `protocol` (the session that opens the port and
+  delimits whole records) and its `adapter` (which converts one record into a shot); a
+  device with neither is a definition only. A new wire protocol is a `TargetProtocol`
+  under `src/main/modules/connection/infra/usb/`, added to
+  `TargetProtocolRegistry.createDefault`; a new record format is an `ITargetAdapter` in
+  `src/main/modules/target/adapters/`, added to the adapter table in `target.module.ts`.
+  Its id joins the `TargetProtocolId` or `TargetAdapterId` union. The device tables in
+  `TargetDeviceConnection.test.ts`, `TargetProtocolRegistry.test.ts` and
+  `target.module.test.ts` (under `tests/unit/modules/`) list every device id and alias
+  with the profile acceptance, protocol and adapter it gets. Existing device identifiers
+  and aliases are saved in settings and never change.
 
 Run `npx turbo depcruise` to check dependency direction. Update the relevant
 manuals in `saika-docs` when behavior or screen labels change.

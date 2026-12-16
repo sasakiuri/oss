@@ -283,17 +283,21 @@ Serial port → protocol session → data pipeline → device adapter
 ```
 
 `USBDeviceDetector` enumerates ports; `USBConnectionLifecycle` opens, closes, and
-reconnects them. `TargetProtocolRegistry` selects the device session. MT201 uses a
-direct stream, BPT-216 uses delimited records, and RedDot handles initialization,
-polling, and replies. `DataConversionService` passes accepted records to a device
-adapter for coordinate and score conversion. `ShotIngestionHandler` passes shots to
-`ShotRoutingService` in receipt order. The service journals each shot, then records
-it in the session or finalizes it as quarantined, rejected or nullified evidence;
-the decisions are pure functions in `ShotRoutingPolicy`. Domain events then notify
-consumers. The immediate shot sound uses a separate IPC notification.
+reconnects them. `TargetProtocolRegistry` selects the session that the device's
+definition names, and every session delivers whole records with their arrival time.
+MT201 splits its text stream into lines; it drops a partial line after one second
+without data and discards unread data beyond 1 MiB. BPT-216 keeps only shot records,
+and RedDot also handles initialization, polling, and replies. A Kohto profile saved
+without a device ID reads the MT201 line stream. `DataConversionService` passes each
+record to the adapter the definition names for coordinate and score conversion.
+`ShotIngestionHandler` passes shots to `ShotRoutingService` in receipt order. The
+service journals each shot, then records it in the session or finalizes it as
+quarantined, rejected or nullified evidence; the decisions are pure functions in
+`ShotRoutingPolicy`. Domain events then notify consumers. The immediate shot sound
+uses a separate IPC notification.
 
 `TargetModeSynchronizer` keeps the target's mode in step with the competition.
-Device identifiers, serial settings, and adapter assignments are defined in
+Device identifiers, serial settings, protocols, and adapters are defined in
 `src/shared/target/targetDevices.ts`, which the main process and renderer share.
 Saved settings and Director messages carry these identifiers, so they stay fixed.
 
