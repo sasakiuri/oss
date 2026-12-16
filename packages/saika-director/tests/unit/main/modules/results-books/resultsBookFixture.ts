@@ -5,7 +5,6 @@ import { vi } from 'vitest';
 
 import { SqliteParticipantRosterRequests } from '@/main/modules/adjudication-cases/infra/SqliteParticipantRosterRequests';
 import { SqliteChampionshipRecordReader } from '@/main/modules/championship/infra/SqliteChampionshipRecordReader';
-import type { ArchiveFileGateway } from '@/main/modules/operational-archives';
 import type { IOfficialSigningPolicy } from '@/main/modules/official-signing';
 import type { OperatorAccessService } from '@/main/modules/operator-access';
 import {
@@ -19,7 +18,15 @@ import {
   ResultsBookWorkspace,
   resultsBooksModule,
 } from '@/main/modules/results-books';
-import type { ResultsBookExportResult } from '@/main/modules/results-books/application/IResultsBookDocumentExporter';
+import type {
+  ResultsBookDocumentFormat,
+  ResultsBookExportResult,
+} from '@/main/modules/results-books/application/IResultsBookDocumentExporter';
+import {
+  resultsBookJson,
+  type ResultsBookDocument,
+} from '@/main/modules/results-books/domain/publicResultsBookContent';
+import type { FileCommitGuard } from '@/main/shared-infra/files/writeFileAtomic';
 import { SqliteBookAwardReviewRecords } from '@/main/modules/results-books/infra/SqliteBookAwardReviewRecords';
 import { SqliteChampionshipOfficialLedger } from '@/main/modules/results-books/infra/SqliteChampionshipOfficialLedger';
 import { SqliteRecordClaimRepository } from '@/main/modules/results-books/infra/SqliteRecordClaimRepository';
@@ -130,17 +137,8 @@ export function resultsBookFixture(
       };
     }),
   };
+  // The last JSON file the exporter saved.
   const written = { path: '', content: '' };
-  const files: ArchiveFileGateway = {
-    chooseEvidenceDestination: vi.fn(async () => null),
-    chooseResultsBookDestination: vi.fn(async () => '/tmp/official-results-book.json'),
-    chooseBackupDestination: vi.fn(async () => null),
-    chooseRestoreSource: vi.fn(async () => null),
-    writeUtf8Atomic: vi.fn(async (path, content) => {
-      written.path = path;
-      written.content = content;
-    }),
-  };
   const documentExporter = {
     renderPdf: vi.fn(async (document: Readonly<Record<string, unknown>>) => ({
       bytes: Buffer.from(JSON.stringify(document)),
@@ -153,13 +151,27 @@ export function resultsBookFixture(
       sizeBytes: bytes.length,
       sha256: createHash('sha256').update(bytes).digest('hex'),
     })),
-    export: vi.fn(async (_document: Readonly<Record<string, unknown>>, _format: 'HTML' | 'PDF', fileName: string) => ({
-      status: 'COMPLETED' as const,
-      path: `/tmp/${fileName}`,
-      fileName,
-      sizeBytes: 100,
-      sha256: 'a'.repeat(64),
-    })),
+    export: vi.fn(
+      async (
+        document: ResultsBookDocument,
+        format: ResultsBookDocumentFormat,
+        fileName: string,
+        _commit?: FileCommitGuard,
+      ): Promise<ResultsBookExportResult> => {
+        if (format !== 'JSON') {
+          return { status: 'COMPLETED', path: `/tmp/${fileName}`, fileName, sizeBytes: 100, sha256: 'a'.repeat(64) };
+        }
+        written.path = '/tmp/official-results-book.json';
+        written.content = resultsBookJson(document);
+        return {
+          status: 'COMPLETED',
+          path: written.path,
+          fileName: 'official-results-book.json',
+          sizeBytes: Buffer.byteLength(written.content),
+          sha256: createHash('sha256').update(written.content).digest('hex'),
+        };
+      },
+    ),
   };
   const source = new ResultsBookSource(
     new SqliteChampionshipRecordReader(database),
@@ -186,7 +198,6 @@ export function resultsBookFixture(
     championshipOfficials,
     recordClaimService,
     source,
-    files,
     documentExporter,
     signingPolicy,
     () => undefined,
@@ -211,7 +222,7 @@ export function resultsBookFixture(
     resultsBookDistributionRegister,
     resultsBookWorkspace: new ResultsBookWorkspace(championshipOfficials, recordClaimService, repository, source),
   });
-  return { database, service, repository, written, files, snapshotState, documentExporter };
+  return { database, service, repository, written, snapshotState, documentExporter };
 }
 
 /**

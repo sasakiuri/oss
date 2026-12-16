@@ -39,6 +39,11 @@ export function publicResultsBookContent(edition: StoredResultsBookEdition) {
 type PublicResultsBookContent = ReturnType<typeof publicResultsBookContent>;
 
 /** A published edition: its public content with the edition's version and certification. */
+/** The bytes of a Results Book JSON file: the document and a final newline. */
+export function resultsBookJson(document: ResultsBookDocument): string {
+  return `${JSON.stringify(document)}\n`;
+}
+
 export type ResultsBookDocument = Omit<PublicResultsBookContent, 'resultsCertification'> & {
   readonly publicationVersion: { readonly bookId: string; readonly number: number; readonly createdAt: string };
   readonly resultsCertification: PublicResultsBookContent['resultsCertification'] & {
