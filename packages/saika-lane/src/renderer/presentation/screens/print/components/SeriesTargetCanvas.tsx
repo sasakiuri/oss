@@ -2,9 +2,8 @@
 import { useLayoutEffect, useRef } from 'react';
 
 import { drawShotMarker, EARLIER_SHOT_FILL } from '@/renderer/presentation/components/target/ShotRenderer';
-import { getTargetRadii } from '@/renderer/presentation/components/target/targetRadii';
+import { resolveTargetGeometry } from '@/renderer/presentation/components/target/targetGeometry';
 import { drawTarget } from '@/renderer/presentation/components/target/TargetRingRenderer';
-import { SHOT_RADIUS_BY_DISCIPLINE } from '@/renderer/presentation/utils/targetDimensions';
 import type { Discipline, ScoreSheetShotDto } from '@/shared/ipc/contracts';
 
 interface SeriesTargetCanvasProps {
@@ -41,7 +40,7 @@ export function SeriesTargetCanvas({
     const centerY = size / 2;
 
     // Auto-zoom: determine viewRadiusMm based on shot positions
-    const radii = getTargetRadii(discipline);
+    const geometry = resolveTargetGeometry({ discipline });
     const validShots = shots
       .map((shot, index) => ({
         ...shot,
@@ -56,7 +55,7 @@ export function SeriesTargetCanvas({
       const paddedDistance = maxShotDistance + 5;
 
       // Find the smallest ring that encompasses all shots
-      const ringEntries = Object.entries(radii)
+      const ringEntries = Object.entries(geometry.ringRadii)
         .map(([score, r]) => ({ score: Number(score), radius: r }))
         .sort((a, b) => a.radius - b.radius);
 
@@ -64,20 +63,20 @@ export function SeriesTargetCanvas({
       viewRadiusMm = enclosingRing ? enclosingRing.radius * 1.1 : paddedDistance * 1.1;
     } else {
       // No shots with coordinates: show up to 6-point ring as default
-      viewRadiusMm = (radii[6] ?? 12) * 1.3;
+      viewRadiusMm = (geometry.ringRadii[6] ?? 12) * 1.3;
     }
 
     const padding = 4; // px
     const scale = (size / 2 - padding) / viewRadiusMm;
 
     // Draw target with rings (includes dark '#1E1E1E' background for contrast)
-    drawTarget(ctx, centerX, centerY, scale, discipline, {
+    drawTarget(ctx, centerX, centerY, scale, geometry, {
       showLabels: false,
       ringLineWidth: 0.5,
     });
 
     // Draw shots -- for print: uniform grey for all shots, with numbers
-    const shotRadius = SHOT_RADIUS_BY_DISCIPLINE[discipline] * scale;
+    const shotRadius = geometry.gaugeRadiusMm * scale;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 

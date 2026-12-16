@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { describe, expect, it } from 'vitest';
 
-import { TARGET_RADII } from '@/renderer/presentation/components/target/targetRadii';
+import { resolveTargetGeometry } from '@/renderer/presentation/components/target/targetGeometry';
 import { calculateFixedZoom } from '@/renderer/presentation/utils/zoomFixed';
 import {
   type ZoomMode,
@@ -10,6 +10,7 @@ import {
   getPrevZoomMode,
 } from '@/renderer/presentation/utils/zoomModes';
 import type { Discipline } from '@/shared/ipc/contracts';
+import { DEFAULT_TARGET_SCORING_PROFILE_BY_DISCIPLINE } from '@/shared/target';
 
 describe('ZOOM_MODE_SEQUENCE', () => {
   it('contains 5 modes', () => {
@@ -74,11 +75,11 @@ describe('zoom direction', () => {
     return modes;
   }
 
-  it.each(Object.keys(TARGET_RADII) as Discipline[])(
+  it.each(Object.keys(DEFAULT_TARGET_SCORING_PROFILE_BY_DISCIPLINE) as Discipline[])(
     'Zoom In raises the %s magnification at every step until it wraps to AUTO',
     (discipline) => {
       const zooms = stepsFromAuto(getNextZoomMode).map((mode) =>
-        calculateFixedZoom(mode, discipline, TARGET_RADII[discipline]),
+        calculateFixedZoom(mode, resolveTargetGeometry({ discipline })),
       );
 
       expect(zooms).toHaveLength(4);

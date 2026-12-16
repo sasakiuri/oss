@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 /** Fits the selected scoring ring to the screen. */
 
-import type { Discipline } from '@/shared/ipc/contracts';
+import type { TargetGeometry } from '../components/target/targetGeometry';
 
-import { INITIAL_ZOOM, ZOOM_LIMITS } from './zoomConstants';
+import { ZOOM_LIMITS } from './zoomConstants';
 import type { ZoomMode } from './zoomModes';
 
 /**
@@ -14,8 +14,7 @@ import type { ZoomMode } from './zoomModes';
  * so this function does not perform the calculation (handled by the caller).
  *
  * @param mode - Zoom mode
- * @param discipline - Discipline identifier (unused)
- * @param targetRadii - Target ring radii data by score (in mm)
+ * @param geometry - Ring radii (mm) and fallback zoom of the target
  * @param canvasRadius - Canvas radius (in pixels). Default is 400
  * @returns Fixed zoom level (clamped to 0.1-10.0). Returns 0 for AUTO mode
  *
@@ -25,12 +24,7 @@ import type { ZoomMode } from './zoomModes';
  * - A margin coefficient of 1.1 provides 10% padding
  * - RING_8: 8-ring, RING_6: 6-ring, RING_4: 4-ring, FULL: 1-ring (entire target)
  */
-export function calculateFixedZoom(
-  mode: ZoomMode,
-  discipline: Discipline,
-  targetRadii: Record<number, number>,
-  canvasRadius: number = 400,
-): number {
+export function calculateFixedZoom(mode: ZoomMode, geometry: TargetGeometry, canvasRadius: number = 400): number {
   // For AUTO mode, the caller uses calculateAutoZoom()
   if (mode === 'AUTO') {
     return 0;
@@ -45,11 +39,11 @@ export function calculateFixedZoom(
   };
 
   const ringScore = ringScoreMap[mode];
-  const radiusMm = targetRadii[ringScore];
+  const radiusMm = geometry.ringRadii[ringScore];
 
   // If radius data does not exist, return the discipline-specific initial zoom
   if (radiusMm === undefined || radiusMm === null) {
-    return INITIAL_ZOOM[discipline];
+    return geometry.initialZoom;
   }
 
   // Calculate zoom level

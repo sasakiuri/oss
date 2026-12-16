@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-import type { Discipline } from '@/shared/ipc/contracts';
-import type { TargetScoringProfileId } from '@/shared/target';
-
 import { type TargetZoneConfig, getTargetZoneConfig } from './targetColors';
-import { getTargetRadii, getTargetRadiiForProfile } from './targetRadii';
+import type { TargetGeometry } from './targetGeometry';
 
 const SCORE_LABEL_FONT = 'bold 16px sans-serif';
 const LABEL_OFFSET = 10;
@@ -54,8 +51,8 @@ export function drawTarget(
   centerX: number,
   centerY: number,
   scale: number,
-  discipline: Discipline,
-  options?: { showLabels?: boolean; ringLineWidth?: number; targetProfileId?: TargetScoringProfileId },
+  geometry: TargetGeometry,
+  options?: { showLabels?: boolean; ringLineWidth?: number },
 ): void {
   // Clear canvas
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
@@ -64,10 +61,8 @@ export function drawTarget(
   ctx.fillStyle = '#1E1E1E';
   ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
 
-  const config = getTargetZoneConfig(discipline);
-  const radii = options?.targetProfileId
-    ? getTargetRadiiForProfile(options.targetProfileId)
-    : getTargetRadii(discipline);
+  const config = getTargetZoneConfig(geometry.discipline);
+  const radii = geometry.ringRadii;
 
   // Draw rings from outside to inside
   const ringScores = Object.keys(radii)
