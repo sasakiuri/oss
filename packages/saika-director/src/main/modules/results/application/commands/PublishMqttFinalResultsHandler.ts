@@ -82,24 +82,24 @@ export class PublishMqttFinalResultsHandler {
       const stage1 = shots.slice(0, stage1Shots);
       const stage2 = shots.slice(stage1Shots);
       prepared.push(
-        FinalResult.reconstruct(
-          FinalResultId.generate(),
-          EventId.create(command.eventId),
-          ParticipantId.create(athlete.id),
-          assignment.playerName,
-          assignment.affiliation,
-          assignment.firingPointNumber,
-          stage1,
-          sumShots(stage1),
-          stage2,
-          sumShots(stage2),
-          score.totalScoreX10 / 10,
-          rank,
-          placing?.afterShot,
-          placing?.resolution === 'SHOOT_OFF' ? placing.id : undefined,
-          placing?.resolutionStatement ?? '',
-          placing ? 'eliminated' : 'finished',
-        ),
+        FinalResult.reconstruct({
+          id: FinalResultId.generate(),
+          eventId: EventId.create(command.eventId),
+          participantId: ParticipantId.create(athlete.id),
+          playerName: assignment.playerName,
+          affiliation: assignment.affiliation,
+          firingPointNumber: assignment.firingPointNumber,
+          stage1Shots: stage1,
+          stage1Total: sumShots(stage1),
+          stage2Shots: stage2,
+          stage2Total: sumShots(stage2),
+          totalScore: score.totalScoreX10 / 10,
+          finalRank: rank,
+          eliminatedAtShot: placing?.afterShot,
+          shootoffId: placing?.resolution === 'SHOOT_OFF' ? placing.id : undefined,
+          remarks: placing?.resolutionStatement ?? '',
+          status: placing ? 'eliminated' : 'finished',
+        }),
       );
     }
 

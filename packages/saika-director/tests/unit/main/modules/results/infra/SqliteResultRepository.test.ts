@@ -23,22 +23,21 @@ const SECOND_PARTICIPANT_ID = '66666666-6666-4666-8666-666666666666';
 const REPLACEMENT_PARTICIPANT_ID = '77777777-7777-4777-8777-777777777777';
 
 function createResult(participantId: string, score: number, competitionId: string): Result {
-  return Result.create(
-    ResultId.generate(),
-    EventId.create(EVENT_ID),
-    ParticipantId.create(participantId),
-    `Athlete ${participantId}`,
-    'Team',
-    score,
-    [score],
-    [score],
-    2,
-    'published',
-    undefined,
-    competitionId,
-    `Family ${participantId}`,
-    `lane-${participantId}`,
-    [
+  return Result.create({
+    id: ResultId.generate(),
+    eventId: EventId.create(EVENT_ID),
+    participantId: ParticipantId.create(participantId),
+    playerName: `Athlete ${participantId}`,
+    affiliation: 'Team',
+    totalScore: score,
+    seriesScores: [score],
+    shots: [score],
+    relayNumber: 2,
+    status: 'published',
+    sourceCompetitionId: competitionId,
+    familyName: `Family ${participantId}`,
+    sourceLaneId: `lane-${participantId}`,
+    rankingShots: [
       {
         ringScore: Math.floor(score),
         decimalScore: score,
@@ -47,7 +46,7 @@ function createResult(participantId: string, score: number, competitionId: strin
         seriesIndex: 0,
       },
     ],
-  );
+  });
 }
 
 describe('SqliteResultRepository', () => {
@@ -153,20 +152,20 @@ describe('SqliteResultRepository', () => {
   ])('retains exact series and shot counts after restart: $totalSeries / $totalShots', (format) => {
     const series = Array.from({ length: format.totalSeries }, (_, index) => 40 + index);
     const shots = Array.from({ length: format.totalShots }, (_, index) => index % 11);
-    const original = Result.create(
-      ResultId.generate(),
-      EventId.create(EVENT_ID),
-      ParticipantId.create(FIRST_PARTICIPANT_ID),
-      'Athlete',
-      'Team',
-      series.reduce((sum, score) => sum + score, 0),
-      series,
+    const original = Result.create({
+      id: ResultId.generate(),
+      eventId: EventId.create(EVENT_ID),
+      participantId: ParticipantId.create(FIRST_PARTICIPANT_ID),
+      playerName: 'Athlete',
+      affiliation: 'Team',
+      totalScore: series.reduce((sum, score) => sum + score, 0),
+      seriesScores: series,
       shots,
-      2,
-      'confirmed',
+      relayNumber: 2,
+      status: 'confirmed',
       format,
-      FIRST_COMPETITION_ID,
-    );
+      sourceCompetitionId: FIRST_COMPETITION_ID,
+    });
     new SqliteResultRepository(database!).save(original);
     const restored = new SqliteResultRepository(database!).findById(original.id.value)!;
     expect(restored.seriesScores).toEqual(series);
@@ -215,20 +214,20 @@ describe('SqliteResultRepository', () => {
     registry.registerStrategy(new IssfStandardStrategy());
     registry.register(definition);
     const repository = new SqliteResultRepository(database!);
-    const original = Result.create(
-      ResultId.generate(),
-      EventId.create(EVENT_ID),
-      ParticipantId.create(FIRST_PARTICIPANT_ID),
-      'Athlete',
-      'Team',
-      600,
-      Array(12).fill(50),
-      Array(60).fill(10),
-      2,
-      'confirmed',
-      definition.resultFormat,
-      FIRST_COMPETITION_ID,
-    );
+    const original = Result.create({
+      id: ResultId.generate(),
+      eventId: EventId.create(EVENT_ID),
+      participantId: ParticipantId.create(FIRST_PARTICIPANT_ID),
+      playerName: 'Athlete',
+      affiliation: 'Team',
+      totalScore: 600,
+      seriesScores: Array(12).fill(50),
+      shots: Array(60).fill(10),
+      relayNumber: 2,
+      status: 'confirmed',
+      format: definition.resultFormat,
+      sourceCompetitionId: FIRST_COMPETITION_ID,
+    });
     repository.save(original);
     const decision = ScoringDecision.create({
       eventId: EVENT_ID,

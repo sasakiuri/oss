@@ -11,7 +11,6 @@ export interface IResultRepository {
   recordSourceHold(eventId: string, competitionId: string, participantId: string, subjectId: string): void;
   /** Runs a filing as one immediate transaction. */
   transaction<T>(file: () => T): T;
-  save(result: Result): void;
   replaceByCompetitionId(
     eventId: string,
     relayNumber: number,
@@ -24,7 +23,5 @@ export interface IResultRepository {
   findByEventIdAndRelay(eventId: string, relayNumber: number): Result[];
   findByCompetitionId(eventId: string, relayNumber: number, competitionId: string): Result[];
   findByParticipantId(participantId: string): Result | null;
-  deleteById(id: string): void;
-  deleteByEventId(eventId: string): void;
   updateStatus(resultIds: string[], status: 'published' | 'confirmed'): void;
 }

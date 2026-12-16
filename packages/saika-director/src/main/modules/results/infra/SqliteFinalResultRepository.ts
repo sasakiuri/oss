@@ -104,23 +104,6 @@ export class SqliteFinalResultRepository implements IFinalResultRepository {
     return rows.map((row) => this.toEntity(row));
   }
 
-  findByParticipantId(participantId: string): FinalResult | undefined {
-    const stmt = this.db.prepare('SELECT * FROM final_results WHERE participant_id = ?');
-    const row = stmt.get(participantId) as FinalResultRow | undefined;
-    if (!row) return undefined;
-    return this.toEntity(row);
-  }
-
-  updateStatus(id: string, status: FinalResultStatus): void {
-    const stmt = this.db.prepare('UPDATE final_results SET status = ?, updated_at = ? WHERE id = ?');
-    stmt.run(status, new Date().toISOString(), id);
-  }
-
-  delete(id: string): void {
-    const stmt = this.db.prepare('DELETE FROM final_results WHERE id = ?');
-    stmt.run(id);
-  }
-
   deleteByEventId(eventId: string): void {
     const stmt = this.db.prepare('DELETE FROM final_results WHERE event_id = ?');
     stmt.run(eventId);
@@ -152,23 +135,23 @@ export class SqliteFinalResultRepository implements IFinalResultRepository {
   }
 
   private toEntity(row: FinalResultRow): FinalResult {
-    return FinalResult.reconstruct(
-      FinalResultId.create(row.id),
-      EventId.create(row.event_id),
-      ParticipantId.create(row.participant_id),
-      row.player_name,
-      row.affiliation,
-      row.firing_point_number,
-      this.parseJsonArray(row.stage1_shots, 'stage1_shots'),
-      row.stage1_total,
-      this.parseJsonArray(row.stage2_shots, 'stage2_shots'),
-      row.stage2_total,
-      row.total_score,
-      row.final_rank,
-      row.eliminated_at_shot ?? undefined,
-      row.shootoff_id ?? undefined,
-      row.remarks,
-      row.status,
-    );
+    return FinalResult.reconstruct({
+      id: FinalResultId.create(row.id),
+      eventId: EventId.create(row.event_id),
+      participantId: ParticipantId.create(row.participant_id),
+      playerName: row.player_name,
+      affiliation: row.affiliation,
+      firingPointNumber: row.firing_point_number,
+      stage1Shots: this.parseJsonArray(row.stage1_shots, 'stage1_shots'),
+      stage1Total: row.stage1_total,
+      stage2Shots: this.parseJsonArray(row.stage2_shots, 'stage2_shots'),
+      stage2Total: row.stage2_total,
+      totalScore: row.total_score,
+      finalRank: row.final_rank,
+      eliminatedAtShot: row.eliminated_at_shot ?? undefined,
+      shootoffId: row.shootoff_id ?? undefined,
+      remarks: row.remarks,
+      status: row.status,
+    });
   }
 }
