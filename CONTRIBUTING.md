@@ -268,11 +268,18 @@ Common additions touch a fixed set of places:
   command that carries out a recorded procedure decision has no IPC procedure of
   its own: the procedure module declares a command token, its application service
   checks the ledger, sends the token and records the Lane outcome, and mqtt serves
-  the token in `registerMqttTransportCommands` with `registerControl`. Add its
+  the token in `registerMqttTransportCommands` with `registerControl`. The mqtt
+  workflow takes the token's input type from the procedure module, and Lane
+  answers use `LaneCommandOutcome` from `src/shared/laneCommandOutcome.ts`. Add its
   payload to `mqttCommandPayloads.test.ts` and review `mqtt-command-payloads.txt`.
 - **Director procedure case**: an entry lifecycle that only moves a status is a
   table in `src/shared/*Lifecycle.ts`, read through `procedureLifecycle`: main
-  folds and guards by it and the renderer offers its entry types. Link the case
+  folds and guards by it and the renderer offers its entry types. Rules that also
+  read other state (a target examination's evidence hold, a range interruption's
+  grant and recovery runs, a Final run's step) are functions in the same kind of
+  shared module (`src/shared/*Lifecycle.ts`, `finalOperationRules.ts`) that return
+  main's refusal or a code, so both sides keep one rule. A ledger entity extends
+  `frozenRecord` with one fields type and is built by name. Link the case
   to its competition or event with `CaseScopeLink`; a case that holds competition
   data adds a `CaseHoldCompetitionDataGuard` to the composite guard in
   `createCompetitionServices`. Lane commands follow the Director MQTT command item.

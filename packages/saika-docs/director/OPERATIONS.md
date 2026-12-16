@@ -190,7 +190,7 @@ description: Director の担当者登録、射座の抽選、スタートリス�
 現行画面には、終了処理が完了した競技の案件を開き直す一覧がありません。必要な記録と計算書の保存は「Finish competition」の前に行います。
 
 1. Lane から申告を受けた場合は「Lane declarations」の「Use Lane declaration」を押す。直接受けた申告は「Athlete / firing point」で対象を選ぶ。
-2. 射座、ステージ、シリーズ、記録済み射数を確認する。手入力の「Stage index」と「Series index」は0始まりである。「Record mode」で申告の「Claim」または記録のみの「Documentation only」を選び、観察した事実と担当者を入力して「Open malfunction case」を押す。
+2. 射座、ステージ、シリーズ、記録済み射数を確認する。手入力の「Stage index」と「Series index」は0始まりである。「Record mode」で申告の「Claim」または記録のみの「Documentation only」を選び、観察した事実と担当者を入力して「Open malfunction case」を押す。Lane の申告から開く場合、Lane の現在の射座、割り当てた選手、ステージ、シリーズ、記録済み射数が申告と一致しないと、理由を表示して案件を開かない。
 3. 対象案件の「Append an official entry」で「Entry type」を選び、役割、担当者、確認内容を入力して「Append entry」で追記する。検査は「Inspection recorded」、権限者の判定は「Classified」を使い、判定と原因を選ぶ。
 4. 修理が必要なら「Repair started」と「Repair completed」で開始・終了を記録する。「Remedy authorized」で表示された措置と射数を確認して許可を記録する。実際の措置を終えた後、「Execution recorded」で実施資料の参照を残す。
 5. RTS 担当者または Jury が採点を確認した後、「Score settled」で資料の参照を記録する。[計算書](#銃器故障の計算書を保存する) が必要なら、この記録の前に作成する。最後に「Completed」を追記し、履歴と状態を確認する。

@@ -81,7 +81,9 @@ Director's `createApp` in `createContainer.ts` combines service factories. Each
 factory builds its services once; `createApp` passes the factory results to later
 factories and spreads them into the registry. Repositories and services used by
 more than one module are built in composition and passed through `ServiceRegistry`;
-a module does not construct another module's `infra/`. Module `index.ts` files export no `infra/`
+a module does not construct another module's `infra/` or query its tables: it reads them
+through the owner's reader or service, such as `IChampionshipRecordReader` for
+championship, event and participant rows. Module `index.ts` files export no `infra/`
 classes; composition imports them by path, and dependency-cruiser rejects a
 module's import of another module's `infra/`. Composition also reads the environment
 variables and command-line flags once into the `runtimeOptions` entry; modules do not
