@@ -7,12 +7,15 @@ import { useEstInspectionStart } from './useEstInspectionStart';
 export function EstInspectionStartPanel({
   competitionId,
   lanes,
+  refreshSignal,
 }: {
   competitionId: string;
   lanes: readonly { laneId: string; label: string }[];
+  /** Another panel changed the stored policy, such as an applied operational profile: a new value reloads it. */
+  refreshSignal?: number;
 }) {
   const { settings, championships, championshipId, inspection, busy, error, saved, update, save, refreshInspection } =
-    useEstInspectionStart(competitionId, lanes);
+    useEstInspectionStart(competitionId, lanes, refreshSignal);
   return (
     <section aria-label="EST inspection start checks" className="space-y-3">
       <h2 className="text-sm font-semibold text-vscode-text">EST inspection start checks</h2>

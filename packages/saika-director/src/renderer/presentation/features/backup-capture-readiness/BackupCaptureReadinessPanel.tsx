@@ -7,7 +7,16 @@ import type { BackupCaptureReadinessDto, BackupCaptureReadinessSettings } from '
 
 import { Button } from '../shared/common/Button';
 
-export function BackupCaptureReadinessPanel({ competitionId }: { competitionId: string }) {
+interface BackupCaptureReadinessPanelProps {
+  competitionId: string;
+  /**
+   * Another panel changed the stored settings, such as an applied operational profile: a new value polls them at once.
+   * The draft stays.
+   */
+  refreshSignal?: number;
+}
+
+export function BackupCaptureReadinessPanel({ competitionId, refreshSignal }: BackupCaptureReadinessPanelProps) {
   const [current, setCurrent] = useState<BackupCaptureReadinessDto | null>(null);
   const [draft, setDraft] = useState<(BackupCaptureReadinessSettings & { expectedRevision: string }) | null>(null);
   const [sources, setSources] = useState<{ eventId: string; label: string }[]>([]);
@@ -42,7 +51,7 @@ export function BackupCaptureReadinessPanel({ competitionId }: { competitionId: 
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [competitionId, busy]);
+  }, [competitionId, busy, refreshSignal]);
 
   const update = (patch: Partial<BackupCaptureReadinessSettings>) => {
     setDraft((value) => (value ? { ...value, ...patch } : null));
