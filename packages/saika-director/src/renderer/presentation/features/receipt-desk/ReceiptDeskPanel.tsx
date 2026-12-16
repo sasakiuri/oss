@@ -14,6 +14,7 @@ import { Button } from '../shared/common/Button';
 import { downloadFile } from '../shared/common/downloadFile';
 import { DeskSessionWarning } from '../shared/common/DeskSessionWarning';
 import { InlineError } from '../shared/common/InlineError';
+import { deskCommandIdentity } from '../shared/desk/deskCommand';
 import { PageHeader } from '../shared/layout/PageHeader';
 import { PartySubmissions } from './PartySubmissions';
 import { ReceiptDetails } from '../shared/desk/ReceiptDetails';
@@ -200,13 +201,7 @@ export function ReceiptDeskPanel({ onBack }: { onBack: () => void }) {
                 canLinkAppeal={session.canLinkAppeal}
                 busy={busy || pending !== null}
                 onError={setError}
-                onSubmit={(payload) =>
-                  void submit({
-                    commandId: crypto.randomUUID(),
-                    expiresAt: new Date(Date.now() + 60_000).toISOString(),
-                    payload,
-                  })
-                }
+                onSubmit={(payload) => void submit({ ...deskCommandIdentity(), payload })}
               />
             ) : (
               <p>This connection permits reading existing receipts.</p>

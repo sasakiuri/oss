@@ -14,6 +14,7 @@ import { downloadFile } from '../shared/common/downloadFile';
 import { Field } from '../shared/common/Field';
 import { blockInputClass } from '../shared/common/formClasses';
 import { InlineError } from '../shared/common/InlineError';
+import { deskCommandIdentity } from '../shared/desk/deskCommand';
 import { WithdrawalDetails } from '../shared/desk/WithdrawalDetails';
 import { ReceiptDetails } from '../shared/desk/ReceiptDetails';
 import { readEvidenceRefs } from '../shared/desk/receiptEvidence';
@@ -356,8 +357,7 @@ export function CaseProcedures({ session }: { session: BallotSession }) {
     setReview({
       context: session.context,
       request: {
-        commandId: crypto.randomUUID(),
-        expiresAt: new Date(Date.now() + 60000).toISOString(),
+        ...deskCommandIdentity(),
         targetId: current.caseId,
         action,
       },
