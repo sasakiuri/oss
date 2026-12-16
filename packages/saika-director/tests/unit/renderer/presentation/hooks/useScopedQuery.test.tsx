@@ -143,6 +143,20 @@ describe('useScopedQuery', () => {
     expect(result.current.data).toBe('refreshed');
   });
 
+  it('requests once when the scope and the refresh signal change together', async () => {
+    const { result, rerender } = renderHook(
+      ({ scope, signal }: { scope: string; signal: number }) =>
+        useScopedQuery(scope, { fetch: () => fetch(scope), setError, refreshSignal: signal }),
+      { initialProps: { scope: 'A', signal: 0 } },
+    );
+    await waitFor(() => expect(result.current.data).toBe('data of A'));
+    rerender({ scope: 'B', signal: 1 });
+    await waitFor(() => expect(result.current.data).toBe('data of B'));
+    expect(fetch.mock.calls).toEqual([['A'], ['B']]);
+    rerender({ scope: 'B', signal: 2 });
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
+  });
+
   it('ignores requests from a discarded Strict Mode effect', async () => {
     const discarded = deferred<string>();
     fetch.mockReturnValueOnce(discarded.promise).mockResolvedValueOnce('kept');
