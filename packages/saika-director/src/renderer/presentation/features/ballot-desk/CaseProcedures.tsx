@@ -10,6 +10,7 @@ import {
   type ProcedureView,
 } from '@/shared/ipc/contracts/caseProcedure.schema';
 import { Button } from '../shared/common/Button';
+import { downloadFile } from '../shared/common/downloadFile';
 import { Field } from '../shared/common/Field';
 import { blockInputClass } from '../shared/common/formClasses';
 import { InlineError } from '../shared/common/InlineError';
@@ -323,15 +324,10 @@ export function CaseProcedures({ session }: { session: BallotSession }) {
       caseRevision: referral.caseRevision,
       evidenceRefs: referral.evidenceRefs,
     };
-    const url = URL.createObjectURL(new Blob([JSON.stringify(copy, null, 2)], { type: 'application/json' }));
-    try {
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `referral-${referral.referralId}.json`;
-      link.click();
-    } finally {
-      URL.revokeObjectURL(url);
-    }
+    downloadFile(
+      `referral-${referral.referralId}.json`,
+      new Blob([JSON.stringify(copy, null, 2)], { type: 'application/json' }),
+    );
   }
   async function openNotice(caseId: string, noticeId: string) {
     try {
