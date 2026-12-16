@@ -3,12 +3,12 @@ import React, { useEffect, useId, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 
 import { competitionService } from '@/renderer/services/competitionService';
-import { settingsService } from '@/renderer/services/settingsService';
 import { errorMessage } from '@/shared/errors/errorMessage';
 import type { CompetitionTypeDto } from '@/shared/ipc/contracts';
 
 import { localProgressControls } from '../../policies/localProgressControls';
 import { useCompetitionStore } from '../../stores/competitionStore';
+import { startCompetitionType } from '../../stores/competitionTypeChoice';
 import { useDirectorMembershipStore } from '../../stores/directorMembershipStore';
 import { isProgressAllowed } from '../../stores/localProgressPermission';
 import { usePreferencesStore } from '../../stores/preferencesStore';
@@ -32,7 +32,6 @@ export const SettingsTargetTab: React.FC = () => {
   const permission = localProgressControls(membershipState, 'progress', competition);
   const reasonId = useId();
   const savedCompetitionTypeId = usePreferencesStore((s) => s.competitionTypeId);
-  const applyUserPreferences = usePreferencesStore((s) => s.applyUserPreferences);
   const [competitionTypes, setCompetitionTypes] = useState<CompetitionTypeDto[]>([]);
   const [isApplying, setIsApplying] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -53,15 +52,8 @@ export const SettingsTargetTab: React.FC = () => {
     setFailure(null);
     setIsApplying(true);
     try {
-      const { competitionId } = await competitionService.startCompetition({ competitionTypeId });
-      if (!isProgressAllowed()) return;
-      await competitionService.startStage({ competitionId });
-      try {
-        await settingsService.saveUserPreferences({ competitionTypeId });
-        applyUserPreferences({ competitionTypeId });
-      } catch {
-        // Save failure is non-critical
-      }
+      // Saving the preference is non-critical here: the competition has started anyway.
+      await startCompetitionType(competitionTypeId, { startStage: true, requireSaved: false });
     } catch (error) {
       const name = competitionTypes.find((type) => type.id === competitionTypeId)?.name ?? competitionTypeId;
       setFailure(`${name} — ${errorMessage(error)}`);
