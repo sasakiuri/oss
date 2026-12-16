@@ -328,6 +328,18 @@ Common additions touch a fixed set of places:
   `serviceCatalog.test.ts` fail when either is missing. The preload bridge and
   `ElectronAPI` follow. A Lane contract is added to `laneBridgeContracts` the
   same way, without an access rule.
+- **Director case screen**: give the feature a `use…Cases` hook on
+  `useCaseWorkspace` (its `load`, `casesOf` and default selection) whose commands
+  take one input, run through `runMutation` and resolve `true` on success; forms
+  clear their draft then. Render it with `CaseWorkspaceLayout` (or `CaseList`)
+  and add the panel to its host. Other screens put their queries on
+  `useScopedQuery`. The renderer dependency rules apply by path: a component
+  (`X.tsx`) calls no service and reads no domain or system store, runs only its
+  own `useX.ts` hook, and pure modules use no services, hooks or stores.
+  `npm run depcruise` ignores only the violations listed in
+  `.dependency-cruiser-known-violations.json`; refresh that list with
+  `npx depcruise-baseline src --config .dependency-cruiser.cjs` only when it
+  shrinks.
 - **Director result publication hold**: implement `IResultPublicationBlocker` in the
   owning module and add it to the `GuardedResultPublicationReadiness` list in
   `createPublicationServices`. Boards, Results Books and the publication and

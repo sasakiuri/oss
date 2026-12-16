@@ -148,12 +148,28 @@ Contracts can be imported by all three processes without loading Electron servic
 or main-process code. The main process checks authorization separately from schema
 validation.
 
-Director state hooks discard stale query responses. Forms keep drafts with their
-case; dispatched commands continue after leaving a screen. Reopening reads
-persisted state. Command results and refresh errors are reported separately.
-Case panels share `useCaseWorkspace`, which owns one scope's list, selection,
-queries and command recovery. A feature hook exposes its commands, and forms call
-those commands rather than renderer services.
+In the Director renderer, hooks own IPC and components render what hooks return.
+`useScopedQuery` holds one scope's data for one visit of that scope and drops
+responses of an earlier visit, of an unmounted owner or of a replaced request,
+so its correctness does not depend on a host remounting the panel with `key`.
+Another panel asks for a reload through a `refreshSignal` value instead of a
+remount, so forms keep their drafts with their case; dispatched commands continue
+after leaving a screen. Reopening reads persisted state. Command results and
+refresh errors are reported separately. Case panels share `useCaseWorkspace`,
+built on `useScopedQuery`, which owns one scope's list, selection, one command at
+a time and the reload after every command, also a failed one, because the command
+may have been recorded although its response was lost. A feature hook exposes its
+commands, and forms call those commands rather than renderer services.
+`CaseWorkspaceLayout`, `CaseList` and `CaseWorkspaceHeader` are the shared case
+views. The Node desks share their connection lifecycle, paging and command
+identities in `features/shared/desk`.
+
+Main sends a window `operatorSessionChanged` when its operator signs in or out,
+the session expires or ends with an account change, or the sign-in requirement
+changes. The renderer keeps the status in the operator session store, which
+counts operator changes; screens with operator-scoped data, such as the desks
+and the Results Book workspace, clear themselves on a change through
+`useOperatorChange`.
 
 ## MQTT Control
 
