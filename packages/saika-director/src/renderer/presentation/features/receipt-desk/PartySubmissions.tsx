@@ -14,12 +14,13 @@ import { Button } from '../shared/common/Button';
 import { Field } from '../shared/common/Field';
 import { InlineError } from '../shared/common/InlineError';
 import { blockInputClass } from '../shared/common/formClasses';
+import { deskCommandIdentity } from '../shared/desk/deskCommand';
 import { ReceiptHistoryItem } from './ReceiptHistoryItem';
 import { readEvidenceRefs, readTimeEvidence } from '../shared/desk/receiptEvidence';
 import { SourceTimeInput, SourceZoneField, TimeEvidenceFields } from './TimeEvidenceFields';
 
 function createCommand(payload: PartyCommand['payload']): PartyCommand {
-  return { commandId: crypto.randomUUID(), expiresAt: new Date(Date.now() + 60_000).toISOString(), payload };
+  return { ...deskCommandIdentity(), payload };
 }
 
 export function PartySubmissions({ session, receipt }: { session: DeskSession; receipt: DeskReceipt }) {
