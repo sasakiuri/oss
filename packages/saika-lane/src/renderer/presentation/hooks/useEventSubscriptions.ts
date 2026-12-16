@@ -10,7 +10,6 @@ import { useSessionEvents } from './useSessionEvents';
 import { useShotEvents } from './useShotEvents';
 import { useShotHistoryEvents } from './useShotHistoryEvents';
 import { useTimerEvents } from './useTimerEvents';
-import { useUpdateEvents } from './useUpdateEvents';
 
 /**
  * Unified hook that subscribes to all IPC events and reflects them in stores.
@@ -29,5 +28,4 @@ export function useEventSubscriptions(): void {
   useAthleteTargetEvents();
   useTimerEvents();
   useLogEvents();
-  useUpdateEvents();
 }
