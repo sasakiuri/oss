@@ -1,33 +1,17 @@
 // SPDX-License-Identifier: MIT
-import { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
-import type { RoundConfig } from '@/main/modules/competition/domain/CompetitionTypeDefinition';
+import {
+  fromCompetitionRecord,
+  toCompetitionRecord,
+  type CompetitionRecord,
+} from '@/main/modules/competition/domain/CompetitionRecord';
+import type { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import type {
   CompetitionSessionLink,
   ICompetitionCatalog,
   ICompetitionRepository,
 } from '@/main/modules/competition/domain/ICompetitionRepository';
-import type { Phase } from '@/main/modules/competition/domain/Phase';
-import { Timer } from '@/main/modules/competition/domain/Timer';
 import { withRepositoryErrorHandling } from '@/main/shared-infra/errors/withRepositoryErrorHandling';
 import type { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
-
-/**
- * Serialization format for CompetitionState storage
- */
-interface CompetitionStorageData {
-  id: string;
-  sessionId: string;
-  config: RoundConfig;
-  phase: Phase;
-  currentStageIndex: number;
-  currentSeriesIndex: number;
-  seriesShotCount: number;
-  athleteTargetMode?: CompetitionState['athleteTargetMode'];
-  timerRemaining: number;
-  timerTotal: number;
-  startedAt: number | null;
-  finishedAt: number | null;
-}
 
 /**
  * CompetitionRepositoryImpl
@@ -47,11 +31,11 @@ export class CompetitionRepositoryImpl implements ICompetitionRepository, ICompe
     return withRepositoryErrorHandling(
       async () => {
         const key = this.getStorageKey(state.id);
-        const data = this.toStorageData(state);
+        const data = toCompetitionRecord(state);
         // Preserve the stage-session association before replacement so a read-only
         // spectator can reconstruct sightings and match shots after a restart.
         const historyKey = this.getSessionLinksKey(state.id);
-        const previous = this.storage.get<CompetitionStorageData>(key);
+        const previous = this.storage.get<CompetitionRecord>(key);
         const newRun =
           previous && previous.sessionId !== state.sessionId && state.currentStageIndex <= previous.currentStageIndex;
         // Seed an untracked run before a stage transition replaces its only
@@ -86,9 +70,9 @@ export class CompetitionRepositoryImpl implements ICompetitionRepository, ICompe
     return withRepositoryErrorHandling(
       async () => {
         const key = this.getStorageKey(id);
-        const raw = this.storage.get<CompetitionStorageData>(key);
+        const raw = this.storage.get<CompetitionRecord>(key);
         if (!raw) return null;
-        return this.toDomainEntity(raw);
+        return fromCompetitionRecord(raw);
       },
       'REPOSITORY_ERROR',
       { competitionId: id, operation: 'findById' },
@@ -104,9 +88,9 @@ export class CompetitionRepositoryImpl implements ICompetitionRepository, ICompe
             key.startsWith(CompetitionRepositoryImpl.STORAGE_PREFIX) &&
             key !== CompetitionRepositoryImpl.ACTIVE_KEY
           ) {
-            const data = value as CompetitionStorageData;
+            const data = value as CompetitionRecord;
             if (data.sessionId === sessionId) {
-              return this.toDomainEntity(data);
+              return fromCompetitionRecord(data);
             }
           }
         }
@@ -176,38 +160,5 @@ export class CompetitionRepositoryImpl implements ICompetitionRepository, ICompe
   /** Written beside each competition record for the Vista source; the key predates the catalog methods. */
   private getSessionLinksKey(id: string): string {
     return `vista-session-links:${id}`;
-  }
-
-  private toStorageData(state: CompetitionState): CompetitionStorageData {
-    return {
-      id: state.id,
-      sessionId: state.sessionId,
-      config: state.config,
-      phase: state.phase,
-      currentStageIndex: state.currentStageIndex,
-      currentSeriesIndex: state.currentSeriesIndex,
-      seriesShotCount: state.seriesShotCount,
-      athleteTargetMode: state.athleteTargetMode,
-      timerRemaining: state.timer.remainingSeconds,
-      timerTotal: state.timer.totalSeconds,
-      startedAt: state.startedAt,
-      finishedAt: state.finishedAt,
-    };
-  }
-
-  private toDomainEntity(data: CompetitionStorageData): CompetitionState {
-    return CompetitionState.reconstruct({
-      id: data.id,
-      sessionId: data.sessionId,
-      config: data.config,
-      phase: data.phase,
-      currentStageIndex: data.currentStageIndex,
-      currentSeriesIndex: data.currentSeriesIndex,
-      seriesShotCount: data.seriesShotCount,
-      athleteTargetMode: data.athleteTargetMode,
-      timer: Timer.reconstruct(data.timerRemaining, data.timerTotal),
-      startedAt: data.startedAt,
-      finishedAt: data.finishedAt,
-    });
   }
 }

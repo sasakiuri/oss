@@ -5,9 +5,13 @@ import type {
 } from '@sasakiuri/saika-protocol/ReserveLaneTransfer';
 import { canonicalJson } from '@sasakiuri/saika-rules';
 
-import { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
+import {
+  fromCompetitionRecord,
+  toCompetitionRecord,
+  type CompetitionRecord,
+} from '@/main/modules/competition/domain/CompetitionRecord';
+import type { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
-import { Timer } from '@/main/modules/competition/domain/Timer';
 import type { ICompetitionInterruptionControl } from '@/main/modules/competition-interruption';
 import type { ILaneSafetyStopControl } from '@/main/modules/safety-stop';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
@@ -75,7 +79,7 @@ export class StoredReserveLaneTransferState implements IReserveLaneTransferState
     if (!competition || competition.id !== bundle.request.competitionId)
       throw new Error('Join the reserve Lane to this competition before the relay starts');
     this.requireSupported(competition, false);
-    const source = JSON.parse(bundle.competitionJson) as ReturnType<typeof competitionData>;
+    const source = JSON.parse(bundle.competitionJson) as CompetitionRecord;
     if (canonicalJson(source.config) !== canonicalJson(competition.config))
       throw new Error('Reserve Lane Rule Pack and competition configuration must match exactly');
     const session = await this.sessions.findById(competition.sessionId);
@@ -111,8 +115,8 @@ export class StoredReserveLaneTransferState implements IReserveLaneTransferState
     if (!competition) throw new Error('Source competition is unavailable');
     const session = await this.sessions.findById(competition.sessionId);
     if (!session) throw new Error('Source session is unavailable');
-    const currentCompetition = competitionData(competition);
-    const sourceCompetition = JSON.parse(bundle.competitionJson) as ReturnType<typeof competitionData>;
+    const currentCompetition = toCompetitionRecord(competition);
+    const sourceCompetition = JSON.parse(bundle.competitionJson) as CompetitionRecord;
     if (retry && competition.phase === 'FINISHED') {
       currentCompetition.phase = sourceCompetition.phase;
       currentCompetition.finishedAt = sourceCompetition.finishedAt;
@@ -136,18 +140,14 @@ export class StoredReserveLaneTransferState implements IReserveLaneTransferState
   async activateTarget(bundle: ReserveLaneTransferBundle, _retry: boolean): Promise<void> {
     this.requireStop();
     const old = await this.competitions.findActive();
-    const source = JSON.parse(bundle.competitionJson) as ReturnType<typeof competitionData>;
+    const source = JSON.parse(bundle.competitionJson) as CompetitionRecord;
     const session = SessionFactory.fromStorageData(parseSessionStorageData(JSON.parse(bundle.sessionJson)));
     if (old?.sessionId !== session.id) {
       const empty = old ? await this.sessions.findById(old.sessionId) : null;
       if (empty) await this.sessions.save(empty.finish());
     }
     await this.sessions.save(session);
-    const competition = CompetitionState.reconstruct({
-      ...source,
-      athleteTargetMode: null,
-      timer: Timer.reconstruct(source.timerRemaining, source.timerTotal),
-    });
+    const competition = fromCompetitionRecord({ ...source, athleteTargetMode: null });
     await this.competitions.save(competition);
     await this.assignments.restore(competition.id, bundle.assignmentJson);
     await this.interruptions.pause({
@@ -185,24 +185,8 @@ export class StoredReserveLaneTransferState implements IReserveLaneTransferState
       throw new Error('This transfer version requires a Rule Pack with one continuous Qualification MATCH stage');
   }
 }
-function competitionData(value: CompetitionState) {
-  return {
-    id: value.id,
-    sessionId: value.sessionId,
-    config: value.config,
-    phase: value.phase,
-    currentStageIndex: value.currentStageIndex,
-    currentSeriesIndex: value.currentSeriesIndex,
-    seriesShotCount: value.seriesShotCount,
-    athleteTargetMode: value.athleteTargetMode,
-    timerRemaining: value.timer.remainingSeconds,
-    timerTotal: value.timer.totalSeconds,
-    startedAt: value.startedAt,
-    finishedAt: value.finishedAt,
-  };
-}
 function serializeCompetition(value: CompetitionState): string {
-  return canonicalJson(competitionData(value));
+  return canonicalJson(toCompetitionRecord(value));
 }
 function serializeSession(value: Session): string {
   return canonicalJson(SessionFactory.toStorageData(value));
