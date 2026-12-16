@@ -3,7 +3,7 @@ import { competitionService } from '@/renderer/services/competitionService';
 import { errorMessage } from '@/shared/errors/errorMessage';
 import type { CompetitionStateDto } from '@/shared/ipc/contracts';
 
-import { clearedAthleteTargetControl, isSameCompetitionPosition, useCompetitionStore } from './competitionStore';
+import { isSameCompetitionPosition, useCompetitionStore } from './competitionStore';
 import { logRendererError } from './logStore';
 import { useSessionStore } from './sessionStore';
 
@@ -11,7 +11,7 @@ let revision = 0;
 
 export function invalidateAthleteTargetControl(): void {
   revision += 1;
-  useCompetitionStore.setState({ athleteTargetControlPending: false });
+  useCompetitionStore.getState().setAthleteTargetControlPending(false);
 }
 
 function reportFailure(error: unknown): void {
@@ -30,11 +30,11 @@ async function load(
   const expected = useCompetitionStore.getState();
   const requestRevision = ++revision;
   if (!expected.competitionId || expected.phase !== 'ACTIVE') {
-    useCompetitionStore.setState({ athleteTargetControlPending: false });
+    expected.setAthleteTargetControlPending(false);
     return;
   }
   if (!selection && !expected.athleteTargetControlLoaded) {
-    useCompetitionStore.setState({ athleteTargetControlPending: true });
+    expected.setAthleteTargetControlPending(true);
   }
   try {
     const dto = await request({
@@ -49,7 +49,7 @@ async function load(
       current.stageIndex === expected.stageIndex &&
       current.seriesIndex === expected.seriesIndex
     )
-      useSessionStore.setState({ nullificationMessage: null, targetResetError: null });
+      useSessionStore.getState().clearTargetResetNotice();
     if (requestRevision !== revision || !isSameCompetitionPosition(current, expected)) return;
     if (
       dto.id !== current.competitionId ||
@@ -57,7 +57,7 @@ async function load(
       dto.currentStageIndex !== current.stageIndex ||
       dto.currentSeriesIndex !== current.seriesIndex
     ) {
-      useCompetitionStore.setState(clearedAthleteTargetControl);
+      current.clearAthleteTargetControl();
       return;
     }
     current.setAthleteTargetControl(dto.athleteTargetControl);
@@ -67,7 +67,7 @@ async function load(
       if (selection) await refreshAthleteTargetControl();
     }
   } finally {
-    if (requestRevision === revision) useCompetitionStore.setState({ athleteTargetControlPending: false });
+    if (requestRevision === revision) useCompetitionStore.getState().setAthleteTargetControlPending(false);
   }
 }
 
