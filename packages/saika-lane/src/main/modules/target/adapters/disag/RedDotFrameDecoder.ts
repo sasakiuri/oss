@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
+import { hasValidRedDotBcc, RED_DOT_FRAME_LENGTH } from '@/main/modules/target/adapters/disag/RedDotChecksum';
 import { RedDotCoordinateConverter } from '@/main/modules/target/adapters/disag/RedDotCoordinateConverter';
-import { hasValidRedDotBcc, RED_DOT_FRAME_LENGTH } from '@/main/modules/target/infra/parsers/disag/RedDotChecksum';
 
 const STX = 0x02;
 const CR = 0x0d;
