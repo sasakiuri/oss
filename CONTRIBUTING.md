@@ -99,10 +99,10 @@ HTTP tests start their own Node through `tests/support/node-harness.mjs`, and
 appointed official.
 
 Golden tests pin released values: MQTT topics and command actions in Protocol,
-Lane error codes, Director digests and migrated schema, Saika Node's ledger schema,
-self-hashed source digests and per-permission access, and Docs HTML. A failing
-golden test means a released contract changed; update the expected value only
-when that change is intended.
+Lane error codes and settings parse results, Director digests and migrated
+schema, Saika Node's ledger schema, self-hashed source digests and per-permission
+access, and Docs HTML. A failing golden test means a released contract changed;
+update the expected value only when that change is intended.
 
 Vitest and React Testing Library checks use the optional presets from
 `@sasakiuri/eslint-config`. CI rejects focused or assertion-free tests, lint warnings, conditional assertions without
@@ -327,7 +327,9 @@ Common additions touch a fixed set of places:
   its service to `src/renderer/services/index.ts`; `createContainer.test.ts` and
   `serviceCatalog.test.ts` fail when either is missing. The preload bridge and
   `ElectronAPI` follow. A Lane contract is added to `laneBridgeContracts` the
-  same way, without an access rule.
+  same way, without an access rule. Lane's contracts barrel lists only the names
+  imported through it, and the renderer imports schema values from their contract
+  file (`no-renderer-runtime-to-contract-barrel`).
 - **Director case screen**: give the feature a `use…Cases` hook on
   `useCaseWorkspace` (its `load`, `casesOf` and default selection) whose commands
   take one input, run through `runMutation` and resolve `true` on success; forms
