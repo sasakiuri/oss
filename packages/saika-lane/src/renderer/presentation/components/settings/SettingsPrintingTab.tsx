@@ -6,7 +6,8 @@ import { SHORTCUT_LABELS } from '@/renderer/presentation/constants/shortcuts';
 import { reportService } from '@/renderer/services/reportService';
 import { settingsService } from '@/renderer/services/settingsService';
 import { errorMessage } from '@/shared/errors/errorMessage';
-import { PrintSettingsSchema, type PrinterDto, type PrintSettingsDto } from '@/shared/ipc/contracts';
+import type { PrinterDto, PrintSettingsDto } from '@/shared/ipc/contracts';
+import { PrintSettingsSchema } from '@/shared/ipc/contracts/settings.contract';
 
 const inputClass = 'w-full rounded border border-zinc-700 bg-zinc-900 px-3 py-2 text-zinc-100';
 const buttonClass = 'rounded bg-zinc-700 px-3 py-2 text-sm text-zinc-100 disabled:opacity-50';
