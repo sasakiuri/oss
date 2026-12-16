@@ -188,3 +188,100 @@ describe('PublishMqttMixedTeamFinalResultsHandler', () => {
     });
   });
 });
+
+describe('PublishMqttMixedTeamFinalResultsHandler refusals', () => {
+  const shotCounts = new Map([
+    [1, 24],
+    [2, 24],
+    [3, 21],
+    [4, 18],
+  ]);
+  const teams = () =>
+    [1, 2, 3, 4].flatMap((teamIndex) =>
+      [1, 2].map((memberIndex) => lane(teamIndex, memberIndex, shotCounts.get(teamIndex)!)),
+    );
+
+  async function file(lanes: PublishMqttResultLane[], decisions: MixedTeamFinalDecisionDto[]) {
+    const registry = new CompetitionTypeRegistry();
+    registry.register(competitionTypeFromRulePack(ISSF_2026_ARMIX_FINAL));
+    const assignments = teams().map((item, index) => ({
+      firingPointNumber: index + 1,
+      participantId: item.assignment!.athlete!.id,
+      playerName: item.assignment!.athlete!.name,
+      familyName: item.assignment!.athlete!.name,
+      affiliation: item.assignment!.athlete!.nationCode!,
+    }));
+    const repository = new MemoryRepository();
+    const handler = new PublishMqttMixedTeamFinalResultsHandler(
+      { execute: vi.fn().mockResolvedValue(assignments) } as never,
+      eventsOf(registry.get('ARMIX_FINAL')),
+      repository,
+      { findByCompetition: () => decisions } as never,
+    );
+    const response = await handler.execute({
+      competitionId,
+      competitionTypeId: 'ARMIX_FINAL',
+      eventId,
+      relayNumber: 1,
+      lanes,
+    });
+    return { response, saved: repository.results };
+  }
+  const placings = () => [decision(4, 4, 18), decision(3, 3, 21), decision(2, 2, 24)];
+  const firstLane = teams()[0]!;
+
+  it.each<[string, () => [PublishMqttResultLane[], MixedTeamFinalDecisionDto[]], string]>([
+    [
+      'a rank without a completed checkpoint',
+      () => [teams(), [decision(4, 4, 18), decision(2, 2, 24)]],
+      'Mixed Team Final rank 3 has no completed checkpoint command',
+    ],
+    [
+      'a checkpoint of another event',
+      () => [
+        teams(),
+        [{ ...decision(4, 4, 18), eventId: '99999999-9999-4999-8999-999999999999' }, ...placings().slice(1)],
+      ],
+      'Mixed Team Final rank 4 checkpoint is linked to another event',
+    ],
+    [
+      'a checkpoint of another competition type',
+      () => [teams(), [{ ...decision(4, 4, 18), competitionTypeId: 'APMIX_FINAL' }, ...placings().slice(1)]],
+      'Mixed Team Final rank 4 checkpoint uses another competition type',
+    ],
+    [
+      'an unexpected rank',
+      () => [teams(), [...placings(), { ...decision(4, 1, 18), rank: 5 as never }]],
+      'Mixed Team Final checkpoint history contains duplicate or unexpected ranks',
+    ],
+    [
+      'a team placed twice',
+      () => [teams(), [decision(4, 4, 18), decision(3, 4, 21), decision(2, 2, 24)]],
+      'Mixed Team Final checkpoint history does not identify each placed team exactly once',
+    ],
+    [
+      'a placed team outside the relay',
+      () => [teams(), [decision(4, 5, 18), decision(3, 3, 21), decision(2, 2, 24)]],
+      'Mixed Team Final history must leave one winner; found 2',
+    ],
+    [
+      'a Lane without an athlete',
+      () => [[{ ...firstLane, assignment: null }, ...teams().slice(1)], placings()],
+      `Lane ${firstLane.laneId} has no tournament athlete assigned`,
+    ],
+    [
+      'a Lane without a score of the competition',
+      () => [[{ ...firstLane, score: null }, ...teams().slice(1)], placings()],
+      `Lane ${firstLane.laneId} has no final score snapshot`,
+    ],
+    [
+      'a Lane of another scoring mode',
+      () => [[{ ...firstLane, score: { ...firstLane.score!, acc: 'RING' } }, ...teams().slice(1)], placings()],
+      `Lane ${firstLane.laneId} scoring mode does not match the Mixed Team Final`,
+    ],
+  ])('refuses %s', async (_case, setup, message) => {
+    const { response, saved } = await file(...setup());
+    expect(response).toEqual({ savedCount: 0, errors: [message] });
+    expect(saved).toEqual([]);
+  });
+});
