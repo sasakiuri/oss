@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: MIT
 import { describe, expect, it } from 'vitest';
 
-import { localProgressControls } from '@/renderer/presentation/policies/localProgressControls';
+import {
+  localProgressButtons,
+  localProgressCommand,
+  localProgressControls,
+  type ProgressCompetition,
+} from '@/renderer/presentation/policies/localProgressControls';
 
 describe('interruption progress and athlete controls', () => {
   it.each(['PAUSED', 'RESUME_PENDING'])(
@@ -65,4 +70,188 @@ describe('interruption progress and athlete controls', () => {
       reason: 'Competition progress is controlled by Director',
     });
   });
+});
+
+describe('progress buttons and commands', () => {
+  const standalone = { hydrated: true, hydrationFailed: false, membership: { competitionId: null, revision: 1 } };
+  const joined = { hydrated: true, hydrationFailed: false, membership: { competitionId: 'remote', revision: 1 } };
+  const athleteControl = {
+    officialSighting: false,
+    matchUnavailableReason: null,
+    sightingAllowed: true,
+    matchAllowed: false,
+    selected: 'SIGHTING' as const,
+    effective: 'SIGHTING' as const,
+  };
+  const competition = (
+    overrides: Partial<ProgressCompetition> & Pick<ProgressCompetition, 'phase'>,
+  ): ProgressCompetition => ({
+    competitionId: 'comp-1',
+    scored: false,
+    interruption: null,
+    athleteTargetControl: null,
+    athleteTargetControlPending: false,
+    athleteTargetControlLoaded: true,
+    ...overrides,
+  });
+  const noShots = { shotCount: 0, currentSeriesStartIndex: 0 };
+  const shotInSeries = { shotCount: 3, currentSeriesStartIndex: 2 };
+  const shotsBeforeSeries = { shotCount: 2, currentSeriesStartIndex: 2 };
+
+  it.each([
+    ['IDLE', false, [true, false, false], 'Next Stage', [false, false]],
+    ['ACTIVE', false, [true, true, true], 'End Preparation', [true, false]],
+    ['ACTIVE', true, [true, false, false], 'Next Stage', [false, true]],
+    ['SERIES_COMPLETE', true, [true, true, true], 'Advance', [false, false]],
+    ['SERIES_ENTERED', true, [true, true, false], 'Next Stage', [false, false]],
+    ['STAGE_ENTERED', true, [true, true, false], 'Next Stage', [false, false]],
+    ['FINISHED', true, [false, false, false], 'Next Stage', [false, false]],
+  ] as const)(
+    'enables the buttons of %s (scored=%s) as %j, labels Next Stage %s and marks the active mode %j',
+    (phase, scored, enabled, nextStageLabel, active) => {
+      const buttons = localProgressButtons(standalone, competition({ phase, scored }));
+      expect([buttons.sighting.enabled, buttons.match.enabled, buttons.nextStage.enabled]).toEqual(enabled);
+      expect([buttons.sighting.label, buttons.match.label, buttons.nextStage.label]).toEqual([
+        'Preparation',
+        'Match',
+        nextStageLabel,
+      ]);
+      expect([buttons.sighting.active, buttons.match.active]).toEqual(active);
+    },
+  );
+
+  it('keeps Preparation and Match available without a competition, but not Next Stage', () => {
+    const buttons = localProgressButtons(standalone, competition({ competitionId: null, phase: 'IDLE' }));
+    expect([buttons.sighting.enabled, buttons.match.enabled, buttons.nextStage.enabled]).toEqual([true, true, false]);
+  });
+
+  it('labels the athlete series Sighting / Match and follows the effective mode', () => {
+    const buttons = localProgressButtons(
+      joined,
+      competition({ phase: 'ACTIVE', athleteTargetControl: athleteControl }),
+    );
+    expect(buttons.sighting).toMatchObject({ label: 'Sighting', enabled: true, active: true });
+    expect(buttons.match).toMatchObject({
+      label: 'Match',
+      enabled: false,
+      active: false,
+      reason: 'This position change allows Sighting only',
+    });
+    expect(buttons.nextStage).toMatchObject({
+      enabled: false,
+      reason: 'Competition progress is controlled by Director',
+    });
+  });
+
+  it('retries unavailable target controls from the disabled mode buttons', () => {
+    const unavailable = competition({ phase: 'ACTIVE', athleteTargetControlLoaded: false });
+    const buttons = localProgressButtons(standalone, unavailable);
+    expect([buttons.sighting.retriesWhileDisabled, buttons.sighting.enabled, buttons.sighting.active]).toEqual([
+      true,
+      false,
+      false,
+    ]);
+    expect(localProgressCommand('match', standalone, unavailable, noShots)).toEqual({ kind: 'retryTargetControl' });
+    expect(
+      localProgressCommand('match', standalone, { ...unavailable, athleteTargetControlPending: true }, noShots),
+    ).toEqual({ kind: 'none' });
+  });
+
+  it('does nothing after the competition finished and while Director controls the progress', () => {
+    for (const action of ['sighting', 'match', 'nextStage'] as const) {
+      expect(localProgressCommand(action, standalone, competition({ phase: 'FINISHED' }), shotInSeries)).toEqual({
+        kind: 'none',
+      });
+      expect(localProgressCommand(action, joined, competition({ phase: 'ACTIVE' }), shotInSeries)).toEqual({
+        kind: 'none',
+      });
+    }
+  });
+
+  it('selects the target mode in the athlete series, also while Director controls the progress', () => {
+    const athlete = competition({ phase: 'ACTIVE', athleteTargetControl: { ...athleteControl, matchAllowed: true } });
+    expect(localProgressCommand('sighting', joined, athlete, shotInSeries)).toEqual({
+      kind: 'selectTargetMode',
+      mode: 'SIGHTING',
+    });
+    expect(localProgressCommand('match', joined, athlete, shotInSeries)).toEqual({
+      kind: 'selectTargetMode',
+      mode: 'MATCH',
+    });
+  });
+
+  it.each([
+    ['IDLE', shotInSeries, null],
+    ['ACTIVE', noShots, null],
+    [
+      'ACTIVE',
+      shotsBeforeSeries,
+      'End this session and wait to start again? The current session will be saved as finished.',
+    ],
+    [
+      'SERIES_COMPLETE',
+      shotsBeforeSeries,
+      'End this session and start the first stage again? The current session will be saved as finished.',
+    ],
+  ] as const)('starts the first stage again from %s, asking %s', (phase, session, confirmation) => {
+    expect(localProgressCommand('sighting', standalone, competition({ phase, scored: true }), session)).toEqual({
+      kind: 'progress',
+      steps: [{ command: 'startStage', competitionId: 'comp-1' }],
+      confirmation,
+      resetsPreparationNumbers: true,
+    });
+  });
+
+  it.each([
+    ['ACTIVE', false, ['endStage', 'advanceStage', 'startNextSeries'], 'End preparation and start the match?'],
+    ['ACTIVE', true, [], null],
+    ['IDLE', false, [], null],
+    ['SERIES_COMPLETE', true, ['startNextSeries'], null],
+    ['SERIES_ENTERED', true, ['startNextSeries'], null],
+    ['STAGE_ENTERED', true, ['startNextSeries'], null],
+  ] as const)('starts the match from %s (scored=%s) with %j', (phase, scored, commands, confirmation) => {
+    expect(localProgressCommand('match', standalone, competition({ phase, scored }), shotInSeries)).toEqual({
+      kind: 'progress',
+      steps: commands.map((command) => ({ command, competitionId: 'comp-1' })),
+      confirmation,
+      resetsPreparationNumbers: false,
+    });
+  });
+
+  it.each([
+    ['ACTIVE', false, ['endStage']],
+    ['SERIES_COMPLETE', true, ['advanceStage']],
+    ['SERIES_ENTERED', true, []],
+  ] as const)('runs Next Stage from %s (scored=%s) as %j', (phase, scored, commands) => {
+    expect(localProgressCommand('nextStage', standalone, competition({ phase, scored }), noShots)).toEqual({
+      kind: 'progress',
+      steps: commands.map((command) => ({ command, competitionId: 'comp-1' })),
+      confirmation: null,
+      resetsPreparationNumbers: false,
+    });
+  });
+
+  it.each([
+    ['sighting', 'SIGHTING', 'Start a new Preparation series?', true],
+    ['match', 'MATCH', 'Start a new Match series?', false],
+  ] as const)(
+    'switches the standalone session to %s, asking only with shots in the series',
+    (action, mode, question, resets) => {
+      const idle = competition({ competitionId: null, phase: 'IDLE' });
+      const switching = {
+        kind: 'progress',
+        steps: [{ command: 'switchMode', mode }],
+        resetsPreparationNumbers: resets,
+      };
+      expect(localProgressCommand(action, standalone, idle, shotInSeries)).toEqual({
+        ...switching,
+        confirmation: question,
+      });
+      expect(localProgressCommand(action, standalone, idle, shotsBeforeSeries)).toEqual({
+        ...switching,
+        confirmation: null,
+      });
+      expect(localProgressCommand('nextStage', standalone, idle, shotInSeries)).toEqual({ kind: 'none' });
+    },
+  );
 });
