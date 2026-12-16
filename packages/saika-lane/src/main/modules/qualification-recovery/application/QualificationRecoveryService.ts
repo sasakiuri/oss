@@ -91,7 +91,7 @@ export class QualificationRecoveryService implements IQualificationRecoveryContr
     if (competition.phase !== 'ACTIVE' && competition.phase !== 'SERIES_COMPLETE') {
       throw new Error(`Qualification recovery cannot run from competition phase ${competition.phase}`);
     }
-    if (competition.config.name !== 'Qualification') {
+    if (!competition.isQualification()) {
       throw new Error('Qualification recovery requires a Qualification competition');
     }
     if (competition.currentStageIndex !== input.stageIndex || competition.currentSeriesIndex !== input.seriesIndex) {

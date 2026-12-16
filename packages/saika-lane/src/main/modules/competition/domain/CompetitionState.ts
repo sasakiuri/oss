@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-import type { TimedTargetProgram } from '@sasakiuri/saika-rules';
+import type { CompetitionRound, TimedTargetProgram } from '@sasakiuri/saika-rules';
 
 import type { LaneInterruptionRecord } from '@/main/modules/competition-interruption/domain/LaneInterruptionRecord';
 import type { Shot } from '@/main/modules/session/domain/Shot';
@@ -26,6 +26,13 @@ interface CompetitionStateProps {
   readonly startedAt: number | null;
   readonly finishedAt: number | null;
 }
+
+/** The round names `competitionTypeFromRulePack` gives each round. */
+const ROUND_BY_NAME: ReadonlyMap<string, CompetitionRound> = new Map([
+  ['Elimination', 'ELIMINATION'],
+  ['Qualification', 'QUALIFICATION'],
+  ['Final', 'FINAL'],
+]);
 
 /** Immutable competition state. Transitions return a new instance. */
 export class CompetitionState {
@@ -89,6 +96,19 @@ export class CompetitionState {
 
   get currentSeriesConfig(): SeriesDefinition {
     return this.currentStageConfig.series[this.currentSeriesIndex]!;
+  }
+
+  /** The round this competition runs; built-in types and earlier saves name it only in `config.name`. */
+  get round(): CompetitionRound | undefined {
+    return this.config.round ?? ROUND_BY_NAME.get(this.config.name);
+  }
+
+  isQualification(): boolean {
+    return this.round === 'QUALIFICATION';
+  }
+
+  isFinal(): boolean {
+    return this.round === 'FINAL';
   }
 
   /** The current stage's target face, else the round default. */
