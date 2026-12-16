@@ -189,6 +189,15 @@ export class DisplayState {
     });
   }
 
+  /** Saves that `owner` releases control: no controller, releasing until the listener restarts with a new secret. */
+  release(owner: DisplayOwner, secret: string): Promise<StoreWriteResult> {
+    return this.transact((document) => {
+      this.assertSecret(secret);
+      this.assertOwner(owner);
+      return { ...document, controller: null, releasing: true };
+    });
+  }
+
   async remove(screenId: string, owner?: DisplayOwner, secret?: string): Promise<StoreWriteResult> {
     return this.transact((document) => {
       this.assertSecret(secret);
