@@ -1,150 +1,17 @@
 // SPDX-License-Identifier: MIT
 import { caseKindLabels } from '../shared/desk/caseKindLabels';
-import { useEffect, useRef, useState } from 'react';
-import { useOperatorChange } from '@/renderer/presentation/hooks/useOperatorChange';
-import { receiptDeskService } from '@/renderer/services';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
-import type {
-  DeskReceipt,
-  DeskReceiptCommand,
-  DeskReceiptSummary,
-  DeskSession,
-} from '@/shared/ipc/contracts/receiptDesk.contract';
 import { Button } from '../shared/common/Button';
-import { downloadFile } from '../shared/common/downloadFile';
 import { DeskSessionWarning } from '../shared/common/DeskSessionWarning';
 import { InlineError } from '../shared/common/InlineError';
-import { deskCommandIdentity } from '../shared/desk/deskCommand';
-import { useCursorPages } from '../shared/desk/useCursorPages';
 import { PageHeader } from '../shared/layout/PageHeader';
 import { PartySubmissions } from './PartySubmissions';
 import { ReceiptDetails } from '../shared/desk/ReceiptDetails';
 import { ReceiptForm } from './ReceiptForm';
+import { useReceiptDesk } from './useReceiptDesk';
 
 export function ReceiptDeskPanel({ onBack }: { onBack: () => void }) {
-  const [session, setSession] = useState<DeskSession | null>(null);
-  const [record, setRecord] = useState<DeskReceipt | null>(null);
-  const receipts = useCursorPages<DeskReceiptSummary>((item) => item.caseId);
-  const [formVersion, setFormVersion] = useState(0);
-  const [pending, setPending] = useState<DeskReceiptCommand | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const epoch = useRef(0);
-
-  async function run(action: (current: () => boolean) => Promise<void>, clearReceiptsOnError = true) {
-    const selected = ++epoch.current;
-    const current = () => epoch.current === selected;
-    setError(null);
-    setBusy(true);
-    try {
-      await action(current);
-    } catch (caught) {
-      if (current()) {
-        setError(errorMessage(caught, 'The receipt desk is unavailable.'));
-        if (clearReceiptsOnError) {
-          setRecord(null);
-          receipts.clear();
-        }
-      }
-    } finally {
-      if (current()) setBusy(false);
-    }
-  }
-
-  // Ends the connection and forgets the clerk's receipts and pending submission; requests in flight are ignored.
-  const disconnect = (message: string | null) => {
-    epoch.current++;
-    setSession(null);
-    setRecord(null);
-    setPending(null);
-    receipts.clear();
-    setBusy(false);
-    setError(message);
-  };
-  useEffect(() => {
-    if (!session) return;
-    const timer = window.setTimeout(
-      () => disconnect('The Director session expired. Sign in to reopen your receipts.'),
-      Math.max(0, Date.parse(session.expiresAt) - Date.now()),
-    );
-    return () => window.clearTimeout(timer);
-  }, [session]);
-  // The receipts belong to the clerk who connected; another operator connects again.
-  useOperatorChange(() => disconnect(null));
-  useEffect(
-    () => () => {
-      epoch.current++;
-    },
-    [],
-  );
-
-  const connect = () =>
-    run(async (current) => {
-      const connected = unwrap(await receiptDeskService.connect());
-      const page = unwrap(await receiptDeskService.list({ context: connected.context, after: null }));
-      if (current()) {
-        if (
-          session &&
-          (session.profileId !== connected.profileId ||
-            session.context.serverPublicKeySha256 !== connected.context.serverPublicKeySha256 ||
-            session.context.origin !== connected.context.origin ||
-            session.context.meetId !== connected.context.meetId ||
-            session.context.workspaceId !== connected.context.workspaceId ||
-            session.context.principalId !== connected.context.principalId)
-        ) {
-          setPending(null);
-          setFormVersion((n) => n + 1);
-        }
-        setSession(connected);
-        receipts.showFirst(page);
-        setRecord(null);
-      }
-    });
-  const list = (after: string | null) =>
-    run(async (current) => {
-      if (!session) return;
-      const page = unwrap(await receiptDeskService.list({ context: session.context, after }));
-      if (!current()) return;
-      if (after) receipts.showMore(page);
-      else receipts.showFirst(page);
-    });
-  const get = (caseId: string) =>
-    run(async (current) => {
-      if (!session) return;
-      const detail = unwrap(await receiptDeskService.get({ context: session.context, caseId }));
-      if (current()) {
-        setRecord(detail);
-        if (pending?.payload.caseId === caseId) {
-          setPending(null);
-          setFormVersion((n) => n + 1);
-        }
-      }
-    });
-  const downloadOriginal = () =>
-    run(async (current) => {
-      if (!session || !record) return;
-      const original = unwrap(await receiptDeskService.original({ context: session.context, caseId: record.caseId }));
-      if (!current()) return;
-      if (original.receiptNumber !== record.receiptNumber) throw new Error('The original receipt number has changed.');
-      downloadFile(
-        'receipt-' + original.receiptNumber + '.json',
-        new Blob([JSON.stringify(original, null, 2) + '\n'], { type: 'application/json' }),
-      );
-    }, false);
-  const submit = (command: DeskReceiptCommand) =>
-    run(async (current) => {
-      if (!session) return;
-      setPending(command);
-      const caseId = unwrap(await receiptDeskService.receive({ context: session.context, ...command }));
-      if (!current()) return;
-      setPending(null);
-      setFormVersion((n) => n + 1);
-      const detail = unwrap(await receiptDeskService.get({ context: session.context, caseId }));
-      if (current()) {
-        setRecord(detail);
-        receipts.update((items) => [detail, ...items.filter((item) => item.caseId !== caseId)]);
-      }
-    });
+  const desk = useReceiptDesk();
+  const { session, busy, error, receipts, record, pending } = desk;
 
   return (
     <div className="min-h-full">
@@ -183,17 +50,17 @@ export function ReceiptDeskPanel({ onBack }: { onBack: () => void }) {
               <p>Clerk {session.context.principalId}</p>
               <DeskSessionWarning expiresAt={session.expiresAt} />
             </section>
-            <Button variant="secondary" size="sm" disabled={busy} onClick={() => void connect()}>
+            <Button variant="secondary" size="sm" disabled={busy} onClick={() => void desk.connect()}>
               Reconnect
             </Button>
             {session.canReceive ? (
               <ReceiptForm
-                key={formVersion}
+                key={desk.formVersion}
                 context={session.context}
                 canLinkAppeal={session.canLinkAppeal}
                 busy={busy || pending !== null}
-                onError={setError}
-                onSubmit={(payload) => void submit({ ...deskCommandIdentity(), payload })}
+                onError={desk.setError}
+                onSubmit={(payload) => void desk.receive(payload)}
               />
             ) : (
               <p>This connection permits reading existing receipts.</p>
@@ -201,13 +68,17 @@ export function ReceiptDeskPanel({ onBack }: { onBack: () => void }) {
             {pending && (
               <section aria-label="Unconfirmed submission">
                 <p>Awaiting confirmation for case {pending.payload.caseId}. Retrying uses the original filing.</p>
-                <Button onClick={() => void submit(pending)} disabled={busy}>
+                <Button onClick={() => void desk.submit(pending)} disabled={busy}>
                   Retry receipt
                 </Button>
-                <Button variant="secondary" onClick={() => void get(pending.payload.caseId)} disabled={busy}>
+                <Button
+                  variant="secondary"
+                  onClick={() => void desk.openReceipt(pending.payload.caseId)}
+                  disabled={busy}
+                >
                   Look up this filing
                 </Button>
-                <Button variant="secondary" onClick={() => setPending(null)} disabled={busy}>
+                <Button variant="secondary" onClick={() => desk.editPendingDraft()} disabled={busy}>
                   Edit original draft
                 </Button>
               </section>
@@ -218,7 +89,7 @@ export function ReceiptDeskPanel({ onBack }: { onBack: () => void }) {
                 This list covers your electronic receipts. Check other receiving desks and unsynchronized paper
                 registers before closing intake.
               </p>
-              <Button variant="secondary" disabled={busy} onClick={() => void list(null)}>
+              <Button variant="secondary" disabled={busy} onClick={() => void desk.refreshReceipts()}>
                 Refresh list
               </Button>
               {receipts.items === null && <p className="text-sm">Receipt list unavailable. Refresh to check again.</p>}
@@ -226,14 +97,19 @@ export function ReceiptDeskPanel({ onBack }: { onBack: () => void }) {
               <ul>
                 {receipts.items?.map((item) => (
                   <li key={item.caseId}>
-                    <Button variant="secondary" size="sm" disabled={busy} onClick={() => void get(item.caseId)}>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => void desk.openReceipt(item.caseId)}
+                    >
                       {item.receiptNumber} · {caseKindLabels[item.caseKind]} · {item.enteredAt}
                     </Button>
                   </li>
                 ))}
               </ul>
               {receipts.next && (
-                <Button variant="secondary" disabled={busy} onClick={() => void list(receipts.next)}>
+                <Button variant="secondary" disabled={busy} onClick={() => void desk.moreReceipts()}>
                   Load more receipts
                 </Button>
               )}
@@ -241,7 +117,7 @@ export function ReceiptDeskPanel({ onBack }: { onBack: () => void }) {
             {record && (
               <>
                 <ReceiptDetails record={record} />
-                <Button size="sm" variant="secondary" disabled={busy} onClick={() => void downloadOriginal()}>
+                <Button size="sm" variant="secondary" disabled={busy} onClick={() => void desk.downloadOriginal()}>
                   Download original receipt
                 </Button>
                 <PartySubmissions key={record.caseId} session={session} receipt={record} />
@@ -251,7 +127,7 @@ export function ReceiptDeskPanel({ onBack }: { onBack: () => void }) {
         ) : (
           <section>
             <p className="mb-2 text-sm">Disconnected</p>
-            <Button onClick={() => void connect()} disabled={busy}>
+            <Button onClick={() => void desk.connect()} disabled={busy}>
               {busy ? 'Connecting…' : 'Connect to receipt desk'}
             </Button>
           </section>
