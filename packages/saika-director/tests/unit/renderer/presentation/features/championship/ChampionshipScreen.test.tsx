@@ -924,6 +924,41 @@ describe('ChampionshipScreen', () => {
       ]);
     });
 
+    it('renders the selected tab panel with ids derived from the tab', async () => {
+      await openDetail({
+        selectedChampionship: {
+          ...selectedChampionship,
+          events: [{ ...selectedChampionship.events[0]!, round: 'Elimination' as const }],
+        },
+      });
+      const tabIds = [
+        ['Participants', 'participants'],
+        ['Firing-Point Assignment', 'assignments'],
+        ['Elimination Plan', 'elimination'],
+        ['Results', 'results'],
+        ['Target Examination', 'examinations'],
+        ['Interruptions', 'interruptions'],
+        ['Incidents', 'incidents'],
+        ['Protests', 'protests'],
+        ['Cases', 'cases'],
+        ['Equipment Control', 'equipment-control'],
+      ] as const;
+
+      for (const [name, id] of tabIds) {
+        const tab = screen.getByRole('tab', { name });
+        fireEvent.click(tab);
+        expect(tab).toHaveAttribute('id', `event-${id}-tab`);
+        expect(tab).toHaveAttribute('aria-controls', `event-${id}-panel`);
+        const panels = screen.getAllByRole('tabpanel');
+        expect(panels).toHaveLength(1);
+        expect(panels[0]!.outerHTML).toMatch(
+          new RegExp(
+            `^<div id="event-${id}-panel" role="tabpanel" aria-labelledby="event-${id}-tab" tabindex="0" class="p-4">`,
+          ),
+        );
+      }
+    });
+
     it('discards an unsaved participant draft when another event is selected', async () => {
       const championshipWithTwoEvents = {
         ...selectedChampionship,
