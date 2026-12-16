@@ -316,7 +316,7 @@ Common additions touch a fixed set of places:
   `npx depcruise-baseline src --config .dependency-cruiser.cjs` only when it
   shrinks.
 - **Director result publication hold**: implement `IResultPublicationBlocker` in the
-  owning module and add it to the `GuardedResultPublicationReadiness` list in
+  owning module and add it to the `PublicationHolds` list in
   `createPublicationServices`. Boards, Results Books and the publication and
   declaration status read it through `ResultListStateReader`.
 - **Director migration**: add the next numbered file under

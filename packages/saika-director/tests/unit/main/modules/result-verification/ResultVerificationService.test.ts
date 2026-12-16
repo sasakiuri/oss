@@ -224,10 +224,10 @@ describe('ResultVerificationService', () => {
         officialName: 'RTS Jury',
       }),
     ).rejects.toThrow('not ready');
-    const publication = await new VerifiedResultPublicationReadiness(service, () => null).getCurrent(
+    const publication = new VerifiedResultPublicationReadiness(service, () => null).read(
       EVENT_ID,
       'QUALIFICATION',
-    );
+    ).readiness;
     expect(publication.supported).toBe(true);
     expect(publication.verificationIssues).toContain('Athlete 2: Qualification tie needs inner-ten evidence');
   });

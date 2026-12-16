@@ -21,8 +21,8 @@ import { SqliteRelayReadinessRepository } from '@/main/modules/relay-readiness/i
 import { SqliteRelayStartSettingsRepository } from '@/main/modules/relay-readiness/infra/SqliteRelayStartSettingsRepository';
 import {
   FinalResultDeclarationService,
-  GuardedResultPublicationReadiness,
   OptionalResultPublicationBlocker,
+  PublicationHolds,
   ResultBoardSnapshotService,
   ResultListStateReader,
   ResultPublicationService,
@@ -179,7 +179,7 @@ export function createPublicationServices({
     resultVerificationService,
     (id, scope) => publicationReviewPolicies.profileIssue(id, scope),
   );
-  const publicationHolds = new GuardedResultPublicationReadiness(verifiedResultPublicationReadiness, [
+  const publicationHolds = new PublicationHolds([
     new ObservationReviewPublicationBlocker(
       observationReviewService,
       (eventId, scope) => publicationReviewPolicies.get(eventId, scope).effectiveSettings.requireObservationReviews,

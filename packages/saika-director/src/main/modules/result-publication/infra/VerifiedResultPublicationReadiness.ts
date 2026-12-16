@@ -4,7 +4,6 @@ import type { ResultVerificationStatusDto, ResultScope } from '@/shared/ipc/cont
 import { toPublicationRow } from '../application/ResultBoardSnapshotService';
 import type {
   IResultListStateReader,
-  IResultPublicationReadiness,
   ResultListState,
   ResultPublicationReadiness,
 } from '../application/ResultPublicationPorts';
@@ -14,15 +13,11 @@ export interface ResultVerificationStatusReader {
 }
 
 /** Scope-neutral adapter from RTS verification to the publication port. */
-export class VerifiedResultPublicationReadiness implements IResultPublicationReadiness, IResultListStateReader {
+export class VerifiedResultPublicationReadiness implements IResultListStateReader {
   constructor(
     private readonly verification: ResultVerificationStatusReader,
     private readonly profileIssue: (eventId: string, scope: ResultScope) => string | null,
   ) {}
-
-  getCurrent(eventId: string, resultScope: ResultScope): ResultPublicationReadiness {
-    return this.read(eventId, resultScope).readiness;
-  }
 
   /** Reads the verification once and derives the readiness, before operational holds, from it. */
   read(eventId: string, resultScope: ResultScope): ResultListState {
