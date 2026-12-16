@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: MIT
-import { useState } from 'react';
-import { ballotDeskService } from '@/renderer/services';
-import { unwrap, unwrapData } from '@/renderer/services/serviceError';
-import type { BallotSession, IndividualDetail, IndividualIssue } from '@/shared/ipc/contracts/ballotDesk.contract';
+import type { BallotSession } from '@/shared/ipc/contracts/ballotDesk.contract';
 import { Button } from '../shared/common/Button';
 import { Field } from '../shared/common/Field';
 import { blockInputClass } from '../shared/common/formClasses';
 import { InlineError } from '../shared/common/InlineError';
-import { deskCommandIdentity } from '../shared/desk/deskCommand';
-import { useCursorPages } from '../shared/desk/useCursorPages';
-import { useSingleFlight } from '../shared/desk/useSingleFlight';
 import { HearingRecord } from './HearingRecord';
+import { useIndividualDecisions } from './useIndividualDecisions';
 
 const unavailable = {
   CASE_STALE: 'Review a new proposal with current case details, findings, reasoning and rule references.',
@@ -24,50 +19,12 @@ const unavailable = {
 };
 
 export function IndividualDecisions({ session }: { session: BallotSession }) {
+  const desk = useIndividualDecisions(session);
   // Null until the official first opens the individual proposals.
-  const proposals = useCursorPages<string>((proposalId) => proposalId);
-  const [detail, setDetail] = useState<IndividualDetail | null>(null);
-  const [appointmentId, setAppointmentId] = useState('');
-  const [pending, setPending] = useState<IndividualIssue | null>(null);
-  const [issued, setIssued] = useState('');
-  const { busy, error, run } = useSingleFlight('The individual review is unavailable.');
-  async function list(after: string | null) {
-    const result = unwrap(await ballotDeskService.individualProposals({ context: session.context, after }));
-    if (after) proposals.showMore(result);
-    else proposals.showFirst(result);
-    setDetail(null);
-    setPending(null);
-    setIssued('');
-  }
-  async function open(proposalId: string) {
-    setDetail(null);
-    setPending(null);
-    setIssued('');
-    const value = unwrap(await ballotDeskService.individualReview({ context: session.context, proposalId }));
-    setDetail(value);
-    setAppointmentId(value.review.appointments.length === 1 ? value.review.appointments[0]!.appointmentId : '');
-  }
-  function prepare({ review, proposal, filing }: IndividualDetail) {
-    const app = review.appointments.find((a) => a.appointmentId === appointmentId);
-    if (!app || review.state !== 'READY') return;
-    setPending({
-      context: session.context,
-      ...deskCommandIdentity(),
-      caseId: review.caseId,
-      proposalId: review.proposalId,
-      proposalDigest: review.proposalDigest,
-      expectedCaseRevision: proposal.expectedCaseRevision,
-      ...(filing.reconsideration && { expectedDecisionHeadId: filing.reconsideration.previousDecisionId }),
-      policyId: review.policyId,
-      policyRevision: review.policyRevision,
-      appointmentId,
-      generation: app.generation,
-      consultationIds: review.consultationIds,
-    });
-  }
+  const { proposals, detail, appointmentId, pending, issued, busy, error } = desk;
   return (
     <section className="space-y-3 border-t border-vscode-border pt-4" aria-label="Individual decisions">
-      <Button variant="secondary" disabled={busy} onClick={() => void run(() => list(null))}>
+      <Button variant="secondary" disabled={busy} onClick={() => void desk.refreshProposals()}>
         {proposals.items ? 'Refresh individual proposals' : 'Review individual decisions'}
       </Button>
       {error && <InlineError role="alert">{error}</InlineError>}
@@ -75,12 +32,12 @@ export function IndividualDecisions({ session }: { session: BallotSession }) {
         <div className="space-y-2">
           {!proposals.items.length && <p>No individual proposals are visible for this account.</p>}
           {proposals.items.map((id) => (
-            <Button key={id} size="sm" variant="secondary" disabled={busy} onClick={() => void run(() => open(id))}>
+            <Button key={id} size="sm" variant="secondary" disabled={busy} onClick={() => void desk.openProposal(id)}>
               Review proposal {id}
             </Button>
           ))}
           {proposals.next && (
-            <Button disabled={busy} onClick={() => void run(() => list(proposals.next))}>
+            <Button disabled={busy} onClick={() => void desk.moreProposals()}>
               More individual proposals
             </Button>
           )}
@@ -112,7 +69,7 @@ export function IndividualDecisions({ session }: { session: BallotSession }) {
                     className={blockInputClass}
                     value={appointmentId}
                     disabled={!!pending}
-                    onChange={(e) => setAppointmentId(e.target.value)}
+                    onChange={(e) => desk.chooseAppointment(e.target.value)}
                   >
                     <option value="">Select an appointment</option>
                     {detail.review.appointments.map((app) => (
@@ -125,26 +82,13 @@ export function IndividualDecisions({ session }: { session: BallotSession }) {
                 {pending ? (
                   <>
                     <p>Issue the displayed decision under your own appointment?</p>
-                    <Button
-                      onClick={() =>
-                        void run(async () => {
-                          const result = unwrapData(
-                            await ballotDeskService.issueIndividual(pending),
-                            'Decision acknowledgement missing.',
-                          );
-                          setIssued(result);
-                          setPending(null);
-                        })
-                      }
-                    >
-                      Confirm individual decision
-                    </Button>
-                    <Button variant="secondary" onClick={() => setPending(null)}>
+                    <Button onClick={() => void desk.confirmIssue(pending)}>Confirm individual decision</Button>
+                    <Button variant="secondary" onClick={desk.cancelIssue}>
                       Cancel
                     </Button>
                   </>
                 ) : (
-                  <Button disabled={!appointmentId} onClick={() => prepare(detail)}>
+                  <Button disabled={!appointmentId} onClick={() => desk.prepareIssue(detail)}>
                     Issue individual decision
                   </Button>
                 )}
