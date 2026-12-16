@@ -11,16 +11,6 @@ export interface IParticipantEligibilityReader {
   assess(participantId: string): ParticipantEligibilityAssessment;
 }
 
-export const allowAllParticipantEligibility: IParticipantEligibilityReader = Object.freeze({
-  assess: (participantId: string) => ({
-    participantId,
-    eligible: true,
-    blockingCode: null,
-    decisionIds: [],
-    reason: null,
-  }),
-});
-
 export function assertParticipantEligible(reader: IParticipantEligibilityReader, participantId: string): void {
   const assessment = reader.assess(participantId);
   if (assessment.eligible) return;

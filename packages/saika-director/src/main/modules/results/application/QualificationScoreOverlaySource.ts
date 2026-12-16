@@ -20,9 +20,6 @@ export interface QualificationScoreOverlayHistory {
 export interface IQualificationScoreOverlaySource {
   forResult(result: Result): QualificationScoreOverlayHistory;
 }
-export const noQualificationScoreOverlays: IQualificationScoreOverlaySource = {
-  forResult: () => ({ revision: '', active: [] }),
-};
 
 /** Binding includes identities and source evidence; confirmation status alone does not change the score. */
 export function qualificationScoreSourceDigest(result: Result): string {

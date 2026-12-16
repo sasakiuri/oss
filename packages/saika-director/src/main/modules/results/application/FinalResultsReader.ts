@@ -21,14 +21,12 @@ import type { IFinalResultRepository } from '../domain/IFinalResultRepository';
 import { displayResultShots, type IResultDisplayReader, type ResultDisplayProjection } from './ResultDisplayProjection';
 
 import {
-  noResultClassificationOverlays,
   type IResultClassificationOverlaySource,
   type ResultClassificationOverlay,
 } from './ResultClassificationOverlaySource';
 import {
   finalCorrectionBasis,
   filedResultUnitIssues,
-  noResultScoreCorrections,
   type IResultScoreCorrectionSource,
 } from './ResultScoreCorrectionSource';
 import { eventProjectionInputs, projectDecisions, withCorrectedShots } from './ResultScoreProjection';
@@ -56,8 +54,8 @@ export class FinalResultsReader implements IFinalResultsReader, IResultDisplayRe
     private readonly results: IFinalResultRepository,
     private readonly decisions: IScoringDecisionRepository,
     private readonly placementReviews: IFinalPlacementReviewRepository,
-    private readonly classificationOverlays: IResultClassificationOverlaySource = noResultClassificationOverlays,
-    private readonly corrections: IResultScoreCorrectionSource = noResultScoreCorrections,
+    private readonly classificationOverlays: IResultClassificationOverlaySource,
+    private readonly corrections: IResultScoreCorrectionSource,
   ) {}
 
   getByEvent(eventId: string): FinalRankedResultDto[] {

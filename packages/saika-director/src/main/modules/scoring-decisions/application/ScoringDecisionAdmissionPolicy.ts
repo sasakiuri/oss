@@ -6,7 +6,3 @@ import type { ScoringDecisionTargetSnapshot } from '../domain/IScoringDecisionTa
 export interface IScoringDecisionAdmissionPolicy {
   assertAllowed(input: AddScoringDecisionPayload, target: ScoringDecisionTargetSnapshot): void;
 }
-
-export const allowAllScoringDecisions: IScoringDecisionAdmissionPolicy = Object.freeze({
-  assertAllowed: () => undefined,
-});

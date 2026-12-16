@@ -36,6 +36,7 @@ import { CompetitionTypeRegistry, competitionTypeFromRulePack, IssfStandardStrat
 
 import { migratedDatabase } from '../../../../helpers/database';
 import { eventsOf } from '../../../../helpers/eventDefinitions';
+import { noResultClassificationOverlays, noResultScoreCorrections } from '../../../../helpers/resultCollaborators';
 
 let db: Database.Database;
 afterEach(() => db?.close());
@@ -199,8 +200,9 @@ function setup(pack: RulePack = ISSF_2026_RFPM, nonAllowable = false) {
     decisions,
     registry,
     new SqliteParticipantRepository(db),
-    undefined,
+    noResultClassificationOverlays,
     new MalfunctionQualificationScoreOverlaySource(applications, cases),
+    noResultScoreCorrections,
   );
   const request: MalfunctionScoreApplicationRequest = {
     sheetId: sheet.id,
