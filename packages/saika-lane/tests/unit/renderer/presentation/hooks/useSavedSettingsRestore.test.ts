@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useSavedSettingsRestore } from '@/renderer/presentation/hooks/useSavedSettingsRestore';
 import { useLogStore } from '@/renderer/presentation/stores/logStore';
+import { usePreferencesStore } from '@/renderer/presentation/stores/preferencesStore';
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 import { settingsService } from '@/renderer/services/settingsService';
 
@@ -19,7 +20,7 @@ describe('useSavedSettingsRestore', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useSessionStore.getState().resetSession();
-    useSessionStore.getState().setLaneNumber(1);
+    usePreferencesStore.getState().applyUserPreferences({ laneNumber: 1 });
   });
 
   it('does not overwrite the hydrated discipline with a saved preference', async () => {
@@ -44,7 +45,7 @@ describe('useSavedSettingsRestore', () => {
     renderHook(() => useSavedSettingsRestore());
 
     await waitFor(() => {
-      expect(useSessionStore.getState().laneNumber).toBe(3);
+      expect(usePreferencesStore.getState().laneNumber).toBe(3);
     });
   });
 
@@ -72,7 +73,7 @@ describe('useSavedSettingsRestore', () => {
     renderHook(() => useSavedSettingsRestore());
 
     await waitFor(() => {
-      expect(useSessionStore.getState().audioVolume).toBe(75);
+      expect(usePreferencesStore.getState().audioVolume).toBe(75);
     });
   });
 

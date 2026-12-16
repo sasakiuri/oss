@@ -22,7 +22,6 @@ interface CompetitionState {
   shotsPerSeries: number;
   acc: ScoringAcc;
   competitionId: string | null;
-  savedCompetitionTypeId: string | null;
   /** The running interruption as the competition reports it, without the restart hold its events omit. */
   interruption: Omit<NonNullable<CompetitionStateDto['interruption']>, 'restartHold'> | null;
   targetProfileId?: TargetScoringProfileId;
@@ -37,7 +36,6 @@ interface CompetitionActions {
   setShotsPerSeries: (shots: number) => void;
   setAcc: (acc: ScoringAcc) => void;
   setCompetitionId: (id: string | null) => void;
-  setSavedCompetitionTypeId: (id: string | null) => void;
   /** Set the stage-authoritative target scoring profile. */
   setTargetProfileId: (id?: TargetScoringProfileId) => void;
   setInterruption: (interruption: CompetitionState['interruption']) => void;
@@ -87,7 +85,6 @@ const initialState: CompetitionState = {
   shotsPerSeries: 10,
   acc: 'DECIMAL',
   competitionId: null,
-  savedCompetitionTypeId: null,
   interruption: null,
   targetProfileId: undefined,
   scoringGaugeProfileId: undefined,
@@ -129,10 +126,6 @@ export const useCompetitionStore = create<CompetitionState & CompetitionActions>
     }));
   },
 
-  setSavedCompetitionTypeId: (id) => {
-    set({ savedCompetitionTypeId: id });
-  },
-
   setTargetProfileId: (id) => {
     set({ targetProfileId: id });
   },
@@ -157,8 +150,7 @@ export const useCompetitionStore = create<CompetitionState & CompetitionActions>
     }));
   },
 
-  /** Resets the running competition; the saved competition type is a preference and stays. */
   resetCompetition: () => {
-    set((state) => ({ ...initialState, savedCompetitionTypeId: state.savedCompetitionTypeId }));
+    set({ ...initialState });
   },
 }));

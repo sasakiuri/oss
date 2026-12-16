@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { _resetAudioPlaybackForTest, useAudioPlayback } from '@/renderer/presentation/hooks/useAudioPlayback';
+import { usePreferencesStore } from '@/renderer/presentation/stores/preferencesStore';
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 
 vi.mock('@/assets/sounds/shot.wav', () => ({
@@ -97,7 +98,8 @@ async function flushAudioLoad() {
 describe('useAudioPlayback', () => {
   beforeEach(() => {
     _resetAudioPlaybackForTest();
-    useSessionStore.setState({ deviceId: null, audioVolume: 50 });
+    useSessionStore.setState({ deviceId: null });
+    usePreferencesStore.getState().applyUserPreferences({ audioVolume: 50 });
     vi.clearAllMocks();
     capturedGainValue = undefined;
     mockCtxState = 'running';
@@ -255,7 +257,7 @@ describe('useAudioPlayback', () => {
 
     it('sets gain.value to 0.8 when audioVolume is 80', async () => {
       useSessionStore.getState().setDeviceId('MT201');
-      useSessionStore.getState().setAudioVolume(80);
+      usePreferencesStore.getState().applyUserPreferences({ audioVolume: 80 });
 
       const { result } = renderHook(() => useAudioPlayback());
       await flushAudioLoad();
@@ -269,7 +271,7 @@ describe('useAudioPlayback', () => {
 
     it('does not play when audioVolume is 0 (muted)', async () => {
       useSessionStore.getState().setDeviceId('MT201');
-      useSessionStore.getState().setAudioVolume(0);
+      usePreferencesStore.getState().applyUserPreferences({ audioVolume: 0 });
 
       const { result } = renderHook(() => useAudioPlayback());
       await flushAudioLoad();
@@ -283,7 +285,7 @@ describe('useAudioPlayback', () => {
 
     it('sets gain.value to 1 when audioVolume is 100 (maximum)', async () => {
       useSessionStore.getState().setDeviceId('MT201');
-      useSessionStore.getState().setAudioVolume(100);
+      usePreferencesStore.getState().applyUserPreferences({ audioVolume: 100 });
 
       const { result } = renderHook(() => useAudioPlayback());
       await flushAudioLoad();

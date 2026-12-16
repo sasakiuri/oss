@@ -2,6 +2,7 @@
 import { useCallback, useEffect } from 'react';
 
 import shotSound from '@/assets/sounds/shot.wav';
+import { usePreferencesStore } from '@/renderer/presentation/stores/preferencesStore';
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 import { IMMEDIATE_SHOT_FEEDBACK_DEVICE_IDS } from '@/shared/target/targetDevices';
 
@@ -170,7 +171,8 @@ export function useAudioPlayback() {
 
   /** Play impact sound at the store's audioVolume when a supported target is connected. */
   const playShotSound = useCallback(() => {
-    const { deviceId, audioVolume } = useSessionStore.getState();
+    const { deviceId } = useSessionStore.getState();
+    const { audioVolume } = usePreferencesStore.getState();
     if (deviceId === null || !IMMEDIATE_SHOT_FEEDBACK_DEVICE_IDS.has(deviceId)) return;
     if (audioVolume === 0) return;
     playBuffer(audioVolume / 100);

@@ -10,7 +10,7 @@ import { settingsService } from '@/renderer/services/settingsService';
 import { errorMessage } from '@/shared/errors/errorMessage';
 
 import { useAudioPlayback } from '../hooks/useAudioPlayback';
-import { useSessionStore } from '../stores/sessionStore';
+import { usePreferencesStore } from '../stores/preferencesStore';
 
 import { MqttSettingsTab } from './settings/MqttSettingsTab';
 import { SettingsConnectionTab } from './settings/SettingsConnectionTab';
@@ -69,10 +69,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const panelRef = useRef<HTMLDivElement>(null);
   useEscapeKey(isOpen, onClose);
   useFocusTrap(isOpen, panelRef);
-  const laneNumber = useSessionStore((state) => state.laneNumber);
-  const setLaneNumber = useSessionStore((state) => state.setLaneNumber);
-  const audioVolume = useSessionStore((state) => state.audioVolume);
-  const setAudioVolume = useSessionStore((state) => state.setAudioVolume);
+  const laneNumber = usePreferencesStore((state) => state.laneNumber);
+  const audioVolume = usePreferencesStore((state) => state.audioVolume);
+  const applyUserPreferences = usePreferencesStore((state) => state.applyUserPreferences);
   const { playTestSound } = useAudioPlayback();
   const updateState = useUpdateStore((state) => state);
   const [inputValue, setInputValue] = useState(laneNumber.toString());
@@ -108,23 +107,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     const parsedValue = parseInt(inputValue, 10);
     const isValidLaneNumber = !isNaN(parsedValue) && parsedValue > 0;
 
-    // Persist first, then update store only on success
+    // Volume is always saved, lane number only when validation passes; the store follows a successful save.
+    const preferences = { ...(isValidLaneNumber ? { laneNumber: parsedValue } : {}), audioVolume: volumeValue };
     try {
       setSaveError(null);
-      await settingsService.saveUserPreferences({
-        ...(isValidLaneNumber ? { laneNumber: parsedValue } : {}),
-        audioVolume: volumeValue,
-      });
+      await settingsService.saveUserPreferences(preferences);
     } catch (err) {
       setSaveError(errorMessage(err));
       return;
     }
-
-    // Store update: volume is always saved, lane number only when validation passes
-    setAudioVolume(volumeValue);
-    if (isValidLaneNumber) {
-      setLaneNumber(parsedValue);
-    }
+    applyUserPreferences(preferences);
 
     onClose();
   };

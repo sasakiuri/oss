@@ -3,8 +3,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import { StartupRecovery } from '@/renderer/presentation/screens/StartupRecovery';
-import { useCompetitionStore } from '@/renderer/presentation/stores/competitionStore';
 import { useDirectorMembershipStore } from '@/renderer/presentation/stores/directorMembershipStore';
+import { usePreferencesStore } from '@/renderer/presentation/stores/preferencesStore';
 import { competitionService } from '@/renderer/services/competitionService';
 import { ServiceError } from '@/renderer/services/createServiceMethod';
 import { settingsService } from '@/renderer/services/settingsService';
@@ -73,7 +73,7 @@ it('creates only the operator-selected valid type after an unknown saved type', 
   await waitFor(() => expect(retry).toHaveBeenCalledOnce());
   expect(competitionService.startCompetition).toHaveBeenCalledWith({ competitionTypeId: 'AP60' });
   expect(settingsService.saveUserPreferences).toHaveBeenCalledWith({ competitionTypeId: 'AP60' });
-  expect(useCompetitionStore.getState().savedCompetitionTypeId).toBe('AP60');
+  expect(usePreferencesStore.getState().competitionTypeId).toBe('AP60');
 });
 
 it('shows a failed competition type list by its message', async () => {

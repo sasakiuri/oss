@@ -2,22 +2,13 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { ErrorAlert } from '@/renderer/presentation/components/common/ErrorAlert';
-import { useCompetitionStore } from '@/renderer/presentation/stores/competitionStore';
-import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
+import { usePreferencesStore } from '@/renderer/presentation/stores/preferencesStore';
 import { settingsService } from '@/renderer/services/settingsService';
 import { errorMessage } from '@/shared/errors/errorMessage';
-import type { AppSettingsDto, AppSettingsInputDto, SettingsFileInfoDto } from '@/shared/ipc/contracts';
+import type { AppSettingsInputDto, SettingsFileInfoDto } from '@/shared/ipc/contracts';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-/** Applies the saved preferences; the running session keeps its own discipline. */
-function applySettingsToStores(settings: AppSettingsDto) {
-  useSessionStore.getState().setLaneNumber(settings.userPreferences.laneNumber);
-  useSessionStore.getState().setAudioVolume(settings.userPreferences.audioVolume);
-
-  useCompetitionStore.getState().setSavedCompetitionTypeId(settings.userPreferences.competitionTypeId || null);
 }
 
 async function readSettingsDocument() {
@@ -35,8 +26,8 @@ async function readSettingsDocument() {
 
 /** Edits the whole settings.json document; loads it each time the tab is shown and on Reload. */
 export function SettingsJsonTab() {
-  const laneNumber = useSessionStore((state) => state.laneNumber);
-  const audioVolume = useSessionStore((state) => state.audioVolume);
+  const laneNumber = usePreferencesStore((state) => state.laneNumber);
+  const audioVolume = usePreferencesStore((state) => state.audioVolume);
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [settingsFilePath, setSettingsFilePath] = useState('');
@@ -104,7 +95,8 @@ export function SettingsJsonTab() {
       const normalized = await settingsService.getAppSettings();
       draftDirtyRef.current = false;
       setDraft(JSON.stringify(normalized, null, 2));
-      applySettingsToStores(normalized);
+      // The running session keeps its own discipline.
+      usePreferencesStore.getState().applyUserPreferences(normalized.userPreferences);
     } catch (err) {
       setError(errorMessage(err));
     }

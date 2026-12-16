@@ -6,6 +6,7 @@ import React, { useMemo } from 'react';
 import { localProgressControls } from '../policies/localProgressControls';
 import { useCompetitionStore } from '../stores/competitionStore';
 import { useDirectorMembershipStore } from '../stores/directorMembershipStore';
+import { usePreferencesStore } from '../stores/preferencesStore';
 import { useSessionStore } from '../stores/sessionStore';
 import { withDisplayShotNumbers } from '../utils/displayShotNumbers';
 import { DISCIPLINE_LABELS, calculateMatchSeriesScores, calculateSeriesScores, formatScore } from '../utils/scoreUtils';
@@ -22,7 +23,7 @@ export interface SidePanelProps {
 
 export const SidePanel: React.FC<SidePanelProps> = ({ className = '' }) => {
   const discipline = useSessionStore((s) => s.discipline);
-  const laneNumber = useSessionStore((s) => s.laneNumber);
+  const laneNumber = usePreferencesStore((s) => s.laneNumber);
   const mode = useSessionStore((s) => s.mode);
   const shots = useSessionStore((s) => s.shots);
   const nullifiedExtras = useSessionStore((s) => s.nullifiedExtras);

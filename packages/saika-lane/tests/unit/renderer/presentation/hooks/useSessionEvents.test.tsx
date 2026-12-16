@@ -3,6 +3,7 @@ import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useSessionEvents } from '@/renderer/presentation/hooks/useSessionEvents';
+import { usePreferencesStore } from '@/renderer/presentation/stores/preferencesStore';
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 
 import { emit, installMockElectronAPI, type MockedElectronAPI } from '../../../../helpers/mockElectronAPI';
@@ -12,7 +13,7 @@ describe('useSessionEvents', () => {
 
   beforeEach(() => {
     useSessionStore.getState().resetSession();
-    useSessionStore.getState().setLaneNumber(1);
+    usePreferencesStore.getState().applyUserPreferences({ laneNumber: 1 });
     api = installMockElectronAPI();
   });
 
@@ -55,12 +56,12 @@ describe('useSessionEvents', () => {
     });
 
     it('preserves restored laneNumber when a new session starts', () => {
-      useSessionStore.getState().setLaneNumber(6);
+      usePreferencesStore.getState().applyUserPreferences({ laneNumber: 6 });
       renderHook(() => useSessionEvents());
 
       emit('sessionStarted', { sessionId: 'sess-123', discipline: 'AIR_RIFLE_10M' });
 
-      expect(useSessionStore.getState().laneNumber).toBe(6);
+      expect(usePreferencesStore.getState().laneNumber).toBe(6);
     });
   });
 

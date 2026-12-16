@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SettingsJsonTab } from '@/renderer/presentation/components/settings/SettingsJsonTab';
+import { usePreferencesStore } from '@/renderer/presentation/stores/preferencesStore';
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 import { settingsService } from '@/renderer/services/settingsService';
 import { PrintSettingsSchema, settingsContract } from '@/shared/ipc/contracts';
@@ -39,7 +40,7 @@ describe('SettingsJsonTab', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useSessionStore.getState().resetSession();
-    useSessionStore.getState().setLaneNumber(1);
+    usePreferencesStore.getState().applyUserPreferences({ laneNumber: 1 });
   });
 
   it('shows the settings path placeholder while loading and Unavailable without metadata', async () => {
@@ -100,7 +101,7 @@ describe('SettingsJsonTab', () => {
 
     await waitFor(() => {
       expect(mockSaveAppSettings).toHaveBeenCalled();
-      expect(useSessionStore.getState().laneNumber).toBe(9);
+      expect(usePreferencesStore.getState().laneNumber).toBe(9);
     });
   });
 
@@ -134,7 +135,7 @@ describe('SettingsJsonTab', () => {
 
       fireEvent.click(screen.getByText('Save JSON'));
 
-      await waitFor(() => expect(useSessionStore.getState().laneNumber).toBe(3));
+      await waitFor(() => expect(usePreferencesStore.getState().laneNumber).toBe(3));
       expect(useSessionStore.getState().discipline).toBe('AIR_RIFLE_10M');
     },
   );
@@ -200,7 +201,7 @@ describe('SettingsJsonTab', () => {
     await waitFor(() => {
       expect(textarea.value).toContain('"laneNumber": 9');
     });
-    expect(useSessionStore.getState().laneNumber).toBe(1);
+    expect(usePreferencesStore.getState().laneNumber).toBe(1);
   });
 
   it('allows saving a JSON document without mqtt.laneId', async () => {
@@ -249,7 +250,7 @@ describe('SettingsJsonTab', () => {
 
     await waitFor(() => {
       expect(mockSaveAppSettings).toHaveBeenCalledWith(editableSettings);
-      expect(useSessionStore.getState().laneNumber).toBe(9);
+      expect(usePreferencesStore.getState().laneNumber).toBe(9);
     });
   });
 
@@ -314,7 +315,7 @@ describe('SettingsJsonTab', () => {
           autoConnect: false,
         },
       });
-      expect(useSessionStore.getState().laneNumber).toBe(9);
+      expect(usePreferencesStore.getState().laneNumber).toBe(9);
     });
   });
 

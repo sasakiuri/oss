@@ -7,9 +7,7 @@ import type { SessionMode, ShotDto } from '@/shared/ipc/contracts';
 describe('sessionStore', () => {
   beforeEach(() => {
     // Reset the store before each test
-    const { resetSession, setLaneNumber } = useSessionStore.getState();
-    resetSession();
-    setLaneNumber(1);
+    useSessionStore.getState().resetSession();
   });
 
   describe('initial state', () => {
@@ -310,70 +308,6 @@ describe('sessionStore', () => {
       expect(state.currentSessionId).toBeNull();
       expect(state.mode).toBe('SIGHTING');
       expect(state.shots).toEqual([]);
-    });
-  });
-
-  describe('setAudioVolume', () => {
-    it('can set volume correctly', () => {
-      const { setAudioVolume } = useSessionStore.getState();
-
-      setAudioVolume(75);
-
-      expect(useSessionStore.getState().audioVolume).toBe(75);
-    });
-
-    it('clamps negative values to 0', () => {
-      const { setAudioVolume } = useSessionStore.getState();
-
-      setAudioVolume(-10);
-
-      expect(useSessionStore.getState().audioVolume).toBe(0);
-    });
-
-    it('clamps values over 100 to 100', () => {
-      const { setAudioVolume } = useSessionStore.getState();
-
-      setAudioVolume(150);
-
-      expect(useSessionStore.getState().audioVolume).toBe(100);
-    });
-
-    it('rounds decimal values', () => {
-      const { setAudioVolume } = useSessionStore.getState();
-
-      setAudioVolume(50.7);
-
-      expect(useSessionStore.getState().audioVolume).toBe(51);
-    });
-  });
-
-  describe('resetSession — audioVolume', () => {
-    it('preserves audioVolume on reset', () => {
-      const { setAudioVolume, setSessionId, resetSession } = useSessionStore.getState();
-
-      setAudioVolume(80);
-      setSessionId('test-session');
-
-      resetSession();
-
-      const state = useSessionStore.getState();
-      expect(state.audioVolume).toBe(80);
-      expect(state.currentSessionId).toBeNull();
-    });
-  });
-
-  describe('resetSession — laneNumber', () => {
-    it('preserves laneNumber on reset', () => {
-      const { setLaneNumber, setSessionId, resetSession } = useSessionStore.getState();
-
-      setLaneNumber(8);
-      setSessionId('test-session');
-
-      resetSession();
-
-      const state = useSessionStore.getState();
-      expect(state.laneNumber).toBe(8);
-      expect(state.currentSessionId).toBeNull();
     });
   });
 

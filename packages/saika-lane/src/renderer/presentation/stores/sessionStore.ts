@@ -15,9 +15,8 @@ interface SessionState {
   /** Current session ID (null when no session is active) */
   currentSessionId: string | null;
   mode: SessionMode;
-  /** Shooting discipline (null when not selected) */
+  /** The running session's discipline (null before a session starts) */
   discipline: Discipline | null;
-  laneNumber: number;
   shots: ShotDto[];
   nullifiedExtras: NullifiedExtraDto[];
   recordingError: string | null;
@@ -29,8 +28,6 @@ interface SessionState {
   preparationShotNumberResetIndices: number[];
   /** Connected device ID (MT201, BPT216, etc.; null when disconnected) */
   deviceId: string | null;
-  /** Impact sound volume (0-100) */
-  audioVolume: number;
 }
 
 interface SessionActions {
@@ -39,8 +36,6 @@ interface SessionActions {
   setMode: (mode: SessionMode) => void;
 
   setDiscipline: (discipline: Discipline | null) => void;
-
-  setLaneNumber: (laneNumber: number) => void;
 
   addShot: (shot: ShotDto) => void;
 
@@ -55,8 +50,6 @@ interface SessionActions {
   markPreparationShotNumberReset: () => void;
 
   setDeviceId: (deviceId: string | null) => void;
-
-  setAudioVolume: (volume: number) => void;
 
   /**
    * Clear shooting data while preserving the active session context.
@@ -73,7 +66,6 @@ const initialState: SessionState = {
   currentSessionId: null,
   mode: 'SIGHTING',
   discipline: null,
-  laneNumber: 1,
   shots: [],
   nullifiedExtras: [],
   recordingError: null,
@@ -82,7 +74,6 @@ const initialState: SessionState = {
   currentSeriesStartIndex: 0,
   preparationShotNumberResetIndices: [],
   deviceId: null,
-  audioVolume: 50,
 };
 
 export const useSessionStore = create<SessionState & SessionActions>((set) => ({
@@ -108,14 +99,6 @@ export const useSessionStore = create<SessionState & SessionActions>((set) => ({
 
   setDiscipline: (discipline) => {
     set({ discipline });
-  },
-
-  setLaneNumber: (laneNumber) => {
-    set({ laneNumber });
-  },
-
-  setAudioVolume: (audioVolume) => {
-    set({ audioVolume: Math.max(0, Math.min(100, Math.round(audioVolume))) });
   },
 
   addShot: (shot) => {
@@ -170,8 +153,6 @@ export const useSessionStore = create<SessionState & SessionActions>((set) => ({
     set((state) => ({
       ...initialState,
       deviceId: state.deviceId,
-      laneNumber: state.laneNumber,
-      audioVolume: state.audioVolume,
     }));
   },
 }));
