@@ -3,12 +3,6 @@ import type { InferHandlers } from '@sasakiuri/saika-ipc';
 import { app } from 'electron';
 
 import type { ModuleDefinition } from '@/main/composition/ModuleDefinition';
-import { LaneEstComplaintContextSource } from '@/main/modules/est-complaint-signal';
-import {
-  AssignedFinalRecoveryFiringContextSource,
-  AssignedMalfunctionFiringContextSource,
-} from '@/main/modules/malfunction-firing';
-import { LaneQualificationMalfunctionContextSource } from '@/main/modules/qualification-malfunction-signal';
 import { currentLaneSafetyState } from '@/main/modules/safety-stop';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
 import { errorMessage } from '@/shared/errors/errorMessage';
@@ -64,11 +58,13 @@ type MqttDeps =
   | 'qualificationRecoveryAdjudicationControl'
   | 'qualificationRecoverySettlementControl'
   | 'safetyStopControl'
-  | 'createReserveTransferControl'
-  | 'createMalfunctionFiringControl'
+  | 'reserveTransferControl'
+  | 'malfunctionFiringControl'
   | 'rangeOfficerRequestService'
   | 'qualificationMalfunctionSignalService'
+  | 'qualificationMalfunctionContextSource'
   | 'estComplaintSignalService'
+  | 'estComplaintContextSource'
   | 'timingProfileService'
   | 'timedTargetControl'
   | 'qualificationRecoveryShotOutbox'
@@ -109,11 +105,13 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
     'qualificationRecoveryAdjudicationControl',
     'qualificationRecoverySettlementControl',
     'safetyStopControl',
-    'createReserveTransferControl',
-    'createMalfunctionFiringControl',
+    'reserveTransferControl',
+    'malfunctionFiringControl',
     'rangeOfficerRequestService',
     'qualificationMalfunctionSignalService',
+    'qualificationMalfunctionContextSource',
     'estComplaintSignalService',
+    'estComplaintContextSource',
     'timedTargetControl',
     'qualificationRecoveryShotOutbox',
     'competitionShootOffShotOutbox',
@@ -140,11 +138,13 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
     qualificationRecoveryAdjudicationControl,
     qualificationRecoverySettlementControl,
     safetyStopControl,
-    createReserveTransferControl,
-    createMalfunctionFiringControl,
+    reserveTransferControl,
+    malfunctionFiringControl,
     rangeOfficerRequestService,
     qualificationMalfunctionSignalService,
+    qualificationMalfunctionContextSource,
     estComplaintSignalService,
+    estComplaintContextSource,
     timedTargetControl,
     qualificationRecoveryShotOutbox,
     competitionShootOffShotOutbox,
@@ -227,42 +227,9 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
     );
     const assignmentPublisher = new LaneAssignmentPublisher(mqttClient, laneAssignments, getLaneId);
     laneAssignments.publishWith(assignmentPublisher);
-    const reserveTransferControl = createReserveTransferControl({
-      read: (competitionId) => laneAssignments.current(competitionId),
-      restore: (competitionId, json) => laneAssignments.restore(competitionId, json),
-    });
-    const mayFire = () => !safetyStopControl.isStopped();
-    const finalRecoveryFiringContext = new AssignedFinalRecoveryFiringContextSource(
-      competitionRepository,
-      laneAssignments,
-      mayFire,
-    );
-    const malfunctionFiringContext = new AssignedMalfunctionFiringContextSource(
-      competitionRepository,
-      laneAssignments,
-      mayFire,
-    );
-    const malfunctionFiringControl = createMalfunctionFiringControl({
-      prepare: (request) =>
-        request.workflow === 'FINAL_RECOVERY'
-          ? finalRecoveryFiringContext.prepare(request)
-          : malfunctionFiringContext.prepare(request),
-    });
     eventBus.on('MqttConnected', (event) => {
       if (startup.isReady() && !event.error) malfunctionFiringControl.restore();
     });
-    const qualificationMalfunctionContextSource = new LaneQualificationMalfunctionContextSource(
-      competitionRepository,
-      sessionRepository,
-      laneAssignments,
-      timedTargetControl,
-    );
-    const estComplaintContextSource = new LaneEstComplaintContextSource(
-      competitionRepository,
-      sessionRepository,
-      laneAssignments,
-      timedTargetControl,
-    );
     const safetyStatePublisher = new LaneSafetyStatePublisher(mqttClient, eventBus, storage, safetyStopControl);
     const rangeOfficerRequestPublisher = new RangeOfficerRequestPublisher(
       mqttClient,

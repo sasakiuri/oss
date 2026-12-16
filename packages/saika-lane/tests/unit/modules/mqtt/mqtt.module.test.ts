@@ -10,7 +10,7 @@ import type { ICompetitionTimer } from '@/main/modules/competition/domain/ICompe
 import type { ICompetitionInterruptionControl } from '@/main/modules/competition-interruption';
 import { type ICompetitionShootOffControl } from '@/main/modules/competition-shoot-off';
 import { SqliteCompetitionShootOffShotOutbox } from '@/main/modules/competition-shoot-off/infra/SqliteCompetitionShootOffShotOutbox';
-import { EstComplaintSignalService } from '@/main/modules/est-complaint-signal';
+import { EstComplaintSignalService, LaneEstComplaintContextSource } from '@/main/modules/est-complaint-signal';
 import { SqliteEstComplaintSignalRepository } from '@/main/modules/est-complaint-signal/infra/SqliteEstComplaintSignalRepository';
 import { DirectorMembership, LaneAssignments } from '@/main/modules/lane-assignment';
 import { StoredLaneAssignment } from '@/main/modules/lane-assignment/infra/StoredLaneAssignment';
@@ -18,7 +18,10 @@ import type { IMalfunctionFiringContextSource } from '@/main/modules/malfunction
 import { MalfunctionFiringService } from '@/main/modules/malfunction-firing/application/MalfunctionFiringService';
 import { SqliteMalfunctionFiringRepository } from '@/main/modules/malfunction-firing/infra/SqliteMalfunctionFiringRepository';
 import { mqttModule } from '@/main/modules/mqtt/mqtt.module';
-import { QualificationMalfunctionSignalService } from '@/main/modules/qualification-malfunction-signal';
+import {
+  LaneQualificationMalfunctionContextSource,
+  QualificationMalfunctionSignalService,
+} from '@/main/modules/qualification-malfunction-signal';
 import { SqliteQualificationMalfunctionSignalRepository } from '@/main/modules/qualification-malfunction-signal/infra/SqliteQualificationMalfunctionSignalRepository';
 import {
   type IQualificationRecoveryAdjudicationControl,
@@ -29,7 +32,6 @@ import { SqliteQualificationRecoveryShotOutbox } from '@/main/modules/qualificat
 import { RangeOfficerRequestService } from '@/main/modules/range-officer-request';
 import { SqliteRangeOfficerRequestRepository } from '@/main/modules/range-officer-request/infra/SqliteRangeOfficerRequestRepository';
 import { ReserveLaneTransferService } from '@/main/modules/reserve-lane-transfer/application/ReserveLaneTransferService';
-import type { ITransferAssignmentPort } from '@/main/modules/reserve-lane-transfer/domain/ReserveLaneTransfer';
 import { SqliteReserveLaneTransferJournal } from '@/main/modules/reserve-lane-transfer/infra/SqliteReserveLaneTransferJournal';
 import { StoredReserveLaneTransferState } from '@/main/modules/reserve-lane-transfer/infra/StoredReserveLaneTransferState';
 import { LaneSafetyStopState, type ILaneSafetyStopControl } from '@/main/modules/safety-stop';
@@ -242,6 +244,8 @@ describe('mqtt.module', () => {
 
   function moduleDeps(startup = createMockStartup()) {
     const timedTargetSequenceRepository = new SqliteTimedTargetSequenceRepository(database);
+    const laneAssignments = new LaneAssignments(new StoredLaneAssignment(storage), async () => null);
+    const malfunctionFiringContext: IMalfunctionFiringContextSource = { prepare: vi.fn() };
     return {
       eventBus,
       ipcRouter,
@@ -250,7 +254,7 @@ describe('mqtt.module', () => {
       queryBus,
       startup,
       membership: new DirectorMembership(storage, eventBus),
-      laneAssignments: new LaneAssignments(new StoredLaneAssignment(storage), async () => null),
+      laneAssignments,
       commandBus,
       competitionRepository,
       competitionTypes: new CompetitionTypeRegistry(ALL_COMPETITION_TYPES),
@@ -261,35 +265,47 @@ describe('mqtt.module', () => {
       qualificationRecoveryAdjudicationControl,
       qualificationRecoverySettlementControl,
       safetyStopControl,
-      createReserveTransferControl: (assignments: ITransferAssignmentPort) =>
-        new ReserveLaneTransferService(
-          new SqliteReserveLaneTransferJournal(database),
-          new StoredReserveLaneTransferState(
-            competitionRepository,
-            sessionRepository,
-            assignments,
-            safetyStopControl,
-            competitionInterruptionControl,
-            eventBus,
-          ),
-          () => settingsStore.getLaneId(),
+      reserveTransferControl: new ReserveLaneTransferService(
+        new SqliteReserveLaneTransferJournal(database),
+        new StoredReserveLaneTransferState(
+          competitionRepository,
+          sessionRepository,
+          {
+            read: (competitionId) => laneAssignments.current(competitionId),
+            restore: (competitionId, json) => laneAssignments.restore(competitionId, json),
+          },
+          safetyStopControl,
+          competitionInterruptionControl,
+          eventBus,
         ),
+        () => settingsStore.getLaneId(),
+      ),
       rangeOfficerRequestService: new RangeOfficerRequestService(new SqliteRangeOfficerRequestRepository(database)),
       qualificationMalfunctionSignalService: new QualificationMalfunctionSignalService(
         new SqliteQualificationMalfunctionSignalRepository(database),
       ),
+      qualificationMalfunctionContextSource: new LaneQualificationMalfunctionContextSource(
+        competitionRepository,
+        sessionRepository,
+        laneAssignments,
+        timedTargetControl,
+      ),
       estComplaintSignalService: new EstComplaintSignalService(new SqliteEstComplaintSignalRepository(database)),
-      createMalfunctionFiringControl: (source: IMalfunctionFiringContextSource) =>
-        new MalfunctionFiringService(
-          new SqliteMalfunctionFiringRepository(database),
-          source,
-          timedTargetControl,
-          eventBus,
-          undefined,
-          (runId) =>
-            timedTargetSequenceRepository.findBySequenceId(runId)?.acceptedShots.map((shot) => shot.observationId) ??
-            [],
-        ),
+      estComplaintContextSource: new LaneEstComplaintContextSource(
+        competitionRepository,
+        sessionRepository,
+        laneAssignments,
+        timedTargetControl,
+      ),
+      malfunctionFiringControl: new MalfunctionFiringService(
+        new SqliteMalfunctionFiringRepository(database),
+        malfunctionFiringContext,
+        timedTargetControl,
+        eventBus,
+        undefined,
+        (runId) =>
+          timedTargetSequenceRepository.findBySequenceId(runId)?.acceptedShots.map((shot) => shot.observationId) ?? [],
+      ),
       timedTargetControl,
       qualificationRecoveryShotOutbox: new SqliteQualificationRecoveryShotOutbox(database),
       competitionShootOffShotOutbox: new SqliteCompetitionShootOffShotOutbox(database),
@@ -326,11 +342,13 @@ describe('mqtt.module', () => {
       'qualificationRecoveryAdjudicationControl',
       'qualificationRecoverySettlementControl',
       'safetyStopControl',
-      'createReserveTransferControl',
-      'createMalfunctionFiringControl',
+      'reserveTransferControl',
+      'malfunctionFiringControl',
       'rangeOfficerRequestService',
       'qualificationMalfunctionSignalService',
+      'qualificationMalfunctionContextSource',
       'estComplaintSignalService',
+      'estComplaintContextSource',
       'timedTargetControl',
       'qualificationRecoveryShotOutbox',
       'competitionShootOffShotOutbox',
