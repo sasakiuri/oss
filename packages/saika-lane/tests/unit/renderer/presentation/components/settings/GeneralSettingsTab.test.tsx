@@ -1,0 +1,340 @@
+// SPDX-License-Identifier: MIT
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { GeneralSettingsTab } from '@/renderer/presentation/components/settings/GeneralSettingsTab';
+import { useGeneralSettingsTab } from '@/renderer/presentation/components/settings/useGeneralSettingsTab';
+import { usePreferencesStore } from '@/renderer/presentation/stores/preferencesStore';
+import { useUpdateStore } from '@/renderer/presentation/stores/updateStore';
+import { settingsService } from '@/renderer/services/settingsService';
+import { updateService } from '@/renderer/services/updateService';
+import type { AppUpdateStateDto } from '@/shared/ipc/contracts';
+
+/** An idle update state with an update check available; `overrides` replaces single fields. */
+const { updateState } = vi.hoisted(() => ({
+  updateState: (overrides: Partial<AppUpdateStateDto> = {}): AppUpdateStateDto => ({
+    status: 'idle',
+    currentVersion: '0.2.1',
+    targetVersion: null,
+    releaseName: null,
+    releaseDate: null,
+    releaseNotes: null,
+    downloadPercent: null,
+    transferredBytes: null,
+    totalBytes: null,
+    bytesPerSecond: null,
+    lastCheckedAt: null,
+    errorMessage: null,
+    canCheckForUpdates: true,
+    canInstallUpdate: false,
+    ...overrides,
+  }),
+}));
+
+vi.mock('@/renderer/services/settingsService', () => ({
+  settingsService: { saveUserPreferences: vi.fn().mockResolvedValue(undefined) },
+}));
+
+vi.mock('@/renderer/services/updateService', () => ({
+  updateService: {
+    getUpdateState: vi.fn().mockResolvedValue(updateState()),
+    checkForUpdates: vi.fn().mockResolvedValue(updateState({ status: 'checking', canCheckForUpdates: false })),
+    quitAndInstall: vi.fn().mockResolvedValue(undefined),
+  },
+}));
+
+const mockSaveUserPreferences = vi.mocked(settingsService.saveUserPreferences);
+const mockCheckForUpdates = vi.mocked(updateService.checkForUpdates);
+const mockQuitAndInstall = vi.mocked(updateService.quitAndInstall);
+
+vi.mock('lucide-react', () => ({
+  Volume2: ({ size, ...props }: { size?: number } & Record<string, unknown>) => (
+    <svg data-testid="volume2-icon" width={size} height={size} {...props} />
+  ),
+}));
+
+const mockPlayTestSound = vi.fn();
+vi.mock('@/renderer/presentation/hooks/useAudioPlayback', () => ({
+  useAudioPlayback: () => ({
+    playShotSound: vi.fn(),
+    playTestSound: mockPlayTestSound,
+  }),
+}));
+
+const mockOnClose = vi.fn();
+
+/** The tab with its form, as the open settings dialog runs it. */
+function GeneralTab() {
+  const general = useGeneralSettingsTab(true);
+  return <GeneralSettingsTab general={general} onClose={mockOnClose} />;
+}
+
+describe('GeneralSettingsTab', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    usePreferencesStore.getState().applyUserPreferences({ laneNumber: 1 });
+    useUpdateStore.getState().reset();
+  });
+
+  describe('application update section', () => {
+    const downloadedUpdate = updateState({
+      status: 'downloaded',
+      targetVersion: '0.2.2',
+      releaseName: 'Saika Lane 0.2.2',
+      releaseDate: '2026-04-23T00:00:00.000Z',
+      releaseNotes: 'Fixes',
+      downloadPercent: 100,
+      transferredBytes: 4096,
+      totalBytes: 4096,
+      bytesPerSecond: 1024,
+      lastCheckedAt: '2026-04-23T00:00:00.000Z',
+      canCheckForUpdates: false,
+      canInstallUpdate: true,
+    });
+
+    it('shows a failed Restart & Install', async () => {
+      useUpdateStore.getState().setState(downloadedUpdate);
+      mockQuitAndInstall.mockRejectedValueOnce(new Error('Install blocked'));
+      render(<GeneralTab />);
+
+      fireEvent.click(screen.getByText('Restart & Install'));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Install blocked');
+    });
+
+    it('displays the application update section on the General tab', async () => {
+      render(<GeneralTab />);
+
+      expect(screen.getByText('Application Update')).toBeInTheDocument();
+      expect(screen.getByText('Current Version: 0.1.0')).toBeInTheDocument();
+    });
+
+    it('triggers an update check from the General tab', async () => {
+      mockCheckForUpdates.mockResolvedValueOnce(updateState({ status: 'checking', canCheckForUpdates: false }));
+
+      render(<GeneralTab />);
+
+      const button = await screen.findByText('Check for Updates');
+      await waitFor(() => {
+        expect(button).not.toBeDisabled();
+      });
+      fireEvent.click(button);
+
+      await waitFor(() => {
+        expect(mockCheckForUpdates).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    it('clears a stale manual update error after a later successful update state arrives', async () => {
+      mockCheckForUpdates.mockRejectedValueOnce(new Error('IPC failed'));
+
+      render(<GeneralTab />);
+
+      fireEvent.click(await screen.findByText('Check for Updates'));
+
+      expect(await screen.findByText('IPC failed')).toBeInTheDocument();
+
+      act(() => {
+        useUpdateStore.getState().setState(downloadedUpdate);
+      });
+
+      expect(screen.queryByText('IPC failed')).not.toBeInTheDocument();
+      expect(screen.getByText('Restart & Install')).toBeInTheDocument();
+    });
+
+    it('replaces a stale manual update error when a later updater error state arrives', async () => {
+      mockCheckForUpdates.mockRejectedValueOnce(new Error('IPC failed'));
+
+      render(<GeneralTab />);
+
+      fireEvent.click(await screen.findByText('Check for Updates'));
+
+      expect(await screen.findByText('IPC failed')).toBeInTheDocument();
+
+      act(() => {
+        useUpdateStore
+          .getState()
+          .setState(
+            updateState({ status: 'error', lastCheckedAt: '2026-04-23T00:00:00.000Z', errorMessage: 'network down' }),
+          );
+      });
+
+      expect(screen.queryByText('IPC failed')).not.toBeInTheDocument();
+      expect(screen.getByRole('alert')).toHaveTextContent('network down');
+    });
+  });
+
+  describe('lane number input', () => {
+    it('displays the Lane Number label', () => {
+      render(<GeneralTab />);
+
+      expect(screen.getByLabelText('Lane Number')).toBeInTheDocument();
+    });
+
+    it('displays the current lane number as the input value', () => {
+      usePreferencesStore.getState().applyUserPreferences({ laneNumber: 5 });
+
+      render(<GeneralTab />);
+
+      const input = screen.getByLabelText('Lane Number') as HTMLInputElement;
+      expect(input.value).toBe('5');
+    });
+
+    it('can change the input value', () => {
+      render(<GeneralTab />);
+
+      const input = screen.getByLabelText('Lane Number') as HTMLInputElement;
+      fireEvent.change(input, { target: { value: '3' } });
+
+      expect(input.value).toBe('3');
+    });
+
+    it('displays help text', () => {
+      render(<GeneralTab />);
+
+      expect(screen.getByText('Please enter an integer of 1 or greater')).toBeInTheDocument();
+    });
+  });
+
+  describe('test sound button', () => {
+    it('describes the shared MT-201, BPT-216, and DISAG RedDot shot volume', () => {
+      render(<GeneralTab />);
+
+      expect(screen.getByText('MT-201 / BPT-216 / DISAG RedDot shot sound volume (0% = mute)')).toBeInTheDocument();
+    });
+
+    it('displays the Test sound button', () => {
+      render(<GeneralTab />);
+
+      expect(screen.getByLabelText('Test sound')).toBeInTheDocument();
+    });
+
+    it('clicking the Test sound button calls playTestSound with the current volume', () => {
+      render(<GeneralTab />);
+
+      fireEvent.click(screen.getByLabelText('Test sound'));
+
+      // Default audioVolume is 50
+      expect(mockPlayTestSound).toHaveBeenCalledWith(50);
+    });
+
+    it('clicking the Test sound button after changing the volume slider calls with the updated volume', () => {
+      render(<GeneralTab />);
+
+      const slider = screen.getByLabelText('Shot Sound Volume') as HTMLInputElement;
+      fireEvent.change(slider, { target: { value: '80' } });
+
+      fireEvent.click(screen.getByLabelText('Test sound'));
+
+      expect(mockPlayTestSound).toHaveBeenCalledWith(80);
+    });
+  });
+
+  describe('save', () => {
+    it('clicking Save saves the lane number', async () => {
+      render(<GeneralTab />);
+
+      const input = screen.getByLabelText('Lane Number') as HTMLInputElement;
+      fireEvent.change(input, { target: { value: '7' } });
+
+      fireEvent.click(screen.getByText('Save'));
+
+      await waitFor(() => {
+        expect(usePreferencesStore.getState().laneNumber).toBe(7);
+      });
+    });
+
+    it('clicking Save persists to settingsService', async () => {
+      render(<GeneralTab />);
+
+      const input = screen.getByLabelText('Lane Number') as HTMLInputElement;
+      fireEvent.change(input, { target: { value: '3' } });
+
+      fireEvent.click(screen.getByText('Save'));
+
+      await waitFor(() => {
+        expect(mockSaveUserPreferences).toHaveBeenCalledWith({ laneNumber: 3, audioVolume: 50 });
+      });
+    });
+
+    it('calls onClose after Save', async () => {
+      render(<GeneralTab />);
+
+      fireEvent.click(screen.getByText('Save'));
+
+      await waitFor(() => {
+        expect(mockOnClose).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    it('does not save lane number for invalid values (0 or less), but saves volume', async () => {
+      render(<GeneralTab />);
+
+      const input = screen.getByLabelText('Lane Number') as HTMLInputElement;
+      fireEvent.change(input, { target: { value: '0' } });
+
+      fireEvent.click(screen.getByText('Save'));
+
+      await waitFor(() => {
+        expect(mockSaveUserPreferences).toHaveBeenCalledWith({ audioVolume: 50 });
+        expect(mockOnClose).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    it('does not save lane number for invalid values (string), but saves volume', async () => {
+      render(<GeneralTab />);
+
+      const input = screen.getByLabelText('Lane Number') as HTMLInputElement;
+      fireEvent.change(input, { target: { value: 'abc' } });
+
+      fireEvent.click(screen.getByText('Save'));
+
+      await waitFor(() => {
+        expect(mockSaveUserPreferences).toHaveBeenCalledWith({ audioVolume: 50 });
+        expect(mockOnClose).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    it('displays an error and does not close the modal when persistence fails', async () => {
+      mockSaveUserPreferences.mockRejectedValueOnce(new Error('Save failed'));
+
+      render(<GeneralTab />);
+
+      const input = screen.getByLabelText('Lane Number') as HTMLInputElement;
+      fireEvent.change(input, { target: { value: '5' } });
+
+      fireEvent.click(screen.getByText('Save'));
+
+      await waitFor(() => {
+        expect(screen.getByRole('alert')).toHaveTextContent('Save failed');
+        expect(mockOnClose).not.toHaveBeenCalled();
+        // Store should NOT be updated on failure
+        expect(usePreferencesStore.getState().laneNumber).toBe(1);
+      });
+    });
+
+    it('closes the modal when saving succeeds after a persistence failure', async () => {
+      mockSaveUserPreferences.mockRejectedValueOnce(new Error('Save failed'));
+
+      render(<GeneralTab />);
+
+      const input = screen.getByLabelText('Lane Number') as HTMLInputElement;
+      fireEvent.change(input, { target: { value: '5' } });
+
+      fireEvent.click(screen.getByText('Save'));
+
+      await waitFor(() => {
+        expect(screen.getByRole('alert')).toHaveTextContent('Save failed');
+      });
+
+      // Fix the mock to succeed on retry
+      mockSaveUserPreferences.mockResolvedValueOnce(undefined);
+      fireEvent.click(screen.getByText('Save'));
+
+      await waitFor(() => {
+        expect(mockOnClose).toHaveBeenCalledTimes(1);
+        expect(usePreferencesStore.getState().laneNumber).toBe(5);
+      });
+    });
+  });
+});
