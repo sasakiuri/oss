@@ -295,6 +295,25 @@ describe('IrregularShotCaseService', () => {
     );
   });
 
+  it('treats a Lane replay of a linked original as the same observation', async () => {
+    const { fixture, value } = await openCase();
+    const frame = { value: 100, edition: 1, isReplay: false, publishedAt: '2026-09-02T03:00:00.000Z' };
+    const original = { ...fixture.observations[0]!, payloadJson: JSON.stringify(frame) };
+    const replay = {
+      ...original,
+      id: crypto.randomUUID(),
+      isReplay: true,
+      payloadJson: JSON.stringify({ ...frame, isReplay: true, publishedAt: '2026-09-02T03:05:00.000Z' }),
+    };
+    fixture.observations.splice(0, 1, original, replay);
+    const request = { caseId: value.id, officialName: 'Jury A', relation: 'SUBJECT' as const };
+    await fixture.service.addEvidence({ ...request, observationId: original.id });
+
+    await expect(fixture.service.addEvidence({ ...request, observationId: replay.id })).rejects.toThrow(
+      'already linked',
+    );
+  });
+
   it('requires current IR and scoring-decision artifacts before resolving a score-affecting case', async () => {
     const { fixture, value } = await openCase();
 
