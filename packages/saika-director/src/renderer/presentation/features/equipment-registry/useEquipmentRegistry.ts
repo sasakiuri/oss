@@ -39,10 +39,8 @@ export function useEquipmentRegistry(championshipId: string, asOfDate: string) {
         });
       return unwrap(response);
     },
-    setError: (message) => {
-      if (message !== null) setError(message);
-    },
-    onData: () => setError(null),
+    setError,
+    clearsError: 'onSuccess',
   });
 
   const execute = (
