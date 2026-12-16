@@ -2,11 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  useCaseWorkspace,
-  type CaseWorkspaceOptions,
-  type CaseWorkspaceScope,
-} from '@/renderer/presentation/features/shared/cases/useCaseWorkspace';
+import { useCaseWorkspace } from '@/renderer/presentation/features/shared/cases/useCaseWorkspace';
 import { ServiceError } from '@/renderer/services/serviceError';
 
 interface TestCase {
@@ -32,19 +28,23 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-const list = vi.fn<(scope: CaseWorkspaceScope<'EVENT'> | undefined) => Promise<TestCase[]>>();
-const options: CaseWorkspaceOptions<'EVENT', TestCase> = {
-  list: (scope) => list(scope),
-  isDefaultCandidate: (record) => record.open,
-  loadFailure: 'Failed to load cases',
-  mutationFailure: 'Failed to update the case',
-};
-const scope = (scopeId: string): CaseWorkspaceScope<'EVENT'> => ({ scopeType: 'EVENT', scopeId });
+/** The scope a query reads: an event, or every case. */
+type Scope = { readonly scopeType: 'EVENT'; readonly scopeId: string } | undefined;
+
+const list = vi.fn<(scope: Scope) => Promise<TestCase[]>>();
+const scope = (scopeId: string): Scope => ({ scopeType: 'EVENT', scopeId });
 
 /** Renders the workspace of one scope, or of every case when `id` is undefined. */
 function renderWorkspace(id?: string, wrapper?: typeof StrictMode) {
   return renderHook(
-    ({ id: scopeId }: { id?: string }) => useCaseWorkspace(scopeId ? scope(scopeId) : undefined, options),
+    ({ id: scopeId }: { id?: string }) =>
+      useCaseWorkspace(scopeId ?? 'ALL', {
+        load: () => list(scopeId ? scope(scopeId) : undefined),
+        casesOf: (cases) => cases,
+        isDefaultCandidate: (record) => record.open,
+        loadFailure: 'Failed to load cases',
+        mutationFailure: 'Failed to update the case',
+      }),
     {
       initialProps: { id },
       wrapper,

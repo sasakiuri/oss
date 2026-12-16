@@ -2,22 +2,26 @@ import { targetExaminationsService } from '@/renderer/services';
 import { unwrap } from '@/renderer/services/serviceError';
 import type { TargetExaminationCaseDto, CaseScopePayload } from '@/shared/ipc/contracts';
 
-import { useCaseWorkspace, type CaseWorkspaceOptions } from '../shared/cases/useCaseWorkspace';
+import { caseScopeKey } from '../shared/cases/caseScopes';
+import { useCaseWorkspace } from '../shared/cases/useCaseWorkspace';
 
 import type { TargetExaminationCommands } from './examinationTypes';
-
-const workspaceOptions: CaseWorkspaceOptions<CaseScopePayload['scopeType'], TargetExaminationCaseDto> = {
-  list: async (scope) =>
-    unwrap(scope ? await targetExaminationsService.listByScope(scope) : await targetExaminationsService.listAll()),
-  isDefaultCandidate: (examination) => examination.status === 'OPEN',
-  loadFailure: 'Failed to load examinations',
-  mutationFailure: 'Failed to update the target examination',
-};
 
 /** Owns queries and commands for one workspace visit, independently of its forms. */
 export function useTargetExaminationCases(primaryScope?: CaseScopePayload) {
   const { cases, selectedCaseId, selectCase, selectedCase, loading, saving, error, loadCases, runMutation } =
-    useCaseWorkspace(primaryScope, workspaceOptions);
+    useCaseWorkspace(caseScopeKey(primaryScope), {
+      load: async (): Promise<readonly TargetExaminationCaseDto[]> =>
+        unwrap(
+          primaryScope
+            ? await targetExaminationsService.listByScope(primaryScope)
+            : await targetExaminationsService.listAll(),
+        ),
+      casesOf: (listed) => listed,
+      isDefaultCandidate: (examination) => examination.status === 'OPEN',
+      loadFailure: 'Failed to load examinations',
+      mutationFailure: 'Failed to update the target examination',
+    });
 
   const commands: TargetExaminationCommands = {
     create: (input) => runMutation(async () => unwrap(await targetExaminationsService.create(input))),
