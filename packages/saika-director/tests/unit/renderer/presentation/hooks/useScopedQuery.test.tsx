@@ -123,6 +123,26 @@ describe('useScopedQuery', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
+  it('requests again within the visit when the refresh signal changes and keeps the data meanwhile', async () => {
+    const { result, rerender } = renderHook(
+      ({ signal }: { signal: number }) =>
+        useScopedQuery('A', { fetch: () => fetch('A'), setError, refreshSignal: signal }),
+      { initialProps: { signal: 0 } },
+    );
+    await waitFor(() => expect(result.current.data).toBe('data of A'));
+    const { visit } = result.current;
+    const next = deferred<string>();
+    fetch.mockReturnValueOnce(next.promise);
+    rerender({ signal: 0 });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    rerender({ signal: 1 });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(result.current.data).toBe('data of A');
+    expect(result.current.visit).toBe(visit);
+    await act(async () => next.resolve('refreshed'));
+    expect(result.current.data).toBe('refreshed');
+  });
+
   it('ignores requests from a discarded Strict Mode effect', async () => {
     const discarded = deferred<string>();
     fetch.mockReturnValueOnce(discarded.promise).mockResolvedValueOnce('kept');

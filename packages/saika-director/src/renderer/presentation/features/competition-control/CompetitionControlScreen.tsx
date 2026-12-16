@@ -404,7 +404,8 @@ export function CompetitionControlScreen() {
                   />
                   <div className="border-t border-vscode-border pt-5">
                     <TargetExaminationsPanel
-                      key={`${activeCompetition.competitionId}:${targetExaminationVersion}`}
+                      key={activeCompetition.competitionId}
+                      refreshSignal={targetExaminationVersion}
                       primaryScope={{ scopeType: 'COMPETITION', scopeId: activeCompetition.competitionId }}
                       additionalScopes={resultContext ? [{ scopeType: 'EVENT', scopeId: resultContext.eventId }] : []}
                       defaultLaneId={assignmentLaneId}

@@ -98,6 +98,22 @@ describe('TargetExaminationsPanel', () => {
     );
   });
 
+  it('reloads the cases on a refresh signal and keeps the open case draft and the selection', async () => {
+    const second = caseFixture({ id: 'second-case', summary: 'Second examination', status: 'CLOSED' });
+    listByScope.mockResolvedValue(ok([caseFixture(), second]));
+    const scope = { scopeType: 'COMPETITION', scopeId: COMPETITION_ID } as const;
+    const { rerender } = render(<TargetExaminationsPanel primaryScope={scope} refreshSignal={0} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Second examination/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open case' }));
+    fireEvent.change(screen.getByLabelText('Summary'), { target: { value: 'Draft before the inbox opened a case' } });
+
+    rerender(<TargetExaminationsPanel primaryScope={scope} refreshSignal={1} />);
+
+    await waitFor(() => expect(listByScope).toHaveBeenCalledTimes(2));
+    expect(screen.getByLabelText('Summary')).toHaveValue('Draft before the inbox opened a case');
+    expect(screen.getByRole('button', { name: /Second examination/ })).toHaveClass('bg-vscode-highlight');
+  });
+
   it('keeps completed competition cases accessible from the global archive', async () => {
     render(<TargetExaminationsPanel />);
 
