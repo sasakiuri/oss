@@ -67,39 +67,6 @@
   },
   {
     "type": "dependency",
-    "from": "src/renderer/presentation/features/operator-access/OperatorAccessPanel.tsx",
-    "to": "src/renderer/presentation/stores/system/operatorSession.store.ts",
-    "unresolvedTo": "@/renderer/presentation/stores/system/operatorSession.store",
-    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
-    "rule": {
-      "severity": "error",
-      "name": "no-feature-view-to-services"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/renderer/presentation/features/operator-access/OperatorAccessPanel.tsx",
-    "to": "src/renderer/services/index.ts",
-    "unresolvedTo": "@/renderer/services",
-    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
-    "rule": {
-      "severity": "error",
-      "name": "no-feature-view-to-services"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/renderer/presentation/features/operator-access/OperatorAccessPanel.tsx",
-    "to": "src/renderer/services/serviceError.ts",
-    "unresolvedTo": "@/renderer/services/serviceError",
-    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
-    "rule": {
-      "severity": "error",
-      "name": "no-feature-view-to-services"
-    }
-  },
-  {
-    "type": "dependency",
     "from": "src/renderer/presentation/features/print/components/ProtestFormTransferPanel.tsx",
     "to": "src/renderer/services/serviceError.ts",
     "unresolvedTo": "@/renderer/services/serviceError",
