@@ -136,10 +136,6 @@ const config: KnipConfig = {
       project: ["**/*.json"],
     },
   },
-  ignoreIssues: {
-    // Public module exports and test entry points.
-    "packages/saika-lane/src/**/index.ts": ["exports"],
-  },
   ignoreBinaries: ["playwright", "pdfinfo", "pdftotext"],
   ignoreDependencies: [
     // Native addon dynamically loaded by serialport at runtime

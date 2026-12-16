@@ -23,9 +23,7 @@ export type { IQualificationRecoveryShotEvidenceReader } from './domain/IQualifi
 export type { IQualificationRecoveryShotOutbox } from './domain/IQualificationRecoveryShotOutbox';
 export {
   createQualificationRecoveryRunStart,
-  freezeQualificationRecoveryRunRecord,
   QUALIFICATION_RECOVERY_ACQUISITION_OWNER,
-  qualificationRecoveryRequestMatches,
   type QualificationRecoveryRecordedShot,
   type QualificationRecoveryRunRecord,
   type QualificationRecoveryRunStart,
@@ -41,7 +39,6 @@ export {
 } from './domain/QualificationRecoveryAdjudication';
 export {
   createQualificationRecoverySettlement,
-  qualificationRecoverySettlementRequestMatches,
   type QualificationRecoverySettlementRecord,
   type QualificationRecoverySettlementRequest,
   type QualificationRecoverySettlementShotEvidence,
