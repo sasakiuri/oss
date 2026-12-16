@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: MIT
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 
-import { reserveLaneTransfersService } from '@/renderer/services';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
-import type { ReserveTransferWorkspaceDto } from '@/shared/ipc/contracts';
-import type { ReserveLaneTransferRequest } from '@sasakiuri/saika-protocol/ReserveLaneTransfer';
+import { useReserveLaneTransfers } from './useReserveLaneTransfers';
 
 const field = 'rounded border border-vscode-border bg-vscode-input p-2 text-vscode-text';
 export function ReserveLaneTransferPanel({
@@ -15,42 +12,12 @@ export function ReserveLaneTransferPanel({
   lanes: readonly { laneId: string; label: string }[];
 }) {
   const [open, setOpen] = useState(false);
-  const [workspace, setWorkspace] = useState<ReserveTransferWorkspaceDto>([]);
-  const [request, setRequest] = useState<ReserveLaneTransferRequest>({
-    id: crypto.randomUUID(),
+  const { workspace, request, setRequest, error, busy, confirmed, setConfirmed, commands } = useReserveLaneTransfers(
     competitionId,
-    sourceLaneId: '',
-    destinationLaneId: '',
-    officialName: '',
-    statement: '',
-  });
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [confirmed, setConfirmed] = useState<string | null>(null);
+    open,
+  );
   const [seconds, setSeconds] = useState(300);
   const [sighting, setSighting] = useState(true);
-  const load = useCallback(async () => {
-    setWorkspace(unwrap(await reserveLaneTransfersService.workspace({ competitionId }), 'Reserve transfer failed'));
-  }, [competitionId]);
-  useEffect(() => {
-    if (open) void load().catch((caught: unknown) => setError(errorMessage(caught, 'Unable to load transfers')));
-  }, [load, open]);
-  const run = async (action: () => Promise<void>) => {
-    setBusy(true);
-    setError('');
-    try {
-      await action();
-    } catch (caught) {
-      setError(errorMessage(caught, 'Transfer failed'));
-    } finally {
-      try {
-        await load();
-      } catch {
-        /* Retain the original failure for retry. */
-      }
-      setBusy(false);
-    }
-  };
   return (
     <details
       className="my-3 rounded border border-vscode-border p-3"
@@ -77,10 +44,7 @@ export function ReserveLaneTransferPanel({
             className="grid grid-cols-2 gap-2"
             onSubmit={(event) => {
               event.preventDefault();
-              void run(async () => {
-                unwrap(await reserveLaneTransfersService.prepare(request), 'Reserve transfer failed');
-                setRequest((current) => ({ ...current, id: crypto.randomUUID() }));
-              });
+              void commands.prepare();
             }}
           >
             <label>
@@ -169,31 +133,13 @@ export function ReserveLaneTransferPanel({
                     type="button"
                     className={field}
                     disabled={busy || !request.officialName.trim() || !request.statement.trim()}
-                    onClick={() =>
-                      void run(async () => {
-                        const response = await reserveLaneTransfersService.cancel({
-                          id: saved.id,
-                          officialName: request.officialName,
-                          statement: request.statement,
-                        });
-                        unwrap(response, 'Reserve transfer failed');
-                      })
-                    }
+                    onClick={() => void commands.cancel(saved.id)}
                   >
                     Cancel preparation using the official and reason above
                   </button>
                 )}
                 {!cancelled && !bundle && (
-                  <button
-                    type="button"
-                    className={field}
-                    disabled={busy}
-                    onClick={() =>
-                      void run(async () => {
-                        unwrap(await reserveLaneTransfersService.prepare(saved), 'Reserve transfer failed');
-                      })
-                    }
-                  >
+                  <button type="button" className={field} disabled={busy} onClick={() => void commands.retry(saved)}>
                     Retry source snapshot
                   </button>
                 )}
@@ -217,17 +163,7 @@ export function ReserveLaneTransferPanel({
                           type="button"
                           className={field}
                           disabled={busy || confirmed !== saved.id}
-                          onClick={() =>
-                            void run(async () => {
-                              const response = await reserveLaneTransfersService.complete({
-                                id: saved.id,
-                                expectedDigest: bundle.digest,
-                                confirmed: true,
-                              });
-                              unwrap(response, 'Reserve transfer failed');
-                              setConfirmed(null);
-                            })
-                          }
+                          onClick={() => void commands.complete(saved.id, bundle.digest)}
                         >
                           Complete or retry transfer
                         </button>
@@ -265,19 +201,16 @@ export function ReserveLaneTransferPanel({
                           className={field}
                           disabled={busy || !request.officialName.trim() || !request.statement.trim()}
                           onClick={() =>
-                            void run(async () => {
-                              const response = await reserveLaneTransfersService.resume(
-                                grant ?? {
-                                  id: crypto.randomUUID(),
-                                  transferId: saved.id,
-                                  remainingSeconds: Math.ceil(bundle.summary.remainingSeconds) + seconds,
-                                  unlimitedSightingShots: sighting,
-                                  officialName: request.officialName,
-                                  statement: request.statement,
-                                },
-                              );
-                              unwrap(response, 'Reserve transfer failed');
-                            })
+                            void commands.resume(
+                              grant ?? {
+                                id: crypto.randomUUID(),
+                                transferId: saved.id,
+                                remainingSeconds: Math.ceil(bundle.summary.remainingSeconds) + seconds,
+                                unlimitedSightingShots: sighting,
+                                officialName: request.officialName,
+                                statement: request.statement,
+                              },
+                            )
                           }
                         >
                           Apply or retry recorded resume grant
@@ -291,12 +224,7 @@ export function ReserveLaneTransferPanel({
                           type="button"
                           className={field}
                           disabled={busy}
-                          onClick={() =>
-                            void run(async () => {
-                              const response = await reserveLaneTransfersService.resumeMatch({ id: saved.id });
-                              unwrap(response, 'Reserve transfer failed');
-                            })
-                          }
+                          onClick={() => void commands.resumeMatch(saved.id)}
                         >
                           End extra sighting and resume MATCH
                         </button>
