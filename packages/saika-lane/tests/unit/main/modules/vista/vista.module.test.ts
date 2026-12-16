@@ -23,7 +23,9 @@ vi.mock('@sasakiuri/saika-protocol/vista-node', () => ({
   rotateVistaCredentials: rotateCredentials,
   createVistaHost: createHost,
 }));
-vi.mock('@/main/modules/vista/infra/LaneVistaShotContextReader', () => ({ LaneVistaShotContextReader: class {} }));
+vi.mock('@/main/modules/vista/infra/LaneVistaShootOffSeriesReader', () => ({
+  LaneVistaShootOffSeriesReader: class {},
+}));
 vi.mock('@/main/modules/vista/infra/LaneVistaSource', () => ({
   LaneVistaSource: class {
     constructor(options: { identity: { name: string } }) {

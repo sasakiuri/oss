@@ -17,8 +17,9 @@ import { laneClockEpoch } from '@/main/shared-infra/clockEpoch';
 import { errorMessage } from '@/shared/errors/errorMessage';
 import { vistaContract } from '@/shared/ipc/contracts/vista.contract';
 
+import { laneVistaShotContexts } from './application/LaneVistaProjection';
 import { readVistaLaneAlias } from './application/readVistaLaneAlias';
-import { LaneVistaShotContextReader } from './infra/LaneVistaShotContextReader';
+import { LaneVistaShootOffSeriesReader } from './infra/LaneVistaShootOffSeriesReader';
 import { LaneVistaSource } from './infra/LaneVistaSource';
 
 type Deps =
@@ -77,7 +78,7 @@ export const vistaModule: ModuleDefinition<Deps> = {
         kind: 'lane',
         name: readVistaLaneAlias(storage) ?? `Saika Lane ${readMirroredLaneNumber(storage) ?? 1}`,
       };
-      const shotContexts = new LaneVistaShotContextReader(database);
+      const shootOffSeries = new LaneVistaShootOffSeriesReader(database);
       source = new LaneVistaSource({
         identity,
         directory: join(userDataPath, 'vista', 'snapshots'),
@@ -86,10 +87,10 @@ export const vistaModule: ModuleDefinition<Deps> = {
         catalog: competitionCatalog,
         sessions: sessionRepository,
         timer: timerService,
-        readShotContexts: (competitionId, sessionId) => shotContexts.read(competitionId, sessionId),
+        readShotContexts: laneVistaShotContexts,
         interruptions: competitionInterruptionControl,
         shootOffs: competitionShootOffControl,
-        readShootOffSeries: (competitionId, sessionId) => shotContexts.readShootOffSeries(competitionId, sessionId),
+        readShootOffSeries: (competitionId, sessionId) => shootOffSeries.read(competitionId, sessionId),
       });
     } catch (cause) {
       const error = errorMessage(cause, 'Vista source initialization failed');

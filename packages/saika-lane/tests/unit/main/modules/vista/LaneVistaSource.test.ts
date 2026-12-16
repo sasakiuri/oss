@@ -40,7 +40,11 @@ import { Score } from '@/main/modules/session/domain/Score';
 import { Session } from '@/main/modules/session/domain/Session';
 import { Shot } from '@/main/modules/session/domain/Shot';
 import { parseShotObservationEvidence } from '@/main/modules/shot-observation/domain/ShotObservationEvidence';
-import { laneVistaDefinition, type LaneVistaShotContext } from '@/main/modules/vista/application/LaneVistaProjection';
+import {
+  laneVistaDefinition,
+  laneVistaShotContexts,
+  type LaneVistaShotContext,
+} from '@/main/modules/vista/application/LaneVistaProjection';
 import { LaneVistaSource } from '@/main/modules/vista/infra/LaneVistaSource';
 import { TypedEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
@@ -861,6 +865,26 @@ describe('Lane spectator source', () => {
     const participant = (await read(source, 'unproven')).participants[0]!;
     expect(participant).toMatchObject({ total: 10.4, shotCount: 1, historyComplete: false, series: [] });
     expect(participant.shots).toEqual([expect.objectContaining({ stage: null, series: null, score: 10.4 })]);
+  });
+
+  it('places a match shot recorded without a target observation, such as a credited miss', async () => {
+    const { options, competitions, sessions } = fixture();
+    const source = new LaneVistaSource({ ...options, readShotContexts: laneVistaShotContexts });
+    const session = Session.create(Discipline.airRifle10m());
+    const competition = CompetitionState.create('credited', session.id, AR60_FINAL.config).startStage();
+    // A qualification recovery adjudication credits a miss with its competition position and no observation.
+    const credited = session.recordShot(null, Score.miss(), new Date(), undefined, false, Mode.match(), {
+      competitionContext: { competitionId: 'credited', stageIndex: 1, seriesIndex: 0 },
+    });
+    sessions.set(credited.id, credited);
+    await competitions.save(competition);
+    const participant = (await read(source, 'credited')).participants[0]!;
+    expect(participant).toMatchObject({
+      total: 0,
+      historyComplete: true,
+      series: [{ stage: 1, index: 0, total: 0 }],
+    });
+    expect(participant.shots).toEqual([expect.objectContaining({ stage: 1, series: 0, score: 0 })]);
   });
 
   it('shows authorized interruption sightings and restores a persisted pause clock inside the match stage', async () => {
