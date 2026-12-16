@@ -11,6 +11,7 @@ import type {
   DeskSession,
 } from '@/shared/ipc/contracts/receiptDesk.contract';
 import { Button } from '../shared/common/Button';
+import { downloadFile } from '../shared/common/downloadFile';
 import { DeskSessionWarning } from '../shared/common/DeskSessionWarning';
 import { InlineError } from '../shared/common/InlineError';
 import { PageHeader } from '../shared/layout/PageHeader';
@@ -132,17 +133,10 @@ export function ReceiptDeskPanel({ onBack }: { onBack: () => void }) {
       const original = unwrap(await receiptDeskService.original({ context: session.context, caseId: record.caseId }));
       if (!current()) return;
       if (original.receiptNumber !== record.receiptNumber) throw new Error('The original receipt number has changed.');
-      const url = URL.createObjectURL(
+      downloadFile(
+        'receipt-' + original.receiptNumber + '.json',
         new Blob([JSON.stringify(original, null, 2) + '\n'], { type: 'application/json' }),
       );
-      try {
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = 'receipt-' + original.receiptNumber + '.json';
-        link.click();
-      } finally {
-        URL.revokeObjectURL(url);
-      }
     }, false);
   const submit = (command: DeskReceiptCommand) =>
     run(async (current) => {

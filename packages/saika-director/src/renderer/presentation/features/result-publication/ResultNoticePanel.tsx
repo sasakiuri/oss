@@ -12,6 +12,7 @@ import { unwrap } from '@/renderer/services/serviceError';
 import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
 import { useOperatorChange } from '@/renderer/presentation/hooks/useOperatorChange';
 import { Button } from '../shared/common/Button';
+import { downloadFile } from '../shared/common/downloadFile';
 import { InlineError } from '../shared/common/InlineError';
 import { inputClass, stackedLabelClass } from '../shared/common/formClasses';
 
@@ -23,15 +24,10 @@ const outcomes = {
 };
 
 function download(notice: PublicResultNotice) {
-  const url = URL.createObjectURL(new Blob([notice.content], { type: 'text/plain;charset=utf-8' }));
-  try {
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `result-notice-v${notice.version}-${notice.publicationId}-${notice.channel.toLowerCase()}-${notice.officialPosting ? 'posting' : 'copy'}.txt`;
-    link.click();
-  } finally {
-    URL.revokeObjectURL(url);
-  }
+  downloadFile(
+    `result-notice-v${notice.version}-${notice.publicationId}-${notice.channel.toLowerCase()}-${notice.officialPosting ? 'posting' : 'copy'}.txt`,
+    new Blob([notice.content], { type: 'text/plain;charset=utf-8' }),
+  );
 }
 
 export function ResultNoticePanel(scope: ResultNoticeScope) {
