@@ -99,4 +99,6 @@ export interface ServiceRegistry {
   timingProfileService: TimingProfileService;
   mainWindow: BrowserWindow;
   userDataPath: string;
+  /** Whether the session module serves shotInjectionContract (unpackaged builds only). */
+  shotInjection: boolean;
 }

@@ -11,6 +11,9 @@ test('keeps standalone shots, session and series position after a process restar
   const page = await running.app.firstWindow();
   const before = await page.evaluate(async () => {
     const api = window.electronAPI;
+    // Unpackaged builds (E2E) expose shot injection; installers do not.
+    const injectShot = api.shotInjection?.recordShot;
+    if (!injectShot) throw new Error('Shot injection is unavailable in this build');
     const run = await api.startup.getStartupState();
     if (!run.success || !run.data.competitionId) throw new Error('Startup failed');
     const competitionId = run.data.competitionId;
@@ -25,13 +28,13 @@ test('keeps standalone shots, session and series position after a process restar
     if (!state.success) throw new Error('Competition query failed');
     for (let i = 0; i < 3; i++)
       requireSuccess(
-        await api.commands.recordShot({
+        await injectShot({
           sessionId: state.data.sessionId,
           impactPoint: { x: 0, y: 0 },
           timestamp: new Date().toISOString(),
         }),
       );
-    const history = await api.queries.getShotHistory({ sessionId: state.data.sessionId });
+    const history = await api.session.getShotHistory({ sessionId: state.data.sessionId });
     if (!history.success) throw new Error('Shot history failed');
     return {
       competitionId,
@@ -50,7 +53,7 @@ test('keeps standalone shots, session and series position after a process restar
     if (!run.success || !run.data.competitionId || !run.data.sessionId) throw new Error('Restore failed');
     const [state, history] = await Promise.all([
       api.competition.getCompetitionState({ competitionId: run.data.competitionId }),
-      api.queries.getShotHistory({ sessionId: run.data.sessionId }),
+      api.session.getShotHistory({ sessionId: run.data.sessionId }),
     ]);
     if (!state.success || !history.success) throw new Error('Restored queries failed');
     return {

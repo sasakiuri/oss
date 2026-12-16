@@ -7,6 +7,7 @@ import {
   connectionContract,
   mqttContract,
   reportContract,
+  sessionContract,
   settingsContract,
   startupContract,
   timedTargetContract,
@@ -17,6 +18,7 @@ import {
 
 export const laneBridgeContracts = {
   startup: startupContract,
+  session: sessionContract,
   usb: connectionContract,
   competition: competitionContract,
   settings: settingsContract,
