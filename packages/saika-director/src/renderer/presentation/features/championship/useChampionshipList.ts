@@ -4,7 +4,10 @@ import { useChampionshipActions } from '@/renderer/presentation/hooks/useChampio
 import { useChampionshipStore } from '@/renderer/presentation/stores/domain/championship.store';
 import { useConfirmDialogStore } from '@/renderer/presentation/stores/ui/confirmDialog.store';
 import { useNotificationStore } from '@/renderer/presentation/stores/ui/notifications.store';
+import { championshipService } from '@/renderer/services';
 import { unwrap } from '@/renderer/services/serviceError';
+
+import { refreshAfterCommand } from './useChampionshipScreenCommands';
 
 /**
  * The championship list: the listed championships, read again whenever the list is shown, and the delete command.
@@ -12,7 +15,7 @@ import { unwrap } from '@/renderer/services/serviceError';
  */
 export function useChampionshipList() {
   const championships = useChampionshipStore((s) => s.championships);
-  const { loadChampionships, deleteChampionship } = useChampionshipActions();
+  const { loadChampionships, setSelectedChampionship } = useChampionshipActions();
 
   useEffect(() => {
     loadChampionships();
@@ -21,14 +24,21 @@ export function useChampionshipList() {
   const confirmAndDelete = async (id: string) => {
     if (!(await useConfirmDialogStore.getState().openConfirm('Delete this championship?'))) return;
     const fallback = 'Failed to delete the championship';
+    const notifyError = (message: string) => useNotificationStore.getState().addNotification('error', message);
     let failure: string | null;
     try {
-      unwrap(await deleteChampionship(id), fallback);
+      unwrap(await championshipService.delete({ id }), fallback);
       failure = null;
+      await refreshAfterCommand(
+        loadChampionships,
+        'The championship was deleted, but refreshing the list failed',
+        notifyError,
+      );
+      if (useChampionshipStore.getState().selectedChampionship?.id === id) setSelectedChampionship(null);
     } catch (error) {
       failure = error instanceof Error ? error.message : fallback;
     }
-    if (failure !== null) useNotificationStore.getState().addNotification('error', failure);
+    if (failure !== null) notifyError(failure);
   };
 
   return { championships, confirmAndDelete };

@@ -7,12 +7,6 @@ const {
   mockGetChampionshipDetail,
   mockGetParticipants,
   mockGetFiringPointAssignments,
-  mockCreateChampionship,
-  mockUpdateChampionship,
-  mockDeleteChampionship,
-  mockCreateEvent,
-  mockUpdateEvent,
-  mockDeleteEvent,
   mockSaveParticipants,
   mockSaveFiringPointAssignments,
 } = vi.hoisted(() => {
@@ -37,12 +31,6 @@ const {
     mockGetChampionshipDetail: vi.fn(),
     mockGetParticipants: vi.fn(),
     mockGetFiringPointAssignments: vi.fn(),
-    mockCreateChampionship: vi.fn(),
-    mockUpdateChampionship: vi.fn(),
-    mockDeleteChampionship: vi.fn(),
-    mockCreateEvent: vi.fn(),
-    mockUpdateEvent: vi.fn(),
-    mockDeleteEvent: vi.fn(),
     mockSaveParticipants: vi.fn(),
     mockSaveFiringPointAssignments: vi.fn(),
   };
@@ -79,107 +67,19 @@ vi.mock('@/renderer/services', () => ({
     getDetail: mockGetChampionshipDetail,
     getParticipants: mockGetParticipants,
     getFiringPointAssignments: mockGetFiringPointAssignments,
-    create: mockCreateChampionship,
-    update: mockUpdateChampionship,
-    delete: mockDeleteChampionship,
-    createEvent: mockCreateEvent,
-    updateEvent: mockUpdateEvent,
-    deleteEvent: mockDeleteEvent,
     saveParticipants: mockSaveParticipants,
     saveFiringPointAssignments: mockSaveFiringPointAssignments,
   },
 }));
 
 import { useChampionshipActions } from '@/renderer/presentation/hooks/useChampionshipActions';
-import { useNotificationStore } from '@/renderer/presentation/stores/ui/notifications.store';
-import { fail, ok } from '../../../../helpers/renderer/serviceResponses';
+import { ok } from '../../../../helpers/renderer/serviceResponses';
 
 describe('useChampionshipActions', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockStoreState.selectedChampionship = null;
     mockStoreState.selectedEventId = null;
-    useNotificationStore.setState({ notifications: [] });
-  });
-
-  const notificationMessages = () =>
-    useNotificationStore.getState().notifications.map(({ type, message }) => ({ type, message }));
-
-  describe('refresh after a successful command', () => {
-    it('returns the created championship when reloading the list is rejected', async () => {
-      const created = ok('c-new');
-      mockCreateChampionship.mockResolvedValue(created);
-      mockGetChampionships.mockRejectedValue(new Error('Director database is busy'));
-      const { result } = renderHook(() => useChampionshipActions());
-
-      let response: unknown;
-      await act(async () => {
-        response = await result.current.createChampionship({ name: 'Cup', venue: 'Tokyo', date: '2026-03-01' });
-      });
-
-      expect(response).toBe(created);
-      expect(notificationMessages()).toEqual([
-        {
-          type: 'error',
-          message: 'The championship was created, but refreshing the list failed: Director database is busy',
-        },
-      ]);
-    });
-
-    it('reports an unsuccessful reload of the updated championship', async () => {
-      mockStoreState.selectedChampionship = { id: 'c-1' };
-      mockUpdateChampionship.mockResolvedValue({ success: true });
-      mockGetChampionships.mockResolvedValue(ok({ championships: [] }));
-      mockGetChampionshipDetail.mockResolvedValue(fail('Gone', 'E'));
-      const { result } = renderHook(() => useChampionshipActions());
-
-      let response: unknown;
-      await act(async () => {
-        response = await result.current.updateChampionship({
-          id: 'c-1',
-          name: 'Cup',
-          venue: 'Tokyo',
-          date: '2026-03-01',
-        });
-      });
-
-      expect(response).toEqual({ success: true });
-      expect(notificationMessages()).toEqual([
-        { type: 'error', message: 'The championship was updated, but refreshing it failed: Gone' },
-      ]);
-    });
-
-    it('returns the deleted event when reloading the championship is rejected', async () => {
-      mockStoreState.selectedChampionship = { id: 'c-1' };
-      mockDeleteEvent.mockResolvedValue({ success: true });
-      mockGetChampionshipDetail.mockRejectedValue(new Error('Director database is busy'));
-      const { result } = renderHook(() => useChampionshipActions());
-
-      let response: unknown;
-      await act(async () => {
-        response = await result.current.deleteEvent('event-1');
-      });
-
-      expect(response).toEqual({ success: true });
-      expect(notificationMessages()).toEqual([
-        {
-          type: 'error',
-          message: 'The event was deleted, but refreshing the championship failed: Director database is busy',
-        },
-      ]);
-    });
-
-    it('reports nothing extra when the reload succeeds', async () => {
-      mockCreateChampionship.mockResolvedValue(ok('c-new'));
-      mockGetChampionships.mockResolvedValue(ok({ championships: [] }));
-      const { result } = renderHook(() => useChampionshipActions());
-
-      await act(async () => {
-        await result.current.createChampionship({ name: 'Cup', venue: 'Tokyo', date: '2026-03-01' });
-      });
-
-      expect(notificationMessages()).toEqual([]);
-    });
   });
 
   describe('loadChampionships', () => {
@@ -308,109 +208,6 @@ describe('useChampionshipActions', () => {
       });
 
       expect(mockStoreState.setFiringPointAssignments).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('createChampionship', () => {
-    it('calls loadChampionships after success', async () => {
-      mockCreateChampionship.mockResolvedValue({ success: true, id: 'c-new' });
-      mockGetChampionships.mockResolvedValue(ok({ championships: [] }));
-
-      const payload = { name: 'New Championship', venue: 'Tokyo', date: '2026-03-01' };
-      const { result } = renderHook(() => useChampionshipActions());
-
-      await act(async () => {
-        await result.current.createChampionship(payload as any);
-      });
-
-      expect(mockCreateChampionship).toHaveBeenCalledWith(payload);
-      expect(mockGetChampionships).toHaveBeenCalledOnce();
-    });
-
-    it('does not call loadChampionships after failure', async () => {
-      mockCreateChampionship.mockResolvedValue({ success: false, error: 'validation error' });
-
-      const payload = { name: '', venue: '', date: '' };
-      const { result } = renderHook(() => useChampionshipActions());
-
-      await act(async () => {
-        await result.current.createChampionship(payload as any);
-      });
-
-      expect(mockCreateChampionship).toHaveBeenCalledOnce();
-      expect(mockGetChampionships).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('updateChampionship', () => {
-    it('calls loadChampionships and loadDetail after success', async () => {
-      mockStoreState.selectedChampionship = { id: 'c-1' };
-      mockUpdateChampionship.mockResolvedValue({ success: true });
-      mockGetChampionships.mockResolvedValue(ok({ championships: [] }));
-      mockGetChampionshipDetail.mockResolvedValue(ok({ id: 'c-1', name: 'Updated' }));
-
-      const payload = { id: 'c-1', name: 'Updated' };
-      const { result } = renderHook(() => useChampionshipActions());
-
-      await act(async () => {
-        await result.current.updateChampionship(payload as any);
-      });
-
-      expect(mockUpdateChampionship).toHaveBeenCalledWith(payload);
-      expect(mockGetChampionships).toHaveBeenCalledOnce();
-      expect(mockGetChampionshipDetail).toHaveBeenCalledWith({ id: 'c-1' });
-    });
-  });
-
-  describe('deleteChampionship', () => {
-    it('calls loadChampionships and clears the selection after success', async () => {
-      mockStoreState.selectedChampionship = { id: 'c-1' };
-      mockDeleteChampionship.mockResolvedValue({ success: true });
-      mockGetChampionships.mockResolvedValue(ok({ championships: [] }));
-
-      const { result } = renderHook(() => useChampionshipActions());
-
-      await act(async () => {
-        await result.current.deleteChampionship('c-1');
-      });
-
-      expect(mockDeleteChampionship).toHaveBeenCalledWith({ id: 'c-1' });
-      expect(mockGetChampionships).toHaveBeenCalledOnce();
-      expect(mockStoreState.setSelectedChampionship).toHaveBeenCalledWith(null);
-    });
-  });
-
-  describe('createEvent', () => {
-    it('calls loadChampionshipDetail after success', async () => {
-      mockCreateEvent.mockResolvedValue({ success: true, id: 'e-new' });
-      mockGetChampionshipDetail.mockResolvedValue(ok({ id: 'c-1', events: [] }));
-
-      const payload = { championshipId: 'c-1', name: 'BR60S', type: 'BR60S' };
-      const { result } = renderHook(() => useChampionshipActions());
-
-      await act(async () => {
-        await result.current.createEvent(payload as any);
-      });
-
-      expect(mockCreateEvent).toHaveBeenCalledWith(payload);
-      expect(mockGetChampionshipDetail).toHaveBeenCalledWith({ id: 'c-1' });
-    });
-  });
-
-  describe('deleteEvent', () => {
-    it('reloads the current championship details after success', async () => {
-      mockStoreState.selectedChampionship = { id: 'c-1' };
-      mockDeleteEvent.mockResolvedValue({ success: true });
-      mockGetChampionshipDetail.mockResolvedValue(ok({ id: 'c-1', events: [] }));
-
-      const { result } = renderHook(() => useChampionshipActions());
-
-      await act(async () => {
-        await result.current.deleteEvent('event-1');
-      });
-
-      expect(mockDeleteEvent).toHaveBeenCalledWith({ id: 'event-1' });
-      expect(mockGetChampionshipDetail).toHaveBeenCalledWith({ id: 'c-1' });
     });
   });
 

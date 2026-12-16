@@ -3,8 +3,8 @@ import { useCallback, useState } from 'react';
 import type { useChampionshipActions } from '@/renderer/presentation/hooks/useChampionshipActions';
 import { useConfirmDialogStore } from '@/renderer/presentation/stores/ui/confirmDialog.store';
 import { useNotificationStore } from '@/renderer/presentation/stores/ui/notifications.store';
-import { operationalArchivesService } from '@/renderer/services';
-import { unwrap, unwrapData } from '@/renderer/services/serviceError';
+import { championshipService, operationalArchivesService } from '@/renderer/services';
+import { errorMessage, unwrap, unwrapData, type DataResponse } from '@/renderer/services/serviceError';
 import type { EventType } from '@/shared/constants/competition';
 import type {
   ChampionshipDetailDto,
@@ -14,17 +14,13 @@ import type {
   SaveParticipantsPayload,
 } from '@/shared/ipc/contracts';
 
-/** The championship actions the commands run; the screen owns the single `useChampionshipActions()` instance. */
+/** The reads, saves and selection of the shared championship store that the commands use. */
 type ChampionshipScreenActions = Pick<
   ReturnType<typeof useChampionshipActions>,
+  | 'loadChampionships'
   | 'loadChampionshipDetail'
   | 'loadParticipants'
   | 'loadFiringPointAssignments'
-  | 'createChampionship'
-  | 'updateChampionship'
-  | 'createEvent'
-  | 'updateEvent'
-  | 'deleteEvent'
   | 'saveParticipants'
   | 'saveFiringPointAssignments'
   | 'setSelectedEventId'
@@ -58,6 +54,25 @@ type EventFields = { name: string; eventType: EventType };
 type AssignmentRow = { relayNumber: number; firingPointNumber: number; participantId: string };
 
 /**
+ * Reads again after a successful command. A failed read never turns the command into a failure: it is reported on its
+ * own as `failure: <message>`.
+ */
+export async function refreshAfterCommand(
+  refresh: () => Promise<DataResponse<unknown>>,
+  failure: string,
+  notifyError: (message: string) => void,
+): Promise<void> {
+  let message: string | null;
+  try {
+    const response = await refresh();
+    message = response.success ? null : response.error.message;
+  } catch (error) {
+    message = errorMessage(error);
+  }
+  if (message !== null) notifyError(`${failure}: ${message}`);
+}
+
+/**
  * A failed command's notification text: the message of an error or of a `{ message }` object, else `fallback`.
  * Unlike `errorMessage` from serviceError, a rejected value without a message never prints itself.
  */
@@ -70,8 +85,8 @@ function failureMessage(error: unknown, fallback: string): string {
 }
 
 /**
- * The championship screen's championship and event commands. Each reports its failure as an error notification and
- * changes the view only after it succeeded.
+ * The championship screen's championship and event commands: each calls the service, reads the changed list or
+ * championship again, reports its failure as an error notification and changes the view only after it succeeded.
  */
 export function useChampionshipScreenCommands({
   actions,
@@ -85,18 +100,15 @@ export function useChampionshipScreenCommands({
   const addNotification = useNotificationStore((state) => state.addNotification);
   const [exportingEvidence, setExportingEvidence] = useState(false);
   const {
+    loadChampionships,
     loadChampionshipDetail,
     loadParticipants,
     loadFiringPointAssignments,
-    createChampionship,
-    updateChampionship,
-    createEvent,
-    updateEvent,
-    deleteEvent,
     saveParticipants,
     saveFiringPointAssignments,
     setSelectedEventId,
   } = actions;
+  const notifyError = useCallback((message: string) => addNotification('error', message), [addNotification]);
   const { showList, showDetail, closeChampionshipEdit, hideEventForm, closeEventForm } = navigation;
 
   const openChampionship = useCallback(
@@ -118,38 +130,63 @@ export function useChampionshipScreenCommands({
   const submitNewChampionship = useCallback(
     async (data: ChampionshipFields) => {
       try {
-        unwrap(await createChampionship(data), 'Failed to create the championship');
+        unwrap(await championshipService.create(data), 'Failed to create the championship');
+        await refreshAfterCommand(
+          loadChampionships,
+          'The championship was created, but refreshing the list failed',
+          notifyError,
+        );
         showList();
       } catch (error) {
         addNotification('error', failureMessage(error, 'Failed to create the championship'));
       }
     },
-    [addNotification, createChampionship, showList],
+    [addNotification, loadChampionships, notifyError, showList],
   );
 
   const submitChampionshipEdit = useCallback(
     async (data: ChampionshipFields) => {
       if (!editTarget) return;
+      const { id } = editTarget;
       try {
-        unwrap(await updateChampionship({ id: editTarget.id, ...data }), 'Failed to update the championship');
+        unwrap(await championshipService.update({ id, ...data }), 'Failed to update the championship');
+        const failure = 'The championship was updated, but refreshing it failed';
+        await refreshAfterCommand(loadChampionships, failure, notifyError);
+        if (selectedChampionship?.id === id) {
+          await refreshAfterCommand(() => loadChampionshipDetail(id), failure, notifyError);
+        }
         closeChampionshipEdit();
       } catch (error) {
         addNotification('error', failureMessage(error, 'Failed to update the championship'));
       }
     },
-    [addNotification, editTarget, updateChampionship, closeChampionshipEdit],
+    [
+      addNotification,
+      editTarget,
+      loadChampionships,
+      loadChampionshipDetail,
+      notifyError,
+      selectedChampionship,
+      closeChampionshipEdit,
+    ],
   );
 
   const submitNewEvent = useCallback(
     async (data: EventFields) => {
       if (!selectedChampionship) return;
+      const championshipId = selectedChampionship.id;
       let eventId: string;
       try {
+        const created = await championshipService.createEvent({ championshipId, ...data });
+        if (created.success) {
+          await refreshAfterCommand(
+            () => loadChampionshipDetail(championshipId),
+            'The event was added, but refreshing the championship failed',
+            notifyError,
+          );
+        }
         // A success without the new event's id fails like an unsuccessful response.
-        eventId = unwrapData(
-          await createEvent({ championshipId: selectedChampionship.id, ...data }),
-          'Failed to add the event',
-        );
+        eventId = unwrapData(created, 'Failed to add the event');
         hideEventForm();
         setSelectedEventId(eventId);
       } catch (error) {
@@ -176,7 +213,8 @@ export function useChampionshipScreenCommands({
     [
       addNotification,
       selectedChampionship,
-      createEvent,
+      loadChampionshipDetail,
+      notifyError,
       hideEventForm,
       setSelectedEventId,
       loadParticipants,
@@ -184,30 +222,45 @@ export function useChampionshipScreenCommands({
     ],
   );
 
+  /** Reads the selected championship again after an event command, if one is selected. */
+  const refreshCurrentChampionship = useCallback(
+    async (failure: string) => {
+      if (!selectedChampionship) return;
+      const { id } = selectedChampionship;
+      await refreshAfterCommand(() => loadChampionshipDetail(id), failure, notifyError);
+    },
+    [selectedChampionship, loadChampionshipDetail, notifyError],
+  );
+
   const submitEventEdit = useCallback(
     async (data: EventFields) => {
       if (!editEventTarget) return;
       try {
-        unwrap(await updateEvent({ id: editEventTarget.id, ...data }), 'Failed to update the event');
+        unwrap(
+          await championshipService.updateEvent({ id: editEventTarget.id, ...data }),
+          'Failed to update the event',
+        );
+        await refreshCurrentChampionship('The event was updated, but refreshing the championship failed');
         closeEventForm();
       } catch (error) {
         addNotification('error', failureMessage(error, 'Failed to update the event'));
       }
     },
-    [addNotification, editEventTarget, updateEvent, closeEventForm],
+    [addNotification, editEventTarget, refreshCurrentChampionship, closeEventForm],
   );
 
   const confirmAndDeleteEvent = useCallback(
     async (eventId: string) => {
       if (!(await useConfirmDialogStore.getState().openConfirm('Delete this event?'))) return;
       try {
-        unwrap(await deleteEvent(eventId), 'Failed to delete the event');
+        unwrap(await championshipService.deleteEvent({ id: eventId }), 'Failed to delete the event');
+        await refreshCurrentChampionship('The event was deleted, but refreshing the championship failed');
         if (selectedEventId === eventId) setSelectedEventId(null);
       } catch (error) {
         addNotification('error', failureMessage(error, 'Failed to delete the event'));
       }
     },
-    [addNotification, deleteEvent, selectedEventId, setSelectedEventId],
+    [addNotification, refreshCurrentChampionship, selectedEventId, setSelectedEventId],
   );
 
   /** Resolves the saved participants, or null when nothing was saved. */
