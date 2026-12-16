@@ -1,23 +1,4 @@
-import type {
-  DirectorLaneSnapshotDto,
-  FinalOperationRunDto,
-  FinalRecoveryCaseDto,
-  FinalRecoveryIncidentTypeDto,
-  FinalRecoveryProcedureProfileDto,
-} from '@/shared/ipc/contracts';
-
-/** A 25m Final malfunction claim is tracked for exactly one finalist and Lane. */
-export function requiresSingleLane(
-  profile: FinalRecoveryProcedureProfileDto,
-  incidentType: FinalRecoveryIncidentTypeDto,
-): boolean {
-  return incidentType === 'MALFUNCTION' && (profile === 'PISTOL_25M_RAPID_FIRE' || profile === 'PISTOL_25M_WOMEN');
-}
-
-/** A Mixed Team Final counts the malfunction allowance per team, every other Final per athlete. */
-export function allowanceSubjectKind(profile: FinalRecoveryProcedureProfileDto): 'TEAM' | 'ATHLETE' {
-  return profile === 'RIFLE_PISTOL_10M_50M_MIXED_TEAM' ? 'TEAM' : 'ATHLETE';
-}
+import type { DirectorLaneSnapshotDto, FinalOperationRunDto, FinalRecoveryCaseDto } from '@/shared/ipc/contracts';
 
 /**
  * What the profile and phase defaults depend on: the firing purpose of the current Final step and the shot capacity of

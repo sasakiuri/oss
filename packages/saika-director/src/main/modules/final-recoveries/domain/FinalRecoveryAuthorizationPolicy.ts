@@ -4,7 +4,8 @@ import {
   type FinalRecoveryEntry,
   type FinalRecoveryRemedy,
 } from './FinalRecoveryCase';
-import { finalRecoveryDecisions, is25mFinalProfile, isP25FinalEstReplacement } from './FinalRecoveryDecisions';
+import { allowanceSubjectKind, is25mFinalProfile } from '@/shared/finalRecoveryProfiles';
+import { finalRecoveryDecisions, isP25FinalEstReplacement } from './FinalRecoveryDecisions';
 
 export interface FinalRecoveryAllowanceSubject {
   readonly kind: 'ATHLETE' | 'TEAM';
@@ -62,7 +63,7 @@ export class IssfFinalRecoveryAuthorizationPolicy implements IFinalRecoveryAutho
       throw new Error('Recovery firing is already authorized for this malfunction; use the existing authorization');
     }
     const subject = recovery.allowanceSubject;
-    const expectedKind = recovery.procedureProfile === 'RIFLE_PISTOL_10M_50M_MIXED_TEAM' ? 'TEAM' : 'ATHLETE';
+    const expectedKind = allowanceSubjectKind(recovery.procedureProfile);
     if (!subject || subject.kind !== expectedKind) {
       throw new Error(
         `A confirmed ${expectedKind.toLowerCase()} identity is required before authorizing malfunction recovery`,

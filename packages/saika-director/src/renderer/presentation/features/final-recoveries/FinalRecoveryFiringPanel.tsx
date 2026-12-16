@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { is25mFinalProfile } from '@/shared/finalRecoveryProfiles';
 import type { FinalRecoveryCaseDto } from '@/shared/ipc/contracts';
 import { Button } from '../shared/common/Button';
 import { useFinalRecoveryFiring } from './useFinalRecoveryFiring';
@@ -10,8 +11,7 @@ export function FinalRecoveryFiringPanel({ value, disabled }: { value: FinalReco
   const [ready, setReady] = useState(false);
   const [reason, setReason] = useState('');
   const authorization = value.entries.filter((entry) => entry.type === 'REMEDY_AUTHORIZED').at(-1);
-  const supported =
-    ['PISTOL_25M_RAPID_FIRE', 'PISTOL_25M_WOMEN'].includes(value.procedureProfile) && value.phase === 'MATCH_SERIES';
+  const supported = is25mFinalProfile(value.procedureProfile) && value.phase === 'MATCH_SERIES';
   if (!supported) return null;
   const locked = busy || disabled;
   const existing = runs.find((run) => run.intent.authorizationId === authorization?.id && run.intent.laneId === laneId);

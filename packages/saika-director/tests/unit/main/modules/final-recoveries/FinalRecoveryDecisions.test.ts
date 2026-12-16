@@ -4,7 +4,6 @@ import {
   finalRecoveryDecisions,
   finalRecoveryFiringRemedy,
   FinalRecoveryEntry,
-  is25mFinalProfile,
   isP25FinalEstReplacement,
 } from '@/main/modules/final-recoveries';
 
@@ -37,10 +36,7 @@ describe('Final recovery decisions', () => {
     });
   });
 
-  it('names the 25m Final profiles, their firing remedy and the P25 EST replacement', () => {
-    expect(is25mFinalProfile('PISTOL_25M_RAPID_FIRE')).toBe(true);
-    expect(is25mFinalProfile('PISTOL_25M_WOMEN')).toBe(true);
-    expect(is25mFinalProfile('GENERAL')).toBe(false);
+  it('names the firing remedy of the 25m Final profiles and the P25 EST replacement', () => {
     expect(finalRecoveryFiringRemedy('PISTOL_25M_RAPID_FIRE')).toBe('REPEAT_SERIES');
     expect(finalRecoveryFiringRemedy('PISTOL_25M_WOMEN')).toBe('COMPLETE_SERIES');
     expect(isP25FinalEstReplacement({ incidentType: 'EST_FAILURE', procedureProfile: 'PISTOL_25M_WOMEN' })).toBe(true);

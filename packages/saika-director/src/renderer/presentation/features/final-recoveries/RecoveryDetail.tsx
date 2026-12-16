@@ -12,7 +12,9 @@ import type { FinalRecoveryCommands } from './finalRecoveryCommands';
 import { FinalRecoveryFiringPanel } from './FinalRecoveryFiringPanel';
 import { finalRecoveryEntryTypes } from '@/shared/finalRecoveryLifecycle';
 
-import { allowanceSubjectKind, formatLimits } from './finalRecoveryRules';
+import { allowanceSubjectKind } from '@/shared/finalRecoveryProfiles';
+
+import { formatLimits } from './finalRecoveryRules';
 
 /** The facts, guidance and history of one case, its recovery firing and the action form. It owns the action draft. */
 export function RecoveryDetail({
