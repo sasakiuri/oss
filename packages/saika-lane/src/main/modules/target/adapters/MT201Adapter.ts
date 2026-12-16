@@ -84,7 +84,7 @@ export class MT201Adapter implements ITargetAdapter {
 
       // For Score validation errors, preserve the message and wrap
       if (error instanceof Error && error.message.includes('Score value')) {
-        throw DomainError.wrap(error, 'DATA_CONVERSION_ERROR', 'Data conversion failed');
+        throw DomainError.wrap(error, 'DATA_CONVERSION_ERROR');
       }
 
       // Wrap other errors in DATA_CONVERSION_ERROR
