@@ -88,6 +88,13 @@ describe('LaneCommandProcessor', () => {
     expect(publications).toEqual([]);
   });
 
+  it('ignores malformed JSON of an unknown action without acknowledging it', async () => {
+    const { processor, publications, execute, request } = setup();
+    await processor.handle({ ...request, action: 'unknown', payload: Buffer.from('{invalid') });
+    expect(execute).not.toHaveBeenCalled();
+    expect(publications).toEqual([]);
+  });
+
   it.each([null, true, 5, 'text', [], { commandId: 42 }])(
     'rejects invalid payload %j without throwing',
     async (payload) => {

@@ -5,6 +5,7 @@ import { mqttTopicFilters, mqttTopics, parseMqttTopic, type ParsedMqttTopicOf } 
 import type { z } from 'zod';
 
 import { GetCompetitionStateToken, GetSessionScoreToken, GetShotHistoryToken } from '@/main/composition/tokens';
+import { decodeMqttPayload } from '@/main/modules/mqtt/application/decodeMqttPayload';
 import { TopicSubscription } from '@/main/modules/mqtt/application/TopicSubscription';
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import {
@@ -71,10 +72,8 @@ export class RpcRequestHandler {
     const logger = getLogger();
     const responseTopic = mqttTopics.laneQueryResponse(parsed.competitionId, parsed.laneId, parsed.requestId);
 
-    let rawData: unknown;
-    try {
-      rawData = JSON.parse(payload.toString());
-    } catch {
+    const decoded = decodeMqttPayload(payload, RpcRequestSchema);
+    if (decoded.status === 'invalid-json') {
       await this.publishError(
         responseTopic,
         parsed.requestId,
@@ -84,14 +83,12 @@ export class RpcRequestHandler {
       );
       return;
     }
-
-    const parseResult = RpcRequestSchema.safeParse(rawData);
-    if (!parseResult.success) {
-      await this.publishError(responseTopic, parsed.requestId, 'INVALID_REQUEST', parseResult.error.message, 'unknown');
+    if (decoded.status === 'invalid-payload') {
+      await this.publishError(responseTopic, parsed.requestId, 'INVALID_REQUEST', decoded.error.message, 'unknown');
       return;
     }
 
-    const request = parseResult.data;
+    const request = decoded.data;
 
     try {
       let result: unknown;
