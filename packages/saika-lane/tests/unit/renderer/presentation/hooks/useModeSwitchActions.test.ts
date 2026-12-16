@@ -15,20 +15,18 @@ const mockStartNextSeries = vi.fn().mockResolvedValue(undefined);
 const mockAdvanceStage = vi.fn().mockResolvedValue(undefined);
 const mockEndStage = vi.fn().mockResolvedValue(undefined);
 
-vi.mock('@/renderer/presentation/hooks/useSession', () => ({
-  useSession: () => ({
-    switchMode: mockSwitchMode,
-    currentSessionId: 'session-1',
-  }),
+// The service mocks record only the mode or the competition ID the actions pass.
+vi.mock('@/renderer/services/sessionService', () => ({
+  sessionService: { switchMode: ({ mode }: { mode: string }) => mockSwitchMode(mode) },
 }));
 
-vi.mock('@/renderer/presentation/hooks/useCompetition', () => ({
-  useCompetition: () => ({
-    startStage: mockStartStage,
-    startNextSeries: mockStartNextSeries,
-    advanceStage: mockAdvanceStage,
-    endStage: mockEndStage,
-  }),
+vi.mock('@/renderer/services/competitionService', () => ({
+  competitionService: {
+    startStage: ({ competitionId }: { competitionId: string }) => mockStartStage(competitionId),
+    startNextSeries: ({ competitionId }: { competitionId: string }) => mockStartNextSeries(competitionId),
+    advanceStage: ({ competitionId }: { competitionId: string }) => mockAdvanceStage(competitionId),
+    endStage: ({ competitionId }: { competitionId: string }) => mockEndStage(competitionId),
+  },
 }));
 
 function setCompetitionState(overrides: Partial<{ competitionId: string | null; phase: string; scored: boolean }>) {
@@ -48,6 +46,7 @@ describe('useModeSwitchActions (3-button model)', () => {
     vi.clearAllMocks();
     useCompetitionStore.getState().resetCompetition();
     useSessionStore.getState().resetSession();
+    useSessionStore.getState().setSessionId('session-1');
   });
 
   describe('handlePreparationClick', () => {

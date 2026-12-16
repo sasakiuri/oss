@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: MIT
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { switchSessionMode } from '@/renderer/presentation/stores/sessionModeSwitch';
+import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
+import { ServiceError } from '@/renderer/services/createServiceMethod';
+import { sessionService } from '@/renderer/services/sessionService';
+import type { ShotDto } from '@/shared/ipc/contracts';
+
+vi.mock('@/renderer/services/sessionService', () => ({
+  sessionService: {
+    switchMode: vi.fn(),
+  },
+}));
+
+const mockSwitchMode = vi.mocked(sessionService.switchMode);
+
+describe('switchSessionMode', () => {
+  beforeEach(() => {
+    useSessionStore.getState().resetSession();
+    vi.clearAllMocks();
+  });
+
+  it.each(['SIGHTING', 'MATCH'] as const)('starts an empty %s series without discarding history', async (mode) => {
+    const shot: ShotDto = {
+      id: 'shot-1',
+      shotNumber: 1,
+      x: 0,
+      y: 0,
+      score: 100,
+      innerTen: false,
+      timestamp: '2026-10-29T00:00:00Z',
+      mode: 'SIGHTING',
+      isRecorded: false,
+    };
+    useSessionStore.getState().setSessionId('session-1');
+    useSessionStore.getState().addShot(shot);
+    mockSwitchMode.mockImplementationOnce(async () => {
+      useSessionStore.getState().addShot({ ...shot, id: 'shot-2', shotNumber: 2, mode });
+    });
+    await switchSessionMode(mode);
+    expect(useSessionStore.getState().currentSeriesStartIndex).toBe(1);
+    expect(useSessionStore.getState().shots).toHaveLength(2);
+    expect(useSessionStore.getState().mode).toBe(mode);
+  });
+
+  it('keeps the current series boundary when switching fails', async () => {
+    useSessionStore.getState().setSessionId('session-1');
+    useSessionStore.getState().setCurrentSeriesStartIndex(2);
+    mockSwitchMode.mockRejectedValueOnce(new Error('Failed'));
+    await expect(switchSessionMode('MATCH')).rejects.toThrow('Failed');
+    expect(useSessionStore.getState().currentSeriesStartIndex).toBe(2);
+  });
+
+  describe('with a started session', () => {
+    beforeEach(() => {
+      useSessionStore.getState().setSessionId('session-123');
+      useSessionStore.getState().setDiscipline('AIR_RIFLE_10M');
+    });
+
+    it('succeeds in switching mode', async () => {
+      mockSwitchMode.mockResolvedValue(undefined);
+
+      await switchSessionMode('MATCH');
+
+      expect(mockSwitchMode).toHaveBeenCalledWith({
+        sessionId: 'session-123',
+        mode: 'MATCH',
+      });
+      expect(useSessionStore.getState().mode).toBe('MATCH');
+    });
+
+    it('throws an error when session has not been started', async () => {
+      useSessionStore.getState().resetSession();
+
+      await expect(switchSessionMode('MATCH')).rejects.toThrow('Session has not been started');
+      expect(mockSwitchMode).not.toHaveBeenCalled();
+    });
+
+    it('rejects with the service error and leaves the mode', async () => {
+      mockSwitchMode.mockRejectedValue(new ServiceError('Failed to switch mode', 'SWITCH_MODE_FAILED'));
+
+      await expect(switchSessionMode('MATCH')).rejects.toThrow('Failed to switch mode');
+      expect(useSessionStore.getState().mode).toBe('SIGHTING');
+    });
+
+    it('can switch again after a failure', async () => {
+      mockSwitchMode.mockRejectedValueOnce(new Error('Temporary error')).mockResolvedValueOnce(undefined);
+
+      await expect(switchSessionMode('MATCH')).rejects.toThrow('Temporary error');
+      await switchSessionMode('MATCH');
+
+      expect(useSessionStore.getState().mode).toBe('MATCH');
+    });
+  });
+});
