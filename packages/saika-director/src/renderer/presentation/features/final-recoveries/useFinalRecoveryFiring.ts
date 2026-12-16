@@ -16,9 +16,8 @@ export function useFinalRecoveryFiring(caseId: string) {
   const [error, setError] = useState<string | null>(null);
   const records = useScopedQuery(caseId, {
     fetch: async () => unwrap(await finalRecoveryFiringService.list({ caseId })),
-    setError: (message) => {
-      if (message !== null) setError(message);
-    },
+    setError,
+    clearsError: 'never',
   });
 
   const execute = async (operation: () => Promise<{ success: boolean; error?: IpcErrorDto }>) => {

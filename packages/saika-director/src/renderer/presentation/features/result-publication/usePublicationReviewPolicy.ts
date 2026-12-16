@@ -1,8 +1,9 @@
 import { useState } from 'react';
 
+import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
 import { useScopedQuery } from '@/renderer/presentation/hooks/useScopedQuery';
 import { publicationReviewPolicyService } from '@/renderer/services';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
+import { unwrap } from '@/renderer/services/serviceError';
 import type {
   PublicationReviewPolicyStatus,
   ResultPublicationReviewSettingsDto,
@@ -19,8 +20,7 @@ export function usePublicationReviewPolicy(eventId: string, resultScope: ResultS
   const [settings, setSettings] = useState<ResultPublicationReviewSettingsDto | null>(null);
   const [profileFile, setProfileFile] = useState('');
   const [reason, setReason] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const { busy: saving, error, setError, run } = useAsyncAction();
   const [reloadCount, setReloadCount] = useState(0);
   /** Replaces the draft with the stored policy's. */
   const takeDraft = (policy: PublicationReviewPolicyStatus) => {
@@ -40,9 +40,7 @@ export function usePublicationReviewPolicy(eventId: string, resultScope: ResultS
   /** Saves the draft with the responsible `officialName`. */
   async function save(officialName: string) {
     if (!status || !settings) return;
-    setSaving(true);
-    setError(null);
-    try {
+    await run(async () => {
       const response = await publicationReviewPolicyService.save({
         eventId,
         resultScope,
@@ -58,11 +56,7 @@ export function usePublicationReviewPolicy(eventId: string, resultScope: ResultS
       takeDraft(saved);
       setReason('');
       await onChanged();
-    } catch (caught) {
-      setError(errorMessage(caught, 'Failed to save event review settings'));
-    } finally {
-      setSaving(false);
-    }
+    }, 'Failed to save event review settings');
   }
 
   return {

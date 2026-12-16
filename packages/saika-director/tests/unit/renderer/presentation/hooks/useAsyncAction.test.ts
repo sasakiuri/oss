@@ -68,4 +68,29 @@ describe('useAsyncAction', () => {
     rerender();
     expect(result.current.run).toBe(first);
   });
+
+  it('runs one action at a time when exclusive and shows its fixed failure text', async () => {
+    const { result } = renderHook(() => useAsyncAction({ exclusive: true, failure: 'The desk is unavailable.' }));
+    let finish!: () => void;
+    let first: Promise<boolean>;
+    act(() => {
+      first = result.current.run(() => new Promise<void>((resolve) => (finish = resolve)));
+    });
+    let second: boolean | undefined;
+    await act(async () => {
+      second = await result.current.run(async () => {
+        throw new Error('not run');
+      });
+    });
+    expect(second).toBe(false);
+    expect(result.current.error).toBeNull();
+    await act(async () => {
+      finish();
+      await first;
+    });
+    await act(async () => {
+      await result.current.run(() => Promise.reject('offline'));
+    });
+    expect(result.current.error).toBe('The desk is unavailable.');
+  });
 });
