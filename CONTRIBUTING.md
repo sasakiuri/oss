@@ -360,7 +360,10 @@ Common additions touch a fixed set of places:
   `TargetDeviceConnection.test.ts`, `TargetProtocolRegistry.test.ts` and
   `target.module.test.ts` (under `tests/unit/modules/`) list every device id and alias
   with the profile acceptance, protocol and adapter it gets. Existing device identifiers
-  and aliases are saved in settings and never change.
+  and aliases are saved in settings and never change. The Connection tab offers the
+  manufacturers of devices with an adapter (`CONNECTABLE_MANUFACTURERS`) under their
+  `TARGET_MANUFACTURER_LABELS` name, and `isConnectableProfile` decides whether a
+  saved profile can connect; a new manufacturer needs only its label.
 
 Run `npx turbo depcruise` to check dependency direction. Update the relevant
 manuals in `saika-docs` when behavior or screen labels change.

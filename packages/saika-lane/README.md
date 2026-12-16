@@ -64,7 +64,9 @@ See the [architecture guide](../../ARCHITECTURE.md) for composition, serial data
 flow, message validation and persistence requirements.
 
 Unit tests run in two Vitest projects: `renderer` (jsdom) for
-`tests/unit/renderer/` and `main` (Node.js) for everything else.
+`tests/unit/renderer/` and `main` (Node.js) for everything else. The Playwright
+E2E specs in `e2e/` launch the unpackaged build and record shots without a target
+through `window.electronAPI.shotInjection`, which installers do not expose.
 
 ## Data Storage
 
