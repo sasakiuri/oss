@@ -7,10 +7,10 @@ import type {
   MixedTeamFinalResultRecord,
 } from '@/main/modules/team-results';
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
-import { resultKindOf } from '@/shared/competitionTypes';
 import type { LaneScorePayload } from '@sasakiuri/saika-protocol/LaneScore';
 
-import { expectedScoreMode, flattenShots, sumShots } from './laneScoreSnapshot';
+import { finalPlacings, finalWinnerRefusal } from '../../domain/FinalPlacings';
+import { expectedScoreMode, flattenShots, laneSnapshotFor, sumShots } from './laneScoreSnapshot';
 import {
   failure,
   type PublishMqttResultLane,
@@ -45,10 +45,6 @@ export class PublishMqttMixedTeamFinalResultsHandler {
       return failure(`Event uses ${definition.id}, but competition uses ${command.competitionTypeId}`);
     }
 
-    const kind = resultKindOf(definition);
-    if (kind.scope !== 'FINAL' || kind.unit !== 'MIXED_TEAM') {
-      return failure(`${definition.id} is not a Mixed Team Final`);
-    }
     const expectedTeamCount = (definition.config.maxParticipants ?? 0) / 2;
     if (!Number.isInteger(expectedTeamCount) || expectedTeamCount < 2) {
       return failure(`${definition.id} does not define a valid Mixed Team Final field`);
@@ -70,25 +66,19 @@ export class PublishMqttMixedTeamFinalResultsHandler {
     }
     const assignmentByParticipant = new Map(assignments.map((assignment) => [assignment.participantId, assignment]));
 
-    const decisions = this.finalControl.findByCompetition(command.competitionId).filter(isEffectiveElimination);
-    const decisionByRank = new Map(decisions.map((decision) => [decision.rank, decision]));
-    for (let rank = expectedTeamCount; rank >= 2; rank -= 1) {
-      const decision = decisionByRank.get(rank);
-      if (!decision) return failure(`Mixed Team Final rank ${rank} has no completed checkpoint command`);
-      if (decision.eventId && decision.eventId !== command.eventId) {
-        return failure(`Mixed Team Final rank ${rank} checkpoint is linked to another event`);
-      }
-      if (decision.competitionTypeId !== command.competitionTypeId) {
-        return failure(`Mixed Team Final rank ${rank} checkpoint uses another competition type`);
-      }
-    }
-    if (decisionByRank.size !== expectedTeamCount - 1) {
-      return failure('Mixed Team Final checkpoint history contains duplicate or unexpected ranks');
-    }
-    const decisionByTeamId = new Map(decisions.map((decision) => [decision.selectedTeamId, decision]));
-    if (decisionByTeamId.size !== expectedTeamCount - 1) {
-      return failure('Mixed Team Final checkpoint history does not identify each placed team exactly once');
-    }
+    const decisionByTeamId = finalPlacings(
+      this.finalControl.findByCompetition(command.competitionId).filter(isEffectiveElimination),
+      expectedTeamCount,
+      command.eventId,
+      {
+        label: 'Mixed Team Final',
+        placedSubjects: 'placed team',
+        subjectOf: (decision) => decision.selectedTeamId,
+        competitionTypeId: command.competitionTypeId,
+        onlyFieldRanks: true,
+      },
+    );
+    if (typeof decisionByTeamId === 'string') return failure(decisionByTeamId);
 
     const expectedAcc = expectedScoreMode(definition);
     const stage1ShotCount = definition.resultFormat.stage1Shots ?? 0;
@@ -115,10 +105,11 @@ export class PublishMqttMixedTeamFinalResultsHandler {
     if (membersByTeamId.size !== expectedTeamCount) {
       return failure(`Mixed Team Final requires ${expectedTeamCount} distinct teams; found ${membersByTeamId.size}`);
     }
-    const remainingTeamIds = [...membersByTeamId.keys()].filter((teamId) => !decisionByTeamId.has(teamId));
-    if (remainingTeamIds.length !== 1) {
-      return failure(`Mixed Team Final history must leave one winner; found ${remainingTeamIds.length}`);
-    }
+    const winnerRefusal = finalWinnerRefusal(
+      'Mixed Team Final',
+      [...membersByTeamId.keys()].filter((teamId) => !decisionByTeamId.has(teamId)).length,
+    );
+    if (winnerRefusal) return failure(winnerRefusal);
 
     const now = new Date().toISOString();
     const results: MixedTeamFinalResultRecord[] = [];
@@ -188,8 +179,7 @@ function prepareMember(
     { firingPointNumber: number; participantId: string; playerName: string; familyName: string; affiliation: string }
   >,
 ): PreparedMember | string {
-  const athlete = lane.assignment?.competitionId === competitionId ? lane.assignment.athlete : null;
-  const score = lane.score?.competitionId === competitionId ? lane.score : null;
+  const { athlete, score } = laneSnapshotFor(lane, competitionId);
   if (!athlete) return `Lane ${lane.laneId} has no tournament athlete assigned`;
   if (!score) return `Lane ${lane.laneId} has no final score snapshot`;
   if (!athlete.teamId || !athlete.teamName) return `Lane ${lane.laneId} athlete has no official Mixed Team identity`;

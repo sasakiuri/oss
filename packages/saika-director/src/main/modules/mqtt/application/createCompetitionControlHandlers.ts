@@ -1,15 +1,9 @@
 // SPDX-License-Identifier: MIT
 import { GetEventByIdToken } from '@/main/modules/championship';
-import {
-  PublishMqttFinalResultsToken,
-  PublishMqttMixedTeamFinalResultsToken,
-  PublishMqttResultsToken,
-  type PublishResultsResponse,
-} from '@/main/modules/results';
+import { FileCompetitionResultsToken, type PublishResultsResponse } from '@/main/modules/results';
 import { assertParticipantEligible } from '@/main/shared-infra/operations/ParticipantEligibility';
 import type { mqttContract } from '@/shared/ipc/contracts';
 import type { CompetitionDefinitionPreconditions } from './CompetitionDefinitionPreconditions';
-import { roundTypeOf } from './CompetitionStateRegistry';
 import type { DirectorMqttService } from './DirectorMqttService';
 import type { CompetitionResultLane } from './DirectorMqttTypes';
 
@@ -20,7 +14,6 @@ import type { RuntimeOperationGate } from '@/main/shared-infra/operations/Runtim
 import type { ICompetitionStartReadiness } from '@/main/shared-infra/operations/CompetitionStartReadiness';
 import type { IParticipantEligibilityReader } from '@/main/shared-infra/operations/ParticipantEligibility';
 import type { InferHandlers } from '@sasakiuri/saika-ipc';
-import type { CompetitionStatePayload } from '@sasakiuri/saika-protocol/CompetitionState';
 import { getLaneCompetitionMetadata, getNextSeriesTimer } from './CompetitionSeriesNavigation';
 
 interface Dependencies {
@@ -208,7 +201,7 @@ export function createCompetitionControlHandlers({
         const beforeCleanup = resultContext
           ? async (lanes: CompetitionResultLane[]) => {
               try {
-                resultPublication = await commandBus.execute(resultPublicationToken(competition), {
+                resultPublication = await commandBus.execute(FileCompetitionResultsToken, {
                   competitionId: input.competitionId,
                   competitionTypeId: competition.competitionTypeId,
                   eventId: resultContext.eventId,
@@ -239,12 +232,4 @@ export function createCompetitionControlHandlers({
       },
     }),
   };
-}
-
-/** Final and Mixed Team Final results have their own publication commands; other rounds share one. */
-function resultPublicationToken(competition: CompetitionStatePayload) {
-  if (roundTypeOf(competition) !== 'Final') return PublishMqttResultsToken;
-  return competition.competitionUnit === 'MIXED_TEAM'
-    ? PublishMqttMixedTeamFinalResultsToken
-    : PublishMqttFinalResultsToken;
 }

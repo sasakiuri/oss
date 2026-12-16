@@ -6,11 +6,11 @@ import {
 } from '@/main/modules/championship';
 import { isEffectiveElimination, type IFinalControlRepository } from '@/main/modules/final-control';
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
-import { resultKindOf } from '@/shared/competitionTypes';
 import { FinalResult } from '../../domain/FinalResult';
 import { FinalResultId } from '../../domain/FinalResultId';
+import { finalPlacings, finalWinnerRefusal } from '../../domain/FinalPlacings';
 import type { IFinalResultRepository } from '../../domain/IFinalResultRepository';
-import { expectedScoreMode, flattenShots, sumShots } from './laneScoreSnapshot';
+import { expectedScoreMode, flattenShots, laneSnapshotFor, sumShots } from './laneScoreSnapshot';
 import { failure, type PublishMqttResultsCommand, type PublishResultsResponse } from './PublishMqttResults';
 
 /** Publishes immutable MQTT score snapshots using the independent Final-control placing ledger. */
@@ -28,7 +28,6 @@ export class PublishMqttFinalResultsHandler {
     if (definition.id !== command.competitionTypeId) {
       return failure(`Event uses ${definition.id}, but competition uses ${command.competitionTypeId}`);
     }
-    if (resultKindOf(definition).scope !== 'FINAL') return failure(`${definition.id} is not a Final`);
     const assignments = await this.queryBus.execute(GetFiringPointAssignmentsByRelayToken, {
       eventId: command.eventId,
       relayNumber: command.relayNumber,
@@ -40,30 +39,24 @@ export class PublishMqttFinalResultsHandler {
       );
     }
 
-    const decisions = this.finalControl.findByCompetition(command.competitionId).filter(isEffectiveElimination);
-    const participantCount = command.lanes.length;
-    const rankDecision = new Map(decisions.map((decision) => [decision.rank, decision]));
-    for (let rank = participantCount; rank >= 2; rank -= 1) {
-      const decision = rankDecision.get(rank);
-      if (!decision) return failure(`Final rank ${rank} has no completed checkpoint command`);
-      if (decision.eventId && decision.eventId !== command.eventId) {
-        return failure(`Final rank ${rank} checkpoint is linked to another event`);
-      }
-    }
-    const laneDecision = new Map(decisions.map((decision) => [decision.selectedLaneId, decision]));
-    if (laneDecision.size !== participantCount - 1) {
-      return failure('Final checkpoint history does not identify each eliminated Lane exactly once');
-    }
-
-    const remaining = command.lanes.filter((lane) => !laneDecision.has(lane.laneId));
-    if (remaining.length !== 1) return failure(`Final history must leave one winner; found ${remaining.length}`);
+    const laneDecision = finalPlacings(
+      this.finalControl.findByCompetition(command.competitionId).filter(isEffectiveElimination),
+      command.lanes.length,
+      command.eventId,
+      { label: 'Final', placedSubjects: 'eliminated Lane', subjectOf: (decision) => decision.selectedLaneId },
+    );
+    if (typeof laneDecision === 'string') return failure(laneDecision);
+    const winnerRefusal = finalWinnerRefusal(
+      'Final',
+      command.lanes.filter((lane) => !laneDecision.has(lane.laneId)).length,
+    );
+    if (winnerRefusal) return failure(winnerRefusal);
     const expectedAcc = expectedScoreMode(definition);
     const stage1Shots = definition.resultFormat.stage1Shots ?? 0;
     const prepared: FinalResult[] = [];
     const seenParticipants = new Set<string>();
     for (const lane of command.lanes) {
-      const athlete = lane.assignment?.competitionId === command.competitionId ? lane.assignment.athlete : null;
-      const score = lane.score?.competitionId === command.competitionId ? lane.score : null;
+      const { athlete, score } = laneSnapshotFor(lane, command.competitionId);
       if (!athlete) return failure(`Lane ${lane.laneId} has no tournament athlete assigned`);
       if (!score) return failure(`Lane ${lane.laneId} has no final score snapshot`);
       if (score.acc !== expectedAcc) return failure(`Lane ${lane.laneId} scoring mode does not match ${definition.id}`);

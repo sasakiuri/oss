@@ -37,11 +37,7 @@ export {
 
 // Module definition
 export { resultsModule } from './results.module';
-export {
-  PublishMqttFinalResultsToken,
-  PublishMqttMixedTeamFinalResultsToken,
-  PublishMqttResultsToken,
-} from './application/tokens';
+export { FileCompetitionResultsToken } from './application/tokens';
 export type {
   PublishMqttResultsCommand,
   PublishMqttResultLane,
