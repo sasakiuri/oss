@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { stackedMediumLabelClass } from '../common/formClasses';
 
 /** Labelled control of a case form. */
-export function Field({ label, children }: { label: string; children: ReactNode }) {
+export function CaseField({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className={stackedMediumLabelClass}>
       {label}
@@ -23,5 +23,5 @@ export function Detail({ label, value }: { label: string; value: string }) {
 }
 
 /** Full-width input of a case form. */
-export const inputClass =
+export const caseInputClass =
   'min-h-8 w-full rounded-[3px] border border-vscode-border bg-vscode-input px-2.5 py-1 text-[13px] text-vscode-text';

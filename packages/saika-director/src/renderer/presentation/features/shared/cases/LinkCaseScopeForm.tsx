@@ -5,7 +5,7 @@ import type { CaseScopePayload, LinkCaseScopePayload } from '@/shared/ipc/contra
 
 import { Button } from '../common/Button';
 
-import { inputClass } from './CaseFields';
+import { caseInputClass } from './CaseFields';
 
 /** Links a case to the competition or event of the current workspace. */
 export function LinkCaseScopeForm({
@@ -43,7 +43,7 @@ export function LinkCaseScopeForm({
           placeholder="Official name"
           value={linkedBy}
           onChange={(event) => setLinkedBy(event.target.value)}
-          className={`${inputClass} mt-2`}
+          className={`${caseInputClass} mt-2`}
         />
       </div>
       <Button type="submit" variant="secondary" size="sm" disabled={saving}>
