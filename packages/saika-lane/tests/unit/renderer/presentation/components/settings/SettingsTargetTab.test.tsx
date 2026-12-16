@@ -6,6 +6,7 @@ import { SettingsTargetTab } from '@/renderer/presentation/components/settings/S
 import { usePhaseEvents } from '@/renderer/presentation/hooks/usePhaseEvents';
 import { useCompetitionStore } from '@/renderer/presentation/stores/competitionStore';
 import { useDirectorMembershipStore } from '@/renderer/presentation/stores/directorMembershipStore';
+import { usePreferencesStore } from '@/renderer/presentation/stores/preferencesStore';
 import { settingsService } from '@/renderer/services/settingsService';
 
 import { emit } from '../../../../../helpers/mockElectronAPI';
@@ -162,7 +163,7 @@ describe('SettingsTargetTab', () => {
 
     beforeEach(() => {
       useCompetitionStore.getState().resetCompetition();
-      useCompetitionStore.getState().setSavedCompetitionTypeId('AR60');
+      usePreferencesStore.getState().applyUserPreferences({ competitionTypeId: 'AR60' });
       mockStartCompetition.mockImplementation(async ({ competitionTypeId }: { competitionTypeId: string }) => {
         emit('competitionStarted', {
           competitionId: 'comp-1',

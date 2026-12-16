@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { SidePanel } from '@/renderer/presentation/components/SidePanel';
 import { useShot } from '@/renderer/presentation/hooks/useShot';
 import { useCompetitionStore } from '@/renderer/presentation/stores/competitionStore';
+import { usePreferencesStore } from '@/renderer/presentation/stores/preferencesStore';
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 import type { ShotDto } from '@/shared/ipc/contracts';
 
@@ -41,7 +42,7 @@ describe('SidePanel', () => {
   beforeEach(() => {
     useCompetitionStore.getState().resetCompetition();
     useSessionStore.getState().resetSession();
-    useSessionStore.getState().setLaneNumber(1);
+    usePreferencesStore.getState().applyUserPreferences({ laneNumber: 1 });
   });
 
   describe('basic rendering', () => {
@@ -106,7 +107,7 @@ describe('SidePanel', () => {
 
   describe('lane number and mode display (P2/P3)', () => {
     it('lane number is updated', () => {
-      useSessionStore.getState().setLaneNumber(5);
+      usePreferencesStore.getState().applyUserPreferences({ laneNumber: 5 });
       render(<SidePanel />);
       expect(screen.getByText('5')).toBeInTheDocument();
     });

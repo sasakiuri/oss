@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SettingsModal } from '@/renderer/presentation/components/SettingsModal';
+import { usePreferencesStore } from '@/renderer/presentation/stores/preferencesStore';
 import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 import { useUpdateStore } from '@/renderer/presentation/stores/updateStore';
 import { settingsService } from '@/renderer/services/settingsService';
@@ -113,7 +114,7 @@ describe('SettingsModal', () => {
     vi.clearAllMocks();
     // Reset store
     useSessionStore.getState().resetSession();
-    useSessionStore.getState().setLaneNumber(1);
+    usePreferencesStore.getState().applyUserPreferences({ laneNumber: 1 });
     useUpdateStore.getState().reset();
   });
 
@@ -395,7 +396,7 @@ describe('SettingsModal', () => {
     });
 
     it('displays the current lane number as the input value', () => {
-      useSessionStore.getState().setLaneNumber(5);
+      usePreferencesStore.getState().applyUserPreferences({ laneNumber: 5 });
 
       render(<SettingsModal isOpen={true} onClose={mockOnClose} />);
 
@@ -463,7 +464,7 @@ describe('SettingsModal', () => {
       fireEvent.click(screen.getByText('Save'));
 
       await waitFor(() => {
-        expect(useSessionStore.getState().laneNumber).toBe(7);
+        expect(usePreferencesStore.getState().laneNumber).toBe(7);
       });
     });
 
@@ -532,7 +533,7 @@ describe('SettingsModal', () => {
         expect(screen.getByRole('alert')).toHaveTextContent('Save failed');
         expect(mockOnClose).not.toHaveBeenCalled();
         // Store should NOT be updated on failure
-        expect(useSessionStore.getState().laneNumber).toBe(1);
+        expect(usePreferencesStore.getState().laneNumber).toBe(1);
       });
     });
 
@@ -556,7 +557,7 @@ describe('SettingsModal', () => {
 
       await waitFor(() => {
         expect(mockOnClose).toHaveBeenCalledTimes(1);
-        expect(useSessionStore.getState().laneNumber).toBe(5);
+        expect(usePreferencesStore.getState().laneNumber).toBe(5);
       });
     });
   });
@@ -568,7 +569,7 @@ describe('SettingsModal', () => {
       expect(await screen.findByText('read failed')).toBeInTheDocument();
 
       act(() => {
-        useSessionStore.getState().setLaneNumber(5);
+        usePreferencesStore.getState().applyUserPreferences({ laneNumber: 5 });
       });
 
       expect(screen.queryByText('read failed')).not.toBeInTheDocument();
@@ -712,7 +713,7 @@ describe('SettingsModal', () => {
 
       // Simulate laneNumber change in store (triggers re-render)
       act(() => {
-        useSessionStore.getState().setLaneNumber(99);
+        usePreferencesStore.getState().applyUserPreferences({ laneNumber: 99 });
       });
       rerender(<SettingsModal isOpen={true} onClose={mockOnClose} />);
 
@@ -722,7 +723,7 @@ describe('SettingsModal', () => {
     });
 
     it('resets input value to store value when the modal is reopened', () => {
-      useSessionStore.getState().setLaneNumber(10);
+      usePreferencesStore.getState().applyUserPreferences({ laneNumber: 10 });
 
       const { rerender } = render(<SettingsModal isOpen={true} onClose={mockOnClose} />);
 
