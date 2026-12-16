@@ -1,4 +1,4 @@
-import { CaseListItem } from '../shared/cases/CaseListItem';
+import { CaseList } from '../shared/cases/CaseList';
 import { Button } from '../shared/common/Button';
 import { InlineError } from '../shared/common/InlineError';
 
@@ -28,24 +28,28 @@ export function AdjudicationCasesPanel({ eventId }: { eventId: string }) {
 
       <CreateAdjudicationCaseForm eventId={eventId} disabled={saving} onCreate={commands.create} />
 
-      <div className="grid gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
-        <div className="overflow-hidden rounded-[3px] border border-vscode-border">
-          {cases.length === 0 && !loading && <p className="p-3 text-xs text-vscode-text-muted">No case files.</p>}
-          {cases.map((value) => (
-            <CaseListItem key={value.id} selected={value.id === selectedCaseId} onSelect={() => selectCase(value.id)}>
-              <span className="block text-[13px] font-medium text-vscode-text">{value.subject}</span>
-              <span className="mt-0.5 block text-xs text-vscode-text-muted">
-                {value.category} · {value.rosterRequest && 'Local case history · '}
-                {value.status} · {value.links.length} links
-              </span>
-            </CaseListItem>
-          ))}
-        </div>
-
-        {selectedCase && (
-          <AdjudicationCaseDetail value={selectedCase} candidates={candidates} saving={saving} commands={commands} />
+      <CaseList
+        columnsClass="lg:grid-cols-[17rem_minmax(0,1fr)]"
+        cases={cases}
+        loading={loading}
+        emptyText="No case files."
+        selectedCaseId={selectedCaseId}
+        onSelect={selectCase}
+        renderItem={(value) => (
+          <>
+            <span className="block text-[13px] font-medium text-vscode-text">{value.subject}</span>
+            <span className="mt-0.5 block text-xs text-vscode-text-muted">
+              {value.category} · {value.rosterRequest && 'Local case history · '}
+              {value.status} · {value.links.length} links
+            </span>
+          </>
         )}
-      </div>
+        detail={
+          selectedCase && (
+            <AdjudicationCaseDetail value={selectedCase} candidates={candidates} saving={saving} commands={commands} />
+          )
+        }
+      />
     </div>
   );
 }
