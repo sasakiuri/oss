@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
+import { useScopedQuery } from '@/renderer/presentation/hooks/useScopedQuery';
 import { startListsService } from '@/renderer/services';
-import { errorMessage, unwrap, unwrapData } from '@/renderer/services/serviceError';
+import { unwrap, unwrapData } from '@/renderer/services/serviceError';
 import type {
   DistributeStartListPayload,
   StartListApprovalPayload,
@@ -34,26 +35,22 @@ export interface StartListCommands {
 
 type StartListCommandResponse = Awaited<ReturnType<typeof startListsService.createVersion>>;
 
-/** Owns the stored Start List versions of one event, the selected version and the version commands. */
+const noVersions: readonly StartListVersionDto[] = [];
+
+/**
+ * Owns the stored Start List versions of one event, the selected version and the version commands. The query and the
+ * commands report in one error; a query clears it when it starts.
+ */
 export function useStartListVersions(eventId: string) {
-  const [versions, setVersions] = useState<StartListVersionDto[]>([]);
   const [selectedId, setSelectedId] = useState('');
   const { busy, error, setError, run } = useAsyncAction();
-
-  const load = useCallback(async () => {
-    setError(null);
-    try {
-      const listed = unwrap(await startListsService.list({ eventId }));
-      setVersions(listed);
-      setSelectedId((current) => (listed.some((value) => value.id === current) ? current : (listed[0]?.id ?? '')));
-    } catch (caught) {
-      setError(errorMessage(caught));
-    }
-  }, [eventId, setError]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const { data, reload: load } = useScopedQuery(eventId, {
+    fetch: async () => unwrap(await startListsService.list({ eventId })),
+    setError,
+    onData: (listed) =>
+      setSelectedId((current) => (listed.some((value) => value.id === current) ? current : (listed[0]?.id ?? ''))),
+  });
+  const versions = data ?? noVersions;
 
   // A command selects the version it returns, then reloads the list.
   const mutate = (operation: () => Promise<StartListCommandResponse>) =>

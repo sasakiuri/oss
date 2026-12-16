@@ -63,8 +63,8 @@ export function entryLabel(entry: PostCompetitionEquipmentCheckDto['entries'][nu
 
 /** Replaces the changed checks in the list, newest selection first. */
 export function mergeChecks(
-  current: PostCompetitionEquipmentCheckDto[],
-  changed: PostCompetitionEquipmentCheckDto[],
+  current: readonly PostCompetitionEquipmentCheckDto[],
+  changed: readonly PostCompetitionEquipmentCheckDto[],
 ): PostCompetitionEquipmentCheckDto[] {
   const changedById = new Map(changed.map((check) => [check.id, check]));
   const unchanged = current.filter((check) => !changedById.has(check.id));
