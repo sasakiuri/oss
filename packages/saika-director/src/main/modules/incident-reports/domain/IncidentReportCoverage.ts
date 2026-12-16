@@ -1,5 +1,6 @@
 import type { ScoringDecision } from '@/main/modules/scoring-decisions';
 
+import type { IRangeIncidentReportRepository } from './IRangeIncidentReportRepository';
 import type { RangeIncidentReport } from './RangeIncidentReport';
 import { isRangeIncidentReportVoided, type RangeIncidentReportEntry } from './RangeIncidentReportEntry';
 
@@ -40,4 +41,17 @@ export function inspectIncidentReportCoverage(
       uncovered.push({ decision, coverageIssue: 'REPORT_VOIDED' });
   }
   return { requiredDecisions, uncovered };
+}
+
+/** Why a report cannot stand as the current Range Incident Report of a record of the event, or null when it can. */
+export function currentRangeIncidentReportIssue(
+  reports: Pick<IRangeIncidentReportRepository, 'findReportById' | 'findEntriesByReportIds'>,
+  reportId: string,
+  eventId: string,
+): 'NOT_IN_EVENT' | 'VOIDED' | null {
+  const report = reports.findReportById(reportId);
+  if (!report || report.eventId !== eventId) return 'NOT_IN_EVENT';
+  return isRangeIncidentReportVoided(reports.findEntriesByReportIds([report.id]).get(report.id) ?? [])
+    ? 'VOIDED'
+    : null;
 }

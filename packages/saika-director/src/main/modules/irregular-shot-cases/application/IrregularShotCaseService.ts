@@ -1,8 +1,8 @@
 import { isDeepStrictEqual } from 'node:util';
 import { GetEventByIdToken, type GetEventByIdResponse } from '@/main/modules/championship';
-import { isRangeIncidentReportVoided, type IRangeIncidentReportRepository } from '@/main/modules/incident-reports';
+import type { IRangeIncidentReportRepository } from '@/main/modules/incident-reports';
 import type { CompetitionShotObservation, ICompetitionShotJournal } from '@/main/modules/mqtt';
-import { getActiveScoringDecisions, type IScoringDecisionRepository } from '@/main/modules/scoring-decisions';
+import type { IScoringDecisionRepository } from '@/main/modules/scoring-decisions';
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
 import type {
@@ -15,6 +15,7 @@ import type {
 
 import type { IIrregularShotCaseRepository } from '../domain/IIrregularShotCaseRepository';
 import { IrregularShotPublicationBlocker } from './IrregularShotPublicationBlocker';
+import { activeScoringDecisionIds, irregularShotResolutionIssues } from './irregularShotResolution';
 import {
   IrregularShotCase,
   IrregularShotCaseEntry,
@@ -138,14 +139,17 @@ export class IrregularShotCaseService {
     if (!input.incidentReportId || !input.resolutionCode) {
       throw new Error('A resolution requires a resolution code and Range Incident Report');
     }
-    const report = this.incidentReports.findReportById(input.incidentReportId);
-    if (!report || report.eventId !== value.eventId) {
+    const decisionIds = [...new Set(input.scoringDecisionIds ?? [])];
+    const issues = irregularShotResolutionIssues(
+      { incidentReportId: input.incidentReportId, scoringDecisionIds: decisionIds },
+      value.eventId,
+      activeScoringDecisionIds(this.decisions, value.eventId, value.resultScope),
+      this.incidentReports,
+    );
+    if (issues.includes('REPORT_NOT_IN_EVENT')) {
       throw new Error('The linked Range Incident Report must belong to this event');
     }
-    const reportEntries = this.incidentReports.findEntriesByReportIds([report.id]).get(report.id) ?? [];
-    if (isRangeIncidentReportVoided(reportEntries))
-      throw new Error('A voided Range Incident Report cannot resolve a case');
-    const decisionIds = [...new Set(input.scoringDecisionIds ?? [])];
+    if (issues.includes('REPORT_VOIDED')) throw new Error('A voided Range Incident Report cannot resolve a case');
     for (const id of decisionIds) {
       const decision = this.decisions.findById(id);
       if (!decision || decision.eventId !== value.eventId || decision.resultScope !== value.resultScope) {
@@ -155,13 +159,7 @@ export class IrregularShotCaseService {
         throw new Error(`Scoring decision ${id} belongs to another competition`);
       }
     }
-    const activeIds = new Set(
-      getActiveScoringDecisions(this.decisions.findByEventId(value.eventId, value.resultScope)).map(
-        (decision) => decision.id,
-      ),
-    );
-    if (decisionIds.some((id) => !activeIds.has(id)))
-      throw new Error('A revoked scoring decision cannot resolve a case');
+    if (issues.includes('DECISION_REVOKED')) throw new Error('A revoked scoring decision cannot resolve a case');
   }
 
   private timeline(value: IrregularShotCase) {
