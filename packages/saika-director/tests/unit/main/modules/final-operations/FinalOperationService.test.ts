@@ -261,6 +261,39 @@ describe('FinalOperationService', () => {
     ).toThrow('cannot be skipped');
   });
 
+  it('starts a shoot-off only at the checkpoint awaiting confirmation on the main branch', () => {
+    const { service } = createService();
+    let run = service.create({
+      competitionId,
+      competitionTypeId: 'AR60_FINAL',
+      scheduledStartAt: '2026-09-02T03:00:00.000Z',
+      officialName: 'CRO A',
+    });
+    const start = (checkpointStepId: string) =>
+      service.startShootOff({
+        runId: run.id,
+        checkpointStepId,
+        eligibleLaneIds: [laneA, laneB],
+        reason: 'Lowest totals are tied.',
+        officialName: 'Jury A',
+      });
+    expect(() => start(run.currentStep!.step.id)).toThrow(
+      `Checkpoint ${run.currentStep!.step.id} is not ready for a shoot-off`,
+    );
+    while (run.currentStep?.step.effect.type !== 'CHECKPOINT') {
+      const confirmed = service.confirmStep({ runId: run.id, stepId: run.currentStep!.step.id, officialName: 'CRO A' });
+      run = service.recordExecution({
+        runId: run.id,
+        confirmationEntryId: confirmed.currentStep!.confirmationEntryId!,
+        status: 'DONE',
+        statement: 'Completed',
+        officialName: 'CRO A',
+      });
+    }
+    expect(() => start('another-step')).toThrow('Checkpoint another-step is not ready for a shoot-off');
+    expect(start(run.currentStep.step.id).currentBranch).toBe('SHOOT_OFF');
+  });
+
   it('runs a repeatable shoot-off branch at a checkpoint and closes it from observed shots', () => {
     const { service } = createService();
     let run = service.create({
