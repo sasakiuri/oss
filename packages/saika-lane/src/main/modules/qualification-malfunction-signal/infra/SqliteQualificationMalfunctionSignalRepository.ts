@@ -2,28 +2,18 @@
 
 import type Database from 'better-sqlite3';
 
-import type { ILaneSignalRepository } from '@/main/modules/lane-signal';
-
 import {
-  QualificationMalfunctionSignalState,
-  type QualificationMalfunctionSignalPhase,
-} from '../domain/QualificationMalfunctionSignalState';
+  fromLaneSignalContextColumns,
+  toLaneSignalContextColumns,
+  type ILaneSignalRepository,
+  type LaneSignalContextColumns,
+} from '@/main/modules/lane-signal';
 
-interface Row {
+import { QualificationMalfunctionSignalState } from '../domain/QualificationMalfunctionSignalState';
+
+interface Row extends LaneSignalContextColumns {
   signal_id: string;
   event_type: 'SIGNALLED' | 'CLEARED';
-  competition_id: string;
-  session_id: string;
-  participant_id: string;
-  participant_name: string;
-  start_number: string | null;
-  phase: QualificationMalfunctionSignalPhase;
-  stage_index: number;
-  series_index: number;
-  series_shot_limit: number | null;
-  recorded_shots: number;
-  timed_target_program_id: string | null;
-  exposure_index: number | null;
   message: string | null;
   signalled_at: string;
   occurred_at: string;
@@ -42,20 +32,7 @@ export class SqliteQualificationMalfunctionSignalRepository implements ILaneSign
     return QualificationMalfunctionSignalState.create({
       signalId: row.signal_id,
       status: row.event_type === 'SIGNALLED' ? 'ACTIVE' : 'CLEARED',
-      context: {
-        competitionId: row.competition_id,
-        sessionId: row.session_id,
-        participantId: row.participant_id,
-        participantName: row.participant_name,
-        startNumber: row.start_number,
-        phase: row.phase,
-        stageIndex: row.stage_index,
-        seriesIndex: row.series_index,
-        seriesShotLimit: row.series_shot_limit,
-        recordedShots: row.recorded_shots,
-        timedTargetProgramId: row.timed_target_program_id,
-        exposureIndex: row.exposure_index,
-      },
+      context: fromLaneSignalContextColumns(row),
       message: row.message,
       signalledAt: new Date(row.signalled_at),
       ...(row.event_type === 'CLEARED' ? { clearedAt: new Date(row.occurred_at), clearedBy: row.cleared_by } : {}),
@@ -77,7 +54,6 @@ export class SqliteQualificationMalfunctionSignalRepository implements ILaneSign
     occurredAt: Date,
     clearedBy: string | null,
   ): void {
-    const context = state.context;
     this.database
       .prepare(
         `INSERT INTO qualification_malfunction_signal_events (
@@ -86,29 +62,24 @@ export class SqliteQualificationMalfunctionSignalRepository implements ILaneSign
           stage_index, series_index, series_shot_limit, recorded_shots,
           timed_target_program_id, exposure_index, message, signalled_at,
           occurred_at, cleared_by, recorded_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (
+          @id, @signal_id, @event_type, @competition_id, @session_id,
+          @participant_id, @participant_name, @start_number, @phase,
+          @stage_index, @series_index, @series_shot_limit, @recorded_shots,
+          @timed_target_program_id, @exposure_index, @message, @signalled_at,
+          @occurred_at, @cleared_by, @recorded_at
+        )`,
       )
-      .run(
-        crypto.randomUUID(),
-        state.signalId,
-        eventType,
-        context.competitionId,
-        context.sessionId,
-        context.participantId,
-        context.participantName,
-        context.startNumber,
-        context.phase,
-        context.stageIndex,
-        context.seriesIndex,
-        context.seriesShotLimit,
-        context.recordedShots,
-        context.timedTargetProgramId,
-        context.exposureIndex,
-        state.message,
-        state.signalledAt.toISOString(),
-        occurredAt.toISOString(),
-        clearedBy,
-        new Date().toISOString(),
-      );
+      .run({
+        id: crypto.randomUUID(),
+        signal_id: state.signalId,
+        event_type: eventType,
+        ...toLaneSignalContextColumns(state.context),
+        message: state.message,
+        signalled_at: state.signalledAt.toISOString(),
+        occurred_at: occurredAt.toISOString(),
+        cleared_by: clearedBy,
+        recorded_at: new Date().toISOString(),
+      });
   }
 }

@@ -7,7 +7,6 @@ export {
   type EstComplaintIssue,
   type EstComplaintLastShotSnapshot,
   type EstComplaintSignalContext,
-  type EstComplaintSignalPhase,
   type EstComplaintSignalStatus,
 } from './domain/EstComplaintSignalState';
 export type { IEstComplaintSignalContextSource } from './domain/IEstComplaintSignalContextSource';

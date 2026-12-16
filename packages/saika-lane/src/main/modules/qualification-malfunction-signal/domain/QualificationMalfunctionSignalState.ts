@@ -1,23 +1,11 @@
 // SPDX-License-Identifier: MIT
-import { nonNegativeInteger, optionalText, requiredText, validTime } from '@/main/shared-infra/validation';
+import { copyLaneSignalContext, type LaneSignalContext } from '@/main/modules/lane-signal';
+import { optionalText, requiredText, validTime } from '@/main/shared-infra/validation';
 
 export type QualificationMalfunctionSignalStatus = 'ACTIVE' | 'CLEARED';
-export type QualificationMalfunctionSignalPhase = 'SIGHTING' | 'MATCH';
 
-export interface QualificationMalfunctionSignalContext {
-  readonly competitionId: string;
-  readonly sessionId: string;
-  readonly participantId: string;
-  readonly participantName: string;
-  readonly startNumber: string | null;
-  readonly phase: QualificationMalfunctionSignalPhase;
-  readonly stageIndex: number;
-  readonly seriesIndex: number;
-  readonly seriesShotLimit: number | null;
-  readonly recordedShots: number;
-  readonly timedTargetProgramId: string | null;
-  readonly exposureIndex: number | null;
-}
+/** The Lane state captured when the athlete signalled. */
+export type QualificationMalfunctionSignalContext = LaneSignalContext;
 
 export interface QualificationMalfunctionSignalStateProps {
   readonly signalId: string;
@@ -64,7 +52,7 @@ export class QualificationMalfunctionSignalState {
   }
 
   static create(props: QualificationMalfunctionSignalStateProps): QualificationMalfunctionSignalState {
-    const context = copyContext(props.context);
+    const context = copyLaneSignalContext(props.context);
     const signalledAt = validTime(props.signalledAt, 'signalledAt');
     const clearedAt = props.clearedAt ? validTime(props.clearedAt, 'clearedAt') : null;
     const clearedBy = optionalText(props.clearedBy);
@@ -97,49 +85,4 @@ export class QualificationMalfunctionSignalState {
     if (this.status !== 'ACTIVE') throw new Error('No active qualification malfunction signal to clear');
     return QualificationMalfunctionSignalState.create({ ...this, status: 'CLEARED', clearedBy, clearedAt });
   }
-}
-
-function copyContext(context: QualificationMalfunctionSignalContext): QualificationMalfunctionSignalContext {
-  const seriesShotLimit = optionalPositiveInteger(context.seriesShotLimit, 'seriesShotLimit');
-  const recordedShots = nonNegativeInteger(context.recordedShots, 'recordedShots');
-  if (seriesShotLimit !== null && recordedShots > seriesShotLimit) {
-    throw new Error('recordedShots cannot exceed seriesShotLimit');
-  }
-
-  const timedTargetProgramId = optionalText(context.timedTargetProgramId);
-  const exposureIndex = optionalNonNegativeInteger(context.exposureIndex, 'exposureIndex');
-  if (exposureIndex !== null && !timedTargetProgramId) {
-    throw new Error('An exposure index requires a timed-target program');
-  }
-
-  return Object.freeze({
-    competitionId: requiredText(context.competitionId, 'competitionId'),
-    sessionId: requiredText(context.sessionId, 'sessionId'),
-    participantId: requiredText(context.participantId, 'participantId'),
-    participantName: requiredText(context.participantName, 'participantName'),
-    startNumber: optionalText(context.startNumber),
-    phase: qualificationPhase(context.phase),
-    stageIndex: nonNegativeInteger(context.stageIndex, 'stageIndex'),
-    seriesIndex: nonNegativeInteger(context.seriesIndex, 'seriesIndex'),
-    seriesShotLimit,
-    recordedShots,
-    timedTargetProgramId,
-    exposureIndex,
-  });
-}
-
-function qualificationPhase(value: string): QualificationMalfunctionSignalPhase {
-  if (value !== 'SIGHTING' && value !== 'MATCH') throw new Error('phase must be SIGHTING or MATCH');
-  return value;
-}
-
-function optionalNonNegativeInteger(value: number | null | undefined, name: string): number | null {
-  if (value === null || value === undefined) return null;
-  return nonNegativeInteger(value, name);
-}
-
-function optionalPositiveInteger(value: number | null | undefined, name: string): number | null {
-  if (value === null || value === undefined) return null;
-  if (!Number.isInteger(value) || value <= 0) throw new Error(`${name} must be a positive integer`);
-  return value;
 }
