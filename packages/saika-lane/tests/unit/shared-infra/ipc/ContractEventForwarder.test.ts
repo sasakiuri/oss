@@ -30,6 +30,8 @@ import { ContractEventForwarder } from '@/main/shared-infra/ipc/ContractEventFor
 import type { ShotDto } from '@/shared/ipc/contracts';
 import { eventsContract } from '@/shared/ipc/contracts';
 
+import { laneEventForwarding } from '../../../helpers/laneEventForwarding';
+
 // ---------- Mocks ----------
 
 type HandlerMap = Map<string, ((event: unknown) => void)[]>;
@@ -305,7 +307,7 @@ describe('ContractEventForwarder', () => {
   beforeEach(() => {
     eventBus = createMockEventBus();
     mainWindow = createMockBrowserWindow();
-    forwarder = new ContractEventForwarder(eventBus, mainWindow);
+    forwarder = new ContractEventForwarder(eventBus, mainWindow, laneEventForwarding);
   });
 
   // ============================
@@ -641,7 +643,7 @@ describe('ContractEventForwarder', () => {
   describe('when mainWindow is destroyed', () => {
     it('does not send when isDestroyed() === true', () => {
       const destroyedWindow = createMockBrowserWindow(true);
-      const fwd = new ContractEventForwarder(eventBus, destroyedWindow);
+      const fwd = new ContractEventForwarder(eventBus, destroyedWindow, laneEventForwarding);
       fwd.start();
 
       const event = createSessionResetEvent();
@@ -657,7 +659,7 @@ describe('ContractEventForwarder', () => {
         webContents: { send: vi.fn() },
       } as unknown as BrowserWindow;
 
-      const fwd = new ContractEventForwarder(eventBus, dynamicWindow);
+      const fwd = new ContractEventForwarder(eventBus, dynamicWindow, laneEventForwarding);
       fwd.start();
 
       const handler = getFirstHandler(eventBus, 'SessionReset');

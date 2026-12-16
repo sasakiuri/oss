@@ -4,6 +4,7 @@ import type { InferHandlers } from '@sasakiuri/saika-ipc';
 import { defineModule } from '@/main/shared-infra/module/ModuleDefinition';
 import { competitionContract } from '@/shared/ipc/contracts';
 
+import { competitionEventForwarding } from './application/competitionEventForwarding';
 import {
   createPhaseChangedHandler,
   createTimedTargetSequenceChangedHandler,
@@ -174,5 +175,7 @@ export const competitionModule = defineModule({
     };
 
     ipcRouter.register(competitionContract, competitionHandlers);
+
+    return { eventForwarding: competitionEventForwarding };
   },
 });

@@ -11,6 +11,7 @@ import { createGetShotHistoryHandler } from './application/handlers/GetShotHisto
 import { createRecordShotHandler } from './application/handlers/RecordShotHandler';
 import { createResetSessionHandler } from './application/handlers/ResetSessionHandler';
 import { createSwitchModeHandler } from './application/handlers/SwitchModeHandler';
+import { sessionEventForwarding } from './application/sessionEventForwarding';
 import {
   GetSessionScoreToken,
   GetShotHistoryToken,
@@ -117,5 +118,7 @@ export const sessionModule = defineModule({
     };
 
     ipcRouter.register(sessionContract, sessionHandlers);
+
+    return { eventForwarding: sessionEventForwarding };
   },
 });

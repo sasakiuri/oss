@@ -21,6 +21,7 @@ import { StoredLaneAssignment } from '@/main/modules/lane-assignment/infra/Store
 import type { IMalfunctionFiringContextSource } from '@/main/modules/malfunction-firing';
 import { MalfunctionFiringService } from '@/main/modules/malfunction-firing/application/MalfunctionFiringService';
 import { SqliteMalfunctionFiringRepository } from '@/main/modules/malfunction-firing/infra/SqliteMalfunctionFiringRepository';
+import { mqttEventForwarding } from '@/main/modules/mqtt/application/mqttEventForwarding';
 import { mqttModule } from '@/main/modules/mqtt/mqtt.module';
 import {
   LaneQualificationMalfunctionContextSource,
@@ -432,6 +433,10 @@ describe('mqtt.module', () => {
     expect(() => {
       mqttModule.register(moduleDeps(createMockStartup()));
     }).not.toThrow();
+  });
+
+  it('forwards its broker, cue, safety state and membership events to the renderer', () => {
+    expect(mqttModule.register(moduleDeps(createMockStartup()))).toEqual({ eventForwarding: mqttEventForwarding });
   });
 
   it('should register IPC handlers via ipcRouter', () => {

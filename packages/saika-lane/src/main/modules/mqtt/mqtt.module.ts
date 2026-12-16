@@ -25,6 +25,7 @@ import { LaneCompetitionStatePublisher } from './application/LaneCompetitionStat
 import { LaneSafetyStatePublisher } from './application/LaneSafetyStatePublisher';
 import { LaneScorePublisher } from './application/LaneScorePublisher';
 import { MqttConnectionController } from './application/MqttConnectionController';
+import { mqttEventForwarding } from './application/mqttEventForwarding';
 import {
   QualificationMalfunctionSignalPublisher,
   toQualificationMalfunctionSignalPayload,
@@ -455,5 +456,7 @@ export const mqttModule = defineModule({
     };
 
     ipcRouter.register(mqttContract, handlers);
+
+    return { eventForwarding: mqttEventForwarding };
   },
 });

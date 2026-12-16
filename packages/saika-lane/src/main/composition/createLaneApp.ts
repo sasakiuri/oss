@@ -22,7 +22,9 @@ export function createLaneApp(mainWindow: BrowserWindow, paths: LaneApplicationP
   const { registry } = createLaneServices(mainWindow, paths);
   const { eventBus, ipcRouter, startup, timedTargetControl, settingsStore, usbManager, commandBus } = registry;
   const unbindCompetitionEvents = bindCompetitionEvents(eventBus, timedTargetControl);
-  new ModuleLoader().load(laneModules, registry);
+  const modules = new ModuleLoader().load(laneModules, registry);
+  // Modules release what they started before the application's own teardown below.
+  mainWindow.once('closed', () => modules.dispose());
   let rendererLoaded!: () => void;
   const rendererReady = new Promise<void>((resolve) => {
     rendererLoaded = resolve;
@@ -52,8 +54,8 @@ export function createLaneApp(mainWindow: BrowserWindow, paths: LaneApplicationP
   });
 
   const appUpdater = bindMainWindow(mainWindow, ipcRouter);
-  // 4. Forward domain events to renderer via contract-based channels
-  const eventForwarder = new ContractEventForwarder(eventBus, mainWindow);
+  // 4. Forward the modules' domain events to the renderer on their contract channels
+  const eventForwarder = new ContractEventForwarder(eventBus, mainWindow, modules.eventForwarding);
   eventForwarder.start();
   mainWindow.once('closed', () => {
     clearInterval(clockCheck);

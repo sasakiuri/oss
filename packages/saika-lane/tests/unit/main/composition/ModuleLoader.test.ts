@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ModuleLoader } from '@/main/composition/ModuleLoader';
 import type { ServiceRegistry } from '@/main/composition/ServiceRegistry';
+import type { EventForwardingRule } from '@/main/shared-infra/ipc/EventForwardingRule';
 import type { ModuleDefinition } from '@/main/shared-infra/module/ModuleDefinition';
 
 // ---------- logger mock ----------
@@ -135,5 +136,46 @@ describe('ModuleLoader', () => {
     ];
     expect(() => loader.load(modules, registry)).toThrow('Module "missing" requires service "settingsStore"');
     expect(register).not.toHaveBeenCalled();
+  });
+
+  it("collects the modules' event forwarding in registration order", () => {
+    const shotRecorded: EventForwardingRule = {
+      eventType: 'ShotRecorded',
+      event: 'shotRecorded',
+      extractPayload: () => ({ sessionId: 'session-1', shot: {} as never }),
+    };
+    const sessionReset: EventForwardingRule = {
+      eventType: 'SessionReset',
+      event: 'sessionReset',
+      extractPayload: (event) => ({ sessionId: event.aggregateId }),
+    };
+    const timerExpired: EventForwardingRule = {
+      eventType: 'TimerExpired',
+      event: 'timerExpired',
+      extractPayload: (event) => ({ stageIndex: event.stageIndex }),
+    };
+    const modules: ModuleDefinition[] = [
+      { name: 'first', deps: [], register: () => ({ eventForwarding: [shotRecorded, sessionReset] }) },
+      { name: 'silent', deps: [], register: () => undefined },
+      { name: 'second', deps: [], register: () => ({ eventForwarding: [timerExpired] }) },
+    ];
+
+    expect(loader.load(modules, registry).eventForwarding).toEqual([shotRecorded, sessionReset, timerExpired]);
+  });
+
+  it('disposes the modules only when asked, the last registered first', () => {
+    const order: string[] = [];
+    const disposing = (name: string) => () => ({ dispose: () => order.push(name) });
+    const modules: ModuleDefinition[] = [
+      { name: 'first', deps: [], register: disposing('first') },
+      { name: 'no-teardown', deps: [], register: () => ({ eventForwarding: [] }) },
+      { name: 'second', deps: [], register: disposing('second') },
+    ];
+
+    const loaded = loader.load(modules, registry);
+    expect(order).toEqual([]);
+
+    loaded.dispose();
+    expect(order).toEqual(['second', 'first']);
   });
 });
