@@ -23,6 +23,7 @@ import type {
   IQualificationRecoverySettlementControl,
 } from '@/main/modules/qualification-recovery';
 import type { IReserveLaneTransferControl } from '@/main/modules/reserve-lane-transfer/domain/ReserveLaneTransfer';
+import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import type { CommandBus } from '@/main/shared-infra/cqrs/CommandBus';
 import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 
@@ -145,7 +146,7 @@ export interface PerLaneCommandHandlerDeps {
   scorePublisher: Pick<LaneScorePublisher, 'publishCurrentScore'>;
   competitionStatePublisher: Pick<LaneCompetitionStatePublisher, 'publishCurrentState'>;
   interruptionControl: ICompetitionInterruptionControl;
-  getLaneId: () => string;
+  laneIdentity: Pick<LaneIdentity, 'laneId'>;
   qualificationRecoveryControl: IQualificationRecoveryControl;
   qualificationRecoveryStatePublisher: Pick<QualificationRecoveryStatePublisher, 'publishCurrentState'>;
   qualificationRecoveryAdjudicationControl: IQualificationRecoveryAdjudicationControl;
@@ -171,11 +172,11 @@ export class PerLaneCommandHandler {
   async subscribeToCompetition(competitionId: string): Promise<void> {
     await this.unsubscribeFromCompetition();
 
-    const topic = mqttTopicFilters.laneCompetitionCommands(competitionId, this.deps.getLaneId());
+    const topic = mqttTopicFilters.laneCompetitionCommands(competitionId, this.deps.laneIdentity.laneId());
     await this.subscription.open(topic, (msgTopic, payload) => {
       const parsed = parseMqttTopic(msgTopic);
       if (parsed?.kind !== 'laneCompetitionCommand') return;
-      if (parsed.laneId !== this.deps.getLaneId()) return;
+      if (parsed.laneId !== this.deps.laneIdentity.laneId()) return;
 
       void this.handleCommand(parsed, payload);
     });
@@ -199,7 +200,7 @@ export class PerLaneCommandHandler {
       commands: PER_LANE_COMMANDS,
       acknowledgementTopic: mqttTopics.laneCompetitionCommandAcknowledgement(
         parsed.competitionId,
-        this.deps.getLaneId(),
+        this.deps.laneIdentity.laneId(),
         parsed.action,
       ),
       competitionId: parsed.competitionId,

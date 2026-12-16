@@ -7,7 +7,7 @@ import {
 import { mqttTopics } from '@sasakiuri/saika-protocol/topics';
 
 import type { EstComplaintSignalService, EstComplaintSignalState } from '@/main/modules/est-complaint-signal';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
+import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 
 import type { IMqttClientService } from '../domain/IMqttClientService';
 
@@ -15,8 +15,12 @@ import { RetainedSignalPublisher } from './RetainedSignalPublisher';
 
 /** Publishes Lane-owned EST complaint observations without issuing a competition-control command. */
 export class EstComplaintSignalPublisher extends RetainedSignalPublisher {
-  constructor(mqttClient: IMqttClientService, storage: ILocalStorage, service: EstComplaintSignalService) {
-    super(mqttClient, storage, mqttTopics.laneEstComplaintSignal, (laneId) =>
+  constructor(
+    mqttClient: IMqttClientService,
+    laneIdentity: Pick<LaneIdentity, 'laneId'>,
+    service: EstComplaintSignalService,
+  ) {
+    super(mqttClient, laneIdentity, mqttTopics.laneEstComplaintSignal, (laneId) =>
       toEstComplaintSignalPayload(laneId, service.getState()),
     );
   }

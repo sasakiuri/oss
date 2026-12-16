@@ -16,6 +16,5 @@ export interface IAppSettingsStore {
   saveUserPreferences(preferences: UserPreferencesDto): AppSettingsDto;
   getMqttSettings(): MqttSettings;
   saveMqttSettings(settings: MqttSettings): AppSettingsDto;
-  getLaneId(): string;
   getFilePath(): string;
 }

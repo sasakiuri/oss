@@ -117,10 +117,6 @@ export class AppSettingsStore implements IAppSettingsStore {
     });
   }
 
-  getLaneId(): string {
-    return this.getAll().mqtt.laneId;
-  }
-
   getFilePath(): string {
     return this.file.path;
   }

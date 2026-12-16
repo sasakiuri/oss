@@ -34,6 +34,7 @@ import type { IReserveLaneTransferControl } from '@/main/modules/reserve-lane-tr
 import type { ILaneSafetyStopControl } from '@/main/modules/safety-stop';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import type { IAppSettingsStore } from '@/main/modules/settings/application/IAppSettingsStore';
+import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import type { IShotObservationEvidenceOutbox } from '@/main/modules/shot-observation/domain/IShotObservationEvidenceOutbox';
 import type { IShotObservationRepository } from '@/main/modules/shot-observation/domain/IShotObservationRepository';
 import type { AdapterRegistry } from '@/main/modules/target/infra/AdapterRegistry';
@@ -61,6 +62,8 @@ export interface ServiceRegistry {
   sessionContextCache: SessionContextCache;
   startup: ActiveRunStartup;
   settingsStore: IAppSettingsStore;
+  /** This Lane's saved ID, alias and number, read without reading settings.json. */
+  laneIdentity: LaneIdentity;
   usbManager: IUSBConnectionManager;
   sessionRepository: ISessionRepository;
   connectionRepository: IConnectionRepository;

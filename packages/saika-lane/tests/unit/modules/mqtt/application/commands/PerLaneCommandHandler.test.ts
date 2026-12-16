@@ -172,7 +172,7 @@ describe('PerLaneCommandHandler', () => {
         mqttClient,
         idempotencyGuard: guard,
         commandAuthorization: new CommandAuthorizationPolicy(),
-        getLaneId: () => LANE_ID,
+        laneIdentity: { laneId: () => LANE_ID },
         isReady: () => startupReady,
         latches: {
           safetyStop: { isStopped: () => safetyStopped, getState: () => null },
@@ -186,7 +186,7 @@ describe('PerLaneCommandHandler', () => {
       scorePublisher,
       competitionStatePublisher,
       interruptionControl,
-      getLaneId: () => LANE_ID,
+      laneIdentity: { laneId: () => LANE_ID },
       qualificationRecoveryControl,
       qualificationRecoveryStatePublisher,
       qualificationRecoveryAdjudicationControl,

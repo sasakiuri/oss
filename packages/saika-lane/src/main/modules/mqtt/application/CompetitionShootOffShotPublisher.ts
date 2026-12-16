@@ -4,12 +4,11 @@ import { mqttTopics } from '@sasakiuri/saika-protocol/topics';
 
 import type { ICompetitionShootOffControl, ICompetitionShootOffShotOutbox } from '@/main/modules/competition-shoot-off';
 import { OutboxDrainer } from '@/main/modules/mqtt/application/OutboxDrainer';
-import { readMirroredLaneId } from '@/main/modules/settings/application/MirroredSettings';
+import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import type { ShotRecordedEvent } from '@/main/shared-infra/events/coreEvents';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
 import { errorMessage } from '@/shared/errors/errorMessage';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 
 import type { IMqttClientService } from '../domain/IMqttClientService';
 
@@ -19,7 +18,7 @@ export class CompetitionShootOffShotPublisher {
   constructor(
     mqttClient: IMqttClientService,
     eventBus: IEventBus,
-    private readonly storage: ILocalStorage,
+    private readonly laneIdentity: Pick<LaneIdentity, 'laneId'>,
     private readonly control: ICompetitionShootOffControl,
     private readonly outbox: ICompetitionShootOffShotOutbox,
   ) {
@@ -46,7 +45,7 @@ export class CompetitionShootOffShotPublisher {
   private restoreRecordedShotFromOutbox(): void {
     const state = this.control.getState();
     if (!state || state.status === 'COMPLETE') return;
-    const laneId = readMirroredLaneId(this.storage);
+    const laneId = this.laneIdentity.laneId();
     if (!laneId) return;
     const persisted = this.outbox.findByRound(state.runId, state.iteration, laneId);
     for (const shot of persisted) {
@@ -68,7 +67,7 @@ export class CompetitionShootOffShotPublisher {
   private async capture(event: ShotRecordedEvent): Promise<void> {
     const state = this.control.getState();
     if (!state || !this.control.canAcceptShot(state.competitionId, event.shot.timestamp)) return;
-    const laneId = readMirroredLaneId(this.storage);
+    const laneId = this.laneIdentity.laneId();
     const shot = event.shot;
     const payload: CompetitionShootOffShotPayload = {
       schemaVersion: 1,

@@ -5,22 +5,21 @@ import type { RawShotPayload } from '@sasakiuri/saika-protocol/Shots';
 import { mqttTopics } from '@sasakiuri/saika-protocol/topics';
 
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
-import { readMirroredLaneId } from '@/main/modules/settings/application/MirroredSettings';
+import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import type { ShotRecordedEvent } from '@/main/shared-infra/events/coreEvents';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
 import { errorMessage } from '@/shared/errors/errorMessage';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 
 import { toShotMqttEvidencePayload } from './ShotMqttPayloadMapper';
 
 export class RawShotPublisher {
   private readonly mqttClient: IMqttClientService;
-  private readonly storage: ILocalStorage;
+  private readonly laneIdentity: Pick<LaneIdentity, 'laneId'>;
 
-  constructor(mqttClient: IMqttClientService, eventBus: IEventBus, storage: ILocalStorage) {
+  constructor(mqttClient: IMqttClientService, eventBus: IEventBus, laneIdentity: Pick<LaneIdentity, 'laneId'>) {
     this.mqttClient = mqttClient;
-    this.storage = storage;
+    this.laneIdentity = laneIdentity;
 
     eventBus.on('ShotRecorded', (event: ShotRecordedEvent) => {
       this.publishShot(event);
@@ -32,7 +31,7 @@ export class RawShotPublisher {
       return;
     }
 
-    const laneId = readMirroredLaneId(this.storage);
+    const laneId = this.laneIdentity.laneId();
     const shot = event.shot;
 
     const payload = JSON.stringify({

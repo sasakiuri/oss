@@ -41,13 +41,11 @@ function setup(type: CompetitionTypeDefinition = BR60S) {
   const events = new TypedEventBus();
   const laneId = randomUUID();
   const assignments = new Map<string, unknown>();
-  const storage = {
-    get: (key: string) => (key === 'mqtt.laneId' ? laneId : assignments.get(key)),
-  } as unknown as ILocalStorage;
+  const storage = { get: (key: string) => assignments.get(key) } as unknown as ILocalStorage;
   const publisher = new LaneScorePublisher(
     mqtt,
     events,
-    storage,
+    { laneId: () => laneId },
     competitions,
     sessions,
     new LaneAssignments(new StoredLaneAssignment(storage), async () => null),

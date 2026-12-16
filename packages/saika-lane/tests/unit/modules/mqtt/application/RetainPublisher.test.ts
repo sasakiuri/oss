@@ -21,6 +21,7 @@ import type { ISessionRepository } from '@/main/modules/session/domain/ISessionR
 import { Mode } from '@/main/modules/session/domain/Mode';
 import { Score } from '@/main/modules/session/domain/Score';
 import { Shot } from '@/main/modules/session/domain/Shot';
+import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import type { ITimedTargetControl, TimedTargetState } from '@/main/modules/timed-target';
 import { TypedEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
@@ -159,6 +160,7 @@ type RetainPublisherOverrides = Partial<
 describe('RetainPublisher', () => {
   let mqttClient: IMqttClientService & { _triggerConnect: () => void; _triggerDisconnect: () => void };
   let storage: ILocalStorage;
+  let laneIdentity: Pick<LaneIdentity, 'laneId'>;
   let competitionRepository: ICompetitionRepository;
   let sessionRepository: ISessionRepository;
   let hardwarePublisher: HardwareStatePublisher;
@@ -181,7 +183,7 @@ describe('RetainPublisher', () => {
     };
     return new RetainPublisher({
       mqttClient,
-      storage,
+      laneIdentity,
       competitionRepository,
       sessionRepository,
       hardwarePublisher,
@@ -199,7 +201,8 @@ describe('RetainPublisher', () => {
       _triggerConnect: () => void;
       _triggerDisconnect: () => void;
     };
-    storage = createMockStorage({ 'mqtt.laneId': 'lane-uuid' });
+    storage = createMockStorage();
+    laneIdentity = { laneId: () => 'lane-uuid' };
     competitionRepository = {
       save: vi.fn(),
       findById: vi.fn(),
@@ -484,7 +487,7 @@ describe('RetainPublisher', () => {
     let ready = false;
     const publisher = new RetainPublisher({
       mqttClient,
-      storage,
+      laneIdentity,
       competitionRepository,
       sessionRepository,
       hardwarePublisher,
@@ -538,29 +541,29 @@ describe('RetainPublisher', () => {
       competitionStatePublisher: new LaneCompetitionStatePublisher(
         mqttClient,
         eventBus,
-        storage,
+        laneIdentity,
         competitionRepository,
       ),
       scorePublisher: new LaneScorePublisher(
         mqttClient,
         eventBus,
-        storage,
+        laneIdentity,
         competitionRepository,
         sessionRepository,
         assignments,
       ),
-      assignmentPublisher: new LaneAssignmentPublisher(mqttClient, assignments, () => 'lane-id'),
+      assignmentPublisher: new LaneAssignmentPublisher(mqttClient, assignments, { laneId: () => 'lane-id' }),
       laneAssignments: assignments,
       timedTargetStatePublisher: new TimedTargetStatePublisher(
         mqttClient,
         eventBus,
-        storage,
+        laneIdentity,
         {} as unknown as ITimedTargetControl,
       ),
       qualificationRecoveryStatePublisher: new QualificationRecoveryStatePublisher(
         mqttClient,
         eventBus,
-        storage,
+        laneIdentity,
         {} as unknown as IQualificationRecoveryControl,
       ),
     });
@@ -576,15 +579,10 @@ describe('RetainPublisher', () => {
   it('clears the timed target topic after a state that the leave queued before it', async () => {
     const eventBus = new TypedEventBus();
     const laneId = '11111111-1111-4111-8111-111111111111';
-    const timedTargetStatePublisher = new TimedTargetStatePublisher(
-      mqttClient,
-      eventBus,
-      createMockStorage({ 'mqtt.laneId': laneId }),
-      {
-        enforcementMode: 'REQUIRED',
-        getState: vi.fn().mockReturnValue(null),
-      } as unknown as ITimedTargetControl,
-    );
+    const timedTargetStatePublisher = new TimedTargetStatePublisher(mqttClient, eventBus, { laneId: () => laneId }, {
+      enforcementMode: 'REQUIRED',
+      getState: vi.fn().mockReturnValue(null),
+    } as unknown as ITimedTargetControl);
     retainPublisher = createRetainPublisher({ timedTargetStatePublisher });
     const cancelled: TimedTargetState = {
       sequenceId: '33333333-3333-4333-8333-333333333333',

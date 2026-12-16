@@ -46,6 +46,8 @@ import { Mode } from '@/main/modules/session/domain/Mode';
 import { Score } from '@/main/modules/session/domain/Score';
 import { Shot } from '@/main/modules/session/domain/Shot';
 import type { IAppSettingsStore } from '@/main/modules/settings/application/IAppSettingsStore';
+import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
+import { mirroredLaneIdentity } from '@/main/modules/settings/application/MirroredSettings';
 import { AppSettingsStore } from '@/main/modules/settings/infra/AppSettingsStore';
 import { SqliteShotObservationEvidenceOutbox } from '@/main/modules/shot-observation/infra/SqliteShotObservationEvidenceOutbox';
 import { type ITimedTargetControl, type TimedTargetState } from '@/main/modules/timed-target';
@@ -178,6 +180,7 @@ describe('mqtt.module', () => {
   let ipcRouter: IpcRouter;
   let storage: ILocalStorage;
   let settingsStore: IAppSettingsStore;
+  let laneIdentity: LaneIdentity;
   let commandBus: CommandBus;
   let queryBus: QueryBus;
   let competitionRepository: ICompetitionRepository;
@@ -204,8 +207,13 @@ describe('mqtt.module', () => {
     mockMqttClient.unsubscribeAsync.mockResolvedValue(undefined);
     eventBus = createMockEventBus();
     ipcRouter = createMockIpcRouter();
-    storage = createMockStorage({ 'mqtt.laneId': '11111111-1111-4111-8111-111111111111' });
+    storage = createMockStorage();
     settingsStore = createMockSettingsStore();
+    laneIdentity = {
+      laneId: vi.fn(() => LANE_ID),
+      laneAlias: vi.fn(() => undefined),
+      laneNumber: vi.fn(() => undefined),
+    };
     commandBus = createMockCommandBus();
     queryBus = createMockQueryBus();
     competitionRepository = createMockCompetitionRepository();
@@ -256,7 +264,7 @@ describe('mqtt.module', () => {
     return {
       eventBus,
       ipcRouter,
-      storage,
+      laneIdentity,
       settingsStore,
       queryBus,
       startup,
@@ -285,7 +293,7 @@ describe('mqtt.module', () => {
           competitionInterruptionControl,
           eventBus,
         ),
-        () => settingsStore.getLaneId(),
+        laneIdentity,
       ),
       rangeOfficerRequestService: new RangeOfficerRequestService(new SqliteRangeOfficerRequestRepository(database)),
       qualificationMalfunctionSignalService: new QualificationMalfunctionSignalService(
@@ -336,7 +344,7 @@ describe('mqtt.module', () => {
       'startup',
       'eventBus',
       'ipcRouter',
-      'storage',
+      'laneIdentity',
       'settingsStore',
       'queryBus',
       'commandBus',
@@ -522,21 +530,20 @@ describe('mqtt.module', () => {
     return timeline;
   }
 
-  const STORAGE_LANE_ID = '11111111-1111-4111-8111-111111111111';
-  const SETTINGS_LANE_ID = '550e8400-e29b-41d4-a716-446655440000';
+  const LANE_ID = '11111111-1111-4111-8111-111111111111';
   const COMPETITION_ID = '22222222-2222-4222-8222-222222222222';
   const laneRetainedStates = [
-    `publish saika/lane/${STORAGE_LANE_ID}/hardware/state disconnected retained`,
-    `publish saika/lane/${STORAGE_LANE_ID}/safety/state retained`,
-    `publish saika/lane/${STORAGE_LANE_ID}/range-officer/request retained`,
-    `publish saika/lane/${STORAGE_LANE_ID}/qualification-malfunction/signal retained`,
-    `publish saika/lane/${STORAGE_LANE_ID}/est-complaint/signal retained`,
+    `publish saika/lane/${LANE_ID}/hardware/state disconnected retained`,
+    `publish saika/lane/${LANE_ID}/safety/state retained`,
+    `publish saika/lane/${LANE_ID}/range-officer/request retained`,
+    `publish saika/lane/${LANE_ID}/qualification-malfunction/signal retained`,
+    `publish saika/lane/${LANE_ID}/est-complaint/signal retained`,
   ];
   const competitionRetainedStates = [
-    `publish saika/competition/${COMPETITION_ID}/lane/${STORAGE_LANE_ID}/state retained`,
-    `publish saika/competition/${COMPETITION_ID}/lane/${STORAGE_LANE_ID}/score retained`,
+    `publish saika/competition/${COMPETITION_ID}/lane/${LANE_ID}/state retained`,
+    `publish saika/competition/${COMPETITION_ID}/lane/${LANE_ID}/score retained`,
     // The second competition state marks the end of the shot replay.
-    `publish saika/competition/${COMPETITION_ID}/lane/${STORAGE_LANE_ID}/state retained`,
+    `publish saika/competition/${COMPETITION_ID}/lane/${LANE_ID}/state retained`,
   ];
 
   function joinActiveCompetition(): void {
@@ -556,7 +563,7 @@ describe('mqtt.module', () => {
     expect(timeline).toEqual([
       'connected',
       ...laneRetainedStates,
-      `subscribe saika/lane/${SETTINGS_LANE_ID}/command/+`,
+      `subscribe saika/lane/${LANE_ID}/command/+`,
       ...laneRetainedStates,
       ...competitionRetainedStates,
       'event MqttConnected',
@@ -565,8 +572,8 @@ describe('mqtt.module', () => {
     await handlers.disconnectMqtt();
     // A graceful disconnect does not trigger the broker Will, so the offline state is published first.
     expect(timeline).toEqual([
-      `publish saika/lane/${STORAGE_LANE_ID}/hardware/state offline retained`,
-      `unsubscribe saika/lane/${SETTINGS_LANE_ID}/command/+`,
+      `publish saika/lane/${LANE_ID}/hardware/state offline retained`,
+      `unsubscribe saika/lane/${LANE_ID}/command/+`,
       'event MqttDisconnected',
     ]);
   });
@@ -592,7 +599,7 @@ describe('mqtt.module', () => {
       competitionId: COMPETITION_ID,
       runId: '44444444-4444-4444-8444-444444444444',
       iteration: 1,
-      laneId: STORAGE_LANE_ID,
+      laneId: LANE_ID,
       shotId: tieBreak.id,
       x: 1,
       y: -1,
@@ -620,7 +627,7 @@ describe('mqtt.module', () => {
     await handlers.connectMqtt({ brokerUrl: 'mqtt://localhost:1883' });
 
     const replayed = mockMqttClient.publishAsync.mock.calls
-      .filter(([topic]) => topic === `saika/competition/${COMPETITION_ID}/lane/${STORAGE_LANE_ID}/shot`)
+      .filter(([topic]) => topic === `saika/competition/${COMPETITION_ID}/lane/${LANE_ID}/shot`)
       .map(([, payload]) => JSON.parse(payload as string).shotId);
     expect(replayed).toEqual([sighting.id]);
     await handlers.disconnectMqtt();
@@ -664,7 +671,7 @@ describe('mqtt.module', () => {
     logger.warn.mockClear();
 
     const requested = await handlers.requestRangeOfficer({ category: 'SAFETY', message: 'Check lane' });
-    expect(requested).toMatchObject({ status: 'ACTIVE', laneId: SETTINGS_LANE_ID });
+    expect(requested).toMatchObject({ status: 'ACTIVE', laneId: LANE_ID });
     const cleared = await handlers.clearRangeOfficerRequest({ requestId: requested.requestId });
     expect(cleared).toMatchObject({ status: 'CLEARED', requestId: requested.requestId });
 
@@ -672,12 +679,12 @@ describe('mqtt.module', () => {
       [
         '[MQTT Module] Range Officer request retained locally for retry',
         'mqtt',
-        { error: `Failed to publish message to topic: saika/lane/${STORAGE_LANE_ID}/range-officer/request` },
+        { error: `Failed to publish message to topic: saika/lane/${LANE_ID}/range-officer/request` },
       ],
       [
         '[MQTT Module] Cleared Range Officer request retained locally for retry',
         'mqtt',
-        { error: `Failed to publish message to topic: saika/lane/${STORAGE_LANE_ID}/range-officer/request` },
+        { error: `Failed to publish message to topic: saika/lane/${LANE_ID}/range-officer/request` },
       ],
     ]);
     mockMqttClient.publishAsync.mockResolvedValue(undefined);
@@ -724,10 +731,11 @@ describe('mqtt.module', () => {
     const OTHER_LANE_ID = '33333333-3333-4333-8333-333333333333';
     const directory = mkdtempSync(join(tmpdir(), 'saika-lane-mqtt-settings-'));
     try {
-      storage = createMockStorage({ 'mqtt.laneId': STORAGE_LANE_ID });
+      storage = createMockStorage({ 'mqtt.laneId': LANE_ID });
       const store = new AppSettingsStore({ filePath: join(directory, 'settings.json'), storage });
       store.initialize();
       settingsStore = store;
+      laneIdentity = mirroredLaneIdentity(storage);
       let connecting = true;
       mockMqttClient.on.mockImplementation((event: string, callback: () => void) => {
         // Only the client connection completes; the reconnect republish is not under test.
@@ -760,16 +768,16 @@ describe('mqtt.module', () => {
       });
 
       // The saved Lane ID takes precedence over the incoming one; only the alias changes.
-      expect(store.getMqttSettings()).toMatchObject({ laneId: STORAGE_LANE_ID, laneAlias: 'Renamed' });
+      expect(store.getMqttSettings()).toMatchObject({ laneId: LANE_ID, laneAlias: 'Renamed' });
       const published = () =>
         mockMqttClient.publishAsync.mock.calls.map(([topic, payload]) => {
           const { laneId, laneAlias, status } = JSON.parse(payload as string) as Record<string, unknown>;
           return { topic, laneId, ...(laneAlias !== undefined ? { laneAlias } : {}), ...(status ? { status } : {}) };
         });
       expect(published()).toEqual([
-        { topic: `saika/lane/${STORAGE_LANE_ID}/hardware/state`, laneId: STORAGE_LANE_ID, laneAlias: 'Renamed' },
+        { topic: `saika/lane/${LANE_ID}/hardware/state`, laneId: LANE_ID, laneAlias: 'Renamed' },
       ]);
-      await expect(handlers.getMqttStatus()).resolves.toMatchObject({ status: 'connected', laneId: STORAGE_LANE_ID });
+      await expect(handlers.getMqttStatus()).resolves.toMatchObject({ status: 'connected', laneId: LANE_ID });
       expect(mockMqttClient.subscribeAsync).not.toHaveBeenCalled();
       expect(mockMqttClient.unsubscribeAsync).not.toHaveBeenCalled();
 
@@ -789,12 +797,12 @@ describe('mqtt.module', () => {
           listener(`saika/lane/${laneId}/command/probe-clock`, Buffer.from(JSON.stringify(command)));
       };
       probe(OTHER_LANE_ID, '44444444-4444-4444-8444-444444444444');
-      probe(STORAGE_LANE_ID, '55555555-5555-4555-8555-555555555555');
-      const acknowledgement = `saika/lane/${STORAGE_LANE_ID}/command/probe-clock/acknowledgement`;
+      probe(LANE_ID, '55555555-5555-4555-8555-555555555555');
+      const acknowledgement = `saika/lane/${LANE_ID}/command/probe-clock/acknowledgement`;
       await vi.waitFor(() =>
         expect(published()).toEqual([
-          { topic: acknowledgement, laneId: STORAGE_LANE_ID, status: 'executing' },
-          { topic: acknowledgement, laneId: STORAGE_LANE_ID, status: 'done' },
+          { topic: acknowledgement, laneId: LANE_ID, status: 'executing' },
+          { topic: acknowledgement, laneId: LANE_ID, status: 'done' },
         ]),
       );
       await handlers.disconnectMqtt();
@@ -939,19 +947,19 @@ describe('mqtt.module', () => {
     const handlers = registerConnection();
     await handlers.connectMqtt({ brokerUrl: 'mqtt://localhost:1883' });
 
-    const competitionLane = `saika/competition/${COMPETITION_ID}/lane/${STORAGE_LANE_ID}`;
+    const competitionLane = `saika/competition/${COMPETITION_ID}/lane/${LANE_ID}`;
     expect(timeline).toEqual([
       'connected',
       ...laneRetainedStates,
       `publish ${competitionLane}/timed-target/state retained`,
       `publish ${competitionLane}/qualification-recovery/state retained`,
-      `subscribe saika/lane/${SETTINGS_LANE_ID}/command/+`,
+      `subscribe saika/lane/${LANE_ID}/command/+`,
       ...laneRetainedStates,
       `publish ${competitionLane}/timed-target/state retained`,
       `publish ${competitionLane}/qualification-recovery/state retained`,
       `publish ${competitionLane}/state retained`,
       `publish ${competitionLane}/score retained`,
-      `publish saika/competition/${COMPETITION_ID}/lane/${SETTINGS_LANE_ID}/assignment retained`,
+      `publish saika/competition/${COMPETITION_ID}/lane/${LANE_ID}/assignment retained`,
       `publish ${competitionLane}/shot`,
       `publish ${competitionLane}/state retained`,
       'event MqttConnected',
@@ -1030,7 +1038,7 @@ describe('mqtt.module', () => {
     const RETAINED = { qos: 1, retain: true };
     const CLEARED_VIEW = {
       schemaVersion: 1,
-      laneId: SETTINGS_LANE_ID,
+      laneId: LANE_ID,
       status: 'CLEARED',
       message: null,
       clearedAt: null,
@@ -1094,7 +1102,7 @@ describe('mqtt.module', () => {
 
     function retained(path: string): Array<{ payload: unknown; options: unknown }> {
       return mockMqttClient.publishAsync.mock.calls
-        .filter(([topic]) => topic === `saika/lane/${STORAGE_LANE_ID}/${path}`)
+        .filter(([topic]) => topic === `saika/lane/${LANE_ID}/${path}`)
         .map(([, payload, options]) => ({ payload: JSON.parse(payload as string), options }));
     }
 
@@ -1135,8 +1143,8 @@ describe('mqtt.module', () => {
       });
 
       expect(retained('range-officer/request')).toEqual([
-        { payload: { ...requested, laneId: STORAGE_LANE_ID }, options: RETAINED },
-        { payload: { ...cleared, laneId: STORAGE_LANE_ID }, options: RETAINED },
+        { payload: { ...requested, laneId: LANE_ID }, options: RETAINED },
+        { payload: { ...cleared, laneId: LANE_ID }, options: RETAINED },
       ]);
       expect(mockMqttClient.publishAsync).toHaveBeenCalledTimes(2);
       expect(logger.warn).not.toHaveBeenCalled();
@@ -1174,8 +1182,8 @@ describe('mqtt.module', () => {
       );
 
       expect(retained('qualification-malfunction/signal')).toEqual([
-        { payload: { ...declared, laneId: STORAGE_LANE_ID }, options: RETAINED },
-        { payload: { ...cleared, laneId: STORAGE_LANE_ID }, options: RETAINED },
+        { payload: { ...declared, laneId: LANE_ID }, options: RETAINED },
+        { payload: { ...cleared, laneId: LANE_ID }, options: RETAINED },
       ]);
       expect(mockMqttClient.publishAsync).toHaveBeenCalledTimes(2);
       expect(logger.warn).not.toHaveBeenCalled();
@@ -1214,8 +1222,8 @@ describe('mqtt.module', () => {
       });
 
       expect(retained('est-complaint/signal')).toEqual([
-        { payload: { ...declared, laneId: STORAGE_LANE_ID }, options: RETAINED },
-        { payload: { ...cleared, laneId: STORAGE_LANE_ID }, options: RETAINED },
+        { payload: { ...declared, laneId: LANE_ID }, options: RETAINED },
+        { payload: { ...cleared, laneId: LANE_ID }, options: RETAINED },
       ]);
       expect(mockMqttClient.publishAsync).toHaveBeenCalledTimes(2);
       expect(logger.warn).not.toHaveBeenCalled();
@@ -1271,11 +1279,11 @@ describe('mqtt.module', () => {
       });
 
       const declared = await signal.declare(handlers);
-      expect(declared).toMatchObject({ status: 'ACTIVE', laneId: SETTINGS_LANE_ID });
+      expect(declared).toMatchObject({ status: 'ACTIVE', laneId: LANE_ID });
       const cleared = await signal.clear(handlers, declared.signalId);
       expect(cleared).toMatchObject({ status: 'CLEARED', signalId: declared.signalId, clearedBy: 'Lane user' });
 
-      const error = { error: `Failed to publish message to topic: saika/lane/${STORAGE_LANE_ID}/${signal.topic}` };
+      const error = { error: `Failed to publish message to topic: saika/lane/${LANE_ID}/${signal.topic}` };
       expect(logger.warn.mock.calls).toEqual([
         [signal.warnings[0], 'mqtt', error],
         [signal.warnings[1], 'mqtt', error],
@@ -1285,7 +1293,7 @@ describe('mqtt.module', () => {
     });
 
     it('returns the Range Officer view without schema parsing, unlike the other signal views', async () => {
-      vi.mocked(settingsStore.getLaneId).mockReturnValue('lane-4');
+      vi.mocked(laneIdentity.laneId).mockReturnValue('lane-4');
       const handlers = registerSignals();
 
       await expect(handlers.getRangeOfficerRequest()).resolves.toMatchObject({ laneId: 'lane-4', status: 'CLEARED' });

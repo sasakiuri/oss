@@ -62,14 +62,14 @@ describe('CompetitionCueSubscriber', () => {
   });
 
   it('registers the cue listener before it subscribes', async () => {
-    await new CompetitionCueSubscriber(mqttClient, eventBus, () => LANE_ID).subscribe(COMPETITION_ID);
+    await new CompetitionCueSubscriber(mqttClient, eventBus, { laneId: () => LANE_ID }).subscribe(COMPETITION_ID);
     const [subscribedAt] = vi.mocked(mqttClient.subscribe).mock.invocationCallOrder;
     const [listenedAt] = vi.mocked(mqttClient.onMessage).mock.invocationCallOrder;
     expect(listenedAt).toBeLessThan(subscribedAt!);
   });
 
   it('emits a valid retained cue for this Lane', async () => {
-    const subscriber = new CompetitionCueSubscriber(mqttClient, eventBus, () => LANE_ID);
+    const subscriber = new CompetitionCueSubscriber(mqttClient, eventBus, { laneId: () => LANE_ID });
     await subscriber.subscribe(COMPETITION_ID);
     messageHandler(`saika/competition/${COMPETITION_ID}/cue`, Buffer.from(JSON.stringify(cue())));
 
@@ -79,7 +79,7 @@ describe('CompetitionCueSubscriber', () => {
   });
 
   it('projects a targeted cue as cleared on an ineligible Lane', async () => {
-    const subscriber = new CompetitionCueSubscriber(mqttClient, eventBus, () => LANE_ID);
+    const subscriber = new CompetitionCueSubscriber(mqttClient, eventBus, { laneId: () => LANE_ID });
     await subscriber.subscribe(COMPETITION_ID);
     messageHandler(`saika/competition/${COMPETITION_ID}/cue`, Buffer.from(JSON.stringify(cue([OTHER_LANE_ID]))));
 
@@ -87,7 +87,7 @@ describe('CompetitionCueSubscriber', () => {
   });
 
   it('forwards Director timed-target cues through the shared contract', async () => {
-    const subscriber = new CompetitionCueSubscriber(mqttClient, eventBus, () => LANE_ID);
+    const subscriber = new CompetitionCueSubscriber(mqttClient, eventBus, { laneId: () => LANE_ID });
     await subscriber.subscribe(COMPETITION_ID);
     const payload = { ...cue(), effect: { type: 'RUN_TIMED_TARGET', purpose: 'MATCH' } };
     messageHandler(`saika/competition/${COMPETITION_ID}/cue`, Buffer.from(JSON.stringify(payload)));
@@ -96,14 +96,14 @@ describe('CompetitionCueSubscriber', () => {
   });
 
   it('clears renderer state when the competition subscription ends', async () => {
-    const subscriber = new CompetitionCueSubscriber(mqttClient, eventBus, () => LANE_ID);
+    const subscriber = new CompetitionCueSubscriber(mqttClient, eventBus, { laneId: () => LANE_ID });
     await subscriber.subscribe(COMPETITION_ID);
     await subscriber.unsubscribe();
 
     expect(changed).toHaveBeenLastCalledWith(expect.objectContaining({ aggregateId: COMPETITION_ID, cue: null }));
   });
   it('propagates connected unsubscribe failures and permits a retry', async () => {
-    const subscriber = new CompetitionCueSubscriber(mqttClient, eventBus, () => LANE_ID);
+    const subscriber = new CompetitionCueSubscriber(mqttClient, eventBus, { laneId: () => LANE_ID });
     await subscriber.subscribe(COMPETITION_ID);
     vi.mocked(mqttClient.unsubscribe).mockRejectedValueOnce(new Error('unsubscribe failed'));
     await expect(subscriber.unsubscribe()).rejects.toThrow('unsubscribe failed');
@@ -112,7 +112,7 @@ describe('CompetitionCueSubscriber', () => {
   });
 
   it('tolerates unsubscribe failures after transport disconnection', async () => {
-    const subscriber = new CompetitionCueSubscriber(mqttClient, eventBus, () => LANE_ID);
+    const subscriber = new CompetitionCueSubscriber(mqttClient, eventBus, { laneId: () => LANE_ID });
     await subscriber.subscribe(COMPETITION_ID);
     vi.mocked(mqttClient.isConnected).mockReturnValue(false);
     vi.mocked(mqttClient.unsubscribe).mockRejectedValueOnce(new Error('disconnected'));

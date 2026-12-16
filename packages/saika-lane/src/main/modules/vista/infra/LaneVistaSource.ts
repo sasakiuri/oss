@@ -24,9 +24,8 @@ import type { ICompetitionInterruptionControl } from '@/main/modules/competition
 import type { ICompetitionShootOffControl } from '@/main/modules/competition-shoot-off';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import type { Session } from '@/main/modules/session/domain/Session';
-import { readMirroredLaneNumber } from '@/main/modules/settings/application/MirroredSettings';
+import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import { errorMessage } from '@/shared/errors/errorMessage';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 
 import { laneVistaDefinition, projectLaneVista, type LaneVistaShotContext } from '../application/LaneVistaProjection';
 import { readVistaLaneAlias } from '../application/readVistaLaneAlias';
@@ -56,7 +55,7 @@ export class LaneVistaSource {
     private readonly options: {
       identity: VistaIdentity;
       directory: string;
-      storage: ILocalStorage;
+      laneIdentity: Pick<LaneIdentity, 'laneAlias' | 'laneNumber'>;
       competitions: ICompetitionRepository;
       catalog: ICompetitionCatalog;
       sessions: ISessionRepository;
@@ -191,7 +190,7 @@ export class LaneVistaSource {
   }
 
   private async capture(requestedIds: Set<string> | null): Promise<void> {
-    const { sessions, storage, catalog } = this.options;
+    const { sessions, laneIdentity, catalog } = this.options;
     const ids = requestedIds ? [...requestedIds] : catalog.listIds();
     if (requestedIds === null) {
       this.unsupported.clear();
@@ -206,7 +205,7 @@ export class LaneVistaSource {
           for (const archive of this.unconfirmedArchives(id)) await this.persist(archive);
       }
     }
-    const laneName = readVistaLaneAlias(storage) ?? `Lane ${readMirroredLaneNumber(storage) ?? 1}`;
+    const laneName = readVistaLaneAlias(laneIdentity) ?? `Lane ${laneIdentity.laneNumber() ?? 1}`;
     for (const id of ids) {
       await setImmediate();
       if (this.blockedCompetitions.has(id)) continue;

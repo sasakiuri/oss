@@ -55,6 +55,9 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+/** A Lane with neither a saved alias nor a saved number. */
+const noLaneIdentity = { laneAlias: () => undefined, laneNumber: () => undefined };
+
 /** Registers the module and returns its IPC handlers, the storage it writes and the window close hook. */
 function registerVista(values: Record<string, unknown> = {}) {
   const register = vi.fn();
@@ -64,6 +67,7 @@ function registerVista(values: Record<string, unknown> = {}) {
   vistaModule.register({
     userDataPath: '/unused',
     storage,
+    laneIdentity: noLaneIdentity,
     eventBus,
     mainWindow: { once },
     ipcRouter: { register },
@@ -83,6 +87,7 @@ describe('vista module target mode refresh', () => {
     vistaModule.register({
       userDataPath: '/unused',
       storage: { get: vi.fn() },
+      laneIdentity: noLaneIdentity,
       eventBus: events,
       mainWindow: { once: closed },
       ipcRouter: { register: vi.fn() },
@@ -104,11 +109,12 @@ describe('vista module target mode refresh', () => {
 });
 
 describe('vista module source identity', () => {
-  function registeredName(values: Record<string, unknown>): string {
+  function registeredName(laneAlias: string, laneNumber: number): string {
     sourceOptions.length = 0;
     vistaModule.register({
       userDataPath: '/unused',
-      storage: { get: (key: string) => values[key] },
+      storage: { get: vi.fn() },
+      laneIdentity: { laneAlias: () => laneAlias, laneNumber: () => laneNumber },
       eventBus: createMockEventBus(),
       mainWindow: { once: vi.fn() },
       ipcRouter: { register: vi.fn() },
@@ -117,21 +123,15 @@ describe('vista module source identity', () => {
   }
 
   it('names the source after the Lane Alias saved with the MQTT settings', () => {
-    expect(registeredName({ 'mqtt.settings': { laneAlias: 'Lane Seven' }, userPreferences: { laneNumber: 7 } })).toBe(
-      'Lane Seven',
-    );
+    expect(registeredName('Lane Seven', 7)).toBe('Lane Seven');
   });
 
   it('keeps the numbered name when the alias is too long for Vista', () => {
-    expect(
-      registeredName({ 'mqtt.settings': { laneAlias: 'x'.repeat(4096) }, userPreferences: { laneNumber: 7 } }),
-    ).toBe('Saika Lane 7');
+    expect(registeredName('x'.repeat(4096), 7)).toBe('Saika Lane 7');
   });
 
   it('falls back to the Lane number when no alias is saved', () => {
-    expect(registeredName({ 'mqtt.settings': { laneAlias: '' }, userPreferences: { laneNumber: 7 } })).toBe(
-      'Saika Lane 7',
-    );
+    expect(registeredName('', 7)).toBe('Saika Lane 7');
   });
 });
 

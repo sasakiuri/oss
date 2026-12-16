@@ -5,6 +5,7 @@ import { mqttTopics } from '@sasakiuri/saika-protocol/topics';
 import { decodeMqttPayload } from '@/main/modules/mqtt/application/decodeMqttPayload';
 import { TopicSubscription } from '@/main/modules/mqtt/application/TopicSubscription';
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
+import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
 
@@ -16,7 +17,7 @@ export class CompetitionCueSubscriber {
   constructor(
     mqttClient: IMqttClientService,
     private readonly eventBus: IEventBus,
-    private readonly getLaneId: () => string,
+    private readonly laneIdentity: Pick<LaneIdentity, 'laneId'>,
   ) {
     this.subscription = new TopicSubscription(mqttClient, {
       listenBeforeSubscribe: true,
@@ -58,7 +59,7 @@ export class CompetitionCueSubscriber {
       return;
     }
     const cue = decoded.data;
-    const targeted = !cue.targetLaneIds || cue.targetLaneIds.includes(this.getLaneId());
+    const targeted = !cue.targetLaneIds || cue.targetLaneIds.includes(this.laneIdentity.laneId());
     this.emit(competitionId, targeted ? cue : null);
   }
 

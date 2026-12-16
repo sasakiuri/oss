@@ -8,7 +8,6 @@ import type {
   QualificationRecoveryRunRecord,
 } from '@/main/modules/qualification-recovery';
 import { TypedEventBus } from '@/main/shared-infra/events/TypedEventBus';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 
 const LANE_ID = '11111111-1111-4111-8111-111111111111';
 const COMPETITION_ID = '22222222-2222-4222-8222-222222222222';
@@ -61,8 +60,8 @@ describe('QualificationRecoveryStatePublisher', () => {
     } as unknown as IMqttClientService;
     eventBus = new TypedEventBus();
     control = { getLatest: vi.fn().mockReturnValue(run()) } as unknown as IQualificationRecoveryControl;
-    const storage = { get: vi.fn().mockReturnValue(LANE_ID) } as unknown as ILocalStorage;
-    publisher = new QualificationRecoveryStatePublisher(mqttClient, eventBus, storage, control);
+    const laneIdentity = { laneId: () => LANE_ID };
+    publisher = new QualificationRecoveryStatePublisher(mqttClient, eventBus, laneIdentity, control);
   });
 
   it('publishes the independent run projection as retained state', async () => {

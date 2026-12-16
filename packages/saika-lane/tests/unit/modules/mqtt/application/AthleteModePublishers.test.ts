@@ -41,17 +41,18 @@ it('keeps all MQTT publishers silent on selection and retains only Match scores 
   const publish = vi.fn().mockResolvedValue(undefined);
   const mqtt = { isConnected: () => true, publish } as unknown as IMqttClientService;
   const laneId = randomUUID();
+  const laneIdentity = { laneId: () => laneId };
   const storage = { get: () => laneId } as unknown as ILocalStorage;
-  new CompetitionShotPublisher(mqtt, events, storage, competitions, sessions, () => false);
+  new CompetitionShotPublisher(mqtt, events, laneIdentity, competitions, sessions, () => false);
   const scorePublisher = new LaneScorePublisher(
     mqtt,
     events,
-    storage,
+    laneIdentity,
     competitions,
     sessions,
     new LaneAssignments(new StoredLaneAssignment(storage), async () => null),
   );
-  const statePublisher = new LaneCompetitionStatePublisher(mqtt, events, storage, competitions);
+  const statePublisher = new LaneCompetitionStatePublisher(mqtt, events, laneIdentity, competitions);
   events.on('ShotRecorded', createShotRecordedHandler({ competitionRepository: competitions, eventBus: events }));
   const context = () => ({
     competitionId: state.id,

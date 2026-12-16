@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
 
-import { readMirroredLaneId } from '@/main/modules/settings/application/MirroredSettings';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
+import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 
 import type { IMqttClientService } from '../domain/IMqttClientService';
 
@@ -15,7 +14,7 @@ export class RetainedSignalPublisher {
 
   constructor(
     private readonly mqttClient: IMqttClientService,
-    private readonly storage: ILocalStorage,
+    private readonly laneIdentity: Pick<LaneIdentity, 'laneId'>,
     private readonly topicOf: (laneId: string) => string,
     private readonly payloadOf: (laneId: string) => object,
   ) {}
@@ -26,7 +25,7 @@ export class RetainedSignalPublisher {
 
   private async publishCurrentStateNow(): Promise<void> {
     if (!this.mqttClient.isConnected()) return;
-    const laneId = readMirroredLaneId(this.storage);
+    const laneId = this.laneIdentity.laneId();
     const payload = this.payloadOf(laneId);
     await this.mqttClient.publish(this.topicOf(laneId), JSON.stringify(payload), { qos: 1, retain: true });
   }

@@ -62,7 +62,7 @@ function fixture() {
     new LaneVistaSource({
       identity: { protocolVersion: 1, sourceId: 'lane-one', bootId: 'boot-one', kind: 'lane', name: 'Lane 1' },
       directory: join(directory, 'snapshots'),
-      storage,
+      laneIdentity: { laneAlias: () => undefined, laneNumber: () => undefined },
       competitions,
       catalog: competitions,
       sessions,

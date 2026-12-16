@@ -325,6 +325,9 @@ the file with `replaceFileSync` from `saika-platform`, which renames a flushed
 temporary file over it.
 `SettingsDocument` normalizes fields and creates DTOs; `LegacySettingsBridge`
 synchronizes electron-store values. Device migrations run before normalization.
+Other services read the Lane ID, alias and number through the `LaneIdentity`
+port, which reads those electron-store values: MQTT publication and command
+handling do not read `settings.json`.
 Saved Lane identity takes precedence over incoming settings, and omitted
 preferences remain distinct from saved defaults.
 

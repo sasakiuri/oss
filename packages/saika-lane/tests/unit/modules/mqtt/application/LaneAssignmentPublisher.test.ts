@@ -37,7 +37,7 @@ describe('LaneAssignmentPublisher', () => {
     };
     storage = createMockStorage();
     assignments = new LaneAssignments(new StoredLaneAssignment(storage), async () => null);
-    publisher = new LaneAssignmentPublisher(mqttClient, assignments, () => LANE_ID);
+    publisher = new LaneAssignmentPublisher(mqttClient, assignments, { laneId: () => LANE_ID });
     assignments.publishWith(publisher);
   });
 

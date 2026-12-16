@@ -20,6 +20,7 @@ import {
   type ILaneSafetyStopControl,
   type LaneSafetyStopState,
 } from '@/main/modules/safety-stop';
+import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import { cancelActiveTimedTarget, type ITimedTargetControl } from '@/main/modules/timed-target';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
 import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
@@ -67,7 +68,7 @@ export interface LaneTier1CommandHandlerDeps {
   competitionCueSubscriber: Pick<CompetitionCueSubscriber, 'subscribe' | 'unsubscribe'>;
   retainPublisher: Pick<RetainPublisher, 'clearCompetitionTopics'>;
   membership: DirectorMembership;
-  getLaneId: () => string;
+  laneIdentity: Pick<LaneIdentity, 'laneId'>;
   safetyStopControl: ILaneSafetyStopControl;
   safetyStatePublisher: Pick<LaneSafetyStatePublisher, 'publishCurrentState'>;
   competitionShootOffControl: ICompetitionShootOffControl;
@@ -90,13 +91,16 @@ export class LaneTier1CommandHandler {
   async subscribe(): Promise<void> {
     await this.unsubscribeTier1Topic();
 
-    await this.subscription.open(mqttTopicFilters.laneCommands(this.deps.getLaneId()), (msgTopic, payload) => {
-      const parsed = parseMqttTopic(msgTopic);
-      if (parsed?.kind !== 'laneCommand') return;
-      if (parsed.laneId !== this.deps.getLaneId()) return;
+    await this.subscription.open(
+      mqttTopicFilters.laneCommands(this.deps.laneIdentity.laneId()),
+      (msgTopic, payload) => {
+        const parsed = parseMqttTopic(msgTopic);
+        if (parsed?.kind !== 'laneCommand') return;
+        if (parsed.laneId !== this.deps.laneIdentity.laneId()) return;
 
-      void this.handleCommand(parsed, payload);
-    });
+        void this.handleCommand(parsed, payload);
+      },
+    );
 
     const savedCompetitionId = this.competitionId;
     if (savedCompetitionId) {
@@ -143,7 +147,7 @@ export class LaneTier1CommandHandler {
       action: parsed.action,
       payload,
       commands: TIER1_COMMANDS,
-      acknowledgementTopic: mqttTopics.laneCommandAcknowledgement(this.deps.getLaneId(), parsed.action),
+      acknowledgementTopic: mqttTopics.laneCommandAcknowledgement(this.deps.laneIdentity.laneId(), parsed.action),
       execute: (...received) => this.executeAction(received),
     });
   }
@@ -198,7 +202,7 @@ export class LaneTier1CommandHandler {
         if (shootOff?.competitionId === competitionId) {
           this.deps.competitionShootOffControl.close(competitionId, shootOff.runId, shootOff.iteration);
         }
-        await this.deps.retainPublisher.clearCompetitionTopics(competitionId, this.deps.getLaneId());
+        await this.deps.retainPublisher.clearCompetitionTopics(competitionId, this.deps.laneIdentity.laneId());
         const cleanup = await this.deactivateCompetitionSubscriptions();
         for (const result of cleanup) {
           if (result.status === 'rejected') throw result.reason;

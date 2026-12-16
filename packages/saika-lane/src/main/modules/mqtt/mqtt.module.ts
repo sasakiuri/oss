@@ -45,7 +45,7 @@ type MqttDeps =
   | 'startup'
   | 'eventBus'
   | 'ipcRouter'
-  | 'storage'
+  | 'laneIdentity'
   | 'settingsStore'
   | 'queryBus'
   | 'commandBus'
@@ -92,7 +92,7 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
     'startup',
     'eventBus',
     'ipcRouter',
-    'storage',
+    'laneIdentity',
     'settingsStore',
     'queryBus',
     'commandBus',
@@ -125,7 +125,7 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
     startup,
     eventBus,
     ipcRouter,
-    storage,
+    laneIdentity,
     settingsStore,
     queryBus,
     commandBus,
@@ -154,7 +154,6 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
   }) {
     const mqttClient = new MqttClientService();
     const appVersion = app.getVersion();
-    const getLaneId = (): string => settingsStore.getLaneId();
     const rulePacks = competitionTypes
       .getAll()
       .flatMap((definition) => (definition.rulePackIdentity ? [definition.rulePackIdentity] : []));
@@ -162,7 +161,7 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
     const mqttCredentials = mqttCredentialsFromEnvironment(process.env);
 
     // Initialize publishers (they subscribe to EventBus events)
-    const hardwarePublisher = new HardwareStatePublisher(mqttClient, eventBus, storage, appVersion, () => ({
+    const hardwarePublisher = new HardwareStatePublisher(mqttClient, eventBus, laneIdentity, appVersion, () => ({
       timingEvidence: timingProfileService.evidenceReport(),
       competitionProtocolVersions: [1],
       rulePacks,
@@ -182,25 +181,25 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
     new CompetitionShootOffShotPublisher(
       mqttClient,
       eventBus,
-      storage,
+      laneIdentity,
       competitionShootOffControl,
       competitionShootOffShotOutbox,
     );
     new QualificationRecoveryShotPublisher(
       mqttClient,
       eventBus,
-      storage,
+      laneIdentity,
       qualificationRecoveryControl,
       qualificationRecoveryShotOutbox,
     );
-    new RawShotPublisher(mqttClient, eventBus, storage);
-    new ShotObservationEvidencePublisher(mqttClient, eventBus, storage, shotObservationEvidenceOutbox);
+    new RawShotPublisher(mqttClient, eventBus, laneIdentity);
+    new ShotObservationEvidencePublisher(mqttClient, eventBus, laneIdentity, shotObservationEvidenceOutbox);
 
     // Initialize competition publishers
     const competitionStatePublisher = new LaneCompetitionStatePublisher(
       mqttClient,
       eventBus,
-      storage,
+      laneIdentity,
       competitionRepository,
       (competitionId) => competitionInterruptionControl.get(competitionId),
       () => startup.isReady(),
@@ -208,7 +207,7 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
     const scorePublisher = new LaneScorePublisher(
       mqttClient,
       eventBus,
-      storage,
+      laneIdentity,
       competitionRepository,
       sessionRepository,
       laneAssignments,
@@ -220,33 +219,42 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
     new CompetitionShotPublisher(
       mqttClient,
       eventBus,
-      storage,
+      laneIdentity,
       competitionRepository,
       sessionRepository,
       shotOwnedElsewhere,
     );
-    const assignmentPublisher = new LaneAssignmentPublisher(mqttClient, laneAssignments, getLaneId);
+    const assignmentPublisher = new LaneAssignmentPublisher(mqttClient, laneAssignments, laneIdentity);
     laneAssignments.publishWith(assignmentPublisher);
     eventBus.on('MqttConnected', (event) => {
       if (startup.isReady() && !event.error) malfunctionFiringControl.restore();
     });
-    const safetyStatePublisher = new LaneSafetyStatePublisher(mqttClient, eventBus, storage, safetyStopControl);
+    const safetyStatePublisher = new LaneSafetyStatePublisher(mqttClient, eventBus, laneIdentity, safetyStopControl);
     const rangeOfficerRequestPublisher = new RangeOfficerRequestPublisher(
       mqttClient,
-      storage,
+      laneIdentity,
       rangeOfficerRequestService,
     );
     const qualificationMalfunctionSignalPublisher = new QualificationMalfunctionSignalPublisher(
       mqttClient,
-      storage,
+      laneIdentity,
       qualificationMalfunctionSignalService,
     );
-    const estComplaintSignalPublisher = new EstComplaintSignalPublisher(mqttClient, storage, estComplaintSignalService);
-    const timedTargetStatePublisher = new TimedTargetStatePublisher(mqttClient, eventBus, storage, timedTargetControl);
+    const estComplaintSignalPublisher = new EstComplaintSignalPublisher(
+      mqttClient,
+      laneIdentity,
+      estComplaintSignalService,
+    );
+    const timedTargetStatePublisher = new TimedTargetStatePublisher(
+      mqttClient,
+      eventBus,
+      laneIdentity,
+      timedTargetControl,
+    );
     const qualificationRecoveryStatePublisher = new QualificationRecoveryStatePublisher(
       mqttClient,
       eventBus,
-      storage,
+      laneIdentity,
       qualificationRecoveryControl,
     );
 
@@ -289,7 +297,7 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
     // Initialize retain publisher (handles reconnect republish + shot backlog replay)
     const retainPublisher = new RetainPublisher({
       mqttClient,
-      storage,
+      laneIdentity,
       competitionRepository,
       sessionRepository,
       hardwarePublisher,
@@ -301,7 +309,7 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
     });
 
     // Initialize RPC handler
-    const rpcHandler = new RpcRequestHandler(mqttClient, storage, queryBus);
+    const rpcHandler = new RpcRequestHandler(mqttClient, laneIdentity, queryBus);
 
     // Initialize competition state subscriber
     const competitionStateSubscriber = new CompetitionStateSubscriber(
@@ -311,14 +319,14 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
       undefined,
       (competitionTypeId) => competitionTypes.get(competitionTypeId),
     );
-    const competitionCueSubscriber = new CompetitionCueSubscriber(mqttClient, eventBus, getLaneId);
+    const competitionCueSubscriber = new CompetitionCueSubscriber(mqttClient, eventBus, laneIdentity);
 
     // One receive boundary validates, authorizes and deduplicates every command handler's deliveries.
     const processor = new LaneCommandProcessor({
       mqttClient,
       idempotencyGuard: new CommandIdempotencyGuard(),
       commandAuthorization,
-      getLaneId,
+      laneIdentity,
       isReady: () => startup.isReady(),
       latches: {
         safetyStop: safetyStopControl,
@@ -335,7 +343,7 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
       competitionRepository,
       competitionStatePublisher,
       scorePublisher,
-      getLaneId,
+      laneIdentity,
       safetyStopControl,
       shootOffControl: competitionShootOffControl,
       timedTargetControl,
@@ -350,7 +358,7 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
       scorePublisher,
       competitionStatePublisher,
       interruptionControl: competitionInterruptionControl,
-      getLaneId,
+      laneIdentity,
       qualificationRecoveryControl,
       qualificationRecoveryStatePublisher,
       qualificationRecoveryAdjudicationControl,
@@ -370,7 +378,7 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
       competitionCueSubscriber,
       retainPublisher,
       membership,
-      getLaneId,
+      laneIdentity,
       safetyStopControl,
       safetyStatePublisher,
       competitionShootOffControl,
@@ -380,6 +388,7 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
     const connection = new MqttConnectionController({
       mqttClient,
       settingsStore,
+      laneIdentity,
       eventBus,
       isReady: () => startup.isReady(),
       credentials: mqttCredentials,
@@ -414,7 +423,7 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
             cleared: '[MQTT Module] Cleared Range Officer request retained locally for retry',
           },
         },
-        getLaneId,
+        laneIdentity,
       ),
 
       ...laneSignalIpcHandlers(
@@ -436,7 +445,7 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
             cleared: '[MQTT Module] Cleared qualification malfunction signal retained locally for retry',
           },
         },
-        getLaneId,
+        laneIdentity,
       ),
 
       ...laneSignalIpcHandlers(
@@ -459,7 +468,7 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
             cleared: '[MQTT Module] Cleared EST complaint signal retained locally for retry',
           },
         },
-        getLaneId,
+        laneIdentity,
       ),
       getEstComplaintContext: () => estComplaintContextSource.capture(),
 

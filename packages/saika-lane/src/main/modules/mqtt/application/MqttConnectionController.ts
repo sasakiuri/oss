@@ -2,6 +2,7 @@
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import { sanitizeBrokerUrl } from '@/main/modules/mqtt/domain/sanitizeBrokerUrl';
 import type { IAppSettingsStore } from '@/main/modules/settings/application/IAppSettingsStore';
+import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
 import { errorMessage } from '@/shared/errors/errorMessage';
@@ -15,7 +16,8 @@ import type { RetainPublisher } from './RetainPublisher';
 
 export interface MqttConnectionControllerDeps {
   mqttClient: IMqttClientService;
-  settingsStore: Pick<IAppSettingsStore, 'getLaneId' | 'getMqttSettings' | 'saveMqttSettings'>;
+  settingsStore: Pick<IAppSettingsStore, 'getMqttSettings' | 'saveMqttSettings'>;
+  laneIdentity: Pick<LaneIdentity, 'laneId'>;
   eventBus: IEventBus;
   isReady: () => boolean;
   credentials: { username: string; password: string } | undefined;
@@ -67,16 +69,16 @@ export class MqttConnectionController {
 
   /** On READY, republishes over an open connection or starts the saved automatic connection. */
   async afterReady(): Promise<void> {
-    const { mqttClient, settingsStore, retainPublisher } = this.deps;
+    const { mqttClient, settingsStore, laneIdentity, retainPublisher } = this.deps;
     const settings = settingsStore.getMqttSettings();
     if (mqttClient.isConnected()) {
       try {
         await retainPublisher.republish();
         this.lastConnectError = null;
-        this.emitConnected(settingsStore.getLaneId(), settings.brokerUrl);
+        this.emitConnected(laneIdentity.laneId(), settings.brokerUrl);
       } catch (error) {
         this.lastConnectError = errorMessage(error);
-        this.emitConnected(settingsStore.getLaneId(), settings.brokerUrl, this.lastConnectError);
+        this.emitConnected(laneIdentity.laneId(), settings.brokerUrl, this.lastConnectError);
         throw error;
       }
     } else if (settings.enabled && settings.autoConnect) await this.connect(settings);
@@ -101,7 +103,7 @@ export class MqttConnectionController {
   }
 
   status(): MqttStatus {
-    const currentLaneId = this.deps.settingsStore.getLaneId();
+    const currentLaneId = this.deps.laneIdentity.laneId();
     const settings = this.deps.settingsStore.getMqttSettings();
 
     return {
@@ -113,10 +115,18 @@ export class MqttConnectionController {
   }
 
   private async connectNow(input: { brokerUrl: string; laneAlias?: string; autoConnect: boolean }): Promise<void> {
-    const { mqttClient, settingsStore, hardwarePublisher, retainedTopics, tier1Handler, retainPublisher, eventBus } =
-      this.deps;
+    const {
+      mqttClient,
+      settingsStore,
+      laneIdentity,
+      hardwarePublisher,
+      retainedTopics,
+      tier1Handler,
+      retainPublisher,
+      eventBus,
+    } = this.deps;
     const logger = getLogger();
-    const currentLaneId = settingsStore.getLaneId();
+    const currentLaneId = laneIdentity.laneId();
     const savedSettings = settingsStore.getMqttSettings();
     const laneAlias = input.laneAlias ?? savedSettings?.laneAlias ?? '';
 

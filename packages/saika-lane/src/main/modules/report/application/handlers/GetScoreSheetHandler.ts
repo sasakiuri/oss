@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: MIT
 import type { GetScoreSheetInput } from '@/main/composition/tokens';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
-import { readMirroredLaneNumber } from '@/main/modules/settings/application/MirroredSettings';
+import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import type { QueryHandler } from '@/main/shared-infra/cqrs';
 import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 import type { Discipline } from '@/shared/ipc/contracts';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 
 import type { ScoreSheetDto, ScoreSheetShotDto } from '../dto';
 
@@ -15,12 +14,12 @@ const SIGHTING_SHOTS_PER_PRINT_SERIES = 10;
  * createGetScoreSheetHandler (score sheet retrieval handler factory)
  *
  * @param sessionRepo - Session repository
- * @param storage - Local storage (used to retrieve lane number)
+ * @param laneIdentity - This Lane's saved identity (used to retrieve lane number)
  * @returns QueryHandler
  */
 export function createGetScoreSheetHandler(
   sessionRepo: ISessionRepository,
-  storage: ILocalStorage,
+  laneIdentity: Pick<LaneIdentity, 'laneNumber'>,
 ): QueryHandler<GetScoreSheetInput, ScoreSheetDto> {
   return async (input) => {
     const session = await sessionRepo.findById(input.sessionId);
@@ -30,7 +29,7 @@ export function createGetScoreSheetHandler(
     }
 
     // Retrieve lane number from user preferences
-    const laneNumber = readMirroredLaneNumber(storage) ?? 1;
+    const laneNumber = laneIdentity.laneNumber() ?? 1;
 
     // Score sheets normally use match shots. Before the match stage starts,
     // preparation shots are the only recorded shots, so include them instead.

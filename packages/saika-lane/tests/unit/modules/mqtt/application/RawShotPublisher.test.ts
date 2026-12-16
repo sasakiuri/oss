@@ -7,11 +7,11 @@ import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
 import { Mode } from '@/main/modules/session/domain/Mode';
 import { Score } from '@/main/modules/session/domain/Score';
 import { Shot } from '@/main/modules/session/domain/Shot';
+import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import type { ShotRecordedEvent } from '@/main/shared-infra/events/coreEvents';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 
-import { createMockEventBus, createMockMqttClient, createMockStorage } from '../../../../helpers/mockDependencies';
+import { createMockEventBus, createMockMqttClient } from '../../../../helpers/mockDependencies';
 
 // ── mock logger ────────────────────────────────────────────────
 const mockLogger = { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() };
@@ -60,15 +60,15 @@ function createTestShot(
 describe('RawShotPublisher', () => {
   let mqttClient: IMqttClientService;
   let eventBus: IEventBus;
-  let storage: ILocalStorage;
+  let laneIdentity: Pick<LaneIdentity, 'laneId'>;
 
   beforeEach(() => {
     vi.clearAllMocks();
     mqttClient = createMockMqttClient();
     eventBus = createMockEventBus();
-    storage = createMockStorage({ 'mqtt.laneId': 'test-lane-uuid' });
+    laneIdentity = { laneId: () => 'test-lane-uuid' };
     // Constructor subscribes to ShotRecorded
-    new RawShotPublisher(mqttClient, eventBus, storage);
+    new RawShotPublisher(mqttClient, eventBus, laneIdentity);
   });
 
   it('should subscribe to ShotRecorded events', () => {

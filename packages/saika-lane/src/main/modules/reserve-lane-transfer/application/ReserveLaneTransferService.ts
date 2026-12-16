@@ -9,6 +9,8 @@ import {
 } from '@sasakiuri/saika-protocol/ReserveLaneTransfer';
 import { canonicalJson } from '@sasakiuri/saika-rules';
 
+import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
+
 import type {
   IReserveLaneTransferControl,
   IReserveLaneTransferJournal,
@@ -25,7 +27,7 @@ export class ReserveLaneTransferService implements IReserveLaneTransferControl {
   constructor(
     private readonly journal: IReserveLaneTransferJournal,
     private readonly state: IReserveLaneTransferStatePort,
-    private readonly laneId: () => string,
+    private readonly lane: Pick<LaneIdentity, 'laneId'>,
     private readonly now: () => Date = () => new Date(),
   ) {}
 
@@ -64,7 +66,7 @@ export class ReserveLaneTransferService implements IReserveLaneTransferControl {
         throw new Error('Target activation has already started');
       const { digest, ...content } = action.bundle;
       if (
-        action.bundle.request.destinationLaneId !== this.laneId() ||
+        action.bundle.request.destinationLaneId !== this.lane.laneId() ||
         digest !== reserveTransferDigest(content) ||
         (bundle && bundle.digest !== digest)
       )
@@ -73,7 +75,7 @@ export class ReserveLaneTransferService implements IReserveLaneTransferControl {
       return action.bundle;
     }
     if (action.operation === 'CANCEL_SOURCE') {
-      if (!bundle || bundle.digest !== action.digest || bundle.request.sourceLaneId !== this.laneId())
+      if (!bundle || bundle.digest !== action.digest || bundle.request.sourceLaneId !== this.lane.laneId())
         throw new Error('Source snapshot not found');
       if (history.some((entry) => entry.phase === 'SOURCE_RETIRED'))
         throw new Error('Source retirement has already completed');
@@ -84,7 +86,7 @@ export class ReserveLaneTransferService implements IReserveLaneTransferControl {
 
     if (action.operation === 'PREPARE_SOURCE') {
       if (
-        action.request.sourceLaneId !== this.laneId() ||
+        action.request.sourceLaneId !== this.lane.laneId() ||
         action.request.sourceLaneId === action.request.destinationLaneId
       )
         throw new Error('Invalid source or destination Lane');
@@ -102,7 +104,7 @@ export class ReserveLaneTransferService implements IReserveLaneTransferControl {
     if (action.operation === 'STAGE_TARGET') {
       const { digest, ...content } = action.bundle;
       if (digest !== reserveTransferDigest(content)) throw new Error('Transfer snapshot digest does not match');
-      if (action.bundle.request.destinationLaneId !== this.laneId())
+      if (action.bundle.request.destinationLaneId !== this.lane.laneId())
         throw new Error('Snapshot is bound to another destination Lane');
       if (bundle) {
         if (bundle.digest !== digest) throw new Error('Transfer ID is bound to another snapshot');
@@ -115,14 +117,14 @@ export class ReserveLaneTransferService implements IReserveLaneTransferControl {
     }
     if (!bundle || bundle.digest !== action.digest) throw new Error('Prepared transfer snapshot not found');
     if (action.operation === 'RETIRE_SOURCE') {
-      if (bundle.request.sourceLaneId !== this.laneId()) throw new Error('This Lane is not the transfer source');
+      if (bundle.request.sourceLaneId !== this.lane.laneId()) throw new Error('This Lane is not the transfer source');
       if (history.some((entry) => entry.phase === 'SOURCE_RETIRED')) return bundle;
       const retry = history.some((entry) => entry.phase === 'SOURCE_RETIRING');
       if (!retry) this.append('SOURCE_RETIRING', bundle);
       await this.state.retireSource(bundle, retry);
       this.append('SOURCE_RETIRED', bundle);
     } else {
-      if (action.sourceRetired !== true || bundle.request.destinationLaneId !== this.laneId())
+      if (action.sourceRetired !== true || bundle.request.destinationLaneId !== this.lane.laneId())
         throw new Error('Source retirement confirmation is required for this destination');
       if (history.some((entry) => entry.phase === 'TARGET_ACTIVE')) return bundle;
       const retry = history.some((entry) => entry.phase === 'TARGET_ACTIVATING');

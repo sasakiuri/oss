@@ -5,7 +5,7 @@ import { ShotObservationEvidencePublisher } from '@/main/modules/mqtt/applicatio
 import type { IShotObservationEvidenceOutbox } from '@/main/modules/shot-observation/domain/IShotObservationEvidenceOutbox';
 import type { ShotObservationEvidence } from '@/main/modules/shot-observation/domain/ShotObservationEvidence';
 
-import { createMockEventBus, createMockMqttClient, createMockStorage } from '../../../../helpers/mockDependencies';
+import { createMockEventBus, createMockMqttClient } from '../../../../helpers/mockDependencies';
 
 vi.mock('@/main/shared-infra/logging/createLogger', () => ({
   getLogger: () => ({ error: vi.fn() }),
@@ -50,7 +50,7 @@ describe('ShotObservationEvidencePublisher', () => {
     const publisher = new ShotObservationEvidencePublisher(
       mqtt,
       createMockEventBus(),
-      createMockStorage({ 'mqtt.laneId': '55555555-5555-4555-8555-555555555555' }),
+      { laneId: () => '55555555-5555-4555-8555-555555555555' },
       outbox,
     );
 
@@ -82,7 +82,7 @@ describe('ShotObservationEvidencePublisher', () => {
     const publisher = new ShotObservationEvidencePublisher(
       mqtt,
       createMockEventBus(),
-      createMockStorage({ 'mqtt.laneId': '55555555-5555-4555-8555-555555555555' }),
+      { laneId: () => '55555555-5555-4555-8555-555555555555' },
       outbox,
     );
 

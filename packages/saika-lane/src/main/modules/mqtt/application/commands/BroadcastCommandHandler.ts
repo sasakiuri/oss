@@ -23,6 +23,7 @@ import { TopicSubscription } from '@/main/modules/mqtt/application/TopicSubscrip
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import { laneCommandSchemas } from '@/main/modules/mqtt/domain/MqttCommandSchemas';
 import { assertSafetyStopCleared, type ILaneSafetyStopControl } from '@/main/modules/safety-stop';
+import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import { isTerminalTimedTargetPhase, type ITimedTargetControl } from '@/main/modules/timed-target';
 import { timedTargetProgramDurationMilliseconds } from '@/main/modules/timed-target/domain/TimedTargetSchedule';
 import type { CommandBus } from '@/main/shared-infra/cqrs/CommandBus';
@@ -177,7 +178,7 @@ export interface BroadcastCommandHandlerDeps {
   competitionRepository: ICompetitionRepository;
   competitionStatePublisher: Pick<LaneCompetitionStatePublisher, 'publishCurrentState'>;
   scorePublisher: Pick<LaneScorePublisher, 'publishCurrentScore'>;
-  getLaneId: () => string;
+  laneIdentity: Pick<LaneIdentity, 'laneId'>;
   safetyStopControl: Pick<ILaneSafetyStopControl, 'isStopped' | 'getState'>;
   shootOffControl: ICompetitionShootOffControl;
   timedTargetControl: ITimedTargetControl;
@@ -240,7 +241,7 @@ export class BroadcastCommandHandler {
       acknowledgementTopic: mqttTopics.competitionCommandAcknowledgement(
         parsed.competitionId,
         parsed.action,
-        this.deps.getLaneId(),
+        this.deps.laneIdentity.laneId(),
       ),
       competitionId: parsed.competitionId,
       prepare: (...command) => this.prepareCommand(command),
@@ -283,8 +284,11 @@ export class BroadcastCommandHandler {
     // Targeted broadcast commands are ACKed only by their intended Lanes.
     if (policy.targeted) {
       const targetLaneIds = 'targetLaneIds' in command ? command.targetLaneIds : undefined;
-      if (targetLaneIds && !targetLaneIds.includes(this.deps.getLaneId())) {
-        logger.info(`[BroadcastCommandHandler] Lane ${this.deps.getLaneId()} not in targetLaneIds, skipping`, 'mqtt');
+      if (targetLaneIds && !targetLaneIds.includes(this.deps.laneIdentity.laneId())) {
+        logger.info(
+          `[BroadcastCommandHandler] Lane ${this.deps.laneIdentity.laneId()} not in targetLaneIds, skipping`,
+          'mqtt',
+        );
         return { skip: true };
       }
     }
@@ -493,8 +497,8 @@ export class BroadcastCommandHandler {
           if (programShots !== command.shotsPerLane) {
             throw new Error(`Shoot-off timed target program ${program.id} requires ${programShots} shots`);
           }
-          const laneIndex = command.targetLaneIds.indexOf(this.deps.getLaneId());
-          if (laneIndex < 0) throw new Error(`Lane ${this.deps.getLaneId()} has no shoot-off schedule`);
+          const laneIndex = command.targetLaneIds.indexOf(this.deps.laneIdentity.laneId());
+          if (laneIndex < 0) throw new Error(`Lane ${this.deps.laneIdentity.laneId()} has no shoot-off schedule`);
           const programDurationMilliseconds = timedTargetProgramDurationMilliseconds(program);
           const sequentialOffsetMilliseconds =
             timedTarget.participantExecution === 'SEQUENTIAL'
