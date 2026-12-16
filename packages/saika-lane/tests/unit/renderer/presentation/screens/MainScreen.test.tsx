@@ -2,8 +2,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { UseShotResult } from '@/renderer/presentation/hooks/useShot';
-import * as useShotModule from '@/renderer/presentation/hooks/useShot';
 import { MainScreen } from '@/renderer/presentation/screens/MainScreen';
 import { useCompetitionStore } from '@/renderer/presentation/stores/competitionStore';
 import { useConnectionNotificationStore } from '@/renderer/presentation/stores/connectionNotificationStore';
@@ -60,7 +58,6 @@ const setMockWindowChrome = (hasNativeWindowFrame: boolean) => {
 };
 
 // Mock hooks
-vi.mock('@/renderer/presentation/hooks/useShot');
 
 // Mock reportService
 vi.mock('@/renderer/services/reportService', () => ({
@@ -150,19 +147,12 @@ describe('MainScreen', () => {
     expect(screen.queryByText('Remaining time not verified — check the time before resuming')).not.toBeInTheDocument();
     act(() => useCompetitionStore.setState({ interruption: null }));
   });
-  // Default mock values
-  const defaultMockShot: UseShotResult = {
-    shots: [],
-    refreshShotHistory: vi.fn(),
-  };
-
   beforeEach(() => {
     // Reset mocks before each test
     vi.clearAllMocks();
     useConnectionNotificationStore.getState().dismiss();
     capturedSideMenuProps = {};
     setMockWindowChrome(false);
-    vi.mocked(useShotModule.useShot).mockReturnValue(defaultMockShot);
 
     useSessionStore.getState().resetSession();
     useSessionStore.setState({ discipline: 'AIR_RIFLE_10M', mode: 'SIGHTING' });
@@ -302,10 +292,7 @@ describe('MainScreen', () => {
       ];
 
       useSessionStore.setState({ currentSessionId: 'session-123', discipline: 'AIR_RIFLE_10M', mode: 'SIGHTING' });
-      vi.mocked(useShotModule.useShot).mockReturnValue({
-        ...defaultMockShot,
-        shots: mockShots,
-      });
+      useSessionStore.setState({ shots: mockShots });
 
       render(<MainScreen modeSwitchActions={modeSwitchActions} />);
 
@@ -404,10 +391,7 @@ describe('MainScreen', () => {
   describe('complex states', () => {
     it('displays correctly right after session start (no shots)', () => {
       useSessionStore.setState({ currentSessionId: 'session-123', discipline: 'AIR_RIFLE_10M', mode: 'SIGHTING' });
-      vi.mocked(useShotModule.useShot).mockReturnValue({
-        ...defaultMockShot,
-        shots: [],
-      });
+      useSessionStore.setState({ shots: [] });
 
       render(<MainScreen modeSwitchActions={modeSwitchActions} />);
 
@@ -429,10 +413,7 @@ describe('MainScreen', () => {
       }));
 
       useSessionStore.setState({ currentSessionId: 'session-123', discipline: 'AIR_RIFLE_10M', mode: 'MATCH' });
-      vi.mocked(useShotModule.useShot).mockReturnValue({
-        ...defaultMockShot,
-        shots: mockShots,
-      });
+      useSessionStore.setState({ shots: mockShots });
 
       render(<MainScreen modeSwitchActions={modeSwitchActions} />);
 
@@ -477,10 +458,7 @@ describe('MainScreen', () => {
       ];
 
       useSessionStore.setState({ currentSessionId: 'session-123', discipline: 'AIR_RIFLE_10M', mode: 'MATCH' });
-      vi.mocked(useShotModule.useShot).mockReturnValue({
-        ...defaultMockShot,
-        shots: mockShots,
-      });
+      useSessionStore.setState({ shots: mockShots });
 
       render(<MainScreen modeSwitchActions={modeSwitchActions} />);
 
@@ -504,11 +482,8 @@ describe('MainScreen', () => {
       }).not.toThrow();
     });
 
-    it('does not error when useShot returns an empty array', () => {
-      vi.mocked(useShotModule.useShot).mockReturnValue({
-        ...defaultMockShot,
-        shots: [],
-      });
+    it('does not error without shots', () => {
+      useSessionStore.setState({ shots: [] });
 
       expect(() => {
         render(<MainScreen modeSwitchActions={modeSwitchActions} />);
@@ -737,10 +712,7 @@ describe('MainScreen', () => {
           innerTen: false,
         },
       ];
-      vi.mocked(useShotModule.useShot).mockReturnValue({
-        ...defaultMockShot,
-        shots: mockShots,
-      });
+      useSessionStore.setState({ shots: mockShots });
       rerender(<MainScreen modeSwitchActions={modeSwitchActions} />);
 
       targetDisplay = screen.getByTestId('target-display');
