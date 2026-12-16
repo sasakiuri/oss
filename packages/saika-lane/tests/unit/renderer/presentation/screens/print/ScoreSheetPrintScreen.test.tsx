@@ -85,6 +85,27 @@ describe('ScoreSheetPrintScreen', () => {
     await waitFor(() => expect(mockPrintReady).toHaveBeenCalledWith({ error: 'Read failed' }));
   });
 
+  it('reports a missing session ID to the direct print owner without querying', async () => {
+    setSearchParams({ autoPrint: 'true' });
+    Object.defineProperty(document, 'fonts', { configurable: true, value: { ready: Promise.resolve() } });
+    render(<ScoreSheetPrintScreen />);
+
+    await waitFor(() => expect(mockPrintReady).toHaveBeenCalledWith({ error: 'Session ID is not specified' }));
+    expect(mockGetScoreSheet).not.toHaveBeenCalled();
+  });
+
+  it('shows a failed readiness report and reports that failure to the print owner too', async () => {
+    setSearchParams({ sessionId: 'session-001', autoPrint: 'true' });
+    Object.defineProperty(document, 'fonts', { configurable: true, value: { ready: Promise.resolve() } });
+    mockGetScoreSheet.mockResolvedValue(validScoreSheet);
+    mockPrintReady.mockRejectedValueOnce('closed');
+    render(<ScoreSheetPrintScreen />);
+
+    expect(await screen.findByText('Failed to prepare printing')).toBeInTheDocument();
+    await waitFor(() => expect(mockPrintReady).toHaveBeenCalledTimes(2));
+    expect(mockPrintReady.mock.calls).toEqual([[{}], [{ error: 'Failed to prepare printing' }]]);
+  });
+
   it('displays error message when sessionId is not specified', async () => {
     setSearchParams({});
     render(<ScoreSheetPrintScreen />);
