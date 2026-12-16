@@ -380,7 +380,7 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
         toRangeOfficerRequestPayload(getLaneId(), rangeOfficerRequestService.getState()),
 
       requestRangeOfficer: async (input) => {
-        const state = rangeOfficerRequestService.request(input);
+        const state = rangeOfficerRequestService.declare(input);
         await publishRetainedOrWarn(
           rangeOfficerRequestPublisher,
           '[MQTT Module] Range Officer request retained locally for retry',
@@ -402,7 +402,7 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
 
       declareQualificationMalfunction: async (input) => {
         const context = await qualificationMalfunctionContextSource.capture();
-        const state = qualificationMalfunctionSignalService.signal({ context, message: input.message });
+        const state = qualificationMalfunctionSignalService.declare({ context, message: input.message });
         await publishRetainedOrWarn(
           qualificationMalfunctionSignalPublisher,
           '[MQTT Module] Qualification malfunction signal retained locally for retry',
@@ -424,7 +424,7 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
 
       declareEstComplaint: async (input) => {
         const context = await estComplaintContextSource.capture();
-        const state = estComplaintSignalService.signal({
+        const state = estComplaintSignalService.declare({
           issue: input.issue,
           context,
           message: input.message,
