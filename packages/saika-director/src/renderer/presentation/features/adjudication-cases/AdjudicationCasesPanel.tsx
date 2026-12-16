@@ -7,7 +7,7 @@ import { CreateAdjudicationCaseForm } from './CreateAdjudicationCaseForm';
 import { useAdjudicationCases } from './useAdjudicationCases';
 
 export function AdjudicationCasesPanel({ eventId }: { eventId: string }) {
-  const { cases, selectedId, setSelectedId, selected, candidates, loading, saving, error, load, commands } =
+  const { cases, selectedCaseId, selectCase, selectedCase, candidates, loading, saving, error, loadCases, commands } =
     useAdjudicationCases(eventId);
 
   return (
@@ -19,7 +19,7 @@ export function AdjudicationCasesPanel({ eventId }: { eventId: string }) {
             Optional case files link independent decisions, reports, and protests without changing their own ledgers.
           </p>
         </div>
-        <Button size="sm" variant="secondary" disabled={loading || saving} onClick={() => void load()}>
+        <Button size="sm" variant="secondary" disabled={loading || saving} onClick={() => void loadCases()}>
           Refresh
         </Button>
       </div>
@@ -32,7 +32,7 @@ export function AdjudicationCasesPanel({ eventId }: { eventId: string }) {
         <div className="overflow-hidden rounded-[3px] border border-vscode-border">
           {cases.length === 0 && !loading && <p className="p-3 text-xs text-vscode-text-muted">No case files.</p>}
           {cases.map((value) => (
-            <CaseListItem key={value.id} selected={value.id === selectedId} onSelect={() => setSelectedId(value.id)}>
+            <CaseListItem key={value.id} selected={value.id === selectedCaseId} onSelect={() => selectCase(value.id)}>
               <span className="block text-[13px] font-medium text-vscode-text">{value.subject}</span>
               <span className="mt-0.5 block text-xs text-vscode-text-muted">
                 {value.category} · {value.rosterRequest && 'Local case history · '}
@@ -42,8 +42,8 @@ export function AdjudicationCasesPanel({ eventId }: { eventId: string }) {
           ))}
         </div>
 
-        {selected && (
-          <AdjudicationCaseDetail value={selected} candidates={candidates} saving={saving} commands={commands} />
+        {selectedCase && (
+          <AdjudicationCaseDetail value={selectedCase} candidates={candidates} saving={saving} commands={commands} />
         )}
       </div>
     </div>

@@ -41,7 +41,9 @@ export function AdjudicationCaseDetail({
   );
   const selectedCandidate = availableCandidates.find((candidate) => candidate.key === candidateKey);
 
-  const clearDraft = () => {
+  /** Clears the statement and rule reference once a command succeeded. */
+  const clearDraft = (saved: boolean) => {
+    if (!saved) return;
     setStatement('');
     setRuleReference('');
   };
@@ -99,10 +101,9 @@ export function AdjudicationCaseDetail({
                   variant="secondary"
                   disabled={saving || !officialName.trim() || !statement.trim()}
                   onClick={() =>
-                    void commands.unlinkArtifact(
-                      { caseId: value.id, linkId: link.id, statement, officialName },
-                      clearDraft,
-                    )
+                    void commands
+                      .unlinkArtifact({ caseId: value.id, linkId: link.id, statement, officialName })
+                      .then(clearDraft)
                   }
                 >
                   Unlink
@@ -132,20 +133,18 @@ export function AdjudicationCaseDetail({
               onClick={() => {
                 if (!selectedCandidate) return;
                 void commands
-                  .linkArtifact(
-                    {
-                      caseId: value.id,
-                      artifactType: selectedCandidate.type,
-                      artifactId: selectedCandidate.id,
-                      relation: selectedCandidate.relation,
-                      labelSnapshot: selectedCandidate.label,
-                      statement,
-                      officialName,
-                    },
-                    clearDraft,
-                  )
-                  .then((succeeded) => {
-                    if (succeeded) setCandidateKey('');
+                  .linkArtifact({
+                    caseId: value.id,
+                    artifactType: selectedCandidate.type,
+                    artifactId: selectedCandidate.id,
+                    relation: selectedCandidate.relation,
+                    labelSnapshot: selectedCandidate.label,
+                    statement,
+                    officialName,
+                  })
+                  .then((saved) => {
+                    clearDraft(saved);
+                    if (saved) setCandidateKey('');
                   });
               }}
             >
@@ -202,16 +201,15 @@ export function AdjudicationCaseDetail({
         size="sm"
         disabled={saving || value.status === 'VOID' || !officialName.trim() || !statement.trim()}
         onClick={() =>
-          void commands.appendEntry(
-            {
+          void commands
+            .appendEntry({
               caseId: value.id,
               type: entryType,
               statement,
               officialName,
               ...(ruleReference.trim() ? { ruleReference } : {}),
-            },
-            clearDraft,
-          )
+            })
+            .then(clearDraft)
         }
       >
         Append case entry
