@@ -83,3 +83,56 @@ it('shows a failed competition type list by its message', async () => {
   render(<StartupRecovery state={{ ...state, canChooseType: true }} onRetry={vi.fn()} />);
   expect(await screen.findByText('Competition types are unavailable')).toHaveAttribute('role', 'alert');
 });
+
+it('keeps a failed finish visible while the retry runs', async () => {
+  let finish!: () => void;
+  vi.mocked(competitionService.finishCompetition)
+    .mockRejectedValueOnce(new Error('Finish failed'))
+    .mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+    );
+  const retry = vi.fn().mockResolvedValue(undefined);
+  render(<StartupRecovery state={{ ...state, competitionId: 'run', canFinish: true }} onRetry={retry} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Finish saved run' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+  expect(await screen.findByText('Finish failed')).toHaveAttribute('role', 'alert');
+  expect(retry).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Finish saved run' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Finish saved run' })).toBeDisabled());
+  expect(screen.getByText('Finish failed')).toBeInTheDocument();
+
+  finish();
+  await waitFor(() => expect(retry).toHaveBeenCalledOnce());
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Finish saved run' })).toBeEnabled());
+  expect(screen.getByText('Finish failed')).toBeInTheDocument();
+});
+
+it('keeps a failed set-aside visible while the retry runs, then shows a newer failure', async () => {
+  let answer!: (response: { success: false; error: { code: string; message: string } }) => void;
+  vi.mocked(window.electronAPI.startup.setAsideSavedRun)
+    .mockResolvedValueOnce({ success: false, error: { code: 'STORAGE_FAULT', message: 'Disk busy' } })
+    .mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+  const retry = vi.fn().mockResolvedValue(undefined);
+  render(<StartupRecovery state={{ ...state, canSetAside: true }} onRetry={retry} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Set aside saved run' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+  expect(await screen.findByText('Disk busy')).toHaveAttribute('role', 'alert');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Set aside saved run' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Set aside saved run' })).toBeDisabled());
+  expect(screen.getByText('Disk busy')).toBeInTheDocument();
+
+  answer({ success: false, error: { code: 'STORAGE_FAULT', message: 'Disk full' } });
+  expect(await screen.findByText('Disk full')).toHaveAttribute('role', 'alert');
+  expect(screen.queryByText('Disk busy')).not.toBeInTheDocument();
+  expect(retry).not.toHaveBeenCalled();
+});
