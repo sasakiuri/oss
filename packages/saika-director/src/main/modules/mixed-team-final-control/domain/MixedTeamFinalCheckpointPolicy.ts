@@ -1,3 +1,4 @@
+import { eliminationCheckpoints } from '@/main/domain/roundConfig';
 import type { CompetitionTypeDefinition } from '@/shared/competitionTypes';
 import type { MixedTeamFinalAssessmentDto, MixedTeamFinalSnapshotDto } from '@/shared/ipc/contracts';
 
@@ -33,7 +34,8 @@ export class MixedTeamFinalCheckpointPolicy {
       }
     }
 
-    const checkpoints = checkpointsFromDefinition(definition, expectedTeams);
+    const checkpoints = eliminationCheckpoints(definition, expectedTeams);
+    if (!checkpoints) throw new Error(`${definition.id} has no Mixed Team elimination stage`);
     const next = checkpoints.find((checkpoint) => !input.completedRanks.has(checkpoint.rank));
     const active = input.teams.filter((team) => team.members.every((member) => !member.finished));
     const activeTeamIds = active.map((team) => team.teamId);
@@ -92,23 +94,6 @@ export class MixedTeamFinalCheckpointPolicy {
         : `${candidateTeamIds[0]} has the lowest combined total and may be retired as rank ${next.rank}.`,
     };
   }
-}
-
-function checkpointsFromDefinition(definition: CompetitionTypeDefinition, teamCount: number) {
-  const stage1Shots = definition.resultFormat.stage1Shots ?? 0;
-  const stage = definition.config.stages.find((candidate) => candidate.elimination);
-  if (!stage?.elimination) throw new Error(`${definition.id} has no Mixed Team elimination stage`);
-  const interval = stage.elimination.checkpointEverySeries ?? 1;
-  const checkpointCount = teamCount - 1;
-  const lastIndex = stage.series.length - 1;
-  const firstIndex = lastIndex - interval * (checkpointCount - 1);
-  return Array.from({ length: checkpointCount }, (_, offset) => {
-    const seriesIndex = firstIndex + offset * interval;
-    return {
-      rank: teamCount - offset,
-      afterShot: stage1Shots + stage.series.slice(0, seriesIndex + 1).reduce((sum, series) => sum + series.shots, 0),
-    };
-  });
 }
 
 function inconsistent(
