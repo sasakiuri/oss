@@ -1,101 +1,15 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useCallback } from 'react';
 import type { BoardWindowConfig } from '@/shared/types/BoardWindowConfig';
-import type { ScoreSheetDto } from '@/shared/ipc/contracts';
 import { ScoreSheet } from './components/ScoreSheet';
-import { FinalResultSheet, type FinalResultData } from './components/FinalResultSheet';
-import { laneControlService } from '@/renderer/services';
-import { errorMessage } from '@/renderer/services/serviceError';
-import type { LaneControlStateDto } from '../boards/laneControlMapper';
-import { calculateCurrentRanks } from '../shared/scoring';
+import { FinalResultSheet } from './components/FinalResultSheet';
+import { useScoreSheetPrint } from './useScoreSheetPrint';
 
 interface Props {
   config: BoardWindowConfig;
 }
 
-function toFinalResultData(lanes: LaneControlStateDto[], laneIds: string[]): FinalResultData[] {
-  const filteredLanes = lanes.filter((lane) => laneIds.includes(lane.id));
-
-  const laneData = filteredLanes.map((lane) => ({
-    id: lane.id,
-    channel: lane.channel,
-    playerName: lane.player?.name ?? 'Unregistered',
-    affiliation: lane.player?.affiliation ?? '-',
-    stage1Shots: lane.matchShots.slice(0, 10),
-    stage2Shots: lane.matchShots.slice(10),
-    stage1Total: lane.stage1Total,
-    stage2Total: lane.stage2Total,
-    totalScore: lane.totalScore,
-    eliminated: lane.eliminated,
-    eliminationRank: lane.eliminationRank,
-  }));
-
-  const ranks = calculateCurrentRanks(laneData);
-
-  return laneData.map((lane) => ({
-    rank: ranks.get(lane.id) ?? 99,
-    firingPointNumber: lane.channel,
-    playerName: lane.playerName,
-    affiliation: lane.affiliation,
-    stage1Shots: lane.stage1Shots,
-    stage1Total: lane.stage1Total,
-    stage2Shots: lane.stage2Shots,
-    stage2Total: lane.stage2Total,
-    totalScore: lane.totalScore,
-    eliminatedAtShot: lane.eliminated ? 10 + lane.stage2Shots.length : undefined,
-    remarks: lane.eliminated ? `E${10 + lane.stage2Shots.length}` : '',
-  }));
-}
-
 export function ScoreSheetPrintScreen({ config }: Props) {
-  const [scoreSheets, setScoreSheets] = useState<ScoreSheetDto[]>([]);
-  const [finalResults, setFinalResults] = useState<FinalResultData[] | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const laneIds = config.laneIds ?? [];
-
-  useEffect(() => {
-    if (laneIds.length === 0) {
-      setError('No Lanes were selected for printing');
-      setLoading(false);
-      return;
-    }
-
-    const loadData = async () => {
-      try {
-        const qualResponse = await laneControlService.getScoreSheets({ laneIds });
-        if (qualResponse.success && qualResponse.data.scoreSheets.length > 0) {
-          const sheetsWithContext = qualResponse.data.scoreSheets.map((sheet: ScoreSheetDto) => ({
-            ...sheet,
-            championshipName: config.championshipName,
-            venue: config.venue,
-            eventName: config.eventName,
-          }));
-          setScoreSheets(sheetsWithContext);
-          setLoading(false);
-          return;
-        }
-
-        const unifiedResponse = await laneControlService.getAll();
-        if (unifiedResponse.success && Array.isArray(unifiedResponse.data)) {
-          const results = toFinalResultData(unifiedResponse.data, laneIds);
-          if (results.length > 0) {
-            setFinalResults(results);
-            setLoading(false);
-            return;
-          }
-        }
-
-        setError('No printable data was found');
-      } catch (err) {
-        setError(errorMessage(err, 'Failed to retrieve score sheets'));
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    loadData();
-  }, [laneIds, config.championshipName, config.venue, config.eventName]);
+  const { scoreSheets, finalResults, loading, error } = useScoreSheetPrint(config);
 
   const handlePrint = useCallback(() => {
     window.print();
