@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { Discipline } from '@/shared/ipc/contracts';
+import type { ScoringGaugeProfileId, TargetScoringProfileId } from '@/shared/target';
 
 /**
  * Score sheet shot DTO
@@ -17,6 +18,10 @@ export interface ScoreSheetShotDto {
   x: number | null;
   /** Impact point Y coordinate (mm, null = miss shot) */
   y: number | null;
+  /** Target face the shot was scored with (absent = none recorded) */
+  targetProfileId?: TargetScoringProfileId;
+  /** Scoring gauge the shot was scored with (absent = none recorded) */
+  scoringGaugeProfileId?: ScoringGaugeProfileId;
 }
 
 /**

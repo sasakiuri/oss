@@ -61,6 +61,8 @@ export function createGetScoreSheetHandler(
           seriesNumber: seriesNum,
           x: shot.impactPoint?.x ?? null,
           y: shot.impactPoint?.y ?? null,
+          ...(shot.targetProfileId ? { targetProfileId: shot.targetProfileId } : {}),
+          ...(shot.scoringGaugeProfileId ? { scoringGaugeProfileId: shot.scoringGaugeProfileId } : {}),
         });
       });
     }

@@ -73,14 +73,16 @@ Lane は「Settings」→「Printing」で、用紙（A4・A5・Letter・Legal�
 
 `ScoreSheetShotDto`:
 
-| フィールド   | 型             | 単位・意味                                 |
-| ------------ | -------------- | ------------------------------------------ |
-| shotNumber   | number         | シリーズ内の1始まり連番                    |
-| value        | number         | 0.1点を整数1とする得点                     |
-| integerValue | number         | `floor(value / 10)`                        |
-| seriesNumber | number         | 1始まりのシリーズ番号                      |
-| x            | number \| null | 標的中心基準の X 座標（mm）。ミスは `null` |
-| y            | number \| null | 標的中心基準の Y 座標（mm）。ミスは `null` |
+| フィールド            | 型             | 単位・意味                                      |
+| --------------------- | -------------- | ----------------------------------------------- |
+| shotNumber            | number         | シリーズ内の1始まり連番                         |
+| value                 | number         | 0.1点を整数1とする得点                          |
+| integerValue          | number         | `floor(value / 10)`                             |
+| seriesNumber          | number         | 1始まりのシリーズ番号                           |
+| x                     | number \| null | 標的中心基準の X 座標（mm）。ミスは `null`      |
+| y                     | number \| null | 標的中心基準の Y 座標（mm）。ミスは `null`      |
+| targetProfileId       | string         | 採点に使った標的面の ID。記録がなければ省略     |
+| scoringGaugeProfileId | string         | 採点に使った採点ゲージの ID。記録がなければ省略 |
 
 ### レイアウト
 
@@ -103,6 +105,7 @@ Lane は「Settings」→「Printing」で、用紙（A4・A5・Letter・Legal�
 - ヘッダーは種目、射群・射座、選手、所属、印刷日を表示する。
 - サマリーは小数点合計、整数合計、シリーズ合計、10点から0点までの発数を表示する。
 - 全着弾の標的図には通しのショット番号を描画する。
+- 標的図は、図内のショットに共通する採点時の標的面と採点ゲージで描画し、共通でない場合や記録がない場合は種目の既定値を使う。
 - 各シリーズは標的図、合計、5列×2行の最大10発を表示する。
 - 表示枠は最低6シリーズ分を確保する。7シリーズ目以降もデータがあれば表示し、7シリーズ目の前で
   改ページする。
