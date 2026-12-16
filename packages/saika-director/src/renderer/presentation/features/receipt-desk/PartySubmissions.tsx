@@ -15,6 +15,7 @@ import { Field } from '../shared/common/Field';
 import { InlineError } from '../shared/common/InlineError';
 import { blockInputClass } from '../shared/common/formClasses';
 import { deskCommandIdentity } from '../shared/desk/deskCommand';
+import { useCursorPages } from '../shared/desk/useCursorPages';
 import { ReceiptHistoryItem } from './ReceiptHistoryItem';
 import { readEvidenceRefs, readTimeEvidence } from '../shared/desk/receiptEvidence';
 import { SourceTimeInput, SourceZoneField, TimeEvidenceFields } from './TimeEvidenceFields';
@@ -27,8 +28,8 @@ export function PartySubmissions({ session, receipt }: { session: DeskSession; r
   const { context } = session;
   const { caseId, caseRevision } = receipt;
   const [revision, setRevision] = useState(caseRevision);
-  const [history, setHistory] = useState<ReceiptHistoryEntry[]>([]);
-  const [next, setNext] = useState<string | null>(null);
+  const entries = useCursorPages<ReceiptHistoryEntry>((entry) => entry.record.entryId);
+  const { showFirst } = entries;
   const [pending, setPending] = useState<PartyCommand | null>(null);
   const [failure, setFailure] = useState<'REVISION_CHANGED' | 'EXPIRED' | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -51,9 +52,7 @@ export function PartySubmissions({ session, receipt }: { session: DeskSession; r
         .history({ context, caseId, after: null })
         .then((response) => {
           if (canceled) return;
-          const page = unwrap(response);
-          setHistory(page.items);
-          setNext(page.next);
+          showFirst(unwrap(response));
         })
         .catch((err) => {
           if (!canceled) setError(errorMessage(err, 'Could not load case history.'));
@@ -69,7 +68,7 @@ export function PartySubmissions({ session, receipt }: { session: DeskSession; r
       alive.current = false;
       canceled = true;
     };
-  }, [caseId, caseRevision, context]);
+  }, [caseId, caseRevision, context, showFirst]);
 
   async function run(action: () => Promise<void>) {
     if (working.current) return;
@@ -81,8 +80,7 @@ export function PartySubmissions({ session, receipt }: { session: DeskSession; r
     } catch (err) {
       if (alive.current) {
         setError(errorMessage(err, 'Could not reach the receipt desk.'));
-        setHistory([]);
-        setNext(null);
+        entries.clear();
       }
     } finally {
       if (alive.current) {
@@ -94,13 +92,7 @@ export function PartySubmissions({ session, receipt }: { session: DeskSession; r
   async function refresh(after: string | null) {
     if (after) {
       const page = unwrap(await receiptDeskService.history({ context, caseId, after }));
-      if (alive.current) {
-        setHistory((existing) => [
-          ...existing,
-          ...page.items.filter((item) => !existing.some((prev) => prev.record.entryId === item.record.entryId)),
-        ]);
-        setNext(page.next);
-      }
+      if (alive.current) entries.showMore(page);
       return;
     }
     const [headResponse, historyResponse] = await Promise.all([
@@ -111,8 +103,7 @@ export function PartySubmissions({ session, receipt }: { session: DeskSession; r
       page = unwrap(historyResponse);
     if (alive.current) {
       setRevision(head.caseRevision);
-      setHistory(page.items);
-      setNext(page.next);
+      entries.showFirst(page);
     }
   }
 
@@ -171,7 +162,10 @@ export function PartySubmissions({ session, receipt }: { session: DeskSession; r
   }
   const needsReview = pending !== null && failure !== null;
   const canConfirm =
-    needsReview && !next && !error && (failure === 'EXPIRED' || revision !== pending.payload.expectedCaseRevision);
+    needsReview &&
+    !entries.next &&
+    !error &&
+    (failure === 'EXPIRED' || revision !== pending.payload.expectedCaseRevision);
   return (
     <section className="space-y-3 border-t border-vscode-border pt-4" aria-label="Case history">
       <h2 className="text-sm font-semibold">Case history</h2>
@@ -184,13 +178,13 @@ export function PartySubmissions({ session, receipt }: { session: DeskSession; r
         Refresh case history
       </Button>
       <ol className="space-y-2">
-        {history.map((entry) => (
+        {entries.items?.map((entry) => (
           <ReceiptHistoryItem key={entry.record.entryId} entry={entry} />
         ))}
       </ol>
-      {history.length === 0 && !error && !busy && <p className="text-sm">No entries on this page.</p>}
-      {next && (
-        <Button size="sm" variant="secondary" disabled={busy} onClick={() => void run(() => refresh(next))}>
+      {!entries.items?.length && !error && !busy && <p className="text-sm">No entries on this page.</p>}
+      {entries.next && (
+        <Button size="sm" variant="secondary" disabled={busy} onClick={() => void run(() => refresh(entries.next))}>
           Load more history
         </Button>
       )}
