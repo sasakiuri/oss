@@ -5,6 +5,11 @@ import type {
 } from '@/shared/competitionTypes';
 import { builtinCompetitionTypeDefinitions } from '@/shared/competitionTypes/builtinCompetitionTypes';
 
+/**
+ * Every built-in competition type, in the order Director offers them. The definitions come from
+ * `builtinCompetitionTypeDefinitions()`; this list adds only the order, and its test fails until a new built-in type is
+ * listed here.
+ */
 export const LANE_COMPETITION_TYPES = [
   'BR60S',
   'BP60',
