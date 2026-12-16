@@ -1,18 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Medal, RefreshCw } from 'lucide-react';
 
-import { finalControlService } from '@/renderer/services';
-import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
-import type {
-  DirectorLaneSnapshotDto,
-  FinalCheckpointAssessmentDto,
-  FinalControlDecisionDto,
-  FinalControlLaneSnapshotDto,
-} from '@/shared/ipc/contracts';
+import type { DirectorLaneSnapshotDto } from '@/shared/ipc/contracts';
 import { Button } from '../shared/common/Button';
 import { blockInputClass } from '@/renderer/presentation/features/shared/common/formClasses';
 import { InlineError } from '../shared/common/InlineError';
+
+import { useFinalControl } from './useFinalControl';
 
 interface FinalControlPanelProps {
   competitionId: string;
@@ -29,122 +23,29 @@ export function FinalControlPanel({
   lanes,
   disabled = false,
 }: FinalControlPanelProps) {
-  const [assessment, setAssessment] = useState<FinalCheckpointAssessmentDto | null>(null);
-  const [decisions, setDecisions] = useState<FinalControlDecisionDto[]>([]);
+  const {
+    laneSnapshots,
+    assessment,
+    decisions,
+    pendingDecision,
+    canDecide,
+    selectedLaneId,
+    selectLane,
+    resolution,
+    setResolution,
+    loading,
+    saving,
+    error,
+    load,
+    commands,
+  } = useFinalControl(competitionId, competitionTypeId, eventId, lanes);
   const [officialName, setOfficialName] = useState('');
-  const [selectedLaneId, setSelectedLaneId] = useState('');
-  const [resolution, setResolution] = useState<
-    'CLEAR_LOWEST' | 'COUNTBACK' | 'FINAL_START_NUMBER' | 'SHOOT_OFF' | 'JURY_DECISION'
-  >('CLEAR_LOWEST');
   const [statement, setStatement] = useState('');
-  const [loading, setLoading] = useState(true);
-  const { busy: saving, error, setError, run } = useAsyncAction();
+  const clearStatement = () => setStatement('');
 
-  const laneSnapshots = useMemo<FinalControlLaneSnapshotDto[]>(
-    () =>
-      lanes.map((lane) => ({
-        laneId: lane.laneId,
-        athleteName: lane.assignment?.athlete?.name || lane.laneAlias || lane.laneId.slice(0, 8),
-        ...(lane.assignment?.athlete?.startNumber ? { finalStartNumber: lane.assignment.athlete.startNumber } : {}),
-        totalShotCount: lane.score?.competitionId === competitionId ? lane.score.totalShotCount : 0,
-        totalScoreX10: lane.score?.competitionId === competitionId ? lane.score.totalScoreX10 : 0,
-        finished: lane.competitionState?.competitionId === competitionId && lane.competitionState.phase === 'FINISHED',
-        ...(lane.score?.competitionId === competitionId
-          ? {
-              scoreBreakdown: lane.score.stages.map((stage) => ({
-                stageIndex: stage.stageIndex,
-                series: stage.series.map((series) => ({
-                  seriesIndex: series.seriesIndex,
-                  shotsX10: [...series.shots],
-                  seriesTotalX10: series.seriesTotalX10,
-                })),
-              })),
-            }
-          : {}),
-      })),
-    [competitionId, lanes],
-  );
-  const laneSnapshotKey = JSON.stringify(laneSnapshots);
-  const input = useMemo(
-    () => ({ competitionId, competitionTypeId, participantCount: laneSnapshots.length, lanes: laneSnapshots }),
-    [competitionId, competitionTypeId, laneSnapshotKey],
-  );
+  const executeRetirement = () => commands.retire({ officialName, statement }, clearStatement);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const [listResponse, assessmentResponse] = await Promise.all([
-        finalControlService.list({ competitionId }),
-        finalControlService.assess(input),
-      ]);
-      const listed = unwrap(listResponse);
-      const assessed = unwrap(assessmentResponse);
-      setDecisions(listed);
-      setAssessment(assessed);
-      const candidate = assessed.candidateLaneIds[0] ?? '';
-      setSelectedLaneId((current) => (assessed.candidateLaneIds.includes(current) ? current : candidate));
-      setResolution(
-        assessed.resolutionRequirement === 'COUNTBACK' || assessed.resolutionRequirement === 'FINAL_START_NUMBER'
-          ? assessed.resolutionRequirement
-          : assessed.status === 'TIE'
-            ? 'SHOOT_OFF'
-            : 'CLEAR_LOWEST',
-      );
-    } catch (caught) {
-      setError(errorMessage(caught));
-    } finally {
-      setLoading(false);
-    }
-  }, [competitionId, input, setError]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  const pendingDecision =
-    [...decisions].reverse().find((decision) => !decision.voided && !decision.commandCompleted) ?? null;
-  const canDecide = assessment?.status === 'READY' || assessment?.status === 'TIE';
-
-  const executeRetirement = () =>
-    run(async () => {
-      try {
-        let decision = pendingDecision;
-        if (!decision) {
-          if (!canDecide || !selectedLaneId) throw new Error('No Final checkpoint is ready');
-          const recorded = await finalControlService.recordDecision({
-            ...input,
-            ...(eventId ? { eventId } : {}),
-            selectedLaneId,
-            resolution,
-            ...(statement.trim() ? { resolutionStatement: statement.trim() } : {}),
-            officialName: officialName.trim(),
-          });
-          decision = unwrap(recorded);
-        }
-        unwrap(await finalControlService.retire({ decisionId: decision.id, officialName: officialName.trim() }));
-        setStatement('');
-        await load();
-      } catch (caught) {
-        // The retirement may be recorded although a later step failed; show the reloaded state with the error.
-        await load();
-        throw caught;
-      }
-    });
-
-  const voidPending = async () => {
-    if (!pendingDecision || !statement.trim() || !officialName.trim()) return;
-    await run(async () => {
-      const response = await finalControlService.voidDecision({
-        decisionId: pendingDecision.id,
-        reason: statement.trim(),
-        officialName: officialName.trim(),
-      });
-      unwrap(response);
-      setStatement('');
-      await load();
-    });
-  };
+  const voidPending = () => commands.voidPending({ officialName, statement }, clearStatement);
 
   return (
     <div className="space-y-4">
@@ -222,7 +123,7 @@ export function FinalControlPanel({
               Selected finalist
               <select
                 value={selectedLaneId}
-                onChange={(event) => setSelectedLaneId(event.target.value)}
+                onChange={(event) => selectLane(event.target.value)}
                 className={blockInputClass}
               >
                 {assessment?.candidateLaneIds.map((laneId) => {
