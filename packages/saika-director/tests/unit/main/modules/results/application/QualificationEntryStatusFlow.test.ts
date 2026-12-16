@@ -26,29 +26,29 @@ function setup(statuses: readonly ParticipantEntryStatus[] = ['COMPETING', 'RPO'
   );
   const results = participants.map((participant, index) => {
     const score = (100 + index) / 10;
-    return Result.create(
-      ResultId.generate(),
+    return Result.create({
+      id: ResultId.generate(),
       eventId,
-      participant.id,
-      participant.playerName,
-      participant.affiliation,
-      600 + index * 6,
-      Array(6).fill(100 + index),
-      Array(60).fill(score),
-      1,
-      'confirmed',
-      BR60S.resultFormat,
-      null,
-      participant.familyName,
-      null,
-      Array.from({ length: 60 }, (_, shotIndex) => ({
+      participantId: participant.id,
+      playerName: participant.playerName,
+      affiliation: participant.affiliation,
+      totalScore: 600 + index * 6,
+      seriesScores: Array(6).fill(100 + index),
+      shots: Array(60).fill(score),
+      relayNumber: 1,
+      status: 'confirmed',
+      format: BR60S.resultFormat,
+      sourceCompetitionId: null,
+      familyName: participant.familyName,
+      sourceLaneId: null,
+      rankingShots: Array.from({ length: 60 }, (_, shotIndex) => ({
         shotId: `${participant.id.value}:${shotIndex}`,
         ringScore: Math.floor(score),
         decimalScore: score,
         innerTen: false,
         seriesIndex: Math.floor(shotIndex / 10),
       })),
-    );
+    });
   });
   const registry = new CompetitionTypeRegistry();
   registry.registerStrategy(new IssfStandardStrategy());

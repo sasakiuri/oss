@@ -448,47 +448,45 @@ export function useDirectorVistaFixture() {
       ids.push(id);
       if (final)
         finalRepository.save(
-          FinalResult.reconstruct(
-            FinalResultId.create(id),
-            EventId.create(eventId),
-            ParticipantId.create(lane.assignment!.athlete!.id),
-            lane.assignment!.athlete!.name,
-            '',
-            index + 1,
-            Array<number>(10).fill(10),
-            100,
-            Array<number>(14).fill(10),
-            140,
-            240,
-            index + 1,
-            undefined,
-            undefined,
-            '',
-            'finished',
-          ),
+          FinalResult.reconstruct({
+            id: FinalResultId.create(id),
+            eventId: EventId.create(eventId),
+            participantId: ParticipantId.create(lane.assignment!.athlete!.id),
+            playerName: lane.assignment!.athlete!.name,
+            affiliation: '',
+            firingPointNumber: index + 1,
+            stage1Shots: Array<number>(10).fill(10),
+            stage1Total: 100,
+            stage2Shots: Array<number>(14).fill(10),
+            stage2Total: 140,
+            totalScore: 240,
+            finalRank: index + 1,
+            remarks: '',
+            status: 'finished',
+          }),
           competitionId,
         );
       else
         resultRepository.save(
-          Result.create(
-            ResultId.create(id),
-            EventId.create(eventId),
-            ParticipantId.create(lane.assignment!.athlete!.id),
-            lane.assignment!.athlete!.name,
-            '',
-            shots.length * 10,
-            Array.from(
+          Result.create({
+            id: ResultId.create(id),
+            eventId: EventId.create(eventId),
+            participantId: ParticipantId.create(lane.assignment!.athlete!.id),
+            playerName: lane.assignment!.athlete!.name,
+            affiliation: '',
+            totalScore: shots.length * 10,
+            seriesScores: Array.from(
               { length: 6 },
               (_, seriesIndex) => Math.max(0, Math.min(10, shots.length - seriesIndex * 10)) * 10,
             ),
-            Array.from({ length: 60 }, (_, shotIndex) => (shotIndex < shots.length ? 10 : 0)),
-            1,
-            'confirmed',
-            definition.resultFormat,
-            competitionId,
-            lane.assignment!.athlete!.name,
-            lane.laneId,
-            shots.map((entry, shotIndex) => ({
+            shots: Array.from({ length: 60 }, (_, shotIndex) => (shotIndex < shots.length ? 10 : 0)),
+            relayNumber: 1,
+            status: 'confirmed',
+            format: definition.resultFormat,
+            sourceCompetitionId: competitionId,
+            familyName: lane.assignment!.athlete!.name,
+            sourceLaneId: lane.laneId,
+            rankingShots: shots.map((entry, shotIndex) => ({
               shotId: entry.shotId,
               ringScore: 10,
               decimalScore: 10.4,
@@ -496,7 +494,7 @@ export function useDirectorVistaFixture() {
               innerTen: entry.innerTen,
               seriesIndex: Math.floor(shotIndex / 10),
             })),
-          ),
+          }),
         );
     }
     snapshot.competitions[0]!.phase = 'MATCH_COMPLETE';

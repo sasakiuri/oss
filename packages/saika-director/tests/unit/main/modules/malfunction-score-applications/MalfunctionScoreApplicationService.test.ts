@@ -168,20 +168,20 @@ function setup(pack: RulePack = ISSF_2026_RFPM, nonAllowable = false) {
   );
   const sheet = calculations.save(input, crypto.randomUUID(), calculations.preview(input).digest);
   const results = new SqliteResultRepository(db);
-  const source = Result.create(
-    ResultId.generate(),
-    EventId.create(eventId),
-    ParticipantId.create(participantId),
-    'Athlete',
-    '',
-    569,
-    [...Array(11).fill(50), 19],
-    [...Array(55).fill(10), 9, 10, 0, 0, 0],
-    1,
-    'published',
-    definition.resultFormat,
-    competitionId,
-  );
+  const source = Result.create({
+    id: ResultId.generate(),
+    eventId: EventId.create(eventId),
+    participantId: ParticipantId.create(participantId),
+    playerName: 'Athlete',
+    affiliation: '',
+    totalScore: 569,
+    seriesScores: [...Array(11).fill(50), 19],
+    shots: [...Array(55).fill(10), 9, 10, 0, 0, 0],
+    relayNumber: 1,
+    status: 'published',
+    format: definition.resultFormat,
+    sourceCompetitionId: competitionId,
+  });
   results.save(source);
   const applications = new SqliteMalfunctionScoreApplicationRepository(db);
   const targets = new ResultMalfunctionScoreTargetSource(results, new SqliteEventRepository(db, registry), registry);

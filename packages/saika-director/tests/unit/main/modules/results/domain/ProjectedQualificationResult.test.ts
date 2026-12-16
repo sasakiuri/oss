@@ -23,23 +23,23 @@ function projected(familyName: string, innerTens: [boolean, boolean]): Projected
     shotId: `${familyName}-${index}`,
     seriesIndex: 0,
   }));
-  const source = Result.create(
-    ResultId.generate(),
-    EventId.generate(),
-    ParticipantId.generate(),
-    `Athlete ${familyName}`,
-    'Team',
-    20,
-    [20],
-    [10, 10],
-    1,
-    'published',
+  const source = Result.create({
+    id: ResultId.generate(),
+    eventId: EventId.generate(),
+    participantId: ParticipantId.generate(),
+    playerName: `Athlete ${familyName}`,
+    affiliation: 'Team',
+    totalScore: 20,
+    seriesScores: [20],
+    shots: [10, 10],
+    relayNumber: 1,
+    status: 'published',
     format,
-    null,
+    sourceCompetitionId: null,
     familyName,
-    null,
+    sourceLaneId: null,
     rankingShots,
-  );
+  });
   const projection = new ScoringDecisionProjector().project(
     { totalScoreX10: 200, seriesScoresX10: [200], shotsX10: [100, 100], shotsPerSeries: 2 },
     [],
