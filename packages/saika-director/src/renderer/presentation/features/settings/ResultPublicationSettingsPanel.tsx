@@ -1,40 +1,9 @@
-import { useEffect, useState } from 'react';
-
-import { resultPublicationService } from '@/renderer/services';
-import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
-import { unwrap } from '@/renderer/services/serviceError';
-import type { ResultPublicationReviewSettingsDto } from '@/shared/ipc/contracts';
-
 import { Button } from '../shared/common/Button';
 
+import { useResultPublicationSettings } from './useResultPublicationSettings';
+
 export function ResultPublicationSettingsPanel() {
-  const [settings, setSettings] = useState<ResultPublicationReviewSettingsDto | null>(null);
-  const { busy, error, setError, run } = useAsyncAction();
-  const [saved, setSaved] = useState(false);
-  useEffect(() => {
-    let disposed = false;
-    void resultPublicationService
-      .getReviewSettings()
-      .then((response) => {
-        if (disposed) return;
-        setSettings(unwrap(response));
-      })
-      .catch((caught: unknown) => {
-        if (!disposed) setError(String(caught));
-      });
-    return () => {
-      disposed = true;
-    };
-  }, []);
-  const save = async () => {
-    if (!settings) return;
-    await run(async () => {
-      setSaved(false);
-      const response = await resultPublicationService.setReviewSettings(settings);
-      setSettings(unwrap(response));
-      setSaved(true);
-    });
-  };
+  const { settings, busy, error, saved, edit, save } = useResultPublicationSettings();
   return (
     <section aria-label="Official result checks" className="mt-6 space-y-3 border-t border-vscode-border py-4">
       <h3 className="text-sm font-semibold text-vscode-text">Official result checks</h3>
@@ -58,10 +27,7 @@ export function ResultPublicationSettingsPanel() {
             <input
               type="checkbox"
               checked={settings.requireObservationReviews}
-              onChange={(event) => {
-                setSettings({ ...settings, requireObservationReviews: event.target.checked });
-                setSaved(false);
-              }}
+              onChange={(event) => edit({ ...settings, requireObservationReviews: event.target.checked })}
             />
             Require official review of unscored shots and firing-window evidence
           </label>
@@ -69,10 +35,7 @@ export function ResultPublicationSettingsPanel() {
             <input
               type="checkbox"
               checked={settings.requireEquipmentChecksComplete}
-              onChange={(event) => {
-                setSettings({ ...settings, requireEquipmentChecksComplete: event.target.checked });
-                setSaved(false);
-              }}
+              onChange={(event) => edit({ ...settings, requireEquipmentChecksComplete: event.target.checked })}
             />
             Require completed equipment checks and recorded Jury adjudications
           </label>
@@ -80,10 +43,7 @@ export function ResultPublicationSettingsPanel() {
             <input
               type="checkbox"
               checked={settings.requireProtestCasesComplete}
-              onChange={(event) => {
-                setSettings({ ...settings, requireProtestCasesComplete: event.target.checked });
-                setSaved(false);
-              }}
+              onChange={(event) => edit({ ...settings, requireProtestCasesComplete: event.target.checked })}
             />
             Require closed or voided protest and appeal cases
           </label>
@@ -91,10 +51,7 @@ export function ResultPublicationSettingsPanel() {
             <input
               type="checkbox"
               checked={settings.requireIncidentReports}
-              onChange={(event) => {
-                setSettings({ ...settings, requireIncidentReports: event.target.checked });
-                setSaved(false);
-              }}
+              onChange={(event) => edit({ ...settings, requireIncidentReports: event.target.checked })}
             />
             Require current Incident Reports for substantive scoring decisions
           </label>
@@ -102,10 +59,7 @@ export function ResultPublicationSettingsPanel() {
             <input
               type="checkbox"
               checked={settings.requireFinalRecoveriesComplete}
-              onChange={(event) => {
-                setSettings({ ...settings, requireFinalRecoveriesComplete: event.target.checked });
-                setSaved(false);
-              }}
+              onChange={(event) => edit({ ...settings, requireFinalRecoveriesComplete: event.target.checked })}
             />
             Require completed or voided Final recovery cases
           </label>
