@@ -10,7 +10,7 @@ import type {
 import { Button } from '../shared/common/Button';
 import { toDateTimeLocalValue } from '../shared/common/dateUtils';
 
-import { Field, inputClass } from '../shared/cases/CaseFields';
+import { CaseField, caseInputClass } from '../shared/cases/CaseFields';
 import { defaultEntryRule, entryOptions, EVIDENCE_OPTIONS } from './examinationPresentation';
 import type { TargetExaminationCommands } from './examinationTypes';
 import { spacedPanelClass } from '../shared/common/formClasses';
@@ -53,11 +53,11 @@ export function EvidenceForm({
     >
       <h4 className="text-[13px] font-semibold text-vscode-text">Add examination item</h4>
       <div className="grid gap-3 md:grid-cols-2">
-        <Field label="Item type">
+        <CaseField label="Item type">
           <select
             value={type}
             onChange={(event) => setType(event.target.value as TargetExaminationEvidenceTypeDto)}
-            className={inputClass}
+            className={caseInputClass}
           >
             {EVIDENCE_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>
@@ -65,44 +65,44 @@ export function EvidenceForm({
               </option>
             ))}
           </select>
-        </Field>
-        <Field label="Collected at">
+        </CaseField>
+        <CaseField label="Collected at">
           <input
             required
             type="datetime-local"
             value={collectedAt}
             onChange={(event) => setCollectedAt(event.target.value)}
-            className={inputClass}
+            className={caseInputClass}
           />
-        </Field>
-        <Field label="Reference or storage location">
-          <input value={reference} onChange={(event) => setReference(event.target.value)} className={inputClass} />
-        </Field>
-        <Field label="Collected by">
+        </CaseField>
+        <CaseField label="Reference or storage location">
+          <input value={reference} onChange={(event) => setReference(event.target.value)} className={caseInputClass} />
+        </CaseField>
+        <CaseField label="Collected by">
           <input
             required
             value={collectedBy}
             onChange={(event) => setCollectedBy(event.target.value)}
-            className={inputClass}
+            className={caseInputClass}
           />
-        </Field>
+        </CaseField>
       </div>
-      <Field label="Description">
+      <CaseField label="Description">
         <textarea
           required
           rows={2}
           value={description}
           onChange={(event) => setDescription(event.target.value)}
-          className={inputClass}
+          className={caseInputClass}
         />
-      </Field>
-      <Field label="SHA-256 (optional, 64 hexadecimal characters)">
+      </CaseField>
+      <CaseField label="SHA-256 (optional, 64 hexadecimal characters)">
         <input
           value={contentHashSha256}
           onChange={(event) => setContentHashSha256(event.target.value)}
-          className={`${inputClass} font-mono`}
+          className={`${caseInputClass} font-mono`}
         />
-      </Field>
+      </CaseField>
       <div className="flex justify-end gap-2">
         <Button type="button" variant="secondary" size="sm" disabled={saving} onClick={onCancel}>
           Cancel
@@ -151,7 +151,7 @@ export function EntryForm({
     >
       <h4 className="text-[13px] font-semibold text-vscode-text">Record examination action</h4>
       <div className="grid gap-3 md:grid-cols-2">
-        <Field label="Action">
+        <CaseField label="Action">
           <select
             value={type}
             onChange={(event) => {
@@ -159,7 +159,7 @@ export function EntryForm({
               setType(next);
               setRuleReference(defaultEntryRule(next, examination));
             }}
-            className={inputClass}
+            className={caseInputClass}
           >
             {options.map((option) => (
               <option key={option.value} value={option.value}>
@@ -167,33 +167,33 @@ export function EntryForm({
               </option>
             ))}
           </select>
-        </Field>
-        <Field label="Official name">
+        </CaseField>
+        <CaseField label="Official name">
           <input
             required
             value={officialName}
             onChange={(event) => setOfficialName(event.target.value)}
-            className={inputClass}
+            className={caseInputClass}
           />
-        </Field>
+        </CaseField>
       </div>
-      <Field label="Statement / authorization">
+      <CaseField label="Statement / authorization">
         <textarea
           required
           rows={3}
           value={statement}
           onChange={(event) => setStatement(event.target.value)}
-          className={inputClass}
+          className={caseInputClass}
         />
-      </Field>
-      <Field label={type === 'DECISION' ? 'Rule reference (required)' : 'Rule reference'}>
+      </CaseField>
+      <CaseField label={type === 'DECISION' ? 'Rule reference (required)' : 'Rule reference'}>
         <input
           required={type === 'DECISION'}
           value={ruleReference}
           onChange={(event) => setRuleReference(event.target.value)}
-          className={inputClass}
+          className={caseInputClass}
         />
-      </Field>
+      </CaseField>
       {type === 'HOLD_RELEASED' && (
         <p className="text-xs text-vscode-warning">
           This authorizes Lane removal, session reset, and competition-data cleanup for the case scope.

@@ -9,7 +9,7 @@ import type {
 
 import { spacedPanelClass } from '../shared/common/formClasses';
 
-import { Field, inputClass } from '../shared/cases/CaseFields';
+import { CaseField, caseInputClass } from '../shared/cases/CaseFields';
 
 import { FormButtons } from './InterruptionFields';
 import { type FormProps } from './interruptionPresentationTypes';
@@ -37,34 +37,34 @@ export function EndInterruptionForm({ interruption, saving, onCancel, onSubmitCo
     >
       <h4 className="text-[13px] font-semibold text-vscode-text">End interruption and calculate lost time</h4>
       <div className="grid gap-3 md:grid-cols-2">
-        <Field label="Ended at">
+        <CaseField label="Ended at">
           <input
             required
             type="datetime-local"
             step={1}
             value={occurredAt}
             onChange={(event) => setOccurredAt(event.target.value)}
-            className={inputClass}
+            className={caseInputClass}
           />
-        </Field>
-        <Field label="Official name">
+        </CaseField>
+        <CaseField label="Official name">
           <input
             required
             value={officialName}
             onChange={(event) => setOfficialName(event.target.value)}
-            className={inputClass}
+            className={caseInputClass}
           />
-        </Field>
+        </CaseField>
       </div>
-      <Field label="Statement">
+      <CaseField label="Statement">
         <textarea
           required
           rows={2}
           value={statement}
           onChange={(event) => setStatement(event.target.value)}
-          className={inputClass}
+          className={caseInputClass}
         />
-      </Field>
+      </CaseField>
       <FormButtons saving={saving} submitLabel="End interruption" onCancel={onCancel} />
     </form>
   );
@@ -98,14 +98,14 @@ export function LaneOperationForm({
     >
       <h4 className="text-[13px] font-semibold text-vscode-text">{title}</h4>
       <p className="text-xs leading-5 text-vscode-text-muted">{description}</p>
-      <Field label="Official name">
+      <CaseField label="Official name">
         <input
           required
           value={officialName}
           onChange={(event) => setOfficialName(event.target.value)}
-          className={inputClass}
+          className={caseInputClass}
         />
-      </Field>
+      </CaseField>
       <FormButtons saving={saving} submitLabel={submitLabel} onCancel={onCancel} />
     </form>
   );
@@ -142,11 +142,11 @@ export function GenericEntryForm({
     >
       <h4 className="text-[13px] font-semibold text-vscode-text">Record audit action</h4>
       <div className="grid gap-3 md:grid-cols-2">
-        <Field label="Action">
+        <CaseField label="Action">
           <select
             value={type}
             onChange={(event) => setType(event.target.value as RangeInterruptionEntryTypeDto)}
-            className={inputClass}
+            className={caseInputClass}
           >
             {options.map((option) => (
               <option key={option.value} value={option.value}>
@@ -154,32 +154,32 @@ export function GenericEntryForm({
               </option>
             ))}
           </select>
-        </Field>
-        <Field label="Official name">
+        </CaseField>
+        <CaseField label="Official name">
           <input
             required
             value={officialName}
             onChange={(event) => setOfficialName(event.target.value)}
-            className={inputClass}
+            className={caseInputClass}
           />
-        </Field>
+        </CaseField>
       </div>
-      <Field label="Statement">
+      <CaseField label="Statement">
         <textarea
           required
           rows={2}
           value={statement}
           onChange={(event) => setStatement(event.target.value)}
-          className={inputClass}
+          className={caseInputClass}
         />
-      </Field>
-      <Field label="Rule reference">
+      </CaseField>
+      <CaseField label="Rule reference">
         <input
           value={ruleReference}
           onChange={(event) => setRuleReference(event.target.value)}
-          className={inputClass}
+          className={caseInputClass}
         />
-      </Field>
+      </CaseField>
       <FormButtons saving={saving} submitLabel="Append action" onCancel={onCancel} />
     </form>
   );

@@ -5,7 +5,7 @@ import type { TargetExaminationIssueKindDto, CaseScopePayload } from '@/shared/i
 import { Button } from '../shared/common/Button';
 import { toDateTimeLocalValue } from '../shared/common/dateUtils';
 
-import { Field, inputClass } from '../shared/cases/CaseFields';
+import { CaseField, caseInputClass } from '../shared/cases/CaseFields';
 import { ISSUE_OPTIONS } from './examinationPresentation';
 import type { TargetExaminationCommands, TargetExaminationLaneOption } from './examinationTypes';
 import { spacedPanelClass } from '../shared/common/formClasses';
@@ -64,7 +64,7 @@ export function CreateCaseForm({
     >
       <h3 className="text-[13px] font-semibold text-vscode-text">Open target-examination case</h3>
       <div className="grid gap-3 md:grid-cols-2">
-        <Field label="Issue">
+        <CaseField label="Issue">
           <select
             value={issueKind}
             onChange={(event) => {
@@ -72,7 +72,7 @@ export function CreateCaseForm({
               setIssueKind(issue.value);
               setRuleReferences(issue.ruleReferences);
             }}
-            className={inputClass}
+            className={caseInputClass}
           >
             {ISSUE_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>
@@ -80,17 +80,17 @@ export function CreateCaseForm({
               </option>
             ))}
           </select>
-        </Field>
-        <Field label="Occurred at">
+        </CaseField>
+        <CaseField label="Occurred at">
           <input
             required
             type="datetime-local"
             value={occurredAt}
             onChange={(event) => setOccurredAt(event.target.value)}
-            className={inputClass}
+            className={caseInputClass}
           />
-        </Field>
-        <Field label="Target Lane">
+        </CaseField>
+        <CaseField label="Target Lane">
           <select
             value={laneId}
             onChange={(event) => {
@@ -99,7 +99,7 @@ export function CreateCaseForm({
               const lane = lanes.find((option) => option.laneId === nextLaneId);
               if (lane?.athleteName) setAthleteName(lane.athleteName);
             }}
-            className={inputClass}
+            className={caseInputClass}
           >
             <option value="">Range-wide / no Lane</option>
             {lanes.map((lane) => (
@@ -108,52 +108,61 @@ export function CreateCaseForm({
               </option>
             ))}
           </select>
-        </Field>
-        <Field label="Relay number">
+        </CaseField>
+        <CaseField label="Relay number">
           <input
             type="number"
             min={1}
             value={relayNumber}
             onChange={(event) => setRelayNumber(event.target.value)}
-            className={inputClass}
+            className={caseInputClass}
           />
-        </Field>
-        <Field label="Athlete name">
-          <input value={athleteName} onChange={(event) => setAthleteName(event.target.value)} className={inputClass} />
-        </Field>
-        <Field label="Shot ID or reference">
-          <input value={shotId} onChange={(event) => setShotId(event.target.value)} className={inputClass} />
-        </Field>
+        </CaseField>
+        <CaseField label="Athlete name">
+          <input
+            value={athleteName}
+            onChange={(event) => setAthleteName(event.target.value)}
+            className={caseInputClass}
+          />
+        </CaseField>
+        <CaseField label="Shot ID or reference">
+          <input value={shotId} onChange={(event) => setShotId(event.target.value)} className={caseInputClass} />
+        </CaseField>
       </div>
-      <Field label="Summary">
-        <input required value={summary} onChange={(event) => setSummary(event.target.value)} className={inputClass} />
-      </Field>
-      <Field label="Observed facts">
+      <CaseField label="Summary">
+        <input
+          required
+          value={summary}
+          onChange={(event) => setSummary(event.target.value)}
+          className={caseInputClass}
+        />
+      </CaseField>
+      <CaseField label="Observed facts">
         <textarea
           required
           rows={3}
           value={details}
           onChange={(event) => setDetails(event.target.value)}
-          className={inputClass}
+          className={caseInputClass}
         />
-      </Field>
+      </CaseField>
       <div className="grid gap-3 md:grid-cols-2">
-        <Field label="Rule references">
+        <CaseField label="Rule references">
           <input
             required
             value={ruleReferences}
             onChange={(event) => setRuleReferences(event.target.value)}
-            className={inputClass}
+            className={caseInputClass}
           />
-        </Field>
-        <Field label="Opened by">
+        </CaseField>
+        <CaseField label="Opened by">
           <input
             required
             value={openedBy}
             onChange={(event) => setOpenedBy(event.target.value)}
-            className={inputClass}
+            className={caseInputClass}
           />
-        </Field>
+        </CaseField>
       </div>
       <p className="text-xs text-vscode-warning">Opening a case immediately activates an evidence hold.</p>
       <div className="flex justify-end gap-2">

@@ -3,7 +3,7 @@ import { useState } from 'react';
 
 import { spacedPanelClass } from '../shared/common/formClasses';
 
-import { Field, inputClass } from '../shared/cases/CaseFields';
+import { CaseField, caseInputClass } from '../shared/cases/CaseFields';
 
 import { FormButtons } from './InterruptionFields';
 import { type FormProps } from './interruptionPresentationTypes';
@@ -46,7 +46,7 @@ export function GrantForm({ interruption, saving, onCancel, onSubmitCommand }: F
         Check the suggested values against the Jury / Range Officer decision before saving the time grant.
       </p>
       <div className="grid gap-3 md:grid-cols-2">
-        <Field label="Addition beyond preserved timer (seconds)">
+        <CaseField label="Addition beyond preserved timer (seconds)">
           <input
             required
             type="number"
@@ -54,10 +54,10 @@ export function GrantForm({ interruption, saving, onCancel, onSubmitCommand }: F
             step={1}
             value={extensionSeconds}
             onChange={(event) => setExtensionSeconds(event.target.value)}
-            className={inputClass}
+            className={caseInputClass}
           />
-        </Field>
-        <Field label="Authorized resume time (seconds)">
+        </CaseField>
+        <CaseField label="Authorized resume time (seconds)">
           <input
             required
             type="number"
@@ -65,43 +65,43 @@ export function GrantForm({ interruption, saving, onCancel, onSubmitCommand }: F
             step={1}
             value={authorizedRemainingSeconds}
             onChange={(event) => setAuthorizedRemainingSeconds(event.target.value)}
-            className={inputClass}
+            className={caseInputClass}
           />
-        </Field>
-        <Field label="Range Incident Report reference">
+        </CaseField>
+        <CaseField label="Range Incident Report reference">
           <input
             required
             value={incidentReportReference}
             onChange={(event) => setIncidentReportReference(event.target.value)}
-            className={inputClass}
+            className={caseInputClass}
           />
-        </Field>
-        <Field label="Official name">
+        </CaseField>
+        <CaseField label="Official name">
           <input
             required
             value={officialName}
             onChange={(event) => setOfficialName(event.target.value)}
-            className={inputClass}
+            className={caseInputClass}
           />
-        </Field>
+        </CaseField>
       </div>
-      <Field label="Rule reference">
+      <CaseField label="Rule reference">
         <input
           required
           value={ruleReference}
           onChange={(event) => setRuleReference(event.target.value)}
-          className={inputClass}
+          className={caseInputClass}
         />
-      </Field>
-      <Field label="Decision statement">
+      </CaseField>
+      <CaseField label="Decision statement">
         <textarea
           required
           rows={2}
           value={statement}
           onChange={(event) => setStatement(event.target.value)}
-          className={inputClass}
+          className={caseInputClass}
         />
-      </Field>
+      </CaseField>
       <label className="flex items-start gap-2 text-xs text-vscode-text">
         <input
           type="checkbox"

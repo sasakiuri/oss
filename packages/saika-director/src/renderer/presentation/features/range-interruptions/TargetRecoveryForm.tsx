@@ -3,7 +3,7 @@ import { useState } from 'react';
 
 import { spacedPanelClass } from '../shared/common/formClasses';
 
-import { Field, inputClass } from '../shared/cases/CaseFields';
+import { CaseField, caseInputClass } from '../shared/cases/CaseFields';
 
 import { FormButtons } from './InterruptionFields';
 import { type FormProps } from './interruptionPresentationTypes';
@@ -53,23 +53,23 @@ export function TargetRecoveryForm({
         The target was repaired
       </label>
       {repairCompleted && (
-        <Field label="Repair completed at">
+        <CaseField label="Repair completed at">
           <input
             required
             type="datetime-local"
             step={1}
             value={repairCompletedAt}
             onChange={(event) => setRepairCompletedAt(event.target.value)}
-            className={inputClass}
+            className={caseInputClass}
           />
-        </Field>
+        </CaseField>
       )}
       <label className="flex items-start gap-2 text-xs text-vscode-text">
         <input type="checkbox" checked={movedToReserve} onChange={(event) => setMovedToReserve(event.target.checked)} />
         Athlete moved to a reserve firing point
       </label>
       {movedToReserve && (
-        <Field label="Reserve firing point number">
+        <CaseField label="Reserve firing point number">
           <input
             required
             type="number"
@@ -77,27 +77,27 @@ export function TargetRecoveryForm({
             step={1}
             value={reserveFiringPointNumber}
             onChange={(event) => setReserveFiringPointNumber(event.target.value)}
-            className={inputClass}
+            className={caseInputClass}
           />
-        </Field>
+        </CaseField>
       )}
-      <Field label="Observed recovery facts">
+      <CaseField label="Observed recovery facts">
         <textarea
           required
           rows={2}
           value={statement}
           onChange={(event) => setStatement(event.target.value)}
-          className={inputClass}
+          className={caseInputClass}
         />
-      </Field>
-      <Field label="Official name">
+      </CaseField>
+      <CaseField label="Official name">
         <input
           required
           value={officialName}
           onChange={(event) => setOfficialName(event.target.value)}
-          className={inputClass}
+          className={caseInputClass}
         />
-      </Field>
+      </CaseField>
       <FormButtons saving={saving} submitLabel="Record recovery facts" onCancel={onCancel} />
     </form>
   );

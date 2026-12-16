@@ -8,7 +8,7 @@ import type {
 
 import { spacedPanelClass } from '../shared/common/formClasses';
 
-import { Field, inputClass } from '../shared/cases/CaseFields';
+import { CaseField, caseInputClass } from '../shared/cases/CaseFields';
 
 import { FormButtons } from './InterruptionFields';
 import { type FormProps } from './interruptionPresentationTypes';
@@ -146,7 +146,7 @@ export function QualificationRecoveryDecisionForm({
         a Lane or change a score.
       </p>
       <div className="grid gap-3 md:grid-cols-2">
-        <Field label="Extra sighting series shots">
+        <CaseField label="Extra sighting series shots">
           <input
             required
             type="number"
@@ -154,21 +154,21 @@ export function QualificationRecoveryDecisionForm({
             step={1}
             value={extraSightingShots}
             onChange={(event) => setExtraSightingShots(event.target.value)}
-            className={inputClass}
+            className={caseInputClass}
           />
-        </Field>
-        <Field label="Pause after sighting (seconds)">
+        </CaseField>
+        <CaseField label="Pause after sighting (seconds)">
           <input
             type="number"
             min="0"
             step="1"
             value={sightingPauseSeconds}
             onChange={(event) => setSightingPauseSeconds(event.target.value)}
-            className={inputClass}
+            className={caseInputClass}
             required
           />
-        </Field>
-        <Field label="Series treatment">
+        </CaseField>
+        <CaseField label="Series treatment">
           <select
             value={treatment}
             onChange={(event) =>
@@ -176,15 +176,15 @@ export function QualificationRecoveryDecisionForm({
                 event.target.value as 'KEEP_RECORDED_SERIES' | 'ANNUL_AND_REPEAT' | 'COMPLETE_REMAINING_SHOTS',
               )
             }
-            className={inputClass}
+            className={caseInputClass}
           >
             <option value="KEEP_RECORDED_SERIES">Keep recorded series</option>
             <option value="ANNUL_AND_REPEAT">Annul and repeat</option>
             <option value="COMPLETE_REMAINING_SHOTS">Complete remaining shots</option>
           </select>
-        </Field>
+        </CaseField>
         {treatment !== 'KEEP_RECORDED_SERIES' && (
-          <Field label="Authorized recovery shots">
+          <CaseField label="Authorized recovery shots">
             <input
               required
               type="number"
@@ -192,26 +192,26 @@ export function QualificationRecoveryDecisionForm({
               step={1}
               value={shotsToFire}
               onChange={(event) => setShotsToFire(event.target.value)}
-              className={inputClass}
+              className={caseInputClass}
             />
-          </Field>
+          </CaseField>
         )}
         {treatment === 'COMPLETE_REMAINING_SHOTS' && (
-          <Field label="Completion timing">
+          <CaseField label="Completion timing">
             <select
               value={completionMode}
               onChange={(event) =>
                 setCompletionMode(event.target.value as 'SECONDS_PER_SHOT' | 'FIRST_EXPOSURE_OF_NEXT_SERIES')
               }
-              className={inputClass}
+              className={caseInputClass}
             >
               <option value="SECONDS_PER_SHOT">Seconds per shot</option>
               <option value="FIRST_EXPOSURE_OF_NEXT_SERIES">First exposure of next series</option>
             </select>
-          </Field>
+          </CaseField>
         )}
         {treatment === 'COMPLETE_REMAINING_SHOTS' && completionMode === 'SECONDS_PER_SHOT' && (
-          <Field label="Seconds per shot">
+          <CaseField label="Seconds per shot">
             <input
               required
               type="number"
@@ -219,44 +219,44 @@ export function QualificationRecoveryDecisionForm({
               step={1}
               value={secondsPerShot}
               onChange={(event) => setSecondsPerShot(event.target.value)}
-              className={inputClass}
+              className={caseInputClass}
             />
-          </Field>
+          </CaseField>
         )}
-        <Field label="Range Incident Report reference">
+        <CaseField label="Range Incident Report reference">
           <input
             required
             value={incidentReportReference}
             onChange={(event) => setIncidentReportReference(event.target.value)}
-            className={inputClass}
+            className={caseInputClass}
           />
-        </Field>
-        <Field label="Official name">
+        </CaseField>
+        <CaseField label="Official name">
           <input
             required
             value={officialName}
             onChange={(event) => setOfficialName(event.target.value)}
-            className={inputClass}
+            className={caseInputClass}
           />
-        </Field>
+        </CaseField>
       </div>
-      <Field label="Rule reference">
+      <CaseField label="Rule reference">
         <input
           required
           value={ruleReference}
           onChange={(event) => setRuleReference(event.target.value)}
-          className={inputClass}
+          className={caseInputClass}
         />
-      </Field>
-      <Field label="Decision statement">
+      </CaseField>
+      <CaseField label="Decision statement">
         <textarea
           required
           rows={3}
           value={statement}
           onChange={(event) => setStatement(event.target.value)}
-          className={inputClass}
+          className={caseInputClass}
         />
-      </Field>
+      </CaseField>
       <label className="flex items-start gap-2 text-xs text-vscode-warning">
         <input
           required
