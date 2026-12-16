@@ -7,6 +7,7 @@ import { render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { drawShots } from '@/renderer/presentation/components/target/ShotRenderer';
+import { resolveTargetGeometry } from '@/renderer/presentation/components/target/targetGeometry';
 import { SeriesTargetCanvas } from '@/renderer/presentation/screens/print/components/SeriesTargetCanvas';
 import type { ScoreSheetShotDto, ShotDto } from '@/shared/ipc/contracts';
 
@@ -133,7 +134,7 @@ describe('screen shot markers', () => {
       screenShot('d', 4, 104, 0.25, -0.5),
     ];
 
-    drawShots(ctx, 400, 300, 12.5, shots, 'AIR_RIFLE_10M');
+    drawShots(ctx, 400, 300, 12.5, shots, resolveTargetGeometry({ discipline: 'AIR_RIFLE_10M' }));
 
     expect(operations).toMatchSnapshot();
   });
@@ -148,7 +149,14 @@ describe('screen shot markers', () => {
   ])('draws the latest shot %s', (_name, score) => {
     const { ctx, operations } = recordingContext();
 
-    drawShots(ctx, 200, 200, 8, [screenShot('a', 7, score, -2, 6)], 'PISTOL_25M', 4.825);
+    drawShots(
+      ctx,
+      200,
+      200,
+      8,
+      [screenShot('a', 7, score, -2, 6)],
+      resolveTargetGeometry({ discipline: 'PISTOL_25M', scoringGaugeProfileId: 'ISSF_CENTER_FIRE_9_65_2026' }),
+    );
 
     expect(operations).toMatchSnapshot();
   });
@@ -156,7 +164,14 @@ describe('screen shot markers', () => {
   it('caps the shot number font at 56px for markers wider than 40px', () => {
     const { ctx, operations } = recordingContext();
 
-    drawShots(ctx, 300, 300, 20, [screenShot('a', 1, 70, 0, 0), screenShot('b', 2, 100, 1, 1)], 'AIR_RIFLE_10M');
+    drawShots(
+      ctx,
+      300,
+      300,
+      20,
+      [screenShot('a', 1, 70, 0, 0), screenShot('b', 2, 100, 1, 1)],
+      resolveTargetGeometry({ discipline: 'AIR_RIFLE_10M' }),
+    );
 
     expect(operations.filter((operation) => operation.startsWith('font ='))).toEqual([
       'font = "bold 56px sans-serif"',

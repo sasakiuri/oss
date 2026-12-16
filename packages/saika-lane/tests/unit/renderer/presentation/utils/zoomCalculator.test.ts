@@ -1,8 +1,15 @@
 // SPDX-License-Identifier: MIT
 import { describe, expect, it } from 'vitest';
 
+import { resolveTargetGeometry, type TargetGeometry } from '@/renderer/presentation/components/target/targetGeometry';
 import { calculateAutoZoom, calculateStandardDeviation } from '@/renderer/presentation/utils/zoomCalculator';
 import { ZOOM_LIMITS } from '@/renderer/presentation/utils/zoomConstants';
+import type { Discipline } from '@/shared/ipc/contracts';
+
+/** The discipline's geometry with the given ring radii; without rings the zoom falls back to its initial zoom. */
+function geometry(discipline: Discipline, ringRadii: Record<number, number> = {}): TargetGeometry {
+  return { ...resolveTargetGeometry({ discipline }), ringRadii };
+}
 
 describe('calculateStandardDeviation', () => {
   it('standard deviation is 0 for 0 shots', () => {
@@ -90,19 +97,19 @@ describe('calculateStandardDeviation', () => {
 
 describe('calculateAutoZoom', () => {
   it('returns discipline-specific initial zoom for 0 shots', () => {
-    expect(calculateAutoZoom([], 'BEAM_RIFLE_10M')).toBe(5.0);
-    expect(calculateAutoZoom([], 'AIR_RIFLE_10M')).toBe(3.0);
+    expect(calculateAutoZoom([], geometry('BEAM_RIFLE_10M'))).toBe(5.0);
+    expect(calculateAutoZoom([], geometry('AIR_RIFLE_10M'))).toBe(3.0);
   });
 
   it('returns discipline-specific initial zoom for 1 shot', () => {
     const shots = [{ x: 0, y: 0 }];
-    expect(calculateAutoZoom(shots, 'BEAM_RIFLE_10M')).toBe(5.0);
-    expect(calculateAutoZoom(shots, 'AIR_RIFLE_10M')).toBe(3.0);
+    expect(calculateAutoZoom(shots, geometry('BEAM_RIFLE_10M'))).toBe(5.0);
+    expect(calculateAutoZoom(shots, geometry('AIR_RIFLE_10M'))).toBe(3.0);
   });
 
   it('zooms out enough to keep a first outer-ring shot visible', () => {
     const shots = [{ x: 15.25, y: 0 }];
-    const result = calculateAutoZoom(shots, 'AIR_RIFLE_10M', 400);
+    const result = calculateAutoZoom(shots, geometry('AIR_RIFLE_10M'), 400);
 
     // AIR_RIFLE shot edge radius: shot distance 15.25mm + bullet radius 2.25mm.
     expect(result).toBeLessThanOrEqual(400 / ((15.25 + 2.25) * 1.1) / 5);
@@ -114,7 +121,7 @@ describe('calculateAutoZoom', () => {
       { x: 0.1, y: 0 },
       { x: -0.1, y: 0 },
     ];
-    expect(calculateAutoZoom(shots, 'BEAM_RIFLE_10M')).toBe(10.0);
+    expect(calculateAutoZoom(shots, geometry('BEAM_RIFLE_10M'))).toBe(10.0);
   });
 
   it('limits tight-group zoom so outer-ring groups remain visible', () => {
@@ -123,7 +130,7 @@ describe('calculateAutoZoom', () => {
       { x: 15.5, y: 0 },
       { x: 15.75, y: 0 },
     ];
-    const result = calculateAutoZoom(shots, 'AIR_RIFLE_10M', 400);
+    const result = calculateAutoZoom(shots, geometry('AIR_RIFLE_10M'), 400);
 
     // Without the center-distance constraint this tight group would clamp to MAX zoom.
     expect(result).toBeCloseTo(400 / ((15.75 + 2.25) * 1.1) / 5, 5);
@@ -137,7 +144,7 @@ describe('calculateAutoZoom', () => {
       { x: -10, y: 0 },
       { x: 0, y: -10 },
     ];
-    const result = calculateAutoZoom(shots, 'BEAM_RIFLE_10M');
+    const result = calculateAutoZoom(shots, geometry('BEAM_RIFLE_10M'));
     expect(result).toBeGreaterThan(ZOOM_LIMITS.MIN);
     expect(result).toBeLessThan(ZOOM_LIMITS.MAX);
   });
@@ -147,7 +154,7 @@ describe('calculateAutoZoom', () => {
       x: (i - 50) * 10,
       y: (i - 50) * 10,
     }));
-    const result = calculateAutoZoom(shots, 'BEAM_RIFLE_10M');
+    const result = calculateAutoZoom(shots, geometry('BEAM_RIFLE_10M'));
     expect(result).toBeGreaterThanOrEqual(ZOOM_LIMITS.MIN);
     expect(result).toBeLessThanOrEqual(ZOOM_LIMITS.MAX);
   });
@@ -181,19 +188,19 @@ describe('calculateAutoZoom', () => {
 
     it('returns zoom based on 6-ring zone (middle of black zone) for 0 shots', () => {
       // AIR_RIFLE: 400 / (10.25 * 1.1) / 5 = 7.10
-      const result = calculateAutoZoom([], 'AIR_RIFLE_10M', 400, airRifleRadii);
+      const result = calculateAutoZoom([], geometry('AIR_RIFLE_10M', airRifleRadii), 400);
       expect(result).toBeCloseTo(7.1, 1);
     });
 
     it('returns zoom based on 6-ring zone for 1 shot', () => {
       const shots = [{ x: 0, y: 0 }];
-      const result = calculateAutoZoom(shots, 'AIR_RIFLE_10M', 400, airRifleRadii);
+      const result = calculateAutoZoom(shots, geometry('AIR_RIFLE_10M', airRifleRadii), 400);
       expect(result).toBeCloseTo(7.1, 1);
     });
 
     it('zooms out from the 6-ring initial zoom when the first shot is outside that view', () => {
       const shots = [{ x: 15.25, y: 0 }];
-      const result = calculateAutoZoom(shots, 'AIR_RIFLE_10M', 400, airRifleRadii);
+      const result = calculateAutoZoom(shots, geometry('AIR_RIFLE_10M', airRifleRadii), 400);
 
       expect(result).toBeCloseTo(400 / ((15.25 + 2.25) * 1.1) / 5, 5);
       expect(result).toBeLessThan(7.1);
@@ -204,7 +211,7 @@ describe('calculateAutoZoom', () => {
         { x: airRifleRadii[4]!, y: 0 },
         { x: airRifleRadii[5]!, y: 0 },
       ];
-      const result = calculateAutoZoom(shots, 'AIR_RIFLE_10M', 400, airRifleRadii);
+      const result = calculateAutoZoom(shots, geometry('AIR_RIFLE_10M', airRifleRadii), 400);
 
       expect(result).toBeCloseTo(400 / ((airRifleRadii[4]! + 2.25) * 1.1) / 5, 5);
       expect(result).toBeLessThan(ZOOM_LIMITS.MAX);
@@ -212,7 +219,7 @@ describe('calculateAutoZoom', () => {
 
     it('returns zoom based on 6-ring zone for PISTOL_25M with 0 shots', () => {
       // PISTOL_25M: 400 / (220.0 * 1.1) / 5 = 0.331
-      const result = calculateAutoZoom([], 'PISTOL_25M', 400, pistol25mRadii);
+      const result = calculateAutoZoom([], geometry('PISTOL_25M', pistol25mRadii), 400);
       expect(result).toBeCloseTo(0.33, 1);
     });
 
@@ -223,15 +230,15 @@ describe('calculateAutoZoom', () => {
         { x: -5, y: 0 },
         { x: 0, y: -5 },
       ];
-      const withRadii = calculateAutoZoom(shots, 'AIR_RIFLE_10M', 400, airRifleRadii);
-      const withoutRadii = calculateAutoZoom(shots, 'AIR_RIFLE_10M', 400);
+      const withRadii = calculateAutoZoom(shots, geometry('AIR_RIFLE_10M', airRifleRadii), 400);
+      const withoutRadii = calculateAutoZoom(shots, geometry('AIR_RIFLE_10M'), 400);
       // targetRadii is not used for 2+ shots, so results are the same
       expect(withRadii).toBe(withoutRadii);
     });
 
     it('falls back to discipline-specific initial zoom when targetRadii has no 6-ring zone', () => {
       const incompleteRadii = { 10: 0.25, 1: 22.75 }; // No 6-ring zone
-      const result = calculateAutoZoom([], 'AIR_RIFLE_10M', 400, incompleteRadii);
+      const result = calculateAutoZoom([], geometry('AIR_RIFLE_10M', incompleteRadii), 400);
       expect(result).toBe(3.0); // INITIAL_ZOOM fallback
     });
   });

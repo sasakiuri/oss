@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { drawShots } from '@/renderer/presentation/components/target/ShotRenderer';
+import { resolveTargetGeometry } from '@/renderer/presentation/components/target/targetGeometry';
 import type { Discipline, ShotDto } from '@/shared/ipc/contracts';
 
 function createMockCanvas(): CanvasRenderingContext2D {
@@ -56,7 +57,7 @@ describe('ShotRenderer', () => {
         const shots = [createShot()];
         const scale = 1;
 
-        drawShots(ctx, 400, 400, scale, shots, discipline);
+        drawShots(ctx, 400, 400, scale, shots, resolveTargetGeometry({ discipline }));
 
         // arc is called twice per shot: once for fill and once for stroke
         const arcCalls = (ctx.arc as ReturnType<typeof vi.fn>).mock.calls;
@@ -69,7 +70,14 @@ describe('ShotRenderer', () => {
     it('uses an explicitly selected Centre Fire scoring-gauge radius', () => {
       const ctx = createMockCanvas();
 
-      drawShots(ctx, 400, 400, 1, [createShot()], 'PISTOL_25M', 4.825);
+      drawShots(
+        ctx,
+        400,
+        400,
+        1,
+        [createShot()],
+        resolveTargetGeometry({ discipline: 'PISTOL_25M', scoringGaugeProfileId: 'ISSF_CENTER_FIRE_9_65_2026' }),
+      );
 
       const arcCalls = (ctx.arc as ReturnType<typeof vi.fn>).mock.calls;
       expect(arcCalls[0]![2]).toBeCloseTo(4.825, 3);
@@ -79,7 +87,7 @@ describe('ShotRenderer', () => {
   describe('shot drawing', () => {
     it('does not call arc when there are 0 shots', () => {
       const ctx = createMockCanvas();
-      drawShots(ctx, 400, 400, 1, [], 'AIR_RIFLE_10M');
+      drawShots(ctx, 400, 400, 1, [], resolveTargetGeometry({ discipline: 'AIR_RIFLE_10M' }));
       expect(ctx.arc).not.toHaveBeenCalled();
     });
 
@@ -96,7 +104,7 @@ describe('ShotRenderer', () => {
       });
 
       const shots = [createShot({ shotNumber: 1, score: 105 })];
-      drawShots(ctx, 400, 400, 1, shots, 'AIR_RIFLE_10M');
+      drawShots(ctx, 400, 400, 1, shots, resolveTargetGeometry({ discipline: 'AIR_RIFLE_10M' }));
 
       expect(fillStyleHistory).toContain('rgba(254, 1, 0, 0.7)');
     });
@@ -117,7 +125,7 @@ describe('ShotRenderer', () => {
         createShot({ id: 'shot-1', shotNumber: 1, score: 100 }),
         createShot({ id: 'shot-2', shotNumber: 2, score: 90 }),
       ];
-      drawShots(ctx, 400, 400, 1, shots, 'AIR_RIFLE_10M');
+      drawShots(ctx, 400, 400, 1, shots, resolveTargetGeometry({ discipline: 'AIR_RIFLE_10M' }));
 
       expect(fillStyleHistory).toContain('rgba(68, 68, 68, 0.7)');
     });
@@ -138,7 +146,7 @@ describe('ShotRenderer', () => {
         createShot({ id: 'previous-series-shot', shotNumber: 10, score: 105 }),
         createShot({ id: 'current-series-shot', shotNumber: 1, score: 95 }),
       ];
-      drawShots(ctx, 400, 400, 1, shots, 'AIR_RIFLE_10M');
+      drawShots(ctx, 400, 400, 1, shots, resolveTargetGeometry({ discipline: 'AIR_RIFLE_10M' }));
 
       expect(fillStyleHistory).toContain('rgba(253, 254, 3, 0.7)');
     });
@@ -148,7 +156,7 @@ describe('ShotRenderer', () => {
       const shots = [createShot()];
       const scale = 2;
 
-      drawShots(ctx, 400, 400, scale, shots, 'AIR_RIFLE_10M');
+      drawShots(ctx, 400, 400, scale, shots, resolveTargetGeometry({ discipline: 'AIR_RIFLE_10M' }));
 
       const arcCalls = (ctx.arc as ReturnType<typeof vi.fn>).mock.calls;
       expect(arcCalls[0]![2]).toBeCloseTo(2.25 * 2, 2);

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
 
-import type { Discipline } from '@/shared/ipc/contracts';
+import type { TargetGeometry } from '../components/target/targetGeometry';
 
-import { SHOT_RADIUS_BY_DISCIPLINE } from './targetDimensions';
-import { INITIAL_ZOOM, ZOOM_LIMITS } from './zoomConstants';
+import { ZOOM_LIMITS } from './zoomConstants';
 
 // Sub-module re-exports
 export { calculateFixedZoom } from './zoomFixed';
@@ -84,28 +83,22 @@ export function calculateStandardDeviation(shots: Shot[]): number {
  * Calculate auto zoom level from the standard deviation of a shot group
  *
  * @param shots - Array of impact points
- * @param discipline - Discipline identifier
+ * @param geometry - Ring radii (mm), scoring-gauge radius (mm) and fallback zoom of the target
  * @param canvasRadius - Canvas radius (in pixels). Default is 400
- * @param targetRadii - Target ring radii data by score (in mm)
  * @returns Automatically calculated zoom level (clamped to 0.1-10.0)
  */
-export function calculateAutoZoom(
-  shots: Shot[],
-  discipline: Discipline,
-  canvasRadius: number = 400,
-  targetRadii?: Record<number, number>,
-  scoringGaugeRadiusMm: number = SHOT_RADIUS_BY_DISCIPLINE[discipline],
-): number {
+export function calculateAutoZoom(shots: Shot[], geometry: TargetGeometry, canvasRadius: number = 400): number {
   const validShots = shots.filter(
     (shot): shot is Shot & { x: number; y: number } => shot.x !== null && shot.y !== null,
   );
   const validShotCount = validShots.length;
 
   const calculateInitialZoom = () => {
-    if (targetRadii && targetRadii[6] !== undefined) {
-      return calculateZoomForRadius(canvasRadius, targetRadii[6], FIT_MARGIN_COEFFICIENT);
+    const sixRingRadius = geometry.ringRadii[6];
+    if (sixRingRadius !== undefined) {
+      return calculateZoomForRadius(canvasRadius, sixRingRadius, FIT_MARGIN_COEFFICIENT);
     }
-    return INITIAL_ZOOM[discipline];
+    return geometry.initialZoom;
   };
 
   // With no shots, use a zoom based on the 6-ring (approximately the middle of the black zone).
@@ -114,7 +107,7 @@ export function calculateAutoZoom(
     return initialZoom;
   }
 
-  const requiredRadiusMm = Math.max(...validShots.map((shot) => Math.hypot(shot.x, shot.y) + scoringGaugeRadiusMm));
+  const requiredRadiusMm = Math.max(...validShots.map((shot) => Math.hypot(shot.x, shot.y) + geometry.gaugeRadiusMm));
   const fitZoom = calculateZoomForRadius(canvasRadius, requiredRadiusMm, FIT_MARGIN_COEFFICIENT);
 
   if (validShotCount === 1) {

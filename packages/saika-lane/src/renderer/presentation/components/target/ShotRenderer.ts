@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
-import { SHOT_RADIUS_BY_DISCIPLINE } from '@/renderer/presentation/utils/targetDimensions';
-import type { Discipline, ShotDto } from '@/shared/ipc/contracts';
+import type { ShotDto } from '@/shared/ipc/contracts';
+
+import type { TargetGeometry } from './targetGeometry';
 
 /** Fill of earlier shots on screen and of every shot in print (opacity lets the rings show through). */
 export const EARLIER_SHOT_FILL = 'rgba(68, 68, 68, 0.7)';
@@ -37,8 +38,7 @@ export function drawShots(
   centerY: number,
   scale: number,
   recentShots: ShotDto[],
-  discipline: Discipline,
-  scoringGaugeRadiusMm: number = SHOT_RADIUS_BY_DISCIPLINE[discipline],
+  geometry: TargetGeometry,
 ): void {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -52,9 +52,8 @@ export function drawShots(
       return;
     }
 
-    // Scoring-gauge footprint: event selection overrides the discipline fallback.
-    // No upper limit so it scales at the same rate as the target
-    const shotRadius = scoringGaugeRadiusMm * scale;
+    // Scoring-gauge footprint. No upper limit so it scales at the same rate as the target
+    const shotRadius = geometry.gaugeRadiusMm * scale;
 
     // Determine if this is the latest shot
     const isLatest = shot.id === latestShotId;
