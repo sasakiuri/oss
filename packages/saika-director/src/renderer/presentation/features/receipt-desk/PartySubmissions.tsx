@@ -1,136 +1,29 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useRef, useState } from 'react';
-import { receiptDeskService } from '@/renderer/services';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
+import { useState } from 'react';
 import {
   partyPayload,
   submissionKinds,
   type DeskReceipt,
   type DeskSession,
   type PartyCommand,
-  type ReceiptHistoryEntry,
 } from '@/shared/ipc/contracts/receiptDesk.contract';
 import { Button } from '../shared/common/Button';
 import { Field } from '../shared/common/Field';
 import { InlineError } from '../shared/common/InlineError';
 import { blockInputClass } from '../shared/common/formClasses';
-import { deskCommandIdentity } from '../shared/desk/deskCommand';
-import { useCursorPages } from '../shared/desk/useCursorPages';
 import { ReceiptHistoryItem } from './ReceiptHistoryItem';
 import { readEvidenceRefs, readTimeEvidence } from '../shared/desk/receiptEvidence';
 import { SourceTimeInput, SourceZoneField, TimeEvidenceFields } from './TimeEvidenceFields';
-
-function createCommand(payload: PartyCommand['payload']): PartyCommand {
-  return { ...deskCommandIdentity(), payload };
-}
+import { usePartySubmissions } from './usePartySubmissions';
 
 export function PartySubmissions({ session, receipt }: { session: DeskSession; receipt: DeskReceipt }) {
   const { context } = session;
   const { caseId, caseRevision } = receipt;
-  const [revision, setRevision] = useState(caseRevision);
-  const entries = useCursorPages<ReceiptHistoryEntry>((entry) => entry.record.entryId);
-  const { showFirst } = entries;
-  const [pending, setPending] = useState<PartyCommand | null>(null);
-  const [failure, setFailure] = useState<'REVISION_CHANGED' | 'EXPIRED' | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const alive = useRef(true),
-    working = useRef(false);
-  const [formKey, setFormKey] = useState(0);
+  const { revision, entries, pending, failure, error, notice, busy, formKey, kind, setKind, commands } =
+    usePartySubmissions(context, caseId, caseRevision);
   const [sourceZone, setSourceZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
-  const [kind, setKind] = useState<PartyCommand['payload']['submissionKind']>('STATEMENT');
 
-  useEffect(() => {
-    alive.current = true;
-    setRevision(caseRevision);
-    let canceled = false;
-    if (caseRevision !== '1') {
-      working.current = true;
-      setBusy(true);
-      void receiptDeskService
-        .history({ context, caseId, after: null })
-        .then((response) => {
-          if (canceled) return;
-          showFirst(unwrap(response));
-        })
-        .catch((err) => {
-          if (!canceled) setError(errorMessage(err, 'Could not load case history.'));
-        })
-        .finally(() => {
-          if (!canceled) {
-            working.current = false;
-            setBusy(false);
-          }
-        });
-    }
-    return () => {
-      alive.current = false;
-      canceled = true;
-    };
-  }, [caseId, caseRevision, context, showFirst]);
-
-  async function run(action: () => Promise<void>) {
-    if (working.current) return;
-    working.current = true;
-    setBusy(true);
-    setError(null);
-    try {
-      await action();
-    } catch (err) {
-      if (alive.current) {
-        setError(errorMessage(err, 'Could not reach the receipt desk.'));
-        entries.clear();
-      }
-    } finally {
-      if (alive.current) {
-        working.current = false;
-        setBusy(false);
-      }
-    }
-  }
-  async function refresh(after: string | null) {
-    if (after) {
-      const page = unwrap(await receiptDeskService.history({ context, caseId, after }));
-      if (alive.current) entries.showMore(page);
-      return;
-    }
-    const [headResponse, historyResponse] = await Promise.all([
-      receiptDeskService.get({ context, caseId }),
-      receiptDeskService.history({ context, caseId, after: null }),
-    ]);
-    const head = unwrap(headResponse),
-      page = unwrap(historyResponse);
-    if (alive.current) {
-      setRevision(head.caseRevision);
-      entries.showFirst(page);
-    }
-  }
-
-  async function record(submission: PartyCommand) {
-    setPending(submission);
-    setFailure(null);
-    setNotice(null);
-    const outcome = unwrap(await receiptDeskService.recordSubmission({ context, submission }));
-    if (!alive.current) return;
-    if (outcome.status !== 'RECORDED') {
-      setFailure(outcome.status);
-      setNotice(
-        outcome.status === 'REVISION_CHANGED'
-          ? 'Another entry changed this case. Review the updated history before recording.'
-          : 'The request expired. Review the case before renewing it.',
-      );
-      await refresh(null);
-      return;
-    }
-    setPending(null);
-    setNotice('Submission recorded for review.');
-    setFormKey((key) => key + 1);
-    setKind('STATEMENT');
-    await refresh(null);
-  }
-
-  function send(element: HTMLFormElement) {
+  function readSubmission(element: HTMLFormElement): PartyCommand['payload'] {
     const data = new FormData(element),
       field = (key: string) => String(data.get(key) ?? '');
     const translation =
@@ -158,7 +51,7 @@ export function PartySubmissions({ session, receipt }: { session: DeskSession; r
     });
     if (!payload.success)
       throw new Error('Check the submission field ' + payload.error.issues[0]?.path.join('.') + '.');
-    return record(createCommand(payload.data));
+    return payload.data;
   }
   const needsReview = pending !== null && failure !== null;
   const canConfirm =
@@ -174,7 +67,7 @@ export function PartySubmissions({ session, receipt }: { session: DeskSession; r
       </p>
       {error && <InlineError role="alert">{error}</InlineError>}
       {notice && <p role="status">{notice}</p>}
-      <Button size="sm" variant="secondary" disabled={busy} onClick={() => void run(() => refresh(null))}>
+      <Button size="sm" variant="secondary" disabled={busy} onClick={() => void commands.refresh()}>
         Refresh case history
       </Button>
       <ol className="space-y-2">
@@ -184,7 +77,7 @@ export function PartySubmissions({ session, receipt }: { session: DeskSession; r
       </ol>
       {!entries.items?.length && !error && !busy && <p className="text-sm">No entries on this page.</p>}
       {entries.next && (
-        <Button size="sm" variant="secondary" disabled={busy} onClick={() => void run(() => refresh(entries.next))}>
+        <Button size="sm" variant="secondary" disabled={busy} onClick={() => void commands.loadMore()}>
           Load more history
         </Button>
       )}
@@ -194,7 +87,7 @@ export function PartySubmissions({ session, receipt }: { session: DeskSession; r
           onSubmit={(e) => {
             e.preventDefault();
             const element = e.currentTarget;
-            void run(() => send(element));
+            void commands.submit(() => readSubmission(element));
           }}
         >
           <fieldset disabled={busy || pending !== null} className="space-y-2">
@@ -258,29 +151,16 @@ export function PartySubmissions({ session, receipt }: { session: DeskSession; r
       {pending && session.canRecordSubmission && (
         <div className="flex flex-wrap gap-2">
           {needsReview ? (
-            <Button
-              disabled={busy || !canConfirm}
-              onClick={() =>
-                void run(() => record(createCommand({ ...pending.payload, expectedCaseRevision: revision })))
-              }
-            >
+            <Button disabled={busy || !canConfirm} onClick={() => void commands.recordAgainstRevision(pending)}>
               Record against revision {revision}
             </Button>
           ) : (
-            <Button disabled={busy} onClick={() => void run(() => record(pending))}>
+            <Button disabled={busy} onClick={() => void commands.retry(pending)}>
               Retry original submission
             </Button>
           )}
           {needsReview && (
-            <Button
-              variant="secondary"
-              disabled={busy}
-              onClick={() => {
-                setPending(null);
-                setNotice(null);
-                setFailure(null);
-              }}
-            >
+            <Button variant="secondary" disabled={busy} onClick={commands.edit}>
               Edit submission
             </Button>
           )}
