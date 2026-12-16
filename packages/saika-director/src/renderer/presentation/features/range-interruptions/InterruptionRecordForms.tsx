@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { useState } from 'react';
 
-import type {
-  AppendRangeInterruptionEntryPayload,
-  RangeInterruptionCaseDto,
-  RangeInterruptionEntryTypeDto,
-} from '@/shared/ipc/contracts';
+import type { AppendRangeInterruptionEntryPayload, RangeInterruptionCaseDto } from '@/shared/ipc/contracts';
 
 import { spacedPanelClass } from '../shared/common/formClasses';
 
@@ -111,6 +107,12 @@ export function LaneOperationForm({
   );
 }
 
+/** Audit actions that need only a statement and an optional rule reference. */
+type GenericEntryType = Extract<
+  AppendRangeInterruptionEntryPayload,
+  { type: 'NOTE' | 'CLOSED' | 'REOPENED' | 'VOID' }
+>['type'];
+
 export function GenericEntryForm({
   interruption,
   allowFinalization,
@@ -119,7 +121,7 @@ export function GenericEntryForm({
   onSubmitCommand,
 }: FormProps<'appendEntry'> & { allowFinalization: boolean }) {
   const options = entryOptions(interruption.status, allowFinalization);
-  const [type, setType] = useState<RangeInterruptionEntryTypeDto>(options[0]!.value);
+  const [type, setType] = useState<GenericEntryType>(options[0]!.value);
   const [statement, setStatement] = useState('');
   const [officialName, setOfficialName] = useState('');
   const [ruleReference, setRuleReference] = useState('');
@@ -135,7 +137,7 @@ export function GenericEntryForm({
           statement,
           officialName,
           ...(ruleReference.trim() ? { ruleReference: ruleReference.trim() } : {}),
-        } as AppendRangeInterruptionEntryPayload).then((succeeded) => {
+        }).then((succeeded) => {
           if (succeeded) onCancel();
         });
       }}
@@ -145,7 +147,7 @@ export function GenericEntryForm({
         <CaseField label="Action">
           <select
             value={type}
-            onChange={(event) => setType(event.target.value as RangeInterruptionEntryTypeDto)}
+            onChange={(event) => setType(event.target.value as GenericEntryType)}
             className={caseInputClass}
           >
             {options.map((option) => (
@@ -188,13 +190,13 @@ export function GenericEntryForm({
 function entryOptions(
   status: RangeInterruptionCaseDto['status'],
   allowFinalization: boolean,
-): Array<{ value: RangeInterruptionEntryTypeDto; label: string }> {
+): Array<{ value: GenericEntryType; label: string }> {
   if (status === 'CLOSED')
     return [
       { value: 'REOPENED', label: 'Reopen record and reinstate hold' },
       { value: 'VOID', label: 'Void record' },
     ];
-  const options: Array<{ value: RangeInterruptionEntryTypeDto; label: string }> = [{ value: 'NOTE', label: 'Note' }];
+  const options: Array<{ value: GenericEntryType; label: string }> = [{ value: 'NOTE', label: 'Note' }];
   if (allowFinalization) {
     if (status !== 'OPEN') options.push({ value: 'CLOSED', label: 'Close record and release hold' });
     options.push({ value: 'VOID', label: 'Void record' });
