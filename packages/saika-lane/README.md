@@ -7,7 +7,7 @@ Electronic target scoring display system for shooting ranges.
 Saika Lane connects a range PC to an electronic target, displays incoming shots, calculates scores, and saves session records.
 
 - Display shot positions, scores, and session history.
-- Connect to supported targets through manufacturer-specific adapters.
+- Connect to supported targets through device-specific protocols and adapters.
 - Run ISSF 10m Individual and Mixed Team, 50m Rifle, and 25m Pistol courses with series and single-shot timers.
 - Pause and resume a Lane under Director control, preserving the timer across interruptions and restarts.
 - Display STOP / UNLOAD, block firing commands, and keep subsequent shots out of scoring during a safety stop.
@@ -24,7 +24,7 @@ Course details and operating limits are described in the [Lane specification](..
 | SIUS                            | HS10, HS25                                    | Definition only; no serial connection            |
 | Meyton                          | —                                             | Definition only; no serial connection            |
 | DISAG                           | KT RDT ZIE 1 (RedDot Rifle / Pistol profiles) | Implemented; hardware validation pending         |
-| Custom                          | User-defined protocol                         | Supported                                        |
+| Custom                          | —                                             | Definition only; no serial connection            |
 
 ## Supported Disciplines
 
