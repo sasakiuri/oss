@@ -4,7 +4,7 @@
  * (connection, adapters) and the renderer (shot feedback). Device ids and
  * aliases are persisted in settings and sent to Director; never change them.
  */
-import type { Discipline } from '@/shared/ipc/schemas/common';
+import type { Discipline, TargetManufacturer } from '@/shared/ipc/schemas/common';
 
 export interface SerialConfig {
   baudRate: number;
@@ -27,7 +27,7 @@ export type TargetAdapterId = 'MT201' | 'BPT216' | 'DISAG_RED_DOT';
 export interface DeviceDefinition {
   readonly id: string;
   readonly aliases?: readonly string[];
-  readonly manufacturer: 'KOHTO' | 'SIUS' | 'MEYTON' | 'DISAG' | 'CUSTOM';
+  readonly manufacturer: TargetManufacturer;
   readonly modelName: string;
   readonly displayName: string;
   readonly serialConfig: SerialConfig;
