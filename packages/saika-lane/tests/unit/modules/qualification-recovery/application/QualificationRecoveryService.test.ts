@@ -10,7 +10,7 @@ import { LaneTimerService } from '@/main/modules/competition/infra/LaneTimerServ
 import { CompetitionInterruptionService, LaneInterruptionRecord } from '@/main/modules/competition-interruption';
 import { LocalCompetitionInterruptionRepository } from '@/main/modules/competition-interruption/infra/LocalCompetitionInterruptionRepository';
 import { SessionContextCache } from '@/main/modules/connection/infra/SessionContextCache';
-import { DirectorMembership } from '@/main/modules/mqtt/application/DirectorMembership';
+import { DirectorMembership } from '@/main/modules/lane-assignment';
 import {
   QualificationRecoveryService,
   type StartQualificationRecoveryRunInput,

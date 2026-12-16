@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 import { describe, expect, it, vi } from 'vitest';
 
-import { DirectorMembership } from '@/main/modules/mqtt/application/DirectorMembership';
+import { DirectorMembership } from '@/main/modules/lane-assignment';
 import { TypedEventBus } from '@/main/shared-infra/events/TypedEventBus';
 
-import { createMockStorage } from '../../../../helpers/mockDependencies';
+import { createMockStorage } from '../../../helpers/mockDependencies';
 
 it('reads persisted membership before transport startup', () => {
   const storage = createMockStorage();

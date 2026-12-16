@@ -2,15 +2,14 @@
 import { planFinalRecoveryFiring } from '@sasakiuri/saika-rules';
 
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
+import type { ILaneAssignmentReader } from '@/main/modules/lane-assignment';
 import type { IMalfunctionFiringContextSource, MalfunctionFiringRequest } from '@/main/modules/malfunction-firing';
-
-import type { ILaneAssignmentSnapshotSource } from './LaneQualificationMalfunctionContextSource';
 
 /** Live Final identity adapter; the isolated recorder has no dependency on the Jury ledger. */
 export class AssignedFinalRecoveryFiringContextSource implements IMalfunctionFiringContextSource {
   constructor(
     private readonly competitions: ICompetitionRepository,
-    private readonly assignments: ILaneAssignmentSnapshotSource,
+    private readonly assignments: Pick<ILaneAssignmentReader, 'current'>,
     private readonly mayFire: () => boolean,
   ) {}
   async prepare(request: MalfunctionFiringRequest) {
@@ -31,7 +30,7 @@ export class AssignedFinalRecoveryFiringContextSource implements IMalfunctionFir
       competition.seriesShotCount !== request.recordedShots
     )
       throw new Error('Recovery authorization differs from the current Final series');
-    if (this.assignments.getCurrentAssignment(competition.id)?.athlete?.id !== request.participantId)
+    if (this.assignments.current(competition.id)?.athlete?.id !== request.participantId)
       throw new Error('The assigned finalist has changed');
     const config = competition.config;
     if (config.rulePackIdentity?.fingerprint.value !== request.rulePackFingerprint)

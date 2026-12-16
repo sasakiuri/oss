@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
+import type { LaneAssignmentPayload } from '@sasakiuri/saika-protocol/LaneAssignment';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  LaneAssignmentPublisher,
-  readRegisteredSessionAssignment,
-} from '@/main/modules/mqtt/application/LaneAssignmentPublisher';
+import { LaneAssignments } from '@/main/modules/lane-assignment';
+import { StoredLaneAssignment } from '@/main/modules/lane-assignment/infra/StoredLaneAssignment';
+import { LaneAssignmentPublisher } from '@/main/modules/mqtt/application/LaneAssignmentPublisher';
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 
 import { createMockStorage } from '../../../../helpers/mockDependencies';
@@ -15,7 +15,11 @@ const LANE_ID = 'a1111111-1111-4111-a111-111111111111';
 describe('LaneAssignmentPublisher', () => {
   let mqttClient: IMqttClientService;
   let storage: ReturnType<typeof createMockStorage>;
+  let assignments: LaneAssignments;
   let publisher: LaneAssignmentPublisher;
+
+  const publishedPayload = (): LaneAssignmentPayload =>
+    JSON.parse(vi.mocked(mqttClient.publish).mock.lastCall![1] as string);
 
   beforeEach(() => {
     mqttClient = {
@@ -32,38 +36,17 @@ describe('LaneAssignmentPublisher', () => {
       isConnected: vi.fn().mockReturnValue(true),
     };
     storage = createMockStorage();
-    publisher = new LaneAssignmentPublisher(mqttClient, storage, () => LANE_ID);
-  });
-
-  it('keeps the original registration for an empty session and marks a later change of entrant', async () => {
-    const sessionId = 'original-session';
-    const startedAt = new Date('2026-09-01T00:00:00Z');
-    const registered = new LaneAssignmentPublisher(
-      mqttClient,
-      storage,
-      () => LANE_ID,
-      async () => ({ id: sessionId, startedAt, empty: true }),
-    );
-    const first = { id: 'original', startNumber: 1, name: 'Original' },
-      second = { id: 'replacement', startNumber: 2, name: 'Replacement' };
-    const original = await registered.assign(COMPETITION_ID, first);
-    expect(readRegisteredSessionAssignment(storage, COMPETITION_ID, sessionId)).toEqual({
-      participantId: first.id,
-      assignedAt: original.assignedAt,
-      sessionStartedAt: startedAt.toISOString(),
-      registeredSessionId: sessionId,
-    });
-    await registered.assign(COMPETITION_ID, first);
-    expect(readRegisteredSessionAssignment(storage, COMPETITION_ID, sessionId)?.assignedAt).toBe(original.assignedAt);
-    await registered.assign(COMPETITION_ID, second);
-    expect(readRegisteredSessionAssignment(storage, COMPETITION_ID, sessionId)).toBeNull();
+    assignments = new LaneAssignments(new StoredLaneAssignment(storage), async () => null);
+    publisher = new LaneAssignmentPublisher(mqttClient, assignments, () => LANE_ID);
+    assignments.publishWith(publisher);
   });
 
   it('persists and publishes an assignment as retained state', async () => {
     const athlete = { startNumber: 12, id: 'athlete-12', name: 'Test Athlete' };
 
-    const result = await publisher.assign(COMPETITION_ID, athlete);
+    await assignments.assign(COMPETITION_ID, athlete);
 
+    const result = publishedPayload();
     expect(result).toMatchObject({ competitionId: COMPETITION_ID, laneId: LANE_ID, athlete });
     expect(result.assignedAt).not.toBeNull();
     expect(storage.set).toHaveBeenCalledWith(
@@ -78,36 +61,21 @@ describe('LaneAssignmentPublisher', () => {
   });
 
   it('publishes null with assignedAt null when unassigning', async () => {
-    const result = await publisher.assign(COMPETITION_ID, null);
+    await assignments.assign(COMPETITION_ID, null);
 
+    const result = publishedPayload();
     expect(result.athlete).toBeNull();
     expect(result.assignedAt).toBeNull();
   });
 
   it('re-publishes the persisted assignment after reconnect', async () => {
-    await publisher.assign(COMPETITION_ID, { startNumber: 1, id: 'athlete-1', name: 'Athlete' });
+    await assignments.assign(COMPETITION_ID, { startNumber: 1, id: 'athlete-1', name: 'Athlete' });
     vi.mocked(mqttClient.publish).mockClear();
 
     await publisher.publishCurrentAssignment(COMPETITION_ID);
 
     expect(mqttClient.publish).toHaveBeenCalledOnce();
-  });
-
-  it('provides a competition-scoped read-only assignment snapshot', async () => {
-    const athlete = { startNumber: 7, id: 'athlete-7', name: 'Assigned Athlete' };
-    await publisher.assign(COMPETITION_ID, athlete);
-
-    expect(publisher.getCurrentAssignment(COMPETITION_ID)).toEqual(
-      expect.objectContaining({ competitionId: COMPETITION_ID, athlete }),
-    );
-    expect(publisher.getCurrentAssignment('different-competition')).toBeNull();
-  });
-
-  it('clears only the matching competition assignment', async () => {
-    await publisher.assign(COMPETITION_ID, null);
-
-    publisher.clearStoredAssignment(COMPETITION_ID);
-
-    expect(storage.delete).toHaveBeenCalledWith('mqtt.assignment');
+    await publisher.publishCurrentAssignment('different-competition');
+    expect(mqttClient.publish).toHaveBeenCalledOnce();
   });
 });

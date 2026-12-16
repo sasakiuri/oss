@@ -9,8 +9,8 @@ import { FinishCompetitionToken, ResetSessionToken } from '@/main/composition/to
 import { requireCompetition } from '@/main/modules/competition/application/requireCompetition';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
 import type { ICompetitionInterruptionControl } from '@/main/modules/competition-interruption';
+import type { LaneAssignments } from '@/main/modules/lane-assignment';
 import type { IMalfunctionFiringControl } from '@/main/modules/malfunction-firing';
-import type { LaneAssignmentPublisher } from '@/main/modules/mqtt/application/LaneAssignmentPublisher';
 import type { LaneCompetitionStatePublisher } from '@/main/modules/mqtt/application/LaneCompetitionStatePublisher';
 import type { LaneScorePublisher } from '@/main/modules/mqtt/application/LaneScorePublisher';
 import type { QualificationRecoveryStatePublisher } from '@/main/modules/mqtt/application/QualificationRecoveryStatePublisher';
@@ -141,7 +141,7 @@ export interface PerLaneCommandHandlerDeps {
   processor: LaneCommandProcessor;
   commandBus: CommandBus;
   competitionRepository: ICompetitionRepository;
-  assignmentPublisher: Pick<LaneAssignmentPublisher, 'assign'>;
+  laneAssignments: Pick<LaneAssignments, 'assign'>;
   scorePublisher: Pick<LaneScorePublisher, 'publishCurrentScore'>;
   competitionStatePublisher: Pick<LaneCompetitionStatePublisher, 'publishCurrentState'>;
   interruptionControl: ICompetitionInterruptionControl;
@@ -254,7 +254,7 @@ export class PerLaneCommandHandler {
       }
       case 'assign-athlete': {
         const athlete = command.athlete;
-        await this.deps.assignmentPublisher.assign(competitionId, athlete);
+        await this.deps.laneAssignments.assign(competitionId, athlete);
         return undefined;
       }
 

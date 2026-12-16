@@ -2,14 +2,13 @@
 import { planQualificationMalfunctionFiring } from '@sasakiuri/saika-rules';
 
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
+import type { ILaneAssignmentReader } from '@/main/modules/lane-assignment';
 import type { IMalfunctionFiringContextSource, MalfunctionFiringRequest } from '@/main/modules/malfunction-firing';
-
-import type { ILaneAssignmentSnapshotSource } from './LaneQualificationMalfunctionContextSource';
 
 export class AssignedMalfunctionFiringContextSource implements IMalfunctionFiringContextSource {
   constructor(
     private readonly competitions: ICompetitionRepository,
-    private readonly assignments: ILaneAssignmentSnapshotSource,
+    private readonly assignments: Pick<ILaneAssignmentReader, 'current'>,
     private readonly mayFire: () => boolean,
   ) {}
 
@@ -30,7 +29,7 @@ export class AssignedMalfunctionFiringContextSource implements IMalfunctionFirin
       competition.seriesShotCount !== request.recordedShots
     )
       throw new Error('Malfunction firing does not match the current Lane series and session');
-    const assignment = this.assignments.getCurrentAssignment(competition.id);
+    const assignment = this.assignments.current(competition.id);
     if (assignment?.athlete?.id !== request.participantId) throw new Error('The assigned athlete has changed');
     const config = competition.config;
     if (config.rulePackIdentity?.fingerprint.value !== request.rulePackFingerprint)

@@ -13,11 +13,11 @@ vi.mock('@/main/shared-infra/logging/createLogger', () => ({
 
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
 import type { ICompetitionInterruptionControl } from '@/main/modules/competition-interruption';
+import type { LaneAssignments } from '@/main/modules/lane-assignment';
 import type { IMalfunctionFiringControl, MalfunctionFiringRun } from '@/main/modules/malfunction-firing';
 import { CommandIdempotencyGuard } from '@/main/modules/mqtt/application/commands/CommandIdempotencyGuard';
 import { LaneCommandProcessor } from '@/main/modules/mqtt/application/commands/LaneCommandProcessor';
 import { PerLaneCommandHandler } from '@/main/modules/mqtt/application/commands/PerLaneCommandHandler';
-import type { LaneAssignmentPublisher } from '@/main/modules/mqtt/application/LaneAssignmentPublisher';
 import type { LaneCompetitionStatePublisher } from '@/main/modules/mqtt/application/LaneCompetitionStatePublisher';
 import type { LaneScorePublisher } from '@/main/modules/mqtt/application/LaneScorePublisher';
 import { CommandAuthorizationPolicy } from '@/main/modules/mqtt/domain/CommandAuthorizationPolicy';
@@ -63,7 +63,7 @@ describe('PerLaneCommandHandler', () => {
   let commandBus: ReturnType<typeof createMockCommandBus>;
   let guard: CommandIdempotencyGuard;
   let competitionRepo: ICompetitionRepository;
-  let assignmentPublisher: LaneAssignmentPublisher;
+  let laneAssignments: LaneAssignments;
   let scorePublisher: LaneScorePublisher;
   let competitionStatePublisher: LaneCompetitionStatePublisher;
   let interruptionControl: ICompetitionInterruptionControl;
@@ -84,9 +84,9 @@ describe('PerLaneCommandHandler', () => {
     commandBus = createMockCommandBus();
     guard = new CommandIdempotencyGuard();
     competitionRepo = createMockCompetitionRepo();
-    assignmentPublisher = {
+    laneAssignments = {
       assign: vi.fn().mockResolvedValue(undefined),
-    } as unknown as LaneAssignmentPublisher;
+    } as unknown as LaneAssignments;
     scorePublisher = {
       publishCurrentScore: vi.fn().mockResolvedValue(undefined),
     } as unknown as LaneScorePublisher;
@@ -182,7 +182,7 @@ describe('PerLaneCommandHandler', () => {
       }),
       commandBus,
       competitionRepository: competitionRepo,
-      assignmentPublisher,
+      laneAssignments,
       scorePublisher,
       competitionStatePublisher,
       interruptionControl,
@@ -255,7 +255,7 @@ describe('PerLaneCommandHandler', () => {
       );
       expect(commandBus.execute).not.toHaveBeenCalled();
       expect(competitionRepo.findById).not.toHaveBeenCalled();
-      expect(assignmentPublisher.assign).not.toHaveBeenCalled();
+      expect(laneAssignments.assign).not.toHaveBeenCalled();
       expect(interruptionControl.pause).not.toHaveBeenCalled();
       expect(interruptionControl.resume).not.toHaveBeenCalled();
       expect(interruptionControl.resumeMatch).not.toHaveBeenCalled();
@@ -273,7 +273,7 @@ describe('PerLaneCommandHandler', () => {
 
       await sendMessage('assign-athlete', cmd);
 
-      expect(assignmentPublisher.assign).toHaveBeenCalledWith(
+      expect(laneAssignments.assign).toHaveBeenCalledWith(
         COMPETITION_ID,
         expect.objectContaining({ id: 'athlete-1', name: 'Test Athlete' }),
       );
@@ -284,7 +284,7 @@ describe('PerLaneCommandHandler', () => {
 
       await sendMessage('assign-athlete', cmd);
 
-      expect(assignmentPublisher.assign).toHaveBeenCalledWith(COMPETITION_ID, null);
+      expect(laneAssignments.assign).toHaveBeenCalledWith(COMPETITION_ID, null);
     });
   });
 
@@ -699,7 +699,7 @@ describe('PerLaneCommandHandler', () => {
         status: 'PAUSED',
       } as ReturnType<ICompetitionInterruptionControl['get']>);
       await sendMessage('assign-athlete', buildCommand({ athlete: null }));
-      expect(assignmentPublisher.assign).toHaveBeenCalledWith(COMPETITION_ID, null);
+      expect(laneAssignments.assign).toHaveBeenCalledWith(COMPETITION_ID, null);
     });
   });
 
@@ -722,7 +722,7 @@ describe('PerLaneCommandHandler', () => {
     });
 
     it('sends error ACK on failure', async () => {
-      vi.mocked(assignmentPublisher.assign).mockRejectedValue(new Error('failed'));
+      vi.mocked(laneAssignments.assign).mockRejectedValue(new Error('failed'));
       const cmd = buildCommand({ athlete: null });
 
       await sendMessage('assign-athlete', cmd);

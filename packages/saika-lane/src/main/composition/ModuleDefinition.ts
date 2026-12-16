@@ -16,8 +16,8 @@ import type { IConnectionRepository } from '@/main/modules/connection/domain/ICo
 import type { IUSBConnectionManager } from '@/main/modules/connection/domain/IUSBConnectionManager';
 import type { SessionContextCache } from '@/main/modules/connection/infra/SessionContextCache';
 import type { EstComplaintSignalService } from '@/main/modules/est-complaint-signal';
+import type { DirectorMembership, LaneAssignments } from '@/main/modules/lane-assignment';
 import type { IMalfunctionFiringContextSource, MalfunctionFiringService } from '@/main/modules/malfunction-firing';
-import type { DirectorMembership } from '@/main/modules/mqtt/application/DirectorMembership';
 import type { QualificationMalfunctionSignalService } from '@/main/modules/qualification-malfunction-signal';
 import type {
   IQualificationRecoveryAdjudicationControl,
@@ -56,6 +56,8 @@ export interface ServiceRegistry {
   ipcRouter: IpcRouter;
   storage: ILocalStorage;
   membership: DirectorMembership;
+  /** The athlete Director assigned to this Lane; the MQTT module registers its retained publication. */
+  laneAssignments: LaneAssignments;
   sessionContextCache: SessionContextCache;
   startup: ActiveRunStartup;
   settingsStore: IAppSettingsStore;

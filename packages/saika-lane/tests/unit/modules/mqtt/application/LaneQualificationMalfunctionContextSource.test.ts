@@ -4,10 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
-import {
-  type ILaneAssignmentSnapshotSource,
-  LaneQualificationMalfunctionContextSource,
-} from '@/main/modules/mqtt/application/LaneQualificationMalfunctionContextSource';
+import type { ILaneAssignmentReader } from '@/main/modules/lane-assignment';
+import { LaneQualificationMalfunctionContextSource } from '@/main/modules/mqtt/application/LaneQualificationMalfunctionContextSource';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import type { Session } from '@/main/modules/session/domain/Session';
 import type { ITimedTargetControl } from '@/main/modules/timed-target';
@@ -44,7 +42,7 @@ function contextSource(options: { assigned?: boolean; timed?: boolean } = {}) {
     findById: vi.fn().mockResolvedValue({ isFinished: false, mode: { value: 'MATCH' } } as Session),
   } as unknown as ISessionRepository;
   const assignments = {
-    getCurrentAssignment: vi.fn().mockReturnValue(
+    current: vi.fn().mockReturnValue(
       options.assigned === false
         ? null
         : {
@@ -53,7 +51,7 @@ function contextSource(options: { assigned?: boolean; timed?: boolean } = {}) {
             assignedAt: '2026-09-04T00:00:00.000Z',
           },
     ),
-  } as ILaneAssignmentSnapshotSource;
+  } as Pick<ILaneAssignmentReader, 'current'>;
   const timedTargets = {
     getState: vi.fn().mockReturnValue(
       options.timed === false

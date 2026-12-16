@@ -13,7 +13,7 @@ import { CompetitionInterruptionService } from '@/main/modules/competition-inter
 import { LocalCompetitionInterruptionRepository } from '@/main/modules/competition-interruption/infra/LocalCompetitionInterruptionRepository';
 import { SessionContextCache } from '@/main/modules/connection/infra/SessionContextCache';
 import { createShotIngestionHandler } from '@/main/modules/connection/infra/ShotIngestionHandler';
-import { DirectorMembership } from '@/main/modules/mqtt/application/DirectorMembership';
+import { DirectorMembership } from '@/main/modules/lane-assignment';
 import { createGetSessionScoreHandler } from '@/main/modules/session/application/handlers/GetSessionScoreHandler';
 import { createGetShotHistoryHandler } from '@/main/modules/session/application/handlers/GetShotHistoryHandler';
 import { createRecordShotHandler } from '@/main/modules/session/application/handlers/RecordShotHandler';

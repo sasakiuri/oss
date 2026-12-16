@@ -5,7 +5,7 @@ import type { ICompetitionRepository } from '@/main/modules/competition/domain/I
 import type { SavedLaneClock, LaneTimerService } from '@/main/modules/competition/infra/LaneTimerService';
 import type { CompetitionInterruptionService } from '@/main/modules/competition-interruption/application/CompetitionInterruptionService';
 import type { SessionContextCache } from '@/main/modules/connection/infra/SessionContextCache';
-import type { DirectorMembership } from '@/main/modules/mqtt/application/DirectorMembership';
+import type { DirectorMembership } from '@/main/modules/lane-assignment';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import { laneClockEpoch } from '@/main/shared-infra/clockEpoch';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';

@@ -10,6 +10,7 @@ import { isRecordedMatchSeries } from '@/main/modules/competition/domain/Competi
 import type { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
 import { resolveCompetitionShotPlacement } from '@/main/modules/competition/domain/ShotCompetitionPlacement';
+import type { ILaneAssignmentReader } from '@/main/modules/lane-assignment';
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import type { Shot } from '@/main/modules/session/domain/Shot';
@@ -19,8 +20,6 @@ import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
 import { errorMessage } from '@/shared/errors/errorMessage';
 import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
-
-import { readLaneAssignment, readRegisteredSessionAssignment } from './LaneAssignmentPublisher';
 
 type LaneScoreStage = LaneScorePayload['stages'][number];
 
@@ -37,6 +36,7 @@ export class LaneScorePublisher {
     storage: ILocalStorage,
     competitionRepository: ICompetitionRepository,
     sessionRepository: ISessionRepository,
+    private readonly assignments: ILaneAssignmentReader,
     private readonly canPublish: () => boolean = () => true,
   ) {
     this.mqttClient = mqttClient;
@@ -75,12 +75,12 @@ export class LaneScorePublisher {
     sessionId: string,
     startedAt: Date,
   ): LaneScorePayload['sourceAssignment'] {
-    const registered = readRegisteredSessionAssignment(this.storage, competitionId, sessionId);
+    const registered = this.assignments.registeredSessionAssignment(competitionId, sessionId);
     if (registered !== undefined)
       return registered?.registeredSessionId === sessionId && registered.sessionStartedAt === startedAt.toISOString()
         ? registered
         : null;
-    const assignment = readLaneAssignment(this.storage, competitionId);
+    const assignment = this.assignments.current(competitionId);
     if (
       !assignment?.athlete?.id ||
       !assignment.assignedAt ||
