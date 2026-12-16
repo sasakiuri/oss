@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ResultsView } from '@/renderer/presentation/features/results/ResultsView';
+import { ResultsWorkspace } from '@/renderer/presentation/features/results/ResultsWorkspace';
 import type { FinalRankedResultDto, MixedTeamFinalResultDto, RankedResultDto } from '@/shared/ipc/contracts';
 
 import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
@@ -251,12 +252,12 @@ describe('ResultsView markup', () => {
   });
 
   describe.each([
-    ['read-only', true],
-    ['operator', false],
-  ] as const)('%s', (_mode, readOnly) => {
+    ['read-only', ResultsView],
+    ['operator', ResultsWorkspace],
+  ] as const)('%s', (_mode, View) => {
     it.each(['results', 'empty', 'failed', 'loading'] as const)('renders the %s qualification', async (state) => {
       arrangeQualification(state);
-      const { container } = render(<ResultsView eventId="event-1" eventName="Qualification" readOnly={readOnly} />);
+      const { container } = render(<View eventId="event-1" eventName="Qualification" />);
       expect(await screen.findByText(settledText[state])).toBeInTheDocument();
       expect(container.innerHTML).toMatchSnapshot();
     });
@@ -269,18 +270,33 @@ describe('ResultsView markup', () => {
       ['loading', 'loading'],
     ] as const)('renders the %s Final', async (state, text) => {
       arrangeFinal(state);
-      const { container } = render(
-        <ResultsView eventId="event-final" eventName="Final" round="Final" readOnly={readOnly} />,
-      );
+      const { container } = render(<View eventId="event-final" eventName="Final" round="Final" />);
       expect(await screen.findByText(settledText[text])).toBeInTheDocument();
       expect(container.innerHTML).toMatchSnapshot();
     });
   });
 
+  it.each([
+    ['qualification', 'Qualification', 'Fourth Athlete'],
+    ['Final', 'Final', 'Final Fourth'],
+  ] as const)('renders the read-only %s of the workspace as the results view', async (_round, round, text) => {
+    arrangeQualification('results');
+    arrangeFinal('individual');
+    const { container: board, unmount } = render(<ResultsView eventId="event-1" round={round} readOnly />);
+    await screen.findByText(text);
+    const boardMarkup = board.innerHTML;
+    unmount();
+
+    const { container: workspace } = render(<ResultsWorkspace eventId="event-1" round={round} readOnly />);
+    await screen.findByText(text);
+
+    expect(workspace.innerHTML).toBe(boardMarkup);
+  });
+
   describe('operator workflows', () => {
     it('places every qualification workflow after the table and closes each one', async () => {
       arrangeQualification('results');
-      const { container } = render(<ResultsView eventId="event-1" eventName="Qualification" />);
+      const { container } = render(<ResultsWorkspace eventId="event-1" eventName="Qualification" />);
       await screen.findByText('Fourth Athlete');
 
       clickAll([
@@ -308,7 +324,7 @@ describe('ResultsView markup', () => {
     it('reloads the selected relay after a qualification decision changed', async () => {
       arrangeQualification('results');
       getByRelay.mockResolvedValue(ok({ results: qualificationResults.filter((result) => result.relayNumber === 2) }));
-      render(<ResultsView eventId="event-1" />);
+      render(<ResultsWorkspace eventId="event-1" />);
       await screen.findByText('Fourth Athlete');
       fireEvent.change(screen.getByLabelText('Relay:'), { target: { value: '2' } });
       await waitFor(() => expect(screen.queryByText('Fourth Athlete')).not.toBeInTheDocument());
@@ -323,7 +339,7 @@ describe('ResultsView markup', () => {
 
     it('places every Final workflow and keeps the placement review apart from the declaration', async () => {
       arrangeFinal('individual');
-      const { container } = render(<ResultsView eventId="event-final" eventName="Final" round="Final" />);
+      const { container } = render(<ResultsWorkspace eventId="event-final" eventName="Final" round="Final" />);
       await screen.findByText('Final Fourth');
 
       clickAll([
@@ -354,7 +370,7 @@ describe('ResultsView markup', () => {
 
     it('opens the Mixed Team Final workflows with the Mixed Team backup kind', async () => {
       arrangeFinal('mixed');
-      const { container } = render(<ResultsView eventId="event-final" eventName="Final" round="Final" />);
+      const { container } = render(<ResultsWorkspace eventId="event-final" eventName="Final" round="Final" />);
       await screen.findByText('Japan 1');
 
       clickAll(['RTS verification', 'Results final', 'EST backup verification']);
@@ -366,7 +382,7 @@ describe('ResultsView markup', () => {
       'opens the EST backup verification of a %s qualification below its message',
       async (state) => {
         arrangeQualification(state);
-        const { container } = render(<ResultsView eventId="event-1" />);
+        const { container } = render(<ResultsWorkspace eventId="event-1" />);
         await screen.findByText(settledText[state]);
 
         fireEvent.click(screen.getByRole('button', { name: 'EST backup verification' }));
@@ -377,7 +393,7 @@ describe('ResultsView markup', () => {
 
     it('drops the open Final workflows while the reloaded Final is empty', async () => {
       arrangeFinal('individual');
-      const { container } = render(<ResultsView eventId="event-final" round="Final" />);
+      const { container } = render(<ResultsWorkspace eventId="event-final" round="Final" />);
       await screen.findByText('Final Fourth');
       clickAll(['Review placements', 'RTS verification']);
       getFinalByEvent.mockResolvedValue(ok({ results: [] }));

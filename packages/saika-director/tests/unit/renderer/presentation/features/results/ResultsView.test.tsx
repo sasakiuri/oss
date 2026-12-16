@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ResultsView } from '@/renderer/presentation/features/results/ResultsView';
+import { ResultsWorkspace as ResultsView } from '@/renderer/presentation/features/results/ResultsWorkspace';
 import { useNotificationStore } from '@/renderer/presentation/stores/ui/notifications.store';
 import type { MixedTeamFinalResultDto } from '@/shared/ipc/contracts';
 import type { FinalRankedResultDto, RankedResultDto } from '@/shared/ipc/contracts';
