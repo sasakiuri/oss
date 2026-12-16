@@ -45,7 +45,6 @@ import { SqliteBookAwardReviewRecords } from '@/main/modules/results-books/infra
 import { SqliteRecordClaimRepository } from '@/main/modules/results-books/infra/SqliteRecordClaimRepository';
 import { SqliteResultsBookEditionRepository } from '@/main/modules/results-books/infra/SqliteResultsBookEditionRepository';
 import { SqliteResultsBookDistributionRepository } from '@/main/modules/results-books/infra/SqliteResultsBookDistributionRepository';
-import { ResultWorkflowOfficialRevisionSource } from '@/main/modules/results-books/infra/ResultWorkflowOfficialRevisionSource';
 import { VerifiedResultsBookResultSnapshotSource } from '@/main/modules/results-books/infra/VerifiedResultsBookResultSnapshotSource';
 import type { ServiceRegistry } from '@/main/composition/ServiceRegistry';
 import { CompetitionStartReadiness } from '@/main/shared-infra/operations/CompetitionStartReadiness';
@@ -85,6 +84,7 @@ type PublicationServicesDependencies = {
     | 'athleteSanctionRepository'
     | 'athleteEntryReferenceSource'
     | 'finalResultDeclarationRepository'
+    | 'officialResultLists'
     | 'eventRepository'
     | 'eventDefinitionReader'
     | 'championshipRecordReader'
@@ -123,6 +123,7 @@ export function createPublicationServices({
   scoringDecisionRepository,
   resultPublicationRepository,
   finalResultDeclarationRepository,
+  officialResultLists,
   teamResultsService,
   archiveFileGateway,
   rulePackRegistry,
@@ -223,12 +224,10 @@ export function createPublicationServices({
   const resultListStates = new ResultListStateReader(
     verifiedResultPublicationReadiness,
     publicationHolds,
+    officialResultLists,
     <T>(read: () => T): T => database.transaction(read)(),
   );
-  const resultsBookResultSnapshots = new VerifiedResultsBookResultSnapshotSource(
-    resultListStates,
-    new ResultWorkflowOfficialRevisionSource(resultPublicationRepository, finalResultDeclarationRepository),
-  );
+  const resultsBookResultSnapshots = new VerifiedResultsBookResultSnapshotSource(resultListStates);
   const resultsBookSource = new ResultsBookSource(
     championshipRecordReader,
     startListScheduleReader,

@@ -2,12 +2,9 @@
 import type { IEventRepository } from '@/main/modules/championship';
 import type { ResultScope } from '@/shared/ipc/contracts';
 
-/** The publication entries and Final declaration that freeze an event's publication review policy. */
-export interface PublicationPolicyHistory {
-  findByEvent(eventId: string, scope: ResultScope): readonly { readonly type: string }[];
-}
-export interface FinalDeclarations {
-  findByEvent(eventId: string): unknown;
+/** Whether result-publication recorded the scope's results as Official (published, or declared final). */
+export interface OfficialResults {
+  isOfficial(eventId: string, scope: ResultScope): boolean;
 }
 
 /**
@@ -19,16 +16,12 @@ export interface FinalDeclarations {
 export class PublicationReviewPolicyEditability {
   constructor(
     private readonly events: Pick<IEventRepository, 'findById'>,
-    private readonly publications: PublicationPolicyHistory,
-    private readonly declarations: FinalDeclarations,
+    private readonly officialResults: OfficialResults,
   ) {}
 
   canEdit(eventId: string, scope: ResultScope): boolean {
     const event = this.events.findById(eventId);
     if (!event || event.round.value !== (scope === 'FINAL' ? 'Final' : 'Qualification')) return false;
-    return (
-      !this.publications.findByEvent(eventId, scope).some((entry) => entry.type === 'OFFICIAL_PUBLISHED') &&
-      (scope !== 'FINAL' || this.declarations.findByEvent(eventId) === null)
-    );
+    return !this.officialResults.isOfficial(eventId, scope);
   }
 }

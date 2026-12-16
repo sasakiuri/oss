@@ -32,6 +32,7 @@ import { InterruptionCompetitionDataGuard } from '@/main/modules/range-interrupt
 import { SqliteRangeInterruptionRepository } from '@/main/modules/range-interruptions/infra/SqliteRangeInterruptionRepository';
 import { ReserveTransferDataGuard } from '@/main/modules/reserve-lane-transfers';
 import { SqliteReserveTransferRepository } from '@/main/modules/reserve-lane-transfers/infra/SqliteReserveTransferRepository';
+import { OfficialResultLists } from '@/main/modules/result-publication';
 import { SqliteFinalResultDeclarationRepository } from '@/main/modules/result-publication/infra/SqliteFinalResultDeclarationRepository';
 import { SqliteResultPublicationRepository } from '@/main/modules/result-publication/infra/SqliteResultPublicationRepository';
 import { SqliteResultVerificationRepository } from '@/main/modules/result-verification/infra/SqliteResultVerificationRepository';
@@ -90,6 +91,8 @@ export function createCompetitionServices({ database, competitionTypeRegistry }:
   const finalPlacementReviewRepository = new SqliteFinalPlacementReviewRepository(database);
   const resultPublicationRepository = new SqliteResultPublicationRepository(database);
   const finalResultDeclarationRepository = new SqliteFinalResultDeclarationRepository(database);
+  // Other modules learn what is Official from result-publication, not from its journal and declarations.
+  const officialResultLists = new OfficialResultLists(resultPublicationRepository, finalResultDeclarationRepository);
   const irregularShotCaseRepository = new SqliteIrregularShotCaseRepository(database);
   const athleteSanctionRepository = new SqliteAthleteSanctionRepository(database);
   const athleteEntryReferenceSource = new ChampionshipAthleteEntryReferenceSource(championshipRecordReader);
@@ -141,6 +144,7 @@ export function createCompetitionServices({ database, competitionTypeRegistry }:
     finalPlacementReviewRepository,
     resultPublicationRepository,
     finalResultDeclarationRepository,
+    officialResultLists,
     irregularShotCaseRepository,
     athleteSanctionRepository,
     athleteEntryReferenceSource,

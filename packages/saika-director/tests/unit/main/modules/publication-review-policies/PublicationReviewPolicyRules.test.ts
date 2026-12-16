@@ -7,6 +7,7 @@ import {
   establishedEventCodes,
 } from '@/main/modules/publication-review-policies/application/EventProfileReviewRules';
 import { PublicationReviewPolicyEditability } from '@/main/modules/publication-review-policies/application/PublicationReviewPolicyEditability';
+import { OfficialResultLists } from '@/main/modules/result-publication';
 import type { ChampionshipOfficialEntry } from '@/main/modules/results-books';
 
 const event = (round: string, eventType = 'AR60') =>
@@ -16,8 +17,7 @@ describe('PublicationReviewPolicyEditability', () => {
   const editability = (found: Event | null, entries: { type: string }[] = [], declaration: unknown = null) =>
     new PublicationReviewPolicyEditability(
       { findById: () => found },
-      { findByEvent: () => entries },
-      { findByEvent: () => declaration },
+      new OfficialResultLists({ findByEvent: () => entries as never }, { findByEvent: () => declaration as never }),
     );
 
   it('allows editing the scope of the event round until official publication', () => {

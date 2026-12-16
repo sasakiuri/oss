@@ -17,9 +17,28 @@ export interface IResultPublicationReadiness {
 }
 
 /** The current result list as verified, and the publication readiness derived from that one verification. */
-export interface ResultListState {
+export interface VerifiedResultList {
   readonly verification: ResultVerificationStatusDto;
   readonly readiness: ResultPublicationReadiness;
+}
+
+export interface IVerifiedResultListReader {
+  read(eventId: string, resultScope: ResultScope): VerifiedResultList;
+}
+
+/** The revision recorded as Official (published Qualification or declared Final) against the current list. */
+export interface OfficialListState {
+  /** The revision recorded as Official, or null while none is. */
+  readonly revision: string | null;
+  /** The current RTS approval is the one the Official record names. */
+  readonly approvalCurrent: boolean;
+  /** The recorded revision is the current, approved list and nothing holds it. */
+  readonly current: boolean;
+}
+
+/** One read of the current result list: its verification, its readiness with the holds, and its Official state. */
+export interface ResultListState extends VerifiedResultList {
+  readonly official: OfficialListState;
 }
 
 export interface IResultListStateReader {

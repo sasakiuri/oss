@@ -4,6 +4,7 @@ import type {
   FinalResultDeclarationStatusDto,
 } from '@/shared/ipc/contracts';
 
+import { officialListState } from './OfficialResultLists';
 import type { IResultPublicationReadiness, ResultPublicationReadiness } from './ResultPublicationPorts';
 import { FinalResultDeclaration } from '../domain/FinalResultDeclaration';
 import type { IFinalResultDeclarationRepository } from '../domain/IFinalResultDeclarationRepository';
@@ -28,7 +29,7 @@ export class FinalResultDeclarationService {
       currentSnapshotRevision: readiness.snapshotRevision,
       currentApprovalId: readiness.approvalId,
       declaration: declaration ? toDto(declaration) : null,
-      declarationCurrent: declaration !== null && issues.length === 0,
+      declarationCurrent: officialListState(declaration, readiness).current,
       ...(!readiness.supported && { referenceOnly: true as const }),
       canDeclare: declaration === null && issues.length === 0,
       issues,

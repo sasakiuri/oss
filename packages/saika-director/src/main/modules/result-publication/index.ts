@@ -8,11 +8,13 @@ export type {
   IResultPublicationBlocker,
   IResultPublicationReadiness,
   IResultListStateReader,
+  OfficialListState,
   ResultListState,
   ResultPublicationReadiness,
 } from './application/ResultPublicationPorts';
 
 export { OptionalResultPublicationBlocker } from './application/OptionalResultPublicationBlocker';
+export { OfficialResultLists, officialListState } from './application/OfficialResultLists';
 export { PublicationHolds } from './application/PublicationHolds';
 
 export { ResultBoardSnapshotService } from './application/ResultBoardSnapshotService';
