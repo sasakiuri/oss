@@ -1,15 +1,9 @@
 // SPDX-License-Identifier: MIT
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 
-import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
-import { scoreCorrectionsService } from '@/renderer/services';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
-import type {
-  ScoreCorrectionPreviewDto,
-  ScoreCorrectionRequestDto,
-  ScoreCorrectionWorkspaceDto,
-  ResultScope,
-} from '@/shared/ipc/contracts';
+import type { ResultScope, ScoreCorrectionRequestDto } from '@/shared/ipc/contracts';
+
+import { useScoreCorrections } from './useScoreCorrections';
 
 const inputClass = 'rounded border border-vscode-border bg-vscode-input p-2 text-vscode-text';
 const newChange = (): ScoreCorrectionRequestDto['changes'][number] => ({
@@ -31,21 +25,15 @@ export function ScoreCorrectionPanel({
   resultScope: ResultScope;
   onChanged: () => void;
 }) {
-  const [workspace, setWorkspace] = useState<ScoreCorrectionWorkspaceDto | null>(null);
-  const [preview, setPreview] = useState<ScoreCorrectionPreviewDto | null>(null);
-  const { busy, error, setError, run: perform } = useAsyncAction();
+  const { workspace, preview, confirmed, setConfirmed, busy, error, discardPreview, commands } = useScoreCorrections(
+    resultId,
+    resultScope,
+    onChanged,
+  );
   const [caseId, setCaseId] = useState('');
   const [officialName, setOfficialName] = useState('');
   const [statement, setStatement] = useState('');
   const [changes, setChanges] = useState([newChange()]);
-  const [confirmed, setConfirmed] = useState(false);
-  const load = useCallback(async () => {
-    setWorkspace(unwrap(await scoreCorrectionsService.workspace({ resultId, resultScope })));
-  }, [resultId, resultScope]);
-  useEffect(() => {
-    void load().catch((caught: unknown) => setError(errorMessage(caught, 'Unable to load corrections')));
-  }, [load]);
-  const run = (action: () => Promise<void>) => perform(action, 'Correction failed');
   const update = (index: number, patch: Partial<ScoreCorrectionRequestDto['changes'][number]>) =>
     setChanges((current) => current.map((change, position) => (position === index ? { ...change, ...patch } : change)));
   const active = workspace?.history.find((item) => !item.withdrawal);
@@ -69,28 +57,10 @@ export function ScoreCorrectionPanel({
       <form
         aria-label="Jury shot correction"
         className="space-y-3"
-        onChangeCapture={() => {
-          setPreview(null);
-          setConfirmed(false);
-        }}
+        onChangeCapture={discardPreview}
         onSubmit={(event) => {
           event.preventDefault();
-          void run(async () => {
-            const selected = workspace?.cases.find((item) => item.id === caseId);
-            if (!selected) throw new Error('Select linked evidence with a Jury decision');
-            const response = await scoreCorrectionsService.preview({
-              resultId,
-              resultScope,
-              caseId,
-              decisionId: selected.decisionId,
-              officialName,
-              statement,
-              changes,
-            });
-            const proposed = unwrap(response);
-            setConfirmed(false);
-            setPreview(proposed);
-          });
+          void commands.preview({ caseId, officialName, statement, changes });
         }}
       >
         <label className="block">
@@ -237,8 +207,7 @@ export function ScoreCorrectionPanel({
                     type="button"
                     onClick={() => {
                       setChanges((current) => current.filter((_, position) => position !== index));
-                      setPreview(null);
-                      setConfirmed(false);
+                      discardPreview();
                     }}
                   >
                     Remove correction
@@ -251,8 +220,7 @@ export function ScoreCorrectionPanel({
               disabled={busy}
               onClick={() => {
                 setChanges((current) => [...current, newChange()]);
-                setPreview(null);
-                setConfirmed(false);
+                discardPreview();
               }}
             >
               Add another correction
@@ -297,21 +265,7 @@ export function ScoreCorrectionPanel({
             type="button"
             className={inputClass}
             disabled={busy || !confirmed}
-            onClick={() =>
-              void run(async () => {
-                const response = await scoreCorrectionsService.apply({
-                  id: crypto.randomUUID(),
-                  request: preview.request,
-                  expectedDigest: preview.digest,
-                  confirmed: true,
-                });
-                unwrap(response);
-                setPreview(null);
-                setConfirmed(false);
-                await load();
-                onChanged();
-              })
-            }
+            onClick={() => void commands.apply(preview)}
           >
             Apply confirmed correction
           </button>
@@ -328,19 +282,7 @@ export function ScoreCorrectionPanel({
               type="button"
               className={`${inputClass} mt-2`}
               disabled={busy || !officialName.trim() || !statement.trim()}
-              onClick={() =>
-                void run(async () => {
-                  const response = await scoreCorrectionsService.withdraw({
-                    id: crypto.randomUUID(),
-                    applicationId: application.id,
-                    officialName,
-                    statement,
-                  });
-                  unwrap(response);
-                  await load();
-                  onChanged();
-                })
-              }
+              onClick={() => void commands.withdraw(application.id, { officialName, statement })}
             >
               Withdraw correction using the official and reason above
             </button>
