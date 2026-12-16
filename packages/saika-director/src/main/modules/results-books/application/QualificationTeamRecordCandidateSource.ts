@@ -9,7 +9,6 @@ import type {
   IResultsBookRecordCandidateSource,
   IResultsBookResultSnapshotSource,
   ResultsBookQualificationTeamResult,
-  ResultsBookResultSnapshot,
 } from '../domain/ResultsBookModels';
 import { sha256Json } from '@/main/domain/sha256Json';
 
@@ -29,7 +28,7 @@ export class QualificationTeamRecordCandidateSource implements IResultsBookRecor
     try {
       // The snapshot and the teams are read synchronously, so both describe the same Official list.
       const snapshot = this.snapshots.load(event.id, 'QUALIFICATION');
-      if (!isCurrentOfficial(snapshot)) return [];
+      if (!snapshot.officialCurrent) return [];
       const teams = this.teams.getQualification(event.id, 'THREE_MEMBER');
       return teams.filter(isEligibleTeam).map((team) => toCandidate(event, snapshot.snapshotRevision, team));
     } catch {
@@ -37,10 +36,6 @@ export class QualificationTeamRecordCandidateSource implements IResultsBookRecor
       return [];
     }
   }
-}
-
-function isCurrentOfficial(snapshot: ResultsBookResultSnapshot): boolean {
-  return snapshot.publicationIssues.length === 0 && snapshot.officialPublicationRevision === snapshot.snapshotRevision;
 }
 
 function isEligibleTeam(

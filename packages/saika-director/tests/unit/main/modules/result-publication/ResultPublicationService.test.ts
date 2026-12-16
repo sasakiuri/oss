@@ -395,6 +395,15 @@ describe('ResultPublicationService', () => {
     expect(repository.entries).toEqual([]);
   });
 
+  it('keeps a preliminary posting current while it awaits its RTS approval', async () => {
+    await service.publishPreliminary(confirmedPosting);
+
+    const view = await service.getStatus('event-1', 'QUALIFICATION');
+
+    expect(readiness.approvalId).toBeNull();
+    expect(view).toMatchObject({ status: 'PRELIMINARY', publicationCurrent: true });
+  });
+
   it('marks a preliminary publication stale when the result revision changes', async () => {
     await service.publishPreliminary(confirmedPosting);
     readiness = { ...readiness, snapshotRevision: 'b'.repeat(64) };

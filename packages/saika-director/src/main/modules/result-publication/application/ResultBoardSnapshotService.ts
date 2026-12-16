@@ -27,8 +27,6 @@ export interface IResultBoardSource {
       eventId: string;
       resultScope: Scope;
       snapshotRevision: string;
-      currentApproval: { id: string } | null;
-      readyForApproval: boolean;
       results: readonly BoardRow[];
     };
     readiness: ResultPublicationReadiness;
@@ -42,12 +40,10 @@ export interface IResultBoardPublication {
   ): {
     eventId: string;
     resultScope: Scope;
-    currentSnapshotRevision: string | null;
     publicationCurrent: boolean;
     referenceOnly?: true;
     openProtestReferences: readonly string[];
     status: 'DRAFT' | 'PRELIMINARY' | 'DEADLINE_REVIEW' | 'PROTEST_PENDING' | 'PROTEST_CLOSED' | 'OFFICIAL';
-    approvalId: string | null;
     postedAt: Date | null;
     protestEndsAt: Date | null;
   };
@@ -58,10 +54,9 @@ export interface IResultBoardDeclaration {
     readiness: ResultPublicationReadiness,
   ): {
     eventId: string;
-    currentSnapshotRevision: string | null;
     declarationCurrent: boolean;
     referenceOnly?: true;
-    declaration: { approvalId: string; declaredAt: string } | null;
+    declaration: { declaredAt: string } | null;
   };
 }
 
@@ -90,30 +85,18 @@ export class ResultBoardSnapshotService {
     ) {
       throw new Error('The board source returned another event or result scope');
     }
-    const publishedRevision = qualification?.currentSnapshotRevision ?? final?.currentSnapshotRevision;
+    // The publication and the declaration judge their currency against this read (`officialListState`).
     let state: ResultBoardSnapshotDto['state'] = 'DRAFT';
     let postedAt: string | null = null;
     let protestEndsAt: string | null = null;
     if (qualification && qualification.status !== 'DRAFT') {
-      const approvalCurrent =
-        qualification.status !== 'OFFICIAL' ||
-        (current.readyForApproval && qualification.approvalId === current.currentApproval?.id);
-      state =
-        qualification.publicationCurrent && publishedRevision === current.snapshotRevision && approvalCurrent
-          ? qualification.status
-          : 'REVIEW_REQUIRED';
+      state = qualification.publicationCurrent ? qualification.status : 'REVIEW_REQUIRED';
       if (state !== 'REVIEW_REQUIRED') {
         postedAt = qualification.postedAt?.toISOString() ?? null;
         protestEndsAt = qualification.protestEndsAt?.toISOString() ?? null;
       }
     } else if (final?.declaration) {
-      state =
-        final.declarationCurrent &&
-        current.readyForApproval &&
-        publishedRevision === current.snapshotRevision &&
-        final.declaration.approvalId === current.currentApproval?.id
-          ? 'FINAL'
-          : 'REVIEW_REQUIRED';
+      state = final.declarationCurrent ? 'FINAL' : 'REVIEW_REQUIRED';
       if (state === 'FINAL') postedAt = final.declaration.declaredAt;
     }
     return {

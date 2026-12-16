@@ -155,6 +155,8 @@ export interface ResultsBookResultSnapshot {
   readonly resultScope: ResultScope;
   readonly snapshotRevision: string;
   readonly officialPublicationRevision: string | null;
+  /** The Official revision is the current list, as result-publication judges it. */
+  readonly officialCurrent: boolean;
   readonly publicationIssues: readonly string[];
   readonly results: readonly ResultsBookProjectedResult[];
 }
@@ -193,14 +195,6 @@ export interface ResultsBookQualificationTeamResult {
 /** Narrow bridge to the existing official three-member Team projection. */
 export interface IResultsBookQualificationTeamSource {
   getQualification(eventId: string, format: 'THREE_MEMBER'): readonly ResultsBookQualificationTeamResult[];
-}
-
-/** Resolves the immutable workflow entry that made a result revision official. */
-export interface IResultsBookOfficialRevisionSource {
-  findOfficial(
-    eventId: string,
-    resultScope: ResultScope,
-  ): { readonly snapshotRevision: string; readonly approvalId: string } | null;
 }
 
 export interface IResultsBookSource {

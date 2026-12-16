@@ -16,8 +16,6 @@ function setup(scope: ResultScope = 'QUALIFICATION') {
     eventId: 'event',
     resultScope: scope,
     snapshotRevision: revision,
-    currentApproval: { id: 'approval' },
-    readyForApproval: true,
     results: [
       {
         resultId: 'result',
@@ -42,19 +40,16 @@ function setup(scope: ResultScope = 'QUALIFICATION') {
   const publication: ReturnType<IResultBoardPublication['statusWith']> = {
     eventId: 'event',
     resultScope: 'QUALIFICATION',
-    currentSnapshotRevision: revision,
     publicationCurrent: true,
     openProtestReferences: [],
     status: 'OFFICIAL',
-    approvalId: 'approval',
     postedAt: new Date('2026-09-09T01:00:00Z'),
     protestEndsAt: new Date('2026-09-09T01:10:00Z'),
   };
   const declaration: ReturnType<IResultBoardDeclaration['statusWith']> = {
     eventId: 'event',
-    currentSnapshotRevision: revision,
     declarationCurrent: true,
-    declaration: { approvalId: 'approval', declaredAt: '2026-09-09T02:00:00.000Z' },
+    declaration: { declaredAt: '2026-09-09T02:00:00.000Z' },
   };
   const source = { read: vi.fn(() => ({ verification: snapshot, readiness })) };
   const qualifications = { statusWith: vi.fn(() => publication) };
@@ -101,12 +96,10 @@ describe('ResultBoardSnapshotService', () => {
   });
 
   it.each(['PRELIMINARY', 'PROTEST_PENDING', 'PROTEST_CLOSED'] as const)(
-    'preserves %s without requiring approval',
+    'preserves %s while the publication judges it current',
     async (status) => {
       const context = setup();
       context.publication.status = status;
-      context.snapshot.currentApproval = null;
-      context.snapshot.readyForApproval = false;
       expect((await context.service.getSnapshot('event', 'QUALIFICATION')).state).toBe(status);
     },
   );
@@ -129,7 +122,6 @@ describe('ResultBoardSnapshotService', () => {
     const context = setup();
     context.snapshot.snapshotRevision = changedRevision;
     context.snapshot.results = [{ ...context.snapshot.results[0]!, totalScore: 623.4 }];
-    context.publication.currentSnapshotRevision = changedRevision;
     context.publication.publicationCurrent = false;
     const result = await context.service.getSnapshot('event', 'QUALIFICATION');
     expect(result).toMatchObject({
@@ -143,15 +135,15 @@ describe('ResultBoardSnapshotService', () => {
     expect(context.qualifications.statusWith).toHaveBeenCalledWith('event', 'QUALIFICATION', context.readiness);
   });
 
-  it.each(['revocation', 'review issue'] as const)(
-    'withdraws Official after a late %s without a score change',
-    async (change) => {
-      const context = setup();
-      if (change === 'revocation') context.snapshot.currentApproval = null;
-      else context.snapshot.readyForApproval = false;
-      expect((await context.service.getSnapshot('event', 'QUALIFICATION')).state).toBe('REVIEW_REQUIRED');
-    },
-  );
+  it('withdraws Official when the publication no longer judges it current', async () => {
+    const context = setup();
+    context.publication.publicationCurrent = false;
+    expect(await context.service.getSnapshot('event', 'QUALIFICATION')).toMatchObject({
+      state: 'REVIEW_REQUIRED',
+      postedAt: null,
+      protestEndsAt: null,
+    });
+  });
 
   it('uses the final declaration and never a qualification protest timer', async () => {
     const context = setup('FINAL');

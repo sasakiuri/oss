@@ -66,6 +66,7 @@ const snapshots: IResultsBookResultSnapshotSource = {
       resultScope,
       snapshotRevision: REVISION,
       officialPublicationRevision: eventId === FINAL ? null : REVISION,
+      officialCurrent: eventId !== FINAL,
       publicationIssues: [],
       results,
     };

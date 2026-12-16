@@ -8,7 +8,7 @@ describe('ResultListStateReader', () => {
   const db = new Database(':memory:');
   afterEach(() => expect(db.inTransaction).toBe(false));
 
-  it('reads the verification, its readiness and the holds in one read transaction', () => {
+  it('reads the verification, its readiness, the holds and the Official record in one read transaction', () => {
     const readiness: ResultPublicationReadiness = {
       supported: true,
       resultCount: 1,
@@ -33,14 +33,22 @@ describe('ResultListStateReader', () => {
           return { ...read, verificationIssues: ['Open protest'] };
         },
       },
+      {
+        recorded: () => {
+          readsInTransaction.push(db.inTransaction);
+          return { snapshotRevision: 'a'.repeat(64), approvalId: 'approval' };
+        },
+      },
       (read) => db.transaction(read)(),
     );
 
     expect(reader.read('event', 'QUALIFICATION')).toEqual({
       verification,
       readiness: { ...readiness, verificationIssues: ['Open protest'] },
+      // The Official state is judged against the readiness with its holds.
+      official: { revision: 'a'.repeat(64), approvalCurrent: false, current: false },
     });
     expect(reader.getCurrent('event', 'QUALIFICATION').verificationIssues).toEqual(['Open protest']);
-    expect(readsInTransaction).toEqual([true, true, true, true]);
+    expect(readsInTransaction).toEqual([true, true, true, true, true, true]);
   });
 });

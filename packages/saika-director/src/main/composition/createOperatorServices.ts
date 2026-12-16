@@ -22,11 +22,7 @@ import type { CompetitionServices } from './createCompetitionServices';
 type OperatorServicesDependencies = Pick<ServiceRegistry, 'database' | 'appConfigService'> &
   Pick<
     CompetitionServices,
-    | 'eventRepository'
-    | 'resultPublicationRepository'
-    | 'finalResultDeclarationRepository'
-    | 'championshipOfficialLedger'
-    | 'eventEvidenceOriginals'
+    'eventRepository' | 'officialResultLists' | 'championshipOfficialLedger' | 'eventEvidenceOriginals'
   > & { appVersion: string };
 
 /** Composes operator services from explicit dependencies. */
@@ -35,8 +31,7 @@ export function createOperatorServices({
   appVersion,
   appConfigService,
   eventRepository: policyEvents,
-  resultPublicationRepository,
-  finalResultDeclarationRepository,
+  officialResultLists,
   championshipOfficialLedger,
   eventEvidenceOriginals,
 }: OperatorServicesDependencies) {
@@ -51,11 +46,7 @@ export function createOperatorServices({
     findActiveAccount: (id) => operatorAccessService.signingAccounts().find((actor) => actor.id === id) ?? null,
   };
   const officialSigningPolicy = new OfficialSigningPolicy(signingIdentities);
-  const editability = new PublicationReviewPolicyEditability(
-    policyEvents,
-    resultPublicationRepository,
-    finalResultDeclarationRepository,
-  );
+  const editability = new PublicationReviewPolicyEditability(policyEvents, officialResultLists);
   const publicationReviewPolicyService = new PublicationReviewPolicyService(
     new SqlitePublicationReviewPolicyRepository(database),
     () => readPublicationReviewSettings(appConfigService),

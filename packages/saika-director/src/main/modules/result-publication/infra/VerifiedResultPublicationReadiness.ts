@@ -3,9 +3,9 @@ import type { ResultVerificationStatusDto, ResultScope } from '@/shared/ipc/cont
 
 import { toPublicationRow } from '../application/ResultBoardSnapshotService';
 import type {
-  IResultListStateReader,
-  ResultListState,
+  IVerifiedResultListReader,
   ResultPublicationReadiness,
+  VerifiedResultList,
 } from '../application/ResultPublicationPorts';
 
 export interface ResultVerificationStatusReader {
@@ -13,14 +13,14 @@ export interface ResultVerificationStatusReader {
 }
 
 /** Scope-neutral adapter from RTS verification to the publication port. */
-export class VerifiedResultPublicationReadiness implements IResultListStateReader {
+export class VerifiedResultPublicationReadiness implements IVerifiedResultListReader {
   constructor(
     private readonly verification: ResultVerificationStatusReader,
     private readonly profileIssue: (eventId: string, scope: ResultScope) => string | null,
   ) {}
 
   /** Reads the verification once and derives the readiness, before operational holds, from it. */
-  read(eventId: string, resultScope: ResultScope): ResultListState {
+  read(eventId: string, resultScope: ResultScope): VerifiedResultList {
     const status = this.verification.getStatus(eventId, resultScope);
     if (status.resultScope !== resultScope) throw new Error('Verification status returned another result scope');
     return { verification: status, readiness: this.fromStatus(eventId, resultScope, status) };
