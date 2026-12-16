@@ -108,7 +108,12 @@ export function PublicationReviewPolicyPanel({
       </Button>
       {status && settings && (
         <>
-          {!status.editable && <p>Settings are read-only after official publication or Final declaration.</p>}
+          {!status.editable && (
+            <p>
+              Settings can be edited only for the results of a Qualification or Final event, until their official
+              publication or Final declaration.
+            </p>
+          )}
           <form onSubmit={(event) => void save(event)} className="space-y-3">
             <fieldset disabled={!status.editable || saving} className="space-y-3">
               <label className="block">
