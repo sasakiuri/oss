@@ -215,6 +215,60 @@ describe('createGetScoreSheetHandler', () => {
       });
     });
 
+    it('should carry the target face and scoring gauge each shot was scored with', async () => {
+      let session = Session.create(Discipline.pistol25m()).switchMode(Mode.match(), 5);
+      const precision = { targetProfileId: 'ISSF_PISTOL_25M_PRECISION_2026' } as const;
+      const rapidFire = {
+        targetProfileId: 'ISSF_PISTOL_25M_RAPID_FIRE_2026',
+        scoringGaugeProfileId: 'ISSF_CENTER_FIRE_9_65_2026',
+      } as const;
+      const precisionSeries = Array.from({ length: 5 }, () => precision);
+      const rapidFireSeries = Array.from({ length: 5 }, () => rapidFire);
+      for (const evidence of [...precisionSeries, ...rapidFireSeries]) {
+        session = session.recordShot(
+          new ImpactPoint(1, 2),
+          new Score(90),
+          new Date(),
+          undefined,
+          false,
+          undefined,
+          evidence,
+        );
+      }
+      session = session.recordShot(new ImpactPoint(3, 4), new Score(80), new Date());
+      vi.mocked(mockSessionRepo.findById).mockResolvedValue(session);
+
+      const result = await handler({ sessionId: session.id });
+
+      expect(result.allShots[0]).toStrictEqual({
+        shotNumber: 1,
+        value: 90,
+        integerValue: 9,
+        seriesNumber: 2,
+        x: 1,
+        y: 2,
+        targetProfileId: 'ISSF_PISTOL_25M_PRECISION_2026',
+      });
+      expect(result.allShots[5]).toStrictEqual({
+        shotNumber: 1,
+        value: 90,
+        integerValue: 9,
+        seriesNumber: 3,
+        x: 1,
+        y: 2,
+        targetProfileId: 'ISSF_PISTOL_25M_RAPID_FIRE_2026',
+        scoringGaugeProfileId: 'ISSF_CENTER_FIRE_9_65_2026',
+      });
+      expect(result.allShots[10]).toStrictEqual({
+        shotNumber: 1,
+        value: 80,
+        integerValue: 8,
+        seriesNumber: 4,
+        x: 3,
+        y: 4,
+      });
+    });
+
     it('should print sighting shots after switching to match when no match shots exist yet', async () => {
       const discipline = Discipline.airRifle10m();
       let session = Session.create(discipline);

@@ -5,13 +5,21 @@ import { drawShotMarker, EARLIER_SHOT_FILL } from '@/renderer/presentation/compo
 import { resolveTargetGeometry } from '@/renderer/presentation/components/target/targetGeometry';
 import { drawTarget } from '@/renderer/presentation/components/target/TargetRingRenderer';
 import type { Discipline, ScoreSheetShotDto } from '@/shared/ipc/contracts';
+import { knownScoringGaugeProfileId, knownTargetProfileId } from '@/shared/target';
 
 interface SeriesTargetCanvasProps {
+  /** Shots drawn on one target; the face and gauge they were all scored with select its geometry. */
   shots: ScoreSheetShotDto[];
   discipline: Discipline;
   size?: number;
   /** Display shot labels as a sequence across the supplied shots. */
   sequentialShotNumbers?: boolean;
+}
+
+/** The value all entries share, or undefined when they differ or there are none. */
+function sharedValue<T>(values: readonly (T | undefined)[]): T | undefined {
+  const [first] = values;
+  return values.every((value) => value === first) ? first : undefined;
 }
 
 export function SeriesTargetCanvas({
@@ -39,8 +47,15 @@ export function SeriesTargetCanvas({
     const centerX = size / 2;
     const centerY = size / 2;
 
+    // Draw the face and the gauge all shots were scored with; where they differ or name no known profile, use the
+    // discipline default.
+    const geometry = resolveTargetGeometry({
+      discipline,
+      targetProfileId: sharedValue(shots.map((shot) => knownTargetProfileId(shot.targetProfileId))),
+      scoringGaugeProfileId: sharedValue(shots.map((shot) => knownScoringGaugeProfileId(shot.scoringGaugeProfileId))),
+    });
+
     // Auto-zoom: determine viewRadiusMm based on shot positions
-    const geometry = resolveTargetGeometry({ discipline });
     const validShots = shots
       .map((shot, index) => ({
         ...shot,

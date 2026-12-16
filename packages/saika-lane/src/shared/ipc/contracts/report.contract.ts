@@ -31,6 +31,9 @@ const ScoreSheetShotDtoSchema = z.object({
   seriesNumber: z.number(),
   x: z.number().nullable(),
   y: z.number().nullable(),
+  /** Target face and scoring gauge the shot was scored with; absent when none was recorded. */
+  targetProfileId: z.string().min(1).optional(),
+  scoringGaugeProfileId: z.string().min(1).optional(),
 });
 
 const ScoreSheetDtoSchema = z.object({
