@@ -5,7 +5,7 @@ import { CompetitionControlScreen } from './features/competition-control/Competi
 import { SettingsScreen } from './features/settings/SettingsScreen';
 import { TargetExaminationsScreen } from './features/target-examinations';
 import { RangeInterruptionsScreen } from './features/range-interruptions';
-import { MainLayout } from './features/shared/layout/MainLayout';
+import { MainLayout } from './MainLayout';
 import { ErrorBoundary, NotificationContainer, ConfirmDialog } from './features/shared/common';
 import { useNavigationStore } from './stores/ui/navigation.store';
 

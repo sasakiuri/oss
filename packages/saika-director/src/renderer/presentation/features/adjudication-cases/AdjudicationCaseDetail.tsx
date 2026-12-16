@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { rosterDispositionRequiresDecision } from '@/shared/ipc/contracts/adjudicationCases.contract';
 import { FiledRosterReview } from './FiledRosterReview';
-import { TeamRosterRequestEvidence } from './TeamRosterRequestEvidence';
+import { TeamRosterRequestEvidence } from '../shared/cases/TeamRosterRequestEvidence';
 
 import type { AdjudicationCaseDto } from '@/shared/ipc/contracts';
 

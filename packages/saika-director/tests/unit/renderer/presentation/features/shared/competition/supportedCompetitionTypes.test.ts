@@ -7,7 +7,7 @@ import {
   getLaneCompetitionDefinition,
   getLaneCompetitionTiming,
   LANE_COMPETITION_TYPES,
-} from '@/renderer/presentation/features/competition-control/supportedCompetitionTypes';
+} from '@/renderer/presentation/features/shared/competition/supportedCompetitionTypes';
 import {
   RULE_PACK_CALL_TO_LINE_REQUIREMENT_ID,
   RULE_PACK_SETUP_REQUIREMENT_ID,
