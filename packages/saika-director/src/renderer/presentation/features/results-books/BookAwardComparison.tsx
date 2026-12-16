@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: MIT
 import { useState } from 'react';
-import { resultsBooksService } from '@/renderer/services';
-import { unwrap } from '@/renderer/services/serviceError';
-import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
 import type { BookAwardReview } from '@/shared/ipc/contracts/bookAwardReview.schema';
 import type { ResultsBookDto } from '@/shared/ipc/contracts';
 import { inputClass, stackedLabelClass } from '../shared/common/formClasses';
 import { Button } from '../shared/common/Button';
+import { useBookAwardComparison } from './useBookAwardComparison';
 
 const comparisonStatus: Record<BookAwardReview['state'], string> = {
   ORIGINAL_RESULT_UNIDENTIFIED: 'Check the presentation register for the original result.',
@@ -29,8 +27,7 @@ export function BookAwardComparison({
 }) {
   const [revisedBookId, setRevisedBookId] = useState('');
   const later = editions.filter((e) => e.versionNumber > book.versionNumber);
-  const [comparison, setComparison] = useState<BookAwardReview | null>(null);
-  const { run, busy, error } = useAsyncAction();
+  const { comparison, clearComparison, busy, error, compare } = useBookAwardComparison(book, presentationId);
   if (!later.length) return null;
   return (
     <div className="md:col-span-2">
@@ -42,7 +39,7 @@ export function BookAwardComparison({
           disabled={busy}
           onChange={(e) => {
             setRevisedBookId(e.target.value);
-            setComparison(null);
+            clearComparison();
           }}
         >
           <option value="">Select edition</option>
@@ -53,25 +50,7 @@ export function BookAwardComparison({
           ))}
         </select>
       </label>
-      <Button
-        type="button"
-        size="sm"
-        disabled={busy || !revisedBookId}
-        onClick={() =>
-          void run(async () => {
-            setComparison(
-              unwrap(
-                await resultsBooksService.reviewAward({
-                  championshipId: book.championshipId,
-                  bookId: book.id,
-                  presentationId,
-                  revisedBookId,
-                }),
-              ),
-            );
-          })
-        }
-      >
+      <Button type="button" size="sm" disabled={busy || !revisedBookId} onClick={() => void compare(revisedBookId)}>
         Compare award records
       </Button>
       {error && <p role="alert">{error}</p>}
