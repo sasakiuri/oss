@@ -6,10 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import { P25, P25_FINAL } from '@/main/modules/competition/domain/competitionTypes';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
-import { MalfunctionFiringService, type MalfunctionFiringRequest } from '@/main/modules/malfunction-firing';
+import {
+  AssignedFinalRecoveryFiringContextSource,
+  AssignedMalfunctionFiringContextSource,
+  MalfunctionFiringService,
+  type MalfunctionFiringRequest,
+} from '@/main/modules/malfunction-firing';
 import { SqliteMalfunctionFiringRepository } from '@/main/modules/malfunction-firing/infra/SqliteMalfunctionFiringRepository';
-import { AssignedFinalRecoveryFiringContextSource } from '@/main/modules/mqtt/application/AssignedFinalRecoveryFiringContextSource';
-import { AssignedMalfunctionFiringContextSource } from '@/main/modules/mqtt/application/AssignedMalfunctionFiringContextSource';
 import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
 import { Mode } from '@/main/modules/session/domain/Mode';
 import { Score } from '@/main/modules/session/domain/Score';

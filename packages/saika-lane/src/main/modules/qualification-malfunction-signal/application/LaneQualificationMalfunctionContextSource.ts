@@ -2,12 +2,11 @@
 
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
 import type { ILaneAssignmentReader } from '@/main/modules/lane-assignment';
-import type {
-  IQualificationMalfunctionSignalContextSource,
-  QualificationMalfunctionSignalContext,
-} from '@/main/modules/qualification-malfunction-signal';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import type { ITimedTargetControl } from '@/main/modules/timed-target';
+
+import type { IQualificationMalfunctionSignalContextSource } from '../domain/IQualificationMalfunctionSignalContextSource';
+import type { QualificationMalfunctionSignalContext } from '../domain/QualificationMalfunctionSignalState';
 
 /** Reads the current competition, athlete assignment, session and exposure as one trusted snapshot. */
 export class LaneQualificationMalfunctionContextSource implements IQualificationMalfunctionSignalContextSource {

@@ -2,10 +2,12 @@
 
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
 import { resolveCompetitionShotPlacement } from '@/main/modules/competition/domain/ShotCompetitionPlacement';
-import type { EstComplaintSignalContext, IEstComplaintSignalContextSource } from '@/main/modules/est-complaint-signal';
 import type { ILaneAssignmentReader } from '@/main/modules/lane-assignment';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import type { ITimedTargetControl } from '@/main/modules/timed-target';
+
+import type { EstComplaintSignalContext } from '../domain/EstComplaintSignalState';
+import type { IEstComplaintSignalContextSource } from '../domain/IEstComplaintSignalContextSource';
 
 /** Reads the current competition, athlete assignment, session and latest shot as one trusted snapshot. */
 export class LaneEstComplaintContextSource implements IEstComplaintSignalContextSource {

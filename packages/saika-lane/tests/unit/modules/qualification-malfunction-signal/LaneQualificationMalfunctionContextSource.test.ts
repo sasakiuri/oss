@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
 import type { ILaneAssignmentReader } from '@/main/modules/lane-assignment';
-import { LaneQualificationMalfunctionContextSource } from '@/main/modules/mqtt/application/LaneQualificationMalfunctionContextSource';
+import { LaneQualificationMalfunctionContextSource } from '@/main/modules/qualification-malfunction-signal';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import type { Session } from '@/main/modules/session/domain/Session';
 import type { ITimedTargetControl } from '@/main/modules/timed-target';
