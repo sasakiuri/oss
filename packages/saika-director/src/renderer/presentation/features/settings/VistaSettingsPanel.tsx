@@ -1,37 +1,11 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useState } from 'react';
-import { vistaService } from '@/renderer/services';
-import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
-import type { VistaSettingsDto } from '@/shared/ipc/contracts';
+import { useState } from 'react';
 import { Button } from '../shared/common/Button';
+import { useVistaSettings } from './useVistaSettings';
 
 export function VistaSettingsPanel() {
-  const [settings, setSettings] = useState<VistaSettingsDto | null>(null);
-  const { busy, error, setError, run } = useAsyncAction();
+  const { settings, setSettings, busy, error, save } = useVistaSettings();
   const [reveal, setReveal] = useState(false);
-  useEffect(() => {
-    let disposed = false;
-    void vistaService
-      .getSettings()
-      .then((response) => {
-        const loaded = unwrap(response);
-        if (!disposed) setSettings(loaded);
-      })
-      .catch((caught: unknown) => {
-        if (!disposed) setError(errorMessage(caught));
-      });
-    return () => {
-      disposed = true;
-    };
-  }, []);
-  const save = async () => {
-    if (!settings) return;
-    await run(async () => {
-      const response = await vistaService.setSettings({ enabled: settings.enabled, port: settings.port });
-      setSettings(unwrap(response));
-    });
-  };
   return (
     <section aria-label="Saika Vista" className="mt-6 space-y-3 border-t border-vscode-border py-4">
       <h3 className="text-sm font-semibold">Saika Vista spectator displays</h3>
