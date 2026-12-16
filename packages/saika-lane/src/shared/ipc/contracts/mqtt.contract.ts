@@ -23,17 +23,16 @@ import {
   MqttConnectionStatusSchema,
 } from '../schemas/common';
 
+import { AppSettingsInputSchema, AppSettingsSchema } from './settings.contract';
+
 // ============================================================
 // Shared schemas
 // ============================================================
 
-const MqttSettingsSchema = z.object({
-  enabled: z.boolean(),
-  brokerUrl: MqttBrokerUrlSchema,
-  laneAlias: z.string().default(''),
-  autoConnect: z.boolean().default(false),
-  laneId: z.string().uuid(),
-});
+/** The saved MQTT section with its Lane ID. A save must name `enabled` and `brokerUrl`; the rest fall back. */
+const MqttSettingsSchema = AppSettingsSchema.shape.mqtt.extend(
+  AppSettingsInputSchema.shape.mqtt.pick({ enabled: true, brokerUrl: true }).shape,
+);
 
 const MqttStatusSchema = z.object({
   error: z.string().optional(),

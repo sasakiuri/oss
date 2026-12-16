@@ -15,44 +15,73 @@ import { DisciplineSchema, MqttBrokerUrlSchema, TargetManufacturerSchema } from 
 // Settings data schemas
 // ============================================================
 
-export const ConnectionSettingsSchema = z.object({
-  portName: z.string(),
-  manufacturer: TargetManufacturerSchema,
-  deviceId: z.string().optional(),
-  serialNumber: z.string().optional(),
-  vendorId: z.string().optional(),
-  productId: z.string().optional(),
+/*
+ * One schema per settings.json section. Each field carries the default a saved document falls back to,
+ * and the other forms of the section are derived from it.
+ */
+const PersistedConnectionSettingsSchema = z.object({
+  portName: z.string().default(''),
+  manufacturer: TargetManufacturerSchema.default('KOHTO'),
+  deviceId: z.string().default(''),
+  serialNumber: z.string().default(''),
+  vendorId: z.string().default(''),
+  productId: z.string().default(''),
 });
 
-const UserPreferencesSchema = z.object({
+const PersistedUserPreferencesSchema = z.object({
+  laneNumber: z.number().int().min(1).default(1),
+  discipline: DisciplineSchema.nullable().default(null),
+  competitionTypeId: z.string().default(''),
+  audioVolume: z.number().int().min(0).max(100).default(50),
+});
+
+const LaneIdSchema = z.string().uuid();
+
+/** The MQTT section as a document may hold it; main assigns the Lane ID when there is none. */
+const PersistedMqttSettingsDraftSchema = z.object({
+  enabled: z.boolean().default(false),
+  brokerUrl: MqttBrokerUrlSchema.default(''),
+  laneAlias: z.string().default(''),
+  autoConnect: z.boolean().default(false),
+  laneId: LaneIdSchema.optional(),
+});
+
+type WithoutDefaults<Shape extends z.core.$ZodShape> = {
+  -readonly [K in keyof Shape]: Shape[K] extends z.ZodDefault<infer Field extends z.core.$ZodType> ? Field : Shape[K];
+};
+
+/** The section as a complete document from the renderer gives it: each defaulted field is required. */
+function withoutDefaults<Shape extends z.core.$ZodShape>(
+  section: z.ZodObject<Shape>,
+): z.ZodObject<WithoutDefaults<Shape>> {
+  const shape = Object.fromEntries(
+    Object.entries(section.shape).map(([key, field]) => [
+      key,
+      field instanceof z.ZodDefault ? field.removeDefault() : field,
+    ]),
+  );
+  return z.object(shape) as z.ZodObject<WithoutDefaults<Shape>>;
+}
+
+const AppSettingsInputConnectionSchema = withoutDefaults(PersistedConnectionSettingsSchema);
+const AppSettingsInputUserPreferencesSchema = withoutDefaults(PersistedUserPreferencesSchema);
+const AppSettingsInputMqttSchema = withoutDefaults(PersistedMqttSettingsDraftSchema);
+
+/** The connection as the electron-store mirror keeps it: the device fields only when they are set. */
+export const ConnectionSettingsSchema = AppSettingsInputConnectionSchema.partial({
+  deviceId: true,
+  serialNumber: true,
+  vendorId: true,
+  productId: true,
+});
+
+/**
+ * A preferences update, in the form the electron-store mirror keeps: every field optional. Unlike the
+ * section, it accepts any lane number and no null discipline.
+ */
+const UserPreferencesSchema = AppSettingsInputUserPreferencesSchema.partial().extend({
   laneNumber: z.number().optional(),
   discipline: DisciplineSchema.optional(),
-  competitionTypeId: z.string().optional(),
-  audioVolume: z.number().int().min(0).max(100).optional(),
-});
-
-const AppSettingsInputConnectionSchema = z.object({
-  portName: z.string(),
-  manufacturer: TargetManufacturerSchema,
-  deviceId: z.string(),
-  serialNumber: z.string(),
-  vendorId: z.string(),
-  productId: z.string(),
-});
-
-const AppSettingsInputUserPreferencesSchema = z.object({
-  laneNumber: z.number().int().min(1),
-  discipline: DisciplineSchema.nullable(),
-  competitionTypeId: z.string(),
-  audioVolume: z.number().int().min(0).max(100),
-});
-
-const AppSettingsInputMqttSchema = z.object({
-  enabled: z.boolean(),
-  brokerUrl: MqttBrokerUrlSchema,
-  laneAlias: z.string(),
-  autoConnect: z.boolean(),
-  laneId: z.string().uuid().optional(),
 });
 
 export const PrintSettingsSchema = z.object({
@@ -71,15 +100,6 @@ export const AppSettingsInputSchema = z.object({
   printing: PrintSettingsSchema.optional(),
 });
 
-const PersistedConnectionSettingsSchema = z.object({
-  portName: z.string().default(''),
-  manufacturer: TargetManufacturerSchema.default('KOHTO'),
-  deviceId: z.string().default(''),
-  serialNumber: z.string().default(''),
-  vendorId: z.string().default(''),
-  productId: z.string().default(''),
-});
-
 export const MAX_SOFTWARE_INVENTORY_BYTES = 1024 * 1024;
 const SoftwareInventoryRequestSchema = z.object({ profile: PersistedConnectionSettingsSchema });
 const ReviewedSoftwareInventorySchema = z.object({
@@ -88,52 +108,18 @@ const ReviewedSoftwareInventorySchema = z.object({
 });
 export type ReviewedSoftwareInventory = z.infer<typeof ReviewedSoftwareInventorySchema>;
 
-const PersistedUserPreferencesSchema = z.object({
-  laneNumber: z.number().int().min(1).default(1),
-  discipline: DisciplineSchema.nullable().default(null),
-  competitionTypeId: z.string().default(''),
-  audioVolume: z.number().int().min(0).max(100).default(50),
-});
-
-const PersistedMqttSettingsDraftSchema = z.object({
-  enabled: z.boolean().default(false),
-  brokerUrl: MqttBrokerUrlSchema.default(''),
-  laneAlias: z.string().default(''),
-  autoConnect: z.boolean().default(false),
-  laneId: z.string().uuid().optional(),
-});
-
 export const AppSettingsDraftSchema = z.object({
   printing: PrintSettingsSchema.default(() => PrintSettingsSchema.parse({})),
-  connection: PersistedConnectionSettingsSchema.default(() => ({
-    portName: '',
-    manufacturer: 'KOHTO' as const,
-    deviceId: '',
-    serialNumber: '',
-    vendorId: '',
-    productId: '',
-  })),
-  userPreferences: PersistedUserPreferencesSchema.default(() => ({
-    laneNumber: 1,
-    discipline: null,
-    competitionTypeId: '',
-    audioVolume: 50,
-  })),
-  mqtt: PersistedMqttSettingsDraftSchema.default(() => ({
-    enabled: false,
-    brokerUrl: '',
-    laneAlias: '',
-    autoConnect: false,
-  })),
+  connection: PersistedConnectionSettingsSchema.default(() => PersistedConnectionSettingsSchema.parse({})),
+  userPreferences: PersistedUserPreferencesSchema.default(() => PersistedUserPreferencesSchema.parse({})),
+  mqtt: PersistedMqttSettingsDraftSchema.default(() => PersistedMqttSettingsDraftSchema.parse({})),
 });
 
 export const AppSettingsSchema = z.object({
   printing: PrintSettingsSchema.default(() => PrintSettingsSchema.parse({})),
   connection: PersistedConnectionSettingsSchema,
   userPreferences: PersistedUserPreferencesSchema,
-  mqtt: PersistedMqttSettingsDraftSchema.extend({
-    laneId: z.string().uuid(),
-  }),
+  mqtt: PersistedMqttSettingsDraftSchema.extend({ laneId: LaneIdSchema }),
 });
 
 const SettingsFileInfoSchema = z.object({
