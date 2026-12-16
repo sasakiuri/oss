@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
+import { useScopedQuery } from '@/renderer/presentation/hooks/useScopedQuery';
 import { estChampionshipInspectionsService } from '@/renderer/services';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
+import { unwrap } from '@/renderer/services/serviceError';
 import type { EstChampionshipInspectionAssessmentDto } from '@/shared/ipc/contracts';
 
 import { parseListItems } from '../shared/common/parseListItems';
@@ -28,24 +29,16 @@ export interface InspectionSignature {
  * assessment it returns.
  */
 export function useEstChampionshipInspection(championshipId: string) {
-  const [assessment, setAssessment] = useState<EstChampionshipInspectionAssessmentDto | null>(null);
   const [targetText, setTargetText] = useState('');
   const { busy, error, setError, run } = useAsyncAction();
-
-  const load = useCallback(async () => {
-    setError(null);
-    try {
-      const assessment = unwrap(await estChampionshipInspectionsService.get({ championshipId }));
-      setAssessment(assessment);
-      if (assessment.plan) setTargetText(assessment.plan.targetIdentifiers.join('\n'));
-    } catch (caught) {
-      setError(errorMessage(caught));
-    }
-  }, [championshipId]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const query = useScopedQuery<EstChampionshipInspectionAssessmentDto>(championshipId, {
+    fetch: async () => unwrap(await estChampionshipInspectionsService.get({ championshipId })),
+    setError,
+    onData: (loaded) => {
+      if (loaded.plan) setTargetText(loaded.plan.targetIdentifiers.join('\n'));
+    },
+  });
+  const assessment = query.data;
 
   const createPlan = async ({ createdBy, methodStatement }: InspectionPlanDraft) => {
     const targetIdentifiers = parseListItems(targetText);
@@ -57,7 +50,7 @@ export function useEstChampionshipInspection(championshipId: string) {
         methodStatement: methodStatement.trim(),
         createdBy: createdBy.trim(),
       });
-      setAssessment(unwrap(response));
+      query.setNewest(unwrap(response));
     });
   };
 
@@ -78,7 +71,7 @@ export function useEstChampionshipInspection(championshipId: string) {
         technicalDelegateName: technicalDelegateName.trim(),
         inspectedAt: new Date().toISOString(),
       });
-      setAssessment(unwrap(response));
+      query.setNewest(unwrap(response));
     });
   };
 
@@ -95,9 +88,9 @@ export function useEstChampionshipInspection(championshipId: string) {
         performedBy: performedBy.trim(),
         technicalDelegateName: technicalDelegateName.trim(),
       });
-      setAssessment(unwrap(response));
+      query.setNewest(unwrap(response));
     });
   };
 
-  return { assessment, targetText, setTargetText, busy, error, load, createPlan, record, revoke };
+  return { assessment, targetText, setTargetText, busy, error, load: query.reload, createPlan, record, revoke };
 }

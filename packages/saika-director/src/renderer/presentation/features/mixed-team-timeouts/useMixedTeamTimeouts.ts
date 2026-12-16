@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
+import { useScopedQuery } from '@/renderer/presentation/hooks/useScopedQuery';
 import { mixedTeamTimeoutsService } from '@/renderer/services';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
+import { unwrap } from '@/renderer/services/serviceError';
 import type { MixedTeamTimeoutDto } from '@/shared/ipc/contracts';
 
 /** A timeout request as the Jury entered it; `afterShot` is null until both team Lanes show the same shot count. */
@@ -22,30 +23,25 @@ export interface MixedTeamTimeoutSignature {
   readonly statement: string;
 }
 
+const noSessions: readonly MixedTeamTimeoutDto[] = [];
+
 /**
  * Owns the Mixed Team timeouts of one competition: the sessions, read when the panel opens, on `load` and after each
  * command, the running timeout with its remaining seconds (ticking four times a second), and the start and close
  * commands. A read clears the error when it starts and shows its failure.
  */
 export function useMixedTeamTimeouts(competitionId: string) {
-  const [sessions, setSessions] = useState<MixedTeamTimeoutDto[]>([]);
   const [now, setNow] = useState(Date.now());
   const { busy, error, setError, run } = useAsyncAction();
+  const query = useScopedQuery<MixedTeamTimeoutDto[]>(competitionId, {
+    fetch: async () => unwrap(await mixedTeamTimeoutsService.list({ competitionId })),
+    setError,
+  });
+  const sessions = query.data ?? noSessions;
+  const load = query.reload;
   const active = sessions.find((session) => session.active && Date.parse(session.expiresAt) > now) ?? null;
   const remainingSeconds = active ? Math.max(0, Math.ceil((Date.parse(active.expiresAt) - now) / 1000)) : 0;
 
-  const load = useCallback(async () => {
-    setError(null);
-    try {
-      setSessions(unwrap(await mixedTeamTimeoutsService.list({ competitionId })));
-    } catch (caught) {
-      setError(errorMessage(caught));
-    }
-  }, [competitionId]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
   useEffect(() => {
     if (!active) return;
     const timer = window.setInterval(() => setNow(Date.now()), 250);

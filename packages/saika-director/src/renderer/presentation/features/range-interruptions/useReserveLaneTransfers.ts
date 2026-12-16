@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 
+import { useScopedQuery } from '@/renderer/presentation/hooks/useScopedQuery';
 import { reserveLaneTransfersService } from '@/renderer/services';
 import { errorMessage, unwrap } from '@/renderer/services/serviceError';
 import type { ReserveTransferWorkspaceDto } from '@/shared/ipc/contracts';
@@ -8,13 +9,14 @@ import type { ReserveLaneTransferRequest } from '@sasakiuri/saika-protocol/Reser
 
 type ResumeGrant = Parameters<typeof reserveLaneTransfersService.resume>[0];
 
+const noTransfers: ReserveTransferWorkspaceDto = [];
+
 /**
  * Owns the reserve Lane transfers of one competition: the transfer workspace, read while the panel is `open` and after
  * each command, the draft request, whose ID is renewed after each prepared snapshot, the confirmed transfer, and the
  * transfer commands. A command keeps its failure when the workspace cannot be read afterwards.
  */
 export function useReserveLaneTransfers(competitionId: string, open: boolean) {
-  const [workspace, setWorkspace] = useState<ReserveTransferWorkspaceDto>([]);
   const [request, setRequest] = useState<ReserveLaneTransferRequest>({
     id: crypto.randomUUID(),
     competitionId,
@@ -26,12 +28,16 @@ export function useReserveLaneTransfers(competitionId: string, open: boolean) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmed, setConfirmed] = useState<string | null>(null);
-  const load = useCallback(async () => {
-    setWorkspace(unwrap(await reserveLaneTransfersService.workspace({ competitionId }), 'Reserve transfer failed'));
-  }, [competitionId]);
-  useEffect(() => {
-    if (open) void load().catch((caught: unknown) => setError(errorMessage(caught, 'Unable to load transfers')));
-  }, [load, open]);
+  const read = async (): Promise<ReserveTransferWorkspaceDto> =>
+    unwrap(await reserveLaneTransfersService.workspace({ competitionId }), 'Reserve transfer failed');
+  // Read while the panel is open; a read shows its failure but never clears the error.
+  const query = useScopedQuery(competitionId, {
+    fetch: read,
+    setError: (message) => setError(message ?? ''),
+    clearsError: 'never',
+    failure: 'Unable to load transfers',
+    enabled: open,
+  });
   const run = async (action: () => Promise<void>) => {
     setBusy(true);
     setError('');
@@ -41,7 +47,7 @@ export function useReserveLaneTransfers(competitionId: string, open: boolean) {
       setError(errorMessage(caught, 'Transfer failed'));
     } finally {
       try {
-        await load();
+        query.setNewest(await read());
       } catch {
         /* Retain the original failure for retry. */
       }
@@ -88,5 +94,5 @@ export function useReserveLaneTransfers(competitionId: string, open: boolean) {
       }),
   };
 
-  return { workspace, request, setRequest, error, busy, confirmed, setConfirmed, commands };
+  return { workspace: query.data ?? noTransfers, request, setRequest, error, busy, confirmed, setConfirmed, commands };
 }
