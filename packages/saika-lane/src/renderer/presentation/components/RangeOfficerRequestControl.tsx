@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: MIT
 import { BellRing, CheckCircle2 } from 'lucide-react';
-import { useState } from 'react';
 
-import { useIncidentSignal } from '@/renderer/presentation/hooks/useIncidentSignal';
-import { mqttService } from '@/renderer/services/mqttService';
-import type { RangeOfficerRequestDto, RequestRangeOfficerInput } from '@/shared/ipc/contracts';
+import type { RequestRangeOfficerInput } from '@/shared/ipc/contracts';
 
 import { Button } from './common/Button';
 import { Modal } from './common/Modal';
 import type { IncidentReportDialogProps } from './IncidentReportDialogProps';
 import { StoredOnLaneNotice } from './IncidentSignalParts';
+import { useRangeOfficerRequestControl } from './useRangeOfficerRequestControl';
 
 const categories: Array<{ value: RequestRangeOfficerInput['category']; label: string }> = [
   { value: 'ASSISTANCE', label: 'General assistance' },
@@ -21,19 +19,8 @@ const categories: Array<{ value: RequestRangeOfficerInput['category']; label: st
 ];
 
 export function RangeOfficerRequestControl({ isOpen, onClose, onActiveChange }: IncidentReportDialogProps) {
-  const [category, setCategory] = useState<RequestRangeOfficerInput['category']>('ASSISTANCE');
-  const { active, message, setMessage, mqttConnected, busy, error, declare, clear } =
-    useIncidentSignal<RangeOfficerRequestDto>({
-      isOpen,
-      onActiveChange,
-      get: () => mqttService.getRangeOfficerRequest(),
-      idOf: (request) => request.requestId,
-      clearById: (requestId) => mqttService.clearRangeOfficerRequest({ requestId }),
-    });
-
-  // The Range Officer request keeps the message as typed; only a blank one is left out.
-  const request = () =>
-    declare(() => mqttService.requestRangeOfficer({ category, ...(message.trim() ? { message } : {}) }));
+  const { category, setCategory, active, message, setMessage, mqttConnected, busy, error, request, clear } =
+    useRangeOfficerRequestControl({ isOpen, onActiveChange });
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Range Officer request" className="max-w-lg">

@@ -2,16 +2,14 @@
 
 import { findEstComplaintProcedure, missingShotComplaintGuidance } from '@sasakiuri/saika-rules';
 import { CheckCircle2, MonitorX } from 'lucide-react';
-import { useEffect, useState } from 'react';
 
-import { useIncidentSignal } from '@/renderer/presentation/hooks/useIncidentSignal';
-import { mqttService } from '@/renderer/services/mqttService';
-import type { DeclareEstComplaintInput, EstComplaintContextDto, EstComplaintSignalDto } from '@/shared/ipc/contracts';
+import type { DeclareEstComplaintInput } from '@/shared/ipc/contracts';
 
 import { Button } from './common/Button';
 import { Modal } from './common/Modal';
 import type { IncidentReportDialogProps } from './IncidentReportDialogProps';
 import { IncidentSnapshot, StoredOnLaneNotice } from './IncidentSignalParts';
+import { useEstComplaintSignalControl } from './useEstComplaintSignalControl';
 
 const issues: Array<{ value: DeclareEstComplaintInput['issue']; label: string }> = [
   { value: 'SHOT_VALUE', label: 'Displayed shot value' },
@@ -22,57 +20,20 @@ const issues: Array<{ value: DeclareEstComplaintInput['issue']; label: string }>
 ];
 
 export function EstComplaintSignalControl({ isOpen, onClose, onActiveChange }: IncidentReportDialogProps) {
-  const { state, active, message, setMessage, mqttConnected, busy, error, declare, clear } =
-    useIncidentSignal<EstComplaintSignalDto>({
-      isOpen,
-      onActiveChange,
-      get: () => mqttService.getEstComplaintSignal(),
-      idOf: (signal) => signal.signalId,
-      clearById: (signalId) => mqttService.clearEstComplaintSignal({ signalId }),
-    });
-  const [issue, setIssue] = useState<DeclareEstComplaintInput['issue']>('SHOT_VALUE');
-  const [preview, setPreview] = useState<EstComplaintContextDto | null>(null);
-  const [previewUnavailable, setPreviewUnavailable] = useState(false);
-
-  useEffect(() => {
-    if (!isOpen || state?.status === 'ACTIVE') return;
-    let disposed = false;
-    let pending = false;
-    const load = async () => {
-      if (pending) return;
-      pending = true;
-      try {
-        const context = await mqttService.getEstComplaintContext();
-        if (!disposed) {
-          setPreview(context);
-          setPreviewUnavailable(false);
-        }
-      } catch {
-        if (!disposed) {
-          setPreview(null);
-          setPreviewUnavailable(true);
-        }
-      } finally {
-        pending = false;
-      }
-    };
-    setPreview(null);
-    void load();
-    const timer = setInterval(() => void load(), 1_000);
-    return () => {
-      disposed = true;
-      clearInterval(timer);
-    };
-  }, [isOpen, state?.status]);
-
-  const raiseComplaint = () =>
-    declare(() => {
-      const normalizedMessage = message.trim();
-      return mqttService.declareEstComplaint({
-        issue,
-        ...(normalizedMessage ? { message: normalizedMessage } : {}),
-      });
-    });
+  const {
+    active,
+    message,
+    setMessage,
+    mqttConnected,
+    busy,
+    error,
+    clear,
+    issue,
+    setIssue,
+    preview,
+    previewUnavailable,
+    raiseComplaint,
+  } = useEstComplaintSignalControl({ isOpen, onActiveChange });
 
   const snapshot = active?.context;
   const issueLabel = issues.find((item) => item.value === active?.issue)?.label ?? active?.issue;
