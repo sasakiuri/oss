@@ -35,7 +35,8 @@ const COMMANDS: readonly [token: { readonly name: string }, input: object, held:
   [RecordShotToken, { sessionId, impactPoint: null, timestamp: new Date() }, true],
   [SwitchModeToken, { sessionId, mode: 'MATCH' }, true],
   [ResetSessionToken, { sessionId }, true],
-  [OpenPrintWindowToken, { sessionId }, true],
+  // Printing reads the session; decision #15 lets it run during a transfer.
+  [OpenPrintWindowToken, { sessionId }, false],
   [ConnectToTargetToken, { portName: 'COM1', manufacturer: 'KOHTO' }, false],
   [DisconnectFromTargetToken, { connectionId: 'connection-1' }, false],
 ];

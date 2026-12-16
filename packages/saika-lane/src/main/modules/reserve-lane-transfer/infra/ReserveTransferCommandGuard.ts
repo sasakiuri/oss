@@ -3,7 +3,6 @@ import {
   AdvanceStageToken,
   EndStageToken,
   FinishCompetitionToken,
-  OpenPrintWindowToken,
   RecordShotToken,
   ResetSessionToken,
   SetAthleteTargetModeToken,
@@ -14,7 +13,10 @@ import {
 } from '@/main/composition/tokens';
 import type { CommandMiddleware } from '@/main/shared-infra/cqrs/CommandBus';
 
-/** The commands that change the competition or session a pending transfer has captured or staged. */
+/**
+ * The commands that change the competition or session a pending transfer has captured or staged. Reading them, such
+ * as printing a score sheet, stays available.
+ */
 const HELD_DURING_TRANSFER: ReadonlySet<string> = new Set(
   [
     StartCompetitionToken,
@@ -27,7 +29,6 @@ const HELD_DURING_TRANSFER: ReadonlySet<string> = new Set(
     RecordShotToken,
     SwitchModeToken,
     ResetSessionToken,
-    OpenPrintWindowToken,
   ].map((token) => token.name),
 );
 
