@@ -15,6 +15,9 @@ import { DisciplineSchema, TargetManufacturerSchema } from '../schemas/common';
 // Shared enums / literals
 // ============================================================
 
+/** The disconnection reason main reports for a disconnect the operator asked for; no warning is shown for it. */
+export const USER_DISCONNECT_REASON = 'User requested disconnection';
+
 // ============================================================
 // Command input schemas
 // ============================================================

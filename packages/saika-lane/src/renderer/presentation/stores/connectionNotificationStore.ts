@@ -24,7 +24,7 @@ export const useConnectionNotificationStore = create<ConnectionNotificationState
     notification: null,
 
     showUnexpectedDisconnect: (reason) => {
-      const detail = reason && reason !== 'User requested disconnection' ? reason : DEFAULT_MESSAGE;
+      const detail = reason || DEFAULT_MESSAGE;
       set({
         notification: {
           id: Date.now(),
