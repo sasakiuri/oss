@@ -3,6 +3,7 @@ import type {
   QualificationMalfunctionCaseDto,
 } from '@/shared/ipc/contracts';
 import { qualificationMalfunctionEntryTypes } from '@/shared/qualificationMalfunctionLifecycle';
+import { qualificationMalfunctionRemedy } from '@/shared/qualificationMalfunctionRemedy';
 
 export type MalfunctionEntryType = AppendQualificationMalfunctionEntryPayload['type'];
 
@@ -20,28 +21,10 @@ export function availableEntryTypes(value: QualificationMalfunctionCaseDto): Mal
   });
 }
 
-/**
- * The remedy for a case: none for a documentation-only record, a miss after a non-allowable ruling, otherwise the
- * sighting or stage treatment of an allowable ruling. `null` while the rules cannot decide yet.
- */
+/** The remedy the event rules require for a case (see `qualificationMalfunctionRemedy`); `null` while they cannot decide. */
 export function requiredRemedy(value: QualificationMalfunctionCaseDto): RequiredRemedy | null {
-  if (value.claimMode === 'DOCUMENTATION_ONLY') return { remedy: 'NO_FURTHER_ACTION', shotsToFire: 0 };
-  const classification = latestClassification(value);
-  if (!classification) return null;
-  if (classification === 'NON_ALLOWABLE') return { remedy: 'SCORE_UNFIRED_AS_MISS', shotsToFire: 0 };
-  if (value.phase === 'SIGHTING') return { remedy: 'CONTINUE_WITHIN_ORIGINAL_TIME', shotsToFire: 0 };
-  const treatment = value.policySnapshot.stages.find(
-    (candidate) => candidate.stageId === value.stageId,
-  )?.allowableTreatment;
-  if (!treatment) return null;
-  if (treatment.type === 'CONTINUE_WITHIN_ORIGINAL_TIME') {
-    return { remedy: treatment.type, shotsToFire: 0 };
-  }
-  if (treatment.type === 'REPEAT_FULL_SERIES') {
-    return { remedy: treatment.type, shotsToFire: treatment.shots };
-  }
-  if (value.seriesShotLimit === null) return null;
-  return { remedy: treatment.type, shotsToFire: value.seriesShotLimit - value.recordedShots };
+  const decision = qualificationMalfunctionRemedy(value, latestClassification(value));
+  return 'missing' in decision ? null : decision;
 }
 
 function latestClassification(value: QualificationMalfunctionCaseDto): 'ALLOWABLE' | 'NON_ALLOWABLE' | null {
