@@ -42,6 +42,30 @@ interface SessionActions {
 
   setCurrentSeriesStartIndex: (index: number) => void;
 
+  /** Shows the nullified extra shot of the current session: the commanded Sighting reset or its failure. */
+  applyPositionExtraNullified: (event: { sessionId: string; resetError?: string }) => void;
+
+  /** Clears the nullification notice once the competition progress moved on. */
+  clearNullificationMessage: () => void;
+
+  /** Clears the nullification notice and a failed reset once a target mode selection succeeded. */
+  clearTargetResetNotice: () => void;
+
+  /** Shows why main could not apply a recorded shot to the competition progress. */
+  setRecordingError: (message: string) => void;
+
+  /**
+   * Restores the session main runs after startup; shots of the same session that arrived live are kept.
+   */
+  restore: (session: {
+    sessionId: string;
+    discipline: Discipline;
+    mode: SessionMode;
+    shots: ShotDto[];
+    nullifiedExtras: NullifiedExtraDto[];
+    currentSeriesStartIndex: number;
+  }) => void;
+
   /**
    * Mark the current shot position as a Preparation display shot number reset.
    */
@@ -113,6 +137,32 @@ export const useSessionStore = create<SessionState & SessionActions>((set) => ({
     })),
 
   setCurrentSeriesStartIndex: (currentSeriesStartIndex) => set({ currentSeriesStartIndex }),
+
+  applyPositionExtraNullified: ({ sessionId, resetError }) =>
+    set((state) =>
+      state.currentSessionId === sessionId
+        ? {
+            nullificationMessage: resetError ? null : 'Extra shot nullified. Target reset to Sighting.',
+            targetResetError: resetError ?? null,
+          }
+        : {},
+    ),
+
+  clearNullificationMessage: () => set({ nullificationMessage: null }),
+
+  clearTargetResetNotice: () => set({ nullificationMessage: null, targetResetError: null }),
+
+  setRecordingError: (recordingError) => set({ recordingError }),
+
+  restore: ({ sessionId, discipline, mode, shots, nullifiedExtras, currentSeriesStartIndex }) =>
+    set((state) => ({
+      currentSessionId: sessionId,
+      discipline,
+      mode,
+      shots: mergeShots(shots, state.currentSessionId === sessionId ? state.shots : []),
+      nullifiedExtras,
+      currentSeriesStartIndex,
+    })),
 
   markPreparationShotNumberReset: () => {
     set((state) => {
