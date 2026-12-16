@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { updateErrorSummary, type AppUpdateStateDto } from '@sasakiuri/saika-updater';
-import { useEffect, useRef, useState } from 'react';
-
-import type { UpdateBridge } from '../shared/updateBridge';
+import { useAppUpdate, type AppUpdateSource } from '@sasakiuri/saika-updater/renderer';
 
 const labels: Record<AppUpdateStateDto['status'], string> = {
   unsupported: 'Updates are available in installed releases.',
@@ -14,46 +12,9 @@ const labels: Record<AppUpdateStateDto['status'], string> = {
   'no-update': 'Vista is up to date.',
   error: 'Update could not be completed.',
 };
-const errorText = (caught: unknown): string => (caught instanceof Error ? caught.message : String(caught));
 
-export function UpdateControls({ bridge = window.vistaUpdates }: { bridge?: UpdateBridge }) {
-  const [state, setState] = useState<AppUpdateStateDto | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const revision = useRef(0);
-  useEffect(() => {
-    let active = true;
-    let receivedChange = false;
-    const unsubscribe = bridge.onChange((next) => {
-      receivedChange = true;
-      revision.current += 1;
-      if (active) setState(next);
-    });
-    void bridge.getState().then(
-      (next) => {
-        if (active && !receivedChange) setState(next);
-      },
-      (caught: unknown) => {
-        if (active) setError(errorText(caught));
-      },
-    );
-    return () => {
-      active = false;
-      unsubscribe();
-    };
-  }, [bridge]);
-  const run = async (operation: () => Promise<unknown>) => {
-    setBusy(true);
-    setError(null);
-    try {
-      await operation();
-    } catch (caught) {
-      setError(errorText(caught));
-    } finally {
-      setBusy(false);
-    }
-  };
-  const errorMessage = error || (state?.status === 'error' ? state.errorMessage : null);
+export function UpdateControls({ bridge = window.vistaUpdates }: { bridge?: AppUpdateSource }) {
+  const { state, error: errorMessage, busy, check, install } = useAppUpdate(bridge);
   return (
     <section aria-label="Application updates" className="application-updates">
       <h3>Application updates</h3>
@@ -87,21 +48,11 @@ export function UpdateControls({ bridge = window.vistaUpdates }: { bridge?: Upda
         </div>
       )}
       <div className="inline-actions">
-        <button
-          className="secondary"
-          disabled={busy || !state?.canCheckForUpdates}
-          onClick={() =>
-            void run(async () => {
-              const requestedRevision = revision.current;
-              const next = await bridge.check();
-              if (revision.current === requestedRevision) setState(next);
-            })
-          }
-        >
+        <button className="secondary" disabled={busy || !state?.canCheckForUpdates} onClick={() => void check()}>
           Check for updates
         </button>
         {state?.canInstallUpdate && (
-          <button disabled={busy} onClick={() => void run(() => bridge.install())}>
+          <button disabled={busy} onClick={() => void install()}>
             Restart and install
           </button>
         )}

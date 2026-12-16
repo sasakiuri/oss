@@ -9,6 +9,7 @@ import {
 } from '@sasakiuri/saika-ipc';
 import { AppUpdateStateSchema } from '@sasakiuri/saika-updater';
 import { createUpdaterContract } from '@sasakiuri/saika-updater/ipc';
+import type { AppUpdateSource } from '@sasakiuri/saika-updater/renderer';
 import { z } from 'zod';
 
 import { AppStateSchema, AudienceStateSchema, CommandSchema, VistaNodeSchema } from './model';
@@ -49,5 +50,7 @@ export type VistaBridge = InferBridge<typeof vistaContract> & {
 declare global {
   interface Window {
     vista: VistaBridge;
+    /** The operator window's update bridge; a failed request rejects with the main process's message. */
+    vistaUpdates: AppUpdateSource;
   }
 }

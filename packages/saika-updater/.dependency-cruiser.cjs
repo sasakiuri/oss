@@ -11,6 +11,15 @@ module.exports = {
       from: { path: '^src/(index|state|errorSummary)\\.ts$' },
       to: { pathNot: ['^src/(state|errorSummary)\\.ts$', '(^|/)node_modules/zod/'] },
     },
+    {
+      name: 'renderer-hook',
+      comment:
+        'The renderer export runs in renderers: it uses React and the update state only, never Electron, ' +
+        'electron-updater, Node builtins or the main-process service.',
+      severity: 'error',
+      from: { path: '^src/renderer\\.ts$' },
+      to: { pathNot: ['^src/state\\.ts$', '(^|/)node_modules/(react|zod)/'] },
+    },
   ],
   options: {
     tsConfig: { fileName: 'tsconfig.json' },
