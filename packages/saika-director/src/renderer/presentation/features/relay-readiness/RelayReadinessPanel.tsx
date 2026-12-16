@@ -14,6 +14,8 @@ interface RelayReadinessPanelProps {
   relayNumber: number;
   phase: 'SIGHTING' | 'MATCH';
   lanes: readonly { laneId: string; label: string }[];
+  /** Another panel changed the start settings, such as an applied operational profile: a new value reloads them. */
+  refreshSignal?: number;
 }
 
 export function RelayReadinessPanel({
@@ -21,11 +23,12 @@ export function RelayReadinessPanel({
   relayNumber,
   phase: suggestedPhase,
   lanes,
+  refreshSignal,
 }: RelayReadinessPanelProps) {
   const [phase, setPhase] = useState(suggestedPhase);
   useEffect(() => setPhase(suggestedPhase), [suggestedPhase]);
   const { startSettings, mode, setMode, assessment, savingKey, error, load, saveStartSettings, record } =
-    useRelayReadiness(competitionId, relayNumber, phase, lanes);
+    useRelayReadiness(competitionId, relayNumber, phase, lanes, refreshSignal);
   const [officialName, setOfficialName] = useState('');
   const [statement, setStatement] = useState('Operational readiness checked');
 

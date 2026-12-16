@@ -78,4 +78,17 @@ describe('backup capture readiness controls', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(/^Settings changed$/);
     expect(screen.queryByText('Backup capture settings saved.')).not.toBeInTheDocument();
   });
+  it('polls at once on a refresh signal and keeps the unsaved draft', async () => {
+    const { rerender } = render(<BackupCaptureReadinessPanel competitionId="competition" refreshSignal={0} />);
+    fireEvent.change(await screen.findByLabelText('Maximum backup check age (seconds)'), { target: { value: '45' } });
+    expect(backupCaptureReadinessService.get).toHaveBeenCalledTimes(1);
+    data = { ...data, settings: { ...data.settings, mode: 'ADVISORY' }, revision: 'profile' };
+
+    rerender(<BackupCaptureReadinessPanel competitionId="competition" refreshSignal={1} />);
+
+    expect(await screen.findByText(/^Saved policy: ADVISORY/)).toBeInTheDocument();
+    expect(backupCaptureReadinessService.get).toHaveBeenCalledTimes(2);
+    expect(screen.getByLabelText('Maximum backup check age (seconds)')).toHaveValue(45);
+    expect(screen.getByLabelText('Backup check mode')).toHaveValue('DISABLED');
+  });
 });

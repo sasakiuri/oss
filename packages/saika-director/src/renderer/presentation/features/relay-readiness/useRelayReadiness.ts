@@ -15,15 +15,16 @@ export function readinessItemKey(item: RelayReadinessItem): string {
 
 /**
  * Owns the relay readiness of one competition: the start settings with the mode draft, the assessment of the given
- * relay, phase and Lanes, and the commands. A change of the relay, phase or Lanes requests the data again and keeps
- * it meanwhile. One error covers the query and the commands; each clears it when it starts. The start settings are
- * stored even when the assessment fails, which then reports its failure.
+ * relay, phase and Lanes, and the commands. A change of the relay, phase or Lanes, or a new `refreshSignal` value,
+ * requests the data again and keeps it meanwhile. One error covers the query and the commands; each clears it when it
+ * starts. The start settings are stored even when the assessment fails, which then reports its failure.
  */
 export function useRelayReadiness(
   competitionId: string,
   relayNumber: number,
   phase: 'SIGHTING' | 'MATCH',
   lanes: readonly { laneId: string }[],
+  refreshSignal?: number,
 ) {
   const [mode, setMode] = useState<RelayStartSettingsDto['mode']>('ADVISORY');
   const [assessment, setAssessment] = useState<RelayReadinessAssessmentDto | null>(null);
@@ -40,7 +41,7 @@ export function useRelayReadiness(
       return { settings: unwrap(settings), assessed };
     },
     setError,
-    refreshSignal: JSON.stringify([relayNumber, phase, laneIds]),
+    refreshSignal: JSON.stringify([relayNumber, phase, laneIds, refreshSignal]),
     onData: ({ settings, assessed }) => {
       setMode(settings.mode);
       if (assessed.success) setAssessment(assessed.data);

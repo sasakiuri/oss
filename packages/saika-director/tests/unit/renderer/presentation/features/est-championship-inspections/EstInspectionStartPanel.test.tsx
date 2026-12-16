@@ -89,4 +89,20 @@ describe('EstInspectionStartPanel', () => {
     );
     expect(await screen.findByRole('status')).toHaveTextContent('policy saved');
   });
+
+  it('reloads the stored policy on a refresh signal and keeps the inspection shown meanwhile', async () => {
+    const lanes = [{ laneId: 'lane', label: 'Lane A' }];
+    const { rerender } = render(
+      <EstInspectionStartPanel competitionId="competition" lanes={lanes} refreshSignal={0} />,
+    );
+    await screen.findByText('Plan 1 · all targets passed');
+    getStartSettings.mockResolvedValue(ok({ ...settings, mode: 'REQUIRED' }));
+
+    rerender(<EstInspectionStartPanel competitionId="competition" lanes={lanes} refreshSignal={1} />);
+
+    expect(screen.getByText('Plan 1 · all targets passed')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText('Inspection policy')).toHaveValue('REQUIRED'));
+    expect(getStartSettings).toHaveBeenCalledTimes(2);
+    expect(get).toHaveBeenCalledTimes(2);
+  });
 });
