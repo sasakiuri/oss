@@ -1,19 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { CheckCircle2, RefreshCw, ShieldCheck, XCircle } from 'lucide-react';
-
-import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
-import { estChampionshipInspectionsService } from '@/renderer/services';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
-import type { EstChampionshipInspectionAssessmentDto } from '@/shared/ipc/contracts';
 
 import { Button } from '../shared/common/Button';
 import { inputClass, stackedLabelClass } from '@/renderer/presentation/features/shared/common/formClasses';
 import { InlineError } from '../shared/common/InlineError';
 import { parseListItems } from '../shared/common/parseListItems';
 
+import { useEstChampionshipInspection } from './useEstChampionshipInspection';
+
 export function EstChampionshipInspectionPanel({ championshipId }: { championshipId: string }) {
-  const [assessment, setAssessment] = useState<EstChampionshipInspectionAssessmentDto | null>(null);
-  const [targetText, setTargetText] = useState('');
   const [methodStatement, setMethodStatement] = useState(
     'Scoring function and accuracy checked under normal conditions of use',
   );
@@ -22,67 +17,13 @@ export function EstChampionshipInspectionPanel({ championshipId }: { championshi
   const [technicalDelegateName, setTechnicalDelegateName] = useState('');
   const [statement, setStatement] = useState('Function and accuracy verified');
   const [evidenceReference, setEvidenceReference] = useState('');
-  const { busy, error, setError, run } = useAsyncAction();
-
-  const load = useCallback(async () => {
-    setError(null);
-    try {
-      const assessment = unwrap(await estChampionshipInspectionsService.get({ championshipId }));
-      setAssessment(assessment);
-      if (assessment.plan) setTargetText(assessment.plan.targetIdentifiers.join('\n'));
-    } catch (caught) {
-      setError(errorMessage(caught));
-    }
-  }, [championshipId]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  const createPlan = async () => {
-    const targetIdentifiers = parseListItems(targetText);
-    if (targetIdentifiers.length === 0 || !createdBy.trim() || !methodStatement.trim()) return;
-    await run(async () => {
-      const response = await estChampionshipInspectionsService.createPlan({
-        championshipId,
-        targetIdentifiers,
-        methodStatement: methodStatement.trim(),
-        createdBy: createdBy.trim(),
-      });
-      setAssessment(unwrap(response));
-    });
-  };
-
-  const record = async (targetIdentifier: string, outcome: 'PASSED' | 'FAILED') => {
-    if (!assessment?.plan) return;
-    await run(async () => {
-      const response = await estChampionshipInspectionsService.record({
-        planId: assessment.plan!.id,
-        targetIdentifiers: [targetIdentifier],
-        outcome,
-        statement: statement.trim(),
-        ...(evidenceReference.trim() ? { evidenceReference: evidenceReference.trim() } : {}),
-        performedBy: performedBy.trim(),
-        technicalDelegateName: technicalDelegateName.trim(),
-        inspectedAt: new Date().toISOString(),
-      });
-      setAssessment(unwrap(response));
-    });
-  };
-
-  const revoke = async (entryId: string) => {
-    if (!assessment?.plan) return;
-    await run(async () => {
-      const response = await estChampionshipInspectionsService.revoke({
-        planId: assessment.plan!.id,
-        entryId,
-        statement: statement.trim(),
-        performedBy: performedBy.trim(),
-        technicalDelegateName: technicalDelegateName.trim(),
-      });
-      setAssessment(unwrap(response));
-    });
-  };
+  const { assessment, targetText, setTargetText, busy, error, load, ...commands } =
+    useEstChampionshipInspection(championshipId);
+  const signature = { statement, evidenceReference, performedBy, technicalDelegateName };
+  const createPlan = () => commands.createPlan({ createdBy, methodStatement });
+  const record = (targetIdentifier: string, outcome: 'PASSED' | 'FAILED') =>
+    commands.record(targetIdentifier, outcome, signature);
+  const revoke = (entryId: string) => commands.revoke(entryId, signature);
 
   const canRecord = Boolean(performedBy.trim() && technicalDelegateName.trim() && statement.trim() && !busy);
 
