@@ -33,7 +33,7 @@ export function SelectionForm({
   championshipId: string;
   eventId: string;
   participants: ParticipantDto[];
-  checks: PostCompetitionEquipmentCheckDto[];
+  checks: readonly PostCompetitionEquipmentCheckDto[];
   disabled: boolean;
   onSelect: EquipmentControlCommands['select'];
 }) {

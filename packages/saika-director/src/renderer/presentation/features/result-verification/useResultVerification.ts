@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
+import { useScopedQuery } from '@/renderer/presentation/hooks/useScopedQuery';
 import { resultVerificationService } from '@/renderer/services';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
+import { unwrap } from '@/renderer/services/serviceError';
 import type {
   AddVerificationCheckPayload,
   ApproveResultListPayload,
   ResultScope,
-  ResultVerificationStatusDto,
   RevokeResultListApprovalPayload,
 } from '@/shared/ipc/contracts';
 
@@ -26,17 +26,17 @@ export interface ResultVerificationCommands {
  * has no qualifying check) and the commands. One busy flag and one error cover the commands; a query clears the error.
  */
 export function useResultVerification(eventId: string, resultScope: ResultScope) {
-  const [status, setStatus] = useState<ResultVerificationStatusDto | null>(null);
   const [selectedResultId, setSelectedResultId] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
   const { busy: saving, error, setError, run } = useAsyncAction();
-
-  const loadStatus = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const loaded = unwrap(await resultVerificationService.getStatus({ eventId, resultScope }));
-      setStatus(loaded);
+  const {
+    data: status,
+    loading,
+    reload: loadStatus,
+  } = useScopedQuery(`${eventId}:${resultScope}`, {
+    fetch: async () => unwrap(await resultVerificationService.getStatus({ eventId, resultScope })),
+    setError,
+    failure: 'Failed to load result verification status',
+    onData: (loaded) =>
       setSelectedResultId((current) => {
         if (current && loaded.results.some((result) => result.resultId === current)) return current;
         return (
@@ -44,17 +44,8 @@ export function useResultVerification(eventId: string, resultScope: ResultScope)
           loaded.results.find((result) => result.required)?.resultId ??
           null
         );
-      });
-    } catch (caught) {
-      setError(errorMessage(caught, 'Failed to load result verification status'));
-    } finally {
-      setLoading(false);
-    }
-  }, [eventId, resultScope, setError]);
-
-  useEffect(() => {
-    void loadStatus();
-  }, [loadStatus]);
+      }),
+  });
 
   const requiredResults = useMemo(() => status?.results.filter((result) => result.required) ?? [], [status]);
   const selectedResult = useMemo(
