@@ -1,5 +1,6 @@
 import { lifecycleAllows } from '@/shared/procedureLifecycle';
 import { QUALIFICATION_MALFUNCTION_LIFECYCLE } from '@/shared/qualificationMalfunctionLifecycle';
+import { qualificationMalfunctionRemedy } from '@/shared/qualificationMalfunctionRemedy';
 import type { AppendQualificationMalfunctionEntryPayload } from '@/shared/ipc/contracts';
 
 import type { IQualificationMalfunctionPolicyResolver } from './IQualificationMalfunctionPolicyResolver';
@@ -8,7 +9,6 @@ import {
   latestQualificationMalfunctionClassification,
   type QualificationMalfunctionCase,
   type QualificationMalfunctionEntry,
-  type QualificationMalfunctionRemedy,
   type QualificationMalfunctionStatus,
 } from './QualificationMalfunctionCase';
 
@@ -80,7 +80,14 @@ export function assertQualificationMalfunctionPolicyEntry(
   if (input.type === 'REMEDY_AUTHORIZED') {
     const classification = latestQualificationMalfunctionClassification(entries);
     if (!classification) throw new Error('A remedy requires a malfunction classification');
-    const expected = expectedRemedy(value, classification);
+    const expected = qualificationMalfunctionRemedy(value, classification);
+    if ('missing' in expected) {
+      throw new Error(
+        expected.missing === 'SERIES_SHOT_LIMIT'
+          ? 'Completion treatment requires a finite series shot limit'
+          : `Policy snapshot has no treatment for stage ${value.stageId ?? value.stageIndex}`,
+      );
+    }
     if (input.remedy !== expected.remedy || input.shotsToFire !== expected.shotsToFire) {
       throw new Error(`The policy requires ${expected.remedy} with ${expected.shotsToFire} shots to fire`);
     }
@@ -96,30 +103,6 @@ export function assertQualificationMalfunctionPolicyEntry(
     !['RTS_OFFICER', 'JURY_MEMBER'].includes(input.officialRole)
   ) {
     throw new Error('Score settlement must be recorded by RTS or a Jury member');
-  }
-}
-
-function expectedRemedy(
-  value: QualificationMalfunctionCase,
-  classification: 'ALLOWABLE' | 'NON_ALLOWABLE',
-): { remedy: QualificationMalfunctionRemedy; shotsToFire: number } {
-  if (value.claimMode === 'DOCUMENTATION_ONLY') return { remedy: 'NO_FURTHER_ACTION', shotsToFire: 0 };
-  if (classification === 'NON_ALLOWABLE') return { remedy: 'SCORE_UNFIRED_AS_MISS', shotsToFire: 0 };
-  if (value.phase === 'SIGHTING') return { remedy: 'CONTINUE_WITHIN_ORIGINAL_TIME', shotsToFire: 0 };
-  const stage = value.policySnapshot.stages.find((candidate) => candidate.stageId === value.stageId);
-  if (!stage) throw new Error(`Policy snapshot has no treatment for stage ${value.stageId ?? value.stageIndex}`);
-  switch (stage.allowableTreatment.type) {
-    case 'CONTINUE_WITHIN_ORIGINAL_TIME':
-      return { remedy: 'CONTINUE_WITHIN_ORIGINAL_TIME', shotsToFire: 0 };
-    case 'REPEAT_FULL_SERIES':
-      return { remedy: 'REPEAT_FULL_SERIES', shotsToFire: stage.allowableTreatment.shots };
-    case 'COMPLETE_REMAINING_SHOTS': {
-      if (value.seriesShotLimit === null) throw new Error('Completion treatment requires a finite series shot limit');
-      return {
-        remedy: 'COMPLETE_REMAINING_SHOTS',
-        shotsToFire: value.seriesShotLimit - value.recordedShots,
-      };
-    }
   }
 }
 
