@@ -10,20 +10,20 @@ import type { IScoringDecisionTargetResolver } from '@/main/modules/scoring-deci
 import { type ScoringDecision } from '@/main/modules/scoring-decisions/domain/ScoringDecision';
 
 function createHarness() {
-  const result = Result.create(
-    ResultId.create('11111111-1111-4111-8111-111111111111'),
-    EventId.create('22222222-2222-4222-8222-222222222222'),
-    ParticipantId.create('33333333-3333-4333-8333-333333333333'),
-    'Athlete',
-    'Team',
-    60,
-    [30, 30],
-    [10, 10, 10, 10, 10, 10],
-    1,
-    'published',
-    { totalShots: 6, totalSeries: 2 },
-    '44444444-4444-4444-8444-444444444444',
-  );
+  const result = Result.create({
+    id: ResultId.create('11111111-1111-4111-8111-111111111111'),
+    eventId: EventId.create('22222222-2222-4222-8222-222222222222'),
+    participantId: ParticipantId.create('33333333-3333-4333-8333-333333333333'),
+    playerName: 'Athlete',
+    affiliation: 'Team',
+    totalScore: 60,
+    seriesScores: [30, 30],
+    shots: [10, 10, 10, 10, 10, 10],
+    relayNumber: 1,
+    status: 'published',
+    format: { totalShots: 6, totalSeries: 2 },
+    sourceCompetitionId: '44444444-4444-4444-8444-444444444444',
+  });
   const history: ScoringDecision[] = [];
   const decisions: IScoringDecisionRepository = {
     append: vi.fn((decision) => history.push(decision)),

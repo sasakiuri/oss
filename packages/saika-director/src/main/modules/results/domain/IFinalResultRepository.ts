@@ -1,12 +1,9 @@
-import type { FinalResult, FinalResultStatus } from './FinalResult';
+import type { FinalResult } from './FinalResult';
 
 export interface IFinalResultRepository {
   save(result: FinalResult, sourceCompetitionId?: string): void;
   findById(id: string): FinalResult | undefined;
   findByEventId(eventId: string): FinalResult[];
-  findByParticipantId(participantId: string): FinalResult | undefined;
-  updateStatus(id: string, status: FinalResultStatus): void;
-  delete(id: string): void;
   deleteByEventId(eventId: string): void;
   transaction<T>(work: () => T): T;
 }

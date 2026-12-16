@@ -45,20 +45,20 @@ function filed(): Result {
       totalX10: shots * 100,
     })),
   );
-  return Result.reconstruct(
-    ResultId.create(RESULT_ID),
-    EventId.create(EVENT_ID),
-    ParticipantId.create(PARTICIPANT_ID),
-    'Athlete',
-    'Team',
-    600,
-    series.map((entry) => entry.totalX10 / 10),
-    series.flatMap((entry) => entry.scoresX10.map((score) => score / 10)),
-    1,
-    new Date('2026-09-01T00:00:00.000Z'),
-    'confirmed',
-    'competition-1',
-  );
+  return Result.reconstruct({
+    id: ResultId.create(RESULT_ID),
+    eventId: EventId.create(EVENT_ID),
+    participantId: ParticipantId.create(PARTICIPANT_ID),
+    playerName: 'Athlete',
+    affiliation: 'Team',
+    totalScore: 600,
+    seriesScores: series.map((entry) => entry.totalX10 / 10),
+    shots: series.flatMap((entry) => entry.scoresX10.map((score) => score / 10)),
+    relayNumber: 1,
+    confirmedAt: new Date('2026-09-01T00:00:00.000Z'),
+    status: 'confirmed',
+    sourceCompetitionId: 'competition-1',
+  });
 }
 
 describe('a Qualification result filed in uneven series', () => {

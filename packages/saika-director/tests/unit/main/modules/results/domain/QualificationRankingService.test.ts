@@ -26,23 +26,23 @@ function projected(
     shotId: String(index),
     seriesIndex: Math.floor(index / 10),
   }));
-  const source = Result.create(
-    ResultId.create(crypto.randomUUID()),
-    EventId.create(crypto.randomUUID()),
-    ParticipantId.create(crypto.randomUUID()),
-    name,
-    'Team',
-    590 - firstSeriesDrop,
-    series,
+  const source = Result.create({
+    id: ResultId.create(crypto.randomUUID()),
+    eventId: EventId.create(crypto.randomUUID()),
+    participantId: ParticipantId.create(crypto.randomUUID()),
+    playerName: name,
+    affiliation: 'Team',
+    totalScore: 590 - firstSeriesDrop,
+    seriesScores: series,
     shots,
-    1,
-    'confirmed',
+    relayNumber: 1,
+    status: 'confirmed',
     format,
-    null,
-    name,
-    null,
-    evidence,
-  );
+    sourceCompetitionId: null,
+    familyName: name,
+    sourceLaneId: null,
+    rankingShots: evidence,
+  });
   return new ProjectedQualificationResult(
     source,
     new ScoringDecisionProjector().project(

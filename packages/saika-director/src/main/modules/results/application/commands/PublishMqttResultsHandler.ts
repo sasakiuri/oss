@@ -275,23 +275,23 @@ export class PublishMqttResultsHandler {
           ),
         );
         const rankingEvidence = assembleRankingEvidence(layout, sources);
-        const candidate = Result.create(
-          ResultId.generate(),
-          EventId.create(command.eventId),
-          ParticipantId.create(athlete.id),
-          relayAssignment.playerName,
-          relayAssignment.affiliation,
-          scoreFromX10(score.totalScoreX10),
-          layout.map((series) => scoreFromX10(series.totalX10)),
-          layout.flatMap((series) => series.scoresX10.map(scoreFromX10)),
-          command.relayNumber,
-          'published',
-          definition.resultFormat,
-          command.competitionId,
-          relayAssignment.familyName,
-          lane.laneId,
-          rankingEvidence,
-        );
+        const candidate = Result.create({
+          id: ResultId.generate(),
+          eventId: EventId.create(command.eventId),
+          participantId: ParticipantId.create(athlete.id),
+          playerName: relayAssignment.playerName,
+          affiliation: relayAssignment.affiliation,
+          totalScore: scoreFromX10(score.totalScoreX10),
+          seriesScores: layout.map((series) => scoreFromX10(series.totalX10)),
+          shots: layout.flatMap((series) => series.scoresX10.map(scoreFromX10)),
+          relayNumber: command.relayNumber,
+          status: 'published',
+          format: definition.resultFormat,
+          sourceCompetitionId: command.competitionId,
+          familyName: relayAssignment.familyName,
+          sourceLaneId: lane.laneId,
+          rankingShots: rankingEvidence,
+        });
         const existingResult = this.resultRepository.findByParticipantId(athlete.id);
         if (
           existingResult &&

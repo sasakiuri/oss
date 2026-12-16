@@ -26,19 +26,19 @@ describe('QualificationResultsReader', () => {
     const sum = subtotals.reduce((sum, value) => sum + value, 0);
     const issues = (values: number[], series: number[], total: number) =>
       filedResultUnitIssues(
-        Result.create(
-          ResultId.create('11111111-1111-4111-8111-111111111111'),
-          EventId.create('22222222-2222-4222-8222-222222222222'),
-          ParticipantId.create('33333333-3333-4333-8333-333333333333'),
-          'Clerk sample',
-          '',
-          total,
-          series,
-          values,
-          1,
-          'confirmed',
-          BR60S.resultFormat,
-        ),
+        Result.create({
+          id: ResultId.create('11111111-1111-4111-8111-111111111111'),
+          eventId: EventId.create('22222222-2222-4222-8222-222222222222'),
+          participantId: ParticipantId.create('33333333-3333-4333-8333-333333333333'),
+          playerName: 'Clerk sample',
+          affiliation: '',
+          totalScore: total,
+          seriesScores: series,
+          shots: values,
+          relayNumber: 1,
+          status: 'confirmed',
+          format: BR60S.resultFormat,
+        }),
         BR60S,
       );
     expect(subtotal).not.toBe(99);
@@ -57,23 +57,23 @@ describe('QualificationResultsReader', () => {
       shotId: `shot-${index}`,
       seriesIndex: Math.floor(index / 10),
     }));
-    const result = Result.create(
-      ResultId.create('11111111-1111-4111-8111-111111111111'),
-      EventId.create('22222222-2222-4222-8222-222222222222'),
-      ParticipantId.create('33333333-3333-4333-8333-333333333333'),
-      'Alex Athlete',
-      'Team',
-      612,
-      Array.from({ length: 6 }, () => 102),
+    const result = Result.create({
+      id: ResultId.create('11111111-1111-4111-8111-111111111111'),
+      eventId: EventId.create('22222222-2222-4222-8222-222222222222'),
+      participantId: ParticipantId.create('33333333-3333-4333-8333-333333333333'),
+      playerName: 'Alex Athlete',
+      affiliation: 'Team',
+      totalScore: 612,
+      seriesScores: Array.from({ length: 6 }, () => 102),
       shots,
-      1,
-      'confirmed',
-      BR60S.resultFormat,
-      '44444444-4444-4444-8444-444444444444',
-      'Athlete',
-      '55555555-5555-4555-8555-555555555555',
+      relayNumber: 1,
+      status: 'confirmed',
+      format: BR60S.resultFormat,
+      sourceCompetitionId: '44444444-4444-4444-8444-444444444444',
+      familyName: 'Athlete',
+      sourceLaneId: '55555555-5555-4555-8555-555555555555',
       rankingShots,
-    );
+    });
     const history: ScoringDecision[] = [];
     const resultRepository = {
       findByEventId: vi.fn(() => [result]),

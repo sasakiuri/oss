@@ -17,24 +17,22 @@ describe('FinalResultsReader', () => {
   it('projects Final decisions over variable series without silently changing source placement', async () => {
     const eventId = '11111111-1111-4111-8111-111111111111';
     const participantId = '22222222-2222-4222-8222-222222222222';
-    const result = FinalResult.reconstruct(
-      FinalResultId.create('33333333-3333-4333-8333-333333333333'),
-      EventId.create(eventId),
-      ParticipantId.create(participantId),
-      'Final Athlete',
-      'Team',
-      1,
-      Array.from({ length: 10 }, () => 10),
-      100,
-      Array.from({ length: 14 }, () => 10),
-      140,
-      240,
-      1,
-      undefined,
-      undefined,
-      'SO',
-      'finished',
-    );
+    const result = FinalResult.reconstruct({
+      id: FinalResultId.create('33333333-3333-4333-8333-333333333333'),
+      eventId: EventId.create(eventId),
+      participantId: ParticipantId.create(participantId),
+      playerName: 'Final Athlete',
+      affiliation: 'Team',
+      firingPointNumber: 1,
+      stage1Shots: Array.from({ length: 10 }, () => 10),
+      stage1Total: 100,
+      stage2Shots: Array.from({ length: 14 }, () => 10),
+      stage2Total: 140,
+      totalScore: 240,
+      finalRank: 1,
+      remarks: 'SO',
+      status: 'finished',
+    });
     const history = [
       ScoringDecision.create({
         eventId,
@@ -208,24 +206,22 @@ describe('FinalResultsReader', () => {
   it('supports an incomplete current Final series and non-scoring remarks without placement review', async () => {
     const eventId = '44444444-4444-4444-8444-444444444444';
     const participantId = '55555555-5555-4555-8555-555555555555';
-    const result = FinalResult.reconstruct(
-      FinalResultId.create('66666666-6666-4666-8666-666666666666'),
-      EventId.create(eventId),
-      ParticipantId.create(participantId),
-      'Partial Athlete',
-      'Team',
-      2,
-      [10, 10, 10, 10, 10, 10],
-      60,
-      [],
-      0,
-      60,
-      2,
-      undefined,
-      undefined,
-      '',
-      'in_progress',
-    );
+    const result = FinalResult.reconstruct({
+      id: FinalResultId.create('66666666-6666-4666-8666-666666666666'),
+      eventId: EventId.create(eventId),
+      participantId: ParticipantId.create(participantId),
+      playerName: 'Partial Athlete',
+      affiliation: 'Team',
+      firingPointNumber: 2,
+      stage1Shots: [10, 10, 10, 10, 10, 10],
+      stage1Total: 60,
+      stage2Shots: [],
+      stage2Total: 0,
+      totalScore: 60,
+      finalRank: 2,
+      remarks: '',
+      status: 'in_progress',
+    });
     const history = [
       ScoringDecision.create({
         eventId,

@@ -37,11 +37,6 @@ export const ErrorCatalog = {
   GENERAL: {
     UNKNOWN_ERROR: { code: 'UNKNOWN_ERROR', message: 'An unexpected error occurred' },
   },
-  PARSE: {
-    JSON_SYNTAX_ERROR: { code: 'PARSE_001', message: 'Invalid JSON syntax' },
-    SHOTS_ARRAY_EXPECTED: { code: 'PARSE_003', message: 'Shot data must be an array of numbers' },
-    INVALID_NUMBER: { code: 'PARSE_004', message: 'The data contains an invalid number' },
-  },
   DATA: {
     NOT_FOUND: { code: 'DATA_001', message: 'Data not found' },
     CORRUPTED: { code: 'DATA_002', message: 'Data is corrupted' },

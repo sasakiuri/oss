@@ -80,15 +80,12 @@ describe('PublishMqttResultsHandler', () => {
 
   beforeEach(() => {
     repository = {
-      save: vi.fn(),
       replaceByCompetitionId: vi.fn(),
       findById: vi.fn(),
       findByEventId: vi.fn(),
       findByEventIdAndRelay: vi.fn().mockReturnValue([]),
       findByCompetitionId: vi.fn().mockReturnValue([]),
       findByParticipantId: vi.fn(),
-      deleteById: vi.fn(),
-      deleteByEventId: vi.fn(),
       updateStatus: vi.fn(),
       recordSourceHold: vi.fn(),
       transaction: vi.fn((file) => file()),
@@ -868,21 +865,21 @@ describe('PublishMqttResultsHandler', () => {
 
 /** The stored result after RTS confirmation; confirmation changes only its status. */
 function confirmedCopy(result: Result): Result {
-  return Result.reconstruct(
-    result.id,
-    result.eventId,
-    result.participantId,
-    result.playerName,
-    result.affiliation,
-    result.totalScore,
-    [...result.seriesScores],
-    [...result.shots],
-    result.relayNumber,
-    result.confirmedAt,
-    'confirmed',
-    result.sourceCompetitionId,
-    result.familyName,
-    result.sourceLaneId,
-    result.rankingShots,
-  );
+  return Result.reconstruct({
+    id: result.id,
+    eventId: result.eventId,
+    participantId: result.participantId,
+    playerName: result.playerName,
+    affiliation: result.affiliation,
+    totalScore: result.totalScore,
+    seriesScores: [...result.seriesScores],
+    shots: [...result.shots],
+    relayNumber: result.relayNumber,
+    confirmedAt: result.confirmedAt,
+    status: 'confirmed',
+    sourceCompetitionId: result.sourceCompetitionId,
+    familyName: result.familyName,
+    sourceLaneId: result.sourceLaneId,
+    rankingShots: result.rankingShots,
+  });
 }

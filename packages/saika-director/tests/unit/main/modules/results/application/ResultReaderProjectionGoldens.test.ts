@@ -54,23 +54,23 @@ function qualification(index: number, shots: number[], relay = 1, series?: numbe
   const seriesScores =
     series ?? Array.from({ length: 6 }, (_, s) => shots.slice(s * 10, s * 10 + 10).reduce((sum, v) => sum + v, 0));
   const total = seriesScores.reduce((sum, value) => sum + value, 0);
-  return Result.reconstruct(
-    ResultId.create(uuid(2, index)),
-    EventId.create(EVENT_ID),
-    ParticipantId.create(uuid(1, index)),
-    `Athlete ${index}`,
-    `Club ${index}`,
-    Math.round(total * 10) / 10,
-    seriesScores.map((value) => Math.round(value * 10) / 10),
+  return Result.reconstruct({
+    id: ResultId.create(uuid(2, index)),
+    eventId: EventId.create(EVENT_ID),
+    participantId: ParticipantId.create(uuid(1, index)),
+    playerName: `Athlete ${index}`,
+    affiliation: `Club ${index}`,
+    totalScore: Math.round(total * 10) / 10,
+    seriesScores: seriesScores.map((value) => Math.round(value * 10) / 10),
     shots,
-    relay,
-    CONFIRMED_AT,
-    'confirmed',
-    'competition-1',
-    `Family ${index}`,
-    'lane-1',
-    evidence(shots, linked),
-  );
+    relayNumber: relay,
+    confirmedAt: CONFIRMED_AT,
+    status: 'confirmed',
+    sourceCompetitionId: 'competition-1',
+    familyName: `Family ${index}`,
+    sourceLaneId: 'lane-1',
+    rankingShots: evidence(shots, linked),
+  });
 }
 
 function decision(
@@ -260,24 +260,23 @@ describe('result reader projection goldens', () => {
       finalRank: number,
       status: FinalResultStatus = 'finished',
     ) =>
-      FinalResult.reconstruct(
-        FinalResultId.create(uuid(3, index)),
-        EventId.create(EVENT_ID),
-        ParticipantId.create(uuid(1, index)),
-        `Finalist ${index}`,
-        `Club ${index}`,
-        index,
-        stage1,
-        Math.round(stage1.reduce((sum, value) => sum + value, 0) * 10) / 10,
-        stage2,
-        Math.round(stage2.reduce((sum, value) => sum + value, 0) * 10) / 10,
-        Math.round([...stage1, ...stage2].reduce((sum, value) => sum + value, 0) * 10) / 10,
+      FinalResult.reconstruct({
+        id: FinalResultId.create(uuid(3, index)),
+        eventId: EventId.create(EVENT_ID),
+        participantId: ParticipantId.create(uuid(1, index)),
+        playerName: `Finalist ${index}`,
+        affiliation: `Club ${index}`,
+        firingPointNumber: index,
+        stage1Shots: stage1,
+        stage1Total: Math.round(stage1.reduce((sum, value) => sum + value, 0) * 10) / 10,
+        stage2Shots: stage2,
+        stage2Total: Math.round(stage2.reduce((sum, value) => sum + value, 0) * 10) / 10,
+        totalScore: Math.round([...stage1, ...stage2].reduce((sum, value) => sum + value, 0) * 10) / 10,
         finalRank,
-        finalRank > 2 ? 10 + finalRank : undefined,
-        undefined,
-        index === 1 ? 'Shoot-off won' : '',
+        eliminatedAtShot: finalRank > 2 ? 10 + finalRank : undefined,
+        remarks: index === 1 ? 'Shoot-off won' : '',
         status,
-      );
+      });
     const results = [
       final(1, Array<number>(10).fill(10.5), [10.6, 10.4], 1),
       final(2, Array<number>(10).fill(10.4), [10.6, 10.4], 2),

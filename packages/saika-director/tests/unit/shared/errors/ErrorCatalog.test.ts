@@ -11,7 +11,6 @@ describe('ErrorCatalog', () => {
     expect(categories).toContain('SHOT');
     expect(categories).toContain('IPC');
     expect(categories).toContain('GENERAL');
-    expect(categories).toContain('PARSE');
     expect(categories).toContain('DATA');
   });
 

@@ -145,50 +145,48 @@ function qualificationResult(): Result {
         .toFixed(1),
     ),
   );
-  return Result.reconstruct(
-    ResultId.create(RESULT_ID),
-    EventId.create(EVENT_ID),
-    ParticipantId.create(PARTICIPANT_A),
-    'Aiko Sato',
-    'Japan',
-    Number(seriesScores.reduce((sum, score) => sum + score, 0).toFixed(1)),
+  return Result.reconstruct({
+    id: ResultId.create(RESULT_ID),
+    eventId: EventId.create(EVENT_ID),
+    participantId: ParticipantId.create(PARTICIPANT_A),
+    playerName: 'Aiko Sato',
+    affiliation: 'Japan',
+    totalScore: Number(seriesScores.reduce((sum, score) => sum + score, 0).toFixed(1)),
     seriesScores,
     shots,
-    1,
-    CONFIRMED_AT,
-    'confirmed',
-    COMPETITION_ID,
-    'Sato',
-    LANE_ID,
-    shots.map((score, index) => ({
+    relayNumber: 1,
+    confirmedAt: CONFIRMED_AT,
+    status: 'confirmed',
+    sourceCompetitionId: COMPETITION_ID,
+    familyName: 'Sato',
+    sourceLaneId: LANE_ID,
+    rankingShots: shots.map((score, index) => ({
       shotId: `shot-${index}`,
       ringScore: Math.floor(score),
       decimalScore: score,
       innerTen: index % 2 === 0,
       seriesIndex: Math.floor(index / 10),
     })),
-  );
+  });
 }
 
 function finalResult(): FinalResult {
-  return FinalResult.reconstruct(
-    FinalResultId.create(RESULT_ID),
-    EventId.create(EVENT_ID),
-    ParticipantId.create(PARTICIPANT_A),
-    'Aiko Sato',
-    'Japan',
-    3,
-    Array.from({ length: 10 }, (_, index) => (index % 2 === 0 ? 10.4 : 9.9)),
-    101.5,
-    Array.from({ length: 14 }, (_, index) => (index % 2 === 0 ? 10.1 : 10.6)),
-    149.1,
-    250.6,
-    1,
-    undefined,
-    undefined,
-    'Final record',
-    'finished',
-  );
+  return FinalResult.reconstruct({
+    id: FinalResultId.create(RESULT_ID),
+    eventId: EventId.create(EVENT_ID),
+    participantId: ParticipantId.create(PARTICIPANT_A),
+    playerName: 'Aiko Sato',
+    affiliation: 'Japan',
+    firingPointNumber: 3,
+    stage1Shots: Array.from({ length: 10 }, (_, index) => (index % 2 === 0 ? 10.4 : 9.9)),
+    stage1Total: 101.5,
+    stage2Shots: Array.from({ length: 14 }, (_, index) => (index % 2 === 0 ? 10.1 : 10.6)),
+    stage2Total: 149.1,
+    totalScore: 250.6,
+    finalRank: 1,
+    remarks: 'Final record',
+    status: 'finished',
+  });
 }
 
 function emptyDecisions(): IScoringDecisionRepository {

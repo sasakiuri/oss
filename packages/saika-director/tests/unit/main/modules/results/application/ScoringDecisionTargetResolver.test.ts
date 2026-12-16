@@ -13,24 +13,22 @@ describe('ScoringDecisionTargetResolver', () => {
   it('resolves a Final result into a stable target with its available variable-series layout', async () => {
     const eventId = '11111111-1111-4111-8111-111111111111';
     const participantId = '22222222-2222-4222-8222-222222222222';
-    const result = FinalResult.reconstruct(
-      FinalResultId.create('33333333-3333-4333-8333-333333333333'),
-      EventId.create(eventId),
-      ParticipantId.create(participantId),
-      'Athlete',
-      'Team',
-      1,
-      Array.from({ length: 10 }, () => 10),
-      100,
-      [10],
-      10,
-      110,
-      1,
-      undefined,
-      undefined,
-      '',
-      'in_progress',
-    );
+    const result = FinalResult.reconstruct({
+      id: FinalResultId.create('33333333-3333-4333-8333-333333333333'),
+      eventId: EventId.create(eventId),
+      participantId: ParticipantId.create(participantId),
+      playerName: 'Athlete',
+      affiliation: 'Team',
+      firingPointNumber: 1,
+      stage1Shots: Array.from({ length: 10 }, () => 10),
+      stage1Total: 100,
+      stage2Shots: [10],
+      stage2Total: 10,
+      totalScore: 110,
+      finalRank: 1,
+      remarks: '',
+      status: 'in_progress',
+    });
     const qualificationResults = { findById: vi.fn() } as unknown as IResultRepository;
     const finalResults = { findById: vi.fn(() => result) } as unknown as IFinalResultRepository;
     const target = await new ScoringDecisionTargetResolver(

@@ -30,20 +30,20 @@ function row(shotCount: number, seriesCount: number): Result {
       10 * Math.max(0, shotCount - index * Math.ceil(shotCount / seriesCount)),
     ),
   );
-  return Result.reconstruct(
-    ResultId.create(RESULT_ID),
-    EventId.create(EVENT_ID),
-    ParticipantId.create(PARTICIPANT_ID),
-    'Athlete',
-    'Team',
-    shotCount * 10,
-    series,
+  return Result.reconstruct({
+    id: ResultId.create(RESULT_ID),
+    eventId: EventId.create(EVENT_ID),
+    participantId: ParticipantId.create(PARTICIPANT_ID),
+    playerName: 'Athlete',
+    affiliation: 'Team',
+    totalScore: shotCount * 10,
+    seriesScores: series,
     shots,
-    1,
-    new Date('2026-09-01T00:00:00.000Z'),
-    'confirmed',
-    'competition-1',
-  );
+    relayNumber: 1,
+    confirmedAt: new Date('2026-09-01T00:00:00.000Z'),
+    status: 'confirmed',
+    sourceCompetitionId: 'competition-1',
+  });
 }
 
 function resolveTarget(result: Result) {

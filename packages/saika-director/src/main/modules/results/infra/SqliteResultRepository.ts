@@ -5,6 +5,9 @@ import { ResultId } from '../domain/ResultId';
 import { SqliteResultCompetitionScope } from './SqliteResultCompetitionScope';
 import { EventId, ParticipantId } from '@/main/modules/championship';
 import type { RankingShotEvidence } from '@/shared/competitionTypes';
+import { Logger } from '@/shared/logging';
+
+const logger = Logger.create('SqliteResultRepository');
 
 interface ResultRow {
   id: string;
@@ -218,16 +221,6 @@ export class SqliteResultRepository implements IResultRepository {
     return this.toEntity(row);
   }
 
-  deleteById(id: string): void {
-    const stmt = this.db.prepare('DELETE FROM results WHERE id = ?');
-    stmt.run(id);
-  }
-
-  deleteByEventId(eventId: string): void {
-    const stmt = this.db.prepare('DELETE FROM results WHERE event_id = ?');
-    stmt.run(eventId);
-  }
-
   findByEventIdAndRelay(eventId: string, relayNumber: number): Result[] {
     const stmt = this.db.prepare(
       'SELECT * FROM results WHERE event_id = ? AND relay_number = ? ORDER BY total_score DESC',
@@ -255,43 +248,52 @@ export class SqliteResultRepository implements IResultRepository {
   }
 
   private toEntity(row: ResultRow): Result {
-    if (row.series_scores_json !== null) {
-      return Result.reconstruct(
-        ResultId.create(row.id),
-        EventId.create(row.event_id),
-        ParticipantId.create(row.participant_id),
-        row.player_name,
-        row.affiliation,
-        row.total_score,
-        parseScoreArray(row.series_scores_json, row.id, 'series'),
-        parseScoreArray(row.shots_detail, row.id, 'shots'),
-        row.relay_number,
-        new Date(row.confirmed_at),
-        row.status,
-        row.source_competition_id,
-        row.family_name ?? row.player_name,
-        row.source_lane_id,
-        parseRankingShots(row.ranking_shots_detail),
-      );
-    }
-    return Result.reconstructFromJson(
-      ResultId.create(row.id),
-      EventId.create(row.event_id),
-      ParticipantId.create(row.participant_id),
-      row.player_name,
-      row.affiliation,
-      row.total_score,
-      [row.series1, row.series2, row.series3, row.series4, row.series5, row.series6],
-      row.shots_detail,
-      row.relay_number,
-      new Date(row.confirmed_at),
-      row.status,
-      row.source_competition_id,
-      row.family_name ?? row.player_name,
-      row.source_lane_id,
-      parseRankingShots(row.ranking_shots_detail),
-    );
+    const extended = row.series_scores_json !== null;
+    return Result.reconstruct({
+      id: ResultId.create(row.id),
+      eventId: EventId.create(row.event_id),
+      participantId: ParticipantId.create(row.participant_id),
+      playerName: row.player_name,
+      affiliation: row.affiliation,
+      totalScore: row.total_score,
+      seriesScores: extended
+        ? parseScoreArray(row.series_scores_json!, row.id, 'series')
+        : [row.series1, row.series2, row.series3, row.series4, row.series5, row.series6],
+      shots: extended ? parseScoreArray(row.shots_detail, row.id, 'shots') : legacyShots(row.shots_detail, row.id),
+      relayNumber: row.relay_number,
+      confirmedAt: new Date(row.confirmed_at),
+      status: row.status,
+      sourceCompetitionId: row.source_competition_id,
+      familyName: row.family_name ?? row.player_name,
+      sourceLaneId: row.source_lane_id,
+      rankingShots: parseRankingShots(row.ranking_shots_detail),
+    });
   }
+}
+
+/**
+ * The shots of a six-column row, padded to the 60 shots such a row always held. Unreadable shot data reads as no
+ * shots, as it always has, and is logged.
+ */
+function legacyShots(json: string, resultId: string): number[] {
+  let value: unknown;
+  try {
+    value = JSON.parse(json);
+  } catch (error) {
+    logger.error('Failed to parse shots JSON', {
+      resultId,
+      shotsJson: json,
+      originalError: error instanceof Error ? error.message : String(error),
+    });
+    return [];
+  }
+  if (!Array.isArray(value) || !value.every((shot): shot is number => typeof shot === 'number')) {
+    logger.warn('Invalid shots JSON format: expected an array of numbers', { resultId, shotsJson: json });
+    return [];
+  }
+  const shots = [...value];
+  while (shots.length < 60) shots.push(0);
+  return shots;
 }
 
 function parseScoreArray(json: string, resultId: string, field: string): number[] {
