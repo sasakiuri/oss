@@ -184,6 +184,23 @@ describe('SqliteResultRepository', () => {
     expect(repository.findById(original.id.value)!.shots).toEqual(original.shots);
   });
 
+  it.each([
+    ['short legacy shots padded to sixty', '[10.5,10.2,9.8]', [10.5, 10.2, 9.8, ...Array<number>(57).fill(0)]],
+    ['legacy shots of invalid JSON as none', '[10.5,', []],
+    ['legacy shots that are not an array as none', '{"shots":[10.5]}', []],
+    ['legacy shots with a non-number as none', '[10.5,"x",9.8]', []],
+  ])('reads %s', (_case, shotsDetail, shots) => {
+    const repository = new SqliteResultRepository(database!);
+    const original = createResult(FIRST_PARTICIPANT_ID, 10, FIRST_COMPETITION_ID);
+    repository.save(original);
+    database!
+      .prepare('UPDATE results SET series_scores_json = NULL, shots_detail = ? WHERE id = ?')
+      .run(shotsDetail, original.id.value);
+    const restored = repository.findById(original.id.value)!;
+    expect(restored.shots).toEqual(shots);
+    expect(restored.shots).toEqual(shots);
+  });
+
   it('rejects corrupt extended series rather than silently falling back to six columns', () => {
     const repository = new SqliteResultRepository(database!);
     const original = createResult(FIRST_PARTICIPANT_ID, 10, FIRST_COMPETITION_ID);
