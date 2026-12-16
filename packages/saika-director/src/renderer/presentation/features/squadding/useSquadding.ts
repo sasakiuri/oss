@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
+import { useScopedQuery } from '@/renderer/presentation/hooks/useScopedQuery';
 import { useConfirmDialogStore } from '@/renderer/presentation/stores/ui/confirmDialog.store';
 import { squaddingService } from '@/renderer/services';
-import { errorMessage, unwrap, unwrapData } from '@/renderer/services/serviceError';
+import { unwrap, unwrapData } from '@/renderer/services/serviceError';
 import type { SquaddingDrawDto } from '@/shared/ipc/contracts';
 
 interface SquaddingScope {
@@ -23,31 +24,24 @@ interface SquaddingDraft {
   statement: string;
 }
 
+const noDraws: readonly SquaddingDrawDto[] = [];
+
 /**
  * Owns the computer draws of one event: the stored draws, read when the event changes, on `load` and after each
  * command, the selected draw, which a command selects, and the draw, approve, apply and void commands. Applying asks
  * for confirmation first and calls `onApplied` once the draw was applied.
  */
 export function useSquadding({ eventId, competitionTypeId, relayCount, firingPointCount, onApplied }: SquaddingScope) {
-  const [draws, setDraws] = useState<SquaddingDrawDto[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const { busy, error, setError, run: perform } = useAsyncAction();
+  const query = useScopedQuery<SquaddingDrawDto[]>(eventId, {
+    fetch: async () => unwrap(await squaddingService.list({ eventId })),
+    setError,
+    onData: (listed) => setSelectedId((current) => current ?? listed[0]?.id ?? null),
+  });
+  const draws = query.data ?? noDraws;
   const selected = draws.find((draw) => draw.id === selectedId) ?? draws[0] ?? null;
-
-  const load = useCallback(async () => {
-    setError(null);
-    try {
-      const listed = unwrap(await squaddingService.list({ eventId }));
-      setDraws(listed);
-      setSelectedId((current) => current ?? listed[0]?.id ?? null);
-    } catch (caught) {
-      setError(errorMessage(caught));
-    }
-  }, [eventId]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const load = query.reload;
 
   const run = (operation: () => ReturnType<typeof squaddingService.createDraw>) =>
     perform(async () => {

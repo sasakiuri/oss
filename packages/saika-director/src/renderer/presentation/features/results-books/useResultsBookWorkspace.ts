@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import { useEvent } from '@/renderer/presentation/hooks/useEvent';
 import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
+import { useScopedQuery } from '@/renderer/presentation/hooks/useScopedQuery';
 import { operatorAccessService, resultsBooksService } from '@/renderer/services';
 import { errorMessage, unwrap } from '@/renderer/services/serviceError';
 import type { ResultsBookExportAttempt, ResultsBookWorkspaceDto } from '@/shared/ipc/contracts';
@@ -47,39 +48,56 @@ export interface ResultsBookCommands {
 }
 
 type WorkspaceResponse = Awaited<ReturnType<typeof resultsBooksService.appointOfficial>>;
+type SigningAccount = { id: string; name: string };
 
-/** Owns the Results Book workspace of one championship, the signing accounts and every Results Book command. */
+/** One read of the workspace and the signing accounts: what each answered, and the failure to show. */
+interface ResultsBookRead {
+  readonly workspace: ResultsBookWorkspaceDto | null;
+  readonly signingAccounts: SigningAccount[] | null;
+  readonly failure: string | null;
+}
+
+/** Reads the workspace and the signing accounts together; a failed workspace read leaves no workspace. */
+async function readResultsBook(championshipId: string): Promise<ResultsBookRead> {
+  try {
+    const [response, accounts] = await Promise.all([
+      resultsBooksService.getWorkspace({ championshipId }),
+      operatorAccessService.getSigningAccounts(),
+    ]);
+    return {
+      workspace: response.success ? response.data : null,
+      signingAccounts: accounts.success ? accounts.data : null,
+      // When both fail, the signing accounts' failure is the one shown.
+      failure: !accounts.success ? accounts.error.message : !response.success ? response.error.message : null,
+    };
+  } catch (caught) {
+    return { workspace: null, signingAccounts: null, failure: errorMessage(caught) };
+  }
+}
+
+/**
+ * Owns the Results Book workspace of one championship, the signing accounts and every Results Book command. A read
+ * clears the error when it starts; a failed read leaves no workspace and keeps the signing accounts read last.
+ */
 export function useResultsBookWorkspace(championshipId: string) {
-  const [workspace, setWorkspace] = useState<ResultsBookWorkspaceDto | null>(null);
-  const [signingAccounts, setSigningAccounts] = useState<{ id: string; name: string }[]>([]);
+  const [signingAccounts, setSigningAccounts] = useState<SigningAccount[]>([]);
   const { busy, error, setError, run } = useAsyncAction();
-
-  const load = useCallback(async () => {
-    setError(null);
-    try {
-      const [response, accounts] = await Promise.all([
-        resultsBooksService.getWorkspace({ championshipId }),
-        operatorAccessService.getSigningAccounts(),
-      ]);
-      if (!response.success) {
-        setWorkspace(null);
-        setError(response.error.message);
-      } else setWorkspace(response.data);
-      if (accounts.success) setSigningAccounts(accounts.data);
-      else setError(accounts.error.message);
-    } catch (caught) {
-      setWorkspace(null);
-      setError(errorMessage(caught));
-    }
-  }, [championshipId, setError]);
+  const query = useScopedQuery(championshipId, {
+    fetch: () => readResultsBook(championshipId),
+    setError,
+    onData: (read) => {
+      if (read.signingAccounts) setSigningAccounts(read.signingAccounts);
+      if (read.failure !== null) setError(read.failure);
+    },
+  });
+  const workspace = query.data?.workspace ?? null;
+  const load = query.reload;
+  const setWorkspace = (saved: ResultsBookWorkspaceDto) =>
+    query.setNewest({ workspace: saved, signingAccounts: null, failure: null });
 
   useEvent('resultsBookPublicationChanged', (event) => {
     if (event.championshipId === championshipId) void load();
   });
-
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   const mutate = (request: () => Promise<WorkspaceResponse>, onSaved?: () => void) =>
     run(async () => {

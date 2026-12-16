@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import { useAsyncAction } from '@/renderer/presentation/hooks/useAsyncAction';
+import { useScopedQuery } from '@/renderer/presentation/hooks/useScopedQuery';
 import { scoreCorrectionsService } from '@/renderer/services';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
+import { unwrap } from '@/renderer/services/serviceError';
 import type {
   ResultScope,
   ScoreCorrectionPreviewDto,
@@ -24,16 +25,19 @@ interface CorrectionDraft {
  * commands. `onChanged` runs after a correction was applied or withdrawn and read again.
  */
 export function useScoreCorrections(resultId: string, resultScope: ResultScope, onChanged: () => void) {
-  const [workspace, setWorkspace] = useState<ScoreCorrectionWorkspaceDto | null>(null);
   const [preview, setPreview] = useState<ScoreCorrectionPreviewDto | null>(null);
   const [confirmed, setConfirmed] = useState(false);
   const { busy, error, setError, run: perform } = useAsyncAction();
-  const load = useCallback(async () => {
-    setWorkspace(unwrap(await scoreCorrectionsService.workspace({ resultId, resultScope })));
-  }, [resultId, resultScope]);
-  useEffect(() => {
-    void load().catch((caught: unknown) => setError(errorMessage(caught, 'Unable to load corrections')));
-  }, [load]);
+  const read = async (): Promise<ScoreCorrectionWorkspaceDto> =>
+    unwrap(await scoreCorrectionsService.workspace({ resultId, resultScope }));
+  const query = useScopedQuery(`${resultId}:${resultScope}`, {
+    fetch: read,
+    setError,
+    failure: 'Unable to load corrections',
+  });
+  const workspace = query.data;
+  /** Reads the workspace again as part of a command, whose failure it becomes. */
+  const load = async () => query.setNewest(await read());
   const run = (action: () => Promise<void>) => perform(action, 'Correction failed');
 
   /** Forgets the previewed correction and its confirmation, such as after the draft changed. */
