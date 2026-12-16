@@ -1,6 +1,6 @@
 import { BookOpen, RefreshCw } from 'lucide-react';
 
-import { useOperatorSessionStore } from '@/renderer/presentation/stores/system/operatorSession.store';
+import { useOperatorGeneration } from '@/renderer/presentation/hooks/useOperatorChange';
 
 import { Button } from '../shared/common/Button';
 import { sectionClass } from '../shared/common/formClasses';
@@ -14,7 +14,7 @@ import { useResultsBookWorkspace } from './useResultsBookWorkspace';
 
 /** A new operator gets a new workspace: the previous operator's drafts are discarded. */
 export function ResultsBookPanel({ championshipId }: { championshipId: string }) {
-  const operatorGeneration = useOperatorSessionStore((state) => state.actorGeneration);
+  const operatorGeneration = useOperatorGeneration();
   return <ResultsBookWorkspace key={`${championshipId}:${operatorGeneration}`} championshipId={championshipId} />;
 }
 
