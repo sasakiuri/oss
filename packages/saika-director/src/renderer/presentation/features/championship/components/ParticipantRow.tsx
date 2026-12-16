@@ -1,5 +1,6 @@
 import { GripVertical, Trash2 } from 'lucide-react';
 import { useIMEInput } from '@/renderer/presentation/hooks/useIMEInput';
+import { PARTICIPANT_ENTRY_STATUSES, type PARTICIPANT_GENDERS } from '@/shared/ipc/contracts/championship.contract';
 
 interface ParticipantRow {
   id?: string;
@@ -10,8 +11,8 @@ interface ParticipantRow {
   startNumber: string;
   issfId: string;
   nationCode: string;
-  gender: 'M' | 'F' | 'X' | 'UNSPECIFIED';
-  entryStatus: 'COMPETING' | 'RPO' | 'MQS' | 'OOC' | 'DNS' | 'DNF' | 'DSQ' | 'DQB';
+  gender: (typeof PARTICIPANT_GENDERS)[number];
+  entryStatus: (typeof PARTICIPANT_ENTRY_STATUSES)[number];
   teamId: string;
   teamName: string;
 }
@@ -119,7 +120,7 @@ export function ParticipantRow({
           onChange={(event) => onUpdate(index, 'entryStatus', event.target.value)}
           className={compactClass}
         >
-          {['COMPETING', 'RPO', 'MQS', 'OOC', 'DNS', 'DNF', 'DSQ', 'DQB'].map((status) => (
+          {PARTICIPANT_ENTRY_STATUSES.map((status) => (
             <option key={status} value={status}>
               {status}
             </option>

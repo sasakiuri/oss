@@ -4,6 +4,7 @@ import { Button } from '../../shared/common/Button';
 import { ParticipantRow as ParticipantRowComponent } from './ParticipantRow';
 import { teamEntryIssues } from '@/shared/teamEntryIssues';
 import type { ParticipantDto } from '@/shared/ipc/contracts';
+import { PARTICIPANT_ENTRY_STATUSES } from '@/shared/ipc/contracts/championship.contract';
 
 type ParticipantGender = Exclude<ParticipantDto['gender'], undefined>;
 type ParticipantEntryStatus = Exclude<ParticipantDto['entryStatus'], undefined>;
@@ -366,7 +367,5 @@ function parseGender(value: string | undefined): ParticipantGender {
 
 function parseEntryStatus(value: string | undefined): ParticipantEntryStatus {
   const normalized = value?.trim().toUpperCase();
-  return ['COMPETING', 'RPO', 'MQS', 'OOC', 'DNS', 'DNF', 'DSQ', 'DQB'].includes(normalized ?? '')
-    ? (normalized as ParticipantEntryStatus)
-    : 'COMPETING';
+  return PARTICIPANT_ENTRY_STATUSES.find((status) => status === normalized) ?? 'COMPETING';
 }
