@@ -4,8 +4,6 @@ import { app } from 'electron';
 
 import type { ModuleDefinition } from '@/main/composition/ModuleDefinition';
 import { currentLaneSafetyState } from '@/main/modules/safety-stop';
-import { getLogger } from '@/main/shared-infra/logging/createLogger';
-import { errorMessage } from '@/shared/errors/errorMessage';
 import { mqttContract } from '@/shared/ipc/contracts';
 
 import { BroadcastCommandHandler } from './application/commands/BroadcastCommandHandler';
@@ -37,6 +35,7 @@ import { RpcRequestHandler } from './application/RpcRequestHandler';
 import { ShotObservationEvidencePublisher } from './application/ShotObservationEvidencePublisher';
 import { TimedTargetStatePublisher } from './application/TimedTargetStatePublisher';
 import { commandAuthorizationPolicyFromEnvironment } from './domain/CommandAuthorizationPolicy';
+import { laneSignalIpcHandlers } from './infra/LaneSignalIpcHandlers';
 import { MqttClientService } from './infra/MqttClientService';
 
 type MqttDeps =
@@ -376,74 +375,70 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
 
       getSafetyState: async () => currentLaneSafetyState(safetyStopControl),
 
-      getRangeOfficerRequest: async () =>
-        toRangeOfficerRequestPayload(getLaneId(), rangeOfficerRequestService.getState()),
+      ...laneSignalIpcHandlers(
+        {
+          procedures: {
+            get: 'getRangeOfficerRequest',
+            declare: 'requestRangeOfficer',
+            clear: 'clearRangeOfficerRequest',
+          },
+          service: rangeOfficerRequestService,
+          declaration: (input) => input,
+          publisher: rangeOfficerRequestPublisher,
+          payload: toRangeOfficerRequestPayload,
+          retainedLocally: {
+            declared: '[MQTT Module] Range Officer request retained locally for retry',
+            cleared: '[MQTT Module] Cleared Range Officer request retained locally for retry',
+          },
+        },
+        getLaneId,
+      ),
 
-      requestRangeOfficer: async (input) => {
-        const state = rangeOfficerRequestService.declare(input);
-        await publishRetainedOrWarn(
-          rangeOfficerRequestPublisher,
-          '[MQTT Module] Range Officer request retained locally for retry',
-        );
-        return toRangeOfficerRequestPayload(getLaneId(), state);
-      },
+      ...laneSignalIpcHandlers(
+        {
+          procedures: {
+            get: 'getQualificationMalfunctionSignal',
+            declare: 'declareQualificationMalfunction',
+            clear: 'clearQualificationMalfunctionSignal',
+          },
+          service: qualificationMalfunctionSignalService,
+          declaration: async (input) => ({
+            context: await qualificationMalfunctionContextSource.capture(),
+            message: input.message,
+          }),
+          publisher: qualificationMalfunctionSignalPublisher,
+          payload: toQualificationMalfunctionSignalPayload,
+          retainedLocally: {
+            declared: '[MQTT Module] Qualification malfunction signal retained locally for retry',
+            cleared: '[MQTT Module] Cleared qualification malfunction signal retained locally for retry',
+          },
+        },
+        getLaneId,
+      ),
 
-      clearRangeOfficerRequest: async (input) => {
-        const state = rangeOfficerRequestService.clear({ ...input, clearedBy: 'Lane user' });
-        await publishRetainedOrWarn(
-          rangeOfficerRequestPublisher,
-          '[MQTT Module] Cleared Range Officer request retained locally for retry',
-        );
-        return toRangeOfficerRequestPayload(getLaneId(), state);
-      },
-
-      getQualificationMalfunctionSignal: async () =>
-        toQualificationMalfunctionSignalPayload(getLaneId(), qualificationMalfunctionSignalService.getState()),
-
-      declareQualificationMalfunction: async (input) => {
-        const context = await qualificationMalfunctionContextSource.capture();
-        const state = qualificationMalfunctionSignalService.declare({ context, message: input.message });
-        await publishRetainedOrWarn(
-          qualificationMalfunctionSignalPublisher,
-          '[MQTT Module] Qualification malfunction signal retained locally for retry',
-        );
-        return toQualificationMalfunctionSignalPayload(getLaneId(), state);
-      },
-
-      clearQualificationMalfunctionSignal: async (input) => {
-        const state = qualificationMalfunctionSignalService.clear({ ...input, clearedBy: 'Lane user' });
-        await publishRetainedOrWarn(
-          qualificationMalfunctionSignalPublisher,
-          '[MQTT Module] Cleared qualification malfunction signal retained locally for retry',
-        );
-        return toQualificationMalfunctionSignalPayload(getLaneId(), state);
-      },
-
-      getEstComplaintSignal: async () => toEstComplaintSignalPayload(getLaneId(), estComplaintSignalService.getState()),
+      ...laneSignalIpcHandlers(
+        {
+          procedures: {
+            get: 'getEstComplaintSignal',
+            declare: 'declareEstComplaint',
+            clear: 'clearEstComplaintSignal',
+          },
+          service: estComplaintSignalService,
+          declaration: async (input) => ({
+            issue: input.issue,
+            context: await estComplaintContextSource.capture(),
+            message: input.message,
+          }),
+          publisher: estComplaintSignalPublisher,
+          payload: toEstComplaintSignalPayload,
+          retainedLocally: {
+            declared: '[MQTT Module] EST complaint signal retained locally for retry',
+            cleared: '[MQTT Module] Cleared EST complaint signal retained locally for retry',
+          },
+        },
+        getLaneId,
+      ),
       getEstComplaintContext: () => estComplaintContextSource.capture(),
-
-      declareEstComplaint: async (input) => {
-        const context = await estComplaintContextSource.capture();
-        const state = estComplaintSignalService.declare({
-          issue: input.issue,
-          context,
-          message: input.message,
-        });
-        await publishRetainedOrWarn(
-          estComplaintSignalPublisher,
-          '[MQTT Module] EST complaint signal retained locally for retry',
-        );
-        return toEstComplaintSignalPayload(getLaneId(), state);
-      },
-
-      clearEstComplaintSignal: async (input) => {
-        const state = estComplaintSignalService.clear({ ...input, clearedBy: 'Lane user' });
-        await publishRetainedOrWarn(
-          estComplaintSignalPublisher,
-          '[MQTT Module] Cleared EST complaint signal retained locally for retry',
-        );
-        return toEstComplaintSignalPayload(getLaneId(), state);
-      },
 
       saveMqttSettings: async (input) => {
         settingsStore.saveMqttSettings(input);
@@ -457,10 +452,3 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
     ipcRouter.register(mqttContract, handlers);
   },
 };
-
-/** Keeps a Lane-owned signal locally when its retained publication fails; the reconnect republish retries it. */
-function publishRetainedOrWarn(publisher: { publishCurrentState(): Promise<void> }, message: string): Promise<void> {
-  return publisher.publishCurrentState().catch((error: unknown) => {
-    getLogger().warn(message, 'mqtt', { error: errorMessage(error) });
-  });
-}
