@@ -27,6 +27,7 @@ import {
   type IQualificationRecoveryAdjudicationControl,
   type IQualificationRecoveryControl,
   type IQualificationRecoverySettlementControl,
+  type QualificationRecoveryRunRecord,
 } from '@/main/modules/qualification-recovery';
 import { SqliteQualificationRecoveryShotOutbox } from '@/main/modules/qualification-recovery/infra/SqliteQualificationRecoveryShotOutbox';
 import { RangeOfficerRequestService } from '@/main/modules/range-officer-request';
@@ -42,7 +43,7 @@ import { Score } from '@/main/modules/session/domain/Score';
 import { Shot } from '@/main/modules/session/domain/Shot';
 import type { IAppSettingsStore } from '@/main/modules/settings/application/IAppSettingsStore';
 import { SqliteShotObservationEvidenceOutbox } from '@/main/modules/shot-observation/infra/SqliteShotObservationEvidenceOutbox';
-import { type ITimedTargetControl } from '@/main/modules/timed-target';
+import { type ITimedTargetControl, type TimedTargetState } from '@/main/modules/timed-target';
 import { SqliteTimedTargetSequenceRepository } from '@/main/modules/timed-target/infra/SqliteTimedTargetSequenceRepository';
 import { TimingProfileService } from '@/main/modules/timing-profiles';
 import { StoredTimingProfiles } from '@/main/modules/timing-profiles/infra/StoredTimingProfiles';
@@ -823,5 +824,384 @@ describe('mqtt.module', () => {
     );
     expect(mockMqttClient.end).toHaveBeenCalledWith(false, {}, expect.any(Function));
     await expect(handlers.getMqttStatus()).resolves.toMatchObject({ status: 'disconnected' });
+  });
+
+  it('publishes every retained Lane topic in a fixed order on connect', async () => {
+    joinActiveCompetition();
+    const shot = Shot.create({
+      impactPoint: new ImpactPoint(1, -1),
+      score: new Score(101),
+      mode: Mode.sighting(),
+      timestamp: new Date('2026-09-03T01:00:00.000Z'),
+      shotNumber: 1,
+      seriesNumber: 1,
+      innerTen: false,
+      competitionContext: { competitionId: COMPETITION_ID, stageIndex: 0, seriesIndex: 0 },
+    });
+    vi.mocked(sessionRepository.findById).mockResolvedValue({ id: 'session-1', allShots: [shot] } as never);
+    storage.set('mqtt.assignment', {
+      competitionId: COMPETITION_ID,
+      athlete: { id: 'athlete-12', name: 'Test Athlete', startNumber: 12 },
+      assignedAt: '2026-09-03T00:00:00.000Z',
+    });
+    vi.mocked(timedTargetControl.getState).mockReturnValue(timedTargetState());
+    vi.mocked(qualificationRecoveryControl.getLatest).mockReturnValue(qualificationRecoveryRun());
+    const timeline = recordTimeline();
+    const handlers = registerConnection();
+    await handlers.connectMqtt({ brokerUrl: 'mqtt://localhost:1883' });
+
+    const competitionLane = `saika/competition/${COMPETITION_ID}/lane/${STORAGE_LANE_ID}`;
+    expect(timeline).toEqual([
+      'connected',
+      ...laneRetainedStates,
+      `publish ${competitionLane}/timed-target/state retained`,
+      `publish ${competitionLane}/qualification-recovery/state retained`,
+      `subscribe saika/lane/${SETTINGS_LANE_ID}/command/+`,
+      ...laneRetainedStates,
+      `publish ${competitionLane}/timed-target/state retained`,
+      `publish ${competitionLane}/qualification-recovery/state retained`,
+      `publish ${competitionLane}/state retained`,
+      `publish ${competitionLane}/score retained`,
+      `publish saika/competition/${COMPETITION_ID}/lane/${SETTINGS_LANE_ID}/assignment retained`,
+      `publish ${competitionLane}/shot`,
+      `publish ${competitionLane}/state retained`,
+      'event MqttConnected',
+    ]);
+    expect(timedTargetControl.getState).toHaveBeenNthCalledWith(1, undefined);
+    expect(timedTargetControl.getState).toHaveBeenNthCalledWith(2, COMPETITION_ID);
+    expect(qualificationRecoveryControl.getLatest).toHaveBeenNthCalledWith(1, undefined);
+    expect(qualificationRecoveryControl.getLatest).toHaveBeenNthCalledWith(2, COMPETITION_ID);
+    await handlers.disconnectMqtt();
+  });
+
+  function timedTargetState(): TimedTargetState {
+    return {
+      sequenceId: '33333333-3333-4333-8333-333333333333',
+      competitionId: COMPETITION_ID,
+      programId: 'P25_MATCH_RAPID_3_7',
+      programLabel: 'Rapid-fire competition series',
+      purpose: 'MATCH',
+      stageIndex: 2,
+      seriesIndex: 0,
+      targetProfileId: 'ISSF_PISTOL_25M_RAPID_FIRE_2026',
+      ruleReference: '6.4.12(c), 6.4.13, 8.7.6.4(i)',
+      phase: 'CANCELLED',
+      signal: 'RED',
+      shotWindowOpen: false,
+      exposureIndex: 0,
+      exposureCount: 5,
+      acceptedShotsInExposure: 0,
+      loadAt: new Date('2026-09-03T00:00:00.000Z'),
+      attentionAt: new Date('2026-09-03T00:01:00.000Z'),
+      completesAt: new Date('2026-09-03T00:01:50.700Z'),
+      nextLoadAllowedAt: new Date('2026-09-03T00:02:50.700Z'),
+      nextTransitionAt: null,
+      terminalReason: 'Cancelled by Director',
+    };
+  }
+
+  function qualificationRecoveryRun(): QualificationRecoveryRunRecord {
+    const runId = '33333333-3333-4333-8333-333333333333';
+    return {
+      runId,
+      sequenceId: runId,
+      decisionId: '44444444-4444-4444-8444-444444444444',
+      interruptionId: '55555555-5555-4555-8555-555555555555',
+      competitionId: COMPETITION_ID,
+      stageIndex: 1,
+      seriesIndex: 0,
+      expectedMatchProgramId: 'P25_MATCH_PRECISION_240',
+      executionProgramId: 'P25_MATCH_PRECISION_240',
+      expectedSeriesShotLimit: 5,
+      expectedRecordedShots: 3,
+      authorization: {
+        phase: 'SERIES_RECOVERY',
+        seriesRecovery: {
+          treatment: 'COMPLETE_REMAINING_SHOTS',
+          shotsToFire: 2,
+          execution: { mode: 'SECONDS_PER_SHOT', secondsPerShot: 48, totalSeconds: 96 },
+        },
+      },
+      targetProfileId: 'ISSF_PISTOL_25M_PRECISION_2026',
+      loadAt: new Date('2026-09-03T01:00:00.000Z'),
+      officialName: 'Jury Member',
+      decisionRuleReference: '8.8.1(c-d)',
+      decidedAt: new Date('2026-09-03T00:59:00.000Z'),
+      startedAt: new Date('2026-09-03T00:59:30.000Z'),
+      status: 'RUNNING',
+      terminalReason: null,
+      terminalAt: null,
+      shots: [],
+    };
+  }
+
+  describe('Lane-owned signal IPC handlers', () => {
+    const NOW = '2026-09-04T01:02:03.000Z';
+    const OTHER_ID = '99999999-9999-4999-8999-999999999999';
+    const RETAINED = { qos: 1, retain: true };
+    const CLEARED_VIEW = {
+      schemaVersion: 1,
+      laneId: SETTINGS_LANE_ID,
+      status: 'CLEARED',
+      message: null,
+      clearedAt: null,
+      clearedBy: null,
+      publishedAt: NOW,
+    };
+
+    type SignalView = Record<string, unknown>;
+    interface SignalHandlers {
+      connectMqtt(input: { brokerUrl: string }): Promise<void>;
+      disconnectMqtt(): Promise<void>;
+      getRangeOfficerRequest(): Promise<SignalView>;
+      requestRangeOfficer(input: { category: string; message?: string }): Promise<SignalView & { requestId: string }>;
+      clearRangeOfficerRequest(input: { requestId: string }): Promise<SignalView>;
+      getQualificationMalfunctionSignal(): Promise<SignalView>;
+      declareQualificationMalfunction(input: { message?: string }): Promise<SignalView & { signalId: string }>;
+      clearQualificationMalfunctionSignal(input: { signalId: string }): Promise<SignalView>;
+      getEstComplaintSignal(): Promise<SignalView>;
+      declareEstComplaint(input: { issue: string; message?: string }): Promise<SignalView & { signalId: string }>;
+      clearEstComplaintSignal(input: { signalId: string }): Promise<SignalView>;
+    }
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(NOW));
+      mockMqttClient.on.mockImplementation((event: string, callback: () => void) => {
+        if (event === 'connect')
+          setTimeout(() => {
+            mockMqttClient.connected = true;
+            callback();
+          }, 0);
+      });
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    function registerSignals(): SignalHandlers {
+      mqttModule.register(moduleDeps());
+      return vi.mocked(ipcRouter.register).mock.calls[0]![1] as unknown as SignalHandlers;
+    }
+
+    async function connectSignals(): Promise<SignalHandlers> {
+      const handlers = registerSignals();
+      await handlers.connectMqtt({ brokerUrl: 'mqtt://localhost:1883' });
+      mockMqttClient.publishAsync.mockClear();
+      logger.warn.mockClear();
+      return handlers;
+    }
+
+    /** Joins an active competition with an assigned athlete, so the Lane can capture a signal context. */
+    function assignAthlete(): void {
+      joinActiveCompetition();
+      storage.set('mqtt.assignment', {
+        competitionId: COMPETITION_ID,
+        athlete: { id: 'athlete-12', name: 'Test Athlete', startNumber: 12 },
+        assignedAt: '2026-09-03T00:00:00.000Z',
+      });
+    }
+
+    function retained(path: string): Array<{ payload: unknown; options: unknown }> {
+      return mockMqttClient.publishAsync.mock.calls
+        .filter(([topic]) => topic === `saika/lane/${STORAGE_LANE_ID}/${path}`)
+        .map(([, payload, options]) => ({ payload: JSON.parse(payload as string), options }));
+    }
+
+    const capturedContext = expect.objectContaining({
+      competitionId: COMPETITION_ID,
+      participantId: 'athlete-12',
+      participantName: 'Test Athlete',
+      startNumber: '12',
+    });
+
+    it('serves, requests and clears the Range Officer request, publishing each change retained', async () => {
+      const handlers = await connectSignals();
+      const none = { ...CLEARED_VIEW, requestId: null, category: null, requestedAt: null };
+      await expect(handlers.getRangeOfficerRequest()).resolves.toEqual(none);
+
+      const requested = await handlers.requestRangeOfficer({ category: 'TARGET', message: 'Check the target' });
+      expect(requested).toEqual({
+        ...none,
+        status: 'ACTIVE',
+        requestId: expect.any(String),
+        category: 'TARGET',
+        message: 'Check the target',
+        requestedAt: NOW,
+      });
+      await expect(handlers.getRangeOfficerRequest()).resolves.toEqual(requested);
+      await expect(handlers.requestRangeOfficer({ category: 'OTHER' })).rejects.toMatchObject({
+        message: `Range Officer request ${requested.requestId} is already active`,
+      });
+      await expect(handlers.clearRangeOfficerRequest({ requestId: OTHER_ID })).rejects.toMatchObject({
+        message: `Request ${OTHER_ID} does not match active request ${requested.requestId}`,
+      });
+
+      const cleared = await handlers.clearRangeOfficerRequest({ requestId: requested.requestId });
+      expect(cleared).toEqual({ ...requested, status: 'CLEARED', clearedAt: NOW, clearedBy: 'Lane user' });
+      await expect(handlers.getRangeOfficerRequest()).resolves.toEqual(cleared);
+      await expect(handlers.clearRangeOfficerRequest({ requestId: requested.requestId })).rejects.toMatchObject({
+        message: 'No active Range Officer request to clear',
+      });
+
+      expect(retained('range-officer/request')).toEqual([
+        { payload: { ...requested, laneId: STORAGE_LANE_ID }, options: RETAINED },
+        { payload: { ...cleared, laneId: STORAGE_LANE_ID }, options: RETAINED },
+      ]);
+      expect(mockMqttClient.publishAsync).toHaveBeenCalledTimes(2);
+      expect(logger.warn).not.toHaveBeenCalled();
+      await handlers.disconnectMqtt();
+    });
+
+    it('serves, declares and clears a qualification malfunction, publishing each change retained', async () => {
+      assignAthlete();
+      const handlers = await connectSignals();
+      const none = { ...CLEARED_VIEW, signalId: null, context: null, signalledAt: null };
+      await expect(handlers.getQualificationMalfunctionSignal()).resolves.toEqual(none);
+
+      const declared = await handlers.declareQualificationMalfunction({ message: 'Failure to fire' });
+      expect(declared).toEqual({
+        ...none,
+        status: 'ACTIVE',
+        signalId: expect.any(String),
+        context: capturedContext,
+        message: 'Failure to fire',
+        signalledAt: NOW,
+      });
+      await expect(handlers.getQualificationMalfunctionSignal()).resolves.toEqual(declared);
+      await expect(handlers.declareQualificationMalfunction({})).rejects.toMatchObject({
+        message: `Qualification malfunction signal ${declared.signalId} is already active`,
+      });
+      await expect(handlers.clearQualificationMalfunctionSignal({ signalId: OTHER_ID })).rejects.toMatchObject({
+        message: `Signal ${OTHER_ID} does not match active signal ${declared.signalId}`,
+      });
+
+      const cleared = await handlers.clearQualificationMalfunctionSignal({ signalId: declared.signalId });
+      expect(cleared).toEqual({ ...declared, status: 'CLEARED', clearedAt: NOW, clearedBy: 'Lane user' });
+      await expect(handlers.getQualificationMalfunctionSignal()).resolves.toEqual(cleared);
+      await expect(handlers.clearQualificationMalfunctionSignal({ signalId: declared.signalId })).rejects.toMatchObject(
+        { message: 'No active qualification malfunction signal to clear' },
+      );
+
+      expect(retained('qualification-malfunction/signal')).toEqual([
+        { payload: { ...declared, laneId: STORAGE_LANE_ID }, options: RETAINED },
+        { payload: { ...cleared, laneId: STORAGE_LANE_ID }, options: RETAINED },
+      ]);
+      expect(mockMqttClient.publishAsync).toHaveBeenCalledTimes(2);
+      expect(logger.warn).not.toHaveBeenCalled();
+      await handlers.disconnectMqtt();
+    });
+
+    it('serves, declares and clears an EST complaint, publishing each change retained', async () => {
+      assignAthlete();
+      const handlers = await connectSignals();
+      const none = { ...CLEARED_VIEW, signalId: null, issue: null, context: null, signalledAt: null };
+      await expect(handlers.getEstComplaintSignal()).resolves.toEqual(none);
+
+      const declared = await handlers.declareEstComplaint({ issue: 'SHOT_VALUE', message: 'Value looks wrong' });
+      expect(declared).toEqual({
+        ...none,
+        status: 'ACTIVE',
+        signalId: expect.any(String),
+        issue: 'SHOT_VALUE',
+        context: capturedContext,
+        message: 'Value looks wrong',
+        signalledAt: NOW,
+      });
+      await expect(handlers.getEstComplaintSignal()).resolves.toEqual(declared);
+      await expect(handlers.declareEstComplaint({ issue: 'OTHER' })).rejects.toMatchObject({
+        message: `EST complaint signal ${declared.signalId} is already active`,
+      });
+      await expect(handlers.clearEstComplaintSignal({ signalId: OTHER_ID })).rejects.toMatchObject({
+        message: `Signal ${OTHER_ID} does not match active signal ${declared.signalId}`,
+      });
+
+      const cleared = await handlers.clearEstComplaintSignal({ signalId: declared.signalId });
+      expect(cleared).toEqual({ ...declared, status: 'CLEARED', clearedAt: NOW, clearedBy: 'Lane user' });
+      await expect(handlers.getEstComplaintSignal()).resolves.toEqual(cleared);
+      await expect(handlers.clearEstComplaintSignal({ signalId: declared.signalId })).rejects.toMatchObject({
+        message: 'No active EST complaint signal to clear',
+      });
+
+      expect(retained('est-complaint/signal')).toEqual([
+        { payload: { ...declared, laneId: STORAGE_LANE_ID }, options: RETAINED },
+        { payload: { ...cleared, laneId: STORAGE_LANE_ID }, options: RETAINED },
+      ]);
+      expect(mockMqttClient.publishAsync).toHaveBeenCalledTimes(2);
+      expect(logger.warn).not.toHaveBeenCalled();
+      await handlers.disconnectMqtt();
+    });
+
+    it('captures the Lane context before it checks for an active signal', async () => {
+      assignAthlete();
+      const handlers = await connectSignals();
+      const malfunction = await handlers.declareQualificationMalfunction({});
+      const complaint = await handlers.declareEstComplaint({ issue: 'OTHER' });
+      mockMqttClient.publishAsync.mockClear();
+      vi.mocked(competitionRepository.findActive).mockResolvedValue(null);
+
+      await expect(handlers.declareQualificationMalfunction({})).rejects.toMatchObject({
+        message: 'A qualification malfunction can only be declared during an active competition',
+      });
+      await expect(handlers.declareEstComplaint({ issue: 'OTHER' })).rejects.toMatchObject({
+        message: 'An EST complaint can only be declared during an active competition',
+      });
+
+      await expect(handlers.getQualificationMalfunctionSignal()).resolves.toEqual(malfunction);
+      await expect(handlers.getEstComplaintSignal()).resolves.toEqual(complaint);
+      expect(mockMqttClient.publishAsync).not.toHaveBeenCalled();
+      await handlers.disconnectMqtt();
+    });
+
+    it.each([
+      {
+        topic: 'qualification-malfunction/signal',
+        declare: (handlers: SignalHandlers) => handlers.declareQualificationMalfunction({}),
+        clear: (handlers: SignalHandlers, signalId: string) =>
+          handlers.clearQualificationMalfunctionSignal({ signalId }),
+        warnings: [
+          '[MQTT Module] Qualification malfunction signal retained locally for retry',
+          '[MQTT Module] Cleared qualification malfunction signal retained locally for retry',
+        ],
+      },
+      {
+        topic: 'est-complaint/signal',
+        declare: (handlers: SignalHandlers) => handlers.declareEstComplaint({ issue: 'TARGET_FAILURE' }),
+        clear: (handlers: SignalHandlers, signalId: string) => handlers.clearEstComplaintSignal({ signalId }),
+        warnings: [
+          '[MQTT Module] EST complaint signal retained locally for retry',
+          '[MQTT Module] Cleared EST complaint signal retained locally for retry',
+        ],
+      },
+    ])('keeps the $topic signal locally and warns when its retained publication fails', async (signal) => {
+      assignAthlete();
+      const handlers = await connectSignals();
+      mockMqttClient.publishAsync.mockImplementation(async (topic: string) => {
+        if (topic.endsWith(`/${signal.topic}`)) throw new Error('broker rejected');
+      });
+
+      const declared = await signal.declare(handlers);
+      expect(declared).toMatchObject({ status: 'ACTIVE', laneId: SETTINGS_LANE_ID });
+      const cleared = await signal.clear(handlers, declared.signalId);
+      expect(cleared).toMatchObject({ status: 'CLEARED', signalId: declared.signalId, clearedBy: 'Lane user' });
+
+      const error = { error: `Failed to publish message to topic: saika/lane/${STORAGE_LANE_ID}/${signal.topic}` };
+      expect(logger.warn.mock.calls).toEqual([
+        [signal.warnings[0], 'mqtt', error],
+        [signal.warnings[1], 'mqtt', error],
+      ]);
+      mockMqttClient.publishAsync.mockResolvedValue(undefined);
+      await handlers.disconnectMqtt();
+    });
+
+    it('returns the Range Officer view without schema parsing, unlike the other signal views', async () => {
+      vi.mocked(settingsStore.getLaneId).mockReturnValue('lane-4');
+      const handlers = registerSignals();
+
+      await expect(handlers.getRangeOfficerRequest()).resolves.toMatchObject({ laneId: 'lane-4', status: 'CLEARED' });
+      await expect(handlers.getQualificationMalfunctionSignal()).rejects.toMatchObject({ name: 'ZodError' });
+      await expect(handlers.getEstComplaintSignal()).rejects.toMatchObject({ name: 'ZodError' });
+    });
   });
 });
