@@ -126,6 +126,7 @@ export class FinalCheckpointPolicy {
           active.filter((lane) => candidateLaneIds.includes(lane.laneId)),
           definition,
           next.tieResolution,
+          next.rank,
         );
         if (countback.status === 'MISSING_DATA') {
           return inconsistent(input.lanes, countback.guidance, ruleReference, next.afterShot, next.rank);
@@ -167,6 +168,7 @@ function resolveCountback(
   lanes: readonly FinalControlLaneSnapshotDto[],
   definition: CompetitionTypeDefinition,
   policy: Extract<FinalTieResolutionPolicy, { type: 'COUNTBACK_FOR_EXACT_TIE' }>,
+  rank: number,
 ): CountbackOutcome {
   if (lanes.length !== 2) return { status: 'STILL_TIED', guidance: 'The configured countback does not apply.' };
   const left = countbackVector(lanes[0]!, definition, policy.criteria);
@@ -183,7 +185,7 @@ function resolveCountback(
     return {
       status: 'RESOLVED',
       lowerLaneId: lower.laneId,
-      guidance: `Lane ${lower.laneId} is rank ${definition.resultFormat.finalCheckpoints?.[0]?.rank ?? 8} by the required ISSF countback.`,
+      guidance: `Lane ${lower.laneId} is rank ${rank} by the required ISSF countback.`,
     };
   }
   return {
