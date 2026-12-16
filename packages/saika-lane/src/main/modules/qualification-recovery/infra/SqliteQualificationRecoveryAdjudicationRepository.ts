@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type Database from 'better-sqlite3';
 
+import type { IAnnulledShotReader } from '@/main/modules/session/domain/IAnnulledShotReader';
 import type { ISessionShotStore } from '@/main/modules/session/domain/ISessionShotStore';
 import { fromShotSnapshot, toShotSnapshot, type ShotSnapshot } from '@/main/modules/session/domain/ShotSnapshot';
 
@@ -38,11 +39,22 @@ interface AdjudicationShotRow {
   shot_snapshot_json: string;
 }
 
-export class SqliteQualificationRecoveryAdjudicationRepository implements IQualificationRecoveryAdjudicationRepository {
+export class SqliteQualificationRecoveryAdjudicationRepository
+  implements IQualificationRecoveryAdjudicationRepository, IAnnulledShotReader
+{
+  private readonly stmtAnnulledShotIds: Database.Statement<[string], { shot_id: string }>;
+
   constructor(
     private readonly db: Database.Database,
     private readonly sessionShots: ISessionShotStore,
-  ) {}
+  ) {
+    this.stmtAnnulledShotIds = db.prepare(
+      `SELECT evidence.shot_id
+       FROM qualification_recovery_adjudication_shots evidence
+       JOIN qualification_recovery_adjudications adjudication ON adjudication.id = evidence.adjudication_id
+       WHERE adjudication.session_id = ? AND evidence.disposition = 'ANNULLED_ORIGINAL'`,
+    );
+  }
 
   append(adjudication: QualificationRecoveryAdjudicationRecord): QualificationRecoveryAdjudicationRecord {
     const validated = createQualificationRecoveryAdjudication(adjudication);
@@ -130,6 +142,11 @@ export class SqliteQualificationRecoveryAdjudicationRepository implements IQuali
         shot: fromShotSnapshot(JSON.parse(shotRow.shot_snapshot_json) as ShotSnapshot),
       })),
     });
+  }
+
+  /** The originals that an adjudication of the session annulled for a repeated series. */
+  annulledShotIds(sessionId: string): string[] {
+    return this.stmtAnnulledShotIds.all(sessionId).map((row) => row.shot_id);
   }
 
   private requireByRunId(runId: string): QualificationRecoveryAdjudicationRecord {

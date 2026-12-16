@@ -17,9 +17,11 @@ import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
 import { Mode } from '@/main/modules/session/domain/Mode';
 import { Score } from '@/main/modules/session/domain/Score';
 import { Session } from '@/main/modules/session/domain/Session';
-import { SqliteSessionRepository } from '@/main/modules/session/infra/SqliteSessionRepository';
+import type { SqliteSessionRepository } from '@/main/modules/session/infra/SqliteSessionRepository';
 import { TypedEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { createSqliteDb } from '@/main/shared-infra/sqlite/SqliteDb';
+
+import { sqliteSessionRepository } from '../../../../helpers/sessionRepository';
 
 const DECISION_ID = '11111111-1111-4111-8111-111111111111';
 const INTERRUPTION_ID = '22222222-2222-4222-8222-222222222222';
@@ -36,7 +38,7 @@ describe('QualificationRecoverySettlementService', () => {
 
   beforeEach(async () => {
     db = createSqliteDb(':memory:');
-    sessionRepository = new SqliteSessionRepository(db);
+    sessionRepository = sqliteSessionRepository(db);
     let session = Session.create(Discipline.pistol25m(), 'RING');
     for (let index = 0; index < 5; index += 1) {
       session = session.recordShot(

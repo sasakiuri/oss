@@ -6,12 +6,13 @@ import { Discipline } from '@/main/modules/session/domain/Discipline';
 import { Mode } from '@/main/modules/session/domain/Mode';
 import { Score } from '@/main/modules/session/domain/Score';
 import { Session } from '@/main/modules/session/domain/Session';
-import { SqliteSessionRepository } from '@/main/modules/session/infra/SqliteSessionRepository';
 import { ShotObservation, createShotObservationOutcome } from '@/main/modules/shot-observation/domain/ShotObservation';
 import { createShotObservationEvidence } from '@/main/modules/shot-observation/domain/ShotObservationEvidence';
 import { SqliteShotObservationRepository } from '@/main/modules/shot-observation/infra/SqliteShotObservationRepository';
 import { migration021 } from '@/main/shared-infra/sqlite/migrations/021_shot_competition_context';
 import { createSqliteDb } from '@/main/shared-infra/sqlite/SqliteDb';
+
+import { sqliteSessionRepository } from '../../../helpers/sessionRepository';
 
 describe('shot competition context migration', () => {
   let db: Database.Database;
@@ -21,7 +22,7 @@ describe('shot competition context migration', () => {
   afterEach(() => db.close());
 
   it('recovers exact stored observation coordinates and leaves absent or contradictory evidence unresolved', async () => {
-    const sessions = new SqliteSessionRepository(db);
+    const sessions = sqliteSessionRepository(db);
     const observations = new SqliteShotObservationRepository(db);
     let session = Session.create(Discipline.airRifle10m());
     const observation = ShotObservation.create({ x: null, y: null, firedAt: new Date(), receivedAt: new Date() });
@@ -51,7 +52,7 @@ describe('shot competition context migration', () => {
     await addEvidence(1);
     db.exec('ALTER TABLE shots DROP COLUMN competitionContext');
     migration021.up(db);
-    const reloaded = await new SqliteSessionRepository(db).findById(session.id);
+    const reloaded = await sqliteSessionRepository(db).findById(session.id);
     expect(reloaded!.allShots[0]!.competitionContext).toEqual({
       competitionId: 'competition',
       stageIndex: 1,
@@ -61,13 +62,11 @@ describe('shot competition context migration', () => {
     await addEvidence(2);
     db.exec('UPDATE shots SET competitionContext = NULL');
     migration021.up(db);
-    expect(
-      (await new SqliteSessionRepository(db).findById(session.id))!.allShots[0]!.competitionContext,
-    ).toBeUndefined();
+    expect((await sqliteSessionRepository(db).findById(session.id))!.allShots[0]!.competitionContext).toBeUndefined();
   });
 
   it('preserves explicit placement on bulk save and refuses invalid persisted coordinates', async () => {
-    const sessions = new SqliteSessionRepository(db);
+    const sessions = sqliteSessionRepository(db);
     const session = Session.create(Discipline.airRifle10m()).recordShot(
       null,
       new Score(100),

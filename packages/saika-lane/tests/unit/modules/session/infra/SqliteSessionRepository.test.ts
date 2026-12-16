@@ -8,9 +8,10 @@ import { Mode } from '@/main/modules/session/domain/Mode';
 import { Score } from '@/main/modules/session/domain/Score';
 import { Series } from '@/main/modules/session/domain/Series';
 import { Session } from '@/main/modules/session/domain/Session';
-import { SqliteSessionRepository } from '@/main/modules/session/infra/SqliteSessionRepository';
+import type { SqliteSessionRepository } from '@/main/modules/session/infra/SqliteSessionRepository';
 import { createSqliteDb } from '@/main/shared-infra/sqlite/SqliteDb';
 
+import { sqliteSessionRepository } from '../../../../helpers/sessionRepository';
 import {
   shotWithEveryField,
   shotWithoutOptionalFields,
@@ -23,7 +24,7 @@ describe('SqliteSessionRepository', () => {
 
   beforeEach(() => {
     db = createSqliteDb(':memory:');
-    repository = new SqliteSessionRepository(db);
+    repository = sqliteSessionRepository(db);
   });
 
   afterEach(() => {

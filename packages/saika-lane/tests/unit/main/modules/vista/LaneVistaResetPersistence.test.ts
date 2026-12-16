@@ -16,11 +16,12 @@ import type { ISessionRepository } from '@/main/modules/session/domain/ISessionR
 import { Mode } from '@/main/modules/session/domain/Mode';
 import { Score } from '@/main/modules/session/domain/Score';
 import { Session } from '@/main/modules/session/domain/Session';
-import { SqliteSessionRepository } from '@/main/modules/session/infra/SqliteSessionRepository';
 import { LaneVistaSource } from '@/main/modules/vista/infra/LaneVistaSource';
 import { TypedEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { createSqliteDb } from '@/main/shared-infra/sqlite/SqliteDb';
 import type { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
+
+import { sqliteSessionRepository } from '../../../../helpers/sessionRepository';
 
 const cleanup: Array<() => void> = [];
 afterEach(() => {
@@ -52,7 +53,7 @@ function fixture() {
   const reopen = (): ISessionRepository => {
     database?.close();
     database = createSqliteDb(join(directory, 'lane.db'));
-    return new SqliteSessionRepository(database);
+    return sqliteSessionRepository(database);
   };
   cleanup.push(() => {
     if (database?.open) database.close();

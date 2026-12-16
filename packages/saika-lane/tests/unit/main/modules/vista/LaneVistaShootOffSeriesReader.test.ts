@@ -5,16 +5,17 @@ import { SqliteCompetitionShootOffShotOutbox } from '@/main/modules/competition-
 import { Discipline } from '@/main/modules/session/domain/Discipline';
 import { Score } from '@/main/modules/session/domain/Score';
 import { Session } from '@/main/modules/session/domain/Session';
-import { SqliteSessionRepository } from '@/main/modules/session/infra/SqliteSessionRepository';
 import { LaneVistaShootOffSeriesReader } from '@/main/modules/vista/infra/LaneVistaShootOffSeriesReader';
 import { createSqliteDb } from '@/main/shared-infra/sqlite/SqliteDb';
+
+import { sqliteSessionRepository } from '../../../../helpers/sessionRepository';
 
 describe('Lane Vista shoot-off series', () => {
   it('reads published shoot-off membership without confusing competitions or sessions', async () => {
     const database = createSqliteDb(':memory:');
     try {
       const session = Session.create(Discipline.airRifle10m()).recordShot(null, new Score(109), new Date());
-      await new SqliteSessionRepository(database).save(session);
+      await sqliteSessionRepository(database).save(session);
       const competitionId = crypto.randomUUID();
       const shotId = session.allShots[0]!.id;
       const outbox = new SqliteCompetitionShootOffShotOutbox(database);

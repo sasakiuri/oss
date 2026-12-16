@@ -52,13 +52,8 @@ const COLUMNS = [
 
 const INSERT = `INSERT INTO shots (${COLUMNS.join(', ')}) VALUES (${COLUMNS.map((column) => `@${column}`).join(', ')})`;
 
-/** Shots another workflow annulled stay stored as evidence but are not part of their session. */
-const NOT_ANNULLED = `NOT EXISTS (
-  SELECT 1
-  FROM qualification_recovery_adjudication_shots recovery_shot
-  WHERE recovery_shot.shot_id = shots.id
-    AND recovery_shot.disposition = 'ANNULLED_ORIGINAL'
-)`;
+/** The IDs a statement leaves out, passed as one JSON array parameter. */
+const NOT_LISTED = 'id NOT IN (SELECT value FROM json_each(?))';
 
 /** The `shots` table of the session module: its one row format and every statement that reads or writes it. */
 export class SqliteShotTable implements ISessionShotStore {
@@ -78,9 +73,9 @@ export class SqliteShotTable implements ISessionShotStore {
     this.stmtMoveToSeries = db.prepare('UPDATE shots SET seriesNumber = ? WHERE id = ? AND sessionId = ?');
     this.stmtHas = db.prepare('SELECT 1 FROM shots WHERE id = ? AND sessionId = ?');
     this.stmtSelectSession = db.prepare(
-      `SELECT ${COLUMNS.join(', ')} FROM shots WHERE sessionId = ? AND ${NOT_ANNULLED} ORDER BY shotNumber ASC`,
+      `SELECT ${COLUMNS.join(', ')} FROM shots WHERE sessionId = ? AND ${NOT_LISTED} ORDER BY shotNumber ASC`,
     );
-    this.stmtDeleteSession = db.prepare(`DELETE FROM shots WHERE sessionId = ? AND ${NOT_ANNULLED}`);
+    this.stmtDeleteSession = db.prepare(`DELETE FROM shots WHERE sessionId = ? AND ${NOT_LISTED}`);
   }
 
   insert(sessionId: string, shot: Shot): void {
@@ -100,14 +95,14 @@ export class SqliteShotTable implements ISessionShotStore {
     return this.stmtHas.get(shotId, sessionId) !== undefined;
   }
 
-  /** The session's shots in shot-number order, in the stored form SessionFactory reads. */
-  readSession(sessionId: string): StoredShot[] {
-    return (this.stmtSelectSession.all(sessionId) as ShotRow[]).map(fromShotRow);
+  /** The session's shots in shot-number order, in the stored form SessionFactory reads, without the excluded ones. */
+  readSession(sessionId: string, excludedShotIds: readonly string[]): StoredShot[] {
+    return (this.stmtSelectSession.all(sessionId, JSON.stringify(excludedShotIds)) as ShotRow[]).map(fromShotRow);
   }
 
-  /** Removes the session's shots before a full save writes its current ones. */
-  deleteSession(sessionId: string): void {
-    this.stmtDeleteSession.run(sessionId);
+  /** Removes the session's shots, except the kept ones, before a full save writes its current shots. */
+  deleteSession(sessionId: string, keptShotIds: readonly string[]): void {
+    this.stmtDeleteSession.run(sessionId, JSON.stringify(keptShotIds));
   }
 }
 

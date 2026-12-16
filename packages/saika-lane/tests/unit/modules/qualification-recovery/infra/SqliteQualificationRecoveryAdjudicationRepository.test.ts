@@ -6,17 +6,17 @@ import {
   createQualificationRecoveryAdjudication,
   type QualificationRecoveryAdjudicationShot,
 } from '@/main/modules/qualification-recovery';
-import { SqliteQualificationRecoveryAdjudicationRepository } from '@/main/modules/qualification-recovery/infra/SqliteQualificationRecoveryAdjudicationRepository';
+import type { SqliteQualificationRecoveryAdjudicationRepository } from '@/main/modules/qualification-recovery/infra/SqliteQualificationRecoveryAdjudicationRepository';
 import { Discipline } from '@/main/modules/session/domain/Discipline';
 import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
 import { Mode } from '@/main/modules/session/domain/Mode';
 import { Score } from '@/main/modules/session/domain/Score';
 import { Session } from '@/main/modules/session/domain/Session';
 import { Shot } from '@/main/modules/session/domain/Shot';
-import { SqliteSessionRepository } from '@/main/modules/session/infra/SqliteSessionRepository';
-import { SqliteShotTable } from '@/main/modules/session/infra/SqliteShotTable';
+import type { SqliteSessionRepository } from '@/main/modules/session/infra/SqliteSessionRepository';
 import { createSqliteDb } from '@/main/shared-infra/sqlite/SqliteDb';
 
+import { sqliteSessionStorage } from '../../../../helpers/sessionRepository';
 import {
   shotWithEveryField,
   shotWithoutOptionalFields,
@@ -30,8 +30,7 @@ describe('SqliteQualificationRecoveryAdjudicationRepository', () => {
 
   beforeEach(() => {
     db = createSqliteDb(':memory:');
-    sessionRepository = new SqliteSessionRepository(db);
-    repository = new SqliteQualificationRecoveryAdjudicationRepository(db, new SqliteShotTable(db));
+    ({ sessions: sessionRepository, adjudications: repository } = sqliteSessionStorage(db));
   });
 
   afterEach(() => db.close());

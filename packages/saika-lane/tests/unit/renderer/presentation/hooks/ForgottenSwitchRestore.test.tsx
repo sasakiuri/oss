@@ -21,7 +21,6 @@ import { Discipline } from '@/main/modules/session/domain/Discipline';
 import { ScoreDiscrepancyDetector } from '@/main/modules/session/domain/ScoreDiscrepancyDetector';
 import { Session } from '@/main/modules/session/domain/Session';
 import { ScoreCalculationServiceImpl } from '@/main/modules/session/infra/ScoreCalculationServiceImpl';
-import { SqliteSessionRepository } from '@/main/modules/session/infra/SqliteSessionRepository';
 import { SqliteShotObservationRepository } from '@/main/modules/shot-observation/infra/SqliteShotObservationRepository';
 import { CommandBus } from '@/main/shared-infra/cqrs/CommandBus';
 import { TypedEventBus } from '@/main/shared-infra/events/TypedEventBus';
@@ -34,6 +33,7 @@ import { useSessionStore } from '@/renderer/presentation/stores/sessionStore';
 
 import { createIdleShotRoutingReaders, createMockStorage } from '../../../../helpers/mockDependencies';
 import { createMockElectronAPI } from '../../../../helpers/mockElectronAPI';
+import { sqliteSessionRepository } from '../../../../helpers/sessionRepository';
 
 vi.mock('@/main/shared-infra/logging/createLogger', () => ({
   getLogger: () => ({ error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() }),
@@ -56,7 +56,7 @@ it.each([false, true])(
     vi.useFakeTimers();
     const db = createSqliteDb(':memory:');
     const storage = createMockStorage();
-    const sessions = new SqliteSessionRepository(db);
+    const sessions = sqliteSessionRepository(db);
     const competitions = new CompetitionRepositoryImpl(storage);
     const observations = new SqliteShotObservationRepository(db);
     const events = new TypedEventBus();
@@ -100,7 +100,7 @@ it.each([false, true])(
 
     // Reconstruct the main services from persisted state, then use their real queries through the bridge.
     const restoredCompetitions = new CompetitionRepositoryImpl(storage);
-    const restoredSessions = new SqliteSessionRepository(db);
+    const restoredSessions = sqliteSessionRepository(db);
     const restartEvents = new TypedEventBus();
     const resetNotification = vi.fn();
     restartEvents.on('PositionExtraNullified', resetNotification);

@@ -112,7 +112,11 @@ export function createLaneServices(
   const membership = new DirectorMembership(storage, eventBus);
   const db = createSqliteDb(join(userDataPath, 'saika-lane.db'));
   const sessionContextCache = new SessionContextCache(eventBus);
-  const sessionRepository = new SqliteSessionRepository(db);
+  const qualificationRecoveryAdjudications = new SqliteQualificationRecoveryAdjudicationRepository(
+    db,
+    new SqliteShotTable(db),
+  );
+  const sessionRepository = new SqliteSessionRepository(db, qualificationRecoveryAdjudications);
   const connectionRepository = new ConnectionRepositoryImpl(storage);
   const competitionRepository = new CompetitionRepositoryImpl(storage);
   const competitionTypes = new CompetitionTypeRegistry(ALL_COMPETITION_TYPES);
@@ -215,7 +219,7 @@ export function createLaneServices(
   const qualificationRecoveryAdjudicationControl = new QualificationRecoveryAdjudicationService(
     qualificationRecoveryControl,
     qualificationRecoveryShotOutbox,
-    new SqliteQualificationRecoveryAdjudicationRepository(db, new SqliteShotTable(db)),
+    qualificationRecoveryAdjudications,
     sessionRepository,
     competitionRepository,
     competitionInterruptionControl,
