@@ -1,10 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
-
-import { boardService, estBackupVerificationService } from '@/renderer/services';
-import { unwrap } from '@/renderer/services/serviceError';
-import type { EstBackupSourceDto, EstBackupSourceSummaryDto } from '@/shared/ipc/contracts';
+import type { EstBackupSourceDto } from '@/shared/ipc/contracts';
 
 import { Button } from '../shared/common/Button';
+
+import { useEstBackupSources } from './useEstBackupSources';
 
 export function EstBackupSourcesPanel({
   eventId,
@@ -15,38 +13,12 @@ export function EstBackupSourcesPanel({
   generation: number;
   onSelected: (source: EstBackupSourceDto) => void;
 }) {
-  const [sources, setSources] = useState<EstBackupSourceSummaryDto[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [refresh, setRefresh] = useState(0);
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-  useEffect(() => {
-    let cancelled = false;
-    void estBackupVerificationService
-      .listSources({ eventId })
-      .then((result) => {
-        if (cancelled) return;
-        setSources(unwrap(result));
-        setError(null);
-      })
-      .catch((caught: unknown) => {
-        if (!cancelled) setError(String(caught));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [eventId, generation, refresh]);
+  const { sources, error, busy, commands } = useEstBackupSources(eventId, generation, onSelected);
   return (
     <section aria-label="Retained backup sources" className="space-y-2 border-t border-vscode-border pt-3 text-xs">
       <div className="flex items-center justify-between">
         <h4>Retained source files</h4>
-        <Button size="sm" variant="secondary" onClick={() => setRefresh((value) => value + 1)}>
+        <Button size="sm" variant="secondary" onClick={commands.refresh}>
           Refresh sources
         </Button>
       </div>
@@ -65,43 +37,10 @@ export function EstBackupSourcesPanel({
             {source.fileName} · {source.recordCount} records · {new Date(source.importedAt).toLocaleString()}
           </p>
           <div className="flex gap-2">
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={busy}
-              onClick={() =>
-                void (async () => {
-                  setBusy(true);
-                  try {
-                    const retained = unwrap(await estBackupVerificationService.getSource({ sourceId: source.id }));
-                    if (retained.eventId !== eventId || retained.id !== source.id)
-                      throw new Error('The source belongs to another event');
-                    if (mounted.current) {
-                      onSelected(retained);
-                      setError(null);
-                    }
-                  } catch (caught) {
-                    if (mounted.current) setError(String(caught));
-                  } finally {
-                    if (mounted.current) setBusy(false);
-                  }
-                })()
-              }
-            >
+            <Button size="sm" variant="secondary" disabled={busy} onClick={() => void commands.select(source.id)}>
               Use source records
             </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() =>
-                void boardService
-                  .openEstBackupSourcePrint({ sourceId: source.id })
-                  .then((result) => {
-                    if (!result.success) setError(result.error.message);
-                  })
-                  .catch((caught: unknown) => setError(String(caught)))
-              }
-            >
+            <Button size="sm" variant="secondary" onClick={() => void commands.print(source.id)}>
               Print source
             </Button>
           </div>
