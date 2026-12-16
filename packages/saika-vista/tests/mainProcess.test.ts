@@ -214,7 +214,10 @@ describe('Vista main process', () => {
     await mocks.ipc.get('vista:command')!(sender(operator), { type: 'closeScreen', screenId: 'screen-one' });
     await mocks.ipc.get('vista:discover')!(sender(operator));
     expect(mocks.application.discover).toHaveBeenCalledOnce();
-    expect(mocks.ipc.get('vista:updates-state')!(sender(operator))).toBe(updateState);
+    await expect(mocks.ipc.get('vista:updates-state')!(sender(operator))).resolves.toEqual({
+      success: true,
+      data: updateState,
+    });
     await expect(mocks.ipc.get('vista:state')!(sender(operator, false))).rejects.toThrow('local operator window');
     desktop().open(outputConfig());
     await expect(
@@ -460,7 +463,10 @@ describe('Vista update shutdown', () => {
     const event = { preventDefault: vi.fn() };
     beforeQuit()(event);
     expect(event.preventDefault).toHaveBeenCalledOnce();
-    expect(() => mocks.ipc.get('vista:updates-check')!(sender(operatorWindow()))).toThrow('restarting');
+    await expect(mocks.ipc.get('vista:updates-check')!(sender(operatorWindow()))).resolves.toMatchObject({
+      success: false,
+      error: { code: 'UNKNOWN_ERROR', message: 'Vista is restarting to install an update.' },
+    });
     expect(mocks.quit).not.toHaveBeenCalled();
     expect(mocks.releaseLock).not.toHaveBeenCalled();
     finish();
@@ -492,11 +498,15 @@ describe('Vista update shutdown', () => {
     mocks.updater!.onStateChange!(failure);
     await vi.waitFor(() => expect(mocks.relaunch).toHaveBeenCalledOnce());
   });
-  it('rejects audience and child-frame update requests', () => {
+  it('refuses audience and child-frame update requests', async () => {
+    const refused = { success: false, error: { message: 'This operation requires the local operator window' } };
     for (const name of ['vista:updates-state', 'vista:updates-check', 'vista:updates-install']) {
-      expect(() => mocks.ipc.get(name)!({ sender: { mainFrame: {} }, senderFrame: {} })).toThrow('operator window');
-      expect(() => mocks.ipc.get(name)!(sender(operatorWindow(), false))).toThrow('operator window');
+      await expect(mocks.ipc.get(name)!({ sender: { mainFrame: {} }, senderFrame: {} })).resolves.toMatchObject(
+        refused,
+      );
+      await expect(mocks.ipc.get(name)!(sender(operatorWindow(), false))).resolves.toMatchObject(refused);
     }
+    expect(mocks.checkForUpdates).toHaveBeenCalledOnce();
   });
 });
 

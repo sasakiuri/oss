@@ -133,23 +133,41 @@ describe('Vista preload bridge', () => {
 });
 
 describe('Vista preload update bridge', () => {
-  it('validates the update state read or checked in the main process', async () => {
-    electron.invoke.mockResolvedValueOnce(updateState).mockResolvedValueOnce({ ...updateState, status: 'checking' });
+  it('reads and checks the update state through the response envelope', async () => {
+    electron.invoke
+      .mockResolvedValueOnce({ success: true, data: updateState })
+      .mockResolvedValueOnce({ success: true, data: { ...updateState, status: 'checking' } });
 
     await expect(updates.getState()).resolves.toEqual(updateState);
     await expect(updates.check()).resolves.toMatchObject({ status: 'checking' });
     expect(electron.invoke.mock.calls).toEqual([['vista:updates-state'], ['vista:updates-check']]);
   });
 
-  it('rejects a malformed update state from the main process', async () => {
-    electron.invoke.mockResolvedValueOnce({ status: 'unknown' });
+  it('rejects a malformed update response from the main process', async () => {
+    electron.invoke
+      .mockResolvedValueOnce({ success: true, data: { status: 'unknown' } })
+      .mockResolvedValueOnce(updateState);
 
     await expect(updates.getState()).rejects.toThrow();
+    await expect(updates.check()).rejects.toThrow();
+  });
+
+  it('rejects with the message of a failed update response', async () => {
+    const error = { code: 'UNKNOWN_ERROR', message: 'Vista is restarting to install an update.' };
+    electron.invoke
+      .mockResolvedValueOnce({ success: false, data: null, error })
+      .mockResolvedValueOnce({ success: false, error })
+      .mockResolvedValueOnce({ success: false, error: { ...error, message: 'Update installation was cancelled.' } });
+
+    await expect(updates.getState()).rejects.toThrow(/^Vista is restarting to install an update\.$/);
+    await expect(updates.check()).rejects.toThrow(/^Vista is restarting to install an update\.$/);
+    await expect(updates.install()).rejects.toThrow(/^Update installation was cancelled\.$/);
   });
 
   it('asks the main process to install the downloaded update', async () => {
-    await updates.install();
+    electron.invoke.mockResolvedValueOnce({ success: true });
 
+    await expect(updates.install()).resolves.toBeUndefined();
     expect(electron.invoke).toHaveBeenCalledExactlyOnceWith('vista:updates-install');
   });
 
@@ -159,7 +177,8 @@ describe('Vista preload update bridge', () => {
 
     send('vista:updates-changed', { ...updateState, status: 'checking' });
     expect(callback).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ status: 'checking' }));
-    expect(() => send('vista:updates-changed', { status: 'unknown' })).toThrow();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    send('vista:updates-changed', { status: 'unknown' });
     expect(callback).toHaveBeenCalledOnce();
 
     unsubscribe();
