@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { GetCompetitionStateToken, GetSessionScoreToken, GetShotHistoryToken } from '@/main/composition/tokens';
+import { GetCompetitionStateToken } from '@/main/modules/competition';
 import { RpcRequestHandler } from '@/main/modules/mqtt/application/RpcRequestHandler';
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
+import { GetSessionScoreToken, GetShotHistoryToken } from '@/main/modules/session';
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 
 vi.mock('@/main/shared-infra/logging/createLogger', () => ({

@@ -2,7 +2,6 @@
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { RecordShotToken } from '@/main/composition/tokens';
 import { createShotRecordedHandler } from '@/main/modules/competition/application/CompetitionEventHandlers';
 import { createGetCompetitionStateHandler } from '@/main/modules/competition/application/handlers/GetCompetitionStateHandler';
 import { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
@@ -14,6 +13,7 @@ import { LocalCompetitionInterruptionRepository } from '@/main/modules/competiti
 import { SessionContextCache } from '@/main/modules/connection/infra/SessionContextCache';
 import { createShotIngestionHandler } from '@/main/modules/connection/infra/ShotIngestionHandler';
 import { DirectorMembership } from '@/main/modules/lane-assignment';
+import { RecordShotToken } from '@/main/modules/session';
 import { createGetSessionScoreHandler } from '@/main/modules/session/application/handlers/GetSessionScoreHandler';
 import { createGetShotHistoryHandler } from '@/main/modules/session/application/handlers/GetShotHistoryHandler';
 import { createRecordShotHandler } from '@/main/modules/session/application/handlers/RecordShotHandler';

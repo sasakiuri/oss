@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
-import { RecordShotToken } from '@/main/composition/tokens';
 import type { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
 import type { ICompetitionInterruptionControl } from '@/main/modules/competition-interruption';
 import type { ICompetitionShootOffControl } from '@/main/modules/competition-shoot-off';
 import type { ShotData } from '@/main/modules/connection/domain/ShotData';
 import type { ILaneSafetyStopControl } from '@/main/modules/safety-stop';
+import { RecordShotToken } from '@/main/modules/session';
 import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import { Mode } from '@/main/modules/session/domain/Mode';

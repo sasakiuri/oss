@@ -2,13 +2,6 @@
 import type { InferHandlers } from '@sasakiuri/saika-ipc';
 
 import type { ModuleDefinition } from '@/main/composition/ModuleDefinition';
-import {
-  GetSessionScoreToken,
-  GetShotHistoryToken,
-  RecordShotToken,
-  ResetSessionToken,
-  SwitchModeToken,
-} from '@/main/composition/tokens';
 import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
 import { Mode } from '@/main/modules/session/domain/Mode';
 import { sessionContract } from '@/shared/ipc/contracts';
@@ -18,6 +11,13 @@ import { createGetShotHistoryHandler } from './application/handlers/GetShotHisto
 import { createRecordShotHandler } from './application/handlers/RecordShotHandler';
 import { createResetSessionHandler } from './application/handlers/ResetSessionHandler';
 import { createSwitchModeHandler } from './application/handlers/SwitchModeHandler';
+import {
+  GetSessionScoreToken,
+  GetShotHistoryToken,
+  RecordShotToken,
+  ResetSessionToken,
+  SwitchModeToken,
+} from './application/tokens';
 import { ScoreDiscrepancyDetector } from './domain/ScoreDiscrepancyDetector';
 import { CsvScoreDiscrepancyLogger } from './infra/CsvScoreDiscrepancyLogger';
 import { ScoreCalculationServiceImpl } from './infra/ScoreCalculationServiceImpl';

@@ -5,7 +5,7 @@ import { commandSchemasForScope, type MqttCommandActionOf } from '@sasakiuri/sai
 import { MalfunctionFiringEvidenceSchema } from '@sasakiuri/saika-protocol/MalfunctionFiring';
 import { mqttTopicFilters, mqttTopics, parseMqttTopic, type ParsedMqttTopicOf } from '@sasakiuri/saika-protocol/topics';
 
-import { FinishCompetitionToken, ResetSessionToken } from '@/main/composition/tokens';
+import { FinishCompetitionToken } from '@/main/modules/competition';
 import { requireCompetition } from '@/main/modules/competition/application/requireCompetition';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
 import type { ICompetitionInterruptionControl } from '@/main/modules/competition-interruption';
@@ -23,6 +23,7 @@ import type {
   IQualificationRecoverySettlementControl,
 } from '@/main/modules/qualification-recovery';
 import type { IReserveLaneTransferControl } from '@/main/modules/reserve-lane-transfer/domain/ReserveLaneTransfer';
+import { ResetSessionToken } from '@/main/modules/session';
 import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import type { CommandBus } from '@/main/shared-infra/cqrs/CommandBus';
 import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';

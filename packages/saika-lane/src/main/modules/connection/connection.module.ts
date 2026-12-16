@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 import type { ModuleDefinition } from '@/main/composition/ModuleDefinition';
-import { ConnectToTargetToken, DisconnectFromTargetToken } from '@/main/composition/tokens';
 import { TargetConnectionSupport } from '@/main/modules/target/domain/TargetConnectionSupport';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
 import { errorMessage } from '@/shared/errors/errorMessage';
@@ -9,6 +8,7 @@ import { connectionContract, eventsContract } from '@/shared/ipc/contracts';
 import { createConnectToTargetHandler } from './application/handlers/ConnectToTargetHandler';
 import { createDisconnectFromTargetHandler } from './application/handlers/DisconnectFromTargetHandler';
 import { TargetModeSynchronizer } from './application/TargetModeSynchronizer';
+import { ConnectToTargetToken, DisconnectFromTargetToken } from './application/tokens';
 import { UnexpectedDisconnectRecorder } from './application/UnexpectedDisconnectRecorder';
 import { createConnectionIpcHandlers } from './infra/ConnectionIpcHandlers';
 import { createShotIngestionHandler } from './infra/ShotIngestionHandler';

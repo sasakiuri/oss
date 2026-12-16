@@ -50,12 +50,11 @@ module.exports = {
     },
     {
       name: 'no-feature-to-bootstrap',
-      comment: 'Feature modules may use CQRS tokens, but must not construct the application.',
+      comment: 'Feature modules must not construct the application; each module defines its own CQRS tokens.',
       severity: 'error',
       from: { path: '^src/main/modules/' },
       to: {
         path: '^src/main/(composition/|startup/|window/|main\\.ts$)',
-        pathNot: '^src/main/composition/tokens\\.ts$',
         dependencyTypesNot: ['type-only'],
       },
     },

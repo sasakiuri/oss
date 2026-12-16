@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: MIT
-import type { SetAthleteTargetModeInput } from '@/main/composition/tokens';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
 import type { ICompetitionInterruptionControl } from '@/main/modules/competition-interruption';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
@@ -10,6 +9,7 @@ import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 
 import type { CompetitionStateDto } from '../dto';
 import { toCompetitionStateDto } from '../toCompetitionStateDto';
+import type { SetAthleteTargetModeInput } from '../tokens';
 
 export function createSetAthleteTargetModeHandler(
   competitions: ICompetitionRepository,

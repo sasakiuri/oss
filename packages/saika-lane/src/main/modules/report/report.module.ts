@@ -3,11 +3,11 @@ import type { InferHandlers } from '@sasakiuri/saika-ipc';
 import type { IpcMainInvokeEvent } from 'electron';
 
 import type { ModuleDefinition } from '@/main/composition/ModuleDefinition';
-import { GetScoreSheetToken, OpenPrintWindowToken } from '@/main/composition/tokens';
 import { reportContract } from '@/shared/ipc/contracts';
 
 import { createGetScoreSheetHandler } from './application/handlers/GetScoreSheetHandler';
 import { createOpenPrintWindowHandler } from './application/handlers/OpenPrintWindowHandler';
+import { GetScoreSheetToken, OpenPrintWindowToken } from './application/tokens';
 
 type ReportDeps =
   | 'queryBus'
