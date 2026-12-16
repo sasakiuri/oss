@@ -13,6 +13,7 @@ import {
 } from './resultNotice.schema';
 import { resultScopeSchema } from './resultScope.schema';
 import { CLASSIFICATION_CODES } from './athleteSanctions.contract';
+import { RankedResultDtoSchema } from './results.contract';
 import { uuidSchema, sha256HexSchema as revisionSchema } from './primitives.schema';
 
 const statusSchema = z.enum([
@@ -168,6 +169,28 @@ const ResultBoardSnapshotDtoSchema = z.object({
 });
 export type ResultBoardSnapshotDto = z.infer<typeof ResultBoardSnapshotDtoSchema>;
 
+const printableResultListInput = z.object({
+  eventId: uuidSchema,
+  relayNumber: z.number().int().positive().optional(),
+});
+/**
+ * The Qualification results of an event, or of one relay, with the certification printed beneath them, both from one
+ * read of the current result list.
+ */
+const PrintableResultListDtoSchema = z.object({
+  results: z.array(RankedResultDtoSchema),
+  certification: z.object({
+    status: statusSchema,
+    postedAt: z.string().datetime().nullable(),
+    protestEndsAt: z.string().datetime().nullable(),
+    approvalOfficialName: z.string().nullable(),
+    publicationCurrent: z.boolean(),
+    referenceOnly: z.literal(true).optional(),
+    protestPending: z.boolean(),
+  }),
+});
+export type PrintableResultListDto = z.infer<typeof PrintableResultListDtoSchema>;
+
 export type ResultPublicationStatusDto = z.infer<typeof ResultPublicationStatusDtoSchema>;
 export type PublishPreliminaryResultsPayload = z.infer<typeof PublishPreliminaryResultsInputSchema>;
 export type PublishOfficialResultsPayload = z.infer<typeof PublishOfficialResultsInputSchema>;
@@ -221,6 +244,7 @@ export const resultPublicationContract = defineContract('resultPublication', {
   prepareNotice: command(resultNoticeRequestSchema, commandDataResponseSchema(publicResultNoticeSchema)),
   recordNotice: command(recordResultNoticeSchema, commandDataResponseSchema(resultNoticeRegisterSchema)),
   getBoardSnapshot: query(eventScopeInput, queryResponseSchema(ResultBoardSnapshotDtoSchema)),
+  getPrintableList: query(printableResultListInput, queryResponseSchema(PrintableResultListDtoSchema)),
   getReviewSettings: query(queryResponseSchema(reviewSettingsSchema)),
   setReviewSettings: command(reviewSettingsSchema, commandDataResponseSchema(reviewSettingsSchema)),
   getStatus: query(eventScopeInput, queryResponseSchema(ResultPublicationStatusDtoSchema)),

@@ -24,6 +24,7 @@ import {
   OptionalResultPublicationBlocker,
   PublicationHolds,
   ResultBoardSnapshotService,
+  PrintableResultLists,
   ResultListStateReader,
   ResultPublicationService,
 } from '@/main/modules/result-publication';
@@ -288,6 +289,12 @@ export function createPublicationServices({
     resultPublicationService,
     finalResultDeclarationService,
   );
+  const printableResultLists = new PrintableResultLists(
+    resultListStates,
+    resultPublicationService,
+    qualificationResultsReader,
+    <T>(read: () => T): T => database.transaction(read)(),
+  );
 
   return {
     resultVerificationService,
@@ -304,6 +311,7 @@ export function createPublicationServices({
     finalResultDeclarationService,
     resultPublicationService,
     resultBoardSnapshotService,
+    printableResultLists,
   };
 }
 

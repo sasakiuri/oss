@@ -2,12 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ResultsListPrintScreen } from '@/renderer/presentation/features/print/ResultsListPrintScreen';
-import {
-  championshipService,
-  resultPublicationService,
-  resultVerificationService,
-  resultsService,
-} from '@/renderer/services';
+import { championshipService, resultPublicationService } from '@/renderer/services';
 import type { ParticipantDto, RankedResultDto } from '@/shared/ipc/contracts';
 
 import { ok } from '../../../../../helpers/renderer/serviceResponses';
@@ -80,12 +75,10 @@ const publication = {
   postedAt: '2026-08-01T09:00:00.000Z',
   protestEndsAt: '2026-08-01T09:20:00.000Z',
   publicationCurrent: true,
-  openProtestReferences: ['P-1'],
 };
 
 /** Answers the reads of the results list with the same results, roster and certification. */
 function answerReads() {
-  vi.mocked(resultsService.getByRelay).mockResolvedValue(ok({ eventId: EVENT_ID, relayNumber: 1, results: relayOne }));
   vi.mocked(championshipService.getParticipants).mockResolvedValue(
     ok({ participants: [participant('A'), participant('B'), participant('C', 'DNS'), participant('D')] }),
   );
@@ -100,9 +93,18 @@ function answerReads() {
     }) as never,
   );
   vi.mocked(championshipService.getCompetitionTypes).mockResolvedValue(ok({ types: [] }));
-  vi.mocked(resultPublicationService.getStatus).mockResolvedValue(ok(publication) as never);
-  vi.mocked(resultVerificationService.getStatus).mockResolvedValue(
-    ok({ currentApproval: { officialName: 'Jury Chair' } }) as never,
+  vi.mocked(resultPublicationService.getPrintableList).mockResolvedValue(
+    ok({
+      results: relayOne,
+      certification: {
+        status: publication.status,
+        postedAt: publication.postedAt,
+        protestEndsAt: publication.protestEndsAt,
+        approvalOfficialName: 'Jury Chair',
+        publicationCurrent: publication.publicationCurrent,
+        protestPending: true,
+      },
+    }),
   );
 }
 

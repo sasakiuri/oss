@@ -2,12 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ResultsListPrintScreen } from '@/renderer/presentation/features/print/ResultsListPrintScreen';
-import {
-  championshipService,
-  resultPublicationService,
-  resultVerificationService,
-  resultsService,
-} from '@/renderer/services';
+import { championshipService, resultPublicationService, resultsService } from '@/renderer/services';
 
 import { fail, ok } from '../../../../../helpers/renderer/serviceResponses';
 
@@ -17,21 +12,20 @@ vi.mock('@/renderer/services', async () =>
 
 const EVENT_ID = '11111111-1111-4111-8111-111111111111';
 
+const draft = {
+  status: 'DRAFT' as const,
+  postedAt: null,
+  protestEndsAt: null,
+  approvalOfficialName: null,
+  publicationCurrent: false,
+  protestPending: false,
+};
+
 function mockQualificationResponses() {
-  vi.mocked(resultsService.getByEvent).mockResolvedValue(ok({ eventId: EVENT_ID, results: [] }));
+  vi.mocked(resultPublicationService.getPrintableList).mockResolvedValue(ok({ results: [], certification: draft }));
   vi.mocked(championshipService.getParticipants).mockResolvedValue(ok({ participants: [] }));
   vi.mocked(championshipService.getFiringPointAssignments).mockResolvedValue(ok({ assignments: [] }));
   vi.mocked(championshipService.getCompetitionTypes).mockResolvedValue(ok({ types: [] }));
-  vi.mocked(resultPublicationService.getStatus).mockResolvedValue(
-    ok({
-      status: 'DRAFT',
-      openProtestReferences: [],
-      postedAt: null,
-      protestEndsAt: null,
-      publicationCurrent: false,
-    }) as never,
-  );
-  vi.mocked(resultVerificationService.getStatus).mockResolvedValue(ok({ currentApproval: null }) as never);
 }
 
 describe('ResultsListPrintScreen', () => {
@@ -79,20 +73,18 @@ describe('ResultsListPrintScreen', () => {
         ],
       }),
     );
-    vi.mocked(resultPublicationService.getStatus).mockResolvedValueOnce(
-      ok({ status, referenceOnly: true, publicationCurrent: false, openProtestReferences: [] }) as never,
+    vi.mocked(resultPublicationService.getPrintableList).mockResolvedValueOnce(
+      ok({ results: [], certification: { ...draft, status, referenceOnly: true } }),
     );
     render(<ResultsListPrintScreen config={{ type: 'results-list-print', eventId: EVENT_ID }} />);
     expect(await screen.findByText(label)).toBeInTheDocument();
   });
 
   it.each([
-    ['results', () => vi.mocked(resultsService.getByEvent)],
+    ['results', () => vi.mocked(resultPublicationService.getPrintableList)],
     ['participants', () => vi.mocked(championshipService.getParticipants)],
     ['firing-point assignments', () => vi.mocked(championshipService.getFiringPointAssignments)],
     ['competition types', () => vi.mocked(championshipService.getCompetitionTypes)],
-    ['publication status', () => vi.mocked(resultPublicationService.getStatus)],
-    ['verification status', () => vi.mocked(resultVerificationService.getStatus)],
   ])('shows a failed qualification %s load as its message', async (name, method) => {
     mockQualificationResponses();
     method().mockResolvedValueOnce(fail(`The ${name} are unavailable`));
@@ -102,9 +94,9 @@ describe('ResultsListPrintScreen', () => {
 
   it('shows the fallback text when a failed qualification results load has no message', async () => {
     mockQualificationResponses();
-    vi.mocked(resultsService.getByRelay).mockResolvedValueOnce({ success: false, data: null } as never);
+    vi.mocked(resultPublicationService.getPrintableList).mockResolvedValueOnce({ success: false, data: null } as never);
     render(<ResultsListPrintScreen config={{ type: 'results-list-print', eventId: EVENT_ID, relayNumber: 2 }} />);
     expect(await screen.findByText('Failed to retrieve results')).toBeInTheDocument();
-    expect(resultsService.getByRelay).toHaveBeenCalledWith({ eventId: EVENT_ID, relayNumber: 2 });
+    expect(resultPublicationService.getPrintableList).toHaveBeenCalledWith({ eventId: EVENT_ID, relayNumber: 2 });
   });
 });
