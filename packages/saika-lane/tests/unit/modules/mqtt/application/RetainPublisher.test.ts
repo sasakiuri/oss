@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
+import { LaneAssignments } from '@/main/modules/lane-assignment';
+import { StoredLaneAssignment } from '@/main/modules/lane-assignment/infra/StoredLaneAssignment';
 import type { HardwareStatePublisher } from '@/main/modules/mqtt/application/HardwareStatePublisher';
 import { LaneAssignmentPublisher } from '@/main/modules/mqtt/application/LaneAssignmentPublisher';
 import { LaneCompetitionStatePublisher } from '@/main/modules/mqtt/application/LaneCompetitionStatePublisher';
@@ -106,6 +108,7 @@ describe('RetainPublisher', () => {
   let competitionStatePublisher: LaneCompetitionStatePublisher;
   let scorePublisher: LaneScorePublisher;
   let assignmentPublisher: LaneAssignmentPublisher;
+  let laneAssignments: Pick<LaneAssignments, 'clearStored'>;
   let retainPublisher: RetainPublisher;
 
   function createRetainPublisher(overrides: Partial<RetainPublisherDeps> = {}): RetainPublisher {
@@ -118,6 +121,7 @@ describe('RetainPublisher', () => {
       competitionStatePublisher,
       scorePublisher,
       assignmentPublisher,
+      laneAssignments,
       safetyStatePublisher: createIdleStatePublisher(),
       rangeOfficerRequestPublisher: createIdleStatePublisher(),
       qualificationMalfunctionSignalPublisher: createIdleStatePublisher(),
@@ -168,8 +172,8 @@ describe('RetainPublisher', () => {
     assignmentPublisher = {
       publishCurrentAssignment: vi.fn().mockResolvedValue(undefined),
       clear: vi.fn().mockResolvedValue(undefined),
-      clearStoredAssignment: vi.fn(),
     } as unknown as LaneAssignmentPublisher;
+    laneAssignments = { clearStored: vi.fn() };
 
     retainPublisher = createRetainPublisher();
     retainPublisher.registerCallbacks();
@@ -414,8 +418,8 @@ describe('RetainPublisher', () => {
 
   it('clears all lane-owned retained topics when leaving', async () => {
     const eventBus = new TypedEventBus();
-    const assignments = new LaneAssignmentPublisher(mqttClient, storage, () => 'lane-id');
-    vi.spyOn(assignments, 'clearStoredAssignment');
+    const assignments = new LaneAssignments(new StoredLaneAssignment(storage), async () => null);
+    vi.spyOn(assignments, 'clearStored');
     retainPublisher = createRetainPublisher({
       competitionStatePublisher: new LaneCompetitionStatePublisher(
         mqttClient,
@@ -423,8 +427,16 @@ describe('RetainPublisher', () => {
         storage,
         competitionRepository,
       ),
-      scorePublisher: new LaneScorePublisher(mqttClient, eventBus, storage, competitionRepository, sessionRepository),
-      assignmentPublisher: assignments,
+      scorePublisher: new LaneScorePublisher(
+        mqttClient,
+        eventBus,
+        storage,
+        competitionRepository,
+        sessionRepository,
+        assignments,
+      ),
+      assignmentPublisher: new LaneAssignmentPublisher(mqttClient, assignments, () => 'lane-id'),
+      laneAssignments: assignments,
       timedTargetStatePublisher: new TimedTargetStatePublisher(
         mqttClient,
         eventBus,
@@ -444,7 +456,7 @@ describe('RetainPublisher', () => {
     for (const topic of laneRetainedCompetitionTopics('competition-id', 'lane-id')) {
       expect(mqttClient.publish).toHaveBeenCalledWith(topic, '', { qos: 1, retain: true });
     }
-    expect(assignments.clearStoredAssignment).toHaveBeenCalledWith('competition-id');
+    expect(assignments.clearStored).toHaveBeenCalledWith('competition-id');
   });
 
   it('clears the timed target topic after a state that the leave queued before it', async () => {

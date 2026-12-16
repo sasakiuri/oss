@@ -7,8 +7,8 @@ import type { CompetitionState } from '@/main/modules/competition/domain/Competi
 import { AR60_FINAL, P25 } from '@/main/modules/competition/domain/competitionTypes';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
 import { EstComplaintSignalState } from '@/main/modules/est-complaint-signal';
+import type { ILaneAssignmentReader } from '@/main/modules/lane-assignment';
 import { LaneEstComplaintContextSource } from '@/main/modules/mqtt/application/LaneEstComplaintContextSource';
-import type { ILaneAssignmentSnapshotSource } from '@/main/modules/mqtt/application/LaneQualificationMalfunctionContextSource';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import type { Session } from '@/main/modules/session/domain/Session';
 import type { Shot } from '@/main/modules/session/domain/Shot';
@@ -61,7 +61,7 @@ function contextSource(options: { assigned?: boolean; withShot?: boolean; precis
   const competitions = { findActive: vi.fn().mockResolvedValue(competition) } as unknown as ICompetitionRepository;
   const sessions = { findById: vi.fn().mockResolvedValue(session) } as unknown as ISessionRepository;
   const assignments = {
-    getCurrentAssignment: vi.fn().mockReturnValue(
+    current: vi.fn().mockReturnValue(
       options.assigned === false
         ? null
         : {
@@ -70,7 +70,7 @@ function contextSource(options: { assigned?: boolean; withShot?: boolean; precis
             assignedAt: '2026-09-04T00:00:00.000Z',
           },
     ),
-  } as ILaneAssignmentSnapshotSource;
+  } as Pick<ILaneAssignmentReader, 'current'>;
   const timedTargets = {
     getState: vi.fn().mockReturnValue({
       competitionId,

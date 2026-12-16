@@ -14,6 +14,8 @@ import { CompetitionRepositoryImpl } from '@/main/modules/competition/infra/Comp
 import { CompetitionInterruptionService, type LaneInterruptionRecord } from '@/main/modules/competition-interruption';
 import { SessionContextCache } from '@/main/modules/connection/infra/SessionContextCache';
 import { createShotIngestionHandler } from '@/main/modules/connection/infra/ShotIngestionHandler';
+import { LaneAssignments } from '@/main/modules/lane-assignment';
+import { StoredLaneAssignment } from '@/main/modules/lane-assignment/infra/StoredLaneAssignment';
 import { CompetitionShotPublisher } from '@/main/modules/mqtt/application/CompetitionShotPublisher';
 import { LaneScorePublisher } from '@/main/modules/mqtt/application/LaneScorePublisher';
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
@@ -109,7 +111,14 @@ async function setup(type = R3P60) {
   const storage = createMockStorage();
   storage.set('mqtt.laneId', randomUUID());
   new CompetitionShotPublisher(mqtt, events, storage, competitions, sessions, () => false);
-  new LaneScorePublisher(mqtt, events, storage, competitions, sessions);
+  new LaneScorePublisher(
+    mqtt,
+    events,
+    storage,
+    competitions,
+    sessions,
+    new LaneAssignments(new StoredLaneAssignment(storage), async () => null),
+  );
   const select = createSetAthleteTargetModeHandler(competitions, events, interruptions, sessions);
   return {
     db,

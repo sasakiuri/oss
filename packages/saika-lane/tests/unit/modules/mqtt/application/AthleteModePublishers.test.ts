@@ -6,6 +6,8 @@ import { expect, it, vi } from 'vitest';
 import { createShotRecordedHandler } from '@/main/modules/competition/application/CompetitionEventHandlers';
 import { createSetAthleteTargetModeHandler } from '@/main/modules/competition/application/handlers/SetAthleteTargetModeHandler';
 import { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
+import { LaneAssignments } from '@/main/modules/lane-assignment';
+import { StoredLaneAssignment } from '@/main/modules/lane-assignment/infra/StoredLaneAssignment';
 import { CompetitionShotPublisher } from '@/main/modules/mqtt/application/CompetitionShotPublisher';
 import { LaneCompetitionStatePublisher } from '@/main/modules/mqtt/application/LaneCompetitionStatePublisher';
 import { LaneScorePublisher } from '@/main/modules/mqtt/application/LaneScorePublisher';
@@ -41,7 +43,14 @@ it('keeps all MQTT publishers silent on selection and retains only Match scores 
   const laneId = randomUUID();
   const storage = { get: () => laneId } as unknown as ILocalStorage;
   new CompetitionShotPublisher(mqtt, events, storage, competitions, sessions, () => false);
-  const scorePublisher = new LaneScorePublisher(mqtt, events, storage, competitions, sessions);
+  const scorePublisher = new LaneScorePublisher(
+    mqtt,
+    events,
+    storage,
+    competitions,
+    sessions,
+    new LaneAssignments(new StoredLaneAssignment(storage), async () => null),
+  );
   const statePublisher = new LaneCompetitionStatePublisher(mqtt, events, storage, competitions);
   events.on('ShotRecorded', createShotRecordedHandler({ competitionRepository: competitions, eventBus: events }));
   const context = () => ({

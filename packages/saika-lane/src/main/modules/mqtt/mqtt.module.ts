@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 import type { InferHandlers } from '@sasakiuri/saika-ipc';
-import { AthleteSchema } from '@sasakiuri/saika-protocol/LaneAssignment';
 import { app } from 'electron';
 
 import type { ModuleDefinition } from '@/main/composition/ModuleDefinition';
@@ -46,6 +45,7 @@ import { MqttClientService } from './infra/MqttClientService';
 
 type MqttDeps =
   | 'membership'
+  | 'laneAssignments'
   | 'startup'
   | 'eventBus'
   | 'ipcRouter'
@@ -90,6 +90,7 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
   name: 'mqtt',
   deps: [
     'membership',
+    'laneAssignments',
     'startup',
     'eventBus',
     'ipcRouter',
@@ -120,6 +121,7 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
   ] as const,
   register({
     membership,
+    laneAssignments,
     startup,
     eventBus,
     ipcRouter,
@@ -207,6 +209,7 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
       storage,
       competitionRepository,
       sessionRepository,
+      laneAssignments,
       () => startup.isReady(),
     );
     // Shoot-off and recovery shots are captured durably by their own publishers, which own their transport.
@@ -220,35 +223,21 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
       sessionRepository,
       shotOwnedElsewhere,
     );
-    const assignmentPublisher = new LaneAssignmentPublisher(mqttClient, storage, getLaneId, async (id) => {
-      const competition = await competitionRepository.findById(id);
-      const session = competition && (await sessionRepository.findById(competition.sessionId));
-      return (
-        session && {
-          id: session.id,
-          startedAt: session.startedAt,
-          empty: session.allShots.length === 0 && !session.finishedAt,
-        }
-      );
-    });
+    const assignmentPublisher = new LaneAssignmentPublisher(mqttClient, laneAssignments, getLaneId);
+    laneAssignments.publishWith(assignmentPublisher);
     const reserveTransferControl = createReserveTransferControl({
-      read: (competitionId) => assignmentPublisher.getCurrentAssignment(competitionId),
-      restore: async (competitionId, json) => {
-        await assignmentPublisher.assign(
-          competitionId,
-          json === null ? null : AthleteSchema.parse(JSON.parse(json).athlete),
-        );
-      },
+      read: (competitionId) => laneAssignments.current(competitionId),
+      restore: (competitionId, json) => laneAssignments.restore(competitionId, json),
     });
     const mayFire = () => !safetyStopControl.isStopped();
     const finalRecoveryFiringContext = new AssignedFinalRecoveryFiringContextSource(
       competitionRepository,
-      assignmentPublisher,
+      laneAssignments,
       mayFire,
     );
     const malfunctionFiringContext = new AssignedMalfunctionFiringContextSource(
       competitionRepository,
-      assignmentPublisher,
+      laneAssignments,
       mayFire,
     );
     const malfunctionFiringControl = createMalfunctionFiringControl({
@@ -263,13 +252,13 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
     const qualificationMalfunctionContextSource = new LaneQualificationMalfunctionContextSource(
       competitionRepository,
       sessionRepository,
-      assignmentPublisher,
+      laneAssignments,
       timedTargetControl,
     );
     const estComplaintContextSource = new LaneEstComplaintContextSource(
       competitionRepository,
       sessionRepository,
-      assignmentPublisher,
+      laneAssignments,
       timedTargetControl,
     );
     const safetyStatePublisher = new LaneSafetyStatePublisher(mqttClient, eventBus, storage, safetyStopControl);
@@ -302,6 +291,7 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
       competitionStatePublisher,
       scorePublisher,
       assignmentPublisher,
+      laneAssignments,
       safetyStatePublisher,
       rangeOfficerRequestPublisher,
       qualificationMalfunctionSignalPublisher,
@@ -358,7 +348,7 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
       processor,
       commandBus,
       competitionRepository,
-      assignmentPublisher,
+      laneAssignments,
       scorePublisher,
       competitionStatePublisher,
       interruptionControl: competitionInterruptionControl,

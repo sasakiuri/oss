@@ -12,10 +12,11 @@ import { type ICompetitionShootOffControl } from '@/main/modules/competition-sho
 import { SqliteCompetitionShootOffShotOutbox } from '@/main/modules/competition-shoot-off/infra/SqliteCompetitionShootOffShotOutbox';
 import { EstComplaintSignalService } from '@/main/modules/est-complaint-signal';
 import { SqliteEstComplaintSignalRepository } from '@/main/modules/est-complaint-signal/infra/SqliteEstComplaintSignalRepository';
+import { DirectorMembership, LaneAssignments } from '@/main/modules/lane-assignment';
+import { StoredLaneAssignment } from '@/main/modules/lane-assignment/infra/StoredLaneAssignment';
 import type { IMalfunctionFiringContextSource } from '@/main/modules/malfunction-firing';
 import { MalfunctionFiringService } from '@/main/modules/malfunction-firing/application/MalfunctionFiringService';
 import { SqliteMalfunctionFiringRepository } from '@/main/modules/malfunction-firing/infra/SqliteMalfunctionFiringRepository';
-import { DirectorMembership } from '@/main/modules/mqtt/application/DirectorMembership';
 import { mqttModule } from '@/main/modules/mqtt/mqtt.module';
 import { QualificationMalfunctionSignalService } from '@/main/modules/qualification-malfunction-signal';
 import { SqliteQualificationMalfunctionSignalRepository } from '@/main/modules/qualification-malfunction-signal/infra/SqliteQualificationMalfunctionSignalRepository';
@@ -249,6 +250,7 @@ describe('mqtt.module', () => {
       queryBus,
       startup,
       membership: new DirectorMembership(storage, eventBus),
+      laneAssignments: new LaneAssignments(new StoredLaneAssignment(storage), async () => null),
       commandBus,
       competitionRepository,
       competitionTypes: new CompetitionTypeRegistry(ALL_COMPETITION_TYPES),
@@ -307,6 +309,7 @@ describe('mqtt.module', () => {
   it('should declare correct dependencies', () => {
     expect(mqttModule.deps).toEqual([
       'membership',
+      'laneAssignments',
       'startup',
       'eventBus',
       'ipcRouter',

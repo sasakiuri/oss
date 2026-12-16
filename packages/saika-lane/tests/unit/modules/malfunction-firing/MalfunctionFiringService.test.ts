@@ -49,7 +49,7 @@ describe('isolated malfunction firing', () => {
     source = new AssignedMalfunctionFiringContextSource(
       competitions,
       {
-        getCurrentAssignment: () => ({
+        current: () => ({
           competitionId: competition.id,
           athlete: { id: athleteId, name: 'Athlete', startNumber: 1 },
           assignedAt: null,
@@ -158,7 +158,7 @@ describe('isolated malfunction firing', () => {
     source = new AssignedFinalRecoveryFiringContextSource(
       { findActive: async () => competition } as ICompetitionRepository,
       {
-        getCurrentAssignment: () => ({
+        current: () => ({
           competitionId: competition.id,
           athlete: { id: athleteId, name: 'Finalist', startNumber: 1 },
           assignedAt: null,
