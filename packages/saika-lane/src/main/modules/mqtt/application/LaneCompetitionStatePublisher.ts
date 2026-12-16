@@ -49,6 +49,13 @@ export class LaneCompetitionStatePublisher {
     return this.publications.run(() => this.publishStateInternal(competitionId, finalSnapshotCommandId));
   }
 
+  /** Removes the retained state after any publication already queued. */
+  clear(competitionId: string, laneId: string): Promise<void> {
+    return this.publications.run(() =>
+      this.mqttClient.publish(mqttTopics.laneCompetitionState(competitionId, laneId), '', { qos: 1, retain: true }),
+    );
+  }
+
   private async publishStateInternal(competitionId?: string, finalSnapshotCommandId?: string): Promise<void> {
     if (!this.mqttClient.isConnected() || !this.canPublish()) return;
 

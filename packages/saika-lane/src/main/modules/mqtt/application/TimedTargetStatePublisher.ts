@@ -31,6 +31,7 @@ export class TimedTargetStatePublisher {
     return state ? this.publish(state) : Promise.resolve();
   }
 
+  /** Removes the retained state after any publication already queued. */
   clear(competitionId: string, laneId: string): Promise<void> {
     return this.enqueue(() => this.mqttClient.publish(this.topic(competitionId, laneId), '', { qos: 1, retain: true }));
   }
