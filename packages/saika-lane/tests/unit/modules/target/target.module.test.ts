@@ -2,7 +2,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BPT216Adapter } from '@/main/modules/target/adapters/BPT216Adapter';
+import { DisagAdapter } from '@/main/modules/target/adapters/DisagAdapter';
+import type { ITargetAdapter } from '@/main/modules/target/adapters/ITargetAdapter';
+import { MT201Adapter } from '@/main/modules/target/adapters/MT201Adapter';
+import { AdapterRegistry } from '@/main/modules/target/infra/AdapterRegistry';
 import { targetModule } from '@/main/modules/target/target.module';
+import { DEVICE_DEFINITIONS } from '@/shared/target/targetDevices';
 
 import { createMockAdapterRegistry } from '../../../helpers/mockDependencies';
 
@@ -106,6 +111,53 @@ describe('target.module', () => {
 
       expect(adapterRegistry.assignDeviceAdapter).toHaveBeenCalledTimes(3);
       expect(adapterRegistry.registerDeviceAdapter).toHaveBeenCalledTimes(3);
+    });
+  });
+
+  describe('adapter resolution', () => {
+    const registry = new AdapterRegistry();
+    targetModule.register({ adapterRegistry: registry });
+
+    const devices: ReadonlyArray<readonly [string, (new () => ITargetAdapter) | undefined]> = [
+      ['MT201', MT201Adapter],
+      ['BPT216', BPT216Adapter],
+      ['BP216', BPT216Adapter],
+      ['BPT216_RS232', BPT216Adapter],
+      ['HS10', undefined],
+      ['HS25', undefined],
+      ['MEYTON_DEFAULT', undefined],
+      ['DISAG_DEFAULT', undefined],
+      ['DISAG_KT_RDT_ZIE_1_RIFLE', DisagAdapter],
+      ['DISAG_KT_RDT_ZIE_1_PISTOL', DisagAdapter],
+      ['CUSTOM', undefined],
+    ];
+
+    it('lists every device id and alias', () => {
+      expect(new Set(devices.map(([deviceId]) => deviceId))).toEqual(
+        new Set(DEVICE_DEFINITIONS.flatMap((definition) => [definition.id, ...(definition.aliases ?? [])])),
+      );
+    });
+
+    it.each(devices)('resolves the adapter of device %s', (deviceId, adapter) => {
+      expect(registry.getAdapterByDeviceId(deviceId)?.constructor).toBe(adapter);
+    });
+
+    it.each([
+      ['KOHTO', MT201Adapter],
+      ['DISAG', DisagAdapter],
+      ['SIUS', undefined],
+      ['MEYTON', undefined],
+      ['CUSTOM', undefined],
+    ] as const)('resolves the adapter of a %s profile without a device ID', (manufacturer, adapter) => {
+      expect(registry.getAdapter(manufacturer)?.constructor).toBe(adapter);
+    });
+
+    it('shares one adapter instance per reader', () => {
+      expect(registry.getAdapterByDeviceId('MT201')).toBe(registry.getAdapter('KOHTO'));
+      expect(registry.getAdapterByDeviceId('DISAG_KT_RDT_ZIE_1_RIFLE')).toBe(registry.getAdapter('DISAG'));
+      expect(registry.getAdapterByDeviceId('DISAG_KT_RDT_ZIE_1_PISTOL')).toBe(registry.getAdapter('DISAG'));
+      expect(registry.getAdapterByDeviceId('BP216')).toBe(registry.getAdapterByDeviceId('BPT216'));
+      expect(registry.getAdapterByDeviceId('BPT216_RS232')).toBe(registry.getAdapterByDeviceId('BPT216'));
     });
   });
 });

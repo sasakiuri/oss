@@ -7,6 +7,7 @@ import { TargetProtocolRegistry } from '@/main/modules/connection/infra/usb/prot
 import { Discipline } from '@/main/modules/session/domain/Discipline';
 import { Mode } from '@/main/modules/session/domain/Mode';
 import { TargetManufacturer } from '@/main/modules/target/domain/TargetManufacturer';
+import { DEVICE_DEFINITIONS } from '@/shared/target/targetDevices';
 
 const sessionContext = (discipline: Discipline) => () => ({ discipline, mode: Mode.sighting() });
 
@@ -31,6 +32,37 @@ describe('TargetProtocolRegistry', () => {
     [TargetManufacturer.custom(), undefined, 'DIRECT_SERIAL'],
   ])('resolves %s / %s to %s', (manufacturer, deviceId, expectedProtocol) => {
     expect(registry.resolve(config(manufacturer, deviceId)).id).toBe(expectedProtocol);
+  });
+
+  describe('for each device definition under its own manufacturer', () => {
+    const selections: ReadonlyArray<readonly [TargetManufacturer, string | undefined, string]> = [
+      [TargetManufacturer.kohto(), 'MT201', 'MT201'],
+      [TargetManufacturer.kohto(), 'BPT216', 'BPT216'],
+      [TargetManufacturer.kohto(), 'BP216', 'BPT216'],
+      [TargetManufacturer.kohto(), 'BPT216_RS232', 'BPT216'],
+      [TargetManufacturer.sius(), 'HS10', 'DIRECT_SERIAL'],
+      [TargetManufacturer.sius(), 'HS25', 'DIRECT_SERIAL'],
+      [TargetManufacturer.meyton(), 'MEYTON_DEFAULT', 'DIRECT_SERIAL'],
+      [TargetManufacturer.disag(), 'DISAG_DEFAULT', 'DISAG_RED_DOT'],
+      [TargetManufacturer.disag(), 'DISAG_KT_RDT_ZIE_1_RIFLE', 'DISAG_RED_DOT'],
+      [TargetManufacturer.disag(), 'DISAG_KT_RDT_ZIE_1_PISTOL', 'DISAG_RED_DOT'],
+      [TargetManufacturer.custom(), 'CUSTOM', 'DIRECT_SERIAL'],
+      [TargetManufacturer.kohto(), undefined, 'DIRECT_SERIAL'],
+      [TargetManufacturer.sius(), undefined, 'DIRECT_SERIAL'],
+      [TargetManufacturer.meyton(), undefined, 'DIRECT_SERIAL'],
+      [TargetManufacturer.disag(), undefined, 'DISAG_RED_DOT'],
+      [TargetManufacturer.custom(), undefined, 'DIRECT_SERIAL'],
+    ];
+
+    it('lists every device id and alias', () => {
+      expect(new Set(selections.map(([, deviceId]) => deviceId).filter((id) => id !== undefined))).toEqual(
+        new Set(DEVICE_DEFINITIONS.flatMap((definition) => [definition.id, ...(definition.aliases ?? [])])),
+      );
+    });
+
+    it.each(selections)('resolves %s / %s to %s', (manufacturer, deviceId, expectedProtocol) => {
+      expect(registry.resolve(config(manufacturer, deviceId)).id).toBe(expectedProtocol);
+    });
   });
 
   it('keeps BPT-216 identity and discipline validation inside its protocol', () => {
