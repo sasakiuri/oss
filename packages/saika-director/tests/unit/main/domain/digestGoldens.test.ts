@@ -51,6 +51,7 @@ import {
   finalCorrectionBasis,
   qualificationCorrectionBasis,
 } from '@/main/modules/results/application/ResultScoreCorrectionSource';
+import { qualificationSeriesLayout } from '@/main/modules/results/domain/FiledSeriesLayout';
 import { FinalResult } from '@/main/modules/results/domain/FinalResult';
 import { FinalResultId } from '@/main/modules/results/domain/FinalResultId';
 import type { IFinalResultRepository } from '@/main/modules/results/domain/IFinalResultRepository';
@@ -333,7 +334,11 @@ describe('exported JSON digest functions', () => {
       '401215dbdf90655dc9fcd122474e6585e3fb8dd62101c338f4224629db0eac81',
     );
     expect(
-      qualificationCorrectionBasis(qualificationResult(), { revision: 'overlay-v1', active: [] }).sourceRevision,
+      qualificationCorrectionBasis(
+        qualificationResult(),
+        { revision: 'overlay-v1', active: [] },
+        qualificationSeriesLayout(qualificationResult()),
+      ).sourceRevision,
     ).toBe('98eed307544c8b93ad34ab26b785b2abf6ed823658e83c8e3df406cf76b407bf');
   });
 

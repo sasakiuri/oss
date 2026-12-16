@@ -12,9 +12,10 @@ import {
   type ScoreDecisionProjection,
   type ScoringDecision,
 } from '@/main/modules/scoring-decisions';
-import { getAvailableSeriesShotCounts, getMatchSeriesShotCounts, sumScoresBySeries } from '@/shared/competitionTypes';
+import { getMatchSeriesShotCounts, sumScoresBySeries } from '@/shared/competitionTypes';
 import type { FinalRankedResultDto } from '@/shared/ipc/contracts';
 
+import { finalSeriesLayout } from '../domain/FiledSeriesLayout';
 import type { FinalResult } from '../domain/FinalResult';
 import type { IFinalResultRepository } from '../domain/IFinalResultRepository';
 import { displayResultShots, type IResultDisplayReader, type ResultDisplayProjection } from './ResultDisplayProjection';
@@ -87,7 +88,7 @@ export class FinalResultsReader implements IFinalResultsReader, IResultDisplayRe
       this.projectResult(result, {
         sourceRank: sourceRank(result, index),
         stage1ShotCount: stage1Shots,
-        declaredSeriesShotCounts,
+        seriesShotCounts: finalSeriesLayout(definition, result),
         filedIssues: filedResultUnitIssues(result, definition),
         history: inputs.decisions(result.participantId.value),
         overlay: inputs.classification(result.participantId.value),
@@ -131,21 +132,20 @@ export class FinalResultsReader implements IFinalResultsReader, IResultDisplayRe
     {
       sourceRank: resolvedSourceRank,
       stage1ShotCount,
-      declaredSeriesShotCounts,
+      seriesShotCounts,
       filedIssues,
       history,
       overlay,
     }: {
       readonly sourceRank: number;
       readonly stage1ShotCount: number;
-      readonly declaredSeriesShotCounts: readonly number[];
+      readonly seriesShotCounts: number[];
       readonly filedIssues: readonly string[];
       readonly history: readonly ScoringDecision[];
       readonly overlay: ResultClassificationOverlay | undefined;
     },
   ): FinalProjectionCandidate {
     const sourceShots = [...result.stage1Shots, ...result.stage2Shots];
-    const seriesShotCounts = getAvailableSeriesShotCounts(declaredSeriesShotCounts, sourceShots.length);
     const basis = finalCorrectionBasis(result, seriesShotCounts);
     const correction = this.corrections.project(basis);
     const filedShotsX10 = basis.shots.map((shot) => shot.scoreX10);

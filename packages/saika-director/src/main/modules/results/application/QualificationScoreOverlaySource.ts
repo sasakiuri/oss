@@ -1,4 +1,5 @@
 import type { RankingShotEvidence } from '@/shared/competitionTypes';
+import { seriesIndexOfShot, type QualificationSeriesLayout } from '../domain/FiledSeriesLayout';
 import type { Result } from '../domain/Result';
 import { sha256Json } from '@/main/domain/sha256Json';
 
@@ -39,7 +40,11 @@ export function qualificationScoreSourceDigest(result: Result): string {
 }
 
 /** The filed scores with the active score overlays applied, and the source digest the overlays are bound to. */
-export function applyQualificationScoreOverlays(result: Result, history: QualificationScoreOverlayHistory) {
+export function applyQualificationScoreOverlays(
+  result: Result,
+  history: QualificationScoreOverlayHistory,
+  layout: QualificationSeriesLayout,
+) {
   const shotsX10 = result.shots.map((shot) => Math.round(shot * 10));
   const seriesScoresX10 = result.seriesScores.map((score) => Math.round(score * 10));
   const rankingShots = [...result.rankingShots];
@@ -47,15 +52,18 @@ export function applyQualificationScoreOverlays(result: Result, history: Qualifi
   const ids: string[] = [];
   const remarks: string[] = [];
   const sourceDigest = qualificationScoreSourceDigest(result);
-  const seriesSize = shotsX10.length / seriesScoresX10.length;
+  // An irregular row has no series a replacement could take the place of.
+  const seriesShotCounts = layout.irregular ? null : layout.seriesShotCounts;
   let totalScoreX10 = Math.round(result.totalScore * 10);
   for (const overlay of history.active) {
     const duplicate = history.active.filter((other) => other.seriesIndex === overlay.seriesIndex).length > 1;
+    const seriesSize = seriesShotCounts?.[overlay.seriesIndex];
     if (
       overlay.issues.length ||
       overlay.sourceDigest !== sourceDigest ||
       duplicate ||
-      !Number.isInteger(seriesSize) ||
+      !seriesShotCounts ||
+      seriesSize === undefined ||
       !Number.isInteger(overlay.seriesIndex) ||
       overlay.seriesIndex < 0 ||
       overlay.seriesIndex >= seriesScoresX10.length ||
@@ -66,7 +74,7 @@ export function applyQualificationScoreOverlays(result: Result, history: Qualifi
       issues.push(`Score application ${overlay.id} requires reconciliation`, ...overlay.issues);
       continue;
     }
-    const start = overlay.seriesIndex * seriesSize;
+    const start = seriesShotCounts.slice(0, overlay.seriesIndex).reduce((sum, count) => sum + count, 0);
     const total = overlay.shotsX10.reduce((sum, score) => sum + score, 0);
     totalScoreX10 += total - seriesScoresX10[overlay.seriesIndex]!;
     seriesScoresX10[overlay.seriesIndex] = total;
@@ -79,7 +87,7 @@ export function applyQualificationScoreOverlays(result: Result, history: Qualifi
         ringScore: Math.floor(shotsX10[index]! / 10),
         decimalScore: null,
         innerTen: null,
-        seriesIndex: Math.floor(index / seriesSize),
+        seriesIndex: seriesIndexOfShot(seriesShotCounts, index),
       });
     }
     rankingShots.splice(start, seriesSize, ...overlay.rankingShots);
