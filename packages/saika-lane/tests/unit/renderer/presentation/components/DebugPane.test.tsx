@@ -3,22 +3,8 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DebugPane } from '@/renderer/presentation/components/DebugPane';
+import { useLogStore } from '@/renderer/presentation/stores/logStore';
 import type { LogEntry } from '@/shared/types/log';
-
-// Mock the log store
-const mockClearEntries = vi.fn();
-const mockSetAutoScroll = vi.fn();
-let mockEntries: LogEntry[] = [];
-let mockAutoScroll = true;
-
-vi.mock('@/renderer/presentation/stores/logStore', () => ({
-  useLogStore: () => ({
-    entries: mockEntries,
-    autoScroll: mockAutoScroll,
-    clearEntries: mockClearEntries,
-    setAutoScroll: mockSetAutoScroll,
-  }),
-}));
 
 // Mock scrollIntoView
 Element.prototype.scrollIntoView = vi.fn();
@@ -37,8 +23,8 @@ describe('DebugPane', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    mockEntries = [];
-    mockAutoScroll = true;
+    // A copy of the initial state, so a spy on an action stays in the test that made it.
+    useLogStore.setState({ ...useLogStore.getInitialState() }, true);
   });
 
   describe('basic rendering', () => {
@@ -49,7 +35,7 @@ describe('DebugPane', () => {
     });
 
     it('displays the entry count', () => {
-      mockEntries = [createEntry()];
+      useLogStore.setState({ entries: [createEntry()] });
 
       render(<DebugPane onClose={mockOnClose} />);
 
@@ -80,7 +66,7 @@ describe('DebugPane', () => {
 
   describe('log entry display', () => {
     it('displays the log message', () => {
-      mockEntries = [createEntry({ message: 'Connection established' })];
+      useLogStore.setState({ entries: [createEntry({ message: 'Connection established' })] });
 
       render(<DebugPane onClose={mockOnClose} />);
 
@@ -88,7 +74,7 @@ describe('DebugPane', () => {
     });
 
     it('displays the log level', () => {
-      mockEntries = [createEntry({ level: 'warn' })];
+      useLogStore.setState({ entries: [createEntry({ level: 'warn' })] });
 
       render(<DebugPane onClose={mockOnClose} />);
 
@@ -96,7 +82,7 @@ describe('DebugPane', () => {
     });
 
     it('displays the log source', () => {
-      mockEntries = [createEntry({ source: 'usb' })];
+      useLogStore.setState({ entries: [createEntry({ source: 'usb' })] });
 
       render(<DebugPane onClose={mockOnClose} />);
 
@@ -104,11 +90,13 @@ describe('DebugPane', () => {
     });
 
     it('displays multiple log entries', () => {
-      mockEntries = [
-        createEntry({ id: 'log-1', message: 'First message' }),
-        createEntry({ id: 'log-2', message: 'Second message' }),
-        createEntry({ id: 'log-3', message: 'Third message' }),
-      ];
+      useLogStore.setState({
+        entries: [
+          createEntry({ id: 'log-1', message: 'First message' }),
+          createEntry({ id: 'log-2', message: 'Second message' }),
+          createEntry({ id: 'log-3', message: 'Third message' }),
+        ],
+      });
 
       render(<DebugPane onClose={mockOnClose} />);
 
@@ -118,11 +106,13 @@ describe('DebugPane', () => {
     });
 
     it('displays metadata as JSON when present', () => {
-      mockEntries = [
-        createEntry({
-          metadata: { deviceId: 'MT201', port: '/dev/ttyUSB0' },
-        }),
-      ];
+      useLogStore.setState({
+        entries: [
+          createEntry({
+            metadata: { deviceId: 'MT201', port: '/dev/ttyUSB0' },
+          }),
+        ],
+      });
 
       render(<DebugPane onClose={mockOnClose} />);
 
@@ -130,12 +120,14 @@ describe('DebugPane', () => {
     });
 
     it('applies the corresponding color class for each log level', () => {
-      mockEntries = [
-        createEntry({ id: 'log-debug', level: 'debug', message: 'debug msg' }),
-        createEntry({ id: 'log-info', level: 'info', message: 'info msg' }),
-        createEntry({ id: 'log-warn', level: 'warn', message: 'warn msg' }),
-        createEntry({ id: 'log-error', level: 'error', message: 'error msg' }),
-      ];
+      useLogStore.setState({
+        entries: [
+          createEntry({ id: 'log-debug', level: 'debug', message: 'debug msg' }),
+          createEntry({ id: 'log-info', level: 'info', message: 'info msg' }),
+          createEntry({ id: 'log-warn', level: 'warn', message: 'warn msg' }),
+          createEntry({ id: 'log-error', level: 'error', message: 'error msg' }),
+        ],
+      });
 
       render(<DebugPane onClose={mockOnClose} />);
 
@@ -153,11 +145,12 @@ describe('DebugPane', () => {
 
   describe('actions', () => {
     it('clicking the Clear button calls log clear', () => {
+      const clearEntries = vi.spyOn(useLogStore.getState(), 'clearEntries');
       render(<DebugPane onClose={mockOnClose} />);
 
       fireEvent.click(screen.getByLabelText('Clear logs'));
 
-      expect(mockClearEntries).toHaveBeenCalledTimes(1);
+      expect(clearEntries).toHaveBeenCalledTimes(1);
     });
 
     it('clicking the close button calls onClose', () => {
@@ -169,16 +162,17 @@ describe('DebugPane', () => {
     });
 
     it('changing the Auto-scroll checkbox calls setAutoScroll', () => {
+      const setAutoScroll = vi.spyOn(useLogStore.getState(), 'setAutoScroll');
       render(<DebugPane onClose={mockOnClose} />);
 
       const checkbox = screen.getByLabelText('Auto-scroll');
       fireEvent.click(checkbox);
 
-      expect(mockSetAutoScroll).toHaveBeenCalled();
+      expect(setAutoScroll).toHaveBeenCalled();
     });
 
     it('Auto-scroll checkbox reflects the autoScroll state', () => {
-      mockAutoScroll = false;
+      useLogStore.setState({ autoScroll: false });
 
       render(<DebugPane onClose={mockOnClose} />);
 
@@ -194,7 +188,7 @@ describe('DebugPane', () => {
       const hours = String(date.getHours()).padStart(2, '0');
       const expected = `${hours}:30:45`;
 
-      mockEntries = [createEntry({ timestamp: '2026-01-15T10:30:45.000Z' })];
+      useLogStore.setState({ entries: [createEntry({ timestamp: '2026-01-15T10:30:45.000Z' })] });
 
       render(<DebugPane onClose={mockOnClose} />);
 
