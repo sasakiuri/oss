@@ -21,7 +21,6 @@ import { Mode } from '@/main/modules/session/domain/Mode';
 import type { ScoreDiscrepancyDetector } from '@/main/modules/session/domain/ScoreDiscrepancyDetector';
 import { Session } from '@/main/modules/session/domain/Session';
 import { ScoreCalculationServiceImpl } from '@/main/modules/session/infra/ScoreCalculationServiceImpl';
-import { SqliteSessionRepository } from '@/main/modules/session/infra/SqliteSessionRepository';
 import { CommandBus } from '@/main/shared-infra/cqrs/CommandBus';
 import { TypedEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { createSqliteDb } from '@/main/shared-infra/sqlite/SqliteDb';
@@ -31,6 +30,7 @@ import {
   createMockCompetitionRepository,
   createMockShotObservationRepository,
 } from '../../../../helpers/mockDependencies';
+import { sqliteSessionRepository } from '../../../../helpers/sessionRepository';
 
 vi.mock('@/main/shared-infra/logging/createLogger', () => ({
   getLogger: () => ({ error: vi.fn(), debug: vi.fn(), warn: vi.fn(), info: vi.fn() }),
@@ -41,7 +41,7 @@ afterEach(() => close.splice(0).forEach((release) => release()));
 async function setup(type = BR60S) {
   const db = createSqliteDb(':memory:');
   close.push(() => db.close());
-  const sessions = new SqliteSessionRepository(db);
+  const sessions = sqliteSessionRepository(db);
   const session = Session.create(Discipline.fromValue(type.discipline)).resumeMode(Mode.match());
   await sessions.save(session);
   let competition = CompetitionState.create(randomUUID(), session.id, type.config)
