@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import type { ParticipantEntryStatus } from './Participant';
 
 /** A championship's identity, name, date and venue as stored, in this key order. */
 export type ChampionshipRecord = {
@@ -37,6 +38,28 @@ export interface ParticipantRecord {
   readonly entryStatus: string;
 }
 
+/** An event with the championship it belongs to. */
+export interface EventReferenceRecord {
+  readonly eventId: string;
+  readonly championshipId: string;
+  readonly eventName: string;
+}
+
+/** A participant's entry with its event and championship, for the modules that refer to an entry. */
+export interface ParticipantReferenceRecord {
+  readonly participantId: string;
+  readonly eventId: string;
+  readonly eventName: string;
+  readonly eventType: string;
+  readonly round: string;
+  readonly championshipId: string;
+  readonly playerName: string;
+  readonly issfId: string | null;
+  readonly startNumber: string | null;
+  readonly gender: string;
+  readonly entryStatus: ParticipantEntryStatus;
+}
+
 /** An event's name and its championship's name. */
 export interface EventLabels {
   readonly name: string;
@@ -55,4 +78,10 @@ export interface IChampionshipRecordReader {
   participantEntries(championshipId: string): ParticipantEntryRecord[];
   participant(participantId: string): ParticipantRecord | undefined;
   eventLabels(eventId: string): EventLabels | undefined;
+  eventReference(eventId: string): EventReferenceRecord | undefined;
+  participantReference(participantId: string): ParticipantReferenceRecord | undefined;
+  /** The event's participants by their order, then ID. */
+  eventParticipantReferences(eventId: string): ParticipantReferenceRecord[];
+  /** The championship's participants by event order and ID, then their own order and ID. */
+  championshipParticipantReferences(championshipId: string): ParticipantReferenceRecord[];
 }

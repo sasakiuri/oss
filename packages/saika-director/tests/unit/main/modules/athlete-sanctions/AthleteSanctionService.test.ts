@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AthleteSanctionService } from '@/main/modules/athlete-sanctions';
 import { AthleteSanctionParticipantEligibilityReader } from '@/main/modules/athlete-sanctions/infra/AthleteSanctionParticipantEligibilityReader';
 import { AthleteSanctionResultClassificationSource } from '@/main/modules/athlete-sanctions/infra/AthleteSanctionResultClassificationSource';
-import { SqliteAthleteEntryReferenceSource } from '@/main/modules/athlete-sanctions/infra/SqliteAthleteEntryReferenceSource';
+import { ChampionshipAthleteEntryReferenceSource } from '@/main/modules/athlete-sanctions/infra/ChampionshipAthleteEntryReferenceSource';
+import { SqliteChampionshipRecordReader } from '@/main/modules/championship/infra/SqliteChampionshipRecordReader';
 import { SqliteAthleteSanctionRepository } from '@/main/modules/athlete-sanctions/infra/SqliteAthleteSanctionRepository';
 
 import { allMigrations } from '@/main/infrastructure/database/migrations';
@@ -31,7 +32,7 @@ describe('AthleteSanctionService', () => {
     database.pragma('foreign_keys = ON');
     seedCompetition(database);
     const repository = new SqliteAthleteSanctionRepository(database);
-    const entries = new SqliteAthleteEntryReferenceSource(database);
+    const entries = new ChampionshipAthleteEntryReferenceSource(new SqliteChampionshipRecordReader(database));
     service = new AthleteSanctionService(repository, entries, () => fixedNow);
     projection = new AthleteSanctionResultClassificationSource(repository, entries);
     eligibility = new AthleteSanctionParticipantEligibilityReader(repository, entries);
@@ -57,6 +58,23 @@ describe('AthleteSanctionService', () => {
       entry(participantB, eventB, '10m Air Rifle Mixed Team', 'Athlete A'),
     ]);
     expect(() => service.getWorkspace(crypto.randomUUID())).toThrow('not found');
+  });
+
+  it('lists the championship identities by display name for equipment registration', () => {
+    for (const [displayName, participantId] of [
+      ['Zed', participantA],
+      ['Amy', participantB],
+    ] as const) {
+      service.createIdentity({
+        championshipId,
+        displayName,
+        participantIds: [participantId],
+        linkBasis: 'MANUAL',
+        statement: 'Identity entered by hand',
+        officialName: 'RTS A',
+      });
+    }
+    expect(service.identities(championshipId).map((identity) => identity.displayName)).toEqual(['Amy', 'Zed']);
   });
 
   it('synchronizes one championship identity from matching ISSF IDs', () => {
@@ -172,7 +190,7 @@ describe('AthleteSanctionService', () => {
       new MigrationRunner(previous).run(allMigrations);
       const upgraded = new AthleteSanctionService(
         new SqliteAthleteSanctionRepository(previous),
-        new SqliteAthleteEntryReferenceSource(previous),
+        new ChampionshipAthleteEntryReferenceSource(new SqliteChampionshipRecordReader(previous)),
       );
       const original = upgraded.getWorkspace(championshipId).linkHistory;
       expect(original.map((l) => l.correctsLinkId)).toEqual([null, null]);
