@@ -209,13 +209,16 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
       sessionRepository,
       () => startup.isReady(),
     );
+    // Shoot-off and recovery shots are captured durably by their own publishers, which own their transport.
+    const shotOwnedElsewhere = (shotId: string): boolean =>
+      competitionShootOffShotOutbox.hasShot(shotId) || qualificationRecoveryShotOutbox.hasShot(shotId);
     new CompetitionShotPublisher(
       mqttClient,
       eventBus,
       storage,
       competitionRepository,
       sessionRepository,
-      competitionShootOffControl,
+      shotOwnedElsewhere,
     );
     const assignmentPublisher = new LaneAssignmentPublisher(mqttClient, storage, getLaneId, async (id) => {
       const competition = await competitionRepository.findById(id);

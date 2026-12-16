@@ -34,6 +34,12 @@ export class SqliteCompetitionShootOffShotOutbox implements ICompetitionShootOff
       });
   }
 
+  hasShot(shotId: string): boolean {
+    return (
+      this.db.prepare('SELECT 1 FROM competition_shoot_off_shot_outbox WHERE shot_id = ?').get(shotId) !== undefined
+    );
+  }
+
   findByRound(runId: string, iteration: number, laneId: string): CompetitionShootOffShotPayload[] {
     const rows = this.db
       .prepare(
