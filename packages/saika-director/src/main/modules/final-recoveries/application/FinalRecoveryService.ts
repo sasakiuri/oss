@@ -17,7 +17,7 @@ import {
   finalRecoveryStatus,
   type FinalRecoveryStatus,
 } from '../domain/FinalRecoveryCase';
-import { is25mFinalProfile } from '../domain/FinalRecoveryDecisions';
+import { requiresSingleRecoveryLane } from '@/shared/finalRecoveryProfiles';
 import type { IFinalRecoveryRepository } from '../domain/IFinalRecoveryRepository';
 import type { IFinalRecoverySubjectSource } from '../domain/IFinalRecoverySubjectSource';
 import { getIssfFinalRecoveryGuidance } from '../domain/IssfFinalRecoveryPolicy';
@@ -167,17 +167,10 @@ export class FinalRecoveryService {
 }
 
 function assert25mMalfunctionCaseShape(input: CreateFinalRecoveryCasePayload): void {
-  if (!is25mMalfunction(input.procedureProfile, input.incidentType)) return;
+  if (!requiresSingleRecoveryLane(input.procedureProfile, input.incidentType)) return;
   if (input.affectedLaneIds.length !== 1) {
     throw new Error('A 25m Final malfunction recovery case requires exactly one affected Lane');
   }
-}
-
-function is25mMalfunction(
-  profile: CreateFinalRecoveryCasePayload['procedureProfile'],
-  incidentType: CreateFinalRecoveryCasePayload['incidentType'],
-): boolean {
-  return incidentType === 'MALFUNCTION' && is25mFinalProfile(profile);
 }
 
 function assertPolicySelection(value: FinalRecoveryCase, input: AppendFinalRecoveryEntryPayload): void {

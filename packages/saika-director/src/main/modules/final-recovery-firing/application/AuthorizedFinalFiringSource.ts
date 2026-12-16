@@ -2,10 +2,10 @@ import {
   finalRecoveryDecisions,
   finalRecoveryFiringRemedy,
   finalRecoveryStatus,
-  is25mFinalProfile,
   isP25FinalEstReplacement,
   type IFinalRecoveryRepository,
 } from '@/main/modules/final-recoveries';
+import { is25mFinalProfile } from '@/shared/finalRecoveryProfiles';
 import { MalfunctionFiringRequestSchema } from '@sasakiuri/saika-protocol/MalfunctionFiring';
 
 import type { FinalFiringIntent } from '../domain/IFinalFiringRepository';
