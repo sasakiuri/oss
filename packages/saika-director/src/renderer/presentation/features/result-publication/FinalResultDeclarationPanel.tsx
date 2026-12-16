@@ -1,15 +1,14 @@
 import { ResultNoticePanel } from './ResultNoticePanel';
 import { ObservationReviewsPanel } from '../observation-reviews/ObservationReviewsPanel';
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { FileCheck2, TriangleAlert } from 'lucide-react';
 
-import { resultPublicationService } from '@/renderer/services';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
-import type { FinalResultDeclarationStatusDto } from '@/shared/ipc/contracts';
 import { Button } from '../shared/common/Button';
 import { Modal } from '../shared/common/Modal';
 import { fullWidthInputClass } from '@/renderer/presentation/features/shared/common/formClasses';
 import { InlineError } from '../shared/common/InlineError';
+
+import { useFinalResultDeclaration } from './useFinalResultDeclaration';
 
 interface FinalResultDeclarationPanelProps {
   eventId: string;
@@ -18,50 +17,11 @@ interface FinalResultDeclarationPanelProps {
 }
 
 export function FinalResultDeclarationPanel({ eventId, eventName, onClose }: FinalResultDeclarationPanelProps) {
-  const [status, setStatus] = useState<FinalResultDeclarationStatusDto | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { status, loading, saving, error, declare } = useFinalResultDeclaration(eventId);
   const [officialName, setOfficialName] = useState('');
   const [statement, setStatement] = useState('RESULTS ARE FINAL');
   const [finalProtestsResolved, setFinalProtestsResolved] = useState(false);
   const [resultProcessConfirmed, setResultProcessConfirmed] = useState(false);
-
-  const loadStatus = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const response = await resultPublicationService.getFinalDeclarationStatus({ eventId });
-      setStatus(unwrap(response));
-    } catch (caught) {
-      setError(errorMessage(caught, 'Failed to load the Final declaration status'));
-    } finally {
-      setLoading(false);
-    }
-  }, [eventId]);
-
-  useEffect(() => {
-    void loadStatus();
-  }, [loadStatus]);
-
-  const declare = useCallback(async () => {
-    setSaving(true);
-    setError(null);
-    try {
-      const response = await resultPublicationService.declareFinal({
-        eventId,
-        finalProtestsResolved,
-        resultProcessConfirmed,
-        statement,
-        officialName,
-      });
-      setStatus(unwrap(response));
-    } catch (caught) {
-      setError(errorMessage(caught, 'Failed to declare Final results'));
-    } finally {
-      setSaving(false);
-    }
-  }, [eventId, finalProtestsResolved, officialName, resultProcessConfirmed, statement]);
 
   return (
     <Modal isOpen onClose={onClose} title={`Final result declaration${eventName ? ` — ${eventName}` : ''}`} size="md">
@@ -166,7 +126,7 @@ export function FinalResultDeclarationPanel({ eventId, eventName, onClose }: Fin
                   !finalProtestsResolved ||
                   !resultProcessConfirmed
                 }
-                onClick={declare}
+                onClick={() => void declare({ finalProtestsResolved, resultProcessConfirmed, statement, officialName })}
               >
                 <FileCheck2 size={14} aria-hidden="true" />
                 Declare RESULTS ARE FINAL
