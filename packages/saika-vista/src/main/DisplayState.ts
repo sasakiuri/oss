@@ -4,7 +4,6 @@ import { z } from 'zod';
 
 import {
   LIVE_DATA_MAX_AGE_MS,
-  ScreenConfigSchema,
   SelectionSchema,
   SnapshotEntrySchema,
   type AudienceState,
@@ -15,18 +14,8 @@ import {
 } from '../shared/model';
 
 import { AtomicStore, type StoreWriteResult } from './AtomicStore';
+import { DISPLAY_REQUEST, OwnerSchema, VISTA_DISPLAY_PATH, type DisplayOwner } from './displayRequests';
 import { type Document, messageOf, snapshotKey } from './document';
-
-export const OwnerSchema = z.object({
-  controllerId: z.string().min(1),
-  controllerGeneration: z.number().int().nonnegative().safe(),
-});
-export type DisplayOwner = z.infer<typeof OwnerSchema>;
-const FrameSchema = OwnerSchema.extend({
-  sequence: z.number().int().nonnegative().safe(),
-  configs: z.array(z.object({ id: z.string(), revision: z.number().int().positive() })),
-  entries: z.array(z.unknown()),
-});
 
 const EntryIdentitySchema = z.object({ snapshot: SelectionSchema.pick({ sourceId: true, subjectId: true }) });
 type InvalidSnapshot = { raw: unknown; key: string | null; error: string };
@@ -163,12 +152,11 @@ export class DisplayState {
   }
 
   async apply(
-    configInput: unknown,
+    config: ScreenConfig,
     monitors: Monitor[],
     owner?: DisplayOwner,
     secret?: string,
   ): Promise<StoreWriteResult> {
-    const config = ScreenConfigSchema.parse(configInput);
     return this.transact((document) => {
       this.assertNotReleasing();
       this.assertSecret(secret);
@@ -208,7 +196,7 @@ export class DisplayState {
   }
 
   async receiveFrame(input: unknown, secret?: string): Promise<StoreWriteResult> {
-    const frame = FrameSchema.parse(input);
+    const frame = DISPLAY_REQUEST[VISTA_DISPLAY_PATH.frame].parse(input);
     // Peer wall clocks need not agree. Preserve source timestamps for clock
     // synchronization checks, but measure delivery freshness on this PC.
     const receivedAt = Date.now();

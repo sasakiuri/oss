@@ -2,10 +2,10 @@
 import { SerialQueue } from '@sasakiuri/saika-platform/serial-queue';
 import { requestVista } from '@sasakiuri/saika-protocol/vista-node';
 
-import { VISTA_DISPLAY_PATH } from '../shared/displayPaths';
 import { NodeStateSchema, type NodeState, type PeerView, type ScreenConfig } from '../shared/model';
 
-import type { DisplayOwner, DisplayState } from './DisplayState';
+import { VISTA_DISPLAY_PATH, type DisplayOwner, type DisplayPostPath, type DisplayRequest } from './displayRequests';
+import type { DisplayState } from './DisplayState';
 import { Endpoint, messageOf, snapshotKey, type Document } from './document';
 import { peerView } from './peerView';
 
@@ -178,6 +178,17 @@ export class PeerController {
   }
 
   /** Sends one authenticated request to a display PC and validates the state it reports. */
+  private async request(
+    peer: { endpoint: string; secret: string; id?: string },
+    method: 'GET',
+    path: typeof VISTA_DISPLAY_PATH.state,
+  ): Promise<NodeState>;
+  private async request<P extends DisplayPostPath>(
+    peer: { endpoint: string; secret: string; id?: string },
+    method: 'POST',
+    path: P,
+    body: DisplayRequest<P>,
+  ): Promise<NodeState>;
   private async request(
     peer: { endpoint: string; secret: string; id?: string },
     method: 'GET' | 'POST',
