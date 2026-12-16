@@ -2,13 +2,13 @@
 import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { Discipline, ShotDto } from '@/shared/ipc/contracts';
-import { getScoringGaugeRadiusMm, type ScoringGaugeProfileId, type TargetScoringProfileId } from '@/shared/target';
+import type { ScoringGaugeProfileId, TargetScoringProfileId } from '@/shared/target';
 
 import { withDisplayShotNumbers } from '../utils/displayShotNumbers';
 import { calculateAutoZoom, calculateFixedZoom, type ZoomMode } from '../utils/zoomCalculator';
 
 import { drawShots } from './target/ShotRenderer';
-import { getTargetRadii, getTargetRadiiForProfile } from './target/targetRadii';
+import { resolveTargetGeometry } from './target/targetGeometry';
 import { drawTarget } from './target/TargetRingRenderer';
 
 const MAX_RECENT_SHOTS = 8;
@@ -48,7 +48,10 @@ export const TargetDisplay: React.FC<TargetDisplayProps> = memo(function TargetD
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [canvasSize, setCanvasSize] = useState(800);
-  const scoringGaugeRadiusMm = scoringGaugeProfileId ? getScoringGaugeRadiusMm(scoringGaugeProfileId) : undefined;
+  const geometry = useMemo(
+    () => resolveTargetGeometry({ discipline, targetProfileId, scoringGaugeProfileId }),
+    [discipline, targetProfileId, scoringGaugeProfileId],
+  );
 
   const displayShots = useMemo(
     () => withDisplayShotNumbers(shots, { preparationResetIndices: preparationShotNumberResetIndices }),
@@ -64,14 +67,13 @@ export const TargetDisplay: React.FC<TargetDisplayProps> = memo(function TargetD
   // Calculate zoom level (switch based on mode)
   const effectiveZoom = useMemo(() => {
     const canvasRadius = canvasSize / 2;
-    const targetRadii = targetProfileId ? getTargetRadiiForProfile(targetProfileId) : getTargetRadii(discipline);
 
     if (zoomMode === 'AUTO') {
-      return calculateAutoZoom(recentShots, discipline, canvasRadius, targetRadii, scoringGaugeRadiusMm);
+      return calculateAutoZoom(recentShots, geometry, canvasRadius);
     } else {
-      return calculateFixedZoom(zoomMode, discipline, targetRadii, canvasRadius);
+      return calculateFixedZoom(zoomMode, geometry, canvasRadius);
     }
-  }, [zoomMode, recentShots, discipline, targetProfileId, scoringGaugeRadiusMm, canvasSize]);
+  }, [zoomMode, recentShots, geometry, canvasSize]);
 
   // Update canvas size based on container dimensions
   useEffect(() => {
@@ -107,9 +109,9 @@ export const TargetDisplay: React.FC<TargetDisplayProps> = memo(function TargetD
     const centerY = canvas.height / 2;
     const scale = effectiveZoom * 5; // Base scale factor
 
-    drawTarget(ctx, centerX, centerY, scale, discipline, { targetProfileId });
-    drawShots(ctx, centerX, centerY, scale, recentShots, discipline, scoringGaugeRadiusMm);
-  }, [recentShots, effectiveZoom, discipline, targetProfileId, scoringGaugeRadiusMm, canvasSize]);
+    drawTarget(ctx, centerX, centerY, scale, geometry);
+    drawShots(ctx, centerX, centerY, scale, recentShots, geometry);
+  }, [recentShots, effectiveZoom, geometry, canvasSize]);
 
   return (
     <div ref={containerRef} className={`flex h-full w-full items-center justify-center ${className}`.trim()}>
