@@ -1,3 +1,4 @@
+import { frozenRecord } from '@/main/domain/frozenRecord';
 import { requiredText, optionalText } from '@/main/domain/guards';
 import {
   RELAY_READINESS_PHASES,
@@ -26,22 +27,16 @@ export interface RelayReadinessEntryProps {
   recordedAt?: Date;
 }
 
+/** The recorded fields of a readiness entry. */
+type RelayReadinessEntryFields = Required<Omit<RelayReadinessEntryProps, 'laneId' | 'recordedAt'>> & {
+  laneId: string | null;
+  recordedAt: Date;
+};
+
 /** Immutable confirmation or revocation. Corrections are new entries, never updates. */
-export class RelayReadinessEntry {
-  private constructor(
-    readonly id: string,
-    readonly competitionId: string,
-    readonly relayNumber: number,
-    readonly laneId: string | null,
-    readonly phase: RelayReadinessPhase,
-    readonly requirement: RelayReadinessRequirement,
-    readonly state: RelayReadinessState,
-    readonly source: RelayReadinessSource,
-    readonly statement: string,
-    readonly officialName: string,
-    readonly recordedAt: Date,
-  ) {
-    Object.freeze(this);
+export class RelayReadinessEntry extends frozenRecord<RelayReadinessEntryFields>() {
+  private constructor(fields: RelayReadinessEntryFields) {
+    super(fields);
   }
 
   static create(props: RelayReadinessEntryProps): RelayReadinessEntry {
@@ -65,27 +60,22 @@ export class RelayReadinessEntry {
     const recordedAt = props.recordedAt ?? new Date();
     if (!Number.isFinite(recordedAt.getTime())) throw new Error('recordedAt must be valid');
 
-    return new RelayReadinessEntry(
-      props.id ? requiredText(props.id, 'id') : crypto.randomUUID(),
-      requiredText(props.competitionId, 'competitionId'),
-      props.relayNumber,
+    return new RelayReadinessEntry({
+      id: props.id ? requiredText(props.id, 'id') : crypto.randomUUID(),
+      competitionId: requiredText(props.competitionId, 'competitionId'),
+      relayNumber: props.relayNumber,
       laneId,
-      props.phase,
-      props.requirement,
-      props.state,
-      props.source,
-      requiredText(props.statement, 'statement'),
-      requiredText(props.officialName, 'officialName'),
-      new Date(recordedAt.getTime()),
-    );
+      phase: props.phase,
+      requirement: props.requirement,
+      state: props.state,
+      source: props.source,
+      statement: requiredText(props.statement, 'statement'),
+      officialName: requiredText(props.officialName, 'officialName'),
+      recordedAt: new Date(recordedAt.getTime()),
+    });
   }
 
-  static reconstruct(
-    props: Required<Omit<RelayReadinessEntryProps, 'laneId' | 'recordedAt'>> & {
-      laneId: string | null;
-      recordedAt: Date;
-    },
-  ): RelayReadinessEntry {
+  static reconstruct(props: RelayReadinessEntryFields): RelayReadinessEntry {
     return RelayReadinessEntry.create(props);
   }
 }

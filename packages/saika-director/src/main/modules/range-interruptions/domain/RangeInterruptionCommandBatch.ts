@@ -1,4 +1,5 @@
 import { LANE_COMMAND_STATUSES, type LaneCommandStatus } from '@/shared/laneCommandOutcome';
+import { frozenRecord } from '@/main/domain/frozenRecord';
 import { requiredText, validDate } from '@/main/domain/guards';
 import { RANGE_COMMAND_OPERATIONS } from '@/shared/ipc/contracts/rangeInterruptions.contract';
 
@@ -26,23 +27,28 @@ export interface RangeInterruptionCommandBatchProps {
   recordedAt?: Date;
 }
 
+/** The recorded fields of a range command batch. */
+interface RangeInterruptionCommandBatchFields {
+  readonly id: string;
+  readonly caseId: string;
+  readonly competitionId: string;
+  readonly operation: RangeCommandOperation;
+  readonly targetLaneIds: readonly string[];
+  readonly outcomes: readonly RangeCommandLaneOutcome[];
+  readonly success: boolean;
+  readonly officialName: string;
+  readonly occurredAt: Date;
+  readonly recordedAt: Date;
+}
+
 /** One fan-out attempt, including every per-Lane acknowledgement and failure. */
-export class RangeInterruptionCommandBatch {
-  private constructor(
-    readonly id: string,
-    readonly caseId: string,
-    readonly competitionId: string,
-    readonly operation: RangeCommandOperation,
-    readonly targetLaneIds: readonly string[],
-    readonly outcomes: readonly RangeCommandLaneOutcome[],
-    readonly success: boolean,
-    readonly officialName: string,
-    readonly occurredAt: Date,
-    readonly recordedAt: Date,
-  ) {
-    Object.freeze(this.targetLaneIds);
-    Object.freeze(this.outcomes);
-    Object.freeze(this);
+export class RangeInterruptionCommandBatch extends frozenRecord<RangeInterruptionCommandBatchFields>() {
+  private constructor(fields: RangeInterruptionCommandBatchFields) {
+    super({
+      ...fields,
+      targetLaneIds: Object.freeze(fields.targetLaneIds),
+      outcomes: Object.freeze(fields.outcomes),
+    });
   }
 
   static create(props: RangeInterruptionCommandBatchProps): RangeInterruptionCommandBatch {
@@ -69,18 +75,18 @@ export class RangeInterruptionCommandBatch {
     });
     const occurredAt = validDate(props.occurredAt, 'occurredAt');
     const recordedAt = validDate(props.recordedAt ?? new Date(), 'recordedAt');
-    return new RangeInterruptionCommandBatch(
-      props.id ? requiredText(props.id, 'id') : crypto.randomUUID(),
-      requiredText(props.caseId, 'caseId'),
-      requiredText(props.competitionId, 'competitionId'),
-      props.operation,
+    return new RangeInterruptionCommandBatch({
+      id: props.id ? requiredText(props.id, 'id') : crypto.randomUUID(),
+      caseId: requiredText(props.caseId, 'caseId'),
+      competitionId: requiredText(props.competitionId, 'competitionId'),
+      operation: props.operation,
       targetLaneIds,
       outcomes,
-      outcomes.every((outcome) => outcome.status === 'done'),
-      requiredText(props.officialName, 'officialName'),
+      success: outcomes.every((outcome) => outcome.status === 'done'),
+      officialName: requiredText(props.officialName, 'officialName'),
       occurredAt,
       recordedAt,
-    );
+    });
   }
 
   static reconstruct(

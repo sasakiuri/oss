@@ -1,3 +1,4 @@
+import { frozenRecord } from '@/main/domain/frozenRecord';
 import { requiredText } from '@/main/domain/guards';
 import {
   RELAY_ATHLETE_LIFECYCLE_PHASES,
@@ -28,25 +29,15 @@ export interface RelayAthleteLifecycleEntryProps {
   recordedAt?: Date;
 }
 
+/** The recorded fields of an athlete lifecycle entry. */
+type RelayAthleteLifecycleEntryFields = Required<Omit<RelayAthleteLifecycleEntryProps, 'recordedAt'>> & {
+  recordedAt: Date;
+};
+
 /** Append-only evidence for a single athlete at a firing point. */
-export class RelayAthleteLifecycleEntry {
-  private constructor(
-    readonly id: string,
-    readonly competitionId: string,
-    readonly relayNumber: number,
-    readonly laneId: string,
-    readonly athleteId: string,
-    readonly athleteName: string,
-    readonly athleteStartNumber: number,
-    readonly phase: RelayAthleteLifecyclePhase,
-    readonly requirement: RelayAthleteLifecycleRequirement,
-    readonly state: RelayAthleteLifecycleState,
-    readonly source: RelayAthleteLifecycleSource,
-    readonly statement: string,
-    readonly officialName: string,
-    readonly recordedAt: Date,
-  ) {
-    Object.freeze(this);
+export class RelayAthleteLifecycleEntry extends frozenRecord<RelayAthleteLifecycleEntryFields>() {
+  private constructor(fields: RelayAthleteLifecycleEntryFields) {
+    super(fields);
   }
 
   static create(props: RelayAthleteLifecycleEntryProps): RelayAthleteLifecycleEntry {
@@ -66,25 +57,25 @@ export class RelayAthleteLifecycleEntry {
     const recordedAt = props.recordedAt ?? new Date();
     if (!Number.isFinite(recordedAt.getTime())) throw new Error('recordedAt must be valid');
 
-    return new RelayAthleteLifecycleEntry(
-      props.id ? requiredText(props.id, 'id') : crypto.randomUUID(),
-      requiredText(props.competitionId, 'competitionId'),
-      props.relayNumber,
-      requiredText(props.laneId, 'laneId'),
-      requiredText(props.athleteId, 'athleteId'),
-      requiredText(props.athleteName, 'athleteName'),
-      props.athleteStartNumber,
-      props.phase,
-      props.requirement,
-      props.state,
-      props.source,
-      requiredText(props.statement, 'statement'),
-      requiredText(props.officialName, 'officialName'),
-      new Date(recordedAt.getTime()),
-    );
+    return new RelayAthleteLifecycleEntry({
+      id: props.id ? requiredText(props.id, 'id') : crypto.randomUUID(),
+      competitionId: requiredText(props.competitionId, 'competitionId'),
+      relayNumber: props.relayNumber,
+      laneId: requiredText(props.laneId, 'laneId'),
+      athleteId: requiredText(props.athleteId, 'athleteId'),
+      athleteName: requiredText(props.athleteName, 'athleteName'),
+      athleteStartNumber: props.athleteStartNumber,
+      phase: props.phase,
+      requirement: props.requirement,
+      state: props.state,
+      source: props.source,
+      statement: requiredText(props.statement, 'statement'),
+      officialName: requiredText(props.officialName, 'officialName'),
+      recordedAt: new Date(recordedAt.getTime()),
+    });
   }
 
-  static reconstruct(props: Required<Omit<RelayAthleteLifecycleEntryProps, 'recordedAt'>> & { recordedAt: Date }) {
+  static reconstruct(props: RelayAthleteLifecycleEntryFields) {
     return RelayAthleteLifecycleEntry.create(props);
   }
 }
