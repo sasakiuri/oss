@@ -2,7 +2,7 @@
 import type { Shot } from '@/main/modules/session/domain/Shot';
 
 import type { AdapterContext } from './AdapterContext';
-import type { RawData } from './ISerialDataParser';
+import type { RawData } from './RawData';
 
 /** Converts a received target record into a shot through the registered device adapters. */
 export interface ITargetDataConverter {

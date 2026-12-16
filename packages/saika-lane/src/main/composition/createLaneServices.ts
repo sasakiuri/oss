@@ -66,7 +66,6 @@ import { SqliteShotObservationEvidenceOutbox } from '@/main/modules/shot-observa
 import { SqliteShotObservationRepository } from '@/main/modules/shot-observation/infra/SqliteShotObservationRepository';
 import { AdapterRegistry } from '@/main/modules/target/infra/AdapterRegistry';
 import { DataConversionService } from '@/main/modules/target/infra/DataConversionService';
-import { SerialDataParser } from '@/main/modules/target/infra/SerialDataParser';
 import {
   BoundedShotTimingPolicy,
   timedTargetEnforcementModeFromEnvironment,
@@ -134,7 +133,6 @@ export function createLaneServices(
   const adapterRegistry = new AdapterRegistry();
   const usbConnectionManager = new USBConnectionManager({
     adapters: adapterRegistry,
-    dataParser: new SerialDataParser(SerialDataParser.defaultParsers()),
     dataConverter: new DataConversionService(adapterRegistry),
   });
 

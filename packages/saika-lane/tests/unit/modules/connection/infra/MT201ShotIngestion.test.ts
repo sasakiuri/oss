@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: MIT
+import { EventEmitter } from 'node:events';
+
 import type { BrowserWindow } from 'electron';
+import type { SerialPort } from 'serialport';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import { BR60S } from '@/main/modules/competition/domain/competitionTypes';
 import { createShotIngestionHandler } from '@/main/modules/connection/infra/ShotIngestionHandler';
+import { MT201ProtocolSession } from '@/main/modules/connection/infra/usb/mt201/MT201TargetProtocol';
 import { USBDataPipeline } from '@/main/modules/connection/infra/usb/USBDataPipeline';
 import { USBEventEmitter } from '@/main/modules/connection/infra/usb/USBEventEmitter';
 import { RecordShotToken } from '@/main/modules/session';
@@ -20,7 +24,6 @@ import { MT201Adapter } from '@/main/modules/target/adapters/MT201Adapter';
 import { TargetManufacturer } from '@/main/modules/target/domain/TargetManufacturer';
 import { AdapterRegistry } from '@/main/modules/target/infra/AdapterRegistry';
 import { DataConversionService } from '@/main/modules/target/infra/DataConversionService';
-import { SerialDataParser } from '@/main/modules/target/infra/SerialDataParser';
 import { CommandBus } from '@/main/shared-infra/cqrs/CommandBus';
 import { TypedEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { ContractEventForwarder } from '@/main/shared-infra/ipc/ContractEventForwarder';
@@ -29,6 +32,8 @@ import { eventsContract } from '@/shared/ipc/contracts';
 
 import { laneEventForwarding } from '../../../../helpers/laneEventForwarding';
 import { createIdleShotRoutingReaders, createMockCompetitionRepository } from '../../../../helpers/mockDependencies';
+
+vi.mock('electron', () => ({ app: { isPackaged: false } }));
 
 vi.mock('@/main/shared-infra/logging/createLogger', () => ({
   getLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(), isLevelEnabled: () => false }),
@@ -89,20 +94,22 @@ describe('MT-201 shot ingestion', () => {
     emitter.on('error', errors);
     const adapters = new AdapterRegistry();
     adapters.registerDeviceAdapter('MT201', new MT201Adapter());
-    const pipeline = new USBDataPipeline(
-      new SerialDataParser(SerialDataParser.defaultParsers()),
-      new DataConversionService(adapters),
-      emitter,
-    );
+    const pipeline = new USBDataPipeline(new DataConversionService(adapters), emitter);
     pipeline.setSessionContextProvider(() => ({ discipline: session.discipline, mode: Mode.sighting() }));
     const sound = vi.fn();
     pipeline.setOnShotDetected(sound);
     const config = { portName: 'COM3', baudRate: 9600, manufacturer: TargetManufacturer.kohto(), deviceId: 'MT201' };
-    pipeline.processReceivedData(Buffer.from('S10.9 0000'), config);
+    const port = new EventEmitter();
+    await new MT201ProtocolSession('MT201', port as unknown as SerialPort, config, {
+      onShotFrame: (frame, receivedAt) => pipeline.processShotFrame(frame, receivedAt, config),
+      onReceiveError: (error) => pipeline.reportReceiveError(error),
+      onConnectionError: errors,
+    }).start();
+    port.emit('data', Buffer.from('S10.9 0000'));
     expect(sound).not.toHaveBeenCalled();
-    pipeline.processReceivedData(Buffer.from(' 0000 00\r\n'), config);
+    port.emit('data', Buffer.from(' 0000 00\r\n'));
     expect(sound).toHaveBeenCalledTimes(1);
-    pipeline.processReceivedData(Buffer.from('S 9.7 0250 FF5F 70\r\n'), config);
+    port.emit('data', Buffer.from('S 9.7 0250 FF5F 70\r\n'));
     await Promise.all(pending);
 
     expect(errors).not.toHaveBeenCalled();
