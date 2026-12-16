@@ -205,34 +205,5 @@ function serializeCompetition(value: CompetitionState): string {
   return canonicalJson(competitionData(value));
 }
 function serializeSession(value: Session): string {
-  return canonicalJson({
-    id: value.id,
-    discipline: value.discipline.value,
-    mode: value.mode.value,
-    startedAt: value.startedAt.toISOString(),
-    finishedAt: value.finishedAt?.toISOString() ?? null,
-    scoringMode: value.scoringMode,
-    series: value.series.map((series) => ({
-      seriesNumber: series.seriesNumber,
-      totalScore: series.total,
-      maxShots: series.maxShots,
-    })),
-    allShots: value.allShots.map((shot) => ({
-      id: shot.id,
-      shotNumber: shot.shotNumber,
-      impactPoint: shot.impactPoint ? { x: shot.impactPoint.x, y: shot.impactPoint.y } : null,
-      score: shot.score.value,
-      innerTen: shot.innerTen,
-      timestamp: shot.timestamp.toISOString(),
-      seriesNumber: shot.seriesNumber,
-      mode: shot.mode.value,
-      ...(shot.deviceScore ? { deviceScore: shot.deviceScore.value } : {}),
-      calculatedScore: shot.calculatedScore.value,
-      receivedAt: shot.receivedAt.toISOString(),
-      ...(shot.competitionContext ? { competitionContext: shot.competitionContext } : {}),
-      ...(shot.sourceObservationId ? { sourceObservationId: shot.sourceObservationId } : {}),
-      ...(shot.targetProfileId ? { targetProfileId: shot.targetProfileId } : {}),
-      ...(shot.scoringGaugeProfileId ? { scoringGaugeProfileId: shot.scoringGaugeProfileId } : {}),
-    })),
-  });
+  return canonicalJson(SessionFactory.toStorageData(value));
 }

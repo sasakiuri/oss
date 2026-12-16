@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: MIT
-/** Validates stored session data, such as a reserve-lane transfer bundle, before SessionFactory rebuilds it. */
+/**
+ * The stored form of a session that a reserve-lane transfer bundle carries. `SessionFactory.toStorageData` writes it,
+ * `parseSessionStorageData` validates it and `SessionFactory.fromStorageData` rebuilds the session from it.
+ */
 
 import { z } from 'zod';
 
@@ -56,6 +59,9 @@ export const SessionStorageSchema = z.object({
     .optional()
     .default('DECIMAL'),
 });
+
+/** Session data in the stored form; the fields the schema defaults may be left out. */
+export type SessionStorageData = z.input<typeof SessionStorageSchema>;
 
 /**
  * Validates and converts unknown data to SessionStorageData

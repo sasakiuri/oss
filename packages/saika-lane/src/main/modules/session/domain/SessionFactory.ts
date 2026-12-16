@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: MIT
-/** Restores persisted sessions; Session.create() creates new sessions. */
+/** Converts sessions to and from their stored form; Session.create() creates new sessions. */
 
-import type { ShotCompetitionContext } from '@/main/modules/session/domain/ShotCompetitionContext';
 import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
-import type { ScoringGaugeProfileId, TargetScoringProfileId } from '@/shared/target';
 
 import { Discipline } from './Discipline';
 import { ImpactPoint } from './ImpactPoint';
@@ -11,44 +9,44 @@ import { Mode } from './Mode';
 import { Score } from './Score';
 import { Series } from './Series';
 import { Session } from './Session';
+import type { SessionStorageData } from './SessionStorageSchema';
 import { Shot } from './Shot';
 
-export interface SessionStorageData {
-  id: string;
-  discipline: string;
-  mode: string;
-  series: Array<{
-    seriesNumber: number;
-    totalScore: number;
-    maxShots?: number;
-  }>;
-  allShots: Array<{
-    id: string;
-    shotNumber: number;
-    impactPoint: {
-      x: number;
-      y: number;
-    } | null;
-    score: number;
-    innerTen: boolean;
-    timestamp: string;
-    seriesNumber: number;
-    mode: string;
-    deviceScore?: number;
-    calculatedScore?: number;
-    receivedAt?: string;
-    sourceObservationId?: string;
-    targetProfileId?: TargetScoringProfileId;
-    scoringGaugeProfileId?: ScoringGaugeProfileId;
-    competitionContext?: ShotCompetitionContext;
-  }>;
-  startedAt: string;
-  finishedAt: string | null;
-  /** Scoring mode (treated as DECIMAL if omitted) */
-  scoringMode?: 'RING' | 'DECIMAL';
-}
-
 export class SessionFactory {
+  /** The stored form `fromStorageData` reads back. A field without a value is left undefined. */
+  static toStorageData(session: Session): SessionStorageData {
+    return {
+      id: session.id,
+      discipline: session.discipline.value,
+      mode: session.mode.value,
+      startedAt: session.startedAt.toISOString(),
+      finishedAt: session.finishedAt?.toISOString() ?? null,
+      scoringMode: session.scoringMode,
+      series: session.series.map((series) => ({
+        seriesNumber: series.seriesNumber,
+        totalScore: series.total,
+        maxShots: series.maxShots,
+      })),
+      allShots: session.allShots.map((shot) => ({
+        id: shot.id,
+        shotNumber: shot.shotNumber,
+        impactPoint: shot.impactPoint ? { x: shot.impactPoint.x, y: shot.impactPoint.y } : null,
+        score: shot.score.value,
+        innerTen: shot.innerTen,
+        timestamp: shot.timestamp.toISOString(),
+        seriesNumber: shot.seriesNumber,
+        mode: shot.mode.value,
+        ...(shot.deviceScore ? { deviceScore: shot.deviceScore.value } : {}),
+        calculatedScore: shot.calculatedScore.value,
+        receivedAt: shot.receivedAt.toISOString(),
+        ...(shot.competitionContext ? { competitionContext: shot.competitionContext } : {}),
+        ...(shot.sourceObservationId ? { sourceObservationId: shot.sourceObservationId } : {}),
+        ...(shot.targetProfileId ? { targetProfileId: shot.targetProfileId } : {}),
+        ...(shot.scoringGaugeProfileId ? { scoringGaugeProfileId: shot.scoringGaugeProfileId } : {}),
+      })),
+    };
+  }
+
   static fromStorageData(data: SessionStorageData): Session {
     const discipline = Discipline.fromValue(data.discipline);
 
