@@ -55,20 +55,18 @@ export function CreateIrregularShotCaseForm({
 
   const createCase = async () => {
     if (!subjectLaneId || !summary.trim() || !officialName.trim()) return;
-    await onCreate(
-      {
-        kind,
-        subjectLaneId,
-        adjacentLaneIds: [...adjacentLaneIds],
-        windowStartAt,
-        windowEndAt,
-        summary: summary.trim(),
-        ruleReference: ruleReference.trim(),
-        openedBy: officialName.trim(),
-        occurredAt,
-      },
-      () => setSummary(''),
-    );
+    const saved = await onCreate({
+      kind,
+      subjectLaneId,
+      adjacentLaneIds: [...adjacentLaneIds],
+      windowStartAt,
+      windowEndAt,
+      summary: summary.trim(),
+      ruleReference: ruleReference.trim(),
+      openedBy: officialName.trim(),
+      occurredAt,
+    });
+    if (saved) setSummary('');
   };
 
   return (
