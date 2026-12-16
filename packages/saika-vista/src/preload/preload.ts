@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 import type { Contract, IpcErrorDto, ProcedureMap } from '@sasakiuri/saika-ipc';
 import { createEventBridge, createProcedureBridge, type IpcInvoker } from '@sasakiuri/saika-ipc/preload';
+import type { AppUpdateSource } from '@sasakiuri/saika-updater/renderer';
 import { contextBridge, ipcRenderer } from 'electron';
 
 import { updaterContract, vistaContract, vistaEvents, type VistaBridge } from '../shared/ipc';
-import type { UpdateBridge } from '../shared/updateBridge';
 
 /** Invokes a procedure of `contracts` and resolves with its response once that matches the procedure's output schema. */
 function validatingInvoker(contracts: Contract<string, ProcedureMap>[]): IpcInvoker {
@@ -40,7 +40,7 @@ const bridge: VistaBridge = {
 contextBridge.exposeInMainWorld('vista', bridge);
 
 const updater = createProcedureBridge(invoker, updaterContract);
-const updates: UpdateBridge = {
+const updates: AppUpdateSource = {
   getState: async () => unwrap(await updater.getUpdateState()),
   check: async () => unwrap(await updater.checkForUpdates()),
   install: async () => {
