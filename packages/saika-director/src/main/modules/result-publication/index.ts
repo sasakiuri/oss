@@ -15,6 +15,7 @@ export type {
 
 export { OptionalResultPublicationBlocker } from './application/OptionalResultPublicationBlocker';
 export { OfficialResultLists, officialListState } from './application/OfficialResultLists';
+export { PrintableResultLists } from './application/PrintableResultLists';
 export { PublicationHolds } from './application/PublicationHolds';
 
 export { ResultBoardSnapshotService } from './application/ResultBoardSnapshotService';

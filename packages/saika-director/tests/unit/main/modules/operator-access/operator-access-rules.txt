@@ -247,6 +247,7 @@ resultPublication.declareFinal command WHEN_REQUIRED OFFICIATE
 resultPublication.getBoardSnapshot query NONE -
 resultPublication.getFinalDeclarationStatus query NONE -
 resultPublication.getNoticeRegister query WHEN_REQUIRED OFFICIATE
+resultPublication.getPrintableList query NONE -
 resultPublication.getReviewSettings query NONE -
 resultPublication.getStatus query NONE -
 resultPublication.prepareNotice command WHEN_REQUIRED OFFICIATE
