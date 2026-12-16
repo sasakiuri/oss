@@ -13,9 +13,9 @@ import { Button } from '../shared/common/Button';
 import { Field } from '../shared/common/Field';
 import { blockInputClass } from '../shared/common/formClasses';
 import { InlineError } from '../shared/common/InlineError';
-import { WithdrawalDetails } from '../receipt-desk/WithdrawalDetails';
-import { ReceiptDetails } from '../receipt-desk/ReceiptDetails';
-import { readEvidenceRefs } from '../receipt-desk/receiptEvidence';
+import { WithdrawalDetails } from '../shared/desk/WithdrawalDetails';
+import { ReceiptDetails } from '../shared/desk/ReceiptDetails';
+import { readEvidenceRefs } from '../shared/desk/receiptEvidence';
 import { AppealNoticeReview } from './AppealNoticeReview';
 
 type Operation = ProcedureRequest['action']['operation'];

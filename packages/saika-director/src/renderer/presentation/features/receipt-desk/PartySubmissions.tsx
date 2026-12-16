@@ -15,7 +15,7 @@ import { Field } from '../shared/common/Field';
 import { InlineError } from '../shared/common/InlineError';
 import { blockInputClass } from '../shared/common/formClasses';
 import { ReceiptHistoryItem } from './ReceiptHistoryItem';
-import { readEvidenceRefs, readTimeEvidence } from './receiptEvidence';
+import { readEvidenceRefs, readTimeEvidence } from '../shared/desk/receiptEvidence';
 import { SourceTimeInput, SourceZoneField, TimeEvidenceFields } from './TimeEvidenceFields';
 
 function createCommand(payload: PartyCommand['payload']): PartyCommand {

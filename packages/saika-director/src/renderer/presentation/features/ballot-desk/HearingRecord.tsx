@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { BallotHearing, IndividualDetail } from '@/shared/ipc/contracts/ballotDesk.contract';
-import { WithdrawalDetails } from '../receipt-desk/WithdrawalDetails';
+import { WithdrawalDetails } from '../shared/desk/WithdrawalDetails';
 
 export function HearingRecord({ detail }: { detail: BallotHearing | IndividualDetail }) {
   const panel = 'hearing' in detail ? detail.hearing : null;
