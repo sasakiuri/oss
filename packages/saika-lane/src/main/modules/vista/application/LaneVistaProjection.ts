@@ -60,6 +60,24 @@ export interface LaneVistaShotContext {
   series: number;
 }
 
+/**
+ * The position each shot of a session recorded in the competition. Session groups stay ten shots wide, including
+ * during five-shot and single-shot finals, so only the captured context proves a rule position; it also travels with
+ * shots credited by an official decision and with sessions moved by a reserve transfer.
+ */
+export function laneVistaShotContexts(
+  competitionId: string,
+  session: Session,
+): ReadonlyMap<string, LaneVistaShotContext> {
+  const contexts = new Map<string, LaneVistaShotContext>();
+  for (const shot of session.allShots) {
+    const context = shot.competitionContext;
+    if (context?.competitionId === competitionId)
+      contexts.set(shot.id, { stage: context.stageIndex, series: context.seriesIndex });
+  }
+  return contexts;
+}
+
 export function projectLaneVista(input: {
   sourceId: string;
   competition: CompetitionState;
@@ -88,9 +106,7 @@ export function projectLaneVista(input: {
         : shot.mode.isMatch()
           ? ('match' as const)
           : ('sighting' as const);
-      // Session groups stay ten shots wide, including during five-shot and
-      // single-shot finals. Only the acquisition journal proves rule positions;
-      // counting shots would also shift every later series after a missed shot.
+      // Counting shots would shift every later series after a missed shot; see laneVistaShotContexts.
       const context = shotContexts.get(shot.id);
       return {
         id: shot.id,
