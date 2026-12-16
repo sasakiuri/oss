@@ -28,14 +28,3 @@ export function Button({ asChild, className, variant, size, ...props }: ButtonPr
   const Component = asChild ? Slot : 'button';
   return <Component className={cn(buttonVariants({ variant, size }), className)} {...props} />;
 }
-
-export function DisabledAction({ reason, children }: { reason: string; children: React.ReactNode }) {
-  return (
-    <span className="inline-grid gap-1">
-      <Button disabled title={reason}>
-        {children}
-      </Button>
-      <span className="text-subtle text-xs">{reason}</span>
-    </span>
-  );
-}

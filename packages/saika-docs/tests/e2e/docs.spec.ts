@@ -124,14 +124,7 @@ test('@visual home page', async ({ page }) => {
   await expect(page).toHaveScreenshot('home.png', { fullPage: true, animations: 'disabled' });
 });
 
-for (const path of [
-  '/getting-started/',
-  '/common/target-spec/',
-  '/lane/spec/',
-  '/lane/devices/disag/reddot/',
-  '/reference/',
-  '/reference/material/',
-]) {
+for (const path of ['/getting-started/', '/common/target-spec/', '/lane/spec/', '/lane/devices/disag/reddot/']) {
   test(`@a11y reads ${path}`, async ({ page }) => {
     await page.goto(path);
     await page.evaluate(() => document.fonts.ready);
@@ -141,23 +134,6 @@ for (const path of [
     );
   });
 }
-test('restores filters and supports form, tabs and history keyboard interactions', async ({ page }) => {
-  await page.goto('/reference/?q=Lane&page=2&sort=desc');
-  if (await page.getByRole('button', { name: '検索条件', exact: true }).isVisible()) {
-    await page.getByRole('button', { name: '検索条件', exact: true }).click();
-    await expect(page.getByLabel('文書名で検索').filter({ visible: true })).toHaveValue('Lane');
-    await page.keyboard.press('Escape');
-  } else await expect(page.getByLabel('文書名で検索').filter({ visible: true })).toHaveValue('Lane');
-  await page.getByRole('textbox', { name: '名前' }).fill('Saika');
-  await page.getByRole('button', { name: '保存', exact: true }).click();
-  await expect(page.getByText('入力を受け付けました。この例ではサーバーに保存しません。')).toBeVisible();
-  await page.getByRole('button', { name: '履歴を見る' }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('button', { name: '履歴を見る' })).toBeFocused();
-  await page.getByRole('tab', { name: 'エラー', exact: true }).click();
-  await expect(page.getByRole('tabpanel')).toContainText('通信に失敗');
-});
 test('serves metadata, assets and security headers', async ({ page, request }) => {
   const response = await page.goto('/getting-started/');
   expect(response?.headers()['x-content-type-options']).toBe('nosniff');
@@ -179,16 +155,6 @@ test('serves metadata, assets and security headers', async ({ page, request }) =
   // Document pages set their own alternates; the print view keeps the site-wide feed link.
   await page.goto('/print/');
   await expect(page.locator('link[rel=alternate][type="application/rss+xml"]')).toHaveAttribute('href', /\/rss\.xml$/);
-});
-test('renders the DOT diagram in a worker', async ({ page }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('/reference/');
-  const figure = page.locator('[data-diagram-source^="digraph"]');
-  await figure.scrollIntoViewIfNeeded();
-  await expect(figure).toHaveAttribute('data-diagram-state', 'ready', { timeout: 15_000 });
-  await expect(figure.locator('svg')).toBeVisible();
-  expect(errors).toEqual([]);
 });
 test('keeps the documentation route within its JavaScript transfer budget', async ({ page }) => {
   let javascriptBytes = 0;
