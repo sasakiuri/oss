@@ -384,6 +384,22 @@ describe('AdjudicationCasesPanel', () => {
     expect(within(view).getByRole('button', { name: 'Append case entry' })).toBeEnabled();
   });
 
+  it('reloads the cases after a failed case command before showing its error', async () => {
+    await renderPanel();
+    cases.list.mockResolvedValue(
+      ok([adjudicationCase({ status: 'RESOLVED', subject: 'Recorded before the failure' })]),
+    );
+    cases.appendEntry.mockRejectedValueOnce(new Error('Response lost'));
+    const view = detail();
+    fill('Official name', 'Jury Member', view);
+    fill('Statement / link reason', 'Note for the file', view);
+    fireEvent.click(within(view).getByRole('button', { name: 'Append case entry' }));
+
+    await screen.findByText('Response lost');
+    expect(cases.list).toHaveBeenCalledTimes(2);
+    expect(within(detail()).getByRole('heading', { name: 'Recorded before the failure' })).toBeInTheDocument();
+  });
+
   it('links a selected record and clears the record choice and statement', async () => {
     const linked = adjudicationCase({
       links: [

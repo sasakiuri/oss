@@ -27,7 +27,7 @@ export function useQualificationMalfunctionCases(competitionId: string) {
   const [cases, setCases] = useState<QualificationMalfunctionCaseDto[]>([]);
   const [selectedId, setSelectedId] = useState('');
   const [loading, setLoading] = useState(true);
-  const { busy: saving, error, setError, run } = useAsyncAction();
+  const { busy: saving, error, setError, run: runAction } = useAsyncAction();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -52,6 +52,16 @@ export function useQualificationMalfunctionCases(competitionId: string) {
     () => new Set(cases.flatMap((value) => (value.sourceSignalId ? [value.sourceSignalId] : []))),
     [cases],
   );
+  // A command may have been recorded although its response was lost: reload the cases before showing its error.
+  const run = (work: () => Promise<void>) =>
+    runAction(async () => {
+      try {
+        await work();
+      } catch (caught) {
+        await load();
+        throw caught;
+      }
+    });
   const replaceCase = (value: QualificationMalfunctionCaseDto) => {
     setCases((current) => current.map((candidate) => (candidate.id === value.id ? value : candidate)));
     setSelectedId(value.id);
