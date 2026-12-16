@@ -23,9 +23,7 @@ export type {
 export {
   buildTimedTargetSchedule,
   isTerminalTimedTargetPhase,
-  parseTimedTargetSchedule,
   projectTimedTargetSchedule,
-  serializeTimedTargetSchedule,
 } from './domain/TimedTargetSchedule';
 export type {
   ScheduledTimedTargetExposure,

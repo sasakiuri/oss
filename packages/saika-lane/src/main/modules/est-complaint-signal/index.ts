@@ -3,7 +3,6 @@
 export { EstComplaintSignalService } from './application/EstComplaintSignalService';
 export { LaneEstComplaintContextSource } from './application/LaneEstComplaintContextSource';
 export {
-  EST_COMPLAINT_ISSUES,
   EstComplaintSignalState,
   type EstComplaintIssue,
   type EstComplaintLastShotSnapshot,
