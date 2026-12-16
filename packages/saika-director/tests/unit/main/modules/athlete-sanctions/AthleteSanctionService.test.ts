@@ -39,6 +39,26 @@ describe('AthleteSanctionService', () => {
 
   afterEach(() => database.close());
 
+  it('reads the championship entries by event order with their event and championship', () => {
+    seedParticipant(database, '66666666-6666-4666-8666-666666666666', eventA, 'Athlete B', 1);
+    const entry = (participantId: string, eventId: string, eventName: string, playerName: string) => ({
+      participantId,
+      eventId,
+      eventName,
+      championshipId,
+      playerName,
+      issfId: 'ISSF-001',
+      entryStatus: 'COMPETING',
+    });
+
+    expect(service.getWorkspace(championshipId).participantEntries).toEqual([
+      entry(participantA, eventA, '10m Air Rifle', 'Athlete A'),
+      entry('66666666-6666-4666-8666-666666666666', eventA, '10m Air Rifle', 'Athlete B'),
+      entry(participantB, eventB, '10m Air Rifle Mixed Team', 'Athlete A'),
+    ]);
+    expect(() => service.getWorkspace(crypto.randomUUID())).toThrow('not found');
+  });
+
   it('synchronizes one championship identity from matching ISSF IDs', () => {
     const result = service.synchronizeIssfIdentities({
       championshipId,
@@ -330,12 +350,12 @@ function seedCompetition(database: Database.Database): void {
   seedParticipant(database, participantB, eventB, 'Athlete A');
 }
 
-function seedParticipant(database: Database.Database, id: string, eventId: string, name: string): void {
+function seedParticipant(database: Database.Database, id: string, eventId: string, name: string, sortOrder = 0): void {
   database
     .prepare(
       `INSERT INTO participants (
         id, event_id, player_name, affiliation, sort_order, issf_id, gender, entry_status
-      ) VALUES (?, ?, ?, 'JPN', 0, 'ISSF-001', 'F', 'COMPETING')`,
+      ) VALUES (?, ?, ?, 'JPN', ?, 'ISSF-001', 'F', 'COMPETING')`,
     )
-    .run(id, eventId, name);
+    .run(id, eventId, name, sortOrder);
 }
