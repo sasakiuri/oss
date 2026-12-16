@@ -7,7 +7,6 @@ export { FiringPointAssignment } from './domain/FiringPointAssignment';
 export type { ParticipantGender, ParticipantEntryStatus, ParticipantOfficialEntry } from './domain/Participant';
 export type { IParticipantRepository } from './domain/IParticipantRepository';
 export type { IEventRepository } from './domain/IEventRepository';
-export type { EventSummary, IEventSummaryReader } from './domain/IEventSummaryReader';
 export type {
   ChampionshipRecord,
   EventLabels,

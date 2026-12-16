@@ -16,7 +16,6 @@ import type {
   IChampionshipRecordReader,
   IEventDefinitionReader,
   IEventRepository,
-  IEventSummaryReader,
   IFiringPointAssignmentRepository,
   IParticipantRepository,
 } from '@/main/modules/championship';
@@ -156,7 +155,6 @@ export interface ServiceRegistry {
   readonly participantRepository: IParticipantRepository;
   readonly firingPointAssignmentRepository: IFiringPointAssignmentRepository;
   readonly eventRepository: IEventRepository;
-  readonly eventSummaryReader: IEventSummaryReader;
   readonly championshipRecordReader: IChampionshipRecordReader;
   readonly eventDefinitionReader: IEventDefinitionReader;
   readonly eventEvidenceOriginals: IEventEvidenceOriginals;

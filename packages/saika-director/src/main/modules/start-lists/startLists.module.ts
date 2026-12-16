@@ -10,7 +10,7 @@ export const startListsModule = defineModule({
     'database',
     'ipcRouter',
     'participantEligibilityReader',
-    'eventSummaryReader',
+    'championshipRecordReader',
     'participantRepository',
     'firingPointAssignmentRepository',
   ],
@@ -18,14 +18,14 @@ export const startListsModule = defineModule({
     database,
     ipcRouter,
     participantEligibilityReader,
-    eventSummaryReader,
+    championshipRecordReader,
     participantRepository,
     firingPointAssignmentRepository,
   }) {
     const service = new StartListService(
       new SqliteStartListRepository(database),
       {
-        events: eventSummaryReader,
+        events: championshipRecordReader,
         participants: participantRepository,
         assignments: firingPointAssignmentRepository,
       },

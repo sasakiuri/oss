@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { ResultScope } from '@/shared/ipc/contracts';
-import type { IEventRepository } from '@/main/modules/championship';
+import type { IEventDefinitionReader } from '@/main/modules/championship';
 import {
   finalCorrectionBasis,
   finalSeriesLayout,
@@ -13,7 +13,6 @@ import {
   type ScoreCorrectionBasis,
 } from '@/main/modules/results';
 import { getTargetExaminationState, type ITargetExaminationRepository } from '@/main/modules/target-examinations';
-import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
 
 import type { IScoreCorrectionTargetSource, IScoreCorrectionCaseSource } from '../domain/ScoreCorrection';
 import { sha256Json } from '@/main/domain/sha256Json';
@@ -22,8 +21,7 @@ export class StoredScoreCorrectionTargetSource implements IScoreCorrectionTarget
   constructor(
     private readonly qualifications: IResultRepository,
     private readonly finals: IFinalResultRepository,
-    private readonly events: IEventRepository,
-    private readonly registry: CompetitionTypeRegistry,
+    private readonly definitions: Pick<IEventDefinitionReader, 'find'>,
     private readonly qualificationOverlays: IQualificationScoreOverlaySource,
   ) {}
   resolve(resultId: string, scope: ResultScope) {
@@ -31,9 +29,8 @@ export class StoredScoreCorrectionTargetSource implements IScoreCorrectionTarget
     const final = scope === 'FINAL' ? this.finals.findById(resultId) : null;
     const result = qualification ?? final;
     if (!result) throw new Error('Source result not found');
-    const event = this.events.findById(result.eventId.value);
-    if (!event) throw new Error('Result event not found');
-    const definition = this.registry.get(event.eventType.value);
+    const definition = this.definitions.find(result.eventId.value);
+    if (!definition) throw new Error('Result event not found');
     const basis = qualification
       ? qualificationCorrectionBasis(
           qualification,

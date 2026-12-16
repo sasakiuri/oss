@@ -5,7 +5,6 @@ import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, expect, vi } from 'vitest';
 import { EventId, ParticipantId } from '@/main/modules/championship';
 import { SqliteChampionshipRecordReader } from '@/main/modules/championship/infra/SqliteChampionshipRecordReader';
-import { SqliteEventSummaryReader } from '@/main/modules/championship/infra/SqliteEventSummaryReader';
 import { SqliteParticipantRepository } from '@/main/modules/championship/infra/SqliteParticipantRepository';
 import { SqliteFinalControlRepository } from '@/main/modules/final-control/infra/SqliteFinalControlRepository';
 import { SqliteFinalOperationRepository } from '@/main/modules/final-operations/infra/SqliteFinalOperationRepository';
@@ -73,7 +72,6 @@ export function vistaRecordSources(database: Database.Database) {
     reserveTransfers: new SqliteReserveTransferRepository(database),
     results: new SqliteEventResultRows(database),
     championships: new SqliteChampionshipRecordReader(database),
-    events: new SqliteEventSummaryReader(database),
   };
 }
 export function control(registry: CompetitionTypeRegistry, eventCode = 'BR60S'): MqttControlSnapshotDto {

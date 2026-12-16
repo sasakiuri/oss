@@ -7,7 +7,6 @@ import { SqliteAthleteSanctionRepository } from '@/main/modules/athlete-sanction
 import { EventDefinitionReader } from '@/main/modules/championship';
 import { SqliteChampionshipRecordReader } from '@/main/modules/championship/infra/SqliteChampionshipRecordReader';
 import { SqliteEventRepository } from '@/main/modules/championship/infra/SqliteEventRepository';
-import { SqliteEventSummaryReader } from '@/main/modules/championship/infra/SqliteEventSummaryReader';
 import { SqliteFiringPointAssignmentRepository } from '@/main/modules/championship/infra/SqliteFiringPointAssignmentRepository';
 import { SqliteParticipantRepository } from '@/main/modules/championship/infra/SqliteParticipantRepository';
 import { SqliteFinalControlRepository } from '@/main/modules/final-control/infra/SqliteFinalControlRepository';
@@ -58,7 +57,6 @@ export function createCompetitionServices({ database, competitionTypeRegistry }:
   const mixedTeamFinalResultRepository = new SqliteMixedTeamFinalResultRepository(database);
   const participantRepository = new SqliteParticipantRepository(database);
   const firingPointAssignmentRepository = new SqliteFiringPointAssignmentRepository(database);
-  const eventSummaryReader = new SqliteEventSummaryReader(database);
   const championshipRecordReader = new SqliteChampionshipRecordReader(database);
   const startListScheduleReader = new SqliteStartListScheduleReader(database);
   const eventDefinitionReader = new EventDefinitionReader(eventRepository, competitionTypeRegistry);
@@ -121,7 +119,6 @@ export function createCompetitionServices({ database, competitionTypeRegistry }:
     mixedTeamFinalResultRepository,
     participantRepository,
     firingPointAssignmentRepository,
-    eventSummaryReader,
     championshipRecordReader,
     startListScheduleReader,
     eventDefinitionReader,

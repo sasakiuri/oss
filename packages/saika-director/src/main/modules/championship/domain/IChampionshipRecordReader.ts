@@ -74,6 +74,7 @@ export interface IChampionshipRecordReader {
   championship(championshipId: string): ChampionshipRecord | undefined;
   /** The championship's events by sort order, then ID. */
   events(championshipId: string): EventRecord[];
+  event(eventId: string): EventRecord | undefined;
   /** The official entries of the championship's participants by event sort order, then their own order and ID. */
   participantEntries(championshipId: string): ParticipantEntryRecord[];
   participant(participantId: string): ParticipantRecord | undefined;
