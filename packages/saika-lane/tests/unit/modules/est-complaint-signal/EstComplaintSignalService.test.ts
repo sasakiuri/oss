@@ -64,4 +64,63 @@ describe('EstComplaintSignalService', () => {
     expect(active).not.toHaveProperty('timer');
     database.close();
   });
+
+  it('stores each event with the context and last shot in their own columns', () => {
+    const database = createSqliteDb(':memory:');
+    const service = new EstComplaintSignalService(new SqliteEstComplaintSignalRepository(database));
+    const active = service.declare({ issue: 'SHOT_VALUE', context, message: 'Displayed value looks wrong' });
+    service.clear({ signalId: active.signalId, clearedBy: 'Lane user' });
+
+    const columns = database
+      .prepare('SELECT * FROM est_complaint_signal_events ORDER BY rowid')
+      .all()
+      .map((row) => {
+        const { id, recorded_at, occurred_at, signal_id, signalled_at, ...rest } = row as Record<string, unknown>;
+        expect(
+          [id, recorded_at, occurred_at, signal_id, signalled_at].every((value) => typeof value === 'string'),
+        ).toBe(true);
+        return rest;
+      });
+    const stored = {
+      issue: 'SHOT_VALUE',
+      competition_id: context.competitionId,
+      session_id: context.sessionId,
+      participant_id: 'participant-12',
+      participant_name: 'Test Athlete',
+      start_number: '12',
+      phase: 'MATCH',
+      stage_index: 1,
+      series_index: 2,
+      series_shot_limit: 5,
+      recorded_shots: 3,
+      timed_target_program_id: 'rapid-4s',
+      exposure_index: 2,
+      last_shot_id: context.lastShot.shotId,
+      last_shot_number_in_series: 3,
+      last_shot_fired_at: '2026-09-04T00:00:00.000Z',
+      last_shot_received_at: '2026-09-04T00:00:00.100Z',
+      message: 'Displayed value looks wrong',
+    };
+    expect(columns).toEqual([
+      { event_type: 'SIGNALLED', ...stored, cleared_by: null },
+      { event_type: 'CLEARED', ...stored, cleared_by: 'Lane user' },
+    ]);
+    database.close();
+  });
+
+  it('rejects an inconsistent complaint context with the same checks as a malfunction declaration', () => {
+    const database = createSqliteDb(':memory:');
+    const service = new EstComplaintSignalService(new SqliteEstComplaintSignalRepository(database));
+
+    expect(() => service.declare({ issue: 'OTHER', context: { ...context, recordedShots: 6 } })).toThrow(
+      'recordedShots cannot exceed seriesShotLimit',
+    );
+    expect(() =>
+      service.declare({ issue: 'OTHER', context: { ...context, timedTargetProgramId: null, exposureIndex: 1 } }),
+    ).toThrow('An exposure index requires a timed-target program');
+    expect(() => service.declare({ issue: 'OTHER', context: { ...context, seriesShotLimit: 0 } })).toThrow(
+      'seriesShotLimit must be a positive integer',
+    );
+    database.close();
+  });
 });

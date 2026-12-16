@@ -13,13 +13,21 @@ import type { ITimedTargetControl } from '@/main/modules/timed-target';
 const competitionId = '11111111-1111-4111-8111-111111111111';
 const sessionId = '22222222-2222-4222-8222-222222222222';
 
-function contextSource(options: { assigned?: boolean; timed?: boolean } = {}) {
+function contextSource(
+  options: {
+    assigned?: boolean;
+    timed?: boolean;
+    competition?: 'none' | 'finished';
+    session?: 'none' | 'finished';
+    series?: 'missing';
+  } = {},
+) {
   const competition = {
     id: competitionId,
     sessionId,
-    phase: 'ACTIVE',
+    phase: options.competition === 'finished' ? 'FINISHED' : 'ACTIVE',
     currentStageIndex: 1,
-    currentSeriesIndex: 2,
+    currentSeriesIndex: options.series === 'missing' ? 3 : 2,
     seriesShotCount: 3,
     config: {
       stages: [
@@ -36,10 +44,16 @@ function contextSource(options: { assigned?: boolean; timed?: boolean } = {}) {
     },
   } as unknown as CompetitionState;
   const competitions = {
-    findActive: vi.fn().mockResolvedValue(competition),
+    findActive: vi.fn().mockResolvedValue(options.competition === 'none' ? null : competition),
   } as unknown as ICompetitionRepository;
   const sessions = {
-    findById: vi.fn().mockResolvedValue({ isFinished: false, mode: { value: 'MATCH' } } as Session),
+    findById: vi
+      .fn()
+      .mockResolvedValue(
+        options.session === 'none'
+          ? null
+          : ({ isFinished: options.session === 'finished', mode: { value: 'MATCH' } } as Session),
+      ),
   } as unknown as ISessionRepository;
   const assignments = {
     current: vi.fn().mockReturnValue(
@@ -96,5 +110,20 @@ describe('LaneQualificationMalfunctionContextSource', () => {
 
   it('requires an athlete assignment rather than accepting identity from the Renderer', async () => {
     await expect(contextSource({ assigned: false }).capture()).rejects.toThrow('assigned athlete is required');
+  });
+
+  it('refuses a declaration without an active competition, session or series position', async () => {
+    for (const competition of ['none', 'finished'] as const)
+      await expect(contextSource({ competition }).capture()).rejects.toThrow(
+        'A qualification malfunction can only be declared during an active competition',
+      );
+    await expect(contextSource({ assigned: false }).capture()).rejects.toThrow(
+      'An assigned athlete is required to declare a qualification malfunction',
+    );
+    for (const session of ['none', 'finished'] as const)
+      await expect(contextSource({ session }).capture()).rejects.toThrow(`Active session ${sessionId} is unavailable`);
+    await expect(contextSource({ series: 'missing' }).capture()).rejects.toThrow(
+      'The current competition stage and series are unavailable',
+    );
   });
 });
