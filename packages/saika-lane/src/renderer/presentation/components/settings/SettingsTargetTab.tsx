@@ -1,17 +1,13 @@
 // SPDX-License-Identifier: MIT
-import React, { useEffect, useId, useState } from 'react';
+import React, { useId } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-
-import { competitionService } from '@/renderer/services/competitionService';
-import { errorMessage } from '@/shared/errors/errorMessage';
-import type { CompetitionTypeDto } from '@/shared/ipc/contracts';
 
 import { localProgressControls } from '../../policies/localProgressControls';
 import { useCompetitionStore } from '../../stores/competitionStore';
-import { startCompetitionType } from '../../stores/competitionTypeChoice';
 import { useDirectorMembershipStore } from '../../stores/directorMembershipStore';
-import { isProgressAllowed } from '../../stores/localProgressPermission';
 import { usePreferencesStore } from '../../stores/preferencesStore';
+
+import { useSettingsTargetTab } from './useSettingsTargetTab';
 
 export const SettingsTargetTab: React.FC = () => {
   // Subscribe only to the fields the progress policy reads, not to every timer tick.
@@ -32,35 +28,7 @@ export const SettingsTargetTab: React.FC = () => {
   const permission = localProgressControls(membershipState, 'progress', competition);
   const reasonId = useId();
   const savedCompetitionTypeId = usePreferencesStore((s) => s.competitionTypeId);
-  const [competitionTypes, setCompetitionTypes] = useState<CompetitionTypeDto[]>([]);
-  const [isApplying, setIsApplying] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
-
-  useEffect(() => {
-    const loadTypes = async () => {
-      try {
-        setCompetitionTypes(await competitionService.getCompetitionTypes());
-      } catch {
-        // Failed to load competition types
-      }
-    };
-    loadTypes();
-  }, []);
-
-  const handleSelectCompetitionType = async (competitionTypeId: string) => {
-    if (isApplying || !isProgressAllowed()) return;
-    setFailure(null);
-    setIsApplying(true);
-    try {
-      // Saving the preference is non-critical here: the competition has started anyway.
-      await startCompetitionType(competitionTypeId, { startStage: true, requireSaved: false });
-    } catch (error) {
-      const name = competitionTypes.find((type) => type.id === competitionTypeId)?.name ?? competitionTypeId;
-      setFailure(`${name} — ${errorMessage(error)}`);
-    } finally {
-      setIsApplying(false);
-    }
-  };
+  const { competitionTypes, isApplying, failure, selectCompetitionType } = useSettingsTargetTab();
 
   return (
     <div className="flex flex-col gap-2 p-4">
@@ -73,7 +41,7 @@ export const SettingsTargetTab: React.FC = () => {
       {competitionTypes.map(({ id, name }) => (
         <button
           key={id}
-          onClick={() => handleSelectCompetitionType(id)}
+          onClick={() => selectCompetitionType(id)}
           disabled={isApplying || !permission.allowed}
           aria-describedby={permission.reason ? reasonId : undefined}
           className={`flex items-center justify-start rounded px-4 py-3 text-left text-sm font-medium transition-colors ${
