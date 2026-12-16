@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
+import { useScopedQuery } from '@/renderer/presentation/hooks/useScopedQuery';
 import { relayAthleteLifecycleService } from '@/renderer/services';
 import { errorMessage, unwrap } from '@/renderer/services/serviceError';
 import type { RelayAthleteLifecycleAssessmentDto } from '@/shared/ipc/contracts';
@@ -17,7 +18,8 @@ interface RelayAthlete {
 /**
  * Owns the athlete lifecycle assessment of one relay and phase, read when the relay, the phase or the athletes on its
  * firing points change, on `load` and after each record, and the confirm and revoke command. `savingKey` names the
- * check being recorded. One error covers the read and the command; each clears it when it starts.
+ * check being recorded. One error covers the read and the command; each clears it when it starts. A response for a
+ * replaced relay, phase or athlete list changes nothing.
  */
 export function useRelayAthleteLifecycle(
   competitionId: string,
@@ -25,32 +27,28 @@ export function useRelayAthleteLifecycle(
   phase: 'PRE_RELAY' | 'POST_RELAY',
   athletes: readonly RelayAthlete[],
 ) {
-  const [assessment, setAssessment] = useState<RelayAthleteLifecycleAssessmentDto | null>(null);
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const athletesKey = useMemo(
     () => athletes.map((athlete) => `${athlete.laneId}:${athlete.athleteId}`).join('|'),
     [athletes],
   );
-
-  const load = useCallback(async () => {
-    setError(null);
-    try {
-      const response = await relayAthleteLifecycleService.assess({
-        competitionId,
-        relayNumber,
-        phase,
-        athletes: athletes.map(({ laneLabel: _laneLabel, ...athlete }) => athlete),
-      });
-      setAssessment(unwrap(response));
-    } catch (caught) {
-      setError(errorMessage(caught));
-    }
-  }, [athletesKey, competitionId, phase, relayNumber]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const query = useScopedQuery<RelayAthleteLifecycleAssessmentDto>(
+    `${competitionId}:${relayNumber}:${phase}:${athletesKey}`,
+    {
+      fetch: async () =>
+        unwrap(
+          await relayAthleteLifecycleService.assess({
+            competitionId,
+            relayNumber,
+            phase,
+            athletes: athletes.map(({ laneLabel: _laneLabel, ...athlete }) => athlete),
+          }),
+        ),
+      setError,
+    },
+  );
+  const load = query.reload;
 
   /** Records `state` for the check with the official and statement as entered, trimmed, then reads again. */
   const record = async (
@@ -89,5 +87,5 @@ export function useRelayAthleteLifecycle(
     }
   };
 
-  return { assessment, savingKey, error, load, record };
+  return { assessment: query.data, savingKey, error, load, record };
 }
