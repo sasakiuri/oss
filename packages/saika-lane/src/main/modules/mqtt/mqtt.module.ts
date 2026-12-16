@@ -308,7 +308,7 @@ export const mqttModule: ModuleDefinition<MqttDeps> = {
       estComplaintSignalPublisher,
       timedTargetStatePublisher,
       qualificationRecoveryStatePublisher,
-      excludeCompetitionShotReplay: (shotId) => qualificationRecoveryShotOutbox.hasShot(shotId),
+      shotOwnedElsewhere,
       canPublishCompetition: () => startup.isReady(),
     });
 

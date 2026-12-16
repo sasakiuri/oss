@@ -32,7 +32,11 @@ import type { ITransferAssignmentPort } from '@/main/modules/reserve-lane-transf
 import { SqliteReserveLaneTransferJournal } from '@/main/modules/reserve-lane-transfer/infra/SqliteReserveLaneTransferJournal';
 import { StoredReserveLaneTransferState } from '@/main/modules/reserve-lane-transfer/infra/StoredReserveLaneTransferState';
 import { LaneSafetyStopState, type ILaneSafetyStopControl } from '@/main/modules/safety-stop';
+import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
+import { Mode } from '@/main/modules/session/domain/Mode';
+import { Score } from '@/main/modules/session/domain/Score';
+import { Shot } from '@/main/modules/session/domain/Shot';
 import type { IAppSettingsStore } from '@/main/modules/settings/application/IAppSettingsStore';
 import { SqliteShotObservationEvidenceOutbox } from '@/main/modules/shot-observation/infra/SqliteShotObservationEvidenceOutbox';
 import { type ITimedTargetControl } from '@/main/modules/timed-target';
@@ -537,6 +541,61 @@ describe('mqtt.module', () => {
       `unsubscribe saika/lane/${SETTINGS_LANE_ID}/command/+`,
       'event MqttDisconnected',
     ]);
+  });
+
+  it('replays recorded shots on connect without the shots a shoot-off captured', async () => {
+    const shootOffShotOutbox = new SqliteCompetitionShootOffShotOutbox(database);
+    const sessionId = '33333333-3333-4333-8333-333333333333';
+    const recorded = (timestamp: string) =>
+      Shot.create({
+        impactPoint: new ImpactPoint(1, -1),
+        score: new Score(101),
+        mode: Mode.sighting(),
+        timestamp: new Date(timestamp),
+        shotNumber: 1,
+        seriesNumber: 1,
+        innerTen: false,
+        competitionContext: { competitionId: COMPETITION_ID, stageIndex: 0, seriesIndex: 0 },
+      });
+    const sighting = recorded('2026-09-03T01:00:00.000Z');
+    const tieBreak = recorded('2026-09-03T01:05:00.000Z');
+    shootOffShotOutbox.enqueue({
+      schemaVersion: 1,
+      competitionId: COMPETITION_ID,
+      runId: '44444444-4444-4444-8444-444444444444',
+      iteration: 1,
+      laneId: STORAGE_LANE_ID,
+      shotId: tieBreak.id,
+      x: 1,
+      y: -1,
+      effectiveScoreX10: 101,
+      deviceScoreX10: null,
+      calculatedScoreX10: 101,
+      innerTen: false,
+      firedAt: tieBreak.timestamp.toISOString(),
+      receivedAt: tieBreak.timestamp.toISOString(),
+      publishedAt: tieBreak.timestamp.toISOString(),
+    });
+    const state = CompetitionState.create(COMPETITION_ID, sessionId, BR60S.config);
+    vi.mocked(competitionRepository.findActive).mockResolvedValue(state);
+    vi.mocked(competitionRepository.findById).mockResolvedValue(state);
+    vi.mocked(sessionRepository.findById).mockResolvedValue({
+      id: sessionId,
+      allShots: [sighting, tieBreak],
+    } as never);
+    recordTimeline();
+    mqttModule.register({ ...moduleDeps(), competitionShootOffShotOutbox: shootOffShotOutbox });
+    const handlers = vi.mocked(ipcRouter.register).mock.calls[0]![1] as unknown as {
+      connectMqtt(input: { brokerUrl: string }): Promise<void>;
+      disconnectMqtt(): Promise<void>;
+    };
+    await handlers.connectMqtt({ brokerUrl: 'mqtt://localhost:1883' });
+
+    const replayed = mockMqttClient.publishAsync.mock.calls
+      .filter(([topic]) => topic === `saika/competition/${COMPETITION_ID}/lane/${STORAGE_LANE_ID}/shot`)
+      .map(([, payload]) => JSON.parse(payload as string).shotId);
+    expect(replayed).toEqual([sighting.id]);
+    await handlers.disconnectMqtt();
   });
 
   it('republishes retained Lane state when startup becomes READY on an open connection', async () => {
