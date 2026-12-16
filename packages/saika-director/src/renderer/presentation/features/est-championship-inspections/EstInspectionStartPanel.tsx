@@ -1,14 +1,8 @@
-import { useEffect, useState } from 'react';
-
-import { championshipService, estChampionshipInspectionsService } from '@/renderer/services';
-import { unwrap } from '@/renderer/services/serviceError';
-import type {
-  ChampionshipDto,
-  EstChampionshipInspectionAssessmentDto,
-  EstInspectionStartSettingsDto,
-} from '@/shared/ipc/contracts';
+import type { EstInspectionStartSettingsDto } from '@/shared/ipc/contracts';
 
 import { Button } from '../shared/common/Button';
+
+import { useEstInspectionStart } from './useEstInspectionStart';
 
 export function EstInspectionStartPanel({
   competitionId,
@@ -17,74 +11,8 @@ export function EstInspectionStartPanel({
   competitionId: string;
   lanes: readonly { laneId: string; label: string }[];
 }) {
-  const [settings, setSettings] = useState<EstInspectionStartSettingsDto | null>(null);
-  const [championships, setChampionships] = useState<ChampionshipDto[]>([]);
-  const [inspection, setInspection] = useState<EstChampionshipInspectionAssessmentDto | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
-  const [refresh, setRefresh] = useState(0);
-  useEffect(() => {
-    let disposed = false;
-    void Promise.all([
-      estChampionshipInspectionsService.getStartSettings({ competitionId }),
-      championshipService.getAll(),
-    ])
-      .then(([config, all]) => {
-        if (disposed) return;
-        const loadedSettings = unwrap(config);
-        const loaded = unwrap(all);
-        setSettings(loadedSettings);
-        setChampionships(loaded.championships);
-      })
-      .catch((caught: unknown) => {
-        if (!disposed) setError(String(caught));
-      });
-    return () => {
-      disposed = true;
-    };
-  }, [competitionId]);
-  const championshipId = settings?.championshipId;
-  useEffect(() => {
-    let disposed = false;
-    setInspection(null);
-    if (championshipId)
-      void estChampionshipInspectionsService
-        .get({ championshipId })
-        .then((response) => {
-          if (disposed) return;
-          setInspection(unwrap(response));
-        })
-        .catch((caught: unknown) => {
-          if (!disposed) setError(String(caught));
-        });
-    return () => {
-      disposed = true;
-    };
-  }, [championshipId, refresh]);
-  const update = (patch: Partial<EstInspectionStartSettingsDto>) => {
-    if (settings) setSettings({ ...settings, ...patch });
-    setSaved(false);
-  };
-  const save = async () => {
-    if (!settings) return;
-    setBusy(true);
-    setError(null);
-    setSaved(false);
-    try {
-      const response = await estChampionshipInspectionsService.setStartSettings({
-        ...settings,
-        laneTargets: settings.laneTargets.filter((binding) => lanes.some((lane) => lane.laneId === binding.laneId)),
-      });
-      setSettings(unwrap(response));
-      setSaved(true);
-      setRefresh((value) => value + 1);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const { settings, championships, championshipId, inspection, busy, error, saved, update, save, refreshInspection } =
+    useEstInspectionStart(competitionId, lanes);
   return (
     <section aria-label="EST inspection start checks" className="space-y-3">
       <h2 className="text-sm font-semibold text-vscode-text">EST inspection start checks</h2>
@@ -142,7 +70,7 @@ export function EstInspectionStartPanel({
                     : 'Create a target inspection plan in the championship.'
                   : 'Loading inspection…'}
               </p>
-              <Button size="sm" variant="secondary" onClick={() => setRefresh((value) => value + 1)}>
+              <Button size="sm" variant="secondary" onClick={refreshInspection}>
                 Refresh inspection
               </Button>
             </div>
