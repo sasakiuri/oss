@@ -133,7 +133,7 @@ describe('RpcRequestHandler', () => {
     });
 
     it('publishes success response', async () => {
-      const mockResult = { shots: [] };
+      const mockResult = { sessionId: SESSION_ID, shots: [], nullifiedExtras: [] };
       vi.mocked(mockQueryBus.execute).mockResolvedValue(mockResult);
 
       await handler.subscribe(COMPETITION_ID);
@@ -152,6 +152,41 @@ describe('RpcRequestHandler', () => {
           expect.stringContaining('"ok":true'),
           { qos: 1, retain: false },
         );
+      });
+    });
+  });
+
+  describe('handleRequest — result schema', () => {
+    const request = () =>
+      Buffer.from(
+        JSON.stringify({ requestId: REQUEST_ID, method: 'get-shot-list', params: { sessionId: SESSION_ID } }),
+      );
+
+    it('publishes only the fields the protocol result lists, whatever else the query returns', async () => {
+      vi.mocked(mockQueryBus.execute).mockResolvedValue({
+        nullifiedExtras: [],
+        shots: [],
+        sessionId: SESSION_ID,
+        ipcOnly: 'renderer detail',
+      });
+      await handler.subscribe(COMPETITION_ID);
+      messageHandler(createRequestTopic(), request());
+
+      await vi.waitFor(() => expect(mockMqttClient.publish).toHaveBeenCalled());
+      const published = JSON.parse(vi.mocked(mockMqttClient.publish).mock.calls[0]![1] as string);
+      expect(JSON.stringify(published.result)).toBe(`{"sessionId":"${SESSION_ID}","shots":[],"nullifiedExtras":[]}`);
+    });
+
+    it('answers with an error instead of a result the protocol does not describe', async () => {
+      vi.mocked(mockQueryBus.execute).mockResolvedValue({ sessionId: SESSION_ID, shots: [] });
+      await handler.subscribe(COMPETITION_ID);
+      messageHandler(createRequestTopic(), request());
+
+      await vi.waitFor(() => expect(mockMqttClient.publish).toHaveBeenCalled());
+      expect(JSON.parse(vi.mocked(mockMqttClient.publish).mock.calls[0]![1] as string)).toMatchObject({
+        ok: false,
+        method: 'get-shot-list',
+        error: { code: 'INTERNAL_ERROR' },
       });
     });
   });

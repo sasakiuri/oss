@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: MIT
 /** Answers competition query requests through QueryBus and the MQTT response topic. */
 
+import {
+  LANE_QUERY_RESULT_SCHEMAS,
+  LaneQueryRequestSchema,
+  type LaneQueryErrorResponse,
+  type LaneQueryMethod,
+  type LaneQueryRequest,
+} from '@sasakiuri/saika-protocol/LaneQuery';
 import { mqttTopicFilters, mqttTopics, parseMqttTopic, type ParsedMqttTopicOf } from '@sasakiuri/saika-protocol/topics';
-import type { z } from 'zod';
 
 import { GetCompetitionStateToken } from '@/main/modules/competition';
 import { decodeMqttPayload } from '@/main/modules/mqtt/application/decodeMqttPayload';
 import { TopicSubscription } from '@/main/modules/mqtt/application/TopicSubscription';
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
-import {
-  RpcRequestSchema,
-  type RpcErrorResponseSchema,
-  type RpcSuccessResponseSchema,
-} from '@/main/modules/mqtt/domain/MqttRpcSchemas';
 import { GetSessionScoreToken, GetShotHistoryToken } from '@/main/modules/session';
 import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
@@ -72,7 +73,7 @@ export class RpcRequestHandler {
     const logger = getLogger();
     const responseTopic = mqttTopics.laneQueryResponse(parsed.competitionId, parsed.laneId, parsed.requestId);
 
-    const decoded = decodeMqttPayload(payload, RpcRequestSchema);
+    const decoded = decodeMqttPayload(payload, LaneQueryRequestSchema);
     if (decoded.status === 'invalid-json') {
       await this.publishError(
         responseTopic,
@@ -91,29 +92,8 @@ export class RpcRequestHandler {
     const request = decoded.data;
 
     try {
-      let result: unknown;
-
-      switch (request.method) {
-        case 'get-shot-list': {
-          result = await this.queryBus.execute(GetShotHistoryToken, {
-            sessionId: request.params.sessionId,
-          });
-          break;
-        }
-        case 'get-score': {
-          result = await this.queryBus.execute(GetSessionScoreToken, {
-            sessionId: request.params.sessionId,
-          });
-          break;
-        }
-        case 'get-competition-state': {
-          result = await this.queryBus.execute(GetCompetitionStateToken, {
-            competitionId: parsed.competitionId,
-          });
-          break;
-        }
-      }
-
+      // The protocol schema of the method decides the result's keys and their order, not the IPC DTO.
+      const result = LANE_QUERY_RESULT_SCHEMAS[request.method].parse(await this.query(request, parsed.competitionId));
       await this.publishSuccess(responseTopic, parsed.requestId, request.method, result);
     } catch (error) {
       const message = errorMessage(error);
@@ -126,17 +106,33 @@ export class RpcRequestHandler {
     }
   }
 
+  private query(request: LaneQueryRequest, competitionId: string): Promise<unknown> {
+    switch (request.method) {
+      case 'get-shot-list':
+        return this.queryBus.execute(GetShotHistoryToken, { sessionId: request.params.sessionId });
+      case 'get-score':
+        return this.queryBus.execute(GetSessionScoreToken, { sessionId: request.params.sessionId });
+      case 'get-competition-state':
+        return this.queryBus.execute(GetCompetitionStateToken, { competitionId });
+    }
+  }
+
   /**
    * Publishes a success response
    */
-  private async publishSuccess(topic: string, requestId: string, method: string, result: unknown): Promise<void> {
+  private async publishSuccess(
+    topic: string,
+    requestId: string,
+    method: LaneQueryMethod,
+    result: unknown,
+  ): Promise<void> {
     const response = JSON.stringify({
       requestId,
       method,
       ok: true,
       result,
       respondedAt: new Date().toISOString(),
-    } satisfies z.input<typeof RpcSuccessResponseSchema>);
+    });
 
     await this.mqttClient.publish(topic, response, { qos: 1, retain: false });
   }
@@ -157,7 +153,7 @@ export class RpcRequestHandler {
       ok: false,
       error: { code, message },
       respondedAt: new Date().toISOString(),
-    } satisfies z.input<typeof RpcErrorResponseSchema>);
+    } satisfies LaneQueryErrorResponse);
 
     try {
       await this.mqttClient.publish(topic, response, { qos: 1, retain: false });
