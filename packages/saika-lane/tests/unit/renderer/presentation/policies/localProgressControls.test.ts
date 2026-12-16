@@ -9,7 +9,7 @@ import {
 } from '@/renderer/presentation/policies/localProgressControls';
 
 describe('interruption progress and athlete controls', () => {
-  it.each(['PAUSED', 'RESUME_PENDING'])(
+  it.each(['PAUSED', 'RESUME_PENDING'] as const)(
     'keeps athlete Sighting/Match available during %s while locking progress',
     (status) => {
       const membership = {
@@ -18,7 +18,7 @@ describe('interruption progress and athlete controls', () => {
         membership: { competitionId: 'joined', revision: 1 },
       };
       const competition = {
-        phase: 'ACTIVE',
+        phase: 'ACTIVE' as const,
         interruption: { status },
         athleteTargetControlLoaded: true,
         athleteTargetControl: {
@@ -51,13 +51,17 @@ describe('interruption progress and athlete controls', () => {
     [{ membership: null, hydrated: false, hydrationFailed: true }, 'Director membership could not be loaded'],
     [{ membership: null, hydrated: true, hydrationFailed: false }, 'Director membership is not yet available'],
   ])('gives the membership reason during an interruption and without one', (membershipState, reason) => {
-    const interrupted = { phase: 'ACTIVE', interruption: { status: 'PAUSED' }, athleteTargetControl: null };
+    const interrupted = { phase: 'ACTIVE', interruption: { status: 'PAUSED' }, athleteTargetControl: null } as const;
 
     expect(localProgressControls(membershipState, 'progress', interrupted)).toEqual({ allowed: false, reason });
     expect(localProgressControls(membershipState)).toEqual({ allowed: false, reason });
   });
   it('tells a standalone stopped run from a Director-controlled one', () => {
-    const interrupted = { phase: 'ACTIVE', interruption: { status: 'RESUME_PENDING' }, athleteTargetControl: null };
+    const interrupted = {
+      phase: 'ACTIVE',
+      interruption: { status: 'RESUME_PENDING' },
+      athleteTargetControl: null,
+    } as const;
     const standalone = { membership: { competitionId: null, revision: 1 }, hydrated: true, hydrationFailed: false };
 
     expect(localProgressControls(standalone, 'progress', interrupted)).toEqual({

@@ -63,7 +63,7 @@ interface CompetitionActions {
 /** The competition coordinates a response or a pending confirmation belongs to. */
 interface CompetitionPosition {
   competitionId: string | null;
-  phase: string;
+  phase: Phase;
   stageIndex: number;
   seriesIndex: number;
 }

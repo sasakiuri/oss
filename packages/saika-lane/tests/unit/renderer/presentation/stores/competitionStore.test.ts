@@ -281,7 +281,7 @@ describe('competitionStore', () => {
 });
 
 describe('isSameCompetitionPosition', () => {
-  const position = { competitionId: 'comp-1', phase: 'ACTIVE', stageIndex: 1, seriesIndex: 2 };
+  const position = { competitionId: 'comp-1', phase: 'ACTIVE' as const, stageIndex: 1, seriesIndex: 2 };
 
   it('compares the competition, phase, stage and series only', () => {
     expect(isSameCompetitionPosition(position, { ...position, scored: true } as typeof position)).toBe(true);
