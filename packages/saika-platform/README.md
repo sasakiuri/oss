@@ -33,8 +33,8 @@ file aside so an export lock can guard the rename, and the Vista credentials in 
 writer of their own, since that package uses only Node.js builtins.
 
 `recordCrashes` passes each uncaught main-process exception, including an unhandled rejection that Node raises as
-one, to the application's log. It does not change what happens next: Lane keeps Electron's default error dialog, and
-Director keeps its own handlers, which log, show an error and exit.
+one, to the application's log. It does not change what happens next: Lane and Vista keep Electron's default error
+dialog, and Director keeps its own handlers, which log, show an error and exit.
 
 `SerialQueue.run` rejects only the caller of a failed operation; later operations still run. `settled()` waits for
 the work submitted so far.

@@ -55,6 +55,8 @@ When the primary monitor restores an audience screen, Vista keeps the operator w
 
 Vista saves settings, pairing and selected display data in `vista.json` in the application's data directory. Back up this directory with Vista stopped; it contains pairing secrets and athlete data.
 
+Unexpected main-process failures and a failed start are written to `logs/error.log` in the same directory, one line per failure with its time; a log over 5 MB moves to `logs/error.1.log`. Attach this file when reporting a display PC problem.
+
 If the file cannot be replaced, Vista keeps the previous data and restores any changed login startup setting. If that restoration fails, check the operating system setting as directed by the error message. If Vista reports **Storage unconfirmed** after replacing the file, the new settings remain in use. Resolve the storage problem and save again before restarting.
 
 An unsupported file version, invalid settings or unreadable JSON prevents startup and leaves the file intact.
