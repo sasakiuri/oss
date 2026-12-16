@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { X } from 'lucide-react';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, type ComponentType } from 'react';
 
 import { useEscapeKey } from '@/renderer/presentation/hooks/useEscapeKey';
 import { useFocusTrap } from '@/renderer/presentation/hooks/useFocusTrap';
@@ -12,24 +12,50 @@ import { SettingsJsonTab } from './settings/SettingsJsonTab';
 import { SettingsPrintingTab } from './settings/SettingsPrintingTab';
 import { SettingsTargetTab } from './settings/SettingsTargetTab';
 import { ShotTimingSettingsPanel } from './settings/ShotTimingSettingsPanel';
-import { useGeneralSettingsTab } from './settings/useGeneralSettingsTab';
+import { useGeneralSettingsTab, type GeneralSettingsForm } from './settings/useGeneralSettingsTab';
 import { VistaSettingsPanel } from './settings/VistaSettingsPanel';
 
-export type SettingsTab = 'general' | 'target' | 'connection' | 'mqtt' | 'printing' | 'vista' | 'json';
+/** What the dialog passes to every tab panel. */
+interface SettingsTabPanelProps {
+  /** The General form; the dialog keeps it so that its draft and errors survive tab switches. */
+  readonly general: GeneralSettingsForm;
+  readonly onClose: () => void;
+}
 
-const tabs: ReadonlyArray<{ id: SettingsTab; label: string }> = [
-  { id: 'general', label: 'General' },
-  { id: 'target', label: 'Target' },
-  { id: 'connection', label: 'Connection' },
-  { id: 'mqtt', label: 'MQTT' },
-  { id: 'printing', label: 'Printing' },
-  { id: 'vista', label: 'Vista' },
-  { id: 'json', label: 'JSON' },
-];
+interface SettingsTabDefinition {
+  readonly id: string;
+  readonly label: string;
+  readonly Panel: ComponentType<SettingsTabPanelProps>;
+  /** Leaves out the hover and transition styles of the other tabs. */
+  readonly plainStyle?: boolean;
+}
 
-function tabClassName(tab: SettingsTab, active: boolean): string {
+/** The Connection tab shows the target connection and the shot timing settings. */
+function ConnectionSettingsTab() {
+  return (
+    <>
+      <SettingsConnectionTab />
+      <ShotTimingSettingsPanel />
+    </>
+  );
+}
+
+/** The tabs in their order. */
+const SETTINGS_TABS = [
+  { id: 'general', label: 'General', Panel: GeneralSettingsTab },
+  { id: 'target', label: 'Target', Panel: SettingsTargetTab },
+  { id: 'connection', label: 'Connection', Panel: ConnectionSettingsTab },
+  { id: 'mqtt', label: 'MQTT', Panel: MqttSettingsTab },
+  { id: 'printing', label: 'Printing', Panel: SettingsPrintingTab },
   // The Vista tab has never had the hover and transition styles of the other tabs.
-  if (tab === 'vista') {
+  { id: 'vista', label: 'Vista', Panel: VistaSettingsPanel, plainStyle: true },
+  { id: 'json', label: 'JSON', Panel: SettingsJsonTab },
+] as const satisfies readonly SettingsTabDefinition[];
+
+export type SettingsTab = (typeof SETTINGS_TABS)[number]['id'];
+
+function tabClassName({ plainStyle = false }: SettingsTabDefinition, active: boolean): string {
+  if (plainStyle) {
     return `px-4 py-2 text-sm font-medium ${active ? 'border-b-2 border-blue-400 text-blue-400' : 'text-zinc-400'}`;
   }
   return `px-4 py-2 text-sm font-medium transition-colors ${
@@ -75,6 +101,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   if (!isOpen) return null;
 
+  const ActivePanel = SETTINGS_TABS.find((tab) => tab.id === activeTab)?.Panel;
+
   const handleBackdropClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (e.target === e.currentTarget) {
       onClose();
@@ -106,11 +134,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
         {/* Tab bar */}
         <div className="flex shrink-0 overflow-x-auto border-b border-zinc-700">
-          {tabs.map((tab) => (
+          {SETTINGS_TABS.map((tab) => (
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={tabClassName(tab.id, activeTab === tab.id)}
+              className={tabClassName(tab, activeTab === tab.id)}
             >
               {tab.label}
             </button>
@@ -119,22 +147,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
         {/* Content */}
         <div key={activeTab} className="min-h-0 overflow-y-auto overscroll-contain">
-          {activeTab === 'printing' && <SettingsPrintingTab />}
-          {activeTab === 'general' && <GeneralSettingsTab general={general} onClose={onClose} />}
-
-          {activeTab === 'target' && <SettingsTargetTab />}
-
-          {activeTab === 'connection' && (
-            <>
-              <SettingsConnectionTab />
-              <ShotTimingSettingsPanel />
-            </>
-          )}
-
-          {activeTab === 'mqtt' && <MqttSettingsTab />}
-          {activeTab === 'vista' && <VistaSettingsPanel />}
-
-          {activeTab === 'json' && <SettingsJsonTab />}
+          {ActivePanel && <ActivePanel general={general} onClose={onClose} />}
         </div>
       </div>
     </div>
