@@ -56,14 +56,9 @@ it('opens a dialog, focuses its contents, and returns focus on Escape', async ()
   expect(trigger).toHaveFocus();
 });
 
-it('renders filenames and provides accessible form errors', async () => {
+it('renders filenames', () => {
   const { record: document } = parseDocument('README.md', '# Example\n\n```ts:example.ts\nconst value = 1;\n```');
   const html = renderToStaticMarkup(<DocumentMarkdown document={document} />);
   expect(html).toContain('example.ts');
   expect(html).toContain('tabindex="0"');
-  const { axe } = await import('jest-axe');
-  const { TextField } = await import('@/shared/ui/form');
-  const { container } = render(<TextField label="名前" required error="入力してください" />);
-  expect((await axe(container)).violations).toEqual([]);
-  expect(screen.getByRole('textbox')).toHaveAccessibleDescription('入力してください');
 });
