@@ -1,15 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
-
-import { operationalProfilesService } from '@/renderer/services';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
-import type {
-  OperationalProfileMode,
-  OperationalProfilePreviewDto,
-  OperationalProfileResultDto,
-} from '@/shared/ipc/contracts';
+import type { OperationalProfileMode } from '@/shared/ipc/contracts';
 
 import { Button } from '../shared/common/Button';
 import { OperationalTemplatePanel } from './OperationalTemplatePanel';
+import { useOperationalProfile } from './useOperationalProfile';
 
 const defaultModes: OperationalProfileMode[] = ['DISABLED', 'ADVISORY', 'REQUIRED'];
 
@@ -23,41 +16,7 @@ export function OperationalProfilePanel(props: OperationalProfilePanelProps) {
 }
 
 function OperationalProfileEditor({ competitionId, onApplied }: OperationalProfilePanelProps) {
-  const [modes, setModes] = useState<Record<string, OperationalProfileMode>>({});
-  const [preview, setPreview] = useState<OperationalProfilePreviewDto | null>(null);
-  const [result, setResult] = useState<OperationalProfileResultDto | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [refresh, setRefresh] = useState(0);
-  const mounted = useRef(false);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-  useEffect(() => {
-    let disposed = false;
-    setPreview(null);
-    void operationalProfilesService
-      .preview({ competitionId, modes })
-      .then((response) => {
-        if (disposed) return;
-        setPreview(unwrap(response));
-      })
-      .catch((caught: unknown) => {
-        if (!disposed) setError(String(caught));
-      });
-    return () => {
-      disposed = true;
-    };
-  }, [competitionId, modes, refresh]);
-  const choose = (next: Record<string, OperationalProfileMode>) => {
-    setModes(next);
-    setResult(null);
-    setError(null);
-    setPreview(null);
-  };
+  const { modes, preview, result, busy, error, choose, apply } = useOperationalProfile(competitionId, onApplied);
   const chooseSupported = (mode: OperationalProfileMode) => {
     if (!preview) return;
     choose(
@@ -68,28 +27,6 @@ function OperationalProfileEditor({ competitionId, onApplied }: OperationalProfi
         ]),
       ),
     );
-  };
-  const apply = async () => {
-    if (!preview) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const response = await operationalProfilesService.apply({
-        competitionId,
-        modes,
-        fingerprint: preview.fingerprint,
-      });
-      if (!mounted.current) return;
-      setResult(unwrap(response));
-      onApplied();
-    } catch (caught) {
-      if (mounted.current) setError(errorMessage(caught));
-    } finally {
-      if (mounted.current) {
-        setBusy(false);
-        setRefresh((value) => value + 1);
-      }
-    }
   };
   return (
     <section aria-label="Operational profile" className="space-y-3">
