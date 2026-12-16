@@ -20,6 +20,9 @@ vi.mock('@/shared/errors/ErrorCatalog', () => ({
   },
 }));
 
+import { DirectorProgression } from '@/main/modules/competition/application/DirectorProgression';
+import { DirectorShootOff } from '@/main/modules/competition/application/DirectorShootOff';
+import { DirectorTimedTarget } from '@/main/modules/competition/application/DirectorTimedTarget';
 import { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import type { RoundConfig } from '@/main/modules/competition/domain/CompetitionTypeDefinition';
 import { BR60S, P25, P25_FINAL, RFPM_FINAL } from '@/main/modules/competition/domain/competitionTypes';
@@ -28,10 +31,7 @@ import type { ICompetitionTimer } from '@/main/modules/competition/domain/ICompe
 import { Timer } from '@/main/modules/competition/domain/Timer';
 import type { ICompetitionInterruptionControl } from '@/main/modules/competition-interruption';
 import type { ICompetitionShootOffControl } from '@/main/modules/competition-shoot-off';
-import {
-  BroadcastCommandHandler,
-  type BroadcastCommandHandlerDeps,
-} from '@/main/modules/mqtt/application/commands/BroadcastCommandHandler';
+import { BroadcastCommandHandler } from '@/main/modules/mqtt/application/commands/BroadcastCommandHandler';
 import { CommandIdempotencyGuard } from '@/main/modules/mqtt/application/commands/CommandIdempotencyGuard';
 import { LaneCommandProcessor } from '@/main/modules/mqtt/application/commands/LaneCommandProcessor';
 import type { LaneCompetitionStatePublisher } from '@/main/modules/mqtt/application/LaneCompetitionStatePublisher';
@@ -120,8 +120,21 @@ describe('BroadcastCommandHandler', () => {
   let handler: BroadcastCommandHandler;
   let messageHandler: (topic: string, payload: Buffer) => void;
 
-  function createHandler(overrides: Partial<BroadcastCommandHandlerDeps> = {}): BroadcastCommandHandler {
+  /** The Lane collaborators the handler's competition services use, built from the mocks of each test. */
+  interface LaneControls {
+    safetyStopControl: Pick<ILaneSafetyStopControl, 'isStopped' | 'getState'>;
+    timedTargetControl: ITimedTargetControl;
+  }
+
+  function createHandler(overrides: Partial<LaneControls> = {}): BroadcastCommandHandler {
     const safetyStopControl = overrides.safetyStopControl ?? { isStopped: () => false, getState: () => null };
+    const timedTargetControl =
+      overrides.timedTargetControl ??
+      ({
+        getState: vi.fn().mockReturnValue(null),
+        cancel: vi.fn(),
+      } as unknown as ITimedTargetControl);
+    const laneIdentity = { laneId: () => LANE_ID };
     return new BroadcastCommandHandler({
       mqttClient,
       processor: new LaneCommandProcessor({
@@ -136,19 +149,18 @@ describe('BroadcastCommandHandler', () => {
           reserveTransfer: { assertMutationAllowed: vi.fn() },
         },
       }),
-      commandBus,
-      timerService,
-      competitionRepository: competitionRepository as ICompetitionRepository,
+      progression: new DirectorProgression({ commandBus, timerService, competitionRepository, safetyStopControl }),
+      shootOff: new DirectorShootOff({
+        competitionRepository,
+        shootOffControl,
+        timedTargetControl,
+        safetyStopControl,
+        laneIdentity,
+      }),
+      timedTarget: new DirectorTimedTarget({ competitionRepository, timedTargetControl, safetyStopControl }),
       competitionStatePublisher,
       scorePublisher,
-      laneIdentity: { laneId: () => LANE_ID },
-      safetyStopControl,
-      shootOffControl,
-      timedTargetControl: {
-        getState: vi.fn().mockReturnValue(null),
-        cancel: vi.fn(),
-      } as unknown as ITimedTargetControl,
-      ...overrides,
+      laneIdentity,
     });
   }
 
