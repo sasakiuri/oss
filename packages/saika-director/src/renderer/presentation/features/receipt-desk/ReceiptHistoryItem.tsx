@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { ReceiptHistoryEntry } from '@/shared/ipc/contracts/receiptDesk.contract';
-import { displayTime } from './receiptEvidence';
+import { displayTime } from '../shared/desk/receiptEvidence';
 
 export function ReceiptHistoryItem({ entry }: { entry: ReceiptHistoryEntry }) {
   const { revision, record } = entry;

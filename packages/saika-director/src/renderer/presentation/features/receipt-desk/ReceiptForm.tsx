@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-import { caseKindLabels } from './caseKindLabels';
-import { readEvidenceRefs, readSourceTime, readTimeEvidence } from './receiptEvidence';
+import { caseKindLabels } from '../shared/desk/caseKindLabels';
+import { readEvidenceRefs, readSourceTime, readTimeEvidence } from '../shared/desk/receiptEvidence';
 import { SourceTimeInput, SourceZoneField, TimeEvidenceFields } from './TimeEvidenceFields';
 import { useState } from 'react';
 import {
