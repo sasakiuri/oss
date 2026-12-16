@@ -3,14 +3,13 @@
 
 import { defineCommand } from '@/main/shared-infra/cqrs/CommandBus';
 import { defineQuery } from '@/main/shared-infra/cqrs/QueryBus';
+import type { SessionScoreDto, ShotHistoryDto } from '@/shared/ipc/contracts';
 import type { ScoringGaugeProfileId, TargetScoringProfileId } from '@/shared/target';
 
 import type { ImpactPoint } from '../domain/ImpactPoint';
 import type { Mode } from '../domain/Mode';
 import type { ShotAcquisitionContext } from '../domain/ShotAcquisitionContext';
 import type { ShotCompetitionContext } from '../domain/ShotCompetitionContext';
-
-import type { SessionScoreDto, ShotHistoryDto } from './dto';
 
 /** Input for the record impact point command */
 export interface RecordShotInput {

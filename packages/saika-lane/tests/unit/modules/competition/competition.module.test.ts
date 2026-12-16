@@ -24,12 +24,12 @@ import {
   StartStageToken,
 } from '@/main/modules/competition';
 import { competitionEventForwarding } from '@/main/modules/competition/application/competitionEventForwarding';
-import type { CompetitionStateDto } from '@/main/modules/competition/application/dto';
 import { competitionModule } from '@/main/modules/competition/competition.module';
 import { CompetitionTypeRegistry } from '@/main/modules/competition/domain/CompetitionTypeRegistry';
 import { ALL_COMPETITION_TYPES } from '@/main/modules/competition/domain/competitionTypes';
 import type { ICompetitionInterruptionControl } from '@/main/modules/competition-interruption';
 import { DirectorMembership } from '@/main/modules/lane-assignment';
+import type { CompetitionStateDto } from '@/shared/ipc/contracts';
 import { competitionContract } from '@/shared/ipc/contracts';
 
 import {

@@ -3,8 +3,7 @@
 
 import { defineCommand } from '@/main/shared-infra/cqrs/CommandBus';
 import { defineQuery } from '@/main/shared-infra/cqrs/QueryBus';
-
-import type { ScoreSheetDto } from './dto';
+import type { ScoreSheetDto } from '@/shared/ipc/contracts';
 
 /** Input for the open print window command */
 export interface OpenPrintWindowInput {

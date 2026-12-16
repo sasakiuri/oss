@@ -2,7 +2,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { GetScoreSheetInput } from '@/main/modules/report';
-import type { ScoreSheetDto } from '@/main/modules/report/application/dto';
 import { createGetScoreSheetHandler } from '@/main/modules/report/application/handlers/GetScoreSheetHandler';
 import { Discipline } from '@/main/modules/session/domain/Discipline';
 import { ImpactPoint } from '@/main/modules/session/domain/ImpactPoint';
@@ -13,6 +12,7 @@ import { Session } from '@/main/modules/session/domain/Session';
 import { mirroredLaneIdentity } from '@/main/modules/settings/application/MirroredSettings';
 import type { LocalStorageAdapter } from '@/main/modules/settings/infra/LocalStorageAdapter';
 import type { QueryHandler } from '@/main/shared-infra/cqrs';
+import type { ScoreSheetDto } from '@/shared/ipc/contracts';
 
 describe('createGetScoreSheetHandler', () => {
   let handler: QueryHandler<GetScoreSheetInput, ScoreSheetDto>;

@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { CompetitionTypeRegistry } from '@/main/modules/competition/domain/CompetitionTypeRegistry';
 import type { QueryHandler } from '@/main/shared-infra/cqrs';
-
-import type { CompetitionTypeDto } from '../dto';
+import type { CompetitionTypeDto } from '@/shared/ipc/contracts';
 
 /**
  * createGetCompetitionTypesHandler

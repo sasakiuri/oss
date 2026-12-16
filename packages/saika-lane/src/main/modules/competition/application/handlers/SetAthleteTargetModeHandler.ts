@@ -6,8 +6,8 @@ import { Mode } from '@/main/modules/session/domain/Mode';
 import type { CommandHandler } from '@/main/shared-infra/cqrs';
 import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
+import type { CompetitionStateDto } from '@/shared/ipc/contracts';
 
-import type { CompetitionStateDto } from '../dto';
 import { toCompetitionStateDto } from '../toCompetitionStateDto';
 import type { SetAthleteTargetModeInput } from '../tokens';
 
