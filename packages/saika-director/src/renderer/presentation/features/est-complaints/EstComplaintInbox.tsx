@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { FileSearch, LoaderCircle, RefreshCw, Radio } from 'lucide-react';
 
-import { estComplaintsService } from '@/renderer/services';
-import { errorMessage, unwrap } from '@/renderer/services/serviceError';
 import type { EstComplaintObservationDto } from '@/shared/ipc/contracts';
 
 import { Button } from '../shared/common/Button';
 import { InlineError } from '../shared/common/InlineError';
+
+import { useEstComplaintInbox } from './useEstComplaintInbox';
 
 interface EstComplaintInboxProps {
   competitionId: string;
@@ -21,55 +21,12 @@ export function EstComplaintInbox({
   relayNumber,
   onCaseOpened,
 }: EstComplaintInboxProps) {
-  const [observations, setObservations] = useState<EstComplaintObservationDto[]>([]);
-  const [openedBy, setOpenedBy] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [openingSignalId, setOpeningSignalId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const observedSignalKey = [...observedSignalIds].sort().join(':');
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const response = await estComplaintsService.listByCompetition({ competitionId });
-      setObservations(unwrap(response));
-    } catch (caught) {
-      setError(errorMessage(caught, 'Failed to load Lane EST complaints'));
-    } finally {
-      setLoading(false);
-    }
-  }, [competitionId]);
-
-  useEffect(() => {
-    void load();
-  }, [load, observedSignalKey]);
-
-  const openCase = useCallback(
-    async (signalId: string) => {
-      const official = openedBy.trim();
-      if (!official) return;
-      setOpeningSignalId(signalId);
-      setError(null);
-      try {
-        const response = await estComplaintsService.openTargetExamination({
-          signalId,
-          openedBy: official,
-          ...(relayNumber ? { relayNumber } : {}),
-        });
-        const opened = unwrap(response);
-        setObservations((current) =>
-          current.map((observation) => (observation.signalId === signalId ? opened.observation : observation)),
-        );
-        onCaseOpened?.(opened.targetExaminationCaseId);
-      } catch (caught) {
-        setError(errorMessage(caught, 'Failed to open the target examination'));
-      } finally {
-        setOpeningSignalId(null);
-      }
-    },
-    [onCaseOpened, openedBy, relayNumber],
+  const { observations, loading, openingSignalId, error, load, openCase } = useEstComplaintInbox(
+    competitionId,
+    observedSignalIds,
+    relayNumber,
   );
+  const [openedBy, setOpenedBy] = useState('');
 
   return (
     <section className="space-y-3" aria-label="Lane EST complaint inbox">
@@ -152,7 +109,7 @@ export function EstComplaintInbox({
                   <Button
                     size="sm"
                     disabled={!openedBy.trim() || openingSignalId !== null}
-                    onClick={() => void openCase(observation.signalId)}
+                    onClick={() => void openCase(observation.signalId, openedBy, onCaseOpened)}
                   >
                     {openingSignalId === observation.signalId ? (
                       <LoaderCircle size={13} className="animate-spin" aria-hidden="true" />
