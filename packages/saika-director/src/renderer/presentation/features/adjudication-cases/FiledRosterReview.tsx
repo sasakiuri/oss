@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import type { RosterCaseReview } from '@/shared/ipc/contracts/receiptDesk.contract';
 import { paddedInputClass } from '../shared/common/formClasses';
 import { useOperatorChange } from '@/renderer/presentation/hooks/useOperatorChange';
@@ -7,6 +7,7 @@ import { adjudicationCasesService, receiptDeskService } from '@/renderer/service
 import { errorMessage, unwrap } from '@/renderer/services/serviceError';
 import { Button } from '../shared/common/Button';
 import { InlineError } from '../shared/common/InlineError';
+import { useDeskExpiry } from '../shared/desk/useDeskSession';
 
 export function FiledRosterReview({ caseId }: { caseId: string }) {
   const [saving, setSaving] = useState(false);
@@ -14,11 +15,7 @@ export function FiledRosterReview({ caseId }: { caseId: string }) {
   const [filedRevision, setFiledRevision] = useState('');
   const [error, setError] = useState('');
   const [review, setReview] = useState<{ record: RosterCaseReview; expiresAt: string } | null>(null);
-  useEffect(() => {
-    if (!review) return;
-    const timeout = setTimeout(() => setReview(null), Math.max(0, Date.parse(review.expiresAt) - Date.now()));
-    return () => clearTimeout(timeout);
-  }, [review]);
+  useDeskExpiry(review?.expiresAt, () => setReview(null));
   // The review was read with the operator's desk connection.
   useOperatorChange(() => setReview(null));
 

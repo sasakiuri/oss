@@ -1,112 +1,32 @@
 // SPDX-License-Identifier: MIT
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useOperatorChange } from '@/renderer/presentation/hooks/useOperatorChange';
-import { ballotDeskService } from '@/renderer/services';
-import { errorMessage, unwrap, unwrapData } from '@/renderer/services/serviceError';
-import type {
-  BallotChoice,
-  BallotHearing,
-  BallotSession,
-  BallotSummary,
-} from '@/shared/ipc/contracts/ballotDesk.contract';
 import { Button } from '../shared/common/Button';
 import { DeskSessionWarning } from '../shared/common/DeskSessionWarning';
 import { InlineError } from '../shared/common/InlineError';
-import { deskCommandIdentity } from '../shared/desk/deskCommand';
-import { useCursorPages } from '../shared/desk/useCursorPages';
 import { IndividualDecisions } from './IndividualDecisions';
 import { HearingRecord } from './HearingRecord';
 import { CaseProcedures } from './CaseProcedures';
 import { PageHeader } from '../shared/layout/PageHeader';
+import { useBallotDesk } from './useBallotDesk';
 
 const choiceNames = { YES: 'Yes', NO: 'No', ABSTAIN: 'Abstain' } as const;
 const choices = ['YES', 'NO', 'ABSTAIN'] as const;
 const deskClass = 'space-y-3 border-t border-vscode-border pt-4';
 
 export function BallotDeskPanel({ onBack }: { onBack: () => void }) {
-  const [session, setSession] = useState<BallotSession | null>(null);
-  const hearings = useCursorPages<BallotSummary>((row) => row.proposalId);
-  const clearHearings = hearings.clear;
-  const [detail, setDetail] = useState<BallotHearing | null>(null);
-  const [choice, setChoice] = useState<BallotChoice | null>(null);
-  const [confirmClose, setConfirmClose] = useState(false);
-  const [reason, setReason] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const generation = useRef(0);
-  const clear = useCallback(() => {
-    generation.current++;
-    setSession(null);
-    clearHearings();
-    setDetail(null);
-    setChoice(null);
-    setConfirmClose(false);
-    setReason('');
-    setBusy(false);
-    setError(null);
-  }, [clearHearings]);
-  useEffect(() => {
-    const hide = () => {
-      if (document.hidden) clear();
-    };
-    document.addEventListener('visibilitychange', hide);
-    return () => {
-      generation.current++;
-      document.removeEventListener('visibilitychange', hide);
-    };
-  }, [clear]);
-  useOperatorChange(clear);
-  useEffect(() => {
-    if (!session) return;
-    const timeout = window.setTimeout(
-      () => {
-        clear();
-        setError('Your session expired. Sign in and reconnect.');
-      },
-      Math.max(0, Date.parse(session.expiresAt) - Date.now()),
-    );
-    return () => window.clearTimeout(timeout);
-  }, [session, clear]);
-  async function run(action: (current: () => boolean) => Promise<void>) {
-    const sequence = ++generation.current;
-    const current = () => sequence === generation.current;
-    setBusy(true);
-    setError(null);
-    try {
-      await action(current);
-    } catch (e) {
-      if (current()) {
-        clear();
-        setError(
-          errorMessage(e, 'The ballot desk is unavailable.') + ' Reconnect to check the recorded vote or closure.',
-        );
-      }
-    } finally {
-      if (current()) setBusy(false);
-    }
-  }
-  const connect = () => {
-    clear();
-    return run(async (current) => {
-      const active = unwrap(await ballotDeskService.connect());
-      const page = unwrap(await ballotDeskService.list({ context: active.context, after: null }));
-      if (current()) {
-        setSession(active);
-        hearings.showFirst(page);
-      }
-    });
-  };
-  async function select(active: BallotSession, proposalId: string, current: () => boolean) {
-    const result = unwrap(await ballotDeskService.get({ context: active.context, proposalId }));
-    if (!current()) return;
-    setDetail(result);
-    setChoice(null);
-    setConfirmClose(false);
-    setReason('');
-    hearings.update((rows) =>
-      rows.map((row) => (row.proposalId === proposalId ? { ...row, closedCutId: result.hearing.closedCutId } : row)),
-    );
-  }
+  const desk = useBallotDesk();
+  const {
+    session,
+    busy,
+    error,
+    hearings,
+    detail,
+    choice,
+    setChoice,
+    confirmClose,
+    setConfirmClose,
+    reason,
+    setReason,
+  } = desk;
   const view = detail?.hearing;
   return (
     <div className="min-h-full">
@@ -121,7 +41,7 @@ export function BallotDeskPanel({ onBack }: { onBack: () => void }) {
       <div className="mx-auto max-w-4xl space-y-5 p-5">
         {error && <InlineError role="alert">{error}</InlineError>}
         {!session ? (
-          <Button disabled={busy} onClick={() => void connect()}>
+          <Button disabled={busy} onClick={() => void desk.connect()}>
             Connect to ballot desk
           </Button>
         ) : (
@@ -141,7 +61,7 @@ export function BallotDeskPanel({ onBack }: { onBack: () => void }) {
               </p>
               <DeskSessionWarning expiresAt={session.expiresAt} />
             </section>
-            <Button variant="secondary" size="sm" disabled={busy} onClick={() => void connect()}>
+            <Button variant="secondary" size="sm" disabled={busy} onClick={() => void desk.connect()}>
               Refresh hearings
             </Button>
             <CaseProcedures session={session} />
@@ -156,11 +76,7 @@ export function BallotDeskPanel({ onBack }: { onBack: () => void }) {
                       variant="secondary"
                       disabled={busy}
                       aria-label={'Open hearing ' + row.proposalId}
-                      onClick={() => {
-                        setDetail(null);
-                        setChoice(null);
-                        void run((current) => select(session, row.proposalId, current));
-                      }}
+                      onClick={() => void desk.openHearing(row.proposalId)}
                     >
                       Case {row.caseId} · Proposal {row.proposalId} · {row.closedCutId ? 'Closed' : 'Open'}
                     </Button>
@@ -168,18 +84,7 @@ export function BallotDeskPanel({ onBack }: { onBack: () => void }) {
                 ))}
               </ul>
               {hearings.next && (
-                <Button
-                  variant="secondary"
-                  disabled={busy}
-                  onClick={() =>
-                    void run(async (current) => {
-                      const page = unwrap(
-                        await ballotDeskService.list({ context: session.context, after: hearings.next }),
-                      );
-                      if (current()) hearings.showMore(page);
-                    })
-                  }
-                >
+                <Button variant="secondary" disabled={busy} onClick={() => void desk.moreHearings()}>
                   More hearings
                 </Button>
               )}
@@ -219,23 +124,7 @@ export function BallotDeskPanel({ onBack }: { onBack: () => void }) {
                         </div>
                         <Button
                           disabled={!choice || choice === view.viewer.myBallot?.choice || busy}
-                          onClick={() =>
-                            void run(async (current) => {
-                              if (!choice) return;
-                              unwrapData(
-                                await ballotDeskService.vote({
-                                  context: session.context,
-                                  ...deskCommandIdentity(),
-                                  ballotId: crypto.randomUUID(),
-                                  pins: view,
-                                  choice,
-                                  replacesBallotId: view.viewer.myBallot?.ballotId ?? null,
-                                }),
-                                'The vote acknowledgement is unavailable.',
-                              );
-                              if (current()) await select(session, view.proposalId, current);
-                            })
-                          }
+                          onClick={() => void desk.vote()}
                         >
                           {view.viewer.myBallot ? 'Replace ballot' : 'Cast ballot'}
                         </Button>
@@ -267,22 +156,7 @@ export function BallotDeskPanel({ onBack }: { onBack: () => void }) {
                           <div className="flex gap-2">
                             <Button
                               disabled={busy || (view.viewer.requiresOutstandingReason && !reason.trim())}
-                              onClick={() =>
-                                void run(async (current) => {
-                                  unwrapData(
-                                    await ballotDeskService.close({
-                                      context: session.context,
-                                      ...deskCommandIdentity(),
-                                      pins: view,
-                                      ...(view.viewer.requiresOutstandingReason
-                                        ? { outstandingReason: reason.trim() }
-                                        : {}),
-                                    }),
-                                    'The closure acknowledgement is unavailable.',
-                                  );
-                                  if (current()) await select(session, view.proposalId, current);
-                                })
-                              }
+                              onClick={() => void desk.closeVoting()}
                             >
                               Confirm close voting
                             </Button>
@@ -297,12 +171,7 @@ export function BallotDeskPanel({ onBack }: { onBack: () => void }) {
                     )}
                   </>
                 )}
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() => void run((current) => select(session, view.proposalId, current))}
-                >
+                <Button variant="secondary" size="sm" disabled={busy} onClick={() => void desk.refreshHearing()}>
                   Refresh hearing
                 </Button>
               </section>
