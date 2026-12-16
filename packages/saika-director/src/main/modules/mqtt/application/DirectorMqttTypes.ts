@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import type { LaneCommandOutcome } from '@/shared/laneCommandOutcome';
 import type { PendingObservationInput } from '../domain/IShotObservationEvidenceJournal';
 import type { MqttCommandAction } from '@sasakiuri/saika-protocol/commands';
 import type { CompetitionStartScope } from '@/main/shared-infra/operations/CompetitionStartReadiness';
@@ -14,7 +15,6 @@ import type {
 } from '@sasakiuri/saika-protocol/LaneState';
 import type { QualificationMalfunctionSignalPayload } from '@sasakiuri/saika-protocol/QualificationMalfunctionSignal';
 import type {
-  QualificationRecoveryFiringAuthorizationPayload,
   QualificationRecoveryShotPayload,
   QualificationRecoveryStatePayload,
 } from '@sasakiuri/saika-protocol/QualificationRecovery';
@@ -53,27 +53,18 @@ export interface LaneOwnData {
 /** A Lane's own states and the states it publishes for the competition it currently belongs to. */
 export type DirectorLaneSnapshot = LaneOwnData & CompetitionLaneData;
 
-export interface LaneCommandResult {
-  laneId: string;
-  status: 'done' | 'error' | 'timeout';
-  error?: { code: string; message: string };
-  warning?: string;
-  acknowledgedAt?: string;
-  data?: Record<string, unknown>;
-}
-
-export interface CommandExecutionResult {
+export interface CommandExecutionResult<Action extends MqttCommandAction = MqttCommandAction> {
   /** Source scope for observers of competition-specific command outcomes. */
   competitionId?: string;
   commandId: string;
-  action: MqttCommandAction;
+  action: Action;
   success: boolean;
-  lanes: LaneCommandResult[];
+  lanes: LaneCommandOutcome[];
 }
 
-export interface CommandBatchResult {
+export interface CommandBatchResult<Action extends MqttCommandAction = MqttCommandAction> {
   success: boolean;
-  commands: CommandExecutionResult[];
+  commands: CommandExecutionResult<Action>[];
 }
 
 export interface LaneClockProbeResult {
@@ -139,58 +130,6 @@ export interface DirectorMqttOptions {
   startDelayMs?: number;
   resubscribeRetryMs?: number;
   credentials?: MqttCredentials;
-}
-
-export interface StartQualificationRecoveryInput {
-  readonly competitionId: string;
-  readonly laneId: string;
-  readonly runId: string;
-  readonly decisionId: string;
-  readonly interruptionId: string;
-  readonly stageIndex: number;
-  readonly seriesIndex: number;
-  readonly expectedMatchProgramId: string;
-  readonly expectedSeriesShotLimit: number;
-  readonly expectedRecordedShots: number;
-  readonly authorization: QualificationRecoveryFiringAuthorizationPayload;
-  readonly officialName: string;
-  readonly decisionRuleReference: string;
-  readonly decidedAt: string;
-}
-
-export interface CancelQualificationRecoveryInput {
-  readonly competitionId: string;
-  readonly laneId: string;
-  readonly runId: string;
-  readonly reason: string;
-}
-
-export interface ApplyQualificationRecoveryInput {
-  readonly competitionId: string;
-  readonly laneId: string;
-  readonly runId: string;
-  readonly appliedBy: string;
-  readonly statement: string;
-  readonly appliedAt: string;
-}
-
-export interface SettleQualificationRecoveryInput {
-  readonly competitionId: string;
-  readonly laneId: string;
-  readonly decisionId: string;
-  readonly interruptionId: string;
-  readonly stageIndex: number;
-  readonly seriesIndex: number;
-  readonly expectedMatchProgramId: string;
-  readonly expectedSeriesShotLimit: number;
-  readonly expectedRecordedShots: number;
-  readonly treatment: 'KEEP_RECORDED_SERIES';
-  readonly decisionOfficialName: string;
-  readonly decisionRuleReference: string;
-  readonly decidedAt: string;
-  readonly appliedBy: string;
-  readonly statement: string;
-  readonly appliedAt: string;
 }
 
 /** The states a Lane publishes for one competition; Director keeps them per competition and Lane. */

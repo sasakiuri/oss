@@ -1,3 +1,4 @@
+import type { LaneCommandRecordStatus } from '@/shared/laneCommandOutcome';
 import type {
   CreateFinalOperationRunPayload,
   ExecuteFinalOperationStepPayload,
@@ -31,7 +32,7 @@ export class LiveFinalOperationService {
    */
   async executeStep(input: ExecuteFinalOperationStepPayload): Promise<FinalOperationRunDto> {
     const executable = this.runs.requireExecutableStep(input.runId, input.confirmationEntryId);
-    const record = (status: 'DONE' | 'ERROR' | 'TIMEOUT', statement: string, commandId?: string) =>
+    const record = (status: LaneCommandRecordStatus, statement: string, commandId?: string) =>
       this.runs.recordExecution({
         runId: input.runId,
         confirmationEntryId: input.confirmationEntryId,
@@ -83,7 +84,7 @@ function declarationRequest(
 }
 
 /** DONE on success; TIMEOUT when every failed Lane timed out (or no Lane failed); ERROR otherwise. */
-function executionRecordStatus(outcome: FinalScriptStepOutcome): 'DONE' | 'TIMEOUT' | 'ERROR' {
+function executionRecordStatus(outcome: FinalScriptStepOutcome): LaneCommandRecordStatus {
   const failedLanes = outcome.command?.lanes.filter((lane) => lane.status !== 'done') ?? [];
   return outcome.success ? 'DONE' : failedLanes.every((lane) => lane.status === 'timeout') ? 'TIMEOUT' : 'ERROR';
 }

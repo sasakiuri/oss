@@ -1,8 +1,10 @@
+import type { LaneCommandStatus } from '@/shared/laneCommandOutcome';
+
 export type SafetyStopAuditOperation = 'ACTIVATE' | 'CLEAR';
 
 export interface SafetyStopLaneOutcome {
   readonly laneId: string;
-  readonly status: 'done' | 'error' | 'timeout';
+  readonly status: LaneCommandStatus;
   readonly errorCode: string | null;
   readonly errorMessage: string | null;
   readonly acknowledgedAt: Date | null;

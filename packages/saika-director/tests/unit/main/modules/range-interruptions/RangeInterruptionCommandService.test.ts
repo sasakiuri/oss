@@ -22,7 +22,7 @@ const COMMAND_B = '77777777-7777-4777-8777-777777777777';
 const NOW = new Date('2026-08-31T01:10:00.000Z');
 
 function laneResult(
-  action: string,
+  action: InterruptionCommandResult['action'],
   lanes: InterruptionCommandResult['lanes'],
   commandId = COMMAND_A,
 ): InterruptionCommandResult {

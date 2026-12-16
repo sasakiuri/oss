@@ -1,3 +1,4 @@
+import { LANE_COMMAND_STATUSES, type LaneCommandStatus } from '@/shared/laneCommandOutcome';
 import { requiredText, validDate } from '@/main/domain/guards';
 import { RANGE_COMMAND_OPERATIONS } from '@/shared/ipc/contracts/rangeInterruptions.contract';
 
@@ -7,7 +8,7 @@ export interface RangeCommandLaneOutcome {
   commandId: string;
   action: 'pause-timer' | 'resume-timer' | 'resume-match';
   laneId: string;
-  status: 'done' | 'error' | 'timeout';
+  status: LaneCommandStatus;
   errorCode: string | null;
   errorMessage: string | null;
   acknowledgedAt: string | null;
@@ -59,7 +60,7 @@ export class RangeInterruptionCommandBatch {
     const expectedAction = actionFor(props.operation);
     const outcomes = props.outcomes.map((outcome) => {
       if (outcome.action !== expectedAction) throw new Error(`${props.operation} requires ${expectedAction} outcomes`);
-      if (!['done', 'error', 'timeout'].includes(outcome.status)) throw new Error('outcome status is invalid');
+      if (!LANE_COMMAND_STATUSES.includes(outcome.status)) throw new Error('outcome status is invalid');
       return Object.freeze({
         ...outcome,
         commandId: requiredText(outcome.commandId, 'commandId'),

@@ -1,16 +1,17 @@
 import { KeyedOperationQueue } from '@/main/shared-infra/operations/KeyedOperationQueue';
 import type { RangeInterruptionCaseDto } from '@/shared/ipc/contracts';
 
+import type { LaneCommandOutcome } from '@/shared/laneCommandOutcome';
+
 import type {
   InterruptionCommand,
   InterruptionCommandResult,
-  InterruptionLaneOutcome,
   IRangeInterruptionCommandTransport,
 } from '../domain/IRangeInterruptionCommandTransport';
 import type { IRangeInterruptionRepository } from '../domain/IRangeInterruptionRepository';
 import type { RangeInterruptionCase } from '../domain/RangeInterruptionCase';
 import { pendingRangeCommandLaneIds } from '@/shared/rangeInterruptionCommands';
-import type { RangeCommandLaneOutcome, RangeCommandOperation } from '../domain/RangeInterruptionCommandBatch';
+import type { RangeCommandOperation } from '../domain/RangeInterruptionCommandBatch';
 import { getRangeInterruptionState } from '../domain/RangeInterruptionEntry';
 import type { AppliedLaneCommandEntryInput, RangeInterruptionService } from './RangeInterruptionService';
 import { errorMessage } from './qualificationRecoveryPreconditions';
@@ -115,7 +116,7 @@ export class RangeInterruptionCommandService {
       occurredAt: this.now().toISOString(),
       commands: result.commands.map((outcome) => ({
         commandId: outcome.commandId,
-        action: outcome.action as RangeCommandLaneOutcome['action'],
+        action: outcome.action,
         lanes: outcome.lanes.map((lane) => ({
           laneId: lane.laneId,
           status: lane.status,
@@ -159,7 +160,7 @@ export class RangeInterruptionCommandService {
 
   private appliedLaneCommandEntry(
     command: InterruptionCommand,
-    acknowledgement: InterruptionLaneOutcome,
+    acknowledgement: LaneCommandOutcome,
   ): Pick<AppliedLaneCommandEntryInput, 'type' | 'occurredAt' | 'statement' | 'ruleReference'> {
     switch (command.operation) {
       case 'PAUSE': {
@@ -190,13 +191,13 @@ export class RangeInterruptionCommandService {
   }
 }
 
-function requireAcknowledgement(result: InterruptionCommandResult, laneId: string): InterruptionLaneOutcome {
+function requireAcknowledgement(result: InterruptionCommandResult, laneId: string): LaneCommandOutcome {
   const lane = result.lanes.find((candidate) => candidate.laneId === laneId && candidate.status === 'done');
   if (!lane) throw new Error(`Lane ${laneId} did not return a completed acknowledgement`);
   return lane;
 }
 
-function numericData(data: InterruptionLaneOutcome['data'], key: string): number {
+function numericData(data: LaneCommandOutcome['data'], key: string): number {
   const value = data?.[key];
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
     throw new Error(`Lane acknowledgement did not include a valid ${key}`);
@@ -204,7 +205,7 @@ function numericData(data: InterruptionLaneOutcome['data'], key: string): number
   return Math.round(value);
 }
 
-function dateData(data: InterruptionLaneOutcome['data'], key: string): string | null {
+function dateData(data: LaneCommandOutcome['data'], key: string): string | null {
   const value = data?.[key];
   if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) return null;
   return new Date(value).toISOString();

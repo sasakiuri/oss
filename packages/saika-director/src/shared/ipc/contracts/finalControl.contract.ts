@@ -1,3 +1,4 @@
+import { LANE_COMMAND_RECORD_STATUSES } from '@/shared/laneCommandOutcome';
 import { z } from 'zod';
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
 import { uuidSchema } from './primitives.schema';
@@ -47,7 +48,7 @@ const assessment = z.object({
 const commandAttempt = z.object({
   id: uuidSchema,
   commandId: uuidSchema,
-  status: z.enum(['DONE', 'ERROR', 'TIMEOUT']),
+  status: z.enum(LANE_COMMAND_RECORD_STATUSES),
   statement: z.string(),
   officialName: z.string(),
   recordedAt: z.string().datetime(),

@@ -42,7 +42,7 @@ export interface DirectorCommandPort {
     action: Action,
     payload: MqttCommand<Action>,
     onPublished?: () => void,
-  ): Promise<CommandExecutionResult>;
+  ): Promise<CommandExecutionResult<Action>>;
   /** Sends a command to one competition Lane and waits for that Lane's acknowledgement. */
   publishCompetitionLaneCommand<Action extends MqttCommandActionOf<'competition-lane'>>(
     competitionId: string,
@@ -50,7 +50,7 @@ export interface DirectorCommandPort {
     action: Action,
     payload: MqttCommand<Action>,
     onPublished?: () => void,
-  ): Promise<CommandExecutionResult>;
+  ): Promise<CommandExecutionResult<Action>>;
   /** Broadcasts a competition command and waits for an acknowledgement from each expected Lane. */
   publishCompetitionCommand<Action extends MqttCommandActionOf<'competition'>>(
     competitionId: string,
@@ -58,13 +58,16 @@ export interface DirectorCommandPort {
     payload: MqttCommand<Action>,
     expectedLaneIds: readonly string[],
     onPublished?: () => void,
-  ): Promise<CommandExecutionResult>;
+  ): Promise<CommandExecutionResult<Action>>;
 }
 
 export function createDirectorCommandPort(
   directorId: string,
   publishCommand: (options: PublishCommandOptions) => Promise<CommandExecutionResult>,
 ): DirectorCommandPort {
+  /** The publisher answers with the result of the action it published. */
+  const publish = <Action extends MqttCommandAction>(options: PublishCommandOptions & { action: Action }) =>
+    publishCommand(options) as Promise<CommandExecutionResult<Action>>;
   const commandBase = (fields: Record<string, unknown>) => ({
     commandId: crypto.randomUUID(),
     issuedBy: directorId,
@@ -79,7 +82,7 @@ export function createDirectorCommandPort(
       return payload as MqttCommand<Action>;
     },
     publishLaneCommand: (laneId, action, payload, onPublished) =>
-      publishCommand({
+      publish({
         action,
         topic: mqttTopics.laneCommand(laneId, action),
         acknowledgementTopic: () => mqttTopics.laneCommandAcknowledgement(laneId, action),
@@ -88,7 +91,7 @@ export function createDirectorCommandPort(
         onPublished,
       }),
     publishCompetitionLaneCommand: (competitionId, laneId, action, payload, onPublished) =>
-      publishCommand({
+      publish({
         action,
         topic: mqttTopics.laneCompetitionCommand(competitionId, laneId, action),
         acknowledgementTopic: () => mqttTopics.laneCompetitionCommandAcknowledgement(competitionId, laneId, action),
@@ -97,7 +100,7 @@ export function createDirectorCommandPort(
         onPublished,
       }),
     publishCompetitionCommand: (competitionId, action, payload, expectedLaneIds, onPublished) =>
-      publishCommand({
+      publish({
         action,
         topic: mqttTopics.competitionCommand(competitionId, action),
         acknowledgementTopic: (laneId) => mqttTopics.competitionCommandAcknowledgement(competitionId, action, laneId),

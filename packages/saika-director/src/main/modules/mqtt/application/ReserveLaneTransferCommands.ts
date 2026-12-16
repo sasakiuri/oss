@@ -2,9 +2,10 @@
 import {
   ReserveLaneTransferActionSchema,
   ReserveLaneTransferBundleSchema,
-  type ReserveLaneTransferAction,
   type ReserveLaneTransferBundle,
 } from '@sasakiuri/saika-protocol/ReserveLaneTransfer';
+
+import type { ReserveLaneTransferInput } from '@/main/modules/reserve-lane-transfers';
 
 import { roundTypeOf, type CompetitionStateRegistry } from './CompetitionStateRegistry';
 import type { DirectorCommandPort } from './DirectorCommandPort';
@@ -13,12 +14,6 @@ export type ReserveLaneTransferContext = Pick<
   CompetitionStateRegistry,
   'requireCompetitionPhase' | 'requireCompetitionLane' | 'getLane' | 'retainCompetitionState'
 >;
-
-export interface ReserveLaneTransferInput {
-  readonly competitionId: string;
-  readonly laneId: string;
-  readonly transfer: ReserveLaneTransferAction;
-}
 
 /** Moves a competitor's Lane state to a reserve Lane, one Lane-addressed step at a time. */
 export class ReserveLaneTransferCommands {

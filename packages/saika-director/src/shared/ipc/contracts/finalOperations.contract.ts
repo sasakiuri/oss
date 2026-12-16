@@ -1,3 +1,4 @@
+import { LANE_COMMAND_RECORD_STATUSES } from '@/shared/laneCommandOutcome';
 import { z } from 'zod';
 
 import { command, commandDataResponseSchema, defineContract, query, queryResponseSchema } from '@sasakiuri/saika-ipc';
@@ -69,7 +70,7 @@ export const FinalOperationScriptStepDtoSchema = z.object({
 
 const executionAttempt = z.object({
   id: uuidSchema,
-  status: z.enum(['DONE', 'ERROR', 'TIMEOUT']),
+  status: z.enum(LANE_COMMAND_RECORD_STATUSES),
   commandId: uuidSchema.nullable(),
   statement: z.string(),
   officialName: z.string(),
@@ -128,7 +129,7 @@ function entryOf<const EntryType extends string, Metadata extends z.ZodType>(
     iteration: z.number().int().nonnegative(),
     stepId: z.string().nullable(),
     confirmationEntryId: uuidSchema.nullable(),
-    executionStatus: z.enum(['DONE', 'ERROR', 'TIMEOUT']).nullable(),
+    executionStatus: z.enum(LANE_COMMAND_RECORD_STATUSES).nullable(),
     commandId: uuidSchema.nullable(),
     eligibleLaneIds: z.array(uuidSchema),
     statement: z.string(),

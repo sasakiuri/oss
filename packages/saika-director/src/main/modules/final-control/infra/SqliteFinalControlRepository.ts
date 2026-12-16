@@ -1,3 +1,4 @@
+import type { LaneCommandRecordStatus } from '@/shared/laneCommandOutcome';
 import type Database from 'better-sqlite3';
 import type { FinalControlDecisionDto } from '@/shared/ipc/contracts';
 import { selectGroupedBy } from '@/main/infrastructure/database/selectGroupedBy';
@@ -27,7 +28,7 @@ interface EntryRow {
   decision_id: string;
   entry_type: 'COMMAND_RESULT' | 'VOID';
   command_id: string | null;
-  command_status: 'DONE' | 'ERROR' | 'TIMEOUT' | null;
+  command_status: LaneCommandRecordStatus | null;
   statement: string;
   official_name: string;
   recorded_at: string;

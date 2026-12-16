@@ -1,3 +1,4 @@
+import { LANE_COMMAND_STATUSES } from '@/shared/laneCommandOutcome';
 import { z } from 'zod';
 
 import { MqttBrokerUrlSchema } from '@/shared/config/AppConfigSchema';
@@ -75,7 +76,7 @@ const BrokerStatusSchema = z.object({
 
 const LaneCommandResultSchema = z.object({
   laneId: uuidSchema,
-  status: z.enum(['done', 'error', 'timeout']),
+  status: z.enum(LANE_COMMAND_STATUSES),
   error: z.object({ code: z.string(), message: z.string() }).optional(),
   warning: z.string().optional(),
   data: z.record(z.string(), z.unknown()).optional(),
@@ -114,7 +115,7 @@ const SafetyStopAuditEntrySchema = z.object({
   laneOutcomes: z.array(
     z.object({
       laneId: uuidSchema,
-      status: z.enum(['done', 'error', 'timeout']),
+      status: z.enum(LANE_COMMAND_STATUSES),
       errorCode: z.string().nullable(),
       errorMessage: z.string().nullable(),
       acknowledgedAt: z.string().datetime().nullable(),

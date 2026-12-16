@@ -122,23 +122,15 @@ export function registerMqttTransportCommands({
 
   registerControl(StartQualificationRecoveryTransportToken, async (input) => {
     preconditions.assertQualificationRecoveryPosition(input);
-    const result = await mqttService.startQualificationRecovery(input);
-    return { ...result, action: 'start-qualification-recovery' as const };
+    return mqttService.startQualificationRecovery(input);
   });
-  registerControl(CancelQualificationRecoveryTransportToken, async (input) => {
-    const result = await mqttService.cancelQualificationRecovery(input);
-    return { ...result, action: 'cancel-qualification-recovery' as const };
-  });
-  registerControl(ApplyQualificationRecoveryTransportToken, async (input) => {
-    const result = await mqttService.applyQualificationRecovery(input);
-    return { ...result, action: 'apply-qualification-recovery' as const };
-  });
+  registerControl(CancelQualificationRecoveryTransportToken, (input) => mqttService.cancelQualificationRecovery(input));
+  registerControl(ApplyQualificationRecoveryTransportToken, (input) => mqttService.applyQualificationRecovery(input));
   registerControl(ApplyQualificationRecoverySettlementTransportToken, async (input) => {
     preconditions.assertQualificationRecoveryPosition(input);
     if (input.expectedRecordedShots !== input.expectedSeriesShotLimit) {
       throw new Error('KEEP_RECORDED_SERIES requires every series shot to be recorded');
     }
-    const result = await mqttService.settleQualificationRecovery(input);
-    return { ...result, action: 'settle-qualification-recovery' as const };
+    return mqttService.settleQualificationRecovery(input);
   });
 }

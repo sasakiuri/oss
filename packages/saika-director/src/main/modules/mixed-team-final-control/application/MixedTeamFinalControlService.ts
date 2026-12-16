@@ -1,3 +1,4 @@
+import { laneCommandRecordStatus } from '@/shared/laneCommandOutcome';
 import { isEffectiveElimination, type IFinalistRetirementTransport } from '@/main/modules/final-control';
 import { KeyedOperationQueue } from '@/main/shared-infra/operations/KeyedOperationQueue';
 import type { CompetitionTypeRegistry } from '@/shared/competitionTypes';
@@ -124,7 +125,7 @@ export class MixedTeamFinalControlService {
         {
           laneId,
           commandId: command.value.commandId,
-          status: result?.status === 'done' ? 'DONE' : result?.status === 'error' ? 'ERROR' : 'TIMEOUT',
+          status: laneCommandRecordStatus(result?.status),
           error: result?.error?.message ?? null,
         },
       ];

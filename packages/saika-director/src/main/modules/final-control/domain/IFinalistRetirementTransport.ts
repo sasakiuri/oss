@@ -1,4 +1,5 @@
 import { defineCommand } from '@/main/shared-infra/cqrs/CommandBus';
+import type { LaneCommandOutcome } from '@/shared/laneCommandOutcome';
 
 /** The Lane a Final checkpoint decision stops, with the rank and shot the decision recorded. */
 export interface RetireFinalistTransportInput {
@@ -11,11 +12,7 @@ export interface RetireFinalistTransportInput {
 
 export interface FinalistRetirementResult {
   readonly commandId: string;
-  readonly lanes: readonly {
-    readonly laneId: string;
-    readonly status: 'done' | 'error' | 'timeout';
-    readonly error?: { readonly code: string; readonly message: string };
-  }[];
+  readonly lanes: readonly LaneCommandOutcome[];
 }
 
 export interface IFinalistRetirementTransport {
