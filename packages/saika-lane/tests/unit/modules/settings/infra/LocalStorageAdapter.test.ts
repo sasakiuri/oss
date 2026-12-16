@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { LocalStorageAdapter } from '@/main/modules/settings/infra/LocalStorageAdapter';
-import { DomainError } from '@/shared/errors/DomainError';
+import { DomainError } from '@/main/shared-infra/errors/DomainError';
 
 // Mock electron-store
 vi.mock('electron-store', () => {

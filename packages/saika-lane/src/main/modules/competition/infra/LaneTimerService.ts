@@ -4,10 +4,10 @@ import type { CompetitionState } from '@/main/modules/competition/domain/Competi
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
 import type { CompetitionClockSample, ICompetitionTimer } from '@/main/modules/competition/domain/ICompetitionTimer';
 import { laneClockEpoch } from '@/main/shared-infra/clockEpoch';
+import { codedError } from '@/main/shared-infra/errors/codedError';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
-import { codedError } from '@/shared/errors/codedError';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
+import type { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
 
 export interface SavedLaneClock {
   clockEpoch?: string;

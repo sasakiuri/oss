@@ -9,9 +9,9 @@ import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientS
 import type { IReserveLaneTransferControl } from '@/main/modules/reserve-lane-transfer/domain/ReserveLaneTransfer';
 import { assertSafetyStopCleared, type ILaneSafetyStopControl } from '@/main/modules/safety-stop';
 import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
+import { codedError } from '@/main/shared-infra/errors/codedError';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
-import { codedError } from '@/shared/errors/codedError';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 import { errorMessage } from '@/shared/errors/errorMessage';
 
 import type { CommandIdempotencyGuard } from './CommandIdempotencyGuard';

@@ -8,7 +8,7 @@ import {
   requiredText,
   validDate,
   validTime,
-} from '@/shared/validation';
+} from '@/main/shared-infra/validation';
 
 describe('validation', () => {
   it('trims required text and names a blank field', () => {

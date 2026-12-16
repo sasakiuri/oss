@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { MT201DataParser } from '@/main/modules/target/adapters/mt201/MT201DataParser';
-import { DomainError } from '@/shared/errors/DomainError';
+import { DomainError } from '@/main/shared-infra/errors/DomainError';
 
 describe('MT201DataParser', () => {
   let parser: MT201DataParser;

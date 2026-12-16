@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { TimedTargetPurpose } from '@sasakiuri/saika-rules';
 
-import { requiredText } from '@/shared/validation';
+import { requiredText } from '@/main/shared-infra/validation';
 
 import type { ITimedTargetCommandPause, UnloadObservationInput } from '../domain/ITimedTargetCommandPause';
 import type {

@@ -6,9 +6,9 @@ import { Shot } from '@/main/modules/session/domain/Shot';
 import type { AdapterContext } from '@/main/modules/target/domain/AdapterContext';
 import type { RawData } from '@/main/modules/target/domain/RawData';
 import { TargetDesign } from '@/main/modules/target/domain/TargetDesign';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
+import { isDomainError } from '@/main/shared-infra/errors/isDomainError';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
-import { isDomainError } from '@/shared/errors/isDomainError';
 
 import { RedDotFrameDecodeError, RedDotFrameDecoder } from './disag/RedDotFrameDecoder';
 import { ITargetAdapter } from './ITargetAdapter';

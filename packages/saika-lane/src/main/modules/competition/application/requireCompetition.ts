@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { CompetitionState } from '@/main/modules/competition/domain/CompetitionState';
 import type { ICompetitionRepository } from '@/main/modules/competition/domain/ICompetitionRepository';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 
 /** Loads a competition by ID, or throws COMPETITION_NOT_FOUND. */
 export async function requireCompetition(

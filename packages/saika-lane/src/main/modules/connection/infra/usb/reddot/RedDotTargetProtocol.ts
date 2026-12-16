@@ -6,9 +6,9 @@ import type {
   USBConnectionConfig,
 } from '@/main/modules/connection/domain/IUSBConnectionManager';
 import type { Mode } from '@/main/modules/session/domain/Mode';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
+import { toError } from '@/main/shared-infra/errors/toError';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
-import { toError } from '@/shared/errors/toError';
 import type { Discipline } from '@/shared/ipc/schemas/common';
 import { findTargetDeviceDefinition } from '@/shared/target/targetDevices';
 

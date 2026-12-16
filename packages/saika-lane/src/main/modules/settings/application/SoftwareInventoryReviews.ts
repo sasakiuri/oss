@@ -3,12 +3,12 @@ import { createHash } from 'node:crypto';
 
 import { z } from 'zod';
 
+import type { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
 import {
   MAX_SOFTWARE_INVENTORY_BYTES,
   type AppSettingsDto,
   type ReviewedSoftwareInventory,
 } from '@/shared/ipc/contracts/settings.contract';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 import { requiresInventoryReview } from '@/shared/target/targetDevices';
 
 type Profile = AppSettingsDto['connection'];

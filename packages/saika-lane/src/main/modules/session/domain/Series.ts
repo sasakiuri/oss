@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { Score } from '@/main/modules/session/domain/Score';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 
 /** Immutable series with scores in tenths of a point. */
 export class Series {

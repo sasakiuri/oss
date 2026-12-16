@@ -47,7 +47,7 @@ import {
 } from '@/main/modules/vista/application/LaneVistaProjection';
 import { LaneVistaSource } from '@/main/modules/vista/infra/LaneVistaSource';
 import { TypedEventBus } from '@/main/shared-infra/events/TypedEventBus';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
+import type { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
 
 import { createMockSessionRepository } from '../../../../helpers/mockDependencies';
 

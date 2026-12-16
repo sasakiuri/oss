@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: MIT
 import { describe, expect, it } from 'vitest';
 
-import { COMPETITION_ERRORS } from '@/shared/errors/catalogs/CompetitionErrors';
-import { CONNECTION_ERRORS } from '@/shared/errors/catalogs/ConnectionErrors';
-import { INFRA_ERRORS } from '@/shared/errors/catalogs/InfraErrors';
-import { MQTT_ERRORS } from '@/shared/errors/catalogs/MqttErrors';
-import { REPORT_ERRORS } from '@/shared/errors/catalogs/ReportErrors';
-import { SESSION_ERRORS } from '@/shared/errors/catalogs/SessionErrors';
-import { STORAGE_ERRORS } from '@/shared/errors/catalogs/StorageErrors';
-import { TARGET_ERRORS } from '@/shared/errors/catalogs/TargetErrors';
-import { DomainError } from '@/shared/errors/DomainError';
-import { ErrorCatalog, type ErrorCatalogEntries, type ErrorCode } from '@/shared/errors/ErrorCatalog';
+import { COMPETITION_ERRORS } from '@/main/shared-infra/errors/catalogs/CompetitionErrors';
+import { CONNECTION_ERRORS } from '@/main/shared-infra/errors/catalogs/ConnectionErrors';
+import { INFRA_ERRORS } from '@/main/shared-infra/errors/catalogs/InfraErrors';
+import { MQTT_ERRORS } from '@/main/shared-infra/errors/catalogs/MqttErrors';
+import { REPORT_ERRORS } from '@/main/shared-infra/errors/catalogs/ReportErrors';
+import { SESSION_ERRORS } from '@/main/shared-infra/errors/catalogs/SessionErrors';
+import { STORAGE_ERRORS } from '@/main/shared-infra/errors/catalogs/StorageErrors';
+import { TARGET_ERRORS } from '@/main/shared-infra/errors/catalogs/TargetErrors';
+import { DomainError } from '@/main/shared-infra/errors/DomainError';
+import { ErrorCatalog, type ErrorCatalogEntries, type ErrorCode } from '@/main/shared-infra/errors/ErrorCatalog';
 
 type CatalogEntry = {
   name: string;

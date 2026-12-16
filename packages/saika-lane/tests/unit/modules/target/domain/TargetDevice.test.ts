@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { Discipline } from '@/main/modules/session/domain/Discipline';
 import { TargetDevice } from '@/main/modules/target/domain/TargetDevice';
 import { TargetManufacturer } from '@/main/modules/target/domain/TargetManufacturer';
-import { DomainError } from '@/shared/errors/DomainError';
+import { DomainError } from '@/main/shared-infra/errors/DomainError';
 import { DEVICE_DEFINITIONS, findTargetDeviceDefinition } from '@/shared/target/targetDevices';
 
 describe('TargetDevice value object', () => {

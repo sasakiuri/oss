@@ -5,7 +5,7 @@ import { CompetitionState } from '@/main/modules/competition/domain/CompetitionS
 import type { RoundConfig } from '@/main/modules/competition/domain/CompetitionTypeDefinition';
 import { BR60S, P25, R3P_FINAL, RPR60_ELIMINATION } from '@/main/modules/competition/domain/competitionTypes';
 import { Timer } from '@/main/modules/competition/domain/Timer';
-import { DomainError } from '@/shared/errors/DomainError';
+import { DomainError } from '@/main/shared-infra/errors/DomainError';
 
 const TEST_CONFIG = BR60S.config;
 

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 import { describe, expect, it } from 'vitest';
 
-import { DomainError } from '@/shared/errors/DomainError';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
-import { withRepositoryErrorHandling } from '@/shared/errors/withRepositoryErrorHandling';
+import { DomainError } from '@/main/shared-infra/errors/DomainError';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
+import { withRepositoryErrorHandling } from '@/main/shared-infra/errors/withRepositoryErrorHandling';
 
 describe('withRepositoryErrorHandling', () => {
   it('returns the result as-is when fn succeeds', async () => {

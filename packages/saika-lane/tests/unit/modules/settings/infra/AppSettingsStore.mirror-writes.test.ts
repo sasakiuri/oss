@@ -8,9 +8,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { mirroredLaneIdentity } from '@/main/modules/settings/application/MirroredSettings';
 import { AppSettingsStore } from '@/main/modules/settings/infra/AppSettingsStore';
+import type { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
+import type { StorageData } from '@/main/shared-infra/storage/types';
 import type { AppSettingsDto } from '@/shared/ipc/contracts';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
-import type { StorageData } from '@/shared/storage/types';
 
 /** The same conf store electron-store wraps, written to `saika-lane.json` in a temporary directory. */
 function confStorage(cwd: string): ILocalStorage {

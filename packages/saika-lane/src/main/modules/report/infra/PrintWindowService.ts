@@ -5,8 +5,8 @@ import { protectWindow } from '@sasakiuri/saika-platform/window';
 import { app, BrowserWindow } from 'electron';
 
 import type { IPrintWindowOpener } from '@/main/modules/report/domain/IPrintWindowOpener';
-import { DomainError } from '@/shared/errors/DomainError';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
+import { DomainError } from '@/main/shared-infra/errors/DomainError';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 import { errorMessage } from '@/shared/errors/errorMessage';
 import { PrintSettingsSchema, type PrinterDto, type PrintSettingsDto } from '@/shared/ipc/contracts';
 

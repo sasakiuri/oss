@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { LocalCompetitionShootOffControl } from '@/main/modules/competition-shoot-off/infra/LocalCompetitionShootOffControl';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
+import type { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
 
 const competitionId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const runId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';

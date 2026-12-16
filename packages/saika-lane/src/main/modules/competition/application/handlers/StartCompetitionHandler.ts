@@ -6,8 +6,8 @@ import { Discipline } from '@/main/modules/session/domain/Discipline';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import { Session } from '@/main/modules/session/domain/Session';
 import type { CommandHandler } from '@/main/shared-infra/cqrs';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 
 import type { StartCompetitionInput } from '../tokens';
 

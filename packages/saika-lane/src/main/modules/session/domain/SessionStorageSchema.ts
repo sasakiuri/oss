@@ -3,7 +3,7 @@
 
 import { z } from 'zod';
 
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 import { DisciplineSchema } from '@/shared/ipc/schemas/common';
 import { SCORING_GAUGE_PROFILE_IDS, TARGET_SCORING_PROFILE_IDS } from '@/shared/target';
 

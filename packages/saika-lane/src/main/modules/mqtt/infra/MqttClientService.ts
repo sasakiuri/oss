@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 import mqtt from 'mqtt';
 
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 
 import type { IMqttClientService, MqttConnectOptions, MqttPublishOptions } from '../domain/IMqttClientService';
 import { sanitizeBrokerUrl } from '../domain/sanitizeBrokerUrl';

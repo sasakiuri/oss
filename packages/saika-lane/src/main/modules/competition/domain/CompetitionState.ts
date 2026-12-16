@@ -4,7 +4,7 @@ import type { CompetitionRound, TimedTargetProgram } from '@sasakiuri/saika-rule
 
 import type { LaneInterruptionRecord } from '@/main/modules/competition-interruption/domain/LaneInterruptionRecord';
 import type { Shot } from '@/main/modules/session/domain/Shot';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 
 import { isAthleteTargetSwitchSeries, type ReportedShotMode } from './CompetitionShotModePolicy';
 import { resolveCompetitionTargetMode } from './CompetitionTargetModePolicy';

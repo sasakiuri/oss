@@ -5,7 +5,13 @@ import {
   type MissingShotComplaintProcedure,
 } from '@sasakiuri/saika-rules';
 
-import { nonNegativeInteger, optionalText, positiveInteger, requiredText, validTime } from '@/shared/validation';
+import {
+  nonNegativeInteger,
+  optionalText,
+  positiveInteger,
+  requiredText,
+  validTime,
+} from '@/main/shared-infra/validation';
 
 export const EST_COMPLAINT_ISSUES = [
   'SHOT_VALUE',

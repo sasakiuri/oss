@@ -10,8 +10,8 @@ import type { ICompetitionInterruptionControl } from '@/main/modules/competition
 import type { Discipline } from '@/main/modules/session/domain/Discipline';
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import { Mode } from '@/main/modules/session/domain/Mode';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 
 export class SessionContextCache {
   private cachedDiscipline: Discipline | null = null;

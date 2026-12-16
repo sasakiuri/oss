@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { ShotTimingSettings } from '@sasakiuri/saika-protocol/ShotTimingSettings';
 
-import type { ShotTimestampSource } from '@/shared/types/ShotTimestampSource';
+import type { ShotTimestampSource } from '@/main/shared-infra/ShotTimestampSource';
 
 import type { TimedTargetSchedule } from './TimedTargetSchedule';
 

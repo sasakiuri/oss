@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
+import type { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
 import { ConnectionSettingsSchema, type ConnectionSettingsDto } from '@/shared/ipc/contracts';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 
 import type { LaneIdentity } from './LaneIdentity';
 

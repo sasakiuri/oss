@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import type { CommandHandler } from '@/main/shared-infra/cqrs';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 
 import type { SwitchModeInput } from '../tokens';
 

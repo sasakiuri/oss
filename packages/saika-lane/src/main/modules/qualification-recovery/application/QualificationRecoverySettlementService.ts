@@ -4,7 +4,7 @@ import type { ICompetitionInterruptionControl } from '@/main/modules/competition
 import type { ISessionRepository } from '@/main/modules/session/domain/ISessionRepository';
 import type { Shot } from '@/main/modules/session/domain/Shot';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
-import { requiredText, validDate } from '@/shared/validation';
+import { requiredText, validDate } from '@/main/shared-infra/validation';
 
 import type { IQualificationRecoveryControl } from '../domain/IQualificationRecoveryControl';
 import type {

@@ -17,7 +17,7 @@ import { CompetitionSafetyTimerFreezer } from '@/main/modules/safety-stop/infra/
 import { Mode } from '@/main/modules/session/domain/Mode';
 import type { ShotRecordedEvent } from '@/main/shared-infra/events/coreEvents';
 import { TypedEventBus } from '@/main/shared-infra/events/TypedEventBus';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
+import type { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
 
 import { createMockSessionRepository } from '../../../../helpers/mockDependencies';
 

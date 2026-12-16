@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { randomUUID } from 'node:crypto';
 
+import type { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
 import {
   AppSettingsSchema,
   type AppSettingsInputDto,
@@ -9,7 +10,6 @@ import {
   type MqttSettings,
   type UserPreferencesDto,
 } from '@/shared/ipc/contracts';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 
 import type { IAppSettingsStore } from '../application/IAppSettingsStore';
 import {

@@ -6,8 +6,8 @@ import type {
   USBConnectionConfig,
 } from '@/main/modules/connection/domain/IUSBConnectionManager';
 import type { Mode } from '@/main/modules/session/domain/Mode';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
-import { toError } from '@/shared/errors/toError';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
+import { toError } from '@/main/shared-infra/errors/toError';
 
 import { writeModeCommand } from '../protocol/ModeCommandWriter';
 import {

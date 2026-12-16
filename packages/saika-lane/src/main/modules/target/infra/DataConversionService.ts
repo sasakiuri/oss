@@ -3,7 +3,7 @@ import type { Shot } from '@/main/modules/session/domain/Shot';
 import type { AdapterContext } from '@/main/modules/target/domain/AdapterContext';
 import type { ITargetDataConverter } from '@/main/modules/target/domain/ITargetDataConverter';
 import type { RawData } from '@/main/modules/target/domain/RawData';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 
 import { AdapterRegistry } from './AdapterRegistry';
 

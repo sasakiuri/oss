@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { nonNegativeInteger, requiredText, validTime } from '@/shared/validation';
+import { nonNegativeInteger, requiredText, validTime } from '@/main/shared-infra/validation';
 
 export type LaneSafetyStopStatus = 'STOPPED' | 'CLEAR';
 

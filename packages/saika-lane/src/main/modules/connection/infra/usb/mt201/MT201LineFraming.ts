@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 
 /** A partial line is discarded when the next chunk arrives this long after the previous one. */
 const PARTIAL_LINE_TIMEOUT_MS = 1000;

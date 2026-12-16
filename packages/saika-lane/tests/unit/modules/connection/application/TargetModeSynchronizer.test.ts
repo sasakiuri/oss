@@ -11,8 +11,8 @@ import {
   type TargetModeContext,
 } from '@/main/modules/connection/application/TargetModeSynchronizer';
 import { Mode } from '@/main/modules/session/domain/Mode';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 
 import {
   createMockCompetitionRepository,

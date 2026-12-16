@@ -16,8 +16,8 @@ import { TopicSubscription } from '@/main/modules/mqtt/application/TopicSubscrip
 import type { IMqttClientService } from '@/main/modules/mqtt/domain/IMqttClientService';
 import { laneCommandSchemas } from '@/main/modules/mqtt/domain/MqttCommandSchemas';
 import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 
 import {
   laneCommandTable,

@@ -2,7 +2,7 @@
 /** Restores persisted sessions; Session.create() creates new sessions. */
 
 import type { ShotCompetitionContext } from '@/main/modules/session/domain/ShotCompetitionContext';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 import type { ScoringGaugeProfileId, TargetScoringProfileId } from '@/shared/target';
 
 import { Discipline } from './Discipline';

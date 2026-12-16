@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { TimedTargetProgram, TimedTargetPurpose } from '@sasakiuri/saika-rules';
 
-import { validDate } from '@/shared/validation';
+import { validDate } from '@/main/shared-infra/validation';
 
 import type { TimedTargetExecutionContext } from './TimedTargetExecutionContext';
 

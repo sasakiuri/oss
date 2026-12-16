@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import type { ShotTimestampSource } from '@/shared/types/ShotTimestampSource';
+import type { ShotTimestampSource } from '@/main/shared-infra/ShotTimestampSource';
 
 /** Decoded target coordinates and reception metadata. */
 export interface ShotData {

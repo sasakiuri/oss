@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 
 /** Sighting shots are used for aim adjustment; match shots count toward the result. */
 export class Mode {

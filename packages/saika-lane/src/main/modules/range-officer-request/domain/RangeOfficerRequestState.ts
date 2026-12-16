@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { requiredText, validTime } from '@/shared/validation';
+import { requiredText, validTime } from '@/main/shared-infra/validation';
 
 export const RANGE_OFFICER_REQUEST_CATEGORIES = [
   'ASSISTANCE',

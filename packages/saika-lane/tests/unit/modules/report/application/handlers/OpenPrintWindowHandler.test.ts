@@ -5,7 +5,7 @@ import { CompetitionState } from '@/main/modules/competition/domain/CompetitionS
 import { BR60S } from '@/main/modules/competition/domain/competitionTypes';
 import { createOpenPrintWindowHandler } from '@/main/modules/report/application/handlers/OpenPrintWindowHandler';
 import type { IPrintWindowOpener } from '@/main/modules/report/domain/IPrintWindowOpener';
-import { DomainError } from '@/shared/errors/DomainError';
+import { DomainError } from '@/main/shared-infra/errors/DomainError';
 
 import { buildSession } from '../../../../../helpers/factories';
 import { createMockCompetitionRepository, createMockSessionRepository } from '../../../../../helpers/mockDependencies';

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { nonNegativeInteger, optionalText, requiredText, validTime } from '@/shared/validation';
+import { nonNegativeInteger, optionalText, requiredText, validTime } from '@/main/shared-infra/validation';
 
 export type QualificationMalfunctionSignalStatus = 'ACTIVE' | 'CLEARED';
 export type QualificationMalfunctionSignalPhase = 'SIGHTING' | 'MATCH';

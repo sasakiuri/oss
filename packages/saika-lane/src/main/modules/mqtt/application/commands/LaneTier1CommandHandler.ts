@@ -22,8 +22,8 @@ import {
 } from '@/main/modules/safety-stop';
 import type { LaneIdentity } from '@/main/modules/settings/application/LaneIdentity';
 import { cancelActiveTimedTarget, type ITimedTargetControl } from '@/main/modules/timed-target';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 import { getLogger } from '@/main/shared-infra/logging/createLogger';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
 import { errorMessage } from '@/shared/errors/errorMessage';
 
 import type { BroadcastCommandHandler } from './BroadcastCommandHandler';

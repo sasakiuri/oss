@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
+import { isDomainError } from '@/main/shared-infra/errors/isDomainError';
 import { errorMessage } from '@/shared/errors/errorMessage';
-import { isDomainError } from '@/shared/errors/isDomainError';
 
 export interface MT201ParsedData {
   mode: string;

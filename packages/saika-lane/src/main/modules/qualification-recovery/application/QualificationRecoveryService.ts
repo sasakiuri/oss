@@ -8,8 +8,8 @@ import {
 } from '@/main/modules/timed-target';
 import type { ShotRecordedEvent, TimedTargetSequenceChangedEvent } from '@/main/shared-infra/events/coreEvents';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
+import { requiredText } from '@/main/shared-infra/validation';
 import { errorMessage } from '@/shared/errors/errorMessage';
-import { requiredText } from '@/shared/validation';
 
 import type { IQualificationRecoveryControl } from '../domain/IQualificationRecoveryControl';
 import type { IQualificationRecoveryRepository } from '../domain/IQualificationRecoveryRepository';

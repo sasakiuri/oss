@@ -56,6 +56,10 @@ operations and device/storage adapters; `src/main/composition/` builds shared
 services and loads the module catalog. IPC contracts under `src/shared/ipc/`,
 defined with [`@sasakiuri/saika-ipc`](../saika-ipc/), connect the modules to the
 renderer. Target device definitions live in `src/shared/target/targetDevices.ts`.
+`src/shared/` holds only what the renderer or preload also uses; main-only helpers
+such as the error catalog, the storage port and the field validators live in
+`src/main/shared-infra/`, and dependency-cruiser limits what renderer and
+preload code may import from `src/shared/`.
 See the [architecture guide](../../ARCHITECTURE.md) for composition, serial data
 flow, message validation and persistence requirements.
 

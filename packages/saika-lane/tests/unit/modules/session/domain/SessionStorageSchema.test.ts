@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { SessionFactory } from '@/main/modules/session/domain/SessionFactory';
 import { SessionStorageSchema, parseSessionStorageData } from '@/main/modules/session/domain/SessionStorageSchema';
-import { DomainError } from '@/shared/errors/DomainError';
+import { DomainError } from '@/main/shared-infra/errors/DomainError';
 
 const validSessionData = {
   id: 'session-001',

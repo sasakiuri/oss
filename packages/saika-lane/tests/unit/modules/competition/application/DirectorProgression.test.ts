@@ -12,7 +12,7 @@ import type { ICompetitionRepository } from '@/main/modules/competition/domain/I
 import type { ICompetitionTimer } from '@/main/modules/competition/domain/ICompetitionTimer';
 import type { LaneInterruptionRecord } from '@/main/modules/competition-interruption';
 import type { CommandBus } from '@/main/shared-infra/cqrs/CommandBus';
-import { ErrorCatalog } from '@/shared/errors/ErrorCatalog';
+import { ErrorCatalog } from '@/main/shared-infra/errors/ErrorCatalog';
 
 import { buildCompetitionState } from '../../../../helpers/factories';
 import { createMockCommandBus, createMockTimerService, createSafetyLatch } from '../../../../helpers/mockDependencies';

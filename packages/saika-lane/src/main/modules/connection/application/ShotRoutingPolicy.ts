@@ -16,13 +16,13 @@ import type { LaneInterruptionRecord } from '@/main/modules/competition-interrup
 import { Mode } from '@/main/modules/session/domain/Mode';
 import type { Shot } from '@/main/modules/session/domain/Shot';
 import type { ITimedTargetControl, TimedTargetShotDecision } from '@/main/modules/timed-target';
+import type { ShotTimestampSource } from '@/main/shared-infra/ShotTimestampSource';
 import {
   isScoringGaugeProfileId,
   isTargetScoringProfileId,
   type ScoringGaugeProfileId,
   type TargetScoringProfileId,
 } from '@/shared/target';
-import type { ShotTimestampSource } from '@/shared/types/ShotTimestampSource';
 
 /** The independent Final shoot-off acquisition window as read for one shot. */
 export interface ShootOffWindow {

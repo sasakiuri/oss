@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { Connection } from '@/main/modules/connection/domain/Connection';
 import { IConnectionRepository } from '@/main/modules/connection/domain/IConnectionRepository';
-import { withRepositoryErrorHandling } from '@/shared/errors/withRepositoryErrorHandling';
-import { ILocalStorage } from '@/shared/storage/ILocalStorage';
+import { withRepositoryErrorHandling } from '@/main/shared-infra/errors/withRepositoryErrorHandling';
+import { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
 
 interface ConnectionStorageData {
   id: string;

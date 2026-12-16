@@ -17,8 +17,8 @@ import type { CommandBus } from '@/main/shared-infra/cqrs/CommandBus';
 import type { QueryBus } from '@/main/shared-infra/cqrs/QueryBus';
 import type { IEventBus } from '@/main/shared-infra/events/TypedEventBus';
 import type { IpcRouter } from '@/main/shared-infra/ipc/IpcRouter';
+import type { ILocalStorage } from '@/main/shared-infra/storage/ILocalStorage';
 import { PrintSettingsSchema, type AppSettingsDto } from '@/shared/ipc/contracts';
-import type { ILocalStorage } from '@/shared/storage/ILocalStorage';
 
 export function createMockCommandBus(): CommandBus {
   return {

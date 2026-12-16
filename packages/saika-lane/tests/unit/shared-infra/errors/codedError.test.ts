@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { describe, expect, it } from 'vitest';
 
-import { codedError } from '@/shared/errors/codedError';
+import { codedError } from '@/main/shared-infra/errors/codedError';
 
 describe('codedError', () => {
   it('is a plain Error with the given code and message', () => {
